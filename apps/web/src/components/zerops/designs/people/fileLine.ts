@@ -149,14 +149,17 @@ export function wentApart<
   C extends {
     readonly kind: string;
     readonly after?: true;
+    readonly anew?: true;
     readonly lost: ReadonlyArray<{ readonly kind: string; readonly id: string }>;
   },
 >(
   clashes: ReadonlyArray<C>,
   person: string | null,
 ): { readonly went: ReadonlyArray<C>; readonly rest: ReadonlyArray<C> } {
+  // A page written anew is said as such, never offered back as a thing went (`clashWords`).
   const went = clashes.filter(
     (clash) =>
+      clash.anew !== true &&
       (clash.kind === "gone" || clash.kind === "undone" || clash.after === true) &&
       clash.lost.some((one) => one.kind === "person" && one.id === person),
   );

@@ -412,6 +412,14 @@ export type DesignOp = typeof DesignOp.Type;
 export const DesignStamp = Schema.Struct({ seat: DesignId, clock: NonNegativeInt });
 export type DesignStamp = typeof DesignStamp.Type;
 
+/**
+ * An agent's write of a page its conversation never read: the persons (Zerops user ids) whose words
+ * its turn answered, where known. Every other person whose things it took or set otherwise is told
+ * the page was written anew. An older Mate reads past it.
+ */
+export const DesignUnread = Schema.Struct({ asked: Schema.Array(Schema.String) });
+export type DesignUnread = typeof DesignUnread.Type;
+
 /** One step of a person's on one file: its ops, in the order they were made. */
 export const DesignOpStep = Schema.Struct({
   seat: DesignId,
@@ -419,6 +427,7 @@ export const DesignOpStep = Schema.Struct({
   ops: Schema.Array(DesignOp),
   /** On an agent's write that says the page anew: what the page it was written on held. */
   saw: Schema.optionalKey(DesignHolds),
+  unread: Schema.optionalKey(DesignUnread),
 });
 export type DesignOpStep = typeof DesignOpStep.Type;
 
@@ -480,6 +489,11 @@ export const DesignClash = Schema.Struct({
    * after that Mate stopped; `who` made it, where known. An older canvas reads past it.
    */
   unsaved: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * `gone`: `who` (a Mate's agent) wrote the page anew without having read it, taking what was hers;
+   * her page as it stood is in its history. An older canvas reads past it.
+   */
+  anew: Schema.optionalKey(Schema.Literal(true)),
   /** Whose stands, and whose does not. */
   who: Schema.Array(DesignBy),
   lost: Schema.Array(DesignBy),

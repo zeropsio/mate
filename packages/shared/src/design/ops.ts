@@ -6,7 +6,7 @@
  * Types first: the canvas (its edits and its undo stack), the Mate's save and the breaker's driver
  * are written against these.
  */
-import type { DesignAmong, DesignOp } from "@t3tools/contracts";
+import type { DesignAmong, DesignOp, DesignUnread } from "@t3tools/contracts";
 
 import {
   amongWordsOf,
@@ -76,6 +76,8 @@ export interface OpStep {
    * An earlier agent step that is not among them stands nowhere while this one stands (`cancelledOf`).
    */
   readonly saw?: HoldsSaid;
+  /** An agent's write of a page its conversation never read (`DesignUnread`). */
+  readonly unread?: DesignUnread;
 }
 
 /** A design's files as text, with the ids of each page's and component's elements. */

@@ -9,7 +9,7 @@
  * what the folder should hold, and the folder held before, tells a write the folder never got from
  * a write somebody made on it since.
  */
-import { DesignBy, DesignHolds, DesignOp } from "@t3tools/contracts";
+import { DesignBy, DesignHolds, DesignOp, DesignUnread } from "@t3tools/contracts";
 import { designFileKind } from "@t3tools/shared/design/format";
 import type { HoldsSaid } from "@t3tools/shared/design/holds";
 import { type Id, type IdText, idsOf, keptAfter, type OpStep } from "@t3tools/shared/design/ops";
@@ -29,6 +29,8 @@ const OpStepSchema = Schema.Struct({
   ops: Schema.Array(DesignOp),
   /** An agent's step that said the page anew: what the page it was made on held (`saysAnew`). */
   saw: Schema.optionalKey(DesignHolds),
+  /** An agent's write of a page its conversation never read: who asked its turn. */
+  unread: Schema.optionalKey(DesignUnread),
 });
 
 /**

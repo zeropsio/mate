@@ -57,7 +57,8 @@ import {
   keptLines,
   agentLost,
   agentLostLine,
-  askedBy,
+  askersOf,
+  anewHeard,
   OWN_CONVERSATION,
 } from "./designSteps.ts";
 
@@ -260,22 +261,152 @@ describe("a design's steps and saves, as ops on element ids", () => {
       ],
     );
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts | one?.kind === "person" && zeropsUserIdOf(SessionSubject.make(one.subject)) === person, → one?.kind === "person",
-  it("DG-ASKEDBY: Whether Ana asked a conversation's turn is whether one whose words it answers is her: her own words, or her steer into another's turn, are hers; another person's, a crew's, and a turn whose words are not known (begun before a start) are not; breaks: a page Ana asked to have written anew is told to her as taken, or one Ben asked for is never told to her", () => {
+  // witness: apps/server/src/zerops/design/designSteps.ts | return id === undefined ? [] : [id]; → return [];
+  it("DG-ASKEDBY: Who asked a conversation's turn is each person whose words it answers: her own words, or her steer into another's turn, name her; a crew's words, and a turn whose words are not known (begun before a start), name nobody; breaks: a page Ana asked to have written anew is told to her as taken, or one Ben asked for is never told to her", () => {
     const her = { kind: "person" as const, subject: "zerops-user:u-ana" };
     const ben = { kind: "person" as const, subject: "zerops-user:u-ben" };
     const crew = { kind: "crew" as const, startedBy: "zerops-user:u-ana" };
     assert.deepStrictEqual(
       [
-        askedBy([her], "u-ana"),
-        askedBy([ben, her], "u-ana"),
-        askedBy([ben], "u-ana"),
-        askedBy([crew], "u-ana"),
-        askedBy([undefined], "u-ana"),
-        askedBy([], "u-ana"),
+        askersOf([her]),
+        askersOf([ben, her]),
+        askersOf([crew]),
+        askersOf([undefined]),
+        askersOf([]),
       ],
-      [true, true, false, false, false, false],
+      [["u-ana"], ["u-ben", "u-ana"], [], [], []],
     );
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts |         unread.asked.includes(person.id) || !once(person.id) → !once(person.id)
+  it("DG-PAGEANEW: An agent's write of a page its conversation never read, at this Mate or at another, is told to each person whose things on the page it deleted or set otherwise, by the writer, once, but to nobody who asked its turn; to each other conversation here whose page it was; never for a page of nobody's, a person's own step, or one taken in longer than its while ago; breaks: Ana's saved page is replaced by Juno's agent and she is never told, or she is told what she asked for", () => {
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "id-Juno" };
+    const ben = { kind: "person" as const, id: "u-ben", name: "Ben", mate: "id-Juno" };
+    const juno = { kind: "mate" as const, id: "id-Juno", name: "Juno" };
+    const mira = { kind: "mate" as const, id: "id-Mira", name: "Mira" };
+    const now = 60 * 60_000;
+    const made = (seat: string, clock: number, file: string) => ({
+      seat,
+      clock,
+      file,
+      ops: [{ op: "make" as const, file, text: "" }],
+    });
+    const gone = (id: string) => ({
+      op: "delete" as const,
+      id,
+      was: "",
+      ids: [],
+      parent: "body",
+      after: null,
+    });
+    const known = [
+      { step: made("id-Juno", 1, "p0.html"), by: ana },
+      { step: made("id-Juno", 2, "p1.html"), conversation: "c1" },
+      { step: made("id-Juno", 3, "q0.html"), by: ben },
+      {
+        step: {
+          seat: "id-Juno.tab",
+          clock: 4,
+          file: "q0.html",
+          ops: [{ op: "text" as const, id: "s:id-Juno:3:0", to: "Hers", from: "" }],
+        },
+        by: ana,
+      },
+    ];
+    const wrote = (
+      seat: string,
+      clock: number,
+      file: string,
+      taken: string,
+      asked: ReadonlyArray<string>,
+      more: { readonly by?: DesignBy; readonly conversation?: string; readonly at?: number } = {},
+    ) => ({
+      step: { seat, clock, file, ops: [gone(taken)], unread: { asked } },
+      at: more.at ?? now,
+      ...(more.by === undefined ? {} : { by: more.by }),
+      ...(more.conversation === undefined ? {} : { conversation: more.conversation }),
+    });
+    const first = wrote("id-Juno", 10, "p0.html", "s:id-Juno:1:0", [], { conversation: "c2" });
+    const told = new Set<string>();
+    const heard = anewHeard(
+      [
+        // Here, by c2: Ana's page.
+        first,
+        // At Mira, Ben asking: Ana set his thing.
+        wrote("id-Mira", 11, "q0.html", "s:id-Juno:3:0", ["u-ben"], { by: mira }),
+        // Ana asked.
+        wrote("id-Juno", 12, "p0.html", "s:id-Juno:1:0", ["u-ana"], { conversation: "c3" }),
+        // Heard again.
+        first,
+        // c1's page, by c4.
+        wrote("id-Juno", 13, "p1.html", "s:id-Juno:2:0", [], { conversation: "c4" }),
+        // Nobody's things.
+        wrote("id-Juno", 14, "r0.html", "s:id-Juno:9:0", [], { conversation: "c2" }),
+        // A person's step.
+        wrote("id-Juno.tab", 15, "p0.html", "s:id-Juno:1:0", [], { by: ben }),
+        // Long ago.
+        wrote("id-Juno", 16, "p0.html", "s:id-Juno:1:0", [], { conversation: "c2", at: 0 }),
+      ],
+      known,
+      (one) => one.by ?? juno,
+      told,
+      now,
+    );
+    assert.deepStrictEqual(heard, [
+      { file: "p0.html", who: juno, person: ana },
+      { file: "q0.html", who: mira, person: ana },
+      { file: "p1.html", who: juno, conversation: "c1" },
+    ]);
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts |     (agent !== null && step.unread !== undefined) || → false ||
+  it("DG-ANEWNOTDELETED: What another Mate's agent took of Ana's in a write of a page its conversation never read is not also told as deleted after her: the page written anew is said instead; breaks: Ana reads both that Mira deleted her box and that Mira wrote her page anew", () => {
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+    const mira = { kind: "mate" as const, id: "mira", name: "Mira" };
+    const box = "c:1:2";
+    const gone = { op: "delete" as const, id: box, was: "", ids: [], parent: "body", after: null };
+    const hers = {
+      step: {
+        seat: "juno.a",
+        clock: 1,
+        file: HOME,
+        ops: [
+          {
+            op: "style" as const,
+            id: box,
+            prop: "left",
+            to: "10px",
+            from: null,
+            add: ["left-[10px]"],
+            drop: [],
+          },
+        ],
+      },
+      by: ana,
+      at: 0,
+    };
+    const told = (unread?: { readonly asked: ReadonlyArray<string> }) =>
+      changedAfter(
+        new Map(),
+        [
+          hers,
+          {
+            step: {
+              seat: "mira",
+              clock: 2,
+              file: HOME,
+              ops: [gone],
+              ...(unread ? { unread } : {}),
+            },
+            by: mira,
+            at: 0,
+          },
+        ],
+        "juno",
+        new Set(),
+        0,
+      ).length;
+    assert.deepStrictEqual([told(), told({ asked: [] })], [1, 0]);
   });
 
   // witness: apps/server/src/zerops/design/designSteps.ts |       const live = [...input.mine, ...theirs].flatMap(({ step }) => → const live = [...input.mine, ...input.theirs].flatMap(({ step }) =>

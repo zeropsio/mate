@@ -1023,6 +1023,8 @@ const tells = (
     // Taken in here longer than its while ago: put in order only, also after a start.
     now - at > AFTER_MS ||
     hers?.kind !== "person" ||
+    // An agent's write of a page its conversation never read is told as such (`anewHeard`).
+    (agent !== null && step.unread !== undefined) ||
     // Her own other tab is her own seat; her deletion at another Mate takes what that seat holds
     // and is told there (her change there is not).
     (who?.kind === "person"
@@ -1766,14 +1768,121 @@ export const backSaid = (
 ) => dropped !== undefined && dropped.by?.kind !== "person" && dropped.conversation !== undefined;
 
 /**
- * Whether `person` asked a conversation's turn: one of the principals whose words it answers (the
- * run's, and each who steered into it) is that person. A crew, a task, another Mate, the Mate
- * itself, or a principal not known (a turn begun before a start) is not her.
+ * Whose things a write of `file` took or set otherwise (`ops`): the hands of the steps that made
+ * them (by the stamp in their ids) or set them, a person's by her hand, this Mate's agent's by its
+ * conversation; never `own`'s (the writer's conversation) nor another Mate's agent's.
  */
-export const askedBy = (whose: ReadonlyArray<Principal | undefined>, person: string): boolean =>
-  whose.some(
-    (one) => one?.kind === "person" && zeropsUserIdOf(SessionSubject.make(one.subject)) === person,
+const wroteOver = (
+  file: string,
+  ops: ReadonlyArray<Op>,
+  steps: ReadonlyArray<{
+    readonly step: OpStep;
+    readonly by?: DesignBy;
+    readonly conversation?: string;
+  }>,
+  own: string | undefined,
+): { readonly persons: ReadonlyArray<DesignBy>; readonly conversations: ReadonlyArray<string> } => {
+  const idOf = (op: Op) => ("id" in op && typeof op.id === "string" ? op.id : null);
+  const touched = new Set(
+    ops.flatMap((op) => {
+      if (op.op === "delete") return [op.id, ...op.ids];
+      const id = op.op === "insert" ? null : idOf(op);
+      return id === null ? [] : [id];
+    }),
   );
+  const makers = new Set(
+    [...touched].flatMap((id) => (id.startsWith("s:") ? [stepKey(stampOf(id))] : [])),
+  );
+  const persons = new Map<string, DesignBy>();
+  const conversations = new Set<string>();
+  for (const one of steps) {
+    if (one.step.file !== file) continue;
+    const on =
+      makers.has(stepKey(one.step)) ||
+      one.step.ops.some((op) => {
+        const id = idOf(op);
+        return id !== null && touched.has(id);
+      });
+    if (!on) continue;
+    if (one.by?.kind === "person") persons.set(one.by.id, one.by);
+    else if (one.conversation !== undefined && one.conversation !== own)
+      conversations.add(one.conversation);
+  }
+  return { persons: [...persons.values()], conversations: [...conversations] };
+};
+
+/**
+ * The persons who asked a conversation's turn, by Zerops user id: of the principals whose words it
+ * answers (the run's, and each who steered into it), each that is a person. A crew, a task, another
+ * Mate, the Mate itself, or a principal not known (a turn begun before a start) is nobody.
+ */
+export const askersOf = (whose: ReadonlyArray<Principal | undefined>): ReadonlyArray<string> => [
+  ...new Set(
+    whose.flatMap((one) => {
+      const id =
+        one?.kind === "person" ? zeropsUserIdOf(SessionSubject.make(one.subject)) : undefined;
+      return id === undefined ? [] : [id];
+    }),
+  ),
+];
+
+/** One hand told that an agent wrote a page anew: a person, or a conversation of this Mate. */
+export type WroteAnew = {
+  readonly file: string;
+  /** The writer: a Mate, by its agent. */
+  readonly who: DesignBy;
+} & (
+  | { readonly person: DesignBy; readonly conversation?: undefined }
+  | { readonly conversation: string; readonly person?: undefined }
+);
+
+/**
+ * Of the steps new here, each agent's write of a page its conversation never read
+ * (`DesignUnread`), at whatever Mate it was made: whose things it took or set otherwise
+ * (`wroteOver`) are told, once each (`told`), by the writer's hand: each person but who asked its
+ * turn, and each other conversation of this Mate. A step taken in longer than its while before
+ * `now` tells nothing, as in `changedAfter`.
+ */
+export const anewHeard = (
+  came: ReadonlyArray<CameStep & { readonly conversation?: string }>,
+  steps: ReadonlyArray<{
+    readonly step: OpStep;
+    readonly by?: DesignBy;
+    readonly conversation?: string;
+  }>,
+  hand: (one: CameStep) => DesignBy,
+  told: Set<string>,
+  now: number,
+): ReadonlyArray<WroteAnew> =>
+  came.flatMap((one) => {
+    const { step } = one;
+    const { unread } = step;
+    if (
+      unread === undefined ||
+      one.by?.kind === "person" ||
+      step.seat.includes(".") ||
+      now - one.at > AFTER_MS
+    )
+      return [];
+    const who = hand(one);
+    const over = wroteOver(step.file, step.ops, steps, one.conversation);
+    const once = (id: string) => {
+      const key = `${stepFileKey(step)}\nanew\n${id}`;
+      if (told.has(key)) return false;
+      told.add(key);
+      return true;
+    };
+    return [
+      ...over.persons.flatMap((person): ReadonlyArray<WroteAnew> =>
+        unread.asked.includes(person.id) || !once(person.id)
+          ? []
+          : [{ file: step.file, who, person }],
+      ),
+      ...over.conversations.flatMap((conversation): ReadonlyArray<WroteAnew> =>
+        once(`c:${conversation}`) ? [{ file: step.file, who, conversation }] : [],
+      ),
+    ];
+  });
 
 /** How a conversation's agent is told of another conversation of its own Mate: never by its Mate's name. */
 export const OWN_CONVERSATION = "another conversation of yours";

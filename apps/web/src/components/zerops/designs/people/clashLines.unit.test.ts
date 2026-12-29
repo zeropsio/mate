@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { DesignSource } from "../source";
 import { clashWords, takenWords } from "./clashLines";
+import { wentApart } from "./fileLine";
 
 type Clash = NonNullable<DesignSource["clashes"]>["list"][number];
 
@@ -143,6 +144,31 @@ it("PPL-NOTSAVED: What a change of hers was on, made at a Mate that stopped befo
     "“Card” was not saved: the Mate it was drawn at stopped. Your change comes back if it does.",
     "“Card” and “Hero” were not saved: the Mate they were drawn at stopped. Your changes come back if they do.",
     "Something of Ben's on Home was not saved: their Mate stopped. Your change comes back if it does.",
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/people/clashLines.ts |   const anew = clashes.filter((clash) => clash.anew === true && clash.lost.some(self)); →   const anew = clashes.filter(() => false);
+it("PPL-WROTEANEW: A page of hers a Mate's agent wrote anew without reading it is said once a page and Mate, by that Mate, hers in History, never as things deleted to bring back; breaks: Ana reads that Juno deleted her box and presses Bring it back into a page that is no longer hers, or her page is replaced without a word", () => {
+  const JUNO = { kind: "mate", id: "juno", name: "Juno" } as const;
+  const MIRA = { kind: "mate", id: "mira", name: "Mira" } as const;
+  const anew = (who: Clash["who"][number], file = "home.html"): Clash => ({
+    ...clash("gone", "", [who]),
+    file,
+    of: "all",
+    anew: true,
+  });
+  expect([
+    ...told(anew(JUNO)),
+    ...told(anew(JUNO), anew(JUNO)),
+    ...told(anew(JUNO), anew(MIRA)),
+    ...told({ ...anew(JUNO), lost: [BEN] }),
+    wentApart([anew(JUNO)], ANA.id).went.length,
+  ]).toEqual([
+    "Juno wrote Home anew. Yours is in History.",
+    "Juno wrote Home anew. Yours is in History.",
+    "Juno wrote Home anew. Yours is in History.",
+    "Mira wrote Home anew. Yours is in History.",
+    0,
   ]);
 });
 

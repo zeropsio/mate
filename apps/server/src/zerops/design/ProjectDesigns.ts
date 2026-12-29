@@ -25,6 +25,7 @@ import {
   type DesignSaved,
   type DesignMade,
   type DesignStamp,
+  type DesignUnread,
   type Principal,
 } from "@t3tools/contracts";
 import {
@@ -192,6 +193,8 @@ import {
   copyFileEnd,
   keptJoin,
   agentLost,
+  askersOf,
+  anewHeard,
   keptLines,
   type KeptWord,
   OWN_CONVERSATION,
@@ -246,6 +249,8 @@ type Taken = {
   readonly page: Held;
   /** A copy's write that says the page anew (`saysAnew`): what the page it was made on held. */
   readonly saw?: HoldsSaid;
+  /** A copy's write of a page its conversation never read: who asked its turn. */
+  readonly unread?: DesignUnread;
   /** A copy's write that changed what other agents changed after its reading: who, to be told. */
   readonly over?: ReadonlyArray<string>;
 };
@@ -2175,6 +2180,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               ),
             ),
           ];
+          // A page there before that its conversation never read, written: the step says who
+          // asked its turn, so whoever else's things it took is told wherever it is heard
+          // (`anewHeard`).
+          const unread =
+            copy !== undefined &&
+            was !== undefined &&
+            isPageFile(there) &&
+            page.id !== null &&
+            known[file] === undefined &&
+            now.text !== null
+              ? { asked: askersOf(turnWhose.get(copy) ?? []) }
+              : undefined;
           const take: Taken = {
             there,
             ops,
@@ -2183,6 +2200,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             standing,
             page,
             ...(anew ? { saw: page.holds } : {}),
+            ...(unread === undefined ? {} : { unread }),
             ...(overBy.length === 0 ? {} : { over: overBy }),
           };
           // Its taking a page away goes only where nobody else changed the page after the last
@@ -2320,12 +2338,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       /** What the steps of a take make: this Mate's step, its draw, and her things it took. */
       const stepOf = (
         now: { readonly text: string | null },
-        { there: file, ops, judged, standing, page, saw }: Taken,
+        { there: file, ops, judged, standing, page, saw, unread }: Taken,
         person: DesignBy | undefined,
       ) =>
         Effect.gen(function* () {
           if (ops.length === 0) return;
-          const step = { ...stamp, file, ops, ...(saw === undefined ? {} : { saw }) };
+          const step = {
+            ...stamp,
+            file,
+            ops,
+            ...(saw === undefined ? {} : { saw }),
+            ...(unread === undefined ? {} : { unread }),
+          };
           made.push(step);
           if (copy !== undefined && file !== MANIFEST_FILE)
             draws.push({
@@ -3399,14 +3423,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       record.mine.length === 0 &&
       [...record.log, ...record.theirs].every((one) => one.at + AFTER_MS <= now)
     )
-      return { after: [], logged: [] };
+      return { after: [], logged: [], came: [] };
     const seen = lastSteps.get(name) ?? {
       last: new Map(),
       live: new Set<string>(),
       logged: null,
     };
     lastSteps.set(name, seen);
-    const came: Array<CameStep> = [];
+    const came: Array<CameStep & { readonly conversation?: string }> = [];
     // The log's steps taken since the last look: back to the last it ended on.
     for (let at = record.log.length - 1; at >= 0; at -= 1) {
       const one = record.log[at]!;
@@ -3417,6 +3441,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       came.push({
         step: one.step,
         ...(one.by === undefined ? {} : { by: one.by }),
+        ...(one.conversation === undefined ? {} : { conversation: one.conversation }),
         at: one.at,
       });
     }
@@ -3430,10 +3455,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       came.push({
         step: one.step,
         ...(one.by === undefined ? {} : { by: one.by }),
+        ...("conversation" in one && one.conversation !== undefined
+          ? { conversation: one.conversation }
+          : {}),
         at: "at" in one ? one.at : now,
       });
     }
-    return { after: changedAfter(seen.last, came, mate, told, now), logged };
+    return { after: changedAfter(seen.last, came, mate, told, now), logged, came };
   };
   /**
    * What of this Mate's steps found no place is told to whoever made it, once, and what of a
@@ -3518,9 +3546,36 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const took = steps.find((step) => step.seat === by.seat && step.clock === by.clock);
         return took !== undefined && took.ops.some((op) => op.op === "undo");
       };
+      // A page an agent wrote that its conversation never read: whose things it took is told so,
+      // by the writer, a person on her canvas, another conversation here at its next words.
+      const anew = anewHeard(
+        came.came,
+        [...record.log, ...record.mine, ...record.theirs],
+        (one) =>
+          whoseStep(one, (id) =>
+            id === mate.id ? mate.name : (matesCalled.get(id) ?? "Another Mate"),
+          ),
+        told,
+        at,
+      );
       const clashes = [
         ...lostNotes(fresh, handOf, nameOf, tookBack, mate),
         ...lostNotes(builtOn, handOf, nameOf, tookBack, mate, true),
+        ...anew.flatMap(({ file, who, person }): ReadonlyArray<DesignClash> =>
+          person === undefined
+            ? []
+            : [
+                {
+                  file,
+                  of: "all",
+                  label: "",
+                  kind: "gone",
+                  anew: true,
+                  who: [who],
+                  lost: [person],
+                },
+              ],
+        ),
       ];
       // Its own that does not stand, to an agent: at its conversation's next words, where its copy
       // still stands (`agentLost`).
@@ -3545,9 +3600,33 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               : "changed",
       );
       let words = kept;
-      if (agents.size > 0) {
+      const rewritten = anew.flatMap(({ file, who, conversation }) =>
+        conversation === undefined
+          ? []
+          : [
+              {
+                file,
+                conversation,
+                by: who.id === mate.id ? OWN_CONVERSATION : `${who.name}'s agent`,
+              },
+            ],
+      );
+      if (agents.size > 0 || rewritten.length > 0) {
         const keys = yield* keysOf(kept);
         const copies = { ...kept.copies };
+        for (const { file, conversation, by } of rewritten) {
+          const copy = copies[conversation];
+          const key = keys.get(file);
+          if (copy === undefined || key == null) continue;
+          const was = copy.kept?.[key] ?? { who: [], cut: false, removal: false };
+          copies[conversation] = {
+            ...copy,
+            kept: {
+              ...copy.kept,
+              [key]: { ...was, replaced: [...new Set([...(was.replaced ?? []), by])] },
+            },
+          };
+        }
         for (const [conversation, files] of agents) {
           const copy = copies[conversation];
           if (copy === undefined) continue;
@@ -6187,16 +6266,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     /** A conversation was archived: its copies go, what it wrote there taken first. */
     conversationGone: (conversation: string) => copiesGo((one) => one === conversation),
     /**
-     * A conversation's turn ended: what it wrote in each of its copies is taken, and each is given
-     * the design as it stands, so its next turn begins on what people did meanwhile.
-     */
-    /**
-     * A conversation's turn began, as its driver says: one without words before it (a wake, a turn
-     * its agent starts itself) is at work from now; words that came first stand.
-     */
-    /**
      * Whose words reach a conversation's agent: its turn's principal (`steer`: one more who steers
-     * into the turn), undefined where not known. Kept for its current turn (`askedBy`).
+     * into the turn), undefined where not known. Kept for its current turn (`askersOf`).
      */
     wordsBy: (conversation: string, whose: Principal | undefined, steer: boolean) =>
       Effect.sync(() => {
@@ -6205,10 +6276,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           steer ? [...(turnWhose.get(conversation) ?? []), whose] : [whose],
         );
       }),
+    /**
+     * A conversation's turn began, as its driver says: one without words before it (a wake, a turn
+     * its agent starts itself) is at work from now; words that came first stand.
+     */
     turnBegan: (conversation: string) =>
       Effect.sync(() => {
         if (!atWork.has(conversation)) beginsWork(conversation);
       }),
+    /**
+     * A conversation's turn ended: what it wrote in each of its copies is taken, and each is given
+     * the design as it stands, so its next turn begins on what people did meanwhile.
+     */
     turnEnded: (conversation: string) =>
       Effect.gen(function* () {
         // A design it made in its copies' folder is the project's before its copies are taken.
@@ -6223,8 +6302,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             { discard: true },
           );
         atWork.delete(conversation);
-        turnWhose.delete(conversation);
         const now = yield* Clock.currentTimeMillis;
+        // Its copies' writes are taken as they are given the design: still its turn's.
         yield* Effect.forEach(
           [...recorded].flatMap(([name, record]) =>
             record.copies?.[conversation] === undefined ? [] : [name],
@@ -6232,6 +6311,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           (name) => givenNow(conversation, name, now + PUT_IN_AT_TURN_END_MS),
           { discard: true },
         );
+        turnWhose.delete(conversation);
       }),
     /**
      * A person wrote `files` of a design by hand, null for one removed; the rest is the Mate's.

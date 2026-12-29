@@ -376,8 +376,14 @@ export function clashWords(
   const news: string[] = [];
   const self = (one: { readonly kind: string; readonly id: string }) =>
     one.kind === "person" && one.id === viewer;
-  // What nobody took away but could not be put in place (into a piece that never came): told to
-  // the one whose change it was, naming nobody, with nothing to bring back.
+  // A page of hers a Mate's agent wrote anew without having read it: said by that Mate's name, hers
+  // in the page's history.
+  const anew = clashes.filter((clash) => clash.anew === true && clash.lost.some(self));
+  for (const file of new Set(anew.map(fileOf)))
+    for (const here of byHand(anew.filter((clash) => fileOf(clash) === file)))
+      news.push(
+        `${here[0]?.who[0]?.name ?? "A Mate"} wrote ${placeOf(file, nameOf)} anew. Yours is in History.`,
+      );
   // What a change of hers was on, made at a Mate that stopped before saving it: said by its maker,
   // her change coming back with it should that Mate come back.
   const unsaved = clashes.filter((clash) => clash.kind === "unplaced" && clash.unsaved === true);
@@ -386,6 +392,8 @@ export function clashWords(
       if (!here.some((clash) => clash.lost.some(self))) continue;
       news.push(notSavedLine(here, placeOf(file, nameOf)));
     }
+  // What nobody took away but could not be put in place (into a piece that never came): told to
+  // the one whose change it was, naming nobody, with nothing to bring back.
   const unplaced = clashes.filter((clash) => clash.kind === "unplaced" && clash.unsaved !== true);
   for (const file of new Set(unplaced.map(fileOf))) {
     const here = unplaced.filter((clash) => fileOf(clash) === file);
@@ -425,7 +433,10 @@ export function clashWords(
   // maker (`undone`): told to that person alone, nothing to bring back. Themself at another Mate
   // is "you" and that Mate.
   const away = clashes.filter(
-    (clash) => (clash.kind === "gone" || clash.kind === "undone") && clash.lost.some(self),
+    (clash) =>
+      clash.anew !== true &&
+      (clash.kind === "gone" || clash.kind === "undone") &&
+      clash.lost.some(self),
   );
   for (const file of new Set(away.map((clash) => clash.file))) {
     // Said by whose hand it was: anybody else's in one line, hers by the Mate she did it at.
