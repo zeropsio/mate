@@ -788,6 +788,57 @@ it("PPL-WORKEDON: Ben draws a box, Ana recolours it, and Ben takes his drawing b
   expect(textOf(ana)).not.toContain(">Box<");
 });
 
+// witness: apps/web/src/components/zerops/designs/designSession.ts |           if (asked(one)) toKnown(key, one); →           void asked;
+it("PPL-KNOWNKEPT: Ana's second tab recolours a line, then the heading, Ana recolours it over at her other Mate, the tab takes its colour back and goes on elsewhere, so no entry of its stacks names its colour any more; Ana's undo of hers, heard by the tab before its Mate has it, shows the heading as it stands without both colours at once; breaks: the tab shows its own colour again, taken back long ago, until its Mate holds her undo", async () => {
+  let hold = false;
+  const held: Array<() => void> = [];
+  const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
+    // 7 ms is a step on its way between the Mates: held while `hold` says so.
+    later: (then, ms) => {
+      if (hold && ms === 7) held.push(then);
+      else void Promise.resolve().then(then);
+    },
+    lateMs: () => 7,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  const mira = mates.get("mira")!;
+  const ana = canvas(juno).store;
+  const tab = canvas(mira).store;
+  ana.getState().seatsHere(new Set(["tab"]));
+  tab.getState().seatsHere(new Set(["ana"]));
+  ana.getState().tellSteps((steps) => tab.getState().hearSteps(steps, "ana"));
+  tab.getState().tellSteps((steps) => ana.getState().hearSteps(steps, "tab"));
+  const colour = (store: DesignSessionStore, words: string, color: string) =>
+    store.getState().changeDesign({
+      screen: {
+        file: HOME,
+        edits: [{ kind: "style", nodes: [nodeOf(store, words)], set: { color } }],
+      },
+    });
+  // An older entry on the tab's stacks: what is later on the page may still be asked for.
+  colour(tab, "Fig", "#dddddd");
+  await answered(tab);
+  colour(tab, "Hello", "#aaaaaa");
+  await until(juno, (text) => text.includes("aaaaaa"));
+  colour(ana, "Hello", "#bbbbbb");
+  await until(mira, (text) => text.includes("bbbbbb"));
+  tab.getState().undoChange();
+  await answered(tab);
+  colour(tab, "Spring", "#cccccc");
+  await answered(tab);
+  await until(juno, (text) => text.includes("cccccc"));
+  hold = true;
+  ana.getState().undoChange();
+  const heading = (text: string) => /<h1[^>]*>/u.exec(text)?.[0] ?? "";
+  const meanwhile = heading(textOf(tab));
+  hold = false;
+  for (const then of held.splice(0)) then();
+  await until(mira, (text) => !heading(text).includes("bbbbbb"));
+  await alike(tab, mira);
+  expect([meanwhile, heading(textOf(tab))]).toEqual([heading(PAGE), heading(PAGE)]);
+});
+
 // witness: apps/web/src/components/zerops/designs/designSession.ts |       const gone = (step: OpStep) => letGo(step) || anotherMake(step) || went(step); →       const gone = (step: OpStep) => anotherMake(step) || went(step);
 it("PPL-HEARDLETGO: Ben's recolour of a heading reaches Ana's canvas over the room, and her Mate lets it go unsaved after his Mate never saves it: her canvas shows the heading as her Mate does; one her Mate never hears waits on her canvas while Ben is in the room; breaks: his colour stands on her canvas for good, over what her Mate tells", async () => {
   const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {

@@ -669,3 +669,121 @@ it("PPL-BACKWITHHIS: Her undo of her deletion, waiting over a text that holds he
     '<div data-k="p2" class="absolute left-210">p2</div>',
   );
 });
+
+/** 1510's steps on one heading: a second tab's align to 717 and its undo, an align after it from 717 and that align's undo. */
+const alignsOf1510 = () => {
+  const P = `<title>Home</title>\n<body>\n  <div data-k="h3" class="absolute left-[40px] top-[200px]">h3</div>\n</body>\n`;
+  const page = { text: P, ids: idsOf(P, "c0") };
+  const h3 = page.ids.get(0)!;
+  const left = (seat: string, clock: number, from: string, to: string): OpStep => ({
+    seat,
+    clock,
+    file: F,
+    ops: [
+      {
+        op: "style",
+        id: h3,
+        prop: "left",
+        to,
+        from: null,
+        add: [`left-${to}`],
+        drop: [`left-${from}`],
+      },
+    ],
+  });
+  const undo = (seat: string, clock: number, of: number): OpStep => ({
+    seat,
+    clock,
+    file: F,
+    ops: [{ op: "undo", of: { seat, clock: of } }],
+  });
+  const tabAlign = left(BEN, 7, "[40px]", "[717px]");
+  const herAlign = left(ANA, 15, "[717px]", "169.5");
+  const tabBack = undo(BEN, 17, 7);
+  const herBack = undo(ANA, 29, 15);
+  const held = [tabAlign, herAlign, tabBack];
+  const text = { ...fileNow(F, page, held).file!, holds: holdsSaid(held) };
+  const holds = (one: OpStep) => holdsStep(text.holds, one.seat, one.clock);
+  /** h3's left as a canvas shows it, its steps laid over the text by every Mate's rules. */
+  const shown = (
+    own: ReadonlyArray<OpStep>,
+    heard: ReadonlyArray<OpStep>,
+    mine: ReadonlyArray<OpStep>,
+    known: ReadonlyArray<OpStep> = [],
+  ) => {
+    const atHand = new Map([...own, ...heard, ...mine].map((one) => [stampKey(one), one] as const));
+    const stepOf = (stamp: { seat: string; clock: number }) =>
+      atHand.get(stampKey(stamp)) ?? known.find((one) => stampKey(one) === stampKey(stamp));
+    const keeps = {
+      settingOf: (file: string, id: string, prop: string, tokens: ReadonlyArray<string>) =>
+        known.filter(
+          (one) =>
+            one.file === file &&
+            one.ops.some(
+              (op) =>
+                op.op === "style" &&
+                op.id === id &&
+                op.prop === prop &&
+                op.add.join(" ") === tokens.join(" "),
+            ),
+        ),
+      takesBack: (key: string) =>
+        known.some((one) => one.ops.some((op) => op.op === "undo" && stampKey(op.of) === key)),
+    };
+    const laid = overText(own, heard, holds, () => false, stepOf, text, mine, [], keeps);
+    const out = foldFile(F, text, stepsToFold(F, laid, atHand))!;
+    return /left-\S+?(?=[ "])/u.exec(elementOf(out.text, out.ids, h3)?.html ?? "")?.[0];
+  };
+  return { tabAlign, herAlign, tabBack, herBack, shown };
+};
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts | setter(known.settingOf(step.file, op.id, op.prop, tokens)); → undefined;
+it("PPL-KNOWNBACK: Ana's undo of her align, heard by her second tab over a text that holds her align, the tab's own earlier align to 717 and the tab's undo of it, shows the heading where it stands without her align (40) at once, the tab's own steps kept known though no entry of its stacks names them any more; breaks: the tab shows 717, a value nobody's page holds, until its Mate holds her undo", () => {
+  const { tabAlign, herAlign, tabBack, herBack, shown } = alignsOf1510();
+  expect([
+    shown([], [herAlign, herBack], [], [tabAlign, tabBack]),
+    shown([], [herAlign, herBack], [tabAlign, tabBack]),
+  ]).toEqual(["left-[40px]", "left-[40px]"]);
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |           return [{ ...op, to: op.from, from: op.to, add: op.drop, drop: op.add }]; →           return [];
+it("PPL-HELDUNDONOW: Her undo of a recolour her Mate holds shows at the press, laid over the text as the recolour's reverse; breaks: her undo of a held recolour waits for her Mate", () => {
+  const P = `<title>Home</title>\n<body>\n  <div data-k="h4" class="bg-[#123123]">h4</div>\n</body>\n`;
+  const page = { text: P, ids: idsOf(P, "c0") };
+  const h4 = page.ids.get(0)!;
+  const fill: OpStep = {
+    seat: ANA,
+    clock: 3,
+    file: F,
+    ops: [
+      {
+        op: "style",
+        id: h4,
+        prop: "background-color",
+        to: "#b0fcbf",
+        from: null,
+        add: ["bg-[#b0fcbf]"],
+        drop: ["bg-[#123123]"],
+      },
+    ],
+  };
+  const back: OpStep = {
+    seat: ANA,
+    clock: 4,
+    file: F,
+    ops: [{ op: "undo", of: { seat: ANA, clock: 3 } }],
+  };
+  const text = { ...fileNow(F, page, [fill]).file!, holds: holdsSaid([fill]) };
+  const atHand = new Map([fill, back].map((one) => [stampKey(one), one] as const));
+  const laid = overText(
+    [back],
+    [],
+    (one) => holdsStep(text.holds, one.seat, one.clock),
+    () => false,
+    (stamp) => atHand.get(stampKey(stamp)),
+    text,
+    [fill],
+  );
+  const out = foldFile(F, text, stepsToFold(F, laid, atHand))!;
+  expect(elementOf(out.text, out.ids, h4)?.html).toContain("bg-[#123123]");
+});

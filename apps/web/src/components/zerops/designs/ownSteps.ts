@@ -206,6 +206,24 @@ export function heardToDraw(
 }
 
 /**
+ * The steps a canvas keeps known though nothing else keeps them (`designSession`'s `known`), as a
+ * look op is followed back through them: those that set a look, and whether one takes a step back.
+ */
+export interface KnownSteps {
+  /** The known steps that set the look `prop` of the element `id` in `file` to `tokens`. */
+  readonly settingOf: (
+    file: string,
+    id: string,
+    prop: string,
+    tokens: ReadonlyArray<string>,
+  ) => ReadonlyArray<OpStep>;
+  /** Whether a known step takes back the step `key` (`stampKey`). */
+  readonly takesBack: (key: string) => boolean;
+}
+
+export const NO_KNOWN: KnownSteps = { settingOf: () => [], takesBack: () => false };
+
+/**
  * Over a Mate's text T, what is laid: what T lacks, never again what T says. T is right about all
  * it holds; laid over it are the person's steps it does not hold and others' heard steps it does
  * not hold (a heard one that will never be in any text, `gone`, dropped; one that would stand over
@@ -230,6 +248,12 @@ export function overText(
   mine: ReadonlyArray<OpStep>,
   /** What her waiting undos bring back under T (`broughtBack`). */
   brought: ReadonlyArray<BroughtThing> = [],
+  /**
+   * Steps T holds that this canvas no longer has for any other reason (hers no undo entry names
+   * any more, others' heard and let go), kept while an older entry on her stacks may still ask
+   * for them: only what a value is followed back through (`backTo`).
+   */
+  known: KnownSteps = NO_KNOWN,
 ): ReadonlyArray<OpStep> {
   const waiting = heard.filter((step) => !gone(step));
   // What T lacks: its steps it does not hold, and what rests on a thing one of those puts in.
@@ -344,10 +368,28 @@ export function overText(
     }
   };
   // The steps at hand, and which T holds as taken back.
-  const atHand = [
-    ...new Map([...own, ...mine, ...heard].map((one) => [stampKey(one), one] as const)).values(),
-  ];
-  const takenBackInT = new Set(atHand.filter(holds).flatMap((one) => undoneBy(one).map(stampKey)));
+  // Whether T holds a step, asked once a fold: a long day's holds are long to read.
+  const heldBy = new Map<string, boolean>();
+  const heldOnce = (key: string, step: OpStep) => {
+    let held = heldBy.get(key);
+    if (held === undefined) heldBy.set(key, (held = holds(step)));
+    return held;
+  };
+  // Read only where a look op is followed back (an undo T holds the step of), once a fold.
+  let followed:
+    | { readonly atHand: ReadonlyArray<OpStep>; readonly takenBackInT: ReadonlySet<string> }
+    | undefined;
+  const following = () => {
+    if (followed !== undefined) return followed;
+    const atHand = [
+      ...new Map([...own, ...mine, ...heard].map((one) => [stampKey(one), one] as const)).values(),
+    ];
+    followed = {
+      atHand,
+      takenBackInT: new Set(atHand.filter(holds).flatMap((one) => undoneBy(one).map(stampKey))),
+    };
+    return followed;
+  };
   /**
    * What a look op set its value back from, as T leaves it without the step: where that was a
    * step's value at hand that T holds as taken back, what that step set it from, and so on.
@@ -355,12 +397,21 @@ export function overText(
   const backTo = (step: OpStep, op: Extract<Op, { op: "style" }>): ReadonlyArray<string> => {
     let tokens = op.drop;
     const seen = new Set<string>([stampKey(step)]);
-    for (let found = true; found;) {
-      found = false;
-      for (const one of atHand) {
+    const { atHand, takenBackInT } = following();
+    // An earlier step T holds as taken back that set the value to `tokens`: at hand, or known by it.
+    const setter = (from: ReadonlyArray<OpStep>) =>
+      from.find((one) => {
         const key = stampKey(one);
-        if (seen.has(key) || !takenBackInT.has(key) || !holds(one) || !later(step, one)) continue;
-        const set = one.ops.find(
+        return (
+          !seen.has(key) &&
+          (takenBackInT.has(key) || known.takesBack(key)) &&
+          later(step, one) &&
+          heldOnce(key, one)
+        );
+      });
+    for (;;) {
+      const sets = (one: OpStep) =>
+        one.ops.find(
           (its): its is Extract<Op, { op: "style" }> =>
             its.op === "style" &&
             its.id === op.id &&
@@ -368,11 +419,12 @@ export function overText(
             its.add.length === tokens.length &&
             its.add.every((token) => tokens.includes(token)),
         );
-        if (set === undefined) continue;
-        seen.add(key);
-        tokens = set.drop;
-        found = true;
-      }
+      const one =
+        setter(atHand.filter((at) => sets(at) !== undefined)) ??
+        setter(known.settingOf(step.file, op.id, op.prop, tokens));
+      if (one === undefined) break;
+      seen.add(stampKey(one));
+      tokens = sets(one)!.drop;
     }
     return tokens;
   };

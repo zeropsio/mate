@@ -62,6 +62,7 @@ import {
   type Id,
   type IdMap,
   type IdText,
+  later,
   meaningOf,
   type Op,
   type OpStep,
@@ -139,6 +140,7 @@ import {
   thingsLetGo,
   underText,
   type BroughtThing,
+  type KnownSteps,
   type LastHeld,
 } from "./ownSteps";
 
@@ -1772,6 +1774,53 @@ export function createDesignSession(
   /** Their steps the Mate took that an undo or a redo on the stacks names: what it takes back. */
   const kept = new Map<string, OpStep>();
   /**
+   * Steps the Mate holds that nothing else keeps here (hers no entry names any more, others' heard
+   * and let go), kept while an entry on her stacks older than them, on their file, may still ask
+   * for them: an undo laid over a text that holds them follows a value back through them
+   * (`overText`'s `known`), so it gives back what stands without the undone step, never a value
+   * somebody took back since. A step this canvas never heard cannot be followed: her undo of an
+   * align, pressed before her canvas heard a colleague take back what the align stood on, shows
+   * the align's recorded value until her Mate answers.
+   */
+  const known = new Map<string, OpStep>();
+  /** The known steps by the look they set (`file`, element, prop), and what they take back. */
+  const knownSetting = new Map<string, Set<OpStep>>();
+  const knownTaking = new Map<string, number>();
+  const settingKey = (file: string, id: string, prop: string, tokens: ReadonlyArray<string>) =>
+    `${file}\n${id}\n${prop}\n${tokens.toSorted().join(" ")}`;
+  const toKnown = (key: string, step: OpStep) => {
+    if (known.has(key)) return;
+    known.set(key, step);
+    for (const op of step.ops)
+      if (op.op === "style") {
+        const at = settingKey(step.file, op.id, op.prop, op.add);
+        knownSetting.set(at, (knownSetting.get(at) ?? new Set()).add(step));
+      } else if (op.op === "undo")
+        knownTaking.set(stampKey(op.of), (knownTaking.get(stampKey(op.of)) ?? 0) + 1);
+  };
+  const fromKnown = (key: string) => {
+    const step = known.get(key);
+    if (step === undefined) return;
+    known.delete(key);
+    for (const op of step.ops)
+      if (op.op === "style") {
+        const at = settingKey(step.file, op.id, op.prop, op.add);
+        const set = knownSetting.get(at);
+        set?.delete(step);
+        if (set?.size === 0) knownSetting.delete(at);
+      } else if (op.op === "undo") {
+        const left = (knownTaking.get(stampKey(op.of)) ?? 1) - 1;
+        if (left > 0) knownTaking.set(stampKey(op.of), left);
+        else knownTaking.delete(stampKey(op.of));
+      }
+  };
+  const knownSteps: KnownSteps = {
+    settingOf: (file, id, prop, tokens) => [
+      ...(knownSetting.get(settingKey(file, id, prop, tokens)) ?? []),
+    ],
+    takesBack: (key) => knownTaking.has(key),
+  };
+  /**
    * By file, the things the Mate's text let go as they stood in the last text that held them (the
    * page itself by its file), an entry kept while a waiting step of the person's or one of her undo
    * and redo entries deletes it (her undo of it brings it back as it stood there).
@@ -2438,7 +2487,9 @@ export function createDesignSession(
             if (heardGoesAt(one) <= performance.now()) {
               heard.delete(key);
               if (one.known === null) gone.push(one.step);
+              else toKnown(key, one.step);
             }
+          keepNamed();
           for (const seat of seatLeft.keys())
             if (![...heard.values()].some((one) => one.seat === seat)) seatLeft.delete(seat);
           letGoOnGone(gone);
@@ -2558,7 +2609,8 @@ export function createDesignSession(
       }
       const gone = (step: OpStep) => letGo(step) || anotherMake(step) || went(step);
       const mine = new Map(all.map((step) => [stampKey(step), step] as const));
-      const stepOf = (stamp: StepStamp) => mine.get(stampKey(stamp)) ?? atHand.get(stampKey(stamp));
+      const stepOf = (stamp: StepStamp) =>
+        mine.get(stampKey(stamp)) ?? atHand.get(stampKey(stamp)) ?? known.get(stampKey(stamp));
       return stepsToFold(
         file,
         overText(
@@ -2570,6 +2622,7 @@ export function createDesignSession(
           on === undefined ? null : idText(on),
           [...mine.values(), ...[...kept.values()].filter((step) => step.file === file)],
           brought,
+          knownSteps,
         ),
         atHand,
       );
@@ -2857,7 +2910,24 @@ export function createDesignSession(
         const one = kept.get(key);
         if (one !== undefined) reach(one);
       }
-      for (const key of kept.keys()) if (!named.has(key)) kept.delete(key);
+      // By file, the oldest step an entry names: what is later on that file may still be asked for.
+      const oldest = new Map<string, OpStep>();
+      for (const key of named) {
+        const one = kept.get(key) ?? known.get(key);
+        if (one === undefined) continue;
+        const was = oldest.get(one.file);
+        if (was === undefined || later(was, one)) oldest.set(one.file, one);
+      }
+      const asked = (step: OpStep) => {
+        const from = oldest.get(step.file);
+        return from !== undefined && !later(from, step);
+      };
+      for (const [key, one] of kept)
+        if (!named.has(key)) {
+          kept.delete(key);
+          if (asked(one)) toKnown(key, one);
+        }
+      for (const [key, one] of known) if (named.has(key) || !asked(one)) fromKnown(key);
       keepLastHeld();
     };
 
