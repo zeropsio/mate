@@ -4639,3 +4639,49 @@ describe("a save another Mate's live step waits on", () => {
     );
   });
 });
+
+// witness: apps/server/src/zerops/design/designSteps.ts |       if (!then.ids.has(op.id) && carried(op.id)) continue; →       if (false) continue;
+it("DG-CARRIEDANEW: A write that takes away what held a person's thing and puts in, in the same step, her thing as it stands (her change in it) takes it with the rest: nothing of hers is kept out, and the page holds it once; breaks: she changes a word of the headline, the agent's small edit says the page anew, and the headline stands twice, once at the top of the page", () => {
+  const FILE = "home.html";
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "opal" };
+  const hero = (h1: string) =>
+    `<section data-name="Hero" class="bg-surface"><div class="mx-auto"><h1 class="text-7xl">${h1}</h1><p>Twelve cabins</p></div></section>`;
+  const text = `<!doctype html>\n<html>\n<body>\n  <x-site-header data-name="Header"></x-site-header>\n  ${hero("Wake above the clouds")}\n</body>\n</html>\n`;
+  const wrote: IdText = { text, ids: idsOf(text, "c0") };
+  const h1 = wrote.ids.get(3)!;
+  const typed: Mine = {
+    step: {
+      seat: "opal.t1",
+      clock: 19,
+      file: FILE,
+      ops: [
+        { op: "runs", id: h1, to: ["Sleep above the clouds"], from: ["Wake above the clouds"] },
+      ],
+    },
+    by: ana,
+  };
+  const page = fileNow(FILE, wrote, [typed.step]).file!;
+  // The helper's write as an outside spelling makes the take say it: the hero said anew, holding her words.
+  const after = page.text.replace("<p>Twelve cabins</p>", "<p>Twelve cabins, high up</p>");
+  const said: ReadonlyArray<Op> = [
+    {
+      op: "delete",
+      id: wrote.ids.get(1)!,
+      ids: [1, 2, 3, 4].map((at) => wrote.ids.get(at)!),
+      parent: "body",
+      after: wrote.ids.get(0)!,
+      was: hero("Sleep above the clouds"),
+    },
+    {
+      op: "insert",
+      id: "s:opal:21:0",
+      parent: "body",
+      after: wrote.ids.get(0)!,
+      html: hero("Sleep above the clouds").replace("Twelve cabins", "Twelve cabins, high up"),
+    },
+  ];
+  const ops = theirsStand({ file: FILE, page, steps: [typed], after, said, saw: 12 });
+  const left = fileNow(FILE, page, [{ seat: "opal", clock: 21, file: FILE, ops }]).file!.text;
+  assert.strictEqual(left.split("Sleep above the clouds").length - 1, 1);
+  assert.strictEqual(left, after);
+});

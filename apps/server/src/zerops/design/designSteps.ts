@@ -27,6 +27,7 @@ import {
   type IdText,
   madeIds,
   madeOn,
+  meaningOf,
   type Op,
   type OpStep,
   needsOf,
@@ -1358,6 +1359,22 @@ const putAway = (
   const shown = (one: IdText): Shown => ({ page: one, ids: new Set(one.ids.values()) });
   const [before, now, then] = [shown(seen), shown(page), shown(left)];
   const written = new Set(ops.flatMap(thingsOf));
+  // What the write puts in anew, as the page after reads it: a thing of hers it takes away whose
+  // very element, as it stands with her change, is one of those goes with nothing of hers put away.
+  let anew: ReadonlySet<string> | undefined;
+  const carried = (id: Id) => {
+    const hers = elementSource(page, id);
+    if (hers === null) return false;
+    anew ??= new Set(
+      ops
+        .flatMap((op) => (op.op === "insert" ? insertedIds(op) : []))
+        .flatMap((one) => {
+          const source = elementSource(left, one);
+          return source === null ? [] : [meaningOf(source)];
+        }),
+    );
+    return anew.has(meaningOf(hers));
+  };
   const stands = standingOf(known.map(({ step }) => step));
   for (const mine of known) {
     const { step } = mine;
@@ -1376,6 +1393,8 @@ const putAway = (
       const aspect = aspectOf(op);
       if (aspect === null || !("id" in op) || typeof op.id !== "string") continue;
       if (!thingsOf(op).some((id) => written.has(id))) continue;
+      // Her thing taken away and put in again as it stands: nothing of hers is put away.
+      if (!then.ids.has(op.id) && carried(op.id)) continue;
       if (touched && made.has(op) && now.ids.has(op.id) && !then.ids.has(op.id)) {
         lost.set(op.id, { mine, op, gone: true });
         continue;
@@ -2050,6 +2069,16 @@ const keysOf = (file: string, op: Op): ReadonlyArray<Id> =>
   keysChanged(file, op).flatMap((one) =>
     "id" in one && typeof one.id === "string" ? [one.id] : [],
   );
+/** An element's text in a page whose elements have `ids` in document order (its body aside); null: none. */
+const elementSource = (page: IdText, id: Id): string | null => {
+  const at = [...page.ids].find(([, one]) => one === id)?.[0];
+  if (at === undefined) return null;
+  const tree = readScreen(page.text);
+  const node = [...tree.nodes.values()]
+    .filter((one) => one.id !== tree.body)
+    .toSorted((x, y) => x.range[0] - y.range[0])[at];
+  return node === undefined ? null : page.text.slice(node.range[0], node.range[1]);
+};
 /** The elements an op says something of. */
 const thingsOf = (op: Op): ReadonlyArray<Id> => [
   ...("id" in op && typeof op.id === "string" ? [op.id] : []),
