@@ -130,10 +130,10 @@ export const leaseTaskSettled = (b: StepBuilder, runId: RunId | null, outcome: E
   );
 };
 
-/** Each bound holding gets a release request. A request still in flight keeps its place. */
-export const askLeaseRelease = (b: StepBuilder): void => {
+/** Each selected holding gets a release request. A request still in flight keeps its place. */
+export const askLeaseRelease = (b: StepBuilder, leases = b.state.leases): void => {
   const pending = Object.values(b.state.effects);
-  for (const { lease } of b.state.leases) {
+  for (const { lease } of leases) {
     if (pending.some(({ leaseRelease }) => leaseRelease && sameHolding(leaseRelease, lease))) {
       continue;
     }
@@ -156,7 +156,7 @@ export const askLeaseRelease = (b: StepBuilder): void => {
   }
 };
 
-const sameHolding = (a: LeaseReleaseTarget, b: LeaseReleaseTarget): boolean =>
+export const sameHolding = (a: LeaseReleaseTarget, b: LeaseReleaseTarget): boolean =>
   a.alias === b.alias && a.acquiredAt === b.acquiredAt;
 
 const decodeLeaseReleaseResult = Schema.decodeUnknownOption(LeaseReleaseResult);
@@ -184,4 +184,6 @@ export const leaseReleaseSettled = (
   ) {
     b.emit({ _tag: "LeaseUnbound", alias: target.alias });
   }
+  // Archived again before the withdrawal was recorded, while that request still kept its place.
+  if (result.outcome === "withdrawn" && b.state.archived) askLeaseRelease(b);
 };

@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 import type { LeaseReleaseTarget } from "@t3tools/contracts";
 
 import { Conversations } from "../Conversations.ts";
+import { sameHolding } from "../domain/decide.lease.ts";
 import { leaseHoldingId } from "../domain/state.ts";
 import type { EffectHandler } from "../outbox/EffectWorker.ts";
 import { LeaseRelease } from "../ports.ts";
@@ -24,8 +25,14 @@ export const makeLeaseRelease = Effect.gen(function* () {
         if (Option.isNone(state)) {
           return { _tag: "Retry", reason: "the conversation's record could not be read" } as const;
         }
-        if (!state.value.archived) return ok({ outcome: "withdrawn" });
-        const leaseId = leaseHoldingId(row.payload as LeaseReleaseTarget);
+        const target = row.payload as LeaseReleaseTarget;
+        if (
+          !state.value.archived ||
+          !state.value.leases.some(({ lease }) => sameHolding(target, lease))
+        ) {
+          return ok({ outcome: "withdrawn" });
+        }
+        const leaseId = leaseHoldingId(target);
         if (leaseId === null) {
           return ok({ outcome: "failed", reason: "zcp did not name the identity of this holding" });
         }

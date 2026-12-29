@@ -160,7 +160,7 @@ it("AD-ARCHIVE-REOPENED: An archive opened again shows what it held at once and 
   const atoms = AtomRegistry.make();
   const store = makeAccountStore(atoms);
   let served = empty;
-  const reads = makeArchiveReads(store, { read: () => Effect.sync(() => served) });
+  const reads = makeArchiveReads(store, { read: () => Effect.promise(async () => served) });
   try {
     const first = until(store, () => !shown(store).isLoading);
     const close = reads.demand(env);

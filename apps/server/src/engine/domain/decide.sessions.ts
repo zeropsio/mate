@@ -21,6 +21,7 @@ import {
   type SessionRecord,
 } from "./state.ts";
 import { ENGINE, type StepBuilder } from "./decide.step.ts";
+import { askLeaseRelease } from "./decide.lease.ts";
 import { closeHelperCalls, LOST_HOW, noteLostWork, workLives } from "./decide.lostWork.ts";
 import { settleLateSteers } from "./decide.queue.ts";
 
@@ -248,4 +249,10 @@ export const sessionClosed = (
     }
   }
   noteLostWork(b);
+  // zcp counted this session among those in the copy. Only that refusal has a new answer.
+  // A refusal for unsaved work stands until the person archives again.
+  for (const bound of b.state.leases) {
+    const { kept } = bound.lease;
+    if (b.state.archived && kept !== undefined && kept.sessions > 0) askLeaseRelease(b, [bound]);
+  }
 };

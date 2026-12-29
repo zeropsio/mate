@@ -98,7 +98,8 @@ export function makeArchiveReads(
         );
       const made = {
         count: 1,
-        again: streamOf(store.state(), scope).fault !== null,
+        // An archive opened again shows what it held and is read again behind it.
+        again: true,
       } as {
         count: number;
         again: boolean;
@@ -129,7 +130,6 @@ export function makeArchiveReads(
                     yield* signal(scope, { kind: "handshake" });
                     const generation = streamOf(store.state(), scope).generation;
                     const held = store.state().facts.get(`mateArchive:${id}`);
-                    // Remount retains the sampled answer; an archive action or explicit retry asks the owner again.
                     if (
                       held?.content.kind !== "value" ||
                       held.access !== "allowed" ||

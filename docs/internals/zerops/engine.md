@@ -74,9 +74,15 @@ The inventory sent to HQ takes its live writers from the engine's runs and the c
 
 - The conversation owns its set of bound leases and records which task acquired each one. The
   `where` preface for each eligible run sends zcp every bound alias. Archiving asks zcp to release
-  each exact holding by alias and acquisition timestamp. A refusal or a failure keeps that holding
+  each holding by alias and acquisition timestamp only while the conversation remains archived
+  and bound to that holding. A refusal or a failure keeps that holding
   bound with what zcp said its copy holds (`ThreadLease.kept`), which Settings, Archive says until
-  the conversation is brought back. No answer is asked again over minutes, then kept as a failure.
+  the conversation is brought back. Each try may wait three minutes, so ten unanswered tries can
+  take about half an hour before the engine records a failure.
+  Closing a session retries only refusals that counted sessions, and archiving again during a
+  withdrawal renews the request once the engine records the withdrawal.
+  If a complete read finds only archived holders, the engine offers the reused copy to the new
+  conversation and removes the old bindings unless a task could block the transfer.
   A continuation carries the task into its next run. HQ owns the link between a task and its
   Draft based on the task zcp sends in the open.
 

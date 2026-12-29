@@ -52,6 +52,8 @@ interface HeldTask {
 /** A conversation bound to a lease, as its record holds it: one binding per lease. */
 export interface LeaseBinding {
   readonly conversation: ThreadId;
+  /** Whether the conversation that holds this lease is archived. */
+  readonly archived: boolean;
   readonly alias: string;
   /** The task whose run acquired the lease; `null`: none. */
   readonly taskId: string | null;
@@ -241,10 +243,7 @@ export interface LeaseFacts {
   readonly checkpoint?: CheckedRead;
   /** The leases this call acquired, excluding holds zcp reused. */
   readonly acquired?: ReadonlyArray<ThreadLease>;
-  /**
-   * The holdings an acquire returned as already held, bound only where no conversation holds them,
-   * and the run that made the acquire.
-   */
+  /** The holdings that zcp reused for this acquire. */
   readonly reused?: ReadonlyArray<ZeropsLease>;
   readonly origin?: AcquireOrigin;
 }
@@ -301,8 +300,9 @@ export const leaseFactsOf = (
  * branch spanning several app parts holds one lease per part's pool, and its conversation goes on
  * showing the others; another app's lease of the same branch is another group), never one another
  * conversation acquired in this call, nor one its own acquire in this call binds; then the
- * acquiring conversation is bound to every newly acquired lease, and to every reused one no
- * conversation holds, which only a read of every conversation's record can say (`complete`).
+ * acquiring conversation is bound to every newly acquired lease. After a complete read it also
+ * takes reused copies that only other archived conversations hold or that nobody holds.
+ * Those archived conversations unbind first unless a task could cause the engine to refuse the bind.
  */
 export const leaseChangesFor = (
   facts: LeaseFacts,
@@ -386,16 +386,24 @@ export const leaseChangesFor = (
     const lease = boundNext(binding);
     return lease === undefined ? [] : [{ binding, lease }];
   });
-  const unheld = !complete
-    ? []
-    : reused.flatMap((entry) => {
-        const lease = threadLeaseOf(entry);
-        return lease === undefined ||
-          bindings.some((binding) => !ended.includes(binding) && holds(binding, entry)) ||
-          taken.some((next) => next.lease.alias === entry.alias)
-          ? []
-          : [lease];
-      });
+  const unheld: ThreadLease[] = [];
+  if (complete && origin !== undefined) {
+    for (const entry of reused) {
+      const lease = threadLeaseOf(entry);
+      if (lease === undefined || taken.some((next) => next.lease.alias === entry.alias)) continue;
+      const holders = bindings.filter(
+        (binding) => !ended.includes(binding) && holds(binding, entry),
+      );
+      if (
+        holders.every(
+          (binding) => binding.archived && binding.conversation !== origin?.conversation,
+        )
+      ) {
+        if (held.length === 0) ended.push(...holders);
+        unheld.push(lease);
+      }
+    }
+  }
   const binds = [...acquired, ...unheld];
   const providerTurnId = origin?.providerTurnId;
   const acquireRun = providerTurnId === undefined ? {} : { providerTurnId };

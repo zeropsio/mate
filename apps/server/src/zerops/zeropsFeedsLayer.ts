@@ -349,8 +349,9 @@ const ZeropsLifecycleLive = Layer.unwrap(
       },
       // A conversation whose record could not be read leaves the list incomplete, never unbound.
       leaseBindings: Effect.map(engine.leases, ({ leases, complete }) => ({
-        bindings: leases.map(({ conversationId, lease, taskId, taskTitle }) => ({
+        bindings: leases.map(({ conversationId, archived, lease, taskId, taskTitle }) => ({
           conversation: ThreadId.make(conversationId),
+          archived,
           alias: lease.alias,
           taskId,
           taskTitle,

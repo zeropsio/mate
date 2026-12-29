@@ -663,6 +663,7 @@ export const conversationIds = Effect.gen(function* () {
 export interface ConversationLeases {
   readonly leases: ReadonlyArray<{
     readonly conversationId: ConversationId;
+    readonly archived: boolean;
     readonly lease: ThreadLease;
     readonly taskId: string | null;
     /** That task's title, as the conversation heads it; `null`: no task, or none it holds. */
@@ -772,8 +773,7 @@ export const readConversationLeases = Effect.gen(function* () {
   const leases: Array<ConversationLeases["leases"][number]> = [];
   let complete = true;
   for (const conversationId of yield* conversationIds) {
-    const bound = yield* conversations.state(conversationId).pipe(
-      Effect.map((state) => state.leases),
+    const state = yield* conversations.state(conversationId).pipe(
       Effect.catchCause((cause) =>
         Effect.logWarning("Mate engine: a conversation's record could not be read", {
           conversationId,
@@ -781,11 +781,11 @@ export const readConversationLeases = Effect.gen(function* () {
         }).pipe(Effect.as(undefined)),
       ),
     );
-    if (bound === undefined) complete = false;
+    if (state === undefined) complete = false;
     else {
-      for (const { lease, taskId } of bound) {
+      for (const { lease, taskId } of state.leases) {
         const taskTitle = taskId === null ? null : yield* takenTaskTitle(conversationId, taskId);
-        leases.push({ conversationId, lease, taskId, taskTitle });
+        leases.push({ conversationId, archived: state.archived, lease, taskId, taskTitle });
       }
     }
   }
