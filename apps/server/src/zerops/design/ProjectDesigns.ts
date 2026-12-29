@@ -240,6 +240,8 @@ type Taken = {
   readonly page: Held;
   /** A copy's write that says the page anew (`saysAnew`): what the page it was made on held. */
   readonly saw?: HoldsSaid;
+  /** A copy's write that changed what other agents changed after its reading: who, to be told. */
+  readonly over?: ReadonlyArray<string>;
 };
 /**
  * How the take of one file that reads ends: exactly one of three (now/three-ends). `same`: the
@@ -2067,6 +2069,33 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             person === undefined &&
             page.holds !== undefined &&
             saysAnew(there, base, ops);
+          // What it changed that another agent changed after its reading: its write stands, and it
+          // is told whose, once at its next words (a person's the law holds).
+          const VALUES = ["class", "style", "attr", "text", "runs"];
+          const valued = new Set(
+            ops.flatMap((op) => (VALUES.includes(op.op) && "id" in op ? [String(op.id)] : [])),
+          );
+          const over =
+            was === undefined
+              ? []
+              : steps.flatMap(({ step, ...one }) =>
+                  step.file === there &&
+                  step.clock > saw &&
+                  !("by" in one && one.by?.kind === "person") &&
+                  !("conversation" in one && one.conversation === copy) &&
+                  step.ops.some(
+                    (op) => VALUES.includes(op.op) && "id" in op && valued.has(String(op.id)),
+                  )
+                    ? [whoseStep({ step }, (mate) => matesCalled.get(mate) ?? "Another Mate")]
+                    : [],
+                );
+          const overBy = [
+            ...new Set(
+              over.map(({ id, name: called }) =>
+                id === me ? OWN_CONVERSATION : `${called}'s agent`,
+              ),
+            ),
+          ];
           const take: Taken = {
             there,
             ops,
@@ -2075,6 +2104,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             standing,
             page,
             ...(anew ? { saw: page.holds } : {}),
+            ...(overBy.length === 0 ? {} : { over: overBy }),
           };
           // Its taking a page away goes only where nobody else changed the page after the last
           // put-in brought it to its copy: else the page stands, said once.
@@ -2252,6 +2282,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           });
         });
 
+      /** Whose newer values its write changed, said at its next words, once a page. */
+      const toldOver = ({ there, over }: Taken) =>
+        Effect.gen(function* () {
+          if (copy === undefined || over === undefined) return;
+          const key = (yield* keysNow).get(there);
+          if (key == null) return;
+          const before = notIn[key];
+          notIn[key] = {
+            ...(before ?? { who: [], cut: false, removal: false }),
+            over: [...new Set([...(before?.over ?? []), ...over])],
+          };
+        });
       for (const file of new Set(files)) {
         const now = yield* readNow(folder, file, aside?.at);
         const hand = drawn.get(name)?.get(file);
@@ -2293,10 +2335,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           case "steps":
             yield* stepOf(now, end, person);
             if (end.said !== null) keptOut.push({ file: end.there, ...end.said });
+            yield* toldOver(end);
             break;
           case "refused":
             // What the law let through is steps as any; the folder is put right for the rest.
             yield* stepOf(now, end, person);
+            yield* toldOver(end);
             putRight.add(end.there);
             if (end.said !== null) keptOut.push({ file: end.there, ...end.said });
             // Its conversation is told at its next words, once a page, the names joined.

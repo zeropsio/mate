@@ -135,6 +135,8 @@ const DesignCopy = Schema.Struct({
         emptied: Schema.optionalKey(Schema.Boolean),
         /** Its page said anew gave way to a later one said anew, by these. */
         replaced: Schema.optionalKey(Schema.Array(Schema.String)),
+        /** Its write changed what these agents changed after it read the page. */
+        over: Schema.optionalKey(Schema.Array(Schema.String)),
       }),
     ),
   ),

@@ -24,7 +24,7 @@ const DAY = page(
 const EVENING = page(
   '<div class="absolute left-[0px] top-[0px] w-[1280px] h-[300px] bg-[#334466]">Peaks</div>\n<div class="absolute left-[600px] top-[200px] w-[40px] h-[40px] bg-[#ffcc66]">Lamp</div>\n',
 );
-const colour = (text: string) => /bg-\[#([0-9a-f]{6})\]">Peaks/u.exec(text)?.[1];
+const colour = (text: string) => /h-\[300px\] bg-\[#([0-9a-f]{6})\]/u.exec(text)?.[1];
 
 /** Juno, a Mate whose HQ does not answer, with Ana's day page of Summit. */
 const juno = Effect.gen(function* () {
@@ -165,6 +165,47 @@ it.live(
       yield* mate.turn(fs.writeFileString(mate.inCopy, DAY));
       colours.push(colour(yield* mate.read(mate.inDesign)));
       assert.deepStrictEqual(colours, ["335577", "aa5533", "88aacc"]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  40_000,
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                   step.clock > saw && →                   false &&
+it.live(
+  "DG-OVERTOLD: An agent that read Summit by day and writes it whole from that reading after another conversation recoloured the mountains keeps its write, and is told once at its next words that it changed what the other changed after its reading; breaks: the other's colour goes back without a word to anybody",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const read = new Map([
+        ["summit", { named: [], whole: ["home.html"], wholeAny: false, part: [], partAny: false }],
+      ]);
+      yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* mate.project.callEnded("c1", read);
+      yield* mate.project.copyFor("c2", ["summit"], false);
+      yield* fs.writeFileString(
+        mate.inCopy.replace("/c1/", "/c2/"),
+        DAY.replace("88aacc", "aa5533"),
+      );
+      yield* Effect.sleep("1500 millis");
+      yield* mate.project.turnEnded("c2");
+      yield* Effect.sleep("1000 millis");
+      const recoloured = colour(yield* mate.read(mate.inDesign));
+      yield* mate.turn(fs.writeFileString(mate.inCopy, DAY.replace(">Peaks<", ">Summit peaks<")));
+      const after = yield* mate.read(mate.inDesign);
+      const { kept } = yield* mate.project.copyFor("c1", ["summit"], false);
+      const { kept: again } = yield* mate.project.copyFor("c1", ["summit"], false);
+      assert.deepStrictEqual(
+        [recoloured, colour(after), after.includes(">Summit peaks<"), kept, again],
+        [
+          "aa5533",
+          "88aacc",
+          true,
+          [
+            "On home.html your write changed what another conversation of yours changed after you read the page, and yours stands. If you meant to keep theirs, put it back.",
+          ],
+          [],
+        ],
+      );
     }).pipe(Effect.scoped, Effect.provide(layer)),
   40_000,
 );

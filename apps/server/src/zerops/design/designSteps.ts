@@ -1640,6 +1640,8 @@ export type KeptWord = {
   readonly emptied?: boolean;
   /** Its page said anew was replaced by a later one said anew, by these (`saysAnew`). */
   readonly replaced?: ReadonlyArray<string>;
+  /** Its write changed what these agents changed after it read the page; its write stands. */
+  readonly over?: ReadonlyArray<string>;
 };
 
 /** A page's kept-out word joined with another on it: the names joined, a cut write and a removal each kept. */
@@ -1653,6 +1655,7 @@ export const keptJoin = (
   removal: removal || was?.removal === true,
   ...(was?.emptied === true ? { emptied: true } : {}),
   ...(was?.replaced === undefined ? {} : { replaced: was.replaced }),
+  ...(was?.over === undefined ? {} : { over: was.over }),
 });
 
 /** A line's first letter as a sentence starts it. */
@@ -1667,7 +1670,7 @@ export const keptLines = (
   kept: Readonly<Record<string, KeptWord>>,
   nameOf: (page: string) => string | null,
 ): ReadonlyArray<string> =>
-  Object.entries(kept).flatMap(([key, { who, cut, removal, emptied, replaced }]) => {
+  Object.entries(kept).flatMap(([key, { who, cut, removal, emptied, replaced, over }]) => {
     const page = nameOf(key);
     if (page === null) return [];
     // A file that is no text (a picture, a font) has no page to read: what stands is the design's.
@@ -1681,6 +1684,10 @@ export const keptLines = (
     if (replaced !== undefined)
       lines.push(
         `${upperFirst(replaced.join(" and "))} wrote ${page} whole since you wrote it, and that page stands in place of yours. Read it, and do not write it whole again unless you are asked to.`,
+      );
+    if (over !== undefined)
+      lines.push(
+        `On ${page} your write changed what ${over.join(" and ")} changed after you read the page, and yours stands. If you meant to keep theirs, put it back.`,
       );
     if (emptied === true)
       lines.push(
