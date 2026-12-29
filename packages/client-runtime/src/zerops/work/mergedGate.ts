@@ -115,8 +115,8 @@ const NO_READER: MergedGateReader = { id: undefined, nameOf: () => undefined };
 export type MergedGateState =
   /** HQ has not said of the application's next release. */
   | { readonly g: "unread" }
-  /** Nothing merged that Production lacks. `runs`: Production's version, where HQ names it. */
-  | { readonly g: "nothing"; readonly runs: string | null }
+  /** No changes wait. If the gate is closed for another reason, HQ explains why in `says`. */
+  | { readonly g: "nothing"; readonly runs: string | null; readonly says?: string }
   /**
    * HQ reads what the next release would carry (its gate's `pending`), as after every merge: nothing
    * is known to wait or not. `yours`: whatever it carries, the release is the reader's to make.
@@ -160,11 +160,11 @@ export type MergedGateState =
       readonly halves: string | null;
     } & GateAsks)
   /**
-   * Merged work waits for a release that is not the reader's to make; `says`: HQ's why;
-   * `releasers`: who may release it, where HQ names them.
+   * If the gate is closed for everyone, `says` explains why. Otherwise `releasers` names who may release.
    */
   | ({
       readonly g: "noRelease";
+      readonly closed?: true;
       readonly count: number;
       readonly runs: string | null;
       readonly says: string | null;
@@ -294,6 +294,12 @@ export function mergedGateOf(
       halves: release.halves,
       ...asks,
     };
+  if (work?.release.gate === "closed" && release.refused && release.says !== null) {
+    const says = release.says;
+    return count === 0
+      ? { g: "nothing", runs, says }
+      : { g: "noRelease", closed: true, count, runs, says, releasers: null, ...asks };
+  }
   if (!release.refused || count === 0) return { g: "nothing", runs };
   const releasers = releasersOf(release)?.map(person) ?? null;
   if (releasers?.length === 0) return { g: "noReleaser", count, runs, ...asks };
@@ -575,6 +581,7 @@ const PUT_LIVE = "put it live";
  * time where it reads no clock. `null` for a gate whose line tells a release instead.
  */
 export function releaserLine(gate: MergedGateState, reads?: GateClock): ReleaseCardLine | null {
+  if (gate.g === "noRelease" && gate.closed && gate.says !== null) return said(gate.says);
   switch (gate.g) {
     case "ready":
     case "unknown":
@@ -850,7 +857,7 @@ export function mergedGateView(
       return null;
     case "nothing":
       return {
-        head: "Nothing new to release",
+        head: gate.says ?? "Nothing new to release",
         detail: gate.runs === null ? null : `Production runs ${gate.runs}`,
         tone: "neutral",
         pill: null,
@@ -921,6 +928,7 @@ export function mergedGateView(
       return {
         head: waiting(gate.count),
         detail:
+          (gate.closed ? gate.says : null) ??
           askedWords(gate.request, { nowMs, clock }) ??
           (can === null ? gate.says : `${can.words} can release`),
         tone: "neutral",
