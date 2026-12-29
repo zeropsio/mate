@@ -3,7 +3,9 @@
  * the handler adopt prior evidence (a previous attempt that landed before a crash) before it acts,
  * and sends a terminal outcome back as `EffectSettled` through the owner's actor, which records it
  * in the same transaction as its consequences. The outcome is written to its row first, so a tell
- * that fails is told again (with backoff, and at boot) instead of leaving the row running. A
+ * that fails is told again (with backoff, and at boot) instead of leaving the row running, and a
+ * write of a claimed row's fate that storage refuses (a full disk, a lock) is written again until
+ * it lands, the effect never run twice for it. A
  * replay-safe handler's failure backs off and retries by its owner kind's policy (a conversation's
  * five quick tries; the crew's ten, minutes apart, so an ssh hiccup passes); past it, it fails for
  * good. A process-bound handler's failure is its outcome: it may have acted, so it is never tried
@@ -33,6 +35,7 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import type * as Scope from "effect/Scope";
 import type {
   MateRestart,
@@ -50,6 +53,7 @@ import { EngineSignals } from "../EngineSignals.ts";
 import { advanceBoot } from "../../spi/serverCommandReadiness.ts";
 import type { EngineStoreError } from "../store/EngineStore.ts";
 import {
+  backoffMs,
   EffectOutbox,
   OWNER_RETRY,
   retryPolicyOf,
@@ -136,6 +140,25 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
   /** A write that changes what the pools may claim or when: the pools look again. */
   const rung = <A, E>(write: Effect.Effect<A, E>) => Effect.tap(write, () => signals.effects.ring);
 
+  /**
+   * Writes what became of a row this fiber claimed. Nothing else moves it on: a running row holds
+   * its lane until the next boot. So a write storage refuses (a full disk, a lock) is written
+   * again, `backoffMs` apart, until storage takes it; the effect itself is never run again for it.
+   * The wait is interruptible: a server that stops leaves the row to the next boot.
+   */
+  const written = Effect.fnUntraced(function* <A>(write: Effect.Effect<A, EngineStoreError>) {
+    for (let refused = 1; ; refused++) {
+      const result = yield* Effect.result(write);
+      if (Result.isSuccess(result)) return result.success;
+      if (refused === 1 || refused % 10 === 0)
+        yield* Effect.logWarning("engine effect outcome not written yet", {
+          refused,
+          cause: result.failure,
+        });
+      yield* Effect.sleep(backoffMs(refused));
+    }
+  });
+
   const attempt = (row: EffectRow): Effect.Effect<HandlerResult> => {
     const handler = handlers.get(row.kind);
     if (handler === undefined) {
@@ -212,7 +235,7 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
   });
 
   const settle = Effect.fnUntraced(function* (row: EffectRow, outcome: EffectOutcome) {
-    yield* outbox.settling(row.effectId, outcome, yield* Clock.currentTimeMillis);
+    yield* written(outbox.settling(row.effectId, outcome, yield* Clock.currentTimeMillis));
     yield* tell(row, outcome);
   });
 
@@ -243,7 +266,7 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
         (yield* hold.park(row.effectId, under === "report" ? "report" : "turn"))
       ) {
         // Rung: an update called off while it was claimed finds it pending again.
-        yield* rung(outbox.putBack(row));
+        yield* rung(written(outbox.putBack(row)));
         return true;
       }
       const waitsOn = handlers.get(row.kind)?.waitsOn;
@@ -252,7 +275,7 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
       if (waits?._tag === "Success" && waits.value) {
         // An outcome recorded while it looked is the receipt: rung, it looks again at once.
         if (recorded === before) waiting.add(row.effectId);
-        yield* rung(outbox.putBack(row));
+        yield* rung(written(outbox.putBack(row)));
         return true;
       }
       const result: HandlerResult =
@@ -265,11 +288,13 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
           yield* settle(row, { kind: "failed", reason: result.reason });
         } else {
           yield* rung(
-            outbox.retry(
-              row,
-              yield* Clock.currentTimeMillis,
-              result.reason,
-              policy.delayMs(row.attempt),
+            written(
+              outbox.retry(
+                row,
+                yield* Clock.currentTimeMillis,
+                result.reason,
+                policy.delayMs(row.attempt),
+              ),
             ),
           );
         }

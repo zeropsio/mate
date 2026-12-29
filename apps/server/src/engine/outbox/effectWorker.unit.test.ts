@@ -561,6 +561,49 @@ it.effect(
   },
 );
 
+// witness: apps/server/src/engine/outbox/EffectWorker.ts | yield* written(outbox.settling(row.effectId, outcome, yield* Clock.currentTimeMillis)); → yield* outbox.settling(row.effectId, outcome, yield* Clock.currentTimeMillis);
+it.effect(
+  "EO-SETTLEWRITE: A claimed effect's outcome that storage refuses twice is written once it takes writes again, without the effect running again, and the next effect of that conversation runs; breaks: one full disk or lock holds the conversation until the server restarts",
+  () => {
+    const acts: Array<string> = [];
+    const echo: EffectHandler = {
+      kind: "test.echo",
+      run: (row) => Effect.sync(() => (acts.push(row.effectId), done())),
+    };
+    return Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const worker = yield* makeEffectWorker(newBoot());
+      const c = ConversationId.make("full");
+      yield* enqueue(c, [{ id: "full/e/test.echo/1" }, { id: "full/e/test.echo/2" }]);
+      yield* sql`
+        CREATE TRIGGER full BEFORE UPDATE OF state ON engine_effect WHEN NEW.state = 'settling'
+        BEGIN SELECT RAISE(ABORT, 'SQLITE_FULL'); END
+      `;
+      const first = yield* worker.runOnce.pipe(Effect.forkChild({ startImmediately: true }));
+      // Refused at once and again `backoffMs(1)` later; storage takes writes before the third.
+      yield* TestClock.adjust(100);
+      const whileFull = yield* rowState("full/e/test.echo/1");
+      yield* sql`DROP TRIGGER full`;
+      yield* TestClock.adjust(200);
+      const settledFirst = yield* Effect.exit(Fiber.join(first));
+      const ranNext = yield* worker.runOnce;
+      expect({
+        whileFull,
+        settledFirst: settledFirst._tag,
+        ranNext,
+        acts,
+        rows: [yield* rowState("full/e/test.echo/1"), yield* rowState("full/e/test.echo/2")],
+      }).toEqual({
+        whileFull: "running",
+        settledFirst: "Success",
+        ranNext: true,
+        acts: ["full/e/test.echo/1", "full/e/test.echo/2"],
+        rows: ["done", "done"],
+      });
+    }).pipe(Effect.provide(engineLayer(":memory:", handlersOf(echo))));
+  },
+);
+
 /** Whether a ring reached `bell` since it was armed. */
 const heard = (bell: Doorbell) =>
   Effect.gen(function* () {
