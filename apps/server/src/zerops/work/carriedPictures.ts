@@ -318,37 +318,50 @@ export const makeCarriedPictures = Effect.gen(function* () {
   return { keep, carry };
 });
 
-/** What a message's agent is given of its kept pictures: the attachments, and the targets they stand for. */
-export interface AttachedPictures {
+/**
+ * What a message's run is given of the pictures that came with it: the attachments its agent gets,
+ * the target each stands for (picture n is the n-th), and the pictures its item names by those
+ * targets, each the conversation's own occurrence of the attachment's bytes.
+ */
+export interface HandedOver {
   readonly attachments: ReadonlyArray<ChatImageAttachment>;
-  /** The target each attachment stands for, in their order: picture n is the n-th. */
   readonly attached: ReadonlyArray<string>;
+  readonly pictures: ReadonlyArray<NotePicture>;
 }
 
-const NONE: AttachedPictures = { attachments: [], attached: [] };
+const NONE: HandedOver = { attachments: [], attached: [], pictures: [] };
+
+/** The occurrence a kept picture's asset reference names; none for another reference. */
+const occurrenceOf = (picture: NotePicture): string | undefined =>
+  /^mate-asset:([a-f0-9-]{36})$/u.exec(picture.asset ?? "")?.[1];
 
 /**
- * A message's kept pictures claimed for `conversation` as a person's attached pictures are; one
- * that can no longer be read is left out, and a refused claim gives none: they stay captions.
+ * A message's kept pictures handed to `conversation` as it is sent there, as a person's attached
+ * pictures are: claimed for it, each its own occurrence of the same bytes, named for the send
+ * (`sendId`, its command id) so the same send told again after a restart is the same one, and a
+ * send let go of forgets none another send holds. A conversation opens only its own
+ * occurrences, so the item names those, never the messages' own. One that can no longer be read is
+ * left out, and a refused claim gives none: they stay captions.
  */
-export const attachKept = (
+export const handOverKept = (
   /** The Mate's state directory, where its asset store is. */
   stateDir: string,
   conversation: ConversationId,
+  sendId: string,
   kept: ReadonlyArray<NotePicture>,
   claim: MessagePictures["Service"]["claim"],
-): Effect.Effect<AttachedPictures> =>
+): Effect.Effect<HandedOver> =>
   Effect.gen(function* () {
     if (kept.length === 0) return NONE;
     const store = contentAssetsAt(stateDir);
     const read = yield* Effect.forEach(kept, (picture) =>
       Effect.tryPromise(async () => {
-        const id = /^mate-asset:(.+)$/u.exec(picture.asset ?? "")?.[1];
+        const id = occurrenceOf(picture);
         if (id === undefined) return CAPTION;
         const original = (await store.occurrence(id)).original;
         if (original.status !== "ready") return CAPTION;
         const bytes = await NodeFSP.readFile((await store.object(original.digest)).path);
-        return { target: picture.target, mimeType: original.mimeType, bytes };
+        return { picture, mimeType: original.mimeType, bytes };
       }).pipe(Effect.match({ onFailure: () => CAPTION, onSuccess: (read) => read })),
     );
     const given = read.filter((each) => each !== CAPTION);
@@ -357,17 +370,67 @@ export const attachKept = (
       conversation,
       given.map(({ mimeType, bytes }, index) => ({
         type: "image",
-        name: `picture-${String(index + 1)}.${EXTENSIONS[mimeType] ?? "png"}`,
+        name: `picture-${String(index + 1)}-of-${sendId.replaceAll(":", "-")}.${EXTENSIONS[mimeType] ?? "png"}`,
         mimeType,
         sizeBytes: bytes.byteLength,
         dataUrl: `data:${mimeType};base64,${bytes.toString("base64")}`,
       })),
     ).pipe(Effect.match({ onFailure: () => REFUSED, onSuccess: (claimed) => claimed }));
     // Every picture is claimed, or none is.
-    return claimed === REFUSED
-      ? NONE
-      : {
-          attachments: claimed.filter((each): each is ChatImageAttachment => each.type === "image"),
-          attached: given.map(({ target }) => target),
-        };
+    if (claimed === REFUSED) return NONE;
+    const attachments = claimed.filter(
+      (each): each is ChatImageAttachment => each.type === "image",
+    );
+    return {
+      attachments,
+      attached: given.map(({ picture }) => picture.target),
+      pictures: given.flatMap(({ picture }, index) => {
+        const own = attachments[index]?.asset;
+        return own === undefined ? [] : [{ ...picture, asset: `mate-asset:${own.id}` }];
+      }),
+    };
   });
+
+/**
+ * Lets go of what a send that was not taken was handed: its attachments, and the conversation's
+ * occurrences of them, which nothing names.
+ */
+export const letGoOf = (
+  stateDir: string,
+  handed: HandedOver,
+  release: MessagePictures["Service"]["release"],
+): Effect.Effect<void> =>
+  handed.attachments.length === 0
+    ? Effect.void
+    : Effect.andThen(
+        release(handed.attachments),
+        forget(
+          stateDir,
+          handed.attachments.flatMap(({ asset }) => (asset === undefined ? [] : [asset.id])),
+        ),
+      );
+
+/**
+ * Forgets the pictures a message came with, kept under the messages' own owner, once it ended: it
+ * is never sent again, and its item names the conversation's own.
+ */
+export const forgetKept = (
+  stateDir: string,
+  kept: ReadonlyArray<NotePicture>,
+): Effect.Effect<void> =>
+  forget(
+    stateDir,
+    kept.flatMap((picture) => occurrenceOf(picture) ?? []),
+  );
+
+const forget = (stateDir: string, ids: ReadonlyArray<string>): Effect.Effect<void> =>
+  ids.length === 0
+    ? Effect.void
+    : Effect.tryPromise(() =>
+        Promise.all(ids.map((id) => contentAssetsAt(stateDir).forget(id))),
+      ).pipe(
+        Effect.asVoid,
+        Effect.catchCause((cause) =>
+          Effect.logWarning("zerops mate messages: a picture could not be forgotten", cause),
+        ),
+      );

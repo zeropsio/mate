@@ -124,7 +124,13 @@ import { ZeropsProjectSigners } from "../ZeropsProjectSigners.ts";
 import { type SignerStanding, ZeropsSignerStanding } from "../ZeropsSignerStanding.ts";
 import { ZeropsStandUpReceipt } from "../ZeropsStandUpReceipt.ts";
 import { ZeropsTurnAdmission } from "../ZeropsTurnAdmission.ts";
-import { attachKept, SHOWN_PICTURE, shownTarget } from "./carriedPictures.ts";
+import {
+  forgetKept,
+  handOverKept,
+  letGoOf,
+  SHOWN_PICTURE,
+  shownTarget,
+} from "./carriedPictures.ts";
 import {
   arrivedProviders,
   dueOf,
@@ -548,6 +554,8 @@ export const makeMessageWork = Effect.gen(function* () {
         }))
       )
         return;
+      // Ended, it is never sent again, and its item names the conversation's own pictures.
+      yield* forgetKept(stateDir, record.pictures);
       const message = record.message;
       // An answer settled anyhow: the conversation that asked waits on it no more — told only
       // where it did not open there, which already said so.
@@ -855,9 +863,13 @@ export const makeMessageWork = Effect.gen(function* () {
       const reply = askForReply(commentOf(message)?.commentId);
       // The pictures that came with it are its agent's as a person's attached ones are: claimed
       // for the conversation, and let go of where the send was not taken.
-      const attached = yield* attachKept(
+      const sendId = CommandId.make(
+        record.attempt === 0 ? `mate-message:${id}` : `mate-message:${id}:${record.attempt}`,
+      );
+      const attached = yield* handOverKept(
         stateDir,
         conversationId,
+        sendId,
         settledNotice === undefined ? record.pictures : [],
         messagePictures.claim,
       );
@@ -873,21 +885,18 @@ export const makeMessageWork = Effect.gen(function* () {
                 told: [toldOf(message, ownerUserId, attached.attached), ...reply.told].join("\n\n"),
                 from: {
                   kind: "mate",
-                  message: mateMessageItemOf(message, record.pictures),
+                  message: mateMessageItemOf(message, attached.pictures),
                   ...reply.from,
                 },
               },
-          CommandId.make(
-            record.attempt === 0 ? `mate-message:${id}` : `mate-message:${id}:${record.attempt}`,
-          ),
+          sendId,
           principalOf(id, ownerUserId),
         )
         .pipe(
           Effect.onExit((exit) =>
-            attached.attachments.length === 0 ||
-            (Exit.isSuccess(exit) && exit.value._tag === "Accepted")
+            Exit.isSuccess(exit) && exit.value._tag === "Accepted"
               ? Effect.void
-              : messagePictures.release(attached.attachments),
+              : letGoOf(stateDir, attached, messagePictures.release),
           ),
         );
       if (result._tag === "Rejected") {

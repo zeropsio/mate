@@ -4,8 +4,13 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { expect, it } from "@effect/vitest";
-import { type MateMessage, ThreadId } from "@t3tools/contracts";
+import { ConversationId, type MateMessage, ThreadId } from "@t3tools/contracts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import type * as Path from "effect/Path";
 import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -14,7 +19,25 @@ import * as TestClock from "effect/testing/TestClock";
 import { contentAssetsAt } from "../../assets/ContentAssets.ts";
 import * as ServerConfig from "../../config.ts";
 import { snapshotOnlyReader, ZeropsMateKey } from "../ZeropsMateKey.ts";
-import { makeCarriedPictures, type ShownPicture, travelOf } from "./carriedPictures.ts";
+import { MessagePictures, PicturesRefused } from "../../engine/ports.ts";
+import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
+import { resolveImageAsset } from "../../assets/ImageAsset.ts";
+import * as ProjectFaviconResolver from "../../project/ProjectFaviconResolver.ts";
+import * as T3ProjectFileLoader from "../../project/T3ProjectFileLoader.ts";
+import * as WorkspacePaths from "../../workspace/WorkspacePaths.ts";
+import {
+  claimMessageAttachments,
+  releaseClaimedAttachments,
+} from "../../orchestration/Normalizer.ts";
+import {
+  forgetKept,
+  handOverKept,
+  letGoOf,
+  makeCarriedPictures,
+  type ShownPicture,
+  travelOf,
+} from "./carriedPictures.ts";
+import { MATE_MESSAGES_OWNER } from "./WorkOwner.ts";
 
 /** A picture of one pixel, as zcp keeps one. */
 const PIXEL = Buffer.from(
@@ -183,5 +206,112 @@ it.effect(
         toApp.map(({ target }) => target),
         sent.map((bytes) => isJpeg(bytes) && !Buffer.from(bytes).includes(hidden)),
       ]).toEqual([2, true, false, ["shot-3", "public/my plant.png"], [true, true]]);
+    }),
+);
+
+/** A Mate's store and attachments in a fresh folder, and V1's claim of a message's pictures there. */
+const handOverIn = () => {
+  const stateDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "handed-pictures-"));
+  const config = {
+    cwd: stateDir,
+    stateDir,
+    attachmentsDir: NodePath.join(stateDir, "attachments"),
+  } as never;
+  const files = <A, E>(
+    effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | ServerConfig.ServerConfig>,
+  ) =>
+    effect.pipe(
+      Effect.provideService(ServerConfig.ServerConfig, config),
+      Effect.provide(NodeServices.layer),
+    );
+  const claim: MessagePictures["Service"]["claim"] = (conversation, attachments) =>
+    files(claimMessageAttachments(conversation, attachments)).pipe(
+      Effect.mapError((error) => new PicturesRefused({ message: error.message })),
+    );
+  const release: MessagePictures["Service"]["release"] = (claimed) =>
+    files(releaseClaimedAttachments(claimed)).pipe(Effect.orDie);
+  /** What a conversation's request for `asset` is answered, by the access decision the web asks. */
+  const opens = (conversation: string, asset: string | undefined) =>
+    resolveImageAsset({
+      resource: {
+        _tag: "workspace-file",
+        threadId: ThreadId.make(conversation),
+        path: asset ?? "",
+      },
+      imageMode: "reference",
+    }).pipe(
+      Effect.match({
+        onFailure: (error) => ("code" in error ? error.code : "refused"),
+        onSuccess: () => "opened",
+      }),
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.succeed(
+            AssetSigningKey,
+            AssetSigningKey.of({ get: Effect.succeed(new Uint8Array(32)) }),
+          ),
+          ProjectFaviconResolver.layer.pipe(Layer.provide(T3ProjectFileLoader.layer)),
+        ).pipe(
+          Layer.provideMerge(WorkspacePaths.layer),
+          Layer.provideMerge(Layer.succeed(ServerConfig.ServerConfig, config)),
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    );
+  /** A picture that came with message `m-2`, kept under the messages' own owner. */
+  const kept = Effect.promise(async () => {
+    const occurrence = await contentAssetsAt(stateDir).ingestBytes(PIXEL, {
+      threadId: ThreadId.make(MATE_MESSAGES_OWNER),
+      ownerId: "m-2",
+      name: `${SHOWN}.png`,
+      mimeType: "image/png",
+      provenance: "capture",
+    });
+    return { target: "shot-3", asset: `mate-asset:${occurrence.id}`, width: 1, height: 1 };
+  });
+  return { stateDir, claim, release, opens, kept };
+};
+
+// witness: apps/server/src/zerops/work/carriedPictures.ts |         return own === undefined ? [] : [{ ...picture, asset: `mate-asset:${own.id}` }]; →         return [picture];
+it.effect(
+  "WM-PICTURESOWN: A picture that came with a message is its conversation's own once the message is sent there: that conversation opens it, another does not, and the send told again after a restart is the same picture; breaks: the reader's row says the picture could not load while its agent sees it",
+  () =>
+    Effect.gen(function* () {
+      const { stateDir, claim, opens, kept } = handOverIn();
+      const picture = yield* kept;
+      const send = (sendId: string) =>
+        handOverKept(stateDir, ConversationId.make("chat-a"), sendId, [picture], claim);
+      const first = yield* send("mate-message:m-2");
+      const again = yield* send("mate-message:m-2");
+      const asset = first.pictures[0]?.asset;
+      expect([
+        yield* opens("chat-a", asset),
+        yield* opens("chat-b", asset),
+        again.pictures[0]?.asset === asset,
+      ]).toEqual(["opened", "object-missing", true]);
+    }),
+);
+
+// witness: apps/server/src/zerops/work/carriedPictures.ts |           handed.attachments.flatMap(({ asset }) => (asset === undefined ? [] : [asset.id])), →           [],
+it.effect(
+  "WM-PICTURESLETGO: A send that was not taken leaves its conversation no picture of the message, and the message's own copy goes once it ended; breaks: pictures no item names stay openable for ever",
+  () =>
+    Effect.gen(function* () {
+      const { stateDir, claim, release, opens, kept } = handOverIn();
+      const picture = yield* kept;
+      const handed = yield* handOverKept(
+        stateDir,
+        ConversationId.make("chat-a"),
+        "mate-message:m-2",
+        [picture],
+        claim,
+      );
+      yield* letGoOf(stateDir, handed, release);
+      yield* forgetKept(stateDir, [picture]);
+      expect([
+        yield* opens("chat-a", handed.pictures[0]?.asset),
+        yield* opens(MATE_MESSAGES_OWNER, picture.asset),
+      ]).toEqual(["object-missing", "object-missing"]);
     }),
 );

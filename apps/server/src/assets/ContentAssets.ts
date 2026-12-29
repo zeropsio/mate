@@ -457,6 +457,16 @@ export class ContentAssets {
     return claimed;
   }
 
+  /**
+   * Forgets occurrence `id` once nothing names it any more: what opens a picture by it opens none.
+   * Its object stays, as every original does.
+   */
+  async forget(id: string): Promise<void> {
+    if (!/^[a-f0-9-]{36}$/.test(id)) return;
+    await NodeFSP.rm(NodePath.join(this.directory, "occurrences", `${id}.json`), { force: true });
+    this.ownership = undefined;
+  }
+
   /** Explicit cancellation releases the pending upload root; committed occurrence roots remain. */
   async releaseUpload(attachmentId: string): Promise<void> {
     const key = digestOf(Buffer.from(JSON.stringify(["upload", attachmentId])));
