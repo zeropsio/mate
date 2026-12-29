@@ -11,6 +11,9 @@ import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
 
+/** The repository as its page showed it, which a press that changes what stands there says to HQ. */
+export type ShownRepo = Pick<RepoListEntry, "name" | "remote" | "follows" | "createdAt">;
+
 /** A repository kept on GitHub, and GitHub's default branch there, which HQ's `main` follows. */
 export interface MainBranch {
   readonly repo: string;

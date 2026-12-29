@@ -9,6 +9,8 @@ declare module "../model.ts" {
       readonly orgId: string;
       readonly appId: string;
       readonly answer: KeptGitAnswer["answer"];
+      /** `askedAt` of the question the person read. */
+      readonly seen: string;
     };
   }
 }

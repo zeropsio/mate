@@ -270,7 +270,7 @@ export function GithubConnectPicker({
                 };
                 holdPress(orgId, project, repo, held);
                 try {
-                  const answer = await connect(repo, url, token);
+                  const answer = await connect(repo, url, token, entry?.remote?.url ?? null);
                   if (!answer.ok) dropPress(orgId, project, repo, held);
                   return answer.ok ? null : answer.reason;
                 } catch (cause) {

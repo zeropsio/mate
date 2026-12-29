@@ -296,7 +296,7 @@ export function AppChannelView({
             <Button
               disabled={busy}
               onClick={() => {
-                write({ kind: "channel-stop", source });
+                write({ kind: "channel-stop", source, seen: held.channelId });
               }}
               size="sm"
               variant="ghost"

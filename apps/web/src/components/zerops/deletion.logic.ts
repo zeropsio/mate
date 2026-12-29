@@ -476,6 +476,8 @@ export interface ApplicationHoldings {
     readonly name: string;
     readonly role: RepositoryRole;
     readonly canKeep: boolean;
+    /** What a start says of the one it deletes: HQ leaves another of its name. */
+    readonly createdAt?: string;
   }>;
   readonly openChanges: number;
 }
@@ -491,6 +493,7 @@ export function applicationHoldings(
       name: repo.name,
       role: repo.role,
       canKeep: repo.canKeep?.allow === true,
+      ...(repo.createdAt === undefined ? {} : { createdAt: repo.createdAt }),
     })),
     openChanges: openChanges.length,
   };
@@ -559,6 +562,8 @@ type DeletionStartBody =
       readonly nothingStays?: true;
       /** The code repositories that go. */
       readonly deleteRepos?: ReadonlyArray<string>;
+      /** When each of them was made, as the review showed it. */
+      readonly seenRepos?: Readonly<Record<string, string>>;
       /** The records of environments without a Zerops project that go, by HQ's environment id. */
       readonly deleteEnvironments?: ReadonlyArray<string>;
       /** Every Mate still being set up, by its birth: HQ refuses the start over one it does not name. */
@@ -978,6 +983,11 @@ export function deletionReview(input: {
     productions = selected("production");
   // Only what goes is said: HQ keeps what a start does not name, whatever is deleted meanwhile.
   const deleteRepos = selected("code").sort();
+  const seenRepos = Object.fromEntries(
+    (holdings?.repos ?? []).flatMap(({ name, createdAt }) =>
+      createdAt !== undefined && deleteRepos.includes(name) ? [[name, createdAt]] : [],
+    ),
+  );
   const deleteEnvironments = selected("environment").sort();
   const openBirths = project.births.map((birth) => birth.id).sort();
   const start: DeletionStartBody | undefined =
@@ -994,6 +1004,7 @@ export function deletionReview(input: {
             ...(productions.length === 0 ? {} : { productions }),
             ...(place === "gone" ? { nothingStays: true as const } : {}),
             ...(deleteRepos.length === 0 ? {} : { deleteRepos }),
+            ...(Object.keys(seenRepos).length === 0 ? {} : { seenRepos }),
             ...(deleteEnvironments.length === 0 ? {} : { deleteEnvironments }),
             ...(openBirths.length === 0 ? {} : { openBirths }),
             ...(Object.keys(names).length === 0 ? {} : { names }),
@@ -1054,6 +1065,7 @@ export function sameDeletionStart(
       JSON.stringify(left.productions ?? []) === JSON.stringify(right.productions ?? []) &&
       left.nothingStays === right.nothingStays &&
       JSON.stringify(left.deleteRepos ?? []) === JSON.stringify(right.deleteRepos ?? []) &&
+      JSON.stringify(left.seenRepos ?? {}) === JSON.stringify(right.seenRepos ?? {}) &&
       JSON.stringify(left.deleteEnvironments ?? []) ===
         JSON.stringify(right.deleteEnvironments ?? []) &&
       JSON.stringify(left.openBirths ?? []) === JSON.stringify(right.openBirths ?? [])

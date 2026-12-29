@@ -21,6 +21,7 @@ import {
   rowLead,
   rowLook,
   sheetPress,
+  wordsEdit,
   taskConversationRoute,
   taskSheetChange,
   taskVerbs,
@@ -1299,6 +1300,23 @@ it("MN-ASK-CHANGED: The sheet of a task that waits for approval says beside its 
     sheetPress(rest, waits("new"), undefined),
     sheetPress(rest, { status: "queued" }, "old"),
   ]).toEqual([{ kind: "refused", words: ASK_CHANGED_WORDS }, rest, working, rest, rest]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     ...(title === opened.title ? {} : { title }), →     title,
+it("MN-EDIT-SEEN: An edit of a task sends what the person changed since its fields opened, with HQ's mark of the words they opened on, and nothing where they changed nothing; breaks: saving a new brief also writes back a title somebody rewrote meanwhile", () => {
+  const opened = { title: "Fix the price", brief: "Old brief", wordsMark: "m-old" };
+  const { wordsMark: _none, ...unmarked } = opened;
+  expect([
+    wordsEdit(opened, { title: "Fix the price", brief: " New brief " }),
+    wordsEdit(opened, { title: "Fix the price ", brief: "Old brief" }),
+    wordsEdit({ ...opened, brief: null }, { title: "New title", brief: "" }),
+    wordsEdit(unmarked, { title: "New title", brief: "Old brief" }),
+  ]).toEqual([
+    { brief: "New brief", wordsMark: "m-old" },
+    null,
+    { title: "New title", wordsMark: "m-old" },
+    { title: "New title" },
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |       off: stopped ? MATE_STOP_WORDS.stopped : null, →       off: null,

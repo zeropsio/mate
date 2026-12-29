@@ -1600,6 +1600,8 @@ export const RepoListEntry = Schema.Struct({
    */
   main: HqRepoMain,
   updatedAt: Instant,
+  /** When it was made: a press that deletes it says so, and HQ deletes no other of its name. */
+  createdAt: Schema.optionalKey(Instant),
   branchChanges: Schema.optionalKey(Schema.Record(Schema.String, RepoChangeRef)),
   commitChanges: Schema.optionalKey(Schema.Record(Sha, RepoChangeRef)),
   /** Storage usage in bytes, absent while HQ has no figure for this repository. */

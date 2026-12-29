@@ -41,6 +41,7 @@ import {
   type RepoPress,
   type RepoState,
   type RepoStateApps,
+  type ShownRepo,
 } from "@t3tools/client-runtime/zerops/repoState";
 import { GithubTokenFields } from "./GithubTokenFields";
 import { dropPress, holdPress, type HeldPress, type PressState, useRepoPress } from "./repoPress";
@@ -191,6 +192,8 @@ function useRepositoryUpkeepSlots(
   storage: UpkeepInput["storage"],
 ): Slots {
   const [panel, setPanel] = useState<Panel>(null);
+  // The repository as its panel opened on it: a press names it, never one that took its place since.
+  const [shown, setShown] = useState<ShownRepo | null>(null);
   const [answer, setAnswer] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [limitPending, setLimitPending] = useState(false);
@@ -203,6 +206,7 @@ function useRepositoryUpkeepSlots(
   const open = (next: Exclude<Panel, null | "limit">, from: HTMLElement | null) => {
     opener.current = from ?? more.current;
     setAnchor(more.current ?? from);
+    setShown(input?.entry ?? null);
     setPanel(next);
   };
   // Opened once on arrival, after its menu is drawn to anchor it.
@@ -254,11 +258,11 @@ function useRepositoryUpkeepSlots(
   const state = repoState(entry, { apps, orgName, now, press });
   const remote = entry.remote;
   const disconnect = () => {
-    if (actions.sendDisconnect === undefined) return;
+    if (actions.sendDisconnect === undefined || shown === null) return;
     setPanel(null);
     setAnswer(null);
     // Its id is the press's own (`press`): pressed again after a lost answer, it asks about it.
-    const { requestId, sent } = actions.sendDisconnect(entry.name);
+    const { requestId, sent } = actions.sendDisconnect(shown);
     const held: HeldPress = {
       kind: "disconnect",
       requestId,
@@ -401,14 +405,14 @@ function useRepositoryUpkeepSlots(
                   ? "Mate stops pushing; nothing on GitHub changes."
                   : `Mate stops pushing and forgets the token; nothing on ${new URL(remote.url).host} changes. Revoke the token there if nothing else uses it.`}
             </Confirm>
-          ) : panel === "token" && remote != null ? (
+          ) : panel === "token" && remote != null && shown !== null ? (
             <ReplaceToken
               actions={actions}
               busy={busy}
               onDone={() => setPanel(null)}
               projectName={projectName}
-              repo={entry.name}
               setBusy={setBusy}
+              shown={shown}
               url={remote.url}
             />
           ) : panel === "unfollow" ? (
@@ -417,10 +421,10 @@ function useRepositoryUpkeepSlots(
               busy={busy}
               onCancel={() => setPanel(null)}
               onConfirm={async () => {
-                if (actions.unfollow === undefined) return;
+                if (actions.unfollow === undefined || shown === null) return;
                 setBusy(true);
                 try {
-                  await actions.unfollow(entry.name);
+                  await actions.unfollow(shown);
                   setPanel(null);
                 } catch (cause) {
                   setAnswer(
@@ -445,10 +449,10 @@ function useRepositoryUpkeepSlots(
               keeps={upkeep.deleteFromMateKeeps(entry, state.destination)}
               onCancel={() => setPanel(null)}
               onDelete={async () => {
-                if (actions.deleteRepository === undefined) return;
+                if (actions.deleteRepository === undefined || shown === null) return;
                 setBusy(true);
                 try {
-                  await actions.deleteRepository(entry.name);
+                  await actions.deleteRepository(shown);
                   setPanel(null);
                 } catch (cause) {
                   setAnswer(
@@ -710,7 +714,7 @@ function Confirm({
 }
 
 function ReplaceToken({
-  repo,
+  shown,
   url,
   projectName,
   actions,
@@ -718,7 +722,7 @@ function ReplaceToken({
   setBusy,
   onDone,
 }: {
-  readonly repo: string;
+  readonly shown: ShownRepo;
   readonly url: string;
   readonly projectName: string;
   readonly actions: RepoRowActions;
@@ -735,7 +739,7 @@ function ReplaceToken({
     setBusy(true);
     setRefusal(null);
     try {
-      const answer = await actions.replaceToken(repo, candidate);
+      const answer = await actions.replaceToken(shown, candidate);
       if (answer.ok) onDone();
       else setRefusal(answer.reason);
     } catch (cause) {
@@ -751,7 +755,7 @@ function ReplaceToken({
   };
   return (
     <div className="grid gap-3">
-      <p className="text-body font-medium">Replace the token for {repo}</p>
+      <p className="text-body font-medium">Replace the token for {shown.name}</p>
       <GithubTokenFields onToken={setToken} projectName={projectName} token={token} url={url} />
       {refusal === null ? null : (
         <Text render={<p />} variant="error" role="alert">

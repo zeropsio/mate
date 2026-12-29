@@ -8,6 +8,7 @@ import {
   type HqOfferState,
   hqOffer,
 } from "@t3tools/shared/hqOffers";
+import type { ShownRepo } from "@t3tools/client-runtime/zerops/repoState";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "./ZeropsAccountData";
 import {
@@ -80,8 +81,13 @@ export function useGitTargetOperations(appId: string) {
       scope === null || operations === null
         ? undefined
         : {
-            disconnect: (repo: string) =>
-              pressed(operations, { kind: "disconnect-git-remote", ...scope, repo }),
+            disconnect: (shown: ShownRepo) =>
+              pressed(operations, {
+                kind: "disconnect-git-remote",
+                ...scope,
+                repo: shown.name,
+                seen: shown.remote?.url ?? null,
+              }),
             viaApp: (repo: string, repository: string, githubAppId: number) =>
               pressed(operations, (id) => ({
                 kind: "connect-git-remote-via-app",
@@ -112,25 +118,23 @@ export function useGitTargetOperations(appId: string) {
             ...(operations.runGitCandidate === undefined
               ? {}
               : {
-                  connect: (repo: string, url: string, token: string) =>
+                  /** `seen`: the address the page showed it connected to, `null` for none. */
+                  connect: (repo: string, url: string, token: string, seen: string | null) =>
                     operations.runGitCandidate!(
-                      { kind: "connect-git-remote", ...scope, repo, url },
+                      { kind: "connect-git-remote", ...scope, repo, url, seen },
                       token,
                     ),
-                  replaceToken: (repo: string, token: string) =>
+                  replaceToken: (shown: ShownRepo, token: string) =>
                     operations.runGitCandidate!(
-                      { kind: "replace-git-remote-token", ...scope, repo },
-                      token,
-                    ),
-                  reviewAddress: (repo: string, url: string, token: string) =>
-                    operations.runGitCandidate!(
-                      { kind: "probe-git-remote", ...scope, repo, url },
+                      {
+                        kind: "replace-git-remote-token",
+                        ...scope,
+                        repo: shown.name,
+                        seen: shown.remote?.url ?? null,
+                      },
                       token,
                     ),
                 }),
-            disconnect: async (repo: string) => {
-              await operations.run({ kind: "disconnect-git-remote", ...scope, repo }, options);
-            },
             // `ref`: the branch or tag the ask named, which HQ makes each repository's main.
             // Resolves once HQ's record shows the start: HQ carries it on without this tab, and a
             // press after a lost answer goes under the same id.
@@ -155,21 +159,28 @@ export function useGitTargetOperations(appId: string) {
                 options,
               );
             },
-            unfollow: async (repo: string) => {
+            unfollow: async (shown: ShownRepo) => {
               await operations.run(
-                { kind: "stop-following-github-repository", orgId: scope.orgId, appId, repo },
+                {
+                  kind: "stop-following-github-repository",
+                  orgId: scope.orgId,
+                  appId,
+                  repo: shown.name,
+                  seen: shown.follows ?? "",
+                },
                 options,
               );
             },
-            deleteRepository: async (repo: string) => {
+            // A row from before HQ said `createdAt` names no repository, so HQ deletes none.
+            deleteRepository: async (shown: ShownRepo) => {
               await operations.run(
-                { kind: "delete-repository", orgId: scope.orgId, appId, repo },
-                options,
-              );
-            },
-            updateAddress: async (repo: string, url: string) => {
-              await operations.run(
-                { kind: "update-git-remote-address", ...scope, repo, url },
+                {
+                  kind: "delete-repository",
+                  orgId: scope.orgId,
+                  appId,
+                  repo: shown.name,
+                  seen: shown.createdAt ?? "",
+                },
                 options,
               );
             },

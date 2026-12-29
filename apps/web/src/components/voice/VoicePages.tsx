@@ -63,7 +63,7 @@ export function YourVoicePage() {
       onAsk={presses.ask}
       onLanguage={presses.speak}
       onRemove={() => presses.removeOwn(voice.own)}
-      onSave={(key) => presses.saveOwn(key, language)}
+      onSave={(key) => presses.saveOwn(key, language, voice.own)}
       onTakeBack={presses.takeBack}
       organizationPage={standing.admin ? organizationVoiceLink : undefined}
       several={several}
@@ -101,7 +101,7 @@ function EveryonesVoice() {
     <OrganizationVoice
       month={month}
       onRemove={() => presses.removeShared(shared)}
-      onSave={(key) => presses.saveShared(key)}
+      onSave={(key) => presses.saveShared(key, shared)}
       standing={standing}
       usagePage={voiceUsagePage}
       waiting={waiting}

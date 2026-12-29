@@ -33,7 +33,13 @@ it("PJ169: A kept-code answer waits once recorded, offers another answer with th
     },
   ]);
   const view = () => hqKeptGitQuestions.derive(readsOfState(store.state()), orgId)[0];
-  const intent = { kind: "answer-kept-git", orgId, appId: question.appId, answer: "keep" } as const;
+  const intent = {
+    kind: "answer-kept-git",
+    orgId,
+    appId: question.appId,
+    answer: "keep",
+    seen: question.askedAt,
+  } as const;
   const requestId = keptGitRequestId(orgId, question, 1);
   const nextRequestId = keptGitRequestId(orgId, question, 2);
 

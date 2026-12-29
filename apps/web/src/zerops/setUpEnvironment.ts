@@ -5,6 +5,8 @@ export interface GitEnvironmentSetup {
     url: string,
     token: string,
     replace: boolean,
+    /** The address the form showed the repository connected to, `null` for none. */
+    seen: string | null,
     branch?: string,
   ) => Promise<import("@t3tools/shared/hqChanges").HqRemoteProbe>;
   readonly preview: (
@@ -25,7 +27,7 @@ export function gitEnvironmentSetup(input: {
 }): GitEnvironmentSetup {
   const { operations, ...scope } = input;
   return {
-    connect: (repo, url, token, replace, branch) => {
+    connect: (repo, url, token, replace, seen, branch) => {
       if (operations.runGitCandidate === undefined)
         return Promise.reject(new Error("Update the client to connect a Git remote."));
       return operations.runGitCandidate(
@@ -34,6 +36,7 @@ export function gitEnvironmentSetup(input: {
               kind: "replace-git-remote-token",
               ...scope,
               repo,
+              seen,
               ...(branch === undefined ? {} : { branch }),
             }
           : {
@@ -41,6 +44,7 @@ export function gitEnvironmentSetup(input: {
               ...scope,
               repo,
               url,
+              seen,
               ...(branch === undefined ? {} : { branch }),
             },
         token,

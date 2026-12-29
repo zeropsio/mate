@@ -1007,7 +1007,12 @@ export interface HqApi {
   readonly operatorExchange: () => Promise<{ readonly exchange: string }>;
   readonly webFailure: (report: WebFailureReport) => Promise<void>;
   /** Answers the removed project’s Git question (`POST /api/apps/{id}/kept-git`). */
-  readonly answerKeptGit: (appId: string, answer: KeptGitAnswer["answer"]) => Promise<void>;
+  readonly answerKeptGit: (
+    appId: string,
+    answer: KeptGitAnswer["answer"],
+    /** `askedAt` of the question shown: one asked anew since is not answered. */
+    seen: string,
+  ) => Promise<void>;
   readonly createBirth: (
     birth: HqCreateBirth,
   ) => Promise<HqRecordedBirth & { readonly appId: string }>;
@@ -1110,6 +1115,8 @@ export interface HqApi {
       readonly productions?: ReadonlyArray<string>;
       readonly nothingStays?: true;
       readonly deleteRepos?: ReadonlyArray<string>;
+      /** `createdAt` of each of `deleteRepos` as the page showed it: another of its name stays. */
+      readonly seenRepos?: Readonly<Record<string, string>>;
       readonly deleteEnvironments?: ReadonlyArray<string>;
       readonly openBirths?: ReadonlyArray<string>;
       readonly names?: Readonly<Record<string, string>>;
@@ -1202,8 +1209,11 @@ export interface HqApi {
    * secret shown this once.
    */
   readonly setIntake: (appId: string, request: HqIntakeRequest) => Promise<HqIntakeView>;
-  /** Stops the application's automated Mates taking tasks (`DELETE /api/apps/:appId/intake`). */
-  readonly stopIntake: (appId: string) => Promise<void>;
+  /**
+   * Stops the application's automated Mates taking tasks from the repository `seen`
+   * (`DELETE /api/apps/:appId/intake`).
+   */
+  readonly stopIntake: (appId: string, seen: string) => Promise<void>;
   /** The organization's API keys, by provider, as set or not, never their values. */
   readonly aiKeys: () => Promise<ReadonlyArray<HqAiKeyView>>;
   /** The organization's tier tags (`GET /api/org/tier-tags`). */
@@ -1236,9 +1246,9 @@ export interface HqApi {
     before: string | null,
   ) => Promise<HqActivityPage>;
   /** Keeps the organization's key for a provider, sealed (`PUT /api/org/ai-keys/:provider`). */
-  readonly setAiKey: (provider: string, value: string) => Promise<HqAiKeyView>;
-  /** Forgets the organization's key for a provider (`DELETE /api/org/ai-keys/:provider`). */
-  readonly removeAiKey: (provider: string) => Promise<void>;
+  readonly setAiKey: (provider: string, request: HqAiKeyRequest) => Promise<HqAiKeyView>;
+  /** Forgets the organization's key set at `seen` for a provider (`DELETE /api/org/ai-keys/:provider`). */
+  readonly removeAiKey: (provider: string, seen: string) => Promise<void>;
   /**
    * The integration tokens a member minted that keep Zerops refusing their removal, as HQ picks
    * them for an Owner or Admin (`POST /api/members/:userId/take-over`). HQ reads them with the
@@ -1278,12 +1288,14 @@ export interface HqApi {
   readonly connectSlack: (request: HqSlackConnectRequest) => Promise<HqSlackView>;
   /** The channels the organization's Slack bot is in (`GET /api/org/slack/channels`). */
   readonly slackChannels: () => Promise<HqSlackChannels>;
-  readonly disconnectSlack: () => Promise<void>;
+  /** Disconnects the connection made at `seen`; a newer one stays. */
+  readonly disconnectSlack: (seen: string) => Promise<void>;
   /** The organization's Discord application, its interactions URL and allowlist (`GET /api/org/discord`). */
   readonly discord: () => Promise<HqDiscordView>;
   /** Connects the organization's Discord application; its bot token is sealed. */
   readonly connectDiscord: (request: HqDiscordConnectRequest) => Promise<HqDiscordView>;
-  readonly disconnectDiscord: () => Promise<void>;
+  /** The same of Discord's. */
+  readonly disconnectDiscord: (seen: string) => Promise<void>;
   /** The channel an application takes tasks from on Slack (`GET /api/apps/:appId/slack`), `null` for none. */
   readonly appSlackChannel: (appId: string) => Promise<HqChannelView | null>;
   readonly setAppSlackChannel: (appId: string, request: HqChannelRequest) => Promise<HqChannelView>;
@@ -1296,7 +1308,12 @@ export interface HqApi {
     appId: string,
     request: HqDiscordChannelRequest,
   ) => Promise<HqDiscordChannelView>;
-  readonly stopAppChannel: (appId: string, source: "slack" | "discord") => Promise<void>;
+  /** Stops the application taking tasks from the channel `seen`; one chosen since stays. */
+  readonly stopAppChannel: (
+    appId: string,
+    source: "slack" | "discord",
+    seen: string,
+  ) => Promise<void>;
   /** An application's signed webhooks, never their secrets (`GET /api/apps/:appId/webhooks`). */
   readonly webhooks: (appId: string) => Promise<ReadonlyArray<HqWebhookView>>;
   /** Makes a signed webhook: its answer carries the secret, this once. */
@@ -1487,16 +1504,16 @@ export interface HqApi {
    * (`POST /api/apps/:appId/follows`).
    */
   readonly startFollows: (appId: string, request: StartFollowsRequest) => Promise<void>;
-  /** Its Mates no longer fetch the followed GitHub repository (`DELETE …/upstream`). */
-  readonly unfollowRepoUpstream: (appId: string, repo: string) => Promise<void>;
+  /** Its Mates no longer fetch the GitHub repository `seen` (`DELETE …/upstream`). */
+  readonly unfollowRepoUpstream: (appId: string, repo: string, seen: string) => Promise<void>;
   /**
    * HQ asks GitHub again now for a repository mirrored through the app (`POST …/remote/check`,
    * 202), after a person fixed what GitHub refused: it drops the refused pushes of change branches
    * and queues the repository's follow, which pushes a refused `main` again too.
    */
   readonly checkRepoRemote: (appId: string, repo: string) => Promise<void>;
-  /** The repository and its code are deleted from Mate (`DELETE /api/apps/:appId/repos/:repo`). */
-  readonly deleteRepo: (appId: string, repo: string) => Promise<void>;
+  /** The repository made at `seen` and its code are deleted from Mate (`DELETE /api/apps/:appId/repos/:repo`). */
+  readonly deleteRepo: (appId: string, repo: string, seen: string) => Promise<void>;
   /**
    * A repository's Git storage cap set, in whole GiB (`PUT /api/apps/:appId/repos/:repo/storage`):
    * HQ's answer is its storage as it stands after.
@@ -2128,6 +2145,8 @@ const readWebhooks = decoded(
 const readSchedule = decoded(HqScheduleView, "a schedule");
 const readArtifacts = decoded(HqArtifactList, "a project's public links");
 const readArtifact = decoded(HqArtifactAnswer, "a public link");
+/** What a deleting press's page showed: HQ refuses it `409 changed_since_seen` over anything else. */
+const seenQuery = (seen: string) => `seen=${encodeURIComponent(seen)}`;
 const artifactsPath = (appId: string) => `/api/apps/${encodeURIComponent(appId)}/artifacts`;
 
 /** An upload as HQ reads it: its words first, then each file under its path. */
@@ -3122,10 +3141,10 @@ export function makeHqApi(input: {
         "existing-once",
       );
     },
-    answerKeptGit: async (appId, answer) => {
+    answerKeptGit: async (appId, answer, seen) => {
       await authorized(
         `/api/apps/${encodeURIComponent(appId)}/kept-git`,
-        { method: "POST", body: JSON.stringify({ answer }) },
+        { method: "POST", body: JSON.stringify({ answer, seen }) },
         true,
       );
     },
@@ -3198,9 +3217,9 @@ export function makeHqApi(input: {
           true,
         ),
       ),
-    stopIntake: async (appId) => {
+    stopIntake: async (appId, seen) => {
       await authorized(
-        `/api/apps/${encodeURIComponent(appId)}/intake`,
+        `/api/apps/${encodeURIComponent(appId)}/intake?${seenQuery(seen)}`,
         { method: "DELETE", body: JSON.stringify({}) },
         true,
       );
@@ -3282,20 +3301,20 @@ export function makeHqApi(input: {
         await authorized(query === "" ? "/api/activity" : `/api/activity?${query}`),
       );
     },
-    setAiKey: async (provider, value) =>
+    setAiKey: async (provider, request) =>
       readAiKey(
         await authorized(
           `/api/org/ai-keys/${encodeURIComponent(provider)}`,
           {
             method: "PUT",
-            body: JSON.stringify({ value } satisfies HqAiKeyRequest),
+            body: JSON.stringify(request satisfies HqAiKeyRequest),
           },
           true,
         ),
       ),
-    removeAiKey: async (provider) => {
+    removeAiKey: async (provider, seen) => {
       await authorized(
-        `/api/org/ai-keys/${encodeURIComponent(provider)}`,
+        `/api/org/ai-keys/${encodeURIComponent(provider)}?${seenQuery(seen)}`,
         { method: "DELETE", body: JSON.stringify({}) },
         true,
       );
@@ -3356,8 +3375,12 @@ export function makeHqApi(input: {
           true,
         ),
       ),
-    disconnectSlack: async () => {
-      await authorized("/api/org/slack", { method: "DELETE", body: JSON.stringify({}) }, true);
+    disconnectSlack: async (seen) => {
+      await authorized(
+        `/api/org/slack?${seenQuery(seen)}`,
+        { method: "DELETE", body: JSON.stringify({}) },
+        true,
+      );
     },
     slackChannels: async () => readSlackChannels(await authorized("/api/org/slack/channels")),
     discord: async () => readDiscord(await authorized("/api/org/discord")),
@@ -3372,8 +3395,12 @@ export function makeHqApi(input: {
           true,
         ),
       ),
-    disconnectDiscord: async () => {
-      await authorized("/api/org/discord", { method: "DELETE", body: JSON.stringify({}) }, true);
+    disconnectDiscord: async (seen) => {
+      await authorized(
+        `/api/org/discord?${seenQuery(seen)}`,
+        { method: "DELETE", body: JSON.stringify({}) },
+        true,
+      );
     },
     appSlackChannel: async (appId) =>
       readAppChannel(await authorized(`/api/apps/${encodeURIComponent(appId)}/slack`)),
@@ -3401,9 +3428,9 @@ export function makeHqApi(input: {
           true,
         ),
       ),
-    stopAppChannel: async (appId, source) => {
+    stopAppChannel: async (appId, source, seen) => {
       await authorized(
-        `/api/apps/${encodeURIComponent(appId)}/${source}`,
+        `/api/apps/${encodeURIComponent(appId)}/${source}?${seenQuery(seen)}`,
         { method: "DELETE", body: JSON.stringify({}) },
         true,
       );
@@ -3816,9 +3843,9 @@ export function makeHqApi(input: {
         true,
       );
     },
-    unfollowRepoUpstream: async (appId, repo) => {
+    unfollowRepoUpstream: async (appId, repo, seen) => {
       await authorized(
-        `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}/upstream`,
+        `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}/upstream?${seenQuery(seen)}`,
         { method: "DELETE", body: JSON.stringify({}) },
         true,
       );
@@ -3830,9 +3857,9 @@ export function makeHqApi(input: {
         true,
       );
     },
-    deleteRepo: async (appId, repo) => {
+    deleteRepo: async (appId, repo, seen) => {
       await authorized(
-        `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}`,
+        `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}?${seenQuery(seen)}`,
         { method: "DELETE", body: JSON.stringify({}) },
         true,
       );

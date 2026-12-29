@@ -45,7 +45,13 @@ it("MN166: A kept-code answer pressed in the design kit is recorded as unsent an
   const operations = accountOperations(store, registry, kitExecutors);
   const { question, requestId } = readQuestion();
   const { progress } = await operations.submit(
-    { kind: "answer-kept-git", orgId, appId: question.appId, answer: "keep" },
+    {
+      kind: "answer-kept-git",
+      orgId,
+      appId: question.appId,
+      answer: "keep",
+      seen: question.askedAt,
+    },
     requestId,
   );
   expect(progress).toMatchObject({ stage: "unsent", reason: "The design kit sends nothing." });
@@ -86,6 +92,7 @@ it("MN167: Two queued Delete code presses for the same question send one answer;
     orgId,
     appId: question.appId,
     answer: "delete",
+    seen: question.askedAt,
   } as const;
 
   // Queue both presses from the same view and hold the first owner's answer.

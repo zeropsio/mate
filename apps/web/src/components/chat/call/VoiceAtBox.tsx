@@ -80,7 +80,9 @@ export function VoiceAtBox({
   const onSave: VoiceCardProps["onSave"] = (key, who) => {
     const typedIn = card.current;
     return keptThenCall(
-      who === "me" ? saveOwn(key, language) : saveShared(key, language),
+      who === "me"
+        ? saveOwn(key, language, at?.voice.own ?? null)
+        : saveShared(key, at?.voice.shared ?? null, language),
       () => typedIn !== null && card.current === typedIn,
       onCall,
     );

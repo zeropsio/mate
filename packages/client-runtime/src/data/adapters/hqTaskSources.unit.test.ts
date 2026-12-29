@@ -12,7 +12,7 @@ import {
 } from "../families/hqNavigation.ts";
 import { settingId, settingScope } from "../families/hqTaskSources.ts";
 import type { HqAppTasksRead } from "../../zerops/hq/client.ts";
-import { ASK_CHANGED_WORDS, hqRefusalWords } from "../../zerops/hq/refusals.ts";
+import { ASK_CHANGED_WORDS, EDIT_CHANGED_WORDS, hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { appTaskWrites, taskSourceSetting } from "../projections/hqTaskSources.ts";
 import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
@@ -216,6 +216,45 @@ it("AD-ACCEPT-READ: An Accept says back HQ's mark of the words the person read; 
     });
   } finally {
     release();
+    sources.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/operations/executors/hqTaskSources.ts | if (write === "task-edit" && cause.reason === "ask_changed") return EDIT_CHANGED_WORDS; → if (write === "task-edit" && cause.reason === "ask_changed") return ASK_CHANGED_WORDS;
+it("AD-EDIT-READ: An edit of a task whose words somebody rewrote meanwhile says that its own weren't saved and what to do with them; breaks: a person who edits is told to read a request again before they accept it", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const held: HqAppTask = { ...task("a", "queued", 1), brief: "new", wordsMark: "m-new" };
+  const said: Array<string | undefined> = [];
+  const sources = makeTaskSourceSettings({
+    store,
+    api: hqOf({
+      appTasks: () => Promise.resolve({ tasks: [held] }),
+      editAppTask: (_app, _task, request) => {
+        said.push(request.wordsMark);
+        return Promise.reject(
+          new HqError({
+            kind: "refused",
+            code: "conflict",
+            reason: "ask_changed",
+            status: 409,
+            message: "v5",
+          }),
+        );
+      },
+    }),
+    makeId: () => "edit",
+  });
+  try {
+    await sources.editTask(APP, "a", { brief: "mine", wordsMark: "m-old" });
+    const action = appTaskWrites.derive(readsOfState(store.state()), { ...APP, taskIds: ["a"] })[
+      "a"
+    ];
+    expect({ said, action }).toEqual({
+      said: ["m-old"],
+      action: { kind: "failed", words: EDIT_CHANGED_WORDS },
+    });
+  } finally {
     sources.close();
     store.close();
   }

@@ -397,6 +397,9 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   class_move_receipt_required:
     "This Move needs a credential and job migration that can't be completed yet.",
   held_changed: "Somebody changed this project meanwhile. Try again.",
+  // A press that deletes, replaces or disconnects a thing other than the one its page showed.
+  changed_since_seen:
+    "This changed since your page showed it, so nothing was done. Look at it again before you press.",
   // A Mate's hand-over (`POST /api/mates/:projectId/hand-over`).
   not_owner_or_admin:
     "Only an owner or admin of the organization, or this Mate's owner, can hand it over.",
@@ -590,6 +593,10 @@ const HQ_REFUSED_UNWORDED = "This was refused for a reason this version of Mate 
 /** What an Accept says where the ask's words are no longer the ones the person read. */
 export const ASK_CHANGED_WORDS =
   "The request changed since you opened it. Read it again before you accept.";
+
+/** What an edit of a task says where somebody rewrote it since its fields opened. */
+export const EDIT_CHANGED_WORDS =
+  "Somebody rewrote this task while you were editing, so yours wasn't saved. Copy your words, press Cancel, then edit the new ones.";
 
 /**
  * Why HQ refused a setting of automated Mates' sources — an intake, the organization's Slack app or

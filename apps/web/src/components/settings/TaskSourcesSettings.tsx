@@ -284,7 +284,7 @@ export function SlackSettingsView({
             <InlineButton
               disabled={working(read.action)}
               onClick={() => {
-                write({ kind: "slack-disconnect" });
+                write({ kind: "slack-disconnect", seen: view.connectedAt ?? "" });
               }}
               tone="destructive"
             >
@@ -603,7 +603,7 @@ export function DiscordSettingsView({
             <InlineButton
               disabled={working(read.action)}
               onClick={() => {
-                write({ kind: "discord-disconnect" });
+                write({ kind: "discord-disconnect", seen: view.connectedAt ?? "" });
               }}
               tone="destructive"
             >

@@ -24,11 +24,14 @@ import { openLiterals } from "./openLiterals.ts";
 export interface HqVoiceKeyRequest {
   readonly key: string;
   readonly language: VoiceLanguage;
+  /** `setAt` of the key its page showed, `null` for none: a newer one is not replaced. */
+  readonly seen: string | null;
 }
 export interface HqVoiceSharedKeyRequest {
   readonly key: string;
   /** What the person who adds it speaks, where they say it beside the key. */
   readonly language?: VoiceLanguage;
+  readonly seen: string | null;
 }
 
 /** Whether the person keeps a key of their own here. */

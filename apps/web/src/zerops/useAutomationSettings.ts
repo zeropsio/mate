@@ -43,13 +43,19 @@ export function useOrgAiKeys(shown: boolean) {
   useEffect(() => {
     if (shown && host !== null && key !== null) return host.demandKeys(key);
   }, [host, key, shown]);
+  // Each press says the key this read showed: HQ leaves one set meanwhile.
+  const shownAt = (provider: string): string | null =>
+    read.keys.state === "known"
+      ? (read.keys.keys.find((held) => held.provider === provider)?.setAt ?? null)
+      : null;
   return {
     read,
     setKey: (provider: string, value: string) => {
-      if (host !== null && key !== null) void host.setKey(key, provider, value);
+      if (host !== null && key !== null) void host.setKey(key, provider, value, shownAt(provider));
     },
     removeKey: (provider: string) => {
-      if (host !== null && key !== null) void host.removeKey(key, provider);
+      const seen = shownAt(provider);
+      if (host !== null && key !== null && seen !== null) void host.removeKey(key, provider, seen);
     },
     again: () => {
       if (host !== null && key !== null) host.againKeys(key);
@@ -74,10 +80,12 @@ export function useAppIntake(appId: string) {
   return {
     read,
     set: (repo: string, label: string, takesPublic = false) => {
-      if (host !== null && key !== null) void host.setIntake(key, repo, label, takesPublic);
+      if (host !== null && key !== null)
+        void host.setIntake(key, repo, label, read.intake?.repo ?? null, takesPublic);
     },
     stop: () => {
-      if (host !== null && key !== null) void host.stopIntake(key);
+      if (host !== null && key !== null && read.intake != null)
+        void host.stopIntake(key, read.intake.repo);
     },
   };
 }

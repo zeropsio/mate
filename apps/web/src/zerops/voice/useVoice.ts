@@ -172,11 +172,16 @@ export function useVoicePresses() {
       }
     };
     return {
-      saveOwn: (key: string, language: SpokenLanguage) =>
-        saves(() => api?.keepVoiceKey({ key, language })),
-      saveShared: (key: string, language?: SpokenLanguage) =>
+      /** Keeps a key in place of the one `shown`: one given meanwhile stays. */
+      saveOwn: (key: string, language: SpokenLanguage, shown: HqVoiceKey | null) =>
+        saves(() => api?.keepVoiceKey({ key, language, seen: shown?.setAt ?? null })),
+      saveShared: (key: string, shown: HqVoiceKey | null, language?: SpokenLanguage) =>
         saves(() =>
-          api?.keepSharedVoiceKey({ key, ...(language === undefined ? {} : { language }) }),
+          api?.keepSharedVoiceKey({
+            key,
+            ...(language === undefined ? {} : { language }),
+            seen: shown?.setAt ?? null,
+          }),
         ),
       /** Removes the key the person saw as they pressed: one given meanwhile stays. */
       removeOwn: (key: HqVoiceKey | null) =>

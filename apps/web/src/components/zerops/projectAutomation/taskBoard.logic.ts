@@ -32,7 +32,12 @@ import {
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
-import { nextOnItsMate, type HqAppTask, type HqTaskProgress } from "@t3tools/shared/hqIntake";
+import {
+  nextOnItsMate,
+  type HqAppTask,
+  type HqEditTaskRequest,
+  type HqTaskProgress,
+} from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { listWords } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
@@ -333,7 +338,7 @@ export interface BoardRow {
   readonly need?: WorkAskKind | undefined;
   /** Its brief, as its Mate gets it; `null` where HQ answered none. */
   readonly brief: string | null;
-  /** HQ's mark of its title and brief while it waits for approval (`HqAppTask.wordsMark`). */
+  /** HQ's mark of its title and brief until it is taken (`HqAppTask.wordsMark`). */
   readonly wordsMark?: string | undefined;
   /** What its Mate said it did once it was done, for everyone; `null`: it said nothing, or not yet. */
   readonly result: string | null;
@@ -1850,6 +1855,31 @@ export function sheetPress(
     row.wordsMark !== openedMark
     ? { kind: "refused", words: ASK_CHANGED_WORDS }
     : press;
+}
+
+/** A task's words as its fields opened on them. */
+export type OpenedWords = Pick<BoardRow, "title" | "brief" | "wordsMark">;
+
+/**
+ * The edit of a task whose fields opened on `opened`, trimmed: what the person changed and the mark
+ * of the words they changed it from; `null`: nothing changed.
+ */
+export function wordsEdit(
+  opened: OpenedWords,
+  typed: { readonly title: string; readonly brief: string },
+): HqEditTaskRequest | null {
+  const title = typed.title.trim();
+  const brief = typed.brief.trim();
+  const changed = {
+    ...(title === opened.title ? {} : { title }),
+    ...(opened.brief === null || brief === opened.brief ? {} : { brief }),
+  };
+  return Object.keys(changed).length === 0
+    ? null
+    : {
+        ...changed,
+        ...(opened.wordsMark === undefined ? {} : { wordsMark: opened.wordsMark }),
+      };
 }
 
 /** A row's own words on the Board. */

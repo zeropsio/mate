@@ -185,20 +185,24 @@ export function remoteRefusalWords(
 const app = { orgId: Schema.String, appId: Schema.String };
 const repo = { ...app, repo: RepoName };
 const branch = { branch: Schema.optionalKey(HqGitBranch) };
+/** The address its page showed it connected to, `null` for none: another one is left as it stands. */
+const seen = { seen: Schema.NullOr(HqRemoteUrl) };
 export const HqGitTargetIntent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("probe-git-remote"), ...repo, ...branch, url: HqRemoteUrl }),
   Schema.Struct({
     kind: Schema.Literal("connect-git-remote"),
     ...repo,
     ...branch,
+    ...seen,
     url: HqRemoteUrl,
   }),
-  Schema.Struct({ kind: Schema.Literal("replace-git-remote-token"), ...repo, ...branch }),
-  Schema.Struct({ kind: Schema.Literal("disconnect-git-remote"), ...repo }),
+  Schema.Struct({ kind: Schema.Literal("replace-git-remote-token"), ...repo, ...branch, ...seen }),
+  Schema.Struct({ kind: Schema.Literal("disconnect-git-remote"), ...repo, ...seen }),
   Schema.Struct({
     kind: Schema.Literal("update-git-remote-address"),
     ...repo,
     ...branch,
+    ...seen,
     url: HqRemoteUrl,
   }),
   Schema.Struct({

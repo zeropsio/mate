@@ -26,10 +26,11 @@ import type { OperationKind } from "./kind.ts";
 export type TaskSourceWrite =
   /** The bot token and signing secret go to the executor alone. */
   | { readonly kind: "slack-connect" }
-  | { readonly kind: "slack-disconnect" }
+  /** `seen` of a disconnect: `connectedAt` of the connection the page showed. */
+  | { readonly kind: "slack-disconnect"; readonly seen: string }
   /** The bot token goes to the executor alone; the id and the public key are not secret. */
   | { readonly kind: "discord-connect"; readonly applicationId: string; readonly publicKey: string }
-  | { readonly kind: "discord-disconnect" }
+  | { readonly kind: "discord-disconnect"; readonly seen: string }
   /** An application's channel; Discord's with which of its tasks wait for approval, absent keeping its own. */
   | {
       readonly kind: "channel";
@@ -37,7 +38,12 @@ export type TaskSourceWrite =
       readonly channelId: string;
       readonly approval?: HqTaskApproval;
     }
-  | { readonly kind: "channel-stop"; readonly source: "slack" | "discord" }
+  /** `seen`: the channel's id the page showed. */
+  | {
+      readonly kind: "channel-stop";
+      readonly source: "slack" | "discord";
+      readonly seen: string;
+    }
   | { readonly kind: "webhook-make"; readonly name: string }
   | { readonly kind: "webhook-delete"; readonly webhookId: string }
   | { readonly kind: "schedule-make"; readonly request: HqScheduleRequest }

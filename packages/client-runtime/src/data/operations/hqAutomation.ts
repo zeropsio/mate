@@ -20,10 +20,25 @@ declare module "../model.ts" {
       readonly label: string;
       /** It takes a public repository's issues (`HqIntakeRequest.public`); absent: it does not. */
       readonly public?: true;
+      /** The repository the page showed it taking issues from, `null` for none. */
+      readonly seen: string | null;
     };
-    readonly "stop-intake": { readonly orgId: string; readonly appId: string };
-    readonly "set-ai-key": { readonly orgId: string; readonly provider: string };
-    readonly "remove-ai-key": { readonly orgId: string; readonly provider: string };
+    readonly "stop-intake": {
+      readonly orgId: string;
+      readonly appId: string;
+      readonly seen: string;
+    };
+    /** `seen`: `setAt` of the key the page showed, `null` for none. */
+    readonly "set-ai-key": {
+      readonly orgId: string;
+      readonly provider: string;
+      readonly seen: string | null;
+    };
+    readonly "remove-ai-key": {
+      readonly orgId: string;
+      readonly provider: string;
+      readonly seen: string;
+    };
   }
   interface OperationResults {
     readonly "set-ai-key": HqAiKeyView;

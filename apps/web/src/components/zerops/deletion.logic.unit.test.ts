@@ -482,6 +482,7 @@ it("MN84: The page's Delete sends one start: the project's deletion naming its M
   expect(sameDeletionStart(base, { ...base, id: "two" })).toBe(true);
   expect(sameDeletionStart(base, { ...base, plains: ["other"] })).toBe(false);
   expect(sameDeletionStart(base, { ...base, deleteRepos: ["docs", "web"] })).toBe(false);
+  expect(sameDeletionStart(base, { ...base, seenRepos: { docs: AT } })).toBe(false);
   expect(sameDeletionStart(base, { ...base, deleteEnvironments: ["env"] })).toBe(false);
   expect(sameDeletionStart(base, { ...base, openBirths: ["birth"] })).toBe(false);
   expect(sameDeletionStart(base, { ...base, nothingStays: true })).toBe(false);
@@ -498,6 +499,24 @@ it("MN84: The page's Delete sends one start: the project's deletion naming its M
   expect(selected.start).toMatchObject({ stages: ["docs"], deleteRepos: ["web"] });
   expect(selected.start).not.toHaveProperty("nothingStays");
   expect(initial.start).toMatchObject({ nothingStays: true, deleteRepos: ["docs", "web"] });
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | createdAt !== undefined && deleteRepos.includes(name) → createdAt !== undefined
+it("MN-DEL-SEEN: A project's deletion says when each repository it deletes was made, and of no other; breaks: Delete on an old page takes a repository made since under the same name", () => {
+  const made = {
+    ...holdings,
+    repos: holdings.repos.map((repo, index) => ({ ...repo, createdAt: `2026-12-0${index + 1}` })),
+  };
+  const project = bakery({ placements: [], environments: [stage("docs")] });
+  const web = review(project, undefined).rows.find(
+    (row) => row.kind === "code" && row.id === "web",
+  )!;
+  const start = (selected: DeletionChoice, held: ApplicationHoldings) =>
+    review(project, undefined, selected, held).start;
+  expect(start(chooseDeletionFate(choice(), web, "stays"), made)).toHaveProperty("seenRepos", {
+    docs: "2026-12-01",
+  });
+  expect(start(choice(), holdings)).not.toHaveProperty("seenRepos");
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | trimmed.length <= 100 → trimmed.length > 0

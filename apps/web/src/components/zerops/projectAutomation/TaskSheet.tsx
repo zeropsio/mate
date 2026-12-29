@@ -87,8 +87,10 @@ import {
   TAKEN_TASK_PRESSES,
   LANES,
   taskSheetChange,
+  type OpenedWords,
   type TaskVerb,
   type WordsPress,
+  wordsEdit,
 } from "./taskBoard.logic";
 
 const RESTS: RowPress = { kind: "idle" };
@@ -643,10 +645,17 @@ function TaskSheetBesideView({
  * close. `request` is what changed, trimmed (`null`: nothing); `over` says a field past what HQ keeps.
  */
 function useWordsDraft(row: BoardRow, open: boolean) {
-  const [draft, setDraft] = useState<{ readonly title: string; readonly brief: string } | null>(
-    null,
-  );
-  if (open && draft === null) setDraft({ title: row.title, brief: row.brief ?? "" });
+  const [draft, setDraft] = useState<{
+    readonly opened: OpenedWords;
+    readonly title: string;
+    readonly brief: string;
+  } | null>(null);
+  if (open && draft === null)
+    setDraft({
+      opened: { title: row.title, brief: row.brief, wordsMark: row.wordsMark },
+      title: row.title,
+      brief: row.brief ?? "",
+    });
   if (!open && draft !== null) setDraft(null);
   const title = (draft?.title ?? row.title).trim();
   const brief = (draft?.brief ?? row.brief ?? "").trim();
@@ -670,13 +679,8 @@ function useWordsDraft(row: BoardRow, open: boolean) {
     setBrief: (next: string) => {
       setDraft((now) => (now === null ? now : { ...now, brief: next }));
     },
-    request: (): HqEditTaskRequest | null => {
-      const changed = {
-        ...(title === row.title ? {} : { title }),
-        ...(row.brief === null || brief === row.brief ? {} : { brief }),
-      };
-      return Object.keys(changed).length === 0 ? null : changed;
-    },
+    request: (): HqEditTaskRequest | null =>
+      draft === null ? null : wordsEdit(draft.opened, draft),
     /** Esc cancels; ⌘Enter or Ctrl+Enter saves, and Enter in the title's one line. */
     keys: (
       event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,

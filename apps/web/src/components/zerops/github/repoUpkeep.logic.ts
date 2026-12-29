@@ -4,20 +4,21 @@ import {
   repoRelationship,
   type RepoPress,
   type RepoState,
+  type ShownRepo,
 } from "@t3tools/client-runtime/zerops/repoState";
 
-/** Operations available to a repository's upkeep. */
+/** Operations available to a repository's upkeep; those that change what stands take the row shown. */
 export interface RepoRowActions {
   /** Presses a disconnect: its request id at once, `sent` once its owner answered. */
-  readonly sendDisconnect?: (repo: string) => {
+  readonly sendDisconnect?: (shown: ShownRepo) => {
     readonly requestId: string;
     readonly sent: Promise<unknown>;
   };
-  readonly replaceToken?: (repo: string, token: string) => Promise<HqRemoteProbe>;
-  readonly unfollow?: (repo: string) => Promise<void>;
+  readonly replaceToken?: (shown: ShownRepo, token: string) => Promise<HqRemoteProbe>;
+  readonly unfollow?: (shown: ShownRepo) => Promise<void>;
   /** HQ asks GitHub again for the repository's refused push (`POST …/remote/check`). */
   readonly check?: (repo: string) => Promise<void>;
-  readonly deleteRepository?: (repo: string) => Promise<void>;
+  readonly deleteRepository?: (shown: ShownRepo) => Promise<void>;
 }
 
 export type RepositoryUpkeepEntry =
@@ -78,7 +79,7 @@ export function repositoryUpkeepGroups(
  * records for it, or of the one it follows; `null` while it goes nowhere.
  */
 export function deleteFromMateKeeps(
-  repo: Pick<RepoListEntry, "remote" | "follows">,
+  repo: Pick<ShownRepo, "remote" | "follows">,
   destination: RepoState["destination"],
 ): string | null {
   const url = repoRelationship(repo).address;

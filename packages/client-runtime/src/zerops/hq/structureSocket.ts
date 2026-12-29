@@ -31,9 +31,10 @@ import type { AddressNames } from "./addressNames.ts";
  * `mate:<projectId>` alone; generation 14 names on a creation only whose access was changed by hand
  * (`access: {changes}`), and connects or creates a GitHub repository by `POST …/connects` alone;
  * generation 15 says on an access change what it changes from (`from`), and finds a service HQ
- * stopped by its id.
+ * stopped by its id; generation 16 names in a press that deletes, replaces or disconnects the thing
+ * its person saw (`seen`, an edit's `wordsMark`, a deletion's `seenRepos`).
  */
-const HQ_WIRE_GENERATION = 15;
+const HQ_WIRE_GENERATION = 16;
 
 /** The scope of the organization's navigation, as an address names it. */
 export const NAVIGATION_SCOPE = JSON.stringify({ kind: "navigation" });

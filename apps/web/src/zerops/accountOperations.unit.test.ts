@@ -91,6 +91,7 @@ it("CDS18: A press whose request id a screen read first goes under that id, and 
       orgId: "example",
       appId: "shop",
       repo,
+      seen: null,
     }) as const;
 
   const { requestId } = operations.pressId(disconnect("app"));

@@ -36,6 +36,8 @@ export const HqIntakeRequest = Schema.Struct({
   label: TrimmedNonEmptyString,
   /** A public repository takes issues only when this says so: anyone can open one. */
   public: Schema.optionalKey(Schema.Boolean),
+  /** The repository its page showed it taking issues from, `null` for none. */
+  seen: Schema.NullOr(Schema.String),
 });
 export type HqIntakeRequest = typeof HqIntakeRequest.Type;
 
@@ -60,7 +62,11 @@ export const HqIntakeView = Schema.Struct({
 });
 export type HqIntakeView = typeof HqIntakeView.Type;
 
-export const HqAiKeyRequest = Schema.Struct({ value: TrimmedNonEmptyString });
+export const HqAiKeyRequest = Schema.Struct({
+  value: TrimmedNonEmptyString,
+  /** `setAt` of the key its page showed, `null` for none. */
+  seen: Schema.NullOr(Schema.String),
+});
 export type HqAiKeyRequest = typeof HqAiKeyRequest.Type;
 
 export const HqAiKeyView = Schema.Struct({
@@ -488,8 +494,9 @@ export const HqAppTask = Schema.Struct({
    */
   brief: Schema.optionalKey(Schema.String),
   /**
-   * While it waits for approval, HQ's mark of its title and brief as answered here: an Accept says
-   * it back (`approveAppTask`), so HQ takes it only for the words the person read.
+   * While it is held, queued or waits for approval, HQ's mark of its title and brief as answered
+   * here: an Accept (`approveAppTask`) and an edit say it back, so HQ takes either only for the
+   * words the person read.
    */
   wordsMark: Schema.optionalKey(Schema.String),
   /** Who has it; `null`: nobody (queued, or ended). */
@@ -767,11 +774,13 @@ export type HqTaskMessageRequest = typeof HqTaskMessageRequest.Type;
  * `PATCH /api/apps/:appId/tasks/:taskId` `{title?, brief?}`, at least one, bounded as a put: a
  * person's put's words changed by its putter or an owner or admin while no Mate works on it
  * (`editTaskPermission`); HQ answers {@link HqTaskAnswer}, the task with its new words. Another
- * state is refused `409 task_started`.
+ * state is refused `409 task_started`, and words other than those `wordsMark` marks `ask_changed`.
  */
 export const HqEditTaskRequest = Schema.Struct({
   title: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_TITLE_MAX))),
   brief: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_BRIEF_MAX))),
+  /** `HqAppTask.wordsMark` as the person's fields opened. */
+  wordsMark: Schema.optionalKey(Schema.String),
 });
 export type HqEditTaskRequest = typeof HqEditTaskRequest.Type;
 

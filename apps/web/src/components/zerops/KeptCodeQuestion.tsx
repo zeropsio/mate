@@ -17,7 +17,13 @@ export function useKeptCodeAnswer() {
     : (view: KeptGitQuestionView, answer: "keep" | "delete") =>
         submitHqAppWrite(
           operations,
-          { kind: "answer-kept-git", orgId, appId: view.question.appId, answer },
+          {
+            kind: "answer-kept-git",
+            orgId,
+            appId: view.question.appId,
+            answer,
+            seen: view.question.askedAt,
+          },
           view.requestId,
         );
 }
@@ -34,14 +40,16 @@ export function KeptCodeQuestion({
     readonly lines: ReactNode;
   }) => ReactNode;
 }) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // The question its confirm was opened for: one asked anew since is confirmed anew.
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  const confirmDelete = confirmed === view.question.askedAt;
   const busy = view.pending;
   const send = async (choice: "keep" | "delete") => {
     if (busy || answer === undefined) return;
     const current = captureAccountLifetime();
     try {
       await answer(choice);
-      if (current()) setConfirmDelete(false);
+      if (current()) setConfirmed(null);
     } catch {
       // The question projection carries the operation's outcome.
     }
@@ -55,7 +63,7 @@ export function KeptCodeQuestion({
         size="sm"
         variant="secondary"
         disabled={busy || answer === undefined}
-        onClick={() => setConfirmDelete(true)}
+        onClick={() => setConfirmed(view.question.askedAt)}
       >
         Delete code…
       </Button>
@@ -77,7 +85,7 @@ export function KeptCodeQuestion({
               size="sm"
               variant="secondary"
               disabled={busy}
-              onClick={() => setConfirmDelete(false)}
+              onClick={() => setConfirmed(null)}
             >
               Cancel
             </Button>

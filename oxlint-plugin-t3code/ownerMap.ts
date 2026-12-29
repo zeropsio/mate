@@ -2782,6 +2782,20 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`crewReportSaid` from `components/ask/crewReport.logic.ts`: the crew's one line over the Mate's answer",
   },
   {
+    concept: "what an edit of a task sends of the words its fields opened on",
+    owner: [`${WEB}/components/zerops/projectAutomation/taskBoard.logic.ts`],
+    answer: ["wordsEdit", "OpenedWords"],
+    derive: [],
+    read: "`wordsEdit` from `components/zerops/projectAutomation/taskBoard.logic.ts`: the words a person changed, with HQ's mark of those they opened",
+  },
+  {
+    concept: "the repository a press names",
+    owner: [`${RUNTIME}/repoState.ts`],
+    answer: ["ShownRepo"],
+    derive: [],
+    read: "`ShownRepo` from `@t3tools/client-runtime/zerops/repoState`: the repository as the page showed it, which a press that changes it says to HQ",
+  },
+  {
     concept: "a held task's needs that broke",
     owner: [`${WEB}/components/zerops/projectAutomation/taskBoard.logic.ts`],
     answer: ["brokenWords"],

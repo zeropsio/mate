@@ -35,17 +35,20 @@ export function makeAutomationExecutor(options: {
                   repo: intent.repo,
                   label: intent.label,
                   ...(intent.public === true ? { public: true } : {}),
+                  seen: intent.seen,
                 })
                 .then((view) => {
                   options.revealed(requestId, view);
                   return { result: { hook: view.hook.kind }, handle: intent.appId };
                 });
             case "stop-intake":
-              return api.stopIntake(intent.appId).then(() => ({ handle: intent.appId }));
+              return api
+                .stopIntake(intent.appId, intent.seen)
+                .then(() => ({ handle: intent.appId }));
             case "set-ai-key": {
               const value = options.takeValue(requestId);
               if (value === undefined) return Promise.reject(refused("Enter the key again."));
-              return api.setAiKey(intent.provider, value).then(
+              return api.setAiKey(intent.provider, { value, seen: intent.seen }).then(
                 (view) => ({ result: view, handle: intent.provider }),
                 (cause: unknown) => {
                   // HQ's refusal is said, never words that may echo what was typed.
@@ -60,7 +63,9 @@ export function makeAutomationExecutor(options: {
               );
             }
             case "remove-ai-key":
-              return api.removeAiKey(intent.provider).then(() => ({ handle: intent.provider }));
+              return api
+                .removeAiKey(intent.provider, intent.seen)
+                .then(() => ({ handle: intent.provider }));
             default:
               return Promise.reject(refused("This action is unavailable."));
           }

@@ -103,7 +103,12 @@ export function makeAutomationSettings(options: {
     demandKeys,
     againKeys,
     /** Keeps the organization's key for a provider; its value goes to the executor alone. */
-    setKey: async (key: AiKeysKey, provider: string, value: string): Promise<string> => {
+    setKey: async (
+      key: AiKeysKey,
+      provider: string,
+      value: string,
+      seen: string | null,
+    ): Promise<string> => {
       const requestId = options.makeId();
       values.set(requestId, value);
       commit("hqAiKeyRequest", aiKeyRequestScope(key), aiKeysId(key), {
@@ -111,20 +116,20 @@ export function makeAutomationSettings(options: {
         after: keysSequence(key),
       });
       try {
-        return await run({ kind: "set-ai-key", orgId: key.orgId, provider }, requestId);
+        return await run({ kind: "set-ai-key", orgId: key.orgId, provider, seen }, requestId);
       } finally {
         values.delete(requestId);
         if (!closed) reads.readAfterWrite(keysRead(key));
       }
     },
-    removeKey: async (key: AiKeysKey, provider: string): Promise<string> => {
+    removeKey: async (key: AiKeysKey, provider: string, seen: string): Promise<string> => {
       const requestId = options.makeId();
       commit("hqAiKeyRequest", aiKeyRequestScope(key), aiKeysId(key), {
         requestId,
         after: keysSequence(key),
       });
       try {
-        return await run({ kind: "remove-ai-key", orgId: key.orgId, provider }, requestId);
+        return await run({ kind: "remove-ai-key", orgId: key.orgId, provider, seen }, requestId);
       } finally {
         if (!closed) reads.readAfterWrite(keysRead(key));
       }
@@ -150,6 +155,7 @@ export function makeAutomationSettings(options: {
       key: IntakeKey,
       repo: string,
       label: string,
+      seen: string | null,
       takesPublic = false,
     ): Promise<string> => {
       const requestId = options.makeId();
@@ -158,17 +164,24 @@ export function makeAutomationSettings(options: {
       publish(key, requestId, null);
       try {
         return await run(
-          { kind: "set-intake", ...key, repo, label, ...(takesPublic ? { public: true } : {}) },
+          {
+            kind: "set-intake",
+            ...key,
+            repo,
+            label,
+            seen,
+            ...(takesPublic ? { public: true } : {}),
+          },
           requestId,
         );
       } finally {
         revealedFor.delete(requestId);
       }
     },
-    stopIntake: async (key: IntakeKey): Promise<string> => {
+    stopIntake: async (key: IntakeKey, seen: string): Promise<string> => {
       const requestId = options.makeId();
       publish(key, requestId, null);
-      return run({ kind: "stop-intake", ...key }, requestId);
+      return run({ kind: "stop-intake", ...key, seen }, requestId);
     },
     close: () => {
       if (closed) return;

@@ -919,6 +919,9 @@ export function makeHqExecutor(ports: {
                 ...(intent.deleteRepos === undefined || intent.deleteRepos.length === 0
                   ? {}
                   : { deleteRepos: intent.deleteRepos }),
+                ...(intent.seenRepos === undefined || Object.keys(intent.seenRepos).length === 0
+                  ? {}
+                  : { seenRepos: intent.seenRepos }),
                 ...(intent.deleteEnvironments === undefined ||
                 intent.deleteEnvironments.length === 0
                   ? {}
@@ -1129,7 +1132,7 @@ export function makeHqExecutor(ports: {
               message: HQ_NOT_OPEN,
             });
           yield* Effect.tryPromise({
-            try: () => api.answerKeptGit(intent.appId, intent.answer),
+            try: () => api.answerKeptGit(intent.appId, intent.answer, intent.seen),
             catch: (cause) => faultOf(cause, true),
           });
           return {
@@ -1255,7 +1258,7 @@ export function makeHqExecutor(ports: {
               message: HQ_NOT_OPEN,
             });
           yield* Effect.tryPromise({
-            try: () => api.unfollowRepoUpstream(intent.appId, intent.repo),
+            try: () => api.unfollowRepoUpstream(intent.appId, intent.repo, intent.seen),
             catch: faultOf,
           });
           return {
@@ -1272,7 +1275,7 @@ export function makeHqExecutor(ports: {
               message: HQ_NOT_OPEN,
             });
           yield* Effect.tryPromise({
-            try: () => api.deleteRepo(intent.appId, intent.repo),
+            try: () => api.deleteRepo(intent.appId, intent.repo, intent.seen),
             catch: faultOf,
           });
           return {

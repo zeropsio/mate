@@ -67,12 +67,16 @@ declare module "../model.ts" {
       readonly appId: string;
       /** HQ's repository: `appdev`. */
       readonly repo: string;
+      /** The GitHub address the page showed it following. */
+      readonly seen: string;
     };
     readonly "delete-repository": {
       readonly orgId: string;
       readonly appId: string;
       /** HQ's repository: `appdev`. */
       readonly repo: string;
+      /** `createdAt` of the repository the page showed. */
+      readonly seen: string;
     };
   }
 }

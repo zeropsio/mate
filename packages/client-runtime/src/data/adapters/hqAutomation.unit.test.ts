@@ -43,7 +43,7 @@ function account(automation: Partial<AutomationApi>, taskSources: Partial<TaskSo
   };
 }
 
-// witness: packages/client-runtime/src/data/adapters/hqAutomation.ts | run({ kind: "set-ai-key", orgId: key.orgId, provider }, requestId) → run({ kind: "set-ai-key", orgId: key.orgId, provider, value }, requestId)
+// witness: packages/client-runtime/src/data/adapters/hqAutomation.ts | run({ kind: "set-ai-key", orgId: key.orgId, provider, seen }, requestId) → run({ kind: "set-ai-key", orgId: key.orgId, provider, seen: value }, requestId)
 it("AD64: An org API key's value, a Slack bot token or signing secret, and a GitHub app's one-time manifest or install state never enter a held record", async () => {
   const secrets = {
     key: "v-secret-api-key",
@@ -78,7 +78,7 @@ it("AD64: An org API key's value, a Slack bot token or signing secret, and a Git
     },
   );
 
-  await hq.settings.setKey(ORG, "v5", secrets.key);
+  await hq.settings.setKey(ORG, "v5", secrets.key, null);
   await hq.sources.write(
     ORG,
     { kind: "slack-connect" },
@@ -132,7 +132,7 @@ it("AD65: A webhook's or an intake's secret shows only while the screen that mad
   // The screen open while HQ answers shows each secret; closing it forgets them.
   const intakeScreen = hq.settings.holdIntake(APP);
   const webhookScreen = hq.sources.holdWebhooks(APP);
-  await hq.settings.setIntake(APP, paste.repo, paste.label);
+  await hq.settings.setIntake(APP, paste.repo, paste.label, null);
   await hq.sources.write(APP, { kind: "webhook-make", name: made.name });
   expect(hq.intake()).toEqual(paste);
   expect(hq.webhook()).toEqual(made);
@@ -145,7 +145,7 @@ it("AD65: A webhook's or an intake's secret shows only while the screen that mad
   answerLate = true;
   const closedIntake = hq.settings.holdIntake(APP);
   const closedWebhooks = hq.sources.holdWebhooks(APP);
-  const setting = hq.settings.setIntake(APP, paste.repo, paste.label);
+  const setting = hq.settings.setIntake(APP, paste.repo, paste.label, paste.repo);
   const making = hq.sources.write(APP, { kind: "webhook-make", name: made.name });
   closedIntake();
   closedWebhooks();

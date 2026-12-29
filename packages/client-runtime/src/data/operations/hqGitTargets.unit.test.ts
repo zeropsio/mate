@@ -20,6 +20,7 @@ const intent = {
   appId: "shop",
   repo: "web",
   url: "https://github.com/o/web.git",
+  seen: null,
 } as const;
 const answer = (requestId: string): HqGitOperationReceipt => ({
   requestId,
