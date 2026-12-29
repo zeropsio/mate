@@ -216,6 +216,10 @@ const INLINE_CODE_DISQUALIFIER_PATTERN = /[\s`]/;
 const PATH_SEPARATOR_PATTERN = /[\\/]/;
 const FILE_EXTENSION_PATTERN = /\.[A-Za-z0-9_-]+$/;
 const NUMERIC_DOTTED_PATTERN = /^\d+(?:\.\d+)+$/;
+// A name whose one dot sits inside a version that ends at its digits or a dash (`gpt-5.5`,
+// `claude-3.5-sonnet`, `python3.12`) names a model or a program, not a file: `libssl.so.1.1`,
+// `take2.3gp` and `2024-12-01.7z` keep their extension.
+const VERSIONED_NAME_PATTERN = /^[^.]*\d\.\d+(?:[-_][^.]*)?$/;
 const BARE_EXTENSIONLESS_POSITION_PATTERN = /^[A-Za-z0-9_-]+(?::\d+){1,2}$/;
 // Any `Name:digits` shape also matches `error:1`, `port:3000`, `TODO:12`, so
 // extensionless linking is limited to conventional filenames.
@@ -342,6 +346,8 @@ export function resolveInlineCodeFileLinkMeta(
 ): MarkdownFileLinkMeta | null {
   const trimmed = codeText.trim();
   if (trimmed.length === 0 || INLINE_CODE_DISQUALIFIER_PATTERN.test(trimmed)) return null;
+  // A `*` makes it a glob, not one file.
+  if (trimmed.includes("*")) return null;
 
   // Windows drive/UNC paths keep their backslashes; any other backslashes are
   // relative Windows-style paths, which neither the shape checks nor the
@@ -363,7 +369,11 @@ export function resolveInlineCodeFileLinkMeta(
     const withoutPosition = candidate.replace(POSITION_SUFFIX_PATTERN, "");
     const firstSegment = withoutPosition.split("/")[0] ?? withoutPosition;
     if (looksLikeHostname(firstSegment, hasPosition)) return null;
-    if (!hasPosition && !FILE_EXTENSION_PATTERN.test(basenameOfPath(withoutPosition))) {
+    const basename = basenameOfPath(withoutPosition);
+    if (
+      !hasPosition &&
+      (!FILE_EXTENSION_PATTERN.test(basename) || VERSIONED_NAME_PATTERN.test(basename))
+    ) {
       return null;
     }
   }
