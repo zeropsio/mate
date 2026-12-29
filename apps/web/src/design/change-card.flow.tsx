@@ -1215,6 +1215,15 @@ export default defineFlow(states, {
     "release-failed": {
       process: { ...mergedWith, release: { tag: "v0.2.1", state: "failed" } },
     },
+    "minimised-merges": {
+      process: {
+        ...checked,
+        step: hqStep("checked", "GitHub checks running", { cell: "C6" }),
+        mayMerge: true,
+        mergesItself: true,
+      },
+      minimised: true,
+    },
     minimised: {
       process: { ...work, step: hqStep("merged", "in main"), at: "merged", inMainAt: at("16:31") },
       minimised: true,

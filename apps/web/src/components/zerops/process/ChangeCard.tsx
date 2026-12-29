@@ -667,9 +667,15 @@ function HeadPress({
 /**
  * The folded row's status in the line's own ink: what is wrong first, after its one cross, then who
  * is on it or whom it waits for, led by their face. Never a red sentence. On a narrow card what is
- * wrong stands whole, and without it only marks stay.
+ * wrong, or that it then merges by itself, stands whole; without either only marks stay.
  */
-function StatusWords({ wrong, who, says }: Pick<CardStatus, "wrong" | "who" | "says">) {
+function StatusWords({
+  wrong,
+  who,
+  says,
+  then,
+}: Pick<CardStatus, "wrong" | "who" | "says" | "then">) {
+  const marksOnly = wrong === undefined && then === undefined;
   return (
     <>
       {wrong === undefined ? null : (
@@ -701,9 +707,7 @@ function StatusWords({ wrong, who, says }: Pick<CardStatus, "wrong" | "who" | "s
             <PersonAvatar name={who.face.name} picture={who.face.picture} size={16} />
           )}
           <TooltipWhole
-            render={
-              <span className={cn("min-w-0 truncate", wrong === undefined && "@max-md:hidden")} />
-            }
+            render={<span className={cn("min-w-0 truncate", marksOnly && "@max-md:hidden")} />}
           >
             {says}
           </TooltipWhole>
@@ -836,8 +840,8 @@ function MinimisedCard({
           <Text
             className={cn(
               "flex max-w-[45%] min-w-0 shrink-0 items-center gap-1.5 overflow-hidden",
-              // On a narrow card what is wrong takes the line under the title, so both can be read.
-              status.wrong !== undefined &&
+              // On a narrow card these words take the line under the title, so both can be read.
+              (status.wrong !== undefined || status.then !== undefined) &&
                 "@max-md:order-last @max-md:max-w-full @max-md:basis-full @max-md:flex-wrap",
             )}
             render={<div />}

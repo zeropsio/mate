@@ -40,10 +40,11 @@ import {
   type ReleaseServicePlan,
 } from "@t3tools/shared/hqRelease";
 import * as Schema from "effect/Schema";
-import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
+import type { HqCommitScope, HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 
 import { jobsByService } from "../../zerops/hq/environments.ts";
 import { committedReached, hqDeliveryKey } from "./committed.ts";
+import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { hqAppWorkScope } from "../families/hqAppWork.ts";
 import { appDeliveriesDemand, environmentsWithJobs } from "../families/hqAppDeliveries.ts";
 import { knownAppChanges } from "../families/hqNavigation.ts";
@@ -386,8 +387,9 @@ export const isChangePress = (intent: { readonly kind: string }): intent is Chan
  * from) and its Work (its stand), at the positions HQ named for the write. It waits on nothing
  * else: not the navigation, which HQ need not move for a change's write, and not a delivery to the
  * Mate. A scope the account does not follow holds nothing back. Nor does it outlive the link's
- * next full read: once the change's Work is read whole again after the press, what it reads is
- * HQ's answer, whatever position HQ named.
+ * next full read: once each of the two is read whole again after the press, what they read is
+ * HQ's answer, whatever position HQ named. One of them alone is not enough: the card would draw the
+ * other, still from before the press.
  */
 function changeWorkReflected(
   read: ProjectionReads,
@@ -402,10 +404,15 @@ function changeWorkReflected(
       scope.appId === appId &&
       read.delivery(hqDeliveryKey(intent.orgId, scope)) !== undefined,
   );
-  if (committedReached(read, intent.orgId, followed)) return true;
   const sentAt = read.operation(receipt.requestId)?.sentAt;
-  const readSince = read.stream(hqAppWorkScope(intent.orgId, appId)).liveSince;
-  return sentAt !== undefined && readSince !== undefined && readSince > sentAt;
+  const readSince = (scope: HqCommitScope): boolean => {
+    const key = scope.kind === "app-work" ? hqAppWorkScope : hqAppDetailScope;
+    const since = read.stream(key(intent.orgId, appId)).liveSince;
+    return sentAt !== undefined && since !== undefined && since > sentAt;
+  };
+  return followed.every(
+    (part) => committedReached(read, intent.orgId, [part]) || readSince(part.scope),
+  );
 }
 
 const changePresses = CHANGE_PRESS_KINDS.map((kind): OperationKind<ChangePressKind> => ({

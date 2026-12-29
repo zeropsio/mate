@@ -708,11 +708,13 @@ it("MN-MOTION: At rest, a Mate's menu line names its own change on its way in it
     line("unread"),
     line("needs").kind,
     line("idle", { change: { ...change, tone: "quiet" } }).kind,
+    line("idle", { change: { ...change, word: "GitHub checks running" } }),
   ]).toEqual([
     { kind: "motion", text: "#3 checking" },
     { kind: "motion", text: "#3 checking" },
     "reply",
     "reply",
+    { kind: "motion", text: "#3 GitHub checks running" },
   ]);
 });
 

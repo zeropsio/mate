@@ -196,7 +196,8 @@ export function mateFaceView(facts: MateFaceInputs): MateFaceView {
 export function mateMotionLine(change: MateLineStanding | undefined): MateRowSecond | undefined {
   if (change?.number === undefined || change.tone !== "busy" || change.word === "")
     return undefined;
-  const word = change.word.charAt(0).toLowerCase() + change.word.slice(1);
+  const name = change.word.startsWith("GitHub");
+  const word = name ? change.word : change.word.charAt(0).toLowerCase() + change.word.slice(1);
   return { kind: "motion", text: `#${String(change.number)} ${word}` };
 }
 

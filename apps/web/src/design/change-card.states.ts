@@ -268,6 +268,10 @@ export default {
     { id: "release-failed", label: "Merged, its release didn't go live: Review release…" },
     { id: "minimised", label: "Minimised to one row: merged, its short words" },
     { id: "minimised-ready", label: "Minimised, ready: Accept on the row, no words" },
+    {
+      id: "minimised-merges",
+      label: "Minimised, accepted to merge: checking, then it merges by itself",
+    },
     { id: "minimised-held", label: "Minimised, ready while HQ is away: Accept held, no line" },
     { id: "ready-held", label: "Ready while HQ is away: presses held, Reconnecting… beside them" },
     { id: "minimised-at-work", label: "Minimised, ready, its Mate at work on it: no Accept" },
