@@ -8,6 +8,10 @@ import { TimelineRowKeyCtx } from "./chat/keptOpens";
 
 const HEIGHT_TRANSITION_FALLBACK_MS = 250;
 
+/** Nothing stands in the box: no words, and no element but empty ones (a place filled from elsewhere). */
+const holdsNothing = (box: HTMLElement) =>
+  box.textContent === "" && [...box.children].every((child) => child.childElementCount === 0);
+
 /**
  * A box whose height eases to its content's. In a conversation's row it eases nothing of its own:
  * the list counts a height a CSS transition moves a frame late, so the card's foot sank under the
@@ -45,12 +49,15 @@ function EasedHeight({ children }: { readonly children: ReactNode }) {
     let firstFrameId: number | null = null;
     let secondFrameId: number | null = null;
 
-    const updateHeight = () => {
+    const updateHeight = (settled = false) => {
       const nextHeight = element.offsetHeight;
       setHeightState((currentState) => {
         if (currentState.height === nextHeight) return currentState;
-        // Nothing in it yet: what it holds first is simply there, never grown into.
-        if (currentState.height === null && nextHeight === 0) return currentState;
+        // Nothing in it as it is drawn: what it holds first is simply there. Still holding nothing
+        // once it is, it stands empty, and what comes later grows from there; one only hidden holds
+        // what it has, and shows it whole.
+        if (currentState.height === null && nextHeight === 0 && !(settled && holdsNothing(element)))
+          return currentState;
         return {
           height: nextHeight,
           isClipping: currentState.height !== null,
@@ -75,7 +82,7 @@ function EasedHeight({ children }: { readonly children: ReactNode }) {
         updateHeight();
         secondFrameId = window.requestAnimationFrame(() => {
           secondFrameId = null;
-          updateHeight();
+          updateHeight(true);
         });
       });
     };
