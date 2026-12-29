@@ -17,6 +17,7 @@ import type {
   VaultView,
   VaultWrite,
 } from "./vaultModel.ts";
+import { readersOf, valueIdOf, type RefService } from "./vaultReferences.ts";
 
 type ServiceName = VaultImpact["restart"][number];
 
@@ -57,28 +58,33 @@ const heldImpact = (view: VaultView, readers: ReadonlyArray<VaultReader>): Vault
     literal: [],
   });
 
-/** The runtimes whose run entries would read a value added under `key` in `ref`. */
-function wouldRead(view: VaultView, ref: VaultScopeRef, key: string): ReadonlyArray<ServiceName> {
-  const owner = ref.kind === "service" ? scopeIn(view, ref) : undefined;
-  const readers: ServiceName[] = [];
+/** Resolve the new key as if saved. Its contents cannot change which references reach it. */
+function wouldRead(view: VaultView, ref: VaultScopeRef, key: string) {
+  const valuesOf = (scope: VaultScope) =>
+    new Map(scope.values.map((value) => [value.key, value.value]));
+  const shared = scopeIn(view, { kind: "shared" });
+  const services: RefService[] = [];
   for (const scope of view.scopes) {
-    if (scope.kind !== "runtime" || scope.hostname === null) continue;
-    const own = owner !== undefined && scope.id === owner.id;
-    const reads = scope.reads.some((entry) =>
-      entry.refs.some((each) => {
-        if (ref.kind === "shared") return each.kind === "missing" && each.name === key;
-        if (own && each.name === key)
-          return each.kind === "missing" || (each.kind === "value" && each.scope.kind === "shared");
-        return (
-          owner?.hostname != null &&
-          each.kind === "missing" &&
-          each.name === `${owner.hostname}_${key}`
-        );
-      }),
-    );
-    if (reads) readers.push({ serviceId: scope.id, hostname: scope.hostname });
+    if (scope.kind === "shared" || scope.hostname === null) continue;
+    const own = valuesOf(scope);
+    if (sameScope(scope.ref, ref)) own.set(key, null);
+    services.push({
+      serviceId: scope.id,
+      hostname: scope.hostname,
+      kind: scope.kind === "mate" ? "other" : scope.kind,
+      system: new Set(scope.systemKeys),
+      entries: new Map(scope.reads.map((entry) => [entry.key, entry.template])),
+      own,
+    });
   }
-  return servicesOf(readers);
+  const values = shared ? valuesOf(shared) : new Map<string, string | null>();
+  if (ref.kind === "shared") values.set(key, null);
+  const readers = readersOf({
+    shared: values,
+    sharedSystem: new Set(shared?.systemKeys),
+    services,
+  });
+  return readers.get(valueIdOf(ref, key)) ?? [];
 }
 
 /** What a write to one vault means for the services that read the value. */
@@ -113,7 +119,7 @@ const isEntryOf = (scope: VaultScope | undefined, key: string) =>
   scope?.reads.some((entry) => entry.key === key) ?? false;
 
 /** Whether a reader reads a value through one of its zerops.yml entries, not only by its name. */
-const throughEntry = (view: VaultView, reader: VaultReader) =>
+const throughEntry = (view: VaultView, reader: Pick<VaultReader, "serviceId" | "via">) =>
   reader.via.some((key) => isEntryOf(scopeIn(view, serviceRef(reader.serviceId)), key));
 
 /**
@@ -163,36 +169,20 @@ function readersToRestart(
   onText: ReadonlySet<string> = new Set(),
 ): ReadonlyArray<ServiceName> {
   const scope = scopeIn(view, ref);
-  if (scope?.kind === "mate") return [];
   const held =
     write.kind === "add"
       ? scope?.values.find((each) => each.key === write.key)
       : scope?.values.find((each) => each.id === write.id);
-  if (held !== undefined) {
-    if (write.kind !== "remove")
-      return servicesOf(held.readers.filter((reader) => byName || throughEntry(view, reader)));
-    const { shared, defaulted, absent } = afterRemoval(view, ref, held.key, held.readers);
-    return servicesOf([
-      ...shared,
-      ...defaulted.filter((reader) => !onText.has(reader.serviceId)),
-      ...(byName ? absent : []),
-    ]);
+  if (write.kind !== "remove") {
+    const readers = held?.readers ?? wouldRead(view, ref, write.key);
+    return servicesOf(readers.filter((reader) => byName || throughEntry(view, reader)));
   }
-  if (write.kind === "remove") return [];
-  const referencing = wouldRead(view, ref, write.key);
-  if (!byName) return referencing;
+  if (held === undefined) return [];
+  const { shared, defaulted, absent } = afterRemoval(view, ref, held.key, held.readers);
   return servicesOf([
-    ...referencing,
-    ...view.scopes
-      .filter(
-        (each) =>
-          each.kind === "runtime" &&
-          each.hostname !== null &&
-          (ref.kind === "shared" || each.id === ref.serviceId) &&
-          !isEntryOf(each, write.key) &&
-          !(ref.kind === "shared" && each.values.some((value) => value.key === write.key)),
-      )
-      .map((each) => ({ serviceId: each.id, hostname: each.hostname ?? each.id })),
+    ...shared,
+    ...defaulted.filter((reader) => !onText.has(reader.serviceId)),
+    ...(byName ? absent : []),
   ]);
 }
 

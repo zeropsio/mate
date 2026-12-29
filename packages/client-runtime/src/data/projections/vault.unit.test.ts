@@ -496,7 +496,7 @@ it("PJ78: A value in a Mate's own vault is listed there and is never said to be 
   expect(JSON.stringify(view.notLive)).not.toContain("TEST_ACCOUNTS");
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | if (scope?.kind === "mate") return []; → if (scope?.kind === "managed") return [];
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | kind: scope.kind === "mate" ? "other" : scope.kind, → kind: scope.kind === "mate" ? "managed" : scope.kind,
 it("PJ79: A write to a Mate's own vault restarts no app, though an app's deploy config names that value", () => {
   const view = viewOf(
     base,
@@ -516,7 +516,25 @@ it("PJ79: A write to a Mate's own vault restarts no app, though an app's deploy 
   ).toEqual({ restart: [], notRunning: [], deploying: [] });
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | return servicesOf(held.readers.filter((reader) => byName || throughEntry(view, reader))); → return servicesOf(held.readers.filter((reader) => throughEntry(view, reader)));
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | const own = valuesOf(scope); → const own = new Map<string, string | null>();
+it("PJ-VAULTADDCHAIN: Adding a value restarts an app whose run entry reads it through a plain value with a default", () => {
+  const view = viewOf(
+    base,
+    sharedAnswer,
+    answered(SERVICES_SCOPE, "serviceVariable", [
+      entry("s-app", "URL", "${ENDPOINT}"),
+      userData("s-app", "ENDPOINT", "${appstage_TOKEN:-x}"),
+    ]),
+  );
+  const scope = { kind: "service", serviceId: "s-stage" } as const;
+  const write = { kind: "add", key: "TOKEN", value: "new", sensitive: false } as const;
+  const app = { serviceId: "s-app", hostname: "appdev" };
+  const stage = { serviceId: "s-stage", hostname: "appstage" };
+  expect(vaultRestarts(view, [{ scope, write }]).restart).toEqual([app, stage]);
+  expect(vaultRestarts(view, [{ scope, write }], [], { byName: false }).restart).toEqual([app]);
+});
+
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | return servicesOf(readers.filter((reader) => byName || throughEntry(view, reader))); → return servicesOf(readers.filter((reader) => throughEntry(view, reader)));
 it("PJ-HOLDERSRESTART: A save to a Shared value one app's deploy config references restarts every running app that has it, so none is left running the old value", () => {
   const view = viewOf(
     base,
@@ -881,7 +899,7 @@ it("PJ80: A change in a Mate's own vault is told as the Mate's alone, never as w
   expect(told).not.toMatch(/zcp|service|zerops\.yml|deploy|restart/u);
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | const restart = readersToRestart(view, ref, write, true); → const restart = wouldRead(view, ref, write.key);
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | const restart = readersToRestart(view, ref, write, true); → const restart = readersToRestart(view, ref, write, false);
 it("PJ-VAULTADD: A new Shared value reaches every app by its own name with its next start, as the vault says of it once it is saved; breaks: the saved row says nothing reads the value while the vault says an app waits on a restart for it", () => {
   const view = viewOf(
     base,

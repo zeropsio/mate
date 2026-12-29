@@ -69,6 +69,8 @@ export interface VaultScope {
    * there (`isVaultHidden`) are not values here.
    */
   readonly values: ReadonlyArray<VaultValue>;
+  /** Platform names that take precedence when resolving references before a write. */
+  readonly systemKeys?: ReadonlyArray<string>;
   /** A runtime service's deployed zerops.yml run entries, by key; empty for the others. */
   readonly reads: ReadonlyArray<VaultRead>;
   /**
