@@ -202,7 +202,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(put.holds.get(HOME), []);
   });
 
-  // witness: apps/server/src/zerops/design/designLive.ts | seat === change.mate || seat.startsWith(`${change.mate}.`) → (seat === change.mate || seat.startsWith(`${change.mate}.`)) && ops.length > 0
+  // witness: apps/server/src/zerops/design/designLive.ts | step.seat === change.mate || step.seat.startsWith(`${change.mate}.`) → (step.seat === change.mate || step.seat.startsWith(`${change.mate}.`)) && step.ops.length > 0
   it("DG-HEARDEMPTY: A step heard from another Mate with no ops (an undo that Mate refused, kept as nothing) is held here and named at once in its file's text; breaks: a canvas that heard the undo whole over the room shows it taken until a save of that Mate reaches this one", () => {
     const text = page("one");
     const ids = idsOf(text, K1);
@@ -1070,7 +1070,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     const kept = namedApart(project, [make], new Set(["plans.html"]), [], [drop]);
     assert.strictEqual(kept.renamed.size, 0);
   });
-  // witness: apps/server/src/zerops/design/designLive.ts | ? [{ seat, clock, file, ops, ...(saw === undefined ? {} : { saw }) }] → ? [{ seat: change.mate, clock, file, ops, ...(saw === undefined ? {} : { saw }) }]
+  // witness: apps/server/src/zerops/design/designLive.ts | ? [{ ...step, file }] → ? [{ ...step, seat: change.mate, file }]
   it("DG-HEARDSTEPS: A step heard live keeps the seat and counter its canvas made it with: a change here on a card another canvas made and its Mate has not saved waits for that save, and an undo heard live takes the card back here; breaks: a save drops a change on a colleague's new card while it says it holds it, and their undo stands undone here", () => {
     const text = page("one");
     const ids = idsOf(text, K1);

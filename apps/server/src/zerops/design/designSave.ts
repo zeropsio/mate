@@ -155,14 +155,8 @@ export interface CarriedStep {
 export const packSteps = (steps: ReadonlyArray<CarriedStep>): string =>
   NodeZlib.gzipSync(
     JSON.stringify(
-      steps.map(({ step: { seat, clock, file, ops, saw }, by }) => ({
-        seat,
-        clock,
-        file,
-        ops,
-        ...(saw === undefined ? {} : { saw }),
-        ...(by === undefined ? {} : { by }),
-      })),
+      // Each step whole, as it is: a field it gains travels without a word here.
+      steps.map(({ step, by }) => ({ ...step, ...(by === undefined ? {} : { by }) })),
     ),
   ).toString("base64url");
 

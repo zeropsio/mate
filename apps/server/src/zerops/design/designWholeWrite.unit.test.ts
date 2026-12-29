@@ -160,8 +160,8 @@ it("DG-SAYSANEW: A page written whole over a blank screen, a bare frame or an em
 
 const SAW = [["id-Mira.k2", "1-3"]] as const;
 
-// witness: apps/server/src/zerops/design/designLive.ts |       ? [{ seat, clock, file, ops, ...(saw === undefined ? {} : { saw }) }] →       ? [{ seat, clock, file, ops }]
-it("DG-SAWTRAVELS: What a page said anew was made on stays with its step wherever it goes: the design-change frame that carries it, the step heard from it, and the record that keeps it; breaks: one Mate lets the later page stand alone while another, or the same one after a restart, shows both", () => {
+// witness: apps/server/src/zerops/design/designLive.ts |     step.seat === change.mate || step.seat.startsWith(`${change.mate}.`) ? [{ ...step, file }] : [], →     step.seat === change.mate || step.seat.startsWith(`${change.mate}.`) ? [{ seat: step.seat, clock: step.clock, file, ops: step.ops }] : [],
+it("DG-SAWTRAVELS: A step travels whole, what a page said anew was made on with it, wherever it goes: the design-change frame that carries it, the step heard from it, and the record that keeps it; breaks: one Mate lets the later page stand alone while another, or the same one after a restart, shows both", () => {
   const step = { seat: "id-Juno", clock: 4, file: "photos.html", ops: [], saw: SAW };
   const { files } = liveFiles([
     {
@@ -179,17 +179,14 @@ it("DG-SAWTRAVELS: What a page said anew was made on stays with its step whereve
   const kept = Schema.decodeUnknownSync(DesignRecord)(
     JSON.parse(JSON.stringify({ ...EMPTY_RECORD, mine: [{ step }] })),
   );
-  assert.deepStrictEqual(
-    [heard.map(({ saw }) => saw), kept.mine.map(({ step: one }) => one.saw)],
-    [[SAW], [SAW]],
-  );
+  assert.deepStrictEqual([heard, kept.mine.map(({ step: one }) => one)], [[step], [step]]);
 });
 
-// witness: apps/server/src/zerops/design/designSave.ts |         ...(saw === undefined ? {} : { saw }), →         ...{},
-it("DG-SAWSAVED: A save that carries a page said anew keeps what that page was made on, so the step it brings back in every Mate's log still lets the later page stand alone; breaks: two agents' pages stand twice again once the design is saved", () => {
+// witness: apps/server/src/zerops/design/designSave.ts |       steps.map(({ step, by }) => ({ ...step, ...(by === undefined ? {} : { by }) })), →       steps.map(({ step: { seat, clock, file, ops }, by }) => ({ seat, clock, file, ops, ...(by === undefined ? {} : { by }) })),
+it("DG-SAWSAVED: A save carries each step whole, so a page said anew keeps what that page was made on, so the step it brings back in every Mate's log still lets the later page stand alone; breaks: two agents' pages stand twice again once the design is saved", () => {
   const step = { seat: "id-Juno", clock: 3, file: "home.html", ops: [], saw: SAW };
   assert.deepStrictEqual(
-    (unpackSteps(packSteps([{ step }])) ?? []).map(({ step: one }) => one.saw),
-    [SAW],
+    (unpackSteps(packSteps([{ step }])) ?? []).map(({ step: one }) => one),
+    [step],
   );
 });
