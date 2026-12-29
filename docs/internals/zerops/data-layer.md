@@ -48,6 +48,9 @@ holds nothing back: each of the organization's lists is registered and tried aga
 by id waits for none of them, since Zerops' search is late by nature. Keep known values
 through transient failures; withhold protected values when access is unverified and purge them on
 an authoritative denial.
+A list HQ sends for a screen is read one entry at a time (`zerops/hq/lists.ts`): an entry this build
+cannot read is left out, logged with its name, and said where a person would miss it. A list that a
+release, a deletion or a revoke is decided from is read whole or not at all.
 Whole-value replacement requires complete evidence for that identity; partial input preserves
 unproven values. Replaceable observations keep distinct identities by owner and purpose. Releasing a view releases its demand; ending the owning account closes
 its observations before disposing their state.

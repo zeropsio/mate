@@ -42,7 +42,7 @@ export function ReviewConversation({
       fold={fold}
       title="Conversation"
     >
-      <Remarks now={now} rows={rows} />
+      {rows.length === 0 ? null : <Remarks now={now} rows={rows} />}
       {unread === undefined ? null : (
         <Text render={<p />} variant="remark">
           {unread}
