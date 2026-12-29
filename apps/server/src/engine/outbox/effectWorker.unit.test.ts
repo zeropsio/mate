@@ -182,7 +182,7 @@ it.effect(
   },
 );
 
-// witness: apps/server/src/engine/outbox/EffectWorker.ts | const claimed = yield* outbox.claim(boot, now, pool, yield* held); → const claimed = yield* outbox.claim(boot, now, pool);
+// witness: apps/server/src/engine/outbox/EffectWorker.ts | const claimed = yield* outbox.claim(boot, now, pool, yield* held, [...recovering]); → const claimed = yield* outbox.claim(boot, now, pool, [], [...recovering]);
 it.effect(
   "EO21: While an update drains, an effect whose handler waits out an update is put back untried while every other lane goes on, and it runs once the update is called off; breaks: a crew's next turn starts while the update waits for one moment with no turn running, and a Mate whose crew works never updates",
   () => {
@@ -787,9 +787,9 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/engine/outbox/EffectWorker.ts | const recover = tellWaiting(owner.conversationId).pipe( → const recover = Effect.void.pipe(
+// witness: apps/server/src/engine/outbox/EffectWorker.ts | recovering.add(owner.conversationId); → void 0;
 it.effect(
-  "EO-KNOWNEND: A conversation is recovered only once the outcomes decided before the restart are recorded, also when the store takes its recovery and refuses them; breaks: work that ended is recorded cut and done again",
+  "EO-KNOWNEND: A conversation is recovered only once the outcomes decided before the restart are recorded, also when the store takes its recovery and refuses them, and nothing of it runs before; breaks: work that ended is recorded cut and done again, or its message does not go out once",
   () =>
     Effect.gen(function* () {
       const file = tempDb("eo-knownend");
@@ -821,16 +821,25 @@ it.effect(
           const { deferred } = yield* worker.reconcileAtBoot();
           const refused = yield* recorded;
           yield* free;
+          yield* settled(worker.start);
           yield* worker.retryRecoveries(deferred);
-          yield* TestClock.adjust(1_000);
-          return { refused, after: yield* recorded };
+          for (let i = 0; i < 9; i++) yield* TestClock.adjust(100);
+          const meanwhile = world.received.length;
+          for (let i = 0; i < 20; i++) yield* TestClock.adjust(100);
+          return { refused, after: yield* recorded, meanwhile, sent: world.received.length };
         }),
       ).pipe(Effect.provide(engineLayer(file, world.handlers())));
-      expect(outcomes).toEqual({ refused: [], after: ["ok"] });
+      expect(outcomes).toEqual({
+        refused: [],
+        // The session opened before the restart, and the one the message then went to.
+        after: ["ok", "ok"],
+        meanwhile: 0,
+        sent: 1,
+      });
     }),
 );
 
-// witness: apps/server/src/engine/outbox/EffectWorker.ts | told.push(due.value.effectId); → told.push(told.length === 0 ? ("" as never) : due.value.effectId);
+// witness: apps/server/src/engine/outbox/EffectWorker.ts | if (!told.has(row.effectId)) { → if (true) {
 it.effect(
   "EO-BOOTONCE: At boot each outcome waiting to be recorded is told once, and one that cannot be never keeps the others or the boot waiting; breaks: one conversation that cannot be written holds every chat of the Mate shut after a restart",
   () =>
@@ -856,14 +865,25 @@ it.effect(
           WHEN NEW.conversation_id = ${sql.literal(`'${conversation}'`)}
           BEGIN SELECT RAISE(ABORT, 'SQLITE_BUSY'); END`;
         const before = yield* settleAttempts(conversation);
-        const worker = yield* makeEffectWorker(newBoot());
+        const conversations = yield* Conversations;
+        let told = 0;
+        const worker = yield* makeEffectWorker(newBoot()).pipe(
+          Effect.provideService(Conversations, {
+            ...conversations,
+            tell: (envelope) => {
+              if (envelope.command._tag === "EffectSettled") told += 1;
+              return conversations.tell(envelope);
+            },
+          }),
+        );
         yield* worker.reconcileAtBoot();
         return {
+          told,
           tried: (yield* settleAttempts(conversation))! - before!,
           other: yield* rowState(effectId(r(1, other), "session.open", 1)),
         };
       }).pipe(Effect.provide(engineLayer(file, world.handlers())));
-      expect(tries).toEqual({ tried: 1, other: "done" });
+      expect(tries).toEqual({ told: 2, tried: 1, other: "done" });
     }),
 );
 

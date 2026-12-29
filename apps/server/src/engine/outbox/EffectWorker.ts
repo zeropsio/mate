@@ -105,11 +105,18 @@ export class EffectHandlers extends Context.Service<
 export const handlersOf = (...handlers: ReadonlyArray<EffectHandler>) =>
   new Map(handlers.map((handler) => [handler.kind, handler]));
 
-/** A recovery the boot could not tell is told again after `min(5 min, 1 s · 2^(n − 1))`. */
+/** A recovery the boot could not tell is told again after `min(30 s, 1 s · 2^(n − 1))`. */
 export const recoveryRetryMs = (attempt: number): number =>
-  Math.min(5 * 60_000, 1_000 * 2 ** Math.max(0, attempt - 1));
+  Math.min(30_000, 1_000 * 2 ** Math.max(0, attempt - 1));
 
 const ENGINE = { kind: "engine" } as const;
+
+/** The outcomes a boot told already, each with the store's refusal where that is how it ended. */
+type Told = Map<EffectId, EngineStoreError | undefined>;
+
+/** The store's refusal that failed a telling; none where the owner itself could not take it. */
+const storeRefusal = <E>(cause: Cause.Cause<E>): EngineStoreError | undefined =>
+  Option.getOrUndefined(Option.filter(Cause.findErrorOption(cause), isEngineStoreError));
 
 /** Fibers for the conversations' effects. */
 const CONVERSATION_FIBERS = 4;
@@ -124,6 +131,11 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
   const hold = conversations.updateHold;
   /** Rows put back until the next outcome an owner records (`waitsOn`). */
   const waiting = new Set<EffectId>();
+  /**
+   * Owners whose recovery the store refused: their work waits until it is recorded, for a recovery
+   * cuts whatever runs by then, and the message that run took would not go out once.
+   */
+  const recovering = new Set<ConversationId>();
   /** Outcomes recorded so far: a row whose wait read an older count looks again. */
   let recorded = 0;
   /** Rows no pool may claim now; a held row a row behind it lets go (`underUpdate`) is claimable. */
@@ -230,26 +242,33 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
     return told;
   });
 
-  /** Tells the owner an outcome already written to its row; a failed tell is told again later. */
+  /**
+   * Tells the owner an outcome already written to its row; a failed tell is told again later.
+   * Answers the store's refusal, if that is what failed it.
+   */
   const tell = Effect.fnUntraced(function* (row: EffectRow, outcome: EffectOutcome) {
     const told = yield* tellOnce(row, outcome);
-    if (told._tag === "Success") return;
+    if (told._tag === "Success") return undefined;
     yield* Effect.logWarning("engine effect outcome not recorded yet", told.cause);
     yield* rung(outbox.settleLater(row, yield* Clock.currentTimeMillis));
+    return storeRefusal(told.cause);
   });
 
   /**
    * Tells an owner's outcomes still waiting before its recovery, which records every effect it
    * holds open as cut. One the store refuses fails here, so the recovery waits for it; one the
-   * owner itself cannot take does not hold the recovery.
+   * owner itself cannot take does not hold the recovery. One of `told` is not told again: its
+   * answer stands.
    */
-  const tellWaiting = Effect.fnUntraced(function* (owner: ConversationId) {
+  const tellWaiting = Effect.fnUntraced(function* (owner: ConversationId, told: Told) {
     for (const row of yield* outbox.settlingOf(owner)) {
       if (row.outcome === null) continue;
-      const told = yield* tellOnce(row, row.outcome);
-      if (told._tag === "Success") continue;
-      const refused = Option.filter(Cause.findErrorOption(told.cause), isEngineStoreError);
-      if (Option.isSome(refused)) return yield* refused.value;
+      let refusal = told.get(row.effectId);
+      if (!told.has(row.effectId)) {
+        const answer = yield* tellOnce(row, row.outcome);
+        refusal = answer._tag === "Success" ? undefined : storeRefusal(answer.cause);
+      }
+      if (refusal !== undefined) return yield* refusal;
     }
   });
 
@@ -259,12 +278,11 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
   });
 
   /** Tells one settling row again, if one is due and not in `told`, and adds it; false when none was. */
-  const sweepOnce = (now: number, told: Array<EffectId> = []) =>
+  const sweepOnce = (now: number, told: Told = new Map()) =>
     Effect.gen(function* () {
-      const due = yield* outbox.nextSettling(now, told);
+      const due = yield* outbox.nextSettling(now, [...told.keys()], [...recovering]);
       if (Option.isNone(due) || due.value.outcome === null) return false;
-      told.push(due.value.effectId);
-      yield* tell(due.value, due.value.outcome);
+      told.set(due.value.effectId, yield* tell(due.value, due.value.outcome));
       return true;
     });
 
@@ -276,7 +294,7 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       if (yield* sweepOnce(now)) return true;
-      const claimed = yield* outbox.claim(boot, now, pool, yield* held);
+      const claimed = yield* outbox.claim(boot, now, pool, yield* held, [...recovering]);
       if (Option.isNone(claimed)) return false;
       const row = claimed.value;
       const under = handlers.get(row.kind)?.underUpdate?.(row);
@@ -336,7 +354,7 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
   const idle = (pool: EffectPool) =>
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
-      const next = yield* outbox.nextAvailableAt(pool, yield* held);
+      const next = yield* outbox.nextAvailableAt(pool, yield* held, [...recovering]);
       const due = Option.match(next, {
         onNone: () => Effect.never,
         onSome: (at) => Effect.sleep(Math.max(0, at - now)),
@@ -377,14 +395,14 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
       const requeued = yield* outbox.requeueReplaySafe(boot, now);
       // Outcomes decided before the restart are recorded before anything is cut: each is told once
       // here, and one that cannot be told yet is told again by the worker, never holding the boot.
-      const told: Array<EffectId> = [];
+      const told: Told = new Map();
       while (yield* sweepOnce(Number.POSITIVE_INFINITY, told)) yield* advanceBoot;
       const owners = yield* outbox.recoveryOwners(boot);
       const deferred: Array<Effect.Effect<void, StepFailure | EngineStoreError>> = [];
       for (const owner of owners) {
         const restart = yield* restartFor(owner.conversationId);
         const lastWords = yield* lastWordsFor(owner.conversationId);
-        const recover = tellWaiting(owner.conversationId).pipe(
+        const recover = Effect.suspend(() => tellWaiting(owner.conversationId, told)).pipe(
           Effect.andThen(
             conversations.tell({
               commandId: recoveredCommandId(boot, owner.conversationId),
@@ -401,6 +419,15 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
             }),
           ),
           Effect.asVoid,
+          Effect.onExit((exit) =>
+            Effect.suspend(() => {
+              if (exit._tag === "Failure" && storeRefusal(exit.cause) !== undefined) {
+                recovering.add(owner.conversationId);
+                return Effect.void;
+              }
+              return recovering.delete(owner.conversationId) ? signals.effects.ring : Effect.void;
+            }),
+          ),
         );
         // One conversation that cannot be told never stops the boot: it is told again later.
         const recovery = yield* Effect.exit(recover);
@@ -418,6 +445,8 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
         }
         yield* advanceBoot;
       }
+      // A deferred recovery tells them itself.
+      told.clear();
       return { requeued, recovered: owners.length - deferred.length, deferred };
     });
 

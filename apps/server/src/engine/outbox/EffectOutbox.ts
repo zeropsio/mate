@@ -79,12 +79,16 @@ export interface RetryPolicy {
 }
 
 export interface EffectOutboxShape {
-  /** Claims the oldest due lane head of the pool, never one of `held` (an update holds them). */
+  /**
+   * Claims the oldest due lane head of the pool, never one of `held` (an update holds them) nor of
+   * an owner `recovering` (its restart is not recorded yet).
+   */
   readonly claim: (
     boot: BootId,
     now: number,
     pool?: EffectPool,
     held?: ReadonlyArray<EffectId>,
+    recovering?: ReadonlyArray<ConversationId>,
   ) => Effect.Effect<Option.Option<EffectRow>, EngineStoreError>;
   /** A claimed row an update holds goes back to pending as if never tried. */
   readonly putBack: (row: EffectRow) => Effect.Effect<void, EngineStoreError>;
@@ -111,11 +115,12 @@ export interface EffectOutboxShape {
   readonly settleLater: (row: EffectRow, now: number) => Effect.Effect<void, EngineStoreError>;
   /**
    * The oldest settling row due to be told again (every one at boot: `now` = Infinity), but none of
-   * `told`.
+   * `told` nor of an owner `recovering`.
    */
   readonly nextSettling: (
     now: number,
     told?: ReadonlyArray<EffectId>,
+    recovering?: ReadonlyArray<ConversationId>,
   ) => Effect.Effect<Option.Option<EffectRow>, EngineStoreError>;
   /** The settling rows of one owner, oldest first. */
   readonly settlingOf: (
@@ -123,11 +128,13 @@ export interface EffectOutboxShape {
   ) => Effect.Effect<ReadonlyArray<EffectRow>, EngineStoreError>;
   /**
    * When the worker next has something to do: the earliest lane head that comes due, or the
-   * earliest settling row due to be told again. A row behind a running or settling row is not due.
+   * earliest settling row due to be told again. A row behind a running or settling row is not due,
+   * nor is any of an owner `recovering`.
    */
   readonly nextAvailableAt: (
     pool?: EffectPool,
     held?: ReadonlyArray<EffectId>,
+    recovering?: ReadonlyArray<ConversationId>,
   ) => Effect.Effect<Option.Option<number>, EngineStoreError>;
   /**
    * Whether work is in flight, as an update's idle proof reads it: a row running or settling, or a
@@ -254,7 +261,7 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
   const failed = (operation: string) => (cause: unknown) =>
     new EngineStoreError({ operation: `outbox.${operation}`, cause });
 
-  const claim: EffectOutboxShape["claim"] = (boot, now, pool, held = []) =>
+  const claim: EffectOutboxShape["claim"] = (boot, now, pool, held = [], recovering = []) =>
     sql<Row>`
       UPDATE engine_effect
       SET state = 'running', claimed_boot = ${boot}, claimed_at = ${now}, attempt = attempt + 1
@@ -263,6 +270,7 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
         WHERE e.state = 'pending' AND e.available_at <= ${now} AND ${sql.literal(LANE_HEAD)}
           AND ${sql.literal(poolFilter(pool, "e"))}
           AND e.effect_id NOT IN (SELECT value FROM json_each(${JSON.stringify(held)}))
+          AND e.conversation_id NOT IN (SELECT value FROM json_each(${JSON.stringify(recovering)}))
         ORDER BY e.rowid LIMIT 1
       )
       RETURNING ${sql.literal(COLUMNS)}
@@ -314,11 +322,12 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
           available_at = ${now + backoffMs(effect.settleAttempt + 1)}
         WHERE effect_id = ${effect.effectId} AND state = 'settling'
       `.pipe(Effect.asVoid, Effect.mapError(failed("settleLater"))),
-    nextSettling: (now, told = []) =>
+    nextSettling: (now, told = [], recovering = []) =>
       sql<Row>`
         SELECT ${sql.literal(COLUMNS)} FROM engine_effect
         WHERE state = 'settling' AND available_at <= ${Number.isFinite(now) ? now : Number.MAX_SAFE_INTEGER}
           AND effect_id NOT IN (SELECT value FROM json_each(${JSON.stringify(told)}))
+          AND conversation_id NOT IN (SELECT value FROM json_each(${JSON.stringify(recovering)}))
         ORDER BY available_at, rowid LIMIT 1
       `.pipe(
         Effect.flatMap((rows) =>
@@ -335,15 +344,18 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
         Effect.flatMap((rows) => Effect.forEach(rows, fromRow)),
         Effect.mapError(failed("settlingOf")),
       ),
-    nextAvailableAt: (pool, held = []) =>
+    nextAvailableAt: (pool, held = [], recovering = []) =>
       sql<{ readonly at: number | null }>`
         SELECT min(at) AS at FROM (
           SELECT min(e.available_at) AS at FROM engine_effect e
           WHERE e.state = 'pending' AND ${sql.literal(LANE_HEAD)}
             AND ${sql.literal(poolFilter(pool, "e"))}
             AND e.effect_id NOT IN (SELECT value FROM json_each(${JSON.stringify(held)}))
+            AND e.conversation_id NOT IN (SELECT value FROM json_each(${JSON.stringify(recovering)}))
           UNION ALL
-          SELECT min(available_at) AS at FROM engine_effect WHERE state = 'settling'
+          SELECT min(available_at) AS at FROM engine_effect
+          WHERE state = 'settling'
+            AND conversation_id NOT IN (SELECT value FROM json_each(${JSON.stringify(recovering)}))
         )
       `.pipe(
         Effect.map((rows) => Option.fromNullishOr(rows[0]?.at)),
