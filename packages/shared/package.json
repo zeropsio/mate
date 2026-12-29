@@ -167,6 +167,10 @@
       "types": "./src/hqTierTags.ts",
       "import": "./src/hqTierTags.ts"
     },
+    "./says": {
+      "types": "./src/says.ts",
+      "import": "./src/says.ts"
+    },
     "./hqIntake": {
       "types": "./src/hqIntake.ts",
       "import": "./src/hqIntake.ts"

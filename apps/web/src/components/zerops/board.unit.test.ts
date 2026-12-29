@@ -679,7 +679,7 @@ it("MN158: Open its conversation for a task a person took opens at the task's ca
   }).toEqual({ held: "/env-fern/c-main?task=t-9", notHeld: "/mate/p-fern?task=t-9" });
 });
 
-// witness: packages/shared/src/hqIntake.ts | task.state === "taken" && task.startedAt === null; → task.state === "taken";
+// witness: packages/shared/src/hqIntake.ts | task.state === "taken" && (task.startedAt === null || task.stands !== undefined); → task.state === "taken";
 it("MN160: A task a person took while their Mate was on another stands queued behind it in the Board's Drafts until HQ says its brief reached that Mate; breaks: the row says its Mate works on a task whose brief still waits", () => {
   // Ivo took task 1 into his Fern's main conversation; its brief waits behind Fern's turn.
   const started = (startedAt: string | null) => ({ ...taken, startedAt });
@@ -694,6 +694,94 @@ it("MN160: A task a person took while their Mate was on another stands queued be
   }).toEqual({
     waiting: [{ lane: "progress", briefQueued: true }],
     reached: [{ lane: "progress", briefQueued: false }],
+  });
+});
+
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts | if (row.stands !== undefined) → if (row.stands === null)
+it("MN-NOTBEGUN: A taken task its Mate could not begin says HQ's reason, never Up next, in its row on the Board and in its sheet, also where the menu draws that Mate free or at work; one that waits for its Mate's update says so quietly, and a crew's words stand before HQ's; breaks: a task stands Up next, or With its Mate, for days and nobody is told why it will not start", () => {
+  const says = { word: "not-begun", moving: false, since: null, seen: null };
+  const line = "Fern could not begin it: Claude Code’s login on this project no longer works.";
+  const failed = { ...says, label: "Not begun", line, tone: "danger" as const };
+  const unknown = {
+    ...says,
+    label: "Not begun",
+    line: "Fern has it and has not begun. Tell it in the chat, or put it back.",
+    tone: "warning" as const,
+  };
+  const update = {
+    ...says,
+    word: "mate-old",
+    label: "Waits for an update",
+    line: "Fern gets it after its update.",
+    tone: "neutral" as const,
+    moving: true,
+  };
+  const shown = (
+    record: HqAppTask,
+    working: boolean,
+    crewOn: Parameters<typeof taskLife>[0]["crewOn"] = null,
+  ) => {
+    const [row] = boardOf([record], NOW, { working: () => working }).lanes.progress;
+    if (row === undefined) throw new Error("Missing the taken task");
+    const life = taskLife({
+      proposal: null,
+      row,
+      holder: "Fern",
+      mood: working ? "working" : "idle",
+      crewOn,
+    });
+    const look = rowLook({ item: { kind: "task", life, press: { kind: "idle" } }, age: "" });
+    return {
+      state: row.state,
+      atWork: row.atWork,
+      row: [look.word, look.reason],
+      sheet: [life.words, life.reason],
+    };
+  };
+  const waits = { ...taken, startedAt: null };
+  const said = {
+    state: "Not begun",
+    atWork: false,
+    row: [{ text: "Not begun", tone: "failed" }, line],
+    sheet: ["Not begun", line],
+  };
+  const quiet = (words: string) => ({ text: words, tone: "quiet" });
+  expect({
+    free: shown({ ...waits, stands: failed }, false),
+    busy: shown({ ...waits, stands: failed }, true),
+    // An older Mate's task reads as started from its take.
+    startedAtTake: shown({ ...taken, stands: failed }, true),
+    unknown: shown({ ...waits, stands: unknown }, false),
+    update: shown({ ...taken, stands: update }, false),
+    unsaid: shown(waits, true),
+    crew: shown({ ...waits, stands: failed }, true, {
+      kind: "up-next",
+      crew: "Signup",
+      after: null,
+    }).row,
+  }).toEqual({
+    free: said,
+    busy: said,
+    startedAtTake: said,
+    unknown: {
+      state: "Not begun",
+      atWork: false,
+      row: [quiet("Not begun"), unknown.line],
+      sheet: ["Not begun", unknown.line],
+    },
+    update: {
+      state: "Waits for an update",
+      atWork: false,
+      row: [quiet("Waits for an update"), null],
+      sheet: ["Waits for an update", "Fern gets it after its update."],
+    },
+    unsaid: {
+      state: "Up next",
+      atWork: false,
+      row: [quiet("Up next"), null],
+      sheet: ["Up next", null],
+    },
+    crew: [quiet("Up next for Signup"), null],
   });
 });
 

@@ -362,6 +362,8 @@ export function detachPermission(
  */
 export interface BoardTask {
   readonly stored: string;
+  /** It ended with its change closed unmerged, and nobody has it. */
+  readonly dropped: boolean;
   readonly putBy: string | null;
   readonly givenBack: boolean;
   readonly protocol: number;

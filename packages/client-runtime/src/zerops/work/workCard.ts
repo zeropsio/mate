@@ -13,6 +13,7 @@ import { listWords } from "@t3tools/shared/listWords";
 import type { HqChange, HqChangeNext, HqChangePress } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
+import type { Says } from "@t3tools/shared/says";
 import {
   changeWorkKey,
   type HqWork,
@@ -102,6 +103,8 @@ export interface UpNextWork {
   readonly stopName: string;
   readonly title: string;
   readonly word: string;
+  /** What keeps it from beginning, where it will not begin by itself; `null`: it will. */
+  readonly reason: { readonly line: string; readonly failed: boolean } | null;
 }
 
 /* ------------------------------------------------------------ standing */
@@ -517,14 +520,24 @@ export function changeWorkPeople(
 /**
  * A task taken into the Mate that waits its turn behind the work under way: a folded Up next row,
  * the one glyph every surface draws an Up next with; where one of the Mate's crews holds it
- * (`crewOnTask`), its word names that crew and the crew it waits behind.
+ * (`crewOnTask`), its word names that crew and the crew it waits behind. `stands` is HQ's answer
+ * to why it has not begun, which replaces Up next.
  */
-export function upNextWork(title: string, crewOn: CrewOnTask | null): UpNextWork {
+export function upNextWork(
+  title: string,
+  crewOn: CrewOnTask | null,
+  stands?: Says | undefined,
+): UpNextWork {
+  const said = crewOn === null ? stands : undefined;
   return {
     stop: 1,
     stopName: WORK_PHASE_WORDS[1],
     title,
-    word: crewOn === null ? WORK_CARD_WORDS.upNext : crewOnTaskWords(crewOn),
+    word: crewOn === null ? (said?.label ?? WORK_CARD_WORDS.upNext) : crewOnTaskWords(crewOn),
+    reason:
+      said === undefined || said.moving
+        ? null
+        : { line: said.line, failed: said.tone === "danger" },
   };
 }
 

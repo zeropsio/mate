@@ -780,6 +780,28 @@ const withCrews = (state: HqTaskProgressState): ReadonlyArray<HqAppTask> =>
         ? { ...each, progress: { state, done: 5, total: 9, at: ago(40) } }
         : each,
   );
+/** The whole Board, the repotting guide one Mara's Lark could not begin, as HQ says it. */
+const NOT_BEGUN: ReadonlyArray<HqAppTask> = BOARD_TASKS.map((each) =>
+  each.id === REPOT.id
+    ? {
+        ...each,
+        startedAt: null,
+        stands: {
+          word: "not-begun",
+          label: "Not begun",
+          line: "Lark could not begin it: Claude Code’s login on this project no longer works. Sign in again.",
+          tone: "danger",
+          moving: false,
+          since: ago(2 * HOUR),
+          seen: ago(3),
+        },
+      }
+    : each,
+);
+/** The whole Board, the wishlist finished by Mara while its change is still open. */
+const DONE_OPEN: ReadonlyArray<HqAppTask> = BOARD_TASKS.map((each) =>
+  each.id === WISHLIST.id ? { ...each, state: "review", stored: "done" } : each,
+);
 const BOARD_LIVE = new Map([
   ...LIVE,
   ["53", { id: "53", title: FERTILISER.title, url: null, waiting: true as const }],
@@ -2832,6 +2854,24 @@ const PAGE_STATES: ReadonlyArray<{
       <BoardPageAt
         open={REPOT.id}
         view={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE, queued: [REPOT.id] })}
+      />
+    ),
+  },
+  {
+    id: "page-not-begun",
+    title: "The Board's page, a task you took that your Mate could not begin: HQ's word and why",
+    view: (
+      <BoardPageAt open={REPOT.id} view={board(NOT_BEGUN, "$9.12 of $50", { live: BOARD_LIVE })} />
+    ),
+  },
+  {
+    id: "page-done-open",
+    title:
+      "The Board's page, a task you finished with its change still open: no press of a taken one",
+    view: (
+      <BoardPageAt
+        open={WISHLIST.id}
+        view={board(DONE_OPEN, "$9.12 of $50", { live: BOARD_LIVE })}
       />
     ),
   },

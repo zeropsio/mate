@@ -76,6 +76,7 @@ const WORK: RecordKind = {
     "AppWorkRow",
     "MateBarHqWork",
     "WorkStepRow",
+    "WorkStanding",
   ]),
   producers: new Set(["appWorkRows"]),
 };
@@ -93,6 +94,8 @@ const GENERIC_FIELDS: ReadonlyMap<string, ReadonlyArray<RecordKind>> = new Map([
   ["failed", [WORK]],
   // A release, a place and a crew run have a standing too: only a change's or a work's is HQ's.
   ["standing", [CHANGE, WORK]],
+  // A task's stands is HQ's finished answer (`Says`), which every window draws as it came.
+  ["stands", [CHANGE, WORK]],
   ["offers", [BIRTH]],
 ]);
 // Types that hold their first argument's fields: `Pick<HqWorkRow, "failed">` is a Work row.

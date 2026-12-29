@@ -234,6 +234,25 @@ it("GA52: A record's declared type says whose standing a read reads, whatever th
   ).toEqual([["input", "HqChange.standing"]]);
 });
 
+// witness: oxlint-plugin-t3code/rules/owner-map.ts | ["stands", [CHANGE, WORK]], →
+it("GA-TASKSTANDS: What HQ says of a task is drawn by any window, while where a change or a work stands stays its projection's to read; breaks: a Board that draws HQ's own sentence buys a ledger entry, or a surface derives a second Stage standing", () => {
+  const source = `
+    function board(row: BoardRow) { return row.stands; }
+    function bar(tasks: ReadonlyArray<HqAppTask>) { return tasks.map((task) => task.stands); }
+    function sheet(change: HqChange) { return change.stands; }
+    function card(work: HqWorkRow) { return work.stands; }
+  `;
+  expect(
+    findings("apps/web/src/components/TaskRows.logic.ts", source).map((report) => [
+      report?.kind,
+      report?.fingerprint,
+    ]),
+  ).toEqual([
+    ["input", "HqChange.stands"],
+    ["input", "HqChange.stands"],
+  ]);
+});
+
 // witness: oxlint-plugin-t3code/ownerMapView.ts | if (words.has(name) && refused(value)) picked.set(name, value); → if (refused(value)) picked.set(name, value);
 it("GA-MAPVIEW: The guard cache keys a file by the map's lines whose words stand in it, a joined name included; breaks: every landing that adds a line to the map has the whole client linted again", () => {
   const answer = ownerMapAnswer(webPath, releaseCode);

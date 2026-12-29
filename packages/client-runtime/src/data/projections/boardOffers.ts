@@ -55,9 +55,6 @@ export interface BoardTaskOffer {
   readonly putBack: boolean;
 }
 
-/** The ends a task is put back in line from: stopped (a drop that ended it reads stopped) or dropped. */
-const ENDED_STOPPED: ReadonlySet<string> = new Set(["stopped", "closed"]);
-
 /**
  * One task's verbs for the person, by the verb rules over its record and the application's Mates;
  * `put`, whether they may put a New task on its Board.
@@ -77,7 +74,7 @@ export function boardTaskOffer(
     stop: stopTaskPermission(facts, task).allow,
     dropNeed: dropNeedPermission(facts, task).allow,
     words: taskEditable(facts, task),
-    putBack: put && ENDED_STOPPED.has(task.stored),
+    putBack: put && (task.dropped || task.stored === "stopped"),
   };
 }
 

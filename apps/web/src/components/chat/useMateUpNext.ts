@@ -27,6 +27,7 @@ export function useMateUpNext(mateProjectId: string | undefined): ReadonlyArray<
       title: task.title,
       takenAt: task.takenAt ?? "",
       crewOn: crewOnOf({ id: task.id, holder }),
+      ...(task.stands === undefined ? {} : { stands: task.stands }),
     }));
   }, [crewOnOf, groupId, mateProjectId, tasks]);
 }

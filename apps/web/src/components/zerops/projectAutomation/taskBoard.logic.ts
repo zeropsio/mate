@@ -38,6 +38,7 @@ import {
   type HqEditTaskRequest,
   type HqTaskProgress,
 } from "@t3tools/shared/hqIntake";
+import type { Says } from "@t3tools/shared/says";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { listWords } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
@@ -286,6 +287,8 @@ export interface BoardRow {
    * Up next.
    */
   readonly briefQueued: boolean;
+  /** HQ's answer to why its Mate has not begun it: its row and sheet say it in place of Up next. */
+  readonly stands?: Says | undefined;
   readonly atWork: boolean;
   /**
    * Its Mate replied without a change and HQ asks the reader, who took it, to mark it done
@@ -606,7 +609,8 @@ const takenWords = (holder: BoardHolder | null): string =>
 
 /**
  * A row's state in words, where its lane does not already say it: a pool task's start or stop, who
- * took it, or Up next while its Mate has not started it (`nextOnItsMate`), as its panel's head says;
+ * took it, or Up next while its Mate has not started it (`nextOnItsMate`), as its panel's head says,
+ * or HQ's word where HQ says why (`stands`);
  * whom a person's put asks; how an ended task ended. A working pool task says nothing (its face
  * does), nor a queued, waiting or up-for-review one beyond its lane.
  */
@@ -614,11 +618,12 @@ function stateOf(
   status: TaskStatus,
   holder: BoardHolder | null,
   briefQueued: boolean,
+  stands: Says | undefined,
   word: string,
 ): string | null {
   switch (status) {
     case "taken":
-      return briefQueued ? WORK_CARD_WORDS.upNext : takenWords(holder);
+      return stands?.label ?? (briefQueued ? WORK_CARD_WORDS.upNext : takenWords(holder));
     case "starting":
     case "stopping":
     case "waiting":
@@ -685,12 +690,12 @@ export function boardOf(
     const holder = holderOf(task, context);
     const change = changeLink(task, context);
     // Up next only behind a turn under way: a Mate the menu draws free starts its brief at once,
-    // however long HQ takes to hear the start.
+    // however long HQ takes to hear the start. HQ's own word that it has not begun is no guess.
     const free =
       holder?.kind === "person" &&
       context.working !== undefined &&
       !context.working(holder.projectId);
-    const briefQueued = nextOnItsMate(task) && !free;
+    const briefQueued = nextOnItsMate(task) && (task.stands !== undefined || !free);
     const atWork =
       holder?.kind === "pool"
         ? status === "working"
@@ -755,6 +760,7 @@ export function boardOf(
                 status,
                 holder,
                 briefQueued,
+                task.stands,
                 step.word.replace(/^./u, (first) => first.toUpperCase()),
               ),
       asks: waits || answered ? "you" : null,
@@ -774,6 +780,7 @@ export function boardOf(
       route: taskConversationRoute(task, carried),
       ...(carried === undefined ? {} : { conversationId: carried.conversationId }),
       briefQueued,
+      ...(task.stands === undefined ? {} : { stands: task.stands }),
       atWork,
       answered,
       change,
@@ -1547,7 +1554,8 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
     ink: word?.tone === "failed" ? "failed" : "own",
     number,
     word,
-    reason: life.words === FAILED_WORD ? life.fact : null,
+    // A refused press says its own sentence in the row's one place for it.
+    reason: life.stuck && word?.text === life.words ? life.reason : null,
     crew: life.crew,
     yours: life.yours,
     said: saidOnce([

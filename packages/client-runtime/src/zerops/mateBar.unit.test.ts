@@ -855,6 +855,37 @@ it("ZV-BACKLOG: A Mate's work lists the Board's whole Backlog, the tasks taken i
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/mateBar.ts | task.stands?.label ?? WORK_CARD_WORDS.upNext → WORK_CARD_WORDS.upNext
+it("ZV-NOTBEGUN: A task its Mate could not begin has a row in the app bar that says Not begun, also where an older Mate's reads as started from its take, once and with no spinner; one HQ says nothing of says Up next; breaks: the app bar says Up next for good of a task that will never start", () => {
+  const stands = {
+    word: "not-begun",
+    label: "Not begun",
+    line: "Lark could not begin it: sign in again.",
+    tone: "danger",
+    moving: false,
+    since: null,
+    seen: null,
+  } as const;
+  const mine = (id: string, extra: Partial<MateBarTask>) =>
+    task(id, { state: "taken", taker: takenInto(LARK), ...extra });
+  const bar = mateBar(
+    input({
+      tasks: [
+        mine("pot", { startedAt: null, stands }),
+        mine("sort", { startedAt: "2026-12-24T10:00:00Z", stands }),
+        mine("next", { startedAt: null }),
+      ],
+      openWork: [held("pot"), held("sort"), held("next")],
+    }),
+  );
+  expect(bar.backlog.map(({ title, word }) => [title, word])).toEqual([
+    ["pot", "Not begun"],
+    ["sort", "Not begun"],
+    ["next", WORK_CARD_WORDS.upNext],
+  ]);
+  expect(bar.inProgress).toEqual([]);
+});
+
 // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || change === null) return []; →     if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
 it("ZV-LANDEDLANES: A Mate's work lists the project's changes HQ's Work stands Merged and Live, every Mate's, each under its lane and opening its change, and never a change still open or a task with no change; breaks: the Task Board's Merged leaves out a colleague's Mate's change, or a change In review stands as Merged too", () => {
   const bar = mateBar(

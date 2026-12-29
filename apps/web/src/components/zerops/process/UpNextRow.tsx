@@ -1,10 +1,12 @@
 /**
  * A task taken into the Mate that waits its turn behind the work under way, folded to one row:
  * its stop's glyph, its title (a press where it opens the task's brief) and Up next at its end,
- * naming the crew that holds it where one does.
+ * naming the crew that holds it where one does. Where HQ says why its Mate has not begun it, HQ's
+ * word stands there, and the reason under its title while only a person can move it.
  */
 import type { CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
 import { upNextWork } from "@t3tools/client-runtime/zerops/work/workCard";
+import type { Says } from "@t3tools/shared/says";
 import { useMemo } from "react";
 
 import { InlineButton } from "~/components/ui/button";
@@ -40,14 +42,17 @@ function Title({
 export function UpNextRow({
   title,
   crewOn,
+  stands,
   onOpen,
 }: {
   readonly title: string;
   /** The Mate's crew that holds it (`crewOnTask`), named at its end; `null`: none does. */
   readonly crewOn: CrewOnTask | null;
+  /** HQ's answer to why it has not begun; absent: it is up next. */
+  readonly stands?: Says | undefined;
   readonly onOpen?: (() => void) | undefined;
 }) {
-  const upNext = useMemo(() => upNextWork(title, crewOn), [title, crewOn]);
+  const upNext = useMemo(() => upNextWork(title, crewOn, stands), [title, crewOn, stands]);
   return (
     <Card data-work-folded="" variant="flat">
       <div className="grid min-w-0 px-3 py-4 sm:px-4">
@@ -60,8 +65,13 @@ export function UpNextRow({
             <Title onOpen={onOpen} title={upNext.title} />
           </div>
           <div className="flex min-h-6 min-w-0 items-center justify-end gap-1.5">
-            <Text variant="remark">{upNext.word}</Text>
+            <Text variant={upNext.reason?.failed === true ? "error" : "remark"}>{upNext.word}</Text>
           </div>
+          {upNext.reason === null ? null : (
+            <Text className="col-span-2 col-start-2" render={<p />} variant="description">
+              {upNext.reason.line}
+            </Text>
+          )}
         </div>
       </div>
     </Card>

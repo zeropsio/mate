@@ -1,6 +1,7 @@
 import type { MateTaskSource } from "@t3tools/contracts";
 import type { PieceProcess, WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
+import type { Says } from "@t3tools/shared/says";
 import type { ReactElement } from "react";
 
 import { HandedPieceCard } from "~/components/chat/BuilderPieceRow";
@@ -92,10 +93,32 @@ function folded(key: string, input: WorkCardInput) {
   };
 }
 
-const upNext = (title: string) => ({
+const upNext = (title: string, stands?: Says) => ({
   key: title,
-  element: <UpNextRow crewOn={null} onOpen={nothing} title={title} />,
+  element: <UpNextRow crewOn={null} onOpen={nothing} stands={stands} title={title} />,
 });
+
+/** HQ's answers to why a taken task has not begun, as its Board sends them. */
+const notBegun = { word: "not-begun", label: "Not begun", moving: false, since: null, seen: null };
+const NOT_BEGUN_WHY: Says = {
+  ...notBegun,
+  line: "Lark could not begin it: Claude Code’s login on this project no longer works. Sign in again.",
+  tone: "danger",
+};
+const NOT_BEGUN: Says = {
+  ...notBegun,
+  line: "Lark has it and has not begun. Tell it in the chat, or put it back.",
+  tone: "warning",
+};
+const WAITS_FOR_UPDATE: Says = {
+  word: "mate-old",
+  label: "Waits for an update",
+  line: "Lark gets it after its update.",
+  tone: "neutral",
+  moving: true,
+  since: null,
+  seen: null,
+};
 
 const boardTask = (title: string): MateTaskSource => ({ kind: "board", putBy: "u-rhea", title });
 
@@ -303,6 +326,12 @@ export const workCardStates = {
       card("button", building("use the new button on three pages", 25_000), "request"),
       upNext("Remember the last address at checkout"),
     ],
+  },
+  // HQ says why a taken task has not begun.
+  "not-begun-why": { rows: [upNext("Remember the last address at checkout", NOT_BEGUN_WHY)] },
+  "not-begun": { rows: [upNext("Remember the last address at checkout", NOT_BEGUN)] },
+  "waits-for-update": {
+    rows: [upNext("Remember the last address at checkout", WAITS_FOR_UPDATE)],
   },
   // Pax's own piece in his conversation: the change card before any Draft, his part's check.
   "own-piece-building": {

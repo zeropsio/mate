@@ -47,7 +47,7 @@ export type BarStop = WorkStop;
 /** A task of the application as the bar reads it. */
 export type MateBarTask = Pick<
   HqAppTask,
-  "id" | "title" | "state" | "startedAt" | "taker" | "change" | "work" | "progress"
+  "id" | "title" | "state" | "startedAt" | "stands" | "taker" | "change" | "work" | "progress"
 >;
 
 /**
@@ -494,7 +494,7 @@ const LANDED_STOP_OF: Partial<Record<MateBarHqWork["state"], BarStop>> = { merge
  * the line under the Mate's work list and the chat's folded Up next rows.
  */
 export function upNextOnMate<
-  Task extends Pick<HqAppTask, "state" | "startedAt" | "taker" | "takenAt">,
+  Task extends Pick<HqAppTask, "state" | "startedAt" | "stands" | "taker" | "takenAt">,
 >(tasks: ReadonlyArray<Task>, mateProjectId: string): ReadonlyArray<Task> {
   return tasks
     .filter((task) => task.taker?.mateProjectId === mateProjectId && nextOnItsMate(task))
@@ -750,7 +750,7 @@ export function mateBar(input: MateBarInput): MateBar {
     open: { kind: "task", taskId: task.id },
   });
   const backlog = [
-    ...upNext.map((task) => backlogRow(task, WORK_CARD_WORDS.upNext)),
+    ...upNext.map((task) => backlogRow(task, task.stands?.label ?? WORK_CARD_WORDS.upNext)),
     ...(tasks ?? [])
       .filter((task) => !waitingTurn.has(task.id) && taskNotStarted(task))
       .map((task) => backlogRow(task)),

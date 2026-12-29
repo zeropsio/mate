@@ -13,7 +13,7 @@ import {
   type MateTaskSource,
 } from "@t3tools/contracts";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
-import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
+import { type HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 
 import { recordStatus } from "@t3tools/client-runtime/zerops/work/taskWork";
@@ -65,11 +65,6 @@ export interface TaskSession {
   /** Its change's number in the application. */
   readonly change: number | null;
   readonly pullRequest: HqPullRequest | null;
-  /**
-   * A task the person took whose brief still waits behind the turn under way, as HQ's record says
-   * (`nextOnItsMate`). Absent: not.
-   */
-  readonly briefQueued?: true;
   /**
    * A task the reader took whose Mate replied without a change: HQ asks them to mark it done
    * (`mark-done` on its Work), and ends it on that press. Absent: HQ asks no such thing of them.
@@ -162,7 +157,6 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const shown: TaskStatus = pressed ? "stopping" : status;
   const taskId = input.taskId ?? mine?.id ?? record?.id ?? null;
   const recordPr = record?.pullRequest ?? null;
-  const briefQueued = record !== undefined && nextOnItsMate(record);
   const change = record === undefined ? null : taskWorkChange(record);
   const linkedStanding =
     shown === "review" || shown === "failed" ? taskWorkStanding(record) : undefined;
@@ -174,7 +168,6 @@ export function taskSession(input: TaskSessionInput): TaskSession {
     ...(record?.work?.reach === undefined ? {} : { reach: record.work.reach }),
     ...(record?.detail == null ? {} : { detail: record.detail }),
     ...(endedAt == null ? {} : { endedAt }),
-    ...(briefQueued ? { briefQueued: true as const } : {}),
     ...(answered ? { answered: true as const } : {}),
     taskId,
     stoppable: input.canStop && taskId !== null && isStoppableStatus(shown),

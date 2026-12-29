@@ -265,6 +265,7 @@ export function TaskUpNext({
             : () => openReview({ kind: "task", groupId: task.groupId, taskId: task.id })
         }
         crewOn={task.crewOn}
+        stands={task.stands}
         title={task.title}
       />
     </div>

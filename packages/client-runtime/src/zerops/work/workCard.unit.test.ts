@@ -35,6 +35,7 @@ import {
   type WorkChangeFacts,
   type WorkChangeRecord,
   previewCheck,
+  upNextWork,
 } from "./workCard.ts";
 import { changeCard, cardRun, phaseTips, sheetSendsBack, type CardFacts } from "./changeCard.ts";
 import { pressRoute, sheetFootPresses } from "./actPresses.ts";
@@ -4236,4 +4237,35 @@ it("WSA-ONEANSWER: For every open change, its card and its standing line name th
       JSON.stringify(next),
     ).toEqual([named, named === undefined ? undefined : `Waits for ${named}`]);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | said === undefined || said.moving → said === undefined
+it("WSA-UPNEXTWHY: A task's folded row in the chat says HQ's word for why its Mate has not begun it, with the reason under it only where it will not go on by itself; with no such answer, or held by a crew, it says what it said before; breaks: the chat says Up next of a task that will never start, or a crew's name gives way to it", () => {
+  const stands = {
+    word: "not-begun",
+    label: "Not begun",
+    line: "Lark could not begin it: sign in again.",
+    tone: "danger" as const,
+    moving: false,
+    since: null,
+    seen: null,
+  };
+  const crew = { kind: "up-next", crew: "Signup", after: null } as const;
+  const said = (...on: [Parameters<typeof upNextWork>[1], Parameters<typeof upNextWork>[2]?]) => {
+    const { word, reason } = upNextWork("Pot size", ...on);
+    return [word, reason];
+  };
+  expect({
+    failed: said(null, stands),
+    quiet: said(null, { ...stands, tone: "warning" }),
+    moving: said(null, { ...stands, label: "Waits for an update", moving: true }),
+    unsaid: said(null),
+    crew: said(crew, stands),
+  }).toEqual({
+    failed: ["Not begun", { line: stands.line, failed: true }],
+    quiet: ["Not begun", { line: stands.line, failed: false }],
+    moving: ["Waits for an update", null],
+    unsaid: ["Up next", null],
+    crew: ["Up next for Signup", null],
+  });
 });

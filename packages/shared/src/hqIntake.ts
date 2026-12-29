@@ -25,6 +25,7 @@ import {
 
 import { HqWorkVerdict } from "./hqWorkVerdict.ts";
 import { openLiterals } from "./openLiterals.ts";
+import { Says } from "./says.ts";
 import type { BoardTask } from "./zeropsPermissions.ts";
 
 /** The label HQ takes issues by when none is chosen. */
@@ -450,6 +451,13 @@ export const HqAppTask = Schema.Struct({
     "failed",
     "stopped",
   ]),
+  /**
+   * Where HQ keeps it, behind what `state` shows: a `review` or `closed` task is stored `done` or
+   * `taken`. It decides presses and is never drawn. Absent: an HQ that does not say.
+   */
+  stored: Schema.optionalKey(Schema.String),
+  /** Why its Mate has not begun it; absent for every task but a taken one that has not begun. */
+  stands: Schema.optionalKey(Says),
   /** The automated Mate on it or that had it: its project id and name. */
   mate: Schema.NullOr(Schema.Struct({ projectId: Schema.String, name: Schema.String })),
   /** Its place in the queue while queued (1 = next). */
@@ -555,21 +563,30 @@ export const HqAppTasksView = Schema.Struct({
 export type HqAppTasksView = typeof HqAppTasksView.Type;
 
 /**
- * A Board task as the task verbs read it (`zeropsPermissions.ts`): where it stands as HQ stores it,
- * its putter, its taker. HQ shows a task a person took `closed` once every change linked to it
- * closed unmerged, and `review` while one is open, while it keeps it `taken` (it is still that
- * person's, to release, finish or stop); its `takenAt`, kept while taken, says so. Any other task
- * in `review` is stored done.
+ * Where HQ keeps a task. Only `review` and `closed` hide it: both show a done task or one a person
+ * still has. Every other state shows itself, `stopping` included, which no verb may act on.
  */
-export const boardTaskOf = (task: HqAppTask): BoardTask => ({
-  stored:
-    (task.state === "closed" || task.state === "review") &&
-    task.taker?.kind === "person" &&
-    task.takenAt != null
+const storedState = (task: HqAppTask): string => {
+  if (task.state !== "review" && task.state !== "closed") return task.state;
+  // An HQ that does not send `stored`: a kept `takenAt` reads as taken, also on a done task.
+  // Remove this guess one release after every HQ sends the field.
+  return (
+    task.stored ??
+    (task.taker?.kind === "person" && task.takenAt != null
       ? "taken"
       : task.state === "review"
         ? "done"
-        : task.state,
+        : task.state)
+  );
+};
+
+/**
+ * A Board task as the task verbs read it (`zeropsPermissions.ts`): where it stands as HQ stores it,
+ * its putter, its taker.
+ */
+export const boardTaskOf = (task: HqAppTask): BoardTask => ({
+  stored: storedState(task),
+  dropped: task.state === "closed" && storedState(task) !== "taken",
   putBy:
     task.source?.kind === "conversation" || task.source?.kind === "board"
       ? task.source.putBy
@@ -585,10 +602,11 @@ export const boardTaskOf = (task: HqAppTask): BoardTask => ({
  * A task a person took that its Mate has not started: HQ has not heard its brief reach the agent
  * (`startedAt` `null`), so it waits behind the turn under way, next on its Mate. A crew's run tells
  * HQ the start before its first word of progress, so a task a crew works is started too. HQ answers
- * a Mate that says no start as started from its take. The one answer every surface says Up next by.
+ * a Mate that says no start as started from its take, and there `stands` says that it has not begun.
+ * The one answer every surface says Up next by.
  */
-export const nextOnItsMate = (task: Pick<HqAppTask, "state" | "startedAt">): boolean =>
-  task.state === "taken" && task.startedAt === null;
+export const nextOnItsMate = (task: Pick<HqAppTask, "state" | "startedAt" | "stands">): boolean =>
+  task.state === "taken" && (task.startedAt === null || task.stands !== undefined);
 
 /** The longest title and brief a person puts on the Board (`HqPutTaskRequest`). */
 export const BOARD_TITLE_MAX = 120;

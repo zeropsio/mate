@@ -16,6 +16,7 @@ import type {
   CrewSeam,
   CallResultPage,
 } from "@t3tools/contracts";
+import type { Says } from "@t3tools/shared/says";
 import type { AskedQuestionStanding } from "~/lib/conversationGrammar";
 import type { BackgroundJob, WorkStep } from "~/zerops/runSteps/steps";
 import type { QueuedComposerMessage } from "../../../queuedMessageStore";
@@ -701,6 +702,8 @@ export interface UpNextTask {
   readonly takenAt: string;
   /** The Mate's crew that holds it (`crewOnTask`); `null`: none does, or none is read. */
   readonly crewOn: CrewOnTask | null;
+  /** HQ's answer to why its Mate has not begun it; absent: it is up next. */
+  readonly stands?: Says;
 }
 
 /** What became of a crew task, as its answer's card says it at its foot (`crew.seam`). */

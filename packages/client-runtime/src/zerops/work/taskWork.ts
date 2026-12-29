@@ -70,7 +70,10 @@ export function taskNotStarted(
   return taskWorkStep(recordStatus(task), task.work?.state).state === "notStarted";
 }
 
-/** The last task whose brief reached this Mate, using HQ's recorded start. */
+/**
+ * The last task whose brief reached this Mate, using HQ's recorded start. A task HQ says has not
+ * begun (`stands`) is never it, though an older Mate's reads as started from its take.
+ */
 export function taskInHand(
   tasks: ReadonlyArray<{
     readonly id: string;
@@ -79,12 +82,14 @@ export function taskInHand(
       | null
       | undefined;
     readonly startedAt?: string | null | undefined;
+    readonly stands?: HqAppTask["stands"];
   }>,
   projectId: string,
 ): string | null {
   let latest: { readonly id: string; readonly at: number } | null = null;
   for (const task of tasks) {
     if (task.taker?.kind !== "person" || task.taker.mateProjectId !== projectId) continue;
+    if (task.stands !== undefined) continue;
     const at = Date.parse(task.startedAt ?? "");
     if (!Number.isNaN(at) && (latest === null || at > latest.at)) latest = { id: task.id, at };
   }

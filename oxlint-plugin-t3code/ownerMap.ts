@@ -3222,6 +3222,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     wireTypes: ["HqDeployAnswer", "HqPreview", "HqPushNavigationJob", "StopBuildPin"],
   },
   {
+    // HQ's finished answer: a window draws its words and derives nothing from them.
+    concept: "where a thing stands, in HQ's words",
+    owner: [`${SHARED}/says.ts`],
+    answer: ["Says"],
+    derive: [],
+  },
+  {
     concept: "tab shown",
     owner: [
       `${WEB}/zerops/browserSignals.ts`,

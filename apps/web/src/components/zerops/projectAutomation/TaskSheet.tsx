@@ -292,6 +292,15 @@ export function TaskSheet({
         <Text render={<p />} variant={row.status === "failed" ? "error" : "description"}>
           {life.words}
         </Text>
+      ) : life.reason !== null ? (
+        <div className="grid min-w-0 gap-0.5">
+          <Text render={<p />} variant={life.tone === "danger" ? "error" : "description"}>
+            {life.words}
+          </Text>
+          <Text render={<p />} variant="description">
+            {life.reason}
+          </Text>
+        </div>
       ) : null}
       <div className="flex min-w-0 items-center gap-2.5">
         <TaskSheetFacts board={board} crew={crew} row={row} />

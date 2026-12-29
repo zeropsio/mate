@@ -15,6 +15,7 @@ import {
 } from "./crewHome.ts";
 import { crewFromAsk } from "./crewTemplates.ts";
 import { boardPutRequestId, boardTaskOf, HqAppTasksView, type HqAppTask } from "./hqIntake.ts";
+import { Says } from "./says.ts";
 import { hqOffer, HQ_FOLLOW_VERB, HQ_REMOTE_WRITE_VERB } from "./hqOffers.ts";
 import { HqPersonFacts } from "./hqStream.ts";
 import { HqChangeLifecycleFields, leaseMayBeOf } from "./hqChanges.ts";
@@ -1035,6 +1036,7 @@ it("SH16: A task still on the Board is offered Stop by an owner or admin, by the
     givenBack: false,
     protocol: 1,
     taker: { kind: "person", userId: "ben", mateProjectId: "mate-ben" },
+    dropped: false,
     forMate: null,
   });
   const who = [
@@ -1087,6 +1089,7 @@ it("SH17: Take is offered on a queued task only to a person with a Mate of their
     givenBack: false,
     protocol: 1,
     taker: null,
+    dropped: false,
     forMate: null,
   };
   const answer = (facts: PermissionFacts, task: BoardTask, mateProjectId?: string) => {
@@ -1285,6 +1288,7 @@ it("SH23: A held task's need is dropped by the person who put it or by an owner 
     givenBack: false,
     protocol: 1,
     taker: null,
+    dropped: false,
     forMate: null,
   });
   const who = [
@@ -1452,6 +1456,7 @@ it("SH37: The Board offers Edit on a person's put to its putter or an owner or a
     givenBack: false,
     protocol: 1,
     taker: null,
+    dropped: false,
     forMate: null,
     ...more,
   });
@@ -1555,6 +1560,7 @@ it("SH55: Take of a task its put named a Mate for is offered only into that Mate
     givenBack: false,
     protocol: 1,
     taker: null,
+    dropped: false,
     forMate,
   });
   const answer = (facts: PermissionFacts, task: BoardTask, mateProjectId?: string) => {
@@ -1662,4 +1668,21 @@ it("SH-DB-STANCE: Every builder the setup writes states its database stance, one
     ],
     own: undefined,
   });
+});
+
+// witness: packages/shared/src/says.ts | (isSaysTone(tone) ? tone : "neutral") → tone as SaysTone
+it("SH-SAYS: HQ's answer to where a thing stands is read with a word nobody met, and with a tone nobody met as neutral; breaks: HQ adds one state and every Board that holds such a task fails to read", () => {
+  const read = Schema.decodeUnknownSync(Says);
+  const said = {
+    word: "paused-by-budget",
+    label: "Paused",
+    line: "The month's budget is spent.",
+    moving: false,
+    since: null,
+    seen: "2026-12-29T10:00:00Z",
+  };
+  expect([read({ ...said, tone: "violet" }), read({ ...said, tone: "danger" })]).toEqual([
+    { ...said, tone: "neutral" },
+    { ...said, tone: "danger" },
+  ]);
 });

@@ -81,6 +81,7 @@ type TaskLifeRow = Pick<
   | "holder"
   | "position"
   | "briefQueued"
+  | "stands"
   | "answered"
   | "linkedStanding"
   | "change"
@@ -154,6 +155,10 @@ export interface TaskLife {
   readonly standing: string | null;
   /** The one fact under its words, said on demand; `null`: none. */
   readonly fact: string | null;
+  /** The sentence that stands with its words, never on demand alone: why it failed or has not begun. */
+  readonly reason: string | null;
+  /** Whether it will not go on by itself: its row says the reason beside its words. */
+  readonly stuck: boolean;
   /** Its crew's count of pieces, where its Mate's crew told HQ one. */
   readonly crew: { readonly done: number; readonly total: number } | null;
 }
@@ -340,6 +345,8 @@ interface Standing {
   /** Its line's tone; absent where it stands in its stop's phase ink. */
   readonly tone?: TaskLifeTone;
   readonly fact: string | null;
+  readonly reason?: string | null;
+  readonly stuck?: boolean;
   readonly pulse?: boolean;
   readonly yours?: boolean;
   readonly waiting?: boolean;
@@ -543,6 +550,16 @@ function standingOf(
             return { words: "Crew stopped", tone: "neutral", fact: null };
         }
       }
+      // HQ knows why its Mate has not begun it: its own words, in place of Up next.
+      if (row.stands !== undefined)
+        return {
+          words: row.stands.label,
+          tone: row.stands.tone === "danger" ? "danger" : "neutral",
+          standing: true,
+          fact: row.stands.line,
+          reason: row.stands.line,
+          stuck: !row.stands.moving,
+        };
       if (row.briefQueued)
         return {
           words: WORK_CARD_WORDS.upNext,
@@ -585,7 +602,7 @@ function standingOf(
     case "done":
       return { words: WORK_ENDED_WORD, tone: "neutral", fact: null };
     case "failed":
-      return { words: FAILED_WORD, tone: "danger", fact: row.why };
+      return { words: FAILED_WORD, tone: "danger", fact: row.why, reason: row.why, stuck: true };
     case "stopped":
       return { words: STOPPED_WORD, tone: "neutral", fact: row.why };
   }
@@ -653,6 +670,8 @@ export function taskLife(input: TaskLifeInput): TaskLife {
       waitsOn: null,
       standing: null,
       fact: null,
+      reason: null,
+      stuck: false,
       crew: null,
     };
   }
@@ -685,6 +704,8 @@ export function taskLife(input: TaskLifeInput): TaskLife {
           ? standing.words
           : standing.standing,
     fact: standing.fact,
+    reason: standing.reason ?? null,
+    stuck: standing.stuck === true,
     crew: crew === null ? null : crewPiecesCounted(crew.done, crew.total),
   };
 }
