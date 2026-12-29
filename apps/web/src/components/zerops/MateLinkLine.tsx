@@ -236,7 +236,19 @@ export function MateOpeningLine({
   );
   const enable = phrase.actions.includes("enable") ? onEnable : undefined;
   const size = inBar ? "xs" : "md";
-  const variant = inBar ? "ghost" : "primary";
+  // The first way on leads; those beside it stand lighter.
+  const lead =
+    enable !== undefined
+      ? "enable"
+      : pressContainer !== undefined
+        ? "container"
+        : askAgain !== null
+          ? "ask-again"
+          : openInZerops
+            ? "open"
+            : "projects";
+  const variantOf = (way: typeof lead) =>
+    inBar ? "ghost" : way === lead ? "primary" : "secondary";
   return (
     <div
       className={
@@ -256,17 +268,22 @@ export function MateOpeningLine({
       pressContainer !== undefined ? (
         <div className={inBar ? "flex items-center gap-1" : ARRIVAL_ACTS_CLASS}>
           {enable === undefined ? null : (
-            <Button disabled={enabling} onClick={enable} size={size} variant={variant}>
+            <Button disabled={enabling} onClick={enable} size={size} variant={variantOf("enable")}>
               {enabling ? "Enabling…" : "Enable Zerops Mate"}
             </Button>
           )}
           {containerAction === null || pressContainer === undefined ? null : (
-            <Button disabled={busy} onClick={pressContainer} size={size} variant={variant}>
+            <Button
+              disabled={busy}
+              onClick={pressContainer}
+              size={size}
+              variant={variantOf("container")}
+            >
               {mateRecoveryActionLabel(containerAction, busy)}
             </Button>
           )}
           {askAgain === null ? null : (
-            <Button onClick={onTryNow} size={size} variant={variant}>
+            <Button onClick={onTryNow} size={size} variant={variantOf("ask-again")}>
               {askAgain}
             </Button>
           )}
@@ -274,13 +291,13 @@ export function MateOpeningLine({
             <Button
               render={<a href={projectUrl} rel="noreferrer" target="_blank" />}
               size={size}
-              variant={variant}
+              variant={variantOf("open")}
             >
               Open in Platform
             </Button>
           ) : null}
           {toProjects ? (
-            <Button render={projects} size={size} variant={variant}>
+            <Button render={projects} size={size} variant={variantOf("projects")}>
               Go to projects
             </Button>
           ) : null}

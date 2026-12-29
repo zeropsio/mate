@@ -21,7 +21,6 @@ const VARIANTS = variantsOf<AlertVariant>({
 });
 const SURFACES = variantsOf<AlertSurface>({
   default: true,
-  glass: true,
   bare: true,
   tint: true,
   band: true,

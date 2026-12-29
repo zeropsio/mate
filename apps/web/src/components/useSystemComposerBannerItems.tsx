@@ -24,7 +24,7 @@ export type EnvironmentUnavailableState = {
   readonly connection: EnvironmentConnectionPresentation;
 };
 
-/** The banners of the Mate's link, its services that never built and its health, over the composer (`systemComposerBannerItems` in `ConversationView`). */
+/** The notices of the Mate's link, its services that never built and its health, in the composer's card (`systemComposerBannerItems` in `ConversationView`). */
 export function useSystemComposerBannerItems({
   zeropsMates,
   environmentId,

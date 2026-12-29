@@ -71,12 +71,11 @@ export default defineFlow(states, {
             {
               id: "mate-link",
               variant: "default",
-              layout: "centered",
               icon: null,
               title: "Bea is stopped.",
               description: "Start it to pick up where it left off.",
               actions: (
-                <Button size="md" variant="primary">
+                <Button size="sm" variant="primary">
                   Start
                 </Button>
               ),

@@ -11,7 +11,7 @@ import { CALL_ABOVE, CALL_BELOW, callColorsOf, callShapeOf, drawCall } from "./c
 
 /** What stands on the box's top edge: a drawer, a tab, the crew's line, a question. */
 const ON_THE_EDGE =
-  ".chat-composer-top-drawer, .chat-composer-shoulder-tab, .chat-composer-glass-shell-attached, [data-composer-crew-line], [data-chat-composer-asks]";
+  ".chat-composer-top-drawer, .chat-composer-shoulder-tab, .chat-composer-glass-shell-attached, [data-composer-notices], [data-composer-crew-line], [data-chat-composer-asks]";
 /** A mark at its loudest across the edge, and over what stands on that edge, px. */
 const HEIGHT = 7;
 const HEIGHT_OVER = 4;

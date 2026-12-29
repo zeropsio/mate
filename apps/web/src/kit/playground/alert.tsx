@@ -19,7 +19,6 @@ const VARIANTS = variantsOf<AlertVariant>({
 });
 const SURFACES = variantsOf<AlertSurface>({
   default: true,
-  glass: true,
   bare: true,
   tint: true,
   band: true,
@@ -52,7 +51,7 @@ export default definePlayground({
     surface: {
       kind: "enum",
       options: SURFACES,
-      note: "glass over content, bare inside a parent's surface, tint a callout set into one, band across the top of what it is about",
+      note: "bare inside a parent's surface, tint a callout set into one, band across the top of what it is about",
     },
     layout: {
       kind: "enum",

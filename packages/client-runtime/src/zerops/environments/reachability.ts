@@ -470,10 +470,7 @@ export function reachabilityPhrase(
     case "no-address":
       return phrase("This Mate has no public address.", ["open-in-zerops"]);
     case "address-unreachable":
-      return phrase(`${context.mateName} is online. This browser can't reach its address.`, [
-        "try-now",
-        "open-in-zerops",
-      ]);
+      return phrase(`This browser can't reach ${context.mateName}.`, ["try-now", "open-in-zerops"]);
     case "container":
       return containerPhrase(verdict.container, context.mateName);
     case "unanswered":

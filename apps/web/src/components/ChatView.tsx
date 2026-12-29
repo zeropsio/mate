@@ -4447,7 +4447,7 @@ function ConversationView(props: ChatViewProps) {
       limit,
     ],
   );
-  // Over the composer stands only what holds for the Mate now: its link and the connection, its
+  // The composer's card starts with what holds for the Mate now only: its link and the connection, its
   // services that never built and its health (S6 sends the rest to the conversation and to the
   // composer's place). A colleague reads the same: a stopped Mate's Start is theirs to press too.
   const composerBannerItems = useMemo<ComposerBannerStackItem[]>(() => {
@@ -6422,7 +6422,6 @@ function ConversationView(props: ChatViewProps) {
                         />
                       </div>
                       <NoticesOverComposer notices={conversationNotices} />
-                      <ComposerBannerStack className="relative z-0" items={composerBannerItems} />
                     </div>
                   ) : (
                     <>
@@ -6433,15 +6432,10 @@ function ConversationView(props: ChatViewProps) {
                           <NoticesOverComposer notices={conversationNotices} />
                         </div>
                       ) : null}
-                      {/* What stands above the composer is read after the conversation (a notice of
-                        the Mate's health or link, a lead's plan): it stands over the
-                        conversation's end, as an ask does, and never moves it
-                        (`data-over-conversation`, read where the footer is measured). */}
-                      <div data-over-conversation="">
-                        <ComposerBannerStack className="relative z-0" items={composerBannerItems} />
-                      </div>
-                      {/* The lead's plan waits above its composer, where its
-                        answer ends (PRD §4.6). */}
+                      {/* The lead's plan waits above its composer, where its answer ends (PRD §4.6).
+                        It is read after the conversation: it stands over the conversation's end,
+                        as an ask does, and never moves it (`data-over-conversation`, read where
+                        the footer is measured). */}
                       {activeCrewmate?.crewmate.kind === "lead" &&
                       activeCrewmate.crewmate.currentThreadId === threadId ? (
                         <div className="mx-auto w-full max-w-3xl pb-2" data-over-conversation="">
@@ -6480,12 +6474,16 @@ function ConversationView(props: ChatViewProps) {
                         // comes while who writes here is not known (`ComposerRoomHeld`).
                         "chat-composer-glass-shell relative mx-auto w-full max-w-3xl transition-opacity duration-200 ease-out-strong data-room-held:invisible",
                         zeropsArrivalHoldsComposer && "opacity-0",
-                        externalComposerDrawerAttached && "chat-composer-glass-shell-attached",
+                        // With notices in it the card is drawn whole, so its ground is theirs too.
+                        externalComposerDrawerAttached &&
+                          composerBannerItems.length === 0 &&
+                          "chat-composer-glass-shell-attached",
                       )}
                     >
                       <div className="chat-composer-glass-host relative z-10 w-full">
                         <div ref={attachDraftHeroComposerAnchorRef} className="relative z-10">
                           <div data-over-conversation="">
+                            <ComposerBannerStack items={composerBannerItems} />
                             <AgentAdmissionExplanation
                               attention={admissionPlacement.composer}
                               onAction={openAgentAuthDialog}

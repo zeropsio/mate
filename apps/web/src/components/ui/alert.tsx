@@ -9,8 +9,6 @@ import { cn } from "~/lib/utils";
  * acts on it. One component in every placement; `surface` says where it stands:
  *
  * - `default` — its own card in the flow.
- * - `glass` — floats over content (alert-glass tints from data-variant): the composer's opened
- *   notices.
  * - `tint` — a callout set into a surface (a review's reason, what HQ found, what waits on you): no
  *   edge of its own, its ground the variant's status colour laid thinly over whatever ground it
  *   stands on (neutral for `default`), its words in the foreground. It keeps the card's inset, so
@@ -23,7 +21,7 @@ import { cn } from "~/lib/utils";
  *   in the work's steps): the variant's status ground with a ring of its own colour, so it stands
  *   apart from a row on the same ground above it; neutral for `default`, on the card's ground.
  * - `bare` — no edge, fill, padding or type size of its own, for a notice set inside a surface its
- *   parent draws, such as the composer's notice drawer, or a notice line among a section's words.
+ *   parent draws, such as the composer's own card, or a notice line among a section's words.
  *
  * `icon` is its mark, tinted by the variant (a quiet `default` mark, the status colour otherwise).
  * Its children are its words (`AlertTitle`, `AlertDescription`, or plain words and paragraphs) and
@@ -65,7 +63,6 @@ const alertVariants = cva("relative text-card-foreground", {
     },
     surface: {
       default: "rounded-card border px-3.5 py-3 text-body",
-      glass: "alert-glass rounded-card border px-3.5 py-3 text-body",
       bare: "",
       tint: "rounded-card border px-3.5 py-3 text-body text-foreground",
       band: "px-4 py-2.5 text-caption text-foreground",

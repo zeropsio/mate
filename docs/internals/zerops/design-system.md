@@ -696,7 +696,7 @@ shows the change the moment it lands.
 - **The menu.** A row says a Mate's state in words and lights no icon for attention, since a mark
   that stays lit stops meaning a state. One mark stands apart from the state: a red triangle right after the
   Mate's name while a service its project came with never built, the same on its cards and in its header
-  (`MateServicesNotBuiltMark`). It is no press: the row opens the Mate, and over its message box stands which
+  (`MateServicesNotBuiltMark`). It is no press: the row opens the Mate, and its message box says at its top which
   service, why and the one step (`servicesNotBuiltBannerItem`). Both go when the service runs or is deleted. A Mate's own press opens that Mate's settings, for one Mate
   and in a group. A row keeps its marks (a Mate's settings, its project's page) as drawn for a group
   and for one Mate, on its title line.
