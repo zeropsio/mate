@@ -153,7 +153,6 @@
   {"path":"apps/web/src/zerops/setUpEnvironment.ts","kind":"wire-type","fingerprint":"import HqRemoteProbe","owner":"HQ Settings read hosts","reason":"Existing app import of an HQ or Mate wire record.","expires":"owner-map"},
   {"path":"apps/web/src/zerops/taskSession.logic.ts","kind":"wire-type","fingerprint":"import HqNavigationMateTask","owner":"work state words","reason":"Existing app import of an HQ or Mate wire record.","expires":"owner-map"},
   {"path":"apps/web/src/zerops/taskSession.logic.ts","kind":"wire-type","fingerprint":"import HqPullRequest","owner":"work state words","reason":"Existing app import of an HQ or Mate wire record.","expires":"owner-map"},
-  {"path":"apps/web/src/zerops/taskSession.logic.ts","kind":"wire-type","fingerprint":"import type HqAppTask","owner":"work state words","reason":"Existing app import of an HQ or Mate wire record.","expires":"owner-map"},
   {"path":"apps/web/src/zerops/taskStatus.ts","kind":"wire-type","fingerprint":"import HqAppTask","owner":"work state words","reason":"Existing app import of an HQ or Mate wire record.","expires":"owner-map"},
   {"path":"apps/web/src/zerops/useAppDraftSettings.ts","kind":"wire-type","fingerprint":"import HqNewWorkStart","owner":"HQ Settings read hosts","reason":"Existing app import of an HQ or Mate wire record.","expires":"owner-map"},
   {"path":"apps/web/src/zerops/useBoardTasks.ts","kind":"wire-type","fingerprint":"import HqAppTask","owner":"work state words","reason":"Existing app import of an HQ or Mate wire record.","expires":"owner-map"},

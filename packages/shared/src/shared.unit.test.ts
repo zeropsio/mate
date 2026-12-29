@@ -1670,7 +1670,7 @@ it("SH-DB-STANCE: Every builder the setup writes states its database stance, one
   });
 });
 
-// witness: packages/shared/src/says.ts | (isSaysTone(tone) ? tone : "neutral") → tone as SaysTone
+// witness: packages/shared/src/says.ts | (isSaysTone(tone) ? tone : "neutral") → (isSaysTone(tone) ? tone : "info")
 it("SH-SAYS: HQ's answer to where a thing stands is read with a word nobody met, and with a tone nobody met as neutral; breaks: HQ adds one state and every Board that holds such a task fails to read", () => {
   const read = Schema.decodeUnknownSync(Says);
   const said = {

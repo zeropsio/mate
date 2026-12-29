@@ -2,7 +2,7 @@
  * A task's session, as its conversation's card and bar draw it: where the task stands in one word, what
  * it cost and how long it worked as its Mate last reported, the change and pull request it made,
  * and whether a person can stop it now. The Mate's latest task is read from HQ's navigation (live);
- * a task before it from the task's own record (`HqAppTask`, the application's task board).
+ * a task before it from the task's own record (`TaskRecord`, the application's task board).
  */
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { ReleaseStanding } from "@t3tools/client-runtime/data";
@@ -13,10 +13,9 @@ import {
   type MateTaskSource,
 } from "@t3tools/contracts";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
-import { type HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 
-import { recordStatus } from "@t3tools/client-runtime/zerops/work/taskWork";
+import { recordStatus, type TaskRecord } from "@t3tools/client-runtime/zerops/work/taskWork";
 import { taskChain } from "./automatedMate.logic";
 import {
   isLiveStatus,
@@ -37,7 +36,7 @@ export interface TaskSessionInput {
   /** The conversation's active run is in this task's chapter. */
   readonly working: boolean;
   /** The task's own record on its application's board, by its id, when read. */
-  readonly record: HqAppTask | undefined;
+  readonly record: TaskRecord | undefined;
   /**
    * Where its change stands in production once merged (`useReleaseStanding`): `undefined` while
    * HQ has not answered; merged where its record is not on the Board's read (nothing more said).
@@ -54,7 +53,7 @@ export interface TaskSession {
   readonly status: TaskStatus | null;
   readonly linkedStanding?: WorkState | undefined;
   /** Whether HQ says the task's work can reach Production, on its record; absent: not said. */
-  readonly reach?: NonNullable<HqAppTask["work"]>["reach"];
+  readonly reach?: NonNullable<TaskRecord["work"]>["reach"];
   readonly detail?: string | null | undefined;
   readonly endedAt?: string | undefined;
   /** HQ's task, to stop it by. */

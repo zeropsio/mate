@@ -49,6 +49,12 @@ export function taskLaneWork(lane: HqTaskLane): WorkState {
   return lane === "done" || lane === "stopped" ? "ended" : lane;
 }
 
+/** A task's own record as its session reads it: where it stands, its work, its run and its pull request. */
+export type TaskRecord = Pick<
+  HqAppTask,
+  "id" | "state" | "lane" | "work" | "detail" | "endedAt" | "workedMs" | "spentUsd" | "pullRequest"
+>;
+
 /**
  * Where a task stands by its own record (`HqAppTask`), as HQ's Board says it: `review` is HQ's for a
  * done or taken task while a change linked to it is open (`with=review`).
