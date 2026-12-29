@@ -5833,3 +5833,79 @@ it("DSG-OPS-DRAWNGROUP: Things put into a drawing whose shapes close themselves 
   expect(ops.map(({ op }) => op)).toEqual(["insert"]);
   expect(pageNow(FILE, before, [step("opal", 21, ...ops)]).text).toBe(after);
 });
+
+/** Two agents' writes of one page, each said on a page without the other's: `saw` what its page held. */
+const wholeRace = (frame: string) => {
+  const start = project(page(...(frame === "" ? [] : [frame])));
+  const after = frame === "" ? null : "c:p0:0";
+  const write = (seat: string, clock: number, words: string, saw?: OpStep["saw"]): OpStep => ({
+    ...step(seat, clock, {
+      op: "insert",
+      id: `s:${seat}:${String(clock)}:0`,
+      html: `<section data-name="Photos"><h2>${words}</h2></section>`,
+      parent: "body",
+      after,
+    }),
+    ...(saw === undefined ? {} : { saw }),
+  });
+  const words = (steps: ReadonlyArray<OpStep>) =>
+    [...pageNow(FILE, start, steps).text.matchAll(/<h2>([^<]*)<\/h2>/gu)].map((m) => m[1]);
+  return { write, words };
+};
+
+// witness: packages/shared/src/design/ops.ts |   const anew = steps.filter((step) => step.saw !== undefined); →   const anew: ReadonlyArray<OpStep> = [];
+it("DSG-OPS-ONEWHOLE: Of two agents' writes that say one page anew, each on a page without the other's, the later stands alone, in whichever order they came, on an empty page and beside an empty header both kept; a person's step between them stands; the later one taken back brings the earlier back; breaks: two helpers write the phone's photos page at once and it stands twice, each then deletes the other's and writes again", () => {
+  for (const frame of ["", '<header data-name="Header"></header>']) {
+    const { write, words } = wholeRace(frame);
+    const opal = write("opal", 5, "Opal's photos", []);
+    const juno = write("juno", 6, "Juno's photos", []);
+    expect([words([opal, juno]), words([juno, opal])]).toEqual([
+      ["Juno's photos"],
+      ["Juno's photos"],
+    ]);
+    const back = step("juno", 7, { op: "undo", of: { seat: "juno", clock: 6 } });
+    expect(words([opal, juno, back])).toEqual(["Opal's photos"]);
+  }
+  const { write, words } = wholeRace('<header data-name="Header"></header>');
+  const typed = step("juno.t1", 6, { op: "text", id: "c:p0:0", to: "Photos", from: "" });
+  const both = [
+    write("opal", 5, "Opal's photos", []),
+    typed,
+    write("juno", 7, "Juno's photos", []),
+  ];
+  expect(words(both)).toEqual(["Juno's photos"]);
+  expect(pageNow(FILE, project(page('<header data-name="Header"></header>')), both).text).toContain(
+    '<header data-name="Header">Photos</header>',
+  );
+});
+
+// witness: packages/shared/src/design/ops.ts |         if (worked) continue; →         if (false) continue;
+it("DSG-OPS-WHOLEKEEPS: A write that says the page anew takes away only the agent steps its page lacked: two writes without the mark both stand, an edit without it stands beside one with it, one whose page held the other's leaves it, and an earlier write a person has worked in since stays beside it with her words; breaks: a helper's new page takes away what Ana typed in the other helper's section", () => {
+  const { write, words } = wholeRace("");
+  const opal = write("opal", 5, "Opal's photos");
+  expect(words([opal, write("juno", 6, "Juno's photos")]).toSorted()).toEqual([
+    "Juno's photos",
+    "Opal's photos",
+  ]);
+  expect(words([opal, write("juno", 6, "Juno's photos", [["opal", "5"]])]).toSorted()).toEqual([
+    "Juno's photos",
+    "Opal's photos",
+  ]);
+  expect(words([opal, write("juno", 6, "Juno's photos", [])]).toSorted()).toEqual([
+    "Juno's photos",
+    "Opal's photos",
+  ]);
+  const ana = step("juno.t1", 6, {
+    op: "runs",
+    id: "s:opal:5:1",
+    to: ["Ana's photos"],
+    from: ["Opal's photos"],
+  });
+  expect(
+    words([
+      write("opal", 5, "Opal's photos", []),
+      ana,
+      write("juno", 7, "Juno's photos", []),
+    ]).toSorted(),
+  ).toEqual(["Ana's photos", "Juno's photos"]);
+});

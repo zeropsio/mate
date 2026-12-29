@@ -21,6 +21,7 @@ import {
   textHtml,
 } from "./edit.ts";
 import { designFileKind } from "./format.ts";
+import { type HoldsSaid, holdsStep } from "./holds.ts";
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
 import type { NodeId, ScreenTree, TextRange, WordRun } from "./model.ts";
 import { dedent } from "./parts.ts";
@@ -69,6 +70,11 @@ export interface OpStep {
   readonly clock: number;
   readonly file: string;
   readonly ops: ReadonlyArray<Op>;
+  /**
+   * On an agent's write that says the page anew: what the page it was written on held (its holds).
+   * An earlier agent step that is not among them stands nowhere while this one stands (`cancelledOf`).
+   */
+  readonly saw?: HoldsSaid;
 }
 
 /** A design's files as text, with the ids of each page's and component's elements. */
@@ -1930,6 +1936,44 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): {
       );
     });
   const held = new Map(heldOf(steps, taken, takenBy, cancelled));
+  // Two agents writing one page anew at once, each on a page without the other's write: of the
+  // writes that say the page anew (only those carry `saw`, what their page held), the later stands
+  // alone, so the page stands once. An earlier one its page lacked stands nowhere while it stands,
+  // unless a later step that says nothing anew (a person's, another's edit) works in what it put
+  // in; a page's make or drop is never taken so. Limits: two writes that each keep a titled
+  // header are not said anew and both stand, as before; a Mate or canvas that does not read `saw`
+  // folds as before, so those agree with each other.
+  const anew = steps.filter((step) => step.saw !== undefined);
+  if (anew.length > 1) {
+    const life = (step: OpStep) => step.ops.some((op) => op.op === "make" || op.op === "drop");
+    for (const whole of anew.toSorted((a, b) => (later(a, b) ? -1 : later(b, a) ? 1 : 0))) {
+      if (whole.ops.every((_, at) => cancelled(whole, at))) continue;
+      for (const step of anew) {
+        const key = stepKey(step);
+        if (
+          step.file !== whole.file ||
+          !later(whole, step) ||
+          life(step) ||
+          taken.get(key) === null ||
+          holdsStep(whole.saw!, step.seat, step.clock)
+        )
+          continue;
+        const made = `s:${step.seat}:${String(step.clock)}:`;
+        const worked = steps.some(
+          (other) =>
+            other.saw === undefined &&
+            other.file === step.file &&
+            later(other, step) &&
+            other.ops.some((_, at) => !cancelled(other, at)) &&
+            worksOn(other).some((id) => id.startsWith(made)),
+        );
+        if (worked) continue;
+        clocks.add(step.clock);
+        taken.set(key, null);
+        takenBy.set(key, { seat: whole.seat, clock: whole.clock });
+      }
+    }
+  }
   // A page's drop taken back stays taken back only while no later make of the page stands: the
   // page made again is another page (SAVES-OPS §3), whoever heard which first. Its undo is told
   // to its maker as not taken back, by that make.

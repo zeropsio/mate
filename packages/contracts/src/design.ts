@@ -417,6 +417,8 @@ export const DesignOpStep = Schema.Struct({
   seat: DesignId,
   clock: NonNegativeInt,
   ops: Schema.Array(DesignOp),
+  /** On an agent's write that says the page anew: what the page it was written on held. */
+  saw: Schema.optionalKey(DesignHolds),
 });
 export type DesignOpStep = typeof DesignOpStep.Type;
 
