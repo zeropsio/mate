@@ -2533,6 +2533,35 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | options.mateState?.build({ id: frame.id, delivery: frame.delivery }) ?? Effect.succeed(false) → options.mateState?.build({ id: frame.id, delivery: frame.delivery }) ?? Effect.succeed(true)
+it.effect(
+  "HL-NOFILE: A Mate that keeps no state.json acknowledges none of the deliveries that file carries to zcp; breaks: HQ takes a preview's build as delivered and nobody builds it",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sockets } = yield* rig({});
+        const socket = yield* linked(sockets, 0);
+        const frames = [
+          { type: "build", id: "build-7" },
+          { type: "merged", repo: "api", sha: "m2" },
+          { type: "stage", repo: "api", stageHead: "m2" },
+          { type: "change-ended", number: 15, state: "closed" },
+          { type: "preview-closed", number: 16, version: 2 },
+          { type: "wake", number: 17, previews: "asleep", branch: "mate/17" },
+        ];
+        frames.forEach((frame, index) =>
+          socket.hear({ ...frame, delivery: deliveryIdOf(index + 1) }),
+        );
+        yield* TestClock.adjust(Duration.zero);
+        const acked = new Set(acksOf(socket).map((ack) => ack.id));
+        assert.deepStrictEqual(
+          frames.map((frame, index) => [frame.type, acked.has(deliveryIdOf(index + 1))]),
+          frames.map((frame) => [frame.type, false]),
+        );
+      }),
+    ),
+);
+
 // witness: apps/server/src/zerops/ZeropsHqLink.ts |                 stageHead: frame.stageHead, →                 stageHead: "0",
 it.effect(
   "HL-STAGE: A merge's stageHead and HQ's stage delivery are carried in state.json with the commit or null HQ named and then acknowledged, while one the file could not carry is not acknowledged; breaks: zcp deploys the moved main to a stage its Mate holds, never deploys a person's Update, or HQ takes as delivered a stage no file carries",

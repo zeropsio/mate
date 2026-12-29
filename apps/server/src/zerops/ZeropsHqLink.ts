@@ -1379,10 +1379,10 @@ export const makeZeropsHqLink = (
             );
           case "build":
             // Named in the file first: the new id wakes zcp to take the build; one the file
-            // could not name is told again on the next link.
+            // could not name, or a Mate that keeps no file, is told again on the next link.
             return (
               options.mateState?.build({ id: frame.id, delivery: frame.delivery }) ??
-              Effect.succeed(true)
+              Effect.succeed(false)
             ).pipe(
               // Told as it is queued: a repair's build may settle the notice of what it repaired.
               Effect.tap(() => messages?.standingChanged ?? Effect.void),
@@ -1397,7 +1397,7 @@ export const makeZeropsHqLink = (
                 repo: frame.repo,
                 sha: frame.sha,
                 ...(frame.stageHead === undefined ? {} : { stageHead: frame.stageHead }),
-              }) ?? Effect.succeed(true)
+              }) ?? Effect.succeed(false)
             ).pipe(
               Effect.tap(() => messages?.standingChanged ?? Effect.void),
               Effect.tap(() => valuesMoved),
@@ -1411,7 +1411,7 @@ export const makeZeropsHqLink = (
                 delivery: frame.delivery,
                 number: frame.number,
                 state: frame.state,
-              }) ?? Effect.succeed(true)
+              }) ?? Effect.succeed(false)
             ).pipe(
               Effect.tap(() => messages?.standingChanged ?? Effect.void),
               Effect.tap(() => options.designs?.heard(frame) ?? Effect.void),
@@ -1440,7 +1440,7 @@ export const makeZeropsHqLink = (
                 delivery: frame.delivery,
                 repo: frame.repo,
                 stageHead: frame.stageHead,
-              }) ?? Effect.succeed(true)
+              }) ?? Effect.succeed(false)
             ).pipe(
               Effect.tap(() => valuesMoved),
               Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)),
@@ -1481,7 +1481,7 @@ export const makeZeropsHqLink = (
                 delivery: frame.delivery,
                 number: frame.number,
                 version: frame.version,
-              }) ?? Effect.succeed(true)
+              }) ?? Effect.succeed(false)
             ).pipe(Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)));
           case "wake": {
             // Named in the file first: zcp's preview pass, woken by the new delivery, starts the
@@ -1494,7 +1494,7 @@ export const makeZeropsHqLink = (
                 number,
                 previews,
                 branch,
-              }) ?? Effect.succeed(true)
+              }) ?? Effect.succeed(false)
             ).pipe(Effect.flatMap((woken) => (woken ? ackDelivery(delivery) : Effect.void)));
           }
           case "acked":
