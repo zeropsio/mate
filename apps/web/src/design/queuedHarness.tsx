@@ -122,7 +122,7 @@ function Harness() {
         <Row
           queued={message("a", FOLLOW_UP, {
             holdUntilUserAction: true,
-            heldReason: "Couldn't reach it. It sends itself when it's back.",
+            heldReason: "Couldn't reach it. Keep this chat open and it sends itself.",
           })}
         />
       </State>

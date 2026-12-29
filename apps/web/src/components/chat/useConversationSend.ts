@@ -672,7 +672,10 @@ export function useConversationSend(input: ConversationSendInput) {
           settleSavedSend(message.savedSend, "failed");
         }
         // Whoever asked for it hears that it stays; one that goes again is told once it went.
-        if (outcome.action !== "requeue") tellItStays(attemptIds, outcome.reason);
+        const goesAgain =
+          outcome.action === "requeue" ||
+          (outcome.action === "hold" && outcome.againInMs !== undefined);
+        if (!goesAgain) tellItStays(attemptIds, outcome.reason);
       };
       /** A live send that failed: its words go where `settleFailedSend` says, and show there. */
       const takeBackLiveSend = (

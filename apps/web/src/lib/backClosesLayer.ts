@@ -2,7 +2,7 @@
  * Back on a touch device, while a sheet, a menu or a dialog stands open, closes that and leaves the
  * page. The iPhone app is told of an open layer and takes its own swipe for it. A browser tells of
  * Back only once it went back, so there the page goes forward again before the router hears. A layer
- * with an address of its own on the page (its search) closes by that address.
+ * marked `data-closes-on-back` has a history entry of its own, and closes by that entry.
  */
 import type { RouterHistory } from "@tanstack/react-router";
 
@@ -14,12 +14,18 @@ const OPEN_LAYER = "[data-floating-layer] > [data-open]";
 
 const topLayer = () => [...document.querySelectorAll<HTMLElement>(OPEN_LAYER)].at(-1);
 
+const hasOwnEntry = (layer: HTMLElement) => layer.querySelector("[data-closes-on-back]") !== null;
+
 /** From inside its popup: an Escape beside it closes the layer under it too. */
 function close(layer: HTMLElement | undefined): void {
   if (layer !== undefined) escapeFrom(layer.querySelector<HTMLElement>("[data-open]") ?? layer);
 }
 
-export function backClosesLayer(history: RouterHistory): void {
+/**
+ * Returns the router's history, made by `create` after this listens: Chrome calls a window's
+ * `popstate` listeners in the order they were added, capturing or not.
+ */
+export function backClosesLayer(create: () => RouterHistory): RouterHistory {
   const app = shell();
   if (app.holdBack !== undefined && app.onBack !== undefined) {
     const { holdBack } = app;
@@ -50,11 +56,12 @@ export function backClosesLayer(history: RouterHistory): void {
         return;
       }
       const { pathname, state } = history.location;
+      const layer = topLayer();
       if (
+        layer === undefined ||
         event.state?.__TSR_index !== state.__TSR_index - 1 ||
-        window.location.pathname === pathname ||
-        !window.matchMedia("(pointer: coarse)").matches ||
-        topLayer() === undefined
+        (window.location.pathname === pathname && hasOwnEntry(layer)) ||
+        !window.matchMedia("(pointer: coarse)").matches
       )
         return;
       event.stopImmediatePropagation();
@@ -63,4 +70,6 @@ export function backClosesLayer(history: RouterHistory): void {
     },
     { capture: true },
   );
+  const history = create();
+  return history;
 }

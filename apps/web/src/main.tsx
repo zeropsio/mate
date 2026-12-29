@@ -16,6 +16,7 @@ import {
 import { AppRoot } from "./AppRoot";
 import { keepBootFrame, rememberBootPageOnLeave } from "./zerops/bootFrame";
 import { appBasePath } from "./basePath";
+import { followArrowKeys } from "./lib/arrowKeys";
 import { backClosesLayer } from "./lib/backClosesLayer";
 import { followPhoneKeyboard } from "./lib/phoneKeyboard";
 import { keepChatLinkCode } from "./zerops/chatLinkCode";
@@ -44,8 +45,7 @@ githubReturn();
 // The try of a call that sees a shared window (`call-sees=`) is kept in this browser alone.
 takeSightSwitch();
 
-const history = createBrowserHistory();
-backClosesLayer(history);
+const history = backClosesLayer(createBrowserHistory);
 const router = getRouter(history);
 // What breaks from here on is told to HQ's log, with nothing of what a person wrote.
 hearBrowserErrors(() => router.state.matches.at(-1)?.routeId);
@@ -82,6 +82,7 @@ if ("serviceWorker" in navigator)
 followShellPresses(openPath, quietWhileOpen);
 
 followPhoneKeyboard();
+followArrowKeys();
 
 const root = document.getElementById("root") as HTMLElement;
 // index.html's first frame stands until the app draws into #root.

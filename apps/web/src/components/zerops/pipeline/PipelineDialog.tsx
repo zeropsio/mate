@@ -57,7 +57,7 @@ export function PipelineDialog({ versionId }: { readonly versionId: string }): J
   }, [selectOrganization, switchTo]);
 
   return (
-    <DialogPopup className="max-w-6xl" data-zerops-pipeline={versionId}>
+    <DialogPopup className="max-w-6xl" data-closes-on-back="" data-zerops-pipeline={versionId}>
       {view.pipeline === null ? (
         <PipelineWait
           elsewhere={elsewhere}

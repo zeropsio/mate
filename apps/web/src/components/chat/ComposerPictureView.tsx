@@ -621,13 +621,13 @@ export function ComposerPictureView(props: ComposerPictureViewProps) {
         // behind the view cost that press its click.
         data-composer-drawer-layer="true"
         initialFocus={doneRef}
+        onKeyDown={onKeyDown}
       >
         {/* The picture's stage, filling the kit's media dialog: its head, the picture with its
             marks and notes, and the bar that says what goes. */}
         <div
           ref={rootRef}
           className="flex size-full flex-col bg-stage pt-(--safe-area-top) font-sans text-stage-foreground"
-          onKeyDown={onKeyDown}
         >
           <div className="flex h-12 min-w-0 flex-none items-center gap-2.5 ps-4 pe-2">
             <span className="min-w-0 truncate text-body font-medium">

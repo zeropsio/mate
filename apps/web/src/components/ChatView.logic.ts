@@ -1137,7 +1137,7 @@ export function queuedSendOutcome(
           ? { action: "requeue" }
           : {
               action: "hold",
-              reason: "Couldn't reach it. It sends itself when it's back.",
+              reason: "Couldn't reach it. Keep this chat open and it sends itself.",
               unanswered: true,
               againInMs: QUEUED_SEND_AGAIN_MS,
             };

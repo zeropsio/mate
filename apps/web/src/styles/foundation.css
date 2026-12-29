@@ -17,7 +17,7 @@
 
 /* A pressable item under the pointer or stepped to by keys (`lit`), and an open menu's or list's one
    item in hand (`highlighted`). A finger leaves both marks where it last was, so without a hovering
-   pointer only the item pressed now lights. */
+   pointer only the item pressed now lights, and the one arrow keys step to (`arrowKeys.ts`). */
 @custom-variant lit {
   @media (any-hover: hover) {
     &:is(:hover, [data-highlighted]) {
@@ -25,7 +25,7 @@
     }
   }
   @media not (any-hover: hover) {
-    &:active {
+    &:is(:active, :root[data-arrow-keys] [data-highlighted]) {
       @slot;
     }
   }
