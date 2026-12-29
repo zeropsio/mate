@@ -372,7 +372,16 @@ export type ScreenEdit =
    * What a person typed in a typable element: its inline elements that stay are written with
    * their own tags, untouched; one left out goes; only the words are written anew.
    */
-  | { readonly kind: "words"; readonly node: NodeId; readonly runs: ReadonlyArray<WordRun> }
+  | {
+      readonly kind: "words";
+      readonly node: NodeId;
+      readonly runs: ReadonlyArray<WordRun>;
+      /**
+       * Elements the runs name that are not there yet, each by its start tag (`<strong>`): a look
+       * put on part of the words (`markWords`). They hold only words.
+       */
+      readonly made?: Readonly<Record<NodeId, string>>;
+    }
   | {
       readonly kind: "attribute";
       readonly nodes: ReadonlyArray<NodeId>;

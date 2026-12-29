@@ -1,0 +1,386 @@
+/**
+ * A look put on part of a text's words (bold, a colour, a size), written as a person who writes
+ * HTML writes it: `<strong>`, `<em>`, `<u>`, or a `<span>` with the look's class. The markup stays
+ * as clean as it was: nothing empty, no span in a span, neighbours of one look are one element,
+ * and a word that already looks so carries nothing.
+ *
+ * A new element holds what lies wholly in the range (an element too, which goes into it) and
+ * stands inside what reaches past it. An element that holds only words is split where the look
+ * leaves part of it; one that holds another element is never split or taken away.
+ */
+import type { NodeId, ScreenTree, WordRun } from "./model.ts";
+import { designLengths, probesFor, tailwindClasses, utilitiesFor } from "./utilities.ts";
+
+/** What a look on part of the words says, as a CSS property. */
+export type MarkedProperty =
+  | "font-weight"
+  | "font-style"
+  | "text-decoration-line"
+  | "color"
+  | "font-size";
+
+/**
+ * A press on part of the words: a key's look, put on where a word in the range lacks it and taken
+ * off where all have it; or a value of the panel (null: the text's own again).
+ */
+export type WordMark =
+  | { readonly toggle: "bold" | "italic" | "underline" }
+  | {
+      readonly property: "color" | "font-weight" | "font-size";
+      readonly value: string | null;
+    };
+
+/** The words as the press leaves them: the new elements they name, each by its start tag. */
+export interface MarkedWords {
+  readonly runs: ReadonlyArray<WordRun>;
+  readonly made: Readonly<Record<NodeId, string>>;
+}
+
+/** What a tag says of a look itself, where its classes say nothing of it. */
+const TAG_LOOKS: Readonly<Record<string, Partial<Record<MarkedProperty, string>>>> = {
+  strong: { "font-weight": "700" },
+  b: { "font-weight": "700" },
+  em: { "font-style": "italic" },
+  i: { "font-style": "italic" },
+  u: { "text-decoration-line": "underline" },
+  s: { "text-decoration-line": "line-through" },
+};
+/** Elements that are a look and nothing else: with none left, they are not written. */
+const LOOK_TAGS = new Set(["strong", "b", "em", "i", "u", "s", "span"]);
+
+const TOGGLES = {
+  bold: { property: "font-weight", tag: "strong", on: "700", off: "400" },
+  italic: { property: "font-style", tag: "em", on: "italic", off: "normal" },
+  underline: { property: "text-decoration-line", tag: "u", on: "underline", off: "none" },
+} as const;
+
+/** An element among the words: one that stands (`id`), or one the press writes. */
+interface Ref {
+  readonly key: string;
+  readonly id: NodeId | null;
+  readonly tag: string;
+  readonly attrs: ReadonlyArray<readonly [string, string]>;
+  /** It holds another element: never split or taken away. */
+  readonly locked: boolean;
+}
+type Leaf =
+  | { readonly kind: "words"; readonly words: string; readonly path: ReadonlyArray<Ref> }
+  | { readonly kind: "break"; readonly path: ReadonlyArray<Ref> }
+  | { readonly kind: "thing"; readonly run: WordRun; readonly path: ReadonlyArray<Ref> };
+interface Built {
+  readonly ref: Ref;
+  readonly kids: ReadonlyArray<Built | Leaf>;
+  /** Written or changed by this press: only these meet their neighbours of one look. */
+  readonly touched: boolean;
+}
+
+const classesOf = (ref: Ref) =>
+  (ref.attrs.find(([name]) => name === "class")?.[1] ?? "").split(/\s+/u).filter(Boolean);
+const withClasses = (ref: Ref, classes: ReadonlyArray<string>): Ref["attrs"] => {
+  const rest = ref.attrs.filter(([name]) => name !== "class");
+  return classes.length === 0 ? rest : [["class", classes.join(" ")], ...rest];
+};
+const isPlainSpan = (ref: Ref) =>
+  ref.tag === "span" && !ref.locked && ref.attrs.every(([name]) => name === "class");
+const escapeAttr = (value: string) => value.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;");
+const startTagOf = (ref: Ref) =>
+  `<${ref.tag}${ref.attrs.map(([name, value]) => ` ${name}="${escapeAttr(value)}"`).join("")}>`;
+const lookKey = (ref: Ref) =>
+  [
+    ref.tag,
+    ...ref.attrs
+      .map(([name, value]) =>
+        name === "class"
+          ? `class=${value.split(/\s+/u).filter(Boolean).toSorted().join(" ")}`
+          : `${name}=${value}`,
+      )
+      .toSorted(),
+  ].join("|");
+
+/**
+ * The words of `node` (`runs`, as `runsOf` reads them) with `mark` put on its words from `from`
+ * to `to` (a line break counts one, a thing among them none). Null where the range is empty or
+ * holds all of its words: the look is then the whole text's, as a press on the text itself.
+ */
+export function markWords(input: {
+  readonly tree: ScreenTree;
+  readonly runs: ReadonlyArray<WordRun>;
+  readonly from: number;
+  readonly to: number;
+  readonly mark: WordMark;
+  /** The text's own values (what the panel reads on it), where its words say nothing else. */
+  readonly base: Readonly<Partial<Record<MarkedProperty, string>>>;
+  readonly theme: string | null;
+}): MarkedWords | null {
+  const { tree, mark, base } = input;
+  const lengths = designLengths(input.theme);
+  const tailwind = tailwindClasses(input.theme);
+  const tokens = (property: MarkedProperty, value: string) =>
+    utilitiesFor(property, value, lengths).join(" ");
+  const toggle = "toggle" in mark ? TOGGLES[mark.toggle] : null;
+  const property: MarkedProperty =
+    toggle?.property ?? ("property" in mark ? mark.property : "color");
+  const sets = (token: string) =>
+    !token.includes(":") &&
+    probesFor(property).some(
+      (probe) => tailwind.isReplacedBy(token, probe) || tailwind.isReplacedBy(probe, token),
+    );
+  /** What an element says of the property, as the classes that say it; null: nothing. */
+  const saysOf = (ref: Ref): string | null => {
+    const own = classesOf(ref).filter(sets);
+    if (own.length > 0) return own.join(" ");
+    const value = TAG_LOOKS[ref.tag]?.[property];
+    return value === undefined ? null : tokens(property, value);
+  };
+  const baseValue = base[property];
+  const baseOf = baseValue === undefined ? null : tokens(property, baseValue);
+  const valueAt = (path: ReadonlyArray<Ref>) => {
+    for (const ref of path.toReversed()) {
+      const said = saysOf(ref);
+      if (said !== null) return said;
+    }
+    return baseOf;
+  };
+  const weightOf = (said: string | null) => {
+    for (const weight of [100, 200, 300, 400, 500, 600, 700, 800, 900])
+      if (said === tokens("font-weight", String(weight))) return weight;
+    return Number.parseFloat(base["font-weight"] ?? "400");
+  };
+  /** Whether a value has the toggled look: bold from semibold up. */
+  const has = (said: string | null) =>
+    toggle?.property === "font-weight"
+      ? weightOf(said) >= 600
+      : toggle !== null && said === tokens(property, toggle.on);
+
+  // The words as leaves, each with the elements it stands in, outermost first.
+  const leaves: Array<Leaf> = [];
+  const spans = new Map<string, { start: number; end: number }>();
+  let at = 0;
+  const walk = (runs: ReadonlyArray<WordRun>, path: ReadonlyArray<Ref>) => {
+    for (const run of runs) {
+      if (typeof run === "string") {
+        leaves.push({ kind: "words", words: run, path });
+        at += run.length;
+      } else if ("break" in run) {
+        leaves.push({ kind: "break", path });
+        at += 1;
+      } else if (run.kept === true || run.runs.length === 0)
+        // A thing among the words, or an element holding nothing (an icon drawn by its class).
+        leaves.push({ kind: "thing", run, path });
+      else {
+        const one = tree.nodes.get(run.node);
+        const ref: Ref = {
+          key: run.node,
+          id: run.node,
+          tag: one?.tag ?? "span",
+          attrs: [...(one?.attributes ?? new Map<string, string>())],
+          locked: run.runs.some((inner) => typeof inner === "object" && "node" in inner),
+        };
+        const start = at;
+        walk(run.runs, [...path, ref]);
+        spans.set(ref.key, { start, end: at });
+      }
+    }
+  };
+  walk(input.runs, []);
+  const total = at;
+  const [from, to] = [Math.max(0, input.from), Math.min(total, input.to)];
+  if (from >= to || (from === 0 && to === total)) return null;
+  const within = (ref: Ref) => {
+    const span = spans.get(ref.key);
+    return span === undefined || (span.start >= from && span.end <= to);
+  };
+
+  // Split at the range's two ends; the leaves between are the press's.
+  const cut: Array<{ leaf: Leaf; inside: boolean }> = [];
+  at = 0;
+  for (const leaf of leaves) {
+    if (leaf.kind === "words") {
+      const end = at + leaf.words.length;
+      const ends = [from, to].filter((one) => one > at && one < end).map((one) => one - at);
+      let start = 0;
+      for (const one of [...ends, leaf.words.length]) {
+        const words = leaf.words.slice(start, one);
+        if (words !== "")
+          cut.push({ leaf: { ...leaf, words }, inside: at + start >= from && at + one <= to });
+        start = one;
+      }
+      at = end;
+    } else {
+      const end = at + (leaf.kind === "break" ? 1 : 0);
+      cut.push({
+        leaf,
+        inside: leaf.kind === "break" ? at >= from && end <= to : at > from && at < to,
+      });
+      at = end;
+    }
+  }
+
+  // On where a word in the range lacks it, else off; a panel's value is set.
+  // Blanks count only where the range holds nothing else (the space between two bold words).
+  const words = cut.filter(({ leaf, inside }) => inside && leaf.kind === "words");
+  const said = words.some(({ leaf }) => leaf.kind === "words" && leaf.words.trim() !== "");
+  const turningOn =
+    toggle !== null &&
+    words.some(
+      ({ leaf }) =>
+        leaf.kind === "words" && (!said || leaf.words.trim() !== "") && !has(valueAt(leaf.path)),
+    );
+  const wanted: string | null =
+    toggle === null
+      ? "value" in mark && mark.value !== null
+        ? tokens(property, mark.value)
+        : baseOf
+      : turningOn
+        ? tokens(property, toggle.on)
+        : has(baseOf)
+          ? tokens(property, toggle.off)
+          : baseOf;
+  const satisfied = (said: string | null) =>
+    toggle === null ? said === wanted : has(said) === turningOn;
+  const written: Ref =
+    toggle !== null && turningOn
+      ? { key: `+${property}`, id: null, tag: toggle.tag, attrs: [], locked: false }
+      : {
+          key: `+${property}`,
+          id: null,
+          tag: "span",
+          attrs: wanted === null ? [] : [["class", wanted]],
+          locked: false,
+        };
+  const writtenLook = lookKey(written);
+
+  const pathFor = (path: ReadonlyArray<Ref>): ReadonlyArray<Ref> => {
+    // What says the property otherwise goes, but where it holds another element: an element of
+    // that look alone, or its class. One that says it as the press would write it stays.
+    const out: Array<Ref> = [];
+    for (const ref of path) {
+      if (saysOf(ref) === null || ref.locked || lookKey(ref) === writtenLook) {
+        out.push(ref);
+        continue;
+      }
+      const tag = TAG_LOOKS[ref.tag]?.[property] !== undefined ? "span" : ref.tag;
+      const rest = {
+        ...ref,
+        tag,
+        attrs: withClasses(
+          ref,
+          classesOf(ref).filter((one) => !sets(one)),
+        ),
+      };
+      if (LOOK_TAGS.has(tag) && rest.attrs.length === 0) continue;
+      out.push({ ...rest, key: `${ref.key}-`, id: null });
+    }
+    if (satisfied(valueAt(out)) || wanted === null) return out;
+    // It stands inside what reaches past the range, around the rest.
+    const place = out.findIndex((ref) => ref.id === null || within(ref));
+    const at = place < 0 ? out.length : place;
+    const above = out[at - 1];
+    if (written.tag === "span" && above !== undefined && isPlainSpan(above)) {
+      // A span's look goes onto the span it would stand in: that span, split here.
+      out[at - 1] = {
+        ...above,
+        key: `${above.key}+`,
+        id: null,
+        attrs: withClasses(above, [...classesOf(above), ...wanted.split(" ")]),
+      };
+      return out;
+    }
+    return [...out.slice(0, at), written, ...out.slice(at)];
+  };
+  const marked = cut.map(({ leaf, inside }) =>
+    inside ? { ...leaf, path: pathFor(leaf.path) } : leaf,
+  );
+
+  // The leaves laid back into elements: neighbours in the same element are in one.
+  const build = (list: ReadonlyArray<Leaf>, depth: number): Array<Built | Leaf> => {
+    const out: Array<Built | Leaf> = [];
+    let group: Array<Leaf> = [];
+    const flush = () => {
+      if (group.length === 0) return;
+      const ref = group[0]!.path[depth]!;
+      out.push(oneSpan({ ref, kids: build(group, depth + 1), touched: ref.id === null }));
+      group = [];
+    };
+    for (const leaf of list) {
+      const ref = leaf.path[depth];
+      if (ref === undefined) {
+        flush();
+        out.push(leaf);
+      } else {
+        if (group.length > 0 && group[0]!.path[depth]!.key !== ref.key) flush();
+        group.push(leaf);
+      }
+    }
+    flush();
+    return meet(out);
+  };
+  /** A new span that holds only a span is one span with both looks. */
+  const oneSpan = (one: Built): Built => {
+    const [only] = one.kids;
+    if (
+      one.kids.length !== 1 ||
+      only === undefined ||
+      !("ref" in only) ||
+      !one.touched ||
+      !isPlainSpan(one.ref) ||
+      !isPlainSpan(only.ref)
+    )
+      return one;
+    return {
+      ref: {
+        ...only.ref,
+        key: `${only.ref.key}+`,
+        id: null,
+        attrs: withClasses(only.ref, [...classesOf(only.ref), ...classesOf(one.ref)]),
+      },
+      kids: only.kids,
+      touched: true,
+    };
+  };
+  /** Neighbours of one look, one of them written by the press, are one element. */
+  const meet = (list: ReadonlyArray<Built | Leaf>): Array<Built | Leaf> => {
+    const out: Array<Built | Leaf> = [];
+    for (const one of list) {
+      const last = out.at(-1);
+      if (
+        last !== undefined &&
+        "ref" in last &&
+        "ref" in one &&
+        (last.touched || one.touched) &&
+        !(last.ref.locked && one.ref.locked) &&
+        lookKey(last.ref) === lookKey(one.ref)
+      ) {
+        // The one that stands keeps its name: the one holding elements, else the first.
+        const keep =
+          one.ref.locked || (last.ref.id === null && one.ref.id !== null) ? one.ref : last.ref;
+        out[out.length - 1] = { ref: keep, kids: meet([...last.kids, ...one.kids]), touched: true };
+      } else out.push(one);
+    }
+    return out;
+  };
+  const laid = build(marked, 0);
+
+  // Into runs: an element that stands keeps its id once; the rest are written new.
+  const made: Record<NodeId, string> = {};
+  const used = new Set<NodeId>();
+  const runsOfBuilt = (list: ReadonlyArray<Built | Leaf>): Array<WordRun> => {
+    const out: Array<WordRun> = [];
+    for (const one of list) {
+      if ("ref" in one) {
+        let id = one.ref.id;
+        if (id === null || used.has(id)) {
+          id = `+${String(Object.keys(made).length)}`;
+          made[id] = startTagOf(one.ref);
+        } else used.add(id);
+        out.push({ node: id, runs: runsOfBuilt(one.kids) });
+      } else if (one.kind === "words") {
+        const last = out.at(-1);
+        if (typeof last === "string") out[out.length - 1] = last + one.words;
+        else out.push(one.words);
+      } else out.push(one.kind === "break" ? { break: true } : one.run);
+    }
+    return out;
+  };
+  return { runs: runsOfBuilt(laid), made };
+}

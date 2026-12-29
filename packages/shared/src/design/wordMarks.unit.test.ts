@@ -1,0 +1,192 @@
+import { expect, it } from "vite-plus/test";
+
+import { applyEdit, runsOf } from "./edit.ts";
+import { editOps } from "./editOps.ts";
+import { fileNow, fileOps, idsOf, type OpStep } from "./ops.ts";
+import { readScreen } from "./tree.ts";
+import { markWords, type MarkedProperty, type WordMark } from "./wordMarks.ts";
+
+const FILE = "home.html";
+const page = (words: string) => `<title>Home</title>\n<body>\n  <p>${words}</p>\n</body>\n`;
+const wordsOf = (text: string | undefined) => /<p>([\s\S]*)<\/p>/u.exec(text ?? "")?.[1] ?? null;
+const BOLD: WordMark = { toggle: "bold" };
+
+/** The words edit a press on the paragraph's words from `from` to `to` makes; null: none. */
+const pressOn = (
+  text: string,
+  from: number,
+  to: number,
+  mark: WordMark,
+  base: Partial<Record<MarkedProperty, string>> = {},
+) => {
+  const tree = readScreen(text);
+  const node = [...tree.nodes.values()].find((one) => one.tag === "p")!.id;
+  const out = markWords({
+    tree,
+    runs: runsOf(text, tree, node),
+    from,
+    to,
+    mark,
+    base,
+    theme: null,
+  });
+  return out === null ? null : { kind: "words" as const, node, runs: out.runs, made: out.made };
+};
+/** The paragraph's words after the press, as the file writes them; null: the press is the text's. */
+const pressed = (
+  words: string,
+  from: number,
+  to: number,
+  mark: WordMark,
+  base: Partial<Record<MarkedProperty, string>> = {},
+) => {
+  const text = page(words);
+  const edit = pressOn(text, from, to, mark, base);
+  return edit === null ? null : wordsOf(applyEdit(text, edit, null)?.text);
+};
+/** A seat's press said as the step it sends. */
+const stepOf = (
+  text: string,
+  seat: string,
+  clock: number,
+  from: number,
+  to: number,
+  mark: WordMark,
+): OpStep => {
+  const ops = editOps(
+    { text, ids: idsOf(text, "c0") },
+    pressOn(text, from, to, mark)!,
+    { seat, clock },
+    () => null,
+  );
+  if ("apart" in ops) throw new Error("ids apart");
+  return { seat, clock, file: FILE, ops };
+};
+const folded = (text: string, steps: ReadonlyArray<OpStep>) => {
+  const out = fileNow(FILE, { text, ids: idsOf(text, "c0") }, steps);
+  return { words: wordsOf(out.file?.text), lost: out.lost.length };
+};
+
+// witness: packages/shared/src/design/wordMarks.ts | return [...out.slice(0, at), written, ...out.slice(at)]; → return out;
+it("DSG-MARK-ON: Ana selects a word of a text and presses bold, or picks a theme colour, any colour, a weight or a size for it: the word alone takes it, in a strong or a span with the look's class, at the start of the text as at its end; breaks: cmd+B on a selected word does nothing, or the whole text turns bold", () => {
+  expect(pressed("Hello world", 6, 11, BOLD)).toBe("Hello <strong>world</strong>");
+  expect(pressed("Hello world", 0, 5, BOLD)).toBe("<strong>Hello</strong> world");
+  expect(pressed("Hello world", 0, 5, { toggle: "italic" })).toBe("<em>Hello</em> world");
+  expect(pressed("Hello world", 6, 11, { toggle: "underline" })).toBe("Hello <u>world</u>");
+  expect(pressed("Hello world", 6, 11, { property: "color", value: "var(--color-primary)" })).toBe(
+    'Hello <span class="text-primary">world</span>',
+  );
+  expect(pressed("Hello world", 6, 11, { property: "color", value: "#ff0000" })).toBe(
+    'Hello <span class="text-[#ff0000]">world</span>',
+  );
+  expect(pressed("Hello world", 0, 5, { property: "font-weight", value: "600" })).toBe(
+    '<span class="font-semibold">Hello</span> world',
+  );
+  expect(pressed("Hello world", 6, 11, { property: "font-size", value: "18px" })).toBe(
+    'Hello <span class="text-[18px]">world</span>',
+  );
+});
+
+// witness: packages/shared/src/design/wordMarks.ts | if (LOOK_TAGS.has(tag) && rest.attrs.length === 0) continue; → if (false) continue;
+it("DSG-MARK-OFF: Ana presses bold again on her bold word, or on the last word of a bold sentence, or sets a coloured word's colour back to the text's own: it comes off that word alone and leaves no element behind; breaks: the word stays bold, or an empty span stays where the strong was", () => {
+  expect(pressed("Hello <strong>world</strong>", 6, 11, BOLD)).toBe("Hello world");
+  expect(pressed("<strong>Hello world</strong>", 6, 11, BOLD)).toBe("<strong>Hello </strong>world");
+  expect(pressed("Say <strong>Hello</strong> <strong>world</strong>", 4, 15, BOLD)).toBe(
+    "Say Hello world",
+  );
+  expect(
+    pressed('Hello <span class="text-primary">world</span>', 6, 11, {
+      property: "color",
+      value: null,
+    }),
+  ).toBe("Hello world");
+});
+
+// witness: packages/shared/src/design/wordMarks.ts | const place = out.findIndex((ref) => ref.id === null || within(ref)); → const place = -1;
+it("DSG-MARK-LINK: Ana bolds words that run into a link, or run past a whole link: the bold stands inside the link where the link reaches past her words, and holds the link where her words hold it all; the link stays one, with its address; breaks: the link is cut in two, or its words lose their link", () => {
+  expect(pressed('Hi <a href="/x">big world</a>', 0, 6, BOLD)).toBe(
+    '<strong>Hi </strong><a href="/x"><strong>big</strong> world</a>',
+  );
+  expect(pressed('Hi <a href="/x">big world</a>', 1, 12, BOLD)).toBe(
+    'H<strong>i <a href="/x">big world</a></strong>',
+  );
+});
+
+// witness: packages/shared/src/design/wordMarks.ts | return span === undefined || (span.start >= from && span.end <= to); → return span === undefined;
+it("DSG-MARK-TWO: Ana bolds words over an italic word and a coloured one: one strong holds both as they were; breaks: three strongs stand side by side, one inside each look", () => {
+  expect(pressed('Say <em>Hello</em> <span class="text-primary">world</span>', 4, 15, BOLD)).toBe(
+    'Say <strong><em>Hello</em> <span class="text-primary">world</span></strong>',
+  );
+});
+
+// witness: packages/shared/src/design/wordMarks.ts | lookKey(last.ref) === lookKey(one.ref) → false
+it("DSG-MARK-MEET: Ana bolds the words right after a bold word, or the space between two bold words: one strong holds them all; breaks: two strongs stand side by side", () => {
+  expect(pressed("<strong>Hello</strong> world", 5, 11, BOLD)).toBe("<strong>Hello world</strong>");
+  expect(pressed("Say <strong>Hello</strong> <strong>world</strong> now", 9, 10, BOLD)).toBe(
+    "Say <strong>Hello world</strong> now",
+  );
+});
+
+// witness: packages/shared/src/design/wordMarks.ts | !isPlainSpan(only.ref) → true
+it("DSG-MARK-CLEAN: A size on a coloured word is one span with both classes, on part of a coloured sentence its own span beside the rest; the text's own colour, or bold in a bold text, writes nothing of its own; breaks: a span stands in a span, or a word carries the look its text has already", () => {
+  const size = { property: "font-size", value: "18px" } as const;
+  expect(pressed('Hello <span class="text-primary">world</span>', 6, 11, size)).toBe(
+    'Hello <span class="text-primary text-[18px]">world</span>',
+  );
+  expect(pressed('<span class="text-primary">Hello world</span>', 6, 11, size)).toBe(
+    '<span class="text-primary">Hello </span><span class="text-primary text-[18px]">world</span>',
+  );
+  const own = { property: "color", value: "var(--color-primary)" } as const;
+  expect(pressed("Hello world", 6, 11, own, { color: "var(--color-primary)" })).toBe("Hello world");
+  expect(pressed("Hello world", 6, 11, BOLD, { "font-weight": "700" })).toBe(
+    'Hello <span class="font-normal">world</span>',
+  );
+});
+
+// witness: packages/shared/src/design/wordMarks.ts | if (from >= to || (from === 0 && to === total)) return null; → if (from >= to) return null;
+it("DSG-MARK-WHOLE: A press with all the words selected, or only a caret, writes nothing among the words: the whole text takes the look, as a press on the text itself; breaks: a strong holds all the text's words inside it", () => {
+  expect(pressed("Hello world", 0, 11, BOLD)).toBeNull();
+  expect(pressed("Hello world", 3, 3, BOLD)).toBeNull();
+});
+
+// witness: packages/shared/src/design/editOps.ts | ...placed(edit.runs, edit.node, false), → ...[],
+it("DSG-MARK-TOGETHER: Ana bolds a word while Ben puts another in italics or types over a third; folded in either order, each keeps theirs; breaks: one of them loses the look or the words they gave", () => {
+  const text = page("Say Hello big world");
+  const ana = stepOf(text, "ana.a", 5, 14, 19, BOLD);
+  const ben = stepOf(text, "ben.b", 6, 4, 9, { toggle: "italic" });
+  const both = { words: "Say <em>Hello</em> big <strong>world</strong>", lost: 0 };
+  expect(folded(text, [ana, ben])).toEqual(both);
+  expect(folded(text, [{ ...ben, clock: 4 }, ana])).toEqual(both);
+  const typed: OpStep = {
+    seat: "ben.b",
+    clock: 6,
+    file: FILE,
+    ops: [
+      { op: "runs", id: "c:c0:0", from: ["Say Hello big world"], to: ["Say Hello huge world"] },
+    ],
+  };
+  const kept = { words: "Say Hello huge <strong>world</strong>", lost: 0 };
+  expect(folded(text, [ana, typed])).toEqual(kept);
+  expect(folded(text, [{ ...typed, clock: 4 }, ana])).toEqual(kept);
+});
+
+// witness: packages/shared/src/design/editOps.ts | { op: "move" as const, id: idOf(run.node), from: placeOf(run.node), ...place }, →
+it("DSG-MARK-HOLDS: Ana bolds words that hold a whole link while Ben types in the link: on every Mate the strong holds the link, the link keeps its address and Ben's words; breaks: the link is lost, or stands outside the bold as its words go into it", () => {
+  const text = page('H<a href="/x">big</a> x');
+  const ana = stepOf(text, "ana.a", 5, 0, 4, BOLD);
+  expect(folded(text, [ana])).toEqual({
+    words: '<strong>H<a href="/x">big</a></strong> x',
+    lost: 0,
+  });
+  const link = "c:c0:1";
+  const ben: OpStep = {
+    seat: "ben.b",
+    clock: 6,
+    file: FILE,
+    ops: [{ op: "runs", id: link, from: ["big"], to: ["bigger"] }],
+  };
+  expect(folded(text, [ana, ben])).toEqual({
+    words: '<strong>H<a href="/x">bigger</a></strong> x',
+    lost: 0,
+  });
+});

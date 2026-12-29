@@ -962,7 +962,7 @@ it("DSG-WORDS-USE: Words are written in a component in use whose own content is 
   expect(applyEdit(card, { kind: "words", node: "n1", runs: ["Bread"] }, null)).toBeNull();
 });
 
-// witness: packages/shared/src/design/edit.ts |         run.kept === true || →         false ||
+// witness: packages/shared/src/design/edit.ts |       run.kept === true || →       false ||
 it("DSG-WORDS-THINGS: In a line with a thing among its words (an icon before a button's words, a picture, a component) the words are written and the thing stays exactly as written; a box that holds other boxes is no such line; breaks: the words beside an icon take no cursor, or writing them empties the icon's drawing", () => {
   const icon = '<svg class="size-4" viewBox="0 0 16 16"><path d="M3 8h10" /></svg>';
   const page = (inside: string) =>
@@ -1115,7 +1115,7 @@ it("DSG-ONE-LINE: Grouping, ungrouping, moving, moving into a box, duplicating a
   expect(wrong.slice(0, 3)).toEqual([]);
 });
 
-// witness: packages/shared/src/design/edit.ts | textHtml(run, kept) → textHtml(run)
+// witness: packages/shared/src/design/edit.ts | (typeof run === "string" ? textHtml(run, kept) : "<br>") → (typeof run === "string" ? textHtml(run) : "<br>")
 it("DSG-EDIT-KEPTBLANKS: Words typed in what keeps its blanks (a pre, a class that says so) are written with their blanks and line breaks as typed; breaks: a person who indents a line of code on the canvas sees it fall back", () => {
   const page = (inner: string) => `<title>Home</title>\n<body>\n  ${inner}\n</body>\n`;
   for (const [tag, open] of [

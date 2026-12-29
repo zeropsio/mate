@@ -63,7 +63,9 @@ export const applyEdit = (
         ...edit.nodes,
       ]);
     case "words":
-      return finish(context, wordsEdit(context, edit.node, edit.runs), () => [edit.node]);
+      return finish(context, wordsEdit(context, edit.node, edit.runs, edit.made), () => [
+        edit.node,
+      ]);
     case "head":
       return finish(context, headEdit(context, edit), () => []);
     case "insert":
@@ -1198,7 +1200,15 @@ export const blanksKeptOn = (tree: ScreenTree, id: NodeId): boolean => {
  * as before keep their bytes (their line breaks, indentation and references); others are written
  * escaped. Only the bytes from the first change to the last move.
  */
-const wordsEdit = (context: Context, id: NodeId, runs: ReadonlyArray<WordRun>): Splice[] | null => {
+/** The tag a start tag opens (`<strong>`: `strong`). */
+export const tagOfStart = (start: string) => /^<([a-z][a-z0-9-]*)/u.exec(start)?.[1] ?? "span";
+
+const wordsEdit = (
+  context: Context,
+  id: NodeId,
+  runs: ReadonlyArray<WordRun>,
+  made: Readonly<Record<NodeId, string>> = {},
+): Splice[] | null => {
   const { text, tree, source } = context;
   const node = tree.nodes.get(id);
   if (!node || !writesWords(tree, id) || VOID_ELEMENTS.has(node.tag)) return null;
@@ -1248,6 +1258,44 @@ const wordsEdit = (context: Context, id: NodeId, runs: ReadonlyArray<WordRun>): 
     return segments;
   };
 
+  /** An element among the words, written: one that stands with its own tags, a new one anew. */
+  const element = (run: Extract<WordRun, { node: NodeId }>): string | null => {
+    if (used.has(run.node)) return null;
+    used.add(run.node);
+    const start = made[run.node];
+    if (start !== undefined) {
+      const inner = newly(run.runs);
+      return inner === null ? null : `${start}${inner}</${tagOfStart(start)}>`;
+    }
+    if (!inside.has(run.node)) return null;
+    const child = tree.nodes.get(run.node)!;
+    if (
+      run.kept === true ||
+      (child.endTag === null &&
+        (VOID_ELEMENTS.has(child.tag) || child.range[1] === child.startTag[1]))
+    )
+      return text.slice(child.range[0], child.range[1]);
+    const inner = write(child, run.runs, false);
+    if (inner === null) return null;
+    return `${text.slice(child.startTag[0], child.startTag[1])}${inner}${
+      child.endTag ? text.slice(child.endTag[0], child.endTag[1]) : ""
+    }`;
+  };
+  /** What a new element holds: its words written as typed, an element that stands in it as it is. */
+  const newly = (held: ReadonlyArray<WordRun>): string | null => {
+    let out = "";
+    for (const run of held) {
+      if (typeof run === "string") out += textHtml(run, kept);
+      else if ("break" in run) out += "<br>";
+      else {
+        const one = element(run);
+        if (one === null) return null;
+        out += one;
+      }
+    }
+    return out;
+  };
+
   const write = (owner: ScreenNode, held: ReadonlyArray<WordRun>, top: boolean): string | null => {
     const segments = segmentsOf(owner);
     let out = "";
@@ -1291,23 +1339,10 @@ const wordsEdit = (context: Context, id: NodeId, runs: ReadonlyArray<WordRun>): 
         pending.push(run);
         continue;
       }
-      if (!inside.has(run.node) || used.has(run.node)) return null;
-      used.add(run.node);
       flush(run.node);
-      const child = tree.nodes.get(run.node)!;
-      if (
-        run.kept === true ||
-        (child.endTag === null &&
-          (VOID_ELEMENTS.has(child.tag) || child.range[1] === child.startTag[1]))
-      ) {
-        out += text.slice(child.range[0], child.range[1]);
-      } else {
-        const inner = write(child, run.runs, false);
-        if (inner === null) return null;
-        out += `${text.slice(child.startTag[0], child.startTag[1])}${inner}${
-          child.endTag ? text.slice(child.endTag[0], child.endTag[1]) : ""
-        }`;
-      }
+      const one = element(run);
+      if (one === null) return null;
+      out += one;
       previous = run.node;
     }
     flush("$");

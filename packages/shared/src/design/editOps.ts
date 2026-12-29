@@ -7,7 +7,15 @@
  */
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
-import { amongWordsOf, applyEdit, looseRuns, runsOf, outermostOf } from "./edit.ts";
+import {
+  amongWordsOf,
+  applyEdit,
+  looseRuns,
+  runsOf,
+  outermostOf,
+  tagOfStart,
+  textHtml,
+} from "./edit.ts";
 import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "./model.ts";
 import { applyOps, type Id, type IdText, type Op, type Place } from "./ops.ts";
 import { elementOrder, readScreen, type ScreenSource } from "./tree.ts";
@@ -313,13 +321,94 @@ export function editOps(
           ];
         });
       case "words": {
+        // A new element among the words (a look put on part of them) is put in by an insert of its
+        // own, with its words, before the words name it: its id is the step's, as any insert's.
+        const made = edit.made ?? {};
+        const madeIds = new Map<NodeId, Id>();
+        // In document order, as an insert names what its piece holds: a line break in one too.
+        const nameMade = (runs: ReadonlyArray<WordRun>, within: boolean) => {
+          for (const run of runs) {
+            if (typeof run === "string") continue;
+            if ("break" in run) {
+              if (within) fresh();
+              continue;
+            }
+            const isNew = made[run.node] !== undefined;
+            if (isNew) madeIds.set(run.node, fresh());
+            nameMade(run.runs, within || isNew);
+          }
+        };
+        nameMade(edit.runs, false);
         // An inline element among the words by its id, which every Mate knows it by.
         const named = (runs: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
           runs.map((run) =>
             typeof run === "string" || "break" in run
               ? run
-              : { ...run, node: idOf(run.node), runs: named(run.runs) },
+              : { ...run, node: madeIds.get(run.node) ?? idOf(run.node), runs: named(run.runs) },
           );
+        /** A new element as it is put in: its words, and the new ones in it; what stands moves in. */
+        const htmlOf = (node: NodeId, runs: ReadonlyArray<WordRun>): string => {
+          const start = made[node];
+          if (start === undefined) return "";
+          const inner = runs
+            .map((run) =>
+              typeof run === "string"
+                ? textHtml(run)
+                : "break" in run
+                  ? "<br>"
+                  : htmlOf(run.node, run.runs),
+            )
+            .join("");
+          return `${start}${inner}</${tagOfStart(start)}>`;
+        };
+        /**
+         * Where each new element stands among the words, and each that stands that goes into
+         * another (into a new one, or one it meets): by the element before it there and the words
+         * between, as any place among words.
+         */
+        const placed = (
+          runs: ReadonlyArray<WordRun>,
+          parent: NodeId,
+          inNew: boolean,
+        ): ReadonlyArray<Op> =>
+          runs.flatMap((run, at): ReadonlyArray<Op> => {
+            if (typeof run === "string" || "break" in run) return [];
+            const id = madeIds.get(run.node);
+            const inner = placed(run.runs, run.node, id !== undefined);
+            // A new one in a new one is in its html; one that stands where it stood stays.
+            const stays = id === undefined ? tree.nodes.get(run.node)?.parent === parent : inNew;
+            if (stays) return inner;
+            const before = runs.slice(0, at);
+            const last = before.findLastIndex((one) => typeof one === "object" && "node" in one);
+            const prior = last < 0 ? null : (before[last] as Extract<WordRun, { node: NodeId }>);
+            const wordsOf = (list: ReadonlyArray<WordRun>) =>
+              list.map((one) => (typeof one === "string" ? one : "")).join("");
+            const next = runs.slice(at + 1);
+            const end = next.findIndex((one) => typeof one === "object" && "node" in one);
+            const [ahead, behind] = [
+              wordsOf(before.slice(last + 1)),
+              wordsOf(end < 0 ? next : next.slice(0, end)),
+            ];
+            const place = {
+              parent: madeIds.get(parent) ?? idOf(parent),
+              after: prior === null ? null : (madeIds.get(prior.node) ?? idOf(prior.node)),
+              among: {
+                chars: ahead.replace(/\s/gu, "").length,
+                spaceBefore: /\s$/u.test(ahead),
+                spaceAfter: /^\s/u.test(behind),
+              },
+            };
+            // A new one is put in with its words; what stands in it goes in after it.
+            if (id !== undefined)
+              return [
+                { op: "insert" as const, id, html: htmlOf(run.node, run.runs), ...place },
+                ...inner,
+              ];
+            return [
+              { op: "move" as const, id: idOf(run.node), from: placeOf(run.node), ...place },
+              ...inner,
+            ];
+          });
         const from = runsOf(page.text, tree, edit.node);
         // An inline element the typing took out, with all it held, goes by a deletion of its own
         // beside the words: a deletion's rules hold for it (another's change on it is told lost),
@@ -343,6 +432,7 @@ export function editOps(
           ...outOf(from)
             .filter((node) => pieceOf(node).every((one) => !kept.has(one)))
             .map(deleteOf),
+          ...placed(edit.runs, edit.node, false),
           { op: "runs", id: idOf(edit.node), to: named(edit.runs), from: named(from) },
         ];
       }
