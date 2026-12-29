@@ -309,6 +309,10 @@ const peopleDay = [
   act("key-saved", 250, "ai_key_set", nina, { subjectLabel: "nebius" }),
   act("github-app", 260, "github_connected", nina, { subjectLabel: "plant-shop-mates" }),
   act("updates-off", 270, "automatic_updates_off", nina),
+  act("app-connected", 272, "assistant_connected", ben, { subjectLabel: "ChatGPT" }),
+  act("app-removed", 274, "assistant_removed", ben, { subjectLabel: "Claude Code" }),
+  act("apps-off", 276, "assistants_off", nina),
+  act("apps-allowed", 278, "assistants_allowed", nina),
   act("wren-renamed", 1500, "mate_renamed", iva, {
     subjectId: "mate-wren",
     subjectLabel: "Wren",
