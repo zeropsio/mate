@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 
 import { writeThenPress } from "./crewWriteApply.ts";
 
@@ -40,6 +41,7 @@ const homesAfter = (
             : undefined,
         },
         scope,
+        yield* Semaphore.make(1),
       ),
     );
     return { ok: Exit.isSuccess(exit), homes: [...homes], pressed, ended };
@@ -100,6 +102,7 @@ it.effect(
             ended: () => Effect.void,
           },
           scope,
+          yield* Semaphore.make(1),
         ),
       );
       yield* Deferred.await(reached);
@@ -128,6 +131,7 @@ it.effect(
             ended: () => Effect.void,
           },
           scope,
+          yield* Semaphore.make(1),
         ),
       );
       yield* Deferred.await(started);
@@ -135,5 +139,48 @@ it.effect(
       // The scope's close interrupts the job and lets it end on its own turn.
       for (let turn = 0; turn < 5; turn++) yield* Effect.yieldNow;
       expect(yield* Deferred.isDone(stopped)).toBe(true);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/crewWriteApply.ts | Semaphore.withPermits(homeWrites, 1), → Semaphore.withPermits(Semaphore.makeUnsafe(1), 1),
+it.effect(
+  "CD-BRIEFPUT: When two people save a brief at once, the run starts with the brief that its own request wrote",
+  () =>
+    Effect.gen(function* () {
+      const homeWrites = yield* Semaphore.make(1);
+      let home = "";
+      let applied = "";
+      let started = "";
+      const competingSave = Semaphore.withPermitsIfAvailable(
+        homeWrites,
+        1,
+      )(
+        Effect.sync(() => {
+          home = "second";
+          applied = home;
+        }),
+      );
+      yield* writeThenPress(
+        {
+          write: Effect.sync(() => {
+            home = "first";
+          }),
+          presses: [
+            { _tag: "briefSave", apply: "nextTurn" },
+            { _tag: "start", stopAtUsagePercent: null, landing: "person", devGrant: false },
+          ],
+          press: (_, command) =>
+            Effect.gen(function* () {
+              yield* competingSave;
+              if (command._tag === "briefSave") applied = home;
+              if (command._tag === "start") started = applied;
+            }),
+          takeBack: undefined,
+          ended: () => Effect.void,
+        },
+        yield* Effect.scope,
+        homeWrites,
+      );
+      expect(started).toBe("first");
     }),
 );

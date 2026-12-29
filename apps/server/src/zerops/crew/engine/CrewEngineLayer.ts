@@ -481,8 +481,6 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const homeWrites = yield* Semaphore.make(1);
     /** A start and a crew's turn coming are judged one at a time: a Mate's crews work in turn. */
     const startGate = yield* Semaphore.make(1);
-    /** A new crew's id is picked and written one at a time. */
-    const naming = yield* Semaphore.make(1);
     /** The crews the engine has a record of (`recordedCrewIds`): applied once, removed or not. */
     const recordedIds = recordedCrewIds.pipe(
       Effect.provideService(SqlClient.SqlClient, sql),
@@ -1756,8 +1754,13 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             return { _tag: "done" } satisfies CrewCommandResult;
           });
 
-        const command = (press: CrewCommand, principal: TurnPrincipal) => {
+        const runWithStartGate = (press: CrewCommand, principal: TurnPrincipal) => {
           const act = runCommand(press, principal);
+          return startsRun(press) ? Semaphore.withPermits(startGate, 1)(act) : act;
+        };
+
+        const command = (press: CrewCommand, principal: TurnPrincipal) => {
+          const act = runWithStartGate(press, principal);
           const homeShared =
             press._tag === "apply" ||
             press._tag === "removeCrew" ||
@@ -1765,9 +1768,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             press._tag === "jobSave" ||
             press._tag === "continueOn" ||
             press._tag === "briefSave";
-          // A start is judged against the other crews' work one at a time.
-          const started = startsRun(press) ? Semaphore.withPermits(startGate, 1)(act) : act;
-          return homeShared ? Semaphore.withPermits(homeWrites, 1)(started) : started;
+          return homeShared ? Semaphore.withPermits(homeWrites, 1)(act) : act;
         };
 
         /*
@@ -1872,29 +1873,22 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             }),
           );
 
-        // Under the Mate's home lock: a crewmate written with its seat is never pruned between the
-        // two files.
         const writeFiles = (
           files: CrewFiles,
           principal: TurnPrincipal,
         ): Effect.Effect<void, CrewCommandError> =>
-          Semaphore.withPermits(
-            homeWrites,
-            1,
-          )(
-            Effect.gen(function* () {
-              const current = yield* home.read(crewId);
-              const parse = yield* home.load(crewId);
-              const after = parseCrewHome(crewId, homeWritten(current, files.files)).definition;
-              if (after !== undefined) {
-                const reached = filesDoorLogins(yield* state, parse.definition, after);
-                const refusal = yield* admitAt(reached, principal);
-                if (refusal !== null) return yield* refuse("not-allowed", refusal);
-              }
-              yield* home.write(crewId, files.files);
-              yield* listCrews;
-            }),
-          );
+          Effect.gen(function* () {
+            const current = yield* home.read(crewId);
+            const parse = yield* home.load(crewId);
+            const after = parseCrewHome(crewId, homeWritten(current, files.files)).definition;
+            if (after !== undefined) {
+              const reached = filesDoorLogins(yield* state, parse.definition, after);
+              const refusal = yield* admitAt(reached, principal);
+              if (refusal !== null) return yield* refuse("not-allowed", refusal);
+            }
+            yield* home.write(crewId, files.files);
+            yield* listCrews;
+          });
 
         const taskPage = (input: CrewTaskPageInput): Effect.Effect<CrewTaskPage> =>
           Effect.map(state, (current) => crewTaskPage(current, input));
@@ -1935,6 +1929,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             Effect.andThen(Effect.map(home.read(crewId), (files) => ({ crewId, files }))),
           ),
           writeFiles,
+          runWithStartGate,
           command,
           taskPage,
         };
@@ -2471,7 +2466,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const named = files.crewId;
         const then = files.presses ?? [];
         const press = ({ front }: WrittenCrew, command: CrewCommand) =>
-          front.service.command(command, principal);
+          front.service.runWithStartGate(command, principal);
         if (named !== undefined) {
           // Judged before the crew's front boots: booting records a crew, a removed one included.
           return Effect.gen(function* () {
@@ -2493,28 +2488,23 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 ended: startEnded(then, nameOf(front)),
               },
               scope,
+              homeWrites,
             );
             return { crewId: named };
           });
         }
-        // A new crew: the Mate names it, one name at a time, from every id it ever used; its Apply
-        // runs past the naming lock.
+        // The same hold protects the choice of a new id until its home exists.
         return writeThenPress(
           {
-            write: Semaphore.withPermits(
-              naming,
-              1,
-            )(
-              Effect.gen(function* () {
-                const crewId = nextCrewId(yield* usedCrewIds);
-                const front = yield* frontOf(crewId);
-                yield* front.service.writeFiles({ crewId, files: files.files }, principal);
-                return { crewId, front };
-              }),
-            ),
+            write: Effect.gen(function* () {
+              const crewId = nextCrewId(yield* usedCrewIds);
+              const front = yield* frontOf(crewId);
+              yield* front.service.writeFiles({ crewId, files: files.files }, principal);
+              return { crewId, front };
+            }),
             presses: then,
             press,
-            takeBack: ({ front }) => front.service.command({ _tag: "removeCrew" }, principal),
+            takeBack: (written) => press(written, { _tag: "removeCrew" }),
             // A refused crew is gone again: its name is what its files say.
             ended: startEnded(
               then,
@@ -2522,6 +2512,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             ),
           },
           scope,
+          homeWrites,
         ).pipe(Effect.map(({ crewId }) => ({ crewId })));
       },
       command: (press, principal) =>

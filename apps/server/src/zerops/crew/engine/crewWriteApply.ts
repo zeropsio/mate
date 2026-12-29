@@ -14,6 +14,7 @@ import type { CrewCommand, CrewCommandError } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 
 export interface CrewWriteThenSteps<A, R> {
   /** Writes the files; what the presses and the take-back act on (the crew written). */
@@ -33,6 +34,7 @@ export interface CrewWriteThenSteps<A, R> {
 export const writeThenPress = <A, R>(
   steps: CrewWriteThenSteps<A, R>,
   scope: Scope.Scope,
+  homeWrites: Semaphore.Semaphore,
 ): Effect.Effect<A, CrewCommandError, R> =>
   Effect.forkIn(
     Effect.gen(function* () {
@@ -49,6 +51,7 @@ export const writeThenPress = <A, R>(
       }
       return written;
     }).pipe(
+      Semaphore.withPermits(homeWrites, 1),
       Effect.tapError(steps.ended),
       Effect.tap(() => steps.ended(null)),
     ),
