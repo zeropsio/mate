@@ -356,7 +356,7 @@ function mateOff({
  * its usage limit. Never its Work, a step, a status or a cue to the reader: the face, the dot and
  * Needs you say those. Its turn over and its helpers or jobs running on, it says what runs: its last
  * message is read, and nothing else on the menu names that work (R10: twelve minutes of a helper's work under
- * the person's own ask).
+ * the person's own ask). A Stop in force is said the same way, or its press reads as nothing done.
  */
 function mateLastMessage(input: {
   readonly view: Pick<MateRowView, "state" | "reply" | "slot">;

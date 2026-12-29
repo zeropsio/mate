@@ -224,7 +224,10 @@ export type MateRowReply =
   | {
       readonly kind: "live";
       readonly words: string;
-      /** Its turn over, what still runs for it (`backgroundWorkWords`): the menu line says it. */
+      /**
+       * The menu line says it, over the person's own ask: its turn over, what still runs for it
+       * (`backgroundWorkWords`), or a Stop in force until what runs ends.
+       */
       readonly runsOn?: true;
     }
   | { readonly kind: "pending" }
@@ -388,7 +391,7 @@ export function mateRowView(
       // A person's Stop in force: that it is stopping, from the press on, never what still runs
       // (S21-02: "Finishing work it started" read on after the Stop).
       if (activity.stopping === true) {
-        return view({ kind: "live", words: STOPPING_WORDS });
+        return view({ kind: "live", runsOn: true, words: STOPPING_WORDS }, clock);
       }
       // Its turn over, its work running on: what that work is, where its row names it (Eli,
       // 2026-10-14: "Waiting for its subagents" over its own jobs); else its card's own words. Its

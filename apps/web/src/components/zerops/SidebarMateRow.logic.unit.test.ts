@@ -652,6 +652,29 @@ it("MN-RUNSON: A Mate whose turn ended while its subagent works on names that su
   ).toEqual({ kind: "reply", tone: undefined });
 });
 
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |         return view({ kind: "live", runsOn: true, words: STOPPING_WORDS }, clock); →         return view({ kind: "live", words: STOPPING_WORDS }, clock);
+it("MN-STOPPINGLINE: A Mate whose Stop is in force says Stopping… on its menu line, over what the person asked it; breaks: after the Stop the row still reads the person's own ask, as if nothing was pressed", () => {
+  const stopping = lineActivity({
+    kind: "working",
+    face: "working",
+    stopping: true,
+    snippet: undefined,
+    runSince: "2026-12-29T19:30:08.000Z",
+  });
+  const view = mateRowView(stopping, "working");
+  expect(view.reply).toEqual({ kind: "live", runsOn: true, words: "Stopping…" });
+  expect(view.slot).toEqual({ kind: "clock", since: "2026-12-29T19:30:08.000Z" });
+  expect(
+    mateLineOf({
+      outsideHq: false,
+      noContainer: false,
+      mine: true,
+      view,
+      askLine: { kind: "ask", text: "Make the header blue", by: "You" },
+    }),
+  ).toEqual({ kind: "reply", tone: undefined });
+});
+
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts |   if (askLine?.kind === "ask" && askLine.sent === true) return { kind: "ask" }; →   if (askLine?.kind === "ask" && askLine.sent === true && reply === undefined) return { kind: "ask" };
 it("MN-SENTLAST: What this browser just sent stands as the menu line over the reply it answers, before its conversation catches up; breaks: on each send the line flashes back to the Mate's previous reply", () => {
   const row = { outsideHq: false, noContainer: false, mine: true } as const;
