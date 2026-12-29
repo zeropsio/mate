@@ -161,6 +161,8 @@ export type ToFrame =
     }
   /** Words typed before the element written in had the keys: they go in at its caret. */
   | { readonly kind: "text-insert"; readonly words: string }
+  /** A ⌫ (or ⌦) that reached the canvas while a text was open: it acts in her words. */
+  | { readonly kind: "text-delete"; readonly forward: boolean }
   /** A press (or its drag) of the canvas's hand on the words written in: the caret goes there. */
   | {
       readonly kind: "text-point";

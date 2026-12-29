@@ -4003,6 +4003,13 @@ function frameRuntime(
           document.execCommand("insertText", false, message.words);
         }
         break;
+      case "text-delete":
+        if (editing) {
+          editing.element.focus({ preventScroll: true });
+          if (message.forward === true) document.execCommand("forwardDelete");
+          else document.execCommand("delete");
+        }
+        break;
       case "text-point":
         pointAt(
           message.phase === "move" ? "move" : "down",

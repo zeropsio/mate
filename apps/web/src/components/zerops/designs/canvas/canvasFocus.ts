@@ -4,6 +4,7 @@
  * design in hand the canvas's keys work: never the chat's box, never nowhere.
  */
 import type { DesignSessionStore } from "../designSession";
+import { textEnds } from "./textEnds";
 import { keepGesture, keepPinch } from "./wheelOwner";
 
 const stages = new WeakMap<DesignSessionStore, HTMLElement>();
@@ -39,6 +40,61 @@ export const designOf = (stage: HTMLElement): HTMLElement =>
 /** The canvas's stage of a session, where what reaches it from outside its hands is told. */
 export function stageOf(store: DesignSessionStore): HTMLElement | null {
   return stages.get(store) ?? null;
+}
+
+/** Keys her words give the canvas (its zoom, ⌘Z after a look): the canvas's by their word. */
+const givenByWords = new WeakSet<Event>();
+
+/** A key her open words give the canvas, pressed on its stage. */
+export function keyFromWords(stage: HTMLElement | null, init: KeyboardEventInit): void {
+  const event = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+  givenByWords.add(event);
+  stage?.dispatchEvent(event);
+}
+
+/**
+ * While a text is open the canvas never hears a key: a key that reaches it anyway (the keys left
+ * on a list's press, the stage, nowhere) goes to her words and never acts on what is chosen. A
+ * key that ends a text there (Escape, Enter, Tab) ends it, as in her words. True: it was hers.
+ */
+export function keyToWords(
+  store: DesignSessionStore,
+  stage: HTMLElement,
+  event: KeyboardEvent,
+): boolean {
+  const session = store.getState();
+  const open = session.editingText;
+  if (open === null) return false;
+  // Given by her words themselves (`keyFromWords`): the canvas's by their word.
+  if (givenByWords.has(event)) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
+  if (plain && textEnds({ kind: "key", key: event.key })) {
+    session.setEditingText(null);
+    stage.focus({ preventScroll: true });
+    return true;
+  }
+  const port = session.frame(open.screen);
+  port?.focus();
+  if (!plain || event.isComposing) return true;
+  if (event.key === "Backspace" || event.key === "Delete")
+    port?.post({ kind: "text-delete", forward: event.key === "Delete" });
+  else if ([...event.key].length === 1) port?.post({ kind: "text-insert", words: event.key });
+  return true;
+}
+
+/**
+ * The keys given to the canvas while a text is open go to her words: whoever gives them (a list
+ * closing onto the stage, the room after Enter in a field, `focusCanvas`). Until the returned call.
+ */
+export function keysToOpenText(store: DesignSessionStore, stage: HTMLElement): () => void {
+  const onFocus = () => {
+    const open = store.getState().editingText;
+    if (open !== null) store.getState().frame(open.screen)?.focus();
+  };
+  stage.addEventListener("focus", onFocus);
+  return () => stage.removeEventListener("focus", onFocus);
 }
 
 /** Gives the canvas the keys. */

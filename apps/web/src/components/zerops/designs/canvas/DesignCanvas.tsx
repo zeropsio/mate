@@ -1019,7 +1019,6 @@ function CanvasStage({
                         setLayersOpen(false);
                         return;
                       }
-                      beginElse(store, "column");
                       store.getState().setColumnPage(each.page);
                       setFront("list");
                     };
@@ -1063,7 +1062,6 @@ function CanvasStage({
                   <BarMore
                     zoom={zoomBehind}
                     onPage={(page) => {
-                      beginElse(store, "column");
                       store.getState().setColumnPage(page);
                       setFront("list");
                     }}

@@ -7,12 +7,18 @@ import { designMates } from "@t3tools/client-runtime/data/fixtures";
 import { readScreen } from "@t3tools/shared/design/tree";
 import type { WordMark } from "@t3tools/shared/design/wordMarks";
 
-import { createDesignSession, DesignSessionContext, type FramePort } from "../designSession";
+import {
+  createDesignSession,
+  DesignSessionContext,
+  type CanvasTool,
+  type ColumnPage,
+  type FramePort,
+} from "../designSession";
 import type { FromFrame, ToFrame } from "../frame/protocol";
 import type { DesignSource } from "../source";
 import { Popover, PopoverPopup } from "~/components/ui/popover";
 
-import { keysAfterField } from "./canvasFocus";
+import { holdStage, keysAfterField, keysToOpenText, keyToWords } from "./canvasFocus";
 import { lookOnChoice, TextEditor } from "./TextEditor";
 
 const HOME = "home.html";
@@ -52,6 +58,13 @@ async function pressed(
     | { readonly typed: (holding: string) => string }
     /** Her words lose the keys (another window, the panel): the frame says left. */
     | { readonly left: true }
+    /** A key pressed where the keys are now, and the same key reaching the canvas anyway. */
+    | { readonly key: string }
+    /** A key her words give the canvas (⌘ and it): the frame says it is the canvas's. */
+    | { readonly given: string }
+    /** Another tool taken, from its press or its menu, or another page of the column. */
+    | { readonly tool: CanvasTool }
+    | { readonly column: ColumnPage }
   >,
 ) {
   const page = `<title>Home</title>\n<body>\n  <h1${look}>Sleep above<br>the clouds</h1>\n</body>\n`;
@@ -113,9 +126,18 @@ async function pressed(
     if (event.target instanceof Element && event.target.closest("[data-canvas-chrome]"))
       reached.push(event.key);
   };
-  // The keys given back: to the words of the open text, else to the canvas, as the room does.
-  const home = () => (store.getState().editingText === null ? stage.focus() : frameElement.focus());
+  // The keys given back go to the canvas, and on to the words of an open text, as the room does;
+  // a key that reaches the canvas while a text is open is her words' (`keyToWords`), else the
+  // canvas acts on what is chosen.
+  const home = () => stage.focus();
   const capture = (event: KeyboardEvent) => keysAfterField(event, home, queueMicrotask);
+  const giveTextKeys = keysToOpenText(store, stage);
+  const letStage = holdStage(store, stage);
+  const acted: Array<string> = [];
+  const canvasKey = (event: KeyboardEvent) => {
+    if (!keyToWords(store, stage, event)) acted.push(event.key);
+  };
+  stage.addEventListener("keydown", canvasKey);
   document.addEventListener("keydown", heard);
   document.addEventListener("keydown", capture, true);
   await act(async () =>
@@ -151,6 +173,61 @@ async function pressed(
   let seq = 0;
   const seen: Array<string | undefined> = [];
   for (const one of presses) {
+    if ("given" in one) {
+      await tell({
+        kind: "key",
+        key: one.given,
+        code: "",
+        shift: false,
+        alt: false,
+        meta: true,
+        ctrl: false,
+      });
+      seen.push(`canvas acted on ${acted.join(" ") || "nothing"}`);
+      acted.length = 0;
+      continue;
+    }
+    if ("tool" in one || "column" in one) {
+      await act(async () => {
+        if ("tool" in one) store.getState().setTool(one.tool);
+        else store.getState().setColumnPage(one.column);
+        await turns();
+      });
+      seen.push(`${store.getState().editingText === null ? "closed" : "open"}: ${heading()}`);
+      continue;
+    }
+    if ("key" in one) {
+      const where = () =>
+        document.activeElement === frameElement
+          ? "her words"
+          : document.activeElement === stage
+            ? "the canvas"
+            : "elsewhere";
+      const before = where();
+      const sent = posted.length;
+      await act(async () => {
+        stage.dispatchEvent(
+          new KeyboardEvent("keydown", { key: one.key, bubbles: true, cancelable: true }),
+        );
+        await turns();
+      });
+      seen.push(
+        [
+          `keys at ${before}, then ${where()}`,
+          `canvas acted on ${acted.join(" ") || "nothing"}`,
+          `her words got ${
+            posted
+              .slice(sent)
+              .map((message) => message.kind)
+              .join(" ") || "nothing"
+          }`,
+          store.getState().editingText === null ? "text closed" : "text open",
+          heading() ?? "",
+        ].join("; "),
+      );
+      acted.length = 0;
+      continue;
+    }
     if ("left" in one) {
       seq += 1;
       await tell({
@@ -290,6 +367,9 @@ async function pressed(
   });
   document.removeEventListener("keydown", heard);
   document.removeEventListener("keydown", capture, true);
+  stage.removeEventListener("keydown", canvasKey);
+  giveTextKeys();
+  letStage();
   // Nothing of it stays in the document the next cases share.
   await act(async () => root.unmount());
   shell.remove();
@@ -373,6 +453,42 @@ it("CNV-FIELDPANELWORD: Ana chooses a word in her open heading, picks a weight f
     ],
     left: 'Sleep <span class="font-semibold text-primary">above</span><br>the clouds',
   });
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts |             ? { tool, editingText: null } → ? { tool }
+it("CNV-FIELDTOOL: Ana types in her open heading and takes another tool, by its press or from a menu of tools, or opens another page of the column: her heading ends, what she typed saved; taking the tool she has ends nothing; breaks: the shapes' menu leaves her heading open under the tool she took", async () => {
+  const laid = (holding: string) => holding;
+  const typed = (holding: string) => holding.replace("Sleep above", "Sleep above all");
+  const saved = "Sleep above all<br>the clouds";
+  expect(
+    (await pressed("", [{ typed: laid }, { typed }, { tool: "move" }, { tool: "rectangle" }])).seen,
+  ).toEqual([
+    "Sleep above<br>the clouds",
+    "Sleep above<br>the clouds",
+    "open: Sleep above<br>the clouds",
+    `closed: ${saved}`,
+  ]);
+  expect(
+    (await pressed("", [{ typed: laid }, { typed }, { column: "variables" }])).seen.at(-1),
+  ).toBe(`closed: ${saved}`);
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/canvasFocus.ts |   if (open === null) return false; →   return false;
+it("CNV-FIELDLISTKEY: Ana chooses a word in her open heading, picks a weight from the panel's list, and presses ⌫: the list closing gave the canvas the keys and they went on to her words, and a ⌫ that reaches the canvas anyway goes to her words, never to the heading; a key her words give the canvas (⌘0, its zoom) still acts there; Escape there ends her text as in her words; breaks: one ⌫ deletes the whole heading she was styling", async () => {
+  const weight = { property: "font-weight", value: "600" } as const;
+  const bold = 'Sleep <span class="font-semibold">above</span><br>the clouds';
+  const { seen } = await pressed("", [
+    weight,
+    { given: "0" },
+    { key: "Backspace" },
+    { key: "Escape" },
+  ]);
+  expect(seen).toEqual([
+    bold,
+    "canvas acted on 0",
+    `keys at her words, then her words; canvas acted on nothing; her words got text-delete; text open; ${bold}`,
+    `keys at her words, then the canvas; canvas acted on nothing; her words got text-edit; text closed; ${bold}`,
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/designs/canvas/TextEditor.tsx | if (message.done === "left" && !textEnds({ kind: "left" })) { → if (message.done === "left" && false) {

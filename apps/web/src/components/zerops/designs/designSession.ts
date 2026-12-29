@@ -89,6 +89,7 @@ import { pagesUsing } from "./system/variables.logic";
 import { keptViewOpens, READ_ZOOM, viewCause, viewMove, type ViewOwner } from "./canvas/viewOwner";
 import { innerEdits } from "./canvas/instanceSets";
 import { looseFollow } from "./canvas/loosePages";
+import { textEnds } from "./canvas/textEnds";
 import { choiceOnCanvas, viewToSee } from "./canvas/undoSight";
 import { lastMeasured, measuredFor } from "./pageHeights";
 import { screenNameIn } from "./screenName";
@@ -4709,7 +4710,13 @@ export function createDesignSession(
           state.fit(own, { upTo: options?.upTo ?? 8 });
         } else state.fit();
       },
-      setTool: (tool) => set({ tool }),
+      // Another tool taken, or another page of the column: something else begins (`textEnds`).
+      setTool: (tool) =>
+        set(
+          tool !== get().tool && textEnds({ kind: "begin", what: "tool" })
+            ? { tool, editingText: null }
+            : { tool },
+        ),
       holdTool: (heldTool) => set({ heldTool }),
       inTurn: (act) => {
         const run = () => {
@@ -5076,7 +5083,13 @@ export function createDesignSession(
       setCardFront: (cardFront) => {
         if (get().cardFront !== cardFront) set({ cardFront });
       },
-      setColumnPage: (columnPage) => set({ columnPage, layersOpen: true, cardFront: "left" }),
+      setColumnPage: (columnPage) =>
+        set({
+          columnPage,
+          layersOpen: true,
+          cardFront: "left",
+          ...(textEnds({ kind: "begin", what: "column" }) ? { editingText: null } : {}),
+        }),
       openPart: (file) => {
         const state = get();
         if (!state.files.has(file)) return;

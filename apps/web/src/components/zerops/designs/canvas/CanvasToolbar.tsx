@@ -82,7 +82,6 @@ export const CanvasToolbar = memo(function CanvasToolbar({
 }) {
   const tool = useDesignSession((s) => s.heldTool ?? s.tool);
   const setTool = useDesignSession((s) => s.setTool);
-  const store = useDesignSessionStore();
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const actById = useActs();
   const hand = use(CanvasHandContext);
@@ -97,10 +96,7 @@ export const CanvasToolbar = memo(function CanvasToolbar({
           aria-label={name}
           aria-pressed={tool === entry.tool}
           data-pressed={tool === entry.tool || undefined}
-          onClick={() => {
-            beginElse(store, "tool");
-            setTool(entry.tool);
-          }}
+          onClick={() => setTool(entry.tool)}
           size="icon-sm"
           variant="ghost"
         >

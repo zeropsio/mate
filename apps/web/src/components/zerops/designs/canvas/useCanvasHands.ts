@@ -130,6 +130,8 @@ import {
   inRoomPopup,
   isTyping,
   keysAfterField,
+  keysToOpenText,
+  keyToWords,
   ofRoom,
   designRoomOf,
   popupEntered,
@@ -1733,18 +1735,19 @@ export function useCanvasHands(
       }
       // A press that only gives the canvas the keys back changes nothing that is selected.
       const hadKeys = document.activeElement === stage;
+      const state = s();
+      // The open text ends first: the keys the press gives the canvas are then its own.
+      if (state.editingText) {
+        s().setEditingText(null);
+      }
       stage.focus({ preventScroll: true });
       const local = localOf(event);
       const world = worldOf(local);
-      const state = s();
       const token = ++pressToken;
       try {
         stage.setPointerCapture(event.pointerId);
       } catch {
         // A tap's press comes after its finger lifted: there is nothing to hold.
-      }
-      if (state.editingText) {
-        s().setEditingText(null);
       }
       if (event.button === 0 && (state.drag?.kind === "pen" || tool() === "pen")) {
         penDown(local, world, event.shiftKey);
@@ -4135,14 +4138,9 @@ export function useCanvasHands(
     // A list, a picker or a press of the room that goes away with the focus in it (a font chosen,
     // a press that unmounts) leaves the keys nowhere: they come back to the canvas while it is in
     // hand. Where the focus settles is known only once the browser moved it, at the next frame.
-    // The keys given back go to the words of a text open for writing, else to the canvas: a
-    // list closing or Enter in a panel field never ends her text (`textEnds`).
-    const keysHome = () => {
-      const open = s().editingText;
-      const port = open === null ? null : s().frame(open.screen);
-      if (port) port.focus();
-      else stage.focus({ preventScroll: true });
-    };
+    // The keys given back to the canvas go on to the words of a text open for writing
+    // (`keysToOpenText`): a list closing or Enter in a panel field never ends her text.
+    const keysHome = () => stage.focus({ preventScroll: true });
     const onFocusOut = (event: FocusEvent) => {
       const walkedOut = walking;
       walking = false;
@@ -4162,6 +4160,8 @@ export function useCanvasHands(
       keysAfterField(event, keysHome);
     };
     const handleKey = (event: KeyboardEvent) => {
+      // Never on what is chosen while a text is open: the key is her words'.
+      if (keyToWords(store, stage, event)) return;
       const meta = event.metaKey || event.ctrlKey;
       const code = event.code;
       // Any key between two arrows but a modifier (Tab to the next, an undo) ends their run.
@@ -5129,6 +5129,7 @@ export function useCanvasHands(
     stage.addEventListener("gesturestart", onGestureStart);
     stage.addEventListener("gesturechange", onGestureChange);
     stage.addEventListener("keydown", onKeyDown);
+    const giveTextKeys = keysToOpenText(store, stage);
     stage.addEventListener(PICTURES_PICKED, onPicked);
     document.addEventListener("keydown", onRoomKeyDown);
     document.addEventListener("focusin", onFocusIn);
@@ -5180,6 +5181,7 @@ export function useCanvasHands(
       stage.removeEventListener("gesturestart", onGestureStart);
       stage.removeEventListener("gesturechange", onGestureChange);
       stage.removeEventListener("keydown", onKeyDown);
+      giveTextKeys();
       stage.removeEventListener(PICTURES_PICKED, onPicked);
       document.removeEventListener("keydown", onRoomKeyDown);
       document.removeEventListener("focusin", onFocusIn);

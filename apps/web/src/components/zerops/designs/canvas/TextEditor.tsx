@@ -44,7 +44,7 @@ import {
   type EditingText,
 } from "../designSession";
 import { changedBy } from "../people/whoWrote";
-import { designOf, focusCanvas, stageOf } from "./canvasFocus";
+import { designOf, focusCanvas, keyFromWords, stageOf } from "./canvasFocus";
 import { pressAt, textEnds, type TextAct } from "./textEnds";
 import { componentFieldOf } from "./componentField";
 import { namesInField } from "./fieldNames";
@@ -912,18 +912,14 @@ function Field({ editing }: { readonly editing: EditingText }) {
       }
       if (message.kind === "key") {
         // A key of the canvas's (its zoom) does there what it does.
-        stageOf(store)?.dispatchEvent(
-          new KeyboardEvent("keydown", {
-            key: message.key,
-            code: message.code,
-            shiftKey: message.shift,
-            altKey: message.alt,
-            metaKey: message.meta,
-            ctrlKey: message.ctrl,
-            bubbles: true,
-            cancelable: true,
-          }),
-        );
+        keyFromWords(stageOf(store), {
+          key: message.key,
+          code: message.code,
+          shiftKey: message.shift,
+          altKey: message.alt,
+          metaKey: message.meta,
+          ctrlKey: message.ctrl,
+        });
         return;
       }
       if (settled.current) return;
