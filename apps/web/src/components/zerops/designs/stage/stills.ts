@@ -36,6 +36,7 @@ import { watchViewMoving } from "./viewMoving";
 import { holdPagePicture, pageContentKey, pagePicture } from "./pagePictures";
 import { encodedPicture } from "./pictureEncoder";
 import { keepMeasured } from "../pageHeights";
+import { PAGE_RESTS_MS, pictureIsNow } from "./pictureNow";
 
 /**
  * How many unseen frames draw pictures at once. Measured at 2, 3 and 5 (M3 Max): 300 pages took
@@ -441,6 +442,18 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       readonly content: () => Promise<string | null>;
     }
   >();
+  /**
+   * When each page last changed while shown, and the word that it has rested since: its picture
+   * of the newest page stands for it only then (`pictureIsNow`).
+   */
+  const changedAt = new Map<string, { at: number; timer: ReturnType<typeof setTimeout> }>();
+  const changedNow = (screen: string) => {
+    clearTimeout(changedAt.get(screen)?.timer);
+    changedAt.set(screen, {
+      at: performance.now(),
+      timer: setTimeout(() => tell(screen), PAGE_RESTS_MS),
+    });
+  };
   /** Pages laid out for their height alone, by the page laid: each page once. */
   const laid = new Map<string, string>();
   /** Pages whose height was measured with every face and picture in: no guess replaces it. */
@@ -535,6 +548,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     ];
     const known = pages.get(screen);
     if (known && known.from.every((each, index) => each === from[index])) return known;
+    if (known) changedNow(screen);
     let content: Promise<string | null> | undefined;
     const made = {
       from,
@@ -558,6 +572,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       entry.still.bitmap.close();
       kept.delete(screen);
       pages.delete(screen);
+      clearTimeout(changedAt.get(screen)?.timer);
+      changedAt.delete(screen);
       failures.delete(screen);
       partial.delete(screen);
       lacking.delete(screen);
@@ -593,9 +609,13 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     const generation = started;
     // The memory answers in milliseconds; one that does not is not waited for: a frame draws the
     // page meanwhile, and a picture the memory brings later still stands until the frame's comes.
-    const late = setTimeout(() => {
-      if (recalling.delete(screen)) pump();
-    }, RECALL_WAIT_MS);
+    // Not found in time, or at all: the page has no picture to stand as yet, which is told.
+    const looked = () => {
+      if (!recalling.delete(screen)) return;
+      if (!kept.has(screen)) tell(screen);
+      pump();
+    };
+    const late = setTimeout(looked, RECALL_WAIT_MS);
     void page
       .content()
       .then((content) => (content === null ? null : pagePicture(content)))
@@ -619,7 +639,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       .catch(() => undefined)
       .finally(() => {
         clearTimeout(late);
-        if (recalling.delete(screen)) pump();
+        looked();
       });
     return true;
   };
@@ -1085,6 +1105,21 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       const entry = kept.get(screen);
       if (entry) entry.used = performance.now();
       return entry?.still;
+    },
+    isNow: (screen) => {
+      const state = store.getState();
+      const page = pageOf(state, screen);
+      if (!page) return null;
+      const entry = kept.get(screen);
+      // Not kept yet, and the browser's memory not asked or not answered: not known yet.
+      if (!entry && (recalled.get(screen) !== page.key || recalling.has(screen))) return null;
+      return pictureIsNow({
+        kept: entry === undefined ? undefined : { key: entry.key, drawn: entry.still.drawn },
+        key: page.key,
+        drawn: state.drawn.get(screen) ?? 0,
+        changedAt: changedAt.get(screen)?.at,
+        now: performance.now(),
+      });
     },
     want: (next) => {
       const state = store.getState();

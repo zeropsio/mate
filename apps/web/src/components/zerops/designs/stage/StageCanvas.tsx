@@ -28,6 +28,7 @@ import { HandedFrames } from "../frame/ScreenFrame";
 import { BLANK } from "./ground";
 import { createStageDrawing2d } from "./stageDrawing2d";
 import { showsEmptyBlocks } from "./emptyBlocks";
+import { frameShows } from "./pictureNow";
 import { standOnStage } from "./stageStands";
 import { PageStillsContext } from "./stillsContext";
 
@@ -123,24 +124,24 @@ function pagesOf(
       ground: groundOf(screen),
       // A thing lying loose is no page: no edge round it (its ground is none: `stills.ground`).
       ...(tree !== null && looseThingOf(tree, theme) !== null ? { bare: true as const } : {}),
-      // A frame that stands seen covers it; one let go of no longer does, gone or not yet. While a
-      // zoom holds the frames as a picture, or far out but for the page typed in, those a dragged
-      // colour shows on, those a walk draws in now and those showing empty blocks by name, each
-      // page's own current picture stands over them.
-      covered:
-        state.standing.has(screen) &&
-        state.framed.includes(screen) &&
-        !(
-          (state.zoomHeld ||
-            (farOut &&
-              state.editingText?.screen !== screen &&
-              !state.previewing.includes(screen) &&
-              !state.toned.includes(screen) &&
-              !state.walkingIn.has(screen) &&
-              !showsEmptyBlocks(state, screen))) &&
-          still !== undefined &&
-          still.drawn >= (state.drawn.get(screen) ?? 0)
-        ),
+      // A frame that shows covers it; one let go of no longer does, gone or not yet. While a zoom
+      // holds the frames as a picture, or far out but for the page typed in, those a dragged colour
+      // shows on, those a walk draws in now and those showing empty blocks by name, each page's
+      // picture of it as it is now stands over them; an old one, or none, never does.
+      covered: frameShows({
+        framed: state.framed.includes(screen),
+        up: state.painted.has(screen),
+        whole: state.standing.has(screen),
+        picturesShown:
+          state.zoomHeld ||
+          (farOut &&
+            state.editingText?.screen !== screen &&
+            !state.previewing.includes(screen) &&
+            !state.toned.includes(screen) &&
+            !state.walkingIn.has(screen) &&
+            !showsEmptyBlocks(state, screen)),
+        pictureNow: stills?.isNow(screen) === true,
+      }),
     });
   }
   return pages;
@@ -326,10 +327,6 @@ export function StageCanvas() {
       leaving.delete(screen);
       store.getState().letFrameGo(screen);
     };
-    const current = (state: DesignSessionState, screen: string) => {
-      const still = stills?.now(screen);
-      return still !== undefined && still.drawn >= (state.drawn.get(screen) ?? 0);
-    };
     const leave = (state: DesignSessionState) => {
       for (const screen of state.framed) {
         if (state.live.includes(screen)) {
@@ -339,7 +336,7 @@ export function StageCanvas() {
           }
           continue;
         }
-        if (!stills || current(state, screen)) letGo(screen);
+        if (!stills || stills.isNow(screen) === true) letGo(screen);
         else if (!leaving.has(screen))
           leaving.set(
             screen,
@@ -368,15 +365,17 @@ export function StageCanvas() {
         state.drag !== before.drag ||
         state.pulled !== before.pulled ||
         state.standing !== before.standing ||
+        // A page changed or drawn anew, or its frame up: whether its picture stands for it.
+        state.files !== before.files ||
+        state.drawn !== before.drawn ||
+        state.painted !== before.painted ||
         state.walkingIn !== before.walkingIn ||
         // A page's empty blocks are drawn by name in its frame while an agent is at work.
         state.working !== before.working ||
-        (state.working && state.files !== before.files) ||
         state.framed !== before.framed ||
         state.previewing !== before.previewing ||
         state.toned !== before.toned ||
-        state.zoomHeld !== before.zoomHeld ||
-        (state.zoomHeld && state.drawn !== before.drawn)
+        state.zoomHeld !== before.zoomHeld
       ) {
         later();
       }

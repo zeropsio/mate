@@ -132,21 +132,22 @@ export function useLiveScreens(store: DesignSessionStore) {
       state.setLive(
         liveScreens({
           held: heldOf(state),
-          // Seen live with no picture, or something in it moves: a picture would stand still. A
-          // page whose picture could not be made at all stands as its own frame where it is seen.
-          unpictured: [
-            ...framedOnce,
-            ...state.moving,
-            ...state.screens.filter(
-              (screen) => stills?.failed(screen) === true && stills.now(screen) === undefined,
-            ),
-          ].filter(
-            (screen) =>
-              (seen.get(screen) ?? 0) > 0 &&
-              (stills?.now(screen) === undefined ||
-                stills.failed(screen) ||
-                state.moving.has(screen)),
-          ),
+          // In sight with no picture at all, or framed with none of it as it is now (an old one,
+          // or it changes still), one whose picture could not be made, or something in it moves: a
+          // picture would stand still, or for another page. A page with an old picture and no
+          // frame shows that picture until its new one comes. The largest first.
+          unpictured: [...seen]
+            .filter(
+              ([screen]) =>
+                state.moving.has(screen) ||
+                (stills === null
+                  ? framedOnce.has(screen)
+                  : (stills.isNow(screen) === false &&
+                      (stills.now(screen) === undefined || state.framed.includes(screen))) ||
+                    stills.failed(screen)),
+            )
+            .toSorted((a, b) => b[1] - a[1])
+            .map(([screen]) => screen),
           coarse: handed ? coarseOf(state, seen, stills) : PIECES_DRAWN ? closeOf(state, seen) : [],
           resting: resting !== null && state.screens.includes(resting) ? resting : null,
           seen,

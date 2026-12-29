@@ -20,6 +20,8 @@ export function pictureStills(
 ): PageStills {
   const stills = new Map<string, PageStill>();
   const asked = new Set<string>();
+  /** Pages whose picture did not load: their live frames show them. */
+  const unread = new Set<string>();
   const told = new Set<(screen: string) => void>();
   const read = async (screen: string, address: string) => {
     const image = new Image();
@@ -28,6 +30,8 @@ export function pictureStills(
       await image.decode();
     } catch {
       // A picture that does not load leaves its page to its ground until the page is live.
+      unread.add(screen);
+      for (const tell of told) tell(screen);
       return;
     }
     const bitmap = await createImageBitmap(image);
@@ -45,6 +49,8 @@ export function pictureStills(
   };
   return {
     now: (screen) => stills.get(screen),
+    // A handed design never changes: its picture, once read, is of the page as it is.
+    isNow: (screen) => (stills.has(screen) ? true : unread.has(screen) ? false : null),
     want: (wants) => {
       for (const { screen } of wants) {
         const address = pictures.get(screen);

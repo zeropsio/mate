@@ -91,13 +91,13 @@ export const ScreenFrame = memo(function ScreenFrame({
   const store = useDesignSessionStore();
   const handed = use(HandedFrames);
   const sharesOrigin = handed !== null;
-  // A page that comes live draws there unseen until it is whole (`whole`: its fonts in, every
-  // picture it draws come or failed), WHOLE_WAIT_MS at most, under its picture or, with none yet,
-  // its ground; then it shows in one frame, and what lies on it (its grid, its guides) with it.
-  // Under a picture its heights wait too, so what a fallback face makes of it meanwhile moves
-  // nothing; with no picture they come at once, so the page stands as tall as it will.
+  // A page that comes live under a picture of it as it is now draws there unseen until it is
+  // whole (`whole`: its fonts in, every picture it draws come or failed), WHOLE_WAIT_MS at most;
+  // then it shows in one frame, and what lies on it (its grid, its guides) with it. Its heights
+  // wait too, so what a fallback face makes of it meanwhile moves nothing. Under an old picture,
+  // or none, it shows as soon as it is up (`frameShows`), its heights at once.
   const stills = use(PageStillsContext);
-  const [pictured] = useState(() => stills?.now(screen) !== undefined);
+  const [pictured] = useState(() => stills?.isNow(screen) === true);
   const [whole, setWhole] = useState(false);
   const wholeNow = useRef(!pictured);
   const heightWaiting = useRef<number | null>(null);

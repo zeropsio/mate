@@ -722,8 +722,8 @@ export interface DesignSessionState {
    */
   readonly live: ReadonlyArray<string>;
   /**
-   * Live pages whose frames stand seen, whole, over their pictures: the stage leaves those out.
-   * A frame that has just come stands unseen over its picture until its page is whole.
+   * Live pages whose frames are whole. Under a picture of the page as it is now, a frame that has
+   * just come stands unseen until then; what shows is the stage's to say (`frameShows`).
    */
   readonly standing: ReadonlySet<string>;
   /**

@@ -21,6 +21,12 @@ export interface PageStill {
 export interface PageStills {
   /** The best still at hand now, of any size; undefined where none was made yet. */
   readonly now: (screen: string) => PageStill | undefined;
+  /**
+   * Whether the still at hand is a picture of the page as it is now (`pictureIsNow`): only such a
+   * picture stands over a live frame. Null while that is not known yet (a picture still looked
+   * for in the browser's memory).
+   */
+  readonly isNow: (screen: string) => boolean | null;
   /** What the stage wants next, nearest first: made in that order, the rest let go of by age and size. */
   readonly want: (
     wants: ReadonlyArray<{
