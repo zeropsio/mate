@@ -309,6 +309,10 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // Whether a Mate's questions ring one's devices (`PUT /api/me/bell/mates/:projectId`).
   rings:
     "Couldn't check whether this Mate may ring you, so nothing changed. Reload the page and try again.",
+  // Connected apps (`mate-hq spec/assistants.md`): the approval page, and an app's own calls.
+  assistants_off: "Your organization has turned off connected apps.",
+  request: "This link is too old. Start again in the app you came from.",
+  assistant_calls: "The app asks too often. It can go on in a minute.",
   // Claiming a Mate (`POST /api/mates/:projectId/owner`) another person owns already.
   mate_owned: "Another person owns this Mate now.",
   // Put live before the project's setup is merged (`mate-hq spec/structure.md` S13d).
@@ -578,6 +582,7 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   draft_not_ready: "The Draft is not ready yet.",
   invalid: UNREAD_REQUEST,
   session_required: "Your sign-in ran out. Sign in again.",
+  assistant_required: "The app's connection to Mate ended. Connect it again.",
   organisation_required: "You belong to more than one organization. Choose one to continue.",
   zerops_person_required: "Your sign-in was refused. Sign in again.",
   app_not_found: "This project is gone, or you can no longer reach it.",

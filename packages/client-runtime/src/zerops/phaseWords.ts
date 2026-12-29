@@ -1068,7 +1068,7 @@ export const WORK_CELLS = {
   T3: () =>
     quiet(
       "waits for approval",
-      "It came from outside the team. An owner or admin accepts it before a Mate takes it, or dismisses it.",
+      "An owner or admin accepts it before a Mate takes it, or dismisses it.",
     ),
   T4: ({ mate }) => quiet(working, `${mate} is working on it. You can keep writing.`),
   T5: ({ mate }) => quiet(`${mate} asks you`, `${mate} needs your answer to go on.`),

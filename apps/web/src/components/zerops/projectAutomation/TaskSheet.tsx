@@ -211,7 +211,11 @@ export function TaskSheet({
     ) : can.dismiss ? (
       <Card size="sm" tone="attention" variant="wash">
         <Text render={<p />} variant="description">
-          <span className="text-foreground">{`It came from outside the team: ${row.origin.full}.`}</span>{" "}
+          <span className="text-foreground">
+            {row.origin.kind === "assistant"
+              ? `${row.origin.full} added it.`
+              : `It came from outside the team: ${row.origin.full}.`}
+          </span>{" "}
           Accept puts it in line for a Mate; Dismiss stops it.
         </Text>
       </Card>

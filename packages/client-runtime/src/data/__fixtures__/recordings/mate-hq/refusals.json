@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message, a person's id): its words are made at run time; a code whose every reason is made so is listed with none.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2026-12-29T05:03:43Z"
+    "recordedAt": "2026-12-29T10:51:32Z"
   },
   "value": {
     "refusals": {
@@ -19,6 +19,10 @@
         "",
         "app_not_found",
         "no-access"
+      ],
+      "assistant_required": [
+        "",
+        "assistant_required"
       ],
       "attachment_not_found": [
         "attachment_not_found"
@@ -370,6 +374,7 @@
         "admin_required",
         "already_merged",
         "app_not_seen",
+        "assistants_off",
         "author_not_in_app",
         "automated",
         "base_dropped",
@@ -569,6 +574,7 @@
         "repo",
         "report",
         "repository_without_id",
+        "request",
         "request_id",
         "revision",
         "rings",
@@ -827,6 +833,7 @@
       ],
       "too_many_requests": [
         "",
+        "assistant_calls",
         "messages_per_hour",
         "too_many_requests"
       ],
