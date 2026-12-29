@@ -55,7 +55,7 @@ const herOwn = (order: ReadonlyArray<string>) => {
     }
   return true;
 };
-// witness: apps/web/src/components/zerops/designs/ownSteps.ts |       return inText(undone) ? reverse(undone, op.keep) : [op]; →       return [op];
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |         return reverse(undone, op.keep); →         return [op];
 it("PPL-FOLDTABLE: Every order of her words, a colleague's words, her undo of her words (and of the making), her delete and its undo on one text she made, another new text of hers waiting or none, at her canvas and at his, its Mate silent from any of those steps on, with the poorest hand (her taken steps only where her undo and redo entries name them, his heard ones only where her Mate's text lacks them) and the full one: the canvas shows that text as the fold of every step does, or that fold without some of the other person's steps; breaks: a canvas shows words of hers she took back, or not the ones she wrote, or none, until its Mate answers", () => {
   const apart: string[] = [];
   const counts = { poor: { plain: 0, late: 0 }, full: { plain: 0, late: 0 } };

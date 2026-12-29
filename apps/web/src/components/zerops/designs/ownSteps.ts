@@ -467,13 +467,30 @@ export function overText(
         }
       }
     });
+  // What each undo laid as a reverse found standing, by its stamp: an undo of that undo (her redo,
+  // which takes the reverse back) leaves those values standing as they were again.
+  const foundBy = new Map<string, Map<string, ReturnType<typeof valuesOf>>>();
+  const copy = (values: ReturnType<typeof valuesOf>) =>
+    values && { classes: new Set(values.classes), attrs: new Map(values.attrs) };
   const laid = (step: OpStep): ReadonlyArray<OpStep> => {
     const ops = step.ops.flatMap((op): ReadonlyArray<Op> => {
       if (op.op !== "undo") return [op];
       const undone = stepOf(op.of);
       if (undone === undefined) return [];
+      if (inText(undone)) {
+        const found = new Map<string, ReturnType<typeof valuesOf>>();
+        for (const one of undone.ops)
+          if ("id" in one && typeof one.id === "string") found.set(one.id, copy(valuesOf(one.id)));
+        foundBy.set(stampKey(step), found);
+        return reverse(undone, op.keep);
+      }
+      const was = foundBy.get(stampKey(undone));
+      if (was !== undefined)
+        for (const [id, values] of was)
+          if (values === undefined) standing.delete(id);
+          else standing.set(id, copy(values)!);
       // An undo of a step T lacks stays an undo: the two are folded, or go, together.
-      return inText(undone) ? reverse(undone, op.keep) : [op];
+      return [op];
     });
     return ops.length === 0 ? [] : [{ ...step, ops }];
   };

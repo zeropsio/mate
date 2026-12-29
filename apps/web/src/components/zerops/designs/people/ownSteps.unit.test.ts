@@ -2394,3 +2394,71 @@ it("PPL-UNDOATONCE: Ana cuts a box her Mate takes, pastes it, and presses undo t
     [true, true],
   ]);
 });
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts | else standing.set(id, copy(values)!); → else {}
+it("PPL-UNDOREDOUNDO: Ana moves a box her Mate takes, then, her Mate not answering, presses undo, redo, undo, redo and undo: each press shows its own answer at once; and where Ben moves the same box between her undo and her redo, her canvas shows at once what her Mate shows once it holds all of it; breaks: her second undo shows nothing, the box stays where she moved it until her Mate answers", async () => {
+  const BOXES = `<title>Home</title>\n<body class="relative">\n  <div class="absolute top-86 left-[443px] size-10">A</div>\n</body>\n`;
+  const scene = () => {
+    const juno = designMates({ [HOME]: BOXES }, ["juno"], {
+      later: (then) => void Promise.resolve().then(then),
+      lateMs: () => 1,
+      twice: () => false,
+    }).get("juno")!;
+    let late = false;
+    const gates: Array<() => void> = [];
+    const ana = canvas({
+      ...juno,
+      write: async (edits) => {
+        if (late) await new Promise<void>((done) => gates.push(done));
+        return juno.write(edits);
+      },
+    }).store;
+    const look = (store: DesignSessionStore) => /<div[^>]*>A</u.exec(textOf(store))?.[0];
+    const box = [...readScreen(textOf(ana)).nodes.values()].find((one) => one.text === "A")!.id;
+    const answer = async () => {
+      late = false;
+      while (gates.length > 0) gates.shift()!();
+      await answered(ana);
+      await alike(ana, juno);
+    };
+    return { juno, ana, box, look, hold: () => (late = true), answer };
+  };
+  const chain = scene();
+  chain.ana.getState().edit(HOME, [{ kind: "style", nodes: [chain.box], set: { left: "246px" } }]);
+  await answered(chain.ana);
+  chain.hold();
+  const seen = [chain.look(chain.ana)];
+  for (const press of ["undo", "redo", "undo", "redo", "undo"] as const) {
+    if (press === "undo") chain.ana.getState().undoChange();
+    else chain.ana.getState().redoChange();
+    seen.push(chain.look(chain.ana));
+  }
+  await chain.answer();
+  const [moved, stood] = [seen[0], seen[1]];
+  expect([...seen, chain.look(chain.ana)]).toEqual([
+    moved,
+    stood,
+    moved,
+    stood,
+    moved,
+    stood,
+    stood,
+  ]);
+  expect(moved).not.toBe(stood);
+
+  const between = scene();
+  between.ana
+    .getState()
+    .edit(HOME, [{ kind: "style", nodes: [between.box], set: { left: "246px" } }]);
+  await answered(between.ana);
+  between.hold();
+  between.ana.getState().undoChange();
+  const ben = canvas(between.juno).store;
+  ben.getState().edit(HOME, [{ kind: "style", nodes: [between.box], set: { left: "600px" } }]);
+  await answered(ben);
+  await until(between.juno, (text) => text.includes("left-150"));
+  between.ana.getState().redoChange();
+  const shown = between.look(between.ana);
+  await between.answer();
+  expect(shown).toBe(between.look(between.ana));
+});
