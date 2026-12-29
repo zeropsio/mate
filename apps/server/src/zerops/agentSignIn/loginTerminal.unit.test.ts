@@ -119,8 +119,13 @@ const makeLogin = Effect.fn(function* (
   attempts?: SignInAttemptStore,
   {
     prepared = Effect.void,
+    closing = () => Effect.void,
     stays = false,
-  }: { prepared?: Effect.Effect<void>; stays?: boolean } = {},
+  }: {
+    prepared?: Effect.Effect<void>;
+    closing?: (threadId: string) => Effect.Effect<void>;
+    stays?: boolean;
+  } = {},
 ) {
   const closed: Array<string> = [];
   const discarded: Array<string> = [];
@@ -158,7 +163,7 @@ const makeLogin = Effect.fn(function* (
             );
           }
           closed.push(threadId);
-          return Effect.void;
+          return closing(threadId);
         }),
     },
     zeropsAgentAuth: { recheckNow: () => Effect.void },
@@ -265,6 +270,54 @@ it.effect(
       expect(yield* standing).toBeUndefined();
       expect(closed).toEqual(["agent-login:claude-code"]);
       expect(discarded).toEqual(["claude-code"]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentLogin.ts | if (next === undefined) return; → if (next === undefined || next[0] !== "claude-code") return;
+it.effect(
+  "ZS-HANDOVER-SECOND: Every sign-in of a person who leaves ends, also one that starts or finishes opening while another of theirs closes; breaks: they approve the second one on the provider's page after the hand-over and the Mate keeps their account",
+  () =>
+    Effect.gen(function* () {
+      const former = ZeropsUserId.make("u-former");
+      for (const [begins, phase] of [
+        ["before", undefined],
+        ["meanwhile", "cancelled"],
+      ] as const) {
+        const [opening, opens, closing, closes] = yield* Effect.all([
+          Deferred.make<void>(),
+          Deferred.make<void>(),
+          Deferred.make<void>(),
+          Deferred.make<void>(),
+        ]);
+        let waits = false;
+        const { login, start } = yield* makeLogin(undefined, {
+          prepared: Effect.suspend(() =>
+            waits
+              ? Effect.andThen(Deferred.succeed(opening, undefined), Deferred.await(opens))
+              : Effect.void,
+          ),
+          closing: (threadId) =>
+            threadId === "agent-login:claude-code"
+              ? Effect.andThen(Deferred.succeed(closing, undefined), Deferred.await(closes))
+              : Effect.void,
+        });
+        yield* start(former);
+        waits = begins === "before";
+        const second = login
+          .start("codex", zeropsSubjectOf(former))
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        const before = begins === "before" ? yield* second : undefined;
+        if (before !== undefined) yield* Deferred.await(opening);
+        const ended = yield* login
+          .endSignInsOf((person) => person === former)
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* Deferred.await(closing);
+        yield* Deferred.succeed(opens, undefined);
+        yield* Fiber.await(before ?? (yield* second));
+        yield* Deferred.succeed(closes, undefined);
+        yield* Fiber.join(ended);
+        expect((yield* login.latest).codex?.phase).toBe(phase);
+      }
     }).pipe(Effect.scoped),
 );
 

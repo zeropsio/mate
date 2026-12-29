@@ -859,24 +859,24 @@ export const make = (options: ZeropsAgentLoginOptions) =>
       }).pipe(Effect.uninterruptible);
 
     const endSignInsOf = (leaves: (person: ZeropsUserId) => boolean) =>
-      Effect.forEach(
-        [...sessions],
-        ([key, session]) => {
-          if (session.startedBy === undefined || !leaves(session.startedBy)) return Effect.void;
-          if (session.status === "reserved") {
-            return Effect.sync(() => {
-              if (sessions.get(key) === session) sessions.set(key, { ...session, ended: true });
-            });
+      Effect.gen(function* () {
+        // Read again after each close: another of their sign-ins can start or go live meanwhile.
+        for (;;) {
+          let next: readonly [string, ActiveSession] | undefined;
+          for (const [key, session] of sessions) {
+            if (session.startedBy === undefined || !leaves(session.startedBy)) continue;
+            if (session.status === "reserved") sessions.set(key, { ...session, ended: true });
+            else next ??= [key, session];
           }
-          return stop(key, session).pipe(
+          if (next === undefined) return;
+          yield* stop(...next).pipe(
             Effect.ignore({
               log: "Warn",
               message: "agent login: a sign-in of a person who left kept its terminal",
             }),
           );
-        },
-        { discard: true },
-      );
+        }
+      });
 
     const attachTerminalListener = (key: string, token: symbol, terminal: TerminalSessionInput) =>
       terminalManager.attachStream(terminal, (event) =>
