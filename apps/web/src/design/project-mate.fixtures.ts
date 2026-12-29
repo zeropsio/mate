@@ -36,6 +36,8 @@ export interface MatePageRecord {
       readonly word: "End" | "Continue" | "Hand over again";
     }>;
   };
+  /** Both its Claude logins failed to sign out (`signOutLeft`). */
+  readonly signOutLeft?: true;
   /** Its access to Stage and Production is missing (`observeMissing`); absent: it has it. */
   readonly access?: { readonly ownerChanged: boolean };
   /** Its own project's services with their use and cost, where the reader's role reads them. */
@@ -144,6 +146,7 @@ export type MatePageRecordKey =
   | "p2git-mate-move-stopped"
   | "p2git-mate-handover-failed"
   | "mateweb-mate-dax-observe-stopped"
+  | "mateweb-mate-dax-sign-out-left"
   | "mateweb-mate-dax-loader-zcp"
   | "mateweb-mate-dax-loader-held"
   | "mateweb-mate-dax-loader-waiting"
@@ -211,6 +214,7 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     ...dax,
     access: { ownerChanged: true },
   },
+  "mateweb-mate-dax-sign-out-left": { ...dax, signOutLeft: true },
   // A move HQ stopped when the maker's Zerops sign-in ran out: its alert offers End and Continue.
   "p2git-mate-move-stopped": {
     ...dax,

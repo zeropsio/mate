@@ -5,6 +5,10 @@ import {
   type ZeropsAgentAuthSnapshot,
 } from "@t3tools/contracts";
 
+import type { MateLoginRow } from "@t3tools/client-runtime/zerops/logins";
+
+import type { LoginActStatus } from "~/zerops/loginAct.logic";
+
 import { fixtureNow } from "./mount";
 
 export const mateCurrent = {
@@ -67,6 +71,45 @@ export const agentRowStates: ZeropsAgentAuthSnapshot = {
       login: { phase: "awaiting-code", startedAt: fixtureNow },
     },
   ],
+};
+
+/** Two Claude logins after a failed sign-out: the default kept its credential, the other did not. */
+export const signOutLeft = {
+  snapshot: {
+    available: true,
+    agents: [
+      {
+        ...mateAgents.agents[1]!,
+        agentId: "claude-code",
+        authorizedBy: { subject: agentViewer },
+      },
+      ...mateAgents.agents.slice(1),
+    ],
+  },
+  logins: [
+    {
+      id: "claude-work",
+      agent: "claude-code",
+      label: "work",
+      kind: "subscription",
+      default: false,
+      state: "not-authorized",
+      token: false,
+      title: "Claude Code · work",
+      names: [],
+      lead: null,
+    },
+  ],
+  own: {
+    pending: false,
+    error: "a session on it may still be running and its credential is still on this Mate",
+  },
+  further: { act: "sign-out", pending: false, error: "a session on it may still be running" },
+} as const satisfies {
+  readonly snapshot: ZeropsAgentAuthSnapshot;
+  readonly logins: ReadonlyArray<MateLoginRow>;
+  readonly own: LoginActStatus;
+  readonly further: LoginActStatus;
 };
 
 const errorLine =

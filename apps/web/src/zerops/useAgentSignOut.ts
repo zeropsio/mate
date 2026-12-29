@@ -34,6 +34,7 @@ import { useCallback, useState } from "react";
 import { askConfirm } from "../confirmDialog";
 import { zeropsCommands } from "../state/zeropsCommands";
 import { useAtomCommand } from "../state/use-atom-command";
+import { lastLoginAct } from "./loginAct.logic";
 
 const isZeropsAgentLoginError = Schema.is(ZeropsAgentLoginError);
 const isEnvironmentAuthorizationError = Schema.is(EnvironmentAuthorizationError);
@@ -93,15 +94,10 @@ export function useAgentSignOut(environmentId: EnvironmentId | null): UseAgentSi
 
   return {
     statusFor: (agentId) => {
-      const retained = actions.find(
-        (action) =>
-          action.action === "agentSignOut" &&
-          action.target.agentId === agentId &&
-          action.target.loginId === undefined,
-      );
+      const retained = lastLoginAct(actions, agentId);
       return {
         pending: pending.has(agentId) || retained?.pending === true,
-        error: retained === undefined ? errors.get(agentId) : (retained.error ?? undefined),
+        error: retained === undefined ? errors.get(agentId) : retained.error,
       };
     },
     signOut,

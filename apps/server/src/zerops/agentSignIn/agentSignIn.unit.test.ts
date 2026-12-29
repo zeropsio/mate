@@ -697,14 +697,14 @@ it.effect(
         [{ clearSignedInFails: true }, undefined],
         [{ logoutSucceeds: false, clearSignedInFails: true }, undefined],
         [{ cancelFails: true }, "a sign-in is still running"],
-        [{ stopSessionsFails: true }, "a session on it is still running"],
+        [{ stopSessionsFails: true }, "a session on it may still be running"],
         [
           { credentialStillExists: true, removalFails: true },
           "its credential is still on this Mate",
         ],
         [
           { stopSessionsFails: true, credentialStillExists: true, removalFails: true },
-          "a session on it is still running and its credential is still on this Mate",
+          "a session on it may still be running and its credential is still on this Mate",
         ],
         [
           {
@@ -714,7 +714,7 @@ it.effect(
             removalFails: true,
             clearSignedInFails: true,
           },
-          "a sign-in is still running, a session on it is still running and its credential is still on this Mate",
+          "a sign-in is still running, a session on it may still be running and its credential is still on this Mate",
         ],
       ] as const) {
         const { service } = yield* agentSignOutHarness({
@@ -767,7 +767,7 @@ it.effect(
       const detail = Result.isFailure(result) ? result.failure.detail : "";
       assert.strictEqual(
         detail,
-        "a session on it is still running and its credential is still on this Mate",
+        "a session on it may still be running and its credential is still on this Mate",
       );
     }),
 );

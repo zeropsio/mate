@@ -9,10 +9,13 @@ import {
 import { fixtureNow } from "~/design/mount";
 
 import type { ZeropsAgentAuth } from "@t3tools/contracts";
+import { lastLoginAct } from "~/zerops/loginAct.logic";
 
 import {
   agentRowView,
   agentsInCatalogueOrder,
+  extraLoginSignsOut,
+  loginActFailure,
   openCodeRowLine,
   primaryAgentSignIn,
 } from "./ZeropsAgentAuthCard.logic";
@@ -123,4 +126,30 @@ it("MN-OPENCODE-RUNS: OpenCode's row names the crewmates that run on it, as ever
   });
   expect(line).toContain("Quill");
   expect(line).toContain("10");
+});
+
+// witness: apps/web/src/components/zerops/ZeropsAgentAuthCard.logic.ts |   return (holds || failed) && → return holds &&
+it("MN-SIGNOUT-AGAIN: A further login whose sign-out failed says so and offers Sign out again although its credential is gone, until a sign-in on it starts; breaks: its row tells of a running session without saying the sign-out failed, and nobody can press it again", () => {
+  const login = { kind: "subscription", state: "not-authorized" } as const;
+  const target = { agentId: "codex", loginId: "codex-work" };
+  const failed = {
+    action: "agentSignOut",
+    target,
+    pending: false,
+    error: "a session on it may still be running",
+  } as const;
+  const signIn = { action: "agentLoginStart", target, pending: false, error: null } as const;
+  const own = { ...failed, target: { agentId: "codex" } };
+
+  const status = lastLoginAct([own, failed, signIn], "codex", "codex-work");
+  expect(loginActFailure(status)).toBe("Couldn't sign out: a session on it may still be running");
+  expect(extraLoginSignsOut(login, agentViewer, status)).toBe(true);
+  expect(extraLoginSignsOut({ ...login, signedInBy: agentColleague }, agentViewer, status)).toBe(
+    false,
+  );
+
+  const later = lastLoginAct([signIn, failed], "codex", "codex-work");
+  expect(loginActFailure(later)).toBeUndefined();
+  expect(extraLoginSignsOut(login, agentViewer, later)).toBe(false);
+  expect(extraLoginSignsOut(login, agentViewer, undefined)).toBe(false);
 });

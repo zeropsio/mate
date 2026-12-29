@@ -50,6 +50,10 @@ export default {
       id: "mateweb-mate-dax-loader-part-failed",
       label: "Release loader: the Zerops Control Plane part of an update failed",
     },
+    {
+      id: "mateweb-mate-dax-sign-out-left",
+      label: "Two Claude logins whose sign-outs failed: each says what is left, with a retry",
+    },
     { id: "xyz-reader-mate-toby", label: "xyz as a Reader: no fix, no menu, who fixes it" },
     {
       id: "kanboard-mate-tam",

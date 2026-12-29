@@ -33,21 +33,19 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+import type { LoginActStatus } from "~/zerops/loginAct.logic";
 import { AgentSettingsRow } from "./AgentSettingsRow";
 import type { OpenZeropsAgentSignIn } from "./useZeropsAgentSignInDialog";
 import {
   agentRowView,
   agentsInCatalogueOrder,
+  extraLoginSignsOut,
+  loginActFailure,
   primaryAgentSignIn,
   type AgentRowView,
 } from "./ZeropsAgentAuthCard.logic";
 
 const NO_LOGINS: ReadonlyArray<MateLoginRow> = [];
-
-interface LoginActionStatus {
-  readonly pending: boolean;
-  readonly error: string | undefined;
-}
 
 export interface AgentSettingsActions {
   readonly available: boolean;
@@ -55,12 +53,12 @@ export interface AgentSettingsActions {
   readonly cancel: (agentId: ZeropsAgentId, loginId?: string) => void;
   readonly recheck: (agentId: ZeropsAgentId, loginId?: string) => void;
   readonly signOut?: ((agentId: ZeropsAgentId) => void) | undefined;
-  readonly signOutStatus?: ((agentId: ZeropsAgentId) => LoginActionStatus) | undefined;
+  readonly signOutStatus?: ((agentId: ZeropsAgentId) => LoginActStatus) | undefined;
   readonly addLogin?: ((input: ZeropsLoginAddInput) => Promise<boolean>) | undefined;
   readonly addLoginError?: string | undefined;
   readonly signOutLogin?: ((login: MateLoginRow) => void) | undefined;
   readonly removeLogin?: ((login: MateLoginRow) => void) | undefined;
-  readonly loginStatus?: ((loginId: string) => LoginActionStatus) | undefined;
+  readonly loginStatus?: ((login: MateLoginRow) => LoginActStatus) | undefined;
 }
 
 export function ZeropsAgentAuthCard({
@@ -152,6 +150,7 @@ export function ZeropsAgentAuthCard({
                 className="ms-11"
                 title={defaults?.title ?? "Default login"}
                 line={crewRunsLine(defaultView.line, defaults)}
+                lineWraps={status?.error !== undefined}
                 controlStays
                 control={
                   actions &&
@@ -341,15 +340,10 @@ function ExtraLoginRow({
 }) {
   const standing = agentSignInStanding(login, loginFor(login.login, viewer));
   const signer = mateLoginSignerLine(login, viewer, nameOf);
-  const status = actions?.loginStatus?.(login.id);
+  const status = actions?.loginStatus?.(login);
+  const failure = loginActFailure(status);
   const disabled = actions?.available !== true || status?.pending === true;
   const other = login.signedInBy !== undefined && login.signedInBy !== viewer;
-  // A subscription with its credential in this container holds a login, whatever its check says;
-  // reconnect names a login the project had that this container lacks (ZeropsTurnAdmission).
-  const holds =
-    login.kind === "subscription" &&
-    login.state !== "not-authorized" &&
-    login.state !== "reconnect";
   const offers: ReadonlyArray<{ readonly label: string; readonly press: () => void }> = actions
     ? [
         ...(standing.action === "continue"
@@ -379,7 +373,9 @@ function ExtraLoginRow({
               },
             ]
           : []),
-        ...(holds && !other && standing.action !== "continue" && actions.signOutLogin
+        ...(extraLoginSignsOut(login, viewer, status) &&
+        standing.action !== "continue" &&
+        actions.signOutLogin
           ? [{ label: "Sign out", press: () => actions.signOutLogin?.(login) }]
           : []),
         ...(!other && actions.removeLogin
@@ -395,11 +391,8 @@ function ExtraLoginRow({
       data-zerops-login-row
       size="sm"
       title={login.title}
-      lineWraps={status?.error !== undefined}
-      line={crewRunsLine(
-        status?.error ?? (standing.phase === "none" ? signer : standing.label),
-        login,
-      )}
+      lineWraps={failure !== undefined}
+      line={crewRunsLine(failure ?? (standing.phase === "none" ? signer : standing.label), login)}
       control={
         offers.length === 1 ? (
           <Button disabled={disabled} onClick={offers[0]?.press} size="sm" variant="ghost">

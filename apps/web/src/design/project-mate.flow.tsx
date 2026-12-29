@@ -20,7 +20,12 @@ import {
   type MatePageRecordKey,
   type MenuVerb,
 } from "./project-mate.fixtures";
-import { agentColleague, agentViewer, mateAgents } from "./project-settings-mates.fixtures";
+import {
+  agentColleague,
+  agentViewer,
+  mateAgents,
+  signOutLeft,
+} from "./project-settings-mates.fixtures";
 import states from "./project-mate.states";
 
 const noop = () => undefined;
@@ -31,6 +36,15 @@ const agentActions: AgentSettingsActions = {
   cancel: noop,
   recheck: noop,
   signOut: noop,
+};
+const signOutLeftActions: AgentSettingsActions = {
+  ...agentActions,
+  signOutStatus: (agentId) =>
+    agentId === "claude-code" ? signOutLeft.own : { pending: false, error: undefined },
+  addLogin: () => Promise.resolve(true),
+  signOutLogin: noop,
+  removeLogin: noop,
+  loginStatus: () => signOutLeft.further,
 };
 const LABELS = {
   restart: "Restart…",
@@ -61,10 +75,13 @@ export function MateFlowView({
         agents={
           <Section title="Agents">
             <ZeropsAgentAuthCard
-              actions={record.reached ? agentActions : undefined}
+              actions={
+                record.signOutLeft ? signOutLeftActions : record.reached ? agentActions : undefined
+              }
+              logins={record.signOutLeft ? signOutLeft.logins : undefined}
               nameOf={(id) => (id === agentColleague ? "Jonah" : undefined)}
               signInDemanded={false}
-              snapshot={mateAgents}
+              snapshot={record.signOutLeft ? signOutLeft.snapshot : mateAgents}
               viewer={agentViewer}
             />
           </Section>

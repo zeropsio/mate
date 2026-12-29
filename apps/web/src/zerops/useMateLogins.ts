@@ -9,6 +9,8 @@
  * Offered only where the environment advertises `capabilities.mateLogins`;
  * the caller checks.
  */
+import { useAtomValue } from "@effect/atom-react";
+import { mateActionsForEnvironmentAtom } from "@t3tools/client-runtime/data";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   EnvironmentAuthorizationError,
@@ -35,6 +37,7 @@ import { askConfirm, type ConfirmAsk } from "../confirmDialog";
 import { zeropsCommands } from "../state/zeropsCommands";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useCrewsOfMate } from "./crew/useCrew";
+import { lastLoginAct, type LoginActStatus } from "./loginAct.logic";
 
 const isZeropsAgentLoginError = Schema.is(ZeropsAgentLoginError);
 const isEnvironmentAuthorizationError = Schema.is(EnvironmentAuthorizationError);
@@ -43,11 +46,6 @@ function failureMessage(cause: unknown): string {
   if (isZeropsAgentLoginError(cause)) return cause.message;
   if (isEnvironmentAuthorizationError(cause)) return cause.message;
   return "Something went wrong.";
-}
-
-interface MateLoginStatus {
-  readonly pending: boolean;
-  readonly error: string | undefined;
 }
 
 interface UseMateLogins {
@@ -60,7 +58,8 @@ interface UseMateLogins {
   readonly addError: string | undefined;
   readonly signOut: (login: MateLoginRow) => void;
   readonly remove: (login: MateLoginRow) => void;
-  readonly statusFor: (loginId: string) => MateLoginStatus;
+  /** The last sign-out or removal of the login: pending, or how it failed. */
+  readonly statusFor: (login: Pick<MateLoginRow, "agent" | "id">) => LoginActStatus;
 }
 
 /** `mate`: the Mate itself and the instance its own conversation runs on, once read. */
@@ -71,8 +70,11 @@ export function useMateLogins(
   const crews = useCrewsOfMate(environmentId).flatMap(({ crew }) =>
     crew.snapshot === null ? [] : [crew.snapshot],
   );
+  const actions = useAtomValue(mateActionsForEnvironmentAtom(environmentId ?? ""));
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
-  const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map());
+  const [errors, setErrors] = useState<ReadonlyMap<string, Pick<LoginActStatus, "act" | "error">>>(
+    new Map(),
+  );
   const [addError, setAddError] = useState<string | undefined>(undefined);
   const runAdd = useAtomCommand(zeropsCommands.loginAdd, "zerops login add");
   const runRemove = useAtomCommand(zeropsCommands.loginRemove, "zerops login remove");
@@ -96,6 +98,7 @@ export function useMateLogins(
   const confirmThen = useCallback(
     (
       login: MateLoginRow,
+      act: NonNullable<LoginActStatus["act"]>,
       question: ConfirmAsk,
       action: () => Promise<Awaited<ReturnType<typeof runRemove>>>,
     ) => {
@@ -115,8 +118,8 @@ export function useMateLogins(
             return next;
           });
           if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
-          const message = failureMessage(squashAtomCommandFailure(result));
-          setErrors((current) => new Map(current).set(login.id, message));
+          const error = failureMessage(squashAtomCommandFailure(result));
+          setErrors((current) => new Map(current).set(login.id, { act, error }));
         });
       });
     },
@@ -128,6 +131,7 @@ export function useMateLogins(
       if (environmentId === null) return;
       confirmThen(
         login,
+        "sign-out",
         {
           title: `Sign ${login.title} out of this project?`,
           description: "Work running on it stops now; its sessions stay.",
@@ -149,6 +153,7 @@ export function useMateLogins(
           : ` ${login.names.join(", ")} run${oneOrMany(login.names.length, "s", "")} on it and will need another login.`;
       confirmThen(
         login,
+        "remove",
         {
           title: `Remove ${login.title} from this project?`,
           description: `It is signed out and its ${login.kind === "apiKey" ? "key" : "sign-in"} is deleted.${crewmates}`,
@@ -168,6 +173,14 @@ export function useMateLogins(
     addError,
     signOut,
     remove,
-    statusFor: (loginId) => ({ pending: pending.has(loginId), error: errors.get(loginId) }),
+    statusFor: ({ agent, id }) => {
+      const retained = lastLoginAct(actions, agent, id);
+      const last = retained ?? errors.get(id);
+      return {
+        act: last?.act,
+        pending: pending.has(id) || retained?.pending === true,
+        error: last?.error,
+      };
+    },
   };
 }

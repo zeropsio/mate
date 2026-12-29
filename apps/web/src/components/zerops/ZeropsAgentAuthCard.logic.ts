@@ -2,11 +2,17 @@ import { agentSignInStanding, loginFor } from "@t3tools/client-runtime/zerops/ag
 import { crewRunsLine, type CrewRunsOn } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { AgentModels } from "~/components/chat/modelListState";
+import type { LoginActStatus } from "~/zerops/loginAct.logic";
 import {
   resolveAgentAuthorizer,
   resolveAgentOwnership,
 } from "@t3tools/client-runtime/zerops/agentOwnership";
-import { ZeropsAgentId, type ZeropsAgentAuth, type ZeropsUserId } from "@t3tools/contracts";
+import {
+  ZeropsAgentId,
+  type ZeropsAgentAuth,
+  type ZeropsLogin,
+  type ZeropsUserId,
+} from "@t3tools/contracts";
 import type { RecordedAgentSignIn } from "@t3tools/client-runtime/zerops/mateSignIn";
 
 type AgentRowAction =
@@ -41,6 +47,36 @@ interface AgentRowOptions {
   readonly loginCount: number;
   readonly signOutError?: string | undefined;
   readonly usageLimit?: string | undefined;
+}
+
+const ACT_FAILED = {
+  "sign-out": "Couldn't sign out: ",
+  remove: "Couldn't remove it: ",
+} as const satisfies Record<NonNullable<LoginActStatus["act"]>, string>;
+
+/** What a further login's row says of its last sign-out or removal, where that failed. */
+export const loginActFailure = (status: LoginActStatus | undefined): string | undefined =>
+  status?.act === undefined || status.error === undefined
+    ? undefined
+    : ACT_FAILED[status.act] + status.error;
+
+/**
+ * Whether a further login's row offers Sign out: to its signer, or anyone where none is recorded.
+ * A sign-out that failed can be pressed again even when the credential is already gone.
+ */
+export function extraLoginSignsOut(
+  login: Pick<ZeropsLogin, "kind" | "state" | "signedInBy">,
+  viewer: ZeropsUserId | undefined,
+  status: LoginActStatus | undefined,
+): boolean {
+  // A subscription with its credential in this container holds a login, whatever its check says;
+  // reconnect names a login the project had that this container lacks (ZeropsTurnAdmission).
+  const holds =
+    login.kind === "subscription" &&
+    login.state !== "not-authorized" &&
+    login.state !== "reconnect";
+  const failed = status?.act === "sign-out" && status.error !== undefined;
+  return (holds || failed) && (login.signedInBy === undefined || login.signedInBy === viewer);
 }
 
 export function agentsInCatalogueOrder(agents: ReadonlyArray<ZeropsAgentAuth>) {
@@ -98,7 +134,7 @@ export function agentRowView(agent: ZeropsAgentAuth, options: AgentRowOptions): 
     };
   if (options.signOutError !== undefined)
     return {
-      line: "Couldn't sign out: " + options.signOutError,
+      line: ACT_FAILED["sign-out"] + options.signOutError,
       tone: "danger",
       action: "retry-sign-out",
     };

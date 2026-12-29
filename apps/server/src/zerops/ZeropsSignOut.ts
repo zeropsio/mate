@@ -110,7 +110,8 @@ export const goneFor = (end: SignOutEnd): boolean =>
 
 const LEFT_WORDS: Readonly<Record<SignOutLeft, string | undefined>> = {
   "sign-in-running": "a sign-in is still running",
-  sessions: "a session on it is still running",
+  // The step also fails where the server cannot tell whether one runs.
+  sessions: "a session on it may still be running",
   logout: undefined,
   credential: "its credential is still on this Mate",
   flag: undefined,
