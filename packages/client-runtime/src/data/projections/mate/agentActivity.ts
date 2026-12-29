@@ -259,6 +259,11 @@ export interface ZeropsAgentActivity {
    */
   readonly askedByNotice?: true;
   /**
+   * Its latest ask is a connected assistant's, its words led by the assistant's name
+   * (`ConversationRow.subjectAssistant`): its person asked through it, not here.
+   */
+  readonly askedByAssistant?: true;
+  /**
    * Not a word of now (`restingActivity`): HQ's last word of a Mate it holds no live link of, or a
    * reading whose socket does not stand — its words and its time, at rest, with nothing only true
    * then.
@@ -512,6 +517,9 @@ export function threadAgentActivity(
     ...(thread.latestUserMessagePreview?.from === "task" ? { askedByTask: true as const } : {}),
     ...(thread.latestUserMessagePreview?.from === "mate" ? { askedByMate: true as const } : {}),
     ...(thread.latestUserMessagePreview?.from === "notice" ? { askedByNotice: true as const } : {}),
+    ...(thread.latestUserMessagePreview?.from === "assistant"
+      ? { askedByAssistant: true as const }
+      : {}),
     ...agentActivityLiveStep(thread, resolved.kind, liveStepWords),
     ...(agentActivityWaitsOnHelpers(thread, resolved.kind)
       ? {
@@ -760,6 +768,7 @@ export function rowAgentActivity(
     ...(row.subjectFrom === undefined ? {} : { askedByMate: true as const }),
     ...(row.subjectTask === true ? { askedByTask: true as const } : {}),
     ...(row.subjectNotice === true ? { askedByNotice: true as const } : {}),
+    ...(row.subjectAssistant === true ? { askedByAssistant: true as const } : {}),
     // Engine rows own state and words; their matching overview still owns the live step.
     ...agentActivityLiveStep(main?.id === threadId ? main : {}, kind, liveStepWords),
     ...(state.kind === "working" && state.waitsOnHelpers
