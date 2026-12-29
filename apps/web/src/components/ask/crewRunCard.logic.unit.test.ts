@@ -394,8 +394,6 @@ it("AK-STOPMENU: A crew run card offers Stop behind ··· wherever its run can 
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |       phase === "running" || phase === "planning" || phase === "paused" || phase === "finishing"; →       phase === "running" || phase === "planning" || phase === "paused";
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts | (card.phase !== "finishing" && card.say.words === card.phaseWords) → card.say.words === card.phaseWords
-// witness: apps/web/src/components/ask/crewOnCard.logic.ts | [CREW_PULSE_WORDS.landing(input.mateName)] → []
 it("AK-FINISHSTOP: The card says Wrapping up and where the work goes, with or without a meter. Only Stop stays in the menu; breaks: a person sees no handover and cannot find Stop during a slow push", () => {
   const landed = FIXTURE.board.tasks.map((task) => ({ ...task, state: "landed" as const }));
   for (const tasks of [landed, []]) {

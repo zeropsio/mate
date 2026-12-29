@@ -410,8 +410,6 @@ it("PJ-READYEACH: Needs you lists each finished piece the Mate sends as waiting 
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const key = kind === "ready-to-land" ? task : id; → const key = id;
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | crewNameKey("chat", wait.chat.id) → crewNameKey("chat", wait.seat.id)
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | need.id === need.handle ? seat.turnId : undefined → seat.turnId
 it("PJ-CREWKEYS: Needs you names a finished piece and a chat of any crew and says which crew each is of, two chats where one crewmate sits in two crews; breaks: the row reads Crew, or a press on it opens the first crew", () => {
   const { store, read } = account();
   const wait = { handle: "builder", crew: "second", since: at };
@@ -438,7 +436,7 @@ it("PJ-CREWKEYS: Needs you names a finished piece and a chat of any crew and say
           threadId: null,
           threadKind: "input",
           loginKey: null,
-          turnId: "turn",
+          turnId: TurnId.make("turn"),
         },
       ],
       attention: [],

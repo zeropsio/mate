@@ -752,7 +752,6 @@ it("CA-OTHERCREW: The menu and Needs you name another crew's piece and row by th
   }).toEqual({ need: "Kai", ready: ["Kai", builder.displayName], leadMark: null, row: "Kai" });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   if (id === undefined) return standing.seats.find(named) ?? standing.others.find(named); →   if (id === undefined) return standing.seats.find(named);
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       chatNeeds ? "needs" : "idle", →       "idle",
 it("CA-OTHERCHAT: A question in the conversation of another crew's crewmate is named by them and drawn on their face for who may answer it, and on nobody's for a colleague; breaks: the menu says a crewmate asks while their face stands at rest, or Needs you reads a handle for a name", () => {
   const digest = {

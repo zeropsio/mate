@@ -904,7 +904,7 @@ it("ZV-BEGUNSTANDS: A started task HQ says another word of stays among the app b
     stands,
   });
   const bar = mateBar(input({ tasks: [wrap], openWork: [held("wrap")] }));
-  expect([bar.backlog, bar.inProgress.map((row) => row.title)]).toEqual([[], ["wrap"]]);
+  expect([bar.backlog, bar.inProgress?.map((row) => row.title)]).toEqual([[], ["wrap"]]);
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || change === null) return []; →     if (stop === undefined || change === null || work.mate !== mateProjectId) return [];

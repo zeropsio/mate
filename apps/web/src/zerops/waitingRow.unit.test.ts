@@ -337,7 +337,6 @@ it("CDS-MATEOWNWAITS: A proposed schedule says whose it is, its name and when it
   expect(needsYouEntries(needsYouList(rows)).some(isOrgWait)).toBe(false);
 });
 
-// witness: apps/web/src/zerops/waitingOpens.ts | need.crewId !== undefined → need.kind === "row" && need.crewId !== undefined
 // witness: apps/web/src/zerops/waiting.logic.ts | const crew = item.crewId === undefined ? {} : { crewId: item.crewId }; → const crew = {};
 it("CDS-WAITCREW: A question, a finished piece and a stopped row of a Mate's second crew each open that crew on the crewmate that waits; breaks: the press opens the first crew, where nothing waits", () => {
   const thread = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("main") };
