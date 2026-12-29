@@ -464,3 +464,104 @@ it("DSG-MARK-ONOFF: Ana bolds the last word of a line and takes it off by her ke
   }
   expect(new Set(lines)).toEqual(new Set(["Plum Shop"]));
 });
+
+// witness: packages/shared/src/design/ops.ts |       if (words.trim() !== "") continue; →       continue;
+it("DSG-MARK-EMPTYLOOK: Ana bolds or links a word, Ben types in her look, Ana deletes her own letters there: a fold without Ben's typing yet leaves her look holding no word, and writes no empty look into the page; once his typing comes, his letters stand in her look where it stood, folded from the steps or from the page saved without it; breaks: the saved page holds an empty `<strong>`, a place words are typed into unseen", () => {
+  const text = page("By picture");
+  const base = { text, ids: idsOf(text, "c0") };
+  for (const mark of [BOLD, linkTo("https://example.com")]) {
+    const ana = stepOf(text, "ana.a", 1, 3, 5, mark);
+    const look = "s:ana.a:1:0";
+    const line = ana.ops.find((op) => op.op === "runs")!.id;
+    const runs = (inside: string): ReadonlyArray<WordRun> => [
+      "By ",
+      { node: look, runs: [inside] },
+      "cture",
+    ];
+    const ben: OpStep = {
+      seat: "ben.b",
+      clock: 2,
+      file: FILE,
+      ops: [{ op: "runs", id: line, from: runs("pi"), to: runs("pi bent") }],
+    };
+    const mine: OpStep = {
+      seat: "ana.a",
+      clock: 3,
+      file: FILE,
+      ops: [{ op: "runs", id: line, from: runs("pi bent"), to: runs(" bent") }],
+    };
+    const saved = fileNow(FILE, base, [ana, mine]).file!;
+    const open = /<[^>]+>/u.exec(folded(text, [ana]).words!)![0];
+    expect([
+      wordsOf(saved.text),
+      wordsOf(fileNow(FILE, base, [ana, ben, mine]).file?.text),
+      wordsOf(fileNow(FILE, saved, [ana, ben, mine]).file?.text),
+    ]).toEqual([
+      "By cture",
+      `By ${open} bent</${open.slice(1, open.search(/[ >]/u))}>cture`,
+      `By ${open} bent</${open.slice(1, open.search(/[ >]/u))}>cture`,
+    ]);
+  }
+});
+
+// witness: packages/shared/src/design/ops.ts |       if (one.op.html.replace(/<[^>]*>/gu, "").trim() === "") continue; →       if (false) continue;
+it("DSG-MARK-EMPTYKEPT: Elements put in among a line's words with no word of their own stay in the page: a picture, a component's set, a dot an agent or a person put in empty, a link round a picture alone; breaks: a fold takes every picture and status dot placed in a line out of the page", () => {
+  const text = page("Hello world");
+  const base = { text, ids: idsOf(text, "c0") };
+  const line = stepOf(text, "ana.a", 1, 6, 11, BOLD).ops.find((op) => op.op === "runs")!.id;
+  const among = { chars: 5, spaceBefore: true, spaceAfter: false };
+  const put = (seat: string, html: string) =>
+    wordsOf(
+      fileNow(FILE, base, [
+        {
+          seat,
+          clock: 2,
+          file: FILE,
+          ops: [{ op: "insert", id: `s:${seat}:2:0`, html, parent: line, after: null, among }],
+        },
+      ]).file?.text,
+    );
+  const dot = '<span class="size-2 rounded-full bg-primary"></span>';
+  expect([
+    put("ana.a", '<img src="./assets/a.png" alt="">'),
+    put("ana.a", '<x-set name="Button" style="background-color: #d03cd6"></x-set>'),
+    put("juno", dot),
+    put("ana.a", dot),
+    put("ana.a", '<a href="/x"><img src="./assets/a.png" alt=""></a>'),
+  ]).toEqual([
+    'Hello <img src="./assets/a.png" alt="">world',
+    'Hello <x-set name="Button" style="background-color: #d03cd6"></x-set>world',
+    `Hello ${dot}world`,
+    `Hello ${dot}world`,
+    'Hello <a href="/x"><img src="./assets/a.png" alt=""></a>world',
+  ]);
+});
+
+// witness: packages/shared/src/design/ops.ts |       if (look === undefined || !WORD_LOOKS.has(look.tag)) continue; →       if (look === undefined) continue;
+it("DSG-MARK-EMPTYBOX: A box put in among a card's words with words of its own, its words taken out after, stays in the page empty: it is no look; breaks: a box whose words Ben deleted is taken out of the page at the next fold", () => {
+  const among = { chars: 5, spaceBefore: true, spaceAfter: false };
+  const card = `<title>Home</title>\n<body>\n  <div class="card">Hello world</div>\n</body>\n`;
+  const cardIds = idsOf(card, "c0");
+  const box = "s:ana.a:2:0";
+  const boxed = fileNow(FILE, { text: card, ids: cardIds }, [
+    {
+      seat: "ana.a",
+      clock: 2,
+      file: FILE,
+      ops: [
+        {
+          op: "insert",
+          id: box,
+          html: '<div class="box">h3</div>',
+          parent: [...cardIds.values()].at(-1)!,
+          after: null,
+          among,
+        },
+      ],
+    },
+    { seat: "ben.b", clock: 3, file: FILE, ops: [{ op: "runs", id: box, from: ["h3"], to: [] }] },
+  ]).file?.text;
+  expect(/<div class="card">(.*)<\/div>/u.exec(boxed ?? "")?.[1]).toBe(
+    'Hello <div class="box"></div>world',
+  );
+});

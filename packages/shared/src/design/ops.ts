@@ -21,6 +21,7 @@ import {
   textHtml,
 } from "./edit.ts";
 import { designFileKind } from "./format.ts";
+import { WORD_LOOKS } from "./wordMarks.ts";
 import { type HoldsSaid, holdsStep } from "./holds.ts";
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
 import type { NodeId, ScreenTree, TextRange, WordRun } from "./model.ts";
@@ -3699,6 +3700,30 @@ function foldPage(
         lose(one, missing);
         break;
       }
+    }
+  }
+  // A look or a link put in with words of a line (its own html held them, or it was put round
+  // standing ones) that holds neither words nor any element now (two people's words laid round
+  // it, the letters it is to hold not come yet) is not written: an empty element is a place words
+  // go unseen. What was born empty (a dot, an icon's holder, a picture) and what holds an element
+  // (a link round a picture) stay. Only here, as the page is written: while the fold works it
+  // stands, so a later step's words in it stand where it stood.
+  for (let again = true; again;) {
+    again = false;
+    for (const one of placed) {
+      if (!one.live || one.op.op !== "insert" || one.op.among === undefined) continue;
+      if (one.op.html.replace(/<[^>]*>/gu, "").trim() === "") continue;
+      const look = elOf(doc, one.op.id);
+      if (look === undefined || !WORD_LOOKS.has(look.tag)) continue;
+      if (look?.parent == null || !look.kids.every((kid) => typeof kid === "string")) continue;
+      const words = look.kids.join("");
+      if (words.trim() !== "") continue;
+      // A blank it held stays where it stood.
+      const { kids } = look.parent;
+      const at = kids.indexOf(look);
+      kids[at - 1] = `${String(kids[at - 1])}${words}`;
+      cut(doc, look);
+      again = true;
     }
   }
   return {

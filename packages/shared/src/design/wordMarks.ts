@@ -57,6 +57,8 @@ const TAG_LOOKS: Readonly<Record<string, Partial<Record<MarkedProperty, string>>
 const LINK_ATTRIBUTES = new Set(["href", "target", "rel", "download"]);
 /** Elements that are a look and nothing else: with none left, they are not written. */
 const LOOK_TAGS = new Set(["strong", "b", "em", "i", "u", "s", "span"]);
+/** What a look on a line's words is written as: a look's element, or a link. */
+export const WORD_LOOKS: ReadonlySet<string> = new Set([...LOOK_TAGS, "a"]);
 
 const TOGGLES = {
   bold: { property: "font-weight", tag: "strong", on: "700", off: "400" },
