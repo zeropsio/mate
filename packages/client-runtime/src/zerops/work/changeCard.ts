@@ -42,6 +42,7 @@ import {
   type ProcessMate,
   type ProcessNamedDraft,
   type ProcessPerson,
+  mergeAsksNobody,
   mergeWord,
   processSteps,
   type ProcessReader,
@@ -538,14 +539,14 @@ const repairsMerge = (now: ChangeNow): boolean =>
   (now.trouble?.is === "clash" ||
     (now.trouble?.is === "not-merged" && now.trouble.onceFixed === true));
 
-/** Merging by hand what HQ merges by itself, sooner: only where HQ offers it, and never in the seat. */
+/** Merge by hand while `mergeAsksNobody`: only where HQ offers it, and never in the seat. */
 const mergeNowOf = (
   work: WorkProcess,
   now: ChangeNow,
   facts: CardFacts,
 ): Pick<ChangeCardModel, "mergeNow"> =>
   (work.at === "checked" || work.at === "setup") &&
-  work.mergesItself === true &&
+  mergeAsksNobody(work) &&
   work.mayMerge === true &&
   now.is !== "pressed"
     ? { mergeNow: { ...mergeOffer(work, facts), label: PROCESS_STEP.mergeNow } }

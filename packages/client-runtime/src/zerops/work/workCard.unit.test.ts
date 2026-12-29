@@ -3643,6 +3643,36 @@ it("WSA-MERGESALONE: While HQ merges an accepted change by itself, whatever it w
   expect(seen(pressed)).toMatchObject({ presses: ["merge"], mergeNow: undefined });
 });
 
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   work.mergesItself === true || work.mateFixes === true; →   work.mergesItself === true;
+it("WSA-MERGESTILL: A merger may still merge a change whose Mate repairs a check GitHub doesn’t require, by a quiet Merge now on its card and on the sheet's Merge step, only where HQ offers it, while the card says its Mate is fixing it; breaks: a person who may merge waits for a repair the merge does not need", () => {
+  const repaired = (merge: boolean, more: object = {}) => {
+    const { presses, held, says, mergeNow, sheet } = cardFrom(
+      {
+        ...standingLiterals.notMergedCheck,
+        may: merge ? ["review", "merge", "drop"] : ["review", "drop"],
+        asks: false,
+        next: { who: "mate", move: "describe" },
+        ...more,
+      },
+      "dana",
+    );
+    return { presses, held, says, mergeNow, sheet };
+  };
+  const said = { presses: [], held: "Merge", says: "Lark is fixing it" };
+  expect(repaired(true)).toEqual({
+    ...said,
+    mergeNow: "Merge now",
+    sheet: ["Merge", "quiet Merge now"],
+  });
+  expect(repaired(false)).toEqual({ ...said, mergeNow: undefined, sheet: ["Merge"] });
+  // Its Accept kept for the repair merges it by itself after: sooner is still theirs.
+  expect(repaired(true, { acceptWish: "merge" })).toMatchObject({
+    presses: [],
+    mergeNow: "Merge now",
+    sheet: [expect.any(String), "quiet Merge now"],
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeWork.ts | (change.automaticMerge === true && change.standing?.change?.kind === "mergeable"), → false,
 it("WSA-MERGESITSELF: A change HQ merges by itself, unchecked or accepted to merge and checked, says Merging… until it lands, with no Merge and no ask beside it; breaks: a live Merge shows for a second before the change merges alone, and a press on it is refused", () => {
   const seat = (

@@ -765,6 +765,13 @@ const HqChangeNext = Schema.Struct({
   waitsAnswer: Schema.optionalKey(Schema.Boolean),
 });
 export type HqChangeNext = typeof HqChangeNext.Type;
+/** A next move whose `who` or `move` this build does not know reads as `null`, so its change stays readable. */
+const UnreadChangeNext = Schema.Struct({ move: Schema.String }).pipe(
+  Schema.decodeTo(
+    Schema.Null,
+    SchemaTransformation.transform({ decode: () => null, encode: () => ({ move: "unknown" }) }),
+  ),
+);
 
 /** A port of a listener or a page: 1-65535. */
 const ListenerPort = Schema.Number.check(
@@ -1134,7 +1141,7 @@ export const HqChangeLifecycleFields = {
   standing: HqChangeStanding,
   may: HqChangeOffers,
   asks: Schema.Boolean,
-  next: Schema.optionalKey(Schema.NullOr(HqChangeNext)),
+  next: Schema.optionalKey(Schema.Union([Schema.Null, HqChangeNext, UnreadChangeNext])),
   /** The address the change offers to open, `null` for none. */
   open: Schema.NullOr(HqOpen),
 };

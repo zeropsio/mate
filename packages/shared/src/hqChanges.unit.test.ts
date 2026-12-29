@@ -1,6 +1,7 @@
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
-import { HqChangeStanding } from "./hqChanges.ts";
+import { HqChange, HqChangeStanding } from "./hqChanges.ts";
 import { HqNavigationChange, HqNavigationReleaseOffer } from "./hqStream.ts";
 
 // witness: packages/shared/src/hqStream.ts | changeCount: Schema.Int, → changeCount: Schema.optionalKey(Schema.Int),
@@ -74,6 +75,54 @@ it("SH-SETUP-WAIT: Change navigation keeps HQ's wait for setup, the change that 
     next: { who: null, move: "wait-setup" },
   };
   expect(Schema.decodeUnknownSync(HqNavigationChange)(waiting)).toEqual(waiting);
+});
+
+// witness: packages/shared/src/hqChanges.ts | Schema.Union([Schema.Null, HqChangeNext, UnreadChangeNext]) → Schema.Union([Schema.Null, HqChangeNext])
+it("SH-NEXT-UNKNOWN: A change whose next move this build does not know is read, with its standing and what HQ offers on it, its next move `null`, and a known one is kept whole; breaks: a word HQ adds takes the change off the page of the day before", () => {
+  const listed = {
+    repos: [{ repo: "web", hasHead: true }],
+    number: 14,
+    title: "Opening hours",
+    mateProjectId: "mate",
+    state: "open",
+    updatedAt: "2026-11-28T10:00:00Z",
+    standing: { draft: null, change: { kind: "mergeable" } },
+    may: ["review", "merge", "drop"],
+    asks: true,
+    open: null,
+  };
+  const { repos: _listed, ...shared } = listed;
+  const whole = {
+    ...shared,
+    appId: "app",
+    repos: [
+      {
+        repo: "web",
+        head: "b".repeat(40),
+        mergedSha: null,
+        landedHead: null,
+        mergeability: "clean",
+        behind: false,
+      },
+    ],
+    body: "",
+    openedAt: "2026-11-28T09:00:00Z",
+    mergedAt: null,
+    closedAt: null,
+    comments: 0,
+  };
+  const known = { who: "mate", move: "describe", waitsAnswer: true };
+  const read = (next: unknown) => [
+    Option.getOrNull(Schema.decodeUnknownOption(HqNavigationChange)({ ...listed, next })),
+    Option.getOrNull(Schema.decodeUnknownOption(HqChange)({ ...whole, next })),
+  ];
+  const kept = { standing: listed.standing, may: listed.may, asks: true };
+  for (const next of [
+    { who: ["dana"], move: "a-word-of-tomorrow" },
+    { who: "a-role-of-tomorrow", move: "merge" },
+  ])
+    for (const change of read(next)) expect(change).toMatchObject({ ...kept, next: null });
+  for (const change of read(known)) expect(change).toMatchObject({ ...kept, next: known });
 });
 
 // witness: packages/shared/src/hqChanges.ts | notes: Schema.optionalKey(Schema.Array(Schema.Literal("checks state"))), → notes: Schema.optionalKey(Schema.Array(Schema.Literals(["checks state", "accepted by rule"]))),

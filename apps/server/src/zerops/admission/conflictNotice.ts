@@ -36,10 +36,12 @@ type ChangeOutcome = Pick<LinkedMate, "appId"> & {
 /**
  * Whose turn the clash of one side of the change is, by HQ's one next move: `run` where it is the Mate's
  * `merge-main`, a wait's or the other side's `wait`, `not-asked` where people hold it. HQ names one move for the
- * whole change and a Draft's comes first, so an Accepted version under a Draft waits. An older HQ names none: `run`.
+ * whole change and a Draft's comes first, so an Accepted version under a Draft waits. An older HQ sends no `next`:
+ * `run`. A `null` one on an open change is a move this build does not know: `wait`.
  */
 const clashTurn = (own: OpenChange, side: "draft" | "accepted"): "run" | "wait" | "not-asked" => {
-  if (own.next == null) return "run";
+  if (own.next === undefined) return "run";
+  if (own.next === null) return "wait";
   if (side === "accepted" && own.standing?.draft != null) return "wait";
   // GitHub is disconnected: whoever connects it again goes first, and the clash is judged after.
   if (own.next.who === null || own.next.who === "structure-writers") return "wait";
@@ -136,6 +138,8 @@ export function refusalNoticeDelivery(
       standing?.kind === "sending"
     )
       return "wait";
+    // A move this build does not know: whether it is the Mate's is not said.
+    if (own?.next === null) return "wait";
     if (own?.next?.who === "mate") return "run";
   }
   const settled = settlementOf(about, standing, linked);

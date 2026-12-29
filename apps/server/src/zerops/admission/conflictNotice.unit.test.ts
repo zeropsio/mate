@@ -444,7 +444,7 @@ it("TA-CLASHMERGE: A conflict notice for an Accepted version whose Merge a clash
 });
 
 // witness: apps/server/src/zerops/admission/conflictNotice.ts |   if (side === "accepted" && own.standing?.draft != null) return "wait"; →   if (side === "accepted" && own.next === null) return "wait";
-it("TA-CLASHTURN: A clash's notice starts a run only while HQ names the merge of main as the Mate's next move for the side it tells: a Draft's for its own heads, an Accepted version's while no Draft stands on it; it waits while HQ or the other side holds the change, is settled where people review it, and an older HQ that names no next move starts it; breaks: a Mate starts a repair while the card asks a person, or repairs the Accepted version's clash in the middle of a Draft", () => {
+it("TA-CLASHTURN: A clash's notice starts a run only while HQ names the merge of main as the Mate's next move for the side it tells: a Draft's for its own heads, an Accepted version's while no Draft stands on it; it waits while HQ or the other side holds the change, is settled where people review it, waits while this build cannot read the move HQ names, and an older HQ that names no next move starts it; breaks: a Mate starts a repair while the card asks a person, or repairs the Accepted version's clash in the middle of a Draft", () => {
   type Next = NonNullable<Parameters<typeof conflictNoticeDelivery>[2]>["next"];
   const { id, about } = notice;
   const mates: Next = { who: "mate", move: "merge-main" };
@@ -476,6 +476,7 @@ it("TA-CLASHTURN: A clash's notice starts a run only while HQ names the merge of
         people: said(side, { who: ["ann"], move: "review" }),
         disconnected: said(side, { who: "structure-writers", move: "reconnect" }),
         older: said(side, undefined),
+        unread: said(side, null),
       },
       side,
     ).toEqual({
@@ -485,6 +486,7 @@ it("TA-CLASHTURN: A clash's notice starts a run only while HQ names the merge of
       people: "not-asked",
       disconnected: "wait",
       older: "run",
+      unread: "wait",
     });
   expect(said("accepted", mates, true)).toBe("wait");
 });
@@ -647,7 +649,7 @@ it("TA-REFUSALGATE: A refusal notice runs only while its open change stands at t
 });
 
 // witness: apps/server/src/zerops/admission/conflictNotice.ts |     settled: settled === "obsolete" && head === about.head ? "not-asked" : settled, →     settled,
-it("TA-REFUSALNOTASKED: A refusal notice of the head its open change still stands at, whose repair HQ asks of someone other than its Mate or of nobody, settles as never its Mate's, never as a change that moved on, while one a push moved on settles as moved on; breaks: a Merge refused while its author holds the next move reads under its card that the change changed after HQ couldn't merge it", () => {
+it("TA-REFUSALNOTASKED: A refusal notice of the head its open change still stands at, whose repair HQ asks of someone other than its Mate or of nobody, settles as never its Mate's, never as a change that moved on, and waits while this build cannot read whom HQ asks, while one a push moved on settles as moved on; breaks: a Merge refused while its author holds the next move reads under its card that the change changed after HQ couldn't merge it", () => {
   const head = "b".repeat(40);
   const about = {
     appId: "app",
@@ -671,6 +673,7 @@ it("TA-REFUSALNOTASKED: A refusal notice of the head its open change still stand
     [
       refusalNoticeDelivery("r", about, at(head, { who: ["author-1"], move: "review" }), undefined),
       refusalNoticeDelivery("r", about, at(head, { who: null, move: "wait-core" }), undefined),
+      refusalNoticeDelivery("r", about, at(head, null), undefined),
       refusalNoticeDelivery(
         "r",
         about,
@@ -678,7 +681,7 @@ it("TA-REFUSALNOTASKED: A refusal notice of the head its open change still stand
         undefined,
       ),
     ].map(settled),
-  ).toEqual(["not-asked", "not-asked", "obsolete"]);
+  ).toEqual(["not-asked", "not-asked", "wait", "obsolete"]);
 });
 
 // witness: apps/server/src/zerops/admission/conflictNotice.ts | ? build.id === about.buildId && (build.state === "failed" || build.state === "unavailable") → ? true

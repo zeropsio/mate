@@ -139,6 +139,10 @@ export default {
       id: "checks-merges",
       label: "Accepted to merge, then GitHub's checks failed: Lark fixes them and it merges",
     },
+    {
+      id: "checks-merge-now",
+      label: "Checks GitHub doesn't require failed: Lark fixes them, Merge now in ···",
+    },
     { id: "again-merges", label: "That fix handed over: checking again, then merges" },
     {
       id: "clash-repos",

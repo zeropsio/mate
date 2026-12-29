@@ -847,6 +847,25 @@ export default defineFlow(states, {
         links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
       }),
     }),
+    // Checks GitHub doesn't require failed: Lark fixes them, and HQ lets the reader merge it now.
+    "checks-merge-now": signedIn({
+      process: {
+        ...checked,
+        step: hqStep("checked", "not merged", { tone: "failed", cell: "C9" }),
+        mateFixes: true,
+        fixMerges: true,
+        hold: {
+          word: "not merged",
+          failed: true,
+          merge: true,
+          who: { kind: "mate" },
+          reason: "GitHub's checks failed.",
+        },
+      },
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
+      }),
+    }),
     // That fix handed over: checked again, and merged by itself.
     "again-merges": signedIn({
       process: {

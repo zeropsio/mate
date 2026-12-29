@@ -1719,7 +1719,11 @@ function mergePresses(work: {
   return work.mayMerge === true ? [press] : [];
 }
 
-/** Merge by hand beside HQ's own merge, only where HQ offers it to the reader: quiet, never the way on. */
+/** Nobody is asked to merge it: HQ merges it by itself, or its Mate repairs what stopped its merge. */
+export const mergeAsksNobody = (work: Pick<WorkProcess, "mateFixes" | "mergesItself">): boolean =>
+  work.mergesItself === true || work.mateFixes === true;
+
+/** Merge by hand while `mergeAsksNobody`, only where HQ offers it to the reader: quiet, never the way on. */
 const mergeNowPresses = (work: Parameters<typeof mergePresses>[0]): ReadonlyArray<ProcessPress> =>
   mergePresses(work).map((press) => ({
     ...press,
@@ -1751,9 +1755,7 @@ function mergeAhead(
   const alone = work.mergesItself === true || work.fixMerges === true;
   return step("merge", "waiting", mergeWord(work, troubled), {
     ...(alone || actor === undefined ? {} : { actor }),
-    ...(work.at === "checked" && work.mergesItself === true
-      ? { presses: mergeNowPresses(work) }
-      : {}),
+    ...(work.at === "checked" && mergeAsksNobody(work) ? { presses: mergeNowPresses(work) } : {}),
   });
 }
 
