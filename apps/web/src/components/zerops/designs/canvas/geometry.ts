@@ -638,6 +638,165 @@ export const ownOfSeen = (box: SeenBox): Box =>
       }
     : box;
 
+/** A box's corner, as its handles name it. */
+export type Corner = "nw" | "ne" | "se" | "sw";
+export const BOX_CORNERS: ReadonlyArray<Corner> = ["nw", "ne", "se", "sw"];
+
+/** A point of the page in a box's own space (before its turn of `angle` degrees round its middle). */
+export const intoOwn = (box: Box, angle: number, at: Point): Point => {
+  const turn = (-angle * Math.PI) / 180;
+  const mx = box.x + box.width / 2;
+  const my = box.y + box.height / 2;
+  const dx = at.x - mx;
+  const dy = at.y - my;
+  return {
+    x: mx + dx * Math.cos(turn) - dy * Math.sin(turn),
+    y: my + dx * Math.sin(turn) + dy * Math.cos(turn),
+  };
+};
+
+/** The corner's point in the box's own space, and which way is inward from it. */
+const cornerOf = (box: Box, corner: Corner) => ({
+  x: corner.includes("w") ? box.x : box.x + box.width,
+  y: corner.includes("n") ? box.y : box.y + box.height,
+  inX: corner.includes("w") ? 1 : -1,
+  inY: corner.includes("n") ? 1 : -1,
+});
+
+/**
+ * How round a corner pulled to `at` makes a box (its own box, turned `angle` degrees): its handle
+ * stands as far in from the corner across as down, so the radius is the pull's mean way inward,
+ * from 0 to half the shorter side, where the box is as round as it gets.
+ */
+export function cornerPull(box: Box, angle: number, corner: Corner, at: Point): number {
+  const own = intoOwn(box, angle, at);
+  const { x, y, inX, inY } = cornerOf(box, corner);
+  const radius = ((own.x - x) * inX + (own.y - y) * inY) / 2;
+  return Math.min(Math.max(radius, 0), Math.min(box.width, box.height) / 2);
+}
+
+/** A radius as it is written: a theme's radius by its name, full, or a length in pixels. */
+export type HeldRadius =
+  | { readonly kind: "length"; readonly px: number }
+  | { readonly kind: "token"; readonly px: number; readonly name: string }
+  | { readonly kind: "full"; readonly px: number };
+
+/**
+ * A pulled radius held to what is near: none (0), the theme's radii and full (half the shorter
+ * side), each within `reach` of it, the nearest first; else the whole pixels pulled.
+ */
+export function snappedRadius(
+  radius: number,
+  radii: ReadonlyArray<{ readonly name: string; readonly px: number }>,
+  full: number,
+  reach: number,
+): HeldRadius {
+  const near: Array<{ readonly held: HeldRadius; readonly off: number }> = [
+    { held: { kind: "length" as const, px: 0 }, off: Math.abs(radius) },
+    { held: { kind: "full" as const, px: full }, off: Math.abs(full - radius) },
+    ...radii
+      .filter(({ px }) => px > 0 && px < full)
+      .map(({ name, px }) => ({
+        held: { kind: "token" as const, px, name },
+        off: Math.abs(px - radius),
+      })),
+  ].filter(({ off }) => off <= reach);
+  const nearest = near.toSorted((a, b) => a.off - b.off)[0];
+  return nearest?.held ?? { kind: "length", px: Math.round(radius) };
+}
+
+/** Within how many degrees a turn catches at 0, 90, 180 and 270 by itself. */
+export const TURN_CATCH = 3;
+
+/**
+ * The turn of a thing turned `start` degrees whose turning handle is pulled from `from` to `to`
+ * round its `middle`: in whole degrees, in -180..180; ⇧ holds it to 15°, and near a quarter turn
+ * it catches by itself.
+ */
+export function turnAngle(
+  middle: Point,
+  from: Point,
+  to: Point,
+  start: number,
+  steps: boolean,
+): number {
+  const by =
+    (Math.atan2(to.y - middle.y, to.x - middle.x) -
+      Math.atan2(from.y - middle.y, from.x - middle.x)) *
+    (180 / Math.PI);
+  const free = start + by;
+  const quarter = Math.round(free / 90) * 90;
+  const held = steps
+    ? Math.round(free / 15) * 15
+    : Math.abs(free - quarter) <= TURN_CATCH
+      ? quarter
+      : Math.round(free);
+  const turned = ((((held + 180) % 360) + 360) % 360) - 180;
+  return turned === -180 ? 180 : turned;
+}
+
+/**
+ * Where a corner's handle stands in the box's own space: as far in across as down, at the radius
+ * where it is round, never nearer the corner than `inset`, nor past the middle.
+ */
+export function cornerHandleAt(box: Box, corner: Corner, radius: number, inset: number): Point {
+  const { x, y, inX, inY } = cornerOf(box, corner);
+  const into = Math.min(Math.max(radius, inset), Math.min(box.width, box.height) / 2);
+  return { x: x + inX * into, y: y + inY * into };
+}
+
+/**
+ * How large a box's shorter side stands on screen before its corners' handles show: under it they
+ * would stand within a finger of the resize handles, which win.
+ */
+export const CORNERS_SHOWN_FROM = 64;
+/** Whether a box shows its corners' handles: large enough on screen to pull one without the others. */
+export const showsCorners = (box: Box, zoom: number): boolean =>
+  Math.min(box.width, box.height) * zoom >= CORNERS_SHOWN_FROM;
+
+/** What may hold a picture or a field of its own: round where it is drawn, whatever its ground. */
+const ROUND_ANYWAY = new Set([
+  "img",
+  "picture",
+  "video",
+  "canvas",
+  "svg",
+  "iframe",
+  "input",
+  "button",
+  "textarea",
+  "select",
+]);
+/** A table's rows and cells: a corner of theirs rounds nothing that is seen. */
+const NEVER_ROUND = new Set([
+  "table",
+  "thead",
+  "tbody",
+  "tfoot",
+  "tr",
+  "td",
+  "th",
+  "col",
+  "colgroup",
+]);
+
+/**
+ * Whether rounding an element's corners shows: one with a ground of its own (a colour, a picture,
+ * a border) or one that holds a picture or a field; never a line of words with none, nor a
+ * table's row or cell. `style`: its computed look, by CSS name.
+ */
+export function roundable(tag: string, style: Readonly<Record<string, string>>): boolean {
+  const name = tag.toLowerCase();
+  if (NEVER_ROUND.has(name)) return false;
+  if (ROUND_ANYWAY.has(name)) return true;
+  const colour = (style["background-color"] ?? "").replace(/\s/gu, "");
+  const painted =
+    colour !== "" && colour !== "transparent" && !/^rgba\(\d+,\d+,\d+,0\)$/u.test(colour);
+  const picture = (style["background-image"] ?? "none") !== "none";
+  const border = Number.parseFloat(style["border-top-width"] ?? "0") > 0;
+  return painted || picture || border;
+}
+
 export type ResizeHandle = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
 export const RESIZE_HANDLES: ReadonlyArray<ResizeHandle> = [
   "nw",
