@@ -668,6 +668,15 @@ export const MateLinkUp = Schema.Union([
     userId: ZeropsUserId,
     at: Schema.String,
   }),
+  /** Somebody opened a terminal on the Mate's server, at `at` in ms on its clock: a delivery. */
+  Schema.Struct({
+    type: Schema.Literal("entered"),
+    delivery: DeliveryId,
+    at: Schema.Number,
+    way: Schema.String,
+    server: Schema.String,
+    userId: Schema.optionalKey(Schema.String),
+  }),
   /** One attempt to sign an agent in ended, for HQ's log: a delivery that names no person. */
   Schema.Struct({
     type: Schema.Literal("sign-in-ended"),
@@ -1210,6 +1219,12 @@ export const KeyLinkDown = Schema.Union([
     id: Schema.String,
     credential: Schema.NullOr(Schema.String),
     version: Schema.optionalKey(DownVersion),
+  }),
+  /** The last time HQ knows of somebody in a terminal on this server, `null` for none since it was made. */
+  Schema.Struct({
+    type: Schema.Literal("entered"),
+    at: Schema.NullOr(Schema.Number),
+    way: Schema.NullOr(Schema.String),
   }),
   /** Whom HQ records as the Mate's owner, `null` for none: a down value. */
   Schema.Struct({

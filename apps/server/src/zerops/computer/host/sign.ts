@@ -15,6 +15,8 @@ import type * as NodeStream from "node:stream";
 
 import type { ZeropsComputerLevel, ZeropsComputerSystem } from "@t3tools/contracts";
 
+import type { EnteredWord } from "../wire.ts";
+import { whoCame } from "./door.ts";
 import { toolsIn } from "./macTools.ts";
 import { connectedIn, programRuns, runningPid } from "./service.ts";
 import { WINDOWS_SIGN } from "./signWindows.ts";
@@ -23,7 +25,8 @@ import { WINDOWS_SIGN } from "./signWindows.ts";
 export type PressedHere =
   | { readonly act: "stop" }
   | { readonly act: "end-runs" }
-  | { readonly act: "go-on"; readonly stopped: number };
+  | { readonly act: "go-on"; readonly stopped: number }
+  | { readonly act: "let-in"; readonly at: number };
 
 /** One Mate's part of the sign, in words ready to show. */
 export interface SignPart {
@@ -44,6 +47,8 @@ export interface SignFacts {
   readonly app: string | undefined;
   /** Why its Mate does not reach it now, where the person can do something about it. */
   readonly away?: string | undefined;
+  /** Somebody was on the Mate's server: this computer waits for its person. */
+  readonly entered?: EnteredWord | undefined;
 }
 
 const HERE = { mac: "this Mac", windows: "this PC", linux: "this computer" } as const;
@@ -59,7 +64,7 @@ const short = (words: string): string => {
   return one.length > LONGEST ? `${one.slice(0, LONGEST - 1)}…` : one;
 };
 const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
-const clock = (at: number): string => {
+export const clock = (at: number): string => {
   const time = new Date(at);
   return [time.getHours(), time.getMinutes()]
     .map((part) => String(part).padStart(2, "0"))
@@ -75,9 +80,23 @@ export const signPart = ({
   runs,
   app,
   away,
+  entered,
 }: SignFacts): SignPart => {
   // The project tells two Mates of one name apart; once is enough.
   const name = who.replace(/ \(project .*\)$/u, "");
+  if (entered !== undefined) {
+    return {
+      who,
+      title: `${sentence(who)}: closed at ${clock(entered.at)}`,
+      line: whoCame(entered, clock(entered.at)),
+      presses: [
+        { label: `Let ${name} back in`, pressed: { act: "let-in", at: entered.at } },
+        ...(runs.length === 0
+          ? []
+          : [{ label: "Stop what still runs", pressed: { act: "end-runs" } as const }]),
+      ],
+    };
+  }
   if (stopped !== undefined) {
     return {
       who,
@@ -133,7 +152,8 @@ export const writePart = (root: string, part: SignPart): void => put(partFile(ro
 export const press = (root: string, pressed: PressedHere): void => put(pressedFile(root), pressed);
 
 const isPressed = (value: unknown): value is PressedHere => {
-  const { act, stopped } = (value ?? {}) as { act?: unknown; stopped?: unknown };
+  const { act, stopped, at } = (value ?? {}) as { act?: unknown; stopped?: unknown; at?: unknown };
+  if (act === "let-in") return typeof at === "number";
   return act === "stop" || act === "end-runs" || (act === "go-on" && typeof stopped === "number");
 };
 /** What was pressed since the last look, once. */

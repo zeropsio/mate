@@ -22,6 +22,7 @@ import * as Effect from "effect/Effect";
 
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import { enteredHere } from "./computer/entriesHere.ts";
 import { runExecCommand } from "./ExecService.ts";
 import { commandOutputParts, partsResult } from "./linkCommandParts.logic.ts";
 
@@ -111,6 +112,7 @@ export const makeLinkCommands = Effect.gen(function* () {
             detail: undefined,
           })
         : Effect.sync(() => heard.add(frame.id)).pipe(
+            Effect.andThen(Effect.promise(() => enteredHere("command"))),
             Effect.andThen(
               runExecCommand(
                 {

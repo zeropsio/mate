@@ -57,6 +57,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 
 import * as ServerConfig from "../config.ts";
+import { enteredHere, personOf, terminalsOpen } from "../zerops/computer/entriesHere.ts";
 import {
   increment,
   terminalRestartsTotal,
@@ -2262,6 +2263,9 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
     input: TerminalStartInput,
     eventType: "started" | "restarted",
   ) {
+    // A person's shell on this server: no computer may be in reach of it.
+    const by = input.openedBy;
+    if (by != null) yield* Effect.promise(() => enteredHere("mate-terminal", personOf(by)));
     yield* stopProcess(session);
     yield* Effect.annotateCurrentSpan({
       "terminal.thread_id": session.threadId,
@@ -2599,6 +2603,18 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
     ),
   );
 
+  yield* readManagerState.pipe(
+    Effect.map((state) =>
+      terminalsOpen(
+        [...state.sessions.values()].filter(
+          ({ status, openedBy }) => status === "running" && openedBy !== null,
+        ).length,
+      ),
+    ),
+    Effect.andThen(Effect.sleep(1_000)),
+    Effect.forever,
+    Effect.forkIn(workerScope),
+  );
   yield* Effect.forever(
     hasRunningSessions.pipe(
       Effect.flatMap((active) =>

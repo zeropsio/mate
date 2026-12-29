@@ -79,6 +79,8 @@ export interface Hello {
   readonly id: string;
   /** The person just pasted the line there: it becomes one of this Mate's computers. */
   readonly claim: boolean;
+  /** The entry its person read about at the computer and connected again after, by its time. */
+  readonly knows?: number | undefined;
 }
 
 export const encodeHello = (hello: Hello): string =>
@@ -88,9 +90,9 @@ export const decodeHello = (word: string | undefined): Hello | undefined => {
   try {
     const value: unknown = JSON.parse(Buffer.from(word ?? "", "base64url").toString("utf8"));
     if (typeof value !== "object" || value === null) return undefined;
-    const { project, id, claim } = value as Record<string, unknown>;
+    const { project, id, claim, knows } = value as Record<string, unknown>;
     return typeof project === "string" && typeof id === "string" && /^[\w-]{8,64}$/.test(id)
-      ? { project, id, claim: claim === true }
+      ? { project, id, claim: claim === true, ...(typeof knows === "number" ? { knows } : {}) }
       : undefined;
   } catch {
     return undefined;
@@ -103,6 +105,25 @@ export const decodeHello = (word: string | undefined): Hello | undefined => {
  */
 export const ATTACH_ELSEWHERE = 75;
 export const ATTACH_FORGOTTEN = 78;
+/** Somebody was on the Mate's server since the person last allowed it: only they open it again. */
+export const ATTACH_ENTERED = 77;
+
+/** What `attach` prints as it ends so. */
+export interface EnteredWord {
+  /** Which entry a press allows. */
+  readonly at: number;
+  readonly way: string;
+  /** Somebody is on the server now. */
+  readonly now?: boolean | undefined;
+}
+export const enteredWord = (words: string): EnteredWord | undefined => {
+  const line = words.split("\n").findLast((one) => one.startsWith('{"entered":'));
+  try {
+    return line === undefined ? undefined : (JSON.parse(line) as { entered: EnteredWord }).entered;
+  } catch {
+    return undefined;
+  }
+};
 
 /** The pieces a run's output is told in: a byte that says what it is, its length, its bytes. */
 export const OUT = 1;

@@ -62,6 +62,8 @@ export const computerPaths = (baseDir: string) => {
     copies: (id: string) => `${dir}/copies/${id}`,
     /** There once its connection was ended here: a missing record alone never sends a computer away. */
     ended: (id: string) => `${dir}/${id}.ended`,
+    /** There while a computer keeps its link closed, because somebody was on the Mate's server. */
+    closed: (id: string) => `${dir}/${id}.closed`,
     /** What the person decided about each computer's key: let in, or taken back (`entry.ts`). */
     keys: `${dir}/keys`,
   };
@@ -169,9 +171,13 @@ export const chooseComputer = (
 export const describeComputer = (
   computer: Omit<ComputerStatusReport["computers"][number], "id">,
   on?: string,
+  closed = false,
 ): string => {
   const by = on === undefined ? "" : `, --on ${on}`;
   const who = `${computer.name} (${SYSTEM_NAMES[computer.system]} ${computer.version}${by})`;
+  if (closed) {
+    return `${who} closed its connection, because somebody opened a terminal on this Mate's server. Only the person can open it again, at that computer: the sign of the Zerops Mate Connector there says who came how and when. Do not try again, tell them.`;
+  }
   if (!computer.here) {
     return `${who} is not here now. It comes back by itself when it wakes and has a network, also after a restart. If it does not, the person pastes the line for it from Your computers, in the side panel, on that computer again.`;
   }

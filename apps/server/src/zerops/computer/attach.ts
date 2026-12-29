@@ -16,6 +16,17 @@ import { isComputerKey } from "@t3tools/shared/computerKey";
 import { askJson, endComputer, sendAway } from "./client.ts";
 import { decidedKeys, decidedOn, endKey, endYesOf, isLetIn } from "./entry.ts";
 import {
+  addressesKept,
+  claimConnection,
+  claimsKept,
+  entriesKept,
+  type Entry,
+  type EntryWay,
+  keepAddress,
+  noteEntry,
+  watchEntries,
+} from "./entries.ts";
+import {
   type ComputerPaths,
   type ComputerRecord,
   decodeComputerRecord,
@@ -25,6 +36,7 @@ import {
 } from "./record.ts";
 import {
   ATTACH_ELSEWHERE,
+  ATTACH_ENTERED,
   ATTACH_FORGOTTEN,
   forward,
   type Hello,
@@ -36,6 +48,18 @@ import {
 } from "./wire.ts";
 
 const ENDED_LOOK_MS = 20_000;
+const LOOK_FOR_ENTRIES_MS = 5;
+/** A connector may still end one connection as it makes the next. */
+const STANDING_WAIT_MS = 3_000;
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Says at the computer who came, and how `attach` ends then. */
+const entered = (paths: ComputerPaths, id: string, entry: Entry, now: boolean): number => {
+  NodeFS.writeFileSync(paths.closed(id), JSON.stringify(entry));
+  const { at, way } = entry;
+  NodeFS.writeSync(2, `${JSON.stringify({ entered: { at, way, ...(now ? { now } : {}) } })}\n`);
+  return ATTACH_ENTERED;
+};
 
 export const readComputerRecord = (file: string): KeptComputer => {
   try {
@@ -171,6 +195,65 @@ export const attach = async (
   output: NodeStream.Writable,
 ): Promise<number> => {
   const claimedFor = hello.claim ? owner() : undefined;
+  NodeFS.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
+  let came: Entry | undefined;
+  let close = () => {};
+  const comes = (entry: Entry) => {
+    if (came !== undefined) return;
+    came = entry;
+    close();
+  };
+  const watcher = await watchEntries({
+    everyMs: LOOK_FOR_ENTRIES_MS,
+    computers: () => addressesKept(paths),
+    entered: comes,
+    // Nobody hears who comes: the computer dials again, and is heard by the next watcher.
+    deaf: () => process.exit(1),
+  });
+  // Since the computer's person last read who was here.
+  const { last } = entriesKept(paths);
+  if (last !== undefined && last.at !== hello.knows) {
+    watcher.stop();
+    return entered(paths, hello.id, last, false);
+  }
+  // Exactly one connection is nobody else's: the one this link came by.
+  let others = watcher.standing(claimsKept(paths));
+  for (const since = Date.now(); others.length > 1 && Date.now() - since < STANDING_WAIT_MS;) {
+    await pause(200);
+    others = watcher.standing(claimsKept(paths));
+  }
+  const [own1] = others;
+  const stands: EntryWay | undefined =
+    others.length > 1
+      ? others.some(({ web }) => web)
+        ? "web"
+        : "ssh"
+      : entriesKept(paths).open > 0
+        ? "mate-terminal"
+        : watcher.editing()
+          ? "vscode"
+          : undefined;
+  if (stands !== undefined) {
+    watcher.stop();
+    return entered(
+      paths,
+      hello.id,
+      last ?? noteEntry(paths, { at: Date.now(), way: stands }),
+      true,
+    );
+  }
+  if (own1 !== undefined) {
+    claimConnection(paths, own1.key);
+    keepAddress(paths, own1.from);
+  }
+  /** After the cut, which waits for nothing. */
+  const cutBy = async (entry: Entry): Promise<number> => {
+    noteEntry(paths, entry);
+    // The server notes the same visit by its own watcher: one of the two times stays.
+    await pause(100);
+    return entered(paths, hello.id, entriesKept(paths).last ?? entry, false);
+  };
+  if (came !== undefined) return cutBy(came);
   const link = await socketOf(input, output);
   const session = NodeHttp2.connect("http://computer", {
     createConnection: () => link,
@@ -181,13 +264,39 @@ export const attach = async (
     session.on("close", resolve);
   });
   session.once("connect", () => session.setLocalWindowSize(SESSION_WINDOW));
-  const { computer, entry } = await askJson<HostState>(session, "GET", "/state");
-  NodeFS.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
   const socket = paths.socket(hello.id);
+  const callers = new Set<NodeHttp2.ServerHttp2Session>();
+  close = () => {
+    link.destroy();
+    session.destroy();
+    NodeFS.rmSync(socket, { force: true });
+    for (const caller of callers) caller.destroy();
+    if (process.env["MATE_ENTRIES_LOG"] !== undefined || NodeFS.existsSync("/tmp/b23-log")) {
+      NodeFS.appendFileSync("/tmp/b23-cuts.log", `${String(Date.now())} ${JSON.stringify(came)}\n`);
+    }
+  };
+  const { computer, entry } = await askJson<HostState>(session, "GET", "/state").catch((error) => {
+    if (came === undefined) throw error;
+    return {} as HostState;
+  });
+  if (came !== undefined) return cutBy(came);
 
   const server = NodeHttp2.createServer({ settings: { initialWindowSize: WINDOW } });
+  server.on("session", (caller) => {
+    callers.add(caller);
+    caller.on("close", () => callers.delete(caller));
+  });
   server.on("stream", (stream, headers) => {
     stream.on("error", () => {});
+    // The Mate's own server, before it opens a terminal: it waits until the computer is out of reach.
+    if (headers[":path"]?.startsWith("/entered/") === true) {
+      came ??= { at: Date.now(), way: headers[":path"].slice("/entered/".length) as EntryWay };
+      link.destroy();
+      session.destroy();
+      stream.respond({ ":status": 200 });
+      stream.end("true", () => setTimeout(close, 20));
+      return;
+    }
     forward(session, stream, headers);
   });
   server.on("sessionError", () => {});
@@ -199,6 +308,7 @@ export const attach = async (
   // After the socket is there: whoever waits for this computer wakes at the record and finds the link.
   const before = readComputerRecord(paths.record(hello.id));
   const leave = () => {
+    watcher.stop();
     session.destroy();
     NodeFS.rmSync(socket, { force: true });
     return wasEnded(paths, hello.id) ? ATTACH_FORGOTTEN : ATTACH_ELSEWHERE;
@@ -237,6 +347,7 @@ export const attach = async (
     return leave();
   }
 
+  NodeFS.rmSync(paths.closed(hello.id), { force: true });
   const unwatch = watchLink(session, link, () => session.destroy());
   const look = setInterval(() => {
     // It was forgotten while it did not answer; it leaves now that it does.
@@ -248,5 +359,7 @@ export const attach = async (
   if (NodeFS.existsSync(socket) && NodeFS.statSync(socket).ino === mine) {
     NodeFS.rmSync(socket, { force: true });
   }
+  if (came !== undefined) return cutBy(came);
+  watcher.stop();
   return 0;
 };

@@ -42,6 +42,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { ServerConfig } from "../config.ts";
 import { readComputerRecords, writeComputerRecord } from "./computer/attach.ts";
+import { closedBy } from "./computer/entries.ts";
 import { type GoAheadGiven, type HandsHeard, makeGoAheads } from "./computer/goAheads.ts";
 import {
   ask,
@@ -90,6 +91,8 @@ export interface ZeropsComputersOptions {
   readonly connect: ZeropsComputerConnect;
   readonly entry: Pick<ZeropsComputerEntry["Service"], "shown" | "changes" | "letIn" | "refuse">;
   readonly readKept: Effect.Effect<KeptComputers>;
+  /** Who was on this server when a computer closed its link, for as long as it stays closed. */
+  readonly closed?: (id: string) => ZeropsConnectedComputer["closed"];
   /** Notes the key a computer offers, before a press can let it in: Forget then takes it off Zerops. */
   readonly noteKey: (id: string, key: string) => Effect.Effect<void>;
   /** One computer's link, or nothing while it is not connected. */
@@ -159,14 +162,17 @@ export const computersState = (
   connect: ZeropsComputerConnect,
   goAhead: (id: string) => ZeropsConnectedComputer["goAhead"] = () => undefined,
   entry?: ZeropsComputersState["entry"],
+  closedBy: (id: string) => ZeropsConnectedComputer["closed"] = () => undefined,
 ): ZeropsComputersState => ({
   type: "state",
   computers: kept.computers.map(({ id, computer }) => {
     const holds = goAhead(id);
+    const closed = closedBy(id);
     return {
       id,
       ...(heard.get(id) ?? quiet(computer, "asking")),
       ...(holds === undefined ? {} : { goAhead: holds }),
+      ...(closed === undefined ? {} : { closed }),
     };
   }),
   connect,
@@ -201,7 +207,14 @@ export const make = (options: ZeropsComputersOptions) =>
     const say = Effect.gen(function* () {
       const entry = yield* options.entry.shown;
       if (kept === undefined) return;
-      const event = computersState(kept, heard, options.connect, goAheads.shown, entry);
+      const event = computersState(
+        kept,
+        heard,
+        options.connect,
+        goAheads.shown,
+        entry,
+        options.closed,
+      );
       if (NodeUtil.isDeepStrictEqual(said, event)) return;
       said = event;
       yield* PubSub.publish(events, { kind: "state", event });
@@ -689,6 +702,7 @@ export const layer = Layer.effect(
       ),
       entry,
       readKept: Effect.sync(() => readComputerRecords(paths)),
+      closed: (id) => closedBy(paths, id),
       watch: watchFolder(paths.dir),
       openLink: (id) =>
         Effect.acquireRelease(

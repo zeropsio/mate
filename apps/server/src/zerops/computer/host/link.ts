@@ -18,6 +18,7 @@ import * as NodeProcess from "node:process";
 
 import {
   ATTACH_ELSEWHERE,
+  ATTACH_ENTERED,
   ATTACH_FORGOTTEN,
   encodeHello,
   type Hello,
@@ -31,7 +32,7 @@ const FIRST_RETRY_MS = 1_000;
 const LAST_RETRY_MS = 60_000;
 const NETWORK_LOOK_MS = 3_000;
 
-export type LinkState = "connected" | "unreachable" | "elsewhere" | "forgotten";
+export type LinkState = "connected" | "unreachable" | "elsewhere" | "forgotten" | "entered";
 
 export interface LinkOptions {
   /** How the Mate is reached inside the project's network. */
@@ -40,6 +41,8 @@ export interface LinkOptions {
   readonly server: NodeHttp2.Http2Server;
   readonly cwd: string;
   readonly said: (state: LinkState, words: string) => void;
+  /** Resolves once this computer may dial: at once, or when its person lets it back in. */
+  readonly mayDial?: () => Promise<void>;
   /** What ssh runs to reach the Mate; nothing where the computer's own network does. */
   readonly proxy?: () => string | undefined;
   /** Whether the Mate, asked from outside, forgot this computer. */
@@ -86,7 +89,13 @@ export const sshArguments = (
 
 /** How the end of a link reads, from how ssh or `attach` ended. */
 export const endedAs = (code: number | null): LinkState =>
-  code === ATTACH_FORGOTTEN ? "forgotten" : code === ATTACH_ELSEWHERE ? "elsewhere" : "unreachable";
+  code === ATTACH_FORGOTTEN
+    ? "forgotten"
+    : code === ATTACH_ENTERED
+      ? "entered"
+      : code === ATTACH_ELSEWHERE
+        ? "elsewhere"
+        : "unreachable";
 
 /** What tells one network from another: the addresses this computer has. */
 const network = (): string =>
@@ -170,9 +179,14 @@ const linkOnce = (options: LinkOptions) =>
 export const keepLink = async (options: LinkOptions): Promise<void> => {
   let retry = FIRST_RETRY_MS;
   while (true) {
+    await options.mayDial?.();
     const { state, held, words } = await linkOnce(options);
     options.said(state, words);
     if (state === "forgotten") return;
+    if (state === "entered") {
+      retry = FIRST_RETRY_MS;
+      continue;
+    }
     if (held) retry = FIRST_RETRY_MS;
     else if (await options.forgotten?.()) {
       options.said("forgotten", "");

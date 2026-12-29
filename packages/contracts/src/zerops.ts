@@ -1243,6 +1243,8 @@ export const ZeropsConnectedComputer = Schema.Struct({
   runs: Schema.Array(ZeropsComputerRun),
   /** Someone is working on the computer now, so the Mate's clicks wait. */
   inUse: Schema.Boolean,
+  /** It keeps its link closed: somebody was in a terminal on the Mate's server, then and by this way. */
+  closed: Schema.optional(Schema.Struct({ at: Schema.Number, way: Schema.String })),
   /** The person can let the Mate click and type while they use it; one from before it does not say so. */
   takesGoAhead: Schema.optional(Schema.Literal(true)),
   /** They did, and it holds now. */
