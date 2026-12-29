@@ -64,7 +64,6 @@ import { pressDraft } from "../chat/pressDraft";
 import {
   type CrewCardAct,
   type CrewCardActions,
-  type CrewCardReply,
   type CrewCopy,
   type CrewOfferAct,
   type CrewProposal,
@@ -93,7 +92,7 @@ export interface CrewRunCardActions {
   /** A press of the run's: a piece's review, a command to the crew, the run dialog. */
   readonly onAct: (act: CrewCardAct, from: HTMLElement | null) => void;
   /** Sends what the reader wrote: a question's answer, or words for the crew's lead. */
-  readonly onReply: (reply: CrewCardReply, text: string) => void;
+  readonly onReply: CrewCardActions["onReply"];
   /** A piece's row: its review where it waits for this reader's. */
   readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
   /** Each crewmate's face and chat, for a run only its report tells and Ask … to change it. */
@@ -303,7 +302,7 @@ interface CrewRunSurfaceStart {
 interface CrewRunSurface {
   readonly card: CrewRunCard | null;
   readonly onAct: CrewRunCardActions["onAct"];
-  readonly onReply: (reply: CrewCardReply, text: string) => void;
+  readonly onReply: CrewCardActions["onReply"];
   /** Why the last command did not take, until the next one. */
   readonly refused: string | null;
   readonly pressing: CrewPressing | null;
@@ -484,12 +483,15 @@ function useCrewRunSurface({
     acts: viewer.kind === "runs",
     onAct: act,
     // An answer goes to the crewmate who asked; words for a lead that stopped short, to the lead.
-    onReply: (reply, text) =>
-      send(
-        reply.kind === "tell"
-          ? { _tag: "tell", text, mentions: [] }
-          : { _tag: "answer", handle: reply.handle, taskId: reply.taskId, text },
-      ),
+    onReply: (reply, text, taken) => {
+      if (reply.kind === "tell") {
+        crewAct.press({ _tag: "tell", text, mentions: [] }, [], taken);
+      } else {
+        const { handle, taskId, replyKey } = reply;
+        const key = replyKey === undefined ? {} : { replyKey };
+        crewAct.press({ _tag: "answer", handle, taskId, ...key, text }, [], taken);
+      }
+    },
     refused,
     pressing,
     onPiece: (piece, from) => {

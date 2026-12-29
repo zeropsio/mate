@@ -11,7 +11,7 @@ import { type ReactNode, useState } from "react";
 
 import { CrewLineBlock } from "../zerops/process/ChangeCard";
 import type { CrewCardActions, CrewCardReply, CrewOnCard } from "./crewOnCard.logic";
-import { CrewPieces, CrewPiecesFold, CrewReplyField, CrewTurn } from "./CrewWorker";
+import { CrewPieces, CrewPiecesFold, CrewReplyField, CrewTurn, useReplyDraft } from "./CrewWorker";
 import { PiecesMeter } from "./EndedRunRow";
 import { WorkSheetAsk } from "../zerops/review/workSheetDock";
 import { useCrewRunSheet } from "./useCrewRunSheet";
@@ -57,6 +57,7 @@ export function CrewInDraftNote({
   readonly onClose: () => void;
 }) {
   const { read, dialog } = useCrewInDraft(run, onClose);
+  const draftState = useReplyDraft();
   const [own, setOwn] = useState<boolean | null>(null);
   if (read === null) return dialog;
   const { crew, actions } = read;
@@ -65,7 +66,7 @@ export function CrewInDraftNote({
     <>
       {crew.waits ? (
         <WorkSheetAsk>
-          <CrewTurn actions={actions} crew={crew} listed={open} />
+          <CrewTurn draftState={draftState} actions={actions} crew={crew} listed={open} />
         </WorkSheetAsk>
       ) : null}
       <CrewLineBlock

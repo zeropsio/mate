@@ -30,6 +30,7 @@ import {
   CrewSays,
   crewSaysFirst,
   CrewTurn,
+  useReplyDraft,
 } from "./CrewWorker";
 
 /** A crew's name and its people, with its task between them (`task`), or the place one goes. */
@@ -148,6 +149,7 @@ export function CrewAtTask({
   readonly also?: ReactNode;
   readonly picked?: string | null;
 }) {
+  const draftState = useReplyDraft();
   const says = <CrewSays actions={actions} crew={crew} listed />;
   return (
     <section aria-label={crew.name} className="grid min-w-0 gap-4 px-4 pt-3.5 pb-3">
@@ -176,7 +178,7 @@ export function CrewAtTask({
         }
       />
       {crew.waits ? (
-        <CrewTurn actions={actions} crew={crew} listed />
+        <CrewTurn draftState={draftState} actions={actions} crew={crew} listed />
       ) : still === null ? null : (
         <div className="grid min-w-0 grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3">
           <span className="flex h-5 items-center justify-center">

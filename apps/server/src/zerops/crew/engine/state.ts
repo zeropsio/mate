@@ -1723,6 +1723,20 @@ export const wokenFor = (state: CrewState, key: string): boolean => state.lead.w
 export const questionKey = (task: Pick<TaskRecord, "id" | "askedAt">): string =>
   `question:${task.id}:${task.askedAt ?? 0}`;
 
+/**
+ * What words for the lead answer: its question, once per asking, else what it last said. The web
+ * sends the key back with the answer, so that late words never answer a newer question.
+ */
+export const leadReplyKey = (
+  state: Pick<CrewState, "lead" | "members">,
+  handle: string,
+): string => {
+  const asked = state.lead.questions[handle];
+  return asked === undefined
+    ? `said:${handle}:${state.members[handle]?.lastEnd?.at ?? 0}`
+    : `question:${handle}:${asked.at}`;
+};
+
 /** The questions of one piece its lead takes before the next is the person's. */
 const LEAD_QUESTIONS_MAX = 5;
 

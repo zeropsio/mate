@@ -23,7 +23,7 @@ import { useMemo, useRef, useState } from "react";
 import { RowHeightStepsCtx, useRowHeightSteps } from "../chat/useRowHeightSteps";
 import { CHANGE_CARD_STEP_MS, ChangeCard } from "../zerops/process/ChangeCard";
 import type { PressSaid } from "../zerops/process/ChangeSeat";
-import type { CrewCardAct, CrewCardActions, CrewCardReply, CrewOnCard } from "./crewOnCard.logic";
+import type { CrewCardAct, CrewCardActions, CrewOnCard } from "./crewOnCard.logic";
 import type { CrewRunPiece } from "./crewRunCard.logic";
 
 /** The Draft that holds the task's work, once its Mate opened one: the change's own moment. */
@@ -52,7 +52,7 @@ export interface CrewChangeCardProps {
   readonly opening?: boolean | undefined;
   /** What a press of the crew's does. */
   readonly onAct: (act: CrewCardAct, from: HTMLElement | null) => void;
-  readonly onReply: (reply: CrewCardReply, text: string) => void;
+  readonly onReply: CrewCardActions["onReply"];
   readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
   /** Opens the task's side panel: the card expanded. */
   readonly onOpen: () => void;

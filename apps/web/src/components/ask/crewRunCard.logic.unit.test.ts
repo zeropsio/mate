@@ -428,14 +428,17 @@ it("AK-FINISHSTOP: The card says Wrapping up and where the work goes, with or wi
   }
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     return { handle: need.handle, taskId: need.taskId, choices: need.choices ?? [] }; →     return { handle: need.handle, taskId: need.taskId, choices: [] };
-it("AK44: A crewmate's question that waits on the reader is answered on the run card, in its press's place, to the crewmate who asked and about its piece: by a press per choice the asker offers, else in the reader's own words, and a reader who may not run the crew is offered no answer; breaks: an answer goes to the wrong crewmate, a question's choices go missing, or a colleague is offered an answer the server refuses", () => {
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |       choices: need.choices ?? [], →       choices: [],
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | ...(need.replyKey === undefined ? {} : { replyKey: need.replyKey }), → ...{},
+it("AK44: A crewmate's question that waits on the reader is answered on the run card, in its press's place, to the crewmate who asked and about its piece: by a press per choice the asker offers, else in the reader's own words, with the question's key where the Mate sends one, and a reader who may not run the crew is offered no answer; breaks: an answer goes to the wrong crewmate, a question's choices go missing, or a colleague is offered an answer the server refuses", () => {
   const question = FIXTURE.attention.filter((row) => row.kind === "question");
   const reply = (choices: ReadonlyArray<string> | undefined, viewer: CrewRunViewer = OWNER) =>
     crewRunCard(
       input(
         crewOn({
-          attention: question.map((row) => (choices === undefined ? row : { ...row, choices })),
+          attention: question.map((row) =>
+            choices === undefined ? row : { ...row, choices, replyKey: "question:task-14:1" },
+          ),
           // Nothing to review ahead of it: the question waits first.
           board: { tasks: FIXTURE.board.tasks.filter((task) => task.id !== "task-13") },
         }),
@@ -448,7 +451,12 @@ it("AK44: A crewmate's question that waits on the reader is answered on the run 
     reply(["Per plant"], { kind: "reads", lock: "reads-along", owner: "Dana" }),
   ]).toEqual([
     { handle: "erik", taskId: "task-14", choices: [] },
-    { handle: "erik", taskId: "task-14", choices: ["Per plant", "Per order"] },
+    {
+      handle: "erik",
+      taskId: "task-14",
+      replyKey: "question:task-14:1",
+      choices: ["Per plant", "Per order"],
+    },
     null,
   ]);
 });

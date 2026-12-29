@@ -53,6 +53,8 @@ import {
   changedSince,
   ownsTask,
   plannedFor,
+  leadReplyKey,
+  questionKey,
   isCopyUnread,
 } from "./state.ts";
 import {
@@ -453,7 +455,7 @@ export const pressed = (
       return;
     }
     case "answer":
-      return answer(b, press.handle, press.taskId, press.text, as);
+      return answer(b, press, as);
     case "showOnDev": {
       const member = b.member(press.handle);
       if (member.host === null) throw wrongState(`${member.displayName} has no copy of the code`);
@@ -790,18 +792,21 @@ const asSeen = (
 /** Answers a crewmate's question as the person; the lead's own question when `taskId` is null. */
 const answer = (
   b: Builder,
-  handle: string,
-  taskId: string | null,
-  text: string,
+  { handle, taskId, replyKey, text }: Extract<CrewCommand, { _tag: "answer" }>,
   as: Principal,
 ): void => {
   const member = b.member(handle);
-  if (taskId === null) {
+  const task = taskId === null ? null : b.task(taskId);
+  const current = task === null ? leadReplyKey(b.state, handle) : questionKey(task);
+  // A tab opened before the key existed sends none, and its answer goes to the question that stands.
+  if (replyKey !== undefined && replyKey !== current) {
+    throw wrongState("This answers an earlier question. Clear the field to write a new answer.");
+  }
+  if (task === null) {
     leadHears(b, handle);
     sendTurn(b, member, { text, card: null }, as, "lead-message", null);
     return;
   }
-  const task = b.task(taskId);
   if (task.owner !== handle || task.state !== "blocked") {
     throw wrongState(`Piece ${task.number} is ${task.state}`);
   }

@@ -72,6 +72,7 @@ import {
   loginHold,
   membersInOrder,
   earlyReviewKey,
+  leadReplyKey,
   questionKey,
   reviewKey,
   runLands,
@@ -370,6 +371,7 @@ const taskAttention = (
         ? undefined
         : {
             ...row("question", { text: task.report?.question ?? null }),
+            replyKey: questionKey(task),
             ...choicesOf(task.report?.choices),
           };
     case "ready": {
@@ -490,6 +492,7 @@ const leadAttention = (
   return [
     ...questions.map(([handle, question]) => ({
       ...row(`question:${handle}`, "question", handle, question.text, question.at),
+      replyKey: leadReplyKey(state, handle),
       ...choicesOf(question.choices),
     })),
     ...(proposed.length === 0
@@ -906,6 +909,7 @@ export const crewNeedsYou = (state: CrewState, nowMs: number): ReadonlyArray<Cre
       paths: [],
       host: null,
       ...(unfinished?.run.finishRefused === true ? { unverified: true as const } : {}),
+      ...(left.lead === undefined ? {} : { replyKey: leadReplyKey(state, left.lead.handle) }),
       at: iso(left.at),
     },
   ];

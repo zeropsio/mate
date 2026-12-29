@@ -7135,6 +7135,38 @@ const snapshotNow = (w: CrewWorld) =>
 
 const isoAt = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (replyKey !== undefined && replyKey !== current) { → if (false) {
+it("CD-REPEATEDASK: If another tab answers and the same crewmate asks the same words again, the crew refuses the first question's late answer and keeps the second question open, and an answer that names no question, from a tab opened earlier, is taken; breaks: words typed for one question answer the next, or an open tab can answer nothing", () => {
+  const w = new CrewWorld();
+  working(w);
+  const ask = () => {
+    asks(w, "backend", "Per plant or per order?");
+    turnEnds(w);
+    return snapshotNow(w).attention.find((row) => row.kind === "question")!.replyKey!;
+  };
+  const answer = {
+    _tag: "answer" as const,
+    handle: "backend",
+    taskId: w.task(1).id,
+    replyKey: ask(),
+    text: "Per order",
+  };
+  const first = w.pressRaw(answer, OTHER);
+  w.advance(1000);
+  w.run("backend");
+  const next = ask();
+  const late = w.pressRaw({ ...answer, text: "Per plant" });
+  expect([first._tag, late._tag, w.task(1).state, w.turns("backend")]).toEqual([
+    "Accept",
+    "Reject",
+    "blocked",
+    ["task", "answer"],
+  ]);
+  expect(next).not.toBe(answer.replyKey);
+  const { replyKey: _none, ...keyless } = answer;
+  expect(w.pressRaw(keyless)._tag).toBe("Accept");
+});
+
 // witness: apps/server/src/zerops/crew/engine/project.ts |   choices === undefined || choices.length === 0 ? {} : { choices }; →   ({});
 it("CD160: A crewmate's question, and the lead's own, offers the person the answers its asker named, and a question that named none offers none; breaks: the person types an answer the crewmate already offered as a choice", () => {
   const offered = (choices: ReadonlyArray<string> | undefined) => {

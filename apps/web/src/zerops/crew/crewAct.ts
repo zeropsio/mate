@@ -77,7 +77,10 @@ export function crewPressShown(
     case "answer": {
       const asked = seen?.attention.find(
         (row) =>
-          row.kind === "question" && row.handle === command.handle && row.taskId === command.taskId,
+          row.replyKey === command.replyKey &&
+          row.kind === "question" &&
+          row.handle === command.handle &&
+          row.taskId === command.taskId,
       );
       if (asked === undefined) return true;
       if (snapshot === null) return false;
@@ -125,7 +128,11 @@ export interface CrewAct {
    * `command` last, which the press is: the first that does not take fails it. `false` where a
    * press of the crew's is already under way.
    */
-  readonly press: (command: CrewCommand, before?: ReadonlyArray<CrewCommand>) => boolean;
+  readonly press: (
+    command: CrewCommand,
+    before?: ReadonlyArray<CrewCommand>,
+    onTaken?: () => void,
+  ) => boolean;
 }
 
 /**
@@ -163,7 +170,7 @@ export function useCrewAct(
         ? { key: press.key, command: press.command, word: view.word, cue: view.cue }
         : null,
     refused: press?.failure ?? null,
-    press: (command, before = []) => {
+    press: (command, before = [], onTaken) => {
       if (subject === null || working) return false;
       const pressed: CrewCommandPress = {
         key: crewCommandKey(command),
@@ -188,6 +195,7 @@ export function useCrewAct(
           });
         // Taken, it stays under way until the crew's record shows it (`crewPressState`).
         setPress(subject, { ...pressed, taken: true });
+        onTaken?.();
       })();
       return true;
     },

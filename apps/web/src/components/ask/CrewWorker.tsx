@@ -41,6 +41,7 @@ import {
   type CrewCardActions,
   type CrewCardPress,
   type CrewCardReply,
+  replyFor,
   type CrewOnCard,
   crewHoldsPieces,
 } from "./crewOnCard.logic";
@@ -896,17 +897,28 @@ function CrewPressButton({
 }
 
 /**
+ * The words being written and what they were begun on. The surface around the field holds them, so
+ * they stay when the question goes and another comes.
+ */
+export const useReplyDraft = () =>
+  useState<{ readonly reply: CrewCardReply; readonly text: string } | null>(null);
+
+/**
  * What the reader writes on the card, as every Mate's question card takes it: a press per choice
  * its asker offers, numbered, then a field for their own words, which Enter sends.
  */
 export function CrewReplyField({
   reply,
   onReply,
+  draftState,
 }: {
+  readonly draftState?: ReturnType<typeof useReplyDraft> | undefined;
   readonly reply: CrewCardReply;
   readonly onReply: CrewCardActions["onReply"];
 }) {
-  const [text, setText] = useState("");
+  const local = useReplyDraft();
+  const [draft, setDraft] = draftState ?? local;
+  const text = draft?.text ?? "";
   const answer = text.trim();
   const { working } = reply;
   const held = reply.held === true;
@@ -925,7 +937,7 @@ export function CrewReplyField({
           className="justify-start"
           disabled={held}
           key={choice}
-          onClick={() => onReply(reply, choice)}
+          onClick={() => onReply(reply, choice, () => setDraft(null))}
           size="md"
           variant="secondary"
         >
@@ -943,16 +955,20 @@ export function CrewReplyField({
         className="flex min-w-0 items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (answer.length === 0 || held) return;
-          onReply(reply, answer);
-          setText("");
+          if (draft === null || answer.length === 0 || held) return;
+          onReply(replyFor(draft.reply, reply), answer, () => {
+            setDraft((current) => (current === draft ? null : current));
+          });
         }}
       >
         <span className="flex min-w-0 flex-1">
           <Input
             aria-label={reply.placeholder}
             disabled={held}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value;
+              setDraft(value === "" ? null : { reply: draft?.reply ?? reply, text: value });
+            }}
             placeholder={reply.placeholder}
             value={text}
           />
@@ -977,12 +993,14 @@ const turnInk = (crew: CrewOnCard): string =>
 
 /** The reader's part: their answer's field where the crew asks, then the crew's presses. */
 export function CrewPresses({
+  draftState,
   crew,
   actions,
   listed = false,
 }: {
   readonly crew: CrewOnCard;
   readonly actions: CrewCardActions;
+  readonly draftState?: ReturnType<typeof useReplyDraft>;
   /** The pieces are open: a stopped piece's reason and press stand in its row, not here. */
   readonly listed?: boolean | undefined;
 }) {
@@ -993,7 +1011,9 @@ export function CrewPresses({
   const rest = presses.filter((press) => press.about === undefined);
   return (
     <div className="grid min-w-0 gap-2.5" data-crew-presses="">
-      {crew.reply === null ? null : <CrewReplyField onReply={actions.onReply} reply={crew.reply} />}
+      {crew.reply === null ? null : (
+        <CrewReplyField draftState={draftState} onReply={actions.onReply} reply={crew.reply} />
+      )}
       {/* Several stopped pieces: each says why on its own row, its press beside it, under it on a phone. */}
       {told.length === 0 ? null : (
         <div className="grid min-w-0 gap-5">
@@ -1031,6 +1051,7 @@ export function CrewPresses({
  * where it did not take. Where the open pieces (`listed`) say all of it, no block stands.
  */
 export function CrewTurn({
+  draftState,
   crew,
   actions,
   listed = false,
@@ -1040,6 +1061,7 @@ export function CrewTurn({
   readonly actions: CrewCardActions;
   readonly listed?: boolean | undefined;
   readonly children?: ReactNode;
+  readonly draftState: ReturnType<typeof useReplyDraft>;
 }) {
   // A line one of the presses stands beside is said there, once.
   const notice = crew.presses.some((press) => press.about === crew.notice?.words)
@@ -1076,7 +1098,7 @@ export function CrewTurn({
               )}
             </div>
           )}
-          <CrewPresses actions={actions} crew={crew} listed={listed} />
+          <CrewPresses actions={actions} crew={crew} draftState={draftState} listed={listed} />
           {children}
         </div>
       </Card>

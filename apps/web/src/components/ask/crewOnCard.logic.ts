@@ -277,6 +277,7 @@ export function withCrewPress(
             held: true,
             ...((pressed._tag === "answer" &&
               reply.kind === "answer" &&
+              pressed.replyKey === reply.replyKey &&
               pressed.handle === reply.handle &&
               pressed.taskId === reply.taskId) ||
             (pressed._tag === "tell" && reply.kind === "tell")
@@ -286,8 +287,17 @@ export function withCrewPress(
   };
 }
 
+/**
+ * Where words begun on `begun` go once the card shows `shown`: to what they were begun on, or to
+ * what is shown where the Mate names neither.
+ */
+export const replyFor = (begun: CrewCardReply, shown: CrewCardReply): CrewCardReply =>
+  begun.replyKey === undefined && shown.replyKey === undefined ? shown : begun;
+
 /** What the reader writes on the card: a crewmate's question answered, or its lead told. */
 export interface CrewCardReply {
+  /** What it answers (`CrewAttention.replyKey`); a Mate on an older version sends none. */
+  readonly replyKey?: string | undefined;
   /** `answer` a question's reply; `tell` words for a lead that stopped short. */
   readonly kind: "answer" | "tell";
   readonly handle: string;
@@ -305,8 +315,11 @@ export interface CrewCardReply {
 /** What the crew's presses on the card do, as its host wires them. */
 export interface CrewCardActions {
   readonly onPress: (press: CrewCardPress, from: HTMLElement) => void;
-  /** Sends what the reader wrote: a question's answer, or words for the lead. */
-  readonly onReply: (reply: CrewCardReply, text: string) => void;
+  /**
+   * Sends what the reader wrote: a question's answer, or words for the lead. `taken` runs once the
+   * Mate took it, and not where it refused.
+   */
+  readonly onReply: (reply: CrewCardReply, text: string, taken?: () => void) => void;
   readonly onMenu: (act: CrewCardAct) => void;
   /** A piece's row: its review, where it waits for this reader's. */
   readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;

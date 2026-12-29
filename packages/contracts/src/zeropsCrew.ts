@@ -740,6 +740,8 @@ export const CrewAttention = Schema.Struct({
    * `dependency-elsewhere`.
    */
   text: Schema.NullOr(Schema.String),
+  /** What an answer to this row answers (`answer.replyKey`); absent where the row takes none. */
+  replyKey: Schema.optionalKey(TrimmedNonEmptyString),
   /** The answers a `question` offers to pick from, 2 to 4; absent where it offers none. */
   choices: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Your tree's paths for `landing-wait`; the conflicting paths for `conflict`. */
@@ -1275,7 +1277,13 @@ const crewCommandVariants = {
   /** *Ask to fix* a failed check: one turn as you. */
   askFix: taskRef,
   /** Answers a crewmate's question; `taskId` is `null` for the lead's own question. */
-  answer: { ...handleRef, taskId: Schema.NullOr(CrewTaskId), text: TrimmedNonEmptyString },
+  answer: {
+    ...handleRef,
+    taskId: Schema.NullOr(CrewTaskId),
+    /** The row's `replyKey` the person saw; without it the answer goes to what stands now. */
+    replyKey: Schema.optionalKey(TrimmedNonEmptyString),
+    text: TrimmedNonEmptyString,
+  },
   claimGrant: { ...hostRef, requestId: Schema.optionalKey(Schema.String) },
   claimDeny: { ...hostRef, requestId: Schema.optionalKey(Schema.String) },
   /** *Back to my tree*. */

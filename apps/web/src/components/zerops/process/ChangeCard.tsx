@@ -108,6 +108,7 @@ import {
   CrewPresses,
   CrewProposed,
   CrewTurn,
+  useReplyDraft,
   CrewSays,
   crewSaysFirst,
   CrewWords,
@@ -1224,6 +1225,7 @@ function OpenCard({
   const [hovered, setHovered] = useState<CardPress | undefined>(undefined);
   // The crew's pieces: a hand's choice stands; until one, open while its run is on (`unfolds`).
   const [pieces, setPieces] = useState<boolean | null>(piecesOpen ? true : null);
+  const draftState = useReplyDraft();
   const shown = pressing ? undefined : hovered;
   // While its crew leads, the crew's words, progress and presses stand where the change's would.
   const leads = crew?.leads === true;
@@ -1241,7 +1243,12 @@ function OpenCard({
   // What happens now is read before the pieces, as in the crew's own window.
   const saysFirst = leads && lined && crewSaysFirst(crew);
   const yours = !turn ? null : (
-    <CrewTurn actions={crewActions} crew={crew} listed={piecesShown && lined}>
+    <CrewTurn
+      draftState={draftState}
+      actions={crewActions}
+      crew={crew}
+      listed={piecesShown && lined}
+    >
       {said === undefined ? null : <PressAnswer said={said} />}
     </CrewTurn>
   );

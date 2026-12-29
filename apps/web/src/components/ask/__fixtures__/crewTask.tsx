@@ -33,7 +33,6 @@ import { CrewChangeCard, type CrewTaskChange } from "../CrewChangeCard";
 import { CrewChangeSheet } from "../CrewChangeSheet";
 import {
   type CrewCardAct,
-  type CrewCardReply,
   type CrewCopy,
   type CrewOnCard,
   type CrewOnCardInput,
@@ -186,7 +185,7 @@ export function CrewTaskStill({
   /** A press of the crew's on it; a still does nothing. */
   readonly onAct?: (act: CrewCardAct) => void;
   /** What the reader wrote on it; a still does nothing. */
-  readonly onReply?: (reply: CrewCardReply, text: string) => void;
+  readonly onReply?: CrewCardActions["onReply"];
 }) {
   const crew = given === undefined ? stillCrew(state, frame) : given;
   if (crew === null) return null;
@@ -345,12 +344,14 @@ function usePlayedCard(
   const onAct = (act: CrewCardAct) => {
     if (act.kind === "command") start(act.command);
   };
-  const onReply = (reply: CrewCardReply, text: string) =>
+  const onReply: CrewCardActions["onReply"] = (reply, text, taken) => {
     start(
       reply.kind === "tell"
         ? { _tag: "tell", text, mentions: [] }
         : { _tag: "answer", handle: reply.handle, taskId: reply.taskId, text },
     );
+    taken?.();
+  };
   return { shown, crew: drawn, onAct, onReply };
 }
 

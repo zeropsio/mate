@@ -299,6 +299,8 @@ export interface CrewRunMeter extends CrewProgress {
  * its asker offers, else in the reader's own words.
  */
 interface CrewRunReply {
+  /** What it answers (`CrewAttention.replyKey`). */
+  readonly replyKey?: string | undefined;
   /** The crewmate who asks, by handle. */
   readonly handle: string;
   /** The piece it is about; `null` for the lead's own question. */
@@ -981,7 +983,12 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       return null;
     const need = crew?.attention.find((row) => row.id === waits.needId);
     if (need?.handle == null) return null;
-    return { handle: need.handle, taskId: need.taskId, choices: need.choices ?? [] };
+    return {
+      handle: need.handle,
+      taskId: need.taskId,
+      ...(need.replyKey === undefined ? {} : { replyKey: need.replyKey }),
+      choices: need.choices ?? [],
+    };
   }
 
   /** The presses a need offers, as its row on the Crew tab offers them, in its order. */

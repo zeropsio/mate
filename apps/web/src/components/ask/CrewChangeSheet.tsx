@@ -38,6 +38,7 @@ import {
   CrewSays,
   crewSaysFirst,
   CrewTurn,
+  useReplyDraft,
   CrewWords,
 } from "./CrewWorker";
 
@@ -76,6 +77,7 @@ export function CrewChangeSheet({
 }) {
   // Its pieces stand open while its crew is at them; once a Draft leads, behind its line.
   const [piecesOpen, setPiecesOpen] = useState(crew.leads && crewHoldsPieces(crew));
+  const draftState = useReplyDraft();
   const usedFold = useReviewFold(false);
   const briefFold = useReviewFold(crew.offered);
   const leads = crew.leads || change === undefined;
@@ -107,7 +109,12 @@ export function CrewChangeSheet({
   const asks =
     leads && crew.waits ? (
       <WorkSheetAsk>
-        <CrewTurn actions={actions} crew={crew} listed={crew.lineUp === null && piecesOpen} />
+        <CrewTurn
+          actions={actions}
+          crew={crew}
+          draftState={draftState}
+          listed={crew.lineUp === null && piecesOpen}
+        />
       </WorkSheetAsk>
     ) : null;
   // What the card says and offers beside that; with nothing of either, no room is held for it.
