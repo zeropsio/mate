@@ -5,6 +5,7 @@ import {
   HqWorkActivity,
   HqWorkAskOrNone,
   HqWorkFailures,
+  HqWorkGoal,
   HqWorkHolder,
   HqWorkReach,
   HqWorkSetup,
@@ -43,6 +44,7 @@ export const HqWorkRow = Schema.Struct({
   failed: HqWorkFailures,
   stands: Schema.NullOr(HqWorkStands),
   reach: Schema.optionalKey(HqWorkReach),
+  goal: Schema.optionalKey(HqWorkGoal),
   setup: Schema.optionalKey(HqWorkSetup),
 });
 export type HqWorkRow = typeof HqWorkRow.Type;

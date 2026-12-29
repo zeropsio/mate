@@ -11,6 +11,7 @@ import type { HqWorkAsk, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork
 
 import { changePressWords } from "../applicationLadder.ts";
 import { buildReasonWords } from "../buildWords.ts";
+import { knownRefusalWords } from "../hq/refusals.ts";
 import { changePastActor, type StandingReader } from "../standingReader.ts";
 import { changeReviewLook } from "../draftLook.ts";
 import {
@@ -1366,6 +1367,20 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         },
       );
     }
+    // Its person asked to put it live, so why that stopped comes before where the merge stands.
+    const goal = row.goal;
+    if (goal?.step === "stopped" && !design && why !== "history-unknown")
+      return cell(
+        "M20",
+        {
+          end: goal.end,
+          reason:
+            goal.end !== "refused" || goal.refusal === undefined
+              ? undefined
+              : knownRefusalWords({ code: goal.refusal, reason: goal.refusal }),
+        },
+        { ...opts, composer: "receipt" },
+      );
     // A setup change's merge says in its own words where it goes.
     if (setup) return cell("S5", { design }, { ...opts, composer: "receipt" });
     if (why === "history-unknown") return cell("M16", {}, { ...opts, composer: "receipt" });

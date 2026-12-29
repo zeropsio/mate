@@ -7,6 +7,7 @@ import {
 } from "@t3tools/shared/hqChanges";
 import { HqWorkVerdict, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
+import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { expect, it } from "vite-plus/test";
 
@@ -759,6 +760,38 @@ it("WSA158: A merged change whose own Work record says Stage deploys it reads M1
   const work = mergedVerdict({ ask: null, busy: ["stage"], failed: [] });
   const step = changeWorkStep({ number: ref, state: "merged", work }, reader);
   expect({ cell: step.cell, tone: step.tone }).toEqual({ cell: "M1", tone: "busy" });
+});
+
+// witness: packages/shared/src/hqWorkVerdict.ts | end: Schema.optionalKey(Schema.String), → ends: Schema.optionalKey(Schema.String),
+it("WSA211: A merged change whose Merge and put live stopped reads M20 and says why HQ stopped it, a reason or a refusal this build does not know as not live alone, a running one as merged, and a merged design never of Production; breaks: a person who asked to put it live reads plain Merged and waits for a release nobody starts", () => {
+  const said = (goal: object, change: object = {}) => {
+    const work = mergedVerdict({ ask: null, busy: [], failed: [], goal: { tag: null, ...goal } });
+    const step = changeWorkStep({ number: ref, state: "merged", work, ...change }, reader);
+    return [step.cell, step.explain];
+  };
+  const stopped = (end: string, refusal?: string) =>
+    said({ step: "stopped", end, ...(refusal === undefined ? {} : { refusal }) });
+  expect(stopped("no_production")).toEqual([
+    "M20",
+    "It didn’t go live: this project has no Production yet.",
+  ]);
+  expect(stopped("needs_review")).toEqual([
+    "M20",
+    "It didn’t go live by itself: its release waits for a person’s review.",
+  ]);
+  expect(stopped("no_right", "forbidden")).toEqual([
+    "M20",
+    "It didn’t go live: whoever asked for it may not release.",
+  ]);
+  expect(stopped("refused", "git-unsettled")).toEqual([
+    "M20",
+    "It didn’t go live. The last production hand-over needs to be settled.",
+  ]);
+  expect(stopped("refused", "a_new_refusal")).toEqual(["M20", "It didn’t go live."]);
+  expect(stopped("a_new_end")).toEqual(["M20", "It didn’t go live."]);
+  expect(said({ step: "releasing" })[0]).toBe("M15");
+  const DESIGN = { title: `${DESIGN_CHANGE_TITLE}Checkout`, repos: [{ repo: RECIPE_REPO }] };
+  expect(said({ step: "stopped", end: "no_production" }, DESIGN)[0]).toBe("S5");
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("M6", → return cell("M15",

@@ -371,6 +371,44 @@ it("MN-SETUP-MERGED: A merged setup change says Merged once, by the step that sa
   }).toEqual({ cell: "S5", speaks: false });
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | if (cell === "M20") return sheet → if (cell === "M19") return sheet
+it("MN-PUTLIVE-STOPPED: The sheet of a merged change whose Merge and put live stopped says why under its title; breaks: a person who asked to put it live opens the change and reads nothing but Merged", () => {
+  const {
+    acceptedVersion: _accepted,
+    versions: _versions,
+    ...record
+  } = changeNoticeLiterals.accepted;
+  const change = Schema.decodeUnknownSync(HqChange)({
+    ...record,
+    ...S.mergedInMate,
+    work: {
+      key: "c:25",
+      title: "Postcards",
+      state: "merged",
+      stands: null,
+      goal: { step: "stopped", tag: null, end: "needs_review" },
+    },
+    state: "merged",
+    mergedAt: "2026-01-15T08:26:00.000Z",
+  });
+  const reader = { mateName: "Wren", userId: "dana", person: (id: string) => id };
+  const sheet = changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
+    canViewBase: true,
+    conflictCount: 0,
+    mateName: reader.mateName,
+    nameOf: reader.person,
+    now: Date.parse("2026-01-15T08:30:00Z"),
+    clock: TEST_CLOCK,
+    parts: [],
+    viewerId: reader.userId,
+  });
+  expect([sheet.cell, sheet.speaks, sheet.body]).toEqual([
+    "M20",
+    true,
+    "It didn’t go live by itself: its release waits for a person’s review.",
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | changePastActor(version?.acceptedBy, reader) → changePastActor(authorId ?? undefined, reader)
 it("MN338: The sheet credits the selected version's recorded acceptor after a hand-over and uses You only for that person; breaks: a version is credited to the current author or an unrecorded acceptor", () => {
   const { accepted } = changeNoticeLiterals;

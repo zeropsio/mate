@@ -122,6 +122,19 @@ const HqWorkKeyStands = Schema.Struct({
   since: Schema.NullOr(Schema.String),
 });
 
+/**
+ * Where a Merge and put live stands, by HQ's words (mate-hq `spec/live.md`): `step` is
+ * `checking`, `merging`, `releasing`, `live` or `stopped`. A stopped one names its `end`, and its
+ * `refusal` by code. All three are read as any word, so one HQ adds later leaves the row readable.
+ */
+export const HqWorkGoal = Schema.Struct({
+  step: Schema.String,
+  tag: Schema.NullOr(Schema.String),
+  end: Schema.optionalKey(Schema.String),
+  refusal: Schema.optionalKey(Schema.String),
+});
+export type HqWorkGoal = typeof HqWorkGoal.Type;
+
 /** What runs for a Work key now, and what failed for it. */
 export const HqWorkActivity = Schema.Array(Schema.Literals(["preview", "stage", "release"]));
 export const HqWorkFailures = Schema.Array(
@@ -149,6 +162,7 @@ export const HqWorkVerdict = Schema.Struct({
   acceptedBy: Schema.optionalKey(Schema.String),
   askedOf: Schema.optionalKey(Schema.String),
   reach: Schema.optionalKey(HqWorkReach),
+  goal: Schema.optionalKey(HqWorkGoal),
   setup: Schema.optionalKey(HqWorkSetup),
 });
 export type HqWorkVerdict = typeof HqWorkVerdict.Type;

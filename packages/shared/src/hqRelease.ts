@@ -594,7 +594,7 @@ export type RollbackPlan = typeof RollbackPlan.Type;
  * lacks a service the release needs and no reviewed plan creates it, changes a running service's
  * settings with no reviewed plan or cannot tell whether it does, or the reviewed plan is no longer
  * the one the current facts make; an entry's commit has no setup for its service's tier (its
- * finding beside the refusal names which).
+ * finding beside the refusal names which); a rollback lists a service production no longer has.
  */
 export const RELEASE_REFUSALS = [
   "group_moved",
@@ -615,6 +615,7 @@ export const RELEASE_REFUSALS = [
   "release_settings_review_required",
   "release_settings_unknown",
   "release_setup_missing",
+  "release_rollback_service_missing",
 ] as const;
 
 export type ReleaseRefusal = (typeof RELEASE_REFUSALS)[number];

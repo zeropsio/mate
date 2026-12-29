@@ -485,6 +485,8 @@ export function changeSheetVerdict(
     });
   }
   if (step.state === "merged" || step.state === "live") {
+    // Its moment says when it merged; the sheet says why putting it live stopped.
+    if (cell === "M20") return sheet({ body: step.explain ?? "" });
     if (changeSide?.kind !== "merged") return sheet({ body: "", tone: "done" });
     if (changeSide.reason === "as part of") {
       const carrier =

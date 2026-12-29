@@ -188,7 +188,7 @@ type SaidCell =
 type FactCell =
   | `D${1 | 3 | 4 | 7 | 10 | 12}`
   | `C${1 | 2 | 3 | 4 | "4b" | 5 | 8 | "10-main-moved" | 11 | 12 | 13}`
-  | `M${1 | "1g" | 2 | 6 | 7 | 10 | "14b" | 15 | 16 | 19}`
+  | `M${1 | "1g" | 2 | 6 | 7 | 10 | "14b" | 15 | 16 | 19 | 20}`
   | `L${1 | 2 | 3 | 4}`;
 /** A task's steps: no change's. */
 type TaskCell = `T${number}` | "T2b";

@@ -196,6 +196,8 @@ const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
   release_settings_unknown: SETTINGS_UNKNOWN,
   release_setup_missing:
     "A service this release lists has no matching setup in its zerops.yaml at that commit; its finding names which.",
+  release_rollback_service_missing:
+    "Production has no service this version needs, and a rollback cannot create one. Release what is merged with that service in the setup, then roll back again.",
 };
 
 /** HQ's code for a deploy it will not run again: its release could not create services in Production. */
@@ -719,7 +721,7 @@ export const RELEASE_GATE_WORDS: { readonly [R in HqGateReason]: string } = {
   pending: "Reading what a release would carry…",
   "in-flight": "A release is on its way.",
   "no-group-main":
-    "This project's setup files aren't merged yet, so there is nothing to tag. They come with a merged change to the setup.",
+    "There is nothing to release yet: the project's setup isn't merged, or its part for Production is missing or too large. It comes with a merged change to the setup.",
   "nothing-merged": "Nothing is merged to release.",
   "nothing-new": "Production already runs what is merged.",
   "git-unsettled": "The last production hand-over needs to be settled.",

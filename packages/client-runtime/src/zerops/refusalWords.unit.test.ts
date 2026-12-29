@@ -61,6 +61,7 @@ const REASON_CODES = [
   "release_creation_review_required",
   "release_settings_review_required",
   "release_settings_unknown",
+  "release_rollback_service_missing",
 ];
 
 /** A table's keys as the formatted source spells them: its entries at the first indent, to its closing line. */

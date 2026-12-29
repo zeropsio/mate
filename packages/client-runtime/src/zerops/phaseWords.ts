@@ -984,6 +984,15 @@ const checking = "checking";
 const because = (line: string, reason?: string) =>
   reason === undefined ? `${line}.` : `${line}. ${reason.replace(/[.!?]$/u, "")}.`;
 
+/** Why a Merge and put live stopped once it merged (HQ's `goal.end`), under the word Merged. */
+const PUT_LIVE_STOPPED: Readonly<Record<string, string>> = {
+  no_production: "It didn’t go live: this project has no Production yet",
+  needs_review: "It didn’t go live by itself: its release waits for a person’s review",
+  no_right: "It didn’t go live: whoever asked for it may not release",
+  not_carried: "It didn’t go live: the release didn’t carry it",
+  rides_along: "It changes nothing Production runs, so the next release takes it along",
+};
+
 interface CellEvidence {
   readonly mate: string;
   readonly owner?: string | undefined;
@@ -991,6 +1000,8 @@ interface CellEvidence {
   readonly acceptance?: keyof typeof ACCEPTANCE_MODE_WORDS | undefined;
   readonly at?: string | undefined;
   readonly tag?: string | undefined;
+  /** Why its Merge and put live stopped (M20): HQ's `goal.end`. */
+  readonly end?: string | undefined;
   readonly title?: string | undefined;
   readonly reason?: string | undefined;
   readonly repo?: string | undefined;
@@ -1420,6 +1431,9 @@ export const WORK_CELLS = {
   M15: () => quiet(inMain, "Merged."),
   M16: () => quiet(inMain, "Whether Production has it isn’t known."),
   M19: () => quiet(inMain, "Merged. Nothing can be released yet."),
+  /** Merge and put live merged it, and its release did not follow. */
+  M20: ({ end, reason }) =>
+    quiet(inMain, because(PUT_LIVE_STOPPED[end ?? ""] ?? "It didn’t go live", reason)),
   L1: (input) => quiet(live(input.tag), liveLine(input)),
   L2: ({ tag }) => quiet(live(tag), `Live since ${tag}; later releases kept it.`),
   L3: () => quiet("on Production? Unknown", "Production now runs a deploy Mate didn’t make."),
