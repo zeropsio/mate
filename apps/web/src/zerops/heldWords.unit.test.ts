@@ -104,16 +104,44 @@ it("CDS-HELDWORDS-STEP: held words go once their Mate's conversation is read, ne
   }
 });
 
-// witness: apps/web/src/zerops/heldWords.ts | list.organizations === 1 && → list.organizations > 0 &&
-it("CDS-HELDWORDS-GONE: a Mate missing from its person's one organization, its list whole and live, is gone, and no other list says so; breaks: words to a Mate deleted meanwhile are never shown again, or those to another organization's Mate end in a notice", () => {
-  const whole = { complete: true, live: true, reconnecting: false };
-  const list = { organizations: 1, placements: new Map([["p-Vera", {}]]), status: whole };
-  expect(mateUnlisted("p-Una", list)).toBe(true);
-  expect(mateUnlisted("p-Vera", list)).toBe(false);
-  expect(mateUnlisted("p-Una", { ...list, organizations: 2 })).toBe(false);
-  expect(mateUnlisted("p-Una", { ...list, placements: null })).toBe(false);
-  expect(mateUnlisted("p-Una", { ...list, status: { ...whole, complete: false } })).toBe(false);
-  expect(mateUnlisted("p-Una", { ...list, status: { ...whole, live: false } })).toBe(false);
+// witness: apps/web/src/zerops/heldWords.ts | held.orgId !== undefined && → held.orgId === undefined &&
+it("CDS-HELDWORDS-GONE: a Mate is gone once its organization's list, read whole and live, is without it; words that do not say whose it is wait for the list of each of its person's organizations; breaks: words to a Mate deleted meanwhile are never shown again, or those to another organization's Mate end in a notice", () => {
+  const whole = { complete: true, live: true };
+  const list = {
+    orgId: "org-a",
+    organizations: ["org-a", "org-b"],
+    placements: new Map([["p-Vera", {}]]),
+    status: whole,
+  };
+  const inB = { ...list, orgId: "org-b" };
+  const una = (orgId?: string): HeldWords => ({
+    ...held,
+    ...(orgId === undefined ? {} : { orgId }),
+  });
+  expect(mateUnlisted(una("org-a"), list)).toBe(true);
+  expect(mateUnlisted(una("org-b"), list)).toBe(false);
+  expect(mateUnlisted({ ...una("org-a"), projectId: "p-Vera" }, list)).toBe(false);
+  for (const unread of [
+    { ...list, placements: null },
+    { ...list, status: { ...whole, complete: false } },
+    { ...list, status: { ...whole, live: false } },
+  ]) {
+    expect(mateUnlisted(una("org-a"), unread)).toBe(false);
+  }
+
+  // Written before words said it: one organization after another is shown, each list read whole.
+  const old = una();
+  expect(mateUnlisted(old, list)).toBe(false);
+  expect(mateUnlisted(old, { ...inB, placements: null })).toBe(false);
+  expect(mateUnlisted(old, inB)).toBe(true);
+  // One of them lists it.
+  const listed = una();
+  expect(mateUnlisted(listed, list)).toBe(false);
+  expect(mateUnlisted(listed, { ...inB, placements: new Map([["p-Una", {}]]) })).toBe(false);
+  // Its person left the organization it is in.
+  expect(mateUnlisted(una("org-left"), { ...list, organizations: ["org-a"] })).toBe(true);
+  // Nobody's organizations are known.
+  expect(mateUnlisted(una(), { ...list, orgId: null, organizations: [] })).toBe(false);
 });
 
 // witness: apps/web/src/zerops/heldWords.ts | && Date.parse(createdAt) >= held.at →

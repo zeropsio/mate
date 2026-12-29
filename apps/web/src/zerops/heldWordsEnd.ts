@@ -85,8 +85,8 @@ export function endHeldWords(
       return;
     case "failed":
     case "unsure":
-      if (held.sending === "yes" && boxSaysFailed(held, threadRef)) return;
-      if (step === "failed") kept(`Not sent to ${held.name}`, failure ?? WHY.late);
+      if (held.sending === "yes" && boxSaysFailed(held, threadRef, failure)) return;
+      if (step === "failed") kept(`Not sent to ${held.name}`, failure ?? held.refused ?? WHY.late);
       else kept(`${held.name} may have your words`, "Its answer was lost.");
       return;
     case "choice":

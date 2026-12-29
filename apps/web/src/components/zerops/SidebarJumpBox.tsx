@@ -345,6 +345,7 @@ function useJumpWrite(
   openMate: (mate: JumpMate) => void,
 ): { readonly line: JumpWriteLine | undefined; readonly send: (text: string) => void } {
   // As HQ names it: the menu's row knows its own only once this tab is connected to the Mate.
+  const orgId = useAccountOrgId();
   const environmentId = useAtomValue(mateEnvironmentOf(target?.projectId ?? "")) ?? null;
   const threadId =
     target?.conversation === undefined ? null : ThreadId.make(target.conversation.threadId);
@@ -408,7 +409,13 @@ function useJumpWrite(
     if (threadId === null) return;
     // From here they are this Mate's, whatever the box shows next: `useHeldWordsSend` sends them
     // once its conversation is read, or opens it with them where they are not to be sent from here.
-    holdMateWords({ projectId: target.projectId, name: target.name, threadId, text });
+    holdMateWords({
+      ...(orgId === null ? {} : { orgId }),
+      projectId: target.projectId,
+      name: target.name,
+      threadId,
+      text,
+    });
   };
 
   return {

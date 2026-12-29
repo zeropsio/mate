@@ -202,6 +202,8 @@ export function writeQuestionDraft(
 /** Words sent to a Mate it has not taken yet (`heldWords.ts`): unsent text, as a draft is. */
 const HeldWords = Schema.Struct({
   projectId: Schema.String,
+  /** The Mate's organization; a record from before 2026-12-29 does not say. */
+  orgId: Schema.optionalKey(Schema.String),
   name: Schema.String,
   threadId: Schema.String,
   text: Schema.String,
@@ -209,6 +211,8 @@ const HeldWords = Schema.Struct({
   at: Schema.Number,
   /** On its way to the Mate; `lost` once a reload took the page that waited for its answer. */
   sending: Schema.Literals(["no", "yes", "lost"]),
+  /** Why the Mate refused them, as the jump box said it. */
+  refused: Schema.optionalKey(Schema.String),
 });
 export type HeldWords = typeof HeldWords.Type;
 export type HeldWordsByProject = Readonly<Record<string, HeldWords>>;

@@ -6,7 +6,7 @@ import { useComposerDraftStore } from "../composerDraftStore";
 import { noticeDoor } from "../lib/notices";
 import { accountStorageKeyOf, closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
 import { closeBoxWords, hideBoxWords, keepBoxWords, setBoxWords } from "./boxWords";
-import { heldWordsGoing, holdMateWords, useHeldWords } from "./heldWords";
+import { heldWordsGoing, heldWordsStep, holdMateWords, useHeldWords } from "./heldWords";
 import { endHeldWords } from "./heldWordsEnd";
 
 const threadRef = scopeThreadRef(EnvironmentId.make("env-ada"), ThreadId.make("talk-ada"));
@@ -213,6 +213,20 @@ it("CDS-BOXWORDS-FAILED: Words whose send failed under the box's field are held 
   });
 });
 
+/** Ada's conversation, read and without the words. */
+const READ = {
+  nowMs: 2_000,
+  placed: true,
+  gone: false,
+  read: true,
+  live: true,
+  has: false,
+  act: { pressed: false, busy: false, failure: null, line: null },
+  readOnly: false,
+  started: true,
+  decision: undefined,
+};
+
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
 /** The browser's storage and page locks; `other-tab` lives until `other` resolves. */
@@ -401,6 +415,29 @@ it("CDS-HELDWORDS-LETGO: Words leave their hold only once storage has their draf
     await reopen();
     expect(heldNow()).toMatchObject({ text: inOtherTab, sending: "lost" });
     expect(at.nowhere).toEqual([]);
+  } finally {
+    await browser.restore();
+  }
+});
+
+// witness: apps/web/src/zerops/heldWords.ts | held.refused === undefined ? "unsure" : "failed" → "unsure"
+it("CDS-HELDWORDS-REFUSED: Words a Mate refused are still not sent on the next page, with the Mate's reason, and ones whose answer was lost may be there; breaks: a reload says a Mate may have a message it refused.", async () => {
+  const browser = stubBrowser();
+  const heldNow = () => useHeldWords.getState().byProject["p-ada"]!;
+  const afterReload = async (step: "failed" | "unsure", failure: string | null) => {
+    pressed();
+    heldWordsGoing(heldNow());
+    endHeldWords(heldNow(), step, { threadRef, failure, open: () => {} });
+    await closeAccountLifetime();
+    openAccountLifetime("ann");
+    await settled();
+    return [heldNow().refused, heldWordsStep({ ...READ, held: heldNow() })];
+  };
+  try {
+    openAccountLifetime("ann");
+    await settled();
+    expect(await afterReload("failed", "Ada is archived.")).toEqual(["Ada is archived.", "failed"]);
+    expect(await afterReload("unsure", null)).toEqual([undefined, "unsure"]);
   } finally {
     await browser.restore();
   }

@@ -56,20 +56,20 @@ function put(projectId: string, held: HeldWords | null): boolean {
   return page === null || storedHeldWords.write(page.id, byProject);
 }
 
-export const holdMateWords = (held: Omit<HeldWords, "at" | "sending">): void =>
+export const holdMateWords = (held: Omit<HeldWords, "at" | "sending" | "refused">): void =>
   void put(held.projectId, { ...held, at: Date.now(), sending: "no" });
 
 export const heldWordsGoing = (held: HeldWords): void =>
   void put(held.projectId, { ...held, sending: "yes" });
 
-/** Words this page saw refused. Kept nowhere: the page after it reads them as ones whose answer was lost. */
+/** Words whose send this page saw fail. Kept nowhere: the page after it reads `refused`, or a lost answer. */
 const refusals = new WeakSet<HeldWords>();
 export const isRefused = (held: HeldWords): boolean => refusals.has(held);
 
 /** Their send failed and the box shows them: they are held as its field reads, and nothing sends them. */
 export function refuseHeldWords(
   held: HeldWords,
-  now: Partial<Pick<HeldWords, "text" | "threadId" | "at" | "sending">> = {},
+  now: Partial<Pick<HeldWords, "text" | "threadId" | "at" | "sending" | "refused">> = {},
 ): void {
   const kept = { ...held, ...now };
   refusals.add(kept);
@@ -198,22 +198,36 @@ export type HeldWordsStep =
   | "sent"
   | "gone";
 
+/** The organizations whose whole list was read without the Mate of held words, one shown after another. */
+const listsWithout = new WeakMap<HeldWords, Set<string>>();
+
 /**
- * Whether a list of Mates without this one proves it gone. The held words do not say whose
- * organization it is in, so only the list of a person's one organization does, read whole and live.
+ * Whether the lists of Mates prove theirs gone: its organization's, read whole and live, without
+ * it. Where the words do not say whose it is, or their person left that organization, the list of
+ * each organization of the person has to.
  */
-export const mateUnlisted = (
-  projectId: string,
+export function mateUnlisted(
+  held: HeldWords,
   list: {
-    readonly organizations: number;
+    /** The organization shown: its list is the one read. */
+    readonly orgId: string | null;
+    /** The person's organizations. */
+    readonly organizations: ReadonlyArray<string>;
     readonly placements: ReadonlyMap<string, unknown> | null;
     readonly status: { readonly complete: boolean; readonly live: boolean };
   },
-): boolean =>
-  list.organizations === 1 &&
-  list.status.complete &&
-  list.status.live &&
-  list.placements?.has(projectId) === false;
+): boolean {
+  const without = listsWithout.get(held) ?? new Set();
+  listsWithout.set(held, without);
+  const { orgId, organizations, placements, status } = list;
+  if (orgId !== null && placements !== null && status.complete && status.live) {
+    if (placements.has(held.projectId)) without.delete(orgId);
+    else without.add(orgId);
+  }
+  const its =
+    held.orgId !== undefined && organizations.includes(held.orgId) ? [held.orgId] : organizations;
+  return its.length > 0 && its.every((id) => without.has(id));
+}
 
 /** Whether a conversation has these words, said since their press. */
 export const conversationHas = (
@@ -260,7 +274,8 @@ export function heldWordsStep(input: {
   const late = input.nowMs - held.at > HELD_WORDS_WAIT_MS;
   if (held.sending === "lost") {
     if (input.has) return "sent";
-    return input.live || late ? "unsure" : "wait";
+    if (!input.live && !late) return "wait";
+    return held.refused === undefined ? "unsure" : "failed";
   }
   if (held.sending === "yes") {
     // Taken, its act says nothing more and its end drops the words; a lost answer says its line.

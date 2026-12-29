@@ -97,10 +97,14 @@ const shows = (held: HeldWords): boolean =>
   typed?.shown === true && typed.projectId === held.projectId && typed.text.trim() === held.text;
 
 /** The send of words the box still shows failed: it says so under them, and they stay held. */
-export function boxSaysFailed(held: HeldWords, threadRef: ScopedThreadRef | null): boolean {
+export function boxSaysFailed(
+  held: HeldWords,
+  threadRef: ScopedThreadRef | null,
+  refused: string | null,
+): boolean {
   if (typed === null || threadRef === null || !shows(held)) return false;
   typed = { ...typed, threadRef: typed.threadRef ?? threadRef, failed: true };
-  refuseHeldWords(held);
+  refuseHeldWords(held, refused === null ? {} : { refused });
   return true;
 }
 

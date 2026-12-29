@@ -9,6 +9,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useEffect } from "react";
 
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
+import { useAccountOrgId } from "./accountData";
 import { mateDecision } from "./mateDecision.logic";
 import { endHeldWords } from "./heldWordsEnd";
 import {
@@ -35,8 +36,9 @@ export function useHeldWordsSend(held: HeldWords): void {
   const threadRef = environmentId === null ? null : scopeThreadRef(environmentId, threadId);
   const deleted = useAtomValue(projectGoneAtom(held.projectId));
   const session = useZeropsSessionOptional();
-  const unlisted = mateUnlisted(held.projectId, {
-    organizations: session?.status === "signed-in" ? session.organizations.length : 0,
+  const unlisted = mateUnlisted(held, {
+    orgId: useAccountOrgId(),
+    organizations: session?.status === "signed-in" ? session.organizations.map(({ id }) => id) : [],
     placements: useAtomValue(hqPlacementsAtom),
     status: useAtomValue(hqPlacementStatusAtom),
   });
