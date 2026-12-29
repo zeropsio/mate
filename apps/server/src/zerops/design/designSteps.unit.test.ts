@@ -4685,3 +4685,103 @@ it("DG-CARRIEDANEW: A write that takes away what held a person's thing and puts 
   assert.strictEqual(left.split("Sleep above the clouds").length - 1, 1);
   assert.strictEqual(left, after);
 });
+
+/** A page of a header and a hero holding `inner`; her step sets words on its element `at` (document order, body aside). */
+const heroOf = (inner: string) =>
+  `<section data-name="Hero" class="bg-surface"><div class="mx-auto">${inner}<p>Twelve cabins</p></div></section>`;
+const heroPage = (inner: string) => {
+  const text = `<!doctype html>\n<html>\n<body>\n  <x-site-header data-name="Header"></x-site-header>\n  ${heroOf(inner)}\n</body>\n</html>\n`;
+  return { text, ids: idsOf(text, "c0") } as IdText;
+};
+/** Her words on the element at `at`, and the helper's write that says the hero anew as `written` (null: no hero). */
+const heroWrite = (
+  inner: string,
+  at: number,
+  words: readonly [string, string],
+  written: string | null,
+) => {
+  const FILE = "home.html";
+  const wrote = heroPage(inner);
+  const typed: Mine = {
+    step: {
+      seat: "opal.t1",
+      clock: 19,
+      file: FILE,
+      ops: [{ op: "runs", id: wrote.ids.get(at)!, to: [words[1]], from: [words[0]] }],
+    },
+    by: { kind: "person", id: "u-ana", name: "Ana", mate: "opal" },
+  };
+  const page = fileNow(FILE, wrote, [typed.step]).file!;
+  const ids = [...wrote.ids.values()];
+  const said: ReadonlyArray<Op> = [
+    {
+      op: "delete",
+      id: wrote.ids.get(1)!,
+      ids: ids.slice(1),
+      parent: "body",
+      after: wrote.ids.get(0)!,
+      was: heroOf(inner).replace(words[0], words[1]),
+    },
+    ...(written === null
+      ? []
+      : [
+          {
+            op: "insert" as const,
+            id: "s:opal:21:0",
+            parent: "body",
+            after: wrote.ids.get(0)!,
+            html: written,
+          },
+        ]),
+  ];
+  const after = page.text.replace(heroOf(inner).replace(words[0], words[1]), written ?? "");
+  const input = { file: FILE, page, steps: [typed], after, said, saw: 12 };
+  const ops = theirsStand(input);
+  return {
+    left: fileNow(FILE, page, [{ seat: "opal", clock: 21, file: FILE, ops }]).file!.text,
+    taken: takenBy({ ...input, said: ops }),
+  };
+};
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     const twin = twinOf(input.file, input.page, without, ops, taking, hers.id, writeClock); →     const twin = null;
+it("DG-HERWORDFOLLOWS: A write that takes away what held a thing a person changed unseen and puts in, in the same step, that thing as it read before her change takes the new one as hers: her words stand in it, at its place, once, and nothing of hers is kept beside it; breaks: she changes the headline's first word, the agent says the hero anew with the old word, and the headline stands twice, hers alone at the top of the page", () => {
+  const h1 = '<h1 class="text-7xl">Wake above the clouds</h1>';
+  const { left } = heroWrite(
+    h1,
+    3,
+    ["Wake above the clouds", "Sleep above the clouds"],
+    heroOf(h1).replace("Twelve cabins", "Twelve cabins, high up"),
+  );
+  assert.strictEqual(left.split("above the clouds").length - 1, 1);
+  assert.match(
+    left,
+    /<section data-name="Hero" class="bg-surface"><div class="mx-auto">\s*<h1 class="text-7xl">Sleep above the clouds<\/h1>\s*<p>Twelve cabins, high up<\/p><\/div><\/section>/u,
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |   const chosen = alike[Math.min(k, alike.length - 1)]; →   const chosen = alike[0];
+it("DG-HERWORDTWINS: Of two things that read alike in what a write puts in anew, the one at her thing's place among them takes her change; breaks: she renames the second of two equal headings and the first one shows her word", () => {
+  const two = "<h2>Plans</h2><h2>Plans</h2>";
+  const { left } = heroWrite(
+    two,
+    4,
+    ["Plans", "Prices"],
+    heroOf(two).replace("Twelve cabins", "Twelve cabins, high up"),
+  );
+  assert.match(left, /<h2>Plans<\/h2>\s*<h2>Prices<\/h2>\s*<p>Twelve cabins, high up<\/p>/u);
+  assert.strictEqual(left.split("<h2>").length - 1, 2);
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     if (into === undefined || made === undefined || path === null || parent === undefined) continue; →     if (into === undefined || made === undefined || path === null || parent === undefined) { ops = ops.map((op) => (op === taking ? kept : op)); continue; }
+it("DG-HERWORDDROPPED: A thing a person changed unseen inside a section a write takes away and puts in nothing like is taken with it and told to her as taken, never kept alone on the page; breaks: the agent drops the hero and her changed headline stands by itself at the top of the page", () => {
+  const h1 = '<h1 class="text-7xl">Wake above the clouds</h1>';
+  const { left, taken } = heroWrite(
+    h1,
+    3,
+    ["Wake above the clouds", "Sleep above the clouds"],
+    '<section data-name="Gallery"><p>Photos</p></section>',
+  );
+  assert.notInclude(left, "above the clouds");
+  assert.include(left, '<section data-name="Gallery">');
+  assert.isAbove(taken.length, 0);
+});

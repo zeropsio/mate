@@ -1932,52 +1932,70 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
         : [{ op: "text", id: hers.id, ...words } as const]),
     ];
   }
-  // A thing of hers the write takes away whole (one she made or moved in since it last saw the page)
-  // stays. Taken by itself, that deletion goes. Taken with what held it, the deletion names it no
-  // more: what stands in what a deletion takes, unseen by its deleter, goes where that stood (the
-  // fold's rule between two people); where the write puts an element of the holder's tag and name
-  // at its place, it goes into that one, at its own place there.
-  const where = (id: Id) => {
-    const tree = readScreen(input.page.text);
+  // A thing of hers the write takes away whole (one she made or changed since it last saw the page)
+  // is hers still: her change belongs to the thing, not to its id. Taken by itself, that deletion
+  // goes. Taken with what held it: where the write puts in, in the same step, an element that reads
+  // as hers did before her change (of several alike, the one at her thing's place among them), that
+  // one is hers from then on: hers takes its place, so her change shows there, once. Else, where the
+  // write puts in an element of the holder's tag and name at its place, hers goes into that one, at
+  // its own depth and place there. Else the holder is dropped, and hers with it: told as taken.
+  /** A page's elements in document order (its body aside), each by its id and back. */
+  const readOf = (page: IdText) => {
+    const tree = readScreen(page.text);
     const order = [...tree.nodes.values()]
       .filter((one) => one.id !== tree.body)
       .toSorted((x, y) => x.range[0] - y.range[0]);
-    const at = order.findIndex((_, place) => input.page.ids.get(place) === id);
-    const node = order[at];
-    if (node === undefined) return undefined;
-    const idOf = (nodeId: string | null) =>
-      nodeId === null || nodeId === tree.body
+    const idOf = (node: NodeId | null) =>
+      node === null || node === tree.body
         ? "body"
-        : (input.page.ids.get(order.findIndex((one) => one.id === nodeId)) ?? "body");
+        : (page.ids.get(order.findIndex((one) => one.id === node)) ?? "body");
+    const nodeOf = (id: Id) => order[[...page.ids].find(([, one]) => one === id)?.[0] ?? -1];
+    return { tree, order, idOf, nodeOf };
+  };
+  const where = (id: Id) => {
+    const { tree, order, idOf, nodeOf } = readOf(input.page);
+    const node = nodeOf(id);
+    if (node === undefined) return undefined;
     const siblings = tree.nodes.get(node.parent ?? tree.body)!.children;
     const place = siblings.indexOf(node.id);
-    const inside = new Set(
-      order.flatMap((one, n) =>
-        one.range[0] >= node.range[0] && one.range[1] <= node.range[1]
-          ? [input.page.ids.get(n)!]
-          : [],
-      ),
+    // Its own and what it holds, in document order, itself first.
+    const inside = order.flatMap((one, n) =>
+      one.range[0] >= node.range[0] && one.range[1] <= node.range[1]
+        ? [input.page.ids.get(n)!]
+        : [],
     );
+    // Its places among its holders' children, from the holder `top` down.
+    const pathFrom = (top: Id) => {
+      const path: Array<{ readonly tag: string; readonly place: number }> = [];
+      for (let at = tree.nodes.get(node.parent ?? tree.body); at !== undefined;) {
+        if (idOf(at.id) === top) return path;
+        const up = tree.nodes.get(at.parent ?? tree.body);
+        if (up === undefined || at.id === tree.body) return null;
+        path.unshift({ tag: at.tag, place: up.children.indexOf(at.id) });
+        at = up;
+      }
+      return null;
+    };
     return {
       source: input.page.text.slice(node.range[0], node.range[1]),
       parent: idOf(node.parent),
       after: place > 0 ? idOf(siblings[place - 1]!) : null,
       place,
       inside,
+      pathFrom,
     };
   };
   const startOf = (html: string) => {
-    const tree = readScreen(html);
+    const tree = readScreen(`<template>${html}</template>`);
+    const order = [...tree.nodes.values()]
+      .filter((one) => one.id !== tree.body)
+      .toSorted((x, y) => x.range[0] - y.range[0]);
     const root = tree.nodes.get(tree.nodes.get(tree.body)!.children[0] ?? "");
     return root === undefined
       ? undefined
-      : {
-          tag: root.tag,
-          name: root.attributes.get("data-name") ?? null,
-          kids: root.children,
-          tree,
-        };
+      : { tag: root.tag, name: root.attributes.get("data-name") ?? null, root, tree, order };
   };
+  const writeClock = Math.max(0, ...input.steps.map(({ step }) => step.clock)) + 1;
   for (const [, { op: hers, gone }] of standing(ops)) {
     const taking = ops.find(
       (op) => op.op === "delete" && (op.id === hers.id || op.ids.includes(hers.id)),
@@ -1990,41 +2008,94 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
     }
     const kept: Op = {
       ...taking,
-      ids: taking.ids.filter((id) => !it.inside.has(id)),
+      ids: taking.ids.filter((id) => !it.inside.includes(id)),
       was: taking.was.replace(it.source, ""),
     };
+    const twin = twinOf(input.file, input.page, without, ops, taking, hers.id, writeClock);
+    if (twin !== null) {
+      // Hers takes the place of the one put in that reads as hers did: what named that one, or
+      // what it held, names hers; what the piece held after it counts on without it.
+      const piece = startOf(twin.insert.html)!;
+      const node = piece.order[twin.at]!;
+      const size = piece.order.filter(
+        (one) => one.range[0] >= node.range[0] && one.range[1] <= node.range[1],
+      ).length;
+      if (size === it.inside.length) {
+        const made = insertedIds(twin.insert);
+        const named = new Map<Id, Id>();
+        made.forEach((id, n) => {
+          if (n >= twin.at && n < twin.at + size) named.set(id, it.inside[n - twin.at]!);
+          else if (n >= twin.at + size) named.set(id, made[n - size]!);
+        });
+        const rename = (op: Op): Op => {
+          const out: Record<string, unknown> = { ...op };
+          for (const field of ["id", "parent", "after"] as const)
+            if (typeof out[field] === "string" && named.has(out[field] as Id))
+              out[field] = named.get(out[field] as Id);
+          return out as Op;
+        };
+        const offset = "<template>".length;
+        const [from, to] = [node.range[0] - offset, node.range[1] - offset];
+        const rest =
+          twin.at === 0
+            ? null
+            : {
+                ...twin.insert,
+                html: twin.insert.html.slice(0, from) + twin.insert.html.slice(to),
+              };
+        ops = [
+          ...ops.flatMap((op): ReadonlyArray<Op> =>
+            op === taking
+              ? [kept]
+              : op === twin.insert
+                ? rest === null
+                  ? []
+                  : [rest]
+                : [rename(op)],
+          ),
+          {
+            op: "move" as const,
+            id: hers.id,
+            parent: twin.at === 0 ? twin.insert.parent : twin.parent,
+            after: twin.at === 0 ? twin.insert.after : twin.after,
+            from: { parent: it.parent, after: it.after },
+          },
+        ];
+        continue;
+      }
+    }
+    // Its holder put in anew at the holder's place (the one before it may be said anew too).
     const holder = startOf(taking.was);
-    const like = ops.find((op) => {
-      if (op.op !== "insert" || op.parent !== taking.parent || op.after !== taking.after)
+    const anew = new Set(ops.flatMap((op) => (op.op === "delete" ? [op.id] : [])));
+    const into = ops.find((op): op is Extract<Op, { op: "insert" }> => {
+      if (op.op !== "insert" || op.parent !== taking.parent) return false;
+      if (op.after !== taking.after && (taking.after === null || !anew.has(taking.after)))
         return false;
       const made = startOf(op.html);
       return made !== undefined && made.tag === holder?.tag && made.name === holder.name;
     });
-    const into = like?.op === "insert" ? like : undefined;
-    const kids =
-      into === undefined
-        ? []
-        : (() => {
-            const made = startOf(into.html)!;
-            const order = [...made.tree.nodes.values()]
-              .filter((one) => one.id !== made.tree.body)
-              .toSorted((x, y) => x.range[0] - y.range[0]);
-            const ids = insertedIds(into);
-            return made.kids.map((kid) => ids[order.findIndex((one) => one.id === kid)]!);
-          })();
+    const path = it.pathFrom(taking.id);
+    const made = into === undefined ? undefined : startOf(into.html);
+    let parent = made?.root;
+    for (const step of path ?? []) {
+      const next = parent?.children[step.place];
+      parent = next === undefined ? undefined : made!.tree.nodes.get(next);
+      if (parent?.tag !== step.tag) parent = undefined;
+    }
+    if (into === undefined || made === undefined || path === null || parent === undefined) continue;
+    const ids = insertedIds(into);
+    const idIn = (node: NodeId) => ids[made.order.findIndex((one) => one.id === node)]!;
+    const before =
+      it.place > 0 ? parent.children[Math.min(it.place, parent.children.length) - 1] : undefined;
     ops = [
       ...ops.map((op) => (op === taking ? kept : op)),
-      ...(into === undefined
-        ? []
-        : [
-            {
-              op: "move" as const,
-              id: hers.id,
-              parent: into.id,
-              after: it.place > 0 ? (kids[Math.min(it.place, kids.length) - 1] ?? null) : null,
-              from: { parent: it.parent, after: it.after },
-            },
-          ]),
+      {
+        op: "move" as const,
+        id: hers.id,
+        parent: idIn(parent.id),
+        after: before === undefined ? null : idIn(before),
+        from: { parent: it.parent, after: it.after },
+      },
     ];
   }
   for (const [key, { op: hers, gone }] of standing(ops)) {
@@ -2069,6 +2140,84 @@ const keysOf = (file: string, op: Op): ReadonlyArray<Id> =>
   keysChanged(file, op).flatMap((one) =>
     "id" in one && typeof one.id === "string" ? [one.id] : [],
   );
+/** Every element's text in a page, by its id, and its place in document order (its body aside). */
+const sourcesOf = (page: IdText) => {
+  const tree = readScreen(page.text);
+  const order = [...tree.nodes.values()]
+    .filter((one) => one.id !== tree.body)
+    .toSorted((x, y) => x.range[0] - y.range[0]);
+  const byId = new Map<
+    Id,
+    { readonly source: string; readonly at: number; readonly node: NodeId }
+  >();
+  order.forEach((node, at) => {
+    const id = page.ids.get(at);
+    if (id !== undefined)
+      byId.set(id, { source: page.text.slice(node.range[0], node.range[1]), at, node: node.id });
+  });
+  return { tree, order, byId };
+};
+
+/**
+ * Of what a write (`ops`) puts in, the element that reads as `id` read before a person's change
+ * (`without`, the page without her steps): of several alike, the one at her thing's place among
+ * those alike in what the write takes away (`taking`). With its insert, its place in that insert's
+ * piece, and where it stands on the page the write leaves. Null: none.
+ */
+const twinOf = (
+  file: string,
+  page: IdText,
+  without: IdText,
+  ops: ReadonlyArray<Op>,
+  taking: { readonly ids: ReadonlyArray<Id> },
+  id: Id,
+  clock: number,
+) => {
+  const was = sourcesOf(without);
+  const before = was.byId.get(id);
+  if (before === undefined) return null;
+  const meant = meaningOf(before.source);
+  const old = taking.ids
+    .flatMap((one) => {
+      const it = was.byId.get(one);
+      return it !== undefined && meaningOf(it.source) === meant ? [[one, it.at] as const] : [];
+    })
+    .toSorted((a, b) => a[1] - b[1])
+    .map(([one]) => one);
+  const k = old.indexOf(id);
+  if (k < 0) return null;
+  const left = fileNow(file, page, [{ seat: "write", clock, file, ops }]).file;
+  if (left === null) return null;
+  const now = sourcesOf(left);
+  const alike = ops
+    .flatMap((op) =>
+      op.op === "insert"
+        ? insertedIds(op).flatMap((one, at) => {
+            const it = now.byId.get(one);
+            return it !== undefined && meaningOf(it.source) === meant
+              ? [{ insert: op, at, place: it.at, node: it.node }]
+              : [];
+          })
+        : [],
+    )
+    .toSorted((a, b) => a.place - b.place);
+  const chosen = alike[Math.min(k, alike.length - 1)];
+  if (chosen === undefined) return null;
+  const idOf = (node: NodeId | null) =>
+    node === null || node === now.tree.body
+      ? "body"
+      : (left.ids.get(now.order.findIndex((one) => one.id === node)) ?? "body");
+  const node = now.tree.nodes.get(chosen.node)!;
+  const siblings = now.tree.nodes.get(node.parent ?? now.tree.body)!.children;
+  const place = siblings.indexOf(node.id);
+  return {
+    insert: chosen.insert,
+    at: chosen.at,
+    parent: idOf(node.parent),
+    after: place > 0 ? idOf(siblings[place - 1]!) : null,
+  };
+};
+
 /** An element's text in a page whose elements have `ids` in document order (its body aside); null: none. */
 const elementSource = (page: IdText, id: Id): string | null => {
   const at = [...page.ids].find(([, one]) => one === id)?.[0];
