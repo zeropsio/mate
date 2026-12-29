@@ -22,6 +22,7 @@ import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useMateCommand, useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useMateRow } from "~/zerops/useMateRow";
+import { useNowMs } from "~/zerops/useNowMs";
 import { useGithubReach, useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
@@ -195,7 +196,8 @@ function AskCard({
     },
     [ask, asked, detail.follows, follow, repos, tell],
   );
-  const outcome = group.outcome(repos);
+  const now = useNowMs();
+  const outcome = group.outcome(repos, now);
   // The one repository that keeps its code on the address (item 10), while HQ does not mount it.
   const holding = group.holder(repos);
   const unmounted = originConnected({ url: ask.url, repo: holding }, repos) ? [] : [holding];

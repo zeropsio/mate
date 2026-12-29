@@ -9,11 +9,17 @@ import {
 } from "./origin/originAsk.logic";
 
 const NOT_BROUGHT = { kind: "none" } as const;
+const NOW = Date.parse("2026-12-12T16:20:00Z");
 const ASK = { url: "https://github.com/acme/docs", repo: "docs" };
 
 function listed(
   syncedAt: string | null,
-  split: { readonly divergedSince?: string; readonly invalidSince?: string } = {},
+  split: {
+    readonly divergedSince?: string;
+    readonly invalidSince?: string;
+    readonly pauseReason?: string;
+    readonly githubState?: string;
+  } = {},
 ): ReadonlyArray<RepoListEntry> {
   return [
     {
@@ -27,6 +33,8 @@ function listed(
         invalidSince: split.invalidSince ?? null,
         githubAppId: null,
         ...(split.divergedSince === undefined ? {} : { divergedSince: split.divergedSince }),
+        ...(split.pauseReason === undefined ? {} : { pauseReason: split.pauseReason }),
+        ...(split.githubState === undefined ? {} : { githubState: split.githubState }),
       },
       mirror: { syncedAt, divergedSince: split.divergedSince ?? null },
       mainHead: null,
@@ -40,18 +48,18 @@ const stateOf = (state: "open" | "connected", repos: ReadonlyArray<RepoListEntry
     state,
     pending: null,
     bringing: NOT_BROUGHT,
-    outcome: originOutcome(ASK, repos),
+    outcome: originOutcome(ASK, repos, NOW),
     url: ASK.url,
     mateName: "Ezra",
     by: state === "connected" ? "Ada" : null,
     at: state === "connected" ? "15:44" : null,
   });
 
-// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | return entry.mirror?.syncedAt != null ? { kind: "copied" } : { kind: "copying" }; → return { kind: "copied" };
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | return { kind: "copying" }; → return { kind: "copied" };
 it("MN296: Kept on GitHub reaches the Mate only once HQ holds the repository's main from GitHub, never the moment it is mounted; the card says the code is being brought in meanwhile; breaks: the Mate wakes to an empty repository and tells the person a person made it empty", () => {
-  const copying = originOutcome(ASK, listed(null));
+  const copying = originOutcome(ASK, listed(null), NOW);
   expect(originAskAnswer("open", null, copying, NOT_BROUGHT)).toBe(null);
-  const copied = originOutcome(ASK, listed("2026-12-01T00:33:38Z"));
+  const copied = originOutcome(ASK, listed("2026-12-01T00:33:38Z"), NOW);
   expect(originAskAnswer("open", null, copied, NOT_BROUGHT)).toBe("connected");
   expect(stateOf("open", listed(null))).toEqual({
     kind: "working",
@@ -60,10 +68,10 @@ it("MN296: Kept on GitHub reaches the Mate only once HQ holds the repository's m
   });
 });
 
-// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | if ((entry.remote.divergedSince ?? entry.mirror?.divergedSince ?? null) !== null) → if ((entry.remote.divergedSince ?? entry.mirror?.divergedSince ?? null) === null)
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | if (mirrorDivergedSince(entry) !== undefined) → if (mirrorDivergedSince(entry) === undefined)
 it("MN-ORIGIN-OUTCOME: An origin HQ mounted on GitHub ends copied, paused on mains that differ or refused, and the card never waits on a copy the pause or the refusal rules out: paused, the Mate hears Kept on GitHub so it wakes to the realignment, and the card says to ask it to bring them in step until HQ reports the copy; refused, the card says why and the Mate hears nothing; breaks: the card spins on Bringing the code in forever and the Mate sleeps", () => {
   const split = { divergedSince: "2026-12-12T14:47:58Z" };
-  const paused = originOutcome(ASK, listed(null, split));
+  const paused = originOutcome(ASK, listed(null, split), NOW);
   expect(paused).toEqual({ kind: "paused" });
   expect(originAskAnswer("open", null, paused, NOT_BROUGHT)).toBe("connected");
   const words =
@@ -75,8 +83,8 @@ it("MN-ORIGIN-OUTCOME: An origin HQ mounted on GitHub ends copied, paused on mai
     told: null,
   });
   expect(stateOf("connected", listed("2026-12-12T16:10:00Z"))).not.toMatchObject({ words });
-  const refused = originOutcome(ASK, listed(null, { invalidSince: "2026-12-12T15:00:00Z" }));
-  expect(refused.kind).toBe("refused");
+  const refused = originOutcome(ASK, listed(null, { invalidSince: "2026-12-12T15:00:00Z" }), NOW);
+  expect(refused).toEqual({ kind: "stopped", line: null, retries: false });
   expect(originAskAnswer("open", null, refused, NOT_BROUGHT)).toBe(null);
   expect(stateOf("open", listed(null, { invalidSince: "2026-12-12T15:00:00Z" }))).toEqual({
     kind: "failed",
@@ -85,7 +93,52 @@ it("MN-ORIGIN-OUTCOME: An origin HQ mounted on GitHub ends copied, paused on mai
   });
 });
 
-// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | if (input.outcome.kind === "mounting") → if (input.outcome.kind === "refused")
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | if (pauseReason !== null && pauseReason !== "main_diverged") → if (pauseReason === "main_diverged")
+it("MN-ORIGIN-STOPPED: While the first copy from GitHub is stopped, the card says why in the words of the repository's row and what helps: a refusal fails it, GitHub not answering keeps it at work with Mate trying again, and the Mate hears nothing; a repository copied before keeps the Mate going; breaks: the card says Bringing the code in for good, or advises Reconnect for an archived repository, or wakes the Mate to an empty one", () => {
+  const stopped = (split: Parameters<typeof listed>[1]) => {
+    const outcome = originOutcome(ASK, listed(null, split), NOW);
+    expect(outcome.kind).toBe("stopped");
+    expect(originAskAnswer("open", null, outcome, NOT_BROUGHT)).toBe(null);
+    return stateOf("open", listed(null, split));
+  };
+  expect(stopped({ pauseReason: "main_refused" })).toEqual({
+    kind: "failed",
+    words:
+      "Mate and GitHub aren't in step yet. Paused · GitHub refused Mate's push of main (branch rules). Allow the app on main there, then Check again",
+  });
+  for (const [pauseReason, says] of [
+    ["github_refused", "Check the app's access"],
+    ["content_refused", "too large or damaged"],
+  ] as const)
+    expect(stopped({ pauseReason })).toEqual({
+      kind: "failed",
+      words: expect.stringContaining(says),
+    });
+  const archived = stopped({ githubState: "archived", invalidSince: "2026-12-12T15:00:00Z" });
+  expect(archived).toEqual({
+    kind: "failed",
+    words: expect.stringContaining("Unarchive it on GitHub"),
+  });
+  expect(archived).not.toEqual({ kind: "failed", words: expect.stringContaining("Reconnect") });
+  // Mains apart over a dead connection: nobody can bring them in step, so the Mate is not woken.
+  expect(
+    stopped({
+      divergedSince: "2026-12-12T14:47:58Z",
+      githubState: "archived",
+      invalidSince: "2026-12-12T15:00:00Z",
+    }),
+  ).toEqual(archived);
+  expect(stopped({ pauseReason: "github_unreachable" })).toEqual({
+    kind: "working",
+    words: expect.stringContaining("Mate retries"),
+    pressed: null,
+  });
+  expect(
+    originOutcome(ASK, listed("2026-12-12T16:10:00Z", { pauseReason: "main_refused" }), NOW),
+  ).toEqual({ kind: "copied" });
+});
+
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | if (input.outcome.kind === "mounting") → if (input.outcome.kind === "copying")
 it("MN-ORIGIN-NOT-MOUNTED: A pick on GitHub HQ holds no mount of (never made, or disconnected since) folds to Not on GitHub now, who picked GitHub and when, the way the project's Code line says it, never Kept on GitHub; while HQ's list is unread the recorded pick stands; breaks: the chat card says Kept on GitHub while the project page says Not on GitHub", () => {
   const none: ReadonlyArray<RepoListEntry> = [
     {
@@ -103,13 +156,13 @@ it("MN-ORIGIN-NOT-MOUNTED: A pick on GitHub HQ holds no mount of (never made, or
     told: null,
   });
   expect(originKeptWords(state)).toBe("Not on GitHub now · picked GitHub: Ada, 15:44");
-  expect(originOutcome(ASK, undefined)).toEqual({ kind: "unread" });
+  expect(originOutcome(ASK, undefined, NOW)).toEqual({ kind: "unread" });
   expect(
     originAskState({
       state: "connected",
       pending: null,
       bringing: NOT_BROUGHT,
-      outcome: originOutcome(ASK, undefined),
+      outcome: originOutcome(ASK, undefined, NOW),
       url: ASK.url,
       mateName: "Ezra",
       by: "Ada",

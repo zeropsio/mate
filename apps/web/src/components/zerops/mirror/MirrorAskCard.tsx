@@ -12,6 +12,7 @@ import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import { type AskState, NOT_NOW } from "../../ask/ask.logic";
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { Button, InlineButton } from "../../ui/button";
+import { CodeSettingsLink } from "../CodeSettingsLink";
 import { mirrorAskTitle } from "./mirrorAsk.logic";
 
 interface MirrorAskCardProps {
@@ -31,6 +32,8 @@ interface MirrorAskCardProps {
   readonly pickerFoots?: boolean;
   /** Done: the remote's address, opened from the card. */
   readonly remoteUrl: string | null;
+  /** The application whose Code settings lift a stop, for a person HQ lets change it. */
+  readonly settings?: string | undefined;
   readonly onNotNow: () => void;
   /** Its presses are HQ's: an Owner or Admin connects it from a conversation they only read. */
   readonly readerPresses?: boolean;
@@ -54,10 +57,15 @@ export function MirrorAskCard(props: MirrorAskCardProps) {
         {NOT_NOW}
       </Button>
     ) : state.kind === "done" && props.remoteUrl !== null ? (
-      <InlineButton render={<a href={props.remoteUrl} rel="noreferrer" target="_blank" />}>
-        Open on GitHub
-        <ArrowUpRightIcon aria-hidden="true" />
-      </InlineButton>
+      <>
+        <InlineButton render={<a href={props.remoteUrl} rel="noreferrer" target="_blank" />}>
+          Open on GitHub
+          <ArrowUpRightIcon aria-hidden="true" />
+        </InlineButton>
+        {state.told === null || props.settings === undefined ? null : (
+          <CodeSettingsLink appId={props.settings} words="Open Code settings" />
+        )}
+      </>
     ) : undefined;
   return (
     <div data-mirror-request={props.repo} data-mirror-request-face={state.kind}>

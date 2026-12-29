@@ -12,5 +12,10 @@ export const KeptGitQuestion = Schema.Struct({
   projectId: Schema.String,
   projectName: Schema.NullOr(Schema.String),
   askedAt: Schema.String,
+  /**
+   * The repositories `delete` deletes, by name; the recipe's own is left out. Absent from an HQ
+   * older than the field.
+   */
+  repos: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type KeptGitQuestion = typeof KeptGitQuestion.Type;

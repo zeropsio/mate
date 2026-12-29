@@ -52,7 +52,11 @@ import {
   GithubConnectReading,
 } from "~/components/zerops/github/GithubConnectPicker";
 import { MirrorAskCard } from "~/components/zerops/mirror/MirrorAskCard";
-import { MIRROR_ASK_HELD, mirrorAskState } from "~/components/zerops/mirror/mirrorAsk.logic";
+import {
+  MIRROR_ASK_HELD,
+  mirrorAskState,
+  mirrorStopped,
+} from "~/components/zerops/mirror/mirrorAsk.logic";
 import { OriginAskCard } from "~/components/zerops/origin/OriginAskCard";
 import { OriginGithubSheet } from "~/components/zerops/origin/OriginGithubSheet";
 import { Dialog, DialogPopup } from "~/components/ui/dialog";
@@ -62,6 +66,7 @@ import {
   originAskState,
   originAsksFromKey,
   originAsksKey,
+  originOutcome,
 } from "~/components/zerops/origin/originAsk.logic";
 import { givenHereWords } from "~/components/zerops/vault/givenHere.logic";
 import { VaultAsk } from "~/components/zerops/vault/VaultAsk";
@@ -870,6 +875,11 @@ function Reveal() {
 
 // ── choose: where the code is kept (the origin ask itself) ──────────────────────────────────
 
+const STOPPED_STATES = [
+  ["stopped-refused", "Stopped: GitHub refuses the push"],
+  ["stopped-archived", "Stopped: archived on GitHub"],
+  ["silent", "GitHub doesn't answer"],
+] as const;
 const CHOOSE_STATES = [
   ["open", "Needs you"],
   ["branch", "Needs you: a branch named"],
@@ -880,7 +890,7 @@ const CHOOSE_STATES = [
   ["keep-refused", "Keep in Mate refused"],
   ["copying", "Bringing the code in"],
   ["paused", "Paused: mains differ"],
-  ["refused", "Can't reach it"],
+  ...STOPPED_STATES,
   ["connected", "Kept on GitHub"],
   ["not-connected", "Picked GitHub, not connected now"],
   ["untold", "Kept on GitHub, the Mate didn't hear it"],
@@ -908,6 +918,36 @@ const BRANCH_REF = originAskGroup(
     ]),
   ),
 ).ask.ref;
+
+// HQ's record of a connection whose first copy GitHub holds back, read through the card's own path.
+const STOPPED: Partial<Record<ChooseState, Partial<NonNullable<RepoListEntry["remote"]>>>> = {
+  "stopped-refused": { pauseReason: "main_refused" },
+  "stopped-archived": { githubState: "archived", invalidSince: "2026-12-12T15:00:00Z" },
+  silent: { pauseReason: "github_unreachable" },
+};
+const STOPPED_NOW = Date.parse("2026-12-12T16:00:00Z");
+const connectedEntry = (
+  { repo, url }: { readonly repo: string; readonly url: string },
+  facts: Partial<NonNullable<RepoListEntry["remote"]>>,
+): RepoListEntry => ({
+  role: "project",
+  name: repo,
+  mainHead: null,
+  updatedAt: "2026-12-12T14:00:00Z",
+  main: { branch: "main", head: null, movedAt: null, movedBy: null },
+  mirror: { syncedAt: null, divergedSince: null },
+  remote: {
+    url,
+    repositoryId: null,
+    keptAt: "2026-12-12T14:00:00Z",
+    keptBy: "u-ada",
+    expiresAt: null,
+    invalidSince: null,
+    via: "app",
+    githubAppId: 41,
+    ...facts,
+  },
+});
 
 // The press began a while ago: its line counts from here.
 const PRESSED_AT = new Date(Date.now() - 12_000).toISOString();
@@ -1010,12 +1050,12 @@ function Choose() {
             bringing:
               state === "pending" ? { kind: "running", since: PRESSED_AT } : { kind: "none" },
             outcome:
-              state === "copying" || state === "paused"
-                ? { kind: state }
-                : state === "untold" || state === "connected"
-                  ? { kind: "copied" }
-                  : state === "refused"
-                    ? { kind: "refused" }
+              STOPPED[state] !== undefined
+                ? originOutcome(ORIGIN, [connectedEntry(ORIGIN, STOPPED[state])], STOPPED_NOW)
+                : state === "copying" || state === "paused"
+                  ? { kind: state }
+                  : state === "untold" || state === "connected"
+                    ? { kind: "copied" }
                     : { kind: "mounting" },
             url: ORIGIN.url,
             mateName: MATE,
@@ -1046,6 +1086,7 @@ const MIRROR_STATES = [
   ["waiting", "Needs you"],
   ["working", "Working"],
   ["done", "Done"],
+  ["stopped", "Done: GitHub refuses the push"],
   ["notNow", "Not now"],
   ["failed", "Failed"],
   ["othersToAnswer", "Someone else's to answer"],
@@ -1459,9 +1500,12 @@ const MIRROR_PICKS = [
 type MirrorPick = (typeof MIRROR_PICKS)[number][0];
 
 function Mirror() {
-  const [state, setState] = useState<MirrorState>("waiting");
+  const [state, setState] = useState<MirrorState>(
+    MIRROR_STATES.find(([each]) => each === params.get("connect"))?.[0] ?? "waiting",
+  );
+  const connected = state === "done" || state === "stopped";
   const [pick, setPick] = useState<MirrorPick>("pick");
-  const answered = state === "done" || state === "notNow";
+  const answered = connected || state === "notNow";
   // The organization's only app is a teammate's own: the picker makes the organization's.
   const first = pick === "first" || pick === "member";
   return (
@@ -1548,20 +1592,34 @@ function Mirror() {
         }
         pickerFoots
         reason={MIRROR.reason}
-        remoteUrl={state === "done" ? MIRROR.remote : null}
+        remoteUrl={connected ? MIRROR.remote : null}
         repo={MIRROR.repo}
+        settings="app-shop"
         state={mirrorAskState({
-          state:
-            state === "done"
-              ? "connected"
-              : state === "notNow"
-                ? "declined"
-                : state === "replaced"
-                  ? "closed"
-                  : "open",
+          state: connected
+            ? "connected"
+            : state === "notNow"
+              ? "declined"
+              : state === "replaced"
+                ? "closed"
+                : "open",
           pending: state === "working" ? "declined" : null,
           refusal: state === "failed" ? "The Mate did not take the answer." : null,
-          remote: state === "done" ? MIRROR.remote : null,
+          remote: connected ? MIRROR.remote : null,
+          stopped:
+            state === "stopped"
+              ? mirrorStopped(
+                  MIRROR.repo,
+                  [
+                    connectedEntry(
+                      { repo: MIRROR.repo, url: MIRROR.remote },
+                      { pauseReason: "main_refused" },
+                    ),
+                  ],
+                  STOPPED_NOW,
+                  MATE,
+                )
+              : null,
           refused: state === "othersToAnswer" ? MIRROR_ASK_HELD : null,
           mateName: MATE,
           by: answered ? "Ada" : null,

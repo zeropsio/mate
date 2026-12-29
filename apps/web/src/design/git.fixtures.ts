@@ -326,6 +326,7 @@ const question = {
   projectId: "removed",
   projectName: "Old site",
   askedAt: at,
+  repos: ["site"],
 } satisfies KeptQuestion;
 const asked = keptQuestion(question);
 const requestId = "kept-git/git-fixture/old/2026-11-25T12%3A00%3A00Z/1";
@@ -457,7 +458,13 @@ export const gitFixtures = {
   ]),
   "asked-unlisted": fixture("/git", apps, projects, [
     list,
-    keptQuestion({ ...question, appId: "missing", appName: "Lost project", projectName: null }),
+    keptQuestion({
+      ...question,
+      appId: "missing",
+      appName: "Lost project",
+      projectName: null,
+      repos: ["admin", "api", "docs", "mailer", "search", "web", "worker"],
+    }),
   ]),
   deleting: fixture("/git", [...apps, deleting, failed], projects, [
     listed([...details, deletingDetail, failedDetail]),

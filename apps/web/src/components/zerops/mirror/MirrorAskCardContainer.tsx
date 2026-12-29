@@ -16,6 +16,7 @@ import { useThreadDetail } from "~/state/entities";
 import { useAnsweredAt } from "../../ask/answeredAt";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useMateRow } from "~/zerops/useMateRow";
+import { useNowMs } from "~/zerops/useNowMs";
 import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
@@ -32,8 +33,8 @@ import {
   mirrorAskFromKey,
   mirrorAskKey,
   mirrorAskState,
-  mirrorDiverged,
   mirrorRemote,
+  mirrorStopped,
 } from "./mirrorAsk.logic";
 
 export function MirrorAskCardContainer({
@@ -81,6 +82,7 @@ function MirrorAsk({
   const offer = hqOffer(target.can, HQ_REMOTE_WRITE_VERB);
   const nameOf = usePersonNames(location?.orgId ?? undefined, "you");
   const answeredAt = useAnsweredAt();
+  const now = useNowMs();
   const { pending, refusal } = useMirrorAnswer(requestId);
   const tell = useTellMirror(environmentId, threadRef);
   const notNow = () => void tell(requestId, { outcome: "declined" });
@@ -126,12 +128,13 @@ function MirrorAsk({
       reason={ask.reason}
       remoteUrl={remote}
       repo={ask.repo}
+      settings={offer.kind === "refused" ? undefined : (appId ?? undefined)}
       state={mirrorAskState({
         state: ask.state,
         pending,
         refusal,
         remote,
-        diverged: mirrorDiverged(ask.repo, repos),
+        stopped: mirrorStopped(ask.repo, repos, now, mateName),
         refused:
           offer.kind === "refused"
             ? offer.reason === "not_structure_writer"

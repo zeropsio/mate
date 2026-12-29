@@ -3329,6 +3329,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`originBringing`, `originLeft` and `originNotBrought` from `components/zerops/origin/originAsk.logic.ts`",
   },
   {
+    concept: "why a connected repository's mirror stands still, as the connect card says it",
+    owner: [`${WEB}/components/zerops/mirror/mirrorAsk.logic.ts`],
+    answer: ["mirrorStopped"],
+    derive: [],
+    read: "`mirrorStopped` from `components/zerops/mirror/mirrorAsk.logic.ts`",
+  },
+  {
     concept: "change token",
     owner: [`${RUNTIME}/work/changeToken.ts`, `${WEB}/zerops/useChangeTokenFace.ts`],
     answer: ["changeTokenFace", "ChangeTokenFace", "useChangeTokenFace"],

@@ -8,6 +8,7 @@ import { submitHqAppWrite } from "~/zerops/hqAppWrite";
 import { Button } from "../ui/button";
 import { Failure } from "../ui/failure";
 import { Text } from "../ui/text";
+import { keptCodeConfirm } from "./KeptGitQuestions.logic";
 
 /** Submit under the request identity and retry decision owned by the projection. */
 export function useKeptCodeAnswer() {
@@ -80,9 +81,7 @@ export function KeptCodeQuestion({
       <Text variant="description">Kept code stays billed as storage until you delete it.</Text>
       {confirmDelete ? (
         <>
-          <Text variant="description">
-            Delete {view.question.appName} and its code? This permanently deletes its repositories.
-          </Text>
+          <Text variant="description">{keptCodeConfirm(view.question)}</Text>
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"

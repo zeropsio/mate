@@ -6,17 +6,15 @@
  * HQ mounts it leaves the ask open. Answered, its line says where the code is kept, who picked and
  * when, folded to its question and that line, with a small line saying the project's Code settings change it (Karel 12-20 16:55). Props only: the container reads the engine's record and HQ, and tells the engine the pick.
  */
-import { useRouter } from "@tanstack/react-router";
 import { CircleAlertIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { AskState } from "../../ask/ask.logic";
 import { AskCard, AskFooter } from "../../ask/AskCard";
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import { Dialog, DialogPopup } from "../../ui/dialog";
 import { githubName } from "@t3tools/client-runtime/zerops/repoState";
-import { appBasePath } from "~/basePath";
-import { codeTabLocation } from "../../settingsNext/settingsNext.logic";
+import { CodeSettingsLink } from "../CodeSettingsLink";
 import { OriginGithubSheet, type OriginGithubProps } from "./OriginGithubSheet";
 import { originAskQuestion } from "@t3tools/shared/askWords";
 import {
@@ -62,7 +60,7 @@ export interface OriginAskCardProps {
   readonly reach?: OriginAppReach | undefined;
   /** The sheet opened or closed: what it reads is asked only while it is open. */
   readonly onSheet?: ((open: boolean) => void) | undefined;
-  /** The application whose Code settings change the answer, named under the answered line; `undefined` while HQ has not placed the Mate. */
+  /** The application whose Code settings change the answer, linked beside an answered or a stopped line; `undefined` while HQ has not placed the Mate. */
   readonly settings?: string | undefined;
   /** Whether HQ lets this person change the answer: a member reads who can, never a way to a page that offers them nothing. */
   readonly changeable?: boolean;
@@ -203,6 +201,14 @@ export function OriginAskCard({
                             step?.kind === "used",
                         }
                 }
+                // The repository's page behind it holds what lifts the stop.
+                action={
+                  state.kind !== "failed" || settings === undefined ? undefined : changeable ? (
+                    <CodeSettingsLink appId={settings} words="Open Code settings" />
+                  ) : (
+                    <Text variant="note">An Owner or Admin can change it</Text>
+                  )
+                }
                 readerPresses={readerPresses}
                 state={state}
               />
@@ -233,7 +239,15 @@ export function OriginAskCard({
                   <>
                     {"\u00a0· "}
                     {changeable ? (
-                      <ChangeInSettings appId={settings} connect={originNotConnected(kept)} />
+                      <CodeSettingsLink
+                        appId={settings}
+                        // The pick on GitHub HQ holds no mount of: the way on is connecting it there.
+                        words={
+                          originNotConnected(kept)
+                            ? "Connect it in Code settings"
+                            : "Change in Code settings"
+                        }
+                      />
                     ) : (
                       "An Owner or Admin can change it"
                     )}
@@ -320,48 +334,6 @@ export function OriginAskCard({
 
 /** Steps the card says itself once the app reaches the repository: no trip changes them here. */
 const CARD_STOPS: ReadonlySet<string> = new Set(["archived", "used", "unsealed", "suspended"]);
-
-/** Where an answered card's choice is changed later: the project's Code settings, one small line. */
-function ChangeInSettings({
-  appId,
-  connect,
-}: {
-  readonly appId: string;
-  /** The pick on GitHub HQ holds no mount of: the way on is connecting it there. */
-  readonly connect: boolean;
-}) {
-  // Without a router (a design page) it is a plain address; with one, a plain click is the app's own navigation.
-  const router = useRouter({ warn: false });
-  const at = codeTabLocation(appId);
-  const href = `${appBasePath()}/group/${encodeURIComponent(appId)}/settings?tab=code`;
-  return (
-    <span data-origin-settings="">
-      <InlineButton
-        className="inline whitespace-normal"
-        render={
-          <a
-            href={href}
-            onClick={(event) => {
-              if (
-                router === undefined ||
-                event.button !== 0 ||
-                event.metaKey ||
-                event.ctrlKey ||
-                event.shiftKey ||
-                event.altKey
-              )
-                return;
-              event.preventDefault();
-              void router.navigate(at);
-            }}
-          />
-        }
-      >
-        {connect ? "Connect it in Code settings" : "Change in Code settings"}
-      </InlineButton>
-    </span>
-  );
-}
 
 function Refusal({ words }: { readonly words: string }) {
   return (

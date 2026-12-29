@@ -41,7 +41,7 @@ it("OASK-ONE-HOLDER: Two open asks naming one GitHub address are held by one HQ 
   expect(group.holder([{ name: "app" } as never, { name: "web" } as never])).toBe("app");
   const listed = [{ name: "app" } as never, wired("web")];
   expect(group.holder(listed)).toBe("web");
-  expect(group.outcome(listed)).toEqual({ kind: "copied" });
+  expect(group.outcome(listed, 0)).toEqual({ kind: "copied" });
   expect(group.open).toEqual(["r-1", "r-2"]);
 });
 
@@ -216,6 +216,6 @@ it("OASK-HELD-ELSEWHERE: An address connected to a repository the ask does not n
   for (const state of ["open", "connected"] as const) {
     const group = originAskGroup([{ ...ask("r-1", "webdev"), state }] as never);
     expect(group.holder(listed)).toBe("apidev");
-    expect(group.outcome(listed)).toEqual({ kind: "copied" });
+    expect(group.outcome(listed, 0)).toEqual({ kind: "copied" });
   }
 });

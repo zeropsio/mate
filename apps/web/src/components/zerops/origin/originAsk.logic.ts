@@ -16,7 +16,11 @@ import { type HqRemoteRefusal, remoteRefusalWords } from "@t3tools/shared/hqGitT
 import { type AskState, answeredWords } from "../../ask/ask.logic";
 import type { GitMirrorAppEntry, GitMirrorApps } from "~/zerops/useGitMirrorApps";
 
-import { githubName } from "@t3tools/client-runtime/zerops/repoState";
+import {
+  githubName,
+  mirrorDivergedSince,
+  repoState,
+} from "@t3tools/client-runtime/zerops/repoState";
 import { originAddress } from "@t3tools/shared/askWords";
 import { countWords, listWords } from "@t3tools/shared/listWords";
 import { type GithubAnswer, ORIGIN_PARAM } from "../github/githubReturn";
@@ -50,7 +54,8 @@ export type OriginAskSaid = "connected" | "declined";
  * Where HQ's keeping of the asked origin stands (`originOutcome`): HQ's list not read yet; not mounted; mounted and its
  * `main` still being brought in; brought in (`copied`); or ended without the copy: paused, the two
  * mains each holding commits the other lacks, until one change holding both merges in Mate; or
- * refused, HQ no longer reaching it.
+ * stopped: `line` is what the repository's row says of it (`repoState`), `null` where the row
+ * cannot say why, and `retries` says that GitHub did not answer, so waiting is all there is to do.
  */
 export type OriginOutcome =
   | { readonly kind: "unread" }
@@ -58,25 +63,33 @@ export type OriginOutcome =
   | { readonly kind: "copying" }
   | { readonly kind: "copied" }
   | { readonly kind: "paused" }
-  | { readonly kind: "refused" };
+  | { readonly kind: "stopped"; readonly line: string | null; readonly retries: boolean };
 
 /**
  * HQ's outcome for the asked origin, as its repository list says it: every outcome HQ can reach
- * is one, so the card never waits on a copy a divergence or a refusal rules out.
+ * is one, so the card never waits on a copy that a divergence or a stop rules out.
  */
 export function originOutcome(
   ask: Pick<OriginAsk, "url" | "repo">,
   repos: ReadonlyArray<RepoListEntry> | undefined,
+  now: number,
 ): OriginOutcome {
   // Unread is not unmounted: a recorded pick on GitHub is only contradicted by HQ's own list.
   if (repos === undefined) return { kind: "unread" };
   const entry = repos.find(({ name }) => name === ask.repo);
   if (entry?.remote == null || !originConnected(ask, repos)) return { kind: "mounting" };
-  // Either record of the split pauses it, as the repository's line reads it (`repoState`).
-  if ((entry.remote.divergedSince ?? entry.mirror?.divergedSince ?? null) !== null)
-    return { kind: "paused" };
-  if (entry.remote.invalidSince !== null) return { kind: "refused" };
-  return entry.mirror?.syncedAt != null ? { kind: "copied" } : { kind: "copying" };
+  const { githubState = "present", invalidSince, pauseReason = null } = entry.remote;
+  const line = () => repoState(entry, { apps: null, orgName: undefined, now }).line;
+  if (githubState !== "present") return { kind: "stopped", line: line(), retries: false };
+  // Without the organization's apps the row says only since when.
+  if (invalidSince !== null) return { kind: "stopped", line: null, retries: false };
+  // After a dead connection, over which nobody can bring the mains in step; before any other stop,
+  // because only the Mate can, so it has to wake.
+  if (mirrorDivergedSince(entry) !== undefined) return { kind: "paused" };
+  if (entry.mirror?.syncedAt != null) return { kind: "copied" };
+  if (pauseReason !== null && pauseReason !== "main_diverged")
+    return { kind: "stopped", line: line(), retries: pauseReason === "github_unreachable" };
+  return { kind: "copying" };
 }
 
 /**
@@ -93,7 +106,7 @@ export function originAskState(input: {
   readonly bringing: OriginBringing;
   /** HQ's outcome for the asked origin (`originOutcome`). */
   readonly outcome: OriginOutcome;
-  /** The asked address, which a refusal names. */
+  /** The asked address, which a stop without a `line` names. */
   readonly url: string;
   readonly mateName: string;
   /** Who picked, by name, and when, as the engine's record says. */
@@ -134,7 +147,18 @@ export function originAskState(input: {
           return kept("on GitHub", false);
         case "paused":
           return paused;
-        case "refused":
+        case "stopped":
+          if (input.outcome.retries)
+            return {
+              kind: "working",
+              words: "Bringing the code in from GitHub… Can't reach GitHub right now; Mate retries",
+              pressed: null,
+            };
+          if (input.outcome.line !== null)
+            return {
+              kind: "failed",
+              words: `Mate and GitHub aren't in step yet. ${input.outcome.line}`,
+            };
           return {
             kind: "failed",
             words: `Stopped: Mate can't reach ${originAddress(input.url)} any more. Reconnect it from the project's Code, and ${input.mateName} starts from its code.`,
@@ -925,7 +949,7 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
    */
   readonly holder: (repos: Parameters<typeof originOutcome>[1]) => string;
   /** HQ's outcome for the holder (`originOutcome`). */
-  readonly outcome: (repos: ReadonlyArray<RepoListEntry> | undefined) => OriginOutcome;
+  readonly outcome: (repos: ReadonlyArray<RepoListEntry> | undefined, now: number) => OriginOutcome;
 } {
   const [first] = asks;
   const url = first?.url ?? "";
@@ -957,10 +981,10 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
     open,
     repos,
     holder: (listed) => holderOf(listed),
-    outcome: (listed) =>
+    outcome: (listed, now) =>
       kept.length === 0
         ? { kind: "mounting" }
-        : originOutcome({ url, repo: holderOf(listed) }, listed),
+        : originOutcome({ url, repo: holderOf(listed) }, listed, now),
   };
 }
 

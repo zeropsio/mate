@@ -12,7 +12,12 @@ import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
-import { githubName, hqMirrors } from "@t3tools/client-runtime/zerops/repoState";
+import {
+  githubName,
+  hqMirrors,
+  mirrorDivergedSince,
+  repoState,
+} from "@t3tools/client-runtime/zerops/repoState";
 
 /** Where a mirror ask stands in the timeline: the run card it was asked in. */
 export interface MirrorAskPlace {
@@ -136,13 +141,24 @@ export function mirrorRemote(
   return hqMirrors(remote) ? remote.url : null;
 }
 
-/** Whether HQ found the repository's main and its remote's apart, and so moves neither. */
-export function mirrorDiverged(
+/**
+ * Why HQ holds the asked repository's mirror still: the two mains apart, with what the Mate can do,
+ * else what the repository's row says of the `pauseReason` (`repoState`); `null` while it follows.
+ */
+export function mirrorStopped(
   repo: string,
   repos: ReadonlyArray<RepoListEntry> | undefined,
-): boolean {
+  now: number,
+  mateName: string,
+): string | null {
   const entry = repos?.find((each) => each.name === repo);
-  return (entry?.remote?.divergedSince ?? entry?.mirror?.divergedSince ?? null) !== null;
+  if (entry?.remote == null) return null;
+  if (mirrorDivergedSince(entry) !== undefined)
+    return `Paused: its main and Mate's each have commits the other doesn't. ${mateName} can bring them back in step with one change.`;
+  const { pauseReason = null } = entry.remote;
+  return pauseReason === null || pauseReason === "main_diverged"
+    ? null
+    : repoState(entry, { apps: null, orgName: undefined, now }).line;
 }
 
 /** Whom the ask waits for, to a person who may not connect it (HQ's `mirror-held`). */
@@ -176,8 +192,8 @@ export function mirrorAskState(input: {
   readonly refusal: string | null;
   /** The remote's address HQ shows (`mirrorRemote`). */
   readonly remote: string | null;
-  /** HQ found the two mains apart and moves neither (`mirrorDiverged`). */
-  readonly diverged?: boolean;
+  /** Why the connected repository's mirror stands still (`mirrorStopped`). */
+  readonly stopped: string | null;
   /** HQ's words when it does not let this person connect the repository; `null` when it does. */
   readonly refused: string | null;
   readonly mateName: string;
@@ -196,11 +212,8 @@ export function mirrorAskState(input: {
         recorded ? input.by : null,
         recorded ? input.at : null,
       ),
-      // Connected is not in step: a repository that was ahead leaves the mirror paused.
-      told:
-        input.diverged === true
-          ? `Paused: its main and Mate's each have commits the other doesn't. ${input.mateName} can bring them back in step with one change.`
-          : null,
+      // Connected is not in step: GitHub may refuse HQ, or both mains may have moved.
+      told: input.stopped,
     };
   switch (input.state) {
     case "connected":
