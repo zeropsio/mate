@@ -33,7 +33,8 @@ function asking() {
       throw new Error("This write requires no socket");
     },
     fetch: async (url, init) => {
-      const path = new URL(url).pathname;
+      const { pathname, search } = new URL(url);
+      const path = `${pathname}${search}`;
       if (path === "/api/door") return Response.json({ session: "session", expiresAt });
       const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
       writes.push({ path, method: init?.method, body });
@@ -130,7 +131,7 @@ it.effect(
       const half = yield* pressed(intent, () => offer([{ ...mine, asked: asked("ana") }]));
       offer([], true);
       const ask = yield* pressed(intent, () => offer([mine]));
-      const back = yield* pressed({ kind: "take-back-release-ask", orgId, appId }, () =>
+      const back = yield* pressed({ kind: "take-back-release-ask", orgId, appId, at }, () =>
         offer([], true),
       );
       offer([kims]);
@@ -152,7 +153,11 @@ it.effect(
       expect(writes).toEqual([
         posted,
         posted,
-        { path: "/api/apps/shop/release/request", method: "DELETE", body: null },
+        {
+          path: "/api/apps/shop/release/request?at=2026-12-22T09%3A12%3A00Z",
+          method: "DELETE",
+          body: null,
+        },
         {
           path: "/api/apps/shop/release/not-now",
           method: "POST",
@@ -204,6 +209,31 @@ it.effect(
       expect({ first, again }).toEqual({
         first: ["accepted", "done"],
         again: ["accepted", "done"],
+      });
+    }),
+);
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | release/request?at=${encodeURIComponent(at)} → release/request
+it.effect(
+  "OP-RELEASEASKBACK: Taking an ask back names the ask the card showed, and is over once that one is gone though a newer one stands; breaks: a late Take back withdraws the ask the person has made again since, or its press never ends",
+  () =>
+    Effect.gen(function* () {
+      const { offer, pressed, writes } = asking();
+      const mine = { by: "user", at, changes: [12], asked: [{ id: "ana", at }] };
+      const later = "2026-12-22T09:20:00.000Z";
+      offer([mine]);
+      const stages = yield* pressed({ kind: "take-back-release-ask", orgId, appId, at }, () =>
+        offer([{ ...mine, at: later, asked: [{ id: "ana", at: later }] }]),
+      );
+      expect({ stages, writes }).toEqual({
+        stages: ["accepted", "done"],
+        writes: [
+          {
+            path: "/api/apps/shop/release/request?at=2026-12-22T09%3A12%3A00Z",
+            method: "DELETE",
+            body: null,
+          },
+        ],
       });
     }),
 );

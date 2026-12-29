@@ -95,6 +95,8 @@ export type GateRequest =
   | { readonly kind: "mayAsk"; readonly choices: ReadonlyArray<AskChoice> }
   | {
       readonly kind: "asked";
+      /** When the reader last asked. */
+      readonly at: string;
       readonly asked: ReadonlyArray<AskedPerson>;
       readonly choices: ReadonlyArray<AskChoice>;
     };
@@ -323,6 +325,7 @@ function asksOf(
     return {
       request: {
         kind: "asked",
+        at: own.at,
         asked: own.asked.map((each) => ({
           ...person(each.id),
           answer:

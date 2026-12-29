@@ -23,7 +23,12 @@ declare module "../model.ts" {
       /** When those of them who said not now before this ask said it: a later one answers this ask. */
       readonly after: ReadonlyArray<string>;
     };
-    readonly "take-back-release-ask": { readonly orgId: string; readonly appId: string };
+    readonly "take-back-release-ask": {
+      readonly orgId: string;
+      readonly appId: string;
+      /** When the ask the card shows was made: a newer one stays. */
+      readonly at: string;
+    };
     readonly "decline-release-asks": {
       readonly orgId: string;
       readonly appId: string;
@@ -64,9 +69,12 @@ export const takeBackReleaseAsk: OperationKind<"take-back-release-ask"> = {
   kind: "take-back-release-ask",
   executor: "hq",
   endsReflected: true,
-  reflected: (read, { orgId, appId }) => {
+  reflected: (read, { orgId, appId, at }) => {
     const viewer = zeropsViewerId(read, orgId);
-    return requestsOf(read, appId)?.every(({ by }) => by !== viewer) ?? false;
+    return (
+      requestsOf(read, appId)?.every((request) => request.by !== viewer || request.at !== at) ??
+      false
+    );
   },
 };
 

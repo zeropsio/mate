@@ -198,7 +198,8 @@ const mayAsk = (...names: ReadonlyArray<string>): MergedGateState =>
 const asked = (
   people: ReadonlyArray<AskedPerson>,
   choices: ReadonlyArray<AskChoice> = [],
-): MergedGateState => askGate({ kind: "asked", asked: people, choices }, named(...FIVE_NAMES));
+): MergedGateState =>
+  askGate({ kind: "asked", at: askedAt, asked: people, choices }, named(...FIVE_NAMES));
 const MAY_ASK = mayAsk("Ana");
 const said = (choice: AskChoice): AskChoice => ({ ...choice, declined: true });
 /** Two changes merged before Production, Ana's to put live: the reader may ask her. */
@@ -212,7 +213,7 @@ const ASK_FAILED: MergedGateState = {
   runs: "v0.4.1",
   next: null,
   count: 3,
-  request: { kind: "asked", asked: askedPeople("waits", "Ana"), choices: [] },
+  request: { kind: "asked", at: askedAt, asked: askedPeople("waits", "Ana"), choices: [] },
 };
 const askStage = (state: PlantRelease, gate: MergedGateState, refused?: string) =>
   signedIn(

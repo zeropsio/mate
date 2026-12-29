@@ -1558,8 +1558,8 @@ export interface HqApi {
     changes: ReadonlyArray<number>,
     people: ReadonlyArray<string>,
   ) => Promise<void>;
-  /** Takes the reader's own request back. */
-  readonly takeBackReleaseAsk: (appId: string) => Promise<void>;
+  /** Takes back the reader's own request made at `at`; a newer one stands. */
+  readonly takeBackReleaseAsk: (appId: string, at: string) => Promise<void>;
   /** Says not now to the requests shown, each by who asked and when; a newer one stays open. */
   readonly declineReleaseAsks: (
     appId: string,
@@ -3993,9 +3993,9 @@ export function makeHqApi(input: {
         true,
       );
     },
-    takeBackReleaseAsk: async (appId) => {
+    takeBackReleaseAsk: async (appId, at) => {
       await authorized(
-        `/api/apps/${encodeURIComponent(appId)}/release/request`,
+        `/api/apps/${encodeURIComponent(appId)}/release/request?at=${encodeURIComponent(at)}`,
         { method: "DELETE" },
         true,
       );

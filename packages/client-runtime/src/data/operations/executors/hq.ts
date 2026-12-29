@@ -1421,7 +1421,7 @@ export function makeHqExecutor(ports: {
             intent.kind === "ask-release"
               ? () => api.askRelease(intent.appId, intent.changes, intent.people)
               : intent.kind === "take-back-release-ask"
-                ? () => api.takeBackReleaseAsk(intent.appId)
+                ? () => api.takeBackReleaseAsk(intent.appId, intent.at)
                 : () => api.declineReleaseAsks(intent.appId, intent.requests);
           yield* Effect.tryPromise({ try: call, catch: faultOf });
           return answered(requestId, intent.appId);

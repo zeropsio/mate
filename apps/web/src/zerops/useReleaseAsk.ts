@@ -210,11 +210,14 @@ export function useReleaseAsk(
   );
   const asking = usePress(useMemo(() => askOf(people), [askOf, people]));
   const more = request?.kind === "asked" && request.asked.some((each) => each.answer === "waits");
+  const askedAt = request?.kind === "asked" && more ? request.at : undefined;
   const takeBack = useAct(
     useMemo(
       (): PressIntent | undefined =>
-        orgId === null || !more ? undefined : { kind: "take-back-release-ask", orgId, appId },
-      [appId, more, orgId],
+        orgId === null || askedAt === undefined
+          ? undefined
+          : { kind: "take-back-release-ask", orgId, appId, at: askedAt },
+      [appId, askedAt, orgId],
     ),
     TAKE_BACK,
   );
