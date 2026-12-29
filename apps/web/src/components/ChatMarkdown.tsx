@@ -413,15 +413,25 @@ function extractFenceLanguage(className: string | undefined): string {
 }
 
 const FENCE_TITLE_ATTR_REGEX = /(?:^|\s)(?:title|file(?:name)?)=(?:"([^"]+)"|'([^']+)'|(\S+))/i;
-const FENCE_FILENAME_TOKEN_REGEX = /^[\w@][\w@./-]*\.[A-Za-z0-9]+$/;
+// A file name in any script, under an absolute path or `./` and `../`.
+const FENCE_FILENAME_TOKEN_REGEX =
+  /^(?:\/|(?:\.{1,2}\/)*)[\p{L}\p{N}_@][\p{L}\p{M}\p{N}_@./-]*\.[A-Za-z0-9]+$/u;
+// A dotfile (`.env`, `./.npmrc`), only when no ordinary file name is there: `.NET` must not hide
+// `app.cs`.
+const FENCE_DOTFILE_TOKEN_REGEX = /^(?:\/|(?:\.{1,2}\/)*)\.[\p{L}][\p{L}\p{M}\p{N}_.-]*$/u;
 
-/** Pulls a filename out of fence meta: ```ts title="x.ts" / ```ts src/main.ts */
+/** Pulls a filename out of fence meta: ```ts title="x.ts" / ```ts src/main.ts / ```sh .env */
 function extractFenceTitle(meta: string | undefined): string | null {
   if (!meta) return null;
   const attrMatch = FENCE_TITLE_ATTR_REGEX.exec(meta);
   const attrTitle = attrMatch?.[1] ?? attrMatch?.[2] ?? attrMatch?.[3];
   if (attrTitle) return attrTitle;
-  return meta.split(/\s+/).find((candidate) => FENCE_FILENAME_TOKEN_REGEX.test(candidate)) ?? null;
+  const tokens = meta.split(/\s+/);
+  return (
+    tokens.find((candidate) => FENCE_FILENAME_TOKEN_REGEX.test(candidate)) ??
+    tokens.find((candidate) => FENCE_DOTFILE_TOKEN_REGEX.test(candidate)) ??
+    null
+  );
 }
 
 function isClosedCodeFence(node: ReactMarkdownExtraProps["node"], text: string): boolean {
