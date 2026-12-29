@@ -103,19 +103,21 @@ it.live(
       yield* project.turnEnded("c2");
       yield* Effect.sleep("1000 millis");
       const text = yield* fs.readFileString(`${ws}/app-designs/design/cabin/photos.html`);
-      // Its next words bring the later page into its copy, and say once whose it is.
-      const { kept } = yield* project.copyFor("c1", ["cabin"], false);
-      const again = yield* project.copyFor("c1", ["cabin"], false);
+      // Which of the two came later is the take's: its watch may read either copy first. The other
+      // one's next words bring the later page into its copy, and say once whose it is.
+      const [later, earlier] = text.includes("<p>c2</p>") ? ["c2", "c1"] : ["c1", "c2"];
+      const { kept } = yield* project.copyFor(earlier, ["cabin"], false);
+      const again = yield* project.copyFor(earlier, ["cabin"], false);
       assert.deepStrictEqual(
         [
           text.split("<h1>Add photos</h1>").length - 1,
-          text.includes("<p>c2</p>"),
-          text.includes("<p>c1</p>"),
+          text.includes(`<p>${later}</p>`),
+          text.includes(`<p>${earlier}</p>`),
         ],
         [1, true, false],
       );
       assert.deepStrictEqual(
-        [kept, again.kept, (yield* fs.readFileString(copyOf("c1"))).includes("<p>c2</p>")],
+        [kept, again.kept, (yield* fs.readFileString(copyOf(earlier))).includes(`<p>${later}</p>`)],
         [
           [
             "Another conversation of yours wrote photos.html whole since you wrote it, and that page stands in place of yours. Read it, and do not write it whole again unless you are asked to.",
