@@ -1,5 +1,6 @@
 import { assert, expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -20,12 +21,14 @@ import type { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import * as Stream from "effect/Stream";
 import { WS_METHODS } from "@t3tools/contracts";
 import { fileTextRevision } from "@t3tools/shared/fileTextRevision";
-import { mateReach } from "@t3tools/shared/mateReach";
+import { type MateReach, mateReach } from "@t3tools/shared/mateReach";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
 import * as WorkspaceFileSystem from "./WorkspaceFileSystem.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
+import { callerFolders } from "./callerFolders.ts";
+import { registerWorkspaceRpc } from "./registerWorkspaceRpc.ts";
 
 // One scoped directory per case holds the workspace root, the outside directory and the server's
 // base directory as siblings, so a path that escapes the root still lands inside it.
@@ -424,58 +427,169 @@ it.effect(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/vcs/registerVcsRpc.ts | if (!caller.work && !(yield* bound)) return yield* Effect.fail(outsideRefused); → if (false) return yield* Effect.fail(outsideRefused);
+const projectReview = (root: string, base: string) =>
+  ReviewService.ReviewService.pipe(
+    Effect.provide(
+      ReviewService.layer.pipe(
+        Layer.provide(Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({})),
+        Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
+        Layer.provide(ServerConfig.layerTest(root, base)),
+      ),
+    ),
+  );
+
+// witness: apps/server/src/workspace/registerWorkspaceRpc.ts | opens ? read : Effect.fail(refused()), → read,
 it.effect(
-  "WS-STATUSBOUND: A VCS status subscription for a folder outside the workspace and worktree roots is refused to a caller without the work door before any status is read, and one inside is streamed; breaks: a Read-only colleague learns branches, changed-file counts and remotes of any repository in the container",
+  "WS-READBOUND: Another person's list, search and read of a Mate's files stay inside its project, a link that leads out of it counted as out, and the Mate's operator reads any folder; breaks: a colleague can no longer open the project's files, or another person's reads leave the project",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { root, outside, base } = yield* scopedDisk;
+      yield* fs.makeDirectory(path.join(root, "app"));
+      yield* fs.writeFileString(path.join(root, "app", "note.txt"), "canary inside\n");
+      yield* fs.writeFileString(path.join(outside, "note.txt"), "canary outside\n");
+      yield* fs.symlink(outside, path.join(root, "linked"));
+      yield* fs.symlink(path.join(outside, "note.txt"), path.join(root, "linked.txt"));
+      const review = yield* projectReview(root, base);
+      const files = yield* Layer.build(
+        WorkspaceFileSystem.layer.pipe(
+          Layer.provideMerge(WorkspaceEntries.layer),
+          Layer.provide(WorkspacePaths.layer),
+          Layer.provide(ServerConfig.layerTest(root, base)),
+        ),
+      );
+      // A path that is not there is where its folder leads.
+      expect(yield* review.workspaceBound(path.join(root, "app", "gone.txt"))).toBe(true);
+      expect(yield* review.workspaceBound(path.join(root, "linked", "gone.txt"))).toBe(false);
+      let reach = mateReach({ conversation: "reads", role: "BASIC_USER" });
+      const asks = Effect.sync(() => reach);
+      const calls = registerWorkspaceRpc({
+        workspaceEntries: Context.get(files, WorkspaceEntries.WorkspaceEntries),
+        workspaceFileSystem: Context.get(files, WorkspaceFileSystem.WorkspaceFileSystem),
+        threadFileWrites: undefined,
+        projectionSnapshotQuery: {} as never,
+        admit: (_method, effect) => effect,
+        reach: asks,
+        opensFolder: callerFolders(asks, review),
+      });
+      // Each call's answer, as the files' names it holds; "refused" where it holds none.
+      const said = <A, E>(call: Effect.Effect<A, E>, names: (answer: A) => ReadonlyArray<string>) =>
+        call.pipe(
+          Effect.map(names),
+          Effect.orElseSucceed(() => "refused" as const),
+        );
+      const answers = (cwd: string) =>
+        Effect.all({
+          list: said(calls[WS_METHODS.projectsListEntries]({ cwd }) as never, namesOf),
+          entries: said(
+            calls[WS_METHODS.projectsSearchEntries]({ cwd, query: "note", limit: 20 }) as never,
+            namesOf,
+          ),
+          contents: said(
+            calls[WS_METHODS.projectsSearchContents]({
+              cwd,
+              query: "canary",
+              limit: 20,
+            } as never) as never,
+            (answer) => [JSON.stringify(answer).includes("canary") ? "found" : "nothing"],
+          ),
+          read: said(
+            calls[WS_METHODS.projectsReadFile]({ cwd, relativePath: "note.txt" }) as never,
+            (answer: { readonly contents: string }) => [answer.contents.trim()],
+          ),
+        });
+      const refused = { list: "refused", entries: "refused", contents: "refused", read: "refused" };
+
+      expect(yield* answers(path.join(root, "app"))).toEqual({
+        list: ["note.txt"],
+        entries: ["note.txt"],
+        contents: ["found"],
+        read: ["canary inside"],
+      });
+      for (const cwd of [outside, path.join(root, "linked"), path.join(root, "..", "outside"), "~"])
+        expect(yield* answers(cwd)).toEqual(refused);
+      // The project's own list and search do not walk a link out of it.
+      const whole = yield* answers(root);
+      expect(whole.entries).toEqual(["app/note.txt"]);
+      expect(whole.list).not.toContain("linked/note.txt");
+      expect(
+        JSON.stringify(
+          yield* calls[WS_METHODS.projectsSearchContents]({
+            cwd: root,
+            query: "canary",
+            limit: 20,
+          } as never),
+        ),
+      ).not.toContain("outside");
+
+      reach = mateReach({ conversation: "operates", role: "BASIC_USER" });
+      expect((yield* answers(outside)).read).toEqual(["canary outside"]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+const namesOf = (answer: { readonly entries: ReadonlyArray<{ readonly path: string }> }) =>
+  answer.entries.map((entry) => entry.path);
+
+// witness: apps/server/src/vcs/registerVcsRpc.ts | opens ? read : Effect.fail(outsideRefused(operation, command, cwd)), → read,
+it.effect(
+  "WS-STATUSBOUND: Another person's Git status, its refresh and its refs of a folder outside the project are refused before anything is read, and those of one inside answer; the Mate's operator reads both; breaks: another person's Git reads leave the project, or a colleague can no longer follow the project's own",
   () =>
     Effect.gen(function* () {
       const { root, outside, base } = yield* scopedDisk;
-      const streamed: Array<string> = [];
-      let reach = mateReach({ conversation: "reads", role: "READ_ONLY" });
-      const review = yield* ReviewService.ReviewService.pipe(
-        Effect.provide(
-          ReviewService.layer.pipe(
-            Layer.provide(Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({})),
-            Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
-            Layer.provide(ServerConfig.layerTest(root, base)),
-          ),
-        ),
-      );
-      const subscribe = registerVcsRpc({
-        review,
-        vcsStatusBroadcaster: {
-          streamStatus: (input: { readonly cwd: string }) => {
-            streamed.push(input.cwd);
-            return Stream.empty;
-          },
-        } as unknown as VcsStatusBroadcaster["Service"],
-        gitCheckout: {} as never,
-        serverSettings: { getSettings: Effect.die("unused") } as never,
-        admit: (_method, effect) => effect,
-        reach: Effect.sync(() => reach),
-      })[WS_METHODS.subscribeVcsStatus];
+      const asked: Array<string> = [];
+      const ask = (name: string) => (input: { readonly cwd: string } | string) => {
+        asked.push(`${name} ${typeof input === "string" ? input : input.cwd}`);
+      };
+      const review = yield* projectReview(root, base);
+      const callsOf = (reach: MateReach) => {
+        const calls = registerVcsRpc({
+          review,
+          vcsStatusBroadcaster: {
+            streamStatus: (input: { readonly cwd: string }) => {
+              ask("status")(input);
+              return Stream.empty;
+            },
+            refreshStatus: (cwd: string) => Effect.sync(() => ask("refresh")(cwd)),
+          } as unknown as VcsStatusBroadcaster["Service"],
+          gitCheckout: {
+            listRefs: (input: { readonly cwd: string }) => Effect.sync(() => ask("refs")(input)),
+          } as never,
+          serverSettings: { getSettings: Effect.die("unused") } as never,
+          admit: (_method, effect) => effect,
+          opensFolder: callerFolders(Effect.succeed(reach), review),
+        });
+        return (cwd: string) =>
+          Effect.forEach(
+            [
+              Stream.runDrain(calls[WS_METHODS.subscribeVcsStatus]({ cwd })),
+              calls[WS_METHODS.vcsRefreshStatus]({ cwd }),
+              calls[WS_METHODS.vcsListRefs]({ cwd }),
+            ] as ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>>,
+            (call) => Effect.map(Effect.result(call), failureTag),
+          );
+      };
+      const all = (cwd: string) => [`status ${cwd}`, `refresh ${cwd}`, `refs ${cwd}`];
 
-      const refused = yield* Effect.result(Stream.runCollect(subscribe({ cwd: outside })));
-      expect(failureTag(refused)).toBe("GitCommandError");
-      expect(streamed).toEqual([]);
+      const colleague = callsOf(mateReach({ conversation: "reads", role: "BASIC_USER" }));
+      expect(yield* colleague(outside)).toEqual(Array(3).fill("GitCommandError"));
+      expect(asked).toEqual([]);
+      expect(yield* colleague(root)).toEqual(Array(3).fill("Success"));
+      expect(asked).toEqual(all(root));
 
-      yield* Stream.runCollect(subscribe({ cwd: root }));
-      expect(streamed).toEqual([root]);
-      // Through the work door the container's folders are the caller's anyway.
-      reach = mateReach({ conversation: "reads", role: "BASIC_USER" });
-      yield* Stream.runCollect(subscribe({ cwd: outside }));
-      expect(streamed).toEqual([root, outside]);
+      const operator = callsOf(mateReach({ conversation: "operates", role: "BASIC_USER" }));
+      yield* operator(outside);
+      expect(asked).toEqual([...all(root), ...all(outside)]);
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/vcs/registerVcsRpc.ts | ? Stream.merge(status, Stream.fromEffect(workKept), { haltStrategy: "left" }) → ? status
+// witness: apps/server/src/vcs/registerVcsRpc.ts | (inside) => (inside ? Effect.never : Effect.fail(outsideRefused(...read))), → () => Effect.never,
 it.effect(
-  "WS-STATUSDEMOTED: A status stream of a folder outside the workspace roots ends once its caller loses the work door, and one inside stays open; breaks: a colleague demoted to Read only keeps watching another repository's status on a socket opened before",
+  "WS-STATUSDEMOTED: A status stream of a folder outside the project ends once its caller no longer operates the Mate, and one inside stays open; breaks: a former owner's reads leave the project after the hand-over, or a colleague's changed-file marks stop at every hand-over",
   () =>
     Effect.gen(function* () {
       const { root, outside } = yield* scopedDisk;
-      let reach = mateReach({ conversation: "reads", role: "BASIC_USER" });
-      const demoted = yield* Deferred.make<void>();
+      const handedOver = yield* Deferred.make<void>();
       // The roots are the workspace alone here.
       const review = {
         workspaceBound: (cwd: string) => Effect.succeed(cwd === root),
@@ -488,8 +602,8 @@ it.effect(
         gitCheckout: {} as never,
         serverSettings: { getSettings: Effect.die("unused") } as never,
         admit: (_method, effect) => effect,
-        reach: Effect.sync(() => reach),
-        reachLost: () => Deferred.await(demoted),
+        opensFolder: () => Effect.succeed(true),
+        operateLost: Deferred.await(handedOver),
       })[WS_METHODS.subscribeVcsStatus];
       const outsideStream = yield* Effect.forkChild(
         Effect.result(Stream.runDrain(subscribe({ cwd: outside }))),
@@ -500,8 +614,7 @@ it.effect(
       yield* TestClock.adjust("1 second");
       expect(outsideStream.pollUnsafe()).toBeUndefined();
 
-      reach = mateReach({ conversation: "reads", role: "READ_ONLY" });
-      yield* Deferred.succeed(demoted, undefined);
+      yield* Deferred.succeed(handedOver, undefined);
       const ended = yield* Effect.raceFirst(
         Effect.map(Fiber.join(outsideStream), failureTag),
         Effect.as(TestClock.adjust("1 minute"), "still open"),

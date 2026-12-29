@@ -15,6 +15,7 @@ import type { RecordText } from "../engine/read/recordTexts.ts";
 import type { ProjectionSnapshotQuery } from "../orchestration/Services/ProjectionSnapshotQuery.ts";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
+import { callerFolders } from "../workspace/callerFolders.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { keepAnswerPictures } from "./AnswerPictures.ts";
 import { resolveAsset } from "./AssetAccess.ts";
@@ -27,6 +28,7 @@ const thread = ThreadId.make("thread-1");
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><text>canary</text></svg>';
 const READER = mateReach({ conversation: "reads", role: "READ_ONLY" });
 const WORKER = mateReach({ conversation: "operates", role: "BASIC_USER" });
+const COLLEAGUE = mateReach({ conversation: "reads", role: "BASIC_USER" });
 
 // A workspace and, beside it under the temporary directory, a file of another project.
 const disk = Effect.gen(function* () {
@@ -93,6 +95,15 @@ const provided = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     ),
   );
 
+// The project is the conversation's workspace alone; where a path really leads is WS-READBOUND's.
+const callerOf = (reach: typeof READER) => ({
+  reach: Effect.succeed(reach),
+  opensFolder: callerFolders(Effect.succeed(reach), {
+    workspaceBound: (path) =>
+      Effect.succeed(path === workspaceRoot || path.startsWith(`${workspaceRoot}/`)),
+  }),
+});
+
 const asked = (
   reach: typeof READER,
   resource: { readonly _tag: "media-file" | "workspace-file"; readonly path: string },
@@ -100,7 +111,7 @@ const asked = (
 ) =>
   createAssetUrl({
     projectionSnapshotQuery: {} as ProjectionSnapshotQuery["Service"],
-    reach: Effect.succeed(reach),
+    caller: callerOf(reach),
   })({ resource: { ...resource, threadId: thread }, ...(imageMode ? { imageMode } : {}) }).pipe(
     Effect.map(() => "signed"),
     Effect.catch((error) => Effect.succeed(error._tag)),
@@ -180,7 +191,32 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/assets/assetUrl.ts | ...(reader ? { exactFile: true } : {}), → ...{},
+// witness: apps/server/src/assets/assetUrl.ts | !(yield* caller.opensFolder( → !(yield* ((_: string) => Effect.succeed(true))(
+it.effect(
+  "AS-COLLEAGUE: A person with Full access who does not operate the Mate opens any file of its project and, outside it, only what the conversation shows, that file alone; the Mate's operator opens both; breaks: a colleague can no longer open a file of the project or a picture the answer shows, or another person's reads leave the project",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const { root, secret, shot } = yield* disk;
+        workspaceRoot = root;
+        record = [];
+        for (const _tag of ["media-file", "workspace-file"] as const)
+          expect(yield* asked(COLLEAGUE, { _tag, path: "diagram.svg" })).toBe("signed");
+        for (const path of [secret, "../outside.svg", "~/outside.svg"])
+          expect(yield* asked(COLLEAGUE, { _tag: "media-file", path })).toBe(
+            "AssetWorkspaceAssetNotFoundError",
+          );
+        expect(yield* asked(WORKER, { _tag: "media-file", path: secret })).toBe("signed");
+        said(`Done: ![Home](${shot})`);
+        expect(yield* asked(COLLEAGUE, { _tag: "media-file", path: shot })).toBe("signed");
+        expect(yield* asked(COLLEAGUE, { _tag: "media-file", path: secret })).toBe(
+          "AssetWorkspaceAssetNotFoundError",
+        );
+      }),
+    ),
+);
+
+// witness: apps/server/src/assets/assetUrl.ts | ...(shownOnly ? { exactFile: true } : {}), → ...{},
 it.effect(
   "AS-READER-PAGE: The link a reader gets to a page the conversation shows opens that page alone, never a file beside it; breaks: a Read-only watcher opens a shown index.html and reads the folder's other files through its link (Jan's re-audit L-1)",
   () =>
@@ -197,7 +233,7 @@ it.effect(
         const claimsOf = (reach: typeof READER) =>
           createAssetUrl({
             projectionSnapshotQuery: {} as ProjectionSnapshotQuery["Service"],
-            reach: Effect.succeed(reach),
+            caller: callerOf(reach),
           })({
             resource: { _tag: "workspace-file", path: "site/index.html", threadId: thread },
           }).pipe(
@@ -376,7 +412,7 @@ it.effect(
         const width = (_tag: "workspace-file" | "media-file") =>
           createAssetUrl({
             projectionSnapshotQuery: {} as ProjectionSnapshotQuery["Service"],
-            reach: Effect.succeed(WORKER),
+            caller: callerOf(WORKER),
           })({
             resource: { _tag, threadId: thread, path: home },
             imageMode: "reference",
@@ -501,7 +537,7 @@ it.effect(
           Effect.gen(function* () {
             const { relativeUrl } = yield* createAssetUrl({
               projectionSnapshotQuery: {} as ProjectionSnapshotQuery["Service"],
-              reach: Effect.succeed(reach),
+              caller: callerOf(reach),
             })({ resource: { _tag: "workspace-file", threadId: thread, path: asset ?? "" } });
             const [token, name] = relativeUrl.slice("/api/assets/".length).split("/");
             const film = yield* resolveAsset(token ?? "", name ?? "");
@@ -572,7 +608,7 @@ it.effect(
         expect(kept).toEqual({ pictures: [], films: [] });
         const drawn = yield* createAssetUrl({
           projectionSnapshotQuery: {} as ProjectionSnapshotQuery["Service"],
-          reach: Effect.succeed(WORKER),
+          caller: callerOf(WORKER),
         })({
           resource: { _tag: "workspace-file", threadId: thread, path: poster },
           imageMode: "reference",

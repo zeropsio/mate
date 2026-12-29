@@ -16,6 +16,9 @@ import { resolveAssetContext } from "../engineSessionDirectory.ts";
 import type { ProjectionSnapshotQuery } from "../orchestration/Services/ProjectionSnapshotQuery.ts";
 import { isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
 
+import { ServerConfig } from "../config.ts";
+import { expandHomePath } from "../pathExpansion.ts";
+import type { OpensFolder } from "../workspace/callerFolders.ts";
 import { issueAssetUrl } from "./AssetAccess.ts";
 import { resolveImageAsset } from "./ImageAsset.ts";
 import { recordDestinations } from "./recordNames.ts";
@@ -26,8 +29,14 @@ import {
 
 interface CreateAssetUrlDeps {
   readonly projectionSnapshotQuery: ProjectionSnapshotQuery["Service"];
-  /** Who asks: a person without the work door opens only what {@link readerMayOpen} allows. */
-  readonly reach?: Effect.Effect<MateReach>;
+  /**
+   * Who asks; none stands for the server itself. A person without the work door opens only what
+   * {@link readerMayOpen} allows; one who does not operate the Mate also the project's files.
+   */
+  readonly caller?: {
+    readonly reach: Effect.Effect<MateReach>;
+    readonly opensFolder: OpensFolder;
+  };
 }
 
 /** Every string a stored record holds, at any depth. */
@@ -95,14 +104,14 @@ export const readerMayOpen = Effect.fnUntraced(function* (
 });
 
 export const createAssetUrl =
-  ({ projectionSnapshotQuery, reach }: CreateAssetUrlDeps) =>
+  ({ projectionSnapshotQuery, caller }: CreateAssetUrlDeps) =>
   (input: AssetCreateUrlInput) =>
     Effect.gen(function* () {
       if (input.resource._tag === "attachment") {
         // A reader opens what a conversation claimed, never an upload still waiting for one.
         if (
-          reach !== undefined &&
-          !(yield* reach).work &&
+          caller !== undefined &&
+          !(yield* caller.reach).work &&
           parseThreadSegmentFromAttachmentId(input.resource.attachmentId) ===
             PENDING_ATTACHMENT_THREAD_SEGMENT
         ) {
@@ -207,8 +216,16 @@ export const createAssetUrl =
       if (context === undefined) {
         return yield* new AssetWorkspaceContextNotFoundError({ resource: input.resource });
       }
-      const reader = reach !== undefined && !(yield* reach).work;
-      if (reader && !(yield* readerMayOpen(input.resource, context))) {
+      const path = yield* Path.Path;
+      const { homeDir } = yield* ServerConfig;
+      // Outside the project another person opens what the conversation itself shows, that file alone.
+      const shownOnly =
+        caller !== undefined &&
+        (!(yield* caller.reach).work ||
+          !(yield* caller.opensFolder(
+            path.resolve(context.workspaceRoot, expandHomePath(input.resource.path, homeDir)),
+          )));
+      if (shownOnly && !(yield* readerMayOpen(input.resource, context))) {
         return yield* new AssetWorkspaceAssetNotFoundError({ resource: input.resource });
       }
       const image =
@@ -249,6 +266,6 @@ export const createAssetUrl =
         resource: input.resource,
         workspaceRoot: context.workspaceRoot,
         ...(context.ownsThread === undefined ? {} : { ownsThread: context.ownsThread }),
-        ...(reader ? { exactFile: true } : {}),
+        ...(shownOnly ? { exactFile: true } : {}),
       });
     });

@@ -16,6 +16,7 @@ import {
 } from "@t3tools/contracts";
 
 import * as ServerConfig from "../config.ts";
+import { expandHomePath } from "../pathExpansion.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 
@@ -28,7 +29,7 @@ export class ReviewService extends Context.Service<
     readonly getDiffFileContents: (
       input: ReviewDiffFileContentsInput,
     ) => Effect.Effect<ReviewDiffFileContentsResult, ReviewDiffPreviewError>;
-    /** Whether a working directory lies within the workspace or worktree roots, real paths compared. */
+    /** Whether a folder or file lies within the workspace or worktree roots, real paths compared. */
     readonly workspaceBound: (cwd: string) => Effect.Effect<boolean, VcsRepositoryDetectionError>;
   }
 >()("t3/review/ReviewService") {}
@@ -41,13 +42,19 @@ export const make = Effect.gen(function* () {
   const vcsRegistry = yield* VcsDriverRegistry.VcsDriverRegistry;
   const git = yield* GitVcsDriver.GitVcsDriver;
 
-  const canonicalizePath = (value: string) => {
+  // A path that is not there (any more) is where its nearest folder that is really leads.
+  const canonicalizePath = (value: string): Effect.Effect<string, VcsRepositoryDetectionError> => {
     const resolvedPath = path.resolve(value);
+    const parent = path.dirname(resolvedPath);
     return fileSystem.realPath(resolvedPath).pipe(
       Effect.catchTags({
         PlatformError: (cause) =>
           cause.reason._tag === "NotFound"
-            ? Effect.succeed(resolvedPath)
+            ? parent === resolvedPath
+              ? Effect.succeed(resolvedPath)
+              : Effect.map(canonicalizePath(parent), (real) =>
+                  path.join(real, path.basename(resolvedPath)),
+                )
             : Effect.fail(
                 new VcsRepositoryDetectionError({
                   operation: "ReviewService.assertWorkspaceBoundCwd.canonicalizePath",
@@ -67,7 +74,8 @@ export const make = Effect.gen(function* () {
 
   const workspaceBound = Effect.fn("ReviewService.workspaceBound")(function* (cwd: string) {
     const [candidate, workspaceRoot, worktreesRoot] = yield* Effect.all([
-      canonicalizePath(cwd),
+      // As every read of a named folder takes it (`WorkspacePaths.normalizeWorkspaceRoot`).
+      canonicalizePath(expandHomePath(cwd.trim(), config.homeDir)),
       canonicalizePath(config.cwd),
       canonicalizePath(config.worktreesDir),
     ]);

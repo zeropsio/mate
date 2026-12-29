@@ -32,6 +32,7 @@ import type { ThreadFileWrites } from "../zerops/ThreadFileWrites.ts";
 import type * as WorkspaceEntries from "./WorkspaceEntries.ts";
 import type * as WorkspaceFileSystem from "./WorkspaceFileSystem.ts";
 import type * as WorkspacePaths from "./WorkspacePaths.ts";
+import type { OpensFolder } from "./callerFolders.ts";
 
 type WorkspaceRpcTag =
   | typeof WS_METHODS.projectsSearchEntries
@@ -70,8 +71,23 @@ interface RegisterWorkspaceRpcDeps {
   readonly projectionSnapshotQuery: ProjectionSnapshotQuery["Service"];
   readonly admit: RpcAdmit;
   /** Who asks, for what a reader may open of a conversation's files. */
-  readonly reach?: Effect.Effect<MateReach>;
+  readonly reach: Effect.Effect<MateReach>;
+  /** Which folders the caller may name (`callerFolders`). */
+  readonly opensFolder: OpensFolder;
 }
+
+/** What a caller reads who names a folder outside the project of a Mate they do not operate. */
+const OUTSIDE_PROJECT = "Only this Mate's owner opens files outside its project here.";
+
+// The failures the web already knows, with the words of this one.
+const outsideProjectEntries = {
+  failure: "workspace_root_not_found",
+  message: OUTSIDE_PROJECT,
+} as const satisfies { readonly failure: ProjectEntriesFailure; readonly message: string };
+const outsideProjectFile = {
+  failure: "resolved_path_outside_root",
+  message: OUTSIDE_PROJECT,
+} as const satisfies { readonly failure: ProjectFileFailure; readonly message: string };
 
 function unexpectedCompatibilityError(error: never): never {
   throw new Error(`Unhandled compatibility error: ${String(error)}`);
@@ -176,8 +192,17 @@ export const registerWorkspaceRpc = ({
   projectionSnapshotQuery,
   admit,
   reach,
+  opensFolder,
 }: RegisterWorkspaceRpcDeps) => {
-  const assetUrl = createAssetUrl({ projectionSnapshotQuery, ...(reach ? { reach } : {}) });
+  const assetUrl = createAssetUrl({ projectionSnapshotQuery, caller: { reach, opensFolder } });
+  const inOpenFolder = <A, E, Refused>(
+    cwd: string,
+    refused: () => Refused,
+    read: Effect.Effect<A, E>,
+  ): Effect.Effect<A, E | Refused> =>
+    Effect.flatMap(opensFolder(cwd), (opens): Effect.Effect<A, E | Refused> =>
+      opens ? read : Effect.fail(refused()),
+    );
   const withThreadFileWrites = <A>(
     run: (service: ThreadFileWrites["Service"]) => Effect.Effect<A, ThreadFileWritesError>,
   ) =>
@@ -187,51 +212,79 @@ export const registerWorkspaceRpc = ({
 
   return {
     [WS_METHODS.projectsSearchEntries]: (input) =>
-      workspaceEntries.search(input).pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProjectSearchEntriesError({
-              cwd: input.cwd,
-              queryLength: input.query.length,
-              limit: input.limit,
-              ...projectEntriesFailureContext(cause),
-              cause,
-            }),
+      inOpenFolder(
+        input.cwd,
+        () =>
+          new ProjectSearchEntriesError({
+            cwd: input.cwd,
+            queryLength: input.query.length,
+            limit: input.limit,
+            ...outsideProjectEntries,
+          }),
+        workspaceEntries.search(input).pipe(
+          Effect.mapError(
+            (cause) =>
+              new ProjectSearchEntriesError({
+                cwd: input.cwd,
+                queryLength: input.query.length,
+                limit: input.limit,
+                ...projectEntriesFailureContext(cause),
+                cause,
+              }),
+          ),
         ),
       ),
     [WS_METHODS.projectsSearchContents]: (input) =>
-      workspaceEntries.searchContents(input).pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProjectSearchContentsError({
-              cwd: input.cwd,
-              queryLength: input.query.length,
-              limit: input.limit,
-              ...projectEntriesFailureContext(cause),
-              cause,
-            }),
+      inOpenFolder(
+        input.cwd,
+        () =>
+          new ProjectSearchContentsError({
+            cwd: input.cwd,
+            queryLength: input.query.length,
+            limit: input.limit,
+            ...outsideProjectEntries,
+          }),
+        workspaceEntries.searchContents(input).pipe(
+          Effect.mapError(
+            (cause) =>
+              new ProjectSearchContentsError({
+                cwd: input.cwd,
+                queryLength: input.query.length,
+                limit: input.limit,
+                ...projectEntriesFailureContext(cause),
+                cause,
+              }),
+          ),
         ),
       ),
     [WS_METHODS.projectsListEntries]: (input) =>
-      workspaceEntries.list(input).pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProjectListEntriesError({
-              cwd: input.cwd,
-              ...projectEntriesFailureContext(cause),
-              cause,
-            }),
+      inOpenFolder(
+        input.cwd,
+        () => new ProjectListEntriesError({ cwd: input.cwd, ...outsideProjectEntries }),
+        workspaceEntries.list(input).pipe(
+          Effect.mapError(
+            (cause) =>
+              new ProjectListEntriesError({
+                cwd: input.cwd,
+                ...projectEntriesFailureContext(cause),
+                cause,
+              }),
+          ),
         ),
       ),
     [WS_METHODS.projectsReadFile]: (input) =>
-      workspaceFileSystem.readFile(input).pipe(
-        Effect.mapError(
-          (cause) =>
-            new ProjectReadFileError({
-              ...input,
-              ...projectFileFailureContext(cause),
-              cause,
-            }),
+      inOpenFolder(
+        input.cwd,
+        () => new ProjectReadFileError({ ...input, ...outsideProjectFile }),
+        workspaceFileSystem.readFile(input).pipe(
+          Effect.mapError(
+            (cause) =>
+              new ProjectReadFileError({
+                ...input,
+                ...projectFileFailureContext(cause),
+                cause,
+              }),
+          ),
         ),
       ),
     [WS_METHODS.threadsFileWrites]: (input) =>

@@ -52,6 +52,7 @@ import * as ServerSettings from "./serverSettings.ts";
 import { registerTerminalRpc } from "./terminal/registerTerminalRpc.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import { terminalOutputWindows } from "./terminal/OutputProtocol.ts";
+import { callerFolders } from "./workspace/callerFolders.ts";
 import { registerWorkspaceRpc } from "./workspace/registerWorkspaceRpc.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
@@ -65,7 +66,7 @@ import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import {
   rpcCallerReach,
-  rpcCallerReachLost,
+  rpcCallerOperateLost,
   rpcScopeAuthorizationLayer,
   zeropsSessionScopes,
 } from "./auth/RpcAuthorization.ts";
@@ -139,8 +140,8 @@ const makeWsRpcLayer = (
   zeropsConnections: ZeropsConnections["Service"] | undefined,
   /** The doors this socket's caller reaches now, for a handler whose answer a door narrows. */
   callerReach: Effect.Effect<MateReach>,
-  /** Returns once the caller no longer reaches the work door. */
-  callerReachLost: (door: "work") => Effect.Effect<void>,
+  /** Returns once the caller does not operate the Mate. */
+  callerOperateLost: Effect.Effect<void>,
 ) =>
   ServedWsRpcGroup.toLayer(
     Effect.gen(function* () {
@@ -218,6 +219,7 @@ const makeWsRpcLayer = (
       const crew = yield* CrewEngine;
       const designs = yield* DesignsModule.Designs;
       const admit = rpcAdmitOf(updateAdmission);
+      const opensFolder = callerFolders(callerReach, review);
 
       const withZeropsAgentAuth = (providers: ReadonlyArray<ServerProvider>) =>
         zeropsAgentAuth.latest.pipe(
@@ -326,8 +328,8 @@ const makeWsRpcLayer = (
           review,
           serverSettings,
           admit,
-          reach: callerReach,
-          reachLost: callerReachLost,
+          opensFolder,
+          operateLost: callerOperateLost,
         }),
         ...registerWorkspaceRpc({
           workspaceEntries,
@@ -336,6 +338,7 @@ const makeWsRpcLayer = (
           projectionSnapshotQuery,
           admit,
           reach: callerReach,
+          opensFolder,
         }),
         ...registerDesignRpc({
           designs,
@@ -508,7 +511,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
           session,
           handle !== undefined ? Option.getOrUndefined(connections) : undefined,
           rpcCallerReach(access, acting),
-          (door) => rpcCallerReachLost(access, door),
+          rpcCallerOperateLost(access, acting, actingChanges),
         ).pipe(
           Layer.provideMerge(RpcSerialization.layerJson),
           // Request fibers run in the handlers' context, so this reporter sees

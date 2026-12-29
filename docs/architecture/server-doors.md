@@ -40,6 +40,17 @@ callers whose doors reach the declared door. A new RPC needs only its entry; the
 The walk checks the door, not what an admitted call returns: a call that filters by role (a path, a
 thread, a secret) keeps its own case.
 
+### Whose folders a call reads
+
+A caller who does not operate the Mate reads its files, searches, Git status and refs only in the
+project: the Mate's workspace (with the crew's copies and the services' folders in it) and its
+worktrees, real paths compared, so a link counts as where it leads. `ReviewService.workspaceBound`
+draws that border, `callerFolders` asks it at each call, and whoever operates the Mate is not
+narrowed (`WS-READBOUND`, `WS-STATUSBOUND`). A status outside it ends when its caller stops
+operating the Mate (`WS-STATUSDEMOTED`). An asset link follows the same border; outside it, it opens
+what the conversation itself shows, that file alone (`AS-COLLEAGUE`). The review is bound for
+everybody. A new call that takes a path from its caller asks `callerFolders`.
+
 ### What the read door reads
 
 The read door is Read only's: the conversation's record and what Zerops shows Read only, never a

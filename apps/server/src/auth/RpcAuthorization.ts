@@ -375,6 +375,18 @@ export const rpcScopeAuthorizationLayer = (
     });
   });
 
+/** Answers with how the person stands at the first change after which they no longer act. */
+const actingEnded = (
+  acting: Effect.Effect<MateActing>,
+  changes: Stream.Stream<void>,
+): Effect.Effect<MateActing> =>
+  changes.pipe(
+    Stream.mapEffect(() => acting),
+    Stream.filter((actingNow) => actingNow !== "acts"),
+    Stream.runHead,
+    Effect.flatMap(Option.match({ onNone: () => Effect.never, onSome: Effect.succeed })),
+  );
+
 /** Ends with the operate door's refusal at the first change after which the person no longer acts. */
 const actingLeft = (
   acting: Effect.Effect<MateActing>,
@@ -382,33 +394,30 @@ const actingLeft = (
   door: MateDoor,
   requiredScope: AuthEnvironmentScope,
 ) =>
-  changes.pipe(
-    Stream.mapEffect(() => acting),
-    Stream.filter((actingNow) => actingNow !== "acts"),
-    Stream.runHead,
-    Effect.flatMap(
-      Option.match({
-        onNone: () => Effect.never,
-        onSome: (actingNow) => Effect.fail(rpcDoorError(door, requiredScope, actingNow)),
-      }),
-    ),
+  Effect.flatMap(actingEnded(acting, changes), (actingNow) =>
+    Effect.fail(rpcDoorError(door, requiredScope, actingNow)),
   );
 
 /**
- * Returns once the socket's caller no longer reaches `door`: a later ticket's admission shuts
- * it (`ConnectionIdentity.admissionLost`), at once for a closed connection, never for a
- * session, whose scopes do not change. The work door follows the project role alone.
+ * Returns once the socket's caller does not operate the Mate, at once where they never did or the
+ * connection closed: a later ticket no longer lets them (`ConnectionIdentity.admissionLost`), or
+ * `acting` says they no longer act (HQ names another owner, or refuses the key). Never for a
+ * session, whose scopes do not change.
  */
-export const rpcCallerReachLost = (
+export const rpcCallerOperateLost = (
   access: RpcAccess | Effect.Effect<RpcAccess>,
-  door: Exclude<MateDoor, "operate">,
+  acting: Effect.Effect<MateActing>,
+  /** Fires whenever `acting` may have moved (`mateActingChanges`). */
+  actingChanges: Stream.Stream<void>,
 ): Effect.Effect<void> =>
   Effect.flatMap(Effect.isEffect(access) ? access : Effect.succeed(access), (current) => {
     if ("scopes" in current) return Effect.never;
     const { connection } = current;
     if (connection === undefined) return Effect.void;
-    return connection.admissionLost(
-      (next) => mateReach({ conversation: "reads", role: next.role })[door],
+    return Effect.raceFirst(
+      connection.admissionLost((next) => next.entry === "operates"),
+      // The first word is how they stand now: a change before this read is not missed.
+      Effect.asVoid(actingEnded(acting, Stream.merge(Stream.succeed(undefined), actingChanges))),
     );
   });
 
