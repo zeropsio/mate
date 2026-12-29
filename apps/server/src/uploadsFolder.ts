@@ -27,7 +27,9 @@ const EXTENSION_MAX_BYTES = 32;
 const KEEP_TIMEOUT_MS = 20_000;
 const COPIES_AT_ONCE = 2;
 const PARTIAL_MAX_AGE_MS = 60 * 60 * 1000;
-const PARTIAL_PREFIX = ".partial-";
+// uploadsFileName removes brackets, so no sent file can have a temporary name.
+const PARTIAL_NAME =
+  /^\.partial-\[[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}\]$/u;
 
 // C0 and C1 controls, line and paragraph separators, the marks, embeddings,
 // overrides and isolates that reorder text (a right-to-left override turns
@@ -236,7 +238,7 @@ async function keepOne(input: {
   const kept = record === null ? null : await recordedCopy(uploadsDir, record);
   if (kept !== null) return { path: kept };
   await NodeFSP.mkdir(uploadsDir, { recursive: true });
-  const partial = NodePath.join(uploadsDir, `${PARTIAL_PREFIX}${NodeCrypto.randomUUID()}`);
+  const partial = NodePath.join(uploadsDir, `.partial-[${NodeCrypto.randomUUID()}]`);
   try {
     await inCopySlot(deadline, () =>
       NodeFSP.copyFile(
@@ -354,7 +356,7 @@ export async function sweepPartialUploads(input: {
   }
   let deleted = 0;
   for (const entry of entries) {
-    if (!entry.startsWith(PARTIAL_PREFIX)) continue;
+    if (!PARTIAL_NAME.test(entry)) continue;
     const path = NodePath.join(input.uploadsDir, entry);
     try {
       const stat = await NodeFSP.lstat(path);

@@ -553,11 +553,13 @@ it("AT18: The partial-copy sweep removes the hidden halves of copies an hour old
       const at = (nowMs - ageMs) / 1000;
       NodeFS.utimesSync(path, at, at);
     };
-    write(".partial-old", 2 * 60 * 60 * 1000);
-    write(".partial-young", 60 * 1000);
+    const old = ".partial-[00000000-0000-4000-8000-000000000001]";
+    const young = ".partial-[00000000-0000-4000-8000-000000000002]";
+    write(old, 2 * 60 * 60 * 1000);
+    write(young, 60 * 1000);
     write("spec.pdf", 2 * 60 * 60 * 1000);
     expect(await sweepPartialUploads({ uploadsDir, nowMs })).toEqual({ deleted: 1 });
-    expect(NodeFS.readdirSync(uploadsDir).toSorted()).toEqual([".partial-young", "spec.pdf"]);
+    expect(NodeFS.readdirSync(uploadsDir).toSorted()).toEqual([young, "spec.pdf"]);
   } finally {
     removeDir(uploadsDir);
   }
@@ -565,4 +567,22 @@ it("AT18: The partial-copy sweep removes the hidden halves of copies an hour old
   expect(await sweepPartialUploads({ uploadsDir: "/nonexistent/uploads-sweep", nowMs: 0 })).toEqual(
     { deleted: 0 },
   );
+});
+
+// witness: apps/server/src/uploadsFolder.ts | if (!PARTIAL_NAME.test(entry)) continue; → if (!PARTIAL_NAME.test(entry) && !entry.startsWith(".partial-")) continue;
+it("AT-PARTIAL-NAMES: The sweep keeps old uploads whose names resemble unfinished copies", async () => {
+  const uploadsDir = tempDir("uploads-sweep-");
+  try {
+    const names = [
+      ".partial-notes.md",
+      ".partial-[notes]",
+      uploadsFileName(".partial-[00000000-0000-4000-8000-000000000001]"),
+    ];
+    for (const name of names) NodeFS.writeFileSync(NodePath.join(uploadsDir, name), "x");
+    const nowMs = NodeFS.statSync(uploadsDir).mtimeMs + 2 * 60 * 60 * 1000;
+    expect(await sweepPartialUploads({ uploadsDir, nowMs })).toEqual({ deleted: 0 });
+    expect(NodeFS.readdirSync(uploadsDir).toSorted()).toEqual(names.toSorted());
+  } finally {
+    removeDir(uploadsDir);
+  }
 });
