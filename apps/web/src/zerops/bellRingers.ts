@@ -152,3 +152,6 @@ export function ringer(): Ringer {
   const { bell } = shell();
   return bell === undefined ? silent : phone(bell);
 }
+
+/** This device takes no pushes from then on; what fails rejects, never throws at the account's close. */
+export const endRinging = async (): Promise<unknown> => ringer().end();

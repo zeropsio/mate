@@ -143,9 +143,10 @@ export function useBellDevices() {
 
   return {
     handheld: device,
-    // The iPhone app offers only what this HQ can keep: one that rings no iPhone says nothing of it.
+    // The iPhone app offers only what this HQ can keep: one that rings no iPhone says nothing of it,
+    // and one that gave no answer says so.
     here:
-      own && key === null && ringsHere === null
+      own && key === null && ringsHere === null && (bell.state !== "failed" || ability === "none")
         ? null
         : {
             install: ability === "install",

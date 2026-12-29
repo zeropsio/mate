@@ -18,7 +18,7 @@ import { outcomeOf } from "../appShell/appShell.logic";
 import { storedValue } from "../lib/storedState";
 import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
 import { bellUpkeep } from "./bellDevice.logic";
-import { ringer } from "./bellRingers";
+import { endRinging, ringer } from "./bellRingers";
 import { endWhenAccountLeft } from "./keptSessions";
 
 const rings = storedValue(
@@ -42,7 +42,13 @@ async function keepHere(api: HqApi, key: string): Promise<boolean> {
   const here = ringer();
   const device = await here.start(key);
   if (device === null) return false;
-  const before = open() ? rings.read() : null;
+  // Signed out meanwhile: the address goes with the account it was made for. Later than here, the
+  // account's close ends it, and what rings here by then may be the next person's.
+  if (!open()) {
+    await here.end();
+    return false;
+  }
+  const before = rings.read();
   let id: string;
   try {
     id = await api.keepBellDevice({
@@ -52,14 +58,10 @@ async function keepHere(api: HqApi, key: string): Promise<boolean> {
     });
   } catch (cause) {
     // HQ may have kept it and its answer been lost: what the switch shows as off never rings.
-    if (before === null) await outcomeOf(here.end());
+    if (before === null && open()) await outcomeOf(here.end());
     throw cause;
   }
-  // Signed out meanwhile: the address goes with the account it was made for.
-  if (!open()) {
-    await here.end();
-    return false;
-  }
+  if (!open()) return false;
   rings.write({ id, keptAtEpochMs: Date.now() });
   return true;
 }
@@ -91,7 +93,7 @@ export async function stopRingingHere(api: HqApi): Promise<void> {
   const kept = rings.read();
   if (kept !== null) await api.forgetBellDevice(kept.id);
   rings.write(null);
-  await outcomeOf(ringer().end());
+  await outcomeOf(endRinging());
 }
 
 /** Once per load, for a person who rings here: HQ hears of the device as it is now. */
@@ -120,6 +122,6 @@ const BELL_UPKEEP_MS = 24 * 60 * 60_000;
 
 onAccountLifetimeClose(() =>
   endWhenAccountLeft(() => {
-    void outcomeOf(ringer().end());
+    void outcomeOf(endRinging());
   }),
 );

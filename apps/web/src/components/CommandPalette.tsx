@@ -70,7 +70,8 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   useRecordMateOpened();
   useRecordOrganizationOpened();
   useOrganizationKeys(useCallback(() => setOpen(false), [setOpen]));
-  useFoldsForAsk(state.open, () => setOpen(false));
+  // Asking which Mate gets shared files, it stays: closed, it drops them.
+  const onWords = useFoldsForAsk(state.open && state.mode !== "share", () => setOpen(false));
   const navigate = useNavigate();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { appearanceMode, setAppearanceMode } = useTheme();
@@ -226,6 +227,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
               open={state.open}
               setOpen={setOpen}
               openOverlayMode={toggleMode}
+              onWords={onWords}
             />
           </Suspense>
         ) : null}

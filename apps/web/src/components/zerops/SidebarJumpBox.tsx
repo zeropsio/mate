@@ -94,6 +94,7 @@ export function SidebarJumpBox({
   open,
   setOpen,
   openOverlayMode,
+  onWords,
 }: {
   readonly index: SidebarMenuIndex;
   /** The menu has not drawn its Mates yet. */
@@ -102,6 +103,8 @@ export function SidebarJumpBox({
   readonly setOpen: (open: boolean) => void;
   /** Hands the palette to the file finder or the code search. */
   readonly openOverlayMode: (mode: SearchOverlayMode) => void;
+  /** Words to a Mate are typed: until sent, this box alone holds them. */
+  readonly onWords: () => void;
 }) {
   const state = useJumpBoxState();
   // What each Mate is doing now, as its row reads it, over what the menu
@@ -159,7 +162,13 @@ export function SidebarJumpBox({
 
   return (
     <JumpBoxView
-      model={model}
+      model={{
+        ...model,
+        setWords: (words) => {
+          onWords();
+          model.setWords(words);
+        },
+      }}
       onChoose={(item) => {
         chooseJumpItem(item, { model, close, pages });
       }}

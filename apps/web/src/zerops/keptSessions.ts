@@ -24,7 +24,7 @@ import {
   onAccountLifetimeClose,
   onAccountLifetimeOpen,
 } from "./accountLifetime";
-import { ringer } from "./bellRingers";
+import { endRinging } from "./bellRingers";
 
 const nowEpochMs = () => Date.now();
 
@@ -166,7 +166,7 @@ export function endKeptSessionsOf(accountId: string): Promise<void> {
   return endWhenLeft(accountId, () => {
     endKeptUnder(hqKey);
     // What rings here was theirs: their login ended with Mate closed, so no close of the account did it.
-    void outcomeOf(ringer().end());
+    void outcomeOf(endRinging());
   });
 }
 

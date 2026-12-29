@@ -38,7 +38,7 @@ it("CDS-BELL-OWN: A browser's subscription the open account does not keep ends w
 });
 
 /** The iPhone app around the page, and an HQ that rings it. */
-function phone({ app = "app.example", refuses = false } = {}) {
+function phone({ app = "app.example", refuses = false, answered = async () => {} } = {}) {
   const address = "https://api.push.apple.com/3/device/0a";
   const here = {
     on: false,
@@ -75,6 +75,7 @@ function phone({ app = "app.example", refuses = false } = {}) {
     }),
     keepBellDevice: async (request: HqBellDeviceRequest) => {
       here.asked.push(request);
+      await answered();
       if (refuses) throw new Error("no answer");
       // The first 16 bytes of the address's sha256.
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(address));
@@ -113,7 +114,31 @@ it("CDS-BELL-PHONE: The iPhone app rings from the person's press until they turn
   expect(here.on).toBe(true);
 });
 
-// witness: apps/web/src/zerops/bellDevice.ts | if (before === null) await outcomeOf(here.end()); →
+// witness: apps/web/src/zerops/bellDevice.ts | if (before === null && open()) → if (before === null)
+it("CDS-BELL-NEXT-PERSON: HQ's late answer to somebody who signed out, a refusal too, leaves the next person's phone ringing; breaks: the next person's switch says on and nothing rings.", async () => {
+  for (const refuses of [false, true]) {
+    let answer = () => {};
+    const late = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let asked = 0;
+    const former = phone({ refuses, answered: () => ((asked += 1), late) });
+    openAccountLifetime("ana");
+    const press = ringHere(former.api, "app.example").catch(() => "refused");
+    await expect.poll(() => asked).toBe(1);
+    await closeAccountLifetime();
+    await expect.poll(() => former.here.on).toBe(false);
+    openAccountLifetime("kim");
+    const kim = { ...former.api, keepBellDevice: async () => "kims" } as unknown as HqApi;
+    expect(await ringHere(kim, "app.example")).toBe("on");
+    answer();
+    await press;
+    expect(former.here.on).toBe(true);
+    await closeAccountLifetime();
+  }
+});
+
+// witness: apps/web/src/zerops/bellDevice.ts | if (before === null && open()) await outcomeOf(here.end()); →
 it("CDS-BELL-PHONE-LOST: A phone HQ gave no answer about is off as the switch shows it; breaks: a phone rings whose switch says it does not.", async () => {
   const { api, here } = phone({ refuses: true });
   openAccountLifetime("ana");
@@ -121,7 +146,7 @@ it("CDS-BELL-PHONE-LOST: A phone HQ gave no answer about is off as the switch sh
   expect(here.on).toBe(false);
 });
 
-// witness: apps/web/src/zerops/keptSessions.ts | void outcomeOf(ringer().end()); →
+// witness: apps/web/src/zerops/keptSessions.ts | void outcomeOf(endRinging()); →
 it("CDS-BELL-PHONE-ENDED: A person whose login ended while the app was closed is rung there no more once it opens; breaks: a phone on its sign-in page shows what the former person's Mates ask.", async () => {
   const { api, here } = phone();
   openAccountLifetime("ana");

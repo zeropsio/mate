@@ -21,6 +21,8 @@ export function CommandPaletteDialog(props: {
   readonly open: boolean;
   readonly setOpen: (open: boolean) => void;
   readonly openOverlayMode: (mode: SearchOverlayMode) => void;
+  /** Words to a Mate are typed, kept nowhere but here. */
+  readonly onWords: () => void;
 }) {
   const composerHandleRef = useComposerHandleContext();
   // Before the menu has drawn, the box finds the app's own pages and does its actions.
@@ -65,6 +67,7 @@ export function CommandPaletteDialog(props: {
           reading={jumpIndex === null}
           open={props.open}
           openOverlayMode={props.openOverlayMode}
+          onWords={props.onWords}
           setOpen={props.setOpen}
         />
       )}
