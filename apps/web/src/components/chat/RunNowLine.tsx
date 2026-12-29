@@ -462,9 +462,10 @@ export function NowLine({
       ? left
       : [...left, `${head.steps} ${oneOrMany(head.steps, "step", "steps")}`];
   const restWords = rest.length === 0 ? null : rest.join(" · ");
-  // A run that said nothing: the latest one offers to ask where it stands.
+  // A run that said nothing: the latest one offers to ask where it stands, unless it waits on its
+  // own Continue.
   const askWhere =
-    saidNothing(status) && status.latest === true && ctx.onAimMessage != null ? (
+    !restartPending && saidNothing(status) && status.latest === true && ctx.onAimMessage != null ? (
       <Button
         className="relative z-1"
         data-run-ask-where=""

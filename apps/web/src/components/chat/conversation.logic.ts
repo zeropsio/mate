@@ -837,7 +837,7 @@ export function deriveConversationStructure(given: {
   // A call is its starting turn's: one seen before the session named its
   // turn, or filed under a later one, says whose it is by its call.
   const turnIdByCall = callTurns(entries);
-  const turnIdOf = (entry: TimelineEntry): TurnId | null => entryTurnId(entry, turnIdByCall);
+  const turnIdOf = (entry: TimelineEntry) => entryTurnId(entry, turnIdByCall);
   for (const [index, entry] of entries.entries()) {
     let span: TurnSpan | undefined;
     if (isUserMessageEntry(entry)) {
@@ -891,7 +891,8 @@ export function deriveConversationStructure(given: {
     const restart =
       cut?.kind === "cut-by-restart"
         ? {
-            turnId: span.turnId!,
+            // The run it cut last: a card holds each run that went on with its work.
+            turnId: TurnId.make(cutRun!.id),
             restart: cut.restart ?? {
               cause: "restarted" as const,
               at: cutRun?.endedAt == null ? null : new Date(cutRun.endedAt).toISOString(),
@@ -900,7 +901,8 @@ export function deriveConversationStructure(given: {
               cut.continuedBy !== null
                 ? ("continued" as const)
                 : cut.notContinued !== undefined
-                  ? ("none" as const)
+                  ? // It waits for its person, who goes on with it by Continue.
+                    ("manual" as const)
                   : ("automatic" as const),
           }
         : undefined;

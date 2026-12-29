@@ -250,6 +250,24 @@ const states: Record<string, () => EngineRecords> = {
     runs: [run(1, 0, 6, { end: { kind: "cut-by-restart" } })],
     items: [at(personItem(r(1), 1, "One."), 0), at(callItem(r(1), 2), 2)],
   }),
+  restartWaits: () => ({
+    runs: [
+      run(1, 0, 6, { end: { kind: "cut-by-restart", continuedBy: r(2) } }),
+      run(2, 8, 12, {
+        joins: r(1),
+        end: {
+          kind: "cut-by-restart",
+          continuedBy: null,
+          notContinued: "cut by 3 restarts in a row",
+        },
+      }),
+    ],
+    items: [
+      at(personItem(r(1), 1, "One."), 0),
+      at(callItem(r(1), 2), 2),
+      at(callItem(r(2), 1), 10),
+    ],
+  }),
   compaction: () => ({
     runs: [
       run(1, 0, 10, {
@@ -480,6 +498,12 @@ it("CS-STOPPED-FACE: A run its person stopped and a run a restart cut both end o
       "kind=card-end cardOver=msg:send-c1/r/1-1",
     ],
   });
+});
+
+// witness: apps/web/src/components/chat/conversation.logic.ts | ("manual" as const) → ("none" as const)
+it("CS-RESTART-WAITS: A turn a restart cut again and the Mate does not carry on by itself waits for its person on its card, for the run it cut last, the one Continue goes on with; breaks: the card offers no Continue, so the work stands until the person thinks of writing", () => {
+  const row = rowsOfState("restartWaits")?.find((each) => each.kind === "record");
+  expect(row?.status?.interruption).toMatchObject({ turnId: r(2), continuation: "manual" });
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | run.maintenance && → !run.maintenance &&
