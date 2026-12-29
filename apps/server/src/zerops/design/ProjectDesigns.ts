@@ -6168,10 +6168,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const step = undone.step;
           // Named by the step that changed it after her, as the canvas's undo found it.
           notes.push(
-            ...undone.told.map(({ op, by: taker }) => ({
+            ...undone.told.map(({ op, by: taker, gone }) => ({
               mine: { step, by },
               op,
               ...(taker === undefined ? {} : { by: taker }),
+              ...(gone === true ? { gone } : {}),
             })),
           );
           made.push(step);

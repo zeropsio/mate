@@ -256,16 +256,20 @@ export const byHand = <
 /**
  * Said once where an undo does not go, of what it would take back, by `whose` changed it since:
  * "You" the person here, a name; "Someone": nobody named (the person through another Mate, a hand
- * not known here, a step older than all its Mate holds), it can't be taken back any more. The
- * thing by its name, else by its page (`named`).
+ * not known here, a step older than all its Mate holds), it can't be taken back any more. A thing
+ * not there now (`gone`) has nothing to take back: who deleted it is said, "somebody" where the
+ * hand is not known. The thing by its name, else by its page (`named`).
  */
 function notTakenBackLine(input: {
   readonly label: string;
   readonly page: string;
   readonly whose: string;
+  readonly gone: boolean;
 }): string {
-  const { label, page, whose } = input;
+  const { label, page, whose, gone } = input;
   const thing = named(label, page);
+  if (gone)
+    return `Nothing to take back: ${whose === "You" ? "you" : whose === "Someone" ? "somebody" : whose} deleted ${thing}.`;
   if (whose === "You") return `Not taken back: you changed ${thing} again after that.`;
   if (whose === "Someone")
     return `${thing.replace(/^something/u, "Something")} can't be taken back any more.`;
@@ -358,16 +362,20 @@ export function clashWords(
   // change of her own at another tab is hers, said as hers ("you changed it again").
   const since = clashes.filter((clash) => clash.kind === "since" && clash.lost.some(self));
   for (const file of new Set(since.map((clash) => clash.file)))
-    for (const here of byHand(since.filter((clash) => clash.file === file))) {
-      const by = here.flatMap((clash) => clash.who);
-      news.push(
-        notTakenBackLine({
-          label: here.length === 1 ? here[0]!.label : "",
-          page: placeOf(file, nameOf),
-          whose: by.some(self) ? "You" : names(by),
-        }),
-      );
-    }
+    for (const gone of [true, false])
+      for (const here of byHand(
+        since.filter((clash) => clash.file === file && (clash.gone === true) === gone),
+      )) {
+        const by = here.flatMap((clash) => clash.who);
+        news.push(
+          notTakenBackLine({
+            label: here.length === 1 ? here[0]!.label : "",
+            page: placeOf(file, nameOf),
+            whose: by.some(self) ? "You" : names(by),
+            gone,
+          }),
+        );
+      }
   // What somebody took away with the person's change in it, deleted (`gone`) or taken back by its
   // maker (`undone`): told to that person alone, nothing to bring back. Themself at another Mate
   // is "you" and that Mate.

@@ -429,3 +429,162 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   30_000,
 );
+
+/** Ana's and Ben's canvases on one Mate, each step written as its canvas sends it. */
+const room = Effect.gen(function* () {
+  const { designs } = yield* mate;
+  const BEN = { kind: "person", id: "u-ben", name: "Ben" } as const;
+  const first = yield* designs.write(
+    {
+      path: PATH,
+      edits: [
+        {
+          file: "design.json",
+          base: null,
+          text: `${JSON.stringify({ name: "Kettle", pages: [{ name: "Main", screens: ["home.html"] }] })}\n`,
+        },
+        { file: "home.html", base: null, text: page("") },
+      ],
+    } as never,
+    ANA as never,
+  );
+  const said: Array<{ kind: string; label: string; gone: boolean; who: Array<string> }> = [];
+  let revision =
+    first._tag === "written"
+      ? (first.files?.find((file) => file.file === "home.html")?.revision ?? null)
+      : null;
+  let text = page("");
+  yield* Effect.forkScoped(
+    Stream.runForEach(designs.subscribe(PATH), (event) =>
+      Effect.sync(() => {
+        const one = event as unknown as {
+          clashes?: ReadonlyArray<{
+            kind: string;
+            label: string;
+            gone?: true;
+            who: ReadonlyArray<{ name: string }>;
+          }>;
+        };
+        for (const clash of one.clashes ?? [])
+          said.push({
+            kind: clash.kind,
+            label: clash.label,
+            gone: clash.gone === true,
+            who: clash.who.map(({ name }) => name),
+          });
+      }),
+    ),
+  );
+  yield* Effect.sleep("2500 millis");
+  const step = (who: "Ana" | "Ben", clock: number, ops: ReadonlyArray<unknown>) =>
+    Effect.gen(function* () {
+      const wrote = yield* designs.write(
+        {
+          path: PATH,
+          edits: [
+            {
+              file: "home.html",
+              base: revision,
+              text,
+              steps: [{ seat: who === "Ana" ? SEAT : "id-Juno.ben", clock, ops }],
+            },
+          ],
+        } as never,
+        (who === "Ana" ? ANA : BEN) as never,
+      );
+      const home =
+        wrote._tag === "written" ? wrote.files?.find((one) => one.file === "home.html") : undefined;
+      revision = home?.revision ?? revision;
+      text = home?.text ?? text;
+      yield* Effect.sleep("300 millis");
+    });
+  return { step, since: () => said.filter(({ kind }) => kind === "since"), text: () => text };
+});
+
+/** Box n, k-named, with `look` added to its classes where given. */
+const boxOf = (n: number, look = "") =>
+  `<div data-k="k${String(n)}" class="absolute left-[${String(200 * n)}px] top-[40px] w-[160px] h-[60px] bg-[#336699]${look}">k${String(n)}</div>`;
+const idOf = (n: number) => `s:${SEAT}:${String(n)}:0`;
+const deletion = (n: number) => [
+  {
+    op: "delete",
+    id: idOf(n),
+    was: boxOf(n, " rounded"),
+    ids: [idOf(n)],
+    parent: "body",
+    after: null,
+  },
+];
+
+// witness: apps/server/src/zerops/design/designSteps.ts |       ? { ...one, gone: true } →       ? one
+it.live(
+  "DG-NOTHINGBACK: An undo of a change on a thing somebody deleted is told as nothing to take back, by whom: Ana recolours her box, Ben deletes it, she undoes and is told Ben deleted it; once Ben takes his deletion back the box stands without her colour, as the fold has it; her undo of a recolour of three boxes, one of them deleted by Ben, takes the two back and tells one line of the third; breaks: she reads that her undo was refused, a change she can no longer see, or the two stay coloured with the third",
+  () =>
+    Effect.gen(function* () {
+      const one = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const { step, since, text } = yield* room;
+          yield* step("Ana", 1, [
+            { op: "insert", id: idOf(1), html: boxOf(1), parent: "body", after: null },
+          ]);
+          yield* step("Ana", 2, [
+            { op: "class", id: idOf(1), name: "rounded", to: true, from: false },
+          ]);
+          yield* step("Ben", 3, deletion(1));
+          yield* step("Ana", 4, [{ op: "undo", of: { seat: SEAT, clock: 2 } }]);
+          yield* step("Ben", 5, [{ op: "undo", of: { seat: "id-Juno.ben", clock: 3 } }]);
+          return {
+            since: since(),
+            box: text().includes(">k1<"),
+            rounded: text().includes("rounded"),
+          };
+        }),
+      );
+      const three = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const { step, since, text } = yield* room;
+          for (const n of [1, 2, 3])
+            yield* step("Ana", n, [
+              { op: "insert", id: idOf(n), html: boxOf(n), parent: "body", after: null },
+            ]);
+          yield* step(
+            "Ana",
+            4,
+            [1, 2, 3].map((n) => ({
+              op: "class",
+              id: idOf(n),
+              name: "rounded",
+              to: true,
+              from: false,
+            })),
+          );
+          const coloured = text().split("rounded").length - 1;
+          yield* step("Ben", 5, deletion(2));
+          yield* step("Ana", 6, [{ op: "undo", of: { seat: SEAT, clock: 4 } }]);
+          return {
+            since: since(),
+            coloured,
+            boxes: [1, 3].map((n) => text().includes(`>k${String(n)}<`)),
+            rounded: text().includes("rounded"),
+          };
+        }),
+      );
+      assert.deepStrictEqual(
+        { one, three },
+        {
+          one: {
+            since: [{ kind: "since", label: "k1", gone: true, who: ["Ben"] }],
+            box: true,
+            rounded: false,
+          },
+          three: {
+            since: [{ kind: "since", label: "k2", gone: true, who: ["Ben"] }],
+            coloured: 3,
+            boxes: [true, true],
+            rounded: false,
+          },
+        },
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);

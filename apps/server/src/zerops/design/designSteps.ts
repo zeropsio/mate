@@ -26,6 +26,7 @@ import {
   insertedIds,
   later,
   type IdText,
+  type LostOp,
   madeIds,
   madeOn,
   meaningOf,
@@ -628,6 +629,8 @@ export interface LostHere {
   readonly kept?: "saved" | "unsaved";
   /** Told because `by` changed (`both`) or deleted (`gone`) it after her, saved or not. */
   readonly after?: "both" | "gone";
+  /** An undo not taken back because its thing is not there now, `by` having deleted it. */
+  readonly gone?: true;
   /**
    * The thing told of where it is not the op's own: what a deletion took (its piece's first
    * element), or a thing her insert, page or restore brought in beside its own.
@@ -2457,6 +2460,7 @@ export const lostNotes = (
                 ? "undone"
                 : "gone",
       ...(one.after === undefined ? {} : { after: true as const }),
+      ...(one.gone === true ? { gone: true as const } : {}),
       who: who === undefined ? [] : [who],
       lost: [mine.by ?? handOf(mine.step) ?? mate],
       // The step that took it: what a canvas tells one write by, once.
@@ -2999,6 +3003,8 @@ export function drawnOn(
 interface UndoTold {
   readonly op: Op;
   readonly by?: { readonly seat: string; readonly clock: number };
+  /** Its thing is not there now: nothing of it to take back. */
+  readonly gone?: true;
 }
 
 /**
@@ -3032,6 +3038,11 @@ export const undoneAgain = (
     !("id" in one.op) ||
     typeof one.op.id !== "string" ||
     standing.has(one.op.id);
+  // Said of a thing not there now as nothing to take back, of one that stands as changed since.
+  const said = (one: LostOp): UndoTold =>
+    "id" in one.op && typeof one.op.id === "string" && !standing.has(one.op.id)
+      ? { ...one, gone: true }
+      : one;
   for (const op of step.ops) {
     if (op.op !== "undo") {
       ops.push(op);
@@ -3046,13 +3057,13 @@ export const undoneAgain = (
     }
     const made = undoOf(named, { steps: all, ids, placed }, step.clock);
     if ("refused" in made) {
-      told.push(...made.refused.filter(sayable));
+      told.push(...made.refused.filter(sayable).map(said));
       // Refused only because its thing does not stand now (deleted, maybe not for good): kept as
       // sent, it changes nothing while the thing is gone, and takes it back should it return.
       if (named.ops.length > 0) ops.push({ op: "undo", of: op.of });
       continue;
     }
-    told.push(...made.told.filter(sayable));
+    told.push(...made.told.filter(sayable).map(said));
     ops.push(...made.step.ops);
   }
   return { step: { ...step, ops }, told };

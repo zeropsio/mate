@@ -470,6 +470,11 @@ export const DesignClash = Schema.Struct({
    * the last before theirs, saved or not; absent, the two were at once. An older canvas reads past it.
    */
   after: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * `since`: the thing is not there now, `who` deleted it; absent, it stands and `who` changed it.
+   * An older canvas reads past it.
+   */
+  gone: Schema.optionalKey(Schema.Literal(true)),
   /** Whose stands, and whose does not. */
   who: Schema.Array(DesignBy),
   lost: Schema.Array(DesignBy),

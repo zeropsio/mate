@@ -90,6 +90,30 @@ it("PPL-GONEKEPT: A thing Ben deleted with my change in it and a thing I deleted
   ]);
 });
 
+// witness: apps/web/src/components/zerops/designs/people/clashLines.ts |   if (gone) →   if (false)
+it("PPL-NOTHINGBACK: An undo the Mate did not take back is said as what is true now: of a thing not there now, that there is nothing to take back and who deleted it, else who changed it after her; the two never in one line; breaks: Ana reads that her undo was refused for a box Ben deleted, and the box later comes back as she wished", () => {
+  const gone = (label: string, who: ReadonlyArray<Clash["who"][number]> = [BEN]): Clash => ({
+    ...clash("since", label, who),
+    gone: true,
+  });
+  expect([
+    ...told(gone("Card")),
+    ...told(gone("")),
+    ...told(gone("Card", [ANA])),
+    ...told(gone("Card", [])),
+    ...told(clash("since", "Card")),
+    ...told(gone("Card"), clash("since", "Hero")),
+  ]).toEqual([
+    "Nothing to take back: Ben deleted “Card”.",
+    "Nothing to take back: Ben deleted something on Home.",
+    "Nothing to take back: you deleted “Card”.",
+    "Nothing to take back: somebody deleted “Card”.",
+    "Not taken back: Ben changed “Card” after you.",
+    "Nothing to take back: Ben deleted “Card”.",
+    "Not taken back: Ben changed “Hero” after you.",
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/designs/people/clashLines.ts | const things = thingsOf(here).length; → const things = here.length;
 it('PPL-CLASHCOUNT: A thing whose two changes of mine both went is one thing in the note; things are named each, up to three, and only past three counted; breaks: one box I drew and recoloured is said as two things, or Ana reads "Fern deleted 2 things" and never which', () => {
   const fill = { ...clash("gone", "Card"), of: "look" as const };
