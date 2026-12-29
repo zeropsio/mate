@@ -44,17 +44,17 @@ it("DP-MADEHERE: The design this conversation's turn writes in opens on the canv
       open: night,
       turn: turn(["design/harbour"], ["design/night-market", "design/brand"]),
     }),
-  ).toEqual({ front: true, open: harbour, decided: [harbour] });
+  ).toEqual({ open: harbour, decided: [harbour] });
   // Joins one that stands, reading the open one as its example: it opens once it writes there.
   const joining = { ...base, open: night };
   expect(
     designMadeHere({ ...joining, turn: turn([], ["design/night-market", "design/harbour"]) }),
-  ).toEqual({ front: true, open: null, decided: [] });
+  ).toEqual({ open: null, decided: [] });
   expect(
     designMadeHere({ ...joining, turn: turn(["design/harbour"], ["design/night-market"]) }),
-  ).toEqual({ front: true, open: harbour, decided: [harbour] });
+  ).toEqual({ open: harbour, decided: [harbour] });
   // Asked about one design: it opens as the turn reads it, and gives way once it writes in another.
-  expect(designMadeHere(base)).toEqual({ front: true, open: night, decided: [night] });
+  expect(designMadeHere(base)).toEqual({ open: night, decided: [night] });
   expect(
     designMadeHere({
       ...base,
@@ -62,7 +62,7 @@ it("DP-MADEHERE: The design this conversation's turn writes in opens on the canv
       decided: new Set([night]),
       turn: turn(["design/harbour"], ["design/night-market"]),
     }),
-  ).toEqual({ front: true, open: harbour, decided: [night, harbour] });
+  ).toEqual({ open: harbour, decided: [night, harbour] });
   // Writes in the open one and reads its library: it stays.
   expect(
     designMadeHere({
@@ -70,34 +70,29 @@ it("DP-MADEHERE: The design this conversation's turn writes in opens on the canv
       open: night,
       turn: turn(["design/night-market"], ["design/brand"]),
     }),
-  ).toEqual({ front: true, open: null, decided: [] });
+  ).toEqual({ open: null, decided: [] });
   // Somebody else's design: not this turn's, never opened, never decided.
   expect(designMadeHere({ ...base, turn: turn([]), listed: [{ path: theirs }] })).toEqual({
-    front: true,
     open: null,
     decided: [],
   });
   // Held back: decided, so it does not open a moment later.
   const writes = { ...base, turn: turn(["design/night-market"]) };
   expect(designMadeHere({ ...writes, handsOn: true })).toEqual({
-    front: true,
     open: null,
     decided: [night],
   });
   expect(designMadeHere({ ...writes, shown: false })).toEqual({
-    front: true,
     open: null,
     decided: [night],
   });
   // Decided while the turn works in it: the person who went back to Kiln days stays there; once
   // the turn ended, the next turn's ask opens it again.
   expect(designMadeHere({ ...writes, decided: new Set([night]) })).toEqual({
-    front: true,
     open: null,
     decided: [night],
   });
   expect(designMadeHere({ ...writes, turn: turn([]), decided: new Set([night]) })).toEqual({
-    front: true,
     open: null,
     decided: [],
   });
@@ -113,21 +108,17 @@ it("DP-FIRSTLETTERS: A design opens from the first letters this conversation's c
   });
   expect(designMadeHere(writing("c-juno"))).toEqual({
     open: making,
-    front: true,
     decided: [making],
   });
-  expect(designMadeHere(writing("c-ben"))).toEqual({ open: null, front: true, decided: [] });
+  expect(designMadeHere(writing("c-ben"))).toEqual({ open: null, decided: [] });
 });
 
-// witness: apps/web/src/components/zerops/designs/panel/designMadeHere.ts | front: input.turn.sentHere, → front: true,
-it("DP-FRONT: The design a turn opens comes to the front only in the window whose words the turn answers; in the person's other window it opens behind the one open; breaks: Mira sends from her laptop and the design she was drawing on in her other window is taken from under her hands", () => {
+// witness: apps/web/src/components/zerops/designs/panel/designMadeHere.ts | open: input.shown && !input.handsOn && input.turn.sentHere ? (goes[0]?.path ?? null) : null, → open: input.shown && !input.handsOn ? (goes[0]?.path ?? null) : null,
+it("DP-WHERESENT: The design a turn makes opens by itself only in the window that sent the words the turn answers, a queued message or a press's words sent from there too; in any other window with the conversation open nothing opens, not even a tab behind, and the design is decided there all the same, so it never opens later; breaks: a colleague looking on, or the person's second tab, has the design pop open while the person works in another window", () => {
   const writes = { ...base, turn: turn(["design/night-market"]) };
-  expect(designMadeHere(writes)).toEqual({ open: night, front: true, decided: [night] });
-  expect(designMadeHere({ ...writes, turn: { ...writes.turn, sentHere: false } })).toEqual({
-    open: night,
-    front: false,
-    decided: [night],
-  });
+  const elsewhere = { ...writes, turn: { ...writes.turn, sentHere: false } };
+  expect([designMadeHere(writes).open, designMadeHere(elsewhere).open]).toEqual([night, null]);
+  expect(designMadeHere(elsewhere).decided).toEqual([night]);
 });
 
 // witness: apps/web/src/components/zerops/designs/panel/designMadeHere.ts |     (among(input.turn.named)(design.path) && !input.stood.has(design.path)); →     false;

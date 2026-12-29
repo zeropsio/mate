@@ -197,8 +197,6 @@ interface RightPanelStoreState {
   addDesign: (ref: ScopedThreadRef) => void;
   /** One tab per design; the way in (singleton `design`) hands over to the tab it opened. */
   openDesign: (ref: ScopedThreadRef, path: string, name?: string) => void;
-  /** A design's tab beside the others, the one in front staying there: another window's turn. */
-  openDesignBehind: (ref: ScopedThreadRef, path: string) => void;
   /** Back from a design to the list: its own tab becomes the way in, where it stood. */
   designBack: (ref: ScopedThreadRef, path: string) => void;
   /** A design's tab takes the name its design.json says, once read. */
@@ -574,20 +572,6 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                 : current.surfaces.map((entry, index) => (index === wayInIndex ? surface : entry));
             return { isOpen: true, activeSurfaceId: surface.id, surfaces };
           }),
-        })),
-      openDesignBehind: (ref, path) =>
-        set((state) => ({
-          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
-            current.surfaces.some((entry) => entry.id === `design:${path}`)
-              ? current
-              : {
-                  ...current,
-                  surfaces: [
-                    ...current.surfaces,
-                    { id: `design:${path}`, kind: "design" as const, path },
-                  ],
-                },
-          ),
         })),
       openFile: (ref, requestedPath, line) =>
         set((state) => ({
