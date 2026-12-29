@@ -51,7 +51,7 @@ import { Conversations } from "../Conversations.ts";
 import { effectSettledCommandId, recoveredCommandId } from "../domain/ids.ts";
 import { EngineSignals } from "../EngineSignals.ts";
 import { advanceBoot } from "../../spi/serverCommandReadiness.ts";
-import type { EngineStoreError } from "../store/EngineStore.ts";
+import { isEngineStoreError, type EngineStoreError } from "../store/EngineStore.ts";
 import {
   backoffMs,
   EffectOutbox,
@@ -195,8 +195,8 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
     );
   };
 
-  /** Tells the owner an outcome already written to its row; a failed tell is told again later. */
-  const tell = Effect.fnUntraced(function* (row: EffectRow, outcome: EffectOutcome) {
+  /** Tells the owner an outcome already written to its row, and answers how the telling ended. */
+  const tellOnce = Effect.fnUntraced(function* (row: EffectRow, outcome: EffectOutcome) {
     // A failed commit reloads the actor's state, so the same settle is retried as it is.
     const told = yield* Effect.exit(
       Effect.retry(
@@ -217,13 +217,8 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
         yield* signals.effects.ring;
       }
     }
-    if (told._tag === "Failure") {
-      yield* Effect.logWarning("engine effect outcome not recorded yet", told.cause);
-      yield* rung(outbox.settleLater(row, yield* Clock.currentTimeMillis));
-      return;
-    }
     // The owner no longer tracks it (a bug or a lost state): close the row so its lane moves on.
-    if (told.value._tag === "Rejected") {
+    if (told._tag === "Success" && told.value._tag === "Rejected") {
       yield* rung(
         outbox.close(
           row.effectId,
@@ -231,6 +226,30 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
           `settle rejected: ${told.value.rejection.reason}`,
         ),
       );
+    }
+    return told;
+  });
+
+  /** Tells the owner an outcome already written to its row; a failed tell is told again later. */
+  const tell = Effect.fnUntraced(function* (row: EffectRow, outcome: EffectOutcome) {
+    const told = yield* tellOnce(row, outcome);
+    if (told._tag === "Success") return;
+    yield* Effect.logWarning("engine effect outcome not recorded yet", told.cause);
+    yield* rung(outbox.settleLater(row, yield* Clock.currentTimeMillis));
+  });
+
+  /**
+   * Tells an owner's outcomes still waiting before its recovery, which records every effect it
+   * holds open as cut. One the store refuses fails here, so the recovery waits for it; one the
+   * owner itself cannot take does not hold the recovery.
+   */
+  const tellWaiting = Effect.fnUntraced(function* (owner: ConversationId) {
+    for (const row of yield* outbox.settlingOf(owner)) {
+      if (row.outcome === null) continue;
+      const told = yield* tellOnce(row, row.outcome);
+      if (told._tag === "Success") continue;
+      const refused = Option.filter(Cause.findErrorOption(told.cause), isEngineStoreError);
+      if (Option.isSome(refused)) return yield* refused.value;
     }
   });
 
@@ -365,20 +384,23 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
       for (const owner of owners) {
         const restart = yield* restartFor(owner.conversationId);
         const lastWords = yield* lastWordsFor(owner.conversationId);
-        const recover = Effect.asVoid(
-          conversations.tell({
-            commandId: recoveredCommandId(boot, owner.conversationId),
-            conversationId: owner.conversationId,
-            principal: ENGINE,
-            command: {
-              _tag: "Recovered",
-              bootId: boot,
-              cutEffects: owner.cut,
-              unstartedEffects: owner.unstarted,
-              ...(restart === undefined ? {} : { restart }),
-              ...(lastWords === undefined ? {} : { lastWords }),
-            },
-          }),
+        const recover = tellWaiting(owner.conversationId).pipe(
+          Effect.andThen(
+            conversations.tell({
+              commandId: recoveredCommandId(boot, owner.conversationId),
+              conversationId: owner.conversationId,
+              principal: ENGINE,
+              command: {
+                _tag: "Recovered",
+                bootId: boot,
+                cutEffects: owner.cut,
+                unstartedEffects: owner.unstarted,
+                ...(restart === undefined ? {} : { restart }),
+                ...(lastWords === undefined ? {} : { lastWords }),
+              },
+            }),
+          ),
+          Effect.asVoid,
         );
         // One conversation that cannot be told never stops the boot: it is told again later.
         const recovery = yield* Effect.exit(recover);

@@ -117,6 +117,10 @@ export interface EffectOutboxShape {
     now: number,
     told?: ReadonlyArray<EffectId>,
   ) => Effect.Effect<Option.Option<EffectRow>, EngineStoreError>;
+  /** The settling rows of one owner, oldest first. */
+  readonly settlingOf: (
+    owner: ConversationId,
+  ) => Effect.Effect<ReadonlyArray<EffectRow>, EngineStoreError>;
   /**
    * When the worker next has something to do: the earliest lane head that comes due, or the
    * earliest settling row due to be told again. A row behind a running or settling row is not due.
@@ -321,6 +325,15 @@ export const makeEffectOutbox = Effect.fn("makeEffectOutbox")(function* () {
           rows[0] === undefined ? Effect.succeed(Option.none()) : Effect.asSome(fromRow(rows[0])),
         ),
         Effect.mapError(failed("nextSettling")),
+      ),
+    settlingOf: (owner) =>
+      sql<Row>`
+        SELECT ${sql.literal(COLUMNS)} FROM engine_effect
+        WHERE conversation_id = ${owner} AND state = 'settling'
+        ORDER BY rowid
+      `.pipe(
+        Effect.flatMap((rows) => Effect.forEach(rows, fromRow)),
+        Effect.mapError(failed("settlingOf")),
       ),
     nextAvailableAt: (pool, held = []) =>
       sql<{ readonly at: number | null }>`

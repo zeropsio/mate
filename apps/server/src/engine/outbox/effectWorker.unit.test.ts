@@ -787,6 +787,49 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/engine/outbox/EffectWorker.ts | const recover = tellWaiting(owner.conversationId).pipe( → const recover = Effect.void.pipe(
+it.effect(
+  "EO-KNOWNEND: A conversation is recovered only once the outcomes decided before the restart are recorded, also when the store takes its recovery and refuses them; breaks: work that ended is recorded cut and done again",
+  () =>
+    Effect.gen(function* () {
+      const file = tempDb("eo-knownend");
+      const world = new World();
+      yield* Effect.gen(function* () {
+        const conversations = yield* Conversations;
+        const worker = yield* makeEffectWorker(newBoot());
+        yield* conversations.ask(envelope(send("go")));
+        yield* worker.runOnce; // the admission
+        yield* busy;
+        yield* Effect.exit(worker.runOnce); // the session opens, unrecorded
+        yield* free;
+      }).pipe(Effect.provide(engineLayer(file, world.handlers())));
+      world.crash();
+      const outcomes = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const recorded = Effect.map(audit(conversation), ({ events }) =>
+            events.flatMap((e) =>
+              e._tag === "EffectOutcomeRecorded" && e.kind === "session.open"
+                ? [e.outcome.kind]
+                : [],
+            ),
+          );
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`CREATE TRIGGER busy BEFORE INSERT ON engine_event
+            WHEN NEW.type = 'EffectOutcomeRecorded' AND NEW.payload_json LIKE '%"kind":"ok"%'
+            BEGIN SELECT RAISE(ABORT, 'SQLITE_BUSY'); END`;
+          const worker = yield* makeEffectWorker(newBoot());
+          const { deferred } = yield* worker.reconcileAtBoot();
+          const refused = yield* recorded;
+          yield* free;
+          yield* worker.retryRecoveries(deferred);
+          yield* TestClock.adjust(1_000);
+          return { refused, after: yield* recorded };
+        }),
+      ).pipe(Effect.provide(engineLayer(file, world.handlers())));
+      expect(outcomes).toEqual({ refused: [], after: ["ok"] });
+    }),
+);
+
 // witness: apps/server/src/engine/outbox/EffectWorker.ts | told.push(due.value.effectId); → told.push(told.length === 0 ? ("" as never) : due.value.effectId);
 it.effect(
   "EO-BOOTONCE: At boot each outcome waiting to be recorded is told once, and one that cannot be never keeps the others or the boot waiting; breaks: one conversation that cannot be written holds every chat of the Mate shut after a restart",
