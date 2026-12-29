@@ -601,6 +601,8 @@ export function DesignPanel(props: DesignPanelProps) {
     const at = pointed.current ?? { design: path, at: [], ...(name === undefined ? {} : { name }) };
     props.onAsks();
     composer.current?.pointDesign(pointingContext(at, guide), { focus: true });
+    // On a phone the box is folded: it opens on what the person asks about.
+    composer.current?.unfold();
   };
   /**
    * The canvas's ask with its own words after the chip: the one way an ask reaches the composer
@@ -730,6 +732,7 @@ export function DesignPanel(props: DesignPanelProps) {
         pointingContext({ design: to, name: called, at: [], fresh: true }, guide),
         { focus: true },
       );
+      composer.current?.unfold();
       return null;
     }
     // A project's own look brings its components and their code; a style Mate brings, its theme.

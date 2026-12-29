@@ -4,7 +4,12 @@
  * changes. The tab also asks with the menu's fill and as the person comes back, for the role that
  * they have by then.
  */
-import { otherWaits, otherWaitsDemand, type OtherWaits } from "@t3tools/client-runtime/data";
+import {
+  otherWaits,
+  otherWaitsDemand,
+  otherWaitsWhole,
+  type OtherWaits,
+} from "@t3tools/client-runtime/data";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -28,6 +33,12 @@ const NONE = Atom.make<OtherWaits>({});
 /** What HQ says of each other organization, by its id. */
 export const useOtherOrganizationsWaits = (): OtherWaits =>
   useProjection(otherWaits, useAsker(), NONE);
+
+const NOT_WHOLE = Atom.make(false);
+
+/** HQ has named every one of them: only then does one that is missing say anything. */
+export const useOtherOrganizationsWhole = (): boolean =>
+  useProjection(otherWaitsWhole, useAsker(), NOT_WHOLE);
 
 /** Asks again how much waits in the others. */
 export function useOtherOrganizationsAgain(): () => void {

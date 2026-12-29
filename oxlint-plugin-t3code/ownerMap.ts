@@ -2256,6 +2256,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "rememberSaid",
       "useMutedOrganizations",
       "useOtherOrganizationsWaits",
+      "useOtherOrganizationsWhole",
       "useOtherOrganizationsAgain",
       "useOtherOrganizationsFollow",
       "useOrganizations",

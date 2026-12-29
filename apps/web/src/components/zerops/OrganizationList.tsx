@@ -15,7 +15,7 @@ import { type KeyboardEvent, useState } from "react";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { isMacPlatform } from "~/lib/utils";
 import { useOrganizationsOpened } from "~/zerops/organizationsOpened";
-import type { OrganizationMutes } from "~/zerops/otherOrganizations";
+import { type OrganizationMutes, useOtherOrganizationsWhole } from "~/zerops/otherOrganizations";
 
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -80,10 +80,11 @@ export function OrganizationList({
   const [kept, setKept] = useState<SaidSinceOpen>({});
   const said = rememberSaid(kept, waits);
   if (said !== kept) setKept(said);
+  const whole = useOtherOrganizationsWhole();
   const opened = useOrganizationsOpened();
   const mac = isMacPlatform(navigator.platform);
   const groups = organizationGroups(organizations, opened, waits, words);
-  const shared = { current, mac, onPick, organizations, said, waits };
+  const shared = { current, mac, onPick, organizations, said, waits, whole };
   const listed = organizations.filter(
     ({ id, membershipId }) => id in waits || membershipId === current,
   );
@@ -168,12 +169,15 @@ function OrganizationRows({
   organizations,
   current,
   waits,
+  whole,
   said,
   mac,
   onPick,
 }: Omit<OrganizationListProps, "mutes"> & {
   readonly groups: ReadonlyArray<OrganizationGroup<ZeropsOrganization>>;
   readonly said: SaidSinceOpen;
+  /** HQ's answer names every organization. */
+  readonly whole: boolean;
   readonly mac: boolean;
 }) {
   return (
@@ -194,7 +198,7 @@ function OrganizationRows({
                 onPick={(waiting) => onPick(organization.membershipId, waiting)}
                 organization={organization}
                 place={organizations.indexOf(organization)}
-                word={organizationWord(waits[organization.id], said[organization.id])}
+                word={organizationWord(waits[organization.id], said[organization.id], whole)}
               />
             ))}
           </ul>

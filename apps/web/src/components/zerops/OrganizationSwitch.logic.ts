@@ -106,8 +106,10 @@ export function organizationWord(
   wait: OtherWait | undefined,
   /** As `rememberSaid` kept it: something waited there, nothing did, or it was not listed. */
   before: boolean | undefined,
+  /** HQ has named them all: while it has not, a missing one is not a lost one. */
+  whole: boolean,
 ): OrganizationWord | null {
-  if (wait === undefined) return before === undefined ? null : { kind: "lost" };
+  if (wait === undefined) return whole && before !== undefined ? { kind: "lost" } : null;
   if (wait.muted) return { kind: "quiet", words: "Muted" };
   if (wait.count === "unknown") return { kind: "quiet", words: "Not known yet" };
   if (wait.count > 0) return { kind: "needs", count: wait.count };

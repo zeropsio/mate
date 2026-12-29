@@ -666,6 +666,7 @@ export { otherWaitsDemand } from "./families/hqOtherWaits.ts";
 export {
   needsElsewhere,
   otherWaits,
+  otherWaitsWhole,
   type OtherWait,
   type OtherWaits,
 } from "./projections/hqOtherWaits.ts";

@@ -32,6 +32,18 @@ export const otherWaits: Projection<string, OtherWaits> = {
   equals: sameValue,
 };
 
+/**
+ * Whether `otherWaits` is HQ's whole answer: until then, as just after a change of the shown
+ * organization, one missing from it is not known yet, never lost.
+ */
+export const otherWaitsWhole: Projection<string, boolean> = {
+  name: "otherWaitsWhole",
+  keyOf: (orgId) => orgId,
+  demand: (_read, orgId) => [otherWaitsDemand(orgId)],
+  derive: (read, orgId) => read.members(hqOtherWaitsScope(orgId)).coverage === "complete",
+  equals: (left, right) => left === right,
+};
+
 /** Something waits there, and the person did not mute it. */
 export const needsElsewhere = (said: OtherWait | undefined): boolean =>
   said !== undefined && !said.muted && said.count !== "unknown" && said.count > 0;

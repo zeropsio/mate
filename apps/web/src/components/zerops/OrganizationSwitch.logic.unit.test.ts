@@ -99,7 +99,7 @@ it("MN-ORGWORD: A row says how much waits, that HQ has not counted it, that it i
   expect(rememberSaid(said, { a: wait(1), b: wait(0) })).toBe(said);
   said = rememberSaid(said, { a: wait(0), b: wait(0) });
   const word = (id: string, now?: Parameters<typeof organizationWord>[0]) =>
-    organizationWord(now, said[id]);
+    organizationWord(now, said[id], true);
   expect(word("a", wait(2))).toEqual({ kind: "needs", count: 2 });
   expect(word("a", wait(0))).toEqual({ kind: "quiet", words: "Nothing now" });
   expect(word("a")).toEqual({ kind: "lost" });
@@ -107,4 +107,12 @@ it("MN-ORGWORD: A row says how much waits, that HQ has not counted it, that it i
   expect(word("b", wait("unknown"))).toEqual({ kind: "quiet", words: "Not known yet" });
   expect(word("b", { count: 3, muted: true })).toEqual({ kind: "quiet", words: "Muted" });
   expect(word("c")).toBeNull();
+});
+
+// witness: apps/web/src/components/zerops/OrganizationSwitch.logic.ts | whole && before !== undefined → before !== undefined
+it("MN-ORGWORDWHOLE: While HQ has not named every organization, one missing from its answer reads as no word at all; breaks: right after a change of organization the open list says of every other one that the person lost it", () => {
+  const said = rememberSaid({}, { a: wait(2), b: wait(0) });
+  expect(organizationWord(undefined, said.a, false)).toBeNull();
+  expect(organizationWord(undefined, said.b, false)).toBeNull();
+  expect(organizationWord(undefined, said.a, true)).toEqual({ kind: "lost" });
 });
