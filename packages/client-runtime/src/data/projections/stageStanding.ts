@@ -11,20 +11,17 @@
  *
  * @module stageStanding
  */
-import { changeLandings, type HqChange } from "@t3tools/shared/hqChanges";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import type { GroupFlowStop } from "../../zerops/groupFlow.ts";
 import { flowLandings } from "../../zerops/projectFlow.ts";
 import type { EnvironmentServiceState } from "../../zerops/groupRows.ts";
 import { jobFailed, jobInFlight } from "../../zerops/hq/environments.ts";
 import { operationFailureWords } from "../../zerops/hq/operationFailure.ts";
+import { runCommit, serviceRun } from "../../zerops/serviceRun.ts";
 import { sameSha } from "../../zerops/stageMarks.ts";
 import { resolveCommit, sameCommit } from "../../zerops/versionName.ts";
-import {
-  gitStageForMerge,
-  type GitStage,
-  type StageStanding,
-} from "../../zerops/work/stageLine.ts";
+import type { GitStage, StageStanding } from "../../zerops/work/stageLine.ts";
 import { workBuildFailed } from "../../zerops/work/workStep.ts";
 import { changeWorkKey, type AppWorkRead, type AppWorkRow } from "./appWork.ts";
 import { hqOperationOf } from "./hqOperation.ts";
@@ -33,10 +30,9 @@ import { placeCreation } from "./placeOperations.ts";
 import type { CanonicalProjectFlow } from "./projectFlow.ts";
 
 type Environment = CanonicalProjectFlow["environmentInputs"][number];
-type Release = AppWorkRead["answer"];
 type StageFlow = Pick<
   CanonicalProjectFlow,
-  "ladder" | "environmentInputs" | "stageEnvironments" | "merged" | "repos"
+  "ladder" | "environmentInputs" | "merged" | "repos" | "withheldProjects"
 > & {
   readonly release: Pick<CanonicalProjectFlow["release"], "entries" | "git" | "repositories">;
   /** Each Stage's own creation (`CanonicalProjectFlow.stageCreations`); absent: none. */
@@ -184,6 +180,12 @@ function underDeploy(own: StageStanding): StageStanding {
   switch (own.kind) {
     case "other-source":
       return { kind: "building", place: own.place, branches: own.branches };
+    case "by-hand":
+      return {
+        kind: "building",
+        place: own.place,
+        ...(own.branches === undefined ? {} : { branches: own.branches }),
+      };
     case "ahead":
     case "same":
     case "failed":
@@ -208,6 +210,14 @@ function placeStanding(
   }
   return standingOf(flow, stage, work);
 }
+
+/** The services of a place that run a version Mate did not deploy, by hostname. */
+export const servicesByHand = ({
+  services,
+}: Pick<Environment, "services">): ReadonlyArray<string> =>
+  services
+    .filter((service) => serviceRun(service).kind === "by-hand")
+    .map(({ hostname }) => hostname);
 
 /**
  * `follows`: the branches of a Stage that does not follow `main`. Its set-up, what it lacks and its
@@ -254,7 +264,21 @@ function standingOf(
       ...(title === undefined ? {} : { title }),
     };
   }
+  const byHand = servicesByHand(stage);
+  if (byHand.length > 0)
+    return {
+      kind: "by-hand",
+      place,
+      services: byHand,
+      ...(follows === undefined ? {} : { branches: follows }),
+    };
   if (follows !== undefined) return { kind: "other-source", place, branches: follows };
+  // HQ's works still list what a service ran before it was made again: its runtime speaks.
+  const madeAgain = stage.services.some((service) => {
+    const run = serviceRun(service);
+    return run.kind === "nothing" && run.last !== null;
+  });
+  if (madeAgain) return undefined;
   const liveTag = work?.answer?.live?.tag;
   const tracked = stage.services.filter(({ repository }) => repository !== undefined);
   const runsMain =
@@ -273,7 +297,13 @@ function standingOf(
     ((ladder.mainStages.length === 1 && ladder.mainStages[0]?.id === stage.id) || runsMain) &&
     carried.every((row) => row?.stands?.stage === true);
   if (!runsMain && !together) return undefined;
-  if (runsMain && liveTag !== undefined && work?.answer?.release.reason === "nothing-new")
+  const recorded = runsMain && flow.withheldProjects?.includes(stage.target.projectId) === true;
+  if (
+    !recorded &&
+    runsMain &&
+    liveTag !== undefined &&
+    work?.answer?.release.reason === "nothing-new"
+  )
     return { kind: "same", place, tag: liveTag };
   return {
     kind: "ahead",
@@ -283,6 +313,7 @@ function standingOf(
     first: ladder.production === "none",
     together,
     runsMain,
+    ...(recorded ? { recorded } : {}),
   };
 }
 
@@ -331,45 +362,6 @@ export function workLiveSince(change: {
   return change.work?.stands?.since ?? null;
 }
 
-/** A Work card needs evidence of this merge on this Stage, independently of other merges. */
-export function workStageStanding(
-  flow: StageFlow | undefined,
-  change: Parameters<typeof changeLandings>[0] & Pick<HqChange, "work">,
-  row: AppWorkRow | undefined,
-  release: Release,
-): StageStanding | undefined {
-  if (flow === undefined || (row?.state ?? change.work?.state) !== "merged") return undefined;
-  if (workBuildFailed(row, "stage")) return undefined;
-  for (const stage of flow.ladder.mainStages) {
-    if (stage.target.kind !== "git") continue;
-    const jobs = flow.stageEnvironments.find(({ id }) => id === stage.id)?.jobs;
-    if (jobs === undefined) continue;
-    const git = gitStageForMerge(
-      { place: stage.id, branch: stage.target.branch },
-      jobs,
-      changeLandings(change),
-    );
-    if (git !== undefined) return git;
-  }
-  // HQ says that this work is on Stage, but does not name which Stage.
-  const [stage] = flow.ladder.mainStages;
-  if (stage?.target.kind !== "zerops" || flow.ladder.mainStages.length !== 1) return undefined;
-  if (row?.busy.includes("stage")) return { kind: "building", place: stage.id };
-  const stands = row === undefined ? change.work?.stands : row.stands;
-  if (stands?.stage !== true) return undefined;
-  if (stage.lacks !== undefined) return { kind: "lacking", place: stage.id, lacks: stage.lacks };
-  const carried = stands.release === "carried";
-  return {
-    kind: "ahead",
-    place: stage.id,
-    count: carried ? release?.release.carries?.length : undefined,
-    releaseTag: carried ? (release?.release.tag ?? undefined) : undefined,
-    liveTag: release?.live?.tag,
-    first: flow.ladder.production === "none",
-    together: carried,
-  };
-}
-
 /** One commit `main` has and a stop does not run, in the words it was merged under. */
 interface StopChange {
   /** The whole 40-hex commit. */
@@ -388,13 +380,10 @@ export interface ServiceChanges {
 }
 
 /**
- * Where the main-following stage stands, as much as the marks under production need: per service,
- * from HQ's deploys — the same for everyone who sees the application, whatever their grant lets
- * them read of the stage's own project (F25, e2e 2026-10-03: the owner read "1 of 4", the
- * Developer, whose grant does not reach the stage, "0 of 4").
+ * Where the main-following stage stands, as much as the marks under production need, per service.
  */
 export interface StageStandings {
-  /** What each stage service runs: the commit HQ last put live there; `undefined` where none. */
+  /** The commit each stage service runs for sure (`runCommit`); `undefined` where none is. */
   readonly runs: ReadonlyMap<string, string | undefined>;
   /** The commit HQ is putting on each service now, where it is. */
   readonly deploying: ReadonlyMap<string, string>;
@@ -406,9 +395,8 @@ export interface StageStandings {
 }
 
 /**
- * The stage's standings from its environment input (`ZeropsProjectFlow.environmentInputs`), whose
- * services carry HQ's deploys: what each runs is the commit HQ last put live there, never a
- * version name only some viewers can read; a service HQ never put live runs nothing this can place.
+ * The stage's standings from its environment input (`ZeropsProjectFlow.environmentInputs`). A reader
+ * whose grant does not reach the stage's project has HQ's last live deploy as what runs there.
  */
 export function stageStandings(environment: {
   readonly services: ReadonlyArray<EnvironmentServiceState>;
@@ -423,10 +411,7 @@ export function stageStandings(environment: {
   }
   return {
     runs: new Map(
-      environment.services.map((service) => [
-        service.hostname,
-        service.deploy?.live?.sha ?? undefined,
-      ]),
+      environment.services.map((service) => [service.hostname, runCommit(serviceRun(service))]),
     ),
     deploying,
     failed,

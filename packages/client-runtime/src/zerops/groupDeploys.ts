@@ -35,7 +35,7 @@ import { stageLacksOf, type StageLacks } from "./stageLacks.ts";
 import type { HqGitNavigationEnvironment } from "@t3tools/shared/hqStream";
 
 import type { GroupEnvironment, GroupEnvironmentTier } from "./groupEnvironments.ts";
-import { deployedCommit, type EnvironmentServiceState, type GroupRowTone } from "./groupRows.ts";
+import type { EnvironmentServiceState, GroupRowTone } from "./groupRows.ts";
 import type { ZeropsEnvironmentRole } from "./groups.ts";
 import {
   type CanonicalHqEnvironment,
@@ -515,35 +515,6 @@ export function canonicalGroupStopsOf(input: {
       restarting: input.restarting,
     }),
   };
-}
-
-/**
- * What *Release* compares production against, from the same snapshot the rows are built from:
- * `{service hostname: sha}`, whole or short as the version's name spells it.
- *
- * What production runs is the sha in a deployed version's name (`deployedCommit`)
- * and nothing else — not a branch head, which is what *should* be there, and not
- * the newest release tag, which is what HQ was asked to deploy rather than what
- * is running. A service whose name is not a commit has none: it was deployed by
- * hand, and a release listing a guess is a release HQ deploys.
- */
-export function productionCommits(
-  environments: ReadonlyArray<GroupEnvironmentRowInput>,
-): ReadonlyMap<string, string> {
-  const production = new Map<string, string>();
-  for (const environment of environments) {
-    if (environment.tier !== "production") continue;
-    if (environment.git !== undefined) {
-      for (const [repo, sha] of environment.git.lastPushed) production.set(repo, sha);
-      continue;
-    }
-    for (const service of environment.services) {
-      const sha = deployedCommit(service.appVersionName);
-      if (sha === undefined || production.has(service.hostname)) continue;
-      production.set(service.hostname, sha);
-    }
-  }
-  return production;
 }
 
 /**

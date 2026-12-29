@@ -332,7 +332,7 @@ function ProjectPlaces<T>({
         <LiveSays groupId={groupId} live={facts.live} />
       );
     const follow = line.kind === "stage" ? stageRowOf(stageOf(projectId)) : undefined;
-    if (follow !== undefined) return <StageFollowSays facts={follow} />;
+    if (follow !== undefined) return <StageFollowSays byHand={line.byHand} facts={follow} />;
     return where.kind !== "stage" || where.projectId !== projectId ? undefined : (
       <NextReleaseSays faces={summaryFaces} groupId={groupId} summary={summary} />
     );

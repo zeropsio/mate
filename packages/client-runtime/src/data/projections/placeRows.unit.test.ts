@@ -7,6 +7,7 @@ import {
   type PlaceRowsFacts,
 } from "./place/placeRows.ts";
 import { frontDoorAt } from "./place/applicationPlaces.ts";
+import { MATE_BAR_WORDS } from "../../zerops/mateBar.ts";
 
 const site = (host: string, ownDomain = false) => ({
   url: `https://${host}`,
@@ -364,4 +365,24 @@ it("PJ-STAGELACKS: A Stage missing a value says so in amber and names the value 
     1,
   ]);
   expect(row("restarting")).toEqual(["Restarting", "info", undefined, 1]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | !production && calm && facts.byHand !== undefined → production && calm && facts.byHand !== undefined
+it("PJ-STAGEBYHAND: A running Stage whose service runs a version put there by hand says so on its row and at its step of the Board's drawing, and Production's row does not; breaks: the Board says the Stage runs the merged code while Zerops runs another version", () => {
+  const row = (kind: "stage" | "production") => {
+    const read = place({ name: "Stage", byHand: ["web"] });
+    return rowOf(
+      placeRowsOf(
+        facts(
+          kind === "stage" ? { stages: [read] } : { production: { kind: "place", place: read } },
+        ),
+      ),
+      kind,
+    );
+  };
+  const said = row("stage")?.byHand;
+  expect(said).toBe("web runs a version Mate did not deploy");
+  expect(row("stage")?.why).toBe(said);
+  expect(MATE_BAR_WORDS.way.stage("Stage", "main", undefined, said)).toBe(`${said ?? ""}.`);
+  expect(row("production")?.byHand).toBeUndefined();
 });

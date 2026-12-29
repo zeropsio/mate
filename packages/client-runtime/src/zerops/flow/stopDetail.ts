@@ -28,7 +28,7 @@ import {
   type EnvironmentServiceState,
   type GroupRowTone,
 } from "../groupRows.ts";
-import { type HqJob, jobFailed, jobInFlight, jobUnderstood } from "../hq/environments.ts";
+import { type HqJob, jobFailed, jobUnderstood } from "../hq/environments.ts";
 import { deployFollowText } from "../hq/deployAnswer.ts";
 import { deployLogTarget, type DeployLogTarget } from "../hq/deployLog.ts";
 import type { Shown } from "../knowledge/known.ts";
@@ -36,6 +36,7 @@ import type { TierStop } from "@t3tools/shared/hqRelease";
 import { listWords, oneOrMany, countWords } from "@t3tools/shared/listWords";
 import { changesNotLive } from "../projectAttention.ts";
 import { UNTOLD_WORDS } from "../phaseWords.ts";
+import { serviceRun } from "../serviceRun.ts";
 import { stageLacksSentence, type StageLacks } from "../stageLacks.ts";
 import { serviceDashboardUrl } from "../gui.ts";
 import type { ZeropsPublicRoute, ZeropsRouteOffer } from "../publicRoutes.ts";
@@ -417,35 +418,8 @@ export function stopVerdict(input: {
   };
 }
 
-/**
- * The line under a stop's name: where its code comes from, and how many services run it.
- * `source` is the environment row's (`EnvironmentRow.source`): `release`, `a + b`, or `—` for none.
- */
-export function stopMetaLine(input: {
-  readonly git?: { readonly branch: string; readonly remote: string };
-  readonly tier: GroupEnvironmentTier;
-  readonly source: string;
-  readonly services: number;
-}): string {
-  const from =
-    input.tier === "production"
-      ? "Moves on release"
-      : input.source === "" || input.source === "—"
-        ? "Nothing yet"
-        : `Follows ${input.source}`;
-  if (input.git !== undefined) return `${from} · pushes to ${input.git.remote} ${input.git.branch}`;
-  return input.services > 0
-    ? `${from} · ${countWords(input.services, "service", "services")}`
-    : from;
-}
-
 /** Said, muted, beside a stage's Deploys: what they are read from. */
 export const DEPLOYS_ASIDE = "from the merged code";
-
-/** What a link into a stop's page says on hover, wherever it stands. */
-export function openStopLabel(tier: GroupEnvironmentTier): string {
-  return `Open ${tier}`;
-}
 
 /** The quiet label that shows a production's older releases. */
 export function earlierReleasesLabel(count: number): string {
@@ -583,36 +557,25 @@ export function jobOf(
 }
 
 /**
- * A service that runs a version HQ did not make for it: one HQ put live there, and the platform now
- * runs another, while no job of HQ's is under way to change it.
+ * A service that does not run what HQ last put live there: a version Mate did not deploy, or none
+ * since the service was made again.
  */
 export function driftOf(state: EnvironmentServiceState): StopServiceDrift | undefined {
-  const live = state.deploy?.live;
-  const latest = state.deploy?.latest;
-  if (
-    live === null ||
-    live === undefined ||
-    live.sha === null ||
-    live.appVersionId === null ||
-    state.activeVersionId === undefined ||
-    state.activeVersionId === null ||
-    state.activeVersionId === live.appVersionId ||
-    // A state this build cannot read may be a job under way.
-    (latest !== undefined && (jobInFlight(latest) || latest.state === "unknown")) ||
-    (latest?.state === "unresolved" && latest.appVersionId === state.activeVersionId)
-  ) {
-    return undefined;
-  }
-  const runs = deployedVersion(state.appVersionName).label;
+  const run = serviceRun(state);
+  if (run.kind !== "by-hand" && run.kind !== "nothing") return undefined;
+  const live = run.last;
+  if (live === null) return undefined;
   // HQ asks again only the service's newest job: its live commit, while the newest is of it.
-  const newest = latest ?? live;
+  const newest = state.deploy?.latest ?? live;
   return {
     line:
-      runs === undefined
-        ? `${state.hostname} runs a version Mate did not deploy`
-        : `${state.hostname} runs “${runs}”, which Mate did not deploy`,
+      run.kind === "nothing"
+        ? `${state.hostname} was made again and runs nothing`
+        : run.label === undefined
+          ? `${state.hostname} runs a version Mate did not deploy`
+          : `${state.hostname} runs “${run.label}”, which Mate did not deploy`,
     redeploy:
-      newest.sha === live.sha && state.left !== true && jobUnderstood(newest)
+      live.sha !== null && newest.sha === live.sha && state.left !== true && jobUnderstood(newest)
         ? { service: state.hostname, sha: live.sha, after: newest.id }
         : undefined,
     zerops: state.serviceId === undefined ? undefined : serviceDashboardUrl(state.serviceId),

@@ -60,6 +60,16 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
   const place = { title, address, addressLine };
   switch (line.dot) {
     case "running": {
+      // The line has room for one sentence: the version put there by hand is named on its page.
+      if (line.byHand !== undefined)
+        return {
+          ...place,
+          addressLine: addressLine.slice(0, 1),
+          tone: "success",
+          pill: undefined,
+          state: undefined,
+          facts: [line.byHand],
+        };
       const calm = first === PLACE_RUNNING_WORD;
       return {
         ...place,

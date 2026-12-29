@@ -9,6 +9,7 @@ import {
   movedCommits,
   productionRuns,
 } from "./releaseCompare.ts";
+import { productionCommit } from "./serviceRun.ts";
 
 const sha = (digit: string) => digit.repeat(40);
 
@@ -88,4 +89,49 @@ it("ZV-RUNS-RECORDED: A production service the account does not list runs the co
   expect(runs?.get("api")).toEqual({ kind: "commit", sha: "a".repeat(40) });
   expect(runs?.get("worker")).toEqual({ kind: "untold" });
   expect(runs?.get("app")).toEqual({ kind: "nothing" });
+});
+
+// witness: packages/client-runtime/src/zerops/serviceRun.ts | : (runCommit(run) ?? deployedCommit(state.appVersionName)); → : deployedCommit(state.appVersionName);
+it("ZV-RUNS-ONECOMMIT: The release sheet and the offer name the same commit of a production service, whether its version's name spells one, was typed by hand or is not read; breaks: the offer says a service has no commit the sheet compares from", () => {
+  const live = {
+    id: "1",
+    kind: "deploy",
+    service: "api",
+    sha: sha("a"),
+    ref: "v1.0.0",
+    state: "live",
+    cause: "release",
+    reason: null,
+    appVersionId: "v1",
+    processId: null,
+    requestedBy: null,
+    at: "2026-12-29T08:00:00Z",
+    endedAt: "2026-12-29T08:05:00Z",
+    supersededBy: null,
+  } as const satisfies HqJob;
+  const deploy = { latest: live, live };
+  const sheet = (activeId: string, name: string) =>
+    productionRuns({
+      services: [{ hostname: "api", serviceId: "s1" }],
+      stated: new Map([
+        ["s1", { state: "known", value: { activeId, name, source: "CLI" } }],
+      ]) as unknown as Parameters<typeof productionRuns>[0]["stated"],
+      named: [],
+      deploys: new Map([["api", deploy]]),
+      releases: [{ entries: [{ service: "api", commit: sha("b") }] }] as unknown as Parameters<
+        typeof productionRuns
+      >[0]["releases"],
+    })?.get("api");
+  const offer = (activeVersionId: string | undefined, appVersionName?: string) =>
+    productionCommit({ activeVersionId, appVersionName, deploy });
+  expect([sheet("v1", "renamed"), offer("v1", "renamed")]).toEqual([
+    { kind: "commit", sha: sha("a") },
+    sha("a"),
+  ]);
+  expect([sheet("v0", "v0.9.0 bbbbbbb"), offer("v0", "v0.9.0 bbbbbbb")]).toEqual([
+    { kind: "commit", sha: sha("b") },
+    "bbbbbbb",
+  ]);
+  expect([sheet("v0", "by hand"), offer("v0", "by hand")]).toEqual([{ kind: "untold" }, undefined]);
+  expect(offer(undefined)).toBe(sha("a"));
 });

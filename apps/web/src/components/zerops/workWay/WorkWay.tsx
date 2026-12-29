@@ -841,7 +841,7 @@ function WayDrawing({
             said={
               row.place.kind === "production"
                 ? words.production
-                : words.stage(row.place.name, row.place.from, row.place.lacks)
+                : words.stage(row.place.name, row.place.from, row.place.lacks, row.place.byHand)
             }
             side="bottom"
           />

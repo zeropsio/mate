@@ -27,6 +27,7 @@ import {
 import { PROJECT_BEING_DELETED } from "../../../zerops/stopComing.ts";
 import { RELEASE_STATUS_UNKNOWN } from "../../../zerops/release.ts";
 import { PRODUCTION_FAILED, environmentTitle } from "../../../zerops/work/placeLine.ts";
+import { byHandWords } from "../../../zerops/work/stageLine.ts";
 import { knownStructure } from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
 import type { ApplicationFlowKey } from "../applicationFlow.ts";
@@ -36,6 +37,7 @@ import { projectPlacesOf } from "../project/places.ts";
 import { projectFlow } from "../projectFlow.ts";
 import { platformCapabilities } from "../platformCapabilities.ts";
 import { orgReadAccessRequests } from "../readAccess.ts";
+import { servicesByHand } from "../stageStanding.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
 import {
   applicationPlaceRead,
@@ -120,6 +122,8 @@ export interface PlaceRowRead {
   readonly source?: PlaceSource | undefined;
   /** The values a Stage waits for, while that is its state. */
   readonly lacks?: StageLacks | undefined;
+  /** A running Stage's services that run a version Mate did not deploy, in words. */
+  readonly byHand?: string | undefined;
   /** The key of its page (`placeAnswers`): Mate runs it and the reader reaches it. */
   readonly page: string | undefined;
   /** Its project on Zerops, where the reader reads it there: the row's way to Platform. */
@@ -288,6 +292,8 @@ export interface PlaceRowFacts {
   readonly follows?: string | undefined;
   /** A Stage's source, where HQ carries it (`PlaceRowRead.source`). */
   readonly source?: PlaceSource | undefined;
+  /** A Stage's services that run a version Mate did not deploy (`servicesByHand`). */
+  readonly byHand?: ReadonlyArray<string> | undefined;
   /** HQ removes it, or Zerops still deletes its project (`placeBeingRemoved`). */
   readonly removing?: true | undefined;
 }
@@ -427,6 +433,10 @@ function placeRow(
   // A roll back brought nothing: it says what it went back to, as its row in the history does.
   const back = production ? facts.release?.rolledBackTo : undefined;
   const open = facts.open;
+  const byHand =
+    !production && calm && facts.byHand !== undefined && facts.byHand.length > 0
+      ? byHandWords(facts.byHand)
+      : undefined;
   const runs = state !== undefined && (calm || state.tone === "danger");
   return {
     id: facts.environmentId,
@@ -446,7 +456,7 @@ function placeRow(
           : !production && facts.follows !== undefined
             ? facts.follows
             : !production && calm && facts.chip?.git === undefined
-              ? PLACE_ROW_WORDS.runsMerged
+              ? (byHand ?? PLACE_ROW_WORDS.runsMerged)
               : undefined,
     cause,
     raw,
@@ -473,6 +483,7 @@ function placeRow(
         : { branch: facts.chip.git.version ?? "", line: facts.chip.git.line },
     ...(production || facts.source === undefined ? {} : { source: facts.source }),
     ...(facts.chip?.lacks === undefined ? {} : { lacks: facts.chip.lacks }),
+    ...(byHand === undefined ? {} : { byHand }),
     page: facts.key,
     projectId: facts.projectId,
     action:
@@ -707,6 +718,10 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
     const release = every.find((each) => each.tag === tag);
     return release === undefined ? undefined : { rolledBackTo: release.rollbackOf };
   };
+  const byHandOf = (stop: GroupFlowStop) => {
+    const stage = releases?.environmentInputs.find(({ id }) => id === stop.id);
+    return stage === undefined ? undefined : servicesByHand(stage);
+  };
   const factsOf = (stop: GroupFlowStop, production: boolean): PlaceRowFacts => {
     const facts = line.places[stop.id];
     const served = stop.served?.label;
@@ -726,6 +741,7 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
       unmarked: unmarkedOf(stop),
       operates: operatesIn(projectOf(stop.id), unmarkedOf(stop)),
       ...followsOf(production ? undefined : stageOf(stop.id)),
+      byHand: production ? undefined : byHandOf(stop),
       ...(stop.id in removing ? { removing: true as const } : {}),
     };
   };

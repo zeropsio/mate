@@ -4,7 +4,7 @@ import type { HqGitNavigationEnvironment, HqPushNavigationJob } from "@t3tools/s
 import { expect, it } from "vite-plus/test";
 
 import { applicationPlaceFacts } from "../../data/projections/place/placeLine.ts";
-import { stageStanding, workStageStanding } from "../../data/projections/stageStanding.ts";
+import { stageStanding } from "../../data/projections/stageStanding.ts";
 import { applicationLadder } from "../applicationLadder.ts";
 import { canonicalGroupStopsOf } from "../groupDeploys.ts";
 import type { GroupFlowStop } from "../groupFlow.ts";
@@ -539,12 +539,6 @@ it("WSA90: Merged Work reads a Git Stage check only for its own repository and c
     return workStep({ ...work, changeEvidence, stage }, reader);
   };
   const repo = "issues";
-  const change = {
-    repos: [{ repo, mergedSha: sha }],
-    work: { key: "c:1", title: "Work title", state: work.state, stands: null },
-  };
-  const attributed = workStageStanding(flow, change, undefined, undefined);
-  expect(step(repo, sha, attributed)).toMatchObject({ cell: "M1g", tone: "busy" });
   expect(step(repo, sha, stage)).toMatchObject({ cell: "M1g", tone: "busy" });
   for (const [other, commit] of [
     ["app", sha],

@@ -5,19 +5,40 @@
  */
 import { Button } from "~/components/ui/button";
 import { StateWord } from "~/components/ui/state-word";
+import { cn } from "~/lib/utils";
 import type { StageRowFacts } from "~/zerops/stage.logic";
 
-/** `main · every push  On main`, `release · manually  Behind release`. */
-export function StageFollowSays({ facts }: { readonly facts: StageRowFacts }) {
+/**
+ * `main · every push  On main`, `release · manually  Behind release`; where a service runs a version
+ * Mate did not deploy (`byHand`), that sentence, as HQ compares only what it deployed.
+ */
+export function StageFollowSays({
+  byHand,
+  facts,
+}: {
+  readonly byHand?: string | undefined;
+  readonly facts: StageRowFacts;
+}) {
   return (
     <span className="flex min-w-0 items-center gap-x-2" data-zerops-stage-follow="">
-      <span className="min-w-0 truncate text-muted-foreground">
+      <span
+        className={cn(
+          "min-w-0 truncate text-muted-foreground",
+          byHand !== undefined && "shrink-0 @max-xl/place:hidden",
+        )}
+      >
         {facts.source} · {facts.rule}
       </span>
       {/* The source and the rule give way; whether it is behind stays whole. */}
-      <StateWord className="shrink-0" tone={facts.behind ? "warning" : "neutral"}>
-        {facts.behind ? `Behind ${facts.source}` : `On ${facts.source}`}
-      </StateWord>
+      {byHand === undefined ? (
+        <StateWord className="shrink-0" tone={facts.behind ? "warning" : "neutral"}>
+          {facts.behind ? `Behind ${facts.source}` : `On ${facts.source}`}
+        </StateWord>
+      ) : (
+        <StateWord className="max-sm:whitespace-normal" tone="neutral" wrap="phone">
+          {byHand}
+        </StateWord>
+      )}
     </span>
   );
 }

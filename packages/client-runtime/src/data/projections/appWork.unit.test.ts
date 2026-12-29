@@ -571,7 +571,7 @@ it("PJ306: The release offer says its gate in the web's words from HQ's codes: a
   expect(read()).toMatchObject({ offered: true, says: null });
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | own.has(id) && activeAppVersion != null && !placed.has(name), → own.has(id),
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | }).kind === "untold", → }).kind !== "ours",
 it("PJ-UNTOLD: Where HQ counts a release from the root, only a Production that runs a version HQ records no deploy of leaves untold what it already has: one that runs nothing yet has none of it, a part HQ put there is told, and while Zerops' services are read nothing is claimed; breaks: a fresh Production's first release says some of its changes may be live already", () => {
   const production = (live: ReadonlyArray<string>) => {
     const job = {
@@ -582,7 +582,7 @@ it("PJ-UNTOLD: Where HQ counts a release from the root, only a Production that r
       cause: "release",
       ref: "v1.0.0",
       reason: null,
-      appVersionId: null,
+      appVersionId: "v1",
       processId: null,
       verifiedVersionId: null,
       evidence: null,

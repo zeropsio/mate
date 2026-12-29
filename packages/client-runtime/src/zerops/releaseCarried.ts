@@ -1,6 +1,6 @@
 /**
  * What a release carried, as its row says it: the commits HQ compares from the release before it
- * to its own, per repository it moved (`carriedReads`, `movedCommits`).
+ * to its own, per repository it moved (`movedCommits`).
  *
  * A release lists one whole sha per service and nothing else, so a row built from it alone can
  * say `api 3f9c1b2` and not what that is; the comparison answers the rest.

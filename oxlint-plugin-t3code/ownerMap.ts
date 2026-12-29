@@ -3208,7 +3208,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [`${PROJECTIONS}/stageStanding.ts`],
     answer: [
       "stageStanding",
-      "workStageStanding",
       "stageCoversRelease",
       "stageStandings",
       "stageRead",

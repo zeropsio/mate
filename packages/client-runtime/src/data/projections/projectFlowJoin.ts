@@ -10,7 +10,6 @@ import {
   flowAppChanges,
   flowReleaseOf,
   nameStopByRelease,
-  productionCommits,
   releaseCandidate,
   compareForRelease,
   releaseEntries,
@@ -54,6 +53,7 @@ import {
   releaseOpen,
   runsNewerParts,
 } from "../../zerops/release.ts";
+import { productionCommit } from "../../zerops/serviceRun.ts";
 import {
   releaseOthersOf,
   releaseOfferWords,
@@ -481,6 +481,26 @@ export function canonicalStopRow(
     ? nameStopByRelease(row, landed)
     : row;
 }
+/** What a release compares production against: the commit each of its services runs, by hostname. */
+function productionRunning(
+  environments: ReadonlyArray<CanonicalGroupEnvironmentRowInput>,
+): ReadonlyMap<string, string> {
+  const production = new Map<string, string>();
+  for (const environment of environments) {
+    if (environment.tier !== "production") continue;
+    if (environment.git !== undefined) {
+      for (const [repo, sha] of environment.git.lastPushed) production.set(repo, sha);
+      continue;
+    }
+    for (const service of environment.services) {
+      const sha = productionCommit(service);
+      if (sha === undefined || production.has(service.hostname)) continue;
+      production.set(service.hostname, sha);
+    }
+  }
+  return production;
+}
+
 function projectFlow(
   group: { readonly groupId: string },
   halves: {
@@ -519,7 +539,7 @@ function projectFlow(
     withheldProduction === undefined ? undefined : withheld.get(withheldProduction.id);
   const production = gitTarget
     ? new Map<string, string>()
-    : productionCommits(environmentInputs.filter((entry) => !withheld.has(entry.id)));
+    : productionRunning(environmentInputs.filter((entry) => !withheld.has(entry.id)));
   const releaseList = (records ?? []).map((record): FlowRelease => {
     const release = flowReleaseOf(record);
     return gitTarget ? { ...release, pushed: true } : release;

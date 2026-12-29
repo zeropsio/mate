@@ -1,4 +1,4 @@
-import { oneOrMany } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type { EnvironmentId, HqEnvironmentId } from "@t3tools/contracts";
 import type { HqDeliveryNavigationJob, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqWorkRow } from "@t3tools/shared/hqWork";
@@ -47,6 +47,8 @@ type Ahead = StagePlace & {
   readonly first: boolean;
   readonly together: boolean;
   readonly runsMain?: boolean;
+  /** The reader may not read the Stage in Zerops: HQ's record says it, not what runs. */
+  readonly recorded?: boolean;
 };
 
 type StageRecoveryWork = Pick<HqWorkRow, "ask" | "change" | "failed" | "mate" | "title"> & {
@@ -75,6 +77,14 @@ export type StageStanding =
       readonly place: HqEnvironmentId | undefined;
       readonly lacks: StageLacks;
     }
+  | (StagePlace & {
+      /** Its services run versions Mate did not deploy. */
+      readonly kind: "by-hand";
+      /** Hostnames, never empty. */
+      readonly services: ReadonlyArray<string>;
+      /** The branches it follows, where not `main`. */
+      readonly branches?: ReadonlyArray<string>;
+    })
   | (StagePlace & { readonly kind: "other-source"; readonly branches: ReadonlyArray<string> })
   | {
       readonly kind: "runtime";
@@ -225,6 +235,10 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
   };
 }
 
+/** The services that run a version Mate did not deploy, as the Board and every place's row say it. */
+export const byHandWords = (services: ReadonlyArray<string>): string =>
+  `${listWords(services)} ${oneOrMany(services.length, "runs a version", "run versions")} Mate did not deploy`;
+
 /** Word the same Stage evidence for the project, a release, or one attributed Work. */
 export function stageLine(
   state: StageStanding | undefined,
@@ -312,15 +326,19 @@ export function stageLine(
           ? state.first
             ? "On Stage. The app has no Production yet."
             : `On Stage${companions}.${next === undefined ? "" : ` ${next}`}`
-          : board
-            ? !state.runsMain
-              ? `${workCount(count ?? 1)} on Stage`
-              : count === undefined || state.liveTag === undefined || count === 0
-                ? "runs the merged code"
-                : `runs the merged code, ${count} ahead of production`
-            : state.together && count !== undefined
-              ? `${workCount(count)} ${oneOrMany(count, "runs", "run together")} on Stage.`
-              : "Stage runs the merged code.",
+          : state.recorded
+            ? board
+              ? "the merged code, last put live by Mate"
+              : "The merged code was last put live on Stage by Mate."
+            : board
+              ? !state.runsMain
+                ? `${workCount(count ?? 1)} on Stage`
+                : count === undefined || state.liveTag === undefined || count === 0
+                  ? "runs the merged code"
+                  : `runs the merged code, ${count} ahead of production`
+              : state.together && count !== undefined
+                ? `${workCount(count)} ${oneOrMany(count, "runs", "run together")} on Stage.`
+                : "Stage runs the merged code.",
       };
     }
     case "same":
@@ -348,6 +366,19 @@ export function stageLine(
         tone: lacks.restarting ? "busy" : "attention",
         word: `merged · Stage is ${lacks.restarting ? "restarting" : "missing a value"}`,
         text: board ? stageLacksWords(lacks) : work ? `Merged. ${said}` : said,
+      };
+    }
+    case "by-hand": {
+      if (work) return undefined;
+      const services = listWords(state.services);
+      const count = state.services.length;
+      return {
+        place: state.place,
+        word: NOT_LIVE,
+        text: board
+          ? byHandWords(state.services)
+          : `Stage runs ${oneOrMany(count, "a version", "versions")} of ${services} that Mate did not deploy.`,
+        ...(board ? { link: "details" } : {}),
       };
     }
     case "other-source": {

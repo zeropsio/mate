@@ -30,6 +30,7 @@ import {
 import { summarizeEnvironmentServices } from "../../../zerops/environmentSummary.ts";
 import type { ReleaseCarried, ReleaseCommits } from "../../../zerops/carriedWords.ts";
 import { RELEASE_FROM_ROOT } from "../../../zerops/release.ts";
+import { serviceRun } from "../../../zerops/serviceRun.ts";
 
 export interface ProjectReleaseRead {
   /** HQ said of the application's next release (its `releaseOffer` is present). */
@@ -161,15 +162,18 @@ function productionUntold(read: ProjectionReads, orgId: string, appId: string): 
     projectId: production.projectId,
   });
   if (services === undefined) return unavailableReason !== undefined;
-  const placed = new Set(
-    production.services.flatMap(({ service, live }) => (live === null ? [] : [service])),
-  );
+  const deploys = new Map(production.services.map((entry) => [entry.service, entry]));
   const own = new Set(
     summarizeEnvironmentServices(services).deployable.map(({ serviceId }) => serviceId),
   );
   return services.some(
-    ({ id, name, activeAppVersion }) =>
-      own.has(id) && activeAppVersion != null && !placed.has(name),
+    ({ id, name, activeAppVersion: active }) =>
+      own.has(id) &&
+      serviceRun({
+        activeVersionId: active == null || active.source === "NONE" ? null : active.id,
+        appVersionName: active?.name ?? undefined,
+        deploy: deploys.get(name),
+      }).kind === "untold",
   );
 }
 

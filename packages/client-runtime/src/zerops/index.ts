@@ -270,7 +270,6 @@ export {
   canonicalGroupStopsOf,
   type CanonicalGroupEnvironmentRowInput,
   type CanonicalGroupStops,
-  productionCommits,
   type AppRecipe,
   type GroupEnvironmentRowInput,
   type GroupStopProject,
@@ -296,7 +295,6 @@ export {
   rolledBackDescription,
 } from "./releaseCarried.ts";
 export {
-  carriedReads,
   compareReadKey,
   gitProductionRuns,
   movedCommits,
@@ -536,7 +534,6 @@ export { sameCommit } from "./versionName.ts";
 
 export {
   gitCiLine,
-  gitRequiredChecks,
   gitDeliveryOf,
   gitRemoteLabel,
   gitWhereLine,

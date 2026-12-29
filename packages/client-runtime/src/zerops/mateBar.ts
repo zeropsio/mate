@@ -976,12 +976,14 @@ export const MATE_BAR_WORDS = {
     production:
       "Production: what everyone using your app sees. A release puts the merged code there.",
     /** A Stage's source: the merged code people read, another branch by its own name. */
-    stage: (name: string, branch: string, lacks?: StageLacks) =>
+    stage: (name: string, branch: string, lacks?: StageLacks, byHand?: string) =>
       lacks !== undefined
         ? `${stageLacksSentence(name, lacks)}.`
-        : branch === "main"
-          ? `${name} runs the merged code.`
-          : `${name} builds from ${branch}.`,
+        : byHand !== undefined
+          ? `${byHand}.`
+          : branch === "main"
+            ? `${name} runs the merged code.`
+            : `${name} builds from ${branch}.`,
   },
   release: {
     rest: "Release",

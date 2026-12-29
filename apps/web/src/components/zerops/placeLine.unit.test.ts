@@ -95,3 +95,26 @@ it("MN-RELEASEFOLD: A release on its way with its meter folds what follows its v
     }).addressLine,
   ).toEqual(["Production"]);
 });
+
+// witness: apps/web/src/components/zerops/system/PlaceLine.logic.ts | if (line.byHand !== undefined) → if (line.byHand === "")
+it("MN-BYHANDLINE: A Stage that runs a version put there by hand says that alone on its line; breaks: a card cuts the sentence to web runs… beside the version's name", () => {
+  const byHand = "web runs a version Mate did not deploy";
+  const view = placeLineView({
+    projectId: "stage",
+    kind: "stage",
+    name: "stage",
+    dot: "running",
+    words: [byHand, "No public address yet"],
+    byHand,
+    trouble: false,
+    addresses: [],
+    addressVersion: {
+      kind: "stage",
+      environmentId: undefined,
+      projectId: "stage",
+      label: undefined,
+      line: ["Stage", "main", "hand-fix"],
+    },
+  });
+  expect([view.addressLine, view.facts]).toEqual([["Stage"], [byHand]]);
+});

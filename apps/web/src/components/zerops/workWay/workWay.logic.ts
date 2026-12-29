@@ -138,6 +138,8 @@ export interface WayPlace {
   readonly page: string | undefined;
   /** The values a Stage waits for (`PlaceRowRead.lacks`): its step says them, not what it runs. */
   readonly lacks?: StageLacks | undefined;
+  /** The Stage's services that run a version Mate did not deploy (`PlaceRowRead.byHand`), in words. */
+  readonly byHand?: string | undefined;
 }
 
 /**
@@ -173,6 +175,7 @@ export function wayPlacesOf(rows: ReadonlyArray<PlaceRowRead>): ReadonlyArray<Wa
         moving: row.state?.moving === true,
         page: row.page,
         ...(row.lacks === undefined ? {} : { lacks: row.lacks }),
+        ...(row.byHand === undefined ? {} : { byHand: row.byHand }),
       },
     ];
   });

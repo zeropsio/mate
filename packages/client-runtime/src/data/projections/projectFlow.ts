@@ -142,6 +142,8 @@ export interface CanonicalProjectFlow extends ZeropsProjectFlow {
   readonly ladder: ApplicationLadder<ZeropsProjectFlow["environmentInputs"][number]>;
   /** Stage deploys and Git pushes as HQ sent them in navigation. */
   readonly stageEnvironments: ReadonlyArray<HqDeliveryEnvironment>;
+  /** The Zerops projects of its places the reader may not read: what runs there is HQ's record. */
+  readonly withheldProjects?: ReadonlyArray<string>;
   /**
    * Each Stage's own creation as HQ runs it (`places`), by the HQ environment name it takes:
    * Stages are created side by side, each read on its own row (`stageCreationOf`).
@@ -233,8 +235,10 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       for (const { serviceId } of services) {
         const runs = read.derived(serviceRuns, { orgId, serviceId });
         if (typeof runs === "string") continue;
-        activeVersions.set(serviceId, runs.activeId);
-        if (runs.name !== null) versions.set(serviceId, runs.name);
+        // The version an import leaves carries no code: the service runs nothing.
+        const nothing = runs.source === "NONE";
+        activeVersions.set(serviceId, nothing ? null : runs.activeId);
+        if (!nothing && runs.name !== null) versions.set(serviceId, runs.name);
       }
     }
     const stops =
@@ -367,6 +371,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       ...(releaseFailure === undefined ? {} : { releaseFailure }),
       ladder,
       stageEnvironments: environments?.filter(({ tier }) => tier === "stage") ?? [],
+      ...(withheld.size === 0 ? {} : { withheldProjects: [...withheld.keys()] }),
       stageCreations: placeCreations(structure, "stage"),
       stageMaking: stageMakingOf(environments, placeCreations(structure, "stage")),
       changeStandings: unavailable ? undefined : listedChanges,

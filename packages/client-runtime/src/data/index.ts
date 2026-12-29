@@ -329,7 +329,6 @@ export {
   stageStandings,
   workLiveSince,
   workStageMark,
-  workStageStanding,
   type ServiceChanges,
   type StageMark,
   type StageRuntime,

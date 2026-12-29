@@ -21,10 +21,10 @@ import {
 } from "@t3tools/shared/hqChanges";
 
 import type { ZeropsServiceDeployedVersion } from "./serviceVersion.ts";
-import { deployedCommit } from "./groupRows.ts";
 import type { ServiceJobs } from "./hq/environments.ts";
 import type { Shown } from "./knowledge/known.ts";
 import type { FlowRelease, ReleaseEntry } from "./release.ts";
+import { productionCommit, runCommit, serviceRun } from "./serviceRun.ts";
 import { resolveCommit, sameCommit } from "./versionName.ts";
 
 /** One comparison to ask HQ for, and the production services it answers for. */
@@ -85,16 +85,21 @@ export function productionRuns(input: {
   for (const { hostname, serviceId } of input.services) {
     const version = input.stated.get(serviceId);
     if (version?.state !== "known") return undefined;
-    // The import's own deploy carries no code: the service runs nothing, as `stopView` says.
-    if (version.value.activeId === null || version.value.source === "NONE") {
+    const deploy = input.deploys.get(hostname);
+    const state = {
+      // The import's own version carries no code: the service runs nothing, as `stopView` says.
+      activeVersionId: version.value.source === "NONE" ? null : version.value.activeId,
+      appVersionName: version.value.name ?? undefined,
+      deploy,
+    };
+    if (serviceRun(state).kind === "nothing") {
       runs.set(hostname, { kind: "nothing" });
       continue;
     }
-    const deploy = input.deploys.get(hostname);
     const listed = input.releases.flatMap(({ entries }) =>
       entries.filter((entry) => entry.service === hostname).map((entry) => entry.commit),
     );
-    const sha = resolveCommit(deployedCommit(version.value.name ?? undefined), [
+    const sha = resolveCommit(productionCommit(state), [
       deploy?.live?.sha ?? undefined,
       deploy?.latest.sha ?? undefined,
       ...listed,
@@ -106,14 +111,15 @@ export function productionRuns(input: {
   // live deploy HQ holds no commit of is untold.
   for (const hostname of input.named) {
     if (runs.has(hostname)) continue;
-    const live = input.deploys.get(hostname)?.live ?? null;
+    const run = serviceRun({ deploy: input.deploys.get(hostname) });
+    const sha = runCommit(run);
     runs.set(
       hostname,
-      live === null
+      run.kind !== "recorded"
         ? { kind: "nothing" }
-        : live.sha === null
+        : sha === undefined
           ? { kind: "untold" }
-          : { kind: "commit", sha: live.sha },
+          : { kind: "commit", sha },
     );
   }
   return runs;
@@ -236,46 +242,6 @@ export function rollbackServices(input: {
     })
     .map(({ service }) => service);
   return moving.length === 0 ? input.entries.map(({ service }) => service) : moving;
-}
-
-/**
- * What to ask so each release can say what it carried (main C25): per repository it moved, named
- * by its first service that moved, the commits from the one the nearest older release lists — for
- * that service, else for another of its repository — to its own; with none older, from the
- * repository's first commit. A refused release never deployed, so it is no release's baseline; a
- * rollback to an older commit carries nothing new, which git's `base..head` answers by itself.
- */
-export function carriedReads(input: {
-  /** Newest first, the whole list. */
-  readonly releases: ReadonlyArray<Pick<FlowRelease, "tag" | "entries" | "verdict">>;
-  /** `hostname → repository`. */
-  readonly repositoryOf: ReadonlyMap<string, string>;
-}): ReadonlyMap<string, ReadonlyArray<CompareRead>> {
-  return new Map(
-    input.releases.map((release, index) => {
-      const older = input.releases
-        .slice(index + 1)
-        .filter((earlier) => earlier.verdict !== "refused")
-        .flatMap((earlier) => earlier.entries);
-      const reads: Array<CompareRead> = [];
-      for (const { service, commit } of release.entries) {
-        const repository = input.repositoryOf.get(service);
-        if (repository === undefined) continue;
-        const base = (
-          older.find((entry) => entry.service === service) ??
-          older.find((entry) => input.repositoryOf.get(entry.service) === repository)
-        )?.commit;
-        if (sameCommit(base, commit) || reads.some((read) => read.repository === repository))
-          continue;
-        reads.push({
-          repository,
-          query: base === undefined ? { head: commit } : { base, head: commit },
-          services: [service],
-        });
-      }
-      return [release.tag, reads];
-    }),
-  );
 }
 
 /** What a read is held under: its repository and pair of commits. */

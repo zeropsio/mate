@@ -120,22 +120,6 @@ export function gitCiLine(repo: GitRepositoryDelivery): GitCiLine | undefined {
   }
 }
 
-/**
- * The checks the environment branch's rules required when HQ last read them for a push of `repo`
- * (jobs newest first): null where they required none, undefined where HQ read none.
- */
-export function gitRequiredChecks(
-  jobs: GitDeliveryEnvironment["jobs"],
-  repo: string,
-): ReadonlyArray<string> | null | undefined {
-  for (const job of jobs) {
-    if (job.kind !== "push" || job.service !== repo) continue;
-    const ci = job.evidence?.ci ?? job.evidence?.gate;
-    if (ci !== undefined && ci.verdict !== "unreadable") return ci.required;
-  }
-  return undefined;
-}
-
 /** No remote/service/version reads and no receiver inference: a push never proves `live`. */
 export function gitDeliveryOf(
   environment: GitDeliveryEnvironment,
