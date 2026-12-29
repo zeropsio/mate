@@ -157,6 +157,63 @@ it("CNV-THEIRNEW: A new page another Mate's agent writes, its hand told on that 
   expect(store.getState().drawnFrom("rooms.html")).toBe("<title>Rooms</title>\n<body></body>\n");
 });
 
+// witness: apps/web/src/components/zerops/designs/designSession.ts |             if (drawer.screen !== file) → if (theirWriter === null && drawer.screen !== file)
+it("CNV-THEIRFIRSTPIECE: Another Mate's agent writes photos.html while that Mate still tells its hand on no page (its call names the page only once it ends): from the first piece of the page that comes, its hand and face stand on photos.html, and go where that Mate next tells them; breaks: the page grows by itself for seconds, with no pointer and no face, until the Mate's next word", () => {
+  let files: DesignSource["files"] = new Map([
+    ["home.html", { file: "home.html", text: whole("Home"), revision: "r0" }],
+  ]);
+  const source = (): DesignSource => ({
+    path: "app/design/harbour",
+    state: "live",
+    files,
+    assets: new Map(),
+    mayEdit: true,
+    order: { seat: "juno", clock: 0 },
+    hands: [],
+    write: () => Promise.reject(new Error("nothing is written here")),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const store = createDesignSession(source());
+  const told = (screen: string | null) =>
+    store.getState().hearMates([
+      {
+        mate: "p-mira",
+        name: "Mira",
+        face: "coral",
+        hands: [
+          {
+            id: "mira",
+            screen,
+            looking: false,
+            writing: false,
+            waiting: false,
+            copy: false,
+            helper: false,
+            crewmate: null,
+          },
+        ],
+      },
+    ]);
+  told(null);
+  const standing = () => store.getState().hands.map((hand) => [hand.name, hand.screen]);
+  const before = standing();
+  files = new Map(files).set("photos.html", {
+    file: "photos.html",
+    text: whole("Photos"),
+    revision: "r1",
+    by: "project",
+    who: [{ kind: "mate", id: "p-mira", name: "Mira" }],
+  });
+  store.getState().sync(source());
+  const atFirstPiece = standing();
+  told("home.html");
+  expect([before, atFirstPiece, standing()]).toEqual([
+    [],
+    [["Mira", "photos.html"]],
+    [["Mira", "home.html"]],
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/designs/people/whoWrote.ts |   if (conversation === undefined) return whoWrote(hands, file); →   return whoWrote(hands, file);
 it("CNV-HANDOFTEXT: Each page a told change brings is walked by the hand of the conversation its Mate names for it, two agents' pages in one change each by its own, whatever their calls named; a text whose Mate names none (a Mate from before) by the hand its calls point to, as before; breaks: Opal's script draws three cards and no pointer comes, or Ronan's piece is walked by Opal's pointer", () => {
   let files: DesignSource["files"] = new Map([

@@ -4468,8 +4468,11 @@ export function createDesignSession(
               unseen.set(file, before);
               drawIn.push(file);
             }
-            if (theirWriter === null && writer !== null && writer.screen !== file)
-              claims.set(writer.id, { screen: file, over: writer.screen });
+            // Its hand stands on the page its change came to from this change on, until its calls
+            // name another: another Mate's too, whose hand it told stood elsewhere or on no page
+            // (a call that writes a page names it only once it ends, after its pieces came).
+            if (drawer.screen !== file)
+              claims.set(drawer.id, { screen: file, over: drawer.screen });
           }
           const lost = work.changedBy(
             file,
