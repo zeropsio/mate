@@ -189,6 +189,8 @@ function scrollingParent(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
+const AT_ITS_FIRST_CARD = () => undefined;
+
 /**
  * The row of cards: one width each, side by side; past the window's edge the row scrolls sideways
  * under a fade, with a round back and forward button on the side there is more. The row is as tall
@@ -198,10 +200,13 @@ function scrollingParent(element: HTMLElement): HTMLElement | null {
 export function CardRow({
   children,
   contentsKey,
+  startsAt = AT_ITS_FIRST_CARD,
   onFilled,
 }: {
   readonly children: ReactNode;
   readonly contentsKey: string;
+  /** The card (its element's id) a new set of cards starts at, read as the set lands; its first one where absent. One stable function. */
+  readonly startsAt?: (() => string | undefined) | undefined;
   /** Once the row has filled: how tall its first cards stand, by their element's id. */
   readonly onFilled?: ((heights: CardHeights) => void) | undefined;
 }) {
@@ -249,8 +254,12 @@ export function CardRow({
     const settle = () => {
       if (first) {
         first = false;
-        // A different set starts at its first card; scroll snap must not retain a filtered card.
-        element.scrollLeft = 0;
+        // A different set starts at its first card, or at the one its address names; scroll snap must
+        // not retain a filtered card.
+        const start = startsAt();
+        const card = start === undefined ? null : document.getElementById(start);
+        if (card === null) element.scrollLeft = 0;
+        else card.scrollIntoView({ block: "nearest", inline: "start" });
         // Every box around it up to the page's scroll: whatever comes in above the row (the
         // filters, a notice) moves its top without a change to the row's own size.
         const scroller = scrollingParent(element);
@@ -272,7 +281,7 @@ export function CardRow({
       window.removeEventListener("resize", fit);
       element.removeEventListener("scroll", measure);
     };
-  }, [measure, fit, contentsKey]);
+  }, [measure, fit, contentsKey, startsAt]);
   // How tall the first cards stand once the row has filled, for the next load's stand-ins
   // (`OverviewCardsStandIn`): read after the frame that drew them, where layout is already done.
   useEffect(() => {
@@ -1351,19 +1360,25 @@ export function ProjectCards<T>({
     ...groups.map((entry) => entry.group.groupId),
   ].join(",");
   const scrolledTo = useRef<string | undefined>(undefined);
-  const following = useRef(true);
+  // The card the address names, until the person scrolls or types for themselves.
+  const landing = useRef<string | undefined>(undefined);
+  const startsAt = useCallback(
+    () => (landing.current === undefined ? undefined : cardId(landing.current)),
+    [],
+  );
   const [pulsed, setPulsed] = useState<string | undefined>(undefined);
   // How many cards the first row shows, read once: they read their Board from mount.
   const [aheadCount] = useState(() => Math.ceil(window.innerWidth / CARD_STEP));
   useEffect(() => {
     if (focusGroup === undefined) return;
-    following.current = true;
+    landing.current = focusGroup;
     const stop = () => {
-      following.current = false;
+      landing.current = undefined;
     };
     const intents = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
     for (const intent of intents) window.addEventListener(intent, stop, { passive: true });
     return () => {
+      stop();
       for (const intent of intents) window.removeEventListener(intent, stop);
     };
   }, [focusGroup]);
@@ -1372,7 +1387,7 @@ export function ProjectCards<T>({
     if (scrolledTo.current !== focusGroup) {
       scrolledTo.current = focusGroup;
       setPulsed(focusGroup);
-    } else if (!following.current) return;
+    } else if (landing.current === undefined) return;
     document
       .getElementById(cardId(focusGroup))
       ?.scrollIntoView({ block: "nearest", inline: "start" });
@@ -1385,7 +1400,7 @@ export function ProjectCards<T>({
   }, [groups.length, heights]);
   if (groups.length === 0 && outside.length === 0) return null;
   return (
-    <CardRow contentsKey={orderKey} onFilled={setHeights}>
+    <CardRow contentsKey={orderKey} onFilled={setHeights} startsAt={startsAt}>
       {openMate === undefined
         ? null
         : outside.map(({ key, name, waits }) => (

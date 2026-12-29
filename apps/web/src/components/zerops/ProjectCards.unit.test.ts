@@ -115,3 +115,19 @@ it("MN-CARDROWNOTICE: A row of cards is measured and set back to its first card 
   expect(touched).toContain("scrollWidth");
   expect(touched).toContain("style");
 });
+
+// witness: apps/web/src/components/zerops/projects/ProjectCards.tsx | const start = startsAt(); → const start = undefined;
+it("MN-CARDROWLANDING: A row whose address names a card starts at that card on the observer's first notice; breaks: a pressed release request opens the overview at another project's card.", () => {
+  const element = measuredElement({ scrollHeight: 300, clientHeight: 300 });
+  const document = globals.document as Record<string, unknown>;
+  document.getElementById = (id: string) => ({
+    scrollIntoView: () => touched.push(`into view: ${id}`),
+  });
+  mount(
+    createElement(CardRow, { contentsKey: "a,b", children: null, startsAt: () => "card-b" }),
+    element,
+  );
+  act(() => notices[0]?.());
+  expect(touched[0]).toBe("into view: card-b");
+  expect(touched).not.toContain("scrollLeft=");
+});

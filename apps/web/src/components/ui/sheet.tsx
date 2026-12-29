@@ -132,7 +132,11 @@ function SheetPopup({
           {showCloseButton && (
             <SheetPrimitive.Close
               aria-label="Close"
-              className="absolute end-2 top-2"
+              className={cn(
+                "absolute end-2",
+                // Below the phone's status bar, whose place takes no press, as `pt-safe` moves the head.
+                side === "right" ? "top-[calc(var(--safe-area-top)+--spacing(2))]" : "top-2",
+              )}
               render={<Button size="icon-md" variant="ghost" />}
             >
               <XIcon />
