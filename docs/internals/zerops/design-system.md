@@ -203,8 +203,10 @@ One word for each thing:
   release**, or **Production gets ‹services› with its next release** where it adds them, then what no release
   changes on a running service ("a release can't make its running db highly available"); **Production doesn't
   change** where HQ judged it to leave Production's setup as it was; nothing of Production where no release
-  carries setup there. A release's sheet says each service its release creates in the same words, **Production
-  gets ‹service› (‹what it runs›)**, then **got** or **didn't get** as HQ says the creation went, and names each
+  carries setup there. A release's sheet lists the services its release creates as rows under **‹n› new services in
+  Production** (**in this release** where none was made), with what they cost said once in that heading (**Billed by
+  use**); a row is checked once HQ says the
+  service is there, or says **Not created**. Below them it names each
   setting by a person's name for it (eviction policy, maximum containers), never the setting's own name, and a
   variable by its key. One owner: `setupMergedWhere`, `creationSaid` and the setting words in client-runtime's
   `zerops/phaseWords.ts`.

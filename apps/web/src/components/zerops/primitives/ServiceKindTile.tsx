@@ -19,11 +19,20 @@ const KIND_MARK = {
   messaging: ArrowLeftRightIcon,
 } as const;
 
-/** A service by what it is, as the mark that leads its row: the Vault's and the Data page's. */
-export function ServiceKindTile({ kind }: { readonly kind: VaultServiceKind }) {
+/**
+ * A service by what it is, as the mark that leads its row: the Vault's, the Data page's, and `sm` a
+ * release's for a service it creates.
+ */
+export function ServiceKindTile({
+  kind,
+  size,
+}: {
+  readonly kind: VaultServiceKind;
+  readonly size?: "sm" | undefined;
+}) {
   const Mark = KIND_MARK[kind];
   return (
-    <LogoTile>
+    <LogoTile size={size}>
       <Mark />
     </LogoTile>
   );

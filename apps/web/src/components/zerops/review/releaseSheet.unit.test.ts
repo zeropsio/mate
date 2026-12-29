@@ -31,7 +31,7 @@ import {
 import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
 
 /** What a reviewed plan's sheet says before its press. */
-const planSaid = (plan: ReleaseSheetServicePlan | undefined) => releaseEffectsSaid({ plan });
+const planSaid = (plan: ReleaseSheetServicePlan | undefined) => releaseEffectsSaid({ plan }).lines;
 
 /** The roll back's sheet as it is offered, its plan as `plan` stands. */
 function rollbackMarkup(plan: Parameters<typeof rollbackEffectsSaid>[0]): string {
@@ -61,7 +61,7 @@ function rollbackMarkup(plan: Parameters<typeof rollbackEffectsSaid>[0]): string
   return renderToStaticMarkup(view);
 }
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts |   return releaseEffectsSaid({ plan: read.state === "known" ? read.plan : undefined }); →   return [];
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |   return releaseEffectsSaid({ plan: read.state === "known" ? read.plan : undefined }); →   return { creates: [], lines: [] };
 it("RV-ROLLBACKCOUNT: A roll back's sheet says before its press how many containers each service it turns will have, in a release's words, and that it couldn't be read where HQ's plan failed; breaks: going back to an older release drops the app from 2 to 4 containers to 1 and nothing on the sheet says so", () => {
   const said = rollbackMarkup({
     state: "known",
@@ -666,7 +666,7 @@ it("RV-CONTAINERS: A release's sheet says a service's containers as one number w
   const recorded = (state: string) =>
     releaseEffectsSaid({
       effects: effectsWithReasons([settings("chat", "one", [1, 1], state)], containers),
-    }).map(({ words }) => words);
+    }).lines.map(({ words }) => words);
   expect([recorded("done"), recorded("failed")]).toEqual([
     ["chat: 2 to 4 containers → 1, because it keeps uploads on its own disk."],
     ["Couldn't change chat: 2 to 4 containers → 1."],
@@ -696,7 +696,7 @@ it("RV-SETTINGSLEFT: A release's sheet draws a line of its own both for the sett
         state: "failed",
       },
     ],
-  });
+  }).lines;
   expect(said).toHaveLength(4);
   expect(new Set(said.map(({ key }) => key)).size).toBe(4);
 });
@@ -739,9 +739,26 @@ const recordedEffects = (state?: string) => [
 ];
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |   state === "done" ? "done" : state === "failed" ? "failed" : "to come"; →   state === "failed" ? "failed" : "to come";
-it("RV-EFFECTS: A release's sheet says in a line of its own each service it creates in Production, by what it runs and, before the press, what it costs, then each setting it changes, in the words a merged setup change says it, each as HQ says it went: to come while it is pending or not known, done once done, not done once it failed, whatever the release's own standing, and nothing of a kind it does not know; breaks: nothing tells the person before Release that it creates a billed service, the line vanishes once Release is pressed, or the sheet says cache was created beside a tile that says it was not", () => {
-  const words = (input: Parameters<typeof releaseEffectsSaid>[0]) =>
-    releaseEffectsSaid(input).map((line) => line.words);
+it("RV-EFFECTS: A release's sheet names each service it creates in Production in a row of its own, by what it is and runs and, before the press, what it costs, then says each setting it changes in a line, in the words a merged setup change says it, each as HQ says it went: to come while it is pending or not known, done once done, not done once it failed, whatever the release's own standing, and nothing of a kind it does not know; breaks: nothing tells the person before Release that it creates a billed service, the line vanishes once Release is pressed, or the sheet says cache was created beside a tile that says it was not", () => {
+  const words = (input: Parameters<typeof releaseEffectsSaid>[0]) => {
+    const { creates, lines } = releaseEffectsSaid(input);
+    return [...creates.map(({ says }) => says), ...lines.map((line) => line.words)];
+  };
+  const rows = (type: string, state?: string) =>
+    releaseEffectsSaid({
+      effects: [
+        { kind: "create", service: "one", type, ...(state === undefined ? {} : { state }) },
+      ],
+    }).creates.map(({ kind, of, tense }) => [kind, of, tense]);
+  expect([
+    rows("postgresql@18"),
+    rows("ubuntu/nodejs@24", "done"),
+    rows("object-storage", "failed"),
+  ]).toEqual([
+    [["PostgreSQL 18", "database", "to come"]],
+    [["Node.js 24", "app", "done"]],
+    [["File storage", "storage", "failed"]],
+  ]);
   expect(words({ plan: effectsPlan })).toEqual([
     "Production gets cache (Valkey 7.2). Adds one billed service.",
     "Changes cache's eviction policy from the default to noeviction.",

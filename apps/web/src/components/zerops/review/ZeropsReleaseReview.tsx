@@ -101,6 +101,7 @@ import {
   releaseNoteSaid,
   releaseEffectsSaid,
   releaseTagsSaid,
+  type ReleaseEffects,
   type ReleaseSheetEffects,
   type ReleaseSheetTags,
   type ReleaseTagLine,
@@ -130,6 +131,7 @@ import {
   type ReleaseSheetServicePlan,
   type ReleaseValueStep,
 } from "~/zerops/releaseSheet.logic";
+import { ReleaseEffectsSaid } from "./ReleaseEffects";
 import {
   OUTSIDE_COMMIT_WORDS,
   outsideCommitsWords,
@@ -1493,9 +1495,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       also={
         <>
           {props.halves === undefined || !ahead ? null : <SheetLine words={props.halves} />}
-          {effects.map(({ key, words }) => (
-            <SheetLine key={key} words={words} />
-          ))}
+          <ReleaseEffectsSaid effects={effects} />
           <ReleaseTagLines lines={tagLines} tags={tagsAhead ? undefined : props.tags} />
         </>
       }
@@ -1851,8 +1851,8 @@ export interface RollbackReviewViewProps {
   readonly nextTag: string;
   readonly live: string | undefined;
   readonly services: ReadonlyArray<string>;
-  /** What the roll back does to production besides its deploys, a line each (`rollbackEffectsSaid`). */
-  readonly effects: ReadonlyArray<{ readonly key: string; readonly words: string }>;
+  /** What the roll back does to production besides its deploys (`rollbackEffectsSaid`). */
+  readonly effects: ReleaseEffects;
   /**
    * HQ's steps of the roll back in production (`ReleaseRollout.steps`), once production's rollout
    * is the release it made; none before.
@@ -2020,9 +2020,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
         <SheetLine {...said} />
       )}
       {refusal === undefined ? null : <SheetLine words={refusal} />}
-      {props.effects.map(({ key, words }) => (
-        <SheetLine key={key} words={words} />
-      ))}
+      <ReleaseEffectsSaid effects={props.effects} />
       {outcome.kind === "released" ? (
         <SheetLine words={RELEASE_SHEET_WORDS.savedAs(props.nextTag, left)} />
       ) : null}

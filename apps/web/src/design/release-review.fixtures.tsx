@@ -188,7 +188,7 @@ function Rollback({
   permission = ALLOWED,
   others,
   steps,
-  effects = [],
+  effects = NOTHING_BESIDES,
 }: {
   readonly effects?: Parameters<typeof RollbackReviewView>[0]["effects"];
   readonly permission?: Parameters<typeof RollbackReviewView>[0]["permission"];
@@ -272,16 +272,24 @@ const DEPLOY_PLAN: ReleasePlan = {
   operations: [{ kind: "deploy", service: "app", sha: SEVEN_E }],
   tags: [],
 };
+/** A roll back that does nothing besides its deploys. */
+const NOTHING_BESIDES = { creates: [], lines: [] };
 /** A roll back to a release whose app ran as one container. */
-const TURNS_BACK = [
-  {
-    key: "containers:app",
-    words: "app: 2 to 4 containers → 1, because it keeps uploads on its own disk.",
-  },
-];
-const TURNS_BACK_UNREAD = [
-  { key: "containers", words: "Couldn't read how many containers each service will have." },
-];
+const TURNS_BACK = {
+  creates: [],
+  lines: [
+    {
+      key: "containers:app",
+      words: "app: 2 to 4 containers → 1, because it keeps uploads on its own disk.",
+    },
+  ],
+};
+const TURNS_BACK_UNREAD = {
+  creates: [],
+  lines: [
+    { key: "containers", words: "Couldn't read how many containers each service will have." },
+  ],
+};
 /** A release that turns how many containers two services run: one line each way, with another setting. */
 const CONTAINERS_PLAN: ReleasePlan = {
   ...DEPLOY_PLAN,
@@ -1152,6 +1160,26 @@ const RELEASE_SHEETS = [
     id: "release-create",
     props: { over: { ...APP_ALONE, servicePlan: CREATION_PLAN } },
   },
+  {
+    id: "release-creates-two",
+    props: {
+      over: {
+        ...APP_ALONE,
+        servicePlan: {
+          ...CREATION_PLAN,
+          operations: [
+            CREATE_DB,
+            {
+              ...CREATE_DB,
+              service: "saves",
+              settings: { hostname: "saves", type: "nodejs@24", mode: "NON_HA" },
+            },
+            { kind: "deploy", service: "app", sha: SEVEN_E },
+          ],
+        },
+      },
+    },
+  },
   { id: "release-containers", props: { over: { servicePlan: CONTAINERS_PLAN } } },
   {
     id: "release-tag-workflows",
@@ -1475,6 +1503,7 @@ const RELEASE_SHEETS = [
         steps: hqSteps(["now", "next", "next", "next"]),
         ...APP_ALONE,
         servicePlan: CREATION_PLAN,
+        effects: [{ kind: "create", service: "db", type: "postgresql@18", state: "pending" }],
         started: { at: secondsAgo(100), by: "you" },
         progress: { creation: creationOf("creating", { at: secondsAgo(100) }), deploys: [] },
       },
@@ -1509,6 +1538,7 @@ const RELEASE_SHEETS = [
         steps: hqSteps(["failed", "next", "next", "next"], secondsAgo(65)),
         ...APP_ALONE,
         servicePlan: CREATION_PLAN,
+        effects: [{ kind: "create", service: "db", type: "postgresql@18", state: "failed" }],
         progress: {
           creation: creationOf("failed", {
             reason: "Internal Server Error",

@@ -24,6 +24,7 @@ export default {
     { id: "release", label: "A release" },
     { id: "release-one", label: "Release · one change, one service" },
     { id: "release-create", label: "Release · ready, with a service to create first" },
+    { id: "release-creates-two", label: "Release · ready, with a database and an app to create" },
     {
       id: "release-containers",
       label: "Release · one service moves to one container with its reason, another to several",

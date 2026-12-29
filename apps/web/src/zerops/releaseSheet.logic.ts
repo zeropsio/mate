@@ -32,6 +32,7 @@ import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
 import {
   containersChangeSaid,
   creationSaid,
+  effectTense,
   isContainersChange,
   LINK_WORDS,
   notCarriedLines,
@@ -39,6 +40,7 @@ import {
   settingsChangeSaid,
   PROCESS_PRESS_WORDS,
   PROCESS_STEP_WORDS,
+  type EffectTense,
   type NamingWords,
   type SettingLine,
 } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -47,7 +49,12 @@ import { vaultWrittenAt, type VaultView, type VaultWrite } from "@t3tools/client
 import type { ValueGap } from "@t3tools/client-runtime/zerops/stageLacks";
 import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { WayOut } from "@t3tools/client-runtime/zerops/flow";
-import { serviceKindWords } from "@t3tools/client-runtime/zerops";
+import {
+  managedKind,
+  RUNTIME_WORDS,
+  serviceKindWords,
+  type VaultServiceKind,
+} from "@t3tools/client-runtime/zerops";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import { vaultUnreadWords } from "@t3tools/client-runtime/zerops/model";
 
@@ -295,15 +302,43 @@ const settingLineKey = (
   changes: ReadonlyArray<{ readonly field: string }>,
 ) => `${kind}:${service}:${changes.map(({ field }) => field).join(",")}`;
 
+/** A service a release creates in Production, as its row draws it. */
+export interface AddedService {
+  readonly service: string;
+  /** What it runs, short ("PostgreSQL 18"); none where that is not known. */
+  readonly kind: string | undefined;
+  /** What kind of service it is, for its mark; none where its type is not known. */
+  readonly of: VaultServiceKind | undefined;
+  /** How its creation went, as HQ says. */
+  readonly tense: EffectTense;
+  /** HQ's own words for what it costs, while the reader's plan of it is known. */
+  readonly cost: string | undefined;
+  /** All of it in one sentence, for whoever hears the row. */
+  readonly says: string;
+}
+
+/** An app of its own, or what a service Zerops runs is (`managedKind`). */
+const createdKind = (type: string): VaultServiceKind => {
+  const word = type.replace(/^(?:alpine|ubuntu)\//u, "").split("@")[0] ?? "";
+  return RUNTIME_WORDS[word] === undefined ? managedKind(word) : "app";
+};
+
+/** What a release does to Production besides its deploys (`releaseEffectsSaid`). */
+export interface ReleaseEffects {
+  readonly creates: ReadonlyArray<AddedService>;
+  readonly lines: ReadonlyArray<SettingLine>;
+}
+
 /**
- * What a release does to Production besides its deploys, in one line per effect, the same before
- * its press as while it goes out and after: each service it creates, by what it runs. Where the
- * number of a service's containers turns, it says both, and why where it is one. Then each other
- * setting it changes on a service Production runs. Before the press they are HQ's review's (`plan`), each
- * creation with what it costs and then what the setup changed that the release leaves as Production
- * runs it, and why; once pressed, what the release records (`effects`), each said as HQ says it went:
- * to come, done or failed, whatever the release's own standing. Nothing where neither is known. An
- * effect of a kind this build does not know is left unsaid.
+ * What a release does to Production besides its deploys, the same before its press as while it goes
+ * out and after: each service it creates, by what it runs, a row of its own (`creates`); then a line
+ * per change of settings. Where the number of a service's containers turns, it says both, and why
+ * where it is one. Then each other setting it changes on a service Production runs. Before the press
+ * they are HQ's review's (`plan`), each creation with what it costs and then what the setup changed
+ * that the release leaves as Production runs it, and why; once pressed, what the release records
+ * (`effects`), each said as HQ says it went: to come, done or failed, whatever the release's own
+ * standing. Nothing where neither is known. An effect of a kind this build does not know is left
+ * unsaid.
  */
 export function releaseEffectsSaid(
   input:
@@ -313,7 +348,7 @@ export function releaseEffectsSaid(
         /** The plan it was pressed with, where this reader pressed it: what each addition costs. */
         readonly plan?: EffectsPlan | undefined;
       },
-): ReadonlyArray<SettingLine> {
+): ReleaseEffects {
   const { plan } = input;
   const effects = "effects" in input ? input.effects : planEffects(plan);
   const costOf = (service: string) => {
@@ -322,22 +357,24 @@ export function releaseEffectsSaid(
     );
     return creation?.kind === "create" ? creation.cost : undefined;
   };
-  return [
+  const creates = (effects ?? []).flatMap((effect): ReadonlyArray<AddedService> => {
+    if (effect.kind !== "create") return [];
+    const cost = costOf(effect.service);
+    const kind = effect.type === undefined ? undefined : serviceKindWords(effect.type);
+    const created = creationSaid(effect.service, kind, effect.state);
+    return [
+      {
+        service: effect.service,
+        kind,
+        of: effect.type === undefined ? undefined : createdKind(effect.type),
+        tense: effectTense(effect.state),
+        cost,
+        says: cost === undefined ? `${created}.` : `${created}. ${sentence(cost)}`,
+      },
+    ];
+  });
+  const lines = [
     ...(effects ?? []).flatMap((effect): ReadonlyArray<SettingLine> => {
-      if (effect.kind === "create") {
-        const cost = costOf(effect.service);
-        const created = creationSaid(
-          effect.service,
-          effect.type === undefined ? undefined : serviceKindWords(effect.type),
-          effect.state,
-        );
-        return [
-          {
-            key: `create:${effect.service}`,
-            words: cost === undefined ? `${created}.` : `${created}. ${sentence(cost)}`,
-          },
-        ];
-      }
       if (effect.kind !== "settings" || effect.changes === undefined) return [];
       const { line } = effect;
       const containers = line === undefined ? [] : effect.changes.filter(isContainersChange);
@@ -377,6 +414,7 @@ export function releaseEffectsSaid(
     }),
     ...notCarriedLines(plan?.notCarried ?? []),
   ];
+  return { creates, lines };
 }
 
 /**
@@ -397,17 +435,20 @@ export function rollbackPlanAsked(input: {
 }
 
 /**
- * What a rollback does to Production besides its deploys, as its sheet says it: a release's lines,
- * or that HQ's plan of it couldn't be read. Nothing while it is on its way.
+ * What a rollback does to Production besides its deploys, as its sheet says it: a release's lines of
+ * settings, or that HQ's plan of it couldn't be read. Nothing while it is on its way.
  */
-export function rollbackEffectsSaid(read: RollbackPlanRead): ReadonlyArray<SettingLine> {
+export function rollbackEffectsSaid(read: RollbackPlanRead): ReleaseEffects {
   if (read.state === "failed")
-    return [
-      {
-        key: "containers",
-        words: "Couldn't read how many containers each service will have.",
-      },
-    ];
+    return {
+      creates: [],
+      lines: [
+        {
+          key: "containers",
+          words: "Couldn't read how many containers each service will have.",
+        },
+      ],
+    };
   return releaseEffectsSaid({ plan: read.state === "known" ? read.plan : undefined });
 }
 

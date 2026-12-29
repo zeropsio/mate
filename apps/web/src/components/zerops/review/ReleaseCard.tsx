@@ -106,6 +106,15 @@ export const RELEASE_CARD_WORDS = {
   /** A release that stopped: what it carries; its version is the line under the title. */
   carried: (changes: number, yours: number, onlyYours: boolean) =>
     share(changes, yours, onlyYours, "in this release"),
+  /**
+   * The services it makes in Production before its deploys, over their rows; where none of them was
+   * made, only that the release holds them.
+   */
+  creates: (services: number, noneMade: boolean) =>
+    `${countWords(services, "new service")} in ${noneMade ? "this release" : "Production"}`,
+  /** Beside that, while one of them is or will be there: each is billed by what it uses. */
+  billedByUse: "Billed by use",
+  notCreated: "Not created",
   /** Under a roll back's title: the version it leaves. */
   runs: (tag: string) => `Production runs ${tag}`,
   slide: (tag: string) => `slide to release ${tag}`,

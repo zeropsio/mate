@@ -633,9 +633,9 @@ export interface SettingChange {
  * How a release's effect went in Production, as HQ says it (`ReleaseEffect.state`): said in the
  * present while it is to come or not known, in the past once done, and as not done once it failed.
  */
-type EffectTense = "to come" | "done" | "failed";
+export type EffectTense = "to come" | "done" | "failed";
 
-const effectTense = (state: string | undefined): EffectTense =>
+export const effectTense = (state: string | undefined): EffectTense =>
   state === "done" ? "done" : state === "failed" ? "failed" : "to come";
 
 /** A setting the setup changed that a release leaves as Production runs it, and why (`HqNotCarried`). */
