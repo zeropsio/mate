@@ -1400,6 +1400,7 @@ export const makeZeropsHqLink = (
                 })
               : Effect.void,
           ),
+          Effect.andThen(tasks === undefined ? Effect.void : taskFrame(tasks.letGoEnded)),
         );
       const receive = (frame: KeyLinkDown): Effect.Effect<void> => {
         switch (frame.type) {

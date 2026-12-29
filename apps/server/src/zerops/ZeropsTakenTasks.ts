@@ -20,6 +20,7 @@ import {
   type ConversationAgent,
   type CrewTaskHold,
   type MateTaskBrief,
+  type RunId,
   type ServerSettingsError,
   type ZeropsUserId,
 } from "@t3tools/contracts";
@@ -372,6 +373,46 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       }),
     );
 
+  /** The conversation lets go of its take, and what still works on it stops; whether it did. */
+  const release = (
+    taskId: string,
+    held: { readonly conversationId: ConversationId; readonly runId: RunId },
+  ) =>
+    Effect.gen(function* () {
+      const receipt = yield* engine.deliver(
+        held.conversationId,
+        { _tag: "ReleaseTaskTake", taskId, runId: held.runId },
+        CommandId.make(`release-task-take:${held.runId}`),
+        { kind: "engine" },
+      );
+      if (receipt._tag === "Accepted") return true;
+      yield* Effect.logWarning("The Board task's take release was refused", {
+        taskId,
+        reason: receipt.rejection.reason,
+      });
+      return false;
+    });
+
+  /**
+   * Lets go of each take whose brief never reached the agent and whose task HQ says is no longer
+   * taken here: a task marked done, or merged, while the Mate was away or before HQ told a stop of
+   * it. One HQ says nothing of now is asked about on the next link.
+   */
+  const letGoEnded: Effect.Effect<void> = Effect.gen(function* () {
+    if (hq === undefined) return;
+    for (const taskId of yield* engine.unbegunTakes) {
+      const standing = yield* hq.stillTaken(taskId);
+      const held = yield* engine.taskTake(taskId);
+      if (held === undefined) continue;
+      if (standing.kind === "over") yield* Effect.uninterruptible(release(taskId, held));
+    }
+  }).pipe(
+    Effect.catchTags({
+      EngineStoreError: () => Effect.logWarning("Could not read the Board tasks not begun"),
+      DeliveryUnrecorded: () => Effect.logWarning("Could not let go of a Board task that ended"),
+    }),
+  );
+
   /**
    * HQ's stop, or its put back, of a task: the conversation's take is released, and each of the
    * Mate's crews lets go of its hold on it (`crewsLetGo`, whether every crew recorded that); then
@@ -386,21 +427,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   ): Effect.Effect<boolean> =>
     Effect.gen(function* () {
       const held = yield* engine.taskTake(taskId);
-      if (held !== undefined) {
-        const receipt = yield* engine.deliver(
-          held.conversationId,
-          { _tag: "ReleaseTaskTake", taskId, runId: held.runId },
-          CommandId.make(`release-task-take:${held.runId}`),
-          { kind: "engine" },
-        );
-        if (receipt._tag === "Rejected") {
-          yield* Effect.logWarning("The Board task's take release was refused", {
-            taskId,
-            reason: receipt.rejection.reason,
-          });
-          return false;
-        }
-      }
+      if (held !== undefined && !(yield* release(taskId, held))) return false;
       // Unacknowledged, HQ tells the stop again on the next link.
       if (!(yield* crewsLetGo(taskId))) return false;
       // HQ can repeat the stop if the link ended before it heard the acknowledgment.
@@ -420,5 +447,5 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       }),
     );
 
-  return { receive, stop };
+  return { receive, stop, letGoEnded };
 });

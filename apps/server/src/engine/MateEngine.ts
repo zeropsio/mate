@@ -378,6 +378,8 @@ export interface MateEngineService {
     | undefined,
     EngineStoreError
   >;
+  /** The taken Board tasks whose brief never reached the agent, one whose Try again works on it aside. */
+  readonly unbegunTakes: Effect.Effect<ReadonlyArray<string>, EngineStoreError>;
   /**
    * A conversation's durable events after a cursor, oldest first, a page at most: what the crew's
    * observer reads instead of the bus. Gapless, so a cursor never misses one.

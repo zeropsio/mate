@@ -2278,6 +2278,7 @@ it.effect(
         const worked: Array<string> = [];
         const tasks: TaskLink = {
           receive: () => Effect.void,
+          letGoEnded: Effect.void,
           receiveTaken: () => Effect.succeed({ heard: "sent" }),
           message: () => Effect.succeed("recorded"),
           stop: (frame) => Effect.sync(() => worked.push(frame.taskId) > 0),
@@ -2314,6 +2315,7 @@ it.effect(
         const { sockets } = yield* rig({
           tasks: (sendStopAck) => ({
             receive: () => Effect.void,
+            letGoEnded: Effect.void,
             receiveTaken: () => Effect.succeed({ heard: "sent" }),
             message: () => Effect.succeed("recorded"),
             stop: ({ taskId, stopId }, crewsLetGo) =>
@@ -2369,6 +2371,7 @@ it.effect(
         const { sockets } = yield* rig({
           tasks: {
             receive: () => Effect.void,
+            letGoEnded: Effect.void,
             receiveTaken: () => Effect.succeed({ heard: "sent" }),
             message: (_taskId, message) =>
               Effect.sync(() => {
@@ -2421,9 +2424,11 @@ const unreadyMate = () => {
   const mate = {
     answer: undefined as { readonly heard: "sent" | "over" } | undefined,
     worked: [] as Array<string>,
+    letGo: 0,
   };
   const tasks: TaskLink = {
     receive: () => Effect.void,
+    letGoEnded: Effect.sync(() => void (mate.letGo += 1)),
     receiveTaken: (task, _crewsHold, _crewTake, again) =>
       Effect.sync(() => {
         mate.worked.push(`${again === true ? "again" : "take"} ${task.id}`);
@@ -2482,6 +2487,26 @@ it.effect(
             over: [["again board-7"], []],
           },
         );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | tasks === undefined ? Effect.void : taskFrame(tasks.letGoEnded) → Effect.void
+it.effect(
+  "HL-LETGO: Each time HQ opens the link, the Mate lets go of the taken briefs whose tasks ended meanwhile; breaks: a task marked done while the Mate was away stays its to start",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { mate, tasks } = unreadyMate();
+        const { sockets } = yield* rig({ tasks });
+        const socket = yield* linked(sockets, 0);
+        yield* TestClock.adjust(Duration.zero);
+        const first = mate.letGo;
+        socket.emit("close");
+        yield* TestClock.adjust(Duration.millis(30));
+        yield* linked(sockets, 1);
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual([first, mate.letGo], [1, 2]);
       }),
     ),
 );

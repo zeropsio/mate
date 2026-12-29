@@ -35,7 +35,7 @@ import {
 
 import type { Command, EventDraft } from "../domain/command.ts";
 import { conversationDomain } from "../conversationDomain.ts";
-import { readTaskTake } from "./takenTaskHolds.ts";
+import { readTaskTake, readUnbegunTakes } from "./takenTaskHolds.ts";
 import { builtShape } from "./builtShapes.ts";
 import { dropSentRunOfItem } from "./runSent.ts";
 import type { ConversationState } from "../domain/state.ts";
@@ -115,6 +115,7 @@ export interface EngineStoreShape {
   readonly taskTake: (
     taskId: string,
   ) => Effect.Effect<Effect.Success<ReturnType<typeof readTaskTake>>, EngineStoreError>;
+  readonly unbegunTakes: Effect.Effect<ReadonlyArray<string>, EngineStoreError>;
   readonly events: (
     conversation: ConversationId,
     afterSeq: number,
@@ -556,6 +557,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
     load: conversations.load,
     commit: (input) => conversations.commit(input) as Effect.Effect<Committed, EngineStoreError>,
     taskTake: (taskId) => readTaskTake(sql, taskId).pipe(Effect.mapError(storeError("task take"))),
+    unbegunTakes: readUnbegunTakes(sql).pipe(Effect.mapError(storeError("unbegun takes"))),
     events: conversations.events,
     owner: (domain) => ownerStore(domain),
   });

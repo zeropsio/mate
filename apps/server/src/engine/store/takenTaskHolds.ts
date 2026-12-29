@@ -30,6 +30,25 @@ export const releaseTaskTake = (sql: SqlClient.SqlClient, release: typeof TaskTa
   `.pipe(Effect.asVoid);
 
 /**
+ * The taken tasks whose own brief never reached the agent, a Try again of it at work aside: HQ may
+ * have ended one without a word to the Mate.
+ */
+export const readUnbegunTakes = (sql: SqlClient.SqlClient) =>
+  sql<{ readonly task_id: string }>`
+    WITH RECURSIVE work (task_id, conversation_id, run_id, begun) AS (
+      SELECT held.task_id, held.conversation_id, run.run_id, 0
+      FROM engine_task_take AS held JOIN engine_run AS run ON run.run_id = held.run_id
+      WHERE run.started_at IS NULL
+      UNION ALL
+      SELECT work.task_id, work.conversation_id, later.run_id,
+        later.started_at IS NOT NULL AND later.state != 'ended'
+      FROM work JOIN engine_run AS later
+        ON later.conversation_id = work.conversation_id AND later.joins = work.run_id
+    )
+    SELECT task_id FROM work GROUP BY task_id HAVING max(begun) = 0
+  `.pipe(Effect.map((rows) => rows.map((row) => row.task_id)));
+
+/**
  * A person's Try again can deliver a refused brief. An agent's own turn can join the
  * same run without ever receiving the brief.
  */

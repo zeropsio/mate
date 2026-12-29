@@ -69,7 +69,11 @@ settle an outcome. Store the context given to the agent without storing vault se
 - After a refusal, Try again keeps the task of the run it joins. When the retry reaches the agent,
   the engine tells HQ that work started and names the task to the agent. If the person put it back,
   the retry names no task and binds no task to a new lease. The brief's sequence distinguishes
-  a new take of the same task from a retry that was already waiting.
+  a new take of the same task from a retry that was already waiting. A stop or a put back also
+  stops the retry that works on the brief.
+- HQ does not always tell the Mate that a task ended. Each time HQ opens the link, the Mate asks
+  it about every take whose brief never reached the agent and lets go of those that ended
+  (`letGoEnded`). A retry at work is left to end first.
 - A person item says where it came from in one tagged `from` (`ItemFrom`): typed, aimed (a page, a
   Board press, a Draft it is about), a task's brief, a word said on a task, or another Mate's message.
   The engine reads its source only there; the web's send still says it in its own keys, which the

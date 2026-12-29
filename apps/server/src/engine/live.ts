@@ -907,6 +907,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       replyRun,
       deliver,
       taskTake: store.taskTake,
+      unbegunTakes: store.unbegunTakes,
       eventsAfter,
       owner: (domain) => Option.some(conversations.owner(domain)),
       generation: (conversationId) =>

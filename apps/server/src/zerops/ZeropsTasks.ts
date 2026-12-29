@@ -599,6 +599,11 @@ export interface TaskLink {
     again?: boolean,
   ) => Effect.Effect<TakenHeard>;
   /**
+   * HQ opened the link: the takes not begun whose tasks ended at HQ meanwhile are let go, in the
+   * tasks' lane, so a brief HQ sends after it finds no old hold.
+   */
+  readonly letGoEnded: Effect.Effect<void>;
+  /**
    * HQ's `task-message` frame: heard once in the task's conversation, then how it stands — with
    * the task's change, where it opened one: the branch a follow-up's working copy starts from.
    * Whether the Mate recorded it: one it could not record now is left owed in HQ's mailbox.
@@ -1547,6 +1552,7 @@ export const make = Effect.gen(function* () {
       return {
         receive: (task) => Effect.flatMap(take(task), answer),
         receiveTaken: taken.receive,
+        letGoEnded: taken.letGoEnded,
         message: (taskId, message, change) =>
           hear(taskId, message, change).pipe(
             Effect.flatMap(answer),

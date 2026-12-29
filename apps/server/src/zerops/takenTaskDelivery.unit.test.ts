@@ -18,6 +18,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
 import { MateEngine } from "../engine/MateEngine.ts";
@@ -103,41 +104,54 @@ const inMate = Effect.gen(function* () {
     progress: () => Effect.succeed({ outcome: "kept" }),
     stillTaken: () => Effect.sync(() => ({ kind: starting.standing })),
   });
-  yield* world.boot.pipe(Effect.provideService(TakenTasks, hq));
+  const boot = world.boot.pipe(Effect.provideService(TakenTasks, hq));
+  yield* boot;
   const engine = yield* world.engine;
   const owner = yield* makeOwner.pipe(
     Effect.provideServiceEffect(ZeropsLinkValues, memoryLinkValues()),
   );
   yield* owner.named(ZeropsUserId.make("ana"));
-  const { receive, stop } = yield* makeTakenTaskDelivery(() =>
-    starting.settings
-      ? Effect.fail(
-          new ServerSettingsError({
-            operation: "read-file",
-            settingsPath: "settings",
-            cause: null,
-          }),
-        )
-      : Effect.succeed(agent),
-  ).pipe(
-    Effect.provide(SecureRandom.layerWebCrypto),
-    Effect.provideService(MateEngine, {
-      ...engine,
-      conversations: Effect.map(engine.conversations, (desk) => ({
-        ...desk,
-        complete: desk.complete && !starting.desk,
-      })),
-    }),
-    Effect.provideService(ZeropsMateOwner, owner),
-    Effect.provideService(TakenTasks, hq),
-    Effect.provide(
-      serverMessagePictures.pipe(
-        Layer.provide(ServerConfig.layerTest(world.dir, world.dir)),
-        Layer.provide(NodeServices.layer),
+  const deliveryOn = (on: typeof engine) =>
+    makeTakenTaskDelivery(() =>
+      starting.settings
+        ? Effect.fail(
+            new ServerSettingsError({
+              operation: "read-file",
+              settingsPath: "settings",
+              cause: null,
+            }),
+          )
+        : Effect.succeed(agent),
+    ).pipe(
+      Effect.provide(SecureRandom.layerWebCrypto),
+      Effect.provideService(MateEngine, {
+        ...on,
+        conversations: Effect.map(on.conversations, (desk) => ({
+          ...desk,
+          complete: desk.complete && !starting.desk,
+        })),
+      }),
+      Effect.provideService(ZeropsMateOwner, owner),
+      Effect.provideService(TakenTasks, hq),
+      Effect.provide(
+        serverMessagePictures.pipe(
+          Layer.provide(ServerConfig.layerTest(world.dir, world.dir)),
+          Layer.provide(NodeServices.layer),
+        ),
       ),
-    ),
-  );
-  return { world, engine, receive, stop, starting, login, starts: Ref.get(starts) };
+    );
+  const { receive, stop } = yield* deliveryOn(engine);
+  return {
+    world,
+    boot,
+    engine,
+    deliveryOn,
+    receive,
+    stop,
+    starting,
+    login,
+    starts: Ref.get(starts),
+  };
 });
 
 // witness: apps/server/src/zerops/ZeropsTakenTasks.ts | attachments: claimed.attachments, → attachments: [],
@@ -199,6 +213,90 @@ it.effect(
       yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
       expect(yield* world.runs).toMatchObject([{ state: "ended" }, { state: "running" }]);
       expect(yield* starts).toEqual([{ taskId: task.id, conversationId: mate }]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (standing.kind === "over") yield* Effect.uninterruptible(release(taskId, held)); →
+it.effect(
+  "RH-DONEBEFORE: A refused brief whose task ended at HQ before the Mate's update is let go when the updated Mate links, so Try again after it, or one its record already holds, works on no task; breaks: a task marked done becomes the conversation's current task again",
+  () =>
+    Effect.gen(function* () {
+      const seen = [];
+      for (const triedBefore of [false, true]) {
+        const { world, boot, engine, deliveryOn, receive, starting, login, starts } = yield* inMate;
+        yield* engine.assignAgent(mate, agent);
+        login.signedOut = true;
+        yield* receive(task, noCrews);
+        yield* world.settle;
+        login.signedOut = false;
+        const held = yield* engine.taskTake(task.id);
+        assert.isDefined(held);
+        const again = () => world.tell({ _tag: "Send", text: "Try again.", continues: held.runId });
+        if (triedBefore) {
+          yield* again();
+          yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
+        }
+        // The updated Mate reads no older snapshot: it folds the conversation from its events.
+        yield* world.within(
+          Effect.flatMap(SqlClient.SqlClient, (sql) => sql`DELETE FROM engine_snapshot`),
+        );
+        yield* world.crash;
+        yield* boot;
+        const updated = yield* world.engine;
+        const { letGoEnded } = yield* deliveryOn(updated);
+        const told = (yield* starts).length;
+        yield* letGoEnded;
+        const unread = (yield* updated.taskTake(task.id)) !== undefined;
+        starting.standing = "taken";
+        yield* letGoEnded;
+        const stillTaken = (yield* updated.taskTake(task.id)) !== undefined;
+        starting.standing = "over";
+        yield* letGoEnded;
+        const over = (yield* updated.taskTake(task.id)) !== undefined;
+        yield* triedBefore ? world.tell({ _tag: "Send", text: "And the footer." }) : again();
+        yield* world.settle;
+        const sent = JSON.stringify(world.provider.sends.at(-1));
+        seen.push({
+          holds: [unread, stillTaken, over],
+          runs: (yield* world.runs).map(({ state }) => state),
+          toldSince: (yield* starts).length - told,
+          named: sent.includes(task.id),
+        });
+      }
+      const freed = { holds: [true, true, false], toldSince: 0, named: false };
+      expect(seen).toEqual([
+        { ...freed, runs: ["ended", "running"] },
+        { ...freed, runs: ["ended", "ended", "running"] },
+      ]);
+    }),
+);
+
+// witness: apps/server/src/engine/store/takenTaskHolds.ts | HAVING max(begun) = 0 → HAVING max(begun) >= 0
+it.effect(
+  "RH-DONEATWORK: A task that ended at HQ while its Try again is at work is left to that turn, and let go once the turn ended; breaks: a new link stops a person's work in the middle of its turn",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, deliveryOn, receive, starting, login } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      login.signedOut = true;
+      yield* receive(task, noCrews);
+      yield* world.settle;
+      login.signedOut = false;
+      const held = yield* engine.taskTake(task.id);
+      assert.isDefined(held);
+      yield* world.tell({ _tag: "Send", text: "Try again.", continues: held.runId });
+      yield* world.settle;
+      starting.standing = "over";
+      const { letGoEnded } = yield* deliveryOn(engine);
+      yield* letGoEnded;
+      yield* world.settle;
+      const atWork = [
+        (yield* world.runs).at(-1)?.state,
+        (yield* engine.taskTake(task.id)) !== undefined,
+      ];
+      yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
+      yield* letGoEnded;
+      expect([atWork, yield* engine.taskTake(task.id)]).toEqual([["running", true], undefined]);
     }),
 );
 

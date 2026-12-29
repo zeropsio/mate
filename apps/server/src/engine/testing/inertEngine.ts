@@ -78,6 +78,7 @@ export const inertMateEngine: MateEngineService = {
       rejection: { reason: "unknown", detail: NOT_RUNNING },
     }),
   taskTake: () => Effect.undefined,
+  unbegunTakes: Effect.succeed([]),
   eventsAfter: () => Effect.succeed([]),
   owner: () => Option.none(),
   generation: () => Effect.succeed(undefined),
