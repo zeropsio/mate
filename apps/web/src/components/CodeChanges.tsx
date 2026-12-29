@@ -443,7 +443,7 @@ export function CodeChanges({ composerDraftTarget, mateName }: CodeChangesProps)
         >
           <ComboboxTrigger
             render={<Button variant="ghost" size="sm" />}
-            className="min-w-0 max-w-48"
+            className="min-w-0 max-w-48 shrink"
             aria-label={`Change comparison target. Currently ${committedSource.baseRef}`}
           >
             <span className="min-w-0 truncate">{committedSource.baseRef}</span>

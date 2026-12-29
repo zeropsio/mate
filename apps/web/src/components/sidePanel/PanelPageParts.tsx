@@ -48,7 +48,10 @@ const PAGE_INSET = "px-5 pt-1 pb-6";
  */
 export function PanelTools({ children }: { readonly children: ReactNode }) {
   return (
-    <div className="flex min-h-8 shrink-0 items-center gap-2 px-5 pt-1 pb-3" data-panel-tools="">
+    <div
+      className="flex min-h-8 shrink-0 items-center gap-2 px-5 pt-1 pb-3 max-sm:has-data-code-compare:flex-wrap max-sm:has-data-code-compare:gap-y-1"
+      data-panel-tools=""
+    >
       {children}
     </div>
   );

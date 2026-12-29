@@ -222,9 +222,11 @@ export function CodeCompare({
   readonly children: ReactNode;
 }) {
   return (
-    // Short of room, what it is compared with gives way before what it shows.
+    // Short of room, what it is compared with gives way before what it shows; on a phone, where
+    // nothing of its name would be left, it takes a line of its own under the counts.
     <span
-      className="flex min-w-0 shrink-[1000] items-center"
+      className="flex min-w-0 shrink-[1000] items-center max-sm:order-last max-sm:basis-full"
+      data-code-compare=""
       aria-label={`${head} compared with ${base}`}
     >
       <Tooltip>

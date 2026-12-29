@@ -79,6 +79,18 @@
   background: transparent;
 }
 
+/* An iPhone's bar floats over the content and reserves no gutter, so the lines would end on the
+   card's edge. The scroll keeps the card's own padding instead. */
+@supports (-webkit-touch-callout: none) {
+  [data-run-scroll] {
+    padding-inline-end: --spacing(4);
+
+    @variant max-sm {
+      padding-inline-end: --spacing(3);
+    }
+  }
+}
+
 /* Its bar is the app's (`::-webkit-scrollbar`): a standard `scrollbar-width` on it makes Chrome
    drop those rules and draw its native bar. A browser without them takes the standard thin one,
    in the app's colours. */

@@ -9,7 +9,7 @@
  * card in hand.
  */
 export const RAIL =
-  "group/rail relative -mx-4 transition-[--rail-fade-left,--rail-fade-right] duration-200 ease-out-strong data-can-left:[--rail-fade-left:56px] data-can-right:[--rail-fade-right:96px] sm:-mx-6 max-sm:[--rail-fade-left:0px] max-sm:[--rail-fade-right:0px]";
+  "group/rail relative -mx-4 transition-[--rail-fade-left,--rail-fade-right] duration-200 ease-out-strong sm:data-can-left:[--rail-fade-left:56px] sm:data-can-right:[--rail-fade-right:96px] sm:-mx-6";
 
 /**
  * The row itself. One pixel over the cards, taken back by the margin: a card's edge is drawn
