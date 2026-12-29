@@ -89,7 +89,7 @@ it("ED88: A conversation given another instance of its driver rotates its sessio
   ).toBe(2);
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | new Set(["model", "settings", "tools"]) → new Set(["settings", "tools"])
+// witness: apps/server/src/engine/domain/evolve.ts | new Set(["model", "settings", "tools", "login"]) → new Set(["settings", "tools", "login"])
 it("ED89: A model switch closes the session that does not fit before anything is sent, and the next session opens rotating from it", () => {
   const closing = play([
     ...running,

@@ -118,6 +118,11 @@ it("ED-LOGINOWNTURN: A message still being admitted never goes into a turn the a
     providerTurnId: "bg",
   });
   const idle = [...working("ana", { steer: true }), ended(1)];
-  expect(asked(play([...idle, says("next", ben), own]))).not.toContain("provider.steer");
-  expect(asked(play([...idle, says("next", ana), own]))).toContain("provider.steer");
+  const meets = (by: Principal, login: string) => {
+    const joined = play([...idle, says("next", by), own]).state.runs[r(2)]?.turn === "bg";
+    const admitted = play([...idle, says("next", by), own, prepared(2, on(login))]);
+    return { joined, steered: asked(admitted).includes("provider.steer") };
+  };
+  expect(meets(ben, "ben")).toEqual({ joined: false, steered: false });
+  expect(meets(ana, "ana")).toEqual({ joined: true, steered: true });
 });

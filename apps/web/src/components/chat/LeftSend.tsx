@@ -444,7 +444,7 @@ function LeftQueuedSendTo({
   threadKey,
   threadRef,
 }: LeftQueuedSendProps & { readonly threadRef: ScopedThreadRef }) {
-  const { environmentId, threadId } = threadRef;
+  const { environmentId } = threadRef;
   const conversation = useLeftConversation(threadRef);
   const { contextFor, live, mentionNotes, nowMs, receipts, requests } = conversation;
   const { shell, startTurn, stays, thread, told, whileHeld } = conversation;

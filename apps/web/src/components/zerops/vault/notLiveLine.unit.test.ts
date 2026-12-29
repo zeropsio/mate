@@ -7,7 +7,7 @@ const item = (hostname: string) =>
 const asking = { owner: "hq", id: "r", verb: "stack.restart", state: "asking" } as const;
 
 // witness: apps/web/src/components/zerops/vault/vault.logic.ts | !isUnderway(underway[item.serviceId]) → true
-it("CDS-NOTLIVEORDERED: The Vault's line asks for no restart already on its way; breaks: the person is told to restart a service that restarts", () => {
+it("VLT-NOTLIVEORDERED: The Vault's line asks for no restart already on its way; breaks: the person is told to restart a service that restarts", () => {
   const fix = (mateName: string | null, underway: Parameters<typeof notLiveLine>[2]) =>
     notLiveLine([item("app"), item("api")], mateName, underway)?.fix;
   expect(fix(null, {})).toBe("Restart app and api");

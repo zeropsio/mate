@@ -209,7 +209,7 @@ const doorOnLogin = (
 
 // witness: apps/server/src/zerops/ZeropsTurnAdmission.ts | if (found?.refused === undefined || !found.held) return found?.whose; → return found?.whose;
 it.effect(
-  "PSE-KEEPS: As an admitted turn's agent starts, a login that holds another person's credential, or one nobody is recorded for, refuses it in admission's own sentence; its own person's, a token and a login that went pass, and it says whose the login is; breaks: one person's words run on another person's account, or an ordinary turn is refused",
+  "RH-LOGINKEEPS: As an admitted turn's agent starts, a login that holds another person's credential, or one nobody is recorded for, refuses it in admission's own sentence; its own person's, a token and a login that went pass, and it says whose the login is; breaks: one person's words run on another person's account, or an ordinary turn is refused",
   () =>
     Effect.gen(function* () {
       const asks = (login: "work" | "default", now: Parameters<typeof doorOnLogin>[1]) =>

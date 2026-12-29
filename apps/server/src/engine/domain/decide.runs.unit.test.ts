@@ -24,7 +24,7 @@ import type { ItemActor, ItemBody } from "@t3tools/contracts";
 import type { ProviderSignal } from "./command.ts";
 import { localeLine } from "./told.ts";
 
-// witness: apps/server/src/engine/domain/decide.effects.ts | ...(outcome.admission === undefined ? {} : { admission: outcome.admission }), → ...(outcome.admission === undefined ? {} : {}),
+// witness: apps/server/src/engine/domain/decide.effects.ts | ...(admission === undefined ? {} : { admission }), → ...(admission === undefined ? {} : {}),
 it("ED30: A run its admission refuses ends failed before anything of it ran, in admission's own words, naming the login the refusal was for", () => {
   const words = "Ana's Claude login is not yours to use.";
   const plain = play([send(), prepared(1, { kind: "failed", reason: words, refused: true })]);
@@ -48,7 +48,7 @@ it("ED30: A run its admission refuses ends failed before anything of it ran, in 
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.effects.ts | ...(outcome.forNow === true ? { forNow: true } : {}), → ...(outcome.forNow === true ? {} : {}),
+// witness: apps/server/src/engine/domain/decide.effects.ts | ...(forNow === true ? { forNow: true } : {}), → ...(forNow === true ? {} : {}),
 it("ED111: A run its admission refuses only for now ends failed saying so, and one refused for good ends without that mark; breaks: another Mate's message fails where it should have waited, or waits a day on a refusal that will not lift.", () => {
   const reason = "Admission refused the run.";
   const temporary = play([

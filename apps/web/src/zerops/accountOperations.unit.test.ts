@@ -402,7 +402,7 @@ const behindAnother = async (
       )
       .then((read) => (said = read));
   const ended = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    for (let turn = 0; turn < 40; turn += 1) await Promise.resolve();
     return said;
   };
   await walk({ shows, restart, written, ended });
