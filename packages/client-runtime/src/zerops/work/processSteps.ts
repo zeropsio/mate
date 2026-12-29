@@ -257,7 +257,7 @@ type WorkMoment =
       readonly mateWait?: ProcessMateWait | undefined;
       /** An earlier version was accepted, and it changed since. */
       readonly changedSinceAccept?: true | undefined;
-      /** Its last Accept's check ended without a verdict, until its next Accept. */
+      /** Its last Accept's check ended without a verdict, until its next Accept or a clash. */
       readonly endedCheck?: EndedCheck | undefined;
       /** The Drafts HQ combined into it (`baseNote`'s includes): accepting it accepts them too. */
       readonly includes?: ReadonlyArray<ProcessNamedDraft> | undefined;

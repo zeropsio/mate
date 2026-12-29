@@ -978,7 +978,9 @@ function noteOf(note: ChangeNote, { mate, reader }: Reading): CardStatus {
       };
     }
     case "not-checked":
-      return { says: NOT_CHECKED_WORDS };
+      return note.drafts === undefined
+        ? { says: NOT_CHECKED_WORDS }
+        : { says: `${NOT_CHECKED_WORDS} · includes`, drafts: note.drafts };
     case "changed-since":
       return { says: "Changed after Accept" };
     case "rule-stopped":

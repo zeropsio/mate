@@ -32,6 +32,7 @@ import {
   acceptPressed,
   changeWorkPeople,
   draftAccepts,
+  type WorkChangeFacts,
   type WorkChangeRecord,
   previewCheck,
 } from "./workCard.ts";
@@ -2296,6 +2297,7 @@ it("WSA-NOTCHECKED: A Draft whose Accept's check could not be done says so on it
   const seen = (
     draft: NonNullable<WorkChangeRecord["standing"]>["draft"],
     state: "unavailable" | "building",
+    includes?: WorkChangeFacts["includes"],
   ) => {
     const process = workMoment(
       { mate: lark, owner: dana },
@@ -2306,6 +2308,7 @@ it("WSA-NOTCHECKED: A Draft whose Accept's check could not be done says so on it
           standing: { draft },
           previewBuild: { ...queuedPreview, state, reason: "a Preview stage did not answer" },
         },
+        includes,
         check: [{ name: "api", state: "failed" }],
         merger: { kind: "person", person: dana },
       },
@@ -2319,12 +2322,21 @@ it("WSA-NOTCHECKED: A Draft whose Accept's check could not be done says so on it
       card.says,
       card.presses.map(({ label }) => label),
       step?.kind === "step" ? step.act : undefined,
+      card.drafts,
     ];
   };
-  expect(seen({ kind: "ready", note: "could not build" }, "unavailable")).toEqual([
+  const ended = { kind: "ready", note: "could not build" };
+  expect(seen(ended, "unavailable")).toEqual([
     "Couldn’t be checked",
     ["Accept"],
     "Couldn’t be checked",
+    undefined,
+  ]);
+  expect(seen(ended, "unavailable", [{ number: 2 }])).toEqual([
+    "Couldn’t be checked · includes",
+    ["Accept"],
+    "Couldn’t be checked",
+    [2],
   ]);
   expect(seen({ kind: "accepting" }, "building")[0]).toBeUndefined();
 });
@@ -2394,7 +2406,7 @@ it("WSA-MATESTOPPED: A queued check whose Mate is stopped says to start it, neve
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |   const queued = build?.state === "queued"; →   const queued = open;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(queued && away ? { waitsForMate: true as const } : {}), →     ...(open && away ? { waitsForMate: true as const } : {}),
 it("WSA-BUILDINGAWAY: A check that builds while its Mate's link is down keeps saying Checking; breaks: a build that goes on reads as one that waits for its Mate", () => {
   expect(
     checkCard(

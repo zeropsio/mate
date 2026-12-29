@@ -51,7 +51,10 @@ export type ChangeTrouble =
 export type ChangeNote =
   | { readonly is: "includes"; readonly drafts: ReadonlyArray<ProcessNamedDraft> }
   | { readonly is: "check-stopped"; readonly by?: ProcessPerson | undefined }
-  | { readonly is: "not-checked" }
+  | {
+      readonly is: "not-checked";
+      readonly drafts?: ReadonlyArray<ProcessNamedDraft> | undefined;
+    }
   | { readonly is: "changed-since" }
   | { readonly is: "rule-stopped" }
   | { readonly is: "update-mate" }
@@ -398,7 +401,7 @@ function troubleOf(work: Open): ChangeTrouble | undefined {
 function draftNote(work: Extract<Open, { readonly at: "draft" }>): ChangeNote | undefined {
   if (work.step.cell === "D7") return { is: "rule-stopped" };
   if (work.endedCheck?.is === "stopped") return { is: "check-stopped", by: work.endedCheck.by };
-  if (work.endedCheck?.is === "not-checked") return { is: "not-checked" };
+  if (work.endedCheck?.is === "not-checked") return { is: "not-checked", drafts: work.includes };
   if (work.changedSinceAccept === true) return { is: "changed-since" };
   return work.includes === undefined ? undefined : { is: "includes", drafts: work.includes };
 }

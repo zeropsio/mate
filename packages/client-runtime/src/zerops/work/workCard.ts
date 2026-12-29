@@ -1118,7 +1118,7 @@ function acceptedOf(
 const changedSinceAccept = ({ standing }: WorkChangeRecord): boolean =>
   standing?.draft?.voidedAccept !== undefined || standing?.change?.kind === "newer-work";
 
-/** How its Accept's check ended without a verdict: HQ keeps it as its ready Draft's note until the next Accept. */
+/** How its Accept's check ended without a verdict: HQ keeps it as its ready Draft's note until the next Accept or a clash. */
 function endedCheck(
   change: WorkChangeRecord,
   names: Pick<WorkChangeFacts, "person" | "picture">,

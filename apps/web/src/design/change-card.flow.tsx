@@ -647,7 +647,7 @@ export default defineFlow(states, {
       },
       facts: facts({ links: buildingParts("app") }),
     },
-    // HQ keeps the build queued until Lark's link is back.
+    // HQ keeps the build queued for Lark, two hours at most.
     "checking-mate-offline": {
       process: waitsForLark,
       facts: facts({ links: buildingParts("app"), mainBuilding: true }),
