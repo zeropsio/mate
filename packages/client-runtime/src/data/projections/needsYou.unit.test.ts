@@ -409,6 +409,59 @@ it("PJ-READYEACH: Needs you lists each finished piece the Mate sends as waiting 
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const key = kind === "ready-to-land" ? task : id; → const key = id;
+it("PJ-CREWKEYS: Needs you matches another crew's finished piece by task and its chat by handle even when neither appears in the older lists; breaks: the row loses the builder's name or piece title", () => {
+  const { store, read } = account();
+  const builder = { handle: "builder", displayName: "Builder", tint: "sky", lead: false };
+  const wait = { handle: builder.handle, crew: "second", since: at };
+  const mate: MateLiveView = {
+    presence,
+    crew: {
+      status: "applied",
+      personLands: false,
+      crewmates: [
+        {
+          handle: "lead",
+          displayName: "Lead",
+          tint: "slate",
+          lead: true,
+          threadId: main,
+          threadKind: "idle",
+          loginKey: null,
+        },
+      ],
+      others: [builder],
+      attention: [],
+      readyTasks: [],
+      waits: [
+        {
+          ...wait,
+          id: "second/ready-to-land:piece",
+          kind: "ready-to-land",
+          task: "second/piece",
+          title: "Sort by date",
+        },
+        { ...wait, id: "builder", kind: "chat" },
+      ],
+    },
+  };
+  seedHqNavigation(store, orgId, {
+    person,
+    mates: { [projectId]: mate },
+    waits: {
+      [projectId]: [
+        { kind: "crew", key: "second/piece", need: "ready" },
+        { kind: "crew", key: "builder", need: "chat" },
+      ],
+    },
+  });
+  const base = { kind: "crew", projectId, name: "Builder", handle: "builder" };
+  expect(read().items).toEqual([
+    { ...base, sourceKey: "second/piece", need: "ready", title: "Sort by date" },
+    { ...base, sourceKey: "builder", need: "chat" },
+  ]);
+});
+
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | row.need === "first-sign-in" || row.need === "sign-in-again" → row.need === "first-sign-in"
 it("PJ208: Needs you lists a Mate's sign-in as HQ's rows ask it, on its application's value or on its own, and none while they ask none; breaks: a sign-in only a colleague can do counts for the reader", () => {
   const { store, read } = account();

@@ -125,6 +125,14 @@ waits two minutes from the last one: a turn that was cut or gave no verdict, and
 with nothing planned or nothing moving. Thirty wakes in a row with no piece done and no word of a
 person's end them.
 
+- After a restart, the crew finds a landing by its `Crew-Assignment` trailer in the base branch's
+  first-parent history. If the base is absent or gone, it checks HEAD and every local branch except
+  the builders' copies. A copy follows its landing and may retain it after the person deletes the branch.
+
+- While Finish hands work to a Draft, the frame shows `finishing` for a running crew.
+  The engine keeps the run open so that a refused push can return it to work.
+  A pause still shows `paused`.
+
 The crew owns the record of what its lead landed. Its end receipt names one Draft per integration
 host once each branch head contains the piece's landings on that host. A run in no Draft lands on
 a dev service's checked-out main, which nothing may push; before it reports, the crew pushes that

@@ -22,6 +22,7 @@ import {
   crewRunNow,
 } from "./crewRunCard.logic.ts";
 import { crewTaskSheetVerdict } from "~/zerops/useCrewTaskSheet";
+import { crewOnCard } from "./crewOnCard.logic.ts";
 import { crewRunTell } from "./crewRunAsk.logic.ts";
 import {
   CREW_ROW_VERBS,
@@ -393,24 +394,40 @@ it("AK-STOPMENU: A crew run card offers Stop behind ··· wherever its run can 
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |       phase === "running" || phase === "planning" || phase === "paused" || phase === "finishing"; →       phase === "running" || phase === "planning" || phase === "paused";
-it("AK-FINISHSTOP: A run whose work is on its way into its Draft says Wrapping up and keeps Stop behind ···, with no Finish to press again and no Resume; breaks: a push that hangs leaves the person no way to end the run", () => {
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | (card.phase !== "finishing" && card.say.words === card.phaseWords) → card.say.words === card.phaseWords
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts | [CREW_PULSE_WORDS.landing(input.mateName)] → []
+it("AK-FINISHSTOP: The card says Wrapping up and where the work goes, with or without a meter. Only Stop stays in the menu; breaks: a person sees no handover and cannot find Stop during a slow push", () => {
   const landed = FIXTURE.board.tasks.map((task) => ({ ...task, state: "landed" as const }));
-  const card = crewRunCard(
-    input(
-      crewOn({
-        run: { ...RUN, state: "finishing" },
-        attention: [],
-        board: { tasks: landed },
+  for (const tasks of [landed, []]) {
+    const run = crewRunCard(
+      input(crewOn({ run: { ...RUN, state: "finishing" }, attention: [], board: { tasks } }), {
+        working: new Set(),
       }),
-      { working: new Set() },
-    ),
-  );
-  expect({
-    say: card?.say?.words,
-    menu: card?.menu.map((item) => item.label),
-    press: card?.press,
-    beside: card?.beside,
-  }).toEqual({ say: "Wrapping up", menu: ["Stop"], press: null, beside: null });
+    );
+    const card = crewOnCard({
+      proposal: null,
+      pressed: false,
+      copies: null,
+      run,
+      short: null,
+      removed: false,
+      endedWhen: null,
+      mateName: "Mate",
+    });
+    expect({
+      meter: card?.end?.kind === "meter",
+      say: card?.notice?.words,
+      notes: card?.notes,
+      menu: card?.menu.map((item) => item.label),
+      presses: card?.presses,
+    }).toEqual({
+      meter: tasks.length > 0,
+      say: "Wrapping up.",
+      notes: ["Adding it to Mate's code"],
+      menu: ["Stop"],
+      presses: [],
+    });
+  }
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |     return { handle: need.handle, taskId: need.taskId, choices: need.choices ?? [] }; →     return { handle: need.handle, taskId: need.taskId, choices: [] };

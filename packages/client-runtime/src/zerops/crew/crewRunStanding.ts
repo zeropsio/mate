@@ -1582,36 +1582,31 @@ function failedPieceWords(
   return `${title}: ${lowered(crewNeedSentence(need, snapshot, mateName, clock))}`;
 }
 
-/** Another crew's row or piece in a crew's digest: its id carries its crew's (`<crew>/<id>`). */
+/** Older Mates prefix other crews' row and piece keys with `<crew>/`. */
 const ofOtherCrew = (id: string) => id.includes("/");
 
-/** The crew of a digest's row or piece whose id alone tells it: `first` where it carries none. */
-export const crewOfRow = (id: string, first: string | undefined) =>
+/** Only the older list of finished pieces needs the crew inferred from the key. */
+const crewOfRow = (id: string, first: string | undefined) =>
   ofOtherCrew(id) ? id.slice(0, id.indexOf("/")) : first;
 
-/** One thing a Mate's crews wait on their person for, as every reader of the digest gets it. */
 export interface DigestNeed {
-  /** The key HQ's row of it has: a row's id, a crewmate's handle (`chat`), a piece's id. */
+  /** Only older lists use the key to identify a seat outside the shown crew. */
+  readonly legacyKey?: string;
+  /** HQ uses the row id, the chat's handle or the finished piece's task id. */
   readonly id: string;
-  /** `chat`: a crewmate's conversation asks; `ready-to-land`: a finished piece; else a row's kind. */
   readonly kind: string;
-  /** The crew it is of; absent from a Mate that does not say. */
   readonly crew?: string | undefined;
   readonly handle: string | null;
   readonly title?: string | undefined;
   readonly host?: string | undefined;
 }
 
-/**
- * Everything a Mate's crews wait on their person for, what each crew names first first: the one
- * reader of the digest's lists. A Mate that sends no `waits` sent its first eight rows and pieces,
- * and its shown crew's conversations are read from their kinds: rows, conversations, then pieces.
- */
+/** An empty `waits` clears every ask. Only older Mates need the separate lists and shown chats. */
 export function digestNeeds(digest: CrewDigest): ReadonlyArray<DigestNeed> {
   if (digest.waits !== undefined)
     return digest.waits.flatMap(({ id, kind, crew, handle, task, title, host }) => {
-      if (kind === "ready-to-land" && task === undefined) return [];
-      return [{ id: kind === "ready-to-land" ? task! : id, kind, crew, handle, title, host }];
+      const key = kind === "ready-to-land" ? task : id;
+      return key === undefined ? [] : [{ id: key, kind, crew, handle, title, host }];
     });
   const { crewmates, crews = [] } = digest;
   const seated = new Set(crewmates.map((mate) => mate.handle));
@@ -1624,7 +1619,7 @@ export function digestNeeds(digest: CrewDigest): ReadonlyArray<DigestNeed> {
   );
   const turns = turnsOf(digest);
   return [
-    ...rows,
+    ...rows.map((row) => ({ ...row, legacyKey: row.id })),
     ...crewmates
       .filter(
         ({ handle, threadKind }) =>
@@ -1636,6 +1631,7 @@ export function digestNeeds(digest: CrewDigest): ReadonlyArray<DigestNeed> {
       .map(({ handle }) => ({ id: handle, kind: "chat", handle })),
     ...digest.readyTasks.map(({ id, owner, title }) => ({
       id,
+      legacyKey: id,
       kind: "ready-to-land",
       crew: crewOfRow(id, crews[0]?.crew),
       handle: owner,
@@ -1653,22 +1649,14 @@ function turnsOf({ crews }: CrewDigest): ReadonlySet<string> | undefined {
   return pulse === undefined || pulse.kind === "unknown" ? undefined : new Set(pulse.who);
 }
 
-/**
- * The crewmate a digest row or piece names, in its own crew: one of this crew's seats, or for
- * another crew's (`ofOtherCrew`) one of the Mate's other crews' crewmates. A crewmate is the Mate's,
- * seated in any of its crews by one handle, and the Mate sends another crew's crewmate in `others`
- * only where this crew seats no such handle: another crew's row naming a handle this crew seats is
- * that same crewmate. A conversation that asks goes by its crewmate's handle (`DigestNeed`), whom
- * either list may hold. Every list of what waits names a row's crewmate through this, never by
- * handle alone.
- */
+/** The Mate sends each handle once. Only an older row can name a seat by its key. */
 export function crewDigestSeat<Seat extends { readonly id: string }>(
   standing: { readonly seats: ReadonlyArray<Seat>; readonly others: ReadonlyArray<Seat> },
   handle: string | null,
-  id: string,
+  id?: string,
 ): Seat | undefined {
   const named = (seat: Seat) => seat.id === handle;
-  if (id === handle) return standing.seats.find(named) ?? standing.others.find(named);
+  if (id === undefined) return standing.seats.find(named) ?? standing.others.find(named);
   return ofOtherCrew(id)
     ? (standing.others.find(named) ?? standing.seats.find(named))
     : standing.seats.find(named);
@@ -1677,44 +1665,31 @@ export function crewDigestSeat<Seat extends { readonly id: string }>(
 function overviewStanding({ overview, mine, current }: CrewRunOverview) {
   const { crewmates } = overview;
   if (crewmates.length === 0) return undefined;
-  const handles = new Set(crewmates.map((mate) => mate.handle));
-  const lead = crewmates.find((mate) => mate.lead);
   const acts = mine && current;
   const asked = current ? digestNeeds(overview) : [];
-  // Its conversations that ask show on their own seats, by their kind.
-  const attention = acts ? asked.filter((need) => need.kind !== "chat") : [];
-  // Handles and ids repeat across crews: another crew's row or piece carries its crew's id
-  // (`<crew>/<id>`), so its handle is that crew's crewmate, among the Mate's other crews'
-  // (`others`), never one of this crew's seats.
-  const own = attention.filter((row) => !ofOtherCrew(row.id));
-  const needs = needsByHandle(own, handles, lead?.handle ?? crewmates[0]?.handle ?? null);
-  const needsOf = (handle: string) => needs.get(handle) ?? [];
-  const otherNeeds = groupBy(
-    attention.filter((row) => ofOtherCrew(row.id)),
-    ({ handle }) => handle,
-  );
+  const visible = acts ? asked : [];
   const asksInChat = new Set(
-    acts ? asked.flatMap((need) => (need.kind === "chat" ? [need.handle] : [])) : [],
+    visible.flatMap((need) => (need.kind === "chat" ? [need.handle] : [])),
   );
-  // Who works is the crew's pulse, as in the bar.
+  const fallbackHandle = (crewmates.find((mate) => mate.lead) ?? crewmates[0]!).handle;
+  const handles = new Set(crewmates.map((mate) => mate.handle));
+  const needs = groupBy(
+    visible.filter((need) => need.kind !== "chat"),
+    ({ handle, legacyKey }) =>
+      legacyKey !== undefined && !ofOtherCrew(legacyKey) && !handles.has(handle ?? "")
+        ? fallbackHandle
+        : (handle ?? fallbackHandle),
+  );
+  const needsOf = (handle: string) => needs.get(handle) ?? [];
   const turns = turnsOf(overview);
   const seats = crewmates.map((mate) => {
     const own = needsOf(mate.handle);
     const said =
       !current || mate.threadKind === null ? "idle" : mateMarkStateForThreadStatus(mate.threadKind);
-    const chat =
-      current && turns?.has(mate.handle) === true
-        ? "working"
-        : said === "working" && turns !== undefined
-          ? "idle"
-          : said;
-    const { face, mark } = crewFace(
-      !mine && chat === "needs" ? "idle" : chat,
-      chat === "working",
-      false,
-      false,
-      own,
-    );
+    const chatNeeds = asksInChat.has(mate.handle);
+    const working = current && (turns?.has(mate.handle) ?? said === "working");
+    const base = chatNeeds ? "needs" : said === "needs" || said === "working" ? "idle" : said;
+    const { face, mark } = crewFace(base, working, false, false, own);
     const state =
       face === "working"
         ? ("working" as const)
@@ -1729,7 +1704,7 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
       tint,
       shape: MATE_SHAPE_OF_TINT[tint],
       threadId: mate.threadId,
-      chatNeeds: chat === "needs",
+      chatNeeds,
       turnId: mate.turnId,
       face,
       state,
@@ -1744,7 +1719,7 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
       false,
       false,
       false,
-      otherNeeds.get(mate.handle) ?? [],
+      needsOf(mate.handle),
     );
     return {
       id: mate.handle,
@@ -1762,19 +1737,13 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
   });
   const lineUp = [...seats].sort((left, right) => Number(right.lead) - Number(left.lead));
   const all = [...lineUp, ...others];
-  // The Mate sends another crew's crewmate in `others` only where this crew seats no such handle.
-  const needsOfSeat = (seat: { readonly id: string }) =>
-    handles.has(seat.id) ? needsOf(seat.id) : (otherNeeds.get(seat.id) ?? []);
-  // Each piece the Mate sends waits on the person by its own crew's record, whichever crew's run
-  // is on and however it lands.
+  const needsOfSeat = (seat: { readonly id: string }) => needsOf(seat.id);
   const ready = asked.filter((need) => need.kind === "ready-to-land");
   const fallback = all[0]!;
-  // A row's crewmate, in the row's own crew (`crewDigestSeat`); a row of this crew naming none is
-  // its lead's, another crew's crewmate the Mate did not send is named by its handle.
-  const seatOf = (handle: string | null, id: string) =>
-    crewDigestSeat<(typeof all)[number]>({ seats, others }, handle, id) ??
-    (ofOtherCrew(id)
-      ? { ...fallback, id: handle ?? "", name: handle ?? fallback.name, lead: false }
+  const seatOf = ({ handle, legacyKey }: DigestNeed) =>
+    crewDigestSeat<(typeof all)[number]>({ seats, others }, handle, legacyKey) ??
+    (handle !== null && (legacyKey === undefined || ofOtherCrew(legacyKey))
+      ? { ...fallback, id: handle, name: handle, lead: false, turnId: undefined }
       : fallback);
   const broken = all.find((mate) => mate.mark === "failed");
   const failed =
@@ -1782,7 +1751,8 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
       ? undefined
       : needsOfSeat(broken).find((need) => crewNeedBroken(need.kind));
   const asking = all.filter(
-    (mate) => mate.state === "needs" && !only(needsOfSeat(mate), "ready-to-land"),
+    (mate) =>
+      mate.chatNeeds || (mate.state === "needs" && !only(needsOfSeat(mate), "ready-to-land")),
   );
   const firstAsking = asking[0];
   const firstReady = ready[0];
@@ -1807,8 +1777,8 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
           ? undefined
           : {
               kind: "land" as const,
-              crewmate: seatOf(firstReady.handle, firstReady.id).name,
-              words: crewLineReadyWord(ready.map((task) => seatOf(task.handle, task.id).name)),
+              crewmate: seatOf(firstReady).name,
+              words: crewLineReadyWord(ready.map((task) => seatOf(task).name)),
             };
   // Who has a turn running in any of the Mate's crews, as each crew's pulse says it (`CrewPulse`),
   // while what it does is HQ's answer now: one handle is one crewmate, whichever crew it sits in.
@@ -1847,11 +1817,11 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
     },
   ]);
   const reviews = ready.map((task) => {
-    const seat = seatOf(task.handle, task.id);
+    const seat = seatOf(task);
     return { ...task, seat, words: crewLineReadyWord([seat.name]) };
   });
-  const waits = (acts ? asked : []).map((need) => {
-    const seat = seatOf(need.handle, need.id);
+  const waits = visible.map((need) => {
+    const seat = seatOf(need);
     switch (need.kind) {
       case "chat":
         return { kind: "chat" as const, seat };

@@ -1142,8 +1142,8 @@ export function crewRunNotice(card: CrewRunCard): CrewRunSay | null {
   const waits = card.waits;
   if (waits === null) {
     if (card.near !== null) return { tone: "near", words: sentence(card.near), face: null };
-    // Said once: a state the card already says in its row or line-up is not said again.
-    return card.say === null || card.say.words === card.phaseWords
+    // The expanded card has no phase label while the crew hands its work to the Draft.
+    return card.say === null || (card.phase !== "finishing" && card.say.words === card.phaseWords)
       ? null
       : { ...card.say, words: sentence(card.say.words) };
   }

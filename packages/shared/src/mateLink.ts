@@ -350,28 +350,22 @@ export const OverviewLogins = Schema.Record(Schema.String, LoginDigest).check(
 );
 export type OverviewLogins = typeof OverviewLogins.Type;
 
-/**
- * One thing a crew of the Mate waits on its person for: a row its record raises, a finished piece
- * among them, or a crewmate's conversation that asks.
- */
+/** One row or conversation that waits for a person, in the order the Mate reports it. */
 export const CrewDigestWait = Schema.Struct({
-  /**
-   * The key HQ and the web name it by: a row's own id, another crew's than the one the digest shows
-   * as `<crew>/<id>`; a conversation's is its crewmate's handle.
-   */
+  /** Other crews prefix row ids with `<crew>/`. Chats always use the bare handle. */
   id: Schema.String,
-  /** The crew it is of: the only place its reader learns it, never the id. */
+  /** Readers identify the crew by this field. */
   crew: CrewId,
-  /** A `CrewAttentionKind`, `agent-refused` or `chat`; open, so a newer kind reads as a need. */
+  /** A newer kind still counts as a wait on older clients. */
   kind: Schema.String,
-  /** Whose it is; none, or a handle its crew does not seat, means that crew's lead. */
+  /** If the row names no seated crewmate, the crew's lead answers for it. */
   handle: Schema.NullOr(CrewHandle),
   since: IsoDateTime,
-  /** The piece it is about, keyed as `readyTasks` keys its ids: a finished one's. */
+  /** HQ identifies a finished piece by its `readyTasks` key. */
   task: Schema.optionalKey(Schema.String),
   title: Schema.optionalKey(Title),
   host: Schema.optionalKey(Schema.String),
-  /** Whose sign-in answers it: a finished piece's builder's (`OverviewLogins`' key). */
+  /** The builder's key in `OverviewLogins` for a finished piece. */
   login: Schema.optionalKey(Schema.String),
 });
 export type CrewDigestWait = typeof CrewDigestWait.Type;
@@ -427,9 +421,8 @@ export const CrewDigest = Schema.Struct({
     }),
   ).check(atMost(MATE_CREW_BOUNDS.readyTasks)),
   /**
-   * Everything that waits on the person in every crew of the Mate: the crew shown here first, each
-   * crew's rows in the Mate's order and then its crewmates' conversations that ask. `attention` and
-   * `readyTasks` hold the first eight for a reader older than it. Absent from a Mate older than it.
+   * The shown crew comes first. Each crew lists its rows before its conversations.
+   * Older readers use `attention` and `readyTasks` and accept at most eight entries in each.
    */
   waits: Schema.optionalKey(Schema.Array(CrewDigestWait).check(atMost(MATE_CREW_BOUNDS.waits))),
   /** The person lands ready work themselves (`crewPersonLands`). */

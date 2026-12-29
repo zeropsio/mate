@@ -2,13 +2,12 @@
  * `crew.land` (replay-safe): a checked copy landed on your tree as one squash
  * commit (`CrewIntegration.land`, unchanged: its anchor, its fast-forward, git's refusals).
  *
- * A landing's own evidence is its `Crew-Assignment:` trailer in the first-parent history of its base,
- * or of any branch but the copies' own where it names none (`landingEvidence`):
- * one landing per task, which HQ's squash merge carries onto main where a sha does not. Run again
- * after a crash, the handler first reads it; a landing that went through is adopted — the copy
- * moved to it as the landing would have and recorded, unless it holds other work by then, its
- * anchor dropped — and answered as already landed without asking the integration to land it again. A look that
- * fails leaves the answer to the landing, which looks again under its lock.
+ * After a crash, `landingEvidence` checks the base's first-parent history for the `Crew-Assignment`
+ * trailer. If the base is absent or gone, it checks HEAD and every local branch except the copies.
+ * A squash merge can keep the trailer even when it changes the commit id.
+ *
+ * If the landing succeeded, the handler adopts it and drops its anchor. It moves the copy only
+ * if the copy holds no other work. If the lookup fails, the landing checks again under its lock.
  *
  * @module zerops/crew/engine/effects/land
  */

@@ -248,16 +248,17 @@ it("GA-TASKSTANDS: What HQ says of a task is drawn by any window, while where a 
       report?.fingerprint,
     ]),
   ).toEqual([
-    ["input", "HqChange.stands"],
-    ["input", "HqChange.stands"],
+    ["input", "HqWorkVerdict.stands"],
+    ["input", "HqWorkVerdict.stands"],
   ]);
 });
 
-// witness: oxlint-plugin-t3code/rules/owner-map.ts |   ["readyTasks", [CREW_DIGEST]], →
-it("GA-CREWDIGEST: A read of a list of a Mate's crew digest is refused outside its one reader, the same name on a crew's own snapshot is not; breaks: a second screen joins the digest's lists its own way and disagrees with Needs you, or every read of a crew's own rows buys a ledger entry", () => {
+// witness: oxlint-plugin-t3code/rules/owner-map.ts |   ["attention", [CREW_DIGEST]], →
+it("GA-CREWDIGEST: Only the digest reader may join its three lists. Snapshots and bounds may use the same field names; breaks: a screen disagrees with Needs you or the guard flags unrelated reads", () => {
   const source = `
     function menu(digest: CrewDigest) { return [digest.waits, digest.attention, digest.readyTasks]; }
     function card(crew: CrewSnapshot) { return crew.attention; }
+    const limits = [MATE_CREW_BOUNDS.waits, MATE_CREW_BOUNDS.readyTasks];
   `;
   expect(
     findings("apps/web/src/components/CrewRows.logic.ts", source).map(

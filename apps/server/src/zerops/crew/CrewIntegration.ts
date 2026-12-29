@@ -8,16 +8,11 @@
  * the integration history was rewritten, and the lane waits for triage. The
  * check then runs on exactly the tree that will land.
  *
- * **Landing** runs under the host's landing lock and re-reads H:
- * - a task whose `Crew-Assignment:` trailer is already in H's first-parent
- *   history has landed - a restart mid-landing lands once;
- * - if H is no longer an ancestor of the lane, H moved: merge in again;
- * - otherwise one script: `S = commit-tree crew/<crew>-<handle>^{tree} -p H` with
- *   the title and both trailers, `update-ref refs/t3/crew/landing/<task> S`,
- *   `merge --ff-only S`, drop the anchor. The anchor keeps S alive through
- *   the bare `git prune` zcli's archiver runs. The squash is correct only
- *   because merge-in made H an ancestor; without it the tree would silently
- *   revert integration work.
+ * **Landing** holds the host's lock while it checks for a previous landing and reads H.
+ * - If `lookupLanding` finds the task's `Crew-Assignment` trailer, return that commit.
+ * - If H is no longer an ancestor of the lane, merge it into the lane again.
+ * - Otherwise squash the lane with H as its parent. Keep the new commit under
+ *   `refs/t3/crew/landing/<task>` until the branch moves so that pruning cannot remove it.
  *
  * A refusal is classified from git's stderr (`classifyLandingRefusal`); a
  * fast-forward never writes the person's index beyond the paths it lands, so
@@ -26,9 +21,8 @@
  * **Ref policing.** At dispatch a lane's policed refs are snapshotted; at
  * turn end a change nobody explains parks the lane. Other lanes' branches are
  * explained by their recorded tips, the engine's own writes by the caller.
- * The integration branch is the person's and is not policed; whether a task
- * landed is read when asked, from its trailer in the first-parent history of
- * its base, or of every branch but the copies' own (`landingEvidence`).
+ * The person's integration branch is exempt. If the task's base is absent or gone,
+ * `landingEvidence` checks HEAD and all local branches except the builders' copies.
  *
  * @module CrewIntegration
  */
@@ -260,8 +254,8 @@ export interface CrewIntegrationService {
     CrewIntegrationError
   >;
   /**
-   * The commit that landed the assignment on `base`, or on any branch but the copies' own where
-   * there is no base or its branch is gone. A look Git cannot make fails; it is never "not there".
+   * If `base` is absent or gone, check every local branch except the builders' copies.
+   * If Git cannot read the history, fail the lookup.
    */
   readonly landingEvidence: (
     host: string,
@@ -424,10 +418,7 @@ export const make = Effect.gen(function* () {
       }
     });
 
-  /**
-   * Where a landing with no base may have gone. A copy's own branch is left out: it is moved onto
-   * its landing, and would name one that no other branch holds any more.
-   */
+  // A copy follows its landing and may still hold it after every other branch has dropped it.
   const ANY_BRANCH = ["HEAD", `--exclude=${CREW_LANE_BRANCH_PREFIX}*`, "--branches"];
 
   /** The first-parent commit of `revisions` whose trailer names `assignment`, as `landed-commit`. */
@@ -439,8 +430,21 @@ export const make = Effect.gen(function* () {
       `--grep=${ASSIGNMENT_TRAILER}: ${assignment}`,
       `--format=%H %(trailers:key=${ASSIGNMENT_TRAILER},valueonly,separator=%x20)`,
       ...revisions,
+      "--",
     ])}) || exit 1\n` +
     `printf '%s\\n' "$matches" | awk -v a=${shellQuote(assignment)} '{ for (i = 2; i <= NF; i++) if ($i == a) { print "landed-commit\\t" $1; exit } }'\n`;
+
+  const lookupLanding = (assignment: string, base?: string | null) => {
+    if (base == null) return findLanding(assignment, ANY_BRANCH);
+    // Git lists children of a deleted branch too. A warning about a broken ref must fail the lookup.
+    return (
+      `ref=${shellQuote(`refs/heads/${base}`)}\n` +
+      `seen=$(${git("integration", ["for-each-ref", "--format=%(refname)", shellVariable("ref")])} 2>&1) || { printf '%s\\n' "$seen" >&2; exit 1; }\n` +
+      `seen=$(printf '%s\\n' "$seen" | while IFS= read -r line; do case "$line" in (*"$ref"/*) ;; (*) printf '%s\\n' "$line" ;; esac; done)\n` +
+      `[ -z "$seen" ] || [ "$seen" = "$ref" ] || { printf '%s\\n' "$seen" >&2; exit 1; }\n` +
+      `if [ -n "$seen" ]; then\n${findLanding(assignment, [shellVariable("ref")])}else\n${findLanding(assignment, ANY_BRANCH)}fi\n`
+    );
+  };
 
   const landingAnchor = (assignment: string) => `refs/t3/crew/landing/${assignment}`;
   const dropLandingAnchor: CrewIntegrationService["dropLandingAnchor"] = (host, assignment) =>
@@ -469,13 +473,20 @@ export const make = Effect.gen(function* () {
             `ref=HEAD; [ "$on" = ${shellQuote(`refs/heads/${input.base}`)} ] || ref=${shellQuote(`refs/heads/${input.base}`)}\n`;
       const head =
         into + `H=$(${git("integration", ["rev-parse", "--verify"])} "$ref^{commit}") || exit 1\n`;
-      // A landing carries the copy's own work alone (`foreignCommits`): read before it lands.
+      // Check the receipt first. The original base may be gone or ahead of the current branch.
       const ahead = yield* run(
         row.host,
         "land",
-        head +
+        `landed=$(${lookupLanding(input.assignment, input.base).trimEnd()}) || exit 1\n` +
+          `[ -z "$landed" ] || { printf '%s\\n' "$landed"; exit 0; }\n` +
+          head +
           `${git("integration", ["log", "--format=commit\t%H %ce", branch, "--not", H])} 2>/dev/null || true\n`,
       );
+      const landed = field(ahead, "landed-commit");
+      if (landed !== undefined) {
+        yield* dropLandingAnchor(row.host, input.assignment);
+        return { _tag: "already-landed", commit: landed } satisfies LandOutcome;
+      }
       const foreign = foreignCommits(fieldsOf(ahead, "commit"));
       if (foreign.length > 0) return { _tag: "foreign", commits: foreign } satisfies LandOutcome;
       const anchor = landingAnchor(input.assignment);
@@ -485,8 +496,6 @@ export const make = Effect.gen(function* () {
         "land",
         EXCLUDE_LINE +
           head +
-          `landed=$(${findLanding(input.assignment, input.base === undefined ? ANY_BRANCH : [H]).trimEnd()}) || exit 1\n` +
-          `[ -z "$landed" ] || { printf '%s\\n' "$landed"; exit 0; }\n` +
           laneReady(row) +
           (input.checkedTip === undefined
             ? ""
@@ -508,11 +517,6 @@ export const make = Effect.gen(function* () {
           `  sed 's/^/stderr\t/' "$errors"\n` +
           `fi\n`,
       );
-      const landed = field(out, "landed-commit");
-      if (landed !== undefined) {
-        yield* dropLandingAnchor(row.host, input.assignment);
-        return { _tag: "already-landed", commit: landed } satisfies LandOutcome;
-      }
       const status = field(out, "status");
       const refused = notReady(status, out);
       if (refused !== undefined) return refused;
@@ -595,19 +599,9 @@ export const make = Effect.gen(function* () {
     });
 
   const landingEvidence: CrewIntegrationService["landingEvidence"] = (host, assignment, base) =>
-    run(
-      host,
-      "landingEvidence",
-      base === undefined || base === null
-        ? findLanding(assignment, ANY_BRANCH)
-        : `ref=${shellQuote(`refs/heads/${base}`)}\n` +
-            // Only this read tells a branch that is gone (nothing said) from a broken one (a warning).
-            `seen=$(${git("integration", ["for-each-ref", "--format=%(refname)", shellVariable("ref")])} 2>&1) || { printf '%s\\n' "$seen" >&2; exit 1; }\n` +
-            // The pattern also lists the branches under it (`piece/next`), which are not it.
-            `seen=$(printf '%s\\n' "$seen" | while IFS= read -r line; do case "$line" in (*"$ref"/*) ;; (*) printf '%s\\n' "$line" ;; esac; done)\n` +
-            `[ -z "$seen" ] || [ "$seen" = "$ref" ] || { printf '%s\\n' "$seen" >&2; exit 1; }\n` +
-            `if [ -n "$seen" ]; then\n${findLanding(assignment, [shellVariable("ref")])}else\n${findLanding(assignment, ANY_BRANCH)}fi\n`,
-    ).pipe(Effect.map((out) => field(out, "landed-commit") ?? null));
+    run(host, "landingEvidence", lookupLanding(assignment, base)).pipe(
+      Effect.map((out) => field(out, "landed-commit") ?? null),
+    );
 
   const pieceHead: CrewIntegrationService["pieceHead"] = (host, commits) =>
     run(

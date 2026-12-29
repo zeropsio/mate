@@ -217,11 +217,7 @@ function rowOf(
   }
   if (item.kind === "crew") {
     const crew = crews.get(item.projectId);
-    // In the row's own crew: handles repeat across a Mate's crews.
-    const seat =
-      crew?.standing == null
-        ? undefined
-        : crewDigestSeat(crew.standing, item.handle, item.sourceKey);
+    const seat = crew?.standing == null ? undefined : crewDigestSeat(crew.standing, item.handle);
     const need = crewWaitingNeed(item);
     return {
       key,

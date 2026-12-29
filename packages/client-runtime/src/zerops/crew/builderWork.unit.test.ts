@@ -337,7 +337,7 @@ it("CA-FINISHJUDGE: While a run wraps up, the piece its lead has for review stay
       owner: dana,
       nowMs: 0,
       crew: crewAt(state, "lead"),
-      mate: "Wren",
+      mate: "Mate",
       heldForUpdate: false,
       working: null,
     }).reviewer?.id;

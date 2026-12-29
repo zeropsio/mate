@@ -545,8 +545,8 @@ export type CrewEffectPayload =
       readonly checkedTip: string | null;
       readonly assignment: string;
       /**
-       * The branch it lands into (`baseOf`); `null`: the branch your tree has checked out. One made
-       * before a crash is looked for on that branch; with `null`, on every branch but the copies' own.
+       * A null base lands on the checked-out branch. If the base is absent or gone, recovery
+       * checks every local branch except the builders' copies.
        */
       readonly base?: string | null;
     }

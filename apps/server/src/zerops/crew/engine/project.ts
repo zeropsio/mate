@@ -753,8 +753,7 @@ const toRun = (state: CrewState): CrewRun | null => {
   const usage = fullestUsage(state);
   return {
     id: run.id,
-    // Its work on the way into its Draft: the engine's own word stays `running` until every push
-    // came back (`finishRun`).
+    // Only the frame says `finishing`. A refused push lets the same run continue.
     state: run.state === "running" && run.handBack != null ? "finishing" : run.state,
     reason: run.reason,
     reasonDetail: run.reasonDetail,

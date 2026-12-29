@@ -18,7 +18,7 @@ import { crewPieceTime, type CrewPieceTime } from "./crewPieceTime.ts";
 import { handedPieceMoment } from "./builderWork.ts";
 import type { CrewClusterFace } from "./crewLineUp.ts";
 import { crewRunGoesOn, crewRunWorkOf, crewWaitsFor } from "./crewPieceStands.ts";
-import { crewFacesOf, crewOfRow, crewPiecesCounted, digestNeeds } from "./crewRunStanding.ts";
+import { crewFacesOf, crewPiecesCounted, digestNeeds } from "./crewRunStanding.ts";
 import {
   CREW_PROCESS_WORDS,
   CREW_PULSE_WORDS,
@@ -199,16 +199,15 @@ export function mateCrewPulse(lines: ReadonlyArray<CrewPulseLine>): CrewPulseLin
   );
 }
 
-/**
- * Whether a crew of the Mate's moves now (`works`), as HQ's digest of it last said: any of them, or
- * the crew a row or piece of the digest is of (`of`, its id). The overview's *Working* and the
- * notice of a finished piece read this one answer; a Mate that sends no pulse has none at work.
- */
+/** A finished piece's notification stays silent only while its own crew works. */
 export function digestCrewWorks(digest: CrewDigest, of?: string): boolean {
   const crews = digest.crews ?? [];
-  const crew = of === undefined ? undefined : crewOfRow(of, crews[0]?.crew);
+  const crew =
+    of === undefined
+      ? undefined
+      : digestNeeds(digest).find((need) => need.kind === "ready-to-land" && need.id === of)?.crew;
   return crews.some(
-    ({ crew: id, pulse }) => pulse.kind === "works" && (crew === undefined || id === crew),
+    ({ crew: id, pulse }) => pulse.kind === "works" && (of === undefined || id === crew),
   );
 }
 

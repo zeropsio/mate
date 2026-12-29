@@ -138,7 +138,9 @@ status late, so while HQ says the link is live only a deletion says the Mate is 
   relayed by HQ carries enough evidence for the menu's crewmate faces and attention summary.
   The conversation card, header and dock and the Crew tab read phase, progress, waits and
   limits from client-runtime's detailed Crew standing. The menu and Needs you read the
-  overview standing from the digest. Both use the same face and attention rules. Crew setup,
+  overview standing from the digest. The Mate orders each crew's waits and HQ decides who sees them.
+  Older tabs accept eight rows per list, so the digest carries up to 40 waits separately.
+  Only when the Mate omits `waits` does `digestNeeds` read the older lists. Crew setup,
   the Crew tab and the conversation's Crew ask share copy progress and failure words from Crew
   standing.
 

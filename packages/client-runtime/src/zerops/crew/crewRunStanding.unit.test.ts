@@ -752,7 +752,7 @@ it("CA-OTHERCREW: The menu and Needs you name another crew's piece and row by th
   }).toEqual({ need: "Kai", ready: ["Kai", builder.displayName], leadMark: null, row: "Kai" });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   if (id === handle) return standing.seats.find(named) ?? standing.others.find(named); →   if (id === handle) return standing.seats.find(named);
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   if (id === undefined) return standing.seats.find(named) ?? standing.others.find(named); →   if (id === undefined) return standing.seats.find(named);
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       chatNeeds ? "needs" : "idle", →       "idle",
 it("CA-OTHERCHAT: A question in the conversation of another crew's crewmate is named by them and drawn on their face for who may answer it, and on nobody's for a colleague; breaks: the menu says a crewmate asks while their face stands at rest, or Needs you reads a handle for a name", () => {
   const digest = {
@@ -770,19 +770,61 @@ it("CA-OTHERCHAT: A question in the conversation of another crew's crewmate is n
     attention: [],
     readyTasks: [],
     personLands: true,
-    others: [{ handle: "kai", displayName: "Kai", tint: "sky", lead: false }],
-    waits: [{ id: "kai", crew: "crew-b", kind: "chat", handle: "kai", since: at("09:00") }],
+    others: [{ handle: "writer", displayName: "Writer", tint: "sky", lead: false }],
+    waits: [{ id: "writer", crew: "second", kind: "chat", handle: "writer", since: at("09:00") }],
   } satisfies CrewDigest;
   const read = (mine: boolean) => {
     const menu = crewRunStanding({ overview: digest, current: true, mine }, null);
     return {
-      row: menu === undefined ? undefined : crewDigestSeat(menu, "kai", "kai")?.name,
+      row: menu?.waits[0]?.seat.name,
       asks: menu?.others.map((seat) => [seat.state, seat.chatNeeds]),
     };
   };
   expect([read(true), read(false)]).toEqual([
-    { row: "Kai", asks: [["needs", true]] },
-    { row: "Kai", asks: [["idle", false]] },
+    { row: "Writer", asks: [["needs", true]] },
+    { row: undefined, asks: [["idle", false]] },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     const base = chatNeeds ? "needs" : said === "needs" || said === "working" ? "idle" : said; →     const base = said;
+it("CA-SHAREDWAIT: A shared seat shows the other crew's wait, even when its own chat says otherwise. An empty list clears the ask; breaks: a second crew's question goes unseen or a stale chat keeps asking", () => {
+  const seat = {
+    handle: "writer",
+    displayName: "Writer",
+    tint: "sky",
+    lead: false,
+    threadId: null,
+    loginKey: null,
+  };
+  const read = (threadKind: "idle" | "input", waits: CrewDigest["waits"]) => {
+    const overview = {
+      crewmates: [{ ...seat, threadKind }],
+      attention: [],
+      readyTasks: [],
+      personLands: true,
+      ...(waits === undefined ? {} : { waits }),
+    };
+    const menu = crewRunStanding({ overview, mine: true, current: true }, null);
+    return [menu?.seats[0]?.state, menu?.need?.kind, menu?.waits.map((wait) => wait.kind)];
+  };
+  const shared = { crew: "second", handle: "writer", since: at("09:00") };
+  const chat = { ...shared, id: "writer", kind: "chat" };
+  const piece = {
+    ...shared,
+    id: "second/ready-to-land:t",
+    kind: "ready-to-land",
+    task: "second/t",
+  };
+  expect([
+    read("idle", [{ ...shared, id: "second/question:t", kind: "question" }]),
+    read("idle", [piece, chat]),
+    read("input", []),
+    read("input", undefined),
+  ]).toEqual([
+    ["needs", "ask", ["row"]],
+    ["needs", "ask", ["ready", "chat"]],
+    ["idle", undefined, []],
+    ["needs", "ask", ["chat"]],
   ]);
 });
 

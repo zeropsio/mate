@@ -498,46 +498,44 @@ const waitTitleOf = (of: CrewSnapshot, row: CrewAttention): string | null =>
 const CHAT_ASKS: ReadonlySet<MateThreadKind> = new Set(["approval", "input", "planReady"]);
 
 /**
- * Everything the Mate's crews wait on the person for: each crew's rows in its record's order, then
- * its crewmates' conversations that ask. A crewmate is one across the crews that seat it, so its
- * conversation waits once, and not where a row already names it or its turn runs. A finished piece
- * names its builder's work, not a question of theirs, so it leaves their conversation listed.
+ * A handle can sit in several crews. Check every crew's rows and running turns before listing chats.
+ * A finished piece leaves its builder free to ask about another piece.
  */
 function crewWaitsOf(
   waiting: ReadonlyArray<CrewWaiting>,
   byId: ReadonlyMap<string, EngineChat>,
 ): ReadonlyArray<CrewDigestWait> {
-  const settled = new Set(
-    waiting.flatMap(({ of }) => {
-      const { pulse, crewmates, attention } = of;
-      const lead = crewmates.find((mate) => mate.kind === "lead") ?? crewmates[0];
-      const named = attention
-        .filter((row) => row.kind !== "ready-to-land")
-        .map(({ handle }) =>
-          crewmates.some((mate) => mate.handle === handle) ? handle : lead?.handle,
-        );
-      return [...named, ...(pulse === undefined || pulse.kind === "unknown" ? [] : pulse.who)];
-    }),
-  );
-  const waits: Array<CrewDigestWait> = [];
-  for (const { of, key } of waiting) {
-    for (const row of of.attention) {
+  const settled = new Set<string>();
+  const crews = waiting.map(({ of, key }) => {
+    const { pulse, crewmates } = of;
+    if (pulse !== undefined && pulse.kind !== "unknown") {
+      for (const active of pulse.who) settled.add(active);
+    }
+    const lead = crewmates.find((mate) => mate.kind === "lead") ?? crewmates[0];
+    const rows = of.attention.map((row): CrewDigestWait => {
       const title = waitTitleOf(of, row);
       const piece = row.kind === "ready-to-land" ? row.taskId : null;
-      const builder = of.crewmates.find((mate) => mate.handle === row.handle);
-      const login = piece === null || builder === undefined ? null : loginKeyOf(builder.login);
-      waits.push({
+      const member = crewmates.find((mate) => mate.handle === row.handle);
+      const handle = member?.handle ?? lead?.handle ?? null;
+      if (piece === null && handle !== null) settled.add(handle);
+      const login = piece === null || member === undefined ? null : loginKeyOf(member.login);
+      return {
         id: key(row.id),
         crew: of.crewId,
         kind: crewNeedKind(row),
-        handle: row.handle,
+        handle,
         since: row.at,
         ...(piece === null ? {} : { task: key(piece) }),
         ...(title === null ? {} : { title }),
         ...(row.host === null ? {} : { host: row.host }),
         ...(login === null ? {} : { login }),
-      });
-    }
+      };
+    });
+    return { of, rows };
+  });
+  const waits: Array<CrewDigestWait> = [];
+  for (const { of, rows } of crews) {
+    for (const row of rows) waits.push(row);
     for (const { handle, currentThreadId } of inSeatOrder(of.crewmates)) {
       const chat = currentThreadId === null ? undefined : byId.get(currentThreadId);
       if (chat === undefined || settled.has(handle) || !CHAT_ASKS.has(crewmateKindOf(chat)))
@@ -556,12 +554,8 @@ function crewWaitsOf(
 }
 
 /**
- * The crew as the Mate's menu and its line read it: its status — crew mode off until the engine is
- * heard from — and, once a crew is applied, its digest as the sidebar draws it, with the Mate's
- * other crews' crewmates after it (`others`), so the menu draws every crew as the app bar does, and
- * what waits on the person in every crew (`waits`, and the first of it in `attention` and
- * `readyTasks` for an older reader), so Needs you lists what each crew's card says waits, the Drafts their runs still land in (`runs`), which ask nothing yet,
- * whether each runs (`crews`) and what a crewmate of any said last (`said`).
+ * The menu shows the selected crew first, followed by the other crews' remaining seats.
+ * Older clients read the first eight attention rows and finished pieces from separate lists.
  */
 function crewOf(
   crew: CrewSnapshot | undefined,

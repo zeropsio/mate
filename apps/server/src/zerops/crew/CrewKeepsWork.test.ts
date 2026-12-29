@@ -977,17 +977,17 @@ const cells: ReadonlyArray<Cell> = [
   },
 ];
 
-/** Ada's task landed on a branch your tree does not stand on, its answer lost in a crash. */
+/** The task landed on another branch before the Mate lost its receipt. */
 const landedAside = Effect.gen(function* () {
   const w = yield* world;
   w.git("branch", "piece");
   yield* w.workspace.create({ ...KEY, host: "appdev" } as never);
-  w.put(`${COPY}/a.txt`, "ada's\n");
+  w.put(`${COPY}/a.txt`, "built\n");
   yield* w.workspace.commitTurn(KEY, { assignment: "t1", turn: 1 } as never);
   const landed = yield* w.integration.land({
     ...KEY,
     assignment: "t1",
-    title: "Ada's piece",
+    title: "Task",
     base: "piece",
   } as never);
   return { w, landed: landed as { readonly _tag: string; readonly commit: string } };
@@ -1002,6 +1002,7 @@ it.effect(
       expect(landed._tag).toBe("landed");
       const look = (base?: string) => w.integration.landingEvidence("appdev", "t1", base);
       expect(yield* look("piece")).toBe(landed.commit);
+      expect(yield* look("main")).toBeNull();
       expect(yield* look()).toBe(landed.commit);
 
       const ref = w.git("rev-parse", "--git-path", "refs/heads/piece");
@@ -1009,35 +1010,46 @@ it.effect(
       expect(yield* said(look("piece"))).toMatch(/^failed: /);
 
       w.put(ref, `${landed.commit}\n`);
-      w.git("merge", "-q", "--ff-only", "piece");
+      w.git("branch", "crewtree/kept", "piece");
       w.git("branch", "-D", "piece");
       expect(yield* look("piece")).toBe(landed.commit);
       w.git("branch", "piece/next");
       expect(yield* look("piece")).toBe(landed.commit);
+      expect(
+        yield* w.integration.land({ ...KEY, assignment: "t1", title: "Task", base: "piece" }),
+      ).toEqual({ _tag: "already-landed", commit: landed.commit });
+      expect(w.git("rev-parse", "HEAD")).toBe(w.start);
+      expect(
+        yield* said(w.integration.land({ ...KEY, assignment: "t2", title: "Task", base: "piece" })),
+      ).toMatch(/^failed: /);
     }),
 );
 
-// witness: apps/server/src/zerops/crew/CrewIntegration.ts | input.base === undefined ? ANY_BRANCH : [H] → [H]
+// witness: apps/server/src/zerops/crew/CrewIntegration.ts | if (base == null) return findLanding(assignment, ANY_BRANCH); → if (base == null) return findLanding(assignment, ["HEAD"]);
 it.effect(
   "CK-LANDEDONCE: A landing that names no branch, asked again once your tree was switched to another branch, is answered with its first commit; breaks: a restart between a landing and its answer puts the same work in twice",
   () =>
     Effect.gen(function* () {
       const w = yield* world;
-      w.git("branch", "two");
       w.git("checkout", "-q", "-b", "one");
+      w.commit({ "b.txt": "only on one\n" }, "Earlier work");
+      w.git("branch", "two");
       yield* w.workspace.create({ ...KEY, host: "appdev" } as never);
-      w.put(`${COPY}/a.txt`, "ada's\n");
+      w.put(`${COPY}/a.txt`, "built\n");
       yield* w.workspace.commitTurn(KEY, { assignment: "t1", turn: 1 } as never);
-      const land = w.integration.land({ ...KEY, assignment: "t1", title: "Ada's piece" } as never);
-      const first = yield* land;
-      expect(first._tag).toBe("landed");
+      const land = w.integration.land({ ...KEY, assignment: "t1", title: "Task" });
+      const attempts = yield* Effect.all([land, land], { concurrency: 2 });
+      const commit = w.git("rev-parse", "one");
+      expect(attempts).toHaveLength(2);
+      expect(attempts).toContainEqual({ _tag: "landed", commit });
+      expect(attempts).toContainEqual({ _tag: "already-landed", commit });
 
-      w.git("checkout", "-q", "two");
-      expect(yield* land).toEqual({
-        _tag: "already-landed",
-        commit: (first as { readonly commit: string }).commit,
-      });
-      expect(w.git("rev-parse", "two")).toBe(w.start);
+      for (const branch of ["two", "main"]) {
+        w.git("checkout", "-q", branch);
+        const before = w.git("rev-parse", "HEAD");
+        expect(yield* land).toEqual({ _tag: "already-landed", commit });
+        expect(w.git("rev-parse", branch)).toBe(before);
+      }
     }),
 );
 
@@ -1053,10 +1065,10 @@ it.effect(
       const again = yield* w.integration.land({
         ...KEY,
         assignment: "t1",
-        title: "Ada's piece",
+        title: "Task",
       } as never);
       expect(again._tag).toBe("landed");
-      expect(w.read("a.txt")).toBe("ada's\n");
+      expect(w.read("a.txt")).toBe("built\n");
     }),
 );
 

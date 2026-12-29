@@ -22,6 +22,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import {
   CREW_PROCESS_WORDS,
+  CREW_PULSE_WORDS,
   CREW_ROW_VERBS,
   CREW_RUN_PRESS,
   CREW_TASK_WORDS,
@@ -886,7 +887,10 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     pieces: run.pieces,
     roster: run.roster,
     report: run.fold === "report" ? run.end : null,
-    notes: run.watch === null ? [] : [run.watch],
+    notes: [
+      ...(run.phase === "finishing" ? [CREW_PULSE_WORDS.landing(input.mateName)] : []),
+      ...(run.watch === null ? [] : [run.watch]),
+    ],
   };
   // Nobody works and nothing is asked: its lead's own last words, and the reader's ways on.
   if (input.short !== null && !over) {

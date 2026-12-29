@@ -8,6 +8,7 @@ import {
   crewPulsePieces,
   crewRelayedWho,
   digestCrewPulses,
+  digestCrewWorks,
   mateCrewPulse,
 } from "./crewPulse.ts";
 import { crewSnapshotFixture, withCrewWork } from "./testing/fixtures.ts";
@@ -101,8 +102,10 @@ it("CA-ONELINE: A Mate with several crews has one line: the crew that needs its 
 it("CA-FIRSTWAIT: A crew's line says what the crew names first, a finished piece before a stopped one where the Mate's record has it first, and names another crew's crewmate whose conversation asks; breaks: the project's card says a builder needs you while the run's card asks to land what is done", () => {
   const still = pulse("still");
   const old = digest([row("main", still), row("side", still)], {
-    attention: [{ id: "stalled:t2", kind: "stalled", handle: "juno", crew: "main" }],
-    readyTasks: [{ id: "t1", owner: "theo", title: "Prices" }],
+    crewmates: [mate("builder"), mate("writer")],
+    others: [{ handle: "lead", displayName: "Lead", tint: "coral", lead: true }],
+    attention: [{ id: "stalled:t2", kind: "stalled", handle: "writer", crew: "main" }],
+    readyTasks: [{ id: "t1", owner: "builder", title: "Prices" }],
   });
   const read = {
     ...old,
@@ -111,20 +114,45 @@ it("CA-FIRSTWAIT: A crew's line says what the crew names first, a finished piece
         id: "ready-to-land:t1",
         crew: "main",
         kind: "ready-to-land",
-        handle: "theo",
+        handle: "builder",
         since: SINCE,
         task: "t1",
         title: "Prices",
       },
-      { id: "stalled:t2", crew: "main", kind: "stalled", handle: "juno", since: SINCE },
-      { id: "bo", crew: "side", kind: "chat", handle: "bo", since: SINCE },
+      { id: "stalled:t2", crew: "main", kind: "stalled", handle: "writer", since: SINCE },
+      { id: "lead", crew: "side", kind: "chat", handle: "lead", since: SINCE },
     ],
   };
   expect(lines(read).map(({ crewId, words }) => [crewId, words])).toEqual([
-    ["main", "Theo's piece waits for your review"],
-    ["side", "Bo needs you"],
+    ["main", "Builder's piece waits for your review"],
+    ["side", "Lead needs you"],
   ]);
-  expect(lines(old).map(({ words }) => words)[0]).toBe("Juno needs you");
+  expect(lines(old).map(({ words }) => words)[0]).toBe("Writer needs you");
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts | digestNeeds(digest).find((need) => need.kind === "ready-to-land" && need.id === of)?.crew → crews[0]?.crew
+it("CA-WAITCREW: A finished piece waits silently only while its own crew works; breaks: another crew at work silences the notification for a stopped crew", () => {
+  const working = row("main", pulse("works"));
+  const old = digest([working], {
+    readyTasks: [
+      { id: "t1", owner: "builder" },
+      { id: "side/t1", owner: "writer" },
+    ],
+  });
+  const piece = { kind: "ready-to-land", since: SINCE };
+  const read = {
+    ...old,
+    waits: [
+      { ...piece, id: "ready-to-land:t1", crew: "main", handle: "builder", task: "t1" },
+      { ...piece, id: "side/ready-to-land:t1", crew: "side", handle: "writer", task: "side/t1" },
+    ],
+  };
+  for (const overview of [old, read]) {
+    expect([digestCrewWorks(overview, "t1"), digestCrewWorks(overview, "side/t1")]).toEqual([
+      true,
+      false,
+    ]);
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewPieceTime.ts | return runs && !stands ? { since } : null; → return runs ? { since } : null;
@@ -178,7 +206,7 @@ it("CA-FINISHCLOCK: A piece still under way while its run wraps up counts its ti
     }),
     view: null,
     current: true,
-    mateName: "Lark",
+    mateName: "Mate",
   });
   expect(read?.map((piece) => piece.time)).toEqual([{ since: begun.begunAt }]);
 });

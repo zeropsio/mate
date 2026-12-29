@@ -78,7 +78,9 @@ function standsOfOlder(task: CrewTask, { needs, run, working }: CrewStandsBy): C
  * Whether a run goes on by itself: at work, or its work on the way into its Draft, where a refused
  * push has it work on. Its lead's part and its clock hold through both.
  */
-export const crewRunGoesOn = <Run extends Pick<CrewRun, "state">>(run: Run | null): run is Run =>
+export const crewRunGoesOn = <Run extends Pick<CrewRun, "state">>(
+  run: Run | null,
+): run is Run & { readonly state: "running" | "finishing" } =>
   run?.state === "running" || run?.state === "finishing";
 
 /**
