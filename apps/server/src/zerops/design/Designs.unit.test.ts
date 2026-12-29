@@ -427,7 +427,17 @@ it.effect(
         yield* TestClock.adjust("1 second");
         reads.length = 0;
         yield* fs.writeFileString(`${root}/design/demo/page-${String(screen)}.html`, SCREEN);
-        while ((yield* Queue.take(lists))[0] !== screen);
+        // The write is told once the list's rest after its last telling is over, whichever came
+        // last (another telling, the browser's answer): the clock goes on until it is, in steps,
+        // the disk and its watch real between them.
+        for (;;) {
+          const told = yield* Queue.poll(lists);
+          if (Option.isSome(told) && told.value[0] === screen) break;
+          if (Option.isNone(told)) {
+            yield* TestClock.adjust("100 millis");
+            yield* Effect.promise(() => new Promise<void>((done) => setImmediate(done)));
+          }
+        }
         otherRead.push(reads.some((folder) => folder.endsWith("/design/other")));
       }
       assert.strictEqual(
