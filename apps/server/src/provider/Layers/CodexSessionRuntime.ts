@@ -21,6 +21,7 @@ import {
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
 import { normalizeModelSlug } from "@t3tools/shared/model";
+import { parseSemver } from "@t3tools/shared/semver";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -38,7 +39,7 @@ import * as CodexErrors from "effect-codex-app-server/errors";
 import * as CodexRpc from "effect-codex-app-server/rpc";
 import * as EffectCodexSchema from "effect-codex-app-server/schema";
 
-import { buildCodexInitializeParams } from "./CodexProvider.ts";
+import { buildCodexInitializeParams, codexVersionOf } from "./CodexProvider.ts";
 import { codexSessionAppServerArgs } from "./codexLaunchArgs.ts";
 import { makeCodexCompaction } from "./codexCompaction.ts";
 import { makeCodexMcpLogins } from "./codexMcpLogins.ts";
@@ -1472,6 +1473,14 @@ export const makeCodexSessionRuntime = (
     /** The `additionalContext` of the latest `turn/start`, restored after compaction. */
     const lastAdditionalContextRef =
       yield* Ref.make<CodexTurnStartParamsWithCollaborationMode["additionalContext"]>(undefined);
+    /**
+     * Whether this Codex loses `additionalContext` when it compacts: one older than 0.171, or one
+     * whose `initialize` names no version (said twice beats lost). From 0.171 Codex keeps it in the
+     * compacted history itself, so restoring it would say it twice.
+     */
+    const compactionDropsContextRef = yield* Ref.make(true);
+    /** A compaction of the root thread dropped the context; restored when its turn ends. */
+    const contextRestoreOwedRef = yield* Ref.make(false);
 
     // `~` is not shell-expanded when env vars are set via
     // `child_process.spawn`; `expandHomePath` lets a configured
@@ -2071,12 +2080,12 @@ export const makeCodexSessionRuntime = (
       });
 
     /**
-     * Compaction rebuilds history from user messages and Codex's own context,
-     * which drops our `additionalContext` messages. Codex only resends an
-     * entry when its value changes, so without this the T3 context would stay
-     * lost until the model or effort changed. Awaited so the context is back
-     * before later notifications from the same turn are handled. Drop this if
-     * Codex enables its `retain_client_developer_messages` feature by default.
+     * A Codex older than 0.171 rebuilds history on compaction from user messages and its own
+     * context, which drops our `additionalContext` messages, and resends an entry only when its
+     * value changes: without this the Mate's context would stay lost until the model or effort
+     * changed. It runs once the turn that compacted ends, never inside it (an item injected
+     * mid-turn makes Codex answer again), and is awaited before that turn's end reaches the engine,
+     * so it is back before the next turn starts.
      */
     const restoreAdditionalContext = (threadId: string) =>
       Effect.gen(function* () {
@@ -2242,7 +2251,15 @@ export const makeCodexSessionRuntime = (
         if (
           notification.method === "item/completed" &&
           notification.params.item.type === "contextCompaction" &&
-          notification.params.threadId === suppressRootId
+          notification.params.threadId === suppressRootId &&
+          (yield* Ref.get(compactionDropsContextRef))
+        ) {
+          yield* Ref.set(contextRestoreOwedRef, true);
+        }
+        if (
+          notification.method === "turn/completed" &&
+          notification.params.threadId === suppressRootId &&
+          (yield* Ref.getAndSet(contextRestoreOwedRef, false))
         ) {
           yield* restoreAdditionalContext(notification.params.threadId);
         }
@@ -2829,8 +2846,12 @@ export const makeCodexSessionRuntime = (
 
     const start = Effect.fn("CodexSessionRuntime.start")(function* () {
       yield* emitSessionEvent("session/connecting", "Starting Codex App Server session.");
-      yield* client.request("initialize", buildCodexInitializeParams());
+      const initialized = yield* client.request("initialize", buildCodexInitializeParams());
       yield* client.notify("initialized", undefined);
+      const version = codexVersionOf(initialized.userAgent);
+      const parsed = version === undefined ? null : parseSemver(version);
+      if (parsed !== null)
+        yield* Ref.set(compactionDropsContextRef, parsed.major === 0 && parsed.minor < 171);
 
       const requestedModel = normalizeCodexModelSlug(options.model);
 

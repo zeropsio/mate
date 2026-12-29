@@ -397,6 +397,10 @@ const requestAllCodexModels = Effect.fn("requestAllCodexModels")(function* (
   );
 });
 
+/** The Codex version an app-server's `initialize` answer names: after the first `/` of its `userAgent`. */
+export const codexVersionOf = (userAgent: string): string | undefined =>
+  /\/([^\s]+)/.exec(userAgent)?.[1];
+
 export function buildCodexInitializeParams(): CodexSchema.V1InitializeParams {
   return {
     clientInfo: {
@@ -478,9 +482,7 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
     (yield* Clock.currentTimeMillis) + CODEX_AUTH_PROBE_TIMEOUT_MS - RATE_LIMITS_PROBE_MARGIN_MS;
   const { client, initialize } = yield* withCodexAppServerClient(input);
 
-  // Extract the version string after the first '/' in userAgent, up to the next space or the end
-  const versionMatch = initialize.userAgent.match(/\/([^\s]+)/);
-  const version = versionMatch ? versionMatch[1] : undefined;
+  const version = codexVersionOf(initialize.userAgent);
 
   const accountResponse = yield* client.request("account/read", {});
   if (!accountResponse.account && accountResponse.requiresOpenaiAuth) {
