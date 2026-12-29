@@ -356,11 +356,13 @@ it.effect(
       const nodeFs = yield* FileSystem.FileSystem;
       const held = yield* Deferred.make<void>();
       const begun = yield* Deferred.make<void>();
+      let reads = 0;
       const slow = FileSystem.FileSystem.of({
         ...nodeFs,
         readDirectory: (folder) =>
           folder.endsWith("/design")
-            ? Deferred.succeed(begun, undefined).pipe(
+            ? Effect.sync(() => reads++).pipe(
+                Effect.andThen(Deferred.succeed(begun, undefined)),
                 Effect.andThen(Deferred.await(held)),
                 Effect.andThen(nodeFs.readDirectory(folder)),
               )
@@ -373,8 +375,12 @@ it.effect(
       yield* Deferred.await(begun);
       yield* TestClock.adjust("20 seconds");
       yield* Deferred.succeed(held, undefined);
-      // The folder that did not answer is read again a moment later, and answers then.
-      for (let second = 0; second < 10; second++) yield* TestClock.adjust("1 second");
+      // The folder that did not answer is read again a moment later, and answers then. The disk is
+      // real: the clock goes on until that read begins, however late, and stands while it answers.
+      while (reads < 2 && told.pollUnsafe() === undefined) {
+        yield* TestClock.adjust("100 millis");
+        yield* Effect.promise(() => new Promise<void>((done) => setImmediate(done)));
+      }
       assert.deepStrictEqual(
         Option.map(yield* Fiber.join(told), (list) => list.designs.map(({ path }) => path)),
         Option.some(["design/demo"]),
