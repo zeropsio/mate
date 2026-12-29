@@ -299,9 +299,10 @@ export function QueuedMessageLine({
 }
 
 /**
- * A message steered into a turn the person stopped before the Mate read it, under its bubble: it
- * was not read, and nothing reads it later. Send again starts a turn with it; Take it back puts
- * its words back in the composer. Both gone where the person may not (a read-along viewer).
+ * A message the Mate never read, under its bubble: steered into a turn the person stopped first, or
+ * refused by its agent. Nothing reads it later. Send again starts a turn with it; Take it back puts
+ * its words back in the composer. Both gone where the person may not (a read-along viewer) and for
+ * one refused.
  */
 export function StoppedMessageLine({
   why,

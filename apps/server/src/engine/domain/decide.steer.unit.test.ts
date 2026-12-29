@@ -537,7 +537,8 @@ it("ED-UNREAD-AT-STOP: A message steered into a turn the person stopped before t
     ] as never).decision,
   ).toMatchObject({ _tag: "Reject" });
   // A driver that reports no pickup: nothing says it was not read.
-  const silent = play([...runningWithSteer, steer, stop(), interrupted] as never);
+  const sentIn = settled(into, "provider.steer", { kind: "ok" });
+  const silent = play([...runningWithSteer, steer, sentIn, stop(), interrupted] as never);
   expect(silent.state.items[into]).toBeUndefined();
   // A turn that ended by itself leaves no message unread (its late pickup: ED-LATE-PICKUP).
   expect(play([...claude, steer, turnEnded] as never).state.items[into]?.body).not.toMatchObject({
@@ -545,7 +546,7 @@ it("ED-UNREAD-AT-STOP: A message steered into a turn the person stopped before t
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | if (!stopped && staysUnread(b.state, item, end)) continue; → if (false) continue;
+// witness: apps/server/src/engine/domain/decide.runs.ts | : staysUnread(b.state, item, end) → : false
 it("ED-LATE-PICKUP: If the agent reports a late pickup, the message closes when the agent opens its turn. Without a report, the next turn ends the wait without claiming a read.", () => {
   const claude = [send(), prepared(1), opened(1, { steer: true, steerTaken: true }), sent(1)];
   const steer = { _tag: "Steer", runId: r(1), text: "and the docs" } as const;
@@ -571,8 +572,10 @@ it("ED-LATE-PICKUP: If the agent reports a late pickup, the message closes when 
   });
   expect(play([...endedFirst, taken, own] as never).state.items[into]).toBeUndefined();
   // The next turn ends without a pickup report.
+  const sentIn = settled(into, "provider.steer", { kind: "ok" });
   const next = play([
     ...endedFirst,
+    sentIn,
     send("now the footer"),
     prepared(2),
     sent(2),
@@ -586,7 +589,6 @@ it("ED-LATE-PICKUP: If the agent reports a late pickup, the message closes when 
   expect(closed?.body.delivery.takenAt).toBeUndefined();
   expect(closed?.body.delivery.unread).toBeUndefined();
   // A driver that reports no pickup: once its steer has settled, it closes with its turn.
-  const sentIn = settled(into, "provider.steer", { kind: "ok" });
   const unheard = play([...runningWithSteer, steer, sentIn, turnEnded] as never);
   expect(unheard.state.items[into]).toBeUndefined();
 });

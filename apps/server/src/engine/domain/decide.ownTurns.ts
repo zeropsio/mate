@@ -11,7 +11,7 @@ import { takeResults } from "./decide.drew.ts";
 import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
 import { endTurnDue, misfit } from "./decide.sessions.ts";
-import { queueRun, wordsOf } from "./decide.queue.ts";
+import { queueRun, refusalsFor, wordsOf } from "./decide.queue.ts";
 import { isAutoCompaction, markStarted } from "./decide.runs.ts";
 import { chapterTask, takenBrief } from "./decide.taskChange.ts";
 
@@ -129,7 +129,10 @@ export const joinOwnTurn = (
   const session = b.state.session!;
   const item = (run.trigger as Extract<RunTrigger, { kind: "person" }>).itemId;
   const { text, files } = wordsOf(b.state, run);
-  const refused = refusedWith(withLostWorkNote(b, run, text), run);
+  const refused = refusedWith(withLostWorkNote(b, run, text), {
+    ...run,
+    refused: refusalsFor(b.state, run),
+  });
   b.effect("provider.steer", item, 1, run.id, {
     runId: run.id,
     sessionId: session.id,

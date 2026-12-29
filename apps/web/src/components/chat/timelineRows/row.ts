@@ -282,7 +282,16 @@ export type MessagesTimelineRowBody =
        * has not confirmed it yet.
        */
       /** `stopped`: steered into a turn the person stopped before the Mate read it (never read). */
-      receipt: "sent" | "seen" | "held" | "queued" | "unconfirmed" | "stopped" | null;
+      /** `undelivered`: its agent refused it in a turn that still came (`notDelivered` says why). */
+      receipt:
+        | "sent"
+        | "seen"
+        | "held"
+        | "queued"
+        | "unconfirmed"
+        | "stopped"
+        | "undelivered"
+        | null;
       /** User messages sent into a running turn. */
       aside: boolean;
       /** The client's own placeholder stands in for the text: show the images alone. */

@@ -2878,7 +2878,8 @@ export function turnsThatCame(
  * after it in the turn is order, not the Mate reading it. One no run took, with a run
  * after it, says nothing: the Mate moved on without it, and "not read yet"
  * would promise a next step that never comes. One whose own run came (`turnsThatCame`) was
- * read, however that run ended — a Stop before a word draws no turn, yet the Mate had it.
+ * read, however that run ended — a Stop before a word draws no turn, yet the Mate had it. Where
+ * its agent refused it, and why is known, it is undelivered instead.
  * One still in the engine's queue waits for its own run, whatever the agent: the work after it is
  * the turn it waits behind, never the Mate reading it.
  */
@@ -2887,14 +2888,15 @@ export function messageReceipt(
   structure: ConversationStructure,
   index: number,
   came: ReadonlySet<string> = NO_TURNS,
-): "sent" | "seen" | "queued" | null {
+): "sent" | "seen" | "queued" | "undelivered" | null {
   if (message.queued === true) return "queued";
+  const seen = message.notDelivered?.why === undefined ? "seen" : "undelivered";
   const stretch = structure.stretchByIndex.get(index);
   if (stretch === undefined) {
     if (structure.turns.some((turn) => (turn.stretches[0]?.anchorIndex ?? -1) > index)) return null;
-    return message.turnId != null && came.has(message.turnId) ? "seen" : "sent";
+    return message.turnId != null && came.has(message.turnId) ? seen : "sent";
   }
-  if (!stretch.aside && stretch.turnId !== null) return "seen";
+  if (!stretch.aside && stretch.turnId !== null) return seen;
   const turn = structure.turns.find((candidate) => candidate.key === stretch.turnKey);
   if (turn === undefined) return "sent";
   if (message.takenAt !== undefined) return "seen";

@@ -3,7 +3,7 @@
  *
  * @module engine/domain/decide.settings
  */
-import type { ProviderOptionSelection, RuntimeMode } from "@t3tools/contracts";
+import type { Principal, ProviderOptionSelection, RuntimeMode } from "@t3tools/contracts";
 import { changedOptionIds } from "@t3tools/shared/modelOptions";
 
 import type { Command } from "./command.ts";
@@ -73,7 +73,19 @@ export const switchModel = (
 /** How freely the agent works: from the next run on, in a session that resumes this one. */
 export const setRuntimeMode = (b: StepBuilder, runtimeMode: RuntimeMode): void => {
   if (b.state.archived) throw new Rejected("archived");
-  if (b.state.runtimeMode === runtimeMode) return;
+  const by = b.envelope.principal;
+  // The mode another person already chose is this person's choice too, for their own messages.
+  const theirs = (author: Principal) =>
+    by.kind === "person" && author.kind === "person" && author.subject === by.subject;
+  const lifts =
+    Object.values(b.state.runs).some(
+      (run) => run.modeAtMost !== undefined && theirs(run.principal),
+    ) ||
+    Object.values(b.state.items).some(
+      (item) =>
+        item.modeAtMost !== undefined && item.by.kind === "person" && theirs(item.by.principal),
+    );
+  if (b.state.runtimeMode === runtimeMode && !lifts) return;
   b.emit({ _tag: "RuntimeModeSet", runtimeMode, by: b.envelope.principal });
   refuseOverWork(b);
   redispatch(b);

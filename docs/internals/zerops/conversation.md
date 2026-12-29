@@ -283,8 +283,10 @@ where a test sentence names that row, and updates the row in the same commit.
 - A message whose steer did not reach the agent says "Not delivered: <reason>" in the driver's
   words, and one whose send broke off "May not have reached <Mate>"; neither ever reads as waiting
   or sent. _Why:_ A refused message drawn as "reads it after this step" promised a read that never
-  came. The same holds once its turn has ended, and for a message Claude itself refuses. _Held by:_
-  CS-NOT-DELIVERED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY, ED-STEER-LATE, ED-STEER-DROPPED
+  came. The same holds once its turn has ended, for a message Claude itself refuses, and for one
+  that opened a card of its own. One on its way as the turn is stopped is not sent again. _Held by:_
+  CS-NOT-DELIVERED, CS-RECEIPT-REFUSED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY, ED-STEER-LATE,
+  ED-STEER-DROPPED, ED-STEER-STOPPED
 - Every message a Mate refuses comes back whole to the composer of the browser that sent it, once
   that composer is empty; several come back together, in their order. They aim a composer aimed at
   none at the Draft all of them named. _Why:_ Of two refused in one step the second was nowhere.
@@ -367,9 +369,14 @@ where a test sentence names that row, and updates the row in the same commit.
   stopped after 1 s, twice and in red. _Held by:_ CS-STOPPED-FACE, CS-NEVER-STARTED, PJ74, PJ107
 - A Stop holds over a usage limit: a run its person asked to stop ends stopped also when the limit
   ends it, and a Stop of work the limit holds ends its wait. Neither goes on at the reset, on
-  Continue or in the run that tried it meanwhile. _Why:_ Work a person stopped started again by
-  itself when the limit reset. _Held by:_ ED-STOP-MEETS-LIMIT, ED-STOP-HELD, ED-STOP-OLDWAKE,
-  ED-RELEASEHELD
+  Continue or in the run that tried it meanwhile. The same holds for a task put back on the Board,
+  for work a restart cut, and while the conversation is archived: restored, it rests, and only what
+  waits behind it goes. _Why:_ Work a person stopped started again by itself when the limit reset,
+  or as its archived conversation was restored. _Held by:_ ED-STOP-MEETS-LIMIT, ED-STOP-HELD,
+  ED-STOP-OLDWAKE, ED-RELEASEHELD, ED-STOPPEDSTAYS, ED-STOPPEDBEFORE
+- What goes on or waits runs at most with the access its author chose. Another person's wider choice
+  counts for what is sent after it; the author's own choice of the same lifts the bound. _Why:_ Work
+  a limit cut resumed with the full access a colleague had set meanwhile. _Held by:_ ED-MODEOWN
 - A Stop that comes late (the turn just ended, a second press, an old screen) ends only what it
   would have ended in time: the turn its person saw and their own words waiting behind it. A run
   that waits is never the turn a menu row's Stop names. _Why:_ A Stop pressed as a turn ended

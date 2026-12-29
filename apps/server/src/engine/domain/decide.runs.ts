@@ -56,6 +56,7 @@ import {
 import { answerCarried, reopenCarried, endRunRequests, SESSION_ENDS } from "./decide.carried.ts";
 import {
   nextQueued,
+  refusalsFor,
   reportsPickup,
   settleLateSteers,
   steerOnItsWay,
@@ -302,7 +303,10 @@ export const dispatch = (b: StepBuilder, run: RunRecord, kept = false): void => 
   if (session !== null) {
     const selection = selectionOf(b.state);
     const { text: own, files } = wordsOf(b.state, run);
-    const refused = told.refusedWith(withLostWorkNote(b, run, own), run);
+    const refused = told.refusedWith(withLostWorkNote(b, run, own), {
+      ...run,
+      refused: refusalsFor(b.state, run),
+    });
     const text = withBrief(b, run, told.whereWith(refused, run, chapterTask(b.state, run)));
     const effect = b.effect("provider.send", run.id, run.sendAttempts + 1, run.id, {
       runId: run.id,
@@ -474,7 +478,13 @@ export const endRun = (
       continue;
     // The agent can still take the message in its next turn, and its session's end sends it again
     // (`settleLateSteers`).
-    if (!stopped && staysUnread(b.state, item, end)) continue;
+    // Where no pickup is reported, one a Stop caught on its way waits for its steer to say how it went.
+    if (
+      stopped
+        ? !reportsPickup(b.state) && steerOnItsWay(b.state, item)
+        : staysUnread(b.state, item, end)
+    )
+      continue;
     // A message the person steered in and stopped before the agent took it: the Stop cancelled
     // it (Claude reports pickup, so the engine knows), and it stays open, unread, until they take
     // it back or the next run is queued (b80 R3).

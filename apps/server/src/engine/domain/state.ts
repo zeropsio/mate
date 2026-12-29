@@ -45,6 +45,9 @@ import type { Take } from "./takeTable.ts";
 /** How many ended runs the state keeps beyond those that open items, runs or wakes still need. */
 export const KEPT_ENDED_RUNS = 16;
 
+/** The due time of a wake that waits for something else, the next message or the archive's end. */
+export const HELD_FOR_SEND = Number.MAX_SAFE_INTEGER;
+
 /**
  * A word naming the latest change that folds the same events into another state while the state's
  * shape stays. A stored snapshot is read only by a build whose state has its shape (hashed by the
@@ -340,6 +343,8 @@ export interface OpenItem {
   /** The event that opened it, and when. */
   readonly seq: number;
   readonly at: number;
+  /** As `RunRecord.modeAtMost`, for a person's message sent into another run. */
+  readonly modeAtMost?: RuntimeMode;
 }
 
 /** An item the driver closed, kept by its key so a signal delivered again changes nothing. */
@@ -724,21 +729,25 @@ export const modeFor = (state: ConversationState, run?: RunRecord): RuntimeMode 
     ? state.runtimeMode
     : stricter(state.runtimeMode, run.modeAtMost);
 
-/** The run once `by` changed the mode: a person's choice widens nobody else's message. */
-export const afterModeSet = (
+/**
+ * A run, or a message sent into one, once `by` changed the mode: a person's choice widens nobody
+ * else's message. A run that ended keeps the limit too, for the run that goes on with it (a usage
+ * limit, a restart), as a message does for the run it moves to unread.
+ */
+export const afterModeSet = <Asked extends { readonly modeAtMost?: RuntimeMode }>(
   state: ConversationState,
-  run: RunRecord,
+  asked: Asked,
+  author: Principal,
   by: Principal,
-): RunRecord => {
-  if (by.kind !== "person" || run.principal.kind !== "person") return run;
-  if (by.subject === run.principal.subject) {
-    if (run.modeAtMost === undefined) return run;
-    const { modeAtMost: _, ...lifted } = run;
-    return lifted;
+): Asked => {
+  if (by.kind !== "person" || author.kind !== "person") return asked;
+  if (by.subject === author.subject) {
+    if (asked.modeAtMost === undefined) return asked;
+    const { modeAtMost: _, ...lifted } = asked;
+    return lifted as Asked;
   }
-  if (run.state === "ended" || run.modeAtMost !== undefined || state.runtimeMode === null)
-    return run;
-  return { ...run, modeAtMost: state.runtimeMode };
+  if (asked.modeAtMost !== undefined || state.runtimeMode === null) return asked;
+  return { ...asked, modeAtMost: state.runtimeMode };
 };
 
 /** A person message sent after the run a wake continues: that message runs instead. */

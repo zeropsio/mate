@@ -581,7 +581,7 @@ it("ED188: A taken task HQ stops or puts back ends its chapter: later turns name
   expect(chapterTaskIds(effects)).toEqual(["task-7", "task-7", null, "task-7", "task-7"]);
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | if (run.state !== "ended" || heldByLimit → if ((run.state !== "ended" && run.startedAt === null) || heldByLimit
+// witness: apps/server/src/engine/domain/decide.send.ts | if (run.state !== "ended") stop(b, run.id); → if (run.state !== "ended" && run.startedAt === null) stop(b, run.id);
 it("ED-RELEASESTOPS: A taken task HQ stops or puts back while its Mate is at work on it stops that turn, as the person's Stop would; breaks: the Mate works on and opens a Draft for a task the person took from it", () => {
   const chat = ConversationId.make("ana-chat");
   const { effects } = atWork(chat, take("task-7"), [

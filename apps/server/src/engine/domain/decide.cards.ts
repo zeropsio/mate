@@ -12,8 +12,8 @@ import { type AgentCardKind, cardsDrawn } from "@t3tools/shared/agentCards";
 import { listWords } from "@t3tools/shared/listWords";
 
 import type { StepBuilder } from "./decide.step.ts";
-import { CARD_UNDRAWN, HELD_FOR_SEND } from "./decide.lostWork.ts";
-import { crewCarriesOn, type RunRecord } from "./state.ts";
+import { CARD_UNDRAWN } from "./decide.lostWork.ts";
+import { HELD_FOR_SEND, crewCarriesOn, type RunRecord } from "./state.ts";
 
 /** How many times a card is asked for again before the agent says it in words. */
 const REDRAWS = 2;

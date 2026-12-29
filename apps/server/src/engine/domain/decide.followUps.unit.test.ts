@@ -165,7 +165,7 @@ it("ED-NEVER-BEHIND: Another Mate's answer and HQ's word on checks reach the Mat
   }
 });
 
-// witness: apps/server/src/engine/domain/decide.queue.ts | state.archived ? "archived" : newerPersonMessage(state, wake) ? "a newer person message" : null; → state.archived ? "archived" : null;
+// witness: apps/server/src/engine/domain/decide.queue.ts | ? "a newer person message" → ? null
 it("ED-DUE-ENDS: Once the cut work will not go on, refused at the door, stopped, replaced by the person's own message or its wake called off, what waited behind it goes at once; breaks: a comment waits for work that never comes", () => {
   const cut = [...working, onChange(1), recovered];
   const refused = prepared(3, { kind: "failed", refused: true, reason: "Sign in again." });

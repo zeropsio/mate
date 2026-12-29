@@ -8,7 +8,8 @@ function linedUnder(row: MessagesTimelineRow): boolean {
     (row.receipt === "queued" ||
       row.receipt === "held" ||
       row.receipt === "unconfirmed" ||
-      row.receipt === "stopped")
+      row.receipt === "stopped" ||
+      row.receipt === "undelivered")
   );
 }
 

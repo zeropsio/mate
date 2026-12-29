@@ -262,6 +262,24 @@ it("CS-RECEIPT-FACT: A message drawn in a turn it did not begin reads as read on
   expect(messageReceipt(taken, structure(true), 0)).toBe("seen");
 });
 
+// witness: apps/web/src/components/chat/conversation.logic.ts | message.notDelivered?.why === undefined ? "seen" : "undelivered" → "seen"
+it("CS-RECEIPT-REFUSED: A message its agent refused in a turn of its own reads not delivered, while the turn runs and once it is over with nothing drawn; one whose turn broke off without a reason of its own claims nothing new; breaks: words the agent never had read as seen, and the person waits for an answer", () => {
+  const drawn = {
+    stretchByIndex: new Map([[0, { aside: false, turnId: "t1", turnKey: "k" }]]),
+    turns: [],
+  } as never;
+  const undrawn = { stretchByIndex: new Map(), turns: [] } as never;
+  const came = new Set(["t1"]);
+  const sent = (notDelivered?: object) =>
+    ({ createdAt: "2026-12-19T00:00:01.000Z", turnId: "t1", notDelivered }) as never;
+  const refused = sent({ state: "refused", why: "The agent would not take it." });
+  for (const structure of [drawn, undrawn]) {
+    expect(messageReceipt(refused, structure, 0, came)).toBe("undelivered");
+    expect(messageReceipt(sent({ state: "unknown" }), structure, 0, came)).toBe("seen");
+    expect(messageReceipt(sent(), structure, 0, came)).toBe("seen");
+  }
+});
+
 /** Messages sent one after another, each refused before the Mate did anything. */
 const refusedMessages = (reasons: ReadonlyArray<string>, from?: ItemFrom) => {
   const runs = reasons.map((reason, index) =>

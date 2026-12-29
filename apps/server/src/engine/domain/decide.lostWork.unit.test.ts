@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { ConversationId, wakeId, type Principal } from "@t3tools/contracts";
 import type { Command, EffectDraft } from "./command.ts";
-import { HELD_FOR_SEND } from "./decide.lostWork.ts";
+import { HELD_FOR_SEND } from "./state.ts";
 import {
   ended,
   fired,

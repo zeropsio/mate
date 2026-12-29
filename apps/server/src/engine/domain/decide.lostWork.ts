@@ -8,7 +8,13 @@
 import { wakeId as deriveWakeId, type SessionCloseReason, WORK_ALIVE } from "@t3tools/contracts";
 import { listWords } from "@t3tools/shared/listWords";
 
-import { activeRun, crewCarriesOn, type ConversationState, type RunRecord } from "./state.ts";
+import {
+  HELD_FOR_SEND,
+  activeRun,
+  crewCarriesOn,
+  type ConversationState,
+  type RunRecord,
+} from "./state.ts";
 import { ENGINE, type StepBuilder, needsPrepare, type LostWork } from "./decide.step.ts";
 
 /** How the note says a person's Stop ended the work: never a restart (Milo called it one). */
@@ -59,9 +65,6 @@ const workNotes = (b: StepBuilder) =>
 export const personStopped = (state: ConversationState): boolean =>
   state.closing?.reason === "stop" ||
   (state.latestRunId !== null && state.runs[state.latestRunId]?.stopAsked != null);
-
-/** A lost-work note held for the next send: it never fires on its own. */
-export const HELD_FOR_SEND = Number.MAX_SAFE_INTEGER;
 
 /** What the Mate is told of work its session lost, by the work's own titles. */
 const lostWorkText = (titles: ReadonlyArray<string | null>, how: string): string => {

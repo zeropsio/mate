@@ -19,7 +19,7 @@ import { ENGINE_ACTOR, Rejected, type StepBuilder, isLive } from "./decide.step.
 import { sleepingTurn } from "./decide.asleep.ts";
 import { workLives } from "./decide.lostWork.ts";
 import { turnDueWakeId, closeSession } from "./decide.sessions.ts";
-import { heldByLimit, queueRun } from "./decide.queue.ts";
+import { cutWork, queueRun } from "./decide.queue.ts";
 import { admitNext, endRun, actsForSomeone } from "./decide.runs.ts";
 import { applyTurnSettings, refuseOverWork } from "./decide.settings.ts";
 import { steerInto } from "./decide.steer.ts";
@@ -172,12 +172,27 @@ export const releaseTaskTake = (
   command: Extract<Command, { _tag: "ReleaseTaskTake" }>,
 ): void => {
   const { taskId, runId } = command;
-  b.emit({ _tag: "TaskTakeReleased", taskId, runId });
-  // The person took the task from its Mate: its run stops, queued, at work or waiting for a limit
-  // to lift, as their Stop would.
   const run = goneOnAs(b.state, runId);
+  const cut = run !== undefined && cutWork(b.state).includes(run);
+  b.emit({ _tag: "TaskTakeReleased", taskId, runId });
+  // The person took the task from its Mate: its run stops, queued, at work or waiting to go on, as
+  // their Stop would.
   if (run === undefined || run.stopAsked !== null) return;
-  if (run.state !== "ended" || heldByLimit(b.state)?.id === run.id) stop(b, run.id);
+  if (cut) return stopCut(b, [run]);
+  if (run.state !== "ended") stop(b, run.id);
+};
+
+/** Ends cut work before it goes on by itself; nothing of it runs. */
+const stopCut = (b: StepBuilder, held: ReadonlyArray<RunRecord>, answers = held[0]): void => {
+  for (const run of held)
+    b.emit({ _tag: "RunStopAsked", runId: run.id, by: b.envelope.principal, effectId: null });
+  liftIdlePause(b);
+  if (answers === undefined) return stopWork(b);
+  b.result = { ...b.result, runId: answers.id };
+  // What the cut turn left running goes with it, unless a turn of the agent's own runs there.
+  if (b.state.activeRunId === null && b.state.closing === null && worksOn(b))
+    closeSession(b, "stop");
+  admitNext(b);
 };
 
 /** The run a run's work is in now: the last that a restart or a usage limit went on with it by itself. */
@@ -337,7 +352,8 @@ const anothersTurn = (
  * ended in time. In time it ends that turn, what goes on with it or carries its words, and the
  * person's own words waiting behind it; so once the turn ended, only such words are still its to
  * stop, and none after a Stop ended the turn, which took them back. Another Mate's message, a brief
- * or a wake that began since is nobody's to stop by it. A turn a usage limit holds has not ended.
+ * or a wake that began since is nobody's to stop by it. The turn seen
+ * is theirs still where it is cut and to go on (`stop`).
  */
 const staleStop = (state: ConversationState, seen: RunId): boolean => {
   const latest =
@@ -348,8 +364,7 @@ const staleStop = (state: ConversationState, seen: RunId): boolean => {
   const first = state.runs[seen];
   if (first === undefined) return longOver(state, seen, latest);
   const turn = Object.values(state.runs).filter(ofTurn);
-  const held = heldByLimit(state)?.id;
-  if (turn.some((run) => run.endedAt === null || run.id === held)) return false;
+  if (turn.some((run) => run.endedAt === null)) return false;
   const endedAt = Math.max(...turn.map((run) => run.endedAt ?? 0));
   // The words seen were taken back while this run was already at work: it is the turn on the screen.
   const wasAtWork =
@@ -385,33 +400,27 @@ export const stop = (
   if (target === undefined && expect !== undefined) {
     // The turn the person saw has ended and a later one runs: neither that turn nor its helpers
     // are theirs to stop, only the words their control drew.
+    // The turn itself, where it is cut and to go on, is theirs still.
     if (drawn === undefined ? staleStop(b.state, expect) : anothersTurn(b.state, expect, drawn)) {
-      const first = waiting[0];
-      if (drawn === undefined || first === undefined)
-        throw new Rejected("run-ended", "The turn it would stop has ended.");
+      const cut = cutWork(b.state).filter((run) => goesOnWith(b.state, run, isOf([expect])));
+      const words = drawn === undefined ? [] : waiting;
+      const first = cut[0] ?? words[0];
+      if (first === undefined) throw new Rejected("run-ended", "The turn it would stop has ended.");
+      for (const run of words) withdrawRun(b, run);
+      if (cut.length > 0) return stopCut(b, cut);
       b.result = { ...b.result, runId: first.id };
-      for (const run of waiting) withdrawRun(b, run);
       liftIdlePause(b);
       return admitNext(b);
     }
   }
-  const held = heldByLimit(b.state);
-  const stopsHeld = held !== undefined && (target === undefined || target === held.id);
+  const held = cutWork(b.state).filter((run) => target === undefined || target === run.id);
   for (const run of waiting) withdrawRun(b, run);
-  if (stopsHeld) {
-    b.emit({ _tag: "RunStopAsked", runId: held.id, by: b.envelope.principal, effectId: null });
-  }
-  liftIdlePause(b);
   const id = target ?? b.state.activeRunId;
-  if (id === null || (stopsHeld && id === held.id)) {
-    const stopped = stopsHeld ? held : waiting[0];
-    if (stopped === undefined) return stopWork(b);
-    b.result = { ...b.result, runId: stopped.id };
-    // What the held turn left running goes with it, unless a turn of the agent's own runs there.
-    if (b.state.activeRunId === null && b.state.closing === null && worksOn(b))
-      closeSession(b, "stop");
-    return admitNext(b);
-  }
+  if (id === null || held.some((run) => run.id === id))
+    return stopCut(b, held, held[0] ?? waiting[0]);
+  for (const run of held)
+    b.emit({ _tag: "RunStopAsked", runId: run.id, by: b.envelope.principal, effectId: null });
+  liftIdlePause(b);
   const run = b.state.runs[id];
   if (run === undefined) throw new Rejected("unknown-run");
   if (run.state === "ended") throw new Rejected("run-ended");

@@ -29,6 +29,7 @@ import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 import * as told from "./told.ts";
 import {
+  type ArmedWake,
   attachmentsOf,
   crewCarriesOn,
   newerPersonMessage,
@@ -270,6 +271,21 @@ export const wordsOf = (state: ConversationState, run: RunRecord): Words => {
   return { text: `${again}\n\n${own.text}`, files: [...lost.files, ...own.files] };
 };
 
+/**
+ * The gate's words on refused calls that go with a run's message: its own admission's, after those
+ * taken by runs that ended before the agent was told them.
+ */
+export const refusalsFor = (state: ConversationState, run: RunRecord): ReadonlyArray<string> => {
+  const ended = state.endedRuns.flatMap((id) => state.runs[id] ?? []);
+  const lastTold = ended.findLastIndex(
+    (before) =>
+      before.prepare === "done" &&
+      told.hearsWhere(before) &&
+      (before.sendAttempts > 0 || before.startedAt !== null),
+  );
+  return [...ended.slice(lastTold + 1), run].flatMap(({ refused }) => refused ?? []);
+};
+
 /** Whether a run says a message of the person's: its own, or the one the limit it resumes left unread. */
 export const saysUnheard = (state: ConversationState, run: RunRecord): boolean =>
   run.trigger.kind === "person" || (isLimitResume(run) && resumesUnheard(state, run));
@@ -302,30 +318,58 @@ export const resumesUnarchived = (
 ): boolean =>
   !crewCarriesOn(state) &&
   (wake.joins === null || state.runs[wake.joins]?.stopAsked == null) &&
+  !takenFromIt(state, wake.joins) &&
   (!newerPersonMessage(state, wake) || resumesUnheard(state, wake));
 
-/** The run a usage limit ended that goes on by itself once the limit lets it: a Stop still ends it. */
-export const heldByLimit = (state: ConversationState): RunRecord | undefined => {
-  const wake = Object.values(state.wakes).find(({ kind }) => isUsageWake(kind));
-  if (wake === undefined || wake.joins === null || !usageWakeResumes(state, wake)) return undefined;
-  return state.runs[wake.joins];
-};
+/**
+ * The runs a usage limit or a restart ended that go on by themselves, at once or when the archive
+ * is lifted: a Stop still ends them.
+ */
+export const cutWork = (state: ConversationState): ReadonlyArray<RunRecord> =>
+  Object.values(state.wakes).flatMap((wake) => {
+    const run = wake.joins === null ? undefined : state.runs[wake.joins];
+    const goesOn =
+      (isUsageWake(wake.kind) && resumesUnarchived(state, wake)) || continuesCut(state, wake);
+    return goesOn && run !== undefined ? [run] : [];
+  });
 
 /** Why the continuation a restart left will not come, or null while it will. */
 export const continuationOff = (
   state: ConversationState,
   wake: { readonly joins: RunId | null; readonly armedSeq: number },
-): string | null =>
-  state.archived ? "archived" : newerPersonMessage(state, wake) ? "a newer person message" : null;
+): string | null => {
+  if (wake.joins !== null && state.runs[wake.joins]?.stopAsked != null)
+    return "its person stopped it";
+  return state.archived
+    ? "archived"
+    : newerPersonMessage(state, wake)
+      ? "a newer person message"
+      : null;
+};
+
+/**
+ * Whether the task whose brief began a run's work was put back on the Board. An older build left a
+ * release in the archive on the task's take alone, never as the run's Stop.
+ */
+const takenFromIt = (state: ConversationState, id: RunId | null): boolean => {
+  const run = id === null ? undefined : state.runs[id];
+  if (run === undefined) return false;
+  if (run.trigger.kind === "wake") return takenFromIt(state, run.joins);
+  const from = run.personBody?.from;
+  return (
+    from?.kind === "task" &&
+    state.takes.some((take) => take.taskId === from.taskId && take.state === "released")
+  );
+};
+
+const continuesCut = (state: ConversationState, wake: ArmedWake): boolean =>
+  wake.joins !== null &&
+  wake.kind === "restart-continuation" &&
+  continuationOff(state, wake) === null;
 
 /** A restart can leave a continuation pending while the queue is open. */
 const cutWorkDue = (state: ConversationState): boolean =>
-  Object.values(state.wakes).some(
-    (wake) =>
-      wake.joins !== null &&
-      wake.kind === "restart-continuation" &&
-      continuationOff(state, wake) === null,
-  );
+  Object.values(state.wakes).some((wake) => continuesCut(state, wake));
 
 const waitsBehindCutWork = (state: ConversationState, id: RunId): boolean => {
   const from = state.runs[id]?.personBody?.from;
@@ -421,6 +465,8 @@ const deliveryOf = (
 ): "wait" | "not-known" | "taken" | { readonly sendAgain: string } => {
   const run = state.runs[item.runId];
   if (run === undefined || isLive(run)) return "wait";
+  // What its steer settles with says how it went, unless its session goes first.
+  if (steerOnItsWay(state, item) && (at === "own-turn" || "state" in at)) return "wait";
   // A run that goes again takes its messages along: only an ended one's close.
   const settled =
     run.state !== "ended"
@@ -436,6 +482,8 @@ const deliveryOf = (
   if (
     (run.state === "queued" || run.sessionId === at.sessionId) &&
     how !== null &&
+    // Nothing undoes a Stop.
+    run.stopAsked === null &&
     !state.archived &&
     !crewCarriesOn(state) &&
     state.answering[steerEffect(item.id)] === undefined
@@ -469,7 +517,11 @@ export const settleLateSteers = (b: StepBuilder, at: SteerBoundary): void => {
   for (const item of Object.values(b.state.items).filter(openSteer)) {
     const delivery = deliveryOf(b.state, item, at);
     if (delivery === "wait") continue;
-    const { body } = item;
+    // Its session went with the message on its way: nothing will say whether it arrived.
+    const body: SteeredItem["body"] =
+      delivery === "not-known" && steerOnItsWay(b.state, item)
+        ? { ...item.body, delivery: { state: "unknown", at: b.now } }
+        : item.body;
     if (delivery === "taken" || delivery === "not-known") {
       b.emit({ _tag: "ItemClosed", runId: item.runId, itemId: item.id, body });
       continue;

@@ -14,13 +14,18 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import { type ConversationState, type ArmedWake, type RunRecord, crewCarriesOn } from "./state.ts";
+import {
+  HELD_FOR_SEND,
+  type ConversationState,
+  type ArmedWake,
+  type RunRecord,
+  crewCarriesOn,
+} from "./state.ts";
 import { Rejected, type StepBuilder } from "./decide.step.ts";
 import { isUsageWake } from "./evolve.ts";
 import {
   CARD_UNDRAWN,
   stoppedWorkWakeId,
-  HELD_FOR_SEND,
   MCP_READY,
   runPending,
   rearmLostWork,

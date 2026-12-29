@@ -139,6 +139,54 @@ it("ED-STEER-LATE: A message sent into a turn that ended before its send settled
   expect(stopped.state.items[into]?.body).toMatchObject({ delivery: { unread: "waits" } });
 });
 
+const restart: Command = { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] };
+const interrupted = ended(1, { kind: "interrupted" });
+const exited = signal({ kind: "session-exited", reason: "exit 137" });
+/** What happens to a message on its way as the person stops the turn, and how it reads in the end. */
+const STOPPED_ON_ITS_WAY = [
+  ["the agent takes it", [stop(), interrupted, steered], "steered"],
+  ["it fails after the turn", [stop(), interrupted, steerFailed], "refused: no live session"],
+  [
+    "it fails before the turn's end",
+    [stop(), steerFailed, interrupted],
+    "refused: no live session",
+  ],
+  [
+    "the next turn begins, it fails",
+    [stop(), interrupted, send("next"), prepared(2), sent(2), steerFailed],
+    "refused: no live session",
+  ],
+  ["a restart after the turn", [stop(), interrupted, restart], "unknown"],
+  ["a restart before the turn's end", [stop(), restart], "unknown"],
+  ["its agent exits after the turn", [stop(), interrupted, exited], "unknown"],
+  [
+    "not stopped, the next turn begins, it fails",
+    [turnEnded, send("next"), prepared(2), sent(2), steerFailed],
+    "refused: no live session",
+  ],
+] as const;
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | ? !reportsPickup(b.state) && steerOnItsWay(b.state, item) → ? false
+it("ED-STEER-STOPPED: A message still on its way as the person stops the turn says how that came out, where its agent reports no pickup too, and nothing sends it again; breaks: words that never reached the agent read as sent for ever, or a Stop is undone by the message it caught on its way", () => {
+  const rows = STOPPED_ON_ITS_WAY.map(([name, after]) => {
+    const { log, state } = play([...atWorkWith(false), ...after]);
+    const last = log.findLast(
+      (event) =>
+        (event._tag === "ItemUpdated" || event._tag === "ItemClosed") && event.itemId === into,
+    );
+    const body = last !== undefined && "body" in last ? last.body : undefined;
+    const delivery = body?.kind === "person" ? body.delivery : undefined;
+    const why = delivery?.why === undefined ? "" : `: ${delivery.why}`;
+    expect(state.items[into], name).toBeUndefined();
+    expect(
+      Object.values(state.runs).some((run) => run.text.includes("more")),
+      name,
+    ).toBe(false);
+    return [name, `${delivery?.state}${why}`];
+  });
+  expect(rows).toEqual(STOPPED_ON_ITS_WAY.map(([name, , reads]) => [name, reads]));
+});
+
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (!unreadSteer(item)) return; → return;
 it("ED-STEER-DROPPED: A message its agent refused reads not delivered with why, in the turn it was sent into or after it; one the agent took, or one a Stop left to take back, stays as it is; breaks: Claude refuses a message and the person waits for an answer to it", () => {
   const dropped = signal({ kind: "message-dropped", turn: into as string as TurnHandle });
@@ -226,4 +274,27 @@ it("ED-BACK-CONTINUE: A Continue taken back before it was sent leaves the turn a
   expect(play([...back, press]).decision._tag).toBe("Accept");
   // Stopped before it was sent, it went on with nothing either.
   expect(play([...cut, press, stop()]).state.runs[r(1)]?.end).toMatchObject({ continuedBy: null });
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | (before.sendAttempts > 0 || before.startedAt !== null), → true,
+it("ED-BACK-REFUSED: Why the agent's calls were refused reaches it with the next message when the one that was to carry it was taken back unsent, and only once; breaks: the person takes a message back and the agent never hears why, so it retries the refused call blind", () => {
+  const why = (words: string) => prepared(1, { kind: "ok", value: { refused: [words] } });
+  const block = (...words: ReadonlyArray<string>) =>
+    `<zerops-refused>\nCalls of yours refused since your last message, and why:\n${words.map((word) => `- ${word}\n`).join("")}</zerops-refused>\n\n`;
+  const told = (steps: Parameters<typeof play>[0]) =>
+    play(steps).effects.flatMap(({ kind, payload }) =>
+      kind === "provider.send" ? [(payload as { readonly text: string }).text] : [],
+    );
+  const back = [send("go"), why("Bash: no"), withdraw(1), opened(1), send("next")];
+  expect(told([...back, prepared(2)])).toEqual([`${block("Bash: no")}next`]);
+  const more = prepared(2, { kind: "ok", value: { refused: ["Edit: no"] } });
+  expect(told([...back, more])).toEqual([`${block("Bash: no", "Edit: no")}next`]);
+  const after = [...back, prepared(2), sent(2), ended(2), send("last"), prepared(3)];
+  expect(told(after)).toEqual(["last"]);
+  const never = settled(r(1), "session.open", { kind: "failed", reason: "no agent" });
+  expect(told([send("go"), why("Bash: no"), never, send("next"), prepared(2), opened(2)])).toEqual([
+    `${block("Bash: no")}next`,
+  ]);
+  const heard = [send("go"), why("Bash: no"), opened(1), sent(1), ended(1), send("next")];
+  expect(told([...heard, prepared(2)])).toEqual(["next"]);
 });

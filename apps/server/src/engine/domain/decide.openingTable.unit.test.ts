@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { Command } from "./command.ts";
 import {
+  T,
   T0,
   atWork,
   ended,
@@ -14,6 +15,7 @@ import {
   send,
   sent,
   settled,
+  signal,
 } from "../testing/scene.ts";
 
 type Steps = Parameters<typeof play>[0];
@@ -44,7 +46,7 @@ const writing: Command = { _tag: "PrepareSession" };
 const toolsReplaced: Command = { _tag: "ReplaceTools" } as Command;
 
 /** The latest `session.open` asked in these steps, settled with what its handler reports of it. */
-const opens = (steps: Steps, session: string): Command => {
+const opens = (steps: Steps, session: string, steer = false): Command => {
   const asked = steps
     .map((_, i) => play(steps.slice(0, i + 1)).effects)
     .flat()
@@ -60,7 +62,7 @@ const opens = (steps: Steps, session: string): Command => {
         driver: payload.driver,
         model: payload.model,
         nativeRef: "native-1",
-        capabilities: { steer: false, inSessionOptions: ["effort"] },
+        capabilities: { steer, steerTaken: steer, inSessionOptions: ["effort"] },
         requestedModel: payload.model,
         instanceId: payload.instanceId,
         options: payload.options ?? [],
@@ -201,6 +203,34 @@ const runsIn = (steps: Steps, session = 2): string => {
   return runsIn([...steps, closed], session);
 };
 
+const HOUR = 60 * 60_000;
+const anaLimited: Steps = [
+  ...anaWorks,
+  signal({ kind: "usage-limit", turn: T(1), resetsAt: T0 + HOUR }),
+];
+/** The run these steps start, once its admission settles. */
+const admitted = (steps: Steps): Steps => [
+  ...steps,
+  settled(play(steps).state.activeRunId!, "run.prepare", { kind: "ok" }),
+];
+
+/** Ana's message sent into a turn that a limit cuts before its agent read it. */
+const anaSteers = (first: Steps[number], change: Steps): Steps => {
+  const before: Steps = [...asking, first, prepared(1)];
+  return admitted([
+    ...before,
+    opens(before, "s1", true),
+    sent(1),
+    atWork(),
+    { _tag: "Steer", runId: r(1), text: "and the docs" },
+    settled(`${r(1)}/i/3`, "provider.steer", { kind: "ok" }),
+    ...change,
+    signal({ kind: "usage-limit", turn: T(1), resetsAt: T0 + HOUR, parks: true }),
+    settled("s1", "session.close", { kind: "ok" }),
+    fired("usage-resume", r(1), T0 + HOUR),
+  ]);
+};
+
 const ANA_WAITS: ReadonlyArray<readonly [string, (change: Steps) => Steps]> = [
   [
     "as its session opens",
@@ -214,6 +244,23 @@ const ANA_WAITS: ReadonlyArray<readonly [string, (change: Steps) => Steps]> = [
     "behind a running turn",
     (change) => [...anaWorks, send("two"), ...change, ended(1), prepared(2)],
   ],
+  [
+    "after a limit cut it",
+    (change) => admitted([...anaLimited, ...change, fired("usage-resume", r(1), T0 + HOUR)]),
+  ],
+  [
+    "after a limit, archived through the reset",
+    (change) =>
+      admitted([
+        ...anaLimited,
+        ...change,
+        { _tag: "Archive" },
+        fired("usage-resume", r(1), T0 + HOUR),
+        { _tag: "Unarchive" },
+      ]),
+  ],
+  ["unread in her turn a limit cut", (change) => anaSteers(send("one"), change)],
+  ["unread in Bo's turn a limit cut", (change) => anaSteers(byBo(send("Bo's")), change)],
 ];
 const wider = mode("full-access");
 const stricter = mode("approval-required");
@@ -222,19 +269,21 @@ const MODES_BY: ReadonlyArray<readonly [string, Steps]> = [
   ["Bo widens", [byBo(wider)]],
   ["Bo's message widens", [byBo(send("Bo's", { settings: { runtimeMode: "full-access" } }))]],
   ["Bo widens, then Ana chooses it too", [byBo(wider), stricter, wider]],
+  ["Bo widens, then Ana chooses the same", [byBo(wider), wider]],
   ["Ana widens", [wider]],
   ["Ana widens, Bo narrows", [wider, byBo(stricter)]],
   ["Ana widens, Bo narrows and widens", [wider, byBo(stricter), byBo(wider)]],
 ];
 const [ASKS, FULL] = ["approval-required", "full-access"];
 const MODES_TABLE = [
-  ["nobody", ASKS, ASKS, ASKS],
-  ["Bo widens", ASKS, ASKS, ASKS],
-  ["Bo's message widens", ASKS, ASKS, ASKS],
-  ["Bo widens, then Ana chooses it too", FULL, FULL, FULL],
-  ["Ana widens", FULL, FULL, FULL],
-  ["Ana widens, Bo narrows", ASKS, ASKS, ASKS],
-  ["Ana widens, Bo narrows and widens", FULL, FULL, FULL],
+  ["nobody", ASKS, ASKS, ASKS, ASKS, ASKS, ASKS, ASKS],
+  ["Bo widens", ASKS, ASKS, ASKS, ASKS, ASKS, ASKS, ASKS],
+  ["Bo's message widens", ASKS, ASKS, ASKS, ASKS, ASKS, ASKS, ASKS],
+  ["Bo widens, then Ana chooses it too", FULL, FULL, FULL, FULL, FULL, FULL, FULL],
+  ["Bo widens, then Ana chooses the same", FULL, FULL, FULL, FULL, FULL, FULL, FULL],
+  ["Ana widens", FULL, FULL, FULL, FULL, FULL, FULL, FULL],
+  ["Ana widens, Bo narrows", ASKS, ASKS, ASKS, ASKS, ASKS, ASKS, ASKS],
+  ["Ana widens, Bo narrows and widens", FULL, FULL, FULL, FULL, FULL, FULL, FULL],
 ];
 
 // witness: apps/server/src/engine/domain/state.ts | : stricter(state.runtimeMode, run.modeAtMost); → : state.runtimeMode;

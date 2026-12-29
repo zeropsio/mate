@@ -306,7 +306,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
     heldRunId !== undefined && ctx.onWithdrawHeldMessage
       ? () => ctx.onWithdrawHeldMessage?.(row.message.id, heldRunId)
       : null;
-  const stoppedUnread = row.message.stoppedUnread;
+  const { notDelivered, stoppedUnread } = row.message;
   const takeBackStopped =
     stoppedUnread?.waits === true && ctx.onTakeBackStopped
       ? (again: boolean) =>
@@ -457,7 +457,10 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
               ) : null}
             </div>
           </div>
-          {row.receipt !== null && row.receipt !== "queued" && row.receipt !== "stopped" ? (
+          {row.receipt !== null &&
+          row.receipt !== "queued" &&
+          row.receipt !== "stopped" &&
+          row.receipt !== "undelivered" ? (
             <MessageReceipt
               receipt={row.receipt}
               speaker={ctx.speaker}
@@ -500,6 +503,17 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
           )}
           onSendAgain={takeBackStopped === null ? null : () => takeBackStopped(true)}
           onTakeBack={takeBackStopped === null ? null : () => takeBackStopped(false)}
+        />
+      ) : null}
+      {row.receipt === "undelivered" && notDelivered?.why !== undefined ? (
+        <StoppedMessageLine
+          why={deliveryWords(
+            { kind: notDelivered.state, why: notDelivered.why },
+            ctx.speaker.name,
+            (at) => formatDayAwareTimestamp(at, ctx.timestampFormat),
+          )}
+          onSendAgain={null}
+          onTakeBack={null}
         />
       ) : null}
       {row.receipt === "unconfirmed" ? (

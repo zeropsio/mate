@@ -104,6 +104,10 @@ const STATES: ReadonlyArray<readonly [name: string, before: Steps, seen?: number
     ],
     3,
   ],
+  [
+    "a restart cut it and it is to go on, a Mate's answer now runs",
+    [...running, atWork(1), told("answer"), at(5, restart)],
+  ],
 ];
 
 const ACTS: ReadonlyArray<readonly [name: string, command: (seen: number) => Command]> = [
@@ -149,6 +153,12 @@ const TABLE = [
     "run-ended",
     "run-ended",
     "stops 2",
+  ],
+  [
+    "a restart cut it and it is to go on, a Mate's answer now runs",
+    "stops 1",
+    "stops 1",
+    "stops 1, stops 2",
   ],
 ];
 
