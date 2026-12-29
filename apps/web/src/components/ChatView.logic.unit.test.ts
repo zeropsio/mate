@@ -349,7 +349,7 @@ it("RPB-CANVAS-KEEPS: Coming back to the window keeps the keys on a design's can
   expect(shouldRefocusComposerOnWindowFocus(button(false), null, null)).toBe(true);
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts | !back.withdrawn && back.saidAgain !== true && input.sentHere.delete(back.messageId), → !back.withdrawn && input.sentHere.delete(back.messageId),
+// witness: apps/web/src/components/ChatView.logic.ts | (back) => back.saidAgain !== true && input.sentHere.delete(back.sentId ?? back.messageId), → (back) => input.sentHere.delete(back.sentId ?? back.messageId),
 it("RPB-REFUSED-TAKENUP: A refused message a Try again says goes back to no composer and keeps its mark, so it comes back when that try is refused too; it is taken up once, as the try begins, never when it was already said again as the conversation was read; breaks: a message Try again sent returns to the composer and goes twice", () => {
   const refused: EngineWordsBack = {
     messageId: "m1",

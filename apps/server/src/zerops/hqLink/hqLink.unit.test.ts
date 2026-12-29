@@ -2533,7 +2533,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | options.mateState?.build({ id: frame.id, delivery: frame.delivery }) ?? Effect.succeed(false) → options.mateState?.build({ id: frame.id, delivery: frame.delivery }) ?? Effect.succeed(true)
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | options.mateState?.build({ id: frame.id, delivery: frame.delivery }) ?? → Effect.succeed(true) ??
 it.effect(
   "HL-NOFILE: A Mate that keeps no state.json acknowledges none of the deliveries that file carries to zcp; breaks: HQ takes a preview's build as delivered and nobody builds it",
   () =>
