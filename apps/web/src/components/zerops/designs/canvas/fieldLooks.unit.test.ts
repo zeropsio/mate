@@ -268,6 +268,9 @@ async function pressed(
   });
   document.removeEventListener("keydown", heard);
   document.removeEventListener("keydown", capture, true);
+  // Nothing of it stays in the document the next cases share.
+  await act(async () => root.unmount());
+  shell.remove();
   stage.remove();
   frameElement.remove();
   return { seen, left: heading() };

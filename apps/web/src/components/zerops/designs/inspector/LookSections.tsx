@@ -182,9 +182,6 @@ export function TypeSection({
 }) {
   const session = useContext(DesignSessionContext);
   const choice = useFieldChoice(session);
-  const screenOfSelection = useDesignSession((state) =>
-    state.selection.kind === "nodes" ? state.selection.screen : null,
-  );
   const holder = given.elements.length === 1 ? given.elements[0] : undefined;
   // Part of the open field's words chosen (or only its caret): its colour, weight and size go on
   // those words alone, and read as theirs.
@@ -381,13 +378,11 @@ export function TypeSection({
         holder !== undefined &&
         holder.node.typable &&
         holder.node.tag !== "a" &&
-        !isDrawn(holder.node.tag) &&
-        screenOfSelection !== null ? (
+        !isDrawn(holder.node.tag) ? (
           <LinkRow
             mayEdit={mayEdit}
             node={holder.node.id}
             part={part?.choice ?? null}
-            screen={screenOfSelection}
             store={session}
           />
         ) : null
