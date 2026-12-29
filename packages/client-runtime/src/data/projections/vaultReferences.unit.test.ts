@@ -64,3 +64,38 @@ it("PJ57: A reference resolves to the service's own value of that name, else to 
     { kind: "value", name: "LOG_LEVEL", scope: { kind: "shared" }, key: "LOG_LEVEL" },
   ]);
 });
+
+// witness: packages/client-runtime/src/data/projections/vaultReferences.ts | const REFERENCE = /\$\{([A-Za-z0-9_]+)(:-[^|}]*)?(?:\|[^|}]*)*\}/g; → const REFERENCE = /\$\{([A-Za-z0-9_]+)\}/g;
+it("PJ-REFMODIFIED: A reference with a default or a modifier resolves to the value the plain one does; breaks: an app that reads a value with a default is not named as its reader and runs on with the old value", () => {
+  for (const template of [
+    "${LOG_LEVEL:-info}",
+    "${LOG_LEVEL:-}",
+    "${LOG_LEVEL|upper}",
+    "${LOG_LEVEL:-info|upper|twice}",
+  ]) {
+    const reader = app({ LOG: template });
+    expect(refsOf(world(reader, { LOG_LEVEL: "debug" }), reader, "LOG"), template).toMatchObject([
+      { kind: "value", name: "LOG_LEVEL", scope: { kind: "shared" }, key: "LOG_LEVEL" },
+    ]);
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/vaultReferences.ts | return { kind: "missing", name, ...(defaulted ? { defaulted: true } : {}) }; → return { kind: "missing", name };
+it("PJ-REFDEFAULTED: A name nothing has is missing, and says so apart where its reference states a default; breaks: an app that gets its default is said to read the literal text", () => {
+  const reader = app({ ADDRESS: "${NOPE:-x}:${NOPE:-}:${NOPE}:${NOPE|upper}" });
+  expect(refsOf(world(reader), reader, "ADDRESS")).toEqual([
+    { kind: "missing", name: "NOPE", defaulted: true },
+    { kind: "missing", name: "NOPE", defaulted: true },
+    { kind: "missing", name: "NOPE" },
+    { kind: "missing", name: "NOPE" },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/vaultReferences.ts | .some(({ name }) => name === key); → .some(({ name, defaulted }) => name === key && !defaulted);
+it("PJ-REFSELFDEFAULT: An entry that references its own name with a default reaches the app as literal text, and so does another entry naming it; breaks: the vault says the app reads a value Zerops never gives it", () => {
+  const reader = app({ KEY: "${KEY:-x}", OTHER: "${KEY}" });
+  for (const entry of ["KEY", "OTHER"])
+    expect(refsOf(world(reader, { KEY: "saved" }), reader, entry), entry).toEqual([
+      { kind: "self", name: "KEY" },
+    ]);
+});

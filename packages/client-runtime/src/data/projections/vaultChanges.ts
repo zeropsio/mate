@@ -99,15 +99,12 @@ function impactOn(view: VaultView, ref: VaultScopeRef, write: VaultWrite): Vault
   const readers = held?.readers ?? [];
   if (write.kind !== "remove")
     return { restart: servicesOf(readers), unread: readers.length === 0, literal: [] };
-  // A service's own value removed: the service itself runs Shared's of that key, if there is one.
-  const fallsBack =
-    ref.kind === "service" &&
-    (scopeIn(view, { kind: "shared" })?.values.some((each) => each.key === write.key) ?? false);
-  const own = (reader: VaultReader) => ref.kind === "service" && reader.serviceId === ref.serviceId;
+  const { shared, defaulted, literal, absent } = afterRemoval(view, ref, write.key, readers);
   return {
-    restart: fallsBack ? servicesOf(readers.filter(own)) : [],
+    restart: servicesOf(shared),
     unread: readers.length === 0,
-    literal: servicesOf(readers.filter((reader) => !(fallsBack && own(reader)))),
+    literal: servicesOf([...literal, ...absent]),
+    ...(defaulted.length > 0 ? { defaulted: servicesOf(defaulted) } : {}),
   };
 }
 
@@ -120,19 +117,50 @@ const throughEntry = (view: VaultView, reader: VaultReader) =>
   reader.via.some((key) => isEntryOf(scopeIn(view, serviceRef(reader.serviceId)), key));
 
 /**
+ * What each reader of a value starts with once it is removed: a service's own value gives way to
+ * Shared's of that key for the service itself; a reader through its entries gets their default
+ * where every reference states one, else the literal text (a vault not read whole may hide such a
+ * reference); one that has it only by its name goes without it.
+ */
+function afterRemoval(
+  view: VaultView,
+  ref: VaultScopeRef,
+  key: string,
+  readers: ReadonlyArray<VaultReader>,
+) {
+  const fallsBack =
+    ref.kind === "service" &&
+    (scopeIn(view, { kind: "shared" })?.values.some((each) => each.key === key) ?? false);
+  const after = {
+    shared: [] as VaultReader[],
+    defaulted: [] as VaultReader[],
+    literal: [] as VaultReader[],
+    absent: [] as VaultReader[],
+  };
+  for (const reader of readers)
+    if (fallsBack && reader.serviceId === ref.serviceId) after.shared.push(reader);
+    else if (!throughEntry(view, reader)) after.absent.push(reader);
+    else if (view.complete && reader.defaulted === true) after.defaulted.push(reader);
+    else after.literal.push(reader);
+  return after;
+}
+
+/**
  * The runtimes a write to `ref` restarts: every one that has the value, the same the vault says run
  * it — those whose zerops.yml entries reference it and, with `byName`, those that have it by its
  * own name, as the platform hands a Shared value to every service and a service's own to that
  * service, unless an entry, or the service's own value over Shared, of that name shadows it. A
  * removal restarts no reader that references it through an entry — it would start on the literal
- * `${KEY}` — unless a service's own value gives way to Shared's of that key. A write to the Mate's
- * own vault restarts nothing.
+ * `${KEY}` — unless its references state a default (and no other write of the batch leaves it on
+ * literal text, `onText`) or its own value gives way to Shared's of that key. A write to the
+ * Mate's own vault restarts nothing.
  */
 function readersToRestart(
   view: VaultView,
   ref: VaultScopeRef,
   write: VaultWrite,
   byName: boolean,
+  onText: ReadonlySet<string> = new Set(),
 ): ReadonlyArray<ServiceName> {
   const scope = scopeIn(view, ref);
   if (scope?.kind === "mate") return [];
@@ -141,13 +169,14 @@ function readersToRestart(
       ? scope?.values.find((each) => each.key === write.key)
       : scope?.values.find((each) => each.id === write.id);
   if (held !== undefined) {
-    const referencing = held.readers.filter((reader) => throughEntry(view, reader));
-    const named = byName ? held.readers.filter((reader) => !throughEntry(view, reader)) : [];
-    if (write.kind !== "remove") return servicesOf([...referencing, ...named]);
-    const fallsBack =
-      ref.kind === "service" &&
-      (scopeIn(view, { kind: "shared" })?.values.some((each) => each.key === write.key) ?? false);
-    return servicesOf(fallsBack ? held.readers : named);
+    if (write.kind !== "remove")
+      return servicesOf(held.readers.filter((reader) => byName || throughEntry(view, reader)));
+    const { shared, defaulted, absent } = afterRemoval(view, ref, held.key, held.readers);
+    return servicesOf([
+      ...shared,
+      ...defaulted.filter((reader) => !onText.has(reader.serviceId)),
+      ...(byName ? absent : []),
+    ]);
   }
   if (write.kind === "remove") return [];
   const referencing = wouldRead(view, ref, write.key);
@@ -210,14 +239,12 @@ export function vaultRemoval(view: VaultView, ref: VaultScopeRef, valueId: strin
     shared: [],
   };
   if (held === undefined || usage !== "apps") return answer;
-  const fallsBack =
-    ref.kind === "service" &&
-    (scopeIn(view, { kind: "shared" })?.values.some((each) => each.key === held.key) ?? false);
-  if (fallsBack) return { ...answer, shared: servicesOf(held.readers) };
+  const { shared, defaulted, literal, absent } = afterRemoval(view, ref, held.key, held.readers);
   return {
     ...answer,
-    literal: servicesOf(held.readers.filter((reader) => throughEntry(view, reader))),
-    absent: servicesOf(held.readers.filter((reader) => !throughEntry(view, reader))),
+    literal: servicesOf(literal),
+    absent: servicesOf([...absent, ...defaulted]),
+    shared: servicesOf(shared),
   };
 }
 
@@ -236,8 +263,15 @@ export function vaultRestarts(
   options: { readonly byName?: boolean } = {},
 ): VaultRestarts {
   const byName = options.byName ?? true;
+  const onText = new Set(
+    writes.flatMap(({ scope, write }) =>
+      write.kind === "remove"
+        ? vaultRemoval(view, scope, write.id).literal.map((each) => each.serviceId)
+        : [],
+    ),
+  );
   const readers = servicesOf([
-    ...writes.flatMap(({ scope, write }) => readersToRestart(view, scope, write, byName)),
+    ...writes.flatMap(({ scope, write }) => readersToRestart(view, scope, write, byName, onText)),
     ...named,
   ]);
   const held = (service: ServiceName) => scopeIn(view, serviceRef(service.serviceId));
@@ -321,10 +355,21 @@ function impactText(change: VaultChange): string {
       : "only you read it: no app does, and it waits on nothing";
   const restarted = change.restarted ?? [];
   if (restarted.length === 0) return impactBefore(change);
-  if (change.kind === "removed")
-    return change.impact.literal.length > 0
-      ? `restarted ${names(restarted)}; ${impactBefore(change)}`
-      : `restarted ${names(restarted)}, which now ${oneOrMany(restarted.length, "runs", "run")} Shared's ${change.key}`;
+  if (change.kind === "removed") {
+    const runsShared = (list: ReadonlyArray<ServiceName>) =>
+      `now ${oneOrMany(list.length, "runs", "run")} Shared's ${change.key}`;
+    const without = withoutValue(change);
+    if (without.length === 0)
+      return `restarted ${names(restarted)}, which ${runsShared(restarted)}`;
+    const shared = restarted.filter((each) =>
+      change.impact.restart.some((service) => service.serviceId === each.serviceId),
+    );
+    return [
+      `restarted ${names(restarted)}`,
+      ...(shared.length === 0 ? [] : [`${names(shared)} ${runsShared(shared)}`]),
+      ...without,
+    ].join("; ");
+  }
   const left = change.impact.restart.filter(
     (service) => !restarted.some((each) => each.serviceId === service.serviceId),
   );
@@ -334,14 +379,31 @@ function impactText(change: VaultChange): string {
 
 export const VAULT_READERS_UNKNOWN = "who reads it is not known yet — the vault was not read whole";
 
+/** What a removal means for the services that no longer get any saved value. */
+function withoutValue({ impact, key }: VaultChange): string[] {
+  const { literal, defaulted = [] } = impact;
+  const gets = (list: ReadonlyArray<ServiceName>) =>
+    oneOrMany(list.length, "it now gets", "they now get");
+  return [
+    ...(literal.length === 0
+      ? []
+      : [`${reads(literal)} — ${gets(literal)} the literal text \${${key}}; stop using it`]),
+    ...(defaulted.length === 0
+      ? []
+      : [`${reads(defaulted)} with a default — ${gets(defaulted)} the default`]),
+  ];
+}
+
 /** What a change means before anything restarted. */
 function impactBefore(change: VaultChange): string {
   const { impact, key } = change;
   if (change.kind === "removed") {
-    if (impact.literal.length > 0)
-      return `${reads(impact.literal)} — ${oneOrMany(impact.literal.length, "it now gets", "they now get")} the literal text \${${key}}; stop using it`;
+    const after = withoutValue(change);
     if (impact.restart.length > 0)
-      return `${reads(impact.restart)} — it runs Shared's ${key} after a restart; restart ${names(impact.restart)}`;
+      after.push(
+        `${reads(impact.restart)} — it runs Shared's ${key} after a restart; restart ${names(impact.restart)}`,
+      );
+    if (after.length > 0) return after.join("; ");
     return impact.partial === true
       ? "who read it is not known — the vault was not read whole"
       : "nothing read it";

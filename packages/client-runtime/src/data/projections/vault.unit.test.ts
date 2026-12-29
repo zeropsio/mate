@@ -515,7 +515,7 @@ it("PJ79: A write to a Mate's own vault restarts no app, though an app's deploy 
   ).toEqual({ restart: [], notRunning: [], deploying: [] });
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | if (write.kind !== "remove") return servicesOf([...referencing, ...named]); → if (write.kind !== "remove") return servicesOf(referencing.length > 0 ? referencing : named);
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | return servicesOf(held.readers.filter((reader) => byName || throughEntry(view, reader))); → return servicesOf(held.readers.filter((reader) => throughEntry(view, reader)));
 it("PJ-HOLDERSRESTART: A save to a Shared value one app's deploy config references restarts every running app that has it, so none is left running the old value", () => {
   const view = viewOf(
     base,
@@ -641,7 +641,7 @@ it("PJ-VAULTMIDRESTART: A value saved while the app that reads it is restarting 
   expect(stage(during(T(17)))).toBe(false);
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | literal: servicesOf(held.readers.filter((reader) => throughEntry(view, reader))), → literal: servicesOf(held.readers),
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | else if (!throughEntry(view, reader)) after.absent.push(reader); → else if (false) after.absent.push(reader);
 it("PJ-REMOVALSTARTS: Removing a Shared value leaves an app whose deploy config references it on the literal text and an app that only has it by its name without it, never both on the literal text", () => {
   const view = viewOf(
     base,
@@ -658,6 +658,176 @@ it("PJ-REMOVALSTARTS: Removing a Shared value leaves an app whose deploy config 
     absent: [{ serviceId: "s-stage", hostname: "appstage" }],
     shared: [],
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/vault.ts | if (ref.kind === "missing" && ref.defaulted !== true && whole) → if (ref.kind === "missing" && whole)
+it("PJ-VAULTDEFAULTED: An entry naming what nothing has waits as literal text only where it states no default; breaks: the vault says an app reads the text of a name while it runs on its default", () => {
+  const view = viewOf(
+    base,
+    sharedAnswer,
+    answered(SERVICES_SCOPE, "serviceVariable", [
+      ...SERVICE_ROWS,
+      entry("s-stage", "SEARCH", "${NOPE:-x}"),
+    ]),
+  );
+  expect(
+    view.notLive.flatMap((fact) => (fact.kind === "missing" ? [[fact.hostname, fact.entry]] : [])),
+  ).toEqual([["appdev", "GONE"]]);
+});
+
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | ...defaulted.filter((reader) => !onText.has(reader.serviceId)), →
+it("PJ-REMOVALDEFAULT: Removing a value restarts the app whose every reference to it states a default and never says it gets the literal text, and spares one with a reference that states none; breaks: an app runs on with a removed value, or starts on the text of its name", () => {
+  const view = viewOf(
+    base,
+    sharedAnswer,
+    answered(SERVICES_SCOPE, "serviceVariable", [
+      ...SERVICE_ROWS,
+      entry("s-app", "FLAG", "${OLD_FLAG:-off}"),
+      entry("s-app", "FLAG_TEXT", "flag=${FLAG}"),
+      entry("s-stage", "FLAG", "${OLD_FLAG:-off}"),
+      entry("s-stage", "FLAG_UPPER", "${OLD_FLAG|upper}"),
+    ]),
+  );
+  const shared = { kind: "shared" } as const;
+  const { id } = valueOf(view, "shared", "OLD_FLAG");
+  const write = { kind: "remove", id, key: "OLD_FLAG", from: "1" } as const;
+  const app = { serviceId: "s-app", hostname: "appdev" };
+  const stage = { serviceId: "s-stage", hostname: "appstage" };
+  const { restart, notRunning, deploying } = vaultRestarts(view, [{ scope: shared, write }], [], {
+    byName: false,
+  });
+  expect([...restart, ...notRunning, ...deploying]).toEqual([app]);
+  expect(vaultRemoval(view, shared, id)).toMatchObject({ literal: [stage], absent: [app] });
+  expect(vaultImpact(view, shared, write)).toMatchObject({ literal: [stage], defaulted: [app] });
+});
+
+// witness: packages/client-runtime/src/data/projections/vaultReferences.ts | into.set(id, defaulted && before !== false); → into.set(id, before ?? defaulted);
+it("PJ-REMOVALEVERYREFERENCE: A removal counts an app as getting a default only when every way the value reaches it states one, through an entry, a saved value or another service's; breaks: an app restarts on the literal text of a removed value", () => {
+  const removalFor = (rows: ReadonlyArray<ReturnType<typeof entry>>) => {
+    const view = viewOf(
+      base,
+      sharedAnswer,
+      answered(SERVICES_SCOPE, "serviceVariable", [...SERVICE_ROWS, ...rows]),
+    );
+    return vaultRemoval(view, { kind: "shared" }, valueOf(view, "shared", "OLD_FLAG").id);
+  };
+  const app = { serviceId: "s-app", hostname: "appdev" };
+  const onText = [
+    [entry("s-app", "A", "${OLD_FLAG:-off}${OLD_FLAG}")],
+    [entry("s-app", "A", "${OLD_FLAG:-off}"), userData("s-app", "URL", "x${OLD_FLAG}")],
+    [
+      entry("s-app", "A", "${OLD_FLAG:-off} ${appstage_URL}"),
+      userData("s-stage", "URL", "x${OLD_FLAG}"),
+    ],
+    [
+      entry("s-app", "F", "${OLD_FLAG:-off}"),
+      entry("s-app", "A", "${F} ${appstage_URL}"),
+      userData("s-stage", "URL", "x${OLD_FLAG}"),
+    ],
+  ];
+  for (const rows of onText) expect(removalFor(rows).literal).toEqual([app]);
+  const defaulted = [
+    entry("s-app", "A", "${appstage_URL}"),
+    userData("s-stage", "URL", "x${OLD_FLAG:-off}"),
+  ];
+  expect(removalFor(defaulted).literal).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | if (fallsBack && reader.serviceId === ref.serviceId) after.shared.push(reader); → if (fallsBack) after.shared.push(reader);
+it("PJ-REMOVALTOSHARED: Removing a service's own value that Shared has too gives Shared's to that service alone, and another reader its default or the literal text; breaks: another app restarts on the literal text and the person reads that it gets Shared's", () => {
+  const appOwn = { kind: "service", serviceId: "s-app" } as const;
+  const app = { serviceId: "s-app", hostname: "appdev" };
+  const stage = { serviceId: "s-stage", hostname: "appstage" };
+  const removed = (template: string) => {
+    const view = viewOf(
+      base,
+      sharedAnswer,
+      answered(SERVICES_SCOPE, "serviceVariable", [
+        ...SERVICE_ROWS,
+        userData("s-app", "OLD_FLAG", "2"),
+        entry("s-stage", "A", template),
+      ]),
+    );
+    const { id } = valueOf(view, "s-app", "OLD_FLAG");
+    const write = { kind: "remove", id, key: "OLD_FLAG", from: "2" } as const;
+    const { restart, notRunning, deploying } = vaultRestarts(view, [{ scope: appOwn, write }]);
+    const restarted = [...restart, ...notRunning, ...deploying];
+    const note = vaultNote([
+      {
+        kind: "removed",
+        key: "OLD_FLAG",
+        hostname: "appdev",
+        scope: appOwn,
+        sensitive: false,
+        at: T(16),
+        impact: vaultImpact(view, appOwn, write),
+        restarted,
+      },
+    ]);
+    return { ...vaultRemoval(view, appOwn, id), restarted, note };
+  };
+  expect(removed("${appdev_OLD_FLAG|upper}")).toMatchObject({
+    shared: [app],
+    literal: [stage],
+    restarted: [app],
+    note: expect.stringContaining(
+      "restarted appdev; appdev now runs Shared's OLD_FLAG; appstage reads it — it now gets the literal text ${OLD_FLAG}; stop using it",
+    ),
+  });
+  expect(removed("${appdev_OLD_FLAG:-off}")).toMatchObject({
+    shared: [app],
+    literal: [],
+    restarted: [app, stage],
+    note: expect.stringContaining(
+      "restarted appdev, appstage; appdev now runs Shared's OLD_FLAG; appstage reads it with a default — it now gets the default",
+    ),
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | ...defaulted.filter((reader) => !onText.has(reader.serviceId)), → ...defaulted,
+it("PJ-REMOVALBATCH: Of two values removed at once, one with a default and one without, the app that reads both is not restarted; breaks: it starts on the literal text of the other", () => {
+  const view = viewOf(
+    base,
+    sharedAnswer,
+    answered(SERVICES_SCOPE, "serviceVariable", [
+      ...SERVICE_ROWS,
+      entry("s-app", "FLAG", "${OLD_FLAG:-off}"),
+      entry("s-app", "PAY", "${STRIPE_KEY}"),
+    ]),
+  );
+  const removing = (key: string) => ({
+    scope: { kind: "shared" } as const,
+    write: { kind: "remove", id: valueOf(view, "shared", key).id, key, from: null } as const,
+  });
+  const restarted = (...keys: string[]) => {
+    const { restart, notRunning, deploying } = vaultRestarts(view, keys.map(removing), [], {
+      byName: false,
+    });
+    return [...restart, ...notRunning, ...deploying].map((each) => each.hostname);
+  };
+  expect(restarted("OLD_FLAG")).toEqual(["appdev"]);
+  expect(restarted("OLD_FLAG", "STRIPE_KEY")).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | else if (view.complete && reader.defaulted === true) after.defaulted.push(reader); → else if (reader.defaulted === true) after.defaulted.push(reader);
+it("PJ-REMOVALPARTIAL: A vault not read whole never restarts an app on a removed value's default; breaks: a reference not yet read starts on the literal text", () => {
+  const view = viewOf(
+    base,
+    sharedAnswer,
+    answered(SERVICES_SCOPE, "serviceVariable", [
+      ...SERVICE_ROWS,
+      entry("s-app", "FLAG", "${OLD_FLAG:-off}"),
+    ]),
+  );
+  const { id } = valueOf(view, "shared", "OLD_FLAG");
+  const write = { kind: "remove", id, key: "OLD_FLAG", from: "1" } as const;
+  const { restart, notRunning, deploying } = vaultRestarts(
+    { ...view, complete: false },
+    [{ scope: { kind: "shared" }, write }],
+    [],
+    { byName: false },
+  );
+  expect([...restart, ...notRunning, ...deploying]).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/data/projections/vaultChanges.ts | if (change.impact.mateOnly === true) → if (change.impact.mateOnly === false)

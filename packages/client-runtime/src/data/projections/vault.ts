@@ -529,7 +529,7 @@ function notLiveOf(
             hostname: scope.hostname,
             entry: entry.key,
           });
-        if (ref.kind === "missing" && whole)
+        if (ref.kind === "missing" && ref.defaulted !== true && whole)
           literal.push({
             kind: "missing",
             serviceId: scope.id,

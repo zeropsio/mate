@@ -118,6 +118,11 @@ export interface VaultReader {
   /** The reader's zerops.yml keys that read it, directly or through a chain. */
   readonly via: ReadonlyArray<string>;
   /**
+   * Every reference that brings it the value states a default (`${KEY:-x}`), which the app gets
+   * once the value is removed. Absent where one would leave the literal text.
+   */
+  readonly defaulted?: true;
+  /**
    * `live`: its containers started after the value last changed; `restart`: they started before —
    * it runs the previous value until it restarts; `unknown`: no start is known.
    */
@@ -146,10 +151,13 @@ export type VaultRef =
   | { readonly kind: "entry"; readonly name: string; readonly key: string }
   /** Made by Zerops: a service's `hostname`, a database's `password`, the project's subdomain. */
   | { readonly kind: "platform"; readonly name: string }
-  /** `KEY: ${KEY}`: the entry shadows the value it names and reaches the app as the literal text. */
+  /**
+   * `KEY: ${KEY}`, also with a default or a modifier: the entry shadows the value it names and
+   * reaches the app as the literal text.
+   */
   | { readonly kind: "self"; readonly name: string }
-  /** Nothing has it: the app reads the literal text `${name}`. */
-  | { readonly kind: "missing"; readonly name: string };
+  /** Nothing has it: the app gets the reference's default, else the literal text `${name}`. */
+  | { readonly kind: "missing"; readonly name: string; readonly defaulted?: true };
 
 /** One fact that is not live yet, with what makes it live. */
 export type VaultNotLive =
@@ -165,7 +173,7 @@ export type VaultNotLive =
    * deploy make it live.
    */
   | { readonly kind: "unread"; readonly scope: VaultScopeRef; readonly key: string }
-  /** A run entry references a name nothing has: the app reads the literal text. */
+  /** A run entry references, with no default, a name nothing has: the app reads the literal text. */
   | {
       readonly kind: "missing";
       readonly serviceId: string;
@@ -223,6 +231,8 @@ export interface VaultImpact {
   readonly unread: boolean;
   /** A removal: services that read it would get the literal text `${KEY}` after their next start. */
   readonly literal: ReadonlyArray<{ readonly serviceId: string; readonly hostname: string }>;
+  /** A removal: services that would get their references' default instead. Absent for none. */
+  readonly defaulted?: ReadonlyArray<{ readonly serviceId: string; readonly hostname: string }>;
   /**
    * Read off a view that was not whole (`VaultView.complete` false): more may read it than listed,
    * and `unread` is never claimed. Absent where the view was whole.

@@ -7,8 +7,9 @@
  * made there). `${host_KEY}` is another service's variable: a name is split at its first `_` only
  * where the part before it is a hostname in the project (hostnames are lowercase letters and
  * digits). `KEY: ${KEY}` reaches the app as the literal text `${KEY}`, and so does every other
- * entry of that service naming `KEY`; a name nothing has stays literal. Renames and chains resolve:
- * through entries, and through plain values that hold references themselves.
+ * entry of that service naming `KEY`, whatever default or modifier follows the name. A name nothing
+ * has gives the reference's default, else stays literal. Renames and chains resolve: through
+ * entries, and through plain values that hold references themselves.
  *
  * @module data/projections/vaultReferences
  */
@@ -44,11 +45,22 @@ export interface RefWorld {
 /** How deep a chain of entries and values is followed. */
 const MAX_DEPTH = 8;
 
-const REFERENCE = /\$\{([A-Za-z0-9_]+)\}/g;
+/** One reference of a template. */
+interface Reference {
+  readonly name: string;
+  /** It states a default (`${KEY:-x}`, an empty one too), which the app gets where nothing has the name. */
+  readonly defaulted: boolean;
+}
 
-/** The names a template references, in order. */
-const parseRefs = (template: string): ReadonlyArray<string> =>
-  [...template.matchAll(REFERENCE)].map((match) => match[1]!);
+/** Zerops' grammar: a name, then an optional `:-default`, then any number of `|modifier`. */
+const REFERENCE = /\$\{([A-Za-z0-9_]+)(:-[^|}]*)?(?:\|[^|}]*)*\}/g;
+
+/** What a template references, in order. */
+const parseRefs = (template: string): ReadonlyArray<Reference> =>
+  [...template.matchAll(REFERENCE)].map((match) => ({
+    name: match[1]!,
+    defaulted: match[2] !== undefined,
+  }));
 
 /** A vault value's identity across scopes. */
 export const valueIdOf = (scope: VaultScopeRef, key: string): string =>
@@ -126,7 +138,7 @@ function lookup(world: RefWorld, service: RefService, name: string): Target {
 
 /** Whether an entry names itself: it, and every entry naming it, reach the app as literal text. */
 const namesItself = (service: RefService, key: string): boolean =>
-  parseRefs(service.entries.get(key) ?? "").includes(key);
+  parseRefs(service.entries.get(key) ?? "").some(({ name }) => name === key);
 
 /** Each reference of one run entry of a service, in order, and where it resolves. */
 export function refsOf(
@@ -134,7 +146,7 @@ export function refsOf(
   service: RefService,
   entryKey: string,
 ): ReadonlyArray<VaultRef> {
-  return parseRefs(service.entries.get(entryKey) ?? "").map((name): VaultRef => {
+  return parseRefs(service.entries.get(entryKey) ?? "").map(({ name, defaulted }): VaultRef => {
     if (name === entryKey) return { kind: "self", name };
     const target = lookup(world, service, name);
     switch (target.kind) {
@@ -147,7 +159,7 @@ export function refsOf(
       case "platform":
         return { kind: "platform", name };
       case "missing":
-        return { kind: "missing", name };
+        return { kind: "missing", name, ...(defaulted ? { defaulted: true } : {}) };
     }
   });
 }
@@ -155,7 +167,8 @@ export function refsOf(
 /**
  * The vault values a template reaches from a service: directly, through the entries it names, and
  * through plain values holding references (resolved where they live — Shared's where they are
- * read). A literal `${KEY}` reaches nothing; a cycle ends; a chain is followed eight steps deep.
+ * read), each with whether every reference to it on the way states a default. A literal `${KEY}`
+ * reaches nothing; a cycle ends; a chain is followed eight steps deep.
  */
 function reach(
   world: RefWorld,
@@ -164,9 +177,9 @@ function reach(
   template: string,
   seen: Set<string>,
   depth: number,
-  into: Map<string, VaultScopeRef>,
+  into: Map<string, boolean>,
 ): void {
-  for (const name of parseRefs(template)) {
+  for (const { name, defaulted } of parseRefs(template)) {
     if (name === entryKey) continue;
     const target = lookup(world, service, name);
     if (target.kind === "entry") {
@@ -178,16 +191,17 @@ function reach(
     }
     if (target.kind !== "value") continue;
     const id = valueIdOf(target.scope, target.key);
-    if (into.has(id)) continue;
-    into.set(id, target.scope);
+    const before = into.get(id);
+    into.set(id, defaulted && before !== false);
+    if (before !== undefined) continue;
     if (target.value === null || depth >= MAX_DEPTH || !target.value.includes("${")) continue;
     reach(world, target.context, null, target.value, seen, depth + 1, into);
   }
 }
 
-/** The values one entry of a service reads, by value id. */
+/** The values one entry of a service reads, by value id, and whether each has a default there. */
 const readsOfEntry = (world: RefWorld, service: RefService, key: string, template: string) => {
-  const into = new Map<string, VaultScopeRef>();
+  const into = new Map<string, boolean>();
   if (!namesItself(service, key))
     reach(
       world,
@@ -201,6 +215,13 @@ const readsOfEntry = (world: RefWorld, service: RefService, key: string, templat
   return into;
 };
 
+/** One service's reading of one value: the keys that bring it, and whether each has a default. */
+interface Reading {
+  readonly service: RefService;
+  readonly via: Set<string>;
+  readonly defaulted: boolean[];
+}
+
 /**
  * Who reads each vault value at run, by value id (`valueIdOf`): every runtime service one of
  * whose entries reaches it, with those entries' keys, and every runtime service that has it in its
@@ -211,18 +232,21 @@ const readsOfEntry = (world: RefWorld, service: RefService, key: string, templat
 export function readersOf(
   world: RefWorld,
 ): ReadonlyMap<string, ReadonlyArray<Omit<VaultReader, "state">>> {
-  const readers = new Map<string, Map<string, { service: RefService; via: Set<string> }>>();
-  const read = (id: string, service: RefService, key: string) => {
+  const readers = new Map<string, Map<string, Reading>>();
+  // `defaulted` is absent for a value the service has by its own name: no reference brings it.
+  const read = (id: string, service: RefService, key: string, defaulted?: boolean) => {
     const byService = readers.get(id) ?? new Map();
     readers.set(id, byService);
-    const reader = byService.get(service.serviceId) ?? { service, via: new Set<string>() };
+    const reader = byService.get(service.serviceId) ?? { service, via: new Set(), defaulted: [] };
     byService.set(service.serviceId, reader);
     reader.via.add(key);
+    if (defaulted !== undefined) reader.defaulted.push(defaulted);
   };
   for (const service of world.services) {
     if (service.kind !== "runtime") continue;
     for (const [key, template] of service.entries)
-      for (const id of readsOfEntry(world, service, key, template).keys()) read(id, service, key);
+      for (const [id, defaulted] of readsOfEntry(world, service, key, template))
+        read(id, service, key, defaulted);
     // Its environment by name: its own values, then Shared's, each under nothing higher.
     for (const key of new Set([...service.own.keys(), ...world.shared.keys()])) {
       if (service.system.has(key) || service.entries.has(key)) continue;
@@ -230,7 +254,8 @@ export function readersOf(
       const value = own ? service.own.get(key) : world.shared.get(key);
       read(valueIdOf(own ? scopeOf(service) : { kind: "shared" }, key), service, key);
       if (value !== null && value !== undefined)
-        for (const id of readsOfEntry(world, service, key, value).keys()) read(id, service, key);
+        for (const [id, defaulted] of readsOfEntry(world, service, key, value))
+          read(id, service, key, defaulted);
     }
   }
   return new Map(
@@ -238,10 +263,11 @@ export function readersOf(
       id,
       [...byService.values()]
         .sort((left, right) => left.service.hostname.localeCompare(right.service.hostname))
-        .map(({ service, via }) => ({
+        .map(({ service, via, defaulted }) => ({
           serviceId: service.serviceId,
           hostname: service.hostname,
           via: [...via].sort(),
+          ...(defaulted.length > 0 && defaulted.every(Boolean) ? { defaulted: true as const } : {}),
         })),
     ]),
   );
