@@ -41,6 +41,8 @@ export class WorkspaceEntries extends Context.Service<
       input: ProjectSearchContentsInput,
     ) => Effect.Effect<ProjectSearchContentsResult, WorkspaceEntriesError>;
     readonly refresh: (cwd: string) => Effect.Effect<void>;
+    /** Drops the folder's indexes, paths and contents: another checkout may sit at its path now. */
+    readonly forget: (cwd: string) => Effect.Effect<void>;
   }
 >()("t3/workspace/WorkspaceEntries") {}
 
@@ -101,6 +103,20 @@ export const make = Effect.gen(function* () {
     },
   );
 
+  // The next read scans the folder whole; a watcher of the old index would follow the old mount.
+  const forget: WorkspaceEntries["Service"]["forget"] = Effect.fn("WorkspaceEntries.forget")(
+    function* (cwd) {
+      const normalizedCwd = yield* normalizeWorkspaceRoot(cwd).pipe(
+        Effect.orElseSucceed(() => cwd),
+      );
+      for (const variant of WorkspaceSearchIndex.WORKSPACE_SEARCH_INDEX_VARIANTS) {
+        yield* workspaceSearchIndexes.invalidate(
+          WorkspaceSearchIndex.workspaceSearchIndexKey(normalizedCwd, variant),
+        );
+      }
+    },
+  );
+
   const search: WorkspaceEntries["Service"]["search"] = Effect.fn("WorkspaceEntries.search")(
     function* (input) {
       const normalizedCwd = yield* normalizeWorkspaceRoot(input.cwd);
@@ -152,7 +168,7 @@ export const make = Effect.gen(function* () {
     },
   );
 
-  return WorkspaceEntries.of({ list, refresh, search, searchContents });
+  return WorkspaceEntries.of({ forget, list, refresh, search, searchContents });
 });
 
 export const layer = Layer.effect(WorkspaceEntries, make).pipe(

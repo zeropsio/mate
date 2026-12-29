@@ -25,6 +25,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import { conversationOfThread, conversationRowOf, MateEngine } from "../engine/MateEngine.ts";
 import { engineLayer, installRequeueVerb, prefoldEngine } from "../engine/layer.ts";
 import { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
+import { WorkspaceEntries } from "../workspace/WorkspaceEntries.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
 import { crewEngineHooks, crewLayer, crewModeOn } from "./crew/crewLayer.ts";
 import { crewDomain } from "./crew/engine/CrewOwner.ts";
@@ -315,7 +316,8 @@ const ZeropsHqLinkLive = Layer.unwrap(
  * again acts once. Who is bound is read from the conversations' records (their lease alone, never
  * their views), only when a call says something new of the leases; a record that could not be read
  * is read again with the next call that reads them. A lease that changed hands has its checkout's
- * git status forgotten and read again: the same alias may be another branch's container now.
+ * git status and file indexes forgotten and read again: the same alias may be another branch's
+ * container now.
  */
 const ZeropsSetupLive = ZeropsSetupModule.layer.pipe(
   Layer.provide(
@@ -335,8 +337,16 @@ const ZeropsLifecycleLive = Layer.unwrap(
   Effect.gen(function* () {
     const engine = yield* MateEngine;
     const vcsStatus = yield* VcsStatusBroadcaster;
+    const workspaceEntries = yield* WorkspaceEntries;
     return ZeropsLifecycle.layer(conversationOfThread, {
-      checkoutChanged: (alias) => vcsStatus.forgetStatus(`${ZEROPS_WORKSPACE_ROOT}/${alias}`),
+      checkoutChanged: (alias) => {
+        const checkout = `${ZEROPS_WORKSPACE_ROOT}/${alias}`;
+        // Off the feed's fiber, as the status is: reading the path can wait on a mount that stopped answering.
+        return Effect.andThen(
+          vcsStatus.forgetStatus(checkout),
+          workspaceEntries.forget(checkout).pipe(Effect.forkDetach, Effect.asVoid),
+        );
+      },
       // A conversation whose record could not be read leaves the list incomplete, never unbound.
       leaseBindings: Effect.map(engine.leases, ({ leases, complete }) => ({
         bindings: leases.map(({ conversationId, lease, taskId, taskTitle }) => ({
