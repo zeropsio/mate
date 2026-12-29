@@ -48,10 +48,9 @@ it("ED45: A restart cuts the live run and arms its continuation: a new run that 
 });
 
 // witness: apps/server/src/engine/domain/decide.restart.ts | state.lastPersonSeq > run.sinceSeq && → state.lastPersonSeq < run.sinceSeq &&
-it("ED46: A restart does not continue a run when a newer person message waits, a Stop was asked, the turn was maintenance or the conversation is archived", () => {
+it("ED46: A restart does not continue a run when a newer person message waits, the turn was maintenance or the conversation is archived", () => {
   const rows = [
     { given: [...running, atWork(), send("newer")], reason: "a newer person message" },
-    { given: [...running, stop()], reason: "a Stop was asked" },
     {
       given: [
         send("/compact", { maintenance: true }),

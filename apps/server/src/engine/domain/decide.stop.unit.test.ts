@@ -367,7 +367,7 @@ it("ED-STOP-TABLE: A Stop that lists the words its control drew takes back exact
     ["another's turn left helpers, listed", nextLeftHelpers, drew(), "refused", [], []],
     ["nothing runs, listed", nothingRuns, drew(2), "taken", [2], [3], true],
     ["nothing runs, none listed", nothingRuns, drew(), "taken", [], [2, 3], true],
-    ["nothing runs, named", nothingRuns, named, "refused", [], [2, 3]],
+    ["nothing runs, named", nothingRuns, named, "taken", [], [2, 3], true],
     ["nothing runs, canvas", nothingRuns, canvas, "taken", [], [2, 3], true],
   ];
   for (const [name, before, command, is, stops, waits, closes = false] of cells) {

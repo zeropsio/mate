@@ -229,8 +229,10 @@ const stopWork = (b: StepBuilder): void => {
  * A person's own message still waiting in the queue (no agent has it): typed or sent by a press, by
  * a person, never a task's brief, another Mate's message or the crew's.
  */
-const waitingWords = (run: RunRecord): boolean =>
-  run.state === "queued" &&
+const waitingWords = (run: RunRecord): boolean => run.state === "queued" && ownWords(run);
+
+/** Whether a run is a person's own message, whatever its state. */
+const ownWords = (run: RunRecord): boolean =>
   run.trigger.kind === "person" &&
   run.principal.kind === "person" &&
   !run.maintenance &&
@@ -285,28 +287,45 @@ const isOf =
   (run: RunRecord): boolean =>
     ids.includes(run.id) || run.folded.some(({ runId }) => ids.includes(runId));
 
+/** The run that went to work last, at work still or ended. */
+const lastAdmitted = (state: ConversationState): RunRecord | undefined =>
+  Object.values(state.runs).reduce<RunRecord | undefined>(
+    (latest, run) =>
+      run.admittedAt !== null && run.admittedAt >= (latest?.admittedAt ?? 0) ? run : latest,
+    undefined,
+  );
+
+/**
+ * Whether `seen`, a turn the engine holds no more, ended long before `run` began. It drops only old
+ * ended runs, so an ordinal it gave out is a run that ended. Where what `run` goes on with was
+ * dropped too, nobody can tell it from the turn seen, and the Stop is obeyed.
+ */
+const longOver = (state: ConversationState, seen: RunId, run: RunRecord): boolean => {
+  const ordinal = Number(seen.slice(seen.lastIndexOf("/") + 1));
+  return (
+    ordinal < state.nextRunOrdinal &&
+    deriveRunId(state.conversationId, ordinal) === seen &&
+    !goesOnWith(state, run, ({ joins }) => joins !== null && state.runs[joins] === undefined)
+  );
+};
+
 /**
  * A Stop that lists the words its control drew (`drawn`) finds another's turn when the run at
  * work is not the one its person saw (`seen`), goes on with neither and carries none of those
- * words; with none at work, when such a run was the last one admitted, after `seen` ended. A turn
- * the engine does not hold is never another's.
+ * words; with none at work, when such a run was the last one admitted, after `seen` ended.
  */
 const anothersTurn = (
   state: ConversationState,
   seen: RunId,
   drawn: ReadonlyArray<RunId>,
 ): boolean => {
-  if (state.runs[seen] === undefined) return false;
-  const runs = Object.values(state.runs);
   const active = state.activeRunId === null ? undefined : state.runs[state.activeRunId];
-  if (active !== undefined) return !goesOnWith(state, active, isOf([seen, ...drawn]));
-  const last = runs.reduce<RunRecord | undefined>(
-    (latest, run) =>
-      run.admittedAt !== null && run.admittedAt >= (latest?.admittedAt ?? 0) ? run : latest,
-    undefined,
-  );
+  const last = active ?? lastAdmitted(state);
   if (last === undefined || last.admittedAt === null) return false;
   if (goesOnWith(state, last, isOf([seen, ...drawn]))) return false;
+  if (state.runs[seen] === undefined) return longOver(state, seen, last);
+  if (active !== undefined) return true;
+  const runs = Object.values(state.runs);
   const over = Math.max(
     ...runs
       .filter((run) => goesOnWith(state, run, isOf([seen])))
@@ -317,26 +336,31 @@ const anothersTurn = (
 
 /**
  * A Stop with no list is stale when the turn its person saw (`seen`, its first run) has ended and
- * the run it would stop — the one at work, else the last to run — began after that: another device
- * began the next turn while the Stop waited on the link. A run that joins the turn, or was queued
- * while it still ran, is the turn the person saw, and one a usage limit holds has not ended; a turn
- * the engine does not hold is never stale.
+ * the run it would stop, the one at work or else the last to go to work, is not one it would have
+ * ended in time. In time it ends that turn, what goes on with it or carries its words, and the
+ * person's own words waiting behind it; so once the turn ended, only such words are still its to
+ * stop, and none after a Stop ended the turn, which took them back. Another Mate's message, a brief
+ * or a wake that began since is nobody's to stop by it. A turn a usage limit holds has not ended.
  */
 const staleStop = (state: ConversationState, seen: RunId): boolean => {
-  if (state.runs[seen] === undefined) return false;
-  const ofTurn = (run: RunRecord) => goesOnWith(state, run, ({ id }) => id === seen);
-  const runs = Object.values(state.runs);
-  const turn = runs.filter(ofTurn);
+  const latest =
+    (state.activeRunId === null ? undefined : state.runs[state.activeRunId]) ?? lastAdmitted(state);
+  if (latest === undefined || latest.admittedAt === null) return false;
+  const ofTurn = (run: RunRecord) => goesOnWith(state, run, isOf([seen]));
+  if (ofTurn(latest)) return false;
+  const first = state.runs[seen];
+  if (first === undefined) return longOver(state, seen, latest);
+  const turn = Object.values(state.runs).filter(ofTurn);
   const held = heldByLimit(state)?.id;
   if (turn.some((run) => run.endedAt === null || run.id === held)) return false;
   const endedAt = Math.max(...turn.map((run) => run.endedAt ?? 0));
-  const latest =
-    (state.activeRunId === null ? undefined : state.runs[state.activeRunId]) ??
-    runs.reduce<RunRecord | undefined>(
-      (last, run) => (last === undefined || run.ordinal > last.ordinal ? run : last),
-      undefined,
-    );
-  return latest !== undefined && !ofTurn(latest) && latest.queuedAt > endedAt;
+  // The words seen were taken back while this run was already at work: it is the turn on the screen.
+  const wasAtWork =
+    latest.admittedAt < endedAt ||
+    (latest.admittedAt === endedAt && latest.ordinal < first.ordinal);
+  if (wasAtWork) return false;
+  const stopped = turn.some((run) => run.admittedAt !== null && run.stopAsked !== null);
+  return stopped || !ownWords(latest) || latest.queuedAt > endedAt;
 };
 
 /**

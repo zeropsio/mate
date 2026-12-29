@@ -61,7 +61,6 @@ export const QUESTION_WAITS = "its question waits for your answer";
 export const continuationRefusal = (state: ConversationState, run: RunRecord): string | null => {
   if (state.archived) return "archived";
   if (cutsInARow(state, run) >= CUTS_IN_A_ROW) return CUT_TOO_OFTEN;
-  if (run.stopAsked !== null) return "a Stop was asked";
   if (run.maintenance) return "a maintenance turn";
   // A message of the person's the agent never read, or a limit's resume saying one, is no work a
   // newer one replaces: both are theirs to have answered, in the order they came.
@@ -133,7 +132,14 @@ export const recovered = (
   }
   const run = activeRun(b.state);
   const crewRun = run !== undefined && crewCarriesOn(b.state);
-  if (run !== undefined && run.state === "sending" && neverSent.has(run.id) && !crewRun) {
+  // A Stop outlives the restart: the run it was asked of ends stopped, and what a close of its was
+  // ending ends as stopped, never as lost.
+  const stopAsked = run !== undefined && isLive(run) && !crewRun ? run.stopAsked : null;
+  const stopped = stopAsked !== null || b.state.closing?.reason === "stop";
+  if (run !== undefined && stopAsked !== null) {
+    const unsent = neverSent.has(run.id) ? "refused" : "unknown";
+    endRun(b, run, { kind: "stopped", by: stopAsked.by }, "inferred-from-restart", unsent);
+  } else if (run !== undefined && run.state === "sending" && neverSent.has(run.id) && !crewRun) {
     // Its send never started: nothing reached the agent, so it goes again, as it was.
     sendAgain(b, run, { reason: "the server restarted before it was sent" });
   } else if (run !== undefined && isLive(run)) {
@@ -181,13 +187,17 @@ export const recovered = (
       });
     }
   }
-  afterRestart(b, steers);
+  afterRestart(b, steers, stopped);
 };
 
 /** The session is gone with the server, and the queue goes on. */
-const afterRestart = (b: StepBuilder, steers: ReadonlyArray<readonly [EffectId, string]>): void => {
+const afterRestart = (
+  b: StepBuilder,
+  steers: ReadonlyArray<readonly [EffectId, string]>,
+  stopped = false,
+): void => {
   if (b.state.session !== null) {
-    sessionClosed(b, b.state.session.id, "restart");
+    sessionClosed(b, b.state.session.id, stopped ? "stop" : "restart");
   }
   for (const [id, reason] of steers) record(b, id, reason);
   const admitted = activeRun(b.state);

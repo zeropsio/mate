@@ -15,7 +15,7 @@ import type {
 
 import { activeRun, type ConversationState, type RunRecord } from "./state.ts";
 import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
-import { armIdle, PREPARED_IDLE_MS, sessionClosed } from "./decide.sessions.ts";
+import { armIdle, closeSession, PREPARED_IDLE_MS, sessionClosed } from "./decide.sessions.ts";
 import { reopenCarried } from "./decide.carried.ts";
 import { settleDriverAnswer } from "./decide.questions.ts";
 import {
@@ -264,9 +264,11 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
     }
     case "provider.interrupt":
       // The interrupt's acknowledgement is not the turn's end: the run stays until its own turn
-      // ends. An interrupt that failed leaves nothing to wait for, so the Stop ends the run; one
-      // that timed out may still land, so the run waits on its turn (or a second Stop).
+      // ends. An interrupt that failed reached nobody, and the turn may still work: the Stop closes
+      // its session, whose close ends the run. One that timed out may still land, so the run waits
+      // on its turn (or a second Stop).
       if (failure !== null && !timedOut && run.stopAsked !== null && isLive(run)) {
+        if (b.state.session?.id === run.sessionId) return closeSession(b, "stop");
         endRun(b, run, { kind: "stopped", by: run.stopAsked.by }, "stop-asked");
         admitNext(b);
       }

@@ -241,7 +241,7 @@ it("ED36: A turn's end that arrives late never ends the next run, and an item af
     turnEnded,
   ]);
   expect(stopped.log.filter((e) => e._tag === "RunEnded")).toMatchObject([
-    { runId: r(1), end: { kind: "stopped" }, source: "stop-asked" },
+    { runId: r(1), end: { kind: "completed" }, source: "agent" },
   ]);
   const reset = T0 + 3_600_000;
   const limited = play([
