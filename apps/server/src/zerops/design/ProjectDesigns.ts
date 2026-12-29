@@ -34,6 +34,7 @@ import {
   DESIGNS_FOLDER,
   freeName,
   MANIFEST_FILE,
+  PROJECT_HOME,
   readManifest,
   withNotesOf,
 } from "@t3tools/shared/design/format";
@@ -5462,9 +5463,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ),
           );
         const named = names.filter(isDesignName).filter((name) => !held.includes(name));
-        const wanted = [
-          ...new Set([...(yield* Effect.filter(named, knownOrSaid)), ...(steer ? [] : held)]),
-        ];
+        const known = yield* Effect.filter(named, knownOrSaid);
+        const wanted = [...new Set([...known, ...(steer ? [] : held)])];
+        // One the words name that is not here: where it comes, if another Mate saved it, and where
+        // it is made, if not; its turn holds the designs open, so it comes while the agent works.
+        const notHere = named
+          .filter((name) => !known.includes(name))
+          .map(
+            (name) =>
+              `There is no design ${name} here yet: one another Mate saved comes into ${PROJECT_HOME}/${DESIGNS_FOLDER}/${name} by itself within seconds while you work, so look there again before you make it there.`,
+          );
         const until = now + PUT_IN_BEFORE_WORDS_MS;
         yield* Effect.forEach(wanted, (name) => givenNow(conversation, name, until), {
           discard: true,
@@ -5506,7 +5514,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             Effect.as(Effect.logWarning("What a copy's write lost was not told", { cause }), []),
           ),
         );
-        return { copied: copied.map(([name]) => name), renamed: renamed.flat(), kept: told.flat() };
+        return {
+          copied: copied.map(([name]) => name),
+          renamed: renamed.flat(),
+          kept: [...notHere, ...told.flat()],
+        };
       }),
     /**
      * A person draws this design in a conversation's panel (a canvas's write, a step brought back):

@@ -163,7 +163,7 @@ const layer = Layer.mergeAll(
 const MANIFEST = (name: string) =>
   `${JSON.stringify({ name, pages: [{ name: "Main", screens: ["home.html"] }] })}\n`;
 
-// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           ...new Set([...(yield* Effect.filter(named, knownOrSaid)), ...(steer ? [] : held)]), →           ...new Set([...named, ...(steer ? [] : held)]),
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         const known = yield* Effect.filter(named, knownOrSaid); →         const known = named;
 it.live(
   "DG-NEWNAMED: Words that name a design by a folder nobody has (bench-dawn, to be made from bench) keep the project's path: no copy of nothing is made, so the agent makes it where the project's designs are; breaks: the words name an empty copy, the agent makes the design there, and it is in nobody's list of designs",
   () =>
