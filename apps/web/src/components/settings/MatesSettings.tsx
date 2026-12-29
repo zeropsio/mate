@@ -157,7 +157,7 @@ export function MatesSettingsView({
         {hq}
       </SettingsGroup>
       {connectedApps === undefined || connectedApps === null ? null : (
-        <SettingsGroup title="Outside Mate">
+        <SettingsGroup title="Connected apps">
           <ConnectedAppsRow {...connectedApps} />
         </SettingsGroup>
       )}
@@ -165,7 +165,7 @@ export function MatesSettingsView({
   );
 }
 
-const CONNECT_APPS = "Members can connect outside apps";
+const CONNECT_APPS = "Members can use Mate in other apps";
 
 /** The organization's switch; turning it off ends every connected app, so it asks first. */
 function ConnectedAppsRow({
@@ -194,7 +194,7 @@ function ConnectedAppsRow({
               if (!editable) return;
               if (next) return onSet(true);
               void askConfirm({
-                title: "Turn off outside apps?",
+                title: "Turn off connected apps?",
                 description: `Every app connected in ${organization} stops.`,
                 confirm: "Turn off",
                 tone: "destructive",
