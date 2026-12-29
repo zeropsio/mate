@@ -871,7 +871,7 @@ it("ED-DUESENDING: Work that finishes while a run's message is on its way is due
   expect(Object.keys(state.runs)).toEqual([r(1), r(2)]);
 });
 
-// witness: apps/server/src/engine/domain/decide.ownTurns.ts | markStarted(b, b.run(run.id), providerTurnId, turn, "steered", true); → markStarted(b, b.run(run.id), providerTurnId, turn, "steered");
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | markStarted(b, b.run(run.id), providerTurnId, turn, ready ? "steered" : "in-turn", true); → markStarted(b, b.run(run.id), providerTurnId, turn, ready ? "steered" : "in-turn");
 it("ED-JOINTAKES: A turn the agent opens itself on a finished result while a person's message waits takes that result, as any turn of its own does, and the message runs in it; breaks: the result the turn took stays due and the agent's next own turn is taken for Ana's run", () => {
   const { state } = play(
     [turnOver(T(1)), jobDone, { command: send("next"), by: bo }, ownTurn("x1", ["job"])],

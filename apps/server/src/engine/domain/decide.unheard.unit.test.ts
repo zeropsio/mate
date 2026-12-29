@@ -617,7 +617,7 @@ it("ED-UNREAD-BOARD: A message sent to be put on the Board says so again in the 
   );
 });
 
-// witness: apps/server/src/engine/domain/decide.queue.ts |   queueAsSent(b, moved); →   void moved;
+// witness: apps/server/src/engine/domain/decide.queue.ts |   putInOrder(b, order); →   void order;
 it("ED-UNREAD-PLACE: Messages sent into a turn whose session ends before the agent took them are answered in the order all were sent: after one that waited already, before one sent since; breaks: a colleague's later instruction runs first and the earlier one then undoes it", () => {
   const at = (minutes: number, command: Command, by: Principal = ana): Step => ({
     command,
@@ -641,7 +641,7 @@ it("ED-UNREAD-PLACE: Messages sent into a turn whose session ends before the age
   ).toEqual(["first in line", "and the docs", "and the tests", "last in line"]);
 });
 
-// witness: apps/server/src/engine/domain/decide.queue.ts |   standBack(b, moved); →   void standBack;
+// witness: apps/server/src/engine/domain/decide.queue.ts | if (![...moved].some((id) => sentSeq(b, id) < sentSeq(b, run.id))) return; → if ([...moved].some((id) => sentSeq(b, id) < sentSeq(b, run.id))) return;
 it("ED-UNREAD-CORRECTED: A message whose session is replaced before the agent took it is answered before one sent since that waits only for the new session; breaks: the correction runs first and the instruction it corrects then undoes it", () => {
   const model: Command = {
     _tag: "ChooseAgent",

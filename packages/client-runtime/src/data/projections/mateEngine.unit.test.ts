@@ -282,7 +282,7 @@ it("PJ-ONEWAIT: A usage limit's wait runs from the run it ended to the run that 
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (wordsBack && item.delivery.state === "refused" && wentBack(item.runId)) return null; → if (wordsBack && item.delivery.state === "queued" && wentBack(item.runId)) return null;
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (wordsBack && item.delivery.state === "refused" && cameBack) return null; → if (wordsBack && item.delivery.state === "queued" && cameBack) return null;
 it("PJ72: A message whose admission was refused before anything ran goes back to its sender, never into the conversation", () => {
   const state = held({
     runs: [
@@ -409,6 +409,27 @@ it("PJ-WORDSBACK-OTHERS: A message taken back while it waited says when someone 
   });
   expect(engineWordsBack.derive(readsOfState(moved), key)).toMatchObject([
     { messageId: "requeue-1", sentId: "ada-sent", byAnother: true },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const cameBack = stopped || wentBack(item.runId); → const cameBack = wentBack(item.runId);
+it("PJ-WORDSBACK-INTURN: A message stopped as it waited in the agent's own turn goes back to its author and stands in no conversation, though that turn ran; breaks: it stands both in the box and under the stopped card, and the person sends it twice", () => {
+  const stopped = held({
+    runs: [
+      engineRun("thread-ada", 1, {
+        end: { kind: "stopped", by: { kind: "person", subject: "user-ada" } } as never,
+      }),
+    ],
+    items: [
+      personItem(run1, 1, "Also the header", {
+        delivery: { state: "refused", at: null },
+        back: { why: "withdrawn", by: { kind: "person", subject: "user-ada" }, at: 1 },
+      } as never),
+    ],
+  });
+  expect(thread(stopped)?.messages.map((message) => message.text)).toEqual([]);
+  expect(engineWordsBack.derive(readsOfState(stopped), key)).toMatchObject([
+    { text: "Also the header", withdrawn: true },
   ]);
 });
 

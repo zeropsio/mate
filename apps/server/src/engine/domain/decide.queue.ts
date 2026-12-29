@@ -184,19 +184,16 @@ const shownAfter = (state: ConversationState, run: RunRecord, ordinal: number): 
       ordinalOf(item.id) > ordinal,
   );
 
-/** A refusal returns the message to its sender. Only the person can send it again. */
-const canResendAutomatically = (run: RunRecord): boolean =>
-  run.personBody?.delivery.state !== "refused";
-
 /**
  * A live run whose own words the agent gave no sign of having read: still on their way, or their
  * turn began and nothing came of it, not even its taking a message sent into that turn since.
  */
 export const unheardRun = (state: ConversationState, run: RunRecord): boolean => {
-  if (!needsPrepare(run) || !canResendAutomatically(run)) return false;
+  if (!needsPrepare(run)) return false;
   if (run.state === "sending") return true;
   return (
     run.state === "running" &&
+    !refusedInTurn(run) &&
     !shownIn(state, run) &&
     !Object.values(state.items).some(
       (item) =>
@@ -206,6 +203,10 @@ export const unheardRun = (state: ConversationState, run: RunRecord): boolean =>
     )
   );
 };
+
+/** Its message was turned away in the turn the agent had opened itself, and says so: it goes no more by itself. */
+const refusedInTurn = (run: RunRecord): boolean =>
+  run.startedAt !== null && run.personBody?.delivery.state === "refused";
 
 /** Whether the agent showed anything in the run after its own message. */
 const shownIn = (state: ConversationState, run: RunRecord): boolean =>
@@ -223,9 +224,10 @@ const unheardBefore = (state: ConversationState, run: RunRecord): RunRecord | un
   const before = run.joins === null ? undefined : state.runs[run.joins];
   if (!goesOn || before === undefined || before.maintenance || !needsPrepare(before))
     return undefined;
-  if (isLimitResume(run) && !canResendAutomatically(before)) return undefined;
   // Its message moved out of its turn: the copy says it.
   if (before.personBody?.movedTo !== undefined) return undefined;
+  // Only its person says again one its turn refused.
+  if (isLimitResume(run) && refusedInTurn(before)) return undefined;
   const lost =
     before.end?.kind === "crashed" ||
     before.end?.kind === "cut-by-restart" ||
@@ -266,9 +268,9 @@ const saidIn = (
 
 /**
  * The words a Try again says leave the composer that took them (`takenBack`): refused in their
- * turn, they come back once more.
+ * turn, they come back once more. Once they `left` for the agent they are nobody's to take back.
  */
-export const sayAgain = (b: StepBuilder, run: RunRecord): void => {
+export const sayAgain = (b: StepBuilder, run: RunRecord, left?: "left"): void => {
   const { lost } = saidIn(b.state, run);
   if (lost === undefined || isSlashCommand(lost.text)) return;
   for (
@@ -279,8 +281,9 @@ export const sayAgain = (b: StepBuilder, run: RunRecord): void => {
     for (const id of [before.id, ...before.folded.map(({ runId }) => runId)]) {
       const { trigger, personBody } = b.state.runs[id] ?? {};
       if (trigger?.kind !== "person" || personBody?.back === undefined) continue;
-      const { takenBack, ...body } = personBody;
-      if (takenBack === undefined) continue;
+      const { takenBack, back, ...said } = personBody;
+      if (left === undefined && takenBack === undefined) continue;
+      const body = left === undefined ? { ...said, back } : said;
       b.emit({ _tag: "ItemUpdated", runId: id, itemId: trigger.itemId, body });
     }
   }
@@ -332,8 +335,8 @@ export const resumesUnheard = (
 ): boolean => {
   const run = wake.joins === null ? undefined : state.runs[wake.joins];
   if (run?.end?.kind !== "usage-limit" || run.maintenance || shownIn(state, run)) return false;
-  if (run.personBody?.movedTo !== undefined) return false;
-  return canResendAutomatically(run) && saysUnheard(state, run);
+  if (run.personBody?.movedTo !== undefined || refusedInTurn(run)) return false;
+  return saysUnheard(state, run);
 };
 
 /**

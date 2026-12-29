@@ -303,6 +303,59 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
+/** A turn the agent opens itself, on a session that takes a message into it. */
+const opensItsOwn = signal({
+  kind: "turn-started",
+  turn: "own" as TurnHandle,
+  origin: "self",
+  providerTurnId: "own",
+});
+const itsOwnEnded = signal({
+  kind: "turn-ended",
+  turn: "own" as TurnHandle,
+  outcome: { kind: "completed" },
+  source: "agent",
+});
+
+// witness: apps/server/src/engine/read/conversationView.ts | AND json_extract(body_json, '$.movedTo') IS NULL AND NOT → AND NOT
+it.effect(
+  "RS-ASK-MOVED: A message that waited in the agent's own turn and moved out of it, then was taken back, is no ask of its person's; breaks: the menu row names words the person took back",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const before = [send("Fix the footer"), prepared(1), openedOwnTurns, sent(1), ended(1)];
+      const waits = [...before, send("And the menu"), opensItsOwn];
+      const asked = yield* drive(store, initialState(conversation), waits, T0);
+      yield* drive(
+        store,
+        asked.state,
+        [itsOwnEnded, { _tag: "Withdraw", runId: r(3) }],
+        T0 + 1_000,
+      );
+      expect((yield* readConversationView(conversation))?.latestAsk?.text).toBe("Fix the footer");
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/read/conversationView.ts | json_extract(r.trigger_json, '$.itemId') = engine_item.item_id → false
+it.effect(
+  "RS-ASK-OWNTURN: A message that went into a turn the agent had opened itself is its person's latest ask; breaks: the menu row names the ask before it while the Mate works on this one",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const { state } = yield* drive(
+        store,
+        initialState(conversation),
+        [
+          ...[send("Fix the footer"), prepared(1), openedOwnTurns, sent(1), ended(1)],
+          ...[send("And the menu"), opensItsOwn, prepared(2)],
+        ],
+        T0,
+      );
+      expect(state.runs[r(2)]?.personBody?.delivery.state).toBe("steered");
+      expect((yield* readConversationView(conversation))?.latestAsk?.text).toBe("And the menu");
+    }).pipe(Effect.provide(engine)),
+);
+
 /** The running turn asks the person to approve a command: the run waits on their answer. */
 const approvalAsked = signal({
   kind: "request-opened",

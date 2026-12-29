@@ -62,6 +62,7 @@ import {
   nextQueued,
   refusalsFor,
   reportsPickup,
+  sayAgain,
   settleLateSteers,
   steerOnItsWay,
   unheardSteer,
@@ -479,10 +480,12 @@ export const updatePerson = (
  * run (Try again) says nothing of its own: refused, the message it went on with stays back.
  */
 const wordsBack = (run: RunRecord, end: RunEnd, at: number): PersonBody["back"] => {
-  if (!ownWords(run) || run.startedAt !== null) return undefined;
+  // In the agent's own turn its run began, and its words are still here (`waitsInTurn`).
+  const here = waitsInTurn(run);
+  if (!ownWords(run) || (!here && run.startedAt !== null)) return undefined;
   if (end.kind === "failed")
     return run.joins === null ? { why: "refused", by: null, at } : undefined;
-  if (end.kind !== "stopped" || run.admittedAt !== null) return undefined;
+  if (end.kind !== "stopped" || (!here && run.admittedAt !== null)) return undefined;
   if (end.by.kind !== "person" && end.by.kind !== "mate") return undefined;
   const author =
     end.by.kind === "person" &&
@@ -511,8 +514,11 @@ export const endRun = (
     // A crew sends its crewmate's message again itself after a limit or a restart.
     const crewSends =
       crewCarriesOn(b.state) && (end.kind === "usage-limit" || end.kind === "cut-by-restart");
-    if (stopped) updatePerson(b, run, "refused", "it was stopped first");
-    else if (crewSends || answerCarried(b, run) !== undefined) updatePerson(b, run, "refused");
+    if (stopped) {
+      const by = end.kind === "stopped" ? end.by : (run.stopAsked?.by ?? ENGINE);
+      const back = wordsBack(run, { kind: "stopped", by }, b.now);
+      updatePerson(b, run, "refused", "it was stopped first", back);
+    } else if (crewSends || answerCarried(b, run) !== undefined) updatePerson(b, run, "refused");
     else moveOutOfTurn(b, run);
   }
   for (const item of Object.values(b.state.items)) {
@@ -694,6 +700,7 @@ export const markStarted = (
 
 /** A run's words went to the agent, and what they carried with them. */
 export const wordsLeft = (b: StepBuilder, run: RunRecord): void => {
+  sayAgain(b, run, "left");
   spendLostWorkNote(b, run);
   tellTaskStarted(b, run);
   // The message carrying an answer reached the agent: that is the answer's evidence.

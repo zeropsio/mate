@@ -12,6 +12,7 @@ import { localeLine, steeredNote } from "./told.ts";
 import { briefLine } from "../read/brief.ts";
 import {
   ended,
+  fired,
   opened,
   play,
   prepared,
@@ -369,10 +370,10 @@ it("ED-INTURN-MOVES: A message still waiting for its admission when the agent's 
 });
 
 // witness: apps/server/src/engine/domain/decide.queue.ts | for (const message of [...run.folded.map((folded) => ({ ...folded, joins: null })), own]) { → for (const message of [own]) {
-it("ED-INTURN-FOLDED: Each of a person's messages that wait together in the agent's own turn moves out of it under its own id and in its order; breaks: only the last of them reaches the agent", () => {
+it("ED-INTURN-FOLDED: Each of a person's messages that wait together in the agent's own turn moves out of it under its own id and in its order, and reaches the agent once with its file; breaks: only the last of them reaches the agent, or the first without its picture", () => {
   const asked = [
-    ...runningWithSteer,
-    send("first"),
+    ...runningWithPictureSteer,
+    send("first", { attachments: [steeredPicture] }),
     send("second"),
     turnEnded,
     selfTurn(),
@@ -382,8 +383,11 @@ it("ED-INTURN-FOLDED: Each of a person's messages that wait together in the agen
   const { state } = play([...asked, bgEnded()]);
   expect(state.runs[r(2)]?.personBody?.movedTo).toBe(message(4));
   expect(state.runs[r(3)]?.personBody?.movedTo).toBe(message(5));
-  const all = told([...asked, bgEnded(), prepared(5)]);
+  const goes = [...asked, bgEnded(), prepared(5)];
+  const all = told(goes);
   expect(all.at(-1)).toMatch(/first[^]*second/);
+  expect([words(all, "first"), words(all, "second")]).toEqual([1, 1]);
+  expect(play(goes).effects).toMatchObject([{ payload: { attachments: [steeredPicture] } }]);
 });
 
 // witness: apps/server/src/engine/domain/evolve.ts | trigger.kind === "person" ? movedFrom(state, trigger.itemId) : goneOnFrom(state, event); → trigger.kind === "person" ? undefined : goneOnFrom(state, event);
@@ -401,7 +405,7 @@ it("ED-INTURN-MODE: A message that moves out of the agent's own turn keeps the m
   expect(state.runs[r(3)]?.modeAtMost).toBe("approval-required");
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | if (stopped) updatePerson(b, run, "refused", "it was stopped first"); → if (stopped) moveOutOfTurn(b, run);
+// witness: apps/server/src/engine/domain/decide.runs.ts | updatePerson(b, run, "refused", "it was stopped first", back); → moveOutOfTurn(b, run);
 it("ED-INTURN-STOPPED: A message stopped while it waits in the agent's own turn never reaches the agent and reads not delivered; breaks: the person stops the Mate and it starts on the message a moment later", () => {
   const steps = [...idle, send("carry on"), selfTurn(), stop(2), prepared(2), bgEnded()];
   expect(words(told(steps), "carry on")).toBe(0);
@@ -410,6 +414,25 @@ it("ED-INTURN-STOPPED: A message stopped while it waits in the agent's own turn 
     personBody: { delivery: { state: "refused", why: "it was stopped first" } },
   });
   expect(state.runs[r(3)]).toBeUndefined();
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | run.startedAt !== null && run.personBody?.delivery.state === "refused"; → false;
+it("ED-INTURN-REFUSED: A message its admission turned away in the agent's own turn is not sent by itself after a restart or a usage limit; breaks: the person reads why it was not delivered, and it runs later all the same", () => {
+  const no = prepared(2, { kind: "failed", reason: "Your sign-in has expired.", refused: true });
+  const meets = [...idle, send("carry on"), selfTurn(), no];
+  expect(play(meets).state.runs[r(2)]?.personBody?.delivery.state).toBe("refused");
+  const limited = [
+    ...meets,
+    signal({ kind: "usage-limit", turn: BG, resetsAt: T0 }),
+    fired("usage", r(2), T0 + 60_000),
+  ];
+  for (const steps of [[...meets, restarted], limited]) {
+    const { state } = play(steps);
+    expect(state.runs[r(2)]?.personBody?.delivery.state).toBe("refused");
+    const next = Object.keys(state.runs).length;
+    const after = [...steps, prepared(next), opened(next, { session: "s2" })];
+    expect(words(told(after), "carry on")).toBe(0);
+  }
 });
 
 // witness: apps/server/src/engine/domain/decide.steer.ts | if (waitsInTurn(run)) throw new Rejected("run-not-running"); → void 0;

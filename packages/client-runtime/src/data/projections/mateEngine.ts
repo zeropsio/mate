@@ -439,7 +439,10 @@ function messageOf(
       // Refused before anything of its run ran (admission), or taken back while it waited: its
       // words go back to its sender. One whose words are not read whole goes nowhere: it stays here.
       const wordsBack = item.cut?.part !== "text";
-      if (wordsBack && item.delivery.state === "refused" && wentBack(item.runId)) return null;
+      // One stopped as it waited in the agent's own turn goes back too, though that turn ran (`back`).
+      const stopped = item.back !== undefined && item.back.why !== "refused";
+      const cameBack = stopped || wentBack(item.runId);
+      if (wordsBack && item.delivery.state === "refused" && cameBack) return null;
       // Taken back after the Stop that left it unread: it never reached the agent.
       if (wordsBack && item.takenBack !== undefined) return null;
       // Its session ended before the agent read it: it waits as its sender's own message, drawn once.
@@ -2347,7 +2350,10 @@ export function wordsBackOf(
       // A message folded into a later run's turn went, or went back, with that run.
       const run = own?.end?.kind === "folded" ? runs.get(own.end.into) : own;
       if (run === undefined) return [];
-      const withdrawn = withdrawnRun(run);
+      // The engine's own word where its run began as the agent's turn, with its words still here.
+      const stoppedInTurn =
+        run.startedAt !== null && item.back !== undefined && item.back.why !== "refused";
+      const withdrawn = withdrawnRun(run) || stoppedInTurn;
       const refused = run.state === "ended" && run.startedAt === null && run.end?.kind === "failed";
       if (withdrawn && !tookBack(run, item)) return [{ ...entry(true), byAnother: true }];
       if (withdrawn) return [entry(true)];

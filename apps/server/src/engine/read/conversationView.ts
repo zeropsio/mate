@@ -402,7 +402,7 @@ export const readConversationView = (conversationId: ConversationId) =>
         readonly kind: string;
         readonly open?: boolean;
         readonly by?: string;
-        /** Leave out a person's message steered into a running run. */
+        /** Leave out a person's message steered into a running run, unless that run is its own. */
         readonly opening?: true;
         /** Leave out a message a page sent for the person. */
         readonly typed?: true;
@@ -411,6 +411,7 @@ export const readConversationView = (conversationId: ConversationId) =>
         /**
          * Leave out a message its person took back while it waited: its run ended stopped before
          * any agent had it, which leaves its delivery refused, and its words went back to them.
+         * Leave out too one that moved: its copy stands for it.
          */
         readonly kept?: true;
       },
@@ -430,10 +431,10 @@ export const readConversationView = (conversationId: ConversationId) =>
         WHERE conversation_id = ${conversationId} AND kind = ${where.kind}
           ${where.open === undefined ? sql`` : sql`AND state = ${where.open ? "open" : "closed"}`}
           ${where.by === undefined ? sql`` : sql`AND json_extract(by_json, '$.kind') = ${where.by}`}
-          ${where.opening === undefined ? sql`` : sql`AND json_extract(body_json, '$.delivery.state') IS NOT 'steered'`}
+          ${where.opening === undefined ? sql`` : sql`AND (json_extract(body_json, '$.delivery.state') IS NOT 'steered' OR EXISTS (SELECT 1 FROM engine_run r WHERE r.run_id = engine_item.run_id AND json_extract(r.trigger_json, '$.itemId') = engine_item.item_id))`}
           ${where.typed === undefined ? sql`` : sql`AND json_extract(body_json, '$.from.panel') IS NULL AND json_extract(body_json, '$.from.kind') IS NOT 'task-message'`}
           ${where.fromPerson === undefined ? sql`` : sql`AND json_extract(body_json, '$.from.kind') IS NOT 'mate'`}
-          ${where.kept === undefined ? sql`` : sql`AND NOT (json_extract(body_json, '$.delivery.state') = 'refused' AND EXISTS (SELECT 1 FROM engine_run r WHERE r.run_id = engine_item.run_id AND json_extract(r.end_json, '$.kind') = 'stopped'))`}
+          ${where.kept === undefined ? sql`` : sql`AND json_extract(body_json, '$.movedTo') IS NULL AND NOT (json_extract(body_json, '$.delivery.state') = 'refused' AND EXISTS (SELECT 1 FROM engine_run r WHERE r.run_id = engine_item.run_id AND json_extract(r.end_json, '$.kind') = 'stopped'))`}
         ORDER BY opened_seq DESC LIMIT ${limit}
       `;
     const item = (where: Parameters<typeof items>[0]) =>

@@ -256,7 +256,7 @@ it("ED-STEER-OWN: A message that went into the agent's own turn and was refused,
   expect(play([...inOwnTurn, took, stop(), dropped]).events).toEqual([]);
 });
 
-// witness: apps/server/src/engine/domain/decide.queue.ts | run.personBody?.delivery.state !== "refused"; → true;
+// witness: apps/server/src/engine/domain/decide.queue.ts | run.startedAt !== null && run.personBody?.delivery.state === "refused"; → false;
 it("ED-STEER-REFUSED-RESUME: If the agent refuses a message in its own silent turn, a restart or a usage reset continues the work without sending that message again", () => {
   const refused = [
     ...inOwnTurn,
@@ -430,6 +430,20 @@ it("ED-WORDS-KEPT: A waiting message somebody else's Stop cancels stays its auth
   expect(over.state.runs[r(2)]).toBeUndefined();
 });
 
+/** Ben's or Ana's message waits for its admission in a turn the agent opened itself. */
+const waitsInOwnTurn = (by: Principal): Steps => [
+  ...atWorkWith(true).slice(0, -1),
+  turnEnded,
+  { command: send("also"), by },
+  signal({ kind: "turn-started", turn: "bg" as TurnHandle, origin: "self", providerTurnId: "bg" }),
+];
+const theirTurnEnded = signal({
+  kind: "turn-ended",
+  turn: "bg" as TurnHandle,
+  outcome: { kind: "interrupted" },
+  source: "agent",
+});
+
 /** Each way a run ends, and whose words come back by it. */
 const ENDS: ReadonlyArray<
   readonly [name: string, steps: Steps, back: Readonly<Record<ItemId, string>>]
@@ -466,6 +480,21 @@ const ENDS: ReadonlyArray<
     { [itemId(r(2), 1)]: "stopped" },
   ],
   ["a Stop as it is let in", [send("go"), stop(1)], {}],
+  [
+    "its author stops the agent's own turn it waits in",
+    [...waitsInOwnTurn(ana), stop(2), prepared(2), theirTurnEnded],
+    { [itemId(r(2), 1)]: "withdrawn" },
+  ],
+  [
+    "another person stops the agent's own turn it waits in",
+    [...waitsInOwnTurn(ben), stop(2), theirTurnEnded],
+    { [itemId(r(2), 1)]: "stopped" },
+  ],
+  [
+    "the agent's own turn is stopped once it was let in there",
+    [...waitsInOwnTurn(ana), prepared(2), stop(2), theirTurnEnded],
+    {},
+  ],
   [
     "its send fails",
     [
@@ -555,4 +584,21 @@ it("ED-WORDS-RETRIED: Words a Try again says leave the box that took them, so a 
   expect(message(thrice)?.takenBack).toBeUndefined();
   expect(play([...thrice, takeBack(1)]).decision._tag).toBe("Accept");
   expect(message([...first("/review"), ...again(2)])).toMatchObject({ takenBack: true });
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | sayAgain(b, run, "left"); → void sayAgain;
+it("ED-WORDS-LEFT: Words a Try again took to the agent are nobody's to take back any more; breaks: a page opened a day later puts words the agent has answered into the box, and they are sent twice", () => {
+  const again: Steps = [
+    send("Fix the footer"),
+    refusedSignIn(1),
+    send("Try again.", { continues: r(1) }),
+    prepared(2),
+    opened(2),
+  ];
+  const first = (steps: Steps) => play(steps).state.runs[r(1)]?.personBody;
+  expect(first(again)?.back).toBeDefined();
+  const heard = first([...again, sent(2)]);
+  expect(heard).toMatchObject({ text: "Fix the footer", delivery: { state: "refused" } });
+  expect(heard?.back).toBeUndefined();
+  expect(play([...again, sent(2), takeBack(1)]).decision._tag).toBe("Reject");
 });
