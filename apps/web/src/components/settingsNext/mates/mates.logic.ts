@@ -132,6 +132,7 @@ export function matePageOffers<Action extends OfferedAction>(
   return {
     restart: action("restart"),
     start: action("start"),
+    clean: action("clean-server"),
     // The page's menu draws a verb held now (busy, or HQ has not said) disabled, never drops it.
     rename: action("rename-agent"),
     face: action("face"),
@@ -232,7 +233,11 @@ export function matePageMenu<Action extends OfferedAction>(
   offers: Pick<
     ReturnType<typeof matePageOffers<Action>>,
     "restart" | "stop" | "rename" | "face" | "handOver" | "delete"
-  > & { readonly bell?: Action | undefined; readonly stage?: ReadonlyArray<Action> },
+  > & {
+    readonly clean?: Action | undefined;
+    readonly bell?: Action | undefined;
+    readonly stage?: ReadonlyArray<Action>;
+  },
 ): ReadonlyArray<MatePageMenuGroup<Action>> {
   const entry = (action: Action | undefined, label: string, destructive = false) =>
     action === undefined
@@ -241,7 +246,11 @@ export function matePageMenu<Action extends OfferedAction>(
   const readable = (action: Action | undefined, label: string, destructive = false) =>
     entry(action, label, destructive).map((one) => ({ ...one, why: action?.why }));
   return [
-    [...readable(offers.restart, "Restart…"), ...readable(offers.stop, "Stop…")],
+    [
+      ...readable(offers.restart, "Restart…"),
+      ...readable(offers.clean, "Clean server…"),
+      ...readable(offers.stop, "Stop…"),
+    ],
     [
       ...readable(offers.rename, "Rename…"),
       ...readable(offers.face, "Change face…"),

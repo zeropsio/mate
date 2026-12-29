@@ -163,6 +163,7 @@ const NOT_HELD = Atom.make<string | null>(null);
 /** Which Mate a dialog is about, and which dialog it is. */
 type MateDialog =
   | { readonly kind: "restart"; readonly candidate: ZeropsCandidatePresentation }
+  | { readonly kind: "clean-server"; readonly candidate: ZeropsCandidatePresentation }
   | { readonly kind: "stop"; readonly candidate: ZeropsCandidatePresentation }
   /** The End HQ offers on its waiting operation `id` of `operationKind`. */
   | {
@@ -217,6 +218,9 @@ interface DialogPress {
 /** The actions' dialogs load the first time each is asked for. */
 const RestartMateConfirmation = appLazy(() =>
   import("./MateVerbConfirmation").then((module) => ({ default: module.RestartMateConfirmation })),
+);
+const CleanServerDialog = appLazy(() =>
+  import("./CleanServerDialog").then((module) => ({ default: module.CleanServerDialog })),
 );
 const StopMateConfirmation = appLazy(() =>
   import("./MateVerbConfirmation").then((module) => ({ default: module.StopMateConfirmation })),
@@ -1101,6 +1105,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           start(intent.candidate);
           return;
         case "restart":
+        case "clean-server":
         case "stop":
         case "rename":
         case "face":
@@ -1293,6 +1298,13 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           onConfirm={() => {
             restart(dialog.candidate);
           }}
+        />
+      ) : null}
+      {dialog?.kind === "clean-server" ? (
+        <CleanServerDialog
+          projectId={dialog.candidate.project.id}
+          name={rowName(mateRows, dialog.candidate.project.id)}
+          onClose={close}
         />
       ) : null}
       {dialog?.kind === "stop" ? (

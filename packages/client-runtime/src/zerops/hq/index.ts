@@ -22,6 +22,7 @@ export {
   type HqProposalEffect,
   type HqSocket,
   type HqStructure,
+  type HqCleanServer,
   type HqVaultRestartsStart,
   type HqAppContents,
   type OpenHqSocket,

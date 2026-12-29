@@ -73,6 +73,7 @@ export type MateMenuIntent =
       readonly kind:
         | "start"
         | "restart"
+        | "clean-server"
         | "stop"
         | "rename"
         | "face"
@@ -344,6 +345,15 @@ export function mateMenuOffers(
       label: "Restart",
       disabled: busy || restartRuns || changeRuns,
       intent: { kind: "restart", candidate },
+    });
+  }
+  if (verbs.restart) {
+    // Prototype: never disabled, since its dialog also shows a run that goes on.
+    entries.push({
+      id: "clean-server",
+      label: "Clean server…",
+      disabled: false,
+      intent: { kind: "clean-server", candidate },
     });
   }
   if (verbs.stop || (canRetry && mateOperation?.kind === "mate_stop")) {

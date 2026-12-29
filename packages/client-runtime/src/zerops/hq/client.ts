@@ -607,6 +607,31 @@ export type HqProposalEffect =
  * An approval's start: its operation's `id` (made by the client; for `access.set` one of its
  * changes' ids), the proposal's own project (the conversation's) and the reviewed effect.
  */
+/** A Mate's last clean server as HQ holds it. */
+export interface HqCleanServer {
+  readonly id: string;
+  readonly phase: string;
+  readonly state: string;
+  readonly acceptedAt: string;
+  readonly endedAt: string | null;
+  readonly failure: { readonly step?: string; readonly code?: string } | null;
+  readonly receipt: {
+    /** When each phase ended. */
+    readonly at?: Readonly<Record<string, string>>;
+    readonly removed?: ReadonlyArray<string>;
+    readonly newServer?: {
+      readonly wakes?: ReadonlyArray<string>;
+      readonly stopped?: number;
+      readonly conversations?: number;
+      readonly branches?: ReadonlyArray<{
+        readonly repo: string;
+        readonly branch: string;
+        readonly files: ReadonlyArray<string>;
+      }>;
+    };
+  } | null;
+}
+
 /** A vault change's restarts as the tab starts them at HQ; never a value. */
 export interface HqVaultRestartsStart {
   readonly id: string;
@@ -1043,6 +1068,9 @@ export interface HqApi {
    * and starts it, as its `mate_restart` operation. `id` as `startMateDeletion`'s.
    */
   readonly startMateRestart: (projectId: string, start: { readonly id: string }) => Promise<void>;
+  /** Prototype: gives a Mate a clean new server; `cleanServer` reads how the last one stands. */
+  readonly startCleanServer: (projectId: string, start: { readonly id: string }) => Promise<void>;
+  readonly cleanServer: (projectId: string) => Promise<HqCleanServer | null>;
   /**
    * Starts a vault change's restarts with the person's access token (`POST
    * /api/projects/{projectId}/restarts`), before the tab writes its values: HQ restarts
@@ -2852,6 +2880,15 @@ export function makeHqApi(input: {
         signIn: "Sign in with your Zerops account to restart this Mate.",
         inFlight: "The last change to this Mate is still finishing. Restart it once that ends.",
       }),
+    startCleanServer: (projectId, start) =>
+      startOperation(`/api/projects/${encodeURIComponent(projectId)}/clean-server`, start, {
+        signIn: "Sign in with your Zerops account to give this Mate a clean server.",
+        inFlight: "The last change to this Mate is still finishing. Try again once that ends.",
+      }),
+    cleanServer: async (projectId) =>
+      (await (
+        await authorized(`/api/projects/${encodeURIComponent(projectId)}/clean-server`)
+      ).json()) as HqCleanServer | null,
     startMatePower: (projectId, verb, start) =>
       startOperation(`/api/projects/${encodeURIComponent(projectId)}/${verb}`, start, {
         signIn: `Sign in with your Zerops account to ${verb} this Mate.`,
