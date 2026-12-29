@@ -30,6 +30,24 @@ export function wireReload({
   return unsent ? "hold" : "reload";
 }
 
+/**
+ * Whether a text field holds words a reload would lose. A field a person typed into stays unsent while its form is
+ * being saved (`disabled`): the save can still fail, and then its words stand nowhere else.
+ */
+export function unsentField({
+  words,
+  readOnly,
+  disabled,
+  typed,
+}: {
+  readonly words: string;
+  readonly readOnly: boolean;
+  readonly disabled: boolean;
+  readonly typed: boolean;
+}): boolean {
+  return words.trim() !== "" && !readOnly && (typed || !disabled);
+}
+
 /** Whether the page says a newer build is live: once for each build that is not its own. */
 export function newVersionNotice({ page, worker, raised }: BuildsHeard): "raise" | "nothing" {
   if (worker === null || worker === page || worker === raised) return "nothing";

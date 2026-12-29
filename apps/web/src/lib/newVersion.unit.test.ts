@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { newVersionNotice, wireReload } from "./newVersion.logic.ts";
+import { newVersionNotice, unsentField, wireReload } from "./newVersion.logic.ts";
 
 const PAGE = "0.15.101+2352cd8";
 const NEWER = "0.15.101+f2a4852";
@@ -38,4 +38,18 @@ it("WL-RELOADUNSENT: A tab HQ asks to reload while it holds words a person typed
     [{ page: PAGE, reloadedFrom: "unkept", unsent: true }, "notice"],
   ] as const;
   expect(rows.map(([heard]) => wireReload(heard))).toEqual(rows.map(([, does]) => does));
+});
+
+// witness: apps/web/src/lib/newVersion.logic.ts | (typed || !disabled) → !disabled
+it("WL-RELOADSAVING: A field a person typed into holds the reload while its form is being saved, and one that is read-only, empty or was never theirs to type in does not; breaks: the page reloads under a save HQ then refuses, and the words are lost", () => {
+  const field = { words: "My brief", readOnly: false, disabled: false, typed: true };
+  const rows = [
+    [field, true],
+    [{ ...field, disabled: true }, true],
+    [{ ...field, typed: false }, true],
+    [{ ...field, disabled: true, typed: false }, false],
+    [{ ...field, readOnly: true }, false],
+    [{ ...field, words: "  " }, false],
+  ] as const;
+  expect(rows.map(([heard]) => unsentField(heard))).toEqual(rows.map(([, holds]) => holds));
 });

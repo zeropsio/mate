@@ -6,7 +6,7 @@
  */
 import { useSyncExternalStore } from "react";
 
-import { newVersionNotice, wireReload } from "./newVersion.logic";
+import { newVersionNotice, unsentField, wireReload } from "./newVersion.logic";
 
 export const NEW_VERSION_WORDS = {
   name: "New version",
@@ -89,10 +89,23 @@ function makeWireReload(host: WireReloadHost) {
 const TYPED_FIELDS =
   'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"], input[type="password"], input[type="number"], [contenteditable="true"]';
 
+/** The fields a person typed into since the page loaded. */
+const typedInto = new WeakSet<EventTarget>();
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "input",
+    ({ target }) => {
+      if (target !== null) typedInto.add(target);
+    },
+    true,
+  );
+}
+
 function unsentOnPage(): boolean {
   for (const field of document.querySelectorAll<HTMLElement>(TYPED_FIELDS)) {
     if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
-      if (!field.readOnly && !field.disabled && field.value.trim() !== "") return true;
+      const { value: words, readOnly, disabled } = field;
+      if (unsentField({ words, readOnly, disabled, typed: typedInto.has(field) })) return true;
     } else if (
       field.closest("[data-chat-composer-form]") === null &&
       (field.textContent ?? "").trim() !== ""
