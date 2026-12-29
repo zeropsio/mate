@@ -258,9 +258,14 @@ export interface CrewIntegrationService {
     { readonly branch: string; readonly head: string } | null,
     CrewIntegrationError
   >;
+  /**
+   * The commit that landed the assignment on `base`, or on your tree as it stands where there is
+   * no base or its branch is gone. A look Git cannot make fails; it is never "not there".
+   */
   readonly landingEvidence: (
     host: string,
     assignment: string,
+    base?: string | null,
   ) => Effect.Effect<string | null, CrewIntegrationError>;
   readonly dropLandingAnchor: (
     host: string,
@@ -582,10 +587,19 @@ export const make = Effect.gen(function* () {
       return changes;
     });
 
-  const landingEvidence: CrewIntegrationService["landingEvidence"] = (host, assignment) =>
-    run(host, "landingEvidence", findLanding(assignment, "HEAD")).pipe(
-      Effect.map((out) => field(out, "landed-commit") ?? null),
-    );
+  const landingEvidence: CrewIntegrationService["landingEvidence"] = (host, assignment, base) =>
+    run(
+      host,
+      "landingEvidence",
+      (base === undefined || base === null
+        ? `ref=HEAD\n`
+        : `ref=${shellQuote(`refs/heads/${base}`)}\n` +
+          // Only this read tells a branch that is gone (nothing said) from a broken one (a warning).
+          `seen=$(${git("integration", ["for-each-ref", "--format=%(refname)", shellVariable("ref")])} 2>&1) || { printf '%s\\n' "$seen" >&2; exit 1; }\n` +
+          `[ -n "$seen" ] || ref=HEAD\n` +
+          `[ -z "$seen" ] || [ "$seen" = "$ref" ] || { printf '%s\\n' "$seen" >&2; exit 1; }\n`) +
+        findLanding(assignment, shellVariable("ref")),
+    ).pipe(Effect.map((out) => field(out, "landed-commit") ?? null));
 
   const pieceHead: CrewIntegrationService["pieceHead"] = (host, commits) =>
     run(

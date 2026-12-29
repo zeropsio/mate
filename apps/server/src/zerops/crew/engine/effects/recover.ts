@@ -5,8 +5,8 @@
  * unchanged).
  *
  * The landings that must still be in your tree come with the effect (`landings`): the engine
- * keeps its tasks, not the git core's tables. One no longer in your tree's first-parent history
- * is named and no copy comes back, as `recover` itself does for a lost branch or lost work.
+ * keeps its tasks, not the git core's tables. One in the first-parent history of neither its base
+ * nor your tree is named and no copy comes back, as `recover` itself does for a lost branch or lost work.
  *
  * A copy brought back writes no commit. Run again after a crash, `recover` finds a copy its
  * earlier attempt re-added already there and does not add it twice, but cannot tell it from one
@@ -35,8 +35,12 @@ export interface RecoverPayload {
   readonly host: string;
   /** Every writer whose copy lives on the host. */
   readonly specs: ReadonlyArray<RecoverSpec>;
-  /** Every landing from the host's copies that must still be in your tree. */
-  readonly landings: ReadonlyArray<{ readonly assignment: string; readonly title: string }>;
+  /** Every landing from the host's copies that must still be there, with the branch it went into. */
+  readonly landings: ReadonlyArray<{
+    readonly assignment: string;
+    readonly title: string;
+    readonly base?: string | null;
+  }>;
 }
 
 export type RecoverValue =
@@ -58,11 +62,12 @@ export const makeRecover = Effect.gen(function* () {
       settled(
         Effect.gen(function* () {
           const payload = payloadOf<RecoverPayload>(row);
-          const lost = yield* Effect.filter(payload.landings, (landing) =>
-            Effect.map(
-              integration.landingEvidence(payload.host, landing.assignment),
-              (commit) => commit === null,
-            ),
+          const lost = yield* Effect.filter(payload.landings, ({ assignment, base }) =>
+            Effect.gen(function* () {
+              const landed = yield* integration.landingEvidence(payload.host, assignment, base);
+              if (landed !== null) return false;
+              return (yield* integration.landingEvidence(payload.host, assignment)) === null;
+            }),
           );
           if (lost.length > 0) {
             yield* workspace.unfreeze(payload.host, crewIdOfOwner(row.conversationId));

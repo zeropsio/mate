@@ -977,6 +977,44 @@ const cells: ReadonlyArray<Cell> = [
   },
 ];
 
+/** Ada's task landed on a branch your tree does not stand on, its answer lost in a crash. */
+const landedAside = Effect.gen(function* () {
+  const w = yield* world;
+  w.git("branch", "piece");
+  yield* w.workspace.create({ ...KEY, host: "appdev" } as never);
+  w.put(`${COPY}/a.txt`, "ada's\n");
+  yield* w.workspace.commitTurn(KEY, { assignment: "t1", turn: 1 } as never);
+  const landed = yield* w.integration.land({
+    ...KEY,
+    assignment: "t1",
+    title: "Ada's piece",
+    base: "piece",
+  } as never);
+  return { w, landed: landed as { readonly _tag: string; readonly commit: string } };
+});
+
+// witness: apps/server/src/zerops/crew/CrewIntegration.ts | findLanding(assignment, shellVariable("ref")), → findLanding(assignment, "HEAD"),
+it.effect(
+  "CK-LANDEDASIDE: A landing is found on the branch it went into, on your tree once that branch is gone, and a look git cannot make fails; breaks: finished work is named lost, or lands again, because your tree stands on another branch",
+  () =>
+    Effect.gen(function* () {
+      const { w, landed } = yield* landedAside;
+      expect(landed._tag).toBe("landed");
+      const look = (base?: string) => w.integration.landingEvidence("appdev", "t1", base);
+      expect(yield* look("piece")).toBe(landed.commit);
+      expect(yield* look()).toBeNull();
+
+      const ref = w.git("rev-parse", "--git-path", "refs/heads/piece");
+      w.put(ref, "no commit\n");
+      expect(yield* said(look("piece"))).toMatch(/^failed: /);
+
+      w.put(ref, `${landed.commit}\n`);
+      w.git("merge", "-q", "--ff-only", "piece");
+      w.git("branch", "-D", "piece");
+      expect(yield* look("piece")).toBe(landed.commit);
+    }),
+);
+
 const table: Array<string> = [];
 it.effect.each(cells)("CK-$id: $state / $event: $answer", (cell) =>
   Effect.gen(function* () {

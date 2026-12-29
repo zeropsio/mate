@@ -583,8 +583,12 @@ export type CrewEffectPayload =
       readonly specs: ReadonlyArray<
         { readonly handle: string; readonly setup: string | null } & LaneEnvironment
       >;
-      /** Every landing from the host's copies, which must still be in your tree. */
-      readonly landings: ReadonlyArray<{ readonly assignment: string; readonly title: string }>;
+      /** Every landing from the host's copies, which must still be there, on its base or your tree. */
+      readonly landings: ReadonlyArray<{
+        readonly assignment: string;
+        readonly title: string;
+        readonly base?: string | null;
+      }>;
     }
   | {
       readonly kind: "crew.sweep";

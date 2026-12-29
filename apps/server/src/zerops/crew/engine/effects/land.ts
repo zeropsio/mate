@@ -2,11 +2,12 @@
  * `crew.land` (replay-safe): a checked copy landed on your tree as one squash
  * commit (`CrewIntegration.land`, unchanged: its anchor, its fast-forward, git's refusals).
  *
- * A landing's own evidence is its `Crew-Assignment:` trailer in your tree's first-parent history:
+ * A landing's own evidence is its `Crew-Assignment:` trailer in its base's first-parent history:
  * one landing per task, which HQ's squash merge carries onto main where a sha does not. Run again
  * after a crash, the handler first reads it; a landing that went through is adopted — the copy
  * moved to it as the landing would have, its anchor dropped, the copy's last landing recorded —
- * and answered as already landed without asking the integration to land it again.
+ * and answered as already landed without asking the integration to land it again. A look that
+ * fails leaves the answer to the landing, which looks again under its lock.
  *
  * @module zerops/crew/engine/effects/land
  */
@@ -47,19 +48,27 @@ export const makeLand = Effect.gen(function* () {
   const workspace = yield* CrewWorkspace;
   const store = yield* CrewStore;
 
-  const adopt = (row: EffectRow) =>
+  /** The copy stands where the landing would have left it, recorded. */
+  const landedBefore = (row: EffectRow, payload: LandPayload, commit: string) =>
     Effect.gen(function* () {
-      const payload = payloadOf<LandPayload>(row);
       const key = laneKey(row, payload.handle);
       const lane = yield* store.requireLane(key.crew, key.handle);
-      const commit = yield* integration.landingEvidence(lane.host, payload.assignment);
-      if (commit === null) return Option.none<EffectOutcome>();
-      // The copy stands where the landing would have left it, recorded.
       if (lane.lastLanding !== commit) {
         yield* workspace.adopt(key, { operation: row.effectId, landed: commit });
       }
       yield* integration.dropLandingAnchor(lane.host, payload.assignment);
       const value: LandValue = { _tag: "already-landed", commit };
+      return value;
+    });
+
+  const adopt = (row: EffectRow) =>
+    Effect.gen(function* () {
+      const payload = payloadOf<LandPayload>(row);
+      const { crew, handle } = laneKey(row, payload.handle);
+      const { host } = yield* store.requireLane(crew, handle);
+      const commit = yield* integration.landingEvidence(host, payload.assignment, payload.base);
+      if (commit === null) return Option.none<EffectOutcome>();
+      const value = yield* landedBefore(row, payload, commit);
       return Option.some<EffectOutcome>({ kind: "ok", value });
     }).pipe(Effect.orElseSucceed(() => Option.none<EffectOutcome>()));
 
@@ -68,9 +77,15 @@ export const makeLand = Effect.gen(function* () {
     adopt,
     run: (row) =>
       settled(
-        Effect.map(integration.land(inputOf(row, payloadOf<LandPayload>(row))), (outcome) =>
-          done(outcome satisfies LandValue),
-        ),
+        Effect.gen(function* () {
+          const payload = payloadOf<LandPayload>(row);
+          const outcome: LandValue = yield* integration.land(inputOf(row, payload));
+          return done(
+            outcome._tag === "already-landed"
+              ? yield* landedBefore(row, payload, outcome.commit)
+              : outcome,
+          );
+        }),
       ),
   } satisfies EffectHandler;
 });

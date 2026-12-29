@@ -157,7 +157,11 @@ export const recover = (b: Builder, host: string): void => {
       })),
       landings: tasksInOrder(b.state)
         .filter((task) => task.landedCommit !== null && handles.has(task.owner))
-        .map((task) => ({ assignment: taskAssignment(task), title: task.title })),
+        .map((task) => ({
+          assignment: taskAssignment(task),
+          title: task.title,
+          base: task.base ?? null,
+        })),
     },
     host,
     { host },
