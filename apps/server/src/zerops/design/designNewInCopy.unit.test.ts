@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { diffOps } from "@t3tools/shared/design/ops";
+import { diffOps, fileOps } from "@t3tools/shared/design/ops";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -145,6 +145,26 @@ const juno = Effect.gen(function* () {
         ANA as never,
       );
     });
+  /** Ana's act on another file than Home: design.json by its entries, a page by likeness. */
+  const actOn = (file: string, change: (text: string) => string) =>
+    Effect.gen(function* () {
+      const held = told.get(file)!;
+      const stamp = { seat: "id-Juno.tab", clock: ++clock };
+      const text = change(held.text);
+      const ops = fileOps(
+        file,
+        { text: held.text, ids: new Map((held.ids ?? []).map((id, n) => [n, id])) },
+        text,
+        stamp,
+      );
+      yield* designs.write(
+        {
+          path: PATH,
+          edits: [{ file, base: held.revision, text, steps: [{ ...stamp, ops }] }],
+        } as never,
+        ANA as never,
+      );
+    });
   yield* project.ready;
   yield* designs.write(
     {
@@ -168,7 +188,7 @@ const juno = Effect.gen(function* () {
       if (home !== undefined && holds(home)) resume(Effect.void);
       else waiting.push({ holds, done: () => resume(Effect.void) });
     });
-  return { say, call, words, act, at, ws, toldHome };
+  return { say, call, words, act, actOn, at, ws, toldHome, told };
 });
 
 const layer = Layer.mergeAll(
@@ -347,4 +367,72 @@ it.live(
       );
     }).pipe(Effect.scoped, Effect.provide(layer)),
   60_000,
+);
+
+// witness: apps/server/src/zerops/design/designSteps.ts |       (by?.kind === "person" →       (by?.kind === "person" && false
+it.live(
+  "DG-RENAMEROWS: The law's rows a rename and a list in design.json play through a copy: a mv to a free name after Ana typed in the page, unseen, leaves the page standing twice, hers with her words, the agent told and she not; a mv onto Home after she typed in Home, unseen, leaves her words standing on Home; design.json written from an older copy that lacks the list she added keeps her list; breaks: a rename or a list write takes away what a person did that the agent never saw, without a word",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const dir = `${mate.ws}/app-designs/.drawing/cA/design/shop`;
+      const design = `${mate.ws}/app-designs/design/shop`;
+      const read = (file: string) =>
+        Effect.flatMap(fs.exists(`${design}/${file}`), (there) =>
+          there ? fs.readFileString(`${design}/${file}`) : Effect.succeed(null),
+        );
+      const run = (n: string, command: string) =>
+        mate.call("cA", n, "Bash", "command_execution", { command }, true);
+      // E3: her list in design.json, unseen; the agent writes design.json from its copy, renamed.
+      yield* mate.words("cA", "Work on app-designs/design/shop please");
+      yield* mate.actOn("design.json", (text) => {
+        const json = JSON.parse(text) as { pages: Array<{ name: string; screens: Array<string> }> };
+        json.pages.push({ name: "Phone", screens: ["home.html"] });
+        return `${JSON.stringify(json)}\n`;
+      });
+      yield* Effect.sleep("2 seconds");
+      const copied = JSON.parse(yield* fs.readFileString(`${dir}/design.json`)) as { name: string };
+      yield* fs.writeFileString(
+        `${dir}/design.json`,
+        `${JSON.stringify({ ...copied, name: "Shop two" })}\n`,
+      );
+      yield* run("w1", `python3 rename.py ${dir}/design.json`);
+      yield* Effect.sleep("2 seconds");
+      const list = JSON.parse((yield* read("design.json")) ?? "{}") as {
+        name?: string;
+        pages?: Array<{ name: string }>;
+      };
+      // E2: her words on Home, unseen; the agent moves its other page onto Home.
+      yield* fs.writeFileString(`${dir}/other.html`, page(h1("Other")));
+      yield* run("w2", `cat > ${dir}/other.html`);
+      yield* Effect.sleep("2 seconds");
+      yield* mate.words("cA", "Put the other page in Home's place");
+      yield* mate.act((text) => text.replace(">Old<", ">Ana's words<"));
+      yield* mate.toldHome((text) => text.includes("Ana's words"));
+      yield* fs.rename(`${dir}/other.html`, `${dir}/home.html`);
+      yield* run("w3", `mv ${dir}/other.html ${dir}/home.html`);
+      yield* Effect.sleep("2 seconds");
+      const home = (yield* read("home.html")) ?? "";
+      // E1: her words on Home, unseen; the agent moves Home to a free name.
+      yield* mate.words("cA", "Rename Home please");
+      yield* mate.act((text) => text.replace("Ana's words", "Ana's later words"));
+      yield* mate.toldHome((text) => text.includes("Ana's later words"));
+      yield* fs.rename(`${dir}/home.html`, `${dir}/start.html`);
+      yield* run("w4", `mv ${dir}/home.html ${dir}/start.html`);
+      yield* Effect.sleep("2 seconds");
+      const said = yield* mate.words("cA", "Thanks");
+      assert.deepStrictEqual(
+        [
+          list.name,
+          (list.pages ?? []).some((one) => one.name === "Phone"),
+          home.includes("Ana's words"),
+          ((yield* read("home.html")) ?? "").includes("Ana's later words"),
+          (yield* read("start.html")) !== null,
+          said.includes("home.html was not deleted"),
+        ],
+        ["Shop two", true, true, true, true, true],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  90_000,
 );
