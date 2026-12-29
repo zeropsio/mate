@@ -142,6 +142,11 @@ export class EventsUnreadable extends Data.TaggedError("EventsUnreadable")<{
   readonly conversationId: ConversationId;
 }> {}
 
+/** A sign-out could not ask every session to close, or could not read which there are. */
+export class SessionsNotStopped extends Data.TaggedError("SessionsNotStopped")<{
+  readonly cause: unknown;
+}> {}
+
 /** A wake the engine will not arm, in the sentence its caller reports. */
 export class WakeRefused extends Data.TaggedError("WakeRefused")<{
   readonly message: string;
@@ -253,11 +258,15 @@ export interface MateEngineService {
    * changed, from the record alone; none while it cannot be read. It moves only with `turnChanges`.
    */
   readonly turn?: Effect.Effect<MateTurn | undefined>;
-  /** Stops every live session on these instances (a sign-out); best-effort, never fails. */
+  /**
+   * Asks every live session on these instances to close (a sign-out), or only those opened
+   * before `openedBefore` (ISO 8601); one that cannot be asked keeps none of the others.
+   */
   readonly stopSessionsOn: (
     instanceIds: ReadonlyArray<string>,
     cause: StopCause,
-  ) => Effect.Effect<void>;
+    openedBefore?: string,
+  ) => Effect.Effect<void, SessionsNotStopped>;
   /**
    * The agents' tools were replaced (the loader committed zcp generation `generation`): every open
    * session closes once at rest, and its next run resumes on a new one with the new tools; never

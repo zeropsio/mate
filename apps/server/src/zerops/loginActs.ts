@@ -30,6 +30,11 @@ export const BY_SERVER: unique symbol = Symbol("loginActs/server");
  */
 export interface Offboarder {
   readonly ends: (person: ZeropsUserId) => boolean;
+  /**
+   * Given, only the sessions an earlier sign-out left are stopped, those opened before this
+   * (ISO 8601): the credential and the later ones may be another person's.
+   */
+  readonly sessionsBefore?: string;
 }
 
 /** Who asks for an act: a session, by its subject, or the server itself. */

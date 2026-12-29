@@ -2,20 +2,32 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import type { ZeropsLogin } from "@t3tools/contracts";
 import { ZeropsUserId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Ref from "effect/Ref";
+import * as TestClock from "effect/testing/TestClock";
 
 import type { ComputerRecord } from "./computer/record.ts";
-import { make } from "./ZeropsOffboarding.ts";
+import { isOffboarder } from "./loginActs.ts";
+import { keepChecking, make } from "./ZeropsOffboarding.ts";
 import { make as makeProjectSigners } from "./ZeropsProjectSigners.ts";
-import type { SignOutTarget } from "./ZeropsSignOut.ts";
-import { memorySignInStore, signInStoreAt, ZeropsSignIns } from "./zeropsSignIns.ts";
+import type { SignOutEnd, SignOutTarget } from "./ZeropsSignOut.ts";
+import {
+  memorySignInStore,
+  signInStoreAt,
+  ZeropsSignIns,
+  type SignInStore,
+} from "./zeropsSignIns.ts";
 
 const EVA = ZeropsUserId.make("eva");
 const JAN = ZeropsUserId.make("jan");
+
+const GONE: SignOutEnd = { anew: false, left: [] };
+const STAYS: SignOutEnd = { anew: false, left: ["credential"] };
+const RUNS_ON: SignOutEnd = { anew: false, left: ["sessions"] };
 
 /** Lets what was started beside go on. */
 const turns = Effect.gen(function* () {
@@ -36,6 +48,336 @@ const login = (
   token: false,
   ...patch,
 });
+
+/**
+ * A Mate whose claude-code login Eva signed in, with a sign-out that answers `ends` in turn and
+ * the last one from then on, and keeps the time each was asked to stop only the sessions before.
+ */
+const evasMate = (input: {
+  readonly ends: ReadonlyArray<SignOutEnd>;
+  /** In memory without. */
+  readonly signIns?: SignInStore;
+}) =>
+  Effect.gen(function* () {
+    const signIns = input.signIns ?? (yield* memorySignInStore());
+    const { signers } = yield* makeProjectSigners.pipe(
+      Effect.provideService(ZeropsSignIns, signIns),
+    );
+    const owner = yield* Ref.make(EVA);
+    const heard = yield* Ref.make<Record<string, "left" | "may">>({});
+    const signInOn = yield* Ref.make<
+      { readonly startedBy: ZeropsUserId; readonly startedAt: DateTime.Utc } | undefined
+    >(undefined);
+    const asked = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
+    const { checkNow, repeatOwed } = yield* make({
+      signers,
+      owner: Ref.get(owner),
+      signIns,
+      logins: Effect.succeed([]),
+      endSignInsOf: () => Effect.void,
+      signInOn: () => Ref.get(signInOn),
+      takeHeard: Ref.getAndSet(heard, {}),
+      signOut: (_target, asker) =>
+        Ref.getAndUpdate(asked, (all) => [
+          ...all,
+          isOffboarder(asker) ? asker.sessionsBefore : undefined,
+        ]).pipe(
+          Effect.map(({ length }) => input.ends[Math.min(length, input.ends.length - 1)] ?? GONE),
+        ),
+    });
+    return {
+      checkNow,
+      repeatOwed,
+      signIns,
+      owner,
+      heard,
+      signInOn,
+      asked: Effect.map(Ref.get(asked), ({ length }) => length),
+      askedBefore: Ref.get(asked),
+    };
+  });
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | Effect.sleep(owedAgain( → Effect.andThen(Effect.never, owedAgain(
+it.effect(
+  "RH-OWED: A login whose credential could not be removed at a hand-over is signed out again 1 minute and then 5 minutes later, until it is gone, and never after; breaks: the former owner's account stays in a container somebody else works in",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* evasMate({ ends: [STAYS, STAYS, GONE] });
+      yield* mate.signIns.save("claude-code", { by: EVA });
+      yield* mate.checkNow;
+      yield* Ref.set(mate.owner, JAN);
+      yield* Effect.forkScoped(
+        keepChecking({
+          checkNow: mate.checkNow,
+          repeatOwed: mate.repeatOwed,
+          owed: mate.signIns.owed,
+          changed: Effect.never,
+        }),
+      );
+      yield* TestClock.adjust("59 seconds");
+      expect(yield* mate.asked).toBe(1);
+      expect(yield* mate.signIns.offboardedOwner).toBe(JAN);
+      yield* TestClock.adjust("1 second");
+      expect(yield* mate.asked).toBe(2);
+      yield* TestClock.adjust("4 minutes");
+      expect(yield* mate.asked).toBe(2);
+      yield* TestClock.adjust("1 minute");
+      expect(yield* mate.asked).toBe(3);
+      expect(yield* mate.signIns.owed).toEqual([]);
+      yield* TestClock.adjust("1 hour");
+      expect(yield* mate.asked).toBe(3);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/zeropsSignIns.ts | Effect.andThen(Ref.set(owed, all), owedKeep.write(all)) → Effect.as(Ref.set(owed, all), true)
+it.effect(
+  "RH-OWED-RESTART: A login a hand-over left signed in is signed out by the first check after a restart, with the new owner already remembered; breaks: a restart forgets the former owner's account",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "mate-offboarding-" });
+      const before = yield* evasMate({ ends: [STAYS], signIns: yield* signInStoreAt(directory) });
+      yield* before.signIns.save("claude-code", { by: EVA });
+      yield* before.checkNow;
+      yield* Ref.set(before.owner, JAN);
+      expect(yield* before.checkNow).toBe(0);
+
+      const after = yield* evasMate({ ends: [GONE], signIns: yield* signInStoreAt(directory) });
+      yield* Ref.set(after.owner, JAN);
+      expect(yield* after.signIns.offboardedOwner).toBe(JAN);
+      expect(yield* after.checkNow).toBe(1);
+
+      expect(yield* (yield* signInStoreAt(directory)).owed).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (!moved(item.because)) → if (false)
+it.effect(
+  "RH-OWED-LEFT: A login of a person HQ said left is signed out again without HQ saying it a second time, also while HQ still names them the owner, until HQ says they may; breaks: one failed sign-out leaves a departed person's account until the next turn asks",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* evasMate({ ends: [STAYS] });
+      yield* mate.signIns.save("claude-code", { by: EVA });
+      yield* mate.checkNow;
+      yield* Ref.set(mate.heard, { [EVA]: "left" } as Record<string, "left">);
+      yield* mate.checkNow;
+      yield* mate.checkNow;
+      expect(yield* mate.asked).toBe(2);
+      yield* Ref.set(mate.heard, { [EVA]: "may" } as Record<string, "may">);
+      yield* mate.checkNow;
+      expect(yield* mate.asked).toBe(2);
+      expect(yield* mate.signIns.owed).toEqual([]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (now.signer !== item.signer) { → if (false) {
+it.effect(
+  "RH-OWED-ANEW: A login still owed that the new owner signed in meanwhile stays, and nothing is owed; breaks: the new owner is signed out by the former owner's hand-over",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* evasMate({ ends: [STAYS] });
+      yield* mate.signIns.save("claude-code", { by: EVA });
+      yield* mate.checkNow;
+      yield* Ref.set(mate.owner, JAN);
+      yield* mate.checkNow;
+      yield* mate.signIns.save("claude-code", { by: JAN });
+      yield* mate.checkNow;
+      expect(yield* mate.asked).toBe(1);
+      expect(yield* mate.signIns.owed).toEqual([]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | item.signer === now.owner ? → item.signer === "" ?
+it.effect(
+  "RH-OWED-BACK: A former owner who gets the Mate back before their login is gone keeps it, and nothing is owed; breaks: the owner is signed out of their own Mate",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* evasMate({ ends: [STAYS] });
+      yield* mate.signIns.save("claude-code", { by: EVA });
+      yield* mate.checkNow;
+      yield* Ref.set(mate.owner, JAN);
+      yield* mate.checkNow;
+      yield* Ref.set(mate.owner, EVA);
+      yield* mate.checkNow;
+      expect(yield* mate.asked).toBe(1);
+      expect(yield* mate.signIns.owed).toEqual([]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | same !== undefined && moved(same.because) && !moved(because) → false
+it.effect(
+  "RH-OWED-BOTH: A login owed for a hand-over stays owed when HQ says its signer left and later that they may; breaks: a former owner who keeps access to the project keeps their account in the Mate",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* evasMate({ ends: [STAYS] });
+      yield* mate.signIns.save("claude-code", { by: EVA });
+      yield* mate.checkNow;
+      yield* Ref.set(mate.owner, JAN);
+      yield* mate.checkNow;
+      yield* Ref.set(mate.heard, { [EVA]: "left" } as Record<string, "left">);
+      yield* mate.checkNow;
+      yield* Ref.set(mate.heard, { [EVA]: "may" } as Record<string, "may">);
+      yield* mate.checkNow;
+      expect(yield* mate.asked).toBe(3);
+      expect(yield* mate.signIns.owed).toMatchObject([{ because: "handed-over", tries: 3 }]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (written) yield* remember; → yield* remember;
+it.effect(
+  "RH-OWED-UNWRITTEN: A hand-over whose owed sign-outs could not be written keeps the former owner remembered, so a restart finds it again, until nothing is owed; breaks: a full disk forgets the former owner's account",
+  () =>
+    Effect.gen(function* () {
+      const signIns = yield* memorySignInStore();
+      const mate = yield* evasMate({
+        ends: [STAYS, GONE],
+        signIns: {
+          ...signIns,
+          keepOwed: (owed) => Effect.as(signIns.keepOwed(owed), false),
+        },
+      });
+      yield* signIns.save("claude-code", { by: EVA });
+      yield* mate.checkNow;
+      yield* Ref.set(mate.owner, JAN);
+      yield* mate.checkNow;
+      expect(yield* mate.asked).toBe(1);
+      expect(yield* signIns.offboardedOwner).toBe(EVA);
+      yield* mate.repeatOwed;
+      expect(yield* signIns.offboardedOwner).toBe(JAN);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | !asker.ends(running.startedBy) → asker.ends(running.startedBy)
+it.effect(
+  "RH-OWED-WAITS: A repeated sign-out waits while the new owner is signing in on that login, or anyone who began after it was owed; breaks: its logout takes the credential their sign-in has just written",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* evasMate({ ends: [STAYS, GONE] });
+      yield* mate.signIns.save("claude-code", { by: EVA });
+      yield* mate.checkNow;
+      yield* Ref.set(mate.owner, JAN);
+      yield* mate.checkNow;
+      const before = yield* DateTime.now;
+      yield* TestClock.adjust("1 minute");
+      yield* Ref.set(mate.signInOn, { startedBy: JAN, startedAt: before });
+      yield* mate.repeatOwed;
+      expect(yield* mate.asked).toBe(1);
+      yield* Ref.set(mate.signInOn, { startedBy: EVA, startedAt: yield* DateTime.now });
+      yield* mate.repeatOwed;
+      expect(yield* mate.asked).toBe(1);
+      yield* Ref.set(mate.signInOn, undefined);
+      yield* mate.checkNow;
+      expect(yield* mate.asked).toBe(2);
+      expect(yield* mate.signIns.owed).toEqual([]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | sessionsBefore: later ? item.sessionsBefore : signedAt → sessionsBefore: signedAt
+it.effect(
+  "RH-OWED-SESSIONS: Sessions that stayed are stopped alone, also once the new owner signed in: those opened before the credential went, or before that sign-in; breaks: the former owner's running work goes on in the Mate, or the new owner's work or credential is taken to end it",
+  () =>
+    Effect.gen(function* () {
+      for (const [stays, before] of [
+        [RUNS_ON, "1970-01-01T00:00:00.000Z"],
+        [{ anew: false, left: ["sessions", "credential"] }, "1970-01-01T00:01:00.000Z"],
+      ] as const) {
+        const mate = yield* evasMate({ ends: [stays, GONE] });
+        yield* mate.signIns.save("claude-code", { by: EVA });
+        yield* mate.checkNow;
+        yield* Ref.set(mate.owner, JAN);
+        yield* mate.checkNow;
+        yield* TestClock.adjust("1 minute");
+        yield* mate.signIns.save("claude-code", { by: JAN });
+        yield* mate.repeatOwed;
+        expect(yield* mate.askedBefore).toEqual([undefined, before]);
+        expect(yield* mate.signIns.owed).toEqual([]);
+        yield* TestClock.setTime(0);
+      }
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsSignOut.ts | (end.anew ? left === "sessions" : KEEPS_LOGIN.has(left)) → (end.anew ? false : KEEPS_LOGIN.has(left))
+it.effect(
+  "RH-OWED-ANEW-SESSIONS: A sign-out the new owner signed in during still owes the former owner's sessions that did not stop, and those alone; breaks: their running work is forgotten",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* evasMate({ ends: [{ anew: true, left: ["sessions"] }, GONE] });
+      yield* mate.signIns.save("claude-code", { by: EVA });
+      yield* mate.checkNow;
+      yield* Ref.set(mate.owner, JAN);
+      yield* mate.checkNow;
+      yield* mate.signIns.save("claude-code", { by: JAN });
+      yield* mate.repeatOwed;
+      expect(yield* mate.askedBefore).toEqual([undefined, "1970-01-01T00:00:00.000Z"]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | (yield* Ref.get(takenUp)) ?? remembered → remembered
+it.effect(
+  "RH-OWED-RETURNED: A Mate handed back before the first hand-over could be written signs the second owner out; breaks: a full disk leaves their account in a Mate that is no longer theirs",
+  () =>
+    Effect.gen(function* () {
+      const signIns = yield* memorySignInStore();
+      const mate = yield* evasMate({
+        ends: [STAYS],
+        signIns: { ...signIns, keepOwed: (owed) => Effect.as(signIns.keepOwed(owed), false) },
+      });
+      yield* signIns.save("claude-code", { by: EVA });
+      yield* mate.checkNow;
+      yield* Ref.set(mate.owner, JAN);
+      yield* mate.checkNow;
+      yield* signIns.save("claude-code", { by: JAN });
+      yield* Ref.set(mate.owner, EVA);
+      yield* mate.checkNow;
+      expect(yield* signIns.owed).toMatchObject([{ signer: JAN, because: "handed-over" }]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | const written = owed.size === 0 && kept.length === 0 ? true : yield* keepOwed; → const written = true;
+it.effect(
+  "RH-OWED-DIES: A server that dies in a hand-over's sign-out finds it owed at its next start, with the new owner remembered; breaks: a login whose sign-out was cut short stays",
+  () =>
+    Effect.gen(function* () {
+      const signIns = yield* memorySignInStore();
+      const before = yield* evasMate({ ends: [GONE], signIns });
+      yield* signIns.save("claude-code", { by: EVA });
+      yield* before.checkNow;
+      const signedOut = yield* Deferred.make<void>();
+      const dying = yield* make({
+        signers: Effect.succeed({ "claude-code": EVA }),
+        owner: Effect.succeed(JAN),
+        signIns,
+        logins: Effect.succeed([]),
+        endSignInsOf: () => Effect.void,
+        signOut: () => Effect.andThen(Deferred.succeed(signedOut, undefined), Effect.never),
+      });
+      const pass = yield* Effect.forkChild(dying.checkNow);
+      yield* Deferred.await(signedOut);
+      yield* Fiber.interrupt(pass);
+      expect(yield* signIns.offboardedOwner).toBe(JAN);
+
+      const after = yield* evasMate({ ends: [GONE], signIns });
+      yield* Ref.set(after.owner, JAN);
+      expect(yield* after.checkNow).toBe(1);
+      expect(yield* signIns.owed).toEqual([]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | const heard = owedOnly ? {} : yield* takeHeard; → const heard = yield* takeHeard;
+it.effect(
+  "RH-OWED-REPEAT: A repeat leaves what HQ says meanwhile to the next check; breaks: a person HQ named while a repeat ran is never signed out",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* evasMate({ ends: [STAYS] });
+      yield* mate.signIns.save("claude-code", { by: EVA });
+      yield* mate.checkNow;
+      yield* Ref.set(mate.heard, { [EVA]: "left" } as Record<string, "left">);
+      yield* mate.repeatOwed;
+      expect(yield* mate.asked).toBe(0);
+      yield* mate.checkNow;
+      expect(yield* mate.asked).toBe(1);
+    }),
+);
 
 // witness: apps/server/src/zerops/ZeropsOffboarding.ts | if (login.state === "not-authorized" || !ends(signer)) continue; → if (true) continue;
 it.effect(
@@ -61,7 +403,8 @@ it.effect(
         signIns,
         logins: Effect.succeed(logins),
         endSignInsOf: () => Effect.void,
-        signOut: (target) => Ref.update(signedOut, (current) => [...current, target]),
+        signOut: (target) =>
+          Ref.update(signedOut, (current) => [...current, target]).pipe(Effect.as(GONE)),
       });
 
       expect(yield* service.checkNow).toBe(0);
@@ -98,7 +441,8 @@ it.effect(
           signIns,
           logins: Effect.succeed([login("terminal", "authorized"), login("owned", "authorized")]),
           endSignInsOf: () => Effect.void,
-          signOut: (target) => Ref.update(signedOut, (current) => [...current, target]),
+          signOut: (target) =>
+            Ref.update(signedOut, (current) => [...current, target]).pipe(Effect.as(GONE)),
         });
         return { service, signIns };
       });
@@ -150,7 +494,7 @@ it.effect(
               Effect.flatMap(Ref.getAndSet(meanwhile, undefined), (next) =>
                 next === undefined ? Effect.void : Ref.set(owner, next),
               ),
-            ),
+            ).pipe(Effect.as(GONE)),
         });
         return { service, signIns };
       });
@@ -202,7 +546,7 @@ it.effect(
         signOut: (target) =>
           "loginId" in target && target.loginId === "evas-key"
             ? Effect.die(new Error("settings.json: no space left on device"))
-            : Ref.update(signedOut, (current) => [...current, target]),
+            : Ref.update(signedOut, (current) => [...current, target]).pipe(Effect.as(GONE)),
         takeHeard: Effect.succeed({ [EVA]: "left" as const }),
       });
       expect(yield* service.checkNow).toBe(1);
@@ -239,7 +583,7 @@ it.effect(
         signIns,
         logins: Effect.succeed([]),
         endSignInsOf: () => Effect.void,
-        signOut: () => Effect.succeed(true),
+        signOut: () => Effect.succeed(GONE),
         takeHeard: Ref.getAndSet(heard, {}),
         computers: {
           kept: Ref.get(kept),
@@ -318,7 +662,7 @@ it.effect(
                   Ref.set(owner, JAN),
                 )
               : Effect.void,
-          ),
+          ).pipe(Effect.as(GONE)),
         takeHeard: Ref.getAndSet(heard, {}),
         computers: {
           kept: Effect.succeed([

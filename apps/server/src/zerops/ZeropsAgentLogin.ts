@@ -147,7 +147,7 @@ const BUFFER_TRIM_KEEP = 4000;
 const CODE_ENTER_DELAY = Duration.millis(100);
 
 /** A sign-in in one of these has ended: it names no starter who alone may act on it. */
-const FINISHED_SIGN_IN: ReadonlySet<ZeropsAgentLoginState["phase"]> = new Set([
+export const FINISHED_SIGN_IN: ReadonlySet<ZeropsAgentLoginState["phase"]> = new Set([
   "succeeded",
   "failed",
   "cancelled",

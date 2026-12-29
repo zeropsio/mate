@@ -1,5 +1,6 @@
 import { assert, expect, it } from "@effect/vitest";
 import {
+  ProviderInstanceId,
   defaultInstanceIdForDriver,
   ProviderDriverKind,
   type ServerProvider,
@@ -13,6 +14,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
@@ -20,6 +22,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import * as TestClock from "effect/testing/TestClock";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import {
   parseClaudeAuthStatus,
@@ -34,6 +37,7 @@ import {
   ZeropsAgentFlagError,
   type ServiceEnvRow,
 } from "../ZeropsAgentFlag.ts";
+import { makeEngineWorld, mate } from "../../engine/testing/pump/engineWorld.ts";
 import { resolveZeropsEnvironment } from "../ZeropsEnvironment.ts";
 import type { MateLogin } from "../ZeropsLogins.ts";
 import { BY_SERVER } from "../loginActs.ts";
@@ -41,6 +45,7 @@ import * as ZeropsMateKeyModule from "../ZeropsMateKey.ts";
 import {
   make,
   type SignOutTarget,
+  goneFor,
   stopSessionsOnEngine,
   type ZeropsSignOutOptions,
 } from "../ZeropsSignOut.ts";
@@ -441,6 +446,7 @@ const agentSignOutHarness = (input: {
   readonly logoutSucceeds?: boolean;
   readonly credentialStillExists?: boolean | "unreadable";
   readonly clearSignedInFails?: boolean;
+  readonly removalFails?: boolean;
   /** Who has signed Claude in by the time its sessions stopped. */
   readonly signedInMeanwhile?: ZeropsUserId;
 }) =>
@@ -509,7 +515,18 @@ const agentSignOutHarness = (input: {
               : Effect.succeed(input.credentialStillExists ?? false),
           ),
         ),
-      removeCredential: (path) => record("removeCredential", path),
+      removeCredential: (path) =>
+        record("removeCredential", path).pipe(
+          Effect.andThen(
+            input.removalFails
+              ? PlatformError.systemError({
+                  _tag: "PermissionDenied",
+                  module: "FileSystem",
+                  method: "remove",
+                })
+              : Effect.void,
+          ),
+        ),
     };
     const service = yield* make(options);
     const steps = Ref.get(log).pipe(Effect.map((all) => all.map(([label]) => label)));
@@ -636,6 +653,86 @@ it.effect(
         for (const step of reached) {
           assert.deepStrictEqual(yield* harness.called(step), ["claude-code"]);
         }
+      }
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsSignOut.ts | stays ? Effect.fail(cause) : Effect.void → Effect.void
+it.effect(
+  "ZS-LEAVES: A sign-out says what it left: sessions that would not stop, and a credential that is still there or cannot be read after a failed removal; a failed logout or flag is said and leaves nothing usable, and with nothing left it says so",
+  () =>
+    Effect.gen(function* () {
+      for (const [failing, left, gone] of [
+        [{}, [], true],
+        [{ stopSessionsFails: true }, ["sessions"], false],
+        [{ credentialStillExists: true, removalFails: true }, ["credential"], false],
+        [{ credentialStillExists: "unreadable", removalFails: true }, ["credential"], false],
+        [{ cancelFails: true }, ["sign-in-running"], false],
+        [{ logoutSucceeds: false, removalFails: true }, ["logout"], true],
+        [{ clearSignedInFails: true }, ["flag"], true],
+      ] as const) {
+        const { service } = yield* agentSignOutHarness(failing);
+        const end = yield* service.signOut({ agentId: "claude-code" }, BY_SERVER);
+        assert.deepStrictEqual(end, { anew: false, left: [...left] });
+        assert.strictEqual(goneFor(end), gone);
+      }
+    }),
+);
+
+// witness: apps/server/src/engine/live.ts | failed = cause; → failed = undefined;
+it.effect(
+  "ZS-CLOSED: The engine says when it could not close a session, and asked for those opened before a time leaves a later one; breaks: a sign-out says a former owner's work ended while it runs on, or later ends somebody else's",
+  () =>
+    Effect.gen(function* () {
+      const codex = ProviderInstanceId.make("codex");
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      const engine = yield* world.engine;
+      yield* engine.assignAgent(mate, {
+        instanceId: codex,
+        driver: "codex",
+        model: "test-model",
+        profile: { kind: "mate" },
+      });
+      yield* world.tell({ _tag: "Send", text: "Go." });
+      yield* world.within(
+        Effect.flatMap(
+          SqlClient.SqlClient,
+          (sql) => sql`CREATE TRIGGER no_sign_out BEFORE INSERT ON engine_receipt
+            WHEN NEW.command_id LIKE 'sign-out:%' BEGIN SELECT RAISE(ABORT, 'full'); END`,
+        ),
+      );
+      const failed = yield* Effect.result(engine.stopSessionsOn([codex], "sign-out"));
+      assert.isTrue(Result.isFailure(failed));
+      yield* world.within(
+        Effect.flatMap(SqlClient.SqlClient, (sql) => sql`DROP TRIGGER no_sign_out`),
+      );
+      const open = () =>
+        Effect.map(world.sessionsOpen, (all) => all.filter(({ state }) => state === "open").length);
+      yield* engine.stopSessionsOn([codex], "sign-out", "1970-01-01T00:00:00.000Z");
+      yield* world.settle;
+      assert.strictEqual(yield* open(), 1);
+      yield* engine.stopSessionsOn([codex], "sign-out", "9999-01-01T00:00:00.000Z");
+      yield* world.settle;
+      assert.strictEqual(yield* open(), 0);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsSignOut.ts | return sessionsBefore === undefined → return true
+it.effect(
+  "ZS-SESSIONS-LEFT: Asked only for the sessions an earlier sign-out left, it stops those and touches no credential, also of a key forgotten since; breaks: the new owner's credential goes with the former owner's session",
+  () =>
+    Effect.gen(function* () {
+      for (const target of [
+        { agentId: "claude-code" },
+        { loginId: "claudeAgent-forgotten" },
+      ] as const) {
+        const { service, steps } = yield* agentSignOutHarness({});
+        const end = yield* Effect.option(
+          service.signOut(target, { ends: () => true, sessionsBefore: "1970-01-01T00:00:00.000Z" }),
+        );
+        assert.deepStrictEqual(end, Option.some({ anew: false, left: [] }));
+        assert.deepStrictEqual(yield* steps, ["stopSessions"]);
       }
     }),
 );

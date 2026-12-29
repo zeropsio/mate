@@ -11,7 +11,9 @@
  *
  * @module engine/live
  */
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -54,6 +56,7 @@ import {
   DeliveryUnrecorded,
   EventsUnreadable,
   MateEngine,
+  SessionsNotStopped,
   ViewUnreadable,
   WakeRefused,
   type MateEngineService,
@@ -172,27 +175,53 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         return open;
       }).pipe(Effect.provide(context));
 
-    const stopSessionsOn: MateEngineService["stopSessionsOn"] = (instanceIds) =>
+    const stopSessionsOn: MateEngineService["stopSessionsOn"] = (
+      instanceIds,
+      _cause,
+      openedBefore,
+    ) =>
       Effect.gen(function* () {
+        let failed: Cause.Cause<unknown> | undefined;
         const now = yield* Clock.currentTimeMillis;
-        const rows = yield* sql<{ readonly conversation_id: string; readonly agent_json: string }>`
-          SELECT conversation_id, agent_json FROM engine_conversation WHERE agent_json IS NOT NULL
+        const rows = yield* sql<{
+          readonly conversation_id: string;
+          readonly agent_json: string;
+          readonly opened_at: number | null;
+        }>`
+          SELECT conversation_id, agent_json, (
+            SELECT MAX(opened_at) FROM engine_session
+            WHERE engine_session.conversation_id = engine_conversation.conversation_id
+              AND state = 'open'
+          ) AS opened_at
+          FROM engine_conversation WHERE agent_json IS NOT NULL
         `;
         for (const row of rows) {
+          if (
+            openedBefore !== undefined &&
+            (row.opened_at === null ||
+              DateTime.formatIso(DateTime.makeUnsafe(row.opened_at)) >= openedBefore)
+          )
+            continue;
           const agent = yield* decodeAgent(row.agent_json).pipe(Effect.option);
           if (agent._tag === "None" || !instanceIds.includes(agent.value.instanceId)) continue;
           const conversation = ConversationId.make(row.conversation_id);
-          yield* conversations.tell({
-            commandId: CommandId.make(`sign-out:${conversation}:${now}`),
-            conversationId: conversation,
-            principal: ENGINE,
-            command: { _tag: "CloseSession", reason: "signed-out" },
-          });
+          yield* conversations
+            .tell({
+              commandId: CommandId.make(`sign-out:${conversation}:${now}`),
+              conversationId: conversation,
+              principal: ENGINE,
+              command: { _tag: "CloseSession", reason: "signed-out" },
+            })
+            .pipe(
+              Effect.catchCause((cause) => {
+                failed = cause;
+                return Effect.void;
+              }),
+            );
         }
+        if (failed !== undefined) return yield* new SessionsNotStopped({ cause: failed });
       }).pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Mate engine: a sign-out could not close every session", cause),
-        ),
+        Effect.catchTags({ SqlError: (cause) => Effect.fail(new SessionsNotStopped({ cause })) }),
       );
 
     const replaceTools: MateEngineService["replaceTools"] = (generation) =>

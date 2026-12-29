@@ -254,9 +254,11 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
     [WS_METHODS.zeropsAgentLoginSignOut]: (input) =>
       admit(
         WS_METHODS.zeropsAgentLoginSignOut,
-        zeropsSignOut.signOut(
-          input.loginId === undefined ? { agentId: input.agentId } : { loginId: input.loginId },
-          subject,
+        Effect.asVoid(
+          zeropsSignOut.signOut(
+            input.loginId === undefined ? { agentId: input.agentId } : { loginId: input.loginId },
+            subject,
+          ),
         ),
       ),
     // The API key rides only into the settings' secret store: no span

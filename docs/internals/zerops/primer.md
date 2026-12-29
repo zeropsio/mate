@@ -78,6 +78,8 @@
   the person a hand-over names; a registered Chief's is its registered person. Only HQ keeps it. The
   Mate and the web read it from HQ (the Mate as the `owner` link value), never from the Zerops
   `OWNER` override or a login's signer; the Mate only reports its sign-ins (`signed-in`).
+  A hand-over is done once the former owner's sign-ins are gone from the Mate: it keeps the ones it
+  could not sign out and tries again until they are (`ZeropsOffboarding`).
 - A person's **reach** in a Mate (`mateReach`) opens four **doors** from two answers of HQ's
   ticket: whether they operate its conversation, and their Zerops role on its project. **read** is
   the conversation and what Zerops shows Read only; **work** is what Zerops' Full access gives,
