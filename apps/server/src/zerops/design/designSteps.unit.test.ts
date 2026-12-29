@@ -2,7 +2,6 @@ import { assert, describe, it } from "@effect/vitest";
 import type { DesignBy } from "@t3tools/contracts";
 import {
   applyOps,
-  diffOps,
   fileNow,
   fileOps,
   idsOf,
@@ -412,23 +411,12 @@ describe("a design's steps and saves, as ops on element ids", () => {
   });
 
   // witness: apps/server/src/zerops/design/designSteps.ts |   return diffIds(before, after, stamp); →   return applyOps(file, put.text, put.ids, diffOps(put, after, { ...stamp, seat: `${stamp.seat}~` })).ids;
-  it("DG-IDSOWN: A write whose ops do not give the page as written (a page made empty, then written whole: its inserts find no body) calls its elements by the ids its own step makes, never by ids no step makes; breaks: the next write of that page names those ids, waits for good for a step that never comes, and its Mate says saving until it stops", () => {
-    const P = "n9.html";
-    const made = {
-      seat: "id-Juno",
-      clock: 9,
-      file: P,
-      ops: [{ op: "make" as const, file: P, text: "" }],
-    };
-    const whole = (words: string) =>
-      `<!doctype html>\n<html>\n<head><title>${words}</title></head>\n<body class="relative">\n  <h1 class="absolute">${words}</h1>\n  <p class="absolute">Body ${words}</p>\n</body>\n</html>\n`;
-    const first = { seat: "id-Juno", clock: 11 };
-    const on = fileNow(P, null, [made]).file!;
-    const written = { ...first, file: P, ops: diffOps(on, whole("Two"), first) };
-    const broken = fileNow(P, null, [made, written]).file!;
-    const next = { seat: "id-Juno", clock: 23 };
-    const ids = idsAfter(P, broken, diffOps(broken, whole("Six"), next), whole("Six"), next);
-    assert.deepStrictEqual([...ids.values()], ["s:id-Juno:23:0", "s:id-Juno:23:1"]);
+  it("DG-IDSOWN: A thing of an agent's write that its step's ops did not put on the page (an insert that found no place) is called by the id its own step makes, never by one no step makes; what stood keeps its id; breaks: the next write of that page names that id, waits for good for a step that never comes, and its Mate says saving until it stops", () => {
+    const page = (body: string) => `<!doctype html><html><body>${body}</body></html>`;
+    const before = { text: page("<h1>One</h1>"), ids: new Map([[0, "s:id-Juno:9:0"]]) };
+    const step = { seat: "id-Juno", clock: 23 };
+    const ids = idsAfter("n9.html", before, [], page("<h1>One</h1><p>Two</p>"), step);
+    assert.deepStrictEqual([...ids.values()], ["s:id-Juno:9:0", "s:id-Juno:23:0"]);
   });
 
   // witness: apps/server/src/zerops/design/designSteps.ts |   bases.map((one) => (one === null || namesAll(file, one) ? one : standing)); →   bases;
