@@ -487,3 +487,69 @@ it("PPL-OWNWORDHELD: Ana writes in her new text, Ben writes before her words on 
     "Now Open at Xsix",
   ]);
 });
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |             ? { ...one, op: "restore" } →             ? { ...one, op: "restore", was: was.html, ids: [...was.ids] }
+it("PPL-BACKASDELETED: Her undo of her deletion, waiting over a text that took her deletion together with steps of hers on the thing no text showed (her move and its undo), brings the thing back as she deleted it; breaks: she moves a box, takes the move back, deletes the box and takes that back while her Mate is late, and the box comes back where her taken-back move put it", () => {
+  const P = `<title>Plans</title>\n<body>\n  <div data-k="p1" class="absolute left-[40px]">p1</div>\n</body>\n`;
+  const page = { text: P, ids: idsOf(P, "c0") };
+  const p1 = page.ids.get(0)!;
+  const step = (clock: number, ops: OpStep["ops"]): OpStep => ({ seat: ANA, clock, file: F, ops });
+  const moved = step(1, [
+    {
+      op: "style",
+      id: p1,
+      prop: "left",
+      to: "255px",
+      from: null,
+      add: ["left-127.5"],
+      drop: ["left-[40px]"],
+    },
+  ]);
+  const unmoved = step(2, [{ op: "undo", of: { seat: ANA, clock: 1 } }]);
+  const was = '<div data-k="p1" class="absolute left-[40px]">p1</div>';
+  const deleted = step(3, [{ op: "delete", id: p1, ids: [p1], parent: "body", after: null, was }]);
+  const back = step(4, [{ op: "undo", of: { seat: ANA, clock: 3 } }]);
+  // The Mate's texts: one that holds her move only, then one that holds her undo of it and her deletion at once.
+  const holdsOf = (...clocks: number[]) => holdsSaid(clocks.map((clock) => ({ seat: ANA, clock })));
+  const first = { ...fileNow(F, page, [moved]).file!, holds: holdsOf(1) };
+  const next = { ...fileNow(F, page, [moved, unmoved, deleted]).file!, holds: holdsOf(1, 2, 3) };
+  const lastHeld = new Map<
+    string,
+    { html: string; ids: ReadonlyArray<string>; holds?: typeof first.holds }
+  >();
+  for (const [id, thing] of thingsLetGo({ text: first.text, ids: [...first.ids.values()] }, [
+    ...next.ids.values(),
+  ]))
+    lastHeld.set(id, { ...thing, holds: first.holds });
+  const mine = [moved, unmoved, deleted, back];
+  const atHand = new Map(mine.map((one) => [stampKey(one), one] as const));
+  const holds = (one: OpStep) => holdsStep(next.holds, one.seat, one.clock);
+  const pending = [back];
+  const folded = stepsToFold(
+    F,
+    overText(
+      pending,
+      [],
+      holds,
+      () => false,
+      (stamp) => atHand.get(stampKey(stamp)),
+      next,
+      mine,
+    ),
+    atHand,
+  );
+  const under = underText(
+    F,
+    next,
+    broughtBack(
+      F,
+      pending,
+      holds,
+      (stamp) => atHand.get(stampKey(stamp)),
+      (id) => lastHeld.get(id),
+      mine,
+    ),
+  );
+  const shown = foldFile(F, under, folded)!;
+  expect(elementOf(shown.text, shown.ids, p1)?.html).toBe(was);
+});

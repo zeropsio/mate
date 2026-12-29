@@ -3,6 +3,7 @@
  * shown here is put together from, and the page that makes, by the same fold every Mate makes
  * (`fileNow`), so the canvas and the Mate cannot differ. Pure.
  */
+import { holdsStep } from "@t3tools/shared/design/holds";
 import type { DesignText } from "@t3tools/shared/design/model";
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
 import { elementOrder, followNodes, readScreen } from "@t3tools/shared/design/tree";
@@ -422,15 +423,23 @@ export function overText(
     .flatMap(laid);
 }
 
-/** A thing as the last text that held it had it: its html and the ids of it and what is in it. */
-export type LastHeld = { readonly html: string; readonly ids: ReadonlyArray<string> };
+/**
+ * A thing as the last text that held it had it: its html and the ids of it and what is in it, and
+ * the steps that text held (`holds`; absent from an older Mate).
+ */
+export type LastHeld = {
+  readonly html: string;
+  readonly ids: ReadonlyArray<string>;
+  readonly holds?: DesignText["holds"];
+};
 
 /**
  * What the person's waiting undos bring back that T took away, as it stood in the last text that
  * held it (`lastHeld`, by its id, a page by its file): a thing a held deletion took, a page a held
- * drop took or a held undo of its making (her redo). Put under T before anything is laid over it
- * (`overText`), so the steps on it are laid as over a thing that stands. None where a waiting redo
- * takes the undo back.
+ * drop took or a held undo of its making (her redo). A thing whose last text lacks a step of hers
+ * before her deletion of it (T took them together) comes back as her deletion took it: that text
+ * never had what she had done. Put under T before anything is laid over it (`overText`), so the
+ * steps on it are laid as over a thing that stands. None where a waiting redo takes the undo back.
  */
 export function broughtBack(
   file: string,
@@ -438,6 +447,8 @@ export function broughtBack(
   holds: (step: OpStep) => boolean,
   stepOf: (stamp: StepStamp) => OpStep | undefined,
   lastHeld: (id: string) => LastHeld | undefined,
+  /** The person's steps at hand, taken ones too. */
+  mine: ReadonlyArray<OpStep> = own,
 ): { readonly page: LastHeld | undefined; readonly restores: ReadonlyArray<OpStep> } {
   const waiting = own.filter((step) => step.file === file && !holds(step));
   const redone = new Set(waiting.flatMap(undoneBy).map(stampKey));
@@ -451,10 +462,22 @@ export function broughtBack(
         if ((op.keep ?? []).includes(at)) return [];
         const makes = one.op === "undo" && stepOf(one.of)?.ops.some((its) => its.op === "make");
         if (one.op === "drop" || makes === true) page = lastHeld(file) ?? page;
-        const was = one.op === "delete" ? lastHeld(one.id) : undefined;
-        return was === undefined || one.op !== "delete"
-          ? []
-          : [{ ...one, op: "restore", was: was.html, ids: [...was.ids] }];
+        if (one.op !== "delete") return [];
+        const was = lastHeld(one.id);
+        if (was === undefined) return [];
+        const behind =
+          was.holds !== undefined &&
+          mine.some(
+            (hers) =>
+              hers.file === file &&
+              later(undone, hers) &&
+              !holdsStep(was.holds!, hers.seat, hers.clock),
+          );
+        return [
+          behind
+            ? { ...one, op: "restore" }
+            : { ...one, op: "restore", was: was.html, ids: [...was.ids] },
+        ];
       });
     });
     return ops.length === 0 ? [] : [{ ...step, ops }];

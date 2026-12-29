@@ -2609,6 +2609,7 @@ export function createDesignSession(
           (step) => holdsStep(said, step.seat, step.clock),
           (stamp) => steps.get(stampKey(stamp)),
           (id) => store.get(id),
+          [...steps.values()],
         );
       };
       /** A text of the Mate's with what her waiting undos bring back put under it. */
@@ -2799,7 +2800,7 @@ export function createDesignSession(
       const gone = thingsLetGo({ text: was.text, ids: was.ids }, now?.ids ?? []);
       if (gone.size === 0 && now !== undefined) return;
       const store = lastHeld.get(file) ?? new Map();
-      for (const [id, thing] of gone) store.set(id, thing);
+      for (const [id, thing] of gone) store.set(id, { ...thing, holds: was.holds });
       // The page itself, by its file, where the next text has none of it.
       if (now === undefined) store.set(file, { html: was.text, ids: was.ids });
       lastHeld.set(file, store);
