@@ -200,7 +200,9 @@ export function BoardPage({
         : { state: "reading", sections: read.sections },
     stages,
     failure:
-      flow?.changesFailure ?? detail.failure?.message ?? unreadChangesWords(detail.unreadChanges),
+      flow?.changesFailure ??
+      detail.failure?.message ??
+      unreadChangesWords(detail.unreadChanges + (history.unreadable ?? 0)),
     reconnecting: detail.reconnecting,
     appId: groupId,
     mateOf,

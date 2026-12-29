@@ -35,7 +35,7 @@ import {
 import { HqStage, HqStageFollow } from "@t3tools/shared/hqStage";
 import { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import { PersonaTemplate, type SavePersonaTemplate } from "@t3tools/shared/personaTemplates";
-import { HqActivityPage } from "@t3tools/shared/hqActivity";
+import { HqActivityEntry, HqActivityPage } from "@t3tools/shared/hqActivity";
 import {
   HqGithubInstallView,
   HqGithubManifestView,
@@ -148,7 +148,6 @@ import {
   HqDiscordView,
   HqIntakeView,
   HqScheduleView,
-  HqAppTasksView,
   HqSnoozesView,
   HqBellDeviceKept,
   type HqBellMate,
@@ -168,7 +167,7 @@ import {
   type HqTaskLimitsRequest,
   HqTaskLimitsView,
   HqWebhookView,
-  type HqAppTask,
+  HqAppTask,
   type HqAiKeyRequest,
   type HqChannelRequest,
   type HqDiscordChannelRequest,
@@ -215,6 +214,7 @@ import { heldType } from "../gitBrowse/raw.ts";
 
 import type { FetchImplementation, ZeropsAccess, ZeropsAccessAsk } from "../api.ts";
 import type { CanonicalHqEnvironment } from "./environments.ts";
+import { eachOf, entriesOf } from "./lists.ts";
 import {
   artifactRefusedWords,
   GIT_BOX_UNAVAILABLE,
@@ -935,6 +935,13 @@ type WebFailureReport =
   | { readonly kind: WebFailureKind; readonly projectId: string }
   | (BrowserError & { readonly kind: "browser-error" });
 
+/** An application's tasks as this build read them. */
+export interface HqAppTasksRead {
+  readonly tasks: ReadonlyArray<HqAppTask>;
+  /** How many tasks HQ sent that this build could not read; absent when none. */
+  readonly unread?: number;
+}
+
 export interface HqApi {
   readonly gitTargetWrite: (
     requestId: string,
@@ -1311,10 +1318,10 @@ export interface HqApi {
   readonly makeSchedule: (appId: string, request: HqScheduleRequest) => Promise<HqScheduleView>;
   readonly deleteSchedule: (appId: string, scheduleId: string) => Promise<void>;
   /**
-   * An application's tasks: queued, at work, and the latest that ended (`GET
-   * /api/apps/:appId/tasks`).
+   * An application's tasks: queued, at work, and the latest that ended
+   * (`GET /api/apps/:appId/tasks`).
    */
-  readonly appTasks: (appId: string, signal?: AbortSignal) => Promise<ReadonlyArray<HqAppTask>>;
+  readonly appTasks: (appId: string, signal?: AbortSignal) => Promise<HqAppTasksRead>;
   /**
    * One of its tasks by its id, as the Board reads it, the `review` and `approval` states included
    * (`GET /api/apps/:appId/tasks/:taskId?with=review&with=approval`); `null` where HQ answers that the application holds
@@ -2078,7 +2085,10 @@ const readOperatorExchange = decoded(HqOperatorExchange, "an operator exchange")
 const readChangeCommits = decoded(ChangeCommitsResponse, "a change's commits");
 const readIntakeView = decoded(HqIntakeView, "GitHub issues as tasks");
 const readAiKeys = decoded(Schema.Array(HqAiKeyView), "the organization's AI keys");
-const readActivity = decoded(HqActivityPage, "the organization's activity");
+const readActivity = decoded(
+  Schema.Struct({ ...HqActivityPage.fields, entries: eachOf("activity", HqActivityEntry) }),
+  "the organization's activity",
+);
 const readAiKey = decoded(HqAiKeyView, "an AI key");
 const readTierTags = decoded(HqTierTags, "the organization's tier tags");
 const readFollow = decoded(HqFollow, "what rebuilds after Accept and after a merge");
@@ -2123,7 +2133,11 @@ const readSchedules = decoded(
   Schema.Struct({ schedules: Schema.Array(HqScheduleView) }),
   "a project's schedules",
 );
-const readAppTasks = decoded(HqAppTasksView, "a project's tasks");
+const readAppTasks = decoded(
+  Schema.Struct({ tasks: Schema.Array(Schema.Unknown) }),
+  "a project's tasks",
+);
+const readTasks = entriesOf("tasks", HqAppTask);
 const readTaskAnswer = decoded(HqTaskAnswer, "a task");
 const readPlanAnswer = decoded(HqPlanAnswer, "a plan's tasks");
 const readSnoozes = decoded(HqSnoozesView, "what you set aside");
@@ -3451,15 +3465,16 @@ export function makeHqApi(input: {
         true,
       );
     },
-    appTasks: async (appId, signal) =>
-      (
-        await readAppTasks(
-          await authorized(
-            `/api/apps/${encodeURIComponent(appId)}/tasks?${HQ_BOARD_READ}`,
-            detailReadInit(signal),
-          ),
-        )
-      ).tasks,
+    appTasks: async (appId, signal) => {
+      const sent = await readAppTasks(
+        await authorized(
+          `/api/apps/${encodeURIComponent(appId)}/tasks?${HQ_BOARD_READ}`,
+          detailReadInit(signal),
+        ),
+      );
+      const { entries, unread } = readTasks(sent.tasks);
+      return { tasks: entries, ...(unread.length === 0 ? {} : { unread: unread.length }) };
+    },
     appTask: (appId, taskId, signal) =>
       authorized(
         `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}?${HQ_TASK_READ}`,

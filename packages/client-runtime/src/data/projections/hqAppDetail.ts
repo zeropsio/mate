@@ -47,6 +47,8 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
    * so a surface listing them says its list is not whole rather than showing the rest as all.
    */
   readonly unreadChanges: number;
+  /** Their numbers; absent where all were read. */
+  readonly unreadChangeNames?: ReadonlyArray<string> | undefined;
   /**
    * Addresses of visible open records, including work that has no pushed head, with their Mate and
    * the branch they are on where HQ admits the reader to it.
@@ -171,6 +173,9 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       follows: followsOf(records.get("follows")),
       changes,
       unreadChanges: changesRecord?.kind === "changes" ? changesRecord.unread : 0,
+      ...(changesRecord?.kind === "changes" && changesRecord.unreadNames !== undefined
+        ? { unreadChangeNames: changesRecord.unreadNames }
+        : {}),
       openChanges: changes
         ?.filter((change) => isActiveChange(change.state))
         .map(({ repos, number, mateProjectId, branch }) => ({

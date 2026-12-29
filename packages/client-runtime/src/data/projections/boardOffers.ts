@@ -126,7 +126,7 @@ export const boardOffers: Projection<
         tasks: !known
           ? undefined
           : Object.fromEntries(
-              tasks.value.map((task) => {
+              tasks.value.tasks.map((task) => {
                 return [task.id, boardTaskOffer(facts, boardTaskOf(task), mates, put)];
               }),
             ),

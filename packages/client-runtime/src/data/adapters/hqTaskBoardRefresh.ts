@@ -3,13 +3,13 @@
  * limits (with what was spent this month) are read again when any automated task starts, changes
  * state or ends.
  */
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import {
   hqAppsScope,
   placementsScope,
   type PlacementValue,
   knownAppBoard,
 } from "../families/hqNavigation.ts";
+import type { HqAppTasksRead } from "../../zerops/hq/client.ts";
 import type { AccountState, PublicRead } from "../model.ts";
 import { readsOfState } from "../store.ts";
 
@@ -68,9 +68,9 @@ export function orgTasksSignature(state: AccountState, orgId: string): string {
  */
 export function namedTasksAsk(
   wanted: Iterable<string>,
-  board: PublicRead<ReadonlyArray<HqAppTask>>,
+  board: PublicRead<HqAppTasksRead>,
 ): ReadonlyArray<string> {
   if (board.kind !== "known") return [];
-  const held = new Set(board.value.map((task) => task.id));
+  const held = new Set(board.value.tasks.map((task) => task.id));
   return [...new Set(wanted)].filter((id) => !held.has(id)).sort();
 }

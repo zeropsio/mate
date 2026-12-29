@@ -12,6 +12,7 @@ import {
   WORK_PHASE,
   LANE_WORDS,
   WORK_PHASE_WORDS,
+  unreadTasksWords,
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { ASK_CHANGED_WORDS } from "@t3tools/client-runtime/zerops/hq";
@@ -1115,8 +1116,14 @@ export function boardLanes(
       },
     ];
   });
+  const tasksFailure =
+    read.state === "failed"
+      ? read.words
+      : read.state === "known"
+        ? unreadTasksWords(read.unread ?? 0)
+        : undefined;
   const failures: ReadonlyArray<BoardReadFailure> = [
-    ...(read.state === "failed" ? [{ read: "tasks" as const, words: read.words }] : []),
+    ...(tasksFailure === undefined ? [] : [{ read: "tasks" as const, words: tasksFailure }]),
     ...(failure === undefined ? [] : [{ read: "changes" as const, words: failure }]),
   ];
   return {

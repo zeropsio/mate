@@ -486,7 +486,11 @@ function useTaskBoard(
     appId: groupId,
     read:
       board !== null
-        ? { state: "known", board }
+        ? {
+            state: "known",
+            board,
+            unread: setting.state === "known" ? setting.unread : undefined,
+          }
         : setting.state === "failed"
           ? { state: "failed", words: couldntRead("its tasks", setting.words) }
           : setting.state === "withheld"

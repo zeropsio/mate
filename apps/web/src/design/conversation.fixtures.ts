@@ -870,7 +870,7 @@ function putConversation(): EvidenceFixture<ComponentProps<typeof ConversationTr
               family: "hqAppTasks",
               id: JSON.stringify([orgId, appId]),
               revision: hqRevision,
-              value: [putTask],
+              value: { tasks: [putTask] },
             },
           ]),
         ],

@@ -74,7 +74,7 @@ function taking() {
           family: "hqAppTasks",
           id: settingId(key),
           revision: { kind: "mate-link", sequence },
-          value: [value],
+          value: { tasks: [value] },
         },
       ],
     });

@@ -67,7 +67,8 @@ export interface BoardVerbs {
 export interface BoardView {
   readonly read:
     | { readonly state: "reading" }
-    | { readonly state: "known"; readonly board: Board }
+    /** `unread`: how many of its tasks this build could not read; absent for none. */
+    | { readonly state: "known"; readonly board: Board; readonly unread?: number | undefined }
     | { readonly state: "failed"; readonly words: string }
     | { readonly state: "none" };
   /** The application whose Board it is; absent where a harness draws one. */

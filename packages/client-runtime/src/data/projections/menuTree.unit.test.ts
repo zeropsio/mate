@@ -216,6 +216,47 @@ const birth = (
   },
 });
 
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | placement?.mate == null || placement.person?.chief === "mine" → placement?.mate != null
+it("PJ-UNREADMATE: A Mate HQ lists that this build cannot read keeps its row, drawn from its placement, in its application or in none, and the reader's own Chief gets none; breaks: a person's Mate is missing from the menu, or shows as a project with No Mate yet", () => {
+  const born = "2026-11-01T10:00:00.000Z";
+  const none = org([listing("ann", "ann", born)]);
+  const tree = treeOf([
+    ...app("shop", born, [], [listing("zed", "zed", born)], { unreadMates: ["bea"] }),
+    placed("zed", "shop", born),
+    placed("bea", "shop", born),
+    placed("ann", null, born),
+    placed("quinn", null, born),
+    placed("chief", null, born, undefined, "mine"),
+    { ...none, value: { ...(none.value as object), unreadMates: ["quinn", "chief"] } } as Row,
+  ]);
+  const drawn = (members: ReadonlyArray<MenuMember>) =>
+    members.map((member) => [member.kind, member.key]);
+  expect({
+    grouped: drawn(tree.groups[0]?.members ?? []),
+    ungrouped: drawn(tree.ungrouped),
+  }).toEqual({
+    grouped: [
+      ["mate", "zed"],
+      ["mate", "bea"],
+    ],
+    ungrouped: [
+      ["mate", "ann"],
+      ["mate", "quinn"],
+    ],
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/menuTree.ts | structure?.unreadMates?.length || →
+it("PJ-UNREADCONTENTS: A Mate this build cannot read and HQ places nowhere yet still says the menu is not empty; breaks: the first run starts for a person who has a Mate", () => {
+  const born = "2026-11-01T10:00:00.000Z";
+  const none = org([]);
+  const inApp = treeOf(app("shop", born, [], [], { unreadMates: ["b1"] }));
+  const alone = treeOf([
+    { ...none, value: { ...(none.value as object), unreadMates: ["b1"] } } as Row,
+  ]);
+  expect([inApp.contents, inApp.undrawn, alone.contents]).toEqual(["present", [], "present"]);
+});
+
 // witness: packages/client-runtime/src/data/projections/menuTree.ts | key: mate.key, → key: mate.projectId ?? mate.key,
 it("PJ113: A birth and the Mate born of it are one member under the birth's id, before and after the hello; breaks: a new Mate's row is drawn twice or changes key", () => {
   const born = "2026-11-01T10:02:00.000Z";

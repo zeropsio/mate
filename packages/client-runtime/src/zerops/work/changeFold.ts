@@ -22,6 +22,8 @@ export interface ChangeFold {
   readonly into: number;
   /** A landing carried it (`landedWith`): it went out merged with `into`. */
   readonly carried?: true;
+  /** HQ does not list `into` (deleted, or older than its list): the number names it, no press. */
+  readonly unlisted?: true;
 }
 
 /**
@@ -32,11 +34,17 @@ export interface ChangeFold {
 export function changeFolds(
   changes: ReadonlyArray<FoldFacts>,
 ): Readonly<Record<number, ChangeFold>> {
+  const listed = new Set(changes.map(({ number }) => number));
   const folds: Record<number, ChangeFold> = {};
   for (const change of changes) {
     if ((change.mergedAt ?? null) !== null) continue;
     if (change.landedWith !== undefined) {
-      folds[change.number] = { into: change.landedWith, carried: true };
+      const gone = !listed.has(change.landedWith);
+      folds[change.number] = {
+        into: change.landedWith,
+        carried: true,
+        ...(gone ? { unlisted: true } : {}),
+      };
       continue;
     }
     const into = change.heldBy;
@@ -46,11 +54,11 @@ export function changeFolds(
 }
 
 /**
- * Where a press on a change's number leads: the change whose landing carried it, else its own. A
+ * Where a press on a change's number leads: the listed change whose landing carried it, else its own. A
  * Draft another open one holds leads to its own card, which names its holder.
  */
 export function foldLead(number: number, fold: ChangeFold | undefined): number {
-  return fold?.carried === true ? fold.into : number;
+  return fold?.carried === true && fold.unlisted !== true ? fold.into : number;
 }
 
 /**

@@ -1,8 +1,9 @@
 // @effect-diagnostics globalDate:off -- the spend day has a fixed expected instant.
 import { processStatusOf } from "../zerops/platformStatus.ts";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange, HqNavigationStructure } from "@t3tools/shared/hqStream";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   liveProjects,
@@ -12,14 +13,24 @@ import {
   zeropsVersion,
 } from "./__fixtures__/account.ts";
 import { gitRemote } from "./__fixtures__/hqWire.ts";
+import { hqFiled } from "../zerops/__fixtures__/hqTaskFiled.ts";
 import { recordedValue } from "./__fixtures__/recorded.ts";
 import { detailScopeOf } from "./demand.ts";
 import { hqAppDetailFamily } from "./families/hqAppDetail.ts";
 import {
+  decodeAppDeliveries,
+  hqAppBoardFamily,
   hqAppChangesFamily,
+  hqAppDesignsFamily,
+  hqAppWaitsFamily,
+  hqOrganizationFamily,
+  hqOrgWaitsFamily,
   hqStructureFamily,
+  matePartsFamily,
   mateSummaryHealthOf,
 } from "./families/hqNavigation.ts";
+import { hqDiscussionFamily } from "./families/hqDiscussion.ts";
+import { hqLiveWorkFamily } from "./families/hqLiveWork.ts";
 import { hqMateFamily, mateSummaryKeyOf } from "./families/hqMate.ts";
 import { mateAttentionFamily } from "./families/mateAttention.ts";
 import { assetUrlExpired } from "./families/mateWorkspace.ts";
@@ -806,4 +817,152 @@ it("ST-TYPE-LIMITS: What an organization may set a service type to is Zerops' an
   expect(
     ["nodejs@22", "php-nginx@8.4", "go@1", "postgresql@16", "ubuntu/bun@1"].map(serviceTypeOf),
   ).toEqual(["nodejs", "php_nginx", "golang", "postgresql", "bun"]);
+});
+
+const sentMate = (projectId: string) => ({
+  key: projectId,
+  projectId,
+  automated: false,
+  coming: false,
+  bornAt: "2026-12-01T10:00:00.000Z",
+});
+const sentTask = (id: string) => ({
+  id,
+  title: id,
+  label: "Board",
+  url: null,
+  state: "queued",
+  mate: null,
+  requestedBy: null,
+  createdAt: "2026-12-01T10:00:00Z",
+  startedAt: null,
+  endedAt: null,
+  spentUsd: null,
+  workedMs: null,
+  detail: null,
+  change: null,
+  pullRequest: null,
+  link: null,
+  ...hqFiled(id, id, "queued"),
+});
+const sentRelease = (tag: string) => ({
+  tag,
+  sha: "a".repeat(40),
+  entries: [],
+  by: "ada",
+  at: "2026-12-01T10:00:00Z",
+  state: "approved",
+  reason: null,
+  rollbackOf: null,
+  effects: [],
+  tags: [],
+});
+const sentComment = (id: string) => ({
+  id,
+  authorUserId: "ada",
+  authorMateProjectId: null,
+  body: "Looks right.",
+  createdAt: "2026-12-01T10:00:00Z",
+});
+const sentWait = (key: string) => ({ kind: "change", key });
+const sentDesign = (name: string) => ({
+  name,
+  title: null,
+  at: null,
+  by: [],
+  merged: false,
+  sha: "a".repeat(40),
+});
+
+// witness: packages/client-runtime/src/zerops/hq/lists.ts | if (Option.isSome(value)) entries.push(value.value); → if (Option.isSome(value) && unread.length === 0) entries.push(value.value);
+it("ST-EACHENTRY: Every list a screen reads from HQ is read one entry at a time: one this build cannot read is left out and the others stand; breaks: one Mate, task, wait, comment or live change kept in another shape empties the menu, the Board or the conversation it stands in", () => {
+  const nav = <V>(
+    family: { readonly hq?: { decode(raw: unknown, key: string): V | null } | undefined },
+    raw: unknown,
+  ) => family.hq!.decode(raw, "");
+  const live = hqLiveWorkFamily.sampled!.decode({
+    changes: [sentChange(1), { ...sentChange(2), repos: "" }, sentChange(3)],
+    more: 0,
+    count: 3,
+    brought: {},
+  } as never);
+  const releases = hqLiveWorkFamily.sampled!.decode({
+    releases: [sentRelease("v0.1.3"), { ...sentRelease("v0.1.2"), by: 5 }, sentRelease("v0.1.1")],
+    more: false,
+  } as never);
+  expect({
+    ungrouped: nav(hqOrganizationFamily, {
+      build: "b1",
+      viewer: { firstSignedInAt: null, founder: false },
+      ungroupedMates: [sentMate("ada"), { ...sentMate("ben"), bornAt: 5 }, sentMate("cyd")],
+    })?.ungroupedMates?.map(({ key }) => key),
+    mates: nav(hqStructureFamily, {
+      id: "shop",
+      mates: [sentMate("ada"), { ...sentMate("ben"), bornAt: 5 }, sentMate("cyd")],
+    })?.mates?.map(({ key }) => key),
+    waits: nav(hqAppWaitsFamily, {
+      id: "shop",
+      rows: [sentWait("1"), { key: "2" }, sentWait("3")],
+    })?.rows?.map(({ key }) => key),
+    orgWaits: nav(hqOrgWaitsFamily, {
+      rows: [sentWait("1"), { key: "2" }, sentWait("3")],
+    })?.rows?.map(({ key }) => key),
+    mateWaits: nav(matePartsFamily, {
+      waits: [sentWait("1"), { key: "2" }, sentWait("3")],
+    })?.waits?.map(({ key }) => key),
+    card: nav(hqAppBoardFamily, {
+      id: "shop",
+      card: {
+        making: 0,
+        notStarted: 3,
+        tasks: [sentTask("1"), { ...sentTask("2"), state: "later" }, sentTask("3")],
+      },
+    })?.card?.tasks.map(({ id }) => id),
+    designs: nav(hqAppDesignsFamily, {
+      id: "shop",
+      count: 3,
+      recent: [sentDesign("1"), { ...sentDesign("2"), by: "ada" }, sentDesign("3")],
+    })?.recent?.map(({ name }) => name),
+    rollouts: Option.getOrUndefined(
+      decodeAppDeliveries({
+        id: "shop",
+        rollouts: [
+          { id: "1", planned: true, note: null },
+          { id: "2", planned: "yes", note: null },
+          { id: "3", planned: true, note: null },
+        ],
+      }),
+    )?.rollouts?.map(({ id }) => id),
+    comments: nav(hqDiscussionFamily, {
+      comments: [sentComment("1"), { ...sentComment("2"), body: null }, sentComment("3")],
+    })?.comments.map(({ id }) => id),
+    live: live?.of === "live" ? live.changes.map(({ number }) => number) : live,
+    releases: releases?.of === "releases" ? releases.releases.map(({ tag }) => tag) : releases,
+  }).toEqual({
+    ungrouped: ["ada", "cyd"],
+    mates: ["ada", "cyd"],
+    waits: ["1", "3"],
+    orgWaits: ["1", "3"],
+    mateWaits: ["1", "3"],
+    card: ["1", "3"],
+    designs: ["1", "3"],
+    rollouts: ["1", "3"],
+    comments: ["1", "3"],
+    live: [1, 3],
+    releases: ["v0.1.3", "v0.1.1"],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/hq/lists.ts |   if (told.has(name)) return; →   if (!told.has(name)) return;
+it("ST-ENTRYTOLD: An entry left out of a list is logged once, by its list and id, however often HQ sends it; breaks: an entry nobody can see is missing with nothing to find it by, or fills the log on every delivery", () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    const sent = [{ ...sentOpen(41), repos: "" }, sentOpen(42)];
+    for (let time = 0; time < 2; time += 1)
+      hqAppChangesFamily.hq!.decode({ id: "shop", changes: sent }, "changes:shop");
+    const lines = log.mock.calls.map((line) => line.map((part) => JSON.stringify(part)).join(" "));
+    expect(lines.filter((line) => line.includes("41") && line.includes("changes"))).toHaveLength(1);
+  } finally {
+    log.mockRestore();
+  }
 });

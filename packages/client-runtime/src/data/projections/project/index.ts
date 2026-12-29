@@ -437,6 +437,11 @@ export interface BoardHistory {
    * while the first page of live work is asked and not answered, `0` where it failed.
    */
   readonly unread: number | undefined;
+  /**
+   * How many changes the pages carry that this build could not read whole, beyond those its detail
+   * already counts (`unreadChanges`); absent for none.
+   */
+  readonly unreadable?: number;
   /** Another page of live work follows the last one read. */
   readonly liveMore: boolean;
   /** The releases older than the detail's that the pages read, newest first. */

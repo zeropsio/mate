@@ -80,7 +80,7 @@ export function boardTasks(appId: string, tasks: ReadonlyArray<HqAppTask>): Comm
     via: "hq-stream",
     method: "read",
     rows: [
-      { family: "hqAppTasks", id, revision: { kind: "mate-link", sequence: 1 }, value: tasks },
+      { family: "hqAppTasks", id, revision: { kind: "mate-link", sequence: 1 }, value: { tasks } },
     ],
   };
 }

@@ -390,7 +390,7 @@ function plantShop(
         family: "hqAppTasks",
         id: boardScopeId,
         revision: { kind: "mate-link", sequence: 1 },
-        value: tasks,
+        value: { tasks },
       },
     ],
   };

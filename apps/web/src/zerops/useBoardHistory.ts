@@ -26,7 +26,13 @@ const NO_BOARD_HISTORY = Atom.make<BoardHistory>({
  */
 export function standingHistory(read: BoardHistory, last: BoardHistory | undefined): BoardHistory {
   if (read.unread !== undefined || last?.live === undefined) return read;
-  return { ...read, changes: last.changes, live: last.live, unread: last.unread };
+  return {
+    ...read,
+    changes: last.changes,
+    live: last.live,
+    unread: last.unread,
+    ...(last.unreadable === undefined ? {} : { unreadable: last.unreadable }),
+  };
 }
 
 export function useBoardHistory(

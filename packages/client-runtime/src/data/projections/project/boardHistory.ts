@@ -40,6 +40,8 @@ export interface BoardHistoryDetail {
       >
     | undefined;
   readonly releases: ReadonlyArray<{ readonly tag: string }> | undefined;
+  /** The numbers of its changes this build could not read whole; absent for none. */
+  readonly unreadChangeNames?: ReadonlyArray<string> | undefined;
 }
 
 /** A page's read: its value once known, asked and not answered yet, or failed (refused, withheld). */
@@ -106,7 +108,9 @@ export function boardHistoryOf(
     return { owners, read, firstRead };
   };
   const afterLive = (read: HqLiveWorkPage) =>
-    read.of === "live" && read.more > 0 ? read.changes.at(-1)?.number.toString() : undefined;
+    read.of === "live" && read.more > 0
+      ? (read.last ?? read.changes.at(-1)?.number.toString())
+      : undefined;
   const liveAsk = newest === undefined ? {} : { live: [newest.number, ...held].join(" ") };
   const live = chain({ of: "live", ...liveAsk }, key.livePages, afterLive);
   const picked =
@@ -119,7 +123,9 @@ export function boardHistoryOf(
     oldest === undefined || whole || key.releasePages === 0
       ? { owners: [], read: [], firstRead: undefined }
       : chain({ of: "releases", before: oldest }, key.releasePages, (read) =>
-          read.of === "releases" && read.more ? read.releases.at(-1)?.tag : undefined,
+          read.of === "releases" && read.more
+            ? (read.last ?? read.releases.at(-1)?.tag)
+            : undefined,
         );
   const livePages = live.read.filter((read): read is LivePage => read.of === "live");
   const pickedPages = picked.read.filter((read): read is LivePage => read.of === "live");
@@ -128,6 +134,10 @@ export function boardHistoryOf(
     .flatMap((read) => read.changes)
     .filter((change) => !seen.has(change.number) && seen.add(change.number) !== undefined);
   for (const change of detail.changes) if (change.work?.state === "live") seen.add(change.number);
+  // One a page could not read is no earlier work: another page would not show it either.
+  const unreadable = new Set([...livePages, ...pickedPages].flatMap((read) => read.unread ?? []));
+  for (const name of unreadable) seen.add(Number(name));
+  for (const name of detail.unreadChangeNames ?? []) unreadable.delete(name);
   const first = livePages[0];
   const last = livePages.at(-1);
   const releasePages = older.read.filter((read): read is ReleasesPage => read.of === "releases");
@@ -144,6 +154,7 @@ export function boardHistoryOf(
           : live.firstRead === "reading"
             ? undefined
             : 0,
+      ...(unreadable.size === 0 ? {} : { unreadable: unreadable.size }),
       liveMore: last !== undefined && last.more > 0 && livePages.length === live.owners.length,
       releases: releasePages.flatMap((read) => read.releases),
       releasesMore:

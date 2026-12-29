@@ -474,6 +474,18 @@ it("CS-CARRIEDROW: A change another change's landing carried, once HQ settled it
   ).toEqual([true, true]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeFold.ts |       const gone = !listed.has(change.landedWith); →       const gone = false;
+it("CS-CARRIERGONE: A change whose carrier HQ no longer lists keeps its row at Merged, and its number opens the change itself; breaks: the press opens Change unavailable, or the row says Dropped of work that is on main", () => {
+  const closed = {
+    ...changeDetailLiteral(navigationStandingLiteral(7, "Colours", standingLiterals.ready)),
+    state: "closed" as const,
+    closedAt: "2026-12-16T10:01:00Z",
+    landedWith: 8,
+  } satisfies HqChange;
+  const ended = changeRow({ number: 7 }, handedOf([], [closed]))?.change?.ended;
+  expect([ended?.stop, ended?.opens]).toEqual([3, 7]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   if (work.accepts.length > 0) return { kind: "reader", accepts: work.accepts }; →   if (owns && work.accepts.length > 0) return { kind: "reader", accepts: work.accepts };
 it("CS20: A reader HQ offers a Draft's Accept who did not author it gets the Accept on its card in the conversation, their own step with Accept as its filled press, and its head waits on them; breaks: the reader HQ asks to accept sees only a row waiting on the author", () => {
   const { head, accept } = draftCard(

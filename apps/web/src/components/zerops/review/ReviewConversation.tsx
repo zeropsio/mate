@@ -5,6 +5,9 @@ import {
   type ConversationReader,
 } from "@t3tools/client-runtime/zerops";
 
+import { Text } from "~/components/ui/text";
+import { unreadCommentsWords } from "@t3tools/client-runtime/zerops/phaseWords";
+
 import { PersonAvatar } from "../primitives";
 import { ReviewFailed, ReviewSection, type ReviewFoldState } from "./ZeropsReviewSurface";
 
@@ -31,10 +34,20 @@ export function ReviewConversation({
     );
 
   const rows = conversationRows(state.comments, reader);
-  if (rows.length === 0) return null;
+  const unread = unreadCommentsWords(state.unread ?? 0);
+  if (rows.length === 0 && unread === undefined) return null;
   return (
-    <ReviewSection count={String(rows.length)} fold={fold} title="Conversation">
+    <ReviewSection
+      count={String(rows.length + (state.unread ?? 0))}
+      fold={fold}
+      title="Conversation"
+    >
       <Remarks now={now} rows={rows} />
+      {unread === undefined ? null : (
+        <Text render={<p />} variant="remark">
+          {unread}
+        </Text>
+      )}
     </ReviewSection>
   );
 }

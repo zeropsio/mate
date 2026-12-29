@@ -5,6 +5,7 @@ import { changePlacement } from "@t3tools/client-runtime/data/projections/work";
 import {
   DROPPED_WORD,
   STOP_WORDS,
+  unreadTasksWords,
   WORK_PHASE_WORDS,
   workCellText,
 } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -818,6 +819,17 @@ it("MN552: Each version Live offers counts the rows Live holds once it is picked
   );
   expect(counts).toEqual({ "v0.1.30": 2, "v0.1.29": 1 });
   expect(held).toEqual({ "v0.1.31": 0, ...counts });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         ? unreadTasksWords(read.unread ?? 0) →         ? undefined
+it("MN-UNREADTASKS: A Board with tasks this build cannot read shows the others and says once how many are missing; breaks: a task is gone from the Board and nothing says why", () => {
+  const standing = (unread?: number) =>
+    boardLanes({ state: "known", board: boardOf([], 0, {}), unread }, undefined, new Set(), 0)
+      .standing;
+  expect([standing(2), standing()]).toMatchObject([
+    { kind: "read", failures: [{ read: "tasks", words: unreadTasksWords(2) }] },
+    { kind: "none" },
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const known = read.state !== "reading" && changeRead?.state !== "reading"; → const known = read.state !== "reading";

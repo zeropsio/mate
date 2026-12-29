@@ -7,7 +7,7 @@
  * @module data/families/hqDiscussion
  */
 import {
-  CommentListResponse,
+  HqChangeComment,
   HqAcceptedVersionNumber,
   type ChangeLink,
 } from "@t3tools/shared/hqChanges";
@@ -16,9 +16,14 @@ import * as Schema from "effect/Schema";
 
 import type { DetailDemand } from "../demand.ts";
 import type { ScopeKey } from "../model.ts";
+import { entriesOf } from "../../zerops/hq/lists.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
-type HqDiscussionValue = CommentListResponse;
+interface HqDiscussionValue {
+  readonly comments: ReadonlyArray<HqChangeComment>;
+  /** How many comments HQ sent that this build could not read; absent when none. */
+  readonly unread?: number;
+}
 
 declare module "../model.ts" {
   interface FamilyValues {
@@ -26,7 +31,10 @@ declare module "../model.ts" {
   }
 }
 
-const decodeDiscussion = Schema.decodeUnknownOption(CommentListResponse);
+const decodeDiscussion = Schema.decodeUnknownOption(
+  Schema.Struct({ comments: Schema.Array(Schema.Unknown) }),
+);
+const readComments = entriesOf("comments", HqChangeComment);
 type DiscussionLink = ChangeLink & { readonly version?: number };
 const decodeOwner = Schema.decodeUnknownOption(
   Schema.fromJsonString(
@@ -63,7 +71,12 @@ export const hqDiscussionFamily: FamilySpec<"hqDiscussion"> = {
       const link = discussionLink(id);
       return link === null ? id : recordKey(link);
     },
-    decode: (raw) => Option.getOrNull(decodeDiscussion(raw)),
+    decode: (raw) => {
+      const sent = Option.getOrNull(decodeDiscussion(raw));
+      if (sent === null) return null;
+      const { entries, unread } = readComments(sent.comments);
+      return { comments: entries, ...(unread.length === 0 ? {} : { unread: unread.length }) };
+    },
     wireScope: (ownerId) => {
       const link = discussionLink(ownerId);
       if (link === null) throw new Error(`No change is named by ${ownerId}.`);

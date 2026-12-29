@@ -134,7 +134,7 @@ export interface MenuTree {
   readonly undrawn: ReadonlyArray<string>;
   /**
    * Only HQ can confirm an empty menu. A refusal leaves earlier rows visible but cannot confirm emptiness.
-   * A Chief, an open birth and an environment that this build cannot read all count.
+   * A Chief, an open birth, and an environment or a Mate that this build cannot read all count.
    */
   readonly contents: Contents;
 }
@@ -219,6 +219,31 @@ function matesListed(
   });
 }
 
+/**
+ * The Mates HQ lists that this build cannot read (`unreadMates`), listed from their placements, so
+ * each keeps its row. One with no placement that holds a Mate, or the reader's own Chief, has none.
+ */
+function unreadMatesPlaced(
+  unread: ReadonlyArray<string> | undefined,
+  placements: ReadonlyArray<{ readonly id: string; readonly value: PlacementValue }>,
+): ReadonlyArray<HqNavigationAppMate> {
+  return (unread ?? []).flatMap((projectId) => {
+    const placement = placements.find(({ id }) => id === projectId)?.value;
+    if (placement?.mate == null || placement.person?.chief === "mine") return [];
+    const { birthId, automated = false, bornAt = "" } = placement.mate;
+    return [
+      {
+        key: birthId ?? projectId,
+        projectId,
+        automated,
+        coming: false,
+        bornAt,
+        ...(birthId === undefined ? {} : { birthId }),
+      },
+    ];
+  });
+}
+
 export const menuTree: Projection<string, MenuTree> = {
   name: "menuTree",
   keyOf: (orgId) => orgId,
@@ -261,7 +286,7 @@ export const menuTree: Projection<string, MenuTree> = {
       organization.value.ungroupedMates === undefined
     )
       return unanswered();
-    const { ungroupedMates } = organization.value;
+    const { ungroupedMates, unreadMates } = organization.value;
     const ungroupedBirths = births.map(({ value }) => value);
     // Every project HQ's navigation names, whatever it says of it.
     const named = new Set<string>([
@@ -270,7 +295,10 @@ export const menuTree: Projection<string, MenuTree> = {
     ]);
     // The projects of the Mates HQ lists in no application's list, its marked Chief among them
     // wherever it is placed: each is drawn there (or by the header), never as a plain member.
-    const listedUngrouped = new Set(ungroupedMates.flatMap(({ projectId }) => projectId ?? []));
+    const listedUngrouped = new Set([
+      ...ungroupedMates.flatMap(({ projectId }) => projectId ?? []),
+      ...(unreadMates ?? []),
+    ]);
     type Membership =
       | { readonly word: "drawn"; readonly group: MenuGroup }
       | { readonly word: "empty" | "birth" | "not-known"; readonly id: string };
@@ -305,7 +333,7 @@ export const menuTree: Projection<string, MenuTree> = {
         });
       const targets = new Set(environments.flatMap(({ projectId }) => projectId ?? []));
       const mates = matesListed(
-        structure?.mates ?? [],
+        [...(structure?.mates ?? []), ...unreadMatesPlaced(structure?.unreadMates, inApp)],
         structure?.births ?? [],
         inApp,
         visibilityOf,
@@ -328,6 +356,7 @@ export const menuTree: Projection<string, MenuTree> = {
       if (
         members.length > 0 ||
         deploys?.unreadEnvironments?.length ||
+        structure?.unreadMates?.length ||
         hiddenEnvironments.length > 0 ||
         structure?.operation?.kind === "app_deletion"
       )
@@ -358,7 +387,10 @@ export const menuTree: Projection<string, MenuTree> = {
     );
     // The reader's own Chief is the menu's header, never a member.
     const ungrouped = matesListed(
-      ungroupedMates.filter((mate) => mate.chief !== true),
+      [
+        ...ungroupedMates.filter((mate) => mate.chief !== true),
+        ...unreadMatesPlaced(unreadMates, placements),
+      ],
       ungroupedBirths,
       placements,
       visibilityOf,
@@ -388,7 +420,8 @@ export const menuTree: Projection<string, MenuTree> = {
       !refused && appsComplete && !membership.some((app) => app.word === "not-known");
     const contents = !complete
       ? "not-known"
-      : placements.length === 0 &&
+      : unreadMates === undefined &&
+          placements.length === 0 &&
           births.length === 0 &&
           membership.every((app) => app.word === "empty")
         ? "empty"

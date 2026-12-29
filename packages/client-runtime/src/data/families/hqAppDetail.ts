@@ -37,6 +37,8 @@ export type HqAppDetailValue =
        * or read without a section.
        */
       readonly unread: number;
+      /** Those changes' numbers; absent when none. */
+      readonly unreadNames?: ReadonlyArray<string>;
       /** Each section left out of a change read without it, as `<number>.<member>`; absent when none. */
       readonly unreadParts?: ReadonlyArray<string>;
     }
@@ -64,6 +66,7 @@ const changeName = (change: { readonly number: number }) => String(change.number
 const readChanges = (raw: unknown) =>
   Option.fromUndefinedOr(
     readEach(HqChange.from.fields, {
+      list: "changes",
       finish: withoutUnknownStandingOffers,
       nameOf: changeName,
     })(raw),
@@ -103,10 +106,11 @@ function decodeDetail(raw: unknown, key: string): HqAppDetailValue | null {
   if (key === "changes")
     return Option.match(readChanges(raw), {
       onNone: () => null,
-      onSome: ({ records, unread, unreadParts }) => ({
+      onSome: ({ records, unread, unreadNames, unreadParts }) => ({
         kind: "changes",
         value: records,
         unread,
+        ...(unreadNames.length === 0 ? {} : { unreadNames }),
         ...(unreadParts.length === 0 ? {} : { unreadParts }),
       }),
     });

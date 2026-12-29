@@ -60,6 +60,10 @@ export const hqChangeMetadata: Projection<
     if (
       fact.kind === "deleted" ||
       fault?.code === "not_found" ||
+      (fault?.code === "unreadable" &&
+        fact.kind !== "known" &&
+        listed !== undefined &&
+        request?.snapshot?.version === undefined) ||
       (fact.kind === "withheld" && fault === null && !asking)
     ) {
       // HQ keeps the list current, while not found answers only the moment it was asked.

@@ -40,6 +40,7 @@ const structureRecordFields: Record<keyof StructureRecord, true> = {
   projectIds: true,
   births: true,
   mates: true,
+  unreadMates: true,
   mergers: true,
   frontDoor: true,
   newWorkStart: true,

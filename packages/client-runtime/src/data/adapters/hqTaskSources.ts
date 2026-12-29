@@ -343,7 +343,7 @@ export function makeTaskSourceSettings(options: {
           const board = specOf("hqAppTasks", { orgId: intent.orgId, appId: intent.appId });
           const held = readsOfState(store.state()).fact("hqAppTasks", board.id);
           if (held.kind !== "known") return;
-          const before = held.value.find((row) => row.id === task.id);
+          const before = held.value.tasks.find((row) => row.id === task.id);
           if (
             before === undefined ||
             (intent.write.kind === "task-take" && before.state !== "queued")
@@ -355,10 +355,10 @@ export function makeTaskSourceSettings(options: {
             ...(before.history === undefined ? {} : { history: before.history }),
             ...task,
           };
-          reads.answered(
-            board,
-            held.value.map((row) => (row === before ? answered : row)),
-          );
+          reads.answered(board, {
+            ...held.value,
+            tasks: held.value.tasks.map((row) => (row === before ? answered : row)),
+          });
         },
         answeredPlan: (requestId, answered) => {
           if (!closed) plans.set(requestId, answered);

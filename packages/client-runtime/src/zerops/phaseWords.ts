@@ -1,4 +1,4 @@
-import { oneOrMany, listWords } from "@t3tools/shared/listWords";
+import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type { HqChangeNext } from "@t3tools/shared/hqChanges";
 import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
@@ -1440,6 +1440,18 @@ export function workCellText(id: WorkCellId, evidence: CellEvidence): CellText {
 export function unreadChangesWords(unread: number): string | undefined {
   if (unread === 0) return undefined;
   return `${String(unread)} of this project's changes could not be read in full, so what is shown is not whole. Reload the page; if it stays, tell us.`;
+}
+
+/** Tasks HQ sent for the Board that this build could not read, in the words the Board says them. */
+export function unreadTasksWords(unread: number): string | undefined {
+  if (unread === 0) return undefined;
+  return `${String(unread)} of this project's tasks could not be read, so what is shown is not whole. Reload the page; if it stays, tell us.`;
+}
+
+/** Comments of a change that this build could not read, in the words its Conversation says them. */
+export function unreadCommentsWords(unread: number): string | undefined {
+  if (unread === 0) return undefined;
+  return `${countWords(unread, "comment")} could not be read. Reload the page; if it stays, tell us.`;
 }
 
 /**

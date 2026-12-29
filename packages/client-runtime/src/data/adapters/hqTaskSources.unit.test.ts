@@ -11,6 +11,7 @@ import {
   type PlacementValue,
 } from "../families/hqNavigation.ts";
 import { settingId, settingScope } from "../families/hqTaskSources.ts";
+import type { HqAppTasksRead } from "../../zerops/hq/client.ts";
 import { ASK_CHANGED_WORDS, hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { appTaskWrites, taskSourceSetting } from "../projections/hqTaskSources.ts";
 import { streamOf } from "../reducer.ts";
@@ -119,7 +120,7 @@ it("AD127: Navigation refreshes the Board only when HQ advances the application'
 // witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | (intent.write.kind === "task-take" && before.state !== "queued") → (intent.write.kind === "task-take" && before.state !== "held")
 it("AD120: A Take receipt replaces its queued task on the Board, preserving needs and history and surviving a Board read begun before the receipt.", async () => {
   const store = makeAccountStore(AtomRegistry.make());
-  const earlier = Promise.withResolvers<ReadonlyArray<HqAppTask>>();
+  const earlier = Promise.withResolvers<HqAppTasksRead>();
   const earlierStarted = Promise.withResolvers<void>();
   const laterStarted = Promise.withResolvers<void>();
   const detail = {
@@ -134,7 +135,7 @@ it("AD120: A Take receipt replaces its queued task on the Board, preserving need
     takenAt: "2026-11-20T12:02:00Z",
     taker: { kind: "person", userId: "reader", mateProjectId: "mate" },
   };
-  let read = () => Promise.resolve<ReadonlyArray<HqAppTask>>([queued, other]);
+  let read = () => Promise.resolve<HqAppTasksRead>({ tasks: [queued, other] });
   const sources = makeTaskSourceSettings({
     store,
     api: hqOf({ appTasks: () => read(), takeAppTask: async () => taken }),
@@ -142,7 +143,7 @@ it("AD120: A Take receipt replaces its queued task on the Board, preserving need
   });
   const board = () => {
     const fact = readsOfState(store.state()).fact("hqAppTasks", '["v1","v2"]');
-    return fact.kind === "known" ? fact.value : null;
+    return fact.kind === "known" ? fact.value.tasks : null;
   };
   const release = sources.demandApp("hqAppTasks", APP);
   try {
@@ -162,7 +163,7 @@ it("AD120: A Take receipt replaces its queued task on the Board, preserving need
       laterStarted.resolve();
       return new Promise(() => {});
     };
-    earlier.resolve([queued, other]);
+    earlier.resolve({ tasks: [queued, other] });
     await laterStarted.promise;
     expect(board()).toEqual(expected);
   } finally {
@@ -180,7 +181,7 @@ it("AD-ACCEPT-READ: An Accept says back HQ's mark of the words the person read; 
   const sources = makeTaskSourceSettings({
     store,
     api: hqOf({
-      appTasks: () => Promise.resolve([held]),
+      appTasks: () => Promise.resolve({ tasks: [held] }),
       approveAppTask: (_app, _task, mark) => {
         said.push(mark);
         held = { ...held, brief: "new", wordsMark: "m-new" };
@@ -199,7 +200,7 @@ it("AD-ACCEPT-READ: An Accept says back HQ's mark of the words the person read; 
   });
   const brief = () => {
     const fact = readsOfState(store.state()).fact("hqAppTasks", '["v1","v2"]');
-    return fact.kind === "known" ? fact.value[0]?.brief : undefined;
+    return fact.kind === "known" ? fact.value.tasks[0]?.brief : undefined;
   };
   const release = sources.demandApp("hqAppTasks", APP);
   try {
@@ -227,7 +228,7 @@ it("AD-ACCEPT-ELSEWHERE: A refused Accept stands beside its task no more once an
   const sources = makeTaskSourceSettings({
     store,
     api: hqOf({
-      appTasks: () => Promise.resolve([held]),
+      appTasks: () => Promise.resolve({ tasks: [held] }),
       approveAppTask: () => {
         held = { ...task("a", "queued", 1) };
         return Promise.reject(
@@ -245,7 +246,7 @@ it("AD-ACCEPT-ELSEWHERE: A refused Accept stands beside its task no more once an
   });
   const state = () => {
     const fact = readsOfState(store.state()).fact("hqAppTasks", '["v1","v2"]');
-    return fact.kind === "known" ? fact.value[0]?.state : undefined;
+    return fact.kind === "known" ? fact.value.tasks[0]?.state : undefined;
   };
   const release = sources.demandApp("hqAppTasks", APP);
   try {
@@ -267,9 +268,9 @@ it("AD136: An application's tasks stay held when the last screen reading them le
   const store = makeAccountStore(AtomRegistry.make());
   const first = [task("a", "queued", 1)];
   const fresh = [task("a", "queued", 1), task("b", "queued", 2)];
-  const again = Promise.withResolvers<ReadonlyArray<HqAppTask>>();
+  const again = Promise.withResolvers<HqAppTasksRead>();
   const asked = Promise.withResolvers<void>();
-  let read = () => Promise.resolve<ReadonlyArray<HqAppTask>>(first);
+  let read = () => Promise.resolve<HqAppTasksRead>({ tasks: first });
   const sources = makeTaskSourceSettings({
     store,
     api: hqOf({ appTasks: () => read() }),
@@ -277,7 +278,7 @@ it("AD136: An application's tasks stay held when the last screen reading them le
   });
   const board = () => {
     const fact = readsOfState(store.state()).fact("hqAppTasks", '["v1","v2"]');
-    return fact.kind === "known" ? fact.value : null;
+    return fact.kind === "known" ? fact.value.tasks : null;
   };
   try {
     const release = sources.demandApp("hqAppTasks", APP);
@@ -293,7 +294,7 @@ it("AD136: An application's tasks stay held when the last screen reading them le
     const releaseAgain = sources.demandApp("hqAppTasks", APP);
     await asked.promise;
     expect(board()).toEqual(first);
-    again.resolve(fresh);
+    again.resolve({ tasks: fresh });
     await until(store, () => board()?.length === 2);
     expect(board()).toEqual(fresh);
     releaseAgain();
@@ -341,7 +342,7 @@ it("AD141: An application's Board demanded again at the Board revision its held 
         const at = boardVersion(store.state(), APP.orgId, APP.appId);
         sentAt.push(at);
         if (at === 18) moved.resolve();
-        return Promise.resolve([task("a", "queued", 1)]);
+        return Promise.resolve({ tasks: [task("a", "queued", 1)] });
       },
     }),
     makeId: () => "v5",
@@ -354,6 +355,7 @@ it("AD141: An application's Board demanded again at the Board revision its held 
     const standIn = sources.demandApp("hqAppTasks", APP);
     await until(store, live);
     standIn();
+    await until(store, () => !live());
     const conversation = sources.demandApp("hqAppTasks", APP);
     await until(store, live);
     navigate(2, 18);
@@ -361,6 +363,46 @@ it("AD141: An application's Board demanded again at the Board revision its held 
     expect(sentAt).toEqual([17, 18]);
     conversation();
   } finally {
+    sources.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | return { tasks: entries, ...(unread.length === 0 ? {} : { unread: unread.length }) }; → return { tasks: entries };
+it("AD-UNREADTASK: One task of an application this build cannot read leaves the others on its Board and is counted; breaks: the whole Board says its tasks could not be read, or hides that one is missing", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const api = makeHqApi({
+    reloadRequired: () => {},
+    address: "https://hq.invalid",
+    orgId: APP.orgId,
+    fetch: () =>
+      Promise.resolve(
+        Response.json({ tasks: [task("a", "queued", 1), { id: "odd" }, task("b", "queued", 2)] }),
+      ),
+    accessToken: () => Promise.reject(new Error("v6")),
+    openSocket: () => {
+      throw new Error("v7");
+    },
+    now: () => 0,
+    kept: {
+      read: () => ({ token: "v8", expiresAtMs: Number.MAX_SAFE_INTEGER }),
+      keep: () => {},
+      forget: () => {},
+    },
+  });
+  const sources = makeTaskSourceSettings({ store, api, makeId: () => "v5" });
+  const release = sources.demandApp("hqAppTasks", APP);
+  const setting = () =>
+    taskSourceSetting.derive(readsOfState(store.state()), { family: "hqAppTasks", ...APP }).setting;
+  try {
+    await until(store, () => setting().state === "known" || setting().state === "failed");
+    expect(setting()).toMatchObject({
+      state: "known",
+      held: [{ id: "a" }, { id: "b" }],
+      unread: 1,
+    });
+  } finally {
+    release();
     sources.close();
     store.close();
   }

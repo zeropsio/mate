@@ -97,7 +97,7 @@ it("PJ-CLOSEDTASK: A task's change HQ closed stays in its Mate's reading, droppe
     }).changes.map(({ number, fold }) => [number, fold]);
   expect([readingOf(closed), readingOf({ ...closed, landedWith: 8 })]).toEqual([
     [[7, undefined]],
-    [[7, { into: 8, carried: true }]],
+    [[7, { into: 8, carried: true, unlisted: true }]],
   ]);
 });
 

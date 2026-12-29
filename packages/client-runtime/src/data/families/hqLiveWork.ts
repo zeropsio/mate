@@ -4,10 +4,12 @@
  * how many there are and how many each release brought; and the releases older than a tag, ten a page
  * (S18a). Each page is one read, keyed by what it asks; the Board asks the pages it draws.
  */
-import { HqChange } from "@t3tools/shared/hqChanges";
+import { HqChange, withoutUnknownStandingOffers } from "@t3tools/shared/hqChanges";
 import { Release } from "@t3tools/shared/hqRelease";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { entriesOf, tellUnread } from "../../zerops/hq/lists.ts";
+import { readEach } from "./navigationRecord.ts";
 import type { FamilySpec } from "./spec.ts";
 
 /**
@@ -31,18 +33,47 @@ export const liveWorkPageAsk = (owner: string): HqLiveWorkPageAsk | null =>
 export const liveWorkId = (orgId: string, owner: string): string => JSON.stringify([orgId, owner]);
 
 const LivePage = Schema.Struct({
-  changes: Schema.Array(HqChange),
+  changes: Schema.Array(Schema.Unknown),
   more: Schema.Int,
   count: Schema.Int,
   brought: Schema.Record(Schema.String, Schema.Int),
 });
-const ReleasesPage = Schema.Struct({ releases: Schema.Array(Release), more: Schema.Boolean });
-/** A page as its read answered it. */
+const ReleasesPage = Schema.Struct({
+  releases: Schema.Array(Schema.Unknown),
+  more: Schema.Boolean,
+});
+/**
+ * A page as its read answered it, its changes or releases read one at a time. `last`: what HQ calls
+ * the last one it sent, which the next page starts after, read here or not; absent for none.
+ */
 export type HqLiveWorkPage =
-  | ({ readonly of: "live" } & typeof LivePage.Type)
-  | ({ readonly of: "releases" } & typeof ReleasesPage.Type);
+  | ({
+      readonly of: "live";
+      readonly changes: ReadonlyArray<HqChange>;
+      readonly last?: string;
+      /** The numbers of its changes this build could not read whole; absent when none. */
+      readonly unread?: ReadonlyArray<string>;
+    } & Omit<typeof LivePage.Type, "changes">)
+  | {
+      readonly of: "releases";
+      readonly releases: ReadonlyArray<Release>;
+      readonly more: boolean;
+      readonly last?: string;
+    };
 const decodeLive = Schema.decodeUnknownOption(LivePage);
 const decodeReleases = Schema.decodeUnknownOption(ReleasesPage);
+const readChanges = readEach(HqChange.from.fields, {
+  list: "live changes",
+  finish: withoutUnknownStandingOffers,
+  nameOf: ({ number }) => String(number),
+});
+const readReleases = entriesOf("older releases", Release);
+const lastNamed = (sent: ReadonlyArray<unknown>, member: "number" | "tag") => {
+  const last = sent.at(-1);
+  const name: unknown =
+    typeof last === "object" && last !== null ? Reflect.get(last, member) : undefined;
+  return typeof name === "string" || typeof name === "number" ? { last: String(name) } : {};
+};
 
 declare module "../model.ts" {
   interface FamilyValues {
@@ -71,9 +102,27 @@ export const hqLiveWorkFamily: FamilySpec<"hqLiveWork"> = {
     // The page tells which read it is: a live page carries `count`, a releases page `releases`.
     decode: (raw) => {
       const live = decodeLive(raw);
-      if (Option.isSome(live)) return { of: "live", ...live.value };
+      if (Option.isSome(live)) {
+        const { changes: sent, ...page } = live.value;
+        const read = readChanges(sent)!;
+        for (const part of read.unreadParts) tellUnread("live changes", part);
+        return {
+          of: "live",
+          ...page,
+          changes: read.records,
+          ...lastNamed(sent, "number"),
+          ...(read.unreadNames.length === 0 ? {} : { unread: read.unreadNames }),
+        };
+      }
       const releases = decodeReleases(raw);
-      return Option.isSome(releases) ? { of: "releases", ...releases.value } : null;
+      if (Option.isNone(releases)) return null;
+      const { releases: sent, more } = releases.value;
+      return {
+        of: "releases",
+        releases: readReleases(sent).entries,
+        more,
+        ...lastNamed(sent, "tag"),
+      };
     },
   },
 };

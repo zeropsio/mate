@@ -60,7 +60,7 @@ export function appTasksRead(tasks: ReadonlyArray<HqAppTask>, app: string = appI
         family: "hqAppTasks",
         id: scopeId,
         revision: { kind: "mate-link", sequence: 1 },
-        value: tasks,
+        value: { tasks },
       },
     ],
   };
@@ -368,7 +368,11 @@ const doneTask = {
 
 function sourceCommits(configured: boolean): ReadonlyArray<Commit> {
   const reads = [
-    { suffix: "app-tasks", family: "hqAppTasks", value: configured ? [queuedTask, doneTask] : [] },
+    {
+      suffix: "app-tasks",
+      family: "hqAppTasks",
+      value: { tasks: configured ? [queuedTask, doneTask] : [] },
+    },
     { suffix: "app-slack", family: "hqAppSlack", value: { channel: null } },
     { suffix: "app-discord", family: "hqAppDiscord", value: { channel: null } },
     { suffix: "app-webhooks", family: "hqAppWebhooks", value: [] },

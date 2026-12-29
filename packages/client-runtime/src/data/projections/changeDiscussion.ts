@@ -17,7 +17,12 @@ import { sameValue } from "./equal.ts";
 
 export type ChangeDiscussionRead =
   | { readonly kind: "reading" }
-  | { readonly kind: "read"; readonly comments: ReadonlyArray<HqChangeComment> }
+  | {
+      readonly kind: "read";
+      readonly comments: ReadonlyArray<HqChangeComment>;
+      /** How many more HQ sent that this build could not read; absent when none. */
+      readonly unread?: number;
+    }
   | { readonly kind: "failed"; readonly reason: string };
 
 /** Phases in which a stream says why it does not read, rather than that it is reading. */
@@ -58,7 +63,7 @@ export const changeDiscussion: Projection<
   equals: sameValue,
   derive: (read, { orgId, link }) => {
     const fact = read.fact("hqDiscussion", discussionId(link));
-    if (fact.kind === "known") return { kind: "read", comments: fact.value.comments };
+    if (fact.kind === "known") return { kind: "read", ...fact.value };
     const reason = failure(read, orgId, link);
     return reason === null ? { kind: "reading" } : { kind: "failed", reason };
   },

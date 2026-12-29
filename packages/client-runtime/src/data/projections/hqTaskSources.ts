@@ -41,6 +41,8 @@ export type SettingValue<T> =
   | {
       readonly state: "known";
       readonly held: T;
+      /** How many of an application's tasks HQ sent that this build could not read; absent: none. */
+      readonly unread?: number;
       readonly stale: boolean;
       readonly checking: boolean;
     }
@@ -53,8 +55,13 @@ export interface TaskSourceSettingRead<T> {
   readonly revealed: HqWebhookView | null;
 }
 
+/** What a setting holds as a screen reads it: of an application's tasks, the tasks. */
+type SettingHeld<F extends TaskSourceSetting> = F extends "hqAppTasks"
+  ? ReadonlyArray<HqAppTask>
+  : FamilyValues[F];
+
 export type TaskSourceSettingValue<F extends TaskSourceSetting> = TaskSourceSettingRead<
-  FamilyValues[F]
+  SettingHeld<F>
 >;
 
 type Reads = ProjectionReads;
@@ -144,7 +151,7 @@ const keyOfSetting = (key: TaskSourceSettingKey) =>
 
 export const taskSourceSetting: Projection<
   TaskSourceSettingKey,
-  TaskSourceSettingRead<FamilyValues[TaskSourceSetting]>
+  TaskSourceSettingRead<SettingHeld<TaskSourceSetting>>
 > = {
   name: "taskSourceSetting",
   keyOf: (key) => settingRequestId(key.family, keyOfSetting(key)),
@@ -153,11 +160,17 @@ export const taskSourceSetting: Projection<
     const id = settingId(owner);
     const fact = read.fact(key.family, id);
     const stream = read.stream(settingScope(key.family, owner));
-    const setting: SettingValue<FamilyValues[TaskSourceSetting]> =
+    const tasks = key.family === "hqAppTasks" ? read.fact(key.family, id) : null;
+    const setting: SettingValue<SettingHeld<TaskSourceSetting>> =
       fact.kind === "known"
         ? {
             state: "known",
-            held: fact.value,
+            ...(tasks?.kind === "known"
+              ? {
+                  held: tasks.value.tasks,
+                  ...(tasks.value.unread === undefined ? {} : { unread: tasks.value.unread }),
+                }
+              : { held: fact.value as SettingHeld<TaskSourceSetting> }),
             stale: stream.fault !== null,
             checking: stream.phase === "connecting" || stream.phase === "baselining",
           }
@@ -218,7 +231,7 @@ export const appTaskWrites: Projection<
     const stream = read.stream(settingScope("hqAppTasks", owner));
     const states = new Map<string, HqAppTask["state"]>();
     if (fact.kind === "known") {
-      for (const task of fact.value) states.set(task.id, task.state);
+      for (const task of fact.value.tasks) states.set(task.id, task.state);
     }
     const writes: Record<string, TaskWriteAction> = {};
     for (const taskId of key.taskIds) {

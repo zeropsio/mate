@@ -62,6 +62,48 @@ it("PD-BOARDHISTORY: A Board reads its live work a page at a time, each page aft
   });
 });
 
+// witness: packages/client-runtime/src/data/projections/project/boardHistory.ts |   for (const name of unreadable) seen.add(Number(name)); →
+it("PD-UNREADLIVE: A live page whose last change this build cannot read is still followed by the page after it, and that change is counted once as unreadable, never as earlier work; breaks: Show earlier stops for good at the unreadable change, or offers a change it never shows", () => {
+  const live = { ...change(30), work: { state: "live" } };
+  const page = (before?: string) =>
+    liveWorkOwner({
+      appId: "shop",
+      of: "live",
+      live: "30",
+      ...(before === undefined ? {} : { before }),
+    });
+  const pages = new Map<string, HqLiveWorkPage>([
+    [
+      page(),
+      {
+        of: "live",
+        changes: [change(30), change(28)],
+        more: 1,
+        count: 4,
+        brought: {},
+        last: "27",
+        unread: ["28", "27"],
+      },
+    ],
+    [page("27"), { of: "live", changes: [change(26)], more: 0, count: 4, brought: {} }],
+  ]);
+  const { owners, history } = boardHistoryOf(
+    { appId: "shop", livePages: 2, since: null, releasePages: 0 },
+    // The detail holds 28 too, and already counts it.
+    { changes: [live], releases: [], unreadChangeNames: ["28"] },
+    (owner) => {
+      const value = pages.get(owner);
+      return value === undefined ? { kind: "failed" } : { kind: "known", value };
+    },
+  );
+  expect({
+    owners,
+    drawn: history.changes.map(({ number }) => number),
+    unread: history.unread,
+    unreadable: history.unreadable,
+  }).toEqual({ owners: [page(), page("27")], drawn: [30, 28, 26], unread: 0, unreadable: 1 });
+});
+
 // witness: packages/client-runtime/src/data/projections/project/boardHistory.ts |     if (change.work?.state !== "live" || at === null) continue; →     if (at === null) continue;
 it("PD-LIVESTANDS: A merge asks no page of live work again, so Live's count stands through it, and while the first page is still out Live's unread work is unknown rather than none; breaks: Live's count drops to what the detail holds for seconds after every merge", () => {
   const live = { ...change(30), work: { state: "live" } };

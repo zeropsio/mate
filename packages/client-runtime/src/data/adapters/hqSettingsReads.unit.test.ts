@@ -1,3 +1,4 @@
+import type { HqAppTasksRead } from "../../zerops/hq/client.ts";
 import { expect, it } from "@effect/vitest";
 import { AtomRegistry } from "effect/reactivity";
 import { makeHqApi, type HqApi } from "../../zerops/hq/client.ts";
@@ -118,7 +119,7 @@ const letGo = (store: AccountStore, link: LinkKey) =>
 it("AD-TAKE-OVER: A read a page's stand-in lets go of, under way or answered, is taken over by the page that asks for it next: HQ is asked once and its answer stands; breaks: a page drawn after its stand-in asks HQ for the same tasks and follow settings twice", async () => {
   const store = makeAccountStore(AtomRegistry.make());
   const started = Promise.withResolvers<void>();
-  const answer = Promise.withResolvers<[]>();
+  const answer = Promise.withResolvers<HqAppTasksRead>();
   const landed = Promise.withResolvers<void>();
   let asked = 0;
   const reads = makeSettingsReads(store);
@@ -128,7 +129,7 @@ it("AD-TAKE-OVER: A read a page's stand-in lets go of, under way or answered, is
     id: settingId(key),
     link: settingLink("hqAppTasks", key),
     scope: settingScope("hqAppTasks", key),
-    read: (): Promise<[]> => {
+    read: (): Promise<HqAppTasksRead> => {
       asked++;
       started.resolve();
       return answer.promise;
@@ -143,7 +144,7 @@ it("AD-TAKE-OVER: A read a page's stand-in lets go of, under way or answered, is
     await started.promise;
     standIn();
     const page = reads.demand(spec);
-    answer.resolve([]);
+    answer.resolve({ tasks: [] });
     await landed.promise;
     expect(asked).toBe(1);
     page();
@@ -162,17 +163,17 @@ it("AD-PASSING: A setting read again over the value held, when that read fails i
   const store = makeAccountStore(AtomRegistry.make());
   const reads = makeSettingsReads(store);
   const key = { orgId: "org", appId: "app" };
-  const now = [{ id: "new" }] as unknown as [];
+  const now = { tasks: [{ id: "new" }] } as unknown as HqAppTasksRead;
   let asked = 0;
   const spec = {
     family: "hqAppTasks" as const,
     id: settingId(key),
     link: settingLink("hqAppTasks", key),
     scope: settingScope("hqAppTasks", key),
-    read: async (): Promise<[]> => {
+    read: async (): Promise<HqAppTasksRead> => {
       asked++;
       if (asked === 2) throw new Error("HQ is restarting");
-      return asked === 1 ? [] : now;
+      return asked === 1 ? { tasks: [] } : now;
     },
   };
   const release = reads.demand(spec);
@@ -276,7 +277,7 @@ it("AD119: Releasing the last HQ detail demand cancels its outstanding read", as
     id: settingId(key),
     link: settingLink("hqAppTasks", key),
     scope: settingScope("hqAppTasks", key),
-    read: (signal: AbortSignal): Promise<[]> => {
+    read: (signal: AbortSignal): Promise<HqAppTasksRead> => {
       started.resolve(signal);
       return new Promise(() => {});
     },

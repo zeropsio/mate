@@ -6,6 +6,7 @@ import type {
   HqChangePress,
 } from "@t3tools/shared/hqChanges";
 import { AtomRegistry } from "effect/reactivity";
+import { hqAppDetailScope } from "../data/families/hqAppDetail.ts";
 import { changeReadId, changeReadOwner } from "../data/families/hqChangeRead.ts";
 import { changeMetadataScope } from "../data/families/hqChangeMetadata.ts";
 import { hqChangeMetadata } from "../data/projections/hqChangeMetadata.ts";
@@ -421,5 +422,54 @@ it("ZV-FORCE-WISH: Force on a ready Draft writes its Accept with the force wish,
   });
   expect(actions.find(({ press }) => press === "accept-merge")).toMatchObject({
     write: { wish: "merge" },
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/hqChangeMetadata.ts | fault?.code === "unreadable" → fault?.code === "unread"
+it("ZV238B: A change whose own record this build cannot read stands as the project's list holds it, and one the list does not hold says why; breaks: a change the Board shows opens as Change unavailable", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const orgId = "org";
+  const owner = changeReadOwner({ link: change });
+  const scope = changeMetadataScope(orgId, owner);
+  const read = () => hqChangeMetadata.derive(readsOfState(store.state()), { orgId, owner });
+  store.dispatch({ kind: "stream", key: scope, now: 1, event: { kind: "demand", demanded: true } });
+  store.dispatch({ kind: "stream", key: scope, now: 2, event: { kind: "handshake" } });
+  store.dispatch({
+    kind: "stream",
+    key: scope,
+    now: 3,
+    event: {
+      kind: "fault",
+      fault: { outcome: "definitive-refusal", code: "unreadable", message: "v-unread" },
+      jitter: 0,
+    },
+  });
+  expect(read()).toEqual({ kind: "refused", reason: "v-unread" });
+  const detail = hqAppDetailScope(orgId, change.appId);
+  store.dispatch({
+    kind: "stream",
+    key: detail,
+    now: 4,
+    event: { kind: "demand", demanded: true },
+  });
+  store.dispatch({ kind: "stream", key: detail, now: 5, event: { kind: "handshake" } });
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: detail,
+    generation: readsOfState(store.state()).stream(detail).generation,
+    via: "hq-stream",
+    members: [`${change.appId}/changes`],
+    rows: [
+      {
+        family: "hqAppDetail",
+        id: `${change.appId}/changes`,
+        value: { kind: "changes", value: [{ ...change, ...L.ready, revision }], unread: 0 },
+        revision: { kind: "hq", incarnation: "detail", revision: 0 },
+      },
+    ],
+  });
+  expect(read()).toMatchObject({
+    kind: "read",
+    detail: { change: { number: change.number }, review: { files: null } },
   });
 });

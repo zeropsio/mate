@@ -13,15 +13,19 @@
  */
 import {
   HqNavigationApp,
+  HqBoardCard,
   HqNavigationAppChanges,
   HqNavigationAppDeploys,
+  HqNavigationAppMate,
   HqNavigationAppReleases,
   HqNavigationAppWaits,
   HqNavigationOrgWaits,
   HqNavigationAppTasks,
   HqNavigationAppDesigns,
   HqNavigationChange,
+  HqNavigationDesign,
   HqNavigationPlace,
+  HqNavigationRollout,
   HqNavigationStructure,
   HqNavigationProject,
   HqNavigationStatus,
@@ -30,8 +34,10 @@ import {
   HqMateParts,
   HqNavigationBirthStart,
   HqNavigationUngroupedMate,
+  HqWait,
 } from "@t3tools/shared/hqStream";
 import { withoutUnknownStandingOffers } from "@t3tools/shared/hqChanges";
+import { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { MateHealth } from "@t3tools/contracts";
 import { HqMateStage, readHqMateSummary } from "@t3tools/shared/hqStream";
@@ -53,6 +59,7 @@ import {
   type HqNavigationDeliveryEnvironment,
   type UnreadEnvironment,
 } from "../../zerops/hq/environments.ts";
+import { eachOf, entriesOf, type EntriesRead } from "../../zerops/hq/lists.ts";
 import type { ScopeKey } from "../model.ts";
 import type { ProjectionReads } from "../store.ts";
 import { keepUnreadParts, navigationRecord, readEach } from "./navigationRecord.ts";
@@ -72,9 +79,13 @@ const Organization = Schema.Struct({
   build: Schema.String,
   viewer: Viewer,
   /** Absent from an HQ whose navigation does not list them yet ("when installed"). */
-  ungroupedMates: Schema.optionalKey(Schema.Array(HqNavigationUngroupedMate)),
+  ungroupedMates: Schema.optionalKey(Schema.Array(Schema.Unknown)),
 });
-export type HqOrganizationValue = typeof Organization.Type;
+export type HqOrganizationValue = Omit<typeof Organization.Type, "ungroupedMates"> & {
+  readonly ungroupedMates?: ReadonlyArray<HqNavigationUngroupedMate>;
+  /** The Mates HQ listed there that this build cannot read, by project; absent when none. */
+  readonly unreadMates?: ReadonlyArray<string>;
+};
 
 /** How the organization's HQ stands (`HqNavigationStatus`): its parts. */
 export interface HqStatusValue {
@@ -107,11 +118,18 @@ const App = navigationRecord(HqNavigationApp.fields);
 const AppDeploys = navigationRecord({
   ...HqNavigationAppDeploys.fields,
   environments: Schema.Array(Schema.Unknown),
+  rollouts: eachOf("rollouts", HqNavigationRollout),
 });
 /** An application's Board revision and task intake (`tasks:<appId>`). */
-const AppTasks = navigationRecord(HqNavigationAppTasks.fields);
+const AppTasks = navigationRecord({
+  ...HqNavigationAppTasks.fields,
+  card: Schema.Struct({ ...HqBoardCard.fields, tasks: eachOf("card tasks", HqAppTask) }),
+});
 /** An application's designs touched last (`designs:<appId>`). */
-const AppDesigns = navigationRecord(HqNavigationAppDesigns.fields);
+const AppDesigns = navigationRecord({
+  ...HqNavigationAppDesigns.fields,
+  recent: eachOf("designs", HqNavigationDesign),
+});
 // So do the changes (`readEach`): one whose core HQ kept in an older shape never takes the
 // application's others away, and one section of a change this build cannot read never takes the
 // change away.
@@ -122,13 +140,15 @@ const AppChanges = navigationRecord({
 /** An application's release offer, Put live verdict and problems (`releases:<appId>`). */
 const AppReleases = navigationRecord(HqNavigationAppReleases.fields);
 /** What waits for the reader in an application (`waits:<appId>`). */
-const AppWaits = navigationRecord(HqNavigationAppWaits.fields);
+const Waits = eachOf("waits", HqWait);
+const AppWaits = navigationRecord({ ...HqNavigationAppWaits.fields, rows: Waits });
 /** What waits for the reader in the organization itself (`waits`). */
-const OrgWaits = navigationRecord(HqNavigationOrgWaits.fields);
+const OrgWaits = navigationRecord({ ...HqNavigationOrgWaits.fields, rows: Waits });
 /** An application's structure (`structure:<appId>`), each field read on its own as the application's. */
 const Structure = navigationRecord({
   ...HqNavigationStructure.fields,
   births: Schema.Array(NavigationBirth),
+  mates: Schema.Array(Schema.Unknown),
   /** The operation HQ runs on the application: its open one, or its newest that stopped. */
   operation: HqOperation,
   /** Each place's own creation (`HqNavigationPlace`), its operation read as HQ's. */
@@ -141,7 +161,7 @@ const Mate = navigationRecord(HqNavigationMate.fields);
 const { inventoryWork, ...partsBesideWork } = HqMateParts.fields;
 // A Mate's inventory reads apart from its other parts: `mateInventory` holds it.
 const Inventory = Schema.Struct({ inventoryWork });
-const Parts = navigationRecord(partsBesideWork);
+const Parts = navigationRecord({ ...partsBesideWork, waits: Waits });
 const Project = navigationRecord({
   ...HqNavigationProject.fields,
   mate: Schema.NullOr(Mate),
@@ -180,7 +200,11 @@ export type HqAppDeliveriesValue = Omit<typeof AppDeploys.Type, "environments"> 
  * its projects, Mates and births, the operation running on it, who merges, its front door, its
  * settings answers and the places the reader does not reach; each absent where HQ leaves it unsaid.
  */
-export type HqStructureValue = typeof Structure.Type;
+export type HqStructureValue = Omit<typeof Structure.Type, "mates"> & {
+  readonly mates?: ReadonlyArray<HqNavigationAppMate> | undefined;
+  /** The Mates HQ listed that this build cannot read, by project; absent when none. */
+  readonly unreadMates?: ReadonlyArray<string>;
+};
 /**
  * An application's open changes and the reader's Work asks in it, as its `changes:<appId>`
  * carries them; each absent where HQ leaves it unsaid.
@@ -247,7 +271,16 @@ declare module "../model.ts" {
   }
 }
 
-const decodeOrganization = Schema.decodeUnknownOption(Organization);
+const unreadMatesOf = ({ unread }: EntriesRead<unknown>) =>
+  unread.length === 0 ? {} : { unreadMates: unread };
+const readUngroupedMates = entriesOf("mates", HqNavigationUngroupedMate);
+const decodeOrganizationRecord = Schema.decodeUnknownOption(Organization);
+const decodeOrganization = (raw: unknown): Option.Option<HqOrganizationValue> =>
+  Option.map(decodeOrganizationRecord(raw), ({ ungroupedMates, ...organization }) => {
+    if (ungroupedMates === undefined) return organization;
+    const read = readUngroupedMates(ungroupedMates);
+    return { ...organization, ungroupedMates: read.entries, ...unreadMatesOf(read) };
+  });
 const decodeStatus = Schema.decodeUnknownOption(HqNavigationStatus);
 const decodeApp = Schema.decodeUnknownOption(App);
 const decodeAppDeploysRecord = Schema.decodeUnknownOption(AppDeploys);
@@ -255,6 +288,7 @@ const decodeAppTasks = Schema.decodeUnknownOption(AppTasks);
 const decodeAppDesigns = Schema.decodeUnknownOption(AppDesigns);
 const changeName = (change: { readonly number: number }) => String(change.number);
 const readChanges = readEach(HqNavigationChange.from.fields, {
+  list: "changes",
   finish: withoutUnknownStandingOffers,
   nameOf: changeName,
 });
@@ -310,7 +344,14 @@ const decodeAppChanges = (raw: unknown): Option.Option<HqAppChangesValue> =>
 const decodeAppReleases = Schema.decodeUnknownOption(AppReleases);
 const decodeAppWaits = Schema.decodeUnknownOption(AppWaits);
 const decodeOrgWaits = Schema.decodeUnknownOption(OrgWaits);
-const decodeStructure = Schema.decodeUnknownOption(Structure);
+const readAppMates = entriesOf("mates", HqNavigationAppMate);
+const decodeStructureRecord = Schema.decodeUnknownOption(Structure);
+const decodeStructure = (raw: unknown): Option.Option<HqStructureValue> =>
+  Option.map(decodeStructureRecord(raw), ({ mates, ...structure }) => {
+    if (mates === undefined) return structure;
+    const read = readAppMates(mates);
+    return { ...structure, mates: read.entries, ...unreadMatesOf(read) };
+  });
 const decodeProject = Schema.decodeUnknownOption(Project);
 const decodeInventory = Schema.decodeUnknownOption(Inventory);
 const decodeParts = Schema.decodeUnknownOption(Parts);

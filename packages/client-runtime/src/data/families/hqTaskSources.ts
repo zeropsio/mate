@@ -21,6 +21,7 @@ import type {
   HqWebhookView,
 } from "@t3tools/shared/hqIntake";
 import type { HqGithubReachView, HqGithubView } from "@t3tools/shared/hqGithub";
+import type { HqAppTasksRead } from "../../zerops/hq/client.ts";
 import type { LinkKey, ScopeKey } from "../model.ts";
 import type { FamilySpec } from "./spec.ts";
 
@@ -48,10 +49,10 @@ declare module "../model.ts" {
     readonly hqAppWebhooks: ReadonlyArray<HqWebhookView>;
     readonly hqAppSchedules: ReadonlyArray<HqScheduleView>;
     /**
-     * Its tasks: queued, at work, and the latest that ended. Read again while shown as HQ's
+     * Its tasks, and how many HQ sent that this build could not read (absent for none): queued, at work, and the latest that ended. Read again while shown as HQ's
      * navigation publishes a new Board revision.
      */
-    readonly hqAppTasks: ReadonlyArray<HqAppTask>;
+    readonly hqAppTasks: HqAppTasksRead;
     /**
      * The records of its tasks a conversation's chapters name that its tasks' read does not hold
      * (they ended before its latest), as HQ answered for the ids asked (`asked`,
