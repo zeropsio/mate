@@ -1,0 +1,240 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
+import { diffOps } from "@t3tools/shared/design/ops";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+
+import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
+import { DesignCopies, layer as copiesLayer } from "../../spi/designCopies.ts";
+import { enrichedEvent } from "../../spi/enrich.ts";
+import * as VcsProcess from "../../vcs/VcsProcess.ts";
+import { makeDesignDisk } from "./designDisk.ts";
+import * as Link from "./designLink.ts";
+import * as Designs from "./Designs.ts";
+import * as Project from "./ProjectDesigns.ts";
+
+const PATH = "app-designs/design/shop";
+const ANA = { kind: "person", id: "u-ana", name: "Ana" } as const;
+const page = (body: string) =>
+  `<!doctype html>\n<html>\n<head><title>Home</title></head>\n<body class="relative w-[1280px] h-[900px] bg-white">\n${body}</body>\n</html>\n`;
+const h1 = (words: string) => `<h1 class="absolute left-[40px] top-[40px]">${words}</h1>\n`;
+/** Juno, a Mate of a project whose HQ does not answer: its designs, its agent's events, Ana's canvas. */
+const juno = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+  const ws = `${root}/Juno`;
+  const link = Context.get(yield* Layer.build(Link.layer), Link.DesignLink);
+  const disk = yield* makeDesignDisk;
+  const project = yield* Project.make({
+    home: `${ws}/app-designs`,
+    state: `${ws}/state`,
+    disk,
+    link,
+    agentDrew: () => Effect.void,
+    mate: Effect.succeed({ kind: "mate", id: "id-Juno", name: "Juno" } as const),
+    hq: {
+      changes: Effect.succeed({ drafts: [], landings: [] }),
+      standing: () => Effect.succeed(null),
+      open: () => Effect.succeed({ _tag: "silent" }),
+      close: () => Effect.void,
+      handOverAgain: () => Effect.void,
+    },
+    branchOf: () => Effect.succeed(null),
+    askOf: () => Effect.succeed({ by: "person" as const }),
+    remote: () =>
+      Effect.succeed({ _tag: "remote", remote: { url: `${root}/hq.git`, env: {} } } as const),
+  } as unknown as Parameters<typeof Project.make>[0]);
+  const calls = yield* Queue.unbounded<Designs.AgentCall>();
+  const copies = Context.get(yield* Layer.build(copiesLayer), DesignCopies);
+  const designs = yield* Designs.make({
+    root: ws,
+    disk,
+    copies: Effect.succeed([]),
+    settled: Stream.never,
+    guide: Effect.succeed("x"),
+    drawing: Stream.fromQueue(calls),
+    project: { home: "app-designs", designs: project, link },
+  } as unknown as Parameters<typeof Designs.make>[0]).pipe(
+    Effect.provideService(DesignCopies, copies),
+  );
+  const callOf = Designs.agentCall((thread) => thread);
+  /** A provider's event as Claude's adapter shapes it, a thread being its conversation. */
+  const say = (event: Record<string, unknown>) =>
+    Effect.forEach(
+      callOf(
+        enrichedEvent({
+          provider: "claudeAgent",
+          createdAt: "2026-12-28T00:00:00Z",
+          ...event,
+        } as never).event,
+      ),
+      (one) => Queue.offer(calls, one),
+      { discard: true },
+    );
+  const call = (
+    thread: string,
+    id: string,
+    tool: string,
+    itemType: string,
+    input: unknown,
+    done: boolean,
+  ) =>
+    say({
+      type: done ? "item.completed" : "item.started",
+      threadId: thread,
+      itemId: id,
+      payload: {
+        itemType,
+        status: done ? "completed" : "inProgress",
+        data: { toolName: tool, input },
+      },
+    });
+  const words = (conversation: string, text: string) =>
+    Effect.flatMap(copies.answer, (answer) => answer!.beforeWords(conversation, text, false));
+  const at = `${ws}/app-designs/design/shop/home.html`;
+  // Ana's canvas: what it was told of the page, and her own act on it as a step.
+  const told = new Map<string, { text: string; revision: string; ids: ReadonlyArray<string> }>();
+  let clock = 0;
+  yield* Effect.forkScoped(
+    designs.subscribe(PATH).pipe(
+      Stream.runForEach((event) =>
+        Effect.sync(() => {
+          const one = event as unknown as {
+            clock?: number;
+            files?: ReadonlyArray<{
+              file: string;
+              text: string;
+              revision: string;
+              ids: ReadonlyArray<string>;
+            }>;
+          };
+          clock = Math.max(clock, one.clock ?? 0);
+          for (const file of one.files ?? []) told.set(file.file, file);
+        }),
+      ),
+    ),
+  );
+  const act = (change: (text: string) => string) =>
+    Effect.gen(function* () {
+      const held = told.get("home.html")!;
+      const stamp = { seat: "id-Juno.tab", clock: ++clock };
+      const text = change(held.text);
+      const ops = diffOps(
+        { text: held.text, ids: new Map(held.ids.map((id, n) => [n, id])) },
+        text,
+        stamp as never,
+      );
+      yield* designs.write(
+        {
+          path: PATH,
+          edits: [{ file: "home.html", base: held.revision, text, steps: [{ ...stamp, ops }] }],
+        } as never,
+        ANA as never,
+      );
+    });
+  yield* project.ready;
+  yield* designs.write(
+    {
+      path: PATH,
+      edits: [
+        {
+          file: "design.json",
+          base: null,
+          text: `${JSON.stringify({ name: "Shop", pages: [{ name: "Main", screens: ["home.html"] }] })}\n`,
+        },
+        { file: "home.html", base: null, text: page(h1("Old")) },
+      ],
+    } as never,
+    ANA as never,
+  );
+  yield* Effect.sleep("4 seconds");
+  return { say, call, words, act, at, ws };
+});
+
+const layer = Layer.mergeAll(
+  VcsProcess.layer.pipe(Layer.provideMerge(NodeServices.layer)),
+  Layer.succeed(AssetSigningKey, { get: Effect.succeed(new Uint8Array(32)) }),
+);
+
+const MANIFEST = (name: string) =>
+  `${JSON.stringify({ name, pages: [{ name: "Main", screens: ["home.html"] }] })}\n`;
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           ...new Set([...(yield* Effect.filter(named, knownOrSaid)), ...(steer ? [] : held)]), →           ...new Set([...named, ...(steer ? [] : held)]),
+it.live(
+  "DG-NEWNAMED: Words that name a design by a folder nobody has (bench-dawn, to be made from bench) keep the project's path: no copy of nothing is made, so the agent makes it where the project's designs are; breaks: the words name an empty copy, the agent makes the design there, and it is in nobody's list of designs",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* juno;
+      const words = yield* mate.words(
+        "cA",
+        "Copy app-designs/design/shop to app-designs/design/bench-dawn and name it Bench dawn",
+      );
+      assert.deepStrictEqual(
+        [
+          words.includes("app-designs/design/bench-dawn"),
+          words.includes(".drawing/cA/design/shop"),
+        ],
+        [true, true],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  30_000,
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |       for (const name of names.filter(isDesignName)) yield* takeInNew(conversation, name); →       for (const name of names.filter(isDesignName)) yield* Effect.void;
+it.live(
+  "DG-NEWINCOPY: A design an agent makes beside its copy of Shop, in its own copies' folder (bench-dawn, a page and its design.json), is a new design of the project at its next call's end, its folder then the copy of it; breaks: the new design stands only in the copies' folder, in nobody's list, until a sweep deletes it",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      yield* mate.words("cA", "Work on app-designs/design/shop please");
+      const made = `${mate.ws}/app-designs/.drawing/cA/design/bench-dawn`;
+      yield* fs.makeDirectory(made, { recursive: true });
+      yield* fs.writeFileString(`${made}/design.json`, MANIFEST("Bench dawn"));
+      yield* fs.writeFileString(`${made}/home.html`, page("<h1>Dawn</h1>\n"));
+      yield* mate.call(
+        "cA",
+        "w1",
+        "Bash",
+        "command_execution",
+        { command: `cp -r x ${made}` },
+        true,
+      );
+      yield* Effect.sleep("1500 millis");
+      const there = `${mate.ws}/app-designs/design/bench-dawn/home.html`;
+      const atEnd =
+        (yield* fs.exists(there)) && (yield* fs.readFileString(there)).includes(">Dawn<");
+      yield* mate.words("cB", "Something else");
+      yield* Effect.sleep("1500 millis");
+      assert.deepStrictEqual([atEnd, yield* fs.exists(`${made}/home.html`)], [true, true]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  30_000,
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         if (yield* takeInNew(conversation, name)) continue; →         if (false) continue;
+it.live(
+  "DG-NEWSWEPT: A design a conversation's process made in its copies' folder after its last call, which no record holds, is taken into the project by the next words' sweep of such folders, never deleted by it; breaks: another conversation's words delete the new design's only files",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      yield* mate.words("cA", "Work on app-designs/design/shop please");
+      const made = `${mate.ws}/app-designs/.drawing/cA/design/bench-dawn`;
+      yield* fs.makeDirectory(made, { recursive: true });
+      yield* fs.writeFileString(`${made}/home.html`, page("<h1>Dawn</h1>\n"));
+      yield* mate.words("cB", "Something else");
+      yield* Effect.sleep("1500 millis");
+      assert.deepStrictEqual(
+        [
+          yield* fs.exists(`${mate.ws}/app-designs/design/bench-dawn/home.html`),
+          yield* fs.exists(`${made}/home.html`),
+        ],
+        [true, true],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  30_000,
+);

@@ -1093,11 +1093,116 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             name,
           });
       }
-      for (const { conversation, name } of pairs.values())
+      for (const { conversation, name } of pairs.values()) {
+        // A design a conversation made in its copies' folder is the project's first, never swept.
+        if (yield* takeInNew(conversation, name)) continue;
         yield* dropCopy(conversation, name, goes);
+      }
     }).pipe(
       Effect.catchCause((cause) =>
         Effect.logWarning("The conversations' copies could not be looked over", { cause }),
+      ),
+    );
+  /**
+   * Whether this Mate knows a design of `name`: in its folder, its record, or HQ's branches as last
+   * read. A conversation gets no copy of a design nobody has.
+   */
+  const designKnown = (name: string) =>
+    Effect.gen(function* () {
+      const record = recorded.get(name) ?? (yield* recordOf(name));
+      if (record.brought !== null || Object.keys(record.folder).length > 0) return true;
+      if (((yield* readFolder(folderOf(name)))?.files.size ?? 0) > 0) return true;
+      const tracked = yield* git.tracked;
+      if (tracked.has(designBranch(name))) return true;
+      const main = tracked.get("main");
+      return main !== undefined && (yield* git.namesAt(main)).includes(name);
+    });
+  /**
+   * A design its conversation made in its copies' folder (`.drawing/<conversation>/design/<name>/`
+   * with a text file in it) that is no copy of a design here: a new design of that conversation,
+   * put into the project's folder (under a free name where the project has one of that name now)
+   * and taken there as one written whole; from then on that folder is its copy. True where it was.
+   */
+  const takeInNew = (conversation: string, name: string) =>
+    Effect.gen(function* () {
+      const from = copyFolderOf(conversation, name);
+      const held = yield* readFolder(from);
+      const texts = [...(held?.files.keys() ?? [])].filter(isDesignTextFile);
+      if (held === null || held.unread.size > 0 || texts.length === 0) return false;
+      const record = recorded.get(name) ?? (yield* recordOf(name));
+      const known = yield* designKnown(name);
+      if (known && record.copies?.[conversation] !== undefined) return false;
+      const to = known
+        ? freeName(
+            name,
+            new Set([
+              ...recorded.keys(),
+              ...(yield* fs.readDirectory(designs)).filter(isDesignName),
+            ]),
+          )
+        : name;
+      yield* disk.lockOf(folderOf(to)).withPermits(1)(
+        Effect.gen(function* () {
+          for (const file of held.files.keys()) {
+            yield* fs.makeDirectory(path.dirname(path.join(folderOf(to), file)), {
+              recursive: true,
+            });
+            yield* fs.copyFile(path.join(from, file), path.join(folderOf(to), file));
+          }
+          yield* tell(
+            to,
+            yield* writesOf(to, yield* recordOf(to), texts),
+            false,
+            yield* options.link.live,
+          );
+        }),
+      );
+      if (to !== name) yield* fs.rename(from, copyFolderOf(conversation, to));
+      yield* disk.lockOf(folderOf(to)).withPermits(1)(putIn(to, conversation));
+      const copy = yield* readFolder(copyFolderOf(conversation, to));
+      if (copy !== null) copyWatches.add(copy.folders);
+      owe({ wrote: yield* Clock.currentTimeMillis });
+      yield* Effect.logInfo("A design a conversation made in its copies' folder is the project's", {
+        design: to,
+        made: name,
+        conversation,
+      });
+      return true;
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.as(
+          Effect.logWarning("A design a conversation made in its copies' folder was not taken in", {
+            design: name,
+            conversation,
+            cause,
+          }),
+          false,
+        ),
+      ),
+    );
+  /** Each design a conversation made in its copies' folder, taken in (`takeInNew`). */
+  const takeInNewOf = (conversation: string) =>
+    Effect.gen(function* () {
+      const folder = path.join(
+        options.home,
+        COPIES_FOLDER,
+        copyFolderName(conversation),
+        DESIGNS_FOLDER,
+      );
+      // A conversation with no copies' folder made nothing there.
+      const names = yield* fs.readDirectory(folder).pipe(
+        Effect.catchTags({
+          PlatformError: (error) =>
+            isNotFound(error) ? Effect.succeed<ReadonlyArray<string>>([]) : Effect.fail(error),
+        }),
+      );
+      for (const name of names.filter(isDesignName)) yield* takeInNew(conversation, name);
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("A conversation's copies' folder could not be looked over", {
+          conversation,
+          cause,
+        }),
       ),
     );
   /**
@@ -5342,9 +5447,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const held = [...recorded].flatMap(([name, record]) =>
           record.copies?.[conversation] === undefined ? [] : [name],
         );
-        const wanted = [...new Set([...names.filter(isDesignName), ...(steer ? [] : held)])].filter(
-          (name) => !steer || !held.includes(name),
-        );
+        // A design the words name that nobody has keeps the project's path: no copy of nothing. One
+        // not known for a failed read is given its copy, as before.
+        const knownOrSaid = (name: string) =>
+          designKnown(name).pipe(
+            Effect.catchCause((cause) =>
+              Effect.as(
+                Effect.logWarning("Whether the words' design stands here was not read", {
+                  design: name,
+                  cause,
+                }),
+                true,
+              ),
+            ),
+          );
+        const named = names.filter(isDesignName).filter((name) => !held.includes(name));
+        const wanted = [
+          ...new Set([...(yield* Effect.filter(named, knownOrSaid)), ...(steer ? [] : held)]),
+        ];
         const until = now + PUT_IN_BEFORE_WORDS_MS;
         yield* Effect.forEach(wanted, (name) => givenNow(conversation, name, until), {
           discard: true,
@@ -5456,56 +5576,60 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      * copy is one it knows as the copy holds it, which is what its later writes are asked against.
      */
     callEnded: (conversation: string, looks: ReadonlyMap<string, DesignLooks>) =>
-      Effect.forEach(
-        [...looks].filter(
-          ([name, one]) => isDesignName(name) && (one.whole.length > 0 || one.wholeAny),
-        ),
-        ([name, one]) =>
-          disk.lockOf(folderOf(name)).withPermits(1)(
-            Effect.gen(function* () {
-              const record = recorded.get(name);
-              const copy = record?.copies?.[conversation];
-              // Shown a page in the design's folder: what its writes there are judged against.
-              const working = atWork.get(conversation);
-              if (record !== undefined && copy === undefined && working !== undefined) {
-                const seen = working.shown.get(name) ?? new Map<string, number>();
-                for (const file of one.wholeAny ? Object.keys(record.folder) : one.whole)
-                  seen.set(file, record.clock);
-                working.shown.set(name, seen);
-              }
-              if (record === undefined || copy === undefined) return;
-              const shown = one.wholeAny ? Object.keys(copy.files) : one.whole;
-              const read = { ...copy.read };
-              const readAt = { ...copy.readAt };
-              const pages = { ...copy.pages };
-              const keys = yield* keysOf(record);
-              for (const file of shown) {
-                const held = copy.files[file];
-                if (held === undefined) continue;
-                read[file] = held;
-                readAt[file] = copy.at;
-                // A name shown as the design holds it now means that page from now on.
-                const key = keys.get(file);
-                if (key != null && held.id === record.folder[file]?.id) pages[file] = key;
-              }
-              yield* keepRecord(name, {
-                ...record,
-                copies: {
-                  ...record.copies,
-                  [conversation]: {
-                    ...copy,
-                    read,
-                    readAt,
-                    ...(Object.keys(pages).length === 0 ? {} : { pages }),
-                  },
-                },
-              });
-            }),
+      // A design it made in its copies' folder is the project's at its call's end.
+      Effect.andThen(
+        takeInNewOf(conversation),
+        Effect.forEach(
+          [...looks].filter(
+            ([name, one]) => isDesignName(name) && (one.whole.length > 0 || one.wholeAny),
           ),
-        { discard: true },
-      ).pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("What an agent's call was shown was not kept", { cause }),
+          ([name, one]) =>
+            disk.lockOf(folderOf(name)).withPermits(1)(
+              Effect.gen(function* () {
+                const record = recorded.get(name);
+                const copy = record?.copies?.[conversation];
+                // Shown a page in the design's folder: what its writes there are judged against.
+                const working = atWork.get(conversation);
+                if (record !== undefined && copy === undefined && working !== undefined) {
+                  const seen = working.shown.get(name) ?? new Map<string, number>();
+                  for (const file of one.wholeAny ? Object.keys(record.folder) : one.whole)
+                    seen.set(file, record.clock);
+                  working.shown.set(name, seen);
+                }
+                if (record === undefined || copy === undefined) return;
+                const shown = one.wholeAny ? Object.keys(copy.files) : one.whole;
+                const read = { ...copy.read };
+                const readAt = { ...copy.readAt };
+                const pages = { ...copy.pages };
+                const keys = yield* keysOf(record);
+                for (const file of shown) {
+                  const held = copy.files[file];
+                  if (held === undefined) continue;
+                  read[file] = held;
+                  readAt[file] = copy.at;
+                  // A name shown as the design holds it now means that page from now on.
+                  const key = keys.get(file);
+                  if (key != null && held.id === record.folder[file]?.id) pages[file] = key;
+                }
+                yield* keepRecord(name, {
+                  ...record,
+                  copies: {
+                    ...record.copies,
+                    [conversation]: {
+                      ...copy,
+                      read,
+                      readAt,
+                      ...(Object.keys(pages).length === 0 ? {} : { pages }),
+                    },
+                  },
+                });
+              }),
+            ),
+          { discard: true },
+        ).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("What an agent's call was shown was not kept", { cause }),
+          ),
         ),
       ),
     /** A conversation was archived: its copies go, what it wrote there taken first. */
@@ -5524,6 +5648,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }),
     turnEnded: (conversation: string) =>
       Effect.gen(function* () {
+        // A design it made in its copies' folder is the project's before its copies are taken.
+        yield* takeInNewOf(conversation);
         // What it wrote in a design's folder and still lies untaken (its last act, a slow watch)
         // is its own: taken before it leaves the conversations at work.
         const working = atWork.get(conversation);
