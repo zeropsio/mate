@@ -2042,6 +2042,7 @@ const CanvasScreen = memo(function CanvasScreen({
       place={at}
       screen={screen}
       text={text}
+      ids={ids}
       title={title}
     />
   );

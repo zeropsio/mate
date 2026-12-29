@@ -21,20 +21,18 @@ function bridge(first: ReturnType<typeof page>) {
   let shown = first;
   const waiting: Array<() => void> = [];
   const names = frameNames({
-    nowText: () => now.text,
-    sentText: () => shown.text,
+    now: () => now,
+    sent: () => shown,
     ended: () => false,
     waits: (run) => void waiting.push(run),
     later: () => {},
   });
-  names.heard(first);
   const posted: ToFrame[] = [];
   return {
     posted,
     say: (message: ToFrame) => names.send(message, (one) => posted.push(one)),
     /** The canvas shows a new page; the frame is not sent it yet. */
     shows: (next: ReturnType<typeof page>) => {
-      names.heard(next);
       now = next;
     },
     /** The frame took the page the canvas shows: what waited for it goes. */
@@ -73,4 +71,20 @@ it("FRM-NAMEGONE: A field asked for on a text that is gone from the page by the 
   frame.shows(gone);
   frame.turn();
   expect(frame.posted).toEqual([{ kind: "text-edit", node: null }]);
+});
+
+// witness: apps/web/src/components/zerops/designs/frame/frameNames.ts |     if (from === undefined || to === undefined || sameNames(from, to)) { →     if (from === undefined || to === undefined || from.text === to.text) {
+it("FRM-SAMEBYTES: What is said of a box and of Ana's text, before she cuts the box and pastes it back in place (the same bytes, the box under another id), names her text in the frame's page and nothing for the box that went, never the pasted box in its place; breaks: a look, a press or a field meant for one element lands on the element pasted where it stood", () => {
+  const PASTED = ["s:ana:9:0", "<div>A</div>"] as const;
+  const before = page(BOX_A, BOX_B, HERS);
+  const pasted = page(PASTED, BOX_B, HERS);
+  const frame = bridge(page(BOX_B, HERS));
+  frame.shows(before);
+  frame.say({ kind: "watch", nodes: ["n1", "n3"] });
+  frame.shows(pasted);
+  frame.turn();
+  expect([before.text === pasted.text, frame.posted]).toEqual([
+    true,
+    [{ kind: "watch", nodes: ["n3"] }],
+  ]);
 });

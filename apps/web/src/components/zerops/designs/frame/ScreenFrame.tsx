@@ -18,7 +18,7 @@ import {
 import type { Piece } from "../stage/closePiece";
 import { PageStillsContext } from "../stage/stillsContext";
 import { htmlDataOf } from "./composeFrame";
-import { frameNames } from "./frameNames";
+import { frameNames, sameNames, type NamedText } from "./frameNames";
 import { type FrameQuestions, frameQuestions } from "./questions";
 import {
   frameEnvelope,
@@ -44,6 +44,8 @@ export interface ScreenFrameProps {
   readonly screen: string;
   /** The screen's text `composed` was made from: the frame's element names are this text's. */
   readonly text: string;
+  /** Its elements' design ids, as the canvas holds them for `text`; none known: undefined. */
+  readonly ids: ReadonlyArray<string> | undefined;
   readonly title: string;
   readonly composed: ComposedScreen;
   /** The person's own edit lands at once; somebody else's draws in. */
@@ -77,6 +79,7 @@ export const HandedFrames = createContext<{
 export const ScreenFrame = memo(function ScreenFrame({
   screen,
   text,
+  ids,
   title,
   composed,
   animate,
@@ -121,8 +124,8 @@ export const ScreenFrame = memo(function ScreenFrame({
   // Which text the frame's page stands for: each change goes with a version, and the frame says
   // the version it had when it answers. An agent's write between a question and its answer would
   // otherwise name other elements by the same ids.
-  const [first] = useState(() => text);
-  const versions = useRef(new Map<number, string>([[0, first]]));
+  const [first] = useState<NamedText>(() => ({ text, ids }));
+  const versions = useRef(new Map<number, NamedText>([[0, first]]));
   const posted = useRef(0);
   // What names elements of a text the frame has not been sent yet waits for the morph that sends
   // it: a question about a text just inserted would otherwise find nothing, and never ask again.
@@ -132,7 +135,7 @@ export const ScreenFrame = memo(function ScreenFrame({
   const rewatch = useRef<() => void>(() => undefined);
   // The element written in here, followed by its id into a text the frame is sent: its name there,
   // null where it is gone, undefined where nothing is written in.
-  const fieldIn = useRef<(text: string) => NodeId | null | undefined>(() => undefined);
+  const fieldIn = useRef<(text: NamedText) => NodeId | null | undefined>(() => undefined);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -159,16 +162,18 @@ export const ScreenFrame = memo(function ScreenFrame({
      */
     const ask = <T,>(make: (id: number) => ToFrame, fallback: T): Promise<T> =>
       questions.ask((id) => post(make(id)), fallback);
-    const nowText = () => store.getState().files.get(screen)?.text;
-    const { heard, rename, whenCurrent, toFrame, toNow, translated, send } = frameNames({
-      nowText,
-      sentText: (version = posted.current) => versions.current.get(version),
+    /** The page the canvas shows now, with its ids: what names its elements. */
+    const nowText = (): NamedText | undefined => {
+      const file = store.getState().files.get(screen);
+      return file === undefined ? undefined : { text: file.text, ids: file.ids };
+    };
+    const { rename, whenCurrent, toFrame, toNow, translated, send } = frameNames({
+      now: nowText,
+      sent: (version = posted.current) => versions.current.get(version),
       ended: () => questions.ended(),
       waits: (run) => questions.waits(run),
       later: (run, ms) => void setTimeout(run, ms),
     });
-    heard(store.getState().files.get(screen));
-    const hearTexts = store.subscribe((state) => heard(state.files.get(screen)));
     // Asked of the page that has laid the text the canvas shows, and answered by it: a press right
     // after an undo never finds what the undo brought back missing, nor loses its answer to names of
     // a text the canvas left meanwhile (it is asked again of the page that came). Null where the
@@ -181,7 +186,7 @@ export const ScreenFrame = memo(function ScreenFrame({
           null,
         );
         if (answer === null) return null;
-        if (versions.current.get(answer.version) === nowText()) return answer.chain;
+        if (sameNames(versions.current.get(answer.version), nowText())) return answer.chain;
       }
     };
     const looks = async (nodes: ReadonlyArray<NodeId>, options?: { readonly laid?: boolean }) => {
@@ -246,7 +251,7 @@ export const ScreenFrame = memo(function ScreenFrame({
     };
     let lastWatch: {
       readonly nodes: ReadonlyArray<NodeId>;
-      readonly text: string | undefined;
+      readonly text: NamedText | undefined;
     } | null = null;
     /**
      * Words heard in each line as last sent, with the text they were named in: a new page
@@ -256,7 +261,10 @@ export const ScreenFrame = memo(function ScreenFrame({
      */
     const lastHeard = new Map<
       string,
-      { readonly message: Extract<ToFrame, { kind: "heard" }>; readonly text: string | undefined }
+      {
+        readonly message: Extract<ToFrame, { kind: "heard" }>;
+        readonly text: NamedText | undefined;
+      }
     >();
     rewatch.current = () => {
       const now = nowText();
@@ -276,7 +284,7 @@ export const ScreenFrame = memo(function ScreenFrame({
     const typingListeners = new Set<
       (message: Extract<FromFrame, { readonly kind: "typed" | "key" }>) => void
     >();
-    let lastField: { readonly node: NodeId; readonly text: string | undefined } | null = null;
+    let lastField: { readonly node: NodeId; readonly text: NamedText | undefined } | null = null;
     fieldIn.current = (text) => {
       if (lastField === null) return undefined;
       const node = rename(lastField.text, text, [lastField.node]).get(lastField.node) ?? null;
@@ -308,7 +316,7 @@ export const ScreenFrame = memo(function ScreenFrame({
       drawn: (version, node) => {
         const text = versions.current.get(version);
         const named = rename(nowText(), text, [node]).get(node);
-        return text === undefined || named === undefined ? null : { text, node: named };
+        return text === undefined || named === undefined ? null : { text: text.text, node: named };
       },
       still,
     };
@@ -317,10 +325,11 @@ export const ScreenFrame = memo(function ScreenFrame({
     // Boxes are named in the text they were measured in: a new text renames them, so a name never
     // points at another element's box, and a gone element's box goes with it.
     const stopFollowing = store.subscribe((state, previous) => {
-      const was = previous.files.get(screen)?.text;
-      const now = state.files.get(screen)?.text;
+      const [wasFile, nowFile] = [previous.files.get(screen), state.files.get(screen)];
+      const was = wasFile === undefined ? undefined : { text: wasFile.text, ids: wasFile.ids };
+      const now = nowFile === undefined ? undefined : { text: nowFile.text, ids: nowFile.ids };
       const boxes = state.boxes.get(screen);
-      if (was === now || !boxes) return;
+      if (sameNames(was, now) || !boxes) return;
       const keys = Object.keys(boxes);
       const map = rename(was, now, keys);
       const followed: Record<NodeId, Box> = {};
@@ -373,13 +382,13 @@ export const ScreenFrame = memo(function ScreenFrame({
           // today's text goes to it first, and what was open is asked again once it stands there.
           if (ready.current) {
             sentBody.current = "";
-            versions.current.set(posted.current, "");
+            versions.current.set(posted.current, { text: "", ids: undefined });
             questions.waits(() => questions.again());
             setAnew((count) => count + 1);
           }
           ready.current = true;
           // Up, it has drawn the page it loaded: the first text, unknown once its version went.
-          store.getState().drew(screen, versions.current.get(0));
+          store.getState().drew(screen, versions.current.get(0)?.text);
           const backlog = queued.current;
           queued.current = [];
           for (const item of backlog) post(item);
@@ -394,7 +403,7 @@ export const ScreenFrame = memo(function ScreenFrame({
           break;
         case "drawn":
           store.getState().setDrawn(screen);
-          store.getState().drew(screen, versions.current.get(message.version));
+          store.getState().drew(screen, versions.current.get(message.version)?.text);
           break;
         case "landed":
           store.getState().landed(screen);
@@ -452,7 +461,6 @@ export const ScreenFrame = memo(function ScreenFrame({
       for (const stop of waitingMissing) stop();
       stopDrawing();
       stopFollowing();
-      hearTexts();
       store.getState().registerFrame(screen, null);
       questions.end();
     };
@@ -471,17 +479,17 @@ export const ScreenFrame = memo(function ScreenFrame({
     }
     if (sentBody.current === key) {
       // The same page: the frame's names are this text's too.
-      versions.current.set(posted.current, text);
+      versions.current.set(posted.current, { text, ids });
     } else {
       sentBody.current = key;
       const version = posted.current + 1;
       posted.current = version;
-      versions.current.set(version, text);
+      versions.current.set(version, { text, ids });
       // A frame answers at most a few changes behind.
       versions.current.delete(version - 12);
       // The element written in here, as this text names it: the frame draws on it with that one
       // element only, and keeps it, gone, until it is left.
-      const editing = fieldIn.current(text);
+      const editing = fieldIn.current({ text, ids });
       const landing = store.getState().landing(screen);
       port.post({
         kind: "morph",
@@ -497,7 +505,7 @@ export const ScreenFrame = memo(function ScreenFrame({
     }
     asked.current?.caughtUp();
     rewatch.current();
-  }, [composed, animate, marked, screen, store, text, anew]);
+  }, [composed, animate, marked, screen, store, text, ids, anew]);
 
   // A loose thing's page is see-through: its frame takes the scheme its page is shown in, so the
   // browser paints no ground of its own behind a page whose scheme differs from the app's.
