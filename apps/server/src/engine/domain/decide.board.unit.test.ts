@@ -169,32 +169,29 @@ const take = (taskId: string): Extract<Command, { _tag: "Send" }> => ({
   from: { kind: "task", taskId, source: SOURCE },
 });
 
+/** The first run that opens a session can follow several refused runs. */
+const begun = (conversation: ConversationId, ordinal: number): ReadonlyArray<Command> => {
+  const run = runId(conversation, ordinal);
+  return [
+    settled(run, "run.prepare"),
+    settled(run, "session.open", {
+      sessionId: "s1",
+      driver: "claude",
+      model: null,
+      nativeRef: "native-1",
+      capabilities: { steer: false },
+    }),
+    settled(run, "provider.send", { providerTurnId: `t${ordinal}` }),
+  ];
+};
+
 /** A conversation with its first run at work, then `rest`. */
 const atWork = (
   conversation: ConversationId,
   first: Command,
   rest: ReadonlyArray<Command>,
   principal: Principal = ana,
-) => {
-  const r1 = runId(conversation, 1);
-  return play(
-    conversation,
-    [
-      first,
-      settled(r1, "run.prepare"),
-      settled(r1, "session.open", {
-        sessionId: "s1",
-        driver: "claude",
-        model: null,
-        nativeRef: "native-1",
-        capabilities: { steer: false },
-      }),
-      settled(r1, "provider.send", { providerTurnId: "t1" }),
-      ...rest,
-    ],
-    principal,
-  );
-};
+) => play(conversation, [first, ...begun(conversation, 1), ...rest], principal);
 
 /** The turn of the conversation's `ordinal`th run ended, done. */
 const turnEnded = (conversation: ConversationId, ordinal: number): Command => ({
@@ -308,7 +305,7 @@ it("ED160: A new task-bound lease queues one replay-safe tell with the holding's
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? (run?.taskId ?? null) : command.task; → const taskId = command.task ?? acquiringRun(b.state, command.providerTurnId)?.taskId ?? null;
+// witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? taskActedFor(b.state, run) : command.task; → const taskId = command.task ?? acquiringRun(b.state, command.providerTurnId)?.taskId ?? null;
 it("ED161: A lease bound without a task queues no tell, even when it succeeds an untasked lease during a task run.", () => {
   const chat = ConversationId.make("ana-chat");
   const rows = [
@@ -325,7 +322,7 @@ it("ED161: A lease bound without a task queues no tell, even when it succeeds an
   }
 });
 
-// witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? (run?.taskId ?? null) : command.task; → const taskId = acquiringRun(b.state, command.providerTurnId)?.taskId ?? null;
+// witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? taskActedFor(b.state, run) : command.task; → const taskId = acquiringRun(b.state, command.providerTurnId)?.taskId ?? null;
 it("ED162: The next lease in a group tells zcp the task of the earlier lease using the new holding's ID.", () => {
   const chat = ConversationId.make("ana-chat");
   const { effects } = atWork(chat, take("task-7"), [
@@ -481,7 +478,6 @@ it("ED153: HQ is told a taken task's start, in its conversation, when its brief 
   });
 });
 
-/** The `ordinal`th run's admission refused: its person's login ran out. */
 const loginRefused = (conversation: ConversationId, ordinal: number): Command => ({
   _tag: "EffectSettled",
   effectId: effectId(runId(conversation, ordinal), "run.prepare", 1),
@@ -494,27 +490,17 @@ const tryAgain = (conversation: ConversationId, ordinal: number): Command => ({
   continues: runId(conversation, ordinal),
 });
 
-/** The `ordinal`th run, let start on a session of its own, reached the agent. */
-const begun = (conversation: ConversationId, ordinal: number): ReadonlyArray<Command> => {
-  const run = runId(conversation, ordinal);
-  return [
-    settled(run, "run.prepare"),
-    settled(run, "session.open", {
-      sessionId: "s1",
-      driver: "claude",
-      model: null,
-      nativeRef: "native-1",
-      capabilities: { steer: false },
-    }),
-    settled(run, "provider.send", { providerTurnId: `t${ordinal}` }),
-  ];
-};
-
 // witness: apps/server/src/engine/domain/evolve.ts | taskId: own ? (taskIdFrom(body.from) ?? run.taskId) : run.taskId, → taskId: own ? (taskIdFrom(body.from) ?? null) : run.taskId,
-it("ED-BRIEFAGAIN: A taken task's brief refused before its agent started, once or twice, and said again by Try again tells HQ the task's start once and the agent its task; other words typed instead tell neither; breaks: the Board reads Up next while the Mate works the task, and the Draft it opens is nobody's", () => {
-  const chat = ConversationId.make("ana-chat");
+it("ED-BRIEFAGAIN: After one or two refusals, Try again tells HQ the start once and gives the agent and lease the task, while other words do neither", () => {
+  const chat = ConversationId.make("chat");
   const refused = [take("task-7"), loginRefused(chat, 1)];
-  const once = play(chat, [...refused, tryAgain(chat, 1), ...begun(chat, 2)]);
+  const once = play(chat, [
+    ...refused,
+    tryAgain(chat, 1),
+    ...begun(chat, 2),
+    leased("copy-1", "work-1"),
+  ]);
+  expect(leaseTasks(once.effects)).toMatchObject([{ payload: { taskId: "task-7" } }]);
   const twice = play(chat, [
     ...refused,
     tryAgain(chat, 1),
@@ -522,13 +508,16 @@ it("ED-BRIEFAGAIN: A taken task's brief refused before its agent started, once o
     tryAgain(chat, 2),
     ...begun(chat, 3),
   ]);
+  expect(twice.state.takes).toMatchObject([
+    { taskId: "task-7", state: "chapter", title: SOURCE.title },
+  ]);
   const typed = play(chat, [...refused, { _tag: "Send", text: "Hello." }, ...begun(chat, 2)]);
   const heard = ({ effects }: { readonly effects: ReadonlyArray<EffectDraft> }) => ({
     starts: starts(effects),
     told: chapterTaskIds(effects),
   });
   const begunOnce = {
-    starts: [{ taskId: "task-7", conversationId: "ana-chat" }],
+    starts: [{ taskId: "task-7", conversationId: "chat" }],
     told: ["task-7"],
   };
   expect({ once: heard(once), twice: heard(twice), typed: heard(typed) }).toEqual({
@@ -538,22 +527,68 @@ it("ED-BRIEFAGAIN: A taken task's brief refused before its agent started, once o
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.taskChange.ts | if (b.state.takes.some((take) => take.taskId === taskId && take.state === "released")) return; →
-it("ED-BRIEFPUTBACK: A refused brief whose task was put back before it is said again, or while the message that says it again waits, tells no start and names no task; breaks: a task back in line reads started by the Mate it was taken from", () => {
-  const chat = ConversationId.make("ana-chat");
-  const refused = [take("task-7"), loginRefused(chat, 1)];
-  const putBack: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 1) };
-  const before = play(chat, [...refused, putBack, tryAgain(chat, 1), ...begun(chat, 2)]);
-  const waiting = play(chat, [...refused, tryAgain(chat, 1), putBack, ...begun(chat, 2)]);
+// witness: apps/server/src/engine/domain/decide.taskChange.ts | take.briefSeq <= run.sinceSeq → true
+it("ED-BRIEFPUTBACK: After Put back, Try again names no task, binds no task to the lease and reports no start, even if a fresh take arrives while it waits", () => {
+  const chat = ConversationId.make("chat");
+  const refused = [
+    take("task-1"),
+    ...begun(chat, 1),
+    turnEnded(chat, 1),
+    take("task-7"),
+    loginRefused(chat, 2),
+  ];
+  const putBack: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 2) };
+  const acquires = [...started(chat, 3), leased("copy-1", "work-1")];
+  const before = play(chat, [...refused, putBack, tryAgain(chat, 2), ...acquires]);
+  const waiting = play(chat, [...refused, tryAgain(chat, 2), putBack, ...acquires]);
+  const retaken = play(chat, [
+    ...refused,
+    tryAgain(chat, 2),
+    putBack,
+    { ...take("task-7"), takenFromHq: true },
+    ...acquires,
+  ]);
+  expect(retaken.state.takes.at(-1)).toMatchObject({ taskId: "task-7", state: "taken" });
+  const kept = {
+    refused: [],
+    starts: [{ taskId: "task-1", conversationId: "chat" }],
+    told: ["task-1", null],
+    leases: [null],
+    leaseTold: [],
+  };
   expect(
-    [before, waiting].map(({ effects }) => ({
+    [before, waiting, retaken].map(({ effects, state, refused }) => ({
+      refused,
       starts: starts(effects),
       told: chapterTaskIds(effects),
+      leases: state.leases.map(({ taskId }) => taskId),
+      leaseTold: effects.filter(({ kind }) => kind === "lease.task"),
     })),
-  ).toEqual([
-    { starts: [], told: [null] },
-    { starts: [], told: [null] },
+  ).toEqual([kept, kept, kept]);
+});
+
+// witness: apps/server/src/engine/domain/takeTable.ts | briefSeq: goesOn ? take.briefSeq : briefSeq, → briefSeq,
+it("ED-WORDKEEPSTASK: A word said on a task while its run is at work leaves the run its task, so a lease the run then takes is bound to it; breaks: a person's follow-up strips the running work of its task, and its Draft belongs to none", () => {
+  const chat = ConversationId.make("chat");
+  const word: Command = {
+    _tag: "Send",
+    text: "Also the footer.",
+    from: {
+      kind: "task-message",
+      taskId: "task-7",
+      message: { id: "comment:7", from: "comment", author: "ben", text: "Also the footer." },
+    },
+  };
+  const { state, refused } = play(chat, [
+    take("task-7"),
+    ...begun(chat, 1),
+    word,
+    leased("copy-1", "work-1"),
   ]);
+  expect({ refused, leases: state.leases.map(({ taskId }) => taskId) }).toEqual({
+    refused: [],
+    leases: ["task-7"],
+  });
 });
 
 // witness: apps/server/src/engine/domain/takeTable.ts | ...takes.filter((each) => each.taskId !== taskId), → ...takes,

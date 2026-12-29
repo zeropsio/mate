@@ -662,13 +662,7 @@ export const make = Effect.gen(function* () {
         automatedModel: undefined,
         providers,
       });
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.logWarning("zerops tasks: the taken brief is waiting for the Mate's model setting", {
-          reason: error.message,
-        }).pipe(Effect.as(undefined)),
-      ),
-    );
+    });
   const taken = yield* makeTakenTaskDelivery(takenAgent);
   // The task taken last in the tasks' one conversation, or seen there newest since the Mate began.
   let current: string | undefined;

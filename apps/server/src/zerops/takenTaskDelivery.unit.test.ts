@@ -3,6 +3,7 @@ import {
   CommandId,
   MATE_ENGINE_PROTOCOLS,
   ProviderInstanceId,
+  ServerSettingsError,
   ZeropsUserId,
   zeropsSubjectOf,
   type ConversationAgent,
@@ -26,6 +27,7 @@ import { makeEngineWorld, mate } from "../engine/testing/pump/engineWorld.ts";
 import { serverMessagePictures } from "./engineAdapters.ts";
 import { memoryLinkValues, ZeropsLinkValues } from "./ZeropsLinkValues.ts";
 import { ZeropsMateOwner, make as makeOwner } from "./ZeropsMateOwner.ts";
+import { resolveZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { snapshotOnlyReader, ZeropsMateKey } from "./ZeropsMateKey.ts";
 import { make as makeTakenTasks, makeTakenTaskDelivery } from "./ZeropsTakenTasks.ts";
 
@@ -61,18 +63,27 @@ const agent: ConversationAgent = {
 };
 
 const inMate = Effect.gen(function* () {
-  const world = yield* makeEngineWorld({ driver: "codex", assets: true });
+  const login = { signedOut: false };
+  const world = yield* makeEngineWorld({
+    driver: "codex",
+    assets: true,
+    refuse: () => (login.signedOut ? "The login expired." : undefined),
+  });
   const starts = yield* Ref.make<ReadonlyArray<{ taskId: string; conversationId: string }>>([]);
   /** What a Mate in the middle of its start does not answer yet. */
   const starting = {
+    settings: false,
     pictures: false,
     desk: false,
     standing: "unread" as TakenStanding["kind"],
+    /** What befalls the task while its pictures are read. */
+    whilePictures: () => {},
   };
   const hq = TakenTasks.of({
     picture: (id) =>
-      Effect.sync(() =>
-        starting.pictures
+      Effect.sync(() => {
+        starting.whilePictures();
+        return starting.pictures
           ? { kind: "unreachable" }
           : id === pictureId
             ? {
@@ -85,8 +96,8 @@ const inMate = Effect.gen(function* () {
                 ),
                 mimeType: "image/png",
               }
-            : { kind: "gone" },
-      ),
+            : { kind: "gone" };
+      }),
     started: (request) =>
       Ref.update(starts, (kept) => [...kept, request]).pipe(Effect.as({ outcome: "kept" })),
     progress: () => Effect.succeed({ outcome: "kept" }),
@@ -98,7 +109,17 @@ const inMate = Effect.gen(function* () {
     Effect.provideServiceEffect(ZeropsLinkValues, memoryLinkValues()),
   );
   yield* owner.named(ZeropsUserId.make("ana"));
-  const { receive, stop } = yield* makeTakenTaskDelivery(() => Effect.succeed(agent)).pipe(
+  const { receive, stop } = yield* makeTakenTaskDelivery(() =>
+    starting.settings
+      ? Effect.fail(
+          new ServerSettingsError({
+            operation: "read-file",
+            settingsPath: "settings",
+            cause: null,
+          }),
+        )
+      : Effect.succeed(agent),
+  ).pipe(
     Effect.provide(SecureRandom.layerWebCrypto),
     Effect.provideService(MateEngine, {
       ...engine,
@@ -116,7 +137,7 @@ const inMate = Effect.gen(function* () {
       ),
     ),
   );
-  return { world, engine, receive, stop, starting, starts: Ref.get(starts) };
+  return { world, engine, receive, stop, starting, login, starts: Ref.get(starts) };
 });
 
 // witness: apps/server/src/zerops/ZeropsTakenTasks.ts | attachments: claimed.attachments, → attachments: [],
@@ -181,6 +202,37 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/engine/store/takenTaskHolds.ts | ON later.conversation_id = brief.conversation_id AND later.joins = brief.run_id → ON later.conversation_id = brief.conversation_id AND later.joins = later.run_id
+it.effect(
+  "RH-HELDAGAIN: Repeating a held brief reports a start only after Try again reaches the agent, even across a restart",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive, login, starts } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      login.signedOut = true;
+      yield* receive(task, noCrews);
+      yield* world.settle;
+      yield* receive(task, noCrews);
+      const refused = { runs: (yield* world.runs).map(({ state }) => state), told: yield* starts };
+      login.signedOut = false;
+      const held = yield* engine.taskTake(task.id);
+      assert.isDefined(held);
+      yield* world.tell({ _tag: "Send", text: "Try again.", continues: held.runId });
+      yield* world.settle;
+      yield* receive(task, noCrews);
+      const start = { taskId: task.id, conversationId: mate };
+      expect({ refused, told: yield* starts }).toEqual({
+        refused: { runs: ["ended"], told: [] },
+        told: [start, start],
+      });
+      yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
+      yield* world.crash;
+      yield* world.boot;
+      const restarted = yield* world.engine;
+      expect(yield* restarted.taskTake(task.id)).toEqual({ ...held, started: true });
+    }),
+);
+
 // witness: apps/server/src/engine/domain/decide.send.ts | if (run.state !== "ended") stop(b, run.id); → if (run.state !== "ended" && run.state !== "queued") stop(b, run.id);
 it.effect("RH15: A task-stop withdraws the taken brief still queued behind a person's turn", () =>
   Effect.gen(function* () {
@@ -220,7 +272,7 @@ it.effect(
 
 // witness: apps/server/src/engine/store/takenTaskHolds.ts | WHERE engine_task_take.run_id IS NULL AND ${hold.fromHq ? 1 : 0} = 1 → WHERE ${hold.fromHq ? 0 : 1} = 1 OR engine_task_take.run_id IS NULL
 it.effect(
-  "RH17: A legacy browser Send cannot duplicate a brief held by the Mate or revive a released take",
+  "RH17: If an older browser sends the brief during delivery, the Mate reports it held and later browser sends cannot duplicate or revive it",
   () =>
     Effect.gen(function* () {
       const { world, engine, receive, stop, starts } = yield* inMate;
@@ -236,7 +288,11 @@ it.effect(
           { subject: zeropsSubjectOf(ZeropsUserId.make("ana")), environmentId: "env", epoch: 1 },
         );
       yield* engine.assignAgent(mate, agent);
-      yield* receive(task, noCrews);
+      const duringDelivery = browserSend("browser-first").pipe(
+        Effect.orDie,
+        Effect.andThen(noCrews),
+      );
+      expect(yield* receive(task, duringDelivery)).toEqual({ heard: "held" });
       yield* world.settle;
       const refused = { _tag: "Rejected", rejection: { reason: "task-brief-unavailable" } };
       expect(yield* browserSend("browser-task-7")).toEqual(refused);
@@ -360,22 +416,53 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | return (yield* engine.taskTake(task.id)) === undefined → return false
+it.effect(
+  "RH-UNHELD: If the conversation is archived during delivery, the refusal leaves the brief available for a retry",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive, starting } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      const duringDelivery = world
+        .tell({ _tag: "Archive" })
+        .pipe(Effect.orDie, Effect.andThen(noCrews));
+      expect(yield* receive(task, duringDelivery)).toEqual({
+        heard: "not-now",
+        why: "the conversation refused it: archived",
+      });
+      expect(yield* engine.taskTake(task.id)).toBeUndefined();
+      yield* world.tell({ _tag: "Unarchive" });
+      starting.standing = "taken";
+      expect(yield* receive(task, noCrews, undefined, true)).toEqual({ heard: "sent" });
+      yield* world.settle;
+      expect(yield* world.runs).toMatchObject([{ state: "running" }]);
+    }),
+);
+
 // witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (brief.kind === "not-now") return notNow("its pictures could not be read"); → if (brief.kind === "not-now") return { heard: "sent" };
 it.effect(
-  "RH-NOTNOW: A taken brief that met conversations not all read yet, or whose pictures HQ did not give, answers not-now with its reason and starts no turn, and the next try sends it; one already queued answers held; breaks: a task taken while its Mate starts is dropped without a word",
+  "RH-NOTNOW: Unread settings, conversations or pictures delay delivery with a reason, then a retry sends the brief once",
   () =>
     Effect.gen(function* () {
       const { world, engine, receive, starting, starts } = yield* inMate;
+      starting.settings = true;
+      expect(yield* receive(task, noCrews)).toEqual({
+        heard: "not-now",
+        why: "the agent settings could not be read",
+      });
+      starting.settings = false;
       yield* engine.assignAgent(mate, agent);
       starting.desk = true;
       const desk = yield* receive(task, noCrews);
       starting.desk = false;
+      starting.standing = "taken";
       starting.pictures = true;
-      const pictures = yield* receive(task, noCrews);
+      const retry = receive(task, noCrews, undefined, true);
+      const pictures = yield* retry;
       yield* world.settle;
       const early = yield* world.runs;
       starting.pictures = false;
-      const next = yield* receive(task, noCrews);
+      const next = yield* retry;
       const again = yield* receive(task, noCrews);
       yield* world.settle;
       expect({ desk, pictures, early, next, again }).toEqual({
@@ -390,9 +477,9 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (standing.kind === "over") return { heard: "over" } as const; →
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (endedMeanwhile !== undefined) return endedMeanwhile; →
 it.effect(
-  "RH-TAKEOVER: A taken brief tried again starts only a task HQ says is still taken on this Mate: while HQ does not say, it waits for the next try, and one no longer taken is over, no turn started and no crew asked; breaks: a task marked done while its brief waited starts on the Mate hours later",
+  "RH-TAKEOVER: A retry waits for HQ and skips a task that ended before delivery or while its pictures loaded",
   () =>
     Effect.gen(function* () {
       const { world, engine, receive, starting } = yield* inMate;
@@ -411,21 +498,30 @@ it.effect(
       const unsaid = yield* again;
       starting.standing = "over";
       const over = yield* again;
-      yield* world.settle;
       const early = { runs: yield* world.runs, crewAsked };
       starting.standing = "taken";
-      expect({ unsaid, over, early, taken: yield* again }).toEqual({
+      starting.whilePictures = () => {
+        starting.standing = "over";
+      };
+      const meanwhile = yield* again;
+      yield* world.settle;
+      const late = yield* world.runs;
+      starting.standing = "taken";
+      starting.whilePictures = () => {};
+      expect({ unsaid, over, early, meanwhile, late, taken: yield* again }).toEqual({
         unsaid: { heard: "not-now", why: "HQ did not say whether it is still taken" },
         over: { heard: "over" },
         early: { runs: [], crewAsked: 0 },
+        meanwhile: { heard: "over" },
+        late: [],
         taken: { heard: "sent" },
       });
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | task.taker?.mateProjectId === environment.projectId, → true,
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | task.taker.mateProjectId === environment.projectId → true
 it.effect(
-  "RH-STILLTAKEN: A task is still taken here where HQ lists it taken on this Mate; handed to another Mate, back in line or no longer open it is not, and HQ answering an error or something else says nothing",
+  "RH-STILLTAKEN: HQ must confirm the task is still taken here before a retry can start it",
   () =>
     Effect.gen(function* () {
       const listed = (state: string, mateProjectId: string | null) => ({
@@ -440,6 +536,7 @@ it.effect(
         { status: 200, body: listed("taken", "other-mate") },
         { status: 200, body: listed("queued", null) },
         { status: 200, body: { tasks: [] } },
+        { status: 200, body: { tasks: [{ id: task.id, state: "taken" }] } },
         { status: 503, body: {} },
         { status: 200, body: {} },
       ];
@@ -452,7 +549,11 @@ it.effect(
             ServerConfig.ServerConfig,
             ServerConfig.make({
               ...base,
-              zerops: { projectId: "this-mate", hqOrigin: "https://hq.test" } as never,
+              zerops: resolveZeropsEnvironment({
+                projectId: "this-mate",
+                hqOrigin: "https://hq.test",
+                apiHost: undefined,
+              }),
             }),
           ),
           Effect.provideService(
@@ -468,7 +569,7 @@ it.effect(
         said.push((yield* stillTaken(task.id)).kind);
       }
       expect({ said, asked: new Set(asked) }).toEqual({
-        said: ["taken", "over", "over", "over", "unread", "unread"],
+        said: ["taken", "over", "over", "over", "unread", "unread", "unread"],
         asked: new Set(["GET https://hq.test/api/mate/tasks Project key"]),
       });
     }).pipe(

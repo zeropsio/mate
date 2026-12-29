@@ -56,12 +56,20 @@ settle an outcome. Store the context given to the agent without storing vault se
   V1 shell read that state from one engine snapshot. The shell translates it to V1 fields while
   preserving historical fields such as the latest turn's error.
 - The engine reserves one brief per Board take when it commits the Send. A release withdraws the
-  run if it is still waiting to reach the agent, and only the next take from HQ can open another
-  hold. The row's `takenTasks` keeps the historical links to the conversation.
-- Each Board task taken into a conversation is one take keyed by its task id (`ConversationState.takes`),
-  moved only along its table (`takeTable.ts`): taken by its brief, in its chapter once a run of it reaches
-  the agent, stepped back when another task's run does, released when HQ stops it or puts it back. The
-  take in its chapter is the task each turn names to the agent; the row's `takenTasks` lists the takes.
+  waiting brief. Only a new take from HQ can open another hold. When HQ repeats a held brief,
+  the engine checks the original run and the person's retries for a recorded start. An agent's
+  own turn can join the same run without receiving the brief.
+- If the Mate cannot accept a brief yet, the HQ link retries after 5 seconds, then 30 seconds,
+  then every minute. Other task frames can pass during each wait. A stop or disconnect ends
+  the retries. A delayed delivery needs confirmation from HQ that this Mate still holds the task.
+- The engine tracks each take by task id in `ConversationState.takes`. The row's `takenTasks`
+  lists the takes. The brief opens a take in `takeTable.ts`. When a run reaches the agent,
+  its task enters its chapter. Each turn names that task until another task reaches the agent
+  or HQ stops the task or puts it back.
+- After a refusal, Try again keeps the task of the run it joins. When the retry reaches the agent,
+  the engine tells HQ that work started and names the task to the agent. If the person put it back,
+  the retry names no task and binds no task to a new lease. The brief's sequence distinguishes
+  a new take of the same task from a retry that was already waiting.
 - A person item says where it came from in one tagged `from` (`ItemFrom`): typed, aimed (a page, a
   Board press, a Draft it is about), a task's brief, a word said on a task, or another Mate's message.
   The engine reads its source only there; the web's send still says it in its own keys, which the

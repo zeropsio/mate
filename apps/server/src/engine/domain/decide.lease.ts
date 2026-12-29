@@ -17,6 +17,7 @@ import {
 import type { Command, HeldTask } from "./command.ts";
 import { settleStarts } from "./decide.asks.ts";
 import { isLive, type StepBuilder } from "./decide.step.ts";
+import { taskActedFor } from "./decide.taskChange.ts";
 import { activeRun, leaseHoldingId, type ConversationState, type RunRecord } from "./state.ts";
 
 /**
@@ -45,8 +46,10 @@ const refuseOtherTask = (
   run: RunRecord | undefined,
   heldTasks: ReadonlyArray<HeldTask> | undefined,
 ): boolean => {
-  if (run === undefined || run.taskId === null) return false;
-  const other = heldTasks?.find(({ taskId }) => taskId !== run.taskId);
+  if (run === undefined) return false;
+  const acting = taskActedFor(b.state, run);
+  if (acting === null) return false;
+  const other = heldTasks?.find(({ taskId }) => taskId !== acting);
   if (other === undefined) return false;
   // The person knows a task by its title, never by its id.
   recordChangeRefusal(
@@ -68,7 +71,7 @@ export const reuseLease = (
 
 /**
  * A lease binds the conversation with its task: the one it carries over from its group's lease
- * that ended (`task`), else the task of the run that acquired it. A lease already
+ * that ended (`task`), else the task the run that acquired it acts for (`taskActedFor`). A lease already
  * bound under its alias binds nothing again.
  */
 export const bindLease = (
@@ -86,7 +89,7 @@ export const bindLease = (
   // (Pipa acquired from main on the Chief's word while its card stayed open, 2026-12-20). An
   // acquire refused as another task's starts none.
   if (command.task === undefined) settleStarts(b, { acquired: command.lease.branch });
-  const taskId = command.task === undefined ? (run?.taskId ?? null) : command.task;
+  const taskId = command.task === undefined ? taskActedFor(b.state, run) : command.task;
   b.emit({ _tag: "LeaseBound", lease: command.lease, ...(taskId === null ? {} : { taskId }) });
   if (taskId !== null) {
     const { alias } = command.lease;

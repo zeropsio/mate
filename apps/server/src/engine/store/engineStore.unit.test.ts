@@ -101,6 +101,32 @@ const runCycle = (n: number): ReadonlyArray<Command> => [
   ended(n),
 ];
 
+// witness: apps/server/src/engine/store/takenTaskHolds.ts | WHERE json_extract(later.trigger_json, '$.kind') = 'person' →
+it.effect(
+  "ES-BRIEFWAKES: An agent that opens its own turn after a refused brief leaves the task unstarted when HQ repeats it",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const taskId = "task-7";
+      const { state } = yield* drive(store, initialState(conversation), [
+        ...runCycle(1),
+        { _tag: "Send", text: "Check the menu.", from: { kind: "task", taskId } },
+        {
+          _tag: "EffectSettled",
+          effectId: effectId(r(2), "run.prepare", 1),
+          outcome: { kind: "failed", reason: "expired-login", refused: true },
+        },
+        signal({ kind: "turn-started", turn: turn(3), origin: "self", providerTurnId: "t3" }),
+      ]);
+      expect(state.runs[r(3)]).toMatchObject({ state: "running", joins: r(2) });
+      expect(yield* store.taskTake(taskId)).toEqual({
+        conversationId: conversation,
+        runId: r(2),
+        started: false,
+      });
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
 // witness: apps/server/src/engine/store/conversationProjections.ts | event.end.kind === "stopped" && state.runs → false && state.runs
 it.effect(
   "ES-BACK-CONTINUE: The record of a run a restart cut says again that nothing goes on with it once the Continue its person pressed is taken back, or stopped before it was sent; breaks: every screen says the work goes on, and offers no Continue",

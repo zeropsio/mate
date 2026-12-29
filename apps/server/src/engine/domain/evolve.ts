@@ -148,7 +148,9 @@ const takenInto = (
 ): ConversationState => {
   const taskId = taskIdFrom(body.from);
   if (taskId === undefined || isMateTaskConversation(state.conversationId)) return state;
-  return { ...state, takes: takeBriefed(state.takes, taskId) };
+  const source = body.from.kind === "task" ? body.from.source : undefined;
+  const title = source !== undefined && "title" in source ? source.title : undefined;
+  return { ...state, takes: takeBriefed(state.takes, taskId, state.headSeq, title) };
 };
 
 /** What a question asked by message asks, by question id: its answer's message names each. */
@@ -271,6 +273,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
   switch (event._tag) {
     case "RunQueued": {
       const { trigger } = event;
+      const previousRun = event.joins === null ? undefined : state.runs[event.joins];
       // A person's message moved from the turn it was sent into keeps the limit it had there.
       const goesOnFrom =
         trigger.kind === "person" ? movedFrom(state, trigger.itemId) : goneOnFrom(state, event);
@@ -281,7 +284,11 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         sinceSeq: event.seq,
         trigger: event.trigger,
         joins: event.joins,
-        taskId: event.joins === null ? null : (state.runs[event.joins]?.taskId ?? null),
+        // An agent's own turn knows nothing of a brief that never reached it.
+        taskId:
+          event.joinsLatest === true && previousRun?.startedAt === null
+            ? null
+            : (previousRun?.taskId ?? null),
         principal: event.principal,
         maintenance: event.maintenance,
         text: event.text,

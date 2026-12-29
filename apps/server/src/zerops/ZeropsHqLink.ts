@@ -52,9 +52,9 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  *   recorded, a stop's once the crews let go of the task, with its `task-stop-ack`),
  *   and only on a link of a Mate HQ said is automated. A `task` with
  *   `taken:true` goes through the person's main conversation, which tells HQ when its brief
- *   reaches the agent; a brief the Mate cannot take in now is tried again while the link lives
- *   ({@link TAKEN_AGAIN}), until the task's stop or until HQ no longer lists it taken here. A task's frame told before HQ's welcome on a
- *   link is held until it comes ({@link HQ_TASK_HOLD}). The
+ *   reaches the agent. If the Mate cannot take the brief yet, this link retries it
+ *   ({@link TAKEN_AGAIN}) until a stop or until HQ no longer lists it as taken here.
+ *   Task frames wait for HQ's welcome ({@link HQ_TASK_HOLD}). The
  *   messages the person's other Mates send (`message`), held the same way, are worked by
  *   `ZeropsMateMessages`, which answers `message-taken` once it kept one, and whose ends go up
  *   as `message-ended`, and an answered ask's follow-ups as `message-follow-up` once HQ
@@ -1289,11 +1289,13 @@ export const makeZeropsHqLink = (
           ? Effect.void
           : tell({ attention: { attention: value, version } });
       });
-      const afterState = (heard: Effect.Effect<void>, wait = HQ_TASK_HOLD) =>
+      const afterState = <A>(heard: Effect.Effect<A>, wait = HQ_TASK_HOLD) =>
         Deferred.await(answered).pipe(
           Effect.timeoutOrElse({ duration: wait, orElse: () => Effect.void }),
           Effect.andThen(Deferred.isDone(answered)),
-          Effect.flatMap((stated) => (stated ? heard : Effect.void)),
+          Effect.flatMap((stated): Effect.Effect<A | undefined> =>
+            stated ? heard : Effect.undefined,
+          ),
         );
       const onceStated = (heard: Effect.Effect<void>) =>
         Effect.asVoid(Effect.forkChild(afterState(heard)));
@@ -1303,18 +1305,17 @@ export const makeZeropsHqLink = (
       const observeFrames = yield* Semaphore.make(1);
       // Join this lane in socket order, even while waiting for HQ's welcome. Pictures or
       // receipts can wait here while the link keeps handling its welcome, pings and other frames.
-      const inTaskLane = (heard: Effect.Effect<void>) =>
+      const inTaskLane = <A>(heard: Effect.Effect<A>) =>
         Effect.gen(function* () {
           const expires = (yield* Clock.currentTimeMillis) + Duration.toMillis(HQ_TASK_HOLD);
-          yield* Effect.gen(function* () {
+          return yield* Effect.gen(function* () {
             const remaining = expires - (yield* Clock.currentTimeMillis);
-            yield* afterState(heard, Duration.millis(Math.max(0, remaining)));
+            return yield* afterState(heard, Duration.millis(Math.max(0, remaining)));
           }).pipe(taskFrames.withPermit);
         });
       const taskFrame = (heard: Effect.Effect<void>) =>
         Effect.asVoid(Effect.forkChild(inTaskLane(heard), { startImmediately: true }));
-      // The taken brief each task still waits to have taken in. A stop of the task, or its next
-      // brief, takes its place here and so ends its tries.
+      // A stop or a newer brief invalidates even a retry that already waits in the lane.
       const awaited = new Map<string, object>();
       const takenFrame = (
         taskId: string,
@@ -1324,32 +1325,31 @@ export const makeZeropsHqLink = (
         const current = () => awaited.get(taskId) === brief;
         const tries = Effect.gen(function* () {
           for (let tried = 0; ; tried += 1) {
-            let heard: TakenHeard | undefined;
-            yield* inTaskLane(
-              Effect.suspend(() =>
-                current()
-                  ? Effect.map(receive(tried > 0), (answer) => {
-                      heard = answer;
-                    })
-                  : Effect.void,
+            const answer = yield* inTaskLane(
+              Effect.suspend((): Effect.Effect<TakenHeard | undefined> =>
+                current() ? receive(tried > 0) : Effect.undefined,
               ),
             );
-            if (heard?.heard !== "not-now") {
-              if (heard !== undefined && tried > 0)
-                yield* Effect.logInfo("zerops hq link: a taken task's later try was its last", {
+            if (!current()) return;
+            if (answer === undefined) {
+              awaited.delete(taskId);
+              return;
+            }
+            if (answer.heard !== "not-now") {
+              awaited.delete(taskId);
+              if (tried > 0)
+                yield* Effect.logInfo("zerops hq link: finished retrying a taken task", {
                   taskId,
-                  heard: heard.heard,
+                  heard: answer.heard,
                   tries: tried + 1,
                 });
-              if (current()) awaited.delete(taskId);
               return;
             }
             if (tried === 0)
-              yield* Effect.logWarning("zerops hq link: could not take in a taken task yet", {
+              yield* Effect.logWarning("zerops hq link: retrying a taken task", {
                 taskId,
-                why: heard.why,
+                why: answer.why,
               });
-            // Waited outside the lane, so the frames of other tasks are heard meanwhile.
             yield* Effect.sleep(TAKEN_AGAIN[Math.min(tried, TAKEN_AGAIN.length - 1)]!);
           }
         });

@@ -29,16 +29,29 @@ export const releaseTaskTake = (sql: SqlClient.SqlClient, release: typeof TaskTa
     WHERE task_id = ${release.taskId} AND run_id = ${release.runId}
   `.pipe(Effect.asVoid);
 
-/** The current take's run and the engine's recorded evidence that it reached the agent. */
+/**
+ * A person's Try again can deliver a refused brief. An agent's own turn can join the
+ * same run without ever receiving the brief.
+ */
 export const readTaskTake = (sql: SqlClient.SqlClient, taskId: string) =>
   sql<{
     readonly conversation_id: ConversationId;
     readonly run_id: RunId;
-    readonly started_at: number | null;
+    readonly started: number;
   }>`
-    SELECT held.conversation_id, held.run_id, run.started_at
-    FROM engine_task_take AS held JOIN engine_run AS run ON run.run_id = held.run_id
-    WHERE held.task_id = ${taskId}
+    WITH RECURSIVE brief (conversation_id, original, run_id, started_at) AS (
+      SELECT held.conversation_id, held.run_id, run.run_id, run.started_at
+      FROM engine_task_take AS held JOIN engine_run AS run ON run.run_id = held.run_id
+      WHERE held.task_id = ${taskId}
+      UNION ALL
+      SELECT brief.conversation_id, brief.original, later.run_id, later.started_at
+      FROM brief JOIN engine_run AS later
+        ON later.conversation_id = brief.conversation_id AND later.joins = brief.run_id
+      WHERE json_extract(later.trigger_json, '$.kind') = 'person'
+        AND brief.started_at IS NULL
+    )
+    SELECT conversation_id, original AS run_id, max(started_at IS NOT NULL) AS started
+    FROM brief GROUP BY conversation_id, original
   `.pipe(
     Effect.map(([row]) =>
       row === undefined
@@ -46,7 +59,7 @@ export const readTaskTake = (sql: SqlClient.SqlClient, taskId: string) =>
         : {
             conversationId: row.conversation_id,
             runId: row.run_id,
-            started: row.started_at !== null,
+            started: row.started === 1,
           },
     ),
   );

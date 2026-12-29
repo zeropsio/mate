@@ -153,7 +153,7 @@ const ownTurn: Command = signal({
   providerTurnId: "own-1",
 });
 
-// witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? (run?.taskId ?? null) : command.task; → const taskId = command.task === undefined ? null : command.task;
+// witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? taskActedFor(b.state, run) : command.task; → const taskId = command.task === undefined ? null : command.task;
 it("ED154: Every lease the conversation's agent acquires binds the conversation beside the ones it holds, each with the task whose run acquired it — the taken brief of the run under way, or of the run the agent's own turn carries on — and none while no taken task's run is under way; a lease bound already binds nothing again; breaks: a lease the agent acquires for a second task is ignored and that task's change is never linked to it", () => {
   const working = play([
     bind(webpool3),

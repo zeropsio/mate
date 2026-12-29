@@ -2,8 +2,7 @@
  * The delivery of taken tasks into the Mate's main conversation and its Board task door at HQ.
  * `GET {hqOrigin}/api/mate/tasks/attachments/:id` reads a picture a task's brief names, one of the
  * Mate's own application (`404` for any other, or none); HQ's answer comes within `TELL_WAIT`.
- * `GET {hqOrigin}/api/mate/tasks` lists its application's open tasks, by which a brief tried again is
- * still taken here or is over.
+ * `GET {hqOrigin}/api/mate/tasks` lists the application's open tasks. A retry checks who holds the task.
  * `POST {hqOrigin}/api/mate/tasks/:taskId/started {conversationId}`, its brief reached the agent;
  * `POST {hqOrigin}/api/mate/tasks/:taskId/progress {seq, state, done, total}`, the progress of the
  * crew run for it.
@@ -21,6 +20,7 @@ import {
   type ConversationAgent,
   type CrewTaskHold,
   type MateTaskBrief,
+  type ServerSettingsError,
   type ZeropsUserId,
 } from "@t3tools/contracts";
 import type { HqTaskProgressRequest, HqTaskStartedRequest } from "@t3tools/shared/hqIntake";
@@ -191,18 +191,17 @@ export const make = Effect.gen(function* () {
       );
       if (response.status !== 200) return { kind: "unread" } as const;
       const { tasks } = yield* decodeOpenTasks(yield* response.json);
-      const here = tasks.some(
-        (task) =>
-          task.id === taskId &&
-          task.state === "taken" &&
-          task.taker?.mateProjectId === environment.projectId,
-      );
-      return { kind: here ? "taken" : "over" } as const;
+      const task = tasks.find((row) => row.id === taskId);
+      if (task?.state !== "taken") return { kind: "over" } as const;
+      if (task.taker == null) return { kind: "unread" } as const;
+      return {
+        kind: task.taker.mateProjectId === environment.projectId ? "taken" : "over",
+      } as const;
     }).pipe(
-      Effect.orElseSucceed((): TakenStanding => ({ kind: "unread" })),
-      Effect.timeoutOrElse({
-        duration: TELL_WAIT,
-        orElse: () => Effect.succeed<TakenStanding>({ kind: "unread" }),
+      Effect.timeout(TELL_WAIT),
+      Effect.match({
+        onFailure: (): TakenStanding => ({ kind: "unread" }),
+        onSuccess: (standing) => standing,
       }),
     );
   return {
@@ -272,7 +271,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   agentFor: (
     main: ConversationView | undefined,
     owner: ZeropsUserId,
-  ) => Effect.Effect<ConversationAgent | undefined>,
+  ) => Effect.Effect<ConversationAgent | undefined, ServerSettingsError>,
 ) {
   const engine = yield* MateEngine;
   const { owner } = yield* ZeropsMateOwner;
@@ -297,11 +296,15 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       if (!desk.complete) return notNow("the conversations are not all read yet");
       const person = yield* owner;
       if (person == null) return notNow("the Mate's owner is not known");
-      if (again && hq !== undefined) {
-        const standing = yield* hq.stillTaken(task.id);
-        if (standing.kind === "unread") return notNow("HQ did not say whether it is still taken");
-        if (standing.kind === "over") return { heard: "over" } as const;
-      }
+      const ends = Effect.gen(function* () {
+        if (!again) return;
+        const standing = hq === undefined ? undefined : yield* hq.stillTaken(task.id);
+        if (standing?.kind === "taken") return;
+        if (standing?.kind === "over") return { heard: "over" } as const;
+        return notNow("HQ did not say whether it is still taken");
+      });
+      const ended = yield* ends;
+      if (ended !== undefined) return ended;
 
       const main = resolvePrimaryConversation(
         desk.views.map((view) => ({ ...engineShellOf(view), view })),
@@ -323,6 +326,9 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       const body = task.body.trim() === "" ? task.source.title : task.body;
       const brief = yield* readTaskBrief(body, hq);
       if (brief.kind === "not-now") return notNow("its pictures could not be read");
+      // HQ can mark the task done while its pictures load.
+      const endedMeanwhile = yield* ends;
+      if (endedMeanwhile !== undefined) return endedMeanwhile;
       const attempt = yield* crypto.uuidV4();
       const conversationId = main?.conversationId ?? ConversationId.make(attempt);
       const commandId = CommandId.make(`taken-task:${task.id}:${attempt}`);
@@ -360,6 +366,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       }).pipe(Effect.uninterruptible);
     }).pipe(
       Effect.catchTags({
+        ServerSettingsError: () => Effect.succeed(notNow("the agent settings could not be read")),
         EngineStoreError: () => Effect.succeed(notNow("the task's take could not be read")),
         DeliveryUnrecorded: () => Effect.succeed(notNow("the brief could not be recorded")),
       }),

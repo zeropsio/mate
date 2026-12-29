@@ -36,8 +36,10 @@ export const TAKE_MOVES = {
 /** A Board task a person took into the conversation, keyed by HQ's task id. */
 export interface Take {
   readonly taskId: string;
+  /** Where this take began. A retry that predates it cannot start a fresh take of the same task. */
+  readonly briefSeq: number;
   readonly state: TakeState;
-  /** Its title as the brief that last reached the agent says; null: none said one. */
+  /** Try again carries the task id but only the original brief has the title. */
   readonly title: string | null;
 }
 
@@ -45,30 +47,41 @@ export interface Take {
 export const chapterOf = (takes: ReadonlyArray<Take>): Take | undefined =>
   takes.find((take) => take.state === "chapter");
 
-/** Its brief arrived: the take comes last of the takes, in the order of their latest Take. */
-export const takeBriefed = (takes: ReadonlyArray<Take>, taskId: string): ReadonlyArray<Take> => {
+/**
+ * Its brief arrived: the take comes last of the takes, in the order of their latest Take.
+ * A word on a task still taken belongs to the same take, so its running work keeps the task.
+ */
+export const takeBriefed = (
+  takes: ReadonlyArray<Take>,
+  taskId: string,
+  briefSeq: number,
+  title: string | null | undefined,
+): ReadonlyArray<Take> => {
   const take = takes.find((each) => each.taskId === taskId);
+  const goesOn = take !== undefined && take.state !== "released";
   return [
     ...takes.filter((each) => each.taskId !== taskId),
-    { taskId, state: TAKE_MOVES.briefed[take?.state ?? "none"], title: take?.title ?? null },
+    {
+      taskId,
+      briefSeq: goesOn ? take.briefSeq : briefSeq,
+      state: TAKE_MOVES.briefed[take?.state ?? "none"],
+      title: title ?? (goesOn ? take.title : null),
+    },
   ];
 };
 
 /**
- * A run of `taskId` reached the agent: its take enters its chapter, with `title` where the run's
- * brief says one, and the take that stood in it steps back. A take that enters no chapter (a
- * released one), or a task never taken in, moves nothing.
+ * When a run reaches the agent, its take enters its chapter and the previous take steps back.
+ * A released take or a task never taken in moves nothing.
  */
 export const takeSent = (
   takes: ReadonlyArray<Take>,
-  taskId: string,
-  title: string | null | undefined,
+  take: Take | undefined,
 ): ReadonlyArray<Take> => {
-  const take = takes.find((each) => each.taskId === taskId);
   if (take === undefined || TAKE_MOVES.sent[take.state] !== "chapter") return takes;
   return takes.map((each) =>
-    each.taskId === taskId
-      ? { ...each, state: "chapter", title: title ?? each.title }
+    each === take
+      ? { ...each, state: "chapter" }
       : { ...each, state: TAKE_MOVES.overtaken[each.state] },
   );
 };

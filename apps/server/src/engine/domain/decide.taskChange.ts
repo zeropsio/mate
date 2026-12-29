@@ -26,6 +26,20 @@ export interface TaskStartedPayload {
 export const takenBrief = (b: StepBuilder, from: ItemFrom | undefined): string | undefined =>
   isMateTaskConversation(b.state.conversationId) ? undefined : taskIdFrom(from);
 
+const takeOfRun = (state: ConversationState, run: RunRecord) =>
+  state.takes.find((take) => take.taskId === run.taskId && take.briefSeq <= run.sinceSeq);
+
+/** Automated tasks have no take. A person's run can only act for its own current take. */
+export const taskActedFor = (
+  state: ConversationState,
+  run: RunRecord | undefined,
+): string | null => {
+  if (run === undefined || run.taskId === null) return null;
+  if (isMateTaskConversation(state.conversationId)) return run.taskId;
+  const take = takeOfRun(state, run);
+  return take?.state === "released" ? null : (take?.taskId ?? null);
+};
+
 /**
  * A person's run of a taken task started: its brief, or a press that goes on with a brief that was
  * refused, reached the agent. HQ is told the task's start in this conversation and keeps the first
@@ -33,9 +47,8 @@ export const takenBrief = (b: StepBuilder, from: ItemFrom | undefined): string |
  */
 export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
   if (run.trigger.kind !== "person") return;
-  const { taskId } = run;
+  const taskId = taskActedFor(b.state, run);
   if (taskId === null || isMateTaskConversation(b.state.conversationId)) return;
-  if (b.state.takes.some((take) => take.taskId === taskId && take.state === "released")) return;
   // Told once per send that began: a brief that goes again begins its task again.
   b.effect("task.started", run.id, run.sendAttempts, null, {
     taskId,
@@ -51,24 +64,20 @@ export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
  */
 export const takesOnSend = (state: ConversationState, run: RunRecord): ReadonlyArray<Take> => {
   if (run.taskId === null) return state.takes;
-  const from = run.personBody?.from;
-  const brief = from?.kind === "task" ? from.source : undefined;
-  return takeSent(
-    state.takes,
-    run.taskId,
-    brief !== undefined && "title" in brief ? brief.title : undefined,
-  );
+  return takeSent(state.takes, takeOfRun(state, run));
 };
 
 /**
  * The task of the run's chapter, which its turn tells the agent: until another task's run reaches
  * the agent, however many turns later, or HQ stops that task or puts it back. None before the
- * conversation's first Take, or in the Mate's tasks conversation, which takes no task in.
+ * conversation's first Take, in the Mate's tasks conversation, which takes no task in, or for a run
+ * that goes on with a task stopped or put back: an earlier task's chapter is not its work's.
  */
 export const chapterTask = (
   state: ConversationState,
   run: RunRecord,
 ): { readonly id: string; readonly title: string | null } | null => {
+  if (run.taskId !== null && taskActedFor(state, run) === null) return null;
   const chapter = chapterOf(takesOnSend(state, run));
   return chapter === undefined ? null : { id: chapter.taskId, title: chapter.title };
 };

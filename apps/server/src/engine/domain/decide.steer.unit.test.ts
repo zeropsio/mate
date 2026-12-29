@@ -518,6 +518,7 @@ it("ED152: A taken task's brief, or the press that says a refused one again, nev
     selfTurn(),
   ]);
   expect(again.state.queue).toEqual([r(3)]);
+  expect(again.state.runs[r(4)]).toMatchObject({ joins: r(2), taskId: null });
   expect(again.effects.map((effect) => effect.kind)).not.toContain("provider.steer");
 
   const asleep = [

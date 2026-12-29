@@ -2409,8 +2409,11 @@ it.effect(
 const takenBriefOf = (id: string) => ({
   type: "task",
   taken: true,
-  task: { id, source: { kind: "board", putBy: "ana", title: "Cache the menu" }, body: "Cache it." },
-  delivery: deliveryIdOf(7),
+  task: {
+    id,
+    source: { kind: "board", putBy: "user-1", title: "Cache the menu" },
+    body: "Cache it.",
+  },
 });
 
 /** A Mate that cannot take in "board-7" and holds any other task, and every task frame it worked. */
@@ -2435,9 +2438,9 @@ const unreadyMate = () => {
   return { mate, tasks };
 };
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (heard?.heard !== "not-now") { → if (true) {
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (answer.heard !== "not-now") { → if (answer.heard !== "not-now" || tried > 0) {
 it.effect(
-  "HL-TAKEAGAIN: A taken brief the Mate could not take in is tried again on the same link after 5 seconds, 30 seconds and then every minute until it is taken in, each later try told as one, and between its tries another task's frame is heard; a brief a run holds, or whose task is over, is not tried again; breaks: a task taken while its Mate starts stands Up next until the link happens to drop, or holds back every other task",
+  "HL-TAKEAGAIN: Other tasks pass while a brief waits 5 seconds, then 30 seconds, then a minute between retries until sent, held or over",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -2485,7 +2488,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | awaited.delete(frame.taskId); →
 it.effect(
-  "HL-TAKESTOPPED: A stop of a taken task ends the tries of its brief, and a brief of the task told after it is tried anew, one try at a time; breaks: a task put back on the Board begins on the Mate it was taken from, or a task taken again is tried twice over",
+  "HL-TAKESTOPPED: A stop or a closed link ends a brief's retries, and a new take has only one retry pending",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -2501,6 +2504,10 @@ it.effect(
         yield* TestClock.adjust(Duration.zero);
         socket.hear(takenBriefOf("board-7"));
         yield* TestClock.adjust(Duration.seconds(5));
+        socket.emit("close");
+        yield* TestClock.adjust(Duration.millis(30));
+        yield* linked(sockets, 1);
+        yield* TestClock.adjust(Duration.minutes(1));
         assert.deepStrictEqual(
           { stopped, again: mate.worked.slice(stopped.length) },
           {
