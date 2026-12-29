@@ -134,7 +134,7 @@ it.live(
   30_000,
 );
 
-// witness: apps/server/src/zerops/design/Designs.ts |           yield* Effect.forkScoped( →           yield* Effect.asVoid(
+// witness: apps/server/src/zerops/design/Designs.ts |         yield* Effect.forkScoped(pagesTold); →         yield* pagesTold;
 it.live(
   "DG-LISTBROWSER: The first list after a start is told within a second while the Mate's browser has not yet said whether it can read pages (its first answer starts a process, seconds on a busy container); that it can is told when it answers; breaks: every first look at the designs after a Mate starts waits for the browser's answer",
   () =>

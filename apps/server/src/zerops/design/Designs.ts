@@ -1356,16 +1356,17 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       const opening = Effect.gen(function* () {
         // Whether pages can be read is a browser's first answer, a process started (seconds on a
         // busy container, cached after): told when it comes, never waited for by the list.
-        if (options.browser !== undefined)
-          yield* Effect.forkScoped(
-            Effect.flatMap(options.browser.available, (readable) =>
-              Effect.sync(() => {
-                if (!readable) return;
-                pages = true;
-                Queue.offerUnsafe(changes, undefined);
-              }),
-            ),
-          );
+        const pagesTold =
+          options.browser === undefined
+            ? Effect.void
+            : Effect.flatMap(options.browser.available, (readable) =>
+                Effect.sync(() => {
+                  if (!readable) return;
+                  pages = true;
+                  Queue.offerUnsafe(changes, undefined);
+                }),
+              );
+        yield* Effect.forkScoped(pagesTold);
         if (project !== undefined) {
           // Somebody looks: the project's designs are kept in step, and their standings told.
           yield* project.designs.ready.pipe(

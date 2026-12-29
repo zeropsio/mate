@@ -431,19 +431,21 @@ it.effect(
         // The write is told once the list's rest after its last telling is over, whichever came
         // last (another telling, the browser's answer): the clock goes on until it is, in steps,
         // the disk and its watch real between them.
-        let wroteAt = Date.now();
+        // The real time it waits, in live steps of 5 ms: 400 are two seconds.
+        let steps = 0;
         for (;;) {
           const told = yield* Queue.poll(lists);
           if (Option.isSome(told) && told.value[0] === screen) break;
           if (Option.isNone(told)) {
             yield* TestClock.adjust("100 millis");
-            yield* Effect.promise(() => new Promise<void>((done) => setTimeout(done, 5)));
+            yield* TestClock.withLive(Effect.sleep("5 millis"));
+            steps++;
           }
           // macOS's watch now and then loses one write under load (Linux, where Mates run, does
           // not): one not told in two seconds is written once more.
-          if (Date.now() - wroteAt > 2000) {
+          if (steps === 400) {
             yield* fs.writeFileString(page, SCREEN);
-            wroteAt = Date.now();
+            steps = 0;
           }
         }
         otherRead.push(reads.some((folder) => folder.endsWith("/design/other")));
