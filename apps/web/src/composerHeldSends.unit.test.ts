@@ -263,7 +263,9 @@ it("RP-LEFTQUEUED: A message that said it sends itself is the layout's to send o
   const sendIds = { commandId: CommandId.make("c"), messageId: MessageId.make("m") };
   const message = (more: Partial<QueuedComposerMessage>): QueuedComposerMessage => ({
     ...{ id: "q", prompt: "Fix it", images: [], terminalContexts: [], reviewComments: [] },
-    ...{ submissionIntent: "foreground", createdAt: "2026-12-29T00:00:00.000Z", ...more },
+    submissionIntent: "foreground",
+    createdAt: "2026-12-29T00:00:00.000Z",
+    ...more,
   });
   const goes = (more: Partial<QueuedComposerMessage>, shown = false) =>
     key in leftQueued({ [key]: [message(more)] }, () => shown);
