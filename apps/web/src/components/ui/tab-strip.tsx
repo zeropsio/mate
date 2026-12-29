@@ -22,13 +22,7 @@ import { Button } from "./button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./menu";
 import { PLACE_GROUND, PLACE_RAISED } from "./place-switch";
 import { ScrollArea } from "./scroll-area";
-import {
-  hiddenTabsLabel,
-  stripRooms,
-  tabsAlone,
-  tabsCompact,
-  tabsOutOfView,
-} from "./tabStrip.logic";
+import { hiddenTabsLabel, stripRooms, tabsAlone, tabsFit, tabsOutOfView } from "./tabStrip.logic";
 
 /** A tab as the overflow menu lists it once the strip's edges cut it off. */
 interface TabStripItem {
@@ -150,16 +144,32 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
       const tabs = Array.from(viewport.querySelectorAll<HTMLElement>("[data-tab-id]"));
       const drawnFolded = tabs.some((tab) => tab.dataset.tabCompact === "true");
       const drawnAlone = tabs.some((tab) => tab.hidden);
+      const { cutLeast, tabMost } = rooms();
       for (const tab of tabs) {
         const width = tab.getBoundingClientRect().width;
         // A folded or hidden tab, or the open one cut to the room, does not show its whole name.
         if (tab.dataset.tabCompact === "true" || width === 0 || width >= openRoom.current - 1) {
           continue;
         }
-        namedWidths.current.set(tab.dataset.tabId ?? "", width);
+        // A name cut to share the room (`--tab-cut`) is weighed whole, up to a tab's own limit.
+        let rest = 0;
+        for (const name of tab.querySelectorAll<HTMLElement>(".truncate"))
+          rest += Math.max(0, name.scrollWidth - name.clientWidth);
+        namedWidths.current.set(tab.dataset.tabId ?? "", Math.min(width + rest, tabMost));
       }
       const widths = tabs.map((tab) => namedWidths.current.get(tab.dataset.tabId ?? "") ?? 0);
-      const folds = tabsCompact({ room: roomFor(tabs.length), widths });
+      const fit = tabsFit({
+        room: roomFor(tabs.length),
+        widths,
+        open: tabs.findIndex((tab) => tab.dataset.tabId === activeId),
+        least: cutLeast,
+      });
+      const folds = fit.fold;
+      // Set here, not drawn by a render: the tabs take their cut in the same frame they are weighed.
+      rootRef.current?.style.setProperty(
+        "--tab-cut",
+        fit.most === null ? "" : `${String(fit.most)}px`,
+      );
       setCompact(folds);
       if (!hasOverflowMenu || activeId === null || tabs.length < 2) {
         openRoom.current = Number.POSITIVE_INFINITY;
@@ -338,6 +348,8 @@ function Tab({ className, render, tabId, active, stacked = false, children, ...p
       active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
       // Its icon alone, on a square ground.
       folded && "px-1.5",
+      // Beside the open one, at most its even share of a room the names do not all fit (`tabsFit`).
+      !active && !stacked && "max-w-[min(--spacing(52),var(--tab-cut,--spacing(52)))]",
       stacked
         ? active
           ? "bg-item-picked"

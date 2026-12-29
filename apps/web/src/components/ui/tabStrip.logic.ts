@@ -22,20 +22,38 @@ export function hiddenTabsLabel(count: number): string {
 }
 
 /**
- * Whether the strip folds every tab but the open one to its icon: once the tabs with their names,
- * side by side, outgrow its room. Weighed with every name shown, whether folded now or not, so
- * folding never unfolds the strip again on the next measure.
+ * How the strip's tabs share a room their names do not all fit, as a browser's tabs do: the tabs
+ * other than the open one give up room evenly, the longest cut first, each to at most `most`, never
+ * below `least`, where a name still says something; the open one keeps its whole name. Only where
+ * even that does not fit do they fold to their icons (`fold`). Weighed with every name whole,
+ * however the tabs are drawn now, so a cut or a fold never undoes itself on the next measure.
  */
-export function tabsCompact(input: {
-  /** Each tab's width with its name shown. */
+export function tabsFit(input: {
+  /** Each tab's width with its whole name. */
   readonly widths: ReadonlyArray<number>;
+  /** The open tab's place among them; -1 for none. */
+  readonly open: number;
   /** The width the tabs have beside the strip's action. */
   readonly room: number;
-}): boolean {
-  if (input.widths.length === 0) return false;
-  const named = input.widths.reduce((sum, width) => sum + width, 0);
+  /** The narrowest a tab other than the open one is cut to: its icon and a few letters. */
+  readonly least: number;
+}): { readonly fold: boolean; readonly most: number | null } {
+  const whole = input.widths.reduce((sum, width) => sum + width, 0);
   // A pixel of rounding is not an overflow: layout boxes land on fractions.
-  return named > input.room + 1;
+  if (input.widths.length === 0 || whole <= input.room + 1) return { fold: false, most: null };
+  const others = input.widths.filter((_, index) => index !== input.open).toSorted((a, b) => a - b);
+  const room = input.room - (input.widths[input.open] ?? 0);
+  /** What the others take, each cut to at most `most`. */
+  const cut = (most: number) => others.reduce((sum, width) => sum + Math.min(width, most), 0);
+  if (others.length === 0 || cut(input.least) > room + 1) return { fold: true, most: null };
+  // The widest cut that fits: the narrow ones whole, the rest sharing what is left evenly.
+  let left = room + 1;
+  for (const [index, width] of others.entries()) {
+    const share = left / (others.length - index);
+    if (width > share) return { fold: false, most: Math.max(input.least, Math.floor(share)) };
+    left -= width;
+  }
+  return { fold: false, most: null };
 }
 
 /** The rooms the strip sets aside, in pixels: each follows the interface size. */
@@ -55,6 +73,13 @@ export function stripRooms(drawn: {
     stripGap: drawn.rem * 0.25,
     /** The "N more" menu folded to its chevron (`icon-sm`). */
     moreFolded: drawn.rem * 1.75,
+    /**
+     * The narrowest a tab beside the open one is cut to: its icon and five or six letters of its
+     * name (`tabsFit`).
+     */
+    cutLeast: drawn.rem * 5,
+    /** The widest a tab stands, its name cut past it (`max-w-52`). */
+    tabMost: drawn.rem * 13,
   };
 }
 
@@ -64,7 +89,7 @@ export function stripRooms(drawn: {
  * beside the menu. Weighed with the menu's words, so standing alone never unsettles it.
  */
 export function tabsAlone(input: {
-  /** The others are folded to their icons already (`tabsCompact`). */
+  /** The others are folded to their icons already (`tabsFit`). */
   readonly folds: boolean;
   /** The open tab's width with its whole name. */
   readonly open: number;
