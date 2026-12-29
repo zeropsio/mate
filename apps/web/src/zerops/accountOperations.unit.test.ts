@@ -158,6 +158,40 @@ it("CDS-ACTOF: A refused Continue shows its refusal on that operation's press, a
   expect(registry.get(operations.actOf(go("op-2")))).toBeNull();
 });
 
+// witness: apps/web/src/zerops/accountOperations.ts | body.kind === "continue-operation" || body.kind → body.kind === "end-operation" || body.kind
+it("CDS-CONTINUEEACH: Each stopped operation's Continue is its own press: a second one pressed while the first is on its way leaves it on its way, and the first one's refusal still shows; breaks: Continue on one operation frees the other's button and hides why it was refused", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const answers: Array<() => void> = [];
+  const submit: OperationExecutor["submit"] = (id) =>
+    Effect.promise(() => new Promise<void>((resolve) => answers.push(resolve))).pipe(
+      Effect.as({
+        requestId: id,
+        operationId: id,
+        executor: "hq",
+        affected: [],
+        handles: [],
+        acceptance: { kind: "refused", reason: "Sign in again." },
+        outcome: { kind: "failed", evidence: "HQ refused" },
+      } as const),
+    );
+  const operations = accountOperations(store, registry, {
+    ...kitExecutors,
+    hq: { ...kitExecutors.hq, submit },
+  });
+  const go = (id: string) =>
+    ({ kind: "continue-operation", orgId: "example", id, row: true }) as const;
+  const first = operations.press(go("op-1"));
+  const second = operations.press(go("op-2"));
+  expect(registry.get(operations.actOf(go("op-1")))).toMatchObject({ stage: "working" });
+  answers[0]?.();
+  await first;
+  expect(registry.get(operations.actOf(go("op-1")))).toMatchObject({ stage: "failed" });
+  expect(registry.get(operations.actOf(go("op-2")))).toMatchObject({ stage: "working" });
+  answers[1]?.();
+  await second;
+});
+
 // witness: apps/web/src/zerops/accountOperations.ts |       ...(body.appId !== undefined && typeof body.name === "string" ? [body.name] : []), → ...[],
 it("CDS-STAGE-UPDATE-EACH: Each Stage's Update is its own press: Update pressed on a second Stage while the first is on its way leaves the first on its way, and each ends on its own answer; breaks: Update B pressed while A builds silently does nothing, or A's Update stops showing once B is pressed", async () => {
   const registry = AtomRegistry.make();

@@ -1055,6 +1055,12 @@ export function makeHqExecutor(ports: {
       );
     },
     lookupKinds: new Set(Object.keys(HQ_GIT_OPERATION_VERBS)),
+    // HQ says its facts as they change, and takes nothing from a Continue of what no longer waits:
+    // one still shown waiting is sent again by the person's own press.
+    holdEffects: (intent) =>
+      intent.kind === "continue-operation"
+        ? Effect.succeed({ release: () => {}, absent: "It still waits. Try again." })
+        : null,
     lookup: (requestId, intent) =>
       Effect.gen(function* () {
         if (!isHqGitTargetIntent(intent))

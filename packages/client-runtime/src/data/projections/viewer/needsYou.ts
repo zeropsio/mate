@@ -194,6 +194,8 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly kind: "operation";
       /** What it does, as HQ names it. */
       readonly what?: string;
+      /** Whose or what it changes, by name. */
+      readonly about?: string;
       /** Why it waits, HQ's failure code (`waitingWords`). */
       readonly code: string;
       readonly since?: string;
@@ -389,7 +391,7 @@ const decodeRule = Schema.decodeUnknownOption(HqWaitRule);
 
 /** What waits in the organization itself; null for a kind this build does not know. */
 function orgItem(
-  { kind, key, name, need, since }: HqWait,
+  { kind, key, name, about, need, since }: HqWait,
   people: ReturnType<typeof zeropsPeople>,
 ): NeedsYouItem | null {
   const base = { sourceKey: key, ...(since === undefined ? {} : { since }) };
@@ -402,7 +404,13 @@ function orgItem(
   if (kind === "voice-key" && (need === "replace" || need === "raise-limit"))
     return { ...base, kind, need };
   if (kind === "operation" && need !== undefined)
-    return { ...base, kind, code: need, ...(name === undefined ? {} : { what: name }) };
+    return {
+      ...base,
+      kind,
+      code: need,
+      ...(name === undefined ? {} : { what: name }),
+      ...(about === undefined ? {} : { about }),
+    };
   return kind === "model-key" ? { ...base, kind } : null;
 }
 

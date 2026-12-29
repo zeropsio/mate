@@ -358,7 +358,8 @@ export function accountOperations(
    * What a press acts on: its kind, in its organization, on its project or application, on the
    * application's repository where it names one, and on the Stage or environment of the
    * application it names, so one Stage's Update never stands in for another's. An access change
-   * acts on its people, so what is chosen for one never replaces a lost press for another.
+   * acts on its people, and a Continue or End on its operation, so what is chosen for one never
+   * replaces a press for another.
    */
   const subjectOf = (intent: PressIntent) => {
     const body = bodyOf(intent) as OperationIntent & {
@@ -367,6 +368,7 @@ export function accountOperations(
       readonly appId?: string;
       readonly repo?: string;
       readonly name?: unknown;
+      readonly id?: string;
       readonly link?: { readonly appId: string; readonly number: number };
       readonly changes?: ReadonlyArray<{ readonly change: HqAccessChange }>;
     };
@@ -379,6 +381,7 @@ export function accountOperations(
       ...(body.appId !== undefined && typeof body.name === "string" ? [body.name] : []),
       // A change's press acts on that change, not on its whole application.
       ...(body.link === undefined ? [] : [body.link.number]),
+      ...(body.kind === "continue-operation" || body.kind === "end-operation" ? [body.id] : []),
       ...(body.kind === "start-access-changes"
         ? [
             (body.changes ?? []).map(({ change }) =>

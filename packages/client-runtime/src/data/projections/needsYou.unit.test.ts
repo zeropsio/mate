@@ -1793,6 +1793,7 @@ it("PJ-OPERATIONWAITS: Needs you lists the reader's operation that waits for the
             key: "op-1",
             need: "token_expired",
             name: "Renaming a Mate",
+            about: "Ada",
             since: at,
           },
           {
@@ -1812,6 +1813,7 @@ it("PJ-OPERATIONWAITS: Needs you lists the reader's operation that waits for the
       sourceKey: "op-1",
       code: "token_expired",
       what: "Renaming a Mate",
+      about: "Ada",
       since: at,
     },
     {

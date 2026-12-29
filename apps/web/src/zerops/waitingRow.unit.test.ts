@@ -294,6 +294,37 @@ it("CDS-OPERATIONWAITS: An operation of the viewer's that stopped stands in the 
   );
 });
 
+// witness: apps/web/src/zerops/waitingRow.ts | item.what === undefined || item.about === undefined → item.what === undefined || item.about !== undefined
+it("CDS-OPERATIONABOUT: Two stopped operations of one kind say whom each changes, in their rows, their buttons and the notice; breaks: an Admin continues the change of access of one person believing it is the other's", () => {
+  const entries = needsYouEntries(
+    needsYouList(
+      ["Jana Novak", "Petr Svoboda"].map((about, index) =>
+        waitingRowOf(
+          {
+            kind: "operation",
+            sourceKey: String(index),
+            code: "token_expired",
+            what: "Changing access",
+            about,
+            since,
+          },
+          facts,
+        ),
+      ),
+    ),
+  );
+  expect(
+    entries.map((entry) => (entry.kind === "one" ? needsYouRow(entry.item).title : null)),
+  ).toEqual([
+    "Changing access (Jana Novak) waits for you",
+    "Changing access (Petr Svoboda) waits for you",
+  ]);
+  expect(new Set(entries.map(projectWaitLabel)).size).toBe(2);
+  expect(entries.map((entry) => (entry.kind === "one" ? waitingPhrase(entry.item) : null))).toEqual(
+    ["Continue: Changing access (Jana Novak)", "Continue: Changing access (Petr Svoboda)"],
+  );
+});
+
 // witness: apps/web/src/zerops/waitingRow.ts | unclear: item.account === undefined || sharedAccounts.has(item.account), → unclear: item.account === undefined,
 it("CDS-SAMEACCOUNT: Two installations that wait on one GitHub account are opened in Settings, which names their apps, and one that stands alone is accepted in place; breaks: an Owner accepts one of two rows that read the same, not knowing which app they let in", () => {
   const items = ["leaf-labs", "leaf-labs", "acme"].map(

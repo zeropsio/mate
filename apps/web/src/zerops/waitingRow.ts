@@ -197,7 +197,15 @@ function rowOf(
     return {
       key,
       kind: "operation",
-      operation: { id: item.sourceKey, what: item.what, code: item.code },
+      operation: {
+        id: item.sourceKey,
+        // Two of one kind are told apart by whom or what each changes.
+        what:
+          item.what === undefined || item.about === undefined
+            ? item.what
+            : `${item.what} (${item.about})`,
+        code: item.code,
+      },
     };
   if (item.kind === "model-key")
     return {

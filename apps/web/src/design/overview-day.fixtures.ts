@@ -1071,13 +1071,15 @@ export const OPERATION_WAITS: ReadonlyArray<HqWait> = [
     need: "token_expired",
     since: minutesAgo(60),
     name: "Renaming a Mate",
+    about: "Ada",
   },
   {
     kind: "operation",
     key: "op-access",
     need: "zerops_not_answering",
     since: minutesAgo(90),
-    name: "Changing someone's access",
+    name: "Changing access",
+    about: "Jana Novak",
   },
 ];
 

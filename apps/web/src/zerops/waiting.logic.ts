@@ -187,7 +187,7 @@ export interface WaitingOldKey extends Pick<
 /** An operation the viewer started that stopped until they continue it. */
 export interface WaitingOperation {
   readonly id: string;
-  /** What it does, as HQ names it ("Renaming a Mate"). */
+  /** What it does and to whom, as HQ names it ("Changing access (Jana Novak)"). */
   readonly what?: string | undefined;
   /** Why it waits, HQ's failure code (`waitingWords`). */
   readonly code: string;

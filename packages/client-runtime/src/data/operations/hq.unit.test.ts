@@ -14,13 +14,19 @@ import { hqNavigation } from "../projections/hqNavigation.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { mateProjectChangeOf } from "../projections/mateProjectChange.ts";
 import { recoveryOutcome } from "../projections/restartEvidence.ts";
+import type { AccountInput } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { linkKeys } from "../model.ts";
 import { makeOperations } from "./coordinator.ts";
 import { makeHqExecutor, type HqWrites } from "./executors/hq.ts";
 import { HQ_WRITE_KINDS } from "./hqWrites.ts";
 import { personaTemplatesScope } from "../families/hqPersonaTemplates.ts";
-import { hqAppsScope, placementFamily, placementsScope } from "../families/hqNavigation.ts";
+import {
+  hqAppsScope,
+  hqOrgWaitsScope,
+  placementFamily,
+  placementsScope,
+} from "../families/hqNavigation.ts";
 import { personaTemplateWrite } from "../projections/hqPersonaTemplates.ts";
 import { hqBirthDeletionFamily, hqBirthDeletionsScope } from "../families/hqBirthDeletion.ts";
 import {
@@ -1144,6 +1150,50 @@ it.effect(
               : { stage: "done", outcome: "succeeded" },
         );
       }
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | intent.kind === "continue-operation" → intent.kind === "end-operation"
+it.effect(
+  "OP-CONTINUEAGAIN: A Continue lost on its way goes to HQ again at the person's next press while its operation still waits, never by itself; breaks: every further press of Continue only looks and the operation waits for good",
+  () =>
+    Effect.gen(function* () {
+      const store = account({ structure: { apps: [shop], ungrouped: [] } });
+      const scope = hqOrgWaitsScope(ORG);
+      const waits: ReadonlyArray<AccountInput> = [
+        { kind: "baseline-begin", scope, generation: 1 },
+        {
+          kind: "baseline-commit",
+          scope,
+          generation: 1,
+          via: "hq-stream",
+          members: [ORG],
+          rows: [
+            {
+              family: "hqOrgWaits",
+              id: ORG,
+              value: { rows: [{ kind: "operation", key: "op-1", need: "token_expired" }] },
+              revision: { kind: "hq", incarnation: "i", revision: 1 },
+            },
+          ],
+        },
+      ];
+      for (const input of waits) store.dispatch(input);
+      let sent = 0;
+      const operations = operationsOf(store, {
+        continueOperation: async () => {
+          sent += 1;
+          if (sent === 1) throw lost;
+        },
+      });
+      yield* operations.submit({ kind: "continue-operation", orgId: ORG, id: "op-1", row: true });
+      expect(sent).toBe(1);
+      expect(progress(store, "r1")).toMatchObject({ stage: "uncertain" });
+      yield* operations.retry("r1");
+      expect(progress(store, "r1")).toMatchObject({ stage: "unsent" });
+      yield* operations.retry("r1");
+      expect(sent).toBe(2);
+      expect(progress(store, "r1").stage).not.toBe("uncertain");
     }),
 );
 
