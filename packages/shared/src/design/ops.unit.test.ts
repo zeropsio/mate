@@ -5919,3 +5919,66 @@ it("DSG-OPS-WHOLEKEEPS: A write that says the page anew takes away only the agen
     ]).toSorted(),
   ).toEqual(["Ana's photos", "Juno's photos"]);
 });
+
+describe("what an agent writes after the body's end", () => {
+  const doc = (inBody: string, after = "") =>
+    `<!doctype html>\n<html>\n<head><title>Home</title></head>\n<body class="bg-white">\n${inBody}</body>\n</html>\n${after}`;
+  const base = project(doc("<h1>Shop</h1>\n"));
+  /** The page an agent's write from `base` leaves, folded after `before` (a person's steps). */
+  const taken = (written: string, before: ReadonlyArray<OpStep> = []) =>
+    fileNow(FILE, base, [
+      ...before,
+      step("a", 9, ...fileOps(FILE, base, written, { seat: "a", clock: 9 })),
+    ]).file!.text;
+  /** Its body's own words, and whether nothing but white space stands after `</html>`. */
+  const read = (text: string) => ({
+    body: text.slice(text.indexOf("<body"), text.indexOf("</body>")),
+    tail: text.slice(text.indexOf("</html>") + "</html>".length).trim(),
+  });
+
+  // witness: packages/shared/src/design/tree.ts |       const trailing = parent.id === bodyId && location.startOffset >= bodyRange.range[1]; →       const trailing = false;
+  it("DSG-AFTERBODY: Words an agent writes after </body> or </html> are the end of the body, as HTML reads them: taken as its addition, in order, beside a person's change it never saw, into a page that stays well formed; breaks: an agent's `cat >>` onto a page is dropped at the next put-in, and nobody is told", () => {
+    const hers = step(
+      "ana",
+      5,
+      ...fileOps(FILE, base, doc("<h1>Our shop</h1>\n"), { seat: "ana", clock: 5 }),
+    );
+    const rows = [
+      taken(doc("<h1>Shop</h1>\n", "<p>Aside words</p>\n")),
+      taken(
+        doc("<h1>Shop</h1>\n").replace("</body>\n</html>", "</body>\n<p>Aside words</p>\n</html>"),
+      ),
+      taken(doc("<h1>Shop</h1>\n", "<p>Aside words</p>\n<p>More words</p>\n")),
+      taken(doc("<h1>Shop</h1>\n", "<p>Aside words</p>\n"), [hers]),
+      taken(doc("<h1>Shop</h1>\n").replace("</body>\n</html>\n", "<p>Aside words</p>\n")),
+    ].map(read);
+    expect(rows.map(({ body }) => body.includes("<p>Aside words</p>"))).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(rows.map(({ tail }) => tail)).toEqual(["", "", "", "", ""]);
+    expect([
+      rows[2]!.body.indexOf("Aside words") < rows[2]!.body.indexOf("More words"),
+      rows[3]!.body.includes("<h1>Our shop</h1>"),
+    ]).toEqual([true, true]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |         const trailing = id === tree.body && where.startOffset >= content.range[1]; →         const trailing = false;
+  it("DSG-AFTERBODYPARTS: A style or a script an agent writes after </html> is one of the body's own, as one inside it is, and stands there once; breaks: an agent's appended style or script is dropped at the next put-in", () => {
+    const rows = [
+      taken(doc("<h1>Shop</h1>\n", "<style>p { color: red }</style>\n")),
+      taken(doc("<h1>Shop</h1>\n", "<script>let shown = 1;</script>\n")),
+    ].map(read);
+    expect(
+      rows.map(
+        ({ body }) =>
+          body.includes("<style>p { color: red }</style>") ||
+          body.includes("<script>let shown = 1;</script>"),
+      ),
+    ).toEqual([true, true]);
+    expect(rows.map(({ tail }) => tail)).toEqual(["", ""]);
+  });
+});

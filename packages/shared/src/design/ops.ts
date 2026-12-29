@@ -1658,14 +1658,24 @@ function innerParts(text: string, tree: ScreenTree): ReadonlyArray<InnerPart> {
       for (const node of kids) {
         const where = node.sourceCodeLocation;
         if (!where) continue;
-        // Only what stands inside the holder's own tags (HTML puts what follows the body in it,
-        // into its last words).
+        // What stands inside the holder's own tags; and after the body's end, the end of the body
+        // as HTML reads it (a comment there is nothing, as white space is).
         const content = tree.nodes.get(id)!;
         const contentEnd = content.endTag?.[0] ?? content.range[1];
-        if (where.startOffset < content.startTag[1] || where.startOffset >= contentEnd) continue;
+        const trailing = id === tree.body && where.startOffset >= content.range[1];
+        if (trailing && node.nodeName === "#comment") continue;
+        if (
+          !trailing &&
+          (where.startOffset < content.startTag[1] || where.startOffset >= contentEnd)
+        )
+          continue;
         if (loose && node.nodeName === "#text") {
-          const raw = text.slice(where.startOffset, Math.min(where.endOffset, contentEnd));
-          const words = raw.trim();
+          const raw = text.slice(
+            where.startOffset,
+            trailing ? where.endOffset : Math.min(where.endOffset, contentEnd),
+          );
+          // After the body's end, HTML's own end tags read as no words.
+          const words = (trailing ? raw.replace(/<\/(?:body|html)\s*>/giu, "") : raw).trim();
           if (words === "") continue;
           const from = where.startOffset + raw.indexOf(words);
           const holderNode = tree.nodes.get(id)!;

@@ -200,8 +200,13 @@ export const readScreenSource = (text: string, reading: ScreenReading = {}): Scr
         visit(child, parent);
         continue;
       }
-      const ranges = clampedRange(text, elementRange(text, child, location), parent.content[1]);
-      if (ranges.range[1] > parent.content[1]) {
+      // Written after the body's end (`</body>`, `</html>`): the end of the body, as HTML reads
+      // it, where its own bytes stand.
+      const trailing = parent.id === bodyId && location.startOffset >= bodyRange.range[1];
+      const ranges = trailing
+        ? elementRange(text, child, location)
+        : clampedRange(text, elementRange(text, child, location), parent.content[1]);
+      if (!trailing && ranges.range[1] > parent.content[1]) {
         visit(child, parent);
         continue;
       }
