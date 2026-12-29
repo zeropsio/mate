@@ -295,6 +295,26 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Connected apps (mate-hq spec/assistants.md): the person's own apps and the organization's
+    // switch from navigation, an app's request on its approval page, and the presses on them.
+    // The approval page, Settings, the window and ⌘K render these answers.
+    concept: "a person's connected apps",
+    owner: [`${WEB}/zerops/assistants.ts`],
+    answer: [
+      "useHqAssistants",
+      "useAssistantRequest",
+      "useAssistantRemove",
+      "useAssistantsSwitch",
+      "useAssistantConnect",
+      "mcpAddress",
+      "ConnectedApp",
+      "ConnectedApps",
+      "ConnectRequest",
+      "AssistantConnectAnswer",
+    ],
+    derive: [],
+  },
+  {
     // A conversation's rows, in the order they are read: each kind of row has its own file in
     // timelineRows, and deriveMessagesTimelineRows puts them together. A row's drawing takes the row.
     concept: "a conversation's rows",

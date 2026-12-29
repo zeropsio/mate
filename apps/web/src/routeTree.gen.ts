@@ -18,6 +18,7 @@ import { Route as PairRouteImport } from './routes/pair'
 import { Route as MacRouteImport } from './routes/mac'
 import { Route as KitRouteImport } from './routes/kit'
 import { Route as GitRouteImport } from './routes/git'
+import { Route as ConnectAssistantRouteImport } from './routes/connect-assistant'
 import { Route as ChatLinkRouteImport } from './routes/chat-link'
 import { Route as ChatRouteImport } from './routes/_chat'
 import { Route as ChatIndexRouteImport } from './routes/_chat.index'
@@ -101,6 +102,11 @@ const KitRoute = KitRouteImport.update({
 const GitRoute = GitRouteImport.update({
   id: '/git',
   path: '/git',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectAssistantRoute = ConnectAssistantRouteImport.update({
+  id: '/connect-assistant',
+  path: '/connect-assistant',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChatLinkRoute = ChatLinkRouteImport.update({
@@ -309,6 +315,7 @@ const OrgOrgIdMergeAskAppIdNumberRoute =
 export interface FileRoutesByFullPath {
   '/': typeof ChatIndexRoute
   '/chat-link': typeof ChatLinkRoute
+  '/connect-assistant': typeof ConnectAssistantRoute
   '/git': typeof GitRoute
   '/kit': typeof KitRoute
   '/mac': typeof MacRoute
@@ -357,6 +364,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/chat-link': typeof ChatLinkRoute
+  '/connect-assistant': typeof ConnectAssistantRoute
   '/git': typeof GitRoute
   '/kit': typeof KitRoute
   '/mac': typeof MacRoute
@@ -408,6 +416,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_chat': typeof ChatRouteWithChildren
   '/chat-link': typeof ChatLinkRoute
+  '/connect-assistant': typeof ConnectAssistantRoute
   '/git': typeof GitRoute
   '/kit': typeof KitRoute
   '/mac': typeof MacRoute
@@ -460,6 +469,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/chat-link'
+    | '/connect-assistant'
     | '/git'
     | '/kit'
     | '/mac'
@@ -508,6 +518,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/chat-link'
+    | '/connect-assistant'
     | '/git'
     | '/kit'
     | '/mac'
@@ -558,6 +569,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_chat'
     | '/chat-link'
+    | '/connect-assistant'
     | '/git'
     | '/kit'
     | '/mac'
@@ -609,6 +621,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   ChatRoute: typeof ChatRouteWithChildren
   ChatLinkRoute: typeof ChatLinkRoute
+  ConnectAssistantRoute: typeof ConnectAssistantRoute
   GitRoute: typeof GitRoute
   KitRoute: typeof KitRoute
   MacRoute: typeof MacRoute
@@ -691,6 +704,13 @@ declare module '@tanstack/react-router' {
       path: '/git'
       fullPath: '/git'
       preLoaderRoute: typeof GitRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect-assistant': {
+      id: '/connect-assistant'
+      path: '/connect-assistant'
+      fullPath: '/connect-assistant'
+      preLoaderRoute: typeof ConnectAssistantRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chat-link': {
@@ -1048,6 +1068,7 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   ChatRoute: ChatRouteWithChildren,
   ChatLinkRoute: ChatLinkRoute,
+  ConnectAssistantRoute: ConnectAssistantRoute,
   GitRoute: GitRoute,
   KitRoute: KitRoute,
   MacRoute: MacRoute,
