@@ -2899,9 +2899,13 @@ const designsNamed = (
   return found;
 };
 
-/** A project's design named in words by its folder, with or without a file of it after. */
+/**
+ * A project's design named in words by its folder, with or without a file of it after: its own, or
+ * any conversation's copy of it (`.drawing/<conversation>/design/<name>`), as one agent names the
+ * page it asks another for in its own copy.
+ */
 const NAMED_DESIGN = new RegExp(
-  `${PROJECT_HOME}/${DESIGNS_FOLDER}/([^/\\s"'\\\\\`<>|;&(),]+)`,
+  `${PROJECT_HOME}/(?:\\${COPIES_FOLDER}/[^/\\s"'\\\\\`<>|;&(),]+/)?${DESIGNS_FOLDER}/([^/\\s"'\\\\\`<>|;&(),]+)`,
   "gu",
 );
 
@@ -2915,8 +2919,9 @@ export const designNamesIn = (words: string): ReadonlyArray<string> => [
 ];
 
 /**
- * Words with each design whose copy the conversation has named by that copy: what its agent is
- * told is where it draws.
+ * Words with each design they name by the reader's own place of it: its copy where the conversation
+ * has one, else the project's folder; never another conversation's copy, which no other reader has.
+ * What its agent is told is where it draws.
  */
 export const inCopies = (
   words: string,
@@ -2932,10 +2937,10 @@ export const inCopies = (
   kept: ReadonlyArray<string> = [],
 ): string => {
   const has = new Set(copied);
-  const named = words.replaceAll(NAMED_DESIGN, (whole, name: string) =>
+  const named = words.replaceAll(NAMED_DESIGN, (_whole, name: string) =>
     has.has(name.replace(/[.,:]+$/u, ""))
       ? `${PROJECT_HOME}/${COPIES_FOLDER}/${copyFolderName(conversation)}/${DESIGNS_FOLDER}/${name}`
-      : whole,
+      : `${PROJECT_HOME}/${DESIGNS_FOLDER}/${name}`,
   );
   const lines = [
     ...renamed.map(
