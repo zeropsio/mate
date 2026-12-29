@@ -75,6 +75,7 @@ import {
   mateMessageNamesOf,
   mateMessageSenderName,
 } from "@t3tools/contracts";
+import { namesWritersOwnPicture } from "@t3tools/shared/filePreview";
 import { leaseMayBeOfApp } from "@t3tools/shared/hqChanges";
 import {
   conversationOfBranch,
@@ -174,6 +175,29 @@ const approvedWords = (by: string | undefined, ownerUserId: string): string =>
  * message's context otherwise. HQ's one name is split into a Mate and project where it gives no
  * project's; either can name the sender, "Another Mate" with neither.
  */
+/**
+ * A peer's words as its agent hears them: each picture they name of the sender's own (an id of its
+ * store, a file of its: `namesWritersOwnPicture`) is told in words, since a picture of that name
+ * here is another; with one line once, where any was.
+ */
+const peerWords = (words: string, name: string): string => {
+  let named = false;
+  const told = words.replace(
+    /!\[([^\]]*)\]\(\s*(<[^>]*>|[^\s)]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/gu,
+    (whole, caption: string, target: string) => {
+      if (!namesWritersOwnPicture(target)) return whole;
+      named = true;
+      const shows = caption.trim();
+      return shows === ""
+        ? `[a picture in ${name}'s conversation]`
+        : `[a picture in ${name}'s conversation: ${shows}]`;
+    },
+  );
+  return named
+    ? `${told}\n\nIts pictures are ${name}'s and stay in its conversation: none can be opened here, and no picture of yours stands in for one.`
+    : told;
+};
+
 export const toldOf = (message: MateMessage, ownerUserId: string): string => {
   if (message.kind === "notice") return message.words;
   const name = mateMessageSenderName(message.from);
@@ -182,12 +206,16 @@ export const toldOf = (message: MateMessage, ownerUserId: string): string => {
   const sender =
     project === "" || mate === "" ? name : `${name} (the Mate of the project "${project}")`;
   if (message.kind === "answer") {
-    return [`${sender} answered the message you sent it:`, message.words, CARRY_ON].join("\n\n");
+    return [
+      `${sender} answered the message you sent it:`,
+      peerWords(message.words, name),
+      CARRY_ON,
+    ].join("\n\n");
   }
   if (message.kind === "follow-up") {
     return [
       `${sender} adds this to its answer to the message you sent it, from work it finished since:`,
-      message.words,
+      peerWords(message.words, name),
       CARRY_ON,
     ].join("\n\n");
   }
@@ -195,7 +223,7 @@ export const toldOf = (message: MateMessage, ownerUserId: string): string => {
     message.fromOwner === undefined || message.fromOwner === ownerUserId
       ? `${sender}, another Mate of your owner, sends you this message:`
       : `${sender}, a Mate another person owned when it sent this (Zerops user ${message.fromOwner}), sends you this message:`,
-    message.words,
+    peerWords(message.words, name),
     ...(message.attachment === undefined
       ? []
       : [`[Attachment: ${message.attachment.title}]\n${message.attachment.text}`]),

@@ -507,3 +507,19 @@ it.live(
       expect(asks).toBe(0);
     }).pipe(Effect.scoped),
 );
+
+// witness: apps/server/src/zerops/work/MessageWork.ts |       if (!namesWritersOwnPicture(target)) return whole; →       return whole;
+it("WM-PICTUREWORDS: Another Mate's words tell each picture of its own (an id of its store, a file of its) in words, with one line once that those pictures stay in its conversation; a picture by address stays as written, and words with none get no line; breaks: the asked Mate reads shot-75 as its own picture, opens or shows its own shot-75, an old page of another design, as Bee's", () => {
+  const said = (words: string) => toldOf({ ...message("answer"), words }, OWNER);
+  const told = said(
+    "The phone version is in photos-phone.html.\n\n![Add photos on a phone, light](shot-75)\n![](screens/dark.png)\n![logo](https://example.com/logo.png)",
+  );
+  expect([
+    told.includes("[a picture in Bee's conversation: Add photos on a phone, light]"),
+    told.includes("[a picture in Bee's conversation]"),
+    told.includes("![logo](https://example.com/logo.png)"),
+    told.includes("shot-75"),
+    told.split("Its pictures are Bee's and stay in its conversation").length - 1,
+    said("Done, no pictures.").includes("Its pictures are"),
+  ]).toEqual([true, true, true, false, 1, false]);
+});
