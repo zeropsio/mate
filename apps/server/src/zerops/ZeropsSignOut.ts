@@ -45,6 +45,7 @@ import {
   ZeropsAgentId,
   ZeropsAgentLoginError,
 } from "@t3tools/contracts";
+import { listWords } from "@t3tools/shared/listWords";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -106,6 +107,20 @@ const KEEPS_LOGIN: ReadonlySet<SignOutLeft> = new Set([
  */
 export const goneFor = (end: SignOutEnd): boolean =>
   !end.left.some((left) => (end.anew ? left === "sessions" : KEEPS_LOGIN.has(left)));
+
+const LEFT_WORDS: Readonly<Record<SignOutLeft, string | undefined>> = {
+  "sign-in-running": "a sign-in is still running",
+  sessions: "a session on it is still running",
+  logout: undefined,
+  credential: "its credential is still on this Mate",
+  flag: undefined,
+};
+
+export const signOutAnswer = (end: SignOutEnd): Effect.Effect<void, ZeropsAgentLoginError> => {
+  if (goneFor(end)) return Effect.void;
+  const detail = listWords(end.left.flatMap((left) => LEFT_WORDS[left] ?? []));
+  return Effect.fail(new ZeropsAgentLoginError({ reason: "unavailable", detail }));
+};
 
 /** One argv invocation per agent — never a shell string. `agy` has no logout: its file goes. */
 const LOGOUT_COMMAND: Readonly<

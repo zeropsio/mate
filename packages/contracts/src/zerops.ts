@@ -1011,7 +1011,7 @@ export const ZeropsLoginRemoveInput = Schema.Struct({ id: ZeropsLoginId });
 export type ZeropsLoginRemoveInput = typeof ZeropsLoginRemoveInput.Type;
 
 export const ZeropsAgentLoginErrorReason = Schema.Literals([
-  /** This environment does not offer a server-driven login (not a Zerops environment). */
+  /** The act is not offered here, or did not go through: `detail` says why. */
   "unavailable",
   /** No login of this agent is waiting for a code right now. */
   "not-awaiting-code",

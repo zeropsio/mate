@@ -8,6 +8,8 @@ import {
   type SpiEvent,
   type ZeropsAgentAuth,
   type ZeropsAgentAuthSnapshot,
+  WS_METHODS,
+  ZeropsAgentLoginError,
   ZeropsUserId,
   zeropsSubjectOf,
 } from "@t3tools/contracts";
@@ -49,6 +51,7 @@ import {
   stopSessionsOnEngine,
   type ZeropsSignOutOptions,
 } from "../ZeropsSignOut.ts";
+import { registerZeropsRpc, type RegisterZeropsRpcDeps } from "../registerZeropsRpc.ts";
 import { overlayZeropsAgentAuth } from "../zeropsAgentProviderOverlay.ts";
 import { turnAuthFailure } from "../zeropsTurnAuthFailure.ts";
 import { ZEROPS_AGENT_LOGIN_HANDLERS } from "../zeropsAgentLoginHandlers.ts";
@@ -675,6 +678,63 @@ it.effect(
         const end = yield* service.signOut({ agentId: "claude-code" }, BY_SERVER);
         assert.deepStrictEqual(end, { anew: false, left: [...left] });
         assert.strictEqual(goneFor(end), gone);
+      }
+    }),
+);
+
+// witness: apps/server/src/zerops/registerZeropsRpc.ts |           ZeropsSignOutModule.signOutAnswer, →           () => Effect.void,
+it.effect(
+  "ZS-STAYS: Sign-out returns no value on success and tells the person what still works if a step fails. A failed logout or flag alone leaves nothing usable. Breaks: the menu says signed out while the login still works",
+  () =>
+    Effect.gen(function* () {
+      const signer = ZeropsUserId.make("user-1");
+      for (const [failing, said] of [
+        [{}, undefined],
+        [{ logoutSucceeds: false }, undefined],
+        [{ clearSignedInFails: true }, undefined],
+        [{ logoutSucceeds: false, clearSignedInFails: true }, undefined],
+        [{ cancelFails: true }, "a sign-in is still running"],
+        [{ stopSessionsFails: true }, "a session on it is still running"],
+        [
+          { credentialStillExists: true, removalFails: true },
+          "its credential is still on this Mate",
+        ],
+        [
+          { stopSessionsFails: true, credentialStillExists: true, removalFails: true },
+          "a session on it is still running and its credential is still on this Mate",
+        ],
+        [
+          {
+            cancelFails: true,
+            stopSessionsFails: true,
+            credentialStillExists: true,
+            removalFails: true,
+            clearSignedInFails: true,
+          },
+          "a sign-in is still running, a session on it is still running and its credential is still on this Mate",
+        ],
+      ] as const) {
+        const { service } = yield* agentSignOutHarness({
+          ...failing,
+          snapshot: claudeSignedInBy(signer),
+        });
+        const pressed = registerZeropsRpc({
+          zeropsSignOut: service,
+          subject: zeropsSubjectOf(signer),
+          admit: (_method, effect) => effect,
+        } as RegisterZeropsRpcDeps)[WS_METHODS.zeropsAgentLoginSignOut];
+        const answer = yield* Effect.result(
+          pressed({ agentId: "claude-code" }, undefined as never) as Effect.Effect<
+            void,
+            ZeropsAgentLoginError
+          >,
+        );
+        assert.deepStrictEqual(
+          Result.mapError(answer, Schema.encodeSync(ZeropsAgentLoginError)),
+          said === undefined
+            ? Result.succeed(undefined)
+            : Result.fail({ _tag: "ZeropsAgentLoginError", reason: "unavailable", detail: said }),
+        );
       }
     }),
 );

@@ -41,7 +41,7 @@ import type * as ZeropsGitRemoteProbeModule from "./ZeropsGitRemoteProbe.ts";
 import * as ZeropsLifecycle from "./ZeropsLifecycle.ts";
 import * as ZeropsLoginsModule from "./ZeropsLogins.ts";
 import type * as ZeropsMateAttentionModule from "./ZeropsMateAttention.ts";
-import type * as ZeropsSignOutModule from "./ZeropsSignOut.ts";
+import * as ZeropsSignOutModule from "./ZeropsSignOut.ts";
 
 type ZeropsRpcTag =
   | typeof WS_METHODS.zeropsStandUpRetry
@@ -254,11 +254,12 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
     [WS_METHODS.zeropsAgentLoginSignOut]: (input) =>
       admit(
         WS_METHODS.zeropsAgentLoginSignOut,
-        Effect.asVoid(
+        Effect.flatMap(
           zeropsSignOut.signOut(
             input.loginId === undefined ? { agentId: input.agentId } : { loginId: input.loginId },
             subject,
           ),
+          ZeropsSignOutModule.signOutAnswer,
         ),
       ),
     // The API key rides only into the settings' secret store: no span
