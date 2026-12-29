@@ -1551,6 +1551,25 @@ export const nameNow = (
 };
 
 /**
+ * What becomes of a file of a conversation's copy that is no text (a picture, a font), by the
+ * contents it was put in with (`base`), what the copy holds (`copy`) and what the design's folder
+ * holds (`project`), each by its name in git, null for none. The base decides, never a difference:
+ * `same`, both hold one thing; `give`, the copy left it as put in, so the design's comes in (or
+ * goes, where the design's went); `take`, only the copy changed it, so it goes into the design;
+ * `theirs`, both changed it: the design's stands and the conversation is told.
+ */
+export type CopyFileEnd = "same" | "give" | "take" | "theirs";
+export const copyFileEnd = (
+  base: string | null,
+  copy: string | null,
+  project: string | null,
+): CopyFileEnd => {
+  if (copy === project) return "same";
+  if (copy === base) return "give";
+  return project === base ? "take" : "theirs";
+};
+
+/**
  * Whether a conversation's copy holds what its record says and nothing else: each text file as the
  * record last left it (`files`) or, a put-in under way, as it said is coming (`coming`). Any other
  * text there, or one gone, is a write of its conversation not taken yet, which a put-in never moves
@@ -1642,7 +1661,7 @@ const upperFirst = (words: string) => `${words.slice(0, 1).toUpperCase()}${words
 /**
  * What a conversation is told at its next words of what it wrote that did not go in, in the past
  * tense: a removal kept and a write cut each a line, for a page still there, by its name now
- * (`nameOf`, by the page's key); it reads the page itself.
+ * (`nameOf`, by the page's key; a file that is no text, by its name); it reads the page itself.
  */
 export const keptLines = (
   kept: Readonly<Record<string, KeptWord>>,
@@ -1651,6 +1670,11 @@ export const keptLines = (
   Object.entries(kept).flatMap(([key, { who, cut, removal, emptied, replaced }]) => {
     const page = nameOf(key);
     if (page === null) return [];
+    // A file that is no text (a picture, a font) has no page to read: what stands is the design's.
+    if (cut && !["screen", "part", "theme", "manifest"].includes(designFileKind(page)))
+      return [
+        `${page} did not go in: it changed in the design after it came into your copy, and the design's stands; your copy holds it now. Look at it again before you say what it shows.`,
+      ];
     const names = who.join(" and ");
     const read = "Read the page again before you say what it holds.";
     const lines: Array<string> = [];

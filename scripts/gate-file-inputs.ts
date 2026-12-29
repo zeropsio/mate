@@ -35,6 +35,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "apps/server/src/zerops/design/Designs.unit.test.ts": [],
   "apps/server/src/zerops/design/designAgentsLook.unit.test.ts": [],
   "apps/server/src/zerops/design/designCopyPut.unit.test.ts": [],
+  "apps/server/src/zerops/design/designCopyFiles.unit.test.ts": [],
   "apps/server/src/zerops/design/designDayAgain.unit.test.ts": [],
   "apps/server/src/zerops/design/designDraftOf.unit.test.ts": [],
   "apps/server/src/zerops/design/designFolderWrite.unit.test.ts": [],

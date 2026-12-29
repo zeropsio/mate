@@ -184,6 +184,7 @@ import {
   staleWrite,
   takenBy,
   backSaid,
+  copyFileEnd,
   keptJoin,
   keptLines,
   type KeptWord,
@@ -910,8 +911,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   yield* Effect.addFinalizer(() => Effect.sync(copyWatches.close));
   /**
    * What a conversation wrote in its copy of a design, taken as its steps, under the design's lock
-   * the caller holds. A picture it wrote goes into the design's folder as it is, nobody's, and the
-   * next pass takes it there.
+   * the caller holds. A picture it changed since it was put in goes into the design's folder as it
+   * is, nobody's, and the next pass takes it there.
    */
   const takeCopy = (conversation: string, name: string, final = false) =>
     Effect.gen(function* () {
@@ -977,15 +978,47 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       copyWatches.add(held.folders);
       const shared = yield* readFolder(folderOf(name));
-      for (const [file, id] of held.files) {
-        if (isDesignTextFile(file) || shared?.files.get(file) === id) continue;
-        yield* fs.makeDirectory(path.dirname(path.join(folderOf(name), file)), { recursive: true });
-        yield* fs.copyFile(
-          path.join(copyFolderOf(conversation, name), file),
-          path.join(folderOf(name), file),
-        );
-        owe({ wrote: yield* Clock.currentTimeMillis });
+      // Its files that are no text, each by the contents it was put in with (`copyFileEnd`): only
+      // what the copy changed since goes into the design, and where the design changed it too, the
+      // design's stands and the conversation is told at its next words.
+      const files = { ...copy.files };
+      const kept: Record<string, KeptWord> = { ...copy.kept };
+      let moved = false;
+      let told = false;
+      for (const file of new Set([...held.files.keys(), ...Object.keys(copy.files)])) {
+        if (isDesignTextFile(file) || held.unread.has(file)) continue;
+        const id = held.files.get(file) ?? null;
+        const end = copyFileEnd(copy.files[file]?.id ?? null, id, shared?.files.get(file) ?? null);
+        if (end === "give") continue;
+        if (end === "take") {
+          const target = path.join(folderOf(name), file);
+          if (id === null) yield* fs.remove(target).pipe(Effect.ignore);
+          else {
+            yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+            yield* fs.copyFile(path.join(copyFolderOf(conversation, name), file), target);
+          }
+          owe({ wrote: yield* Clock.currentTimeMillis });
+        }
+        if (end === "theirs") {
+          kept[file] = keptJoin(kept[file], [], false);
+          told = true;
+        }
+        if (id === (copy.files[file]?.id ?? null)) continue;
+        moved = true;
+        if (id === null) delete files[file];
+        else files[file] = { id, ids: [] };
       }
+      const taken: DesignRecord =
+        !moved && !told
+          ? record
+          : {
+              ...record,
+              copies: {
+                ...record.copies,
+                [conversation]: { ...copy, files, ...(told ? { kept } : {}) },
+              },
+            };
+      if (taken !== record) yield* keepRecord(name, taken);
       const changed = [...new Set([...held.files.keys(), ...Object.keys(copy.files)])].filter(
         (file) =>
           isDesignTextFile(file) &&
@@ -995,7 +1028,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (changed.length === 0) return;
       yield* tell(
         name,
-        yield* writesOf(name, record, changed, conversation),
+        yield* writesOf(name, taken, changed, conversation),
         false,
         yield* options.link.live,
         conversation,
@@ -2703,8 +2736,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     }
   >();
   /**
-   * The design as its steps leave it put into a conversation's copy: its text files, the pictures
-   * staying in the design's folder, which the copy's pages load them from. The record says what
+   * The design as its steps leave it put into a conversation's copy: its text files, and every
+   * other file the copy left as it was put in (`copyFileEnd`). The record says what
    * comes before the files are written and what is there once they are, so a stop between finds
    * one or the other. Under the design's lock. False where the copy holds what its record does not
    * say (`copyAsRecorded`): a write of its conversation not taken yet, which is taken first.
@@ -2737,7 +2770,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           )
         )
           emptied.add(file);
-      if (was !== undefined && !anew && !copyAsRecorded(was.files, was.coming, ours, emptied))
+      // Its texts as recorded; its other files go by their base below (`copyFileEnd`).
+      const textsOf = (held: Readonly<Record<string, Held>>) =>
+        Object.fromEntries(Object.entries(held).filter(([file]) => isDesignTextFile(file)));
+      if (
+        was !== undefined &&
+        !anew &&
+        !copyAsRecorded(
+          textsOf(was.files),
+          was.coming === undefined ? undefined : textsOf(was.coming),
+          ours,
+          emptied,
+        )
+      )
         return false;
       const { shown } = yield* foldOf(record, Object.keys(record.folder));
       // With what each text holds: a write its conversation says the page anew with is marked
@@ -2758,8 +2803,39 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             : [],
         ),
       );
-      const edits = yield* editsTo(folder, ours, filesOf(texts));
-      if (edits === null) return false;
+      const textEdits = yield* editsTo(folder, ours, filesOf(texts));
+      if (textEdits === null) return false;
+      // Its files that are no text come in as the design holds them where the copy left them as
+      // they were put in (`copyFileEnd`); one it changed since stays as it is, for its take.
+      const project = yield* readFolder(folderOf(name));
+      const given: Record<string, Held> = {};
+      const edits: Array<DiskEdit> = [...textEdits];
+      for (const file of new Set([
+        ...(project?.files.keys() ?? []),
+        ...(there?.files.keys() ?? []),
+        ...Object.keys(was?.files ?? {}),
+      ])) {
+        if (isDesignTextFile(file) || project?.unread.has(file) || there?.unread.has(file))
+          continue;
+        const theirs = project?.files.get(file) ?? null;
+        const end = copyFileEnd(
+          was?.files[file]?.id ?? null,
+          there?.files.get(file) ?? null,
+          theirs,
+        );
+        const bytes =
+          end !== "give" || theirs === null
+            ? null
+            : yield* fs.readFile(path.join(folderOf(name), file));
+        if (end === "take" || end === "theirs" || (bytes !== null && contentId(bytes) !== theirs)) {
+          const held = was?.files[file];
+          if (held !== undefined) given[file] = held;
+          continue;
+        }
+        if (end === "give") edits.push({ file, base: null, bytes });
+        if (theirs !== null) given[file] = { id: theirs, ids: [] };
+      }
+      const brought = { ...given, ...texts };
       // A new copy's conversation was shown none of it whole yet.
       const named = yield* Clock.currentTimeMillis;
       // Its counter moves only with a put-in done: nothing of anybody else's after the last one is
@@ -2789,7 +2865,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       });
       const noted = {
         ...record,
-        copies: { ...record.copies, [conversation]: copy(was?.files ?? {}, before, texts) },
+        copies: { ...record.copies, [conversation]: copy(was?.files ?? {}, before, brought) },
       };
       yield* keepRecord(name, noted);
       const placed: Record<string, Held> = { ...was?.files };
@@ -2802,7 +2878,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
       for (const { file, bytes } of edits) {
         const target = path.join(folder, file);
-        const expected = ours.get(file) ?? null;
+        const expected = there?.files.get(file) ?? null;
         for (const [at, one] of asides)
           if (one.conversation === conversation && one.name === name && one.file === file)
             asides.delete(at);
@@ -2816,7 +2892,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           yield* stopped;
           return false;
         }
-        const now = texts[file];
+        const now = brought[file];
         if (now === undefined) delete placed[file];
         else placed[file] = now;
       }
@@ -2868,7 +2944,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       yield* keepRecord(name, {
         ...noted,
-        copies: { ...noted.copies, [conversation]: copy(texts, record.clock, undefined, told) },
+        copies: { ...noted.copies, [conversation]: copy(brought, record.clock, undefined, told) },
       });
       return true;
     });
@@ -5598,7 +5674,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 copies: { ...record.copies, [conversation]: rest },
               });
               const keys = [...(yield* keysOf(record))];
-              return keptLines(kept, (key) => keys.find(([, one]) => one === key)?.[0] ?? null);
+              // A file that is no text has no page key: its word is kept under its name.
+              return keptLines(
+                kept,
+                (key) =>
+                  keys.find(([, one]) => one === key)?.[0] ??
+                  (isDesignFileName(key) && !isDesignTextFile(key) ? key : null),
+              );
             }),
           ),
         ).pipe(
