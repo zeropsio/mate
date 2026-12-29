@@ -13,13 +13,16 @@ const finding = (
   next: { actor, action },
 });
 
-// witness: packages/client-runtime/src/zerops/hq/problems.ts | SERVICE_FINDING.test(code) && → code === "service_stop_unverified" &&
-it("HQE-ENVIRONMENT-FINDINGS: An environment's page shows each finding HQ has about its services, whichever act it was, and leaves another environment's, a deploy's and a release's to their own place; breaks: a service runs on without its new variable and the page says nothing", () => {
+// witness: packages/client-runtime/src/zerops/hq/problems.ts | |rollout_preparation_absent →
+it("HQE-ENVIRONMENT-FINDINGS: An environment's page shows each finding HQ has about its services, whichever act it was, and that the setup files have no setup for it, and leaves another environment's, a deploy's and a release's to their own place; breaks: a service runs on without its new variable or a Stage nothing is deployed to, and the page says nothing", () => {
   const all = [
     finding("service_stop_unverified"),
     finding("service_restart_unverified"),
     finding("service_variables_unverified"),
     finding("service_restart_unverified", { projectId: "p-2" }),
+    finding("rollout_preparation_absent", { actor: "application-mate" }),
+    finding("rollout_preparation_absent", { projectId: "p-2", actor: "application-mate" }),
+    finding("rollout_preparation_approval"),
     finding("deploy_failed"),
     finding("release_setup_missing"),
   ];
@@ -27,6 +30,7 @@ it("HQE-ENVIRONMENT-FINDINGS: An environment's page shows each finding HQ has ab
     "service_stop_unverified",
     "service_restart_unverified",
     "service_variables_unverified",
+    "rollout_preparation_absent",
   ]);
   expect(environmentFindings(undefined, "p-1")).toEqual([]);
 });

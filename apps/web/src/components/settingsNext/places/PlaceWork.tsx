@@ -51,7 +51,12 @@ import {
 } from "@t3tools/client-runtime/zerops/flow";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
-import { deployAnswerSaid, environmentFindings } from "@t3tools/client-runtime/zerops/hq";
+import {
+  deployAnswerSaid,
+  environmentFindings,
+  problemSaid,
+  problemsFix,
+} from "@t3tools/client-runtime/zerops/hq";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { Atom } from "effect/reactivity";
@@ -558,6 +563,8 @@ function usePlaceWork({
   const tierStops =
     declared === undefined ? [] : stopTierStops({ tierStops: declared.tierStops, platform });
   const findings = environmentFindings(appProblems, projectId);
+  // The findings whose fix is the Mate's, as its press sends them.
+  const mateFix = problemsFix(findings.filter((finding) => problemSaid(finding).asksMate));
 
   const placeName = environmentTitle(stop.tier, stop.name);
   const headerLine =
@@ -968,8 +975,20 @@ function usePlaceWork({
       <>
         {findings.length === 0 ? null : (
           // Each finding's own first line names the service and what it lacks.
-          <div data-place-findings="">
-            <HqProblems problems={findings} />
+          <div className="grid gap-2" data-place-findings="">
+            <HqProblems asked={fixer !== undefined} problems={findings} />
+            {fixer === undefined || mateFix === undefined ? null : (
+              <Button
+                className="justify-self-start"
+                onClick={() => {
+                  askMateToFix(fixer.mateProjectId, mateFix.problem);
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                {`Ask ${fixer.name} to fix it`}
+              </Button>
+            )}
           </div>
         )}
         {otherDeploys === undefined ? null : <ZeropsDeployAnswer answer={otherDeploys} />}

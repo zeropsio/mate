@@ -228,13 +228,17 @@ export function problemSaid(problem: HqProblem) {
   return { what, next: said, asksMate, details };
 }
 
-/** HQ's findings about what it asked of an environment's services, whichever act it was. */
-const SERVICE_FINDING = /^service_\w+_unverified$/;
+/**
+ * HQ's findings that stand on an environment's page: about what it asked of its services, whichever
+ * act it was, and that the recipe has no setup for it, so nothing is deployed there.
+ */
+const ENVIRONMENT_FINDING = /^(service_\w+_unverified|rollout_preparation_absent)$/;
 
 /**
- * HQ's open findings about the services of this Zerops project: something it asked of them (a stop, a
- * start, a restart, settings, variables) did not happen or is not confirmed, or it could not ask.
- * Every one is a person's to act on, so none is left out by its name, a kind HQ adds later neither.
+ * HQ's open findings about this Zerops project: something it asked of its services (a stop, a start,
+ * a restart, settings, variables) did not happen or is not confirmed, or it could not ask, and none of
+ * these is left out by its name, a kind HQ adds later neither; or a Stage was added, or given its key,
+ * while the recipe has no setup for it, which no deploy exists to say.
  * A deploy's finding names its operation and stands at that deploy (`deployCauseOf`), and a release's
  * belongs to its sheet. Each stands until HQ's next verdict replaces it.
  */
@@ -243,7 +247,7 @@ export function environmentFindings(
   projectId: string,
 ): ReadonlyArray<HqProblem> {
   return (problems ?? []).filter(
-    ({ code, where }) => SERVICE_FINDING.test(code) && where.projectId === projectId,
+    ({ code, where }) => ENVIRONMENT_FINDING.test(code) && where.projectId === projectId,
   );
 }
 
