@@ -224,6 +224,7 @@ export function SettingsFrame({ children }: { readonly children: ReactNode }) {
   const viewer = {
     withOrganization: person?.withOrganization === true,
     administers: person?.administers === true,
+    connectsApps: person?.connectsApps === true,
   };
   const pages = settingsRoomPages(room, viewer);
   // The page pointed at, read before it is pressed.

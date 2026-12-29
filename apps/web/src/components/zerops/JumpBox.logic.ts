@@ -457,7 +457,13 @@ export function jumpReads(
 }
 
 /** What the box does, rather than finds. */
-export type JumpActionId = "find-file" | "search-code" | "tools" | "persona" | "design";
+export type JumpActionId =
+  | "find-file"
+  | "search-code"
+  | "tools"
+  | "persona"
+  | "design"
+  | "connect-app";
 
 export interface JumpAction {
   readonly id: JumpActionId;
@@ -546,6 +552,15 @@ export function jumpActions(mate: JumpActionsMate | undefined): ReadonlyArray<Ju
       : []),
   ];
 }
+
+/** "Use Mate in another app", wherever the person is, once HQ says their connected apps. */
+export const CONNECT_APP_ACTION: JumpAction = {
+  id: "connect-app",
+  title: "Use Mate in another app",
+  shortcutCommand: undefined,
+  listed: false,
+  words: ["mcp", "chatgpt", "claude", "grok", "connector"],
+};
 
 const actionItem = (action: JumpAction): JumpItem => ({
   kind: "action",

@@ -24,6 +24,7 @@ import { primaryServerKeybindingsAtom } from "~/state/server";
 import { hqPeopleAtom } from "~/state/zerops";
 
 import { useProjection } from "./accountData";
+import { useHqAssistants } from "./assistants";
 import { useRingsHere } from "./bellDevice";
 import { hqCreditUrl } from "./hqCredit";
 import { creditEndsLine, menuCredit, type MenuCredit } from "./menuAccount.logic";
@@ -46,12 +47,15 @@ export interface MenuPerson {
   readonly administers: boolean;
   /** Their role is known, and it only reads what owners and admins change. */
   readonly onlyReads: boolean;
+  /** HQ says their connected apps: the page for them is offered. */
+  readonly connectsApps?: boolean;
 }
 
 /** The person signed in; null while nobody is: a signed-out shell has nobody to name. */
 export function useMenuPerson(): MenuPerson | null {
   const session = useZeropsSessionOptional();
   const called = useViewerCalled();
+  const connectsApps = useHqAssistants() !== null;
   if (session?.status !== "signed-in" || session.user === null) return null;
   const { activeOrganization, user } = session;
   const account = zeropsAccountDisplay(user, called);
@@ -67,6 +71,7 @@ export function useMenuPerson(): MenuPerson | null {
     withOrganization: activeOrganization !== null,
     administers,
     onlyReads: activeOrganization?.roleCode !== undefined && !administers,
+    connectsApps,
   };
 }
 

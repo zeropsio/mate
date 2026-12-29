@@ -32,6 +32,7 @@ import { useOrganizationKeys } from "./zerops/OrganizationKeys";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { resolveShortcutCommand } from "../keybindings";
 import { CommandDialog } from "./ui/command";
+import { ConnectAppHost } from "./assistants/ConnectAppHost";
 import { ComposerHandleContext } from "../composerHandleContext";
 import type { ChatComposerHandle } from "./chat/ChatComposer";
 import { noticeDoor } from "~/lib/notices";
@@ -229,6 +230,8 @@ export function CommandPalette({ children }: { children: ReactNode }) {
         <div className="contents" inert={state.open && inertSince}>
           {children}
         </div>
+        {/* "Use Mate in another app", which the palette offers and Settings opens too. */}
+        <ConnectAppHost />
         {opened ? (
           <Suspense fallback={null}>
             <CommandPaletteDialog

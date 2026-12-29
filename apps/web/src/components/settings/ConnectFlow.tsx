@@ -89,7 +89,7 @@ export function ConnectStep({
   children,
 }: {
   readonly n: number;
-  readonly title: string;
+  readonly title: ReactNode;
   readonly help?: ReactNode;
   readonly children?: ReactNode;
 }) {
