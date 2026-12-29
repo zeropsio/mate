@@ -197,6 +197,13 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     onAdvanceRef.current = answer?.onAdvance;
   }, [answer]);
 
+  // A pick clears what was typed, so words here when its delay ends were typed after it: they
+  // replace the pick and are still being written, and the question stays.
+  const customAnswerRef = useRef(progress.customAnswer);
+  useEffect(() => {
+    customAnswerRef.current = progress.customAnswer;
+  }, [progress.customAnswer]);
+
   useEffect(() => {
     if (!activeQuestion || activeQuestion.multiSelect || !optimisticSingleSelect) {
       return;
@@ -252,6 +259,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       }
       autoAdvanceTimerRef.current = window.setTimeout(() => {
         autoAdvanceTimerRef.current = null;
+        if (customAnswerRef.current.length > 0) return;
         const before = optionsRef.current;
         const hadFocus = before?.contains(before.ownerDocument.activeElement) ?? false;
         flushSync(() => onAdvanceRef.current?.());
