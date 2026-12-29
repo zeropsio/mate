@@ -38,6 +38,8 @@ const layer = Layer.mergeAll(
   Layer.succeed(AssetSigningKey, { get: Effect.succeed(new Uint8Array(32)) }),
 );
 
+/** Whether this Mate's browser can read pages: its first answer, held as long as a case likes. */
+let browserAnswers: Effect.Effect<boolean> = Effect.succeed(false);
 /** A Mate with Shop in the project's designs and one more code folder, `svc`, a place of designs too. */
 const mate = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -71,6 +73,7 @@ const mate = Effect.gen(function* () {
     copies: Effect.succeed(["svc"]),
     settled: Stream.never,
     guide: Effect.succeed("x"),
+    browser: { available: Effect.suspend(() => browserAnswers) },
     project: { home: "app-designs", designs: project, link },
   } as unknown as Parameters<typeof Designs.make>[0]);
   yield* project.ready;
@@ -127,6 +130,21 @@ it.live(
         [before, yield* firstList(1000)],
         [["app-designs/design/shop"], ["app-designs/design/shop"]],
       );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  30_000,
+);
+
+// witness: apps/server/src/zerops/design/Designs.ts |           yield* Effect.forkScoped( →           yield* Effect.asVoid(
+it.live(
+  "DG-LISTBROWSER: The first list after a start is told within a second while the Mate's browser has not yet said whether it can read pages (its first answer starts a process, seconds on a busy container); that it can is told when it answers; breaks: every first look at the designs after a Mate starts waits for the browser's answer",
+  () =>
+    Effect.gen(function* () {
+      stalled.clear();
+      browserAnswers = Effect.never;
+      const { firstList } = yield* mate;
+      const told = yield* firstList(1000);
+      browserAnswers = Effect.succeed(false);
+      assert.deepStrictEqual(told, ["app-designs/design/shop"]);
     }).pipe(Effect.scoped, Effect.provide(layer)),
   30_000,
 );

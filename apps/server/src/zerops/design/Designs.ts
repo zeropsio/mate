@@ -1354,7 +1354,18 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       // What may wait (the project's folder made, HQ asked, a disk) waits here, beside the list:
       // whoever asks meanwhile is told the last list at once, and the read when it comes.
       const opening = Effect.gen(function* () {
-        pages = options.browser === undefined ? false : yield* options.browser.available;
+        // Whether pages can be read is a browser's first answer, a process started (seconds on a
+        // busy container, cached after): told when it comes, never waited for by the list.
+        if (options.browser !== undefined)
+          yield* Effect.forkScoped(
+            Effect.flatMap(options.browser.available, (readable) =>
+              Effect.sync(() => {
+                if (!readable) return;
+                pages = true;
+                Queue.offerUnsafe(changes, undefined);
+              }),
+            ),
+          );
         if (project !== undefined) {
           // Somebody looks: the project's designs are kept in step, and their standings told.
           yield* project.designs.ready.pipe(
