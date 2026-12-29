@@ -1798,7 +1798,7 @@ const wroteOver = (
   ops: ReadonlyArray<Op>,
   steps: ReadonlyArray<{
     readonly step: OpStep;
-    readonly by?: DesignBy;
+    readonly by?: DesignBy | undefined;
     readonly conversation?: string;
   }>,
   own: string | undefined,
@@ -1859,10 +1859,10 @@ export type WroteAnew = {
 
 /**
  * Of the steps new here, each agent's write of a page its conversation never read
- * (`DesignUnread`), at whatever Mate it was made: whose things it took or set otherwise
- * (`wroteOver`) are told, once each (`told`), by the writer's hand: each person but who asked its
- * turn, and each other conversation of this Mate. A step taken in longer than its while before
- * `now` tells nothing, as in `changedAfter`.
+ * (`DesignUnread`), at whatever Mate it was made: told once each (`told`), by the writer's hand,
+ * to the persons its mark names (`anewOver`, worked out where it was written) and to each other
+ * conversation of this Mate whose things it took or set otherwise (`wroteOver`). A step taken in
+ * longer than its while before `now` tells nothing, as in `changedAfter`.
  */
 export const anewHeard = (
   came: ReadonlyArray<CameStep & { readonly conversation?: string }>,
@@ -1886,7 +1886,6 @@ export const anewHeard = (
     )
       return [];
     const who = hand(one);
-    const over = wroteOver(step.file, step.ops, steps, one.conversation);
     const once = (id: string) => {
       const key = `${stepFileKey(step)}\nanew\n${id}`;
       if (told.has(key)) return false;
@@ -1894,16 +1893,33 @@ export const anewHeard = (
       return true;
     };
     return [
-      ...over.persons.flatMap((person): ReadonlyArray<WroteAnew> =>
-        unread.asked.includes(person.id) || !once(person.id)
-          ? []
-          : [{ file: step.file, who, person }],
+      ...unread.over.flatMap((person): ReadonlyArray<WroteAnew> =>
+        once(person.id) ? [{ file: step.file, who, person }] : [],
       ),
-      ...over.conversations.flatMap((conversation): ReadonlyArray<WroteAnew> =>
-        once(`c:${conversation}`) ? [{ file: step.file, who, conversation }] : [],
+      ...wroteOver(step.file, step.ops, steps, one.conversation).conversations.flatMap(
+        (conversation): ReadonlyArray<WroteAnew> =>
+          once(`c:${conversation}`) ? [{ file: step.file, who, conversation }] : [],
       ),
     ];
   });
+
+/**
+ * Who an agent's write of a page its conversation never read is told to (`DesignUnread.over`):
+ * the persons whose things on it the write takes or sets otherwise (`wroteOver`), by the steps
+ * known here and those the design's saves carry on the page, but each who asked its turn.
+ */
+export const anewOver = (
+  file: string,
+  ops: ReadonlyArray<Op>,
+  steps: ReadonlyArray<{
+    readonly step: OpStep;
+    readonly by?: DesignBy | undefined;
+    readonly conversation?: string;
+  }>,
+  own: string | undefined,
+  asked: ReadonlyArray<string>,
+): ReadonlyArray<DesignBy> =>
+  wroteOver(file, ops, steps, own).persons.filter((one) => !asked.includes(one.id));
 
 /** How a conversation's agent is told of another conversation of its own Mate: never by its Mate's name. */
 export const OWN_CONVERSATION = "another conversation of yours";

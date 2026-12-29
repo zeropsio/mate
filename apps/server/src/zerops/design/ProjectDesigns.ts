@@ -199,6 +199,7 @@ import {
   agentLost,
   askersOf,
   anewHeard,
+  anewOver,
   keptLines,
   type KeptWord,
   OWN_CONVERSATION,
@@ -239,6 +240,11 @@ const SAVING_TOO_LONG_MS = 45_000;
  * that still does not read then is left as the project holds it, and the rest saved.
  */
 const UNREAD_WAITED_MS = 20_000;
+/**
+ * How long a take waits for the design's saves to say who made what an unread write takes: one
+ * file's history reads from the Mate's own store in tens of milliseconds; a slow disk is not waited on.
+ */
+const ANEW_HISTORY_MS = 1_000;
 /** What a take makes of one file it read: the steps, the place's page after it, what judged it. */
 type Taken = {
   /** The design's file its steps are on. */
@@ -726,6 +732,25 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ops: step.ops,
           }),
           false,
+        );
+  /**
+   * The steps the design's saves up to `commit` carry on one page, each with whose hand it was
+   * (`stepsOn`), read within `ANEW_HISTORY_MS`. Where they do not read in it (a shallow store, a
+   * slow disk), none: said in the log, and whoever is told goes by the steps known here.
+   */
+  const savedStepsOn = (name: string, commit: string | null, file: string) =>
+    commit === null
+      ? Effect.succeed([])
+      : Effect.flatMap(Effect.result(git.stepsOn(commit, name, file, ANEW_HISTORY_MS)), (read) =>
+          read._tag === "Success"
+            ? Effect.succeed(read.success)
+            : Effect.as(
+                Effect.logWarning(
+                  "A design's saves did not say who made a page written anew; the steps known here do",
+                  { design: name, file, cause: read.failure },
+                ),
+                [],
+              ),
         );
   /** A design's saves up to a commit, newest first, each with whose it was. */
   const savesOf = (commit: string, name: string, limit: number) =>
@@ -2208,9 +2233,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               ),
             ),
           ];
-          // A page there before that its conversation never read, written: the step says who
-          // asked its turn, so whoever else's things it took is told wherever it is heard
-          // (`anewHeard`).
+          // A page there before that its conversation never read, written: the step names whose
+          // things it took (but who asked its turn), told wherever it is heard (`anewHeard`). Who
+          // made them before the steps known here is read from the design's saves within a
+          // moment; where they do not read in it (a shallow store, a slow disk), the write goes
+          // on with those the steps known here name.
           const unread =
             copy !== undefined &&
             was !== undefined &&
@@ -2218,7 +2245,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             page.id !== null &&
             known[file] === undefined &&
             now.text !== null
-              ? { asked: askersOf(turnWhose.get(copy) ?? []) }
+              ? {
+                  over: anewOver(
+                    there,
+                    ops,
+                    [...steps, ...(yield* savedStepsOn(name, record.brought, there))],
+                    copy,
+                    askersOf(turnWhose.get(copy) ?? []),
+                  ),
+                }
               : undefined;
           const take: Taken = {
             there,

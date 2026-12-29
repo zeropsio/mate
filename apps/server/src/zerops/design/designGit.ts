@@ -23,6 +23,8 @@ import {
   nameLineOf,
   readSave,
   savesDesign,
+  type CarriedStep,
+  unpackSteps,
   DESIGN_BRANCHES,
   type SavedChanges,
   designFolder,
@@ -577,6 +579,32 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
           : read;
       },
     );
+  /**
+   * The steps the saves that changed one file of the design carry on it, newest save first, each
+   * with whose hand it was where a person's: read within `timeoutMs`, never longer.
+   */
+  const stepsOn = (commit: string, name: string, file: string, timeoutMs: number) =>
+    Effect.suspend(() => {
+      const chunks: Array<Uint8Array> = [];
+      return Effect.map(
+        git("read", ["log", "-z", "--format=%B", commit, "--", `${designFolder(name)}/${file}`], {
+          timeoutMs,
+          onStdoutChunk: (chunk) => {
+            chunks.push(chunk);
+          },
+        }),
+        () =>
+          Buffer.concat(chunks)
+            .toString("utf8")
+            .split("\0")
+            .flatMap((message): ReadonlyArray<CarriedStep> => {
+              const { steps } = readSave(message);
+              return steps === undefined
+                ? []
+                : (unpackSteps(steps) ?? []).filter(({ step }) => step.file === file);
+            }),
+      );
+    });
   /** The saves on the line the branch itself went, a merge by what it brought there. */
   const line = (commit: string, name: string, limit: number) =>
     saves(commit, name, limit, ["--first-parent", "--diff-merges=first-parent"]);
@@ -789,6 +817,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     line,
     lastSaves,
     lineSince,
+    stepsOn,
     commitsSince,
     tipsOf,
     idsAt,

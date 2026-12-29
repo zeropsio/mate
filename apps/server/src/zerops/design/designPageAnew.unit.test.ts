@@ -171,7 +171,7 @@ const manifest = (screens: ReadonlyArray<string>) =>
 const AS_ANA = { kind: "person", subject: "zerops-user:u-ana" } as const;
 const AS_BEN = { kind: "person", subject: "zerops-user:u-ben" } as const;
 
-// witness: apps/server/src/zerops/design/ProjectDesigns.ts |               ? { asked: askersOf(turnWhose.get(copy) ?? []) } →               ? { asked: [] }
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                     askersOf(turnWhose.get(copy) ?? []), →                     [],
 it.live(
   "DG-ANEWTOLD: Ana's saved pages written whole by Juno's agents that never read them: the one she asked for is told to nobody, the one Ben asked for and the one whose asker is not known (a turn begun before a start) are told to her as written anew by Juno, and the conversation whose own page another wrote whole is told so at its next words; breaks: Ana's page is replaced by an agent and she is never told, or she is told of the page she asked for",
   () =>

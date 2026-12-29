@@ -413,11 +413,11 @@ export const DesignStamp = Schema.Struct({ seat: DesignId, clock: NonNegativeInt
 export type DesignStamp = typeof DesignStamp.Type;
 
 /**
- * An agent's write of a page its conversation never read: the persons (Zerops user ids) whose words
- * its turn answered, where known. Every other person whose things it took or set otherwise is told
- * the page was written anew. An older Mate reads past it.
+ * An agent's write of a page its conversation never read: `over`, the persons whose things on it
+ * the write took or set otherwise, as its Mate knew them (its steps and the design's saves), but
+ * whoever asked its turn. Each is told the page was written anew. An older Mate reads past it.
  */
-export const DesignUnread = Schema.Struct({ asked: Schema.Array(Schema.String) });
+export const DesignUnread = Schema.Struct({ over: Schema.Array(DesignBy) });
 export type DesignUnread = typeof DesignUnread.Type;
 
 /** One step of a person's on one file: its ops, in the order they were made. */
