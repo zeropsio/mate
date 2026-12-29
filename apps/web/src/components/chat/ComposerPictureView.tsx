@@ -623,7 +623,7 @@ export function ComposerPictureView(props: ComposerPictureViewProps) {
             marks and notes, and the bar that says what goes. */}
         <div
           ref={rootRef}
-          className="flex size-full flex-col bg-stage font-sans text-stage-foreground"
+          className="flex size-full flex-col bg-stage pt-(--safe-area-top) font-sans text-stage-foreground"
           onKeyDown={onKeyDown}
         >
           <div className="flex h-12 min-w-0 flex-none items-center gap-2.5 ps-4 pe-2">
@@ -779,7 +779,7 @@ export function ComposerPictureView(props: ComposerPictureViewProps) {
               </PopoverPopup>
             </Popover>
           </div>
-          <div className="flex flex-none justify-center px-3 pt-2.5 pb-3.5">
+          <div className="flex flex-none justify-center px-3 pt-2.5 pb-3.5 max-sm:pb-8.5">
             <Toolbar aria-label="Picture" size="md">
               {editable ? (
                 <>

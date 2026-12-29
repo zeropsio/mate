@@ -5,7 +5,7 @@ import type * as React from "react";
 
 import { cn } from "~/lib/utils";
 
-import { TOUCH_FIELD_TEXT } from "./field-styles";
+import { asTypedField, TOUCH_FIELD_TEXT } from "./field-styles";
 
 type InputProps = Omit<InputPrimitive.Props & React.RefAttributes<HTMLInputElement>, "size"> & {
   /**
@@ -63,7 +63,9 @@ function Input({
   ...given
 }: InputProps) {
   const secret = given.type === "password";
-  const props = secret ? { ...given, ...SECRET_FIELD } : given;
+  const props = secret
+    ? { ...given, ...SECRET_FIELD }
+    : { ...asTypedField(given.spellCheck), ...given };
   const inputClassName = cn(
     TOUCH_FIELD_TEXT,
     secret && "[-webkit-text-security:disc]",

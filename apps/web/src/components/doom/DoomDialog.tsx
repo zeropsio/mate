@@ -111,7 +111,7 @@ export function DoomView({
       }}
     >
       <DialogMediaPopup aria-label="Doom">
-        <div className="flex size-full flex-col bg-stage pt-4 text-stage-foreground pointer-coarse:portrait:pt-18">
+        <div className="flex size-full flex-col bg-stage pt-4 text-stage-foreground pointer-coarse:portrait:pt-28">
           <div className="relative min-h-0 flex-1">
             {standing === "failed" ? (
               <div className="grid size-full place-items-center px-4 text-center">

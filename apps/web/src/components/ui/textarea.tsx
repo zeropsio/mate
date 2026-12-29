@@ -6,7 +6,7 @@ import type * as React from "react";
 
 import { cn } from "~/lib/utils";
 
-import { TOUCH_FIELD_TEXT } from "./field-styles";
+import { asTypedField, TOUCH_FIELD_TEXT } from "./field-styles";
 
 type TextareaProps = React.ComponentProps<"textarea"> & {
   /**
@@ -85,6 +85,7 @@ function TextareaControl({
                 "max-h-none min-h-0 resize-none overflow-x-auto bg-transparent py-2 ps-1 pe-2.5 font-mono text-caption leading-5 whitespace-pre text-foreground [tab-size:2] max-sm:min-h-0",
             )}
             data-slot="textarea"
+            {...asTypedField(props.spellCheck)}
             {...mergeProps(defaultProps, props)}
           />
         )}

@@ -398,7 +398,7 @@ function PictureViewer({
         aria-label={picture.alt.length > 0 ? picture.alt : "The picture"}
         onKeyDown={onKeyDown}
       >
-        <div className="flex size-full items-center justify-center px-18 py-14">
+        <div className="flex size-full items-center justify-center px-18 py-14 max-sm:px-4">
           <Button
             aria-label="Close the picture"
             className="absolute inset-0"
@@ -418,7 +418,7 @@ function PictureViewer({
               <p className="flex gap-3 text-body leading-4.5 text-stage-foreground">
                 {picture.alt}
                 {count > 1 ? (
-                  <span className="text-stage-foreground/62 tabular-nums">
+                  <span className="flex-none text-stage-foreground/62 tabular-nums">
                     {index + 1} of {count}
                   </span>
                 ) : null}
