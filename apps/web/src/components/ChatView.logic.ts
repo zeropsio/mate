@@ -47,6 +47,7 @@ import {
   stripInlinePicturePlaceholders,
 } from "../lib/composerPictures";
 import { reconcileInlineFilePlaceholders, stripInlineFilePlaceholders } from "../lib/composerFiles";
+import { isEditableFocused } from "../lib/editableFocus";
 import {
   contextsSendableAlone,
   filterTerminalContextsWithText,
@@ -980,6 +981,7 @@ export function shouldRefocusComposerOnWindowFocus(
     | (Pick<Element, "tagName" | "closest" | "getAttribute"> & {
         isContentEditable?: boolean;
         matches(selector: string): boolean;
+        shadowRoot?: Pick<ShadowRoot, "activeElement"> | null;
       })
     | null,
   selection: Pick<Selection, "isCollapsed"> | null,
@@ -988,6 +990,8 @@ export function shouldRefocusComposerOnWindowFocus(
   if (selection !== null && !selection.isCollapsed) return false;
   if (activeElement === null || activeElement.tagName === "BODY") return true;
   if (activeElement !== focusedOnLeave && activeElement.matches(":focus-visible")) return false;
+  // The file editor's caret is in a shadow root, so only its host is the document's active element.
+  const inShadowRoot = activeElement.shadowRoot?.activeElement ?? null;
   if (
     activeElement.tagName === "INPUT" ||
     activeElement.tagName === "TEXTAREA" ||
@@ -995,7 +999,8 @@ export function shouldRefocusComposerOnWindowFocus(
     activeElement.tagName === "IFRAME" ||
     activeElement.tagName === "WEBVIEW" ||
     activeElement.isContentEditable === true ||
-    activeElement.getAttribute("role") === "textbox"
+    activeElement.getAttribute("role") === "textbox" ||
+    (inShadowRoot !== null && isEditableFocused(inShadowRoot))
   ) {
     return false;
   }
