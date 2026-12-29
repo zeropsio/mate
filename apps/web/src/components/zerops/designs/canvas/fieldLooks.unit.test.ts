@@ -10,6 +10,10 @@ import type { WordMark } from "@t3tools/shared/design/wordMarks";
 import { createDesignSession, DesignSessionContext, type FramePort } from "../designSession";
 import type { FromFrame, ToFrame } from "../frame/protocol";
 import type { DesignSource } from "../source";
+import { Popover, PopoverPopup } from "~/components/ui/popover";
+import { PortalMarks } from "~/components/ui/portal-gate";
+
+import { keysAfterField } from "./canvasFocus";
 import { lookOnChoice, TextEditor } from "./TextEditor";
 
 const HOME = "home.html";
@@ -73,13 +77,17 @@ async function pressed(
   const posted: Array<ToFrame> = [];
   let say: (message: Said) => void = () => {};
   const none = () => Promise.resolve(null);
+  const frameElement = document.createElement("iframe");
+  frameElement.tabIndex = 0;
+  document.body.append(frameElement);
   const port: FramePort = {
     typing: (listener) => {
       say = listener;
       return () => {};
     },
     post: (message) => void posted.push(message),
-    focus: () => {},
+    // Its frame takes the keys back, as an iframe does.
+    focus: () => frameElement.focus(),
     drawn: () => null,
     hit: () => Promise.resolve([]),
     looks: () => Promise.resolve([]),
@@ -93,9 +101,36 @@ async function pressed(
   const shell = document.createElement("div");
   document.body.append(shell);
   const root = createRoot(shell);
+  // What a real browser and the room around the canvas do that a stand-in frame does not: a key
+  // goes up through the document (the canvas hears it there unless something stops it), and Enter
+  // or Escape in a field gives the canvas the keys a moment later (`keysAfterField`).
+  const stage = document.createElement("div");
+  stage.tabIndex = -1;
+  document.body.append(stage);
+  const reached: Array<string> = [];
+  const heard = (event: KeyboardEvent) => {
+    if (event.target instanceof Element && event.target.closest("[data-keeps-field]"))
+      reached.push(event.key);
+  };
+  const capture = (event: KeyboardEvent) => keysAfterField(event, stage, queueMicrotask);
+  document.addEventListener("keydown", heard);
+  document.addEventListener("keydown", capture, true);
   await act(async () =>
     root.render(
-      createElement(DesignSessionContext.Provider, { value: store }, createElement(TextEditor)),
+      createElement(
+        DesignSessionContext.Provider,
+        { value: store },
+        createElement(TextEditor),
+        // A picker the panel opens, where the document puts it: outside the panel, with its mark.
+        createElement(PortalMarks, {
+          marks: { "data-keeps-field": "" },
+          children: createElement(
+            Popover,
+            { open: true },
+            createElement(PopoverPopup, null, createElement("input", { "aria-label": "Hex" })),
+          ),
+        }),
+      ),
     ),
   );
   const heading = () => /<h1[^>]*>(.*)<\/h1>/u.exec(juno.files().get(HOME)!.text)?.[1];
@@ -155,23 +190,62 @@ async function pressed(
             .find((one) => one.textContent === "Remove")
             ?.click();
         else {
+          const key = (code: string, name: string, meta = false) =>
+            field.dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key: name,
+                code,
+                metaKey: meta,
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          key("KeyA", "a", true);
           Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
             field,
             mark.value,
           );
           field.dispatchEvent(new Event("input", { bubbles: true }));
-          field.form!.requestSubmit();
+          // Enter: the browser submits the form the field is in, unless the key was stopped.
+          if (key("Enter", "Enter")) field.form!.requestSubmit();
         }
         await turns();
       });
-      seen.push(
-        missing ? "no card" : (shell.querySelector("[data-slot=text], p")?.textContent ?? ""),
+      const card = shell.querySelector<HTMLInputElement>(
+        "input[aria-label='Where the words lead']",
       );
-    } else
+      seen.push(
+        missing
+          ? "no card"
+          : [
+              shell.querySelector("[data-slot=text], p")?.textContent ?? "",
+              card === null ? "" : `card stays with “${card.value}”`,
+              reached.length === 0 ? "" : `keys reached the canvas: ${reached.join(" ")}`,
+            ]
+              .filter(Boolean)
+              .join("; "),
+      );
+      reached.length = 0;
+    } else {
+      // A press into the panel's picker: the keys go there, and the frame says its words lost them.
+      await act(async () =>
+        document.querySelector<HTMLInputElement>("input[aria-label='Hex']")!.focus(),
+      );
+      seq += 1;
+      await tell({
+        kind: "typed",
+        laid: 0,
+        html: holding,
+        seq,
+        caret: 11,
+        anchor: from,
+        done: "left",
+      });
       await act(async () => {
         lookOnChoice(store, mark, { ...base, color: "#000000" });
         await turns();
       });
+    }
     const take = posted.findLast((message) => message.kind === "text-take");
     if (take?.kind === "text-take" && take.seq === seq) {
       holding = saidBack(take.html);
@@ -192,6 +266,10 @@ async function pressed(
     store.getState().setEditingText(null);
     await turns();
   });
+  document.removeEventListener("keydown", heard);
+  document.removeEventListener("keydown", capture, true);
+  stage.remove();
+  frameElement.remove();
   return { seen, left: heading() };
 }
 
@@ -232,15 +310,22 @@ it("CNV-FIELDLOOKS: Ana chooses a word in her open heading and presses ⌘B, the
 });
 
 // witness: apps/web/src/components/zerops/designs/canvas/TextEditor.tsx | if (message.done === "left" && heldBeside(document.activeElement)) { → if (false) {
-it("CNV-FIELDLINK: Ana chooses a word in her open heading, presses ⌘K, the card taking the keys from her words and her heading staying open, and writes a bare web address, then presses ⌘K on it again and takes the link off; a script's address she writes is refused under the field and nothing is put on; breaks: the card goes with her heading the moment it takes the keys, and no link can be written", async () => {
+it("CNV-FIELDLINK: Ana chooses a word in her open heading, presses ⌘K, the card taking the keys from her words and her heading staying open, chooses all in the card's field and writes a bare web address, Enter; then presses ⌘K on it again and takes the link off; no key of hers reaches the canvas; breaks: the card goes with her heading the moment it takes the keys, and no link can be written", async () => {
   const to = (value: string | null) => ({ property: "link", value }) as const;
-  const { seen } = await pressed("", [to("example.com"), to(null), to("javascript:alert(1)")]);
+  const { seen } = await pressed("", [to("example.com"), to(null)]);
   expect(seen).toEqual([
     "",
     'Sleep <a href="https://example.com" class="underline">above</a><br>the clouds',
     "",
     "Sleep above<br>the clouds",
-    "That is no web address, mail address or page of this design.",
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/LinkCard.tsx | aria-invalid={refused !== null} → aria-invalid={false}
+it("CNV-FIELDLINKREFUSED: Ana writes a script's address in the link card and presses Enter: the card stays with what she wrote and says under it why, her heading open and nothing put on; breaks: Enter gives the canvas the keys, the card and her heading close without a word", async () => {
+  const { seen } = await pressed("", [{ property: "link", value: "javascript:alert(1)" }]);
+  expect(seen).toEqual([
+    "That is no web address, mail address or page of this design.; card stays with “javascript:alert(1)”",
     "Sleep above<br>the clouds",
   ]);
 });

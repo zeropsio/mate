@@ -84,10 +84,13 @@ export function LinkCard({
                   setWritten(event.target.value);
                   setRefused(null);
                 }}
+                aria-invalid={refused !== null}
                 onKeyDown={(event) => {
+                  // Every key here is the card's: none reaches the canvas or the app (⌘A chooses
+                  // what she wrote, never the page's words), as in a note's field.
+                  event.stopPropagation();
                   if (event.key !== "Escape") return;
                   event.preventDefault();
-                  event.stopPropagation();
                   onLeave();
                 }}
                 placeholder="Address, mail or page"

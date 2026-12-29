@@ -3,6 +3,7 @@
  * applies. It holds nothing of the design: it reads the selection as plain values and answers
  * edits, and a value being dragged as a preview.
  */
+import { PortalMarks } from "~/components/ui/portal-gate";
 import type {
   DesignPart,
   DesignToken,
@@ -43,6 +44,9 @@ import { ComponentSection, DefinitionSection, ScreenSection } from "./ScreenSect
 import { UsesSection } from "./UsesSection";
 import { GridSection } from "../canvas/aids/GridSection";
 import { propBindingsOf } from "@t3tools/shared/design/props";
+
+/** The panel's mark: a text open for writing stays open while the keys are here. */
+const PANEL_MARKS = { "data-keeps-field": "" } as const;
 
 /** The sections another part draws on the same hands: paint's fills, shaders and effects. */
 export type InspectorSlot = (section: "fill" | "effects", hands: InspectorHands) => ReactNode;
@@ -247,41 +251,44 @@ export function DesignInspector(props: DesignInspectorProps) {
   };
   return (
     <InspectorDrawnIn value={props.drawnIn ?? BASE}>
-      <aside
-        aria-label="Properties"
-        className="flex max-h-full min-h-0 w-full flex-col text-foreground"
-        // A text open for writing stays open while she works here (`FIELD_HOLDER`).
-        data-keeps-field=""
-        data-zerops-surface="design-inspector"
-      >
-        {sections.length === 0 ? (
-          props.design === undefined ? (
-            <div className="p-3">
-              <EmptyState size="line">
-                Select a screen or an element to see its properties.
-              </EmptyState>
-            </div>
+      {/* What it opens (a colour's picker, a weight's list) is the panel's too (`FIELD_HOLDER`). */}
+      <PortalMarks marks={PANEL_MARKS}>
+        <aside
+          aria-label="Properties"
+          className="flex max-h-full min-h-0 w-full flex-col text-foreground"
+          // A text open for writing stays open while she works here (`FIELD_HOLDER`).
+          data-keeps-field=""
+          data-zerops-surface="design-inspector"
+        >
+          {sections.length === 0 ? (
+            props.design === undefined ? (
+              <div className="p-3">
+                <EmptyState size="line">
+                  Select a screen or an element to see its properties.
+                </EmptyState>
+              </div>
+            ) : (
+              <ScrollArea className="min-h-0 flex-1">
+                <InspectorLooksOnly value={!props.mayEdit}>
+                  <div className="flex flex-col">
+                    {props.design}
+                    {props.exportSection}
+                  </div>
+                </InspectorLooksOnly>
+              </ScrollArea>
+            )
           ) : (
-            <ScrollArea className="min-h-0 flex-1">
+            <ScrollArea className="min-h-0 flex-1" key={key}>
               <InspectorLooksOnly value={!props.mayEdit}>
                 <div className="flex flex-col">
-                  {props.design}
+                  {sections.map(section)}
                   {props.exportSection}
                 </div>
               </InspectorLooksOnly>
             </ScrollArea>
-          )
-        ) : (
-          <ScrollArea className="min-h-0 flex-1" key={key}>
-            <InspectorLooksOnly value={!props.mayEdit}>
-              <div className="flex flex-col">
-                {sections.map(section)}
-                {props.exportSection}
-              </div>
-            </InspectorLooksOnly>
-          </ScrollArea>
-        )}
-      </aside>
+          )}
+        </aside>
+      </PortalMarks>
     </InspectorDrawnIn>
   );
 }

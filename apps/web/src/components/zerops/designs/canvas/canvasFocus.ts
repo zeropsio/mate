@@ -349,3 +349,37 @@ export function leavesField(event: KeyboardEvent): boolean {
   // A field that opened a list chooses in it first.
   return target.getAttribute("aria-expanded") !== "true";
 }
+
+/**
+ * After a key in the room: where Enter or Escape left a field (its value set) or Escape a press of
+ * the inspector, and the keys stayed there or went nowhere, the canvas takes them. A field whose
+ * value could not be read (`aria-invalid`) keeps them, to be put right.
+ */
+export function keysAfterField(
+  event: KeyboardEvent,
+  stage: HTMLElement,
+  /** After the key's own doing (the form it sent, the focus it moved). */
+  later: (then: () => void) => void = (then) => setTimeout(then, 0),
+): void {
+  const field = leavesField(event) ? event.target : null;
+  // Escape on a press of the inspector leaves it for the canvas, the selection as it was (⌥8
+  // came in): unless a list or popup of its own took that Escape first.
+  const press =
+    field === null && event.key === "Escape" && event.target instanceof Element
+      ? event.target.closest('[aria-label="Properties"]') === null
+        ? null
+        : event.target
+      : null;
+  later(() => {
+    const active = document.activeElement;
+    if (
+      !active ||
+      active === document.body ||
+      // A field whose value could not be read keeps the keys, to be put right.
+      (field !== null && active === field && active.getAttribute("aria-invalid") !== "true") ||
+      (press !== null && active === press && !event.defaultPrevented)
+    ) {
+      stage.focus({ preventScroll: true });
+    }
+  });
+}
