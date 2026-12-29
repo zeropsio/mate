@@ -191,3 +191,37 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   40_000,
 );
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           if (atWork.has(conversation) && expected !== null && on !== undefined) →           if (expected !== null && on !== undefined)
+it.live(
+  "DG-NOASIDE: A conversation's turn that ends with another's change put into its copy leaves nothing of its own write set aside there: its write was taken, and no writer of it runs to want the old file; breaks: a hidden .home.html.mate-was stands in the copy for good, its words nowhere",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const settle = Effect.sleep("1500 millis");
+      const copyOf = (c: string) => mate.copy.replace("/c1/", `/${c}/`);
+      yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* mate.project.copyFor("c2", ["summit"], false);
+      yield* fs.writeFileString(
+        `${copyOf("c2")}/home.html`,
+        (yield* fs.readFileString(`${copyOf("c2")}/home.html`)).replace(">Peaks<", ">High peaks<"),
+      );
+      yield* fs.writeFileString(
+        `${copyOf("c1")}/home.html`,
+        (yield* fs.readFileString(`${copyOf("c1")}/home.html`)).replace("bg-white", "bg-[#fffaf0]"),
+      );
+      yield* settle;
+      yield* mate.project.turnEnded("c1");
+      yield* settle;
+      yield* mate.project.turnEnded("c2");
+      yield* settle;
+      const left = (yield* fs.readDirectory(copyOf("c2"))).filter((one) => one.startsWith("."));
+      const page = yield* fs.readFileString(`${copyOf("c2")}/home.html`);
+      assert.deepStrictEqual(
+        [left, page.includes(">High peaks<"), page.includes("bg-[#fffaf0]")],
+        [[], true, true],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  40_000,
+);

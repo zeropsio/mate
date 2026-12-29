@@ -2952,8 +2952,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           .put(target, bytes, expected)
           .pipe(Effect.tapError(() => stopped));
         const on = was?.files[file];
-        if (put.aside !== null && expected !== null && on !== undefined)
-          asides.set(put.aside, { conversation, name, file, on, id: expected });
+        // What the copy held, moved aside, waits for a writer of its conversation that held it
+        // open, while a turn of it runs; with none running, nobody writes there: it goes now.
+        if (put.aside !== null)
+          if (atWork.has(conversation) && expected !== null && on !== undefined)
+            asides.set(put.aside, { conversation, name, file, on, id: expected });
+          else yield* fs.remove(put.aside).pipe(Effect.ignore);
         if (put._tag === "written") {
           yield* stopped;
           return false;
