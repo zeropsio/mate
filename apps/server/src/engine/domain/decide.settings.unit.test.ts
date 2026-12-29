@@ -126,7 +126,7 @@ it("ED93: An option its driver reads per turn goes with the next message in the 
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.sessions.ts | session.runtimeMode !== state.runtimeMode → session.runtimeMode === state.runtimeMode
+// witness: apps/server/src/engine/domain/decide.sessions.ts | session.runtimeMode !== mode → session.runtimeMode === mode
 it("ED94: A runtime mode change reopens the session with it between runs, resuming the old one", () => {
   const steps = [...firstRunOver("all"), approvalRequired, send("next"), prepared(2)];
   expect(play(steps).effects).toMatchObject([
