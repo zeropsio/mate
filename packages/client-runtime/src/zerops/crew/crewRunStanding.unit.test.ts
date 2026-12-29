@@ -771,7 +771,9 @@ it("CA-OTHERCHAT: A question in the conversation of another crew's crewmate is n
     readyTasks: [],
     personLands: true,
     others: [{ handle: "writer", displayName: "Writer", tint: "sky", lead: false }],
-    waits: [{ id: "writer", crew: "second", kind: "chat", handle: "writer", since: at("09:00") }],
+    waits: [
+      { id: "second/writer", crew: "second", kind: "chat", handle: "writer", since: at("09:00") },
+    ],
   } satisfies CrewDigest;
   const read = (mine: boolean) => {
     const menu = crewRunStanding({ overview: digest, current: true, mine }, null);
@@ -808,7 +810,7 @@ it("CA-SHAREDWAIT: A shared seat shows the other crew's wait, even when its own 
     return [menu?.seats[0]?.state, menu?.need?.kind, menu?.waits.map((wait) => wait.kind)];
   };
   const shared = { crew: "second", handle: "writer", since: at("09:00") };
-  const chat = { ...shared, id: "writer", kind: "chat" };
+  const chat = { ...shared, id: "second/writer", kind: "chat" };
   const piece = {
     ...shared,
     id: "second/ready-to-land:t",

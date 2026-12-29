@@ -120,7 +120,7 @@ it("CA-FIRSTWAIT: A crew's line says what the crew names first, a finished piece
         title: "Prices",
       },
       { id: "stalled:t2", crew: "main", kind: "stalled", handle: "writer", since: SINCE },
-      { id: "lead", crew: "side", kind: "chat", handle: "lead", since: SINCE },
+      { id: "side/lead", crew: "side", kind: "chat", handle: "lead", since: SINCE },
     ],
   };
   expect(lines(read).map(({ crewId, words }) => [crewId, words])).toEqual([

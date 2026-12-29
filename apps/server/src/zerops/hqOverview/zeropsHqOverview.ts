@@ -498,19 +498,19 @@ const waitTitleOf = (of: CrewSnapshot, row: CrewAttention): string | null =>
 const CHAT_ASKS: ReadonlySet<MateThreadKind> = new Set(["approval", "input", "planReady"]);
 
 /**
- * A handle can sit in several crews. Check every crew's rows and running turns before listing chats.
+ * A handle seated in two crews has a conversation in each, so each crew's rows and running turns
+ * speak for that crew's conversations alone.
  * A finished piece leaves its builder free to ask about another piece.
  */
 function crewWaitsOf(
   waiting: ReadonlyArray<CrewWaiting>,
   byId: ReadonlyMap<string, EngineChat>,
 ): ReadonlyArray<CrewDigestWait> {
-  const settled = new Set<string>();
-  const crews = waiting.map(({ of, key }) => {
+  const waits = waiting.flatMap(({ of, key }) => {
     const { pulse, crewmates } = of;
-    if (pulse !== undefined && pulse.kind !== "unknown") {
-      for (const active of pulse.who) settled.add(active);
-    }
+    const settled = new Set<string>(
+      pulse === undefined || pulse.kind === "unknown" ? [] : pulse.who,
+    );
     const lead = crewmates.find((mate) => mate.kind === "lead") ?? crewmates[0];
     const rows = of.attention.map((row): CrewDigestWait => {
       const title = waitTitleOf(of, row);
@@ -531,25 +531,17 @@ function crewWaitsOf(
         ...(login === null ? {} : { login }),
       };
     });
-    return { of, rows };
+    const chats = inSeatOrder(crewmates).flatMap(
+      ({ handle, currentThreadId }): ReadonlyArray<CrewDigestWait> => {
+        const chat = currentThreadId === null ? undefined : byId.get(currentThreadId);
+        if (chat === undefined || settled.has(handle) || !CHAT_ASKS.has(crewmateKindOf(chat)))
+          return [];
+        const since = chat.shell.updatedAt;
+        return [{ id: key(handle), crew: of.crewId, kind: "chat", handle, since }];
+      },
+    );
+    return [...rows, ...chats];
   });
-  const waits: Array<CrewDigestWait> = [];
-  for (const { of, rows } of crews) {
-    for (const row of rows) waits.push(row);
-    for (const { handle, currentThreadId } of inSeatOrder(of.crewmates)) {
-      const chat = currentThreadId === null ? undefined : byId.get(currentThreadId);
-      if (chat === undefined || settled.has(handle) || !CHAT_ASKS.has(crewmateKindOf(chat)))
-        continue;
-      settled.add(handle);
-      waits.push({
-        id: handle,
-        crew: of.crewId,
-        kind: "chat",
-        handle,
-        since: chat.shell.updatedAt,
-      });
-    }
-  }
   return waits.slice(0, MATE_CREW_BOUNDS.waits);
 }
 

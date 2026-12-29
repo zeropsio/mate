@@ -826,26 +826,34 @@ it("HO-WAITSALL: The digest lists nine stopped pieces before another crew's chat
   );
   expect(digest.waits?.map(({ id, crew, kind, title }) => [id, crew, kind, title])).toEqual([
     ...pieces.map((id) => [`stalled:${id}`, "main", "stalled", id]),
-    ["builder", "crew2", "chat", undefined],
+    ["crew2/builder", "crew2", "chat", undefined],
   ]);
   expect(digest.attention).toHaveLength(8);
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | settled.has(handle) || !CHAT_ASKS.has(crewmateKindOf(chat)) → !CHAT_ASKS.has(crewmateKindOf(chat))
-it("HO-WAITSONCE: A shared chat waits once unless its crewmate has a row or a running turn. An unassigned row belongs to its crew's lead; breaks: Needs you repeats a question or shows a busy crewmate as waiting", () => {
-  const asking = ["builder", "writer", "lead", "active", "other"].map((handle) =>
-    chat(`${handle}-chat`, { hasPendingUserInput: true }, QUESTION),
+it("HO-WAITSONCE: Each conversation that asks is one wait, two for a crewmate seated in two crews. A row or a running turn silences the conversation of its own crew alone, and an unassigned row is its crew's lead's; breaks: a question in the second crew goes unseen, or a busy crewmate reads as waiting", () => {
+  const seat = (crew: string, handle: string, kind: "lead" | "writer" = "writer") =>
+    crewmate(handle, kind, `${crew}-${handle}`, SEAT_LOGIN);
+  const main = [
+    seat("main", "lead", "lead"),
+    ...["builder", "writer", "active"].map((handle) => seat("main", handle)),
+  ];
+  const second = [
+    seat("crew2", "other", "lead"),
+    ...["builder", "writer", "active"].map((handle) => seat("crew2", handle)),
+  ];
+  const asking = [...main, ...second].map((mate) =>
+    chat(mate.currentThreadId!, { hasPendingUserInput: true }, QUESTION),
   );
-  const seat = (handle: string, kind: "lead" | "writer" = "writer") =>
-    crewmate(handle, kind, `${handle}-chat`, SEAT_LOGIN);
   const digest = crewDigestOf(asking, [
     crewOfTwo("main", {
-      crewmates: [seat("lead", "lead"), seat("builder"), seat("writer"), seat("active")],
+      crewmates: main,
       board: { tasks: [task("task-1", "writer", "working"), task("task-2", "writer", "working")] },
       attention: [stalledRow("task-1", "writer"), stalledRow("task-2", null)],
     }),
     crewOfTwo("crew2", {
-      crewmates: [seat("other", "lead"), seat("builder"), seat("writer"), seat("active")],
+      crewmates: second,
       pulse: { kind: "works", since: "2026-10-02T09:00:00Z", who: ["active"] },
       attention: [stalledRow("task-3", "lead")],
     }),
@@ -854,7 +862,10 @@ it("HO-WAITSONCE: A shared chat waits once unless its crewmate has a row or a ru
     ["stalled:task-1", "main", "writer"],
     ["stalled:task-2", "main", "lead"],
     ["builder", "main", "builder"],
+    ["active", "main", "active"],
     ["crew2/stalled:task-3", "crew2", "other"],
+    ["crew2/builder", "crew2", "builder"],
+    ["crew2/writer", "crew2", "writer"],
   ]);
 });
 
@@ -875,7 +886,7 @@ it("HO-WAITSBUILT: A finished piece leaves its builder's own question listed bes
   );
   expect(digest.waits?.map(({ id, kind, task, login }) => [id, kind, task, login])).toEqual([
     ["crew2/ready-to-land:task-1", "ready-to-land", "crew2/task-1", SEAT_LOGIN.agent],
-    ["builder", "chat", undefined, undefined],
+    ["crew2/builder", "chat", undefined, undefined],
   ]);
 });
 

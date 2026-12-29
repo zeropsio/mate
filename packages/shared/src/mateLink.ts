@@ -352,7 +352,7 @@ export type OverviewLogins = typeof OverviewLogins.Type;
 
 /** One row or conversation that waits for a person, in the order the Mate reports it. */
 export const CrewDigestWait = Schema.Struct({
-  /** Other crews prefix row ids with `<crew>/`. Chats always use the bare handle. */
+  /** A row's id or, for a chat, the handle. Crews other than the shown one prefix it with `<crew>/`. */
   id: Schema.String,
   /** Readers identify the crew by this field. */
   crew: CrewId,

@@ -31,12 +31,13 @@ type CrewWait = {
   readonly sourceKey: string;
   /** The work it waits on, by its title, where the Mate names it: a piece, or the lead's task. */
   readonly title?: string | undefined;
+  /** The crew that waits, where the Mate names it. */
+  readonly crewId?: string | undefined;
 } & (
   | {
       readonly need: "attention";
       readonly code: string;
-      /** The crew the row is of and the dev service it is about, where the Mate names them. */
-      readonly crewId?: string | undefined;
+      /** The dev service the row is about, where the Mate names it. */
       readonly host?: string | undefined;
     }
   | { readonly need: "chat"; readonly turnId: string | undefined }
@@ -287,23 +288,32 @@ function crewNames(overview: MateLiveView | null): ReadonlyMap<string, CrewName>
   const standing = crewRunStanding({ overview: overview.crew, mine: true, current: true }, null);
   return new Map(
     standing?.waits.map((wait): readonly [string, CrewName] => {
-      const base = { handle: wait.seat.id, name: wait.seat.name };
+      const base = (crewId: string | undefined) => ({
+        handle: wait.seat.id,
+        name: wait.seat.name,
+        ...(crewId === undefined ? {} : { crewId }),
+      });
       switch (wait.kind) {
         case "row":
           return [
             crewNameKey("attention", wait.row.id),
             {
-              ...base,
+              ...base(wait.row.crew),
               title: wait.row.title,
               code: wait.row.kind,
-              ...(wait.row.crew === undefined ? {} : { crewId: wait.row.crew }),
               ...(wait.row.host === undefined ? {} : { host: wait.row.host }),
             },
           ];
         case "chat":
-          return [crewNameKey("chat", wait.seat.id), { ...base, turnId: wait.seat.turnId }];
+          return [
+            crewNameKey("chat", wait.chat.id),
+            { ...base(wait.chat.crew), turnId: wait.turnId },
+          ];
         case "ready":
-          return [crewNameKey("ready", wait.task.id), { ...base, title: wait.task.title }];
+          return [
+            crewNameKey("ready", wait.task.id),
+            { ...base(wait.task.crew), title: wait.task.title },
+          ];
       }
     }),
   );
@@ -335,6 +345,7 @@ function crewItem(
     handle: name?.handle ?? row.key,
     name: name?.name ?? "Crew",
     ...(name?.title === undefined ? {} : { title: name.title }),
+    ...(name?.crewId === undefined ? {} : { crewId: name.crewId }),
   } as const;
   switch (row.need) {
     case "attention":
@@ -342,7 +353,6 @@ function crewItem(
         ...base,
         need: "attention",
         code: name?.code ?? "question",
-        ...(name?.crewId === undefined ? {} : { crewId: name.crewId }),
         ...(name?.host === undefined ? {} : { host: name.host }),
       };
     case "chat":

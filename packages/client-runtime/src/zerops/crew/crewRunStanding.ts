@@ -1592,7 +1592,7 @@ const crewOfRow = (id: string, first: string | undefined) =>
 export interface DigestNeed {
   /** Only older lists use the key to identify a seat outside the shown crew. */
   readonly legacyKey?: string;
-  /** HQ uses the row id, the chat's handle or the finished piece's task id. */
+  /** HQ keys its row by this: the wait's id or, for a finished piece, the task's. */
   readonly id: string;
   readonly kind: string;
   readonly crew?: string | undefined;
@@ -1824,7 +1824,13 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
     const seat = seatOf(need);
     switch (need.kind) {
       case "chat":
-        return { kind: "chat" as const, seat };
+        return {
+          kind: "chat" as const,
+          chat: need,
+          seat,
+          // A seat holds the shown crew's conversation. Only that crew's chat has the bare handle as its id.
+          turnId: need.id === need.handle ? seat.turnId : undefined,
+        };
       case "ready-to-land":
         return { kind: "ready" as const, task: need, seat };
       default:

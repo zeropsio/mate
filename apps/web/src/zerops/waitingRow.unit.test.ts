@@ -1,8 +1,11 @@
 import type { NeedsYouItem } from "@t3tools/client-runtime/data";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { isOrgWait, needsYouEntries, needsYouList, projectWaitLabel } from "~/zerops/waiting.logic";
 import { needsYouRow, waitingAct, waitingPhrase } from "~/zerops/waitingKinds";
+import { useCrewViewAskStore } from "~/zerops/crew/crewTab";
+import { openCrewWait } from "~/zerops/waitingOpens";
 import { sharedAccountsOf, waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
 
 const since = "2026-01-15T08:15:00.000Z";
@@ -332,4 +335,34 @@ it("CDS-MATEOWNWAITS: A proposed schedule says whose it is, its name and when it
     { title: "Zerops refused Juno's key. Hand it over to connect it again", word: "Hand over" },
   ]);
   expect(needsYouEntries(needsYouList(rows)).some(isOrgWait)).toBe(false);
+});
+
+// witness: apps/web/src/zerops/waitingOpens.ts | need.crewId !== undefined → need.kind === "row" && need.crewId !== undefined
+// witness: apps/web/src/zerops/waiting.logic.ts | const crew = item.crewId === undefined ? {} : { crewId: item.crewId }; → const crew = {};
+it("CDS-WAITCREW: A question, a finished piece and a stopped row of a Mate's second crew each open that crew on the crewmate that waits; breaks: the press opens the first crew, where nothing waits", () => {
+  const thread = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("main") };
+  const wait = {
+    kind: "crew",
+    projectId: "juno",
+    sourceKey: "second/builder",
+    handle: "builder",
+    name: "Builder",
+    crewId: "second",
+  } as const;
+  const items: ReadonlyArray<NeedsYouItem> = [
+    { ...wait, need: "chat", turnId: undefined },
+    { ...wait, need: "ready" },
+    { ...wait, need: "attention", code: "stalled" },
+  ];
+  for (const item of items) {
+    const row = waitingRowOf(item, facts);
+    if (row?.kind !== "crew") throw new Error(`no crew row for ${JSON.stringify(item)}`);
+    openCrewWait(thread, row.crew);
+    expect(useCrewViewAskStore.getState().asked.get(thread.environmentId)).toEqual({
+      kind: "crewmate",
+      handle: "builder",
+      crew: "second",
+    });
+    useCrewViewAskStore.getState().ask(thread.environmentId, null);
+  }
 });

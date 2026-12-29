@@ -410,10 +410,11 @@ it("PJ-READYEACH: Needs you lists each finished piece the Mate sends as waiting 
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const key = kind === "ready-to-land" ? task : id; → const key = id;
-it("PJ-CREWKEYS: Needs you matches another crew's finished piece by task and its chat by handle even when neither appears in the older lists; breaks: the row loses the builder's name or piece title", () => {
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | crewNameKey("chat", wait.chat.id) → crewNameKey("chat", wait.seat.id)
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | need.id === need.handle ? seat.turnId : undefined → seat.turnId
+it("PJ-CREWKEYS: Needs you names a finished piece and a chat of any crew and says which crew each is of, two chats where one crewmate sits in two crews; breaks: the row reads Crew, or a press on it opens the first crew", () => {
   const { store, read } = account();
-  const builder = { handle: "builder", displayName: "Builder", tint: "sky", lead: false };
-  const wait = { handle: builder.handle, crew: "second", since: at };
+  const wait = { handle: "builder", crew: "second", since: at };
   const mate: MateLiveView = {
     presence,
     crew: {
@@ -429,8 +430,17 @@ it("PJ-CREWKEYS: Needs you matches another crew's finished piece by task and its
           threadKind: "idle",
           loginKey: null,
         },
+        {
+          handle: "builder",
+          displayName: "Builder",
+          tint: "sky",
+          lead: false,
+          threadId: null,
+          threadKind: "input",
+          loginKey: null,
+          turnId: "turn",
+        },
       ],
-      others: [builder],
       attention: [],
       readyTasks: [],
       waits: [
@@ -441,7 +451,8 @@ it("PJ-CREWKEYS: Needs you matches another crew's finished piece by task and its
           task: "second/piece",
           title: "Sort by date",
         },
-        { ...wait, id: "builder", kind: "chat" },
+        { ...wait, id: "builder", crew: "main", kind: "chat" },
+        { ...wait, id: "second/builder", kind: "chat" },
       ],
     },
   };
@@ -452,13 +463,15 @@ it("PJ-CREWKEYS: Needs you matches another crew's finished piece by task and its
       [projectId]: [
         { kind: "crew", key: "second/piece", need: "ready" },
         { kind: "crew", key: "builder", need: "chat" },
+        { kind: "crew", key: "second/builder", need: "chat" },
       ],
     },
   });
   const base = { kind: "crew", projectId, name: "Builder", handle: "builder" };
   expect(read().items).toEqual([
-    { ...base, sourceKey: "second/piece", need: "ready", title: "Sort by date" },
-    { ...base, sourceKey: "builder", need: "chat" },
+    { ...base, sourceKey: "second/piece", crewId: "second", need: "ready", title: "Sort by date" },
+    { ...base, sourceKey: "builder", crewId: "main", need: "chat", turnId: "turn" },
+    { ...base, sourceKey: "second/builder", crewId: "second", need: "chat" },
   ]);
 });
 

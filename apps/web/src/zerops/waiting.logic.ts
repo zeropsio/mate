@@ -209,24 +209,29 @@ interface WaitingCrewmate {
  * `conflict`…), its chat asking with no such row, or a finished task for the viewer to review and
  * add to the Mate's code.
  */
-export type WaitingCrewNeed =
+export type WaitingCrewNeed = {
+  /** The crew that waits, where the Mate names it. */
+  readonly crewId?: string | undefined;
+} & (
   | {
       readonly kind: "row";
       readonly rowId: string;
       readonly row: string;
-      /** The crew the row is of and the dev service it is about, where the Mate names them. */
-      readonly crewId?: string | undefined;
+      /** The dev service the row is about, where the Mate names it. */
       readonly host?: string | undefined;
     }
   | { readonly kind: "chat"; readonly turnId?: string }
-  | { readonly kind: "ready"; readonly taskId: string };
+  | { readonly kind: "ready"; readonly taskId: string }
+);
 
 /** A crew's Needs-you item (`needsYou`'s), as far as what it needs reads it. */
-type CrewNeedsYouItem = { readonly sourceKey: string } & (
+type CrewNeedsYouItem = {
+  readonly sourceKey: string;
+  readonly crewId?: string | undefined;
+} & (
   | {
       readonly need: "attention";
       readonly code: string;
-      readonly crewId?: string | undefined;
       readonly host?: string | undefined;
     }
   | { readonly need: "chat"; readonly turnId: string | undefined }
@@ -235,19 +240,24 @@ type CrewNeedsYouItem = { readonly sourceKey: string } & (
 
 /** What a crew's Needs-you item needs of the viewer, as its row and its notice read it. */
 export function crewWaitingNeed(item: CrewNeedsYouItem): WaitingCrewNeed {
+  const crew = item.crewId === undefined ? {} : { crewId: item.crewId };
   switch (item.need) {
     case "attention":
       return {
+        ...crew,
         kind: "row",
         rowId: item.sourceKey,
         row: item.code,
-        ...(item.crewId === undefined ? {} : { crewId: item.crewId }),
         ...(item.host === undefined ? {} : { host: item.host }),
       };
     case "ready":
-      return { kind: "ready", taskId: item.sourceKey };
+      return { ...crew, kind: "ready", taskId: item.sourceKey };
     case "chat":
-      return { kind: "chat", ...(item.turnId === undefined ? {} : { turnId: item.turnId }) };
+      return {
+        ...crew,
+        kind: "chat",
+        ...(item.turnId === undefined ? {} : { turnId: item.turnId }),
+      };
   }
 }
 
