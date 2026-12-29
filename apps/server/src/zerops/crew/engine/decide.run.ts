@@ -1143,11 +1143,29 @@ const setUpFailedCopies = (b: Builder, where: (member: MemberRecord) => boolean)
   }
 };
 
-/** The person stops a start still waiting for its copies: nothing of it begins. */
-const stopStart = (b: Builder, starting: StartingRun): void => {
+const clearStart = (b: Builder, starting: StartingRun): void => {
   b.cancel(RUN_START_WAKE, starting.run.id, "the start was stopped");
   b.emit({ _tag: "RunStartUpdated", starting: null });
   clearDraftRows(b);
+};
+
+/** A stopped start has no run to send its first and final progress to HQ. */
+const stopStart = (b: Builder, starting: StartingRun): void => {
+  clearStart(b, starting);
+  const { from } = starting.run;
+  if (from?.task === undefined) return;
+  b.effect(
+    {
+      kind: "crew.taskProgress",
+      taskId: from.task,
+      seq: b.state.headSeq,
+      startedIn: from.conversationId,
+      state: "stopped",
+      done: 0,
+      total: 0,
+    },
+    from.task,
+  );
 };
 
 /**
@@ -2115,6 +2133,14 @@ export const runProgress = (
  */
 export const heldBoardTasks = (state: CrewState): ReadonlyArray<readonly [string, CrewTaskHold]> =>
   [
+    // HQ can repeat the brief until it hears that the start stopped.
+    ...Object.values(state.effects).flatMap(({ payload }) =>
+      payload.kind === "crew.taskProgress" &&
+      payload.state === "stopped" &&
+      payload.startedIn !== undefined
+        ? [[payload.taskId, "waits"] as const]
+        : [],
+    ),
     [runFrom(state.run) === "none" ? undefined : state.run?.from?.task, "works"] as const,
     [state.starting?.run.from?.task, "works"] as const,
     [state.upNext?.press.from?.task, "waits"] as const,
@@ -2129,7 +2155,7 @@ export const heldBoardTasks = (state: CrewState): ReadonlyArray<readonly [string
  */
 export const boardTaskStopped = (b: Builder, task: string): void => {
   const starting = b.state.starting;
-  if (starting?.run.from?.task === task) stopRun(b, starting.run.id);
+  if (starting?.run.from?.task === task) clearStart(b, starting);
   const run = b.state.run;
   if (run?.from?.task === task && runTransition(runFrom(run), { type: "stop" }).kind === "moved") {
     stopRun(b, run.id);

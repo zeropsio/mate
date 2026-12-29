@@ -5377,6 +5377,36 @@ const progressWords = (w: CrewWorld) =>
 
 const FOR_TASK = { conversationId: "mate-thread", task: "task-7" } as const;
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | startedIn: from.conversationId, → startedIn: from.task,
+it("CD-STOPSTART: If a person stops a start or a tree refuses it, the crew holds off repeat briefs until HQ hears that the Board task stopped", () => {
+  for (const cause of ["stop", "refusal", "hq"]) {
+    const w = new CrewWorld().apply(home(lead(), poolWriter("backend")));
+    w.tell(
+      {
+        _tag: "Press",
+        press: { _tag: "start", ...OPTIONS, draft: { number: 3 }, from: FOR_TASK },
+        door: { refusal: null },
+        changes: [DRAFT],
+      },
+      OTHER,
+    );
+    const runId = w.state.starting!.run.id;
+    if (cause === "hq") {
+      hqStopped(w, FOR_TASK.task);
+      expect([heldBoardTasks(w.state), progressWords(w)]).toEqual([[], []]);
+      continue;
+    }
+    if (cause === "stop") w.press({ _tag: "stop", runId }, PERSON);
+    else w.settle("crew.tree.start", "apppool-1", { kind: "fetch-refused", detail: "" });
+    expect(progressWords(w)).toMatchObject([
+      { taskId: "task-7", startedIn: "mate-thread", state: "stopped", done: 0, total: 0 },
+    ]);
+    expect(heldBoardTasks(w.state)).toEqual([["task-7", "waits"]]);
+    w.settle("crew.taskProgress", undefined, { outcome: "kept" });
+    expect([w.state.starting, w.state.run, heldBoardTasks(w.state)]).toEqual([null, null, []]);
+  }
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | was.total === now.total → true
 it("CD116: A crew run started for a Board task tells HQ its progress once per move of its state or its pieces, each word numbered above the last, and a run for no task tells nothing; breaks: the Board shows the crew at its first word while it works on, or HQ is told a word at every step", () => {
   const w = new CrewWorld();
@@ -5552,6 +5582,69 @@ it.effect(
         [],
         [],
       ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/effects/taskProgress.ts | startedIn !== undefined && word.state === "stopped" → false
+it.effect(
+  "CD-STOPWORD: A start stopped before its run began tells HQ its start, a word at work and then the stop, each numbered above the last; breaks: HQ takes the stop of a task taken again on the same Mate for the earlier take's, and the task stays at work for good",
+  () =>
+    Effect.gen(function* () {
+      const w = new CrewWorld().apply(home(lead(), poolWriter("backend")));
+      w.tell(
+        {
+          _tag: "Press",
+          press: { _tag: "start", ...OPTIONS, draft: { number: 3 }, from: FOR_TASK },
+          door: { refusal: null },
+          changes: [DRAFT],
+        },
+        OTHER,
+      );
+      w.press({ _tag: "stop", runId: w.state.starting!.run.id }, PERSON);
+      const row: EffectRow = {
+        ...w.pending("crew.taskProgress")!,
+        conversationId: w.state.ownerId,
+        ownerKind: "crew",
+        state: "running",
+        attempt: 1,
+        availableAt: w.now,
+        claimedBoot: BootId.make("boot-1"),
+        lastError: null,
+        outcome: null,
+        settleAttempt: 0,
+      };
+      const told: Array<readonly [string, number]> = [];
+      const run = (silentOn?: string) =>
+        Effect.flatMap(
+          makeTaskProgress.pipe(
+            Effect.provideService(
+              TakenTasks,
+              TakenTasks.of({
+                started: () => Effect.sync(() => (told.push(["started", 0]), { outcome: "kept" })),
+                picture: () => Effect.die("not read"),
+                stillTaken: () => Effect.die("not read"),
+                progress: ({ state, seq }) =>
+                  Effect.sync(() => {
+                    told.push([state, seq]);
+                    return state === silentOn
+                      ? { outcome: "unreachable", why: "timed out" }
+                      : { outcome: "kept" };
+                  }),
+              }),
+            ),
+          ),
+          (handler) => handler.run(row),
+        );
+      const silent = yield* run("working");
+      const unheard = told.splice(0).map(([word]) => word);
+      const heard = yield* run();
+      expect([silent._tag, unheard, heard._tag, told.map(([word]) => word)]).toEqual([
+        "Retry",
+        ["started", "working"],
+        "Done",
+        ["started", "working", "stopped"],
+      ]);
+      expect(told[2]![1]).toBeGreaterThan(told[1]![1]);
     }),
 );
 

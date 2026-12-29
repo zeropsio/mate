@@ -3,7 +3,9 @@
  * progress of the crew run for a Board task its person took on this Mate. It queues on the task's
  * lane, so its words reach HQ in the order the crew said them. A run's first word tells HQ first
  * that the task started (`TakenTasks.started`) in the conversation the run's card stands in, so a
- * task a crew had up next reads at work once the crew's run begins.
+ * task a crew had up next reads at work once the crew's run begins. A first word that is a stop (a
+ * start stopped before its run began) follows a word at work: HQ takes a stop that comes first after
+ * an earlier take on the same Mate for that take's, late, and drops it.
  *
  * It settles `ok` with HQ's answer, a refusal included (the task no longer taken here, or an HQ
  * from before the route, which answers it `404`: telling it again says no again), logged; HQ not
@@ -47,6 +49,15 @@ export const makeTaskProgress = Effect.map(
                 status: start.status,
                 code: start.code,
               });
+            }
+          }
+          // HQ takes a stop as the first word of a task taken again here for the earlier take's.
+          if (startedIn !== undefined && word.state === "stopped") {
+            const first = yield* Effect.interruptible(
+              port.value.progress({ ...word, seq: word.seq - 1, state: "working" }),
+            );
+            if (first.outcome === "unreachable") {
+              return { _tag: "Retry", reason: `HQ did not answer: ${first.why}` } as const;
             }
           }
           const answer = yield* Effect.interruptible(port.value.progress(word));
