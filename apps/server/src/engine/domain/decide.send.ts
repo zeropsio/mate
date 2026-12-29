@@ -307,17 +307,25 @@ const lastAdmitted = (state: ConversationState): RunRecord | undefined =>
     undefined,
   );
 
+const ordinalOf = (id: RunId): number => Number(id.slice(id.lastIndexOf("/") + 1));
+
 /**
  * Whether `seen`, a turn the engine holds no more, ended long before `run` began. It drops only old
- * ended runs, so an ordinal it gave out is a run that ended. Where what `run` goes on with was
- * dropped too, nobody can tell it from the turn seen, and the Stop is obeyed.
+ * ended runs, so an ordinal it gave out is a run that ended. A run goes on only with an older one:
+ * where one no older than the turn seen was dropped from what `run` goes on with, it can be that
+ * turn, and the Stop is obeyed.
  */
 const longOver = (state: ConversationState, seen: RunId, run: RunRecord): boolean => {
-  const ordinal = Number(seen.slice(seen.lastIndexOf("/") + 1));
+  const ordinal = ordinalOf(seen);
   return (
     ordinal < state.nextRunOrdinal &&
     deriveRunId(state.conversationId, ordinal) === seen &&
-    !goesOnWith(state, run, ({ joins }) => joins !== null && state.runs[joins] === undefined)
+    !goesOnWith(
+      state,
+      run,
+      ({ joins }) =>
+        joins !== null && state.runs[joins] === undefined && ordinalOf(joins) >= ordinal,
+    )
   );
 };
 
@@ -325,6 +333,7 @@ const longOver = (state: ConversationState, seen: RunId, run: RunRecord): boolea
  * A Stop that lists the words its control drew (`drawn`) finds another's turn when the run at
  * work is not the one its person saw (`seen`), goes on with neither and carries none of those
  * words; with none at work, when such a run was the last one admitted, after `seen` ended.
+ * A control draws another Mate's message and a brief as waiting too: those are no words of its person.
  */
 const anothersTurn = (
   state: ConversationState,
@@ -334,7 +343,11 @@ const anothersTurn = (
   const active = state.activeRunId === null ? undefined : state.runs[state.activeRunId];
   const last = active ?? lastAdmitted(state);
   if (last === undefined || last.admittedAt === null) return false;
-  if (goesOnWith(state, last, isOf([seen, ...drawn]))) return false;
+  const words = drawn.filter((id) => {
+    const run = state.runs[id];
+    return run === undefined || ownWords(run);
+  });
+  if (goesOnWith(state, last, isOf([seen, ...words]))) return false;
   if (state.runs[seen] === undefined) return longOver(state, seen, last);
   if (active !== undefined) return true;
   const runs = Object.values(state.runs);
