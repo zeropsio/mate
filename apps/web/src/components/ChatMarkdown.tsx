@@ -27,12 +27,7 @@ import {
   WorkflowIcon,
   WrapTextIcon,
 } from "lucide-react";
-import type {
-  EnvironmentId,
-  ScopedThreadRef,
-  ServerProviderSkill,
-  ThreadLinkedPullRequest,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef, ServerProviderSkill } from "@t3tools/contracts";
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
 import { isAgentCard } from "@t3tools/shared/agentCards";
 import { GITHUB_ALERT_WORDS } from "@t3tools/shared/messagePreview";
@@ -151,26 +146,18 @@ import { useOwnPictureOrigins } from "../assets/ownPictureOrigins";
 import { cn } from "../lib/utils";
 import { useRemoteOpenResolution, type RemoteOpenMode } from "../remoteOpen";
 import { useRightPanelStore } from "../rightPanelStore";
-import { readThreadShell, useProjects } from "../state/entities";
 import { serverEnvironment } from "../state/server";
 import { shellEnvironment } from "../state/shell";
 import { useAtomCommand } from "../state/use-atom-command";
-import { useMateCommand } from "~/zerops/accountEnvironments";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { projectEnvironment } from "../state/projects";
-import { threadEnvironment } from "../state/threads";
 import {
   claimWorkspaceBasenameLookup,
   needsWorkspaceBasenameLookup,
   pickWorkspaceBasenameMatch,
   WORKSPACE_BASENAME_LOOKUP_LIMIT,
 } from "../workspaceBasenameLookup";
-import {
-  findProjectForChangeRequest,
-  matchesLinkedPullRequestUrl,
-  parseChangeRequestUrl,
-  useOpenChangeRequestLink,
-} from "~/lib/openPullRequestLink";
+import { useOpenChangeRequestLink } from "~/lib/openPullRequestLink";
 import { useCopyToClipboard, writeTextToClipboard } from "../hooks/useCopyToClipboard";
 import { resolvePathLinkTarget } from "../terminal-links";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -2389,9 +2376,6 @@ function useChatMarkdownState({
   const searchProjectEntries = useAtomQueryRunner(projectEnvironment.searchEntries, {
     reportFailure: false,
   });
-  const updateThreadMetadata = useMateCommand(threadEnvironment.updateMetadata, {
-    reportFailure: false,
-  });
   const environmentId = threadRef?.environmentId ?? explicitEnvironmentId ?? null;
   const remoteOpen = useRemoteOpenResolution(environmentId);
   const canUseShellActions = canUseMarkdownFileShellActions(
@@ -2401,7 +2385,6 @@ function useChatMarkdownState({
   );
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const ownOrigins = useOwnPictureOrigins(environmentId);
-  const projects = useProjects();
   const availableEditors = serverConfig?.availableEditors;
   const [preferredEditor] = usePreferredEditor(availableEditors);
   const preferredEditorMenuLabel = openInEditorMenuLabel(preferredEditor);
@@ -2479,48 +2462,6 @@ function useChatMarkdownState({
     event.clipboardData.setData("text/html", payload.html);
   }, []);
   const openChangeRequestLink = useOpenChangeRequestLink();
-  const resolveThreadPullRequest = useCallback(
-    (href: string): ThreadLinkedPullRequest | null => {
-      if (threadRef === undefined || readThreadShell(threadRef) === null) return null;
-      const parsed = parseChangeRequestUrl(href);
-      if (parsed === null) return null;
-      const project = findProjectForChangeRequest(
-        projects.filter((candidate) => candidate.environmentId === threadRef.environmentId),
-        parsed,
-      );
-      if (project === undefined) return null;
-      return {
-        projectId: project.id,
-        repository: project.repositoryIdentity?.displayName ?? parsed.repository,
-        number: parsed.number,
-        url: href,
-      };
-    },
-    [projects, threadRef],
-  );
-  const updateThreadPullRequestLink = useCallback(
-    async (href: string, linked: boolean) => {
-      if (threadRef === undefined) return;
-      const linkedPullRequest = linked ? resolveThreadPullRequest(href) : null;
-      if (linked && linkedPullRequest === null) {
-        throw new Error("The pull request is not available in this environment.");
-      }
-      if (!linked) {
-        const currentPullRequest = readThreadShell(threadRef)?.linkedPullRequest;
-        if (currentPullRequest == null || !matchesLinkedPullRequestUrl(currentPullRequest, href)) {
-          return;
-        }
-      }
-      const result = await updateThreadMetadata({
-        environmentId: threadRef.environmentId,
-        input: { threadId: threadRef.threadId, linkedPullRequest },
-      });
-      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-        throw squashAtomCommandFailure(result);
-      }
-    },
-    [resolveThreadPullRequest, threadRef, updateThreadMetadata],
-  );
   const findWorkspaceBasenameMatch = useCallback(
     async (workspaceRelativePath: string) => {
       if (!cwd || environmentId === null || !needsWorkspaceBasenameLookup(workspaceRelativePath)) {
@@ -2644,12 +2585,10 @@ function useChatMarkdownState({
       onTaskListChange,
       openChangeRequestLink,
       ownOrigins,
-      resolveThreadPullRequest,
       resolvedTheme,
       skills,
       text,
       threadRef,
-      updateThreadPullRequestLink,
     }),
     [
       cwd,
@@ -2663,12 +2602,10 @@ function useChatMarkdownState({
       onTaskListChange,
       openChangeRequestLink,
       ownOrigins,
-      resolveThreadPullRequest,
       resolvedTheme,
       skills,
       text,
       threadRef,
-      updateThreadPullRequestLink,
     ],
   );
   return { componentState, handleCopy };
@@ -2836,16 +2773,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
     );
   },
   a: function MarkdownAnchor({ node, href, children, title: _title, ...props }) {
-    const {
-      cwd,
-      markdownFileLinkMetaByHref,
-      threadRef,
-      openChangeRequestLink,
-      resolveThreadPullRequest,
-      updateThreadPullRequestLink,
-      fileLinkChip,
-      text,
-    } = use(ChatMarkdownRendererContext);
+    const { cwd, markdownFileLinkMetaByHref, openChangeRequestLink, fileLinkChip, text } = use(
+      ChatMarkdownRendererContext,
+    );
     // A Mate's answer in its conversation: a change link there opens the change's sheet.
     const inAnswer = use(ChatMarkdownChangeNumbersContext);
     const {
@@ -2905,41 +2835,14 @@ const CHAT_MARKDOWN_COMPONENTS = {
             event.stopPropagation();
             const api = readLocalApi();
             if (!api) return;
-            const pullRequest = resolveThreadPullRequest(resolvedHref);
-            const currentPullRequest =
-              threadRef === undefined ? null : readThreadShell(threadRef)?.linkedPullRequest;
-            const threadLinkAction =
-              currentPullRequest != null &&
-              matchesLinkedPullRequestUrl(currentPullRequest, resolvedHref)
-                ? "unlink-from-thread"
-                : pullRequest === null
-                  ? undefined
-                  : "link-to-thread";
             void showExternalLinkContextMenu({
               href: resolvedHref,
-              threadLinkAction,
               position: { x: event.clientX, y: event.clientY },
               showContextMenu: (items, position) => api.contextMenu.show(items, position),
               openExternal: (target) => api.shell.openExternal(target),
               copyLink: (target) => writeTextToClipboard(target, "link"),
-              updateThreadLink: updateThreadPullRequestLink,
               reportFailure: (operation, cause) => {
                 reportMarkdownActionFailure({ operation, target: resolvedHref }, cause);
-                if (
-                  operation === "link-pull-request-to-thread" ||
-                  operation === "unlink-pull-request-from-thread"
-                ) {
-                  noticeDoor.add(
-                    noticeDoor.stacked({
-                      type: "error",
-                      title:
-                        operation === "link-pull-request-to-thread"
-                          ? "Unable to link pull request"
-                          : "Unable to unlink pull request",
-                      description: failureWords(cause, "The request failed."),
-                    }),
-                  );
-                }
               },
             });
           }}

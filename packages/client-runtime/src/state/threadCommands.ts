@@ -18,7 +18,6 @@ import type {
   RespondToThreadApprovalInput,
   RespondToThreadUserInputInput,
   DismissThreadUserInputInput,
-  SetThreadInteractionModeInput,
   SetThreadRuntimeModeInput,
   StartThreadTurnInput,
   UnarchiveThreadInput,
@@ -32,7 +31,6 @@ import {
   engineAnswerOriginAsk,
   engineAnswerVaultAsk,
   engineSetArchived,
-  engineSetInteractionMode,
   engineSetRuntimeMode,
   engineUpdateMetadata,
   modelCapabilitiesIn,
@@ -104,13 +102,6 @@ export function createThreadEnvironmentAtoms<R, E>(
       label: "environment-data:commands:thread:set-runtime-mode",
       execute: (input: SetThreadRuntimeModeInput, registry, environmentId) =>
         viaEngine(registry, environmentId, engineSetRuntimeMode(environmentId, input)),
-      scheduler,
-      concurrency,
-    }),
-    setInteractionMode: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:set-interaction-mode",
-      execute: (input: SetThreadInteractionModeInput, registry, environmentId) =>
-        viaEngine(registry, environmentId, engineSetInteractionMode),
       scheduler,
       concurrency,
     }),

@@ -200,10 +200,6 @@ interface ConversationSendInput {
     ReturnType<typeof useLocalDispatchState>,
     "beginLocalDispatch" | "resetLocalDispatch" | "isSendBusy"
   >;
-  updateThreadMetadata: (value: {
-    environmentId: EnvironmentId;
-    input: { threadId: ThreadId; title: string };
-  }) => Promise<AtomCommandResult<unknown, unknown>>;
   /** What the person changed (the agent or model, the mode), when the turn is to carry it. */
   persistThreadSettingsForNextTurn: (
     input: NextTurnSettings,
@@ -254,7 +250,6 @@ export function useConversationSend(input: ConversationSendInput) {
     setThreadError,
     setOptimisticUserMessages,
     setFeedbackSubmissionsByThreadKey,
-    updateThreadMetadata,
     persistThreadSettingsForNextTurn,
     turnContextFor,
     isShowingThisConversation,
@@ -650,7 +645,6 @@ export function useConversationSend(input: ConversationSendInput) {
       outgoingText: outgoingMessageText,
       selectedModel: ctxSelectedModel,
       modelSelection: ctxSelectedModelSelection,
-      firstMessage: isFirstMessage,
     } = route.message;
     const threadIdForSend = activeThread.id;
     // Every send knows its ids: one whose answer never came goes again with the same ones.
@@ -1061,25 +1055,16 @@ export function useConversationSend(input: ConversationSendInput) {
         return goesAgain ? "goes-again" : declined(failureWhy);
       };
 
-      // A page's ask never names the thread. Settings and attachments must both settle before dispatch.
-      const titleResult =
-        isFirstMessage && isServerThread && attemptIds?.fromPanel !== true
-          ? await updateThreadMetadata({
-              environmentId,
-              input: { threadId: threadIdForSend, title },
-            })
-          : undefined;
-      const settingsResult =
-        titleResult?._tag !== "Failure" && isServerThread
-          ? await persistThreadSettingsForNextTurn({
-              threadId: threadIdForSend,
-              createdAt: messageCreatedAt,
-              ...(ctxSelectedModel ? { modelSelection: ctxSelectedModelSelection } : {}),
-              runtimeMode,
-            })
-          : undefined;
+      // Settings and attachments must both settle before dispatch.
+      const settingsResult = isServerThread
+        ? await persistThreadSettingsForNextTurn({
+            threadId: threadIdForSend,
+            createdAt: messageCreatedAt,
+            ...(ctxSelectedModel ? { modelSelection: ctxSelectedModelSelection } : {}),
+            runtimeMode,
+          })
+        : undefined;
       const turnAttachmentsResult = await settlePromise(() => turnAttachmentsPromise);
-      if (titleResult?._tag === "Failure") return failTurn(titleResult, "prepare");
       if (settingsResult?._tag === "Failure") return failTurn(settingsResult, "prepare");
       if (turnAttachmentsResult._tag === "Failure")
         return failTurn(turnAttachmentsResult, "prepare");

@@ -25,7 +25,3 @@ export const THREAD_STATUS_TONE_CLASSES: Record<ThreadStatusToneId, ThreadStatus
 export function threadStatusToneTextClass(toneId: ThreadStatusToneId): string {
   return THREAD_STATUS_TONE_CLASSES[toneId].textClass;
 }
-
-export function isTrailingDoubleClick(detail: number): boolean {
-  return detail > 1;
-}

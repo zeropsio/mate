@@ -4876,7 +4876,6 @@ function ConversationView(props: ChatViewProps) {
       setOptimisticUserMessages,
       setFeedbackSubmissionsByThreadKey,
       localDispatch: { beginLocalDispatch: beginSend, resetLocalDispatch, isSendBusy },
-      updateThreadMetadata,
       persistThreadSettingsForNextTurn,
       turnContextFor,
       onTurnContextTold: (notes, vaultChanges) => {

@@ -4,7 +4,6 @@ import type { ContextMenuItem } from "@t3tools/contracts";
 export type ThreadActionMenuId =
   | "new-thread-on-branch"
   | "filter-by-project"
-  | "rename"
   | "mark-unread"
   | "copy"
   | "copy-path"
@@ -45,8 +44,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    { id: "rename", label: "Rename thread", icon: "pencil", separatorBefore: true },
-    { id: "mark-unread", label: "Mark unread", icon: "mail-open" },
+    { id: "mark-unread", label: "Mark unread", icon: "mail-open", separatorBefore: true },
     ...(state.projectFilter
       ? [
           {

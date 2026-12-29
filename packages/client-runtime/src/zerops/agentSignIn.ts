@@ -147,10 +147,6 @@ export function signInPhrase(mateName: string): ReadonlyArray<SignInPhrasePart> 
   return [{ text: `You sign ${mateName} in with your ` }, ...brands, { text: " subscription" }];
 }
 
-/** The words of {@link signInPhrase}, whole. */
-export const signInPhraseWords = (parts: ReadonlyArray<SignInPhrasePart>): string =>
-  parts.map((part) => part.text).join("");
-
 const AGENT_ORDER: ReadonlyArray<ZeropsAgentId> = ["claude-code", "codex", "antigravity", "grok"];
 
 const isAgentId = (value: string): value is ZeropsAgentId =>

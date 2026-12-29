@@ -31,7 +31,7 @@ function failureToast(title: string, error: unknown) {
 }
 
 /**
- * The per-thread action menu (rename, copy, archive…) as a self-contained hook, for surfaces
+ * The per-thread action menu (copy, archive…) as a self-contained hook, for surfaces
  * other than the sidebar row — today the chat header. Renders through the native context-menu
  * bridge and dispatches through the same mutations the sidebar uses.
  */
@@ -39,11 +39,10 @@ export function useThreadActionMenu(input: {
   readonly threadRef: ScopedThreadRef | null;
   /** Fallback for "Copy path" when the thread has no worktree. */
   readonly projectCwd: string | null;
-  readonly onStartRename: () => void;
   /** The thread is an automated Mate's: no new thread is offered from it. */
   readonly automatedMate?: boolean;
 }) {
-  const { threadRef, projectCwd, onStartRename, automatedMate = false } = input;
+  const { threadRef, projectCwd, automatedMate = false } = input;
   const { archiveThread } = useThreadActions();
   const handleNewThread = useNewThreadHandler();
   const markThreadUnread = useUiStateStore((s) => s.markThreadUnread);
@@ -102,9 +101,6 @@ export function useThreadActionMenu(input: {
             }
             return;
           }
-          case "rename":
-            onStartRename();
-            return;
           case "mark-unread":
             markThreadUnread(scopedThreadKey(threadRef), thread.latestTurn?.completedAt);
             return;
@@ -159,15 +155,10 @@ export function useThreadActionMenu(input: {
       copyThreadIdToClipboard,
       handleNewThread,
       markThreadUnread,
-      onStartRename,
       projectCwd,
       threadRef,
     ],
   );
 
-  const closeMenu = useCallback(() => {
-    void readLocalApi()?.contextMenu.close();
-  }, []);
-
-  return { openMenu, closeMenu };
+  return { openMenu };
 }

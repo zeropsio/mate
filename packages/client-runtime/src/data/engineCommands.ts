@@ -712,9 +712,3 @@ export const engineSetRuntimeMode =
       conversationId: input.threadId,
       runtimeMode: input.runtimeMode,
     });
-
-/**
- * Plan mode on an engine conversation goes with each message (`engineStartTurn`): there is no
- * thread-wide mode to set, so nothing is sent and nothing is lost.
- */
-export const engineSetInteractionMode = () => Effect.succeed<EngineAcceptance>({ seq: 0 });

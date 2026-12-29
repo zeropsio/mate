@@ -149,9 +149,6 @@ function LeftSendTo({
   const whileHeld = useWhileMateHeld(environmentId);
   const startTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
   const sendToCrew = useMateCommand(crewCommands.command, { reportFailure: false });
-  const nameConversation = useMateCommand(threadEnvironment.updateMetadata, {
-    reportFailure: false,
-  });
 
   useEffect(() => {
     for (const image of images ?? [])
@@ -322,35 +319,29 @@ function LeftSendTo({
       ...(modelChanged ? { modelSelection: chosen.modelSelection } : {}),
       ...(chosen.runtimeMode === thread.runtimeMode ? {} : { runtimeMode: chosen.runtimeMode }),
     };
-    const named = message.firstMessage
-      ? await nameConversation({ environmentId, input: { threadId, title } })
-      : undefined;
-    const result =
-      named?._tag === "Failure"
-        ? named
-        : await startTurn({
-            environmentId,
-            input: {
-              commandId: ids.commandId,
-              threadId,
-              message: { messageId, role: "user", text: message.outgoingText, attachments },
-              modelSelection: chosen.modelSelection,
-              titleSeed: title,
-              ...(context.notes.length > 0 ? { agentNotes: context.notes } : {}),
-              runtimeMode: chosen.runtimeMode,
-              ...(Object.keys(changed).length > 0 ? { changed } : {}),
-              interactionMode: DEFAULT_INTERACTION_MODE,
-              ...(message.forBoard ? { forBoard: true as const } : {}),
-              ...(about === undefined ? {} : { about }),
-              ...(going.kind === "queue" ? { queued: true as const } : {}),
-              createdAt,
-            },
-          });
+    const result = await startTurn({
+      environmentId,
+      input: {
+        commandId: ids.commandId,
+        threadId,
+        message: { messageId, role: "user", text: message.outgoingText, attachments },
+        modelSelection: chosen.modelSelection,
+        titleSeed: title,
+        ...(context.notes.length > 0 ? { agentNotes: context.notes } : {}),
+        runtimeMode: chosen.runtimeMode,
+        ...(Object.keys(changed).length > 0 ? { changed } : {}),
+        interactionMode: DEFAULT_INTERACTION_MODE,
+        ...(message.forBoard ? { forBoard: true as const } : {}),
+        ...(about === undefined ? {} : { about }),
+        ...(going.kind === "queue" ? { queued: true as const } : {}),
+        createdAt,
+      },
+    });
     if (result._tag === "Success") {
       settleSent();
       // Cancelled or refused later, its words come back in the conversation's composer.
       sentIn(scopedThreadKey(threadRef)).add(messageId);
-      if (named !== result && "value" in result)
+      if ("value" in result)
         receipts?.accepted(
           environmentId,
           messageId,
@@ -363,7 +354,7 @@ function LeftSendTo({
       context.told();
       return;
     }
-    receipts?.failed(environmentId, messageId, named?._tag !== "Failure");
+    receipts?.failed(environmentId, messageId, true);
     if (!accountStillOpen()) return;
     const error = squashAtomCommandFailure(result);
     const interrupted = isAtomCommandInterrupted(result);

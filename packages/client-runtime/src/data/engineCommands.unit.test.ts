@@ -19,7 +19,6 @@ import {
   engineRefusalCode,
   engineInterruptTurn,
   engineRespondToUserInput,
-  engineSetInteractionMode,
   engineStartTurn,
   engineStopWork,
   engineUpdateMetadata,
@@ -898,22 +897,18 @@ it.effect(
 );
 
 // witness: packages/client-runtime/src/data/engineCommands.ts | { interactionMode: "plan" as const } → { interactionMode: "default" as const }
-it.effect(
-  "ST72: An interaction mode change is never sent on its own: the mode goes with the next message",
-  () =>
-    Effect.gen(function* () {
-      const r = rig(1);
-      yield* r.run(viaEngine(r.registry, ENV, engineSetInteractionMode));
-      expect(r.calls).toEqual([]);
-      yield* r.run(
-        viaEngine(
-          r.registry,
-          ENV,
-          engineStartTurn(ENV, { ...turn(), interactionMode: "plan" } as never),
-        ),
-      );
-      expect(r.calls).toMatchObject([{ kind: "send", interactionMode: "plan" }]);
-    }),
+it.effect("ST72: The interaction mode goes with the message sent in it", () =>
+  Effect.gen(function* () {
+    const r = rig(1);
+    yield* r.run(
+      viaEngine(
+        r.registry,
+        ENV,
+        engineStartTurn(ENV, { ...turn(), interactionMode: "plan" } as never),
+      ),
+    );
+    expect(r.calls).toMatchObject([{ kind: "send", interactionMode: "plan" }]);
+  }),
 );
 
 // witness: packages/client-runtime/src/data/engineCommands.ts | attachments, → attachments: attachments.filter((attachment) => attachment.type === "image"),

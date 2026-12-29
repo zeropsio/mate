@@ -2,7 +2,7 @@ import { useMateVoice } from "../../zerops/mateVoiceContext";
 import { taskTitle, type ConversationTask } from "../../zerops/automatedMate.logic";
 import { useMateRow } from "~/zerops/useMateRow";
 import { MateLinkMarker } from "../zerops/MateLinkMarker";
-import { useMateCommand, useTryMateAgain } from "../../zerops/accountEnvironments";
+import { useTryMateAgain } from "../../zerops/accountEnvironments";
 import type {
   EnvironmentId,
   EditorId,
@@ -11,10 +11,6 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import { ChevronDownIcon, EllipsisIcon, PanelBottomIcon } from "lucide-react";
 import {
   memo,
@@ -24,12 +20,9 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { isTrailingDoubleClick } from "../Sidebar.logic";
-import { Input } from "../ui/input";
 import { Button, InlineButton } from "../ui/button";
 import { ChiefOverviewButton } from "../zerops/chief/ChiefOverviewButton";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
@@ -43,7 +36,6 @@ import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useT3ProjectFileScripts } from "~/hooks/useT3ProjectFileScripts";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
 import { readLocalApi } from "~/localApi";
-import { threadEnvironment } from "../../state/threads";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { useThreadShell } from "../../state/entities";
 import { useZeropsThreadActivity } from "~/zerops/useZeropsAgentActivity";
@@ -65,8 +57,6 @@ import { cn } from "~/lib/utils";
 import { usePanelDraws } from "./conversationWatch";
 import { useIsMobile, useMediaQuery } from "~/hooks/useMediaQuery";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
-import { failureWords } from "@t3tools/shared/failureWords";
-import { noticeDoor } from "~/lib/notices";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
@@ -112,27 +102,6 @@ interface ChatHeaderProps {
   /** The side panel's pages, for the app bar's last part (`MateAppBar`). */
   sidePanel: AppBarSidePanel;
 }
-
-/**
- * Rename commit rule shared with the sidebar's inline rename: trim, reject
- * empty (the caller toasts), and skip the mutation when nothing changed.
- */
-function resolveRenameCommit(input: {
-  readonly title: string;
-  readonly originalTitle: string;
-}): { action: "commit"; title: string } | { action: "reject-empty" } | { action: "noop" } {
-  const trimmed = input.title.trim();
-  if (trimmed.length === 0) return { action: "reject-empty" };
-  if (trimmed === input.originalTitle) return { action: "noop" };
-  return { action: "commit", title: trimmed };
-}
-
-// How long a click on the thread title waits before opening the action menu,
-// so a double-click-to-rename can cancel it first. Only the native desktop
-// menu needs this: it swallows input while open, so the wait must cover the
-// OS double-click interval. The browser fallback menu keeps seeing DOM
-// events (the second click dismisses it and dblclick still fires), so it
-// opens immediately.
 
 function shouldShowOpenInPicker(input: {
   readonly activeProjectName: string | undefined;
@@ -294,13 +263,12 @@ export const ChatHeader = memo(function ChatHeader({
   const activeThreadShell = useThreadShell(activeThreadRef);
   const spoken = activeThreadShell?.latestUserMessageAt != null;
   // A crewmate's chat is headed by the crewmate, and it is the crew engine's:
-  // no rename, no archive, no new session, no commit from here.
+  // no archive, no new session, no commit from here.
   const crewOrigin = activeThreadShell?.crew ?? null;
   const overviewDraws = usePanelDraws({ kind: "overview" });
   // A Mate's chat is headed by what the Mate is on in it — the subject its
   // row shows for the main chat (`agentActivity.ts`): the last task as the
   // person put it, not the chat's title, which names its first task forever.
-  // The title stays the rename target.
   // A task's conversation is named by its task, never by the brief its first message carried.
   const headline =
     activeThreadTask !== undefined
@@ -308,77 +276,20 @@ export const ChatHeader = memo(function ChatHeader({
       : mate === undefined
         ? activeThreadTitle
         : (mateActivity?.subject ?? activeThreadTitle);
-  const updateThreadMetadata = useMateCommand(threadEnvironment.updateMetadata, {
-    reportFailure: false,
-  });
-  // Inline rename, keyed by thread: navigating away drops an in-progress
-  // rename instead of committing stale text. Cleared on thread change (not
-  // just hidden) so returning to the thread doesn't revive the old draft.
-  const [renaming, setRenaming] = useState<{ threadId: ThreadId; title: string } | null>(null);
-  if (renaming !== null && renaming.threadId !== activeThreadId) {
-    setRenaming(null);
-  }
-  const renamingTitle = renaming?.threadId === activeThreadId ? renaming.title : null;
-  const renameCommittedRef = useRef(false);
-  const startRename = useCallback(() => {
-    renameCommittedRef.current = false;
-    setRenaming({ threadId: activeThreadId, title: activeThreadTitle });
-  }, [activeThreadId, activeThreadTitle]);
-  const commitRename = useCallback(
-    (title: string) => {
-      setRenaming(null);
-      const resolution = resolveRenameCommit({ title, originalTitle: activeThreadTitle });
-      if (resolution.action === "reject-empty") {
-        noticeDoor.add({ type: "warning", title: "Thread title cannot be empty" });
-        return;
-      }
-      if (resolution.action === "noop") return;
-      void updateThreadMetadata({
-        environmentId: activeThreadEnvironmentId,
-        input: { threadId: activeThreadId, title: resolution.title },
-      }).then((result) => {
-        if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-          const error = squashAtomCommandFailure(result);
-          noticeDoor.add({
-            type: "error",
-            title: "Failed to rename thread",
-            description: failureWords(error, "An error occurred."),
-          });
-        }
-      });
-    },
-    [activeThreadEnvironmentId, activeThreadId, activeThreadTitle, updateThreadMetadata],
-  );
-  const { openMenu, closeMenu } = useThreadActionMenu({
+  const { openMenu } = useThreadActionMenu({
     threadRef: isServerThread && crewOrigin === null ? activeThreadRef : null,
     projectCwd: activeProjectCwd,
-    onStartRename: startRename,
     automatedMate: automated,
   });
   const titleButtonRef = useRef<HTMLButtonElement | null>(null);
-  const openMenuFromTitle = useCallback(
-    (event: ReactMouseEvent<HTMLButtonElement>) => {
-      // The trailing click of a double-click belongs to rename, not the menu.
-      if (isTrailingDoubleClick(event.detail)) return;
-      const rect = titleButtonRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      openMenu({ x: rect.left, y: rect.bottom + 4 });
-    },
-    [openMenu],
-  );
-  const handleTitleDoubleClick = useCallback(
-    (event: ReactMouseEvent) => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      // The chevron is the explicit menu affordance; only the title text renames.
-      if ((event.target as HTMLElement).closest("[data-thread-title-chevron]") !== null) return;
-      closeMenu();
-      startRename();
-    },
-    [closeMenu, startRename],
-  );
+  const openMenuFromTitle = useCallback(() => {
+    const rect = titleButtonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    openMenu({ x: rect.left, y: rect.bottom + 4 });
+  }, [openMenu]);
   const handleHeaderContextMenu = useCallback(
     (event: ReactMouseEvent) => {
-      if (watching || renamingTitle !== null || crewOrigin !== null) return;
+      if (watching || crewOrigin !== null) return;
       // The right-side controls (git, scripts, open-in) keep their own
       // behavior, and the crew's faces are other conversations; the Mate, the
       // task after it and the line's empty stretch open the thread menu.
@@ -401,20 +312,7 @@ export const ChatHeader = memo(function ChatHeader({
       }
       openMenu({ x: event.clientX, y: event.clientY });
     },
-    [crewOrigin, isServerThread, onOpenProjectSettings, openMenu, renamingTitle, watching],
-  );
-  const handleRenameKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLInputElement>) => {
-      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-      if (event.key === "Enter") {
-        renameCommittedRef.current = true;
-        commitRename(event.currentTarget.value);
-      } else if (event.key === "Escape") {
-        renameCommittedRef.current = true;
-        setRenaming(null);
-      }
-    },
-    [commitRename],
+    [crewOrigin, isServerThread, onOpenProjectSettings, openMenu, watching],
   );
   // A Mate's conversation offers no project actions: the Mate runs what the
   // project needs.
@@ -429,31 +327,9 @@ export const ChatHeader = memo(function ChatHeader({
   const projectActionsInMenu = actionsCollapsed && (showProjectScripts || showOpenInPicker);
   const menuShown = projectActionsInMenu || terminalInMenu;
   if (!menuShown && actionsOpen) setActionsOpen(false);
-  // The chat's title as it is renamed: under a Mate — whose line says what the
-  // chat is about only on hover — over the line from the Mate's name, on the
-  // header's ground, so nothing on the line moves while it is edited; in
-  // upstream's header, in place of the title.
-  const renameInput = (over: boolean) =>
-    renamingTitle === null ? null : (
-      <Input
-        autoFocus
-        aria-label="Thread title"
-        className="min-w-0 flex-1"
-        unstyled={!over}
-        defaultValue={renamingTitle}
-        onBlur={(event) => {
-          if (renameCommittedRef.current) return;
-          commitRename(event.currentTarget.value);
-        }}
-        onFocus={(event) => event.currentTarget.select()}
-        onKeyDown={handleRenameKeyDown}
-      />
-    );
-  // What the chat is on: renamed in place, and the thread's menu on a click.
+  // What the chat is on; a click opens the thread's menu.
   const titleContent =
-    !watching && renamingTitle !== null ? (
-      renameInput(false)
-    ) : !watching && isServerThread ? (
+    !watching && isServerThread ? (
       <TooltipWhole
         render={
           <InlineButton
@@ -461,7 +337,6 @@ export const ChatHeader = memo(function ChatHeader({
             aria-label={`Thread actions for ${headline}`}
             aria-haspopup="menu"
             onClick={openMenuFromTitle}
-            onDoubleClick={handleTitleDoubleClick}
             className="group/thread-title min-w-0 max-w-full shrink text-left"
             tone="plain"
           />
@@ -472,7 +347,6 @@ export const ChatHeader = memo(function ChatHeader({
         <h2 className="min-w-0 truncate">{headline}</h2>
         <ChevronDownIcon
           aria-hidden
-          data-thread-title-chevron
           className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/thread-title:opacity-100 group-focus-visible/thread-title:opacity-100 pointer-coarse:opacity-100"
         />
       </TooltipWhole>

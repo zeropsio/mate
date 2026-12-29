@@ -149,7 +149,6 @@ interface PreparedSend {
   outgoingText: string;
   selectedModel: SendComposer["selectedModel"];
   modelSelection: SendComposer["selectedModelSelection"];
-  firstMessage: boolean;
 }
 
 export type SendRoute =
@@ -263,7 +262,6 @@ export function sendRoute(input: SendRouteInput): SendRoute {
       description: "This draft no longer points to an available project.",
     });
   }
-  const firstMessage = !input.isServerThread || thread.messages.length === 0;
 
   // A send may outlive edits to the composer. It keeps the content read at this press.
   const messageImages = [...images];
@@ -302,7 +300,6 @@ export function sendRoute(input: SendRouteInput): SendRoute {
     outgoingText,
     selectedModel: composer.selectedModel,
     modelSelection: composer.selectedModelSelection,
-    firstMessage,
   };
   // The crew engine holds a crewmate's messages itself, even during a running turn.
   const command = crewMessageCommand({ crew: input.crew }, { text, attachments: [] });
