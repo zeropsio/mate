@@ -17,26 +17,13 @@ export function PortalGate({
   return <PortalGateContext value={closed}>{children}</PortalGateContext>;
 }
 
-const PortalMarksContext = createContext<Readonly<Record<`data-${string}`, string>>>({});
-
 /**
- * Attributes every floating layer opened below carries on its portal: a surface's own mark on
- * what it opens elsewhere in the document (the design panel's popovers are the panel's).
+ * `Portal` as a floating layer renders it, closed by the nearest `PortalGate`; marked as one
+ * (`data-floating-layer`): a press in it is never a beginning of anything else (`textEnds`).
  */
-export function PortalMarks({
-  marks,
-  children,
-}: {
-  readonly marks: Readonly<Record<`data-${string}`, string>>;
-  readonly children: React.ReactNode;
-}) {
-  return <PortalMarksContext value={marks}>{children}</PortalMarksContext>;
-}
-
-/** `Portal` as a floating layer renders it, closed by the nearest `PortalGate`. */
 export function gatedPortal<Portal extends JSXElementConstructor<any>>(Portal: Portal) {
   return function GatedPortal(props: ComponentProps<Portal>) {
-    const marks = use(PortalMarksContext);
-    return use(PortalGateContext) ? null : <Portal {...marks} {...props} />;
+    const marked: ComponentProps<Portal> = { "data-floating-layer": "", ...props };
+    return use(PortalGateContext) ? null : <Portal {...marked} />;
   };
 }

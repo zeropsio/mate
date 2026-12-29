@@ -59,8 +59,6 @@ export function LinkCard({
     <div
       className="absolute top-0 left-0 w-72"
       data-canvas-chrome="design"
-      // The text open for writing stays open while the card has the keys (`FIELD_HOLDER`).
-      data-keeps-field=""
       onPointerDown={(event) => event.stopPropagation()}
       style={{
         // Under the words, clear of them, at the canvas's own size whatever its zoom.

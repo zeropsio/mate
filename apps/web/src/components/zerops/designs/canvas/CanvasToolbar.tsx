@@ -41,6 +41,7 @@ import { Toolbar } from "~/components/ui/toolbar";
 
 import { useDesignSession, useDesignSessionStore, type CanvasTool } from "../designSession";
 import { CanvasHandContext, useActs } from "./canvasHand";
+import { beginElse } from "./TextEditor";
 import { Tip } from "./Tip";
 
 interface ToolEntry {
@@ -81,6 +82,7 @@ export const CanvasToolbar = memo(function CanvasToolbar({
 }) {
   const tool = useDesignSession((s) => s.heldTool ?? s.tool);
   const setTool = useDesignSession((s) => s.setTool);
+  const store = useDesignSessionStore();
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const actById = useActs();
   const hand = use(CanvasHandContext);
@@ -95,7 +97,10 @@ export const CanvasToolbar = memo(function CanvasToolbar({
           aria-label={name}
           aria-pressed={tool === entry.tool}
           data-pressed={tool === entry.tool || undefined}
-          onClick={() => setTool(entry.tool)}
+          onClick={() => {
+            beginElse(store, "tool");
+            setTool(entry.tool);
+          }}
           size="icon-sm"
           variant="ghost"
         >
@@ -329,12 +334,22 @@ export function UndoPresses({
   const actById = useActs();
   const canUndo = useDesignSession((s) => s.mayEdit && s.undo.some((c) => c.by === "You"));
   const canRedo = useDesignSession((s) => s.mayEdit && s.redo.length > 0);
+  const store = useDesignSessionStore();
   const undo = useDesignSession((s) => s.undoChange);
   const redo = useDesignSession((s) => s.redoChange);
   return (
     <>
       <Tip keys={actById("undo")?.keys} label={actById("undo")?.name ?? "Undo"} side="bottom">
-        <Button aria-label="Undo" disabled={!canUndo} onClick={undo} size="icon-sm" variant="ghost">
+        <Button
+          aria-label="Undo"
+          disabled={!canUndo}
+          onClick={() => {
+            beginElse(store, "undo");
+            undo();
+          }}
+          size="icon-sm"
+          variant="ghost"
+        >
           <Undo2Icon aria-hidden />
         </Button>
       </Tip>
@@ -343,7 +358,10 @@ export function UndoPresses({
           <Button
             aria-label="Redo"
             disabled={!canRedo}
-            onClick={redo}
+            onClick={() => {
+              beginElse(store, "undo");
+              redo();
+            }}
             size="icon-sm"
             variant="ghost"
           >
@@ -360,8 +378,15 @@ export function RedoItem() {
   const actById = useActs();
   const canRedo = useDesignSession((s) => s.mayEdit && s.redo.length > 0);
   const redo = useDesignSession((s) => s.redoChange);
+  const store = useDesignSessionStore();
   return (
-    <MenuItem disabled={!canRedo} onClick={redo}>
+    <MenuItem
+      disabled={!canRedo}
+      onClick={() => {
+        beginElse(store, "undo");
+        redo();
+      }}
+    >
       <Redo2Icon aria-hidden />
       {actById("redo")?.name ?? "Redo"}
     </MenuItem>

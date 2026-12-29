@@ -611,6 +611,11 @@ export interface FramePort {
   readonly page: () => Promise<string | null>;
   /** The keys go into the screen's frame: to the element written in there (`text-edit`). */
   readonly focus: () => void;
+  /**
+   * The frame takes presses itself until called again with false: a right press on the words
+   * written in gets the browser's own menu for them (Cut, Copy, Paste).
+   */
+  readonly passPresses?: (on: boolean) => void;
   /** What the frame says of the element written in, and its keys, until the returned call. */
   readonly typing: (
     listener: (

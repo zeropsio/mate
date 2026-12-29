@@ -11,7 +11,6 @@ import { createDesignSession, DesignSessionContext, type FramePort } from "../de
 import type { FromFrame, ToFrame } from "../frame/protocol";
 import type { DesignSource } from "../source";
 import { Popover, PopoverPopup } from "~/components/ui/popover";
-import { PortalMarks } from "~/components/ui/portal-gate";
 
 import { keysAfterField } from "./canvasFocus";
 import { lookOnChoice, TextEditor } from "./TextEditor";
@@ -51,6 +50,8 @@ async function pressed(
     | readonly [number, WordMark]
     /** What the field holds after she types, as the browser leaves it. */
     | { readonly typed: (holding: string) => string }
+    /** Her words lose the keys (another window, the panel): the frame says left. */
+    | { readonly left: true }
   >,
 ) {
   const page = `<title>Home</title>\n<body>\n  <h1${look}>Sleep above<br>the clouds</h1>\n</body>\n`;
@@ -109,10 +110,12 @@ async function pressed(
   document.body.append(stage);
   const reached: Array<string> = [];
   const heard = (event: KeyboardEvent) => {
-    if (event.target instanceof Element && event.target.closest("[data-keeps-field]"))
+    if (event.target instanceof Element && event.target.closest("[data-canvas-chrome]"))
       reached.push(event.key);
   };
-  const capture = (event: KeyboardEvent) => keysAfterField(event, stage, queueMicrotask);
+  // The keys given back: to the words of the open text, else to the canvas, as the room does.
+  const home = () => (store.getState().editingText === null ? stage.focus() : frameElement.focus());
+  const capture = (event: KeyboardEvent) => keysAfterField(event, home, queueMicrotask);
   document.addEventListener("keydown", heard);
   document.addEventListener("keydown", capture, true);
   await act(async () =>
@@ -121,15 +124,12 @@ async function pressed(
         DesignSessionContext.Provider,
         { value: store },
         createElement(TextEditor),
-        // A picker the panel opens, where the document puts it: outside the panel, with its mark.
-        createElement(PortalMarks, {
-          marks: { "data-keeps-field": "" },
-          children: createElement(
-            Popover,
-            { open: true },
-            createElement(PopoverPopup, null, createElement("input", { "aria-label": "Hex" })),
-          ),
-        }),
+        // A picker the panel opens, where the document puts it: outside the panel.
+        createElement(
+          Popover,
+          { open: true },
+          createElement(PopoverPopup, null, createElement("input", { "aria-label": "Hex" })),
+        ),
       ),
     ),
   );
@@ -151,6 +151,20 @@ async function pressed(
   let seq = 0;
   const seen: Array<string | undefined> = [];
   for (const one of presses) {
+    if ("left" in one) {
+      seq += 1;
+      await tell({
+        kind: "typed",
+        laid: 0,
+        html: holding,
+        seq,
+        caret: 11,
+        anchor: 6,
+        done: "left",
+      });
+      seen.push(heading());
+      continue;
+    }
     if ("typed" in one) {
       holding = one.typed(holding);
       seq += 1;
@@ -320,7 +334,7 @@ it("CNV-FIELDLOOKS: Ana chooses a word in her open heading and presses ⌘B, the
   });
 });
 
-// witness: apps/web/src/components/zerops/designs/canvas/TextEditor.tsx | if (message.done === "left" && heldBeside(document.activeElement)) { → if (false) {
+// witness: apps/web/src/components/zerops/designs/canvas/TextEditor.tsx | if (message.done === "left" && !textEnds({ kind: "left" })) { → if (false) {
 it("CNV-FIELDLINK: Ana chooses a word in her open heading, presses ⌘K, the card taking the keys from her words and her heading staying open, chooses all in the card's field and writes a bare web address, Enter; then presses ⌘K on it again and takes the link off; no key of hers reaches the canvas; breaks: the card goes with her heading the moment it takes the keys, and no link can be written", async () => {
   const to = (value: string | null) => ({ property: "link", value }) as const;
   const { seen } = await pressed("", [to("example.com"), to(null)]);
@@ -332,7 +346,7 @@ it("CNV-FIELDLINK: Ana chooses a word in her open heading, presses ⌘K, the car
   ]);
 });
 
-// witness: apps/web/src/components/zerops/designs/canvas/LinkCard.tsx | aria-invalid={refused !== null} → aria-invalid={false}
+// witness: apps/web/src/components/zerops/designs/canvas/LinkCard.tsx | {refused === null ? null : <Text variant="note">{refused}</Text>} → {null}
 it("CNV-FIELDLINKREFUSED: Ana writes a script's address in the link card and presses Enter: the card stays with what she wrote and says under it why, her heading open and nothing put on; breaks: Enter gives the canvas the keys, the card and her heading close without a word", async () => {
   const { seen } = await pressed("", [{ property: "link", value: "javascript:alert(1)" }]);
   expect(seen).toEqual([
@@ -348,7 +362,7 @@ it("CNV-FIELDEMPTIED: Ana bolds a word in her open heading, then deletes all its
   expect(left).toBe("Sleep <br>the clouds");
 });
 
-// witness: apps/web/src/components/zerops/designs/canvas/TextEditor.tsx | if (fallen) return void store.getState().frame(screen)?.focus(); → if (false) return;
+// witness: apps/web/src/components/zerops/designs/canvas/textEnds.ts |       return false; →       return true;
 it("CNV-FIELDPANELWORD: Ana chooses a word in her open heading, picks a weight from the panel's list, then a colour from its picker: both go on that word alone, her heading open and the word chosen between the two; breaks: the list closing gives the canvas the keys and shuts her heading, and the colour goes on all its words or nowhere", async () => {
   const weight = { property: "font-weight", value: "600" } as const;
   const colour = { property: "color", value: "var(--color-primary)" } as const;
@@ -359,4 +373,23 @@ it("CNV-FIELDPANELWORD: Ana chooses a word in her open heading, picks a weight f
     ],
     left: 'Sleep <span class="font-semibold text-primary">above</span><br>the clouds',
   });
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/TextEditor.tsx | if (message.done === "left" && !textEnds({ kind: "left" })) { → if (message.done === "left" && false) {
+it("CNV-FIELDLEFT: Ana types in her open heading and her words lose the keys (she goes to another window, or into the panel): what she typed is saved at once, the heading stays open, and her next ⌘B on the word she chose bolds it; breaks: a closed laptop costs her sentence, or the heading shuts and her ⌘B goes nowhere", async () => {
+  const typed = (holding: string) => holding.replace("Sleep above", "Sleep above all");
+  // The frame first says the words as they were laid, then what she typed.
+  const laid = (holding: string) => holding;
+  const { seen } = await pressed("", [
+    { typed: laid },
+    { typed },
+    { left: true },
+    { toggle: "bold" },
+  ]);
+  expect(seen).toEqual([
+    "Sleep above<br>the clouds",
+    "Sleep above<br>the clouds",
+    "Sleep above all<br>the clouds",
+    "Sleep <strong>above</strong> all<br>the clouds",
+  ]);
 });

@@ -105,6 +105,7 @@ import { firstSheetPlace, nothingDrawn } from "./firstSheet";
 import { slideWith, useSlide } from "./useSlide";
 import { CanvasToolbar, RedoItem, UndoPresses, ZoomGroup, ZoomMenu } from "./CanvasToolbar";
 import { Tip } from "./Tip";
+import { beginElse } from "./TextEditor";
 import { play, playFrom, present } from "../io/playing";
 import { selectedWays } from "./presses";
 import { useCanvasHands } from "./useCanvasHands";
@@ -342,7 +343,12 @@ export function DesignCanvas({
           <CanvasAskContext value={asks && ((ask, how) => asks(ask, undefined, how))}>
             <CanvasMateContext value={mate}>
               <RoomPeopleContext value={people}>
-                <div className="relative flex size-full min-h-0 min-w-0 bg-background" ref={root}>
+                <div
+                  className="relative flex size-full min-h-0 min-w-0 bg-background"
+                  // The whole design: its canvas, panel, toolbar and column (`designOf`).
+                  data-design-canvas=""
+                  ref={root}
+                >
                   <CanvasStage
                     wholePast={past !== undefined && opensAt === undefined}
                     onBuild={uses ? onBuild : undefined}
@@ -1013,6 +1019,7 @@ function CanvasStage({
                         setLayersOpen(false);
                         return;
                       }
+                      beginElse(store, "column");
                       store.getState().setColumnPage(each.page);
                       setFront("list");
                     };
@@ -1056,6 +1063,7 @@ function CanvasStage({
                   <BarMore
                     zoom={zoomBehind}
                     onPage={(page) => {
+                      beginElse(store, "column");
                       store.getState().setColumnPage(page);
                       setFront("list");
                     }}
@@ -1169,7 +1177,10 @@ function CanvasStage({
                         aria-label="Properties"
                         aria-pressed={propertiesOpen}
                         data-pressed={propertiesOpen || undefined}
-                        onClick={() => setPropertiesOpen(!propertiesOpen)}
+                        onClick={() => {
+                          if (propertiesOpen) beginElse(store, "panel");
+                          setPropertiesOpen(!propertiesOpen);
+                        }}
                         size="icon-sm"
                         variant="ghost"
                       >

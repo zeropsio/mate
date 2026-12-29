@@ -4135,6 +4135,14 @@ export function useCanvasHands(
     // A list, a picker or a press of the room that goes away with the focus in it (a font chosen,
     // a press that unmounts) leaves the keys nowhere: they come back to the canvas while it is in
     // hand. Where the focus settles is known only once the browser moved it, at the next frame.
+    // The keys given back go to the words of a text open for writing, else to the canvas: a
+    // list closing or Enter in a panel field never ends her text (`textEnds`).
+    const keysHome = () => {
+      const open = s().editingText;
+      const port = open === null ? null : s().frame(open.screen);
+      if (port) port.focus();
+      else stage.focus({ preventScroll: true });
+    };
     const onFocusOut = (event: FocusEvent) => {
       const walkedOut = walking;
       walking = false;
@@ -4142,7 +4150,7 @@ export function useCanvasHands(
       requestAnimationFrame(() => {
         if (!focusNowhere(document.activeElement)) return;
         if (walkedOut) inHand = false;
-        else if (inHand) stage.focus({ preventScroll: true });
+        else if (inHand) keysHome();
       });
     };
     // Whatever a key but Tab does in the room, the keys never end up nowhere; Enter or Escape in a
@@ -4151,7 +4159,7 @@ export function useCanvasHands(
       // The focus a Tab moves leaves where it was in this press: `onFocusOut` reads it.
       walking = event.key === "Tab";
       if (walking) return;
-      keysAfterField(event, stage);
+      keysAfterField(event, keysHome);
     };
     const handleKey = (event: KeyboardEvent) => {
       const meta = event.metaKey || event.ctrlKey;

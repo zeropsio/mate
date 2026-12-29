@@ -32,6 +32,10 @@ export const isTyping = (target: EventTarget | null) =>
 export const designRoomOf = (stage: HTMLElement): HTMLElement =>
   stage.closest<HTMLElement>('[data-right-panel-page="design"]') ?? stage;
 
+/** The whole design around a canvas: its stage, panel, toolbar and column. */
+export const designOf = (stage: HTMLElement): HTMLElement =>
+  stage.closest<HTMLElement>("[data-design-canvas]") ?? designRoomOf(stage);
+
 /** The canvas's stage of a session, where what reaches it from outside its hands is told. */
 export function stageOf(store: DesignSessionStore): HTMLElement | null {
   return stages.get(store) ?? null;
@@ -352,12 +356,14 @@ export function leavesField(event: KeyboardEvent): boolean {
 
 /**
  * After a key in the room: where Enter or Escape left a field (its value set) or Escape a press of
- * the inspector, and the keys stayed there or went nowhere, the canvas takes them. A field whose
+ * the inspector, and the keys stayed there or went nowhere, the canvas takes them, or the words of
+ * a text open for writing (Enter in a panel field: the value set, her words have the keys again). A field whose
  * value could not be read (`aria-invalid`) keeps them, to be put right.
  */
 export function keysAfterField(
   event: KeyboardEvent,
-  stage: HTMLElement,
+  /** Who takes the keys: the canvas, or the words of a text open for writing. */
+  home: () => void,
   /** After the key's own doing (the form it sent, the focus it moved). */
   later: (then: () => void) => void = (then) => setTimeout(then, 0),
 ): void {
@@ -379,7 +385,7 @@ export function keysAfterField(
       (field !== null && active === field && active.getAttribute("aria-invalid") !== "true") ||
       (press !== null && active === press && !event.defaultPrevented)
     ) {
-      stage.focus({ preventScroll: true });
+      home();
     }
   });
 }

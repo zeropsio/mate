@@ -44,7 +44,8 @@ import {
   type EditingText,
 } from "../designSession";
 import { changedBy } from "../people/whoWrote";
-import { focusCanvas, stageOf } from "./canvasFocus";
+import { designOf, focusCanvas, stageOf } from "./canvasFocus";
+import { pressAt, textEnds, type TextAct } from "./textEnds";
 import { componentFieldOf } from "./componentField";
 import { namesInField } from "./fieldNames";
 import { fieldHolds, fieldWordsStand } from "./fieldWords";
@@ -73,17 +74,19 @@ interface FieldHands {
   choice: FieldChoice | null;
   readonly listeners: Set<() => void>;
   press: ((mark: WordMark, base: OwnLook) => void) | null;
+  /** Ends the open text now, what she typed kept: something else begins (`beginElse`). */
+  end: (() => void) | null;
 }
 const FIELDS = new WeakMap<DesignSessionStore, FieldHands>();
 const handsOf = (store: DesignSessionStore): FieldHands => {
   let hands = FIELDS.get(store);
   if (hands === undefined) {
-    hands = { choice: null, listeners: new Set(), press: null };
+    hands = { choice: null, listeners: new Set(), press: null, end: null };
     FIELDS.set(store, hands);
   }
   return hands;
 };
-const NO_STORE: FieldHands = { choice: null, listeners: new Set(), press: null };
+const NO_STORE: FieldHands = { choice: null, listeners: new Set(), press: null, end: null };
 
 /** What she chose in the open field, as it changes; null with no field open. */
 export function useFieldChoice(store: DesignSessionStore | null): FieldChoice | null {
@@ -106,13 +109,15 @@ export function lookOnChoice(store: DesignSessionStore, mark: WordMark, base: Ow
 }
 
 /**
- * Where the keys may go while a text stays open for writing: the link card, the panel. The frame
- * says the field is left when its words lose the keys; there, they only went beside it, and the
- * choice waits for them to come back. Anywhere else, it is left.
+ * Something else begun in the design (a tool, Undo pressed, another page of the column, the panel
+ * closed): an open text ends first, what she typed kept, before that act does anything.
  */
-const FIELD_HOLDER = "[data-keeps-field]";
-const heldBeside = (at: EventTarget | null) =>
-  at instanceof Element && at.closest(FIELD_HOLDER) !== null;
+export function beginElse(
+  store: DesignSessionStore,
+  what: Extract<TextAct, { kind: "begin" }>["what"],
+) {
+  if (textEnds({ kind: "begin", what })) handsOf(store).end?.();
+}
 
 export const TextEditor = memo(function TextEditor() {
   const editing = useDesignSession((s) => s.editingText);
@@ -560,8 +565,8 @@ function Field({ editing }: { readonly editing: EditingText }) {
   } | null>(null);
   // Her last change here was a look: ⌘Z there takes it back as the canvas's undo.
   const pressed = useRef(false);
-  // Its keys went beside it (`FIELD_HOLDER`): left once they go anywhere else.
-  const beside = useRef(false);
+  // Her outline while a right press goes through it to the words: back at the frame's next word.
+  const outline = useRef<HTMLElement | null>(null);
   // The card a link on the chosen words is written in (⌘K): their letters, box and link.
   const [linking, setLinking] = useState<{
     readonly range: readonly [number, number];
@@ -875,8 +880,10 @@ function Field({ editing }: { readonly editing: EditingText }) {
   useEffect(() => {
     const hands = handsOf(store);
     hands.press = (mark, base) => keeping.current.press(mark, base);
+    hands.end = () => keeping.current.finish();
     return () => {
       hands.press = null;
+      hands.end = null;
       hands.choice = null;
       for (const listener of hands.listeners) listener();
     };
@@ -889,6 +896,12 @@ function Field({ editing }: { readonly editing: EditingText }) {
     const port = session.frame(screen);
     if (!port) return;
     const stop = port.typing((message) => {
+      // The words have said what the right press did: the canvas takes the presses back.
+      if (outline.current !== null) {
+        port.passPresses?.(false);
+        outline.current.style.pointerEvents = "";
+        outline.current = null;
+      }
       if (message.kind === "link") {
         if (!settled.current) keeping.current.askLink(message.box);
         return;
@@ -977,9 +990,10 @@ function Field({ editing }: { readonly editing: EditingText }) {
         };
         opened.current = typedOf(element);
       } else if (typedOf(element) !== opened.current) wrote.current = true;
-      // Its keys gone beside it (the card, the panel): it stays open until they go elsewhere.
-      if (message.done === "left" && heldBeside(document.activeElement)) {
-        beside.current = true;
+      // Her words lost the keys (the panel, a list, another window): that ends nothing
+      // (`textEnds`); what she typed is saved, a closed laptop costs no sentence.
+      if (message.done === "left" && !textEnds({ kind: "left" })) {
+        keeping.current.saveSoFar();
         return;
       }
       if (message.done !== undefined) {
@@ -1043,34 +1057,17 @@ function Field({ editing }: { readonly editing: EditingText }) {
     });
   }, [store]);
 
-  // Kept open while its keys are beside it; a press or the keys anywhere else leave it, as there.
+  // A press outside the design ends it (`textEnds`): the chat, another conversation, the app.
+  // In the design its own acts say what begins (`beginElse`), and a floating layer is never one.
   useEffect(() => {
-    // The keys let fall beside it, to nobody (a list closes, its item gone): whoever picks them
-    // up next (the room gives them to the canvas) is no leaving.
-    let fell = false;
-    const falls = (event: FocusEvent) => {
-      if (beside.current && heldBeside(event.target) && event.relatedTarget === null) fell = true;
+    const onPress = (event: PointerEvent) => {
+      const stage = stageOf(store);
+      const design = stage === null ? null : designOf(stage);
+      if (textEnds({ kind: "press", at: pressAt(event.target, design) })) keeping.current.finish();
     };
-    const elsewhere = (event: Event) => {
-      const fallen = fell && event.type === "focusin";
-      fell = false;
-      if (!beside.current || heldBeside(event.target)) return;
-      beside.current = false;
-      // Back in its frame: the words have the keys again, nothing is left.
-      if (event.target instanceof HTMLIFrameElement) return;
-      // Picked up after a fall: they go back to her words, the text open, her choice chosen.
-      if (fallen) return void store.getState().frame(screen)?.focus();
-      keeping.current.finish();
-    };
-    document.addEventListener("focusout", falls);
-    document.addEventListener("focusin", elsewhere);
-    document.addEventListener("pointerdown", elsewhere, true);
-    return () => {
-      document.removeEventListener("focusout", falls);
-      document.removeEventListener("focusin", elsewhere);
-      document.removeEventListener("pointerdown", elsewhere, true);
-    };
-  }, [store, screen]);
+    document.addEventListener("pointerdown", onPress, true);
+    return () => document.removeEventListener("pointerdown", onPress, true);
+  }, [store]);
 
   // The page going away keeps the words as leaving does.
   useEffect(() => {
@@ -1139,8 +1136,16 @@ function Field({ editing }: { readonly editing: EditingText }) {
       <div
         className="absolute top-0 left-0 origin-top-left cursor-text ring-1 ring-info"
         data-canvas-chrome="design"
-        data-keeps-field=""
         onPointerDown={(event) => {
+          // The right button: through to her words, for the browser's own menu of them.
+          if (event.button === 2) {
+            const port = store.getState().frame(screen);
+            if (!port?.passPresses) return;
+            port.passPresses(true);
+            event.currentTarget.style.pointerEvents = "none";
+            outline.current = event.currentTarget;
+            return;
+          }
           if (event.button !== 0) return;
           // The frame keeps the keys: a press here moves its caret, never the focus.
           event.preventDefault();

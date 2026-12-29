@@ -2639,8 +2639,13 @@ function frameRuntime(
     );
   };
   const onEditKey = (event: KeyboardEvent) => {
-    // Escape and Enter keep what was typed, as in Figma; ⇧Enter breaks the line.
-    if (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey)) {
+    // Escape and Enter keep what was typed, as in Figma; ⇧Enter breaks the line. Tab ends it as
+    // Escape does: a tab is no part of a line, and the keys never go to some button of the app.
+    if (
+      event.key === "Escape" ||
+      (event.key === "Enter" && !event.shiftKey) ||
+      (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey)
+    ) {
       if (event.isComposing) return;
       event.preventDefault();
       sayTyped("key");
@@ -2751,6 +2756,11 @@ function frameRuntime(
     sayTyped(null);
     queueMeasure();
   };
+  // Her right press on the words, let through to them: what she chose and its caret are said, so
+  // the canvas takes the presses back.
+  document.addEventListener("contextmenu", () => {
+    if (editing) sayTyped(null);
+  });
   const onEditBlur = () => {
     markChosen();
     sayTyped("left");

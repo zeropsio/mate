@@ -309,6 +309,9 @@ export const ScreenFrame = memo(function ScreenFrame({
       looks,
       page,
       focus: () => frame.focus({ preventScroll: true }),
+      passPresses: (on) => {
+        frame.style.pointerEvents = on ? "auto" : "";
+      },
       typing: (listener) => {
         typingListeners.add(listener);
         return () => typingListeners.delete(listener);
