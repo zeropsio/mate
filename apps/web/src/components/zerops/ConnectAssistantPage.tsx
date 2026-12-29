@@ -247,7 +247,7 @@ function AskCard({
         <p>It only asks to see your projects.</p>
       )}
       <Text render={<p />} variant="remark">
-        It gets what your Mates answer, with their pictures. It can't accept, merge or release.
+        It gets answers and pictures. It can't accept, merge or release.
       </Text>
     </StatusPage>
   );
