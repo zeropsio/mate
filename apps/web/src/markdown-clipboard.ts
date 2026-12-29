@@ -411,6 +411,16 @@ function sanitizedHtmlFrom(container: Element): string {
     image.setAttribute("src", writtenImageSource(image));
     image.removeAttribute("srcset");
   }
+  // A collapsible section's title is drawn in its toggle, a press dropped below with the others.
+  for (const summary of container.querySelectorAll("[data-markdown-details-summary]")) {
+    const paragraph = document.createElement("p");
+    paragraph.append(...summary.childNodes);
+    summary.replaceWith(paragraph);
+  }
+  // A step's state is drawn as a mark or a checkbox, neither of which a rich editor keeps.
+  for (const task of container.querySelectorAll("[data-task]")) {
+    task.replaceWith(task.getAttribute("data-task") === "done" ? "[x]" : "[ ]");
+  }
   for (const node of container.querySelectorAll(SANITIZED_HTML_SELECTOR)) {
     if (
       node.classList.contains("chat-markdown-file-link") ||
@@ -560,6 +570,8 @@ function cloneWithListMarkers(range: Range, container: Element): void {
   let clone: Node | null = container;
   // A row copied from mid-row lacks its earlier cells; padding waits so the chain walk stays intact.
   const rowPadding: Array<[Element, Element]> = [];
+  // So does the state of an item copied from mid-item, which goes in front of its first child.
+  const taskStates: Array<[Element, Element]> = [];
   for (const [depth, source] of chain.entries()) {
     clone = clone?.firstChild ?? null;
     if (!(clone instanceof Element) || !(source instanceof Element)) continue;
@@ -569,10 +581,7 @@ function cloneWithListMarkers(range: Range, container: Element): void {
     }
     if (source.tagName === "LI" && clone.tagName === "LI") {
       const task = source.querySelector(LIST_ITEM_TASK);
-      if (task && !clone.querySelector(LIST_ITEM_TASK)) {
-        // Appended, so the first-child chain stays intact for nested items.
-        clone.append(task.cloneNode(false));
-      }
+      if (task && !clone.querySelector(LIST_ITEM_TASK)) taskStates.push([clone, task]);
       continue;
     }
     if (source.tagName !== "OL" || !firstCopied) continue;
@@ -585,6 +594,11 @@ function cloneWithListMarkers(range: Range, container: Element): void {
     if (shown && cloned && shown.number !== cloned.number) {
       clone.setAttribute("start", String(shown.number));
     }
+  }
+  for (const [item, task] of taskStates) {
+    const first = item.firstElementChild;
+    const line = task.parentElement?.tagName === "P" && first?.tagName === "P" ? first : item;
+    line.prepend(task.cloneNode(false), " ");
   }
   for (const [row, firstCell] of rowPadding) {
     const table = row.closest("table");
