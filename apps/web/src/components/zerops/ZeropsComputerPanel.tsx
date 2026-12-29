@@ -209,6 +209,13 @@ function Presence({ one }: { readonly one: ComputerView }) {
   if (one.presence === "asking") {
     return <Spinner aria-label={`Looking for ${one.computer.name}`} size="sm" tone="muted" />;
   }
+  if (one.presence === "away" && one.closed !== undefined) {
+    return (
+      <Badge dot tone="warning">
+        Closed
+      </Badge>
+    );
+  }
   return one.presence === "here" ? (
     <Badge dot tone="success">
       Connected

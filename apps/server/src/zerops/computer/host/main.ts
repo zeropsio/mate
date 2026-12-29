@@ -43,6 +43,7 @@ import {
   STOPPED_WORDS,
   WINDOW,
 } from "../wire.ts";
+import { enteredWord } from "../wire.ts";
 import { allowedIn, makeAllowed } from "./allowed.ts";
 import { type Apps, makeApps, somebodyAtIt } from "./apps.ts";
 import { makeGoAhead } from "./goAhead.ts";
@@ -64,6 +65,7 @@ import {
   questionFor,
   readConnecting,
 } from "./connect.ts";
+import { closeDoor, doorOf, doorOpen, openDoor, whoCame } from "./door.ts";
 import { inside, type Reach, serveFiles } from "./files.ts";
 import { keep } from "./keeper.ts";
 import {
@@ -104,7 +106,15 @@ import {
   writePid,
 } from "./service.ts";
 import { readSettings, type Settings, settingsFile, writeSettings } from "./settings.ts";
-import { here, keepSign, type PressedHere, signPart, takePressed, writePart } from "./sign.ts";
+import {
+  clock,
+  here,
+  keepSign,
+  type PressedHere,
+  signPart,
+  takePressed,
+  writePart,
+} from "./sign.ts";
 import { makeStop, stoppedIn } from "./stop.ts";
 import {
   addressOf,
@@ -500,6 +510,7 @@ const run = async (root: string): Promise<void> => {
   const pressedHere = async (pressed: PressedHere): Promise<void> => {
     if (pressed.act === "stop") await stopAll();
     if (pressed.act === "go-on") goOn(pressed.stopped);
+    if (pressed.act === "let-in") openDoor(root, pressed.at);
     if (pressed.act === "end-runs") {
       apps?.halt();
       await runs.stopEach(ENDED_HERE_WORDS);
@@ -520,6 +531,7 @@ const run = async (root: string): Promise<void> => {
       runs: runs.running().map(({ label }) => label),
       app: app && NodePath.basename(app, ".app"),
       away,
+      entered: doorOf(root).closed,
     });
     if (JSON.stringify(now) === part) return;
     writePart(root, now);
@@ -878,7 +890,13 @@ const run = async (root: string): Promise<void> => {
   let linked = "";
   await keepLink({
     host: settings.host,
-    hello: () => ({ project: settings.project, id: settings.id, claim: settings.claim }),
+    hello: () => ({
+      project: settings.project,
+      id: settings.id,
+      claim: settings.claim,
+      knows: doorOf(root).knows,
+    }),
+    mayDial: () => doorOpen(root),
     server,
     cwd: NodePath.dirname(root),
     through: settings.through,
@@ -888,6 +906,11 @@ const run = async (root: string): Promise<void> => {
       cutLink = cut;
     },
     said: (link, words) => {
+      if (link === "entered") {
+        const word = enteredWord(words);
+        closeDoor(root, word ?? { at: Date.now(), way: "" });
+        tryWrite(tellSign);
+      }
       if (link === "connected" && settings.claim) change({ claim: false });
       if (link !== "connected") {
         goAhead.away();
@@ -1010,10 +1033,21 @@ const setUp = async (
     kept = install(serviceOf(root, given.project, program));
   }
   let heldSince: number | undefined;
-  for (const since = Date.now(); Date.now() - since < SETUP_WAIT_MS;) {
+  for (let since = Date.now(); Date.now() - since < SETUP_WAIT_MS;) {
     await new Promise((resolve) => setTimeout(resolve, 300));
     if (set() === undefined) return end(GONE_WORDS);
     const link = linkOf(root);
+    const { closed } = doorOf(root);
+    if (closed !== undefined) {
+      const who = given.who ?? "This project's Mate";
+      const question = `\n${whoCame(closed, clock(closed.at))}\nThis computer stays closed to ${who} until you let it back in. Do that only if you know who it was.\n\nPress Return to let ${who} back in, or close this window.`;
+      if (!(await pressedReturn(SYSTEM, () => console.log(question)))) {
+        return end("It stays closed. You can let it back in later in the menu bar's sign.");
+      }
+      openDoor(root, closed.at);
+      since = Date.now();
+      continue;
+    }
     if (link?.state !== "connected") {
       heldSince = undefined;
       continue;

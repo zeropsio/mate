@@ -17,6 +17,7 @@ import type {
   ComputerSystem,
   ComputerView,
 } from "@t3tools/client-runtime/zerops/computers";
+import { cameBy } from "@t3tools/shared/computerEntry";
 import { clockWords, dayWords, sameDay } from "@t3tools/shared/dateWords";
 import { allowWords, listedName } from "@t3tools/shared/macAccess";
 import { agoWords, elapsedWords } from "@t3tools/shared/timeWords";
@@ -29,6 +30,7 @@ import {
   FolderIcon,
   ImageIcon,
   ClockIcon,
+  DoorClosedIcon,
   MoonIcon,
   MousePointerClickIcon,
   RouteIcon,
@@ -62,7 +64,7 @@ import {
   type WindowRefusal,
 } from "./computer.logic";
 import { LiveFrameViewer, type LiveFrameKey } from "./LiveFrameViewer";
-import { ConnectSteps, READ_ONLY_KEEPS_OUT, YOURS } from "./ZeropsComputerConnect";
+import { CLOSES, ConnectSteps, YOURS } from "./ZeropsComputerConnect";
 
 /** How long typing pauses before what was typed goes to the app. */
 const TYPING_PAUSE_MS = 150;
@@ -83,6 +85,13 @@ export const COMPUTER_SYSTEM_NAME: Record<ComputerSystem, string> = {
 /** When an away computer comes back by itself, and what is left where it does not. */
 const COMES_BACK =
   "It comes back by itself when it wakes or you sign in. If it doesn't, connect it again.";
+
+/** Where on the computer the person lets the Mate back in. */
+const LETS_IN: Record<ComputerSystem, string> = {
+  mac: "from your Mac's menu bar",
+  windows: "from the icon by your PC's clock",
+  linux: "with mate-connector there",
+};
 
 /** What a Stop leaves there: an opened app is the person's, and Windows doesn't say what a run left behind. */
 const STAYS: Record<ComputerSystem, string> = {
@@ -659,6 +668,8 @@ function RightNow({
   const { name, stopped } = one.computer;
   const away = one.presence === "away";
   const here = one.presence === "here";
+  const { closed } = one;
+  const clock = useHourClock();
   // Back and away again, it offers the way to connect it anew, folded.
   if (!away && again) setAgain(false);
   return (
@@ -714,14 +725,18 @@ function RightNow({
               )
             }
             data-zerops-computer-away=""
-            lead={
-              <LogoTile>
-                <MoonIcon />
-              </LogoTile>
+            lead={<LogoTile>{closed === undefined ? <MoonIcon /> : <DoorClosedIcon />}</LogoTile>}
+            line={
+              closed === undefined
+                ? COMES_BACK
+                : `${cameBy(closed.way)}. Let ${mateName} back in ${LETS_IN[one.computer.system]}, or connect it again.`
             }
-            line={COMES_BACK}
             lineWraps
-            title="Wake it, or connect it again"
+            title={
+              closed === undefined
+                ? "Wake it, or connect it again"
+                : `Closed itself at ${clockWords(closed.at, "time", clock)}`
+            }
           />
           <Fold show={again}>
             {instead ?? (
@@ -1119,7 +1134,7 @@ export function CanDo({
               <UsersIcon />
             </LogoTile>
           }
-          line={`Only you write to your Mate, but its terminal reaches your computer too. ${READ_ONLY_KEEPS_OUT}`}
+          line={`Only you write to your Mate, but its terminal reaches your computer too. ${CLOSES}`}
           lineWraps
           title="Others in this project"
         />

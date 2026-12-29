@@ -196,6 +196,10 @@ import { ZeropsTasks } from "./ZeropsTasks.ts";
 import type { TakenCrewGive, TakenCrewGiveInput } from "./ZeropsTakenTasks.ts";
 import { DesignLink, type DesignRelays } from "./design/designLink.ts";
 import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
+// oxlint-disable-next-line
+import * as NodeFS from "node:fs";
+import { entriesToTell, entryHeard, entryTold, startEntries } from "./computer/entriesHere.ts";
+import { computerPaths } from "./computer/record.ts";
 import { makeLinkCommands } from "./zeropsLinkCommand.ts";
 import {
   MATE_MESSAGES_PROTOCOL,
@@ -627,6 +631,9 @@ const sameInventoryContents = Schema.toEquivalence(
 
 /** What HQ holds of this run's up values on one link, by kind: filled from its `acked`. */
 type HqHolds = Map<UpValueKind, number>;
+
+/** The container this server runs in, by which HQ tells a new one. */
+const serverHere = () => NodeFS.readFileSync("/etc/machine-id", "utf8").trim();
 
 /** An up delivery: told on each link until HQ answers `delivery-ack` with its `delivery`. */
 type UpDelivery = Extract<KeyLinkUp, { type: "signed-in" }>;
@@ -1187,6 +1194,26 @@ export const makeZeropsHqLink = (
             });
           }
         });
+      // Who was in a terminal here, until HQ has it. PROTOTYPE: looked for once a second.
+      const tellEntries = onceAcked(
+        Effect.suspend(() =>
+          Effect.forEach(
+            entriesToTell().filter(([delivery]) => !toldHere.has(delivery)),
+            ([delivery, { at, way, person }]) => {
+              toldHere.add(delivery);
+              return send({
+                type: "entered",
+                delivery,
+                at,
+                way,
+                server: serverHere(),
+                ...(person === undefined ? {} : { userId: person }),
+              });
+            },
+            { discard: true },
+          ),
+        ).pipe(Effect.andThen(Effect.sleep(1_000)), Effect.forever),
+      );
       const attemptsEnded =
         options.signInAttempts === undefined
           ? Effect.never
@@ -1363,6 +1390,8 @@ export const makeZeropsHqLink = (
             return values
               .holdOwner(frame.version, frame.userId)
               .pipe(Effect.andThen(options.owner?.(frame.userId) ?? Effect.void));
+          case "entered":
+            return Effect.sync(() => entryHeard(frame.at, frame.way));
           case "chief": {
             const projectId = frame.chief?.projectId ?? null;
             // Named in the file, then rotated, then held: each rotated session's zcp reads the new
@@ -1374,7 +1403,10 @@ export const makeZeropsHqLink = (
           }
           case "delivery-ack":
             return Effect.andThen(
-              Effect.sync(() => void upUnacked.delete(frame.id)),
+              Effect.sync(() => {
+                upUnacked.delete(frame.id);
+                entryTold(frame.id);
+              }),
               options.signInAttempts?.told(frame.id) ?? Effect.void,
             );
           case "build":
@@ -1679,6 +1711,7 @@ export const makeZeropsHqLink = (
               inventory,
               signedIn,
               attemptsEnded,
+              tellEntries,
               ...(usage ? [onceAnswered(usage.run)] : []),
               learnAutomated,
               // If HQ could not confirm a commit, unchanged runs give the Draft no further event.
@@ -1954,6 +1987,7 @@ export const layer = (
       // Separate home database: capture IO cannot lock the orchestration event store.
       // Admission waits for a subscribed capture service, including across storage recovery.
       const usage = yield* makeUsageCapture(paths.join(config.stateDir, "usage.sqlite"));
+      startEntries(computerPaths(config.baseDir));
       const zerops = config.zerops;
       if (zerops === undefined) {
         return ZeropsHqLink.of({

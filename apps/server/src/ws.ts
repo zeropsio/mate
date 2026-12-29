@@ -24,6 +24,7 @@ import {
   RpcClientId,
   type ServerProvider,
   SessionSubject,
+  zeropsUserIdOf,
   WS_METHODS,
   zeropsSubjectOf,
 } from "@t3tools/contracts";
@@ -49,6 +50,7 @@ import { makeServerConfigFeed } from "./serverConfigFeed.ts";
 import { registerProviderRpc } from "./registerProviderRpc.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import * as ServerSettings from "./serverSettings.ts";
+import { sessionIs } from "./zerops/computer/entriesHere.ts";
 import { registerTerminalRpc } from "./terminal/registerTerminalRpc.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import { terminalOutputWindows } from "./terminal/OutputProtocol.ts";
@@ -345,7 +347,10 @@ const makeWsRpcLayer = (
         }),
         ...registerTerminalRpc({
           terminalManager,
-          currentSessionId,
+          currentSessionId: sessionIs(
+            currentSessionId,
+            zeropsUserIdOf(SessionSubject.make(currentSession.subject)),
+          ),
           isTheirs: (threadId) =>
             zeropsAgentLogin.terminalIsFor(threadId, SessionSubject.make(currentSession.subject)),
           admit,
