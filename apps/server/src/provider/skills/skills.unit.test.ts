@@ -218,9 +218,9 @@ it.effect(
       const skillsDir = path.join(fallbackHome, "skills");
       yield* writeSkill(skillsDir, "no-frontmatter", "# Just a heading\n");
       for (const [directoryName, field] of [
-        ["broken-yaml", "name: [unclosed"],
-        ["broken-tools", "allowed-tools: [Read, Write"],
-        ["broken-quoted", 'name: "unclosed: text'],
+        ["broken-yaml", "[unclosed"],
+        ["broken-tools", "allowed-tools:\n  - [Read, Write"],
+        ["broken-quoted", 'name: "unclosed text'],
       ] as const) {
         yield* writeSkill(
           skillsDir,
@@ -257,6 +257,53 @@ it.effect(
           [["probe-alias", enabled]],
         );
       }
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/provider/Drivers/ClaudeSkills.ts | parsed = parseYamlDocument(quoteSpecialValues(repaired)); → parsed = parseYamlDocument(repaired);
+it.effect(
+  "SK-HINT: A skill whose frontmatter Claude Code repairs before YAML reads it, such as `argument-hint: [file] [format]` beside a `: ` in a value, is offered with its description and its switches, and a trailing comment stays out of the value",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-claude-skills-" });
+      const home = path.join(tempDir, "claude-home");
+      const skillsDir = path.join(home, "skills");
+      yield* writeSkill(
+        skillsDir,
+        "convert",
+        "---\r\ndescription: [Beta] Convert: `file` to a format\r\nargument-hint: [file] [format]\r\n---\r\n",
+      );
+      yield* writeSkill(
+        skillsDir,
+        "hidden",
+        [
+          "---",
+          "description: |",
+          "  Line one",
+          "  Line two",
+          "user-invocable: false # only the model",
+          "argument-hint: [file] [format]",
+          "---",
+        ].join("\n"),
+      );
+      const skills = yield* discoverClaudeSkills({ homePath: home }, undefined);
+      assert.deepEqual(
+        skills.map(({ name, description, userInvocable }) => ({
+          name,
+          description,
+          userInvocable,
+        })),
+        [
+          {
+            name: "convert",
+            description: "[Beta] Convert: `file` to a format",
+            userInvocable: undefined,
+          },
+          { name: "hidden", description: "Line one\nLine two", userInvocable: false },
+        ],
+      );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
