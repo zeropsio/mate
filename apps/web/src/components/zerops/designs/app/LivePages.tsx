@@ -45,6 +45,8 @@ import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { FramedPage } from "../../mateBrowser/FramedPage";
 import { AppClosedView, PreviewWake } from "../../mateBrowser/PreviewWake";
 import { pageAboutAsk } from "../asks";
+import { worldPoint } from "../canvas/geometry";
+import { OnCanvas } from "../canvas/OnCanvas";
 import { newScreenAt } from "../canvas/screenCopies";
 import { NOTHING_SELECTED, useDesignSession, useDesignSessionStore } from "../designSession";
 import { showWhenArrived } from "../io/BringPage";
@@ -450,173 +452,187 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
       ref={shell}
       style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.width }}
     >
-      {/* The head keeps its size at every zoom, as a screen's name does. */}
-      <div
-        className={`absolute bottom-full left-0 flex h-8.5 origin-bottom-left items-center gap-1 pb-1.5 text-muted-foreground ${active ? "w-max" : ""}`}
-        onPointerCancel={onPointerUp}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        ref={head}
-        style={{
-          transform: "scale(calc(1 / var(--vz, 1)))",
-          // Its name keeps to the page's width; its tools, when they show, may stand wider.
-          [active ? "minWidth" : "width"]: `calc(${String(box.width)}px * var(--vz, 1))`,
-          cursor: movable ? "grab" : undefined,
-        }}
-      >
-        <GlobeIcon aria-hidden="true" className="size-3.5 shrink-0" />
-        {active && mayEdit ? (
-          <AddressLine key={url ?? ""} label={`Address of ${name}`} onType={type} url={url ?? ""} />
-        ) : (
-          <span className={`min-w-0 truncate text-caption ${wentOn ? "" : "flex-1"}`}>
-            {wentOn ? `Went on from ${name}` : name}
-            {wentOn ? null : at?.kind === "open" ? (
-              <span className="opacity-70">{` · ${liveCopyWords(at.address)}`}</span>
-            ) : null}
-            {refusal === undefined ? null : (
-              <span className="opacity-70">{" · Can't be shown live here"}</span>
-            )}
-          </span>
-        )}
-        {/* Brought in from a menu, it says so on the page at once, until the page has come. */}
-        {working === "bringing" && !(active && (element !== null || shown === "picture")) ? (
-          <span className="flex shrink-0 items-center gap-1 text-caption opacity-70">
-            <Spinner />
-            Bringing it in
-          </span>
-        ) : null}
-        {wentOn && active ? (
-          <span className="shrink-0 text-caption opacity-70">{`Went on from ${name}`}</span>
-        ) : null}
-        {wentOn ? (
-          <Button aria-label={`Back to ${name}`} onClick={backHome} size="2xs" variant="ghost">
-            Back
-          </Button>
-        ) : null}
-        {!active ? null : element !== null ? (
-          // An element picked: what it is, and what can be done with it alone.
-          <>
-            <Button
-              aria-label={`Let go of ${element.words || element.tag}`}
-              onClick={() => setElement(null)}
-              size="2xs"
-              title="Let go of it: the whole page again"
-              variant="outline"
-            >
-              <span className="max-w-40 truncate">{element.words || `<${element.tag}>`}</span>
-              <XIcon />
-            </Button>
-            {bringPress}
-            {askPress}
-          </>
-        ) : shown === "picture" ? (
-          // The page as a picture: when it was taken, taking it again, picking in it.
-          <>
-            {picture === null ? null : (
-              <span className="text-caption opacity-70">
-                {working === "taking"
-                  ? "Taking it…"
-                  : `Taken ${agoWords(picture.at, now, { style: "sentence" }) ?? "earlier"}`}
+      {/* The head keeps its size at every zoom, as a screen's name does, and stands in the
+        canvas's overlay as the names do: far out, a page drawn as its picture above it never
+        covers it. */}
+      <OnCanvas>
+        <div
+          className={`absolute top-0 left-0 ${active ? "z-10" : ""}`}
+          style={worldPoint(box.x, box.y)}
+        >
+          <div
+            className={`pointer-events-auto absolute bottom-0 left-0 flex h-8.5 items-center gap-1 pb-1.5 text-muted-foreground ${active ? "w-max" : ""}`}
+            data-canvas-chrome
+            onPointerCancel={onPointerUp}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            ref={head}
+            style={{
+              // Its name keeps to the page's width; its tools, when they show, may stand wider.
+              [active ? "minWidth" : "width"]: `calc(${String(box.width)}px * var(--vz, 1))`,
+              cursor: movable ? "grab" : undefined,
+            }}
+          >
+            <GlobeIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            {active && mayEdit ? (
+              <AddressLine
+                key={url ?? ""}
+                label={`Address of ${name}`}
+                onType={type}
+                url={url ?? ""}
+              />
+            ) : (
+              <span className={`min-w-0 truncate text-caption ${wentOn ? "" : "flex-1"}`}>
+                {wentOn ? `Went on from ${name}` : name}
+                {wentOn ? null : at?.kind === "open" ? (
+                  <span className="opacity-70">{` · ${liveCopyWords(at.address)}`}</span>
+                ) : null}
+                {refusal === undefined ? null : (
+                  <span className="opacity-70">{" · Can't be shown live here"}</span>
+                )}
               </span>
             )}
-            {picture === null || !offered || !mayEdit ? null : (
-              <Button
-                aria-label="Take it again"
-                disabled={working !== null}
-                onClick={() => void take(false)}
-                size="icon-xs"
-                title="Take it again"
-                variant="ghost"
-              >
-                {working === "taking" ? <Spinner /> : <RotateCwIcon />}
-              </Button>
-            )}
-            {pickPress}
-            {bringPress}
-            {more}
-          </>
-        ) : (
-          // The page live: where it is, its width, and using it.
-          <>
-            {trail.at > 0 ? (
-              <Button
-                aria-label="Back"
-                onClick={() => step(-1)}
-                size="icon-xs"
-                title={`Back to ${trail.list[trail.at - 1] ?? ""}`}
-                variant="ghost"
-              >
-                <ArrowLeftIcon />
+            {/* Brought in from a menu, it says so on the page at once, until the page has come. */}
+            {working === "bringing" && !(active && (element !== null || shown === "picture")) ? (
+              <span className="flex shrink-0 items-center gap-1 text-caption opacity-70">
+                <Spinner />
+                Bringing it in
+              </span>
+            ) : null}
+            {wentOn && active ? (
+              <span className="shrink-0 text-caption opacity-70">{`Went on from ${name}`}</span>
+            ) : null}
+            {wentOn ? (
+              <Button aria-label={`Back to ${name}`} onClick={backHome} size="2xs" variant="ghost">
+                Back
               </Button>
             ) : null}
-            {trail.at < trail.list.length - 1 ? (
-              <Button
-                aria-label="Forward"
-                onClick={() => step(1)}
-                size="icon-xs"
-                title={`Forward to ${trail.list[trail.at + 1] ?? ""}`}
-                variant="ghost"
-              >
-                <ArrowRightIcon />
-              </Button>
-            ) : null}
-            {url === null ? null : (
-              <Button
-                aria-label="Reload"
-                onClick={() => setRevision((count) => count + 1)}
-                size="icon-xs"
-                title="Reload"
-                variant="ghost"
-              >
-                <RotateCwIcon />
-              </Button>
-            )}
-            {mayEdit ? (
-              <ToggleGroup
-                aria-label="Width"
-                onValueChange={([value]) => {
-                  const picked = (Object.keys(LIVE_SIZES) as LiveSize[]).find(
-                    (each) => each === value,
-                  );
-                  if (picked !== undefined && picked !== size) change(LIVE_SIZES[picked]);
-                }}
-                value={[size]}
-              >
-                {(Object.keys(LIVE_SIZES) as LiveSize[]).map((each) => {
-                  const Icon = SIZE_ICONS[each];
-                  return (
-                    <Toggle
-                      aria-label={SIZE_WORDS[each]}
-                      key={each}
-                      title={SIZE_WORDS[each]}
-                      value={each}
-                    >
-                      <Icon className="size-3.5" />
-                    </Toggle>
-                  );
-                })}
-              </ToggleGroup>
-            ) : null}
-            {url === null ? null : used ? (
-              <Button onClick={() => setUsed(false)} size="2xs" variant="secondary">
-                Done
-              </Button>
+            {!active ? null : element !== null ? (
+              // An element picked: what it is, and what can be done with it alone.
+              <>
+                <Button
+                  aria-label={`Let go of ${element.words || element.tag}`}
+                  onClick={() => setElement(null)}
+                  size="2xs"
+                  title="Let go of it: the whole page again"
+                  variant="outline"
+                >
+                  <span className="max-w-40 truncate">{element.words || `<${element.tag}>`}</span>
+                  <XIcon />
+                </Button>
+                {bringPress}
+                {askPress}
+              </>
+            ) : shown === "picture" ? (
+              // The page as a picture: when it was taken, taking it again, picking in it.
+              <>
+                {picture === null ? null : (
+                  <span className="text-caption opacity-70">
+                    {working === "taking"
+                      ? "Taking it…"
+                      : `Taken ${agoWords(picture.at, now, { style: "sentence" }) ?? "earlier"}`}
+                  </span>
+                )}
+                {picture === null || !offered || !mayEdit ? null : (
+                  <Button
+                    aria-label="Take it again"
+                    disabled={working !== null}
+                    onClick={() => void take(false)}
+                    size="icon-xs"
+                    title="Take it again"
+                    variant="ghost"
+                  >
+                    {working === "taking" ? <Spinner /> : <RotateCwIcon />}
+                  </Button>
+                )}
+                {pickPress}
+                {bringPress}
+                {more}
+              </>
             ) : (
-              <Button
-                onClick={() => setUsed(true)}
-                size="2xs"
-                title="Presses and scrolling go into the page until Done or a press beside it. A double press on the page does it too."
-                variant="ghost"
-              >
-                <MousePointerClickIcon />
-                Use it
-              </Button>
+              // The page live: where it is, its width, and using it.
+              <>
+                {trail.at > 0 ? (
+                  <Button
+                    aria-label="Back"
+                    onClick={() => step(-1)}
+                    size="icon-xs"
+                    title={`Back to ${trail.list[trail.at - 1] ?? ""}`}
+                    variant="ghost"
+                  >
+                    <ArrowLeftIcon />
+                  </Button>
+                ) : null}
+                {trail.at < trail.list.length - 1 ? (
+                  <Button
+                    aria-label="Forward"
+                    onClick={() => step(1)}
+                    size="icon-xs"
+                    title={`Forward to ${trail.list[trail.at + 1] ?? ""}`}
+                    variant="ghost"
+                  >
+                    <ArrowRightIcon />
+                  </Button>
+                ) : null}
+                {url === null ? null : (
+                  <Button
+                    aria-label="Reload"
+                    onClick={() => setRevision((count) => count + 1)}
+                    size="icon-xs"
+                    title="Reload"
+                    variant="ghost"
+                  >
+                    <RotateCwIcon />
+                  </Button>
+                )}
+                {mayEdit ? (
+                  <ToggleGroup
+                    aria-label="Width"
+                    onValueChange={([value]) => {
+                      const picked = (Object.keys(LIVE_SIZES) as LiveSize[]).find(
+                        (each) => each === value,
+                      );
+                      if (picked !== undefined && picked !== size) change(LIVE_SIZES[picked]);
+                    }}
+                    value={[size]}
+                  >
+                    {(Object.keys(LIVE_SIZES) as LiveSize[]).map((each) => {
+                      const Icon = SIZE_ICONS[each];
+                      return (
+                        <Toggle
+                          aria-label={SIZE_WORDS[each]}
+                          key={each}
+                          title={SIZE_WORDS[each]}
+                          value={each}
+                        >
+                          <Icon className="size-3.5" />
+                        </Toggle>
+                      );
+                    })}
+                  </ToggleGroup>
+                ) : null}
+                {url === null ? null : used ? (
+                  <Button onClick={() => setUsed(false)} size="2xs" variant="secondary">
+                    Done
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={() => setUsed(true)}
+                    size="2xs"
+                    title="Presses and scrolling go into the page until Done or a press beside it. A double press on the page does it too."
+                    variant="ghost"
+                  >
+                    <MousePointerClickIcon />
+                    Use it
+                  </Button>
+                )}
+                {more}
+              </>
             )}
-            {more}
-          </>
-        )}
-      </div>
+          </div>
+        </div>
+      </OnCanvas>
       <div
         className={`flex flex-col overflow-hidden bg-background ${used ? "pointer-events-auto ring-2 ring-primary" : "pointer-events-none ring-1 ring-foreground/10"}`}
         style={{ height: box.height }}
