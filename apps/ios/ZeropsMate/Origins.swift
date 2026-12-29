@@ -41,6 +41,12 @@ struct Origins: Sendable {
     return url.scheme == web.scheme && url.host() == web.host() && url.port == web.port
   }
 
+  /// Our web did not answer, and what came is the error page of whatever stands before it.
+  func isDown(_ response: URLResponse) -> Bool {
+    guard let status = (response as? HTTPURLResponse)?.statusCode else { return false }
+    return isOurs(response.url) && status >= 500
+  }
+
   /// The main window's own address.
   func main(_ url: URL) -> Main {
     if isOurs(url) || url.absoluteString == "about:blank" { return .here }

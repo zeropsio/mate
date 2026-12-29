@@ -16,6 +16,7 @@ final class WebViewController: UIViewController {
   private var undecided: Set<WKWebView> = []
   private(set) var ownAddress: URL?
   private var failed = false
+  private var retry: Task<Void, Never>?
 
   init(origins: Origins) {
     self.origins = origins
@@ -142,10 +143,15 @@ final class WebViewController: UIViewController {
   }
 
   private func load(_ address: URL) {
+    reached()
+    web.load(URLRequest(url: address))
+  }
+
+  private func reached() {
     failed = false
+    retry?.cancel()
     contentUnavailableConfiguration = nil
     web.isHidden = false
-    web.load(URLRequest(url: address))
   }
 
   private func moved() {
@@ -156,12 +162,23 @@ final class WebViewController: UIViewController {
 
   private func endTrip() { load(ownAddress ?? origins.web) }
 
-  private func unreachable() {
+  /// iOS says when the network is back, and nothing says when our server is: `online` asks again.
+  private func unreachable(online: Bool = false) {
     failed = true
+    retry?.cancel()
+    if online {
+      retry = Task { [weak self] in
+        try? await Task.sleep(for: .seconds(3))
+        guard !Task.isCancelled, let self else { return }
+        // The notice stays up until our page answers.
+        web.load(URLRequest(url: ownAddress ?? origins.web))
+      }
+    }
     var words = UIContentUnavailableConfiguration.empty()
-    words.image = UIImage(systemName: "wifi.slash")
+    words.image = UIImage(systemName: online ? "exclamationmark.icloud" : "wifi.slash")
     words.text = "Mate can't be reached"
-    words.secondaryText = "It opens by itself once you are back online."
+    words.secondaryText =
+      online ? "It keeps trying and opens by itself." : "It opens by itself once you are back online."
     words.button = .borderedProminent()
     words.button.title = "Try again"
     words.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.retryIfFailed() }
@@ -218,7 +235,15 @@ extension WebViewController: WKNavigationDelegate {
   func webView(
     _ webView: WKWebView, decidePolicyFor response: WKNavigationResponse
   ) async -> WKNavigationResponsePolicy {
-    response.canShowMIMEType ? .allow : .download
+    if webView === web, response.isForMainFrame, origins.isDown(response.response) {
+      unreachable(online: true)
+      return .cancel
+    }
+    return response.canShowMIMEType ? .allow : .download
+  }
+
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    if webView === web, failed { reached() }
   }
 
   func webView(
@@ -237,7 +262,7 @@ extension WebViewController: WKNavigationDelegate {
     let error = error as NSError
     guard webView === web, error.domain == NSURLErrorDomain, error.code != NSURLErrorCancelled
     else { return }
-    unreachable()
+    unreachable(online: error.code != NSURLErrorNotConnectedToInternet)
   }
 
   /// iOS ends a page's process under memory pressure and leaves a white page.

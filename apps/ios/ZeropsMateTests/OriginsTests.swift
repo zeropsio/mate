@@ -23,6 +23,21 @@ final class OriginsTests: XCTestCase {
     for (address, place) in cases { XCTAssertEqual(origins.main(url(address)), place, address) }
   }
 
+  func testAnErrorOfOurServerIsNotOurPage() {
+    let cases: [(String, Int, Bool)] = [
+      ("https://mate.zerops.io/org/abc", 523, true),
+      ("https://mate.zerops.io/", 500, true),
+      ("https://mate.zerops.io/", 200, false),
+      ("https://mate.zerops.io/missing", 404, false),
+      ("https://github.com/apps/x", 503, false),
+    ]
+    for (address, status, down) in cases {
+      let answer = HTTPURLResponse(
+        url: url(address), statusCode: status, httpVersion: nil, headerFields: nil)!
+      XCTAssertEqual(origins.isDown(answer), down, "\(address) \(status)")
+    }
+  }
+
   func testAWindowIsASignInOnlyWhenTheSignInPageAsksForIt() {
     let cases: [(String, String?, Origins.Opened)] = [
       ("hq.zerops.io", "https://hq.zerops.io/embed/oauth/github", .signIn),
