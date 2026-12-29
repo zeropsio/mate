@@ -822,12 +822,14 @@ const makeZeropsSetup = Effect.gen(function* () {
               if (
                 stored === undefined ||
                 held?.source !== "server:failed" ||
-                held.userId !== userId
+                // One that names nobody is its asker's at HQ, as a claim is (`step`).
+                (held.userId === NOBODY ? (yield* reads.mate)?.standupRequestedBy : held.userId) !==
+                  userId
               )
                 return false;
               const id = `mate-standup-${held.threadId}-${yield* crypto.uuidV4()}`;
               const changed = yield* sql`UPDATE zerops_stand_ups
-            SET source = 'server:claimed', command_id = ${id}, started_at = ${yield* nowIso}
+            SET source = 'server:claimed', user_id = ${userId}, command_id = ${id}, started_at = ${yield* nowIso}
             WHERE project_id = ${projectId} AND command_id = ${held.commandId}
               AND source = ${stored.source}
             RETURNING project_id`;

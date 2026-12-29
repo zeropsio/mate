@@ -5,7 +5,7 @@
  * setting as it was after saying it changed — and, for an application's webhooks, the one made
  * from this screen with its secret, while the screen stays open.
  */
-import type { HqScheduleRule, HqWebhookView } from "@t3tools/shared/hqIntake";
+import type { HqAppTask, HqScheduleRule, HqWebhookView } from "@t3tools/shared/hqIntake";
 import {
   settingId,
   settingRequestId,
@@ -61,14 +61,15 @@ type Reads = ProjectionReads;
 
 /**
  * Where a write recorded under `requestId` stands. Take reads its own receipt or the task's
- * state. A write that awaits a read is done once a read started after HQ's answer lands or fails.
+ * state, and an Accept stands only while its task waits for approval. A write that awaits a read
+ * is done once a read started after HQ's answer lands or fails.
  */
 function writeAction(
   read: Reads,
   requestId: string,
   fact: ReturnType<Reads["fact"]>,
   stream: ReturnType<Reads["stream"]>,
-  taskMoved = false,
+  state?: HqAppTask["state"],
 ): TaskWriteAction {
   const request = read.fact("hqTaskSourceRequest", requestId);
   if (request.kind !== "known") return { kind: "idle" };
@@ -77,7 +78,10 @@ function writeAction(
   const write = record.intent.write;
   const verb = write.kind;
   const action = taskSourceWriteAction(record);
+  const taskMoved = state !== undefined && state !== "queued";
   if (verb === "task-take") return taskMoved ? { kind: "idle" } : action;
+  if (verb === "task-approve" && state !== undefined && state !== "approval")
+    return { kind: "idle" };
   if (write.kind === "task-message") return { ...action, askedAt: write.askedAt };
   const refreshed =
     request.value.after !== null &&
@@ -198,7 +202,8 @@ export type TaskWriteAction = AutomationAction<TaskSourceWrite["kind"]> & {
 /**
  * Where this account's latest write to each of an application's tasks stands, by the task, one
  * record each (`taskWriteRequestId`): the session band, the conversation's task row and the Board
- * read the same one. Take ends on its receipt or when HQ shows the task outside the queue. Other
+ * read the same one. Take ends on its receipt or when HQ shows the task outside the queue,
+ * an Accept once the task waits for approval no more, whoever answered it. Other
  * writes show done once a read of the board started after HQ's answer lands.
  */
 export const appTaskWrites: Projection<
@@ -211,11 +216,9 @@ export const appTaskWrites: Projection<
     const owner = { orgId: key.orgId, appId: key.appId };
     const fact = read.fact("hqAppTasks", settingId(owner));
     const stream = read.stream(settingScope("hqAppTasks", owner));
-    const moved = new Set<string>();
+    const states = new Map<string, HqAppTask["state"]>();
     if (fact.kind === "known") {
-      for (const task of fact.value) {
-        if (task.state !== "queued") moved.add(task.id);
-      }
+      for (const task of fact.value) states.set(task.id, task.state);
     }
     const writes: Record<string, TaskWriteAction> = {};
     for (const taskId of key.taskIds) {
@@ -224,7 +227,7 @@ export const appTaskWrites: Projection<
         taskWriteRequestId(owner, taskId),
         fact,
         stream,
-        moved.has(taskId),
+        states.get(taskId),
       );
       if (action.kind !== "idle") writes[taskId] = action;
     }

@@ -561,7 +561,8 @@ export function jobOf(
           job.failedAt === undefined
             ? reason
             : `its deploy failed ${age(job.failedAt)}; Run again to retry`,
-        ...againOf(job, job.sha),
+        // Any other skip is of what the commit holds, which asking again does not change.
+        ...(left || job.failedAt === undefined ? {} : againOf(job, job.sha)),
       };
     default:
       return undefined;

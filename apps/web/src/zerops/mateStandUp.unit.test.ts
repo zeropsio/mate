@@ -5,6 +5,7 @@ import {
   mateSetupHandOver,
   mateStandUpConversation,
   mateStandUpHoldsComposer,
+  mateStandUpStopped,
   type MateStandUpRun,
 } from "./mateStandUp";
 
@@ -24,7 +25,12 @@ it("CDS-HANDEDOVER: A setup's failure handed to the agent reads as the Mate says
 
 // witness: apps/web/src/zerops/mateStandUp.ts | if (input.runs.some((run) => run.principal.kind === "standup" && runBegan(run))) return "started"; → if (input.runs.length < 0) return "started";
 it("CDS-STANDUPWRITE: The person who added a Mate writes to it from the moment its stand-up works, though it has said nothing yet, and not while that run waits to start or failed before its first step; breaks: the composer stays hidden until every preview is built", () => {
-  const holds = (state: MateStandUpRun["state"], end: MateStandUpRun["end"] = null, items = 0) =>
+  const holds = (
+    state: MateStandUpRun["state"],
+    end: MateStandUpRun["end"] = null,
+    items = 0,
+    startedAt: number | null = null,
+  ) =>
     mateStandUpHoldsComposer({
       marker: { by: "ada" },
       viewer: "ada",
@@ -35,6 +41,7 @@ it("CDS-STANDUPWRITE: The person who added a Mate writes to it from the moment i
           {
             principal: { kind: "standup", startedBy: "ada" },
             state,
+            startedAt,
             end,
             summary: { items, calls: {}, answerItemId: null, lastItemSeq: null },
           },
@@ -51,4 +58,22 @@ it("CDS-STANDUPWRITE: The person who added a Mate writes to it from the moment i
   const failed = { kind: "failed", reason: "no agent is signed in", next: null } as const;
   expect(holds("ended", failed)).toBe(true);
   expect(holds("ended", failed, 1)).toBe(false);
+});
+
+// witness: apps/web/src/zerops/mateStandUp.ts |   run.startedAt !== null || →   run.startedAt === undefined ||
+it("CDS-STANDUPREACHED: A setup that reached its agent and failed before its first step is no setup that never started; breaks: its person is offered a Try again its Mate refuses, and told nothing was tried", () => {
+  const stopped = (startedAt: number | null) =>
+    mateStandUpStopped(
+      [
+        {
+          principal: { kind: "standup", startedBy: "ada" },
+          state: "ended",
+          startedAt,
+          end: { kind: "failed", reason: "the agent answered nothing", next: null },
+          summary: { items: 0, calls: {}, answerItemId: null, lastItemSeq: null },
+        } as never,
+      ],
+      false,
+    );
+  expect([stopped(null)?.failures, stopped(1_798_502_400_000)]).toEqual([1, null]);
 });

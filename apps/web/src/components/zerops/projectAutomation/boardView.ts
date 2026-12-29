@@ -33,7 +33,7 @@ export interface BoardVerbs {
   readonly onRelease: (taskId: string) => void;
   readonly onDone: (taskId: string) => void;
   /**
-   * Accepts a task held for approval onto the queue, in the words the row showed
+   * Accepts a task held for approval onto the queue, in the words its sheet shows
    * (`BoardRow.wordsMark`), on HQ's `approve` ask (`approveAppTask`).
    */
   readonly onApprove: (taskId: string, wordsMark?: string) => void;

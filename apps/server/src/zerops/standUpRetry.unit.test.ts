@@ -281,6 +281,25 @@ it.effect(
     }).pipe(Effect.provide(database)),
 );
 
+// witness: apps/server/src/zerops/ZeropsSetup.ts | (held.userId === NOBODY ? (yield* reads.mate)?.standupRequestedBy : held.userId) !== → held.userId !==
+it.effect(
+  "RH-STANDUPUNNAMED: A failed setup recorded without its asker is the one HQ names to try again, and nobody else's; breaks: a Mate updated since has a failed setup nobody may start again",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* makeMate;
+      yield* mate.claimed("");
+      yield* mate.sql`UPDATE zerops_stand_ups SET source = 'server:failed'`;
+      yield* mate.start((setup) =>
+        Effect.gen(function* () {
+          expect(yield* setup.retry(ZeropsUserId.make("ben"))).toBe(false);
+          expect(yield* setup.retry(ANA)).toBe(true);
+        }),
+      );
+      expect(mate.wakes.map(({ startedBy }) => startedBy)).toEqual([ANA]);
+      expect(yield* mate.row).toEqual({ user: ANA, source: "server" });
+    }).pipe(Effect.provide(database)),
+);
+
 // witness: apps/server/src/zerops/ZeropsSetup.ts | const sent = ran && record.source !== "server:claimed"; → const sent = ran;
 it.effect(
   "RH-STANDUPWAITS: A claim whose asker has no agent ready is kept: a restart waits for the sign-in, and a pressed Try again ends failed, to be pressed again; breaks: the setup is dropped as nobody's while its asker is signed out",

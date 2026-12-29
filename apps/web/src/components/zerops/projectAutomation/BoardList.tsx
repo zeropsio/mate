@@ -319,7 +319,7 @@ export function OpenPress({
   );
 }
 
-/** One of the reader's presses on a task, as its row and its panel draw it. */
+/** One of the reader's presses on a task, as its row and its panel draw it; Accept, its panel alone. */
 export function VerbPress({
   verb,
   row,
@@ -661,7 +661,7 @@ function RowWords({ look }: { readonly look: RowLook }) {
 /**
  * The presses a row offers: Take, and every move that is the reader's, so a row that waits on them
  * shows what to press. Marking done and dropping a need stay in the task's panel, where what they
- * end is read first.
+ * end is read first; so does Accept, which a row's Review opens (`TaskItem`).
  */
 const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["approve", "take", "retry", "review", "answer"]);
 
@@ -732,8 +732,24 @@ function TaskItem({
     press,
   });
   const picked = row.id === board.selected;
+  const pick = board.onPick;
   const verb =
-    verbs === undefined || primary === null || !ROW_VERBS.has(primary) ? null : (
+    verbs === undefined || primary === null || !ROW_VERBS.has(primary) ? null : primary ===
+      "approve" ? (
+      // A row shows none of the words an Accept puts in line: its sheet does, and accepts there.
+      pick === undefined ? null : (
+        <Button
+          aria-label={`Review “${row.title}”`}
+          onClick={() => {
+            pick(row.id);
+          }}
+          size="sm"
+          variant="secondary"
+        >
+          Review
+        </Button>
+      )
+    ) : (
       <VerbPress
         align="end"
         board={board}
@@ -743,7 +759,6 @@ function TaskItem({
         verbs={verbs}
       />
     );
-  const pick = board.onPick;
   // Picked, its panel holds the press: one press for one act, the row's room kept.
   const end =
     verb === null ? null : (

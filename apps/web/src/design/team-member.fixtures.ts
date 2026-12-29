@@ -422,5 +422,5 @@ export const teamMemberFixtures = {
   "member-take-over-awaits-mate": refusedTakeOver(
     "A new Mate has yet to connect with this key. Try again once it has, or in an hour if it hasn't.",
   ),
-  "member-take-over-gone": refusedTakeOver("This token is already gone or was replaced."),
+  "member-take-over-gone": refusedTakeOver("Mate no longer uses this token."),
 } satisfies Record<(typeof states.states)[number]["id"], MemberProps>;

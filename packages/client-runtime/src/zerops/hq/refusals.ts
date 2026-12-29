@@ -869,8 +869,9 @@ function refusalWords(refusal: Said): string | undefined {
     return unbuildable.map(notBuildableWords).join(" ");
   if (refusal.code === "release_tag_not_found")
     return "This release has no tag in that repository.";
-  // A token to replace or delete (a take-over's, an environment's renewal's) HQ no longer finds.
-  if (refusal.code === "token_not_found") return "This token is already gone or was replaced.";
+  // A token to replace or delete (a take-over's, an environment's renewal's) that is none of
+  // Mate's now; whether it still exists in Zerops is not known.
+  if (refusal.code === "token_not_found") return "Mate no longer uses this token.";
   if (refusal.code === "conflict" && isPushTagRefusal(reason)) return PUSH_TAG_WORDS[reason];
   if (refusal.zerops !== undefined)
     return zeropsRefusedWords(reason ?? refusal.code, refusal.zerops.words);

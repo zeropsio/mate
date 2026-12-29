@@ -39,12 +39,16 @@ type MateStandUpMarker = { readonly by: string } | undefined;
 export type MateStandUpConversation = "empty" | "started" | "unknown";
 
 /** What a stand-up's verdicts read of a run. */
-export type MateStandUpRun = Pick<RunRecord, "principal" | "end" | "state" | "summary">;
+export type MateStandUpRun = Pick<
+  RunRecord,
+  "principal" | "startedAt" | "end" | "state" | "summary"
+>;
 
 const WAITING_RUN_STATES: ReadonlySet<string> = new Set(["queued", "admitted", "sending"]);
 
-/** Whether a run got to work: neither waiting to start, nor ended failed before its first step. */
+/** Whether a run got to work: it reached its agent, though it failed before its first step. */
 const runBegan = (run: MateStandUpRun): boolean =>
+  run.startedAt !== null ||
   run.summary.items > 0 ||
   (run.end === null ? !WAITING_RUN_STATES.has(run.state) : run.end.kind !== "failed");
 

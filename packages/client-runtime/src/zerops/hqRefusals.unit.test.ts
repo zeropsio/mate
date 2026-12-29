@@ -128,3 +128,10 @@ it("ZV-FOLLOWREFUSALS: A follow HQ refuses because the repository in Mate holds 
     "Someone changed where this repository comes from since, so Mate kept their change.",
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | "Mate no longer uses this token." → "This token is already gone or was replaced."
+it("ZV-TOKENUNLISTED: A token HQ finds in no place of Mate's is said to be out of Mate's use, never deleted or replaced; breaks: the token of a Production detached from Mate still deploys while its person reads that it is gone", () => {
+  expect(hqRefusalWords({ code: "token_not_found", reason: undefined })).toBe(
+    "Mate no longer uses this token.",
+  );
+});

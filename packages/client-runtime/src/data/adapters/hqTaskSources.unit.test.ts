@@ -220,6 +220,48 @@ it("AD-ACCEPT-READ: An Accept says back HQ's mark of the words the person read; 
   }
 });
 
+// witness: packages/client-runtime/src/data/projections/hqTaskSources.ts | if (verb === "task-approve" && state !== undefined && state !== "approval") → if (verb === "task-approve" && state === undefined)
+it("AD-ACCEPT-ELSEWHERE: A refused Accept stands beside its task no more once another Owner accepted it; breaks: a task in line, or taken, still says its request changed", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  let held: HqAppTask = { ...task("a", "approval", 1), wordsMark: "m-old" };
+  const sources = makeTaskSourceSettings({
+    store,
+    api: hqOf({
+      appTasks: () => Promise.resolve([held]),
+      approveAppTask: () => {
+        held = { ...task("a", "queued", 1) };
+        return Promise.reject(
+          new HqError({
+            kind: "refused",
+            code: "conflict",
+            reason: "ask_changed",
+            status: 409,
+            message: "v5",
+          }),
+        );
+      },
+    }),
+    makeId: () => "accept",
+  });
+  const state = () => {
+    const fact = readsOfState(store.state()).fact("hqAppTasks", '["v1","v2"]');
+    return fact.kind === "known" ? fact.value[0]?.state : undefined;
+  };
+  const release = sources.demandApp("hqAppTasks", APP);
+  try {
+    await until(store, () => state() === "approval");
+    await sources.approveTask(APP, "a", "m-old");
+    await until(store, () => state() === "queued");
+    expect(
+      appTaskWrites.derive(readsOfState(store.state()), { ...APP, taskIds: ["a"] })["a"],
+    ).toBeUndefined();
+  } finally {
+    release();
+    sources.close();
+    store.close();
+  }
+});
+
 // witness: packages/client-runtime/src/data/families/hqTaskSources.ts | export const hqAppTasksFamily = detail("hqAppTasks", SUFFIX.hqAppTasks, "kept"); → export const hqAppTasksFamily = detail("hqAppTasks", SUFFIX.hqAppTasks);
 it("AD136: An application's tasks stay held when the last screen reading them lets them go: a screen that reads them again draws them at once while HQ answers afresh, and that answer replaces them in place", async () => {
   const store = makeAccountStore(AtomRegistry.make());

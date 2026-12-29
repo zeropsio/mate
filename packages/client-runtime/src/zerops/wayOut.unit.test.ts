@@ -186,8 +186,8 @@ it("ZV-RUN-AGAIN-ALL: Run again where a failure is said asks for every failed pa
   ]).toEqual([["api 1176", "web 1177"], ["web 1177"], undefined, undefined, undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | service === null ? {} : { redeploy: { service, sha, after: id } }; → service === null || id !== "" ? {} : { redeploy: { service, sha, after: id } };
-it("ZV-SKIPPED-AGAIN: A deploy HQ skipped offers Run again of its service at its commit; breaks: HQ says to run it again and nothing on the page does", () => {
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | ...(left || job.failedAt === undefined ? {} : againOf(job, job.sha)), → ...againOf(job, job.sha),
+it("ZV-SKIPPED-AGAIN: A deploy HQ skipped because its code failed there before offers Run again of its service at its commit, and one skipped for what its commit lacks offers none; breaks: HQ says to run it again and nothing on the page does, or a press runs into the same missing setup", () => {
   const skipped = {
     id: "12",
     kind: "deploy",
@@ -204,10 +204,17 @@ it("ZV-SKIPPED-AGAIN: A deploy HQ skipped offers Run again of its service at its
     endedAt: "2026-12-19T10:05:00Z",
     supersededBy: null,
   } as const;
-  expect(jobOf(skipped, () => "1 min ago")).toMatchObject({
+  const age = () => "1 min ago";
+  expect(jobOf({ ...skipped, failedAt: "2026-12-19T10:00:00Z" }, age)?.redeploy).toEqual({
+    service: "web",
+    sha: skipped.sha,
+    after: "12",
+  });
+  const lacks = { ...skipped, reason: "zerops.yaml has no setup web" };
+  expect(jobOf(lacks, age)).toEqual({
     state: "skipped",
-    reason: skipped.reason,
-    redeploy: { service: "web", sha: skipped.sha, after: "12" },
+    line: "aaaaaaa was skipped 1 min ago",
+    reason: "zerops.yaml has no setup web",
   });
 });
 
