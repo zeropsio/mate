@@ -886,6 +886,27 @@ it("ZV-NOTBEGUN: A task its Mate could not begin has a row in the app bar that s
   expect(bar.inProgress).toEqual([]);
 });
 
+// witness: packages/shared/src/hqIntake.ts | || saysNotBegun(task.stands)); → || task.stands !== undefined);
+it("ZV-BEGUNSTANDS: A started task HQ says another word of stays among the app bar's work under way, never in its Backlog; breaks: HQ says where every task stands and the Mate's work under way falls back to Up next", () => {
+  const stands = {
+    word: "with-mate",
+    label: "With Lark",
+    line: "Lark works on it.",
+    tone: "neutral",
+    moving: true,
+    since: null,
+    seen: null,
+  } as const;
+  const wrap = task("wrap", {
+    state: "taken",
+    taker: takenInto(LARK),
+    startedAt: "2026-12-24T10:00:00Z",
+    stands,
+  });
+  const bar = mateBar(input({ tasks: [wrap], openWork: [held("wrap")] }));
+  expect([bar.backlog, bar.inProgress.map((row) => row.title)]).toEqual([[], ["wrap"]]);
+});
+
 // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || change === null) return []; →     if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
 it("ZV-LANDEDLANES: A Mate's work lists the project's changes HQ's Work stands Merged and Live, every Mate's, each under its lane and opening its change, and never a change still open or a task with no change; breaks: the Task Board's Merged leaves out a colleague's Mate's change, or a change In review stands as Merged too", () => {
   const bar = mateBar(

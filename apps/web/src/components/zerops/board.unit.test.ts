@@ -680,7 +680,7 @@ it("MN158: Open its conversation for a task a person took opens at the task's ca
   }).toEqual({ held: "/env-fern/c-main?task=t-9", notHeld: "/mate/p-fern?task=t-9" });
 });
 
-// witness: packages/shared/src/hqIntake.ts | task.state === "taken" && (task.startedAt === null || task.stands !== undefined); → task.state === "taken";
+// witness: packages/shared/src/hqIntake.ts | task.state === "taken" && (task.startedAt === null || saysNotBegun(task.stands)); → task.state === "taken";
 it("MN160: A task a person took while their Mate was on another stands queued behind it in the Board's Drafts until HQ says its brief reached that Mate; breaks: the row says its Mate works on a task whose brief still waits", () => {
   // Ivo took task 1 into his Fern's main conversation; its brief waits behind Fern's turn.
   const started = (startedAt: string | null) => ({ ...taken, startedAt });
@@ -800,6 +800,22 @@ it("MN-NOTBEGUN: A taken task its Mate could not begin says HQ's reason, never U
     unsaid: upNext(null),
     crew: [quiet("Up next for Signup"), null],
   });
+});
+
+// witness: packages/shared/src/hqIntake.ts | => (nextOnItsMate(task) ? task.stands : undefined); → => task.stands;
+it("MN-BEGUNSTANDS: A started task HQ says another word of reads on the Board as one HQ says nothing of; breaks: HQ says where every task stands and each one under way is drawn as not begun", () => {
+  const stands = {
+    word: "with-mate",
+    label: "With its Mate",
+    line: "The Mate works on it.",
+    tone: "neutral" as const,
+    moving: true,
+    since: null,
+    seen: null,
+  };
+  const row = (record: HqAppTask) => boardOf([record], NOW, { working: () => true }).lanes.progress;
+  expect(row({ ...taken, stands })).toEqual(row(taken));
+  expect(row(taken)).toMatchObject([{ briefQueued: false, atWork: true }]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   merged: ["merged", "merged"], →   merged: ["done", "merged"],

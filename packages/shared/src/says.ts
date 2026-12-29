@@ -1,6 +1,6 @@
 /**
  * What HQ says of where a thing stands, as a finished answer: a window draws `label`, `line`, `tone`
- * and `moving` as they come and compares no `word`.
+ * and `moving` as they come. Only the owner of a concept compares its `word` (`nextOnItsMate`).
  *
  * @module says
  */

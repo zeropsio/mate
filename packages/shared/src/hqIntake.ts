@@ -456,7 +456,7 @@ export const HqAppTask = Schema.Struct({
    * `taken`. It decides presses and is never drawn. Absent: an HQ that does not say.
    */
   stored: Schema.optionalKey(Schema.String),
-  /** Why its Mate has not begun it; absent for every task but a taken one that has not begun. */
+  /** Where HQ says it stands; read for a taken task that has not begun (`notBegunSays`). */
   stands: Schema.optionalKey(Says),
   /** The automated Mate on it or that had it: its project id and name. */
   mate: Schema.NullOr(Schema.Struct({ projectId: Schema.String, name: Schema.String })),
@@ -596,6 +596,13 @@ export const boardTaskOf = (task: HqAppTask): BoardTask => {
   };
 };
 
+/** The words by which HQ says that a take has not begun. */
+const NOT_BEGUN: ReadonlySet<string> = new Set(["mate-old", "not-begun", "up-next", "not-heard"]);
+
+/** Whether HQ's answer says that a take has not begun; a word this version does not know does not. */
+export const saysNotBegun = (stands: Says | undefined): boolean =>
+  stands !== undefined && NOT_BEGUN.has(stands.word);
+
 /**
  * A task a person took that its Mate has not started: HQ has not heard its brief reach the agent
  * (`startedAt` `null`), so it waits behind the turn under way, next on its Mate. A crew's run tells
@@ -604,7 +611,12 @@ export const boardTaskOf = (task: HqAppTask): BoardTask => {
  * The one answer every surface says Up next by.
  */
 export const nextOnItsMate = (task: Pick<HqAppTask, "state" | "startedAt" | "stands">): boolean =>
-  task.state === "taken" && (task.startedAt === null || task.stands !== undefined);
+  task.state === "taken" && (task.startedAt === null || saysNotBegun(task.stands));
+
+/** HQ's words for a taken task that has not begun, for a surface to draw; `undefined` once it has. */
+export const notBegunSays = (
+  task: Pick<HqAppTask, "state" | "startedAt" | "stands">,
+): Says | undefined => (nextOnItsMate(task) ? task.stands : undefined);
 
 /** The longest title and brief a person puts on the Board (`HqPutTaskRequest`). */
 export const BOARD_TITLE_MAX = 120;

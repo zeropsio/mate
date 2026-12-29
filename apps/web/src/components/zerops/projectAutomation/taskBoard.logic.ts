@@ -34,6 +34,7 @@ import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
 import {
   nextOnItsMate,
+  notBegunSays,
   type HqAppTask,
   type HqEditTaskRequest,
   type HqTaskProgress,
@@ -695,7 +696,8 @@ export function boardOf(
       holder?.kind === "person" &&
       context.working !== undefined &&
       !context.working(holder.projectId);
-    const briefQueued = nextOnItsMate(task) && (task.stands !== undefined || !free);
+    const stands = notBegunSays(task);
+    const briefQueued = nextOnItsMate(task) && (stands !== undefined || !free);
     const atWork =
       holder?.kind === "pool"
         ? status === "working"
@@ -760,7 +762,7 @@ export function boardOf(
                 status,
                 holder,
                 briefQueued,
-                task.stands,
+                stands,
                 step.word.replace(/^./u, (first) => first.toUpperCase()),
               ),
       asks: waits || answered ? "you" : null,
@@ -780,7 +782,7 @@ export function boardOf(
       route: taskConversationRoute(task, carried),
       ...(carried === undefined ? {} : { conversationId: carried.conversationId }),
       briefQueued,
-      ...(task.stands === undefined ? {} : { stands: task.stands }),
+      ...(stands === undefined ? {} : { stands }),
       atWork,
       answered,
       change,

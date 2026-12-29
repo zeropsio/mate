@@ -1,4 +1,4 @@
-import type { HqAppTask, HqTaskLane } from "@t3tools/shared/hqIntake";
+import { saysNotBegun, type HqAppTask, type HqTaskLane } from "@t3tools/shared/hqIntake";
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 
 import { knownWorkState, LANDED_WORDS, type WorkState } from "../phaseWords.ts";
@@ -89,7 +89,7 @@ export function taskInHand(
   let latest: { readonly id: string; readonly at: number } | null = null;
   for (const task of tasks) {
     if (task.taker?.kind !== "person" || task.taker.mateProjectId !== projectId) continue;
-    if (task.stands !== undefined) continue;
+    if (saysNotBegun(task.stands)) continue;
     const at = Date.parse(task.startedAt ?? "");
     if (!Number.isNaN(at) && (latest === null || at > latest.at)) latest = { id: task.id, at };
   }
