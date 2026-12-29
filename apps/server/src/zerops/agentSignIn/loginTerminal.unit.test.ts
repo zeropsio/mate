@@ -86,7 +86,7 @@ it.effect(
         },
         homes: {
           prepare: () => Effect.succeed({}),
-          commit: () => Effect.void,
+          commit: (_target, install) => install(Effect.void),
           discard: () => Effect.void,
         },
         isZeropsEnvironment: true,
@@ -169,7 +169,7 @@ const makeLogin = Effect.fn(function* (
     zeropsAgentAuth: { recheckNow: () => Effect.void },
     homes: {
       prepare: () => Effect.as(prepared, {}),
-      commit: () => Effect.void,
+      commit: (_target, install) => install(Effect.void),
       discard: (key) =>
         Effect.sync(() => {
           discarded.push(key);

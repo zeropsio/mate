@@ -13,7 +13,7 @@
  *
  * @module zeropsSignIns
  */
-import { ZeropsUserId } from "@t3tools/contracts";
+import { ZeropsAgentLoginError, ZeropsUserId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -46,8 +46,19 @@ export interface SignInStore {
   readonly lastSigners: Effect.Effect<Readonly<Record<string, ZeropsUserId>>>;
   /** When the last recorded signer signed each login in (ISO 8601), before a restart too. */
   readonly signedAt: Effect.Effect<Readonly<Record<string, string>>>;
-  /** Records that `record.by` signed the login `key` in now, stamped with this server's clock. */
-  readonly save: (key: string, record: SignInRecord) => Effect.Effect<void>;
+  /**
+   * Runs `move`, which gives the login `key` a new credential, and records that `record.by`
+   * signed it in now, by this server's clock; without a record the login is nobody's.
+   *
+   * Another person's record is cleared on disk before `move`, so a restart never reads them as the
+   * signer of the new credential. If that write fails, nothing moves and `save` fails. Once the
+   * credential moved the sign-in took: a record that cannot be written is lost at a restart.
+   */
+  readonly save: (
+    key: string,
+    record: SignInRecord | undefined,
+    move?: Effect.Effect<void, ZeropsAgentLoginError>,
+  ) => Effect.Effect<void, ZeropsAgentLoginError>;
   readonly clear: (key: string) => Effect.Effect<void>;
   /** The last named owner whose hand-over is handled or in `owed`. Used only for sign-out. */
   readonly offboardedOwner: Effect.Effect<ZeropsUserId | undefined>;
@@ -105,9 +116,18 @@ const recordsOf = (kept: SignIns): SignInRecords =>
     ]),
   );
 
+/** `key` as display history, when anybody but `by` is its signer. */
+const withoutOther = (all: SignIns, key: string, by?: ZeropsUserId): SignIns => {
+  const entry = all[key];
+  return entry === undefined || entry.cleared === true || entry.by === by
+    ? all
+    : { ...all, [key]: { ...entry, cleared: true } };
+};
+
 /** Where a record outlives the process; `write` answers whether it was kept. */
 interface Keep<A> {
-  readonly read: Effect.Effect<A>;
+  /** `undefined` when something is kept that cannot be read. */
+  readonly read: Effect.Effect<A | undefined>;
   readonly write: (all: A) => Effect.Effect<boolean>;
 }
 
@@ -160,7 +180,7 @@ const offboardedOwnerFile = (at: string) =>
 
 /**
  * The `what` as one JSON file at `at`, replaced whole in one rename. A missing file is `empty`;
- * an unreadable one or a failed write is logged and leaves what this process holds.
+ * an unreadable one is logged and reads as `undefined`; a failed write is logged.
  */
 const keptFile = <A>(at: string, what: string, codec: Schema.Codec<A, string>, empty: A) =>
   Effect.gen(function* () {
@@ -178,7 +198,7 @@ const keptFile = <A>(at: string, what: string, codec: Schema.Codec<A, string>, e
             case "unreadable":
               return Effect.logWarning(`zerops sign-ins: ${what} unreadable`, {
                 reason: kept.reason,
-              }).pipe(Effect.as(empty));
+              }).pipe(Effect.as(undefined));
           }
         }),
       ),
@@ -207,50 +227,78 @@ export const memorySignInStore = (
   owedKeep: Keep<ReadonlyArray<OwedSignOut>> = keptNowhere<ReadonlyArray<OwedSignOut>>([]),
 ) =>
   Effect.gen(function* () {
-    const kept = yield* Ref.make<SignIns>(yield* keep.read);
+    /** What a restart would read; `undefined` while that is not known. */
+    let onDisk = yield* keep.read;
+    const kept = yield* Ref.make<SignIns>(onDisk ?? {});
     const offboardedOwner = yield* Ref.make(yield* ownerKeep.read);
-    const owed = yield* Ref.make(yield* owedKeep.read);
+    const owed = yield* Ref.make<ReadonlyArray<OwedSignOut>>((yield* owedKeep.read) ?? []);
     // One write at a time, in the order the sign-ins were kept.
     const writes = yield* Semaphore.make(1);
     const moved = yield* PubSub.unbounded<void>();
     const told = PubSub.publish(moved, undefined);
-    const records = Ref.get(kept).pipe(Effect.map(recordsOf));
-    /** Applies `change` to the record and keeps it; whether it moved anything. */
-    const update = (change: (current: SignIns) => SignIns | undefined) =>
+    // A read waits for a move under way: a hand-over that ended a sign-in meanwhile finds its signer.
+    const current = writes.withPermits(1)(Ref.get(kept));
+    const records = Effect.map(current, recordsOf);
+    const write = (all: SignIns) =>
+      keep.write(all).pipe(
+        Effect.tap((written) =>
+          Effect.sync(() => {
+            if (written) onDisk = all;
+          }),
+        ),
+      );
+    const save: SignInStore["save"] = (key, record, move = Effect.void) =>
       writes.withPermits(1)(
         Effect.gen(function* () {
-          const next = change(yield* Ref.get(kept));
-          if (next === undefined) return false;
-          yield* keep.write(next);
+          const before = yield* Ref.get(kept);
+          const cleared = withoutOther(before, key, record?.by);
+          const known = onDisk;
+          if (known === undefined || withoutOther(known, key, record?.by) !== known) {
+            // An unreadable file names no signer to clear: a failed write of it refuses no sign-in.
+            if (!(yield* write(cleared)) && known !== undefined) {
+              return yield* new ZeropsAgentLoginError({
+                reason: "unavailable",
+                detail:
+                  "This Mate could not save who signs in, so the login stays as it was. Try again.",
+              });
+            }
+          }
+          yield* Ref.set(kept, cleared);
+          yield* move.pipe(
+            Effect.tapError(() =>
+              Effect.andThen(
+                Ref.set(kept, before),
+                Effect.suspend(() => (onDisk === before ? Effect.void : write(before))),
+              ),
+            ),
+          );
+          const at = DateTime.formatIso(yield* DateTime.now);
+          const next =
+            record === undefined ? cleared : { ...cleared, [key]: { by: record.by, at } };
           yield* Ref.set(kept, next);
-          return true;
+          if (onDisk !== next) yield* write(next);
+          yield* told;
+        }).pipe(Effect.uninterruptible),
+      );
+    const clear: SignInStore["clear"] = (key) =>
+      writes.withPermits(1)(
+        Effect.gen(function* () {
+          const before = yield* Ref.get(kept);
+          const next = withoutOther(before, key);
+          if (next === before) return;
+          yield* write(next);
+          yield* Ref.set(kept, next);
+          yield* told;
         }),
       );
     return {
       load: Effect.map(records, activeRecords),
       lastSigners: Effect.map(records, lastSignersOf),
-      signedAt: Ref.get(kept).pipe(
-        Effect.map((current) =>
-          Object.fromEntries(Object.entries(current).map(([key, { at }]) => [key, at])),
-        ),
+      signedAt: Effect.map(current, (all) =>
+        Object.fromEntries(Object.entries(all).map(([key, { at }]) => [key, at])),
       ),
-      save: (key, record) =>
-        DateTime.now.pipe(
-          Effect.flatMap((now) =>
-            update((current) => ({
-              ...current,
-              [key]: { by: record.by, at: DateTime.formatIso(now) },
-            })),
-          ),
-          Effect.andThen(told),
-        ),
-      clear: (key) =>
-        update((current) => {
-          const entry = current[key];
-          return entry === undefined || entry.cleared === true
-            ? undefined
-            : { ...current, [key]: { ...entry, cleared: true as const } };
-        }).pipe(Effect.flatMap((cleared) => (cleared ? told : Effect.void))),
+      save,
+      clear,
       offboardedOwner: Ref.get(offboardedOwner),
       rememberOffboardedOwner: (owner) =>
         ownerKeep.write(owner).pipe(Effect.andThen(Ref.set(offboardedOwner, owner))),

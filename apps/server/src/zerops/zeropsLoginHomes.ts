@@ -7,8 +7,8 @@
  * one the login works with: Codex drops the credential it holds the moment its
  * login starts, so an attempt abandoned, cancelled or cut short by a restart
  * would leave the login with none. Only a sign-in that succeeded moves its
- * credential into the login's own home; every other end leaves that home as it
- * was.
+ * credential into the login's own home, as the last step of its move: a failure
+ * before that step leaves the old credential in place.
  *
  * @module zeropsLoginHomes
  */
@@ -45,8 +45,16 @@ export interface LoginHomes {
   readonly prepare: (
     target: LoginHomeTarget,
   ) => Effect.Effect<Readonly<Record<string, string>>, ZeropsAgentLoginError>;
-  /** Moves the credential the sign-in wrote into the login's own home; fails when it wrote none. */
-  readonly commit: (target: LoginHomeTarget) => Effect.Effect<void, ZeropsAgentLoginError>;
+  /**
+   * Hands `install` the move of the credential the sign-in wrote into the login's own home;
+   * fails when it wrote none.
+   */
+  readonly commit: (
+    target: LoginHomeTarget,
+    install: (
+      move: Effect.Effect<void, ZeropsAgentLoginError>,
+    ) => Effect.Effect<void, ZeropsAgentLoginError>,
+  ) => Effect.Effect<void, ZeropsAgentLoginError>;
   /** Drops the login's scratch home, whatever it holds. */
   readonly discard: (key: string) => Effect.Effect<void>;
 }
@@ -154,7 +162,7 @@ export const makeLoginHomes = (
         return { ...target.env, ...mateLoginEnvironment({ agent: target.agentId, home: scratch }) };
       }).pipe(Effect.mapError((error) => unavailable(error.message)));
 
-    const commit: LoginHomes["commit"] = (target) =>
+    const commit: LoginHomes["commit"] = (target, install) =>
       Effect.gen(function* () {
         const agent = target.agentId;
         const scratch = pending(target.key);
@@ -172,36 +180,41 @@ export const makeLoginHomes = (
           );
         }
         const home = ownHome(target);
-        // A companion describes the credential beside it: it lands before the credential, and
-        // one the sign-in did not write goes rather than describe the new credential.
-        for (const companion of mateLoginCompanions(agent, scratch, home)) {
-          if (yield* fs.exists(companion.from)) {
-            yield* fs.makeDirectory(path.dirname(companion.to), { recursive: true });
-            yield* fs.rename(companion.from, companion.to);
-          } else {
-            yield* fs.remove(companion.to, { force: true });
+        const move = Effect.gen(function* () {
+          // A companion describes the credential beside it: it lands before the credential, and
+          // one the sign-in did not write goes rather than describe the new credential.
+          for (const companion of mateLoginCompanions(agent, scratch, home)) {
+            if (yield* fs.exists(companion.from)) {
+              yield* fs.makeDirectory(path.dirname(companion.to), { recursive: true });
+              yield* fs.rename(companion.from, companion.to);
+            } else {
+              yield* fs.remove(companion.to, { force: true });
+            }
           }
-        }
-        const credential = mateLoginCredentialPath({ agent, home });
-        yield* fs.makeDirectory(path.dirname(credential), { recursive: true });
-        // One rename: the login holds its old credential or its new one, never neither.
-        yield* fs.rename(written, credential);
-        if (agent !== "claude-code") return;
-        // Claude keeps the account it signed in with in its global config: that alone moves, into
-        // a config that reads as one — the credential is what signs the login in.
-        const account = (yield* readRecord(`${scratch}/.claude.json`))?.["oauthAccount"];
-        const configPath = claudeConfig(target);
-        const config = yield* readRecord(configPath);
-        if (account === undefined || config === undefined) return;
-        yield* writeFileStringAtomically({
-          filePath: configPath,
-          contents: encodeJson({ ...config, oauthAccount: account }),
-          directoryMode: 0o777,
-          replaceSymlink: true,
-        }).pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, path),
-        );
+          const credential = mateLoginCredentialPath({ agent, home });
+          yield* fs.makeDirectory(path.dirname(credential), { recursive: true });
+          if (agent === "claude-code") {
+            // Claude keeps the account it signed in with in its global config: that alone moves,
+            // into a config that reads as one.
+            const account = (yield* readRecord(`${scratch}/.claude.json`))?.["oauthAccount"];
+            const configPath = claudeConfig(target);
+            const config = yield* readRecord(configPath);
+            if (account !== undefined && config !== undefined) {
+              yield* writeFileStringAtomically({
+                filePath: configPath,
+                contents: encodeJson({ ...config, oauthAccount: account }),
+                directoryMode: 0o777,
+                replaceSymlink: true,
+              }).pipe(
+                Effect.provideService(FileSystem.FileSystem, fs),
+                Effect.provideService(Path.Path, path),
+              );
+            }
+          }
+          // One rename: the login holds its old credential or its new one, never neither.
+          yield* fs.rename(written, credential);
+        });
+        yield* install(move.pipe(Effect.mapError((error) => unavailable(error.message))));
       }).pipe(
         Effect.catchTags({ PlatformError: (error) => Effect.fail(unavailable(error.message)) }),
       );

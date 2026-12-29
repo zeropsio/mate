@@ -38,6 +38,7 @@ import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
@@ -623,6 +624,8 @@ export const unavailable = Effect.gen(function* () {
   });
 });
 
+type AddedLogin = Result.Result<{ readonly id: string }, ZeropsAgentLoginError>;
+
 export const make = (options: ZeropsLoginsOptions) =>
   Effect.gen(function* () {
     if (!options.isZeropsEnvironment) return yield* unavailable;
@@ -915,7 +918,7 @@ export const make = (options: ZeropsLoginsOptions) =>
                 : "An account signs in through its agent's own login, not with a key.",
           });
         }
-        return yield* write((current) =>
+        const added = yield* write<AddedLogin>((current) =>
           Effect.gen(function* () {
             const id = makeExtraLoginId({ ...input, agent }, new Set(Object.keys(current)));
             // The home exists before the instance does, so the driver and the
@@ -938,16 +941,19 @@ export const make = (options: ZeropsLoginsOptions) =>
             }
             const instance = mateLoginInstance({ ...input, agent, id, apiKey }, homeDir);
             const instanceId = ProviderInstanceId.make(id);
-            return [{ kind: "add", instanceId, instance }, { id }] as const;
-          }),
-        ).pipe(
-          Effect.tap(({ id }) => {
-            const by = zeropsUserIdOf(subject);
-            return input.kind !== "apiKey" || signIns === undefined || by === undefined
-              ? Effect.void
-              : signIns.save(id, { by }).pipe(Effect.andThen(publish));
+            // A removed login may have left its signer under this id.
+            const freed = yield* Effect.result(signIns?.save(id, undefined) ?? Effect.void);
+            if (Result.isFailure(freed)) return [null, Result.fail(freed.failure)] as const;
+            return [{ kind: "add", instanceId, instance }, Result.succeed({ id })] as const;
           }),
         );
+        const { id } = yield* Effect.fromResult(added);
+        const by = zeropsUserIdOf(subject);
+        if (input.kind === "apiKey" && signIns !== undefined && by !== undefined) {
+          yield* signIns.save(id, { by });
+          yield* publish;
+        }
+        return { id };
       });
 
     const forget: ZeropsLogins["Service"]["forget"] = (id) =>

@@ -50,9 +50,9 @@
  * agent's.
  *
  * Every sign-in's CLI runs in a scratch home (`zeropsLoginHomes`), never the
- * home its login works with: a success moves the new credential across before
- * the signer is kept and the check runs, and a cancel, a failure, an exit or a
- * restart leaves the login as it was.
+ * home its login works with: a success moves the new credential across inside
+ * the save of its signer (`SignInStore.save`) before the check runs. A cancel,
+ * a failure, an exit or a restart leaves the login as it was.
  *
  * ## Fiber lifecycle — a deliberate simplification
  *
@@ -646,32 +646,42 @@ export const make = (options: ZeropsAgentLoginOptions) =>
         // the success; a success that wrote none fails, and the login stays as it was.
         const result =
           stepped.nextPhase === "succeeded"
-            ? yield* homes.commit(session.home).pipe(
-                Effect.as(stepped),
-                Effect.catch((error) =>
-                  Effect.succeed({
-                    ...stepped,
-                    nextPhase: "failed" as const,
-                    message: error.detail,
-                  }),
-                ),
-              )
+            ? yield* homes
+                .commit(session.home, (moveCredential) => {
+                  // A cancel while the success waited for its credential has the last word.
+                  const move = Effect.suspend(() =>
+                    sessions.get(key)?.token === token
+                      ? moveCredential
+                      : Effect.fail(
+                          new ZeropsAgentLoginError({
+                            reason: "unavailable",
+                            detail: "The sign-in was cancelled.",
+                          }),
+                        ),
+                  );
+                  // A session that is no Zerops person leaves no signer, never the one before it.
+                  const by = session.startedBy;
+                  return signIns === undefined
+                    ? move
+                    : signIns.save(key, by === undefined ? undefined : { by }, move);
+                })
+                .pipe(
+                  Effect.as(stepped),
+                  Effect.catch((error) =>
+                    Effect.succeed({
+                      ...stepped,
+                      nextPhase: "failed" as const,
+                      message: error.detail,
+                    }),
+                  ),
+                )
             : stepped;
-        // A cancel while the success waited for its credential has the last word.
+        // A cancelled sign-in has already said how it ended.
         if (sessions.get(key)?.token !== token) {
           return;
         }
 
         const credentialCommitted = result.nextPhase === "succeeded";
-        if (credentialCommitted && signIns !== undefined) {
-          // Kept before anything else hears of the success: the gate, the rows and the Mate's
-          // overview go by it, and the overview carries it to HQ (`zeropsSignIns`). A session that
-          // is no Zerops person leaves no signer, never the one before it.
-          yield* session.startedBy === undefined
-            ? signIns.clear(key)
-            : signIns.save(key, { by: session.startedBy });
-        }
-
         if (credentialCommitted) {
           // The re-check republishes the login with who signed it in. A login beyond the
           // defaults is its own feed's to re-check.
