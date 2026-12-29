@@ -775,6 +775,11 @@ export const HqNavigationJob = Schema.Struct({
    */
   failedAt: Schema.optionalKey(Schema.String),
   /**
+   * On a Stage's deploy whose commit the Stage has left: it chose another commit of the same
+   * repository, so HQ refuses to run this one again. Absent on every other job.
+   */
+  left: Schema.optionalKey(Schema.Boolean),
+  /**
    * Zerops' own answer to one of the job's asks where Zerops gave a code (a refusal, a 429 or a
    * 5xx), from the moment HQ heard it: for a person and support to read, never to decide on.
    * Absent on every other job.

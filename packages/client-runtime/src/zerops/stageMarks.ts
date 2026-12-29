@@ -11,7 +11,12 @@
  */
 
 import type { BuildState } from "./buildWords.ts";
-import { jobsByService, type HqDeliveryEnvironment, type HqJob } from "./hq/environments.ts";
+import {
+  jobsByService,
+  standingJobs,
+  type HqDeliveryEnvironment,
+  type HqJob,
+} from "./hq/environments.ts";
 import { isWholeSha } from "./versionName.ts";
 
 /** Whether two commits are the same one — by the whole sha, never a prefix (`resolveCommit` first). */
@@ -94,11 +99,11 @@ export function changeOnStage(
     const jobs = deploys.filter((job) =>
       shas.some((sha) => sameSha(job.sha ?? undefined, sha) || sameSha(job.ref ?? undefined, sha)),
     );
-    const current = scope === "all" ? undefined : jobsByService({ jobs: deploys });
+    const current = scope === "all" ? undefined : standingJobs({ jobs: deploys });
     for (const [part, { latest }] of jobsByService({ jobs })) {
       const state = stageJobState(latest, part, deploys);
       if (state === undefined) continue;
-      if (current !== undefined && current.get(part)?.latest.id !== state.job.id) continue;
+      if (current !== undefined && current.get(part)?.deploy?.latest.id !== state.job.id) continue;
       if (
         scope === "current-merge" &&
         state.job.cause !== "merge" &&

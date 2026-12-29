@@ -91,7 +91,7 @@ it("ZV473: A Stage deploy whose replacement is absent from that environment has 
   expect(changeOnStage({ repos: [{ mergedSha: merge }] }, [stage, otherStage])).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/stageMarks.ts | if (current !== undefined && current.get(part)?.latest.id !== state.job.id) continue; → if (current !== undefined && current.get(part) === undefined) continue;
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | if (current !== undefined && current.get(part)?.deploy?.latest.id !== state.job.id) continue; → if (current !== undefined && current.get(part) === undefined) continue;
 it("ZV475: A Stage failure belongs to history once another deploy is current on that service.", () => {
   const current = { ...job, id: "current", ref: null, state: "live" } as const;
   const failed = { ...job, sha: merge, state: "failed" } as const;
@@ -103,6 +103,20 @@ it("ZV475: A Stage failure belongs to history once another deploy is current on 
   expect(
     changeOnStage({ repos: [{ mergedSha: merge }] }, [stage], "current-merge"),
   ).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | standingJobs({ jobs: deploys }); → new Map([...jobsByService({ jobs: deploys })].map(([part, deploy]) => [part, { deploy }]));
+it("ZV-LEFT-CURRENT: Once a Stage is back on what it runs, the menu says that change is on Stage and the failure of the one it left only in that one's history; breaks: a Stage back on its live code still shows a failure beside it", () => {
+  const live = { ...job, id: "live", ref: null, sha: "c".repeat(40), state: "live" } as const;
+  const failed = { ...job, ref: null, sha: merge, state: "failed", left: true } as const;
+  const stage = { tier: "stage", jobs: [failed, live] } as const;
+  const back = { repos: [{ mergedSha: live.sha }] };
+  const left = { repos: [{ mergedSha: merge }] };
+  expect([
+    changeOnStage(back, [stage], "current")?.kind,
+    changeOnStage(left, [stage], "current")?.kind,
+    changeOnStage(left, [stage])?.kind,
+  ]).toEqual(["live", undefined, "failed"]);
 });
 
 // witness: packages/client-runtime/src/zerops/stageMarks.ts | jobs.slice(0, jobs.indexOf(job)).find( → jobs.find(

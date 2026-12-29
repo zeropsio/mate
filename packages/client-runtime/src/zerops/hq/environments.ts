@@ -72,6 +72,33 @@ export function jobsByService(
   return services;
 }
 
+/** A service's deploys as they count for its environment now (`standingJobs`). */
+interface StandingJobs {
+  readonly deploy: ServiceJobs | undefined;
+  /** Its newest job is of a commit the Stage has left: HQ refuses it again. */
+  readonly left: boolean;
+}
+
+/**
+ * A service's deploys as its environment wants its code now, the one answer for its page and the
+ * menu. A job that ended without a version, of a commit its Stage has `left`, says nothing of the
+ * Stage any more: the deploy the service runs stands (`undefined`: it runs none). One HQ could not
+ * follow stays, because a person must still look at it in Zerops.
+ */
+export function standingJobs(
+  environment: Pick<HqEnvironment, "jobs">,
+): ReadonlyMap<string, StandingJobs> {
+  const standing = new Map<string, StandingJobs>();
+  for (const [service, deploy] of jobsByService(environment)) {
+    const { latest, live } = deploy;
+    const left = latest.left === true;
+    const over = left && (jobFailed(latest) || latest.state === "skipped");
+    const runs = live === null ? undefined : { latest: live, live };
+    standing.set(service, { deploy: over ? runs : deploy, left });
+  }
+  return standing;
+}
+
 /**
  * Additive delivery reader: Git uses its push schema, Zerops its deploy jobs. A production carries
  * the operation HQ shows on it (`HqOperation`: its removal, open or stopped), read apart so one this

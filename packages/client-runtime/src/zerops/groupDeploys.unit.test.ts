@@ -269,51 +269,72 @@ it("ZV-CREATIONREASONSIGNIN: A creation's reason never shows the sign-in inside 
   );
 });
 
-// witness: packages/client-runtime/src/zerops/groupDeploys.ts |   return { deploy: live === null ? undefined : { latest: live, live }, left: true }; →   return { deploy, left: false };
-it("ZV-STAGE-LEFT-DEPLOY: A Stage's service whose newest deploy ended without a version, of a commit the Stage no longer selects, stands by what it runs, while one of the selected commit, one where nothing chose the Stage's commit, one under way and one HQ could not follow still show; breaks: after a deploy fails and its Stage goes back, the page offers Run again of a commit the Stage does not want", () => {
-  const deployOf = (id: string, sha: string, state: HqNavigationJob["state"]) =>
-    stageCreation({ id, kind: "deploy", service: "api", services: [], sha, state });
-  const read = (jobs: ReadonlyArray<HqNavigationJob>, selection = [selected("api", "a")]) => {
-    const state = canonicalEnvironmentRowInputsOf({
-      environments: [
-        {
-          id: HqEnvironmentId.make("stage"),
-          target: { kind: "zerops", projectId: ProjectId.make("project") },
-          tier: "stage",
-          name: "stage",
-          sources: ["main"],
-          order: 1,
-          keyHeld: true,
-          keyInvalid: false,
-          jobs,
-          release: null,
-          birth: null,
-          stage: {
-            source: { kind: "main" },
-            follow: { afterMerge: "every-push", may: [] },
-            selection,
-            may: [],
-          },
-        },
-      ],
-      projectNames: new Map(),
+// witness: packages/client-runtime/src/zerops/hq/environments.ts | deploy: over ? runs : deploy, left → deploy, left
+it("ZV-STAGE-LEFT-DEPLOY: A Stage's service whose newest deploy ended without a version, of a commit HQ says the Stage has left, stands by what it runs, while one HQ does not say so of, one under way and one HQ could not follow still show; breaks: after a deploy fails and its Stage goes back, the page offers Run again of a commit the Stage does not want", () => {
+  const deployOf = (id: string, state: HqNavigationJob["state"], left = false) =>
+    stageCreation({
+      id,
+      kind: "deploy",
+      service: "api",
       services: [],
-      versions: new Map(),
-      repositories: new Map([["api", "api"]]),
-    })[0]?.services[0];
-    return [state?.deploy?.latest.id, state?.left];
+      sha: id,
+      state,
+      ...(left ? { left } : {}),
+    });
+  const read = (jobs: ReadonlyArray<HqNavigationJob>) => {
+    const service = stageRow(jobs)?.services.find(({ hostname }) => hostname === "api");
+    return [service?.deploy?.latest.id, service?.left];
   };
-  const live = deployOf("1", "a", "live");
+  const live = deployOf("1", "live");
   for (const state of ["failed", "refused", "skipped"] as const) {
-    expect(read([deployOf("2", "b", state), live])).toEqual(["1", true]);
-    expect(read([deployOf("2", "a", state), live])).toEqual(["2", undefined]);
-    expect(read([deployOf("2", "b", state), live], [])).toEqual(["2", undefined]);
-    expect(read([deployOf("2", "b", state)])).toEqual([undefined, true]);
-    expect(read([deployOf("2", "b", state)], [selected("api", "a", "migrated")])).toEqual([
-      "2",
-      undefined,
-    ]);
+    expect(read([deployOf("2", state, true), live])).toEqual(["1", true]);
+    expect(read([deployOf("2", state), live])).toEqual(["2", undefined]);
+    expect(read([deployOf("2", state, true)])).toEqual([undefined, true]);
   }
-  expect(read([deployOf("2", "b", "building"), live])).toEqual(["2", undefined]);
-  expect(read([deployOf("2", "b", "unresolved"), live])).toEqual(["2", true]);
+  expect(read([deployOf("2", "building"), live])).toEqual(["2", undefined]);
+  expect(read([deployOf("2", "unresolved", true), live])).toEqual(["2", true]);
+});
+
+// witness: packages/client-runtime/src/zerops/hq/environments.ts | const left = latest.left === true; → const left = latest.state === "failed";
+it("ZV-STAGE-OWN-REPO: A Stage keeps its service's failed deploy and its Run again when main's recipe has moved that service to another repository; breaks: production maps web to another repository and the Stage's failure disappears", () => {
+  const row = canonicalEnvironmentRowInputsOf({
+    environments: [
+      {
+        id: HqEnvironmentId.make("stage"),
+        target: { kind: "zerops", projectId: ProjectId.make("project") },
+        tier: "stage",
+        name: "stage",
+        sources: ["main"],
+        order: 1,
+        keyHeld: true,
+        keyInvalid: false,
+        jobs: [
+          stageCreation({
+            id: "2",
+            kind: "deploy",
+            service: "web",
+            services: [],
+            sha: "a",
+            state: "failed",
+          }),
+        ],
+        release: null,
+        birth: null,
+        stage: {
+          source: { kind: "main" },
+          follow: { afterMerge: "every-push", may: [] },
+          selection: [selected("shop", "a"), selected("web", "b")],
+          may: [],
+        },
+      },
+    ],
+    projectNames: new Map(),
+    services: [],
+    versions: new Map(),
+    repositories: new Map([["web", "web"]]),
+  })[0];
+  expect(row?.services).toMatchObject([
+    { hostname: "web", deploy: { latest: { id: "2", state: "failed" } } },
+  ]);
+  expect(row?.services[0]?.left).toBeUndefined();
 });
