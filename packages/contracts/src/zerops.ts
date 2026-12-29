@@ -301,6 +301,8 @@ export const ZeropsLease = Schema.Struct({
   state: Schema.String,
   /** The state is zcp's own record's: the pool's orchestrator did not answer. */
   unverified: Schema.optional(Schema.Boolean),
+  /** When `unverified` was said: only a later word of zcp's status file clears it. */
+  unverifiedAt: Schema.optional(Schema.String),
   /**
    * When zcp acquired the lease (RFC 3339), from its record; absent for one it has no record of.
    * Of the leases of one repository and branch, the earliest acquired is the one a conversation is
@@ -443,6 +445,8 @@ export const ZeropsCopyStatus = Schema.Struct({
         branch: Schema.String,
         /** zcp's word of the copy and its servers, any string; absent from an older zcp. */
         state: Schema.optional(Schema.String),
+        /** When zcp came to that word. */
+        stateAt: Schema.optional(Schema.String),
         repo: Schema.optional(Schema.String),
         acquiredAt: Schema.String,
         devServers: Schema.optional(ForwardCompatibleArray(ZeropsDevServer)),

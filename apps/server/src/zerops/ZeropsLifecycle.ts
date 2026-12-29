@@ -79,7 +79,7 @@ import {
   type LeaseChange,
   type LeaseFacts,
 } from "./lease/leaseBinding.ts";
-import { leaseStateOf } from "./lease/leaseState.ts";
+import { answeredAt, leaseStateOf, stampMs } from "./lease/leaseState.ts";
 import { extractZeropsEnvelope } from "./zeropsEnvelope.ts";
 import { ZeropsLeaseRoster } from "./ZeropsRepositorySource.ts";
 import { readZeropsToolCall } from "./zeropsToolResult.ts";
@@ -171,11 +171,6 @@ const withLastDevServers = (
 
 /** Whether zcp read the lease's checkout for this activity: one with no `readAt` says only why not. */
 const readCheckout = (activity: ZeropsLease["activity"]): boolean => activity?.readAt !== undefined;
-
-const stampMs = (at: string | undefined): number => {
-  const parsed = at === undefined ? Number.NaN : Date.parse(at);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-};
 
 /**
  * The newer of two reads of a lease's dev servers: this call's where it read them and the last
@@ -450,6 +445,7 @@ export const make = (options: ZeropsLifecycleOptions) =>
           const threadId = ThreadId.make(owner ?? event.threadId);
           const previous = yield* load(threadId);
           const at = yield* DateTime.now;
+          const readAt = DateTime.formatIso(at);
           const resultText = call.result?.text;
           const failed = call.result?.failed === true;
           const envelope =
@@ -471,19 +467,18 @@ export const make = (options: ZeropsLifecycleOptions) =>
                 );
                 if (read === undefined) return lease;
                 // zcp omits start once the branch has a change (spec-mate §2.8a.3).
-                const { start: _previousStart, ...copy } = lease;
-                const { start, state, unverified, ...details } = read;
-                const observation = fileStates.has(lease.alias)
-                  ? details
-                  : {
-                      ...details,
-                      state: isZeropsLeaseHeld(state) ? state : lease.state,
-                      unverified: unverified ?? lease.unverified,
-                    };
+                const {
+                  start: _previousStart,
+                  unverified: _unverified,
+                  unverifiedAt: _unverifiedAt,
+                  ...copy
+                } = lease;
+                const { start, state, unverified, ...observation } = read;
                 return withLastRead(
                   {
                     ...copy,
                     ...observation,
+                    ...answeredAt({ unverified }, readAt),
                     ...(start === undefined ? {} : { start }),
                     alias: lease.alias,
                     pool: lease.pool,
@@ -491,12 +486,20 @@ export const make = (options: ZeropsLifecycleOptions) =>
                     repo: lease.repo,
                     containerHostname: lease.containerHostname,
                     acquiredAt: lease.acquiredAt,
+                    // The file's word can be of a wake after this answer.
+                    state:
+                      fileStates.has(lease.alias) || !isZeropsLeaseHeld(state)
+                        ? lease.state
+                        : state,
                   },
                   lease,
                 );
               });
             } else {
-              leases = withLastLeases(envelope.leases, leases);
+              leases = withLastLeases(
+                envelope.leases.map((lease) => ({ ...lease, ...answeredAt(lease, readAt) })),
+                leases,
+              );
             }
           }
           if (envelope !== undefined) {
@@ -628,7 +631,7 @@ export const make = (options: ZeropsLifecycleOptions) =>
             let facts: LeaseFacts | undefined;
             if (status.leases !== null) {
               const fileStates = new Set<string>();
-              leases = status.leases.map(({ state, ...lease }): ZeropsLease => {
+              leases = status.leases.map(({ state, stateAt, ...lease }): ZeropsLease => {
                 if (state !== undefined) fileStates.add(lease.alias);
                 const last = before.leases?.find(
                   (old) =>
@@ -638,9 +641,9 @@ export const make = (options: ZeropsLifecycleOptions) =>
                     old.containerHostname === lease.containerHostname &&
                     isZeropsLeaseHeld(old.state),
                 );
-                const word = leaseStateOf(state, last);
+                const word = leaseStateOf({ state, stateAt }, last);
                 if (last === undefined) return { ...lease, ...word };
-                const { unverified: _unverified, ...known } = last;
+                const { unverified: _unverified, unverifiedAt: _unverifiedAt, ...known } = last;
                 return withLastRead({ ...known, ...lease, ...word }, last);
               });
               yield* Ref.set(statusStates, fileStates);

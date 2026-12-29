@@ -98,6 +98,9 @@ it("TI-ARCHIVELEFT: An archived chat whose copy holds work says how much and how
   expect((await rowOf({ ...nothing, files: 1 })).before).toContain(
     "1 changed file is still in its copy. Bring it back to save it.",
   );
+  expect((await rowOf({ ...nothing, files: 20, commits: 2 })).before).toContain(
+    "20 or more changed files and 2 commits are still in its copy.",
+  );
   expect((await rowOf({ ...nothing, sessions: 1 })).before).toContain("Its copy is still in use.");
   expect((await rowOf({ ...nothing, unread: true })).before).toContain(
     "Its copy could not be checked.",

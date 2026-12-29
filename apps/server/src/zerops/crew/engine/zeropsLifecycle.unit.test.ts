@@ -1058,8 +1058,12 @@ it.effect(
     ),
 );
 
-/** The Mate's one copy after zcp's status file said each state in turn, with no tool call between. */
-const toldInTurn = (...states: ReadonlyArray<string | undefined>) =>
+/** Before and after the tool answers of these tests, whose clock stands at its start. */
+const EARLIER = "1969-12-31T23:59:59.5Z";
+const LATER = "1970-01-01T00:00:00.5Z";
+
+/** The Mate's one copy after zcp's status file said each word in turn, with no tool call between. */
+const toldInTurn = (...words: ReadonlyArray<{ state: string; stateAt?: string }>) =>
   withLifecycle((lifecycle) =>
     Effect.gen(function* () {
       yield* lifecycle.ingestCopies({ leases: [fileLease], devServices: null });
@@ -1076,11 +1080,11 @@ const toldInTurn = (...states: ReadonlyArray<string | undefined>) =>
         statusReading([{ ...fileLease, state: "held", unverified: true, devServers: servers }]),
       );
       const seen = [];
-      for (const state of states) {
+      for (const word of words) {
         const status = parseZcpStatus({
           version: 1,
           copies: {
-            leases: [{ ...fileLease, ...(state === undefined ? {} : { state }) }],
+            leases: [{ ...fileLease, stateAt: LATER, ...word }],
             devServices: null,
           },
         });
@@ -1096,13 +1100,17 @@ const toldInTurn = (...states: ReadonlyArray<string | undefined>) =>
     }),
   );
 
-// witness: apps/server/src/zerops/ZeropsLifecycle.ts | const word = leaseStateOf(state, last); → const word = leaseStateOf(undefined, last);
+// witness: apps/server/src/zerops/ZeropsLifecycle.ts | const word = leaseStateOf({ state, stateAt }, last); → const word = leaseStateOf(undefined, last);
 it.effect(
   "CD-COPYWOKEN: A parked copy that zcp's file says runs is held again with its address, with no tool call, and one zcp could not reach meanwhile keeps what was known; breaks: a Draft woken by its press shows no address until its Mate's next tool call",
   () =>
     Effect.gen(function* () {
       const url = "https://web-3000.example.app";
-      expect(yield* toldInTurn("parked", "unknown", "running", "unknown")).toEqual([
+      expect(
+        yield* toldInTurn(
+          ...["parked", "unknown", "running", "unknown"].map((state) => ({ state })),
+        ),
+      ).toEqual([
         { state: "parked", unverified: undefined, url },
         { state: "parked", unverified: undefined, url },
         { state: "held", unverified: undefined, url },
@@ -1111,21 +1119,35 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsLifecycle.ts | const word = leaseStateOf(state, last); → const word = leaseStateOf(state === "parked" ? undefined : state, last);
+// witness: apps/server/src/zerops/ZeropsLifecycle.ts | const word = leaseStateOf({ state, stateAt }, last); → const word = leaseStateOf(state === "parked" ? undefined : { state, stateAt }, last);
 it.effect(
   "CD-COPYPARKED: A held copy the file says is parked is parked; breaks: a Draft asleep offers an address that answers nothing",
   () =>
     Effect.gen(function* () {
-      expect((yield* toldInTurn("running", "parked")).map(({ state }) => state)).toEqual([
-        "held",
-        "parked",
+      const told = yield* toldInTurn({ state: "running" }, { state: "parked" });
+      expect(told.map(({ state }) => state)).toEqual(["held", "parked"]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsLifecycle.ts | const word = leaseStateOf({ state, stateAt }, last); → const word = leaseStateOf({ state, stateAt: "2999-01-01T00:00:00Z" }, last);
+it.effect(
+  "CD-COPYOLDWORD: An older running word does not clear a newer unverified answer, and a later one does; breaks: a rewrite of zcp's file opens the address of a copy its pool did not confirm",
+  () =>
+    Effect.gen(function* () {
+      const told = yield* toldInTurn(
+        { state: "running", stateAt: EARLIER },
+        { state: "running", stateAt: LATER },
+      );
+      expect(told.map(({ state, unverified }) => [state, unverified])).toEqual([
+        ["held", true],
+        ["held", undefined],
       ]);
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsLifecycle.ts | const observation = fileStates.has(lease.alias) → const observation = false
+// witness: apps/server/src/zerops/ZeropsLifecycle.ts | fileStates.has(lease.alias) || !isZeropsLeaseHeld(state) → !isZeropsLeaseHeld(state)
 it.effect(
-  "CD-COPYLATE: A late tool result adds checkout details but only supplies state for an older file; breaks: a tool that finished before a wake hides the Draft address again",
+  "CD-COPYLATE: A parked answer delivered after a wake leaves the copy held: a tool result adds what it read, whether the pool confirmed the copy among it, and a state only where zcp's file names none; breaks: a tool that finished before a wake hides the Draft address again",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -1145,10 +1167,14 @@ it.effect(
           }),
         );
         const lifecycle = yield* open;
-        const afterTool = function* (state: string | undefined, previous: string) {
+        const afterTool = function* (
+          state: string | undefined,
+          previous: string,
+          unverified?: boolean,
+        ) {
           yield* lifecycle.ingestCopies({ leases: [{ ...fileLease, state }], devServices: null });
           yield* lifecycle.ingest(
-            statusReading([{ ...fileLease, state: previous, unverified: true, part: "web" }]),
+            statusReading([{ ...fileLease, state: previous, unverified, part: "web" }]),
           );
           const [copy] = (yield* copiesOf(lifecycle)).leases ?? [];
           return [copy?.state, copy?.unverified, copy?.part];
@@ -1156,9 +1182,10 @@ it.effect(
         expect(yield* afterTool("unknown", "unmounted")).toEqual(["held", undefined, "web"]);
         expect(yield* afterTool("parked", "held")).toEqual(["parked", undefined, "web"]);
         expect(yield* afterTool("running", "parked")).toEqual(["held", undefined, "web"]);
-        expect(yield* afterTool(undefined, "unmounted")).toEqual(["unmounted", true, "web"]);
-        yield* lifecycle.ingest(statusReading([{ ...fileLease, state: "held" }]));
-        expect((yield* copiesOf(lifecycle)).leases?.[0]?.unverified).toBe(true);
+        expect(yield* afterTool("running", "parked", true)).toEqual(["held", true, "web"]);
+        expect(yield* afterTool("running", "held", false)).toEqual(["held", undefined, "web"]);
+        expect(yield* afterTool(undefined, "unmounted", true)).toEqual(["unmounted", true, "web"]);
+        expect(yield* afterTool(undefined, "held")).toEqual(["held", undefined, "web"]);
       }),
     ).pipe(Effect.provide(persistence)),
 );
@@ -1191,6 +1218,42 @@ it.effect(
             expect(afterRelease.at(-1)).toEqual({ alias: fileLease.alias, bound: {} });
             yield* lifecycle.ingest(result);
             expect(yield* checkouts()).toEqual(afterRelease);
+          }),
+        undefined,
+        Ref.get(file),
+      );
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsLifecycle.ts | const stillReused = reused.filter(isStillHeld); → const stillReused = reused;
+it.effect(
+  "CD-REUSEDLATE: A reused answer that arrives after its copy was released, or after the alias was acquired again, binds nothing; breaks: a chat shows a copy another one works in, and its archive gives that copy back",
+  () =>
+    Effect.gen(function* () {
+      const file = yield* Ref.make<ZeropsCopyStatus>({ leases: [], devServices: null });
+      yield* withConversations(
+        (lifecycle, checkouts) =>
+          Effect.gen(function* () {
+            const boundTo = function* (leases: ZeropsCopyStatus["leases"]) {
+              yield* Ref.set(file, { leases, devServices: null });
+              yield* lifecycle.ingest(
+                leaseCall({
+                  threadId: sessionOf("ada"),
+                  input: { action: "acquire", pool: "webpool", branch: "feat-x" },
+                  leases: [{ ...fileLease, state: "held", reused: true }],
+                  envelope: [{ ...fileLease, state: "held" }],
+                }),
+              );
+              // The release of a lease nobody has tells who is bound to what now.
+              yield* lifecycle.ingest(release("webpool-9", sessionOf("bob"), []));
+              return (yield* checkouts()).at(-1)?.bound;
+            };
+            expect(yield* boundTo([]), "released").toEqual({});
+            expect(
+              yield* boundTo([{ ...fileLease, acquiredAt: "2026-10-23T19:00:00Z" }]),
+              "acquired again",
+            ).toEqual({});
+            expect(yield* boundTo([fileLease])).toEqual({ ada: [fileLease.alias] });
           }),
         undefined,
         Ref.get(file),

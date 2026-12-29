@@ -293,6 +293,9 @@ export const ROLE_ACTORS = {
   "structure-writers": "an Owner or Admin",
 } as const;
 
+/** The most files, or commits, zcp names of a copy it refuses to release. */
+const RELEASE_LIST_LIMIT = 20;
+
 /**
  * A work's card in its Mate's conversation: the word at its head's line, and its number once a Draft
  * numbers it.
@@ -329,18 +332,28 @@ export const WORK_CARD_WORDS = {
   openDraftAsk: (title: string) =>
     title === "" ? "Open a Draft of this work." : `Open a Draft of “${title}”.`,
   /** The quiet line of work the Mate stopped on with no Draft: what its copy holds, then where. */
-  leftHeld: (files: number, commits: number) =>
-    listWords(
+  leftHeld: (files: number, commits: number, cut = { files: false, commits: false }) => {
+    const counted = (count: number, more: boolean) => `${String(count)}${more ? " or more" : ""}`;
+    return listWords(
       [
-        files === 0 ? null : `${String(files)} changed file${oneOrMany(files, "", "s")}`,
-        commits === 0 ? null : `${String(commits)} commit${oneOrMany(commits, "", "s")}`,
+        files === 0
+          ? null
+          : `${counted(files, cut.files)} changed file${oneOrMany(files, "", "s")}`,
+        commits === 0
+          ? null
+          : `${counted(commits, cut.commits)} commit${oneOrMany(commits, "", "s")}`,
       ].filter((part) => part !== null),
-    ),
+    );
+  },
   leftArchived: (kept: ReadonlyArray<LeaseKept>): string => {
     let files = 0;
     let commits = 0;
     let busy = 0;
     let unread = 0;
+    const cut = {
+      files: kept.some((copy) => copy.files >= RELEASE_LIST_LIMIT),
+      commits: kept.some((copy) => copy.commits >= RELEASE_LIST_LIMIT),
+    };
     for (const copy of kept) {
       if (copy.unread) unread++;
       else if (copy.files + copy.commits > 0) {
@@ -354,7 +367,7 @@ export const WORK_CARD_WORDS = {
     const lines = [];
     if (files + commits > 0) {
       const where = oneOrMany(kept.length, "its copy", copies(kept.length - busy - unread));
-      const work = WORK_CARD_WORDS.leftHeld(files, commits);
+      const work = WORK_CARD_WORDS.leftHeld(files, commits, cut);
       lines.push(
         `${work} ${oneOrMany(files + commits, "is", "are")} still in ${where}. Bring it back to save ${oneOrMany(files + commits, "it", "them")}.`,
       );
