@@ -10,8 +10,10 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import type * as EffectAcpSchema from "effect-acp/compat";
+import * as EffectAcpErrors from "effect-acp/errors";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
+import type { AcpConfigOptionWrite } from "./AcpSessionRuntime.ts";
 import {
   antigravitySessionMeta,
   applyAntigravityAcpModelSelection,
@@ -69,46 +71,64 @@ it("AP21: Antigravity started with a temporary folder of its own has it as its T
   expect(spawn()).toEqual({ HOME: "/home/mate", TMPDIR: "/tmp" });
 });
 
+/**
+ * agy's session as the ACP runtime writes its model: a value agy already names current is not
+ * sent again unless resent, and one its list lacks is refused unless sent unlisted.
+ */
+const agyModels = (currentValue: string) => {
+  const configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> = [
+    {
+      id: "model",
+      name: "Model",
+      type: "select",
+      currentValue,
+      options: [
+        { value: "gemini-cold-default", name: "Cold default" },
+        { value: "gemini-saved", name: "Saved" },
+      ],
+    },
+  ];
+  const sent: string[] = [];
+  const runtime = {
+    getConfigOptions: Effect.succeed(configOptions),
+    setModel: (model: string, write?: AcpConfigOptionWrite) =>
+      write?.unlisted !== true && !["gemini-cold-default", "gemini-saved"].includes(model)
+        ? Effect.fail(EffectAcpErrors.AcpRequestError.invalidParams(`Invalid value ${model}`))
+        : Effect.sync(() => {
+            if (write?.resend === true || model !== currentValue) sent.push(model);
+          }),
+  };
+  const select = (model: string, binds = false) =>
+    applyAntigravityAcpModelSelection({ runtime, model, binds, mapError: (cause) => cause });
+  return { sent, select };
+};
+
 // witness: apps/server/src/provider/acp/AntigravityAcpSupport.ts | if (input.model && input.model !== ANTIGRAVITY_DEFAULT_MODEL) return input.model; → if (input.model === ANTIGRAVITY_DEFAULT_MODEL) return input.model;
 it.effect(
-  "AP17: An Antigravity session restores the conversation's saved model over the cold-resume default, and a model the account does not offer is refused, never replaced by a fallback",
+  "AP17: An Antigravity session restores the conversation's saved model over the cold-resume default, and a model its list lacks, as one added since the session opened, goes to agy as asked, never replaced by a fallback; breaks: a resumed conversation runs on agy's default, or an open conversation cannot switch to a newly added model",
   () =>
     Effect.gen(function* () {
       // After a cold resume agy reports its own default as the current model.
-      const configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> = [
-        {
-          id: "model",
-          name: "Model",
-          type: "select",
-          currentValue: "gemini-cold-default",
-          options: [
-            { value: "gemini-cold-default", name: "Cold default" },
-            { value: "gemini-saved", name: "Saved" },
-          ],
-        },
-      ];
-      const selected: string[] = [];
-      const runtime = {
-        getConfigOptions: Effect.succeed(configOptions),
-        setModel: (model: string) => Effect.sync(() => void selected.push(model)),
-      };
-
-      const restored = yield* applyAntigravityAcpModelSelection({
-        runtime,
-        model: "gemini-saved",
-        mapError: (cause) => cause,
+      const agy = agyModels("gemini-cold-default");
+      const restored = yield* agy.select("gemini-saved");
+      const added = yield* Effect.exit(agy.select("gemini-added"));
+      expect({ restored, added: Exit.isSuccess(added) && added.value, sent: agy.sent }).toEqual({
+        restored: "gemini-saved",
+        added: "gemini-added",
+        sent: ["gemini-saved", "gemini-added"],
       });
-      const refused = yield* Effect.exit(
-        applyAntigravityAcpModelSelection({
-          runtime,
-          model: "gemini-withdrawn",
-          mapError: (cause) => cause,
-        }),
-      );
+    }),
+);
 
-      expect(restored).toBe("gemini-saved");
-      expect(Exit.isFailure(refused)).toBe(true);
-      expect(selected).toEqual(["gemini-saved"]);
+// witness: apps/server/src/provider/acp/AntigravityAcpSupport.ts | resend: input.binds === true → resend: true
+it.effect(
+  "AP-AGYBIND: An Antigravity session sends the picked model to agy before its first prompt even when agy already names it current, since agy can name a model it has not bound yet, and on later turns only a changed model; breaks: the first prompt of a conversation fails, or every turn rewrites the model",
+  () =>
+    Effect.gen(function* () {
+      const agy = agyModels("gemini-saved");
+      yield* agy.select("gemini-saved", true);
+      yield* agy.select("gemini-saved");
+      expect(agy.sent).toEqual(["gemini-saved"]);
     }),
 );
 

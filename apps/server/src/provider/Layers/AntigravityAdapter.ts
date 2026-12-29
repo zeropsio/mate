@@ -69,7 +69,6 @@ import type * as AcpSessionRuntime from "../acp/AcpSessionRuntime.ts";
 import {
   ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE,
   antigravityPermissionMode,
-  antigravityModelOptions,
   applyAntigravityAcpModelSelection,
   antigravityTurnPrompt,
   buildAntigravityPrompt,
@@ -164,9 +163,6 @@ export interface AntigravityAdapterOptions {
   readonly onAvailableCommands?: (
     commands: ReadonlyArray<EffectAcpSchema.AvailableCommand>,
     cwd: string,
-  ) => Effect.Effect<void>;
-  readonly onConfigOptionsUpdated?: (
-    configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption>,
   ) => Effect.Effect<void>;
   readonly onAuthRequired?: Effect.Effect<void>;
   /** Model the provider default alias selects, when the account offers it. */
@@ -702,8 +698,9 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
       case "AvailableCommandsUpdated":
         yield* options.onAvailableCommands?.(event.availableCommands, context.cwd) ?? Effect.void;
         return;
+      // A conversation's session keeps the model list it opened with: the provider's list comes
+      // from session starts and the catalog check, never from it.
       case "ConfigOptionsUpdated":
-        yield* options.onConfigOptionsUpdated?.(event.configOptions) ?? Effect.void;
         return;
       case "ConnectionTerminated":
         context.stopped = true;
@@ -1042,6 +1039,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
             runtime,
             model: startModel,
             defaultModel: yield* options.defaultModel ?? Effect.undefined,
+            binds: true,
             mapError: (cause) => cause,
           });
           yield* runtime.setMode(antigravityPermissionMode(runtimeMode));
@@ -1581,12 +1579,13 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
             model: requestedModel,
             defaultModel: yield* options.defaultModel ?? Effect.undefined,
           });
-          const availableModels = antigravityModelOptions(configOptions);
-          if (model && !availableModels.some((option) => option.value === model)) {
-            return yield* EffectAcpErrors.AcpRequestError.invalidParams(
-              `Antigravity model '${model}' is unavailable for this Google account. Select an available model.`,
-            );
-          }
+          // Written before anything of a running turn is cancelled: a model agy refuses fails the
+          // send and leaves the work going.
+          yield* applyAntigravityAcpModelSelection({
+            runtime: context.runtime,
+            model,
+            mapError: (cause) => cause,
+          });
           const turnId = context.activeTurnId ?? TurnId.make(yield* randomId);
           const steering = context.activeTurnId !== undefined;
           const turn: TurnIntent = { turnId, generation: ++context.generation, settled: false };
@@ -1608,11 +1607,6 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
             yield* Fiber.await(context.promptFiber);
             yield* finishSubagents(context, "cancelled");
           }
-          yield* applyAntigravityAcpModelSelection({
-            runtime: context.runtime,
-            model,
-            mapError: (cause) => cause,
-          });
           yield* context.runtime.setMode(antigravityPermissionMode(context.session.runtimeMode));
           context.session = {
             ...context.session,

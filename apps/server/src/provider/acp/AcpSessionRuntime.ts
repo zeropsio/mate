@@ -137,6 +137,14 @@ export interface AcpSpawnInput {
   readonly extendEnv?: boolean;
 }
 
+/** How a session configuration value is written. */
+export interface AcpConfigOptionWrite {
+  /** A value the option does not list (a model added since the session opened): the agent decides. */
+  readonly unlisted?: boolean;
+  /** Sent even when the option names it current: an agent can name a value it has not bound yet. */
+  readonly resend?: boolean;
+}
+
 export interface AcpSessionRuntimeOptions {
   readonly spawn: AcpSpawnInput;
   readonly cwd: string;
@@ -343,12 +351,16 @@ export class AcpSessionRuntime extends Context.Service<
     readonly setConfigOption: (
       configId: string,
       value: string | boolean,
+      write?: AcpConfigOptionWrite,
     ) => Effect.Effect<EffectAcpSchema.SetSessionConfigOptionResponse, EffectAcpErrors.AcpError>;
     /**
      * Selects the base model through the negotiated model configuration option.
      * @see https://agentclientprotocol.com/protocol/schema#session/set_config_option
      */
-    readonly setModel: (model: string) => Effect.Effect<void, EffectAcpErrors.AcpError>;
+    readonly setModel: (
+      model: string,
+      write?: AcpConfigOptionWrite,
+    ) => Effect.Effect<void, EffectAcpErrors.AcpError>;
     /**
      * Selects the active model through the unstable ACP `session/set_model` capability.
      * @see https://agentclientprotocol.com/protocol/schema#session/set_model
@@ -801,14 +813,19 @@ export const make = (
     const setConfigOption = (
       configId: string,
       value: string | boolean,
+      write: AcpConfigOptionWrite = {},
     ): Effect.Effect<EffectAcpSchema.SetSessionConfigOptionResponse, EffectAcpErrors.AcpError> =>
-      validateConfigOptionValue(configId, value).pipe(
+      (write.unlisted === true ? Effect.void : validateConfigOptionValue(configId, value)).pipe(
         Effect.flatMap(() => getStartedState),
         Effect.flatMap((started) =>
           Ref.get(configOptionsRef).pipe(
             Effect.flatMap((configOptions) => {
               const existing = findSessionConfigOption(configOptions, configId);
-              if (existing && configOptionCurrentValueMatches(existing, value)) {
+              if (
+                write.resend !== true &&
+                existing &&
+                configOptionCurrentValueMatches(existing, value)
+              ) {
                 return Effect.succeed({
                   configOptions,
                 } satisfies EffectAcpSchema.SetSessionConfigOptionResponse);
@@ -1279,9 +1296,11 @@ export const make = (
           }),
         ),
       setConfigOption,
-      setModel: (model) =>
+      setModel: (model, write) =>
         getStartedState.pipe(
-          Effect.flatMap((started) => setConfigOption(started.modelConfigId ?? "model", model)),
+          Effect.flatMap((started) =>
+            setConfigOption(started.modelConfigId ?? "model", model, write),
+          ),
           Effect.asVoid,
         ),
       setSessionModel: (modelId, meta) =>

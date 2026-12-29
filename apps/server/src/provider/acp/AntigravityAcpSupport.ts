@@ -192,7 +192,7 @@ export function antigravityPermissionMode(runtimeMode: RuntimeMode): string {
   }
 }
 
-export function antigravityModelOptions(
+function antigravityModelOptions(
   configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption>,
 ) {
   const model = configOptions.find((option) => option.id === "model");
@@ -220,7 +220,13 @@ export function resolveAntigravityModel(input: {
     : current;
 }
 
-/** Never replace a saved selection with the default returned by a cold resume. */
+/**
+ * Never replace a saved selection with the default returned by a cold resume. A session's first
+ * write (`binds`) is sent even when agy names the model current: agy can name a current model it
+ * has not bound yet, and then fails the first prompt; later ones only when the model changes. One
+ * the session's list lacks goes to agy as asked: a live session keeps the list it opened with, so
+ * agy decides on a model added since, and its refusal is said as a model the account lacks.
+ */
 export const applyAntigravityAcpModelSelection = Effect.fn("applyAntigravityAcpModelSelection")(
   function* <E>(input: {
     readonly runtime: Pick<
@@ -230,6 +236,8 @@ export const applyAntigravityAcpModelSelection = Effect.fn("applyAntigravityAcpM
     readonly model: string | null | undefined;
     /** Model to select for the provider default alias. See `resolveAntigravityModel`. */
     readonly defaultModel?: string | undefined;
+    /** The session's first write, before its first prompt. */
+    readonly binds?: boolean;
     readonly mapError: (cause: EffectAcpErrors.AcpError) => E;
   }): Effect.fn.Return<string | undefined, E> {
     const configOptions = yield* input.runtime.getConfigOptions;
@@ -241,21 +249,29 @@ export const applyAntigravityAcpModelSelection = Effect.fn("applyAntigravityAcpM
       defaultModel: input.defaultModel,
     });
     // The default alias never sends an internal ID. It selects the manifest
-    // default when that differs from the agent's current model, and otherwise
-    // leaves the agent's choice alone.
-    const explicit = Boolean(input.model) && input.model !== ANTIGRAVITY_DEFAULT_MODEL;
-    if (resolved === undefined || (!explicit && resolved === current)) return current;
-    const options = antigravityModelOptions(configOptions);
-    if (!options.some((option) => option.value === resolved)) {
-      return yield* Effect.fail(
-        input.mapError(
-          EffectAcpErrors.AcpRequestError.invalidParams(
-            `Antigravity model '${resolved}' is unavailable for this Google account. Select an available model.`,
-          ),
-        ),
+    // default the account offers, and otherwise leaves the agent's choice alone.
+    const ours =
+      (Boolean(input.model) && input.model !== ANTIGRAVITY_DEFAULT_MODEL) ||
+      (input.defaultModel !== undefined && resolved === input.defaultModel);
+    if (resolved === undefined || !ours) return current;
+    const listed = antigravityModelOptions(configOptions).some(
+      (option) => option.value === resolved,
+    );
+    yield* input.runtime
+      .setModel(resolved, { unlisted: !listed, resend: input.binds === true })
+      .pipe(
+        Effect.catchTags({
+          AcpRequestError: (refused) =>
+            Effect.fail(
+              listed || isAntigravitySignInRequiredError(refused)
+                ? refused
+                : EffectAcpErrors.AcpRequestError.invalidParams(
+                    `Antigravity model '${resolved}' is unavailable for this Google account. Select an available model.`,
+                  ),
+            ),
+        }),
+        Effect.mapError(input.mapError),
       );
-    }
-    yield* input.runtime.setModel(resolved).pipe(Effect.mapError(input.mapError));
     return resolved;
   },
 );
