@@ -9,8 +9,9 @@
  *
  * It settles `ok` with HQ's answer, a refusal included (the task no longer taken here, or an HQ
  * from before the route, which answers it `404`: telling it again says no again), logged; HQ not
- * answering is told again, as a replay-safe effect is. A word told twice changes nothing: HQ keeps
- * a word only above the `seq` it holds.
+ * answering is told again, as a replay-safe effect is. A refused start, or word at work before a
+ * stop, is the last word told: the task is not taken here, and a later one could reach its next
+ * take. A word told twice changes nothing: HQ keeps a word only above the `seq` it holds.
  *
  * @module zerops/crew/engine/effects/taskProgress
  */
@@ -49,6 +50,8 @@ export const makeTaskProgress = Effect.map(
                 status: start.status,
                 code: start.code,
               });
+              // The task is not taken here: a later word could reach its next take.
+              return done(start);
             }
           }
           // HQ takes a stop as the first word of a task taken again here for the earlier take's.
@@ -58,6 +61,14 @@ export const makeTaskProgress = Effect.map(
             );
             if (first.outcome === "unreachable") {
               return { _tag: "Retry", reason: `HQ did not answer: ${first.why}` } as const;
+            }
+            if (first.outcome === "refused") {
+              yield* Effect.logWarning("Mate crew: HQ refused a stopped start's progress", {
+                taskId: word.taskId,
+                status: first.status,
+                code: first.code,
+              });
+              return done(first);
             }
           }
           const answer = yield* Effect.interruptible(port.value.progress(word));

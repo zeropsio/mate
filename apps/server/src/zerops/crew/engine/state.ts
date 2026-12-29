@@ -516,6 +516,8 @@ export interface RunRecord {
     readonly item?: string;
     readonly itemId?: string;
   };
+  /** HQ ended the take of its Board task: the ended run tells HQ no more progress on it. */
+  readonly takeEnded?: true;
   /**
    * The open Draft it works in, by HQ's keys, and the Draft's head as the crew last put it: where
    * the run started, then each head the crew handed there.

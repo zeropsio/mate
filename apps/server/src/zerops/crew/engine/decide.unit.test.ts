@@ -5378,7 +5378,7 @@ const progressWords = (w: CrewWorld) =>
 const FOR_TASK = { conversationId: "mate-thread", task: "task-7" } as const;
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | startedIn: from.conversationId, → startedIn: from.task,
-it("CD-STOPSTART: If a person stops a start or a tree refuses it, the crew holds off repeat briefs until HQ hears that the Board task stopped", () => {
+it("CD-STOPSTART: A start its person stopped tells HQ the Board task stopped, and the crew holds off repeat briefs until HQ hears it; a start a tree refused tells HQ nothing and holds no brief off; breaks: the Board says the crew was stopped though nobody stopped it", () => {
   for (const cause of ["stop", "refusal", "hq"]) {
     const w = new CrewWorld().apply(home(lead(), poolWriter("backend")));
     w.tell(
@@ -5396,8 +5396,13 @@ it("CD-STOPSTART: If a person stops a start or a tree refuses it, the crew holds
       expect([heldBoardTasks(w.state), progressWords(w)]).toEqual([[], []]);
       continue;
     }
-    if (cause === "stop") w.press({ _tag: "stop", runId }, PERSON);
-    else w.settle("crew.tree.start", "apppool-1", { kind: "fetch-refused", detail: "" });
+    if (cause === "refusal") {
+      w.settle("crew.tree.start", "apppool-1", { kind: "fetch-refused", detail: "" });
+      expect([w.state.starting, heldBoardTasks(w.state), progressWords(w)]).toEqual([null, [], []]);
+      expect(w.state.attention.some((row) => row.id.startsWith("draft-start:"))).toBe(true);
+      continue;
+    }
+    w.press({ _tag: "stop", runId }, PERSON);
     expect(progressWords(w)).toMatchObject([
       { taskId: "task-7", startedIn: "mate-thread", state: "stopped", done: 0, total: 0 },
     ]);
@@ -5587,7 +5592,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/crew/engine/effects/taskProgress.ts | startedIn !== undefined && word.state === "stopped" → false
 it.effect(
-  "CD-STOPWORD: A start stopped before its run began tells HQ its start, a word at work and then the stop, each numbered above the last; breaks: HQ takes the stop of a task taken again on the same Mate for the earlier take's, and the task stays at work for good",
+  "CD-STOPWORD: A start stopped before its run began tells HQ its start, a word at work and then the stop, each numbered above the last, and nothing after a word HQ refused; breaks: HQ takes the stop of a task taken again on the same Mate for the earlier take's, and the task stays at work for good",
   () =>
     Effect.gen(function* () {
       const w = new CrewWorld().apply(home(lead(), poolWriter("backend")));
@@ -5614,17 +5619,23 @@ it.effect(
         settleAttempt: 0,
       };
       const told: Array<readonly [string, number]> = [];
-      const run = (silentOn?: string) =>
+      const refusal = { outcome: "refused", status: 409, code: "not_taken_here" } as const;
+      const run = (silentOn?: string, refusedOn?: string) =>
         Effect.flatMap(
           makeTaskProgress.pipe(
             Effect.provideService(
               TakenTasks,
               TakenTasks.of({
-                started: () => Effect.sync(() => (told.push(["started", 0]), { outcome: "kept" })),
+                started: () =>
+                  Effect.sync(() => {
+                    told.push(["started", 0]);
+                    return refusedOn === "started" ? refusal : { outcome: "kept" };
+                  }),
                 picture: () => Effect.die("not read"),
                 progress: ({ state, seq }) =>
                   Effect.sync(() => {
                     told.push([state, seq]);
+                    if (state === refusedOn) return refusal;
                     return state === silentOn
                       ? { outcome: "unreachable", why: "timed out" }
                       : { outcome: "kept" };
@@ -5644,6 +5655,14 @@ it.effect(
         ["started", "working", "stopped"],
       ]);
       expect(told[2]![1]).toBeGreaterThan(told[1]![1]);
+      // A word HQ refuses is the last one told: the task is not taken here.
+      const words: Array<ReadonlyArray<string>> = [];
+      for (const refusedOn of ["started", "working"]) {
+        told.splice(0);
+        expect((yield* run(undefined, refusedOn))._tag).toBe("Done");
+        words.push(told.map(([word]) => word));
+      }
+      expect(words).toEqual([["started"], ["started", "working"]]);
     }),
 );
 
@@ -7752,6 +7771,54 @@ it("CD184: HQ's stop of a Board task told again once the crew let go of it is ta
     [],
     stopped,
   ]);
+});
+
+/** The words of progress the crew still owes HQ. */
+const owedWords = (w: CrewWorld) =>
+  Object.values(w.state.effects).filter(({ payload }) => payload.kind === "crew.taskProgress");
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | payload.taskId !== task) continue; → payload.taskId === task) continue;
+it("CD-TAKEENDED: HQ's stop of a Board task drops the progress HQ has not heard, a stopped start's or a run's at work, and holds no later brief off; another task's stays; breaks: the old stop reaches HQ after the task is taken again and stops the new take", () => {
+  const start = new CrewWorld().apply(home(lead(), poolWriter("backend")));
+  start.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, draft: { number: 3 }, from: FOR_TASK },
+      door: { refusal: null },
+      changes: [DRAFT],
+    },
+    OTHER,
+  );
+  start.press({ _tag: "stop", runId: start.state.starting!.run.id }, PERSON);
+  const run = new CrewWorld().apply(home(lead(), writer("backend")));
+  run.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
+  for (const w of [start, run]) {
+    hqStopped(w, "task-9");
+    expect(owedWords(w)).toHaveLength(1);
+    hqStopped(w, "task-7");
+    expect([owedWords(w), heldBoardTasks(w.state)]).toEqual([[], []]);
+  }
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (run.takeEnded === true) return; → void 0;
+it("CD-TAKEENDED-LATER: A stopped run whose piece is discarded tells HQ it stopped, and nothing once HQ ended its take; breaks: a press on the old run's piece stops the task taken again", () => {
+  const later = (ended: boolean) => {
+    const w = new CrewWorld().apply(home(lead(), writer("backend")));
+    w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
+    newTask(w, "backend", "Build it");
+    w.start("backend");
+    w.quiet();
+    finish(w, "backend");
+    w.press({ _tag: "stop", runId: w.state.run!.id }, PERSON);
+    if (ended) hqStopped(w, "task-7");
+    const before = progressWords(w).length;
+    w.press({ _tag: "discard", taskId: w.task(1).id });
+    w.settle("crew.lane.keep", "backend", { _tag: "kept" });
+    return progressWords(w)
+      .slice(before)
+      .map(({ state }) => state);
+  };
+  expect([later(false), later(true)]).toEqual([["stopped"], []]);
 });
 
 /** The person writes to a builder in its own conversation, the Mate's main one read as `mate`. */

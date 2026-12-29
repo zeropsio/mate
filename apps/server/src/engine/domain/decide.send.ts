@@ -8,6 +8,7 @@ import {
   type ItemId,
   itemId as deriveItemId,
   type Principal,
+  effectId as deriveEffectId,
   runId as deriveRunId,
   type RunId,
   WORK_ALIVE,
@@ -177,11 +178,25 @@ export const releaseTaskTake = (
   const run = goneOnAs(b.state, runId);
   const cut = run !== undefined && cutWork(b.state).includes(run);
   b.emit({ _tag: "TaskTakeReleased", taskId, runId });
+  dropUntoldStarts(b, taskId);
   // The person took the task from its Mate: its run stops, queued, at work or waiting to go on, as
   // their Stop would.
   if (run === undefined || run.stopAsked !== null) return;
   if (cut) return stopCut(b, [run]);
   if (run.state !== "ended") stop(b, run.id);
+};
+
+/** A start HQ has not heard yet, sent later, would start the task's next take before its brief. */
+const dropUntoldStarts = (b: StepBuilder, taskId: string): void => {
+  for (const run of Object.values(b.state.runs)) {
+    if (run.taskId !== taskId) continue;
+    for (let sent = 1; sent <= run.sendAttempts; sent++) {
+      const effect = b.state.effects[deriveEffectId(run.id, "task.started", sent)];
+      if (effect === undefined) continue;
+      const outcome = { kind: "cut", reason: "HQ ended the take" } as const;
+      b.emit({ _tag: "EffectOutcomeRecorded", effectId: effect.id, kind: effect.kind, outcome });
+    }
+  }
 };
 
 /** Ends cut work before it goes on by itself; nothing of it runs. */

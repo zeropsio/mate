@@ -7,6 +7,7 @@ import {
   CREW_FINISHED_TASK_STATES,
   CREW_NO_CODE_TASK_STATES,
   ConversationId,
+  EffectId,
   crewIdOfOwner,
   type CrewAttention,
   type CrewCommand,
@@ -1149,7 +1150,7 @@ const clearStart = (b: Builder, starting: StartingRun): void => {
   clearDraftRows(b);
 };
 
-/** A stopped start has no run to send its first and final progress to HQ. */
+/** A start its person stopped has no run to send its first and final progress to HQ. */
 const stopStart = (b: Builder, starting: StartingRun): void => {
   clearStart(b, starting);
   const { from } = starting.run;
@@ -1320,7 +1321,7 @@ export const treeStarted = (
     if (answer.kind === "holds-work" && unshipped === undefined && onCopy) {
       if (holdForMate(b, starting, asked, answer)) return undefined;
     }
-    stopStart(b, starting);
+    clearStart(b, starting);
     raiseDraftRow(b, "start", asked, words, starting.run.ask, unshipped);
     return undefined;
   }
@@ -1585,7 +1586,7 @@ const handedWhileStarting = (
   const refused =
     answer.kind === "followed" ? undefined : handBackRefusalWords(answer, asked.title);
   if (refused !== undefined) {
-    stopStart(b, starting);
+    clearStart(b, starting);
     raiseDraftRow(b, "start", asked, refused, starting.run.ask);
     return;
   }
@@ -2151,14 +2152,23 @@ export const heldBoardTasks = (state: CrewState): ReadonlyArray<readonly [string
  * works it is stopped as a person's Stop stops it, a start still getting its copies too; a start
  * up next for it is dropped, and a turn it missed forgotten. A run already finishing ends on its
  * own, and a task the crew does not hold, or no longer holds (HQ telling its stop again), changes
- * nothing.
+ * nothing. Progress HQ has not heard yet is dropped: sent later, it could stop the task's next take.
  */
 export const boardTaskStopped = (b: Builder, task: string): void => {
+  for (const [id, { kind, payload }] of Object.entries(b.state.effects)) {
+    if (payload.kind !== "crew.taskProgress" || payload.taskId !== task) continue;
+    const outcome = { kind: "cut", reason: "HQ ended the take" } as const;
+    b.emit({ _tag: "EffectOutcomeRecorded", effectId: EffectId.make(id), kind, outcome });
+  }
   const starting = b.state.starting;
   if (starting?.run.from?.task === task) clearStart(b, starting);
   const run = b.state.run;
   if (run?.from?.task === task && runTransition(runFrom(run), { type: "stop" }).kind === "moved") {
     stopRun(b, run.id);
+  }
+  const ended = b.state.run;
+  if (ended?.from?.task === task && runFrom(ended) === "none" && ended.takeEnded !== true) {
+    b.emit({ _tag: "RunUpdated", set: { takeEnded: true } });
   }
   if (b.state.upNext?.press.from?.task === task) {
     b.emit({ _tag: "UpNextUpdated", upNext: null });
@@ -2181,6 +2191,8 @@ export const tellTaskProgress = (
   const from = run?.from;
   const taskId = from?.task;
   if (run == null || from === undefined || taskId === undefined) return;
+  // A word about a take HQ ended could reach the task's next take.
+  if (run.takeEnded === true) return;
   const { input } = b.envelope;
   const wake = input._tag === "WakeFired" ? before.wakes[input.wakeId] : undefined;
   // An unattended task can start waiting on the person at the deadline, even if the wake fires later.

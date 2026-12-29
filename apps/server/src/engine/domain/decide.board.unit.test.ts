@@ -629,6 +629,17 @@ it("ED-RELEASEHELD: A taken task HQ stops or puts back while a usage limit holds
   expect(heldAgain.state.runs[runId(chat, 3)]).toBeUndefined();
 });
 
+// witness: apps/server/src/engine/domain/decide.send.ts | if (run.taskId !== taskId) continue; → if (run.taskId === taskId) continue;
+it("ED-RELEASEUNTOLD: A taken task HQ stops or puts back drops the start HQ has not heard yet, and another task's release leaves it; breaks: the old start reaches HQ after the task is taken again, which then counts as started before its brief arrives", () => {
+  const chat = ConversationId.make("ana-chat");
+  const owed = (taskId: string) =>
+    Object.values(
+      atWork(chat, take("task-7"), [{ _tag: "ReleaseTaskTake", taskId, runId: runId(chat, 1) }])
+        .state.effects,
+    ).filter(({ kind }) => kind === "task.started").length;
+  expect([owed("task-8"), owed("task-7")]).toEqual([1, 0]);
+});
+
 // witness: apps/server/src/engine/domain/decide.send.ts | if (b.state.queue.length > 0) return; → void 0;
 it("ED-RELEASEWAITS: A taken task put back while a usage limit holds its work leaves another message waiting for the limit's try, which sends it and not the task; breaks: the message goes into the limit before it lifts", () => {
   const chat = ConversationId.make("ana-chat");
