@@ -828,6 +828,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Typed and not sent: the box alone holds them, and when it goes away and its person did not
+    // close it, they wait in that Mate's own message.
+    concept: "words typed to a Mate outside its conversation, not sent",
+    owner: [`${WEB}/zerops/boxWords.ts`, `${WEB}/zerops/useBoxWords.ts`],
+    answer: ["keepBoxWords", "useBoxWords"],
+    derive: [],
+  },
+  {
     // As HQ names it, from the first read: a menu row knows its Mate's environment only once this
     // tab is connected to it.
     concept: "a Mate's environment, by its project",

@@ -4,7 +4,7 @@ import { afterEach, expect, it } from "vite-plus/test";
 
 import { createMemoryStorage } from "../lib/storage";
 import { closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
-import { keepRingingHere, ringHere, stopRingingHere } from "./bellDevice";
+import { keepRingingHere, ringHere, ringHereAsAllowed, stopRingingHere } from "./bellDevice";
 import { ringer } from "./bellRingers";
 import { endKeptSessionsOf } from "./keptSessions";
 
@@ -134,6 +134,52 @@ it("CDS-BELL-NEXT-PERSON: HQ's late answer to somebody who signed out, a refusal
     answer();
     await press;
     expect(former.here.on).toBe(true);
+    await closeAccountLifetime();
+  }
+});
+
+// witness: apps/web/src/zerops/bellDevice.ts | if (!open()) return; →
+it("CDS-BELL-NEXT-PERSON-OFF: What somebody asked of HQ before they signed out, answered late, turns nothing off for the next person; breaks: the next person's switch goes off by itself and nothing rings.", async () => {
+  const asks = [
+    { of: "forgetBellDevice", act: stopRingingHere },
+    { of: "bell", act: keepRingingHere },
+    { of: "bell", act: ringHereAsAllowed },
+  ] as const;
+  for (const { of, act } of asks) {
+    let answer = () => {};
+    const late = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let asked = 0;
+    const { api, here } = phone();
+    openAccountLifetime("ana");
+    await ringHere(api, "app.example");
+    // iOS dropped the address since: her next load asks HQ again.
+    here.on = false;
+    let given = 0;
+    const slow = {
+      ...api,
+      // HQ lists her phone no more, and refuses the one who is signed out.
+      [of]: async () => {
+        asked += 1;
+        await late;
+        return { key: "browsers", iphone: "app.example", devices: [] };
+      },
+      keepBellDevice: async () => {
+        given += 1;
+        throw new Error("signed out");
+      },
+    } as unknown as HqApi;
+    const former = act(slow).catch(() => "refused");
+    await expect.poll(() => asked).toBe(1);
+    await closeAccountLifetime();
+    await expect.poll(() => here.on).toBe(false);
+    openAccountLifetime("kim");
+    const kim = { ...api, keepBellDevice: async () => "kims" } as unknown as HqApi;
+    expect(await ringHere(kim, "app.example")).toBe("on");
+    answer();
+    await former;
+    expect([act.name, here.on, given]).toEqual([act.name, true, 0]);
     await closeAccountLifetime();
   }
 });

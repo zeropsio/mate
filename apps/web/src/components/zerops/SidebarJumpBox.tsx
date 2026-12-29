@@ -36,7 +36,9 @@ import { useDesignReveal } from "./designs/panel/designReveal";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { keepBoxWords } from "~/zerops/boxWords";
 import { holdMateWords, setWritingTo, useHeldWords } from "~/zerops/heldWords";
+import { useBoxWords } from "~/zerops/useBoxWords";
 import { useMateReach, useMateReadOnly, useReadOnlyMates } from "~/zerops/useMateReadOnly";
 import type { SearchOverlayMode } from "../CommandPalette.logic";
 import { panelDraws } from "./panelDoors.logic";
@@ -94,7 +96,6 @@ export function SidebarJumpBox({
   open,
   setOpen,
   openOverlayMode,
-  onWords,
 }: {
   readonly index: SidebarMenuIndex;
   /** The menu has not drawn its Mates yet. */
@@ -103,8 +104,6 @@ export function SidebarJumpBox({
   readonly setOpen: (open: boolean) => void;
   /** Hands the palette to the file finder or the code search. */
   readonly openOverlayMode: (mode: SearchOverlayMode) => void;
-  /** Words to a Mate are typed: until sent, this box alone holds them. */
-  readonly onWords: () => void;
 }) {
   const state = useJumpBoxState();
   // What each Mate is doing now, as its row reads it, over what the menu
@@ -159,17 +158,18 @@ export function SidebarJumpBox({
   });
   const pages = useJumpPages(act, designs?.open);
   const write = useJumpWrite(model.target, close, pages.openMate);
+  useBoxWords(state, {
+    open,
+    target: model.target,
+    words: model.words,
+    listed: reading ? null : index.mates,
+  });
 
   return (
     <JumpBoxView
-      model={{
-        ...model,
-        setWords: (words) => {
-          onWords();
-          model.setWords(words);
-        },
-      }}
+      model={model}
       onChoose={(item) => {
+        if (item.kind === "organization") keepBoxWords();
         chooseJumpItem(item, { model, close, pages });
       }}
       onSend={write.send}

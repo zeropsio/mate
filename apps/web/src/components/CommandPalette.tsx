@@ -17,6 +17,7 @@ import { afterPaint } from "../lib/afterPaint";
 import { appLazy } from "../lib/appChunks";
 import { useRecordMateOpened } from "../zerops/matesOpened";
 import { useRecordOrganizationOpened } from "../zerops/organizationsOpened";
+import { keepBoxWords } from "../zerops/boxWords";
 import { useFoldsForAsk } from "../zerops/inFront";
 import { useMateReach } from "../zerops/useMateReadOnly";
 import { onOpenCommandPalette } from "../commandPaletteBus";
@@ -69,9 +70,14 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   );
   useRecordMateOpened();
   useRecordOrganizationOpened();
-  useOrganizationKeys(useCallback(() => setOpen(false), [setOpen]));
+  // It goes away for something else than its person's closing: words to a Mate wait at that Mate.
+  const fold = useCallback(() => {
+    keepBoxWords();
+    setOpen(false);
+  }, [setOpen]);
+  useOrganizationKeys(fold);
   // Asking which Mate gets shared files, it stays: closed, it drops them.
-  const onWords = useFoldsForAsk(state.open && state.mode !== "share", () => setOpen(false));
+  useFoldsForAsk(state.open && state.mode !== "share", fold);
   const navigate = useNavigate();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { appearanceMode, setAppearanceMode } = useTheme();
@@ -143,7 +149,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
       if (command === "usage.open") {
         event.preventDefault();
         event.stopPropagation();
-        setOpen(false);
+        fold();
         void navigate({ to: "/usage" });
         return;
       }
@@ -161,6 +167,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   }, [
     appearanceMode,
     filesDrawn,
+    fold,
     keybindings,
     navigate,
     setAppearanceMode,
@@ -227,7 +234,6 @@ export function CommandPalette({ children }: { children: ReactNode }) {
               open={state.open}
               setOpen={setOpen}
               openOverlayMode={toggleMode}
-              onWords={onWords}
             />
           </Suspense>
         ) : null}

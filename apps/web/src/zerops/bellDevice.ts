@@ -9,6 +9,7 @@
  *   same person signing in here again rings here again.
  * - **What rings here is the open account's or nobody's**: what another person left, or a press HQ
  *   never answered, ends at the next load.
+ * - **An answer that comes after a sign-out** changes nothing here: by then the next person may ring.
  * - **One browser, or one phone, is one device**: a new address takes the place of the one HQ kept for it.
  */
 import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
@@ -36,16 +37,19 @@ async function deviceId(address: string): Promise<string> {
   return [...new Uint8Array(digest, 0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Has this device ring and HQ keep it; `false` when the device could not. What HQ refuses throws. */
-async function keepHere(api: HqApi, key: string): Promise<boolean> {
-  const open = captureAccountLifetime();
+/**
+ * Has this device ring and HQ keep it, for the account `open` holds; `false` when the device could
+ * not, or that account closed. What HQ refuses throws.
+ */
+async function keepHere(api: HqApi, key: string, open: () => boolean): Promise<boolean> {
+  if (!open()) return false;
   const here = ringer();
   const device = await here.start(key);
   if (device === null) return false;
-  // Signed out meanwhile: the address goes with the account it was made for. Later than here, the
-  // account's close ends it, and what rings here by then may be the next person's.
+  // Signed out meanwhile: the address goes with the account it was made for, unless the next person
+  // rings here already. Later than here, the account's close ends it.
   if (!open()) {
-    await here.end();
+    if (rings.read() === null) await here.end();
     return false;
   }
   const before = rings.read();
@@ -73,9 +77,10 @@ export async function ringHere(
   api: HqApi,
   key: string,
 ): Promise<"on" | "blocked" | "unanswered" | "failed"> {
+  const open = captureAccountLifetime();
   const permission = await ringer().ask();
   if (permission !== "granted") return permission === "denied" ? "blocked" : "unanswered";
-  return (await keepHere(api, key)) ? "on" : "failed";
+  return (await keepHere(api, key, open)) ? "on" : "failed";
 }
 
 const allowedHere = async (): Promise<boolean> =>
@@ -83,21 +88,25 @@ const allowedHere = async (): Promise<boolean> =>
 
 /** Rings here without a press, where the person already allowed this device's notifications. */
 export async function ringHereAsAllowed(api: HqApi): Promise<boolean> {
+  const open = captureAccountLifetime();
   if (!(await allowedHere())) return false;
   const key = ringer().keyIn(await api.bell());
-  return key !== null && keepHere(api, key);
+  return key !== null && keepHere(api, key, open);
 }
 
 /** HQ forgets the device first: refused there, it still rings here and the switch says so. */
 export async function stopRingingHere(api: HqApi): Promise<void> {
+  const open = captureAccountLifetime();
   const kept = rings.read();
   if (kept !== null) await api.forgetBellDevice(kept.id);
+  if (!open()) return;
   rings.write(null);
   await outcomeOf(endRinging());
 }
 
 /** Once per load, for a person who rings here: HQ hears of the device as it is now. */
 export async function keepRingingHere(api: HqApi): Promise<void> {
+  const open = captureAccountLifetime();
   const here = ringer();
   const kept = rings.read();
   if (kept === null) {
@@ -106,15 +115,15 @@ export async function keepRingingHere(api: HqApi): Promise<void> {
   }
   const held = await here.held();
   const ringing = held !== null && (await deviceId(held)) === kept.id;
-  if (held !== null && !ringing) await here.end();
+  if (held !== null && !ringing && open()) await here.end();
   if (!(await allowedHere())) return;
   if (ringing && Date.now() - kept.keptAtEpochMs < BELL_UPKEEP_MS) return;
   const view = await api.bell();
-  const key = here.keyIn(view);
+  const key = open() ? here.keyIn(view) : null;
   if (key === null) return;
   const upkeep = bellUpkeep({ kept, ringing, view, nowEpochMs: Date.now() });
   if (upkeep === "removed") return stopRingingHere(api);
-  await keepHere(api, key);
+  await keepHere(api, key, open);
 }
 
 /** How often a load tells HQ that this device is still its person's. */

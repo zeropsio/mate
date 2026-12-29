@@ -3,13 +3,14 @@
  * the jump box shows by then. `HeldWordsSender` runs it for each from the app's layout.
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect } from "react";
 
 import { mateDecision } from "./mateDecision.logic";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { noticeDoor } from "~/lib/notices";
+import { keepInComposer } from "./boxWords";
 import {
   boxWritingTo,
   conversationHas,
@@ -26,14 +27,6 @@ import { useSecondsNowMs } from "./useNowMs";
 import { notSentBesideDraft } from "./useAskMate";
 import { useOpenMate } from "./useOpenMate";
 import { mateEnvironmentOf } from "./useZeropsMates";
-
-/** Words that did not go wait in their Mate's composer, after anything typed there. */
-function keepInComposer(threadRef: ScopedThreadRef, held: Pick<HeldWords, "text">): void {
-  const drafts = useComposerDraftStore.getState();
-  const typed = drafts.getComposerDraft(threadRef)?.prompt.trim() ?? "";
-  if (typed.endsWith(held.text)) return;
-  drafts.setPrompt(threadRef, typed === "" ? held.text : `${typed}\n\n${held.text}`);
-}
 
 const WHY: Record<"choice" | "read-only" | "late" | "first", string> = {
   choice: "It asks you to pick an answer.",
@@ -72,7 +65,7 @@ export function useHeldWordsSend(held: HeldWords): void {
   };
   const kept = (title: string, why: string) => {
     if (!dropHeldWords(held)) return;
-    if (threadRef !== null) keepInComposer(threadRef, held);
+    if (threadRef !== null) keepInComposer(threadRef, held.text);
     boxWritingTo(held.projectId)?.();
     noticeDoor.add(
       noticeDoor.stacked({
@@ -147,7 +140,7 @@ export function useHeldWordsSend(held: HeldWords): void {
         if (close === null || threadRef === null)
           return kept(`Not sent to ${held.name}`, WHY.choice);
         dropHeldWords(held);
-        keepInComposer(threadRef, held);
+        keepInComposer(threadRef, held.text);
         close();
         open();
         return;

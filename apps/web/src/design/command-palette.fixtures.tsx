@@ -16,9 +16,7 @@ export function commandPaletteFixtures(
     kind: "evidence",
     route: { path: "/", entry: "/" },
     props: {
-      children: (
-        <Palette mode="command" open setOpen={ignore} openOverlayMode={ignore} onWords={ignore} />
-      ),
+      children: <Palette mode="command" open setOpen={ignore} openOverlayMode={ignore} />,
     },
     evidence: {
       viewer: { user: null, activeOrganization: null },
