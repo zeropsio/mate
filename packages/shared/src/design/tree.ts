@@ -667,10 +667,23 @@ const elementRange = (
   if (VOID_ELEMENTS.has(element.tagName) || text.charAt(startTag[1] - 2) === "/") {
     return { range: startTag, startTag, endTag: null };
   }
-  // The file leaves the end out (`<li>one<li>two`): the element ends where its last word does.
-  let end = Math.max(location.endOffset ?? startTag[1], startTag[1]);
+  // The file leaves the end out (`<li>one<li>two`): the element ends where its last word does, and
+  // never before what it holds (a body after a `<title>` written before `<html>`: the reader marks
+  // its end at its start tag, its content after it).
+  let end = Math.max(location.endOffset ?? startTag[1], startTag[1], lastEndIn(element));
   while (end > startTag[1] && /\s/.test(text.charAt(end - 1))) end--;
   return { range: [startTag[0], end], startTag, endTag: null };
+};
+
+/** Where the last thing an element holds, at any depth, ends in the text; -1 for none. */
+const lastEndIn = (element: ParentNode): number => {
+  let end = -1;
+  for (const child of element.childNodes) {
+    const at = (child as { sourceCodeLocation?: { endOffset?: number } | null }).sourceCodeLocation;
+    if (at?.endOffset !== undefined) end = Math.max(end, at.endOffset);
+    if (isElement(child)) end = Math.max(end, lastEndIn(child));
+  }
+  return end;
 };
 
 /** An element whose end the file leaves out ends, at the latest, where its parent's content does. */

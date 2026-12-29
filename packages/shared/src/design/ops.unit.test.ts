@@ -6062,3 +6062,40 @@ it("DSG-OPS-PAGEDELETEGOES: Ana makes a page with a box, Ben deletes the box, An
     fileNow(P, null, [make, recolour, back]).file === null,
   ]).toEqual([null, null, false]);
 });
+
+// witness: packages/shared/src/design/tree.ts |   let end = Math.max(location.endOffset ?? startTag[1], startTag[1], lastEndIn(element)); →   let end = Math.max(location.endOffset ?? startTag[1], startTag[1]);
+it("DSG-OPS-TITLEFIRST: A page an agent wrote with its title, a meta or a comment before `<html>`, or `<html>` twice, and no end tags, is read as a browser reads it: an insert into its body, a word changed in its line, a class on its body and an undo of the insert all land; breaks: the page refuses every insert into its body, and the agent's box is lost without a word", () => {
+  const bodies = {
+    title:
+      '<!doctype html>\n<title>Clear</title>\n<html>\n<body class="bg-white">\n<p>Hi there</p>',
+    meta: '<!doctype html>\n<meta charset="utf-8">\n<html>\n<body class="bg-white">\n<p>Hi there</p>',
+    comment:
+      '<!doctype html>\n<!-- made by Juno -->\n<title>Clear</title>\n<html>\n<body class="bg-white">\n<p>Hi there</p>',
+    twice:
+      '<!doctype html>\n<html>\n<title>Clear</title>\n<html>\n<body class="bg-white">\n<p>Hi there</p>',
+  };
+  const step = (clock: number, ops: ReadonlyArray<Op>): OpStep => ({
+    seat: "juno",
+    clock,
+    file: "a.html",
+    ops,
+  });
+  const put = step(1, [
+    { op: "insert", id: "s:juno:1:0", html: "<h1>Its b</h1>", parent: "body", after: null },
+  ]);
+  const word = step(2, [{ op: "text", id: "c:c0:0", from: "Hi there", to: "Hi here" }]);
+  const look = step(3, [{ op: "class", id: "body", name: "p-4", to: true, from: false }]);
+  const back = step(4, [{ op: "undo", of: { seat: "juno", clock: 1 } }]);
+  for (const text of Object.values(bodies)) {
+    const fold = (steps: ReadonlyArray<OpStep>) => {
+      const out = fileNow("a.html", { text, ids: idsOf(text, "c0") }, steps);
+      return [out.file?.text.slice(text.indexOf("<body")), out.lost.length];
+    };
+    expect([fold([put]), fold([word]), fold([look]), fold([put, back])]).toEqual([
+      ['<body class="bg-white">\n<h1>Its b</h1>\n<p>Hi there</p>', 0],
+      ['<body class="bg-white">\n<p>Hi here</p>', 0],
+      ['<body class="bg-white p-4">\n<p>Hi there</p>', 0],
+      ['<body class="bg-white">\n<p>Hi there</p>', 0],
+    ]);
+  }
+});
