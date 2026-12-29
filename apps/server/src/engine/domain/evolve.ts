@@ -386,7 +386,16 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               ],
             }))
           : state;
-      const ended = withRun(carried, event.runId, (run) => ({
+      // One taken back before it was let start goes on with nothing: the run a restart cut waits again.
+      const takenBack = end.kind === "stopped" && folded?.admittedAt === null;
+      const unjoined = takenBack
+        ? withRun(carried, folded.joins, (joined) =>
+            joined.end?.kind === "cut-by-restart" && joined.end.continuedBy === folded.id
+              ? { ...joined, end: { ...joined.end, continuedBy: null } }
+              : joined,
+          )
+        : carried;
+      const ended = withRun(unjoined, event.runId, (run) => ({
         ...run,
         state: RUN_MOVES.RunEnded.to,
         end: event.end,

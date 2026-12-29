@@ -99,6 +99,38 @@ const runCycle = (n: number): ReadonlyArray<Command> => [
   ended(n),
 ];
 
+// witness: apps/server/src/engine/store/conversationProjections.ts | event.end.kind === "stopped" && state.runs → false && state.runs
+it.effect(
+  "ES-BACK-CONTINUE: The record of a run a restart cut says again that nothing goes on with it once the Continue its person pressed is taken back; breaks: every screen says the work goes on, and offers no Continue",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* makeEngineStore();
+      const question = {
+        kind: "question",
+        questions: [{ id: "0", question: "Which?" }],
+        dismissible: false,
+      } as const;
+      yield* drive(store, initialState(conversation), [
+        send("go"),
+        prepared(1),
+        opened(1),
+        sent(1),
+        signal({ kind: "request-opened", key: "q1", ask: question, answerable: true }),
+        { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] },
+        { _tag: "Send", text: "Continue", continues: r(1) },
+        { _tag: "Withdraw", runId: r(2) },
+      ]);
+      const [cut] = yield* sql<{ readonly end_json: string }>`
+        SELECT end_json FROM engine_run WHERE run_id = ${r(1)}
+      `;
+      expect(JSON.parse(cut!.end_json)).toMatchObject({
+        kind: "cut-by-restart",
+        continuedBy: null,
+      });
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
 // witness: apps/server/src/engine/store/EngineStore.ts | for (const effect of step.effects) { → for (const effect of step.effects.slice(1)) {
 it.effect(
   "ES1: A step's events, its run and item rows and its queued effects are written by one commit; breaks: a run the record shows admitted with no effect queued to carry it never starts",

@@ -120,6 +120,15 @@ it("ED-STEER-LATE: A message sent into a turn that ended before its send settled
   });
   const read = play([...atWorkWith(true), turnEnded, steered]);
   expect(read.state.items[into]).toBeDefined();
+  // Read, then its turn ends before its send settles: nothing of it is left to send again.
+  const readFirst = [
+    ...atWorkWith(true),
+    signal({ kind: "message-taken", turn: into as string as TurnHandle }),
+    turnEnded,
+    steered,
+    { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] } as const,
+  ];
+  expect(Object.keys(play(readFirst).state.runs)).toEqual([r(1)]);
   const stopped = play([
     ...atWorkWith(true),
     stop(),
@@ -129,7 +138,7 @@ it("ED-STEER-LATE: A message sent into a turn that ended before its send settled
   expect(stopped.state.items[into]?.body).toMatchObject({ delivery: { unread: "waits" } });
 });
 
-// witness: apps/server/src/engine/domain/decide.signals.ts | if (item === undefined || !unreadSteer(item)) return; → return;
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (!unreadSteer(item)) return; → return;
 it("ED-STEER-DROPPED: A message its agent refused reads not delivered with why, in the turn it was sent into or after it; one the agent took, or one a Stop left to take back, stays as it is; breaks: Claude refuses a message and the person waits for an answer to it", () => {
   const dropped = signal({ kind: "message-dropped", turn: into as string as TurnHandle });
   const said = { delivery: { state: "refused", why: "The agent would not take it." } };
@@ -141,4 +150,73 @@ it("ED-STEER-DROPPED: A message its agent refused reads not delivered with why, 
   expect(play([...atWorkWith(true), steered, taken, dropped]).events).toEqual([]);
   const stopped = [...atWorkWith(true), steered, stop(), ended(1, { kind: "interrupted" })];
   expect(play([...stopped, dropped]).events).toEqual([]);
+});
+
+const inOwnTurn = [
+  send("go"),
+  prepared(1),
+  opened(1, { steer: true, selfTurns: true, steerTaken: true }),
+  sent(1),
+  turnEnded,
+  send("next"),
+  signal({
+    kind: "turn-started",
+    turn: "own-1" as TurnHandle,
+    origin: "self",
+    providerTurnId: "p2",
+  }),
+];
+const ownEnded = signal({
+  kind: "turn-ended",
+  turn: "own-1" as TurnHandle,
+  outcome: { kind: "completed" },
+  source: "agent",
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | run.personBody?.delivery.state === "steered" && → false &&
+it("ED-STEER-OWN: A message that went into the agent's own turn and was refused, or failed on its way, reads not delivered, while that turn runs or after it; a Stop's own cancel changes nothing; breaks: words the agent never had read as sent, and the person waits for an answer", () => {
+  const own = itemId(r(2), 1);
+  const dropped = signal({ kind: "message-dropped", turn: own as string as TurnHandle });
+  const failed = settled(own, "provider.steer", { kind: "failed", reason: "gone" });
+  const took = settled(own, "provider.steer", { kind: "ok" });
+  expect(play(inOwnTurn).state.runs[r(2)]).toMatchObject({
+    state: "running",
+    personBody: { delivery: { state: "steered" } },
+  });
+  for (const rest of [
+    [took, dropped],
+    [took, ownEnded, dropped],
+    [ownEnded, failed],
+  ]) {
+    const said = play([...inOwnTurn, ...rest]);
+    expect(said.events.at(-1)).toMatchObject({ _tag: "ItemUpdated", itemId: own });
+    expect(said.state.runs[r(2)]?.personBody?.delivery.state).toBe("refused");
+  }
+  expect(play([...inOwnTurn, took, stop(), dropped]).events).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | const unjoined = takenBack → const unjoined = takenBack && folded === null
+it("ED-BACK-CONTINUE: A Continue taken back before it was sent leaves the turn a restart cut as it was, to be continued again; breaks: the card says the work goes on and Continue is refused, though nothing will ever go on", () => {
+  const cut = [
+    ...running,
+    signal({
+      kind: "request-opened",
+      key: "q1",
+      ask: {
+        kind: "question",
+        questions: [{ id: "0", question: "Which?" }],
+        dismissible: false,
+      },
+      answerable: true,
+    }),
+    { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] } as const,
+  ];
+  const press = send("Continue", { continues: r(1) });
+  expect(play([...cut, press]).state.runs[r(1)]?.end).toMatchObject({ continuedBy: r(2) });
+  const back = [...cut, press, withdraw(2)];
+  expect(play(back).state.runs[r(1)]?.end).toMatchObject({
+    kind: "cut-by-restart",
+    continuedBy: null,
+  });
+  expect(play([...back, press]).decision._tag).toBe("Accept");
 });

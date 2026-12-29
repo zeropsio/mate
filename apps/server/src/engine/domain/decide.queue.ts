@@ -374,11 +374,20 @@ export const unheardSteer = (state: ConversationState, item: OpenItem): boolean 
   return run !== undefined && !shownAfter(state, run, ordinalOf(item.id));
 };
 
+/** The run whose own message went as a steer into the turn the agent opened itself (`joinOwnTurn`). */
+export const runOfSteer = (state: ConversationState, item: ItemId): RunRecord | undefined =>
+  Object.values(state.runs).find(
+    (run) =>
+      run.personBody?.delivery.state === "steered" &&
+      run.trigger.kind === "person" &&
+      run.trigger.itemId === item,
+  );
+
 const steerEffect = (item: ItemId) => deriveEffectId(item, "provider.steer", 1);
 
-/** Whether a steered message is still on its way: what its steer settles with says how it went. */
+/** Whether a steered message is still on its way: what its steer settles with says how it went. One the agent read has arrived. */
 export const steerOnItsWay = (state: ConversationState, item: OpenItem): boolean =>
-  openSteer(item) && state.effects[steerEffect(item.id)] !== undefined;
+  unreadSteer(item) && state.effects[steerEffect(item.id)] !== undefined;
 
 /**
  * How each way a session ends reads to the next one, in the note on a message it never took. None

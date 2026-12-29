@@ -6,6 +6,7 @@
 import type {
   EffectId,
   EffectOutcome,
+  ItemId,
   ProviderOptionSelection,
   RuntimeMode,
   SessionCapabilities,
@@ -18,7 +19,7 @@ import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { armIdle, closeSession, PREPARED_IDLE_MS, sessionClosed } from "./decide.sessions.ts";
 import { asleep, asleepEnd } from "./decide.asleep.ts";
 import { reopenCarried } from "./decide.carried.ts";
-import { openSteer, reportsPickup } from "./decide.queue.ts";
+import { openSteer, reportsPickup, runOfSteer } from "./decide.queue.ts";
 import { settleDriverAnswer } from "./decide.questions.ts";
 import {
   admitNext,
@@ -103,7 +104,12 @@ const lateSteer = (
   failure: string | null,
 ): void => {
   const item = b.state.items[steeredItem(id)];
-  if (item === undefined || !openSteer(item)) return;
+  if (item === undefined) {
+    const own = runOfSteer(b.state, steeredItem(id) as ItemId);
+    if (failure !== null && own !== undefined) updatePerson(b, own, notTaken(outcome));
+    return;
+  }
+  if (!openSteer(item)) return;
   if (failure !== null) steerFailed(b, item.id, outcome, failure);
   else if (reportsPickup(b.state)) return;
   const { body } = b.state.items[item.id] ?? item;

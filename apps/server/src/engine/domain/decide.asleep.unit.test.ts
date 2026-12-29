@@ -116,6 +116,9 @@ it("ED-ASLEEP-UNREACHED: A turn asleep whose end the driver could not ask for, o
     const next = play([...held, settled("s1", "session.close", { kind: "ok" })]);
     expect(next.state.runs[r(1)]).toMatchObject({ end: { kind: "completed" } });
     expect(next.state).toMatchObject({ activeRunId: r(2), session: null });
+    // The bridge says the turn went with its session before the close itself settles.
+    const cut = play([...held, ended(1, { kind: "cut", cause: "session-closed" })]);
+    expect(cut.state.runs[r(1)]).toMatchObject({ end: { kind: "completed" } });
   }
 });
 

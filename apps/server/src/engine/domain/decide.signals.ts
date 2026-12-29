@@ -43,7 +43,7 @@ import {
 } from "./decide.lostWork.ts";
 import { turnDueWakeId, expectAgentTurn, closeSession, sessionClosed } from "./decide.sessions.ts";
 import { asleepEnd } from "./decide.asleep.ts";
-import { queueRun, settleLateSteers, unreadSteer } from "./decide.queue.ts";
+import { queueRun, runOfSteer, settleLateSteers, unreadSteer } from "./decide.queue.ts";
 import {
   WATCHDOG_SILENCE_MS,
   CONTINUE_TEXT,
@@ -58,6 +58,7 @@ import {
   markWaiting,
   markResponsive,
   markStarted,
+  updatePerson,
 } from "./decide.runs.ts";
 import { cardsAnswered } from "./decide.cards.ts";
 import { resultsTaken } from "./decide.drew.ts";
@@ -584,8 +585,14 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       return;
     }
     case "message-dropped": {
-      const item = b.state.items[signal.turn as string as ItemId];
-      if (item === undefined || !unreadSteer(item)) return;
+      const id = signal.turn as string as ItemId;
+      const item = b.state.items[id];
+      if (item === undefined) {
+        const own = runOfSteer(b.state, id);
+        if (own !== undefined && own.stopAsked === null) updatePerson(b, own, "refused");
+        return;
+      }
+      if (!unreadSteer(item)) return;
       const run = b.state.runs[item.runId];
       // A Stop's own cancel: the message it leaves is the person's to take back.
       if (run !== undefined && run.stopAsked !== null) return;
@@ -763,7 +770,9 @@ const turnEnd = (run: RunRecord, outcome: TurnOutcome, driver: string | undefine
     case "cut":
       return stoppedBy !== undefined
         ? { kind: "stopped", by: stoppedBy }
-        : { kind: "crashed", reason: outcome.words ?? CUT_WORDS[outcome.cause] };
+        : run.awaitsMessage && outcome.cause === "session-closed"
+          ? asleepEnd(run)
+          : { kind: "crashed", reason: outcome.words ?? CUT_WORDS[outcome.cause] };
   }
 };
 
