@@ -30,6 +30,7 @@ import { ADDRESS_LINK_WORDS, AddressLine, AddressTile, TipAddress } from "./Addr
 import { PartMark } from "./PartMark";
 import { type CopyStartView, partTileWords } from "./partMark.logic";
 import { ADDRESS_CAP, foldTiles, TILE_CAP } from "./tileRow.logic";
+import { useTilesThatStand } from "./useTilesThatStand";
 import { useCopyStart } from "../mateBrowser/usePreviewWake";
 
 /** How a part stands, its tooltip's head: its mark, then its words (a turn's report says its deploy). */
@@ -476,7 +477,9 @@ function MoreTiles({
     );
   return (
     <Popover defaultOpen={open}>
-      <PopoverTrigger render={<Button aria-label={label} size="sm" variant="secondary" />}>
+      <PopoverTrigger
+        render={<Button aria-label={label} data-tiles-more="" size="sm" variant="secondary" />}
+      >
         {marked === undefined ? null : <PartMark mark={marked.mark} />}
         <span className="tabular-nums">+{behind.length}</span>
         <ChevronDownIcon aria-hidden="true" />
@@ -516,7 +519,8 @@ function MoreTiles({
  * A running copy's parts as one row of tiles, the one look of every set of them: a change's card
  * and sheet, a place's row and page, a Mate's main preview, a release. Each tile is the part's
  * mark, name and ↗ (`SiteTile`). The front door leads, then at most three tiles in all (two at a
- * phone's width or in a pop), then `+N` for every other part (`foldTiles`, `MoreTiles`); on a change's row
+ * phone's width or in a pop; on one line as many as stand with their names whole,
+ * `useTilesThatStand`), then `+N` for every other part (`foldTiles`, `MoreTiles`); on a change's row
  * the tiles are the parts it changed, and what it brings along unchanged waits behind `+N`. A
  * part's other addresses are behind its own caret, which carries no count. A turn's parts that run
  * its Mate's main follow its own under their word, **Main**. The surface names the place where it
@@ -551,10 +555,26 @@ export function ChangeSiteTiles({
   readonly oneLine?: boolean;
 }) {
   const phone = useIsMobile();
-  const { shown, also, beside } = foldTiles(
+  // On one line, as many tiles as stand with their names whole, measured on the row itself: the
+  // window says nothing of how wide a card beside a canvas is.
+  const { row, cap } = useTilesThatStand({
+    on: oneLine,
     parts,
-    phone || narrow ? TILE_CAP.narrow : TILE_CAP.wide,
-  );
+    most: phone || narrow ? TILE_CAP.narrow : TILE_CAP.wide,
+    said: JSON.stringify(
+      parts.map((part) => [
+        part.key,
+        part.name,
+        part.mark,
+        part.address === undefined,
+        part.build !== undefined,
+        part.changed,
+        part.main,
+        partTileWords(part, said === true),
+      ]),
+    ),
+  });
+  const { shown, also, beside } = foldTiles(parts, cap);
   const opened = open === "addresses" ? shown.find(hasSeveral)?.key : undefined;
   const tile = (part: TilePart) => (
     <AnyTile
@@ -571,12 +591,16 @@ export function ChangeSiteTiles({
     <div
       className={cn("flex min-w-0 items-center gap-2", !oneLine && "flex-wrap")}
       data-change-sites={parts.length}
+      ref={row}
     >
       {lead}
       {shown.filter((part) => part.main !== true).map(tile)}
       {main.length === 0 ? null : (
-        <span className={cn("flex min-w-0 items-center gap-2", !oneLine && "flex-wrap")}>
-          <Text render={<span />} variant="meta">
+        <span
+          className={cn("flex min-w-0 items-center gap-2", !oneLine && "flex-wrap")}
+          data-tiles-main=""
+        >
+          <Text render={<span data-tiles-main-word="" />} variant="meta">
             {CHANGE_CARD_WORDS.onMain}
           </Text>
           {main.map(tile)}

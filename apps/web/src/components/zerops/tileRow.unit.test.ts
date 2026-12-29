@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { foldTiles } from "./addresses/tileRow.logic";
+import { foldTiles, tilesThatStand } from "./addresses/tileRow.logic";
 
 /** Parts by name: `app` a part the change changed, `app-` one it brings along unchanged. */
 const parts = (...names: ReadonlyArray<string>) =>
@@ -52,4 +52,33 @@ it("MN-TILEFAILED: A part that did not build takes the last seat before +N where
     [["app", "api", "auth"], ["admin", "docs"], []],
     [["app", "api", "admin"], ["docs", "auth"], []],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/addresses/tileRow.logic.ts | (fold.behind ? input.gap + input.more : 0) → 0
+it("MN-TILESSTAND: A card's one-line row of a Draft's five parts shows as many tiles as stand with their names whole beside its +N, at most its cap: two in 300 px, one where the second would push +N out, the front door alone where even it is cut, three where the row holds them, and a tile not measured yet is drawn to be measured; breaks: a 365 px chat shows three tiles cut to a dot, two letters and five", () => {
+  // Tiles of 85, 142 and 179 px whole, 8 px apart, a +N of 56; five parts, so +N stands at caps 1 to 3.
+  const stand = (room: number) =>
+    tilesThatStand({
+      room,
+      gap: 8,
+      more: 56,
+      folds: [
+        { widths: [85], behind: true },
+        { widths: [85, 142], behind: true },
+        { widths: [85, 142, 179], behind: true },
+      ],
+    });
+  expect([stand(300), stand(250), stand(60), stand(600)]).toEqual([2, 1, 1, 3]);
+  expect(
+    tilesThatStand({
+      room: 300,
+      gap: 8,
+      more: 56,
+      folds: [
+        { widths: [85], behind: true },
+        { widths: [85, 142], behind: true },
+        { widths: [85, 142, undefined], behind: true },
+      ],
+    }),
+  ).toBe(3);
 });

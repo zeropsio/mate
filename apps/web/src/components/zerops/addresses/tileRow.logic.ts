@@ -50,3 +50,37 @@ export function foldTiles<Part extends FoldedPart>(
 
 /** A part's addresses its caret's pop lists: five, then how many more its place's page holds. */
 export const ADDRESS_CAP = 5;
+
+/**
+ * How many tiles a one-line row stands with their names whole (a card's, whose height never
+ * moves): of its folds at each cap from one up (`foldTiles`), the largest whose tiles, the gaps
+ * between them and its `+N` hold in the row's room. A tile not measured yet counts as standing, so
+ * it is drawn and measured; where even the front door alone does not stand, it stands alone, cut.
+ */
+export function tilesThatStand(input: {
+  /** The room the tiles and `+N` have in the row, px. */
+  readonly room: number;
+  readonly gap: number;
+  /** The `+N` press's width. */
+  readonly more: number;
+  /**
+   * The fold at each cap from one up: its tiles' whole widths (a name at its own limit counts as
+   * whole; undefined: not measured yet), and whether a `+N` stands beside them.
+   */
+  readonly folds: ReadonlyArray<{
+    readonly widths: ReadonlyArray<number | undefined>;
+    readonly behind: boolean;
+  }>;
+}): number {
+  for (let cap = input.folds.length; cap > 1; cap -= 1) {
+    const fold = input.folds[cap - 1]!;
+    if (fold.widths.some((width) => width === undefined)) return cap;
+    const tiles = fold.widths.reduce<number>((sum, width) => sum + (width ?? 0), 0);
+    const needs =
+      tiles +
+      input.gap * Math.max(0, fold.widths.length - 1) +
+      (fold.behind ? input.gap + input.more : 0);
+    if (needs <= input.room + 0.5) return cap;
+  }
+  return 1;
+}
