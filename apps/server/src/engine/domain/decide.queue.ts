@@ -339,7 +339,7 @@ export const queueCutWork = (b: StepBuilder, run: RunId, first: boolean): void =
 };
 
 /** A person's message steered into a turn and still followed: no Stop left it, and it moved nowhere. */
-const openSteer = (item: OpenItem): item is SteeredItem =>
+export const openSteer = (item: OpenItem): item is SteeredItem =>
   isSteeredItem(item) &&
   item.body.delivery.state === "steered" &&
   item.body.delivery.unread === undefined &&
@@ -370,6 +370,10 @@ export const unheardSteer = (state: ConversationState, item: OpenItem): boolean 
 };
 
 const steerEffect = (item: ItemId) => deriveEffectId(item, "provider.steer", 1);
+
+/** Whether a steered message is still on its way: what its steer settles with says how it went. */
+export const steerOnItsWay = (state: ConversationState, item: OpenItem): boolean =>
+  openSteer(item) && state.effects[steerEffect(item.id)] !== undefined;
 
 /**
  * How each way a session ends reads to the next one, in the note on a message it never took. None

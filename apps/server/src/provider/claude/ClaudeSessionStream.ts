@@ -100,7 +100,8 @@ export const makeClaudeSessionStream = (
       });
     }
 
-    // Command bookkeeping: only a steered message's start is told, as the moment the model took it.
+    // Command bookkeeping: a steered message's start is told, as the moment the model took it, and
+    // its refusal, which leaves it unread. One `discarded` goes with its session, whose end tells it.
     // Any word but `queued` settles it (taken, cancelled, discarded, refused): no longer unread.
     if (sdkMessageType(message) === "command_lifecycle") {
       const lifecycle = message as never as { command_uuid?: unknown; state?: unknown };
@@ -109,12 +110,12 @@ export const makeClaudeSessionStream = (
       if (uuid === undefined || steer === undefined) return;
       if (lifecycle.state !== "queued") context.steersSent.delete(uuid);
       yield* lifecycle.state === "queued" ? context.unread.held(uuid) : context.unread.gone(uuid);
-      if (lifecycle.state !== "started") return;
+      if (lifecycle.state !== "started" && lifecycle.state !== "refused") return;
       const { messageId } = steer;
       const stamp = yield* makeEventStamp();
       yield* offerRuntimeEvent({
         ...stamp,
-        type: "message.taken",
+        type: lifecycle.state === "started" ? "message.taken" : "message.refused",
         provider: PROVIDER,
         threadId: context.session.threadId,
         providerRefs: {},

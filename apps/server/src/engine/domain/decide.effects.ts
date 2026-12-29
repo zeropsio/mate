@@ -16,7 +16,9 @@ import type {
 import { activeRun, type ConversationState, type RunRecord } from "./state.ts";
 import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { armIdle, closeSession, PREPARED_IDLE_MS, sessionClosed } from "./decide.sessions.ts";
+import { asleep, asleepEnd } from "./decide.asleep.ts";
 import { reopenCarried } from "./decide.carried.ts";
+import { openSteer, reportsPickup } from "./decide.queue.ts";
 import { settleDriverAnswer } from "./decide.questions.ts";
 import {
   admitNext,
@@ -69,6 +71,41 @@ const onlyStopsWhole = (b: StepBuilder, id: EffectId): void => {
   b.emit({ _tag: "ItemUpdated", runId: item.runId, itemId: item.id, body });
 };
 
+const steeredItem = (id: EffectId) => id.slice(0, id.indexOf("/e/provider.steer/"));
+
+/** How a message whose steer failed reads: refused, unless the driver knows it may have arrived. */
+const notTaken = (outcome: EffectOutcome): "refused" | "unknown" => {
+  const undelivered = outcome.kind === "failed" ? outcome.undelivered : undefined;
+  return undelivered === undefined || undelivered === true ? "refused" : "unknown";
+};
+
+/** A steered message that did not reach the agent says so, and why. */
+const steerFailed = (b: StepBuilder, id: string, outcome: EffectOutcome, why: string): void => {
+  const item = b.state.items[id];
+  if (item?.body.kind !== "person" || item.runId === null) return;
+  // Its line says why it did not reach the agent, never that the agent reads it.
+  const body = { ...item.body, delivery: { state: notTaken(outcome), at: b.now, why } };
+  b.emit({ _tag: "ItemUpdated", runId: item.runId, itemId: item.id, body });
+};
+
+/**
+ * A steer that settles once its turn has ended. Failed, its message says so and closes. Taken, it
+ * closes as sent, unless the driver is still to report whether the agent read it.
+ */
+const lateSteer = (
+  b: StepBuilder,
+  id: EffectId,
+  outcome: EffectOutcome,
+  failure: string | null,
+): void => {
+  const item = b.state.items[steeredItem(id)];
+  if (item === undefined || !openSteer(item)) return;
+  if (failure !== null) steerFailed(b, item.id, outcome, failure);
+  else if (reportsPickup(b.state)) return;
+  const { body } = b.state.items[item.id] ?? item;
+  b.emit({ _tag: "ItemClosed", runId: item.runId, itemId: item.id, body });
+};
+
 export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutcome): void => {
   const effect = b.state.effects[id];
   if (effect === undefined) throw new Rejected("unknown-effect");
@@ -117,12 +154,13 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
   const run = effect.runId === null ? undefined : b.state.runs[effect.runId];
   if (run === undefined || run.state === "ended") {
     if (effect.kind === "session.open" && outcome.kind === "ok") openSession(b, outcome.value);
-    // Opened while the person wrote: a message sent meanwhile goes on it (or opens its own, where
-    // this one failed); with none, it waits for one only shortly.
-    if (effect.kind === "session.open" && effect.runId === null) {
+    // Opened while the person wrote, or for a message they took back: one sent meanwhile goes on it
+    // (or opens its own, where this one failed); with none, it waits for one only shortly.
+    if (effect.kind === "session.open") {
       if (b.state.activeRunId !== null) return redispatch(b);
       armIdle(b, PREPARED_IDLE_MS);
     }
+    if (effect.kind === "provider.steer" && run !== undefined) lateSteer(b, id, outcome, failure);
     // A send its session's exit outran: the end left the message unknown while the send was in
     // flight; its outcome proving it never reached the agent settles it refused.
     if (
@@ -233,33 +271,13 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
     case "provider.steer": {
       // A steer that never reached the agent (refused, or no live session) reads so.
       if (failure === null) return;
-      const itemId = id.slice(0, id.indexOf("/e/provider.steer/"));
-      const undelivered = outcome.kind === "failed" ? outcome.undelivered : undefined;
+      const itemId = steeredItem(id);
       // A waiting message steered into the agent's own turn is its run's own message.
       if (run.trigger.kind === "person" && run.trigger.itemId === itemId) {
-        updatePerson(
-          b,
-          run,
-          undelivered === undefined || undelivered === true ? "refused" : "unknown",
-        );
+        updatePerson(b, run, notTaken(outcome));
         return;
       }
-      const item = b.state.items[itemId];
-      if (item?.body.kind !== "person") return;
-      b.emit({
-        _tag: "ItemUpdated",
-        runId: run.id,
-        itemId: item.id,
-        body: {
-          ...item.body,
-          delivery: {
-            state: undelivered === undefined || undelivered === true ? "refused" : "unknown",
-            at: b.now,
-            // Its line says why it did not reach the agent, never that the agent reads it.
-            why: failure,
-          },
-        },
-      });
+      steerFailed(b, itemId, outcome, failure);
       return;
     }
     case "provider.interrupt":
@@ -267,6 +285,8 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
       // ends. An interrupt that failed reached nobody, and the turn may still work: the Stop closes
       // its session, whose close ends the run. One that timed out may still land, so the run waits
       // on its turn (or a second Stop).
+      // A turn asleep on a dismissed question the engine could not end this way goes with its session.
+      if (failure !== null && asleep(b.state, run)) return closeSession(b, "closed");
       if (failure !== null && !timedOut && run.stopAsked !== null && isLive(run)) {
         if (b.state.session?.id === run.sessionId) return closeSession(b, "stop");
         endRun(b, run, { kind: "stopped", by: run.stopAsked.by }, "stop-asked");
@@ -319,7 +339,9 @@ const sessionCloseSettled = (
       run,
       run.stopAsked !== null
         ? { kind: "stopped", by: run.stopAsked.by }
-        : { kind: "crashed", reason: `The session closed (${closing.reason}).` },
+        : asleep(b.state, run)
+          ? asleepEnd(run)
+          : { kind: "crashed", reason: `The session closed (${closing.reason}).` },
       "inferred-from-close",
     );
   }

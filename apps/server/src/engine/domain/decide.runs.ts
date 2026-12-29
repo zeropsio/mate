@@ -61,6 +61,7 @@ import {
   nextQueued,
   reportsPickup,
   settleLateSteers,
+  steerOnItsWay,
   unheardSteer,
   unreadSteer,
   wordsOf,
@@ -331,10 +332,17 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
   });
 };
 
-/** A session on its way: this run's own, or the one opened while the person wrote. */
+/**
+ * A session on its way: this run's own, the one opened while the person wrote, or one whose run
+ * ended before it came (a message taken back): the next run takes it.
+ */
 const opening = (state: ConversationState, run: RunId | null): boolean =>
   Object.values(state.effects).some(
-    (effect) => effect.kind === "session.open" && (effect.runId === run || effect.runId === null),
+    (effect) =>
+      effect.kind === "session.open" &&
+      (effect.runId === run ||
+        effect.runId === null ||
+        (state.runs[effect.runId]?.state ?? "ended") === "ended"),
   );
 
 /** What a session opens with, as the conversation stands. */
@@ -490,10 +498,12 @@ export const endRun = (
 /**
  * Whether an unread steer outlives its turn's end. Where the driver reports pickup, always. Where it
  * reports none, only an end that takes the session with it leaves it unread: after any other the
- * session holds it, and the next turn there reads it.
+ * session holds it, and the next turn there reads it. One still on its way says how it went when its
+ * steer settles.
  */
 const staysUnread = (state: ConversationState, item: OpenItem, end: RunEnd): boolean =>
-  unheardSteer(state, item) && (reportsPickup(state) || SESSION_ENDS.has(end.kind));
+  steerOnItsWay(state, item) ||
+  (unheardSteer(state, item) && (reportsPickup(state) || SESSION_ENDS.has(end.kind)));
 
 /**
  * A message that goes again on a new session: back to the head of the queue, as it was sent. One

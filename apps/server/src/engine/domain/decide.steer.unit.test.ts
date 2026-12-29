@@ -572,8 +572,10 @@ it("ED-LATE-PICKUP: If the agent reports a late pickup, the message closes when 
   expect(next.state.items[into]).toBeUndefined();
   expect(closed?.body.delivery.takenAt).toBeUndefined();
   expect(closed?.body.delivery.unread).toBeUndefined();
-  // A driver that reports no pickup: it closes with its turn, as before.
-  expect(play([...runningWithSteer, steer, turnEnded] as never).state.items[into]).toBeUndefined();
+  // A driver that reports no pickup: once its steer has settled, it closes with its turn.
+  const sentIn = settled(into, "provider.steer", { kind: "ok" });
+  const unheard = play([...runningWithSteer, steer, sentIn, turnEnded] as never);
+  expect(unheard.state.items[into]).toBeUndefined();
 });
 
 // witness: apps/server/src/engine/domain/decide.steer.ts | command.panel === true || command.board === true || command.call === true → command.board !== true && command.call === true

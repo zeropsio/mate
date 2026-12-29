@@ -26,6 +26,7 @@ import {
 import type { Command, Decision, Envelope } from "./command.ts";
 import { type ConversationState, noticeOf } from "./state.ts";
 import { Rejected, StepBuilder } from "./decide.step.ts";
+import { endAsleep } from "./decide.asleep.ts";
 import { closeSession, replaceTools } from "./decide.sessions.ts";
 import { admitNext, prepareSession, recordLoose, runAtWork } from "./decide.runs.ts";
 import { rotateSession, switchModel, setRuntimeMode, chooseAgent } from "./decide.settings.ts";
@@ -52,6 +53,7 @@ export const decide = (state: ConversationState, envelope: Envelope, now: number
   try {
     handle(b, envelope.command);
     expireLostAnswers(b, state);
+    endAsleep(b, state);
   } catch (error) {
     if (error instanceof Rejected) {
       return {
@@ -113,7 +115,8 @@ const settleRunNotice = (
 const handle = (b: StepBuilder, command: Command): void => {
   switch (command._tag) {
     case "Send":
-      return send(b, command);
+      send(b, command);
+      return;
     case "ReleaseTaskTake":
       return releaseTaskTake(b, command);
     case "Stop": {

@@ -778,8 +778,8 @@ it("RS31: A conflict or refusal notice's row says the notice came and names a ch
   }
 });
 
-// witness: apps/server/src/engine/read/conversationRow.ts | request.runId === view.lastEnded?.id && request.reasked → request.runId !== view.lastEnded?.id && request.reasked
-it("RS-REASKED: A question a restart left open on the run it cut is the row waiting on the person, never work that stopped; once put aside the row says a message goes on with it, and a run on reads as working", () => {
+// witness: apps/server/src/engine/read/conversationRow.ts | request.reasked && request.answerable && → request.runId === view.lastEnded?.id && request.answerable &&
+it("RS-REASKED: A question a restart left open on the run it cut is the row waiting on the person, never work that stopped, also after another message ran and ended; once put aside the row says a message goes on with it, and a run on reads as working", () => {
   const question: ViewRequest["ask"] = {
     kind: "question",
     questions: [
@@ -802,6 +802,7 @@ it("RS-REASKED: A question a restart left open on the run it cut is the row wait
     on: "question",
     words: "Run your own GitLab, or develop its code?",
   });
+  expect(stateOf({ lastEnded: ended(2, { kind: "completed" }), openRequests })).toEqual(row.state);
   expect(stateOf({ lastEnded: cutOnQuestion })).toEqual({
     kind: "failed",
     errorLine: "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. Send a message to go on.",

@@ -42,7 +42,8 @@ import {
   personStopped,
 } from "./decide.lostWork.ts";
 import { turnDueWakeId, expectAgentTurn, closeSession, sessionClosed } from "./decide.sessions.ts";
-import { queueRun, settleLateSteers } from "./decide.queue.ts";
+import { asleepEnd } from "./decide.asleep.ts";
+import { queueRun, settleLateSteers, unreadSteer } from "./decide.queue.ts";
 import {
   WATCHDOG_SILENCE_MS,
   CONTINUE_TEXT,
@@ -580,6 +581,19 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       b.emit({ _tag: "ItemUpdated", runId: item.runId, itemId: item.id, body });
       return;
     }
+    case "message-dropped": {
+      const item = b.state.items[signal.turn as string as ItemId];
+      if (item === undefined || !unreadSteer(item)) return;
+      const run = b.state.runs[item.runId];
+      // A Stop's own cancel: the message it leaves is the person's to take back.
+      if (run !== undefined && run.stopAsked !== null) return;
+      const why = "The agent would not take it.";
+      const body = { ...item.body, delivery: { state: "refused" as const, at: b.now, why } };
+      b.emit({ _tag: "ItemUpdated", runId: item.runId, itemId: item.id, body });
+      if (run === undefined || run.state === "ended")
+        b.emit({ _tag: "ItemClosed", runId: item.runId, itemId: item.id, body });
+      return;
+    }
     case "agent-caught-up": {
       // One turn may take several results (Claude folds what finished into the turn that runs,
       // and hands a batch over at once): its word that nothing waits ends every one still due.
@@ -732,7 +746,9 @@ const turnEnd = (run: RunRecord, outcome: TurnOutcome, driver: string | undefine
     case "interrupted":
       return stoppedBy !== undefined
         ? { kind: "stopped", by: stoppedBy }
-        : { kind: "failed", reason: AGENT_STOPPED_ITSELF, next: null };
+        : run.awaitsMessage
+          ? asleepEnd(run)
+          : { kind: "failed", reason: AGENT_STOPPED_ITSELF, next: null };
     case "failed":
     case "unknown":
     case "undelivered":

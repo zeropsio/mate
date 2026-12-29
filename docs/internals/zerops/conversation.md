@@ -283,7 +283,8 @@ where a test sentence names that row, and updates the row in the same commit.
 - A message whose steer did not reach the agent says "Not delivered: <reason>" in the driver's
   words, and one whose send broke off "May not have reached <Mate>"; neither ever reads as waiting
   or sent. _Why:_ A refused message drawn as "reads it after this step" promised a read that never
-  came. _Held by:_ CS-NOT-DELIVERED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY
+  came. The same holds once its turn has ended, and for a message Claude itself refuses. _Held by:_
+  CS-NOT-DELIVERED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY, ED-STEER-LATE, ED-STEER-DROPPED
 - Every message a Mate refuses comes back whole to the composer of the browser that sent it, once
   that composer is empty; several come back together, in their order. They aim a composer aimed at
   none at the Draft all of them named. _Why:_ Of two refused in one step the second was nowhere.
@@ -369,6 +370,23 @@ where a test sentence names that row, and updates the row in the same commit.
   Continue or in the run that tried it meanwhile. _Why:_ Work a person stopped started again by
   itself when the limit reset. _Held by:_ ED-STOP-MEETS-LIMIT, ED-STOP-HELD, ED-STOP-OLDWAKE,
   ED-RELEASEHELD
+- A Stop that comes late (the turn just ended, a second press, an old screen) ends only what it
+  would have ended in time: the turn its person saw and their own words waiting behind it. A run
+  that waits is never the turn a menu row's Stop names. _Why:_ A Stop pressed as a turn ended
+  stopped another Mate's message that started right after it. _Held by:_ ED-STOP-LATE,
+  PJ-ROW-STOP-TURN
+- A Stop whose interrupt fails closes the session, and the next message goes on a new one. A
+  restart remembers the Stop: the run ends stopped by its person, is not continued, and nobody is
+  woken for work the Stop was closing. _Why:_ A stopped turn read as cut by the restart and asked
+  to go on. _Held by:_ ED-STOP-UNREACHED, ED-STOP-RESTART
+- A message can be taken back until it is sent to the agent, also while its session opens; a Mate
+  waiting for its update takes it back too. One joined with another on its way is refused, and says
+  so. A message taken back is no work that came after a broken run: Try again stays. _Held by:_
+  ED-BACK-OPENING, ED-BACK-RETRY, ED-WITHDRAW
+- A turn asleep on a question its person dismissed is ended once it showed nothing for ten minutes
+  and somebody else's message waits behind it. The person's own message goes into it at once.
+  _Why:_ Another Mate's message waited for ever. _Held by:_ ED-ASLEEP-ENDS, ED-ASLEEP-ASKED,
+  ED-ASLEEP-UNREACHED
 - A run's clock and its worked line count from its admission. A finished run's name line says what
   its time went to ("worked", "wrote"). _Why:_ Two origins made the clock hold and the worked line
   leave the session opening out. _Held by:_ CS37

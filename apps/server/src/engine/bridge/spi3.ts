@@ -216,6 +216,8 @@ export type SignalBody =
     }
   /** A message sent into the running turn reached the model (Claude). */
   | { readonly type: "send.taken"; readonly turn: TurnHandle }
+  /** The agent will not take a message sent into the running turn (Claude). */
+  | { readonly type: "send.dropped"; readonly turn: TurnHandle }
   | {
       readonly type: "send.refused";
       readonly turn: TurnHandle;

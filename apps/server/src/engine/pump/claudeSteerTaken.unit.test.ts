@@ -295,9 +295,9 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
 );
 
-// witness: apps/server/src/provider/claude/ClaudeSessionStream.ts |       if (lifecycle.state !== "started") return; →       if (lifecycle.state !== "queued") return;
+// witness: apps/server/src/provider/claude/ClaudeSessionStream.ts | if (lifecycle.state !== "started" && lifecycle.state !== "refused") return; → if (lifecycle.state !== "queued") return;
 it.live(
-  "PU-STEER-TAKEN: A message sent into Claude's running turn goes with a uuid of its own, and the CLI's word that the command on that uuid started is told once as the model taking that message, through the bridge as the send taken; a queued or other command's word tells nothing; breaks: a message waiting behind a 40 s step reads as read the moment it was sent, or never reads as read",
+  "PU-STEER-TAKEN: A message sent into Claude's running turn goes with a uuid of its own, and the CLI's word that the command on that uuid started is told once as the model taking that message, through the bridge as the send taken; one it refused is told as refused; a queued or other command's word tells nothing; breaks: a message waiting behind a 40 s step reads as read the moment it was sent, or never reads as read",
   () =>
     Effect.gen(function* () {
       const feed = sdkFeed();
@@ -333,6 +333,11 @@ it.live(
       yield* tell(lifecycle(uuid!, "started"), lifecycle(uuid!, "started"));
       const taken = events.filter((event) => event.type === "message.taken");
       expect(taken.map((event) => event.payload)).toEqual([{ messageId: "item-7" }]);
+      yield* adapter.sendTurn({ threadId, input: "And?", attachments: [], messageId: "item-8" });
+      yield* settle;
+      yield* tell(lifecycle(prompts.at(-1)!.uuid!, "refused"));
+      const refused = events.filter((event) => event.type === "message.refused");
+      expect(refused.map((event) => event.payload)).toEqual([{ messageId: "item-8" }]);
 
       const bridge = makeTranslator({ driver: "claudeAgent", threadId });
       const message = "item-7" as TurnHandle;
@@ -343,11 +348,14 @@ it.live(
         { kind: "sent", turn: "item-1" as TurnHandle, nativeTurn: String(first.turnId) },
         { kind: "send", turn: message, mode: "steer" },
         { kind: "sent", turn: message, nativeTurn: String(steered.turnId) },
-        ...taken.map((event) => ({ kind: "event" as const, event })),
+        { kind: "send", turn: "item-8" as TurnHandle, mode: "steer" },
+        { kind: "sent", turn: "item-8" as TurnHandle, nativeTurn: String(steered.turnId) },
+        ...[...taken, ...refused].map((event) => ({ kind: "event" as const, event })),
       ].flatMap((input) => bridge.step(input as BridgeInput));
       const takenSignals = told.filter((signal) => signal.type === "send.taken");
       expect(takenSignals).toHaveLength(1);
       expect(takenSignals[0]).toMatchObject({ type: "send.taken", turn: message });
+      expect(told.at(-1)).toMatchObject({ type: "send.dropped", turn: "item-8" });
     }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
 );
 

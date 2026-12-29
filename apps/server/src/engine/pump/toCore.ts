@@ -293,6 +293,9 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
       case "send.taken":
         signals.push({ kind: "message-taken", turn: signal.turn });
         break;
+      case "send.dropped":
+        signals.push({ kind: "message-dropped", turn: signal.turn });
+        break;
       case "send.refused":
         evidence.push({
           turn: signal.turn,

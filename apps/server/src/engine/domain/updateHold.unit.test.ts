@@ -276,6 +276,8 @@ it.effect(
       }
       for (const command of [
         "Stop",
+        "Withdraw",
+        "TakeBack",
         "Answer",
         "Dismiss",
         "CloseSession",

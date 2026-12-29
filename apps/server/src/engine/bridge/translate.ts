@@ -1069,6 +1069,11 @@ export function makeTranslator(options: TranslatorOptions): Translator {
         if (turn !== undefined) emit(owner, { type: "send.taken", turn: turn.handle });
         return;
       }
+      case "message.refused": {
+        const turn = turns.get(event.payload.messageId as TurnHandle);
+        if (turn !== undefined) emit(owner, { type: "send.dropped", turn: turn.handle });
+        return;
+      }
       case "config.warning":
       case "deprecation.notice":
         emit(owner, { type: "notice", level: "warning", words: event.payload.summary });

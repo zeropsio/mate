@@ -18,6 +18,8 @@ export const UPDATE_DRAIN_MESSAGE =
 const allowedDuringUpdate = (tag: CommandTag): boolean => {
   switch (tag) {
     case "Stop":
+    case "Withdraw":
+    case "TakeBack":
     case "Answer":
     case "Dismiss":
     case "CloseSession":

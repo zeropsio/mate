@@ -95,15 +95,15 @@ it("ED44: Stop is refused with nothing running, for a run that does not exist or
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | if (!waitingWords(run)) throw new Rejected("run-not-running", "Its agent has the message."); → if (run.state === "ended") throw new Rejected("run-not-running", "Its agent has the message.");
-it("ED-WITHDRAW: A message taken back while it waits ends unsent and leaves the turn at work; once its run is admitted, taking it back is refused and stops nothing", () => {
+// witness: apps/server/src/engine/domain/decide.send.ts | } else if (!waitingWords(run)) { → } else if (run.state === "ended") {
+it("ED-WITHDRAW: A message taken back while it waits ends unsent and leaves the turn at work; once it is sent, taking it back is refused and stops nothing", () => {
   const taken = play([...running, send("also this"), withdraw(2)]);
   expect(taken.state.runs[r(2)]).toMatchObject({ state: "ended", end: { kind: "stopped" } });
   expect(taken.state.runs[r(2)]?.admittedAt ?? null).toBeNull();
   expect(taken.state.runs[r(1)]).toMatchObject({ state: "running", stopAsked: null });
   expect(taken.effects).toEqual([]);
-  const admitted = play([send("go"), withdraw(1)]);
-  expect(admitted.decision).toMatchObject({
+  const sending = play([send("go"), prepared(1), opened(1), withdraw(1)]);
+  expect(sending.decision).toMatchObject({
     _tag: "Reject",
     rejection: { reason: "run-not-running" },
   });

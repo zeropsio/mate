@@ -244,6 +244,8 @@ export type ProviderSignal =
   | { readonly kind: "agent-caught-up" }
   /** A message steered into the running turn reached the model; `turn` is its send's handle, its item. */
   | { readonly kind: "message-taken"; readonly turn: TurnHandle }
+  /** The agent refused a message steered into its turn: it will never read it there. */
+  | { readonly kind: "message-dropped"; readonly turn: TurnHandle }
   /** Deltas flowed: the turn is alive. Throttled by `decide`, so the pump may send it per batch. */
   | { readonly kind: "activity"; readonly turn: TurnHandle };
 

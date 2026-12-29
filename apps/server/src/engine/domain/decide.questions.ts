@@ -15,7 +15,7 @@ import {
 import type { Command, EventDraft, ProviderSignal } from "./command.ts";
 import { isRecordKeptAsk, type ConversationState, type OpenRequest } from "./state.ts";
 import { Rejected, type StepBuilder } from "./decide.step.ts";
-import { markResumed, markWaiting } from "./decide.runs.ts";
+import { admitNext, markResumed, markWaiting } from "./decide.runs.ts";
 import { afterCut, reopenCarried, wasCut } from "./decide.carried.ts";
 import { steerInto } from "./decide.steer.ts";
 import { send } from "./decide.send.ts";
@@ -123,6 +123,7 @@ export const closeDriverRequest = (
     state: signal.state,
   });
   resumeIfAnswered(b, request.runId);
+  admitNext(b);
 };
 
 /** A turn that ended waits on nothing: a filed turn's ask can belong to a run that ended before it. */
@@ -260,9 +261,10 @@ const answerByMessage = (
     b.result = { ...b.result, requestId: request.id, runId: asking.id };
     return;
   }
-  // Its turn is over: the answer is the next message, a run of its own.
+  // Its turn is over: the answer is the next message, a run of its own, unless it wakes a later turn
+  // asleep on another question.
   const carrier = deriveRunId(b.state.conversationId, b.state.nextRunOrdinal);
-  send(b, {
+  const into = send(b, {
     _tag: "Send",
     text,
     told,
@@ -270,6 +272,11 @@ const answerByMessage = (
     from,
     ...(b.state.interactionMode === null ? {} : { interactionMode: b.state.interactionMode }),
   });
+  if (into !== undefined) {
+    b.emit({ ...answered, effectId: into });
+    b.result = { ...b.result, requestId: request.id };
+    return;
+  }
   b.emit({ ...answered, bySend: carrier });
   b.result = { ...b.result, requestId: request.id, runId: carrier };
 };
@@ -300,6 +307,8 @@ export const dismiss = (b: StepBuilder, id: RequestId): void => {
   b.emit({ _tag: "RequestClosed", runId: request.runId, requestId: id, state: "dismissed" });
   b.result = { ...b.result, requestId: id, runId: request.runId };
   resumeIfAnswered(b, request.runId);
+  // At rest, the session it kept open is idle from now.
+  admitNext(b);
 };
 
 /** Agents that read an answer as text; every other matches it against the options it offered. */

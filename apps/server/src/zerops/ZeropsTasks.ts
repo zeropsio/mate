@@ -486,7 +486,7 @@ export const taskReportOf = (
       return { ...base, state: "working" };
     }
     // Its answer sets the work going again, so the run cut off under the question is no failure.
-    const reasked = reaskedOf(view);
+    const reasked = reaskedOf(view, ended.id);
     const asked = reasked === undefined ? null : askQuestion(reasked.ask);
     if (asked !== null) return { ...base, state: "waiting", question: asked };
     const failure = failureOf(ended);

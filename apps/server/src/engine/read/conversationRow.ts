@@ -19,6 +19,7 @@ import {
   mateMessageNoticeHeading,
   mateMessageSenderName,
   type RunEnd,
+  type RunId,
 } from "@t3tools/contracts";
 import { askQuestion } from "@t3tools/shared/askWords";
 import { maskSecrets, messagePreviewText, messageWords } from "@t3tools/shared/messagePreview";
@@ -159,10 +160,11 @@ const workOf = (view: ConversationView): BackgroundWork => {
 /** What the runs at work are known to work on (`ConversationView.about`); none known, nothing said. */
 const aboutOf = (view: ConversationView) => (view.about.length === 0 ? {} : { about: view.about });
 
-/** The question a run's crash or restart cut off, asked again until its person answers it. */
-export const reaskedOf = (view: ConversationView): ViewRequest | undefined =>
+/** The question a run's crash or restart cut off (`of`: that run's alone), asked until answered. */
+export const reaskedOf = (view: ConversationView, of?: RunId): ViewRequest | undefined =>
   view.openRequests.find(
-    (request) => request.runId === view.lastEnded?.id && request.reasked && request.answerable,
+    (request) =>
+      request.reasked && request.answerable && (of === undefined || request.runId === of),
   );
 
 /**

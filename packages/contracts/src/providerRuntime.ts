@@ -212,6 +212,7 @@ const ConfigWarningType = Schema.Literal("config.warning");
 const DeprecationNoticeType = Schema.Literal("deprecation.notice");
 const FilesPersistedType = Schema.Literal("files.persisted");
 const MessageTakenType = Schema.Literal("message.taken");
+const MessageRefusedType = Schema.Literal("message.refused");
 const ToolDeniedType = Schema.Literal("tool.denied");
 const RuntimeWarningType = Schema.Literal("runtime.warning");
 const RuntimeErrorType = Schema.Literal("runtime.error");
@@ -1208,6 +1209,14 @@ const ProviderRuntimeMessageTakenEvent = Schema.Struct({
 });
 export type ProviderRuntimeMessageTakenEvent = typeof ProviderRuntimeMessageTakenEvent.Type;
 
+/** The agent will not take a message sent into its turn (Claude's `refused`). */
+const ProviderRuntimeMessageRefusedEvent = Schema.Struct({
+  ...ProviderRuntimeEventBase.fields,
+  type: MessageRefusedType,
+  payload: MessageTakenPayload,
+});
+export type ProviderRuntimeMessageRefusedEvent = typeof ProviderRuntimeMessageRefusedEvent.Type;
+
 const ProviderRuntimeFilesPersistedEvent = Schema.Struct({
   ...ProviderRuntimeEventBase.fields,
   type: FilesPersistedType,
@@ -1286,6 +1295,7 @@ export const ProviderRuntimeEventV2 = Schema.Union([
   ProviderRuntimeDeprecationNoticeEvent,
   ProviderRuntimeFilesPersistedEvent,
   ProviderRuntimeMessageTakenEvent,
+  ProviderRuntimeMessageRefusedEvent,
   ProviderRuntimeToolDeniedEvent,
   ProviderRuntimeWarningEvent,
   ProviderRuntimeErrorEvent,

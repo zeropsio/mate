@@ -4,6 +4,7 @@
  * @module engine/domain/decide.send
  */
 import {
+  type EffectId,
   type ItemId,
   itemId as deriveItemId,
   runId as deriveRunId,
@@ -16,6 +17,7 @@ import type { Command } from "./command.ts";
 import type { ConversationState, RunRecord } from "./state.ts";
 import { calledWith, toldWith } from "./told.ts";
 import { ENGINE_ACTOR, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
+import { sleepingTurn } from "./decide.asleep.ts";
 import { workLives } from "./decide.lostWork.ts";
 import { turnDueWakeId, closeSession } from "./decide.sessions.ts";
 import { heldByLimit, queueRun } from "./decide.queue.ts";
@@ -27,7 +29,11 @@ import { cancelUsageWakes, tryPastLimit } from "./decide.usage.ts";
 import { isUsageWake } from "./evolve.ts";
 import { steeredFrom, TYPED } from "./itemFrom.ts";
 
-export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>): void => {
+/** Returns the steer's effect where the message went into a turn asleep. */
+export const send = (
+  b: StepBuilder,
+  command: Extract<Command, { _tag: "Send" }>,
+): EffectId | undefined => {
   actsForSomeone(b);
   if (b.state.archived) throw new Rejected("archived");
   const attachments = command.attachments ?? [];
@@ -52,10 +58,10 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
   // A Mate's message waits for the turn asleep on the person's answer: it is never that answer; nor
   // is a taken task's brief, which starts a run of its own.
   const taskId = takenBrief(b, from);
-  const sleeping = from.kind !== "mate" && taskId === undefined ? sleepingTurn(b) : undefined;
+  const sleeping = from.kind !== "mate" && taskId === undefined ? sleepingTurn(b.state) : undefined;
   if (sleeping !== undefined) {
     // Queued behind it, the message would never come: the turn waits for it.
-    steerInto(
+    return steerInto(
       b,
       sleeping.run,
       sleeping.sessionId,
@@ -64,7 +70,6 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
       told,
       steeredFrom(from),
     );
-    return;
   }
   const ordinal = b.state.nextRunOrdinal;
   const item = deriveItemId(deriveRunId(b.state.conversationId, ordinal), 1);
@@ -125,9 +130,10 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
     const { result } = b;
     tryPastLimit(b, "the person wrote again");
     b.result = result;
-    return;
+    return undefined;
   }
   admitNext(b);
+  return undefined;
 };
 
 /**
@@ -145,10 +151,13 @@ const continuable = (state: ConversationState, id: RunId): RunRecord => {
     throw new Rejected("nothing-to-continue");
   }
   // A resume queued later may have run first: what came after is what ended after it, or waits.
+  // A message taken back before its turn was let start is nothing that came.
   const ended = state.endedRuns.indexOf(run.id);
   const after = Object.values(state.runs).filter(
     (other) =>
-      !other.maintenance && (other.state !== "ended" || state.endedRuns.indexOf(other.id) > ended),
+      !other.maintenance &&
+      !(other.end?.kind === "stopped" && other.admittedAt === null) &&
+      (other.state !== "ended" || state.endedRuns.indexOf(other.id) > ended),
   );
   const continued =
     (end.kind === "cut-by-restart" && end.continuedBy !== null) ||
@@ -181,22 +190,6 @@ const goneOnAs = (state: ConversationState, id: RunId): RunRecord | undefined =>
       (isUsageWake(trigger.cause) || trigger.cause === "restart-continuation"),
   );
   return next === undefined ? state.runs[id] : goneOnAs(state, next.id);
-};
-
-/**
- * The turn still sleeping on a question asked by message that the person dismissed (Codex waits
- * for input inside it), while it lives on the current session.
- */
-const sleepingTurn = (
-  b: StepBuilder,
-): { readonly run: RunRecord; readonly sessionId: SessionId } | undefined => {
-  if (b.state.activeRunId === null) return undefined;
-  const run = b.state.runs[b.state.activeRunId];
-  const session = b.state.session;
-  if (run === undefined || !run.awaitsMessage || session === null) return undefined;
-  if (run.state !== "running" && run.state !== "waiting") return undefined;
-  if (run.sessionId !== session.id) return undefined;
-  return { run, sessionId: session.id };
 };
 
 /** Whether the session works on with no turn running, or its agent's own turn is still to come. */
@@ -245,15 +238,27 @@ const withdrawRun = (b: StepBuilder, run: RunRecord): void => {
 };
 
 /**
- * The person takes back their message while it still waits: its run ends before any agent has
- * it. Once an agent has it, taking it back is no Stop of the agent's work: it is refused.
+ * The person takes back their message while it still waits, or while its session opens: its run ends
+ * before any agent has it. Once an agent has it, taking it back is no Stop of the agent's work: it is refused.
  */
 export const withdraw = (b: StepBuilder, target: RunId): void => {
   const run = b.state.runs[target];
   if (run === undefined) throw new Rejected("unknown-run");
-  if (!waitingWords(run)) throw new Rejected("run-not-running", "Its agent has the message.");
+  if (run.state === "admitted" && run.folded.length === 0 && ownWords(run)) {
+    // Its session still opens or its sender is still let in: it waits again first, so it reads as
+    // taken back, never as a turn that was stopped.
+    b.emit({ _tag: "RunRequeued", runId: run.id, reason: "its person takes it back" });
+  } else if (!waitingWords(run)) {
+    const sent = run.end?.kind === "folded" ? b.state.runs[run.end.into] : run;
+    throw new Rejected(
+      "run-not-running",
+      sent?.state === "admitted" && ownWords(run)
+        ? "It is on its way to the agent together with another message."
+        : "Its agent has the message.",
+    );
+  }
   b.result = { ...b.result, runId: run.id };
-  withdrawRun(b, run);
+  withdrawRun(b, b.run(run.id));
   liftIdlePause(b);
   admitNext(b);
 };
