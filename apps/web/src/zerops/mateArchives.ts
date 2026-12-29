@@ -5,7 +5,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useMemo, useState } from "react";
-import type { EnvironmentId, LeaseKept, ScopedThreadRef, ThreadLease } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef, ThreadLease } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   accountReadsAtom,
@@ -85,17 +85,10 @@ export interface MateArchives {
 export const archivedChatKey = (thread: ScopedThreadRef) =>
   `${thread.environmentId}:${thread.threadId}`;
 
-/** What the copies of an archived chat that zcp kept hold together. */
+/** A pending release has no answer to show yet. */
 export function archivedLeftWords(leases: ReadonlyArray<ThreadLease> | undefined) {
   const kept = (leases ?? []).flatMap((lease) => lease.kept ?? []);
-  const sum = (of: (left: LeaseKept) => number) => kept.reduce((all, left) => all + of(left), 0);
-  return kept.length === 0
-    ? undefined
-    : WORK_CARD_WORDS.leftArchived(
-        sum(({ files }) => files),
-        sum(({ commits }) => commits),
-        sum(({ sessions }) => sessions),
-      );
+  return kept.length === 0 ? undefined : WORK_CARD_WORDS.leftArchived(kept);
 }
 
 const UNKNOWN_MATE_FACE = recordedMateFace(undefined);

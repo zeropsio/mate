@@ -1123,6 +1123,46 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/ZeropsLifecycle.ts | const observation = fileStates.has(lease.alias) → const observation = false
+it.effect(
+  "CD-COPYLATE: A late tool result adds checkout details but only supplies state for an older file; breaks: a tool that finished before a wake hides the Draft address again",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const repository = yield* ZeropsThreadLifecycle.ZeropsThreadLifecycleRepository;
+        const open = ZeropsLifecycle.make({
+          toolEvents: Stream.empty as Stream.Stream<SpiEvent>,
+          repository,
+          threadOwner: conversationOfThread,
+        });
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const first = yield* open;
+            yield* first.ingestCopies({
+              leases: [{ ...fileLease, state: "running" }],
+              devServices: null,
+            });
+          }),
+        );
+        const lifecycle = yield* open;
+        const afterTool = function* (state: string | undefined, previous: string) {
+          yield* lifecycle.ingestCopies({ leases: [{ ...fileLease, state }], devServices: null });
+          yield* lifecycle.ingest(
+            statusReading([{ ...fileLease, state: previous, unverified: true, part: "web" }]),
+          );
+          const [copy] = (yield* copiesOf(lifecycle)).leases ?? [];
+          return [copy?.state, copy?.unverified, copy?.part];
+        };
+        expect(yield* afterTool("unknown", "unmounted")).toEqual(["held", undefined, "web"]);
+        expect(yield* afterTool("parked", "held")).toEqual(["parked", undefined, "web"]);
+        expect(yield* afterTool("running", "parked")).toEqual(["held", undefined, "web"]);
+        expect(yield* afterTool(undefined, "unmounted")).toEqual(["unmounted", true, "web"]);
+        yield* lifecycle.ingest(statusReading([{ ...fileLease, state: "held" }]));
+        expect((yield* copiesOf(lifecycle)).leases?.[0]?.unverified).toBe(true);
+      }),
+    ).pipe(Effect.provide(persistence)),
+);
+
 // witness: apps/server/src/zerops/ZeropsLifecycle.ts | yield* applyCopies(yield* options.readCopies); → yield* Effect.void;
 it.effect(
   "CD78: A tool result reads the current copy file before binding, so a late acquire cannot bind a released lease",

@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import {
+  BootId,
   CommandId,
   ConversationId,
   SessionId,
@@ -311,29 +312,43 @@ it("ED-LEASEKEPT: A refused release leaves its reason on the bound copy and brin
 });
 
 // witness: apps/server/src/engine/domain/decide.sessions.ts | if (b.state.archived && kept !== undefined && kept.sessions > 0) → if (false)
-it("ED-LEASEAFTERSESSION: A release refused because agents were in the copy is asked again once the archived conversation's own session closes, and one refused for unsaved work is not; breaks: a chat archived right after its work never gives its copy back, because its own agent counted as using it", () => {
+it("ED-LEASEAFTERSESSION: Closing an archived chat's session, including on restart, retries a release blocked by sessions only once; breaks: the chat's idle agent keeps its copy forever", () => {
   const atRest = play([send(), prepared(1), opened(1), sent(1), bind(webpool4), ended(), archive]);
-  const afterClose = (answer: unknown) => {
+  const idle = signal({ kind: "session-exited", reason: "idle" });
+  const restart: Command = { _tag: "Recovered", bootId: BootId.make("boot"), cutEffects: [] };
+  const afterClose = (answer: unknown, close: Command) => {
     const refused = playFrom(atRest, settled(atRest, "webpool-4", { kind: "ok", value: answer }));
-    const closed = playFrom(refused, signal({ kind: "session-exited", reason: "idle" }));
+    const closed = playFrom(refused, close);
     expect(closed.state.session).toBeNull();
+    expect(releaseOf(playFrom(closed, restart))).toEqual([]);
     return releaseOf(closed).map(({ payload }) => payload);
   };
-  expect(afterClose(refusedWith({ lease: "webpool-4", inUse: { sessions: 1 } }))).toEqual([
-    webpool4Release,
-  ]);
-  expect(afterClose(refusedWith(ownWork))).toEqual([]);
+  const busy = refusedWith({ lease: "webpool-4", inUse: { sessions: 1 } });
+  for (const close of [idle, restart]) {
+    expect(afterClose(busy, close)).toEqual([webpool4Release]);
+    expect(afterClose(refusedWith(ownWork), close)).toEqual([]);
+  }
+  expect(releaseOf(playFrom(atRest, restart)), "the first release is still pending").toEqual([]);
 });
 
-// witness: apps/server/src/engine/domain/decide.lease.ts | if (result.outcome === "withdrawn" && b.state.archived) askLeaseRelease(b); → ;
-it("ED-LEASEREARCHIVED: A release withdrawn because the conversation was brought back is asked again when it was archived again before the answer; breaks: archiving twice in quick succession leaves the copy leased for good", () => {
-  const asked = play([bind(webpool4), archive]);
+// witness: apps/server/src/engine/domain/decide.lease.ts | if (only !== undefined && !sameHolding(only, lease)) continue; → if (only !== undefined && sameHolding(only, lease)) continue;
+it("ED-LEASEREARCHIVED: Archiving again renews only the withdrawn release, and a late acquisition asks only for its own release; breaks: a second copy triggers another release of work that zcp already refused", () => {
+  const asked = play([bind(webpool3), bind(webpool4), archive]);
   const back = playFrom(asked, { _tag: "Unarchive" });
   const withdrawn = settled(asked, "webpool-4", { kind: "ok", value: { outcome: "withdrawn" } });
-  expect(releaseOf(playFrom(playFrom(back, archive), withdrawn)).map((e) => e.payload)).toEqual([
-    webpool4Release,
-  ]);
+  const refused = playFrom(
+    playFrom(back, archive),
+    settled(asked, "webpool-3", { kind: "ok", value: refusedWith(siblingWork) }),
+  );
+  expect(releaseOf(playFrom(refused, withdrawn)).map((e) => e.payload)).toEqual([webpool4Release]);
   expect(releaseOf(playFrom(back, withdrawn))).toEqual([]);
+  const transferred = playFrom(refused, released("webpool-4"));
+  expect(releaseOf(playFrom(transferred, withdrawn))).toEqual([]);
+  const late = playFrom(transferred, bind({ ...webpool4, acquiredAt: "2026-12-02T10:00:00Z" }));
+  expect(releaseOf(late).map((e) => e.payload)).toEqual([
+    { ...webpool4Release, acquiredAt: "2026-12-02T10:00:00Z" },
+  ]);
+  expect(releaseOf(playFrom(late, withdrawn))).toEqual([]);
 });
 
 // witness: apps/server/src/engine/domain/evolve.ts | bound.lease.alias === event.alias && bound.lease.acquiredAt === event.acquiredAt → bound.lease.alias === event.alias

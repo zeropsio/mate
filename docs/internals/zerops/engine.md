@@ -72,19 +72,23 @@ settle an outcome. Store the context given to the agent without storing vault se
 
 The inventory sent to HQ takes its live writers from the engine's runs and the crew's copy and task observations.
 
-- The conversation owns its set of bound leases and records which task acquired each one. The
-  `where` preface for each eligible run sends zcp every bound alias. Archiving asks zcp to release
-  each holding by alias and acquisition timestamp only while the conversation remains archived
-  and bound to that holding. A refusal or a failure keeps that holding
-  bound with what zcp said its copy holds (`ThreadLease.kept`), which Settings, Archive says until
-  the conversation is brought back. Each try may wait three minutes, so ten unanswered tries can
-  take about half an hour before the engine records a failure.
-  Closing a session retries only refusals that counted sessions, and archiving again during a
-  withdrawal renews the request once the engine records the withdrawal.
-  If a complete read finds only archived holders, the engine offers the reused copy to the new
-  conversation and removes the old bindings unless a task could block the transfer.
-  A continuation carries the task into its next run. HQ owns the link between a task and its
-  Draft based on the task zcp sends in the open.
+- The conversation owns its bound leases and records which task acquired each one. The
+  `where` preface for each eligible run sends zcp every bound alias. A continuation carries the
+  task into its next run. HQ links a task to its Draft using the task that zcp sends in the open.
+- The status file owns the set of holdings and each copy's state. A late tool result can add
+  checkout details but supplies state only when the file omits it. If zcp cannot reach the copy,
+  the Mate keeps the last state of that holding. A new holding inherits nothing from its alias.
+- After reading every binding, the Mate can bind a reused copy to the conversation that asked
+  if no active conversation holds it. Archived conversations cannot take replacement copies.
+  They give up a reused copy unless a task could prevent the new conversation from taking it.
+- Archiving asks zcp to release each holding by alias and acquisition time. Before each attempt,
+  the engine checks that the conversation is still archived and holds that copy. Ten unanswered
+  attempts can take about 34 minutes, including three minutes per attempt and the waits between them.
+  A late acquisition or a withdrawal during a second archive requests only that holding's release.
+- A refusal or failure keeps the lease bound. Closing a session retries only releases that zcp
+  refused because sessions were using the copy. Settings, Archive reads the last answer
+  (`ThreadLease.kept`) on each visit while the copy remains bound. Bringing the conversation
+  back clears the answer.
 
 The provider bridge translates runtime evidence into engine terms. Missing provider evidence
 stays unknown. New wire members require forward-compatible readers and an explicit protocol

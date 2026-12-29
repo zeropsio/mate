@@ -1,3 +1,4 @@
+import type { LeaseKept } from "@t3tools/contracts";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type { HqChangeNext } from "@t3tools/shared/hqChanges";
 import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
@@ -335,13 +336,33 @@ export const WORK_CARD_WORDS = {
         commits === 0 ? null : `${String(commits)} commit${oneOrMany(commits, "", "s")}`,
       ].filter((part) => part !== null),
     ),
-  /** Under an archived chat whose copy zcp kept: what it holds, else who is in it, else nothing known. */
-  leftArchived: (files: number, commits: number, sessions: number): string =>
-    files + commits > 0
-      ? `${WORK_CARD_WORDS.leftHeld(files, commits)} ${oneOrMany(files + commits, "is", "are")} still in its copy. Bring it back to save ${oneOrMany(files + commits, "it", "them")}.`
-      : sessions > 0
-        ? "Its copy is still in use."
-        : "Its copy could not be checked.",
+  leftArchived: (kept: ReadonlyArray<LeaseKept>): string => {
+    let files = 0;
+    let commits = 0;
+    let busy = 0;
+    let unread = 0;
+    for (const copy of kept) {
+      if (copy.unread) unread++;
+      else if (copy.files + copy.commits > 0) {
+        files += copy.files;
+        commits += copy.commits;
+      } else if (copy.sessions > 0) busy++;
+      else unread++;
+    }
+    const copies = (count: number) => countWords(count, "copy", "copies");
+    const subject = (count: number) => oneOrMany(kept.length, "Its copy", copies(count));
+    const lines = [];
+    if (files + commits > 0) {
+      const where = oneOrMany(kept.length, "its copy", copies(kept.length - busy - unread));
+      const work = WORK_CARD_WORDS.leftHeld(files, commits);
+      lines.push(
+        `${work} ${oneOrMany(files + commits, "is", "are")} still in ${where}. Bring it back to save ${oneOrMany(files + commits, "it", "them")}.`,
+      );
+    }
+    if (busy > 0) lines.push(`${subject(busy)} ${oneOrMany(busy, "is", "are")} still in use.`);
+    if (unread > 0) lines.push(`${subject(unread)} could not be checked.`);
+    return lines.join(" ");
+  },
   leftWhere: (mate: string) => ` in ${mate}’s copy, not in a Draft`,
   /** Its open sheet, once its Mate stopped with no Draft: what happened, over Open a Draft. */
   leftStopped: (mate: string) => `${mate} stopped before opening a Draft.`,

@@ -398,8 +398,8 @@ it("LB4: An acquire that comes back with only leases conversations already hold 
   ).toEqual([]);
 });
 
-// witness: apps/server/src/zerops/lease/leaseBinding.ts | !ended.includes(binding) && holds(binding, entry) → true
-it("LB-REUSEDUNHELD: A reused copy no conversation holds binds to the one that asked, while one another conversation holds, or takes over in the same call, stays its own, and none binds before every conversation's record was read; breaks: a Draft reopened from an archived chat's copy belongs to no conversation, so archiving never gives the copy back", () => {
+// witness: apps/server/src/zerops/lease/leaseBinding.ts | if (binding.archived) return []; → if (!binding.archived) return [];
+it("LB-REUSEDUNHELD: After a complete read the asking chat gets each reused copy that no active chat holds or takes over; breaks: a replacement that an archived chat cannot take leaves the Draft without a chat", () => {
   const acquired = (at: string) => `2026-10-23T12:00:0${at}Z`;
   const web = { ...web3, acquiredAt: acquired("1") };
   const hq = { ...hq2, acquiredAt: acquired("2") };
@@ -435,10 +435,14 @@ it("LB-REUSEDUNHELD: A reused copy no conversation holds binds to the one that a
   const adas = { ...adaOnWeb, acquiredAt: web.acquiredAt };
   expect(ask([adas])).toEqual([bindHq]);
   expect(ask([adas], undefined, false), "a record was not read").toEqual([]);
+  const ended = { ...adas, alias: "apipool-4" };
+  expect(ask([ended]), "the active chat takes the earliest remaining copy").toEqual([bindHq]);
   expect(
-    ask([{ ...adas, alias: "apipool-4" }]),
-    "ada's own copy ended, and hers is the earliest of the branch next",
-  ).toEqual([bindHq]);
+    ask([{ ...ended, archived: true }]).map(({ change }) =>
+      change._tag === "BindLease" ? change.lease.alias : undefined,
+    ),
+    "an archived chat cannot take a replacement",
+  ).toEqual([web.alias, hq.alias]);
 });
 
 // witness: apps/server/src/zerops/lease/leaseBinding.ts | binding.archived && binding.conversation !== origin?.conversation → false

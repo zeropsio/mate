@@ -23,7 +23,11 @@ import { groupFlow } from "./groupFlow.ts";
 import { deployedVersion } from "./groupRows.ts";
 import { PHASE_WORDS, PLACE_STOP } from "./phaseWords.ts";
 import { isListed } from "./placeAddresses.ts";
-import { navigationStandingLiteral, standingLiterals } from "./standingLiterals.ts";
+import {
+  navigationStandingLiteral,
+  sitesDraftLiterals,
+  standingLiterals,
+} from "./standingLiterals.ts";
 import { placeVersionLines } from "../data/projections/place/placeVersion.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
@@ -302,6 +306,44 @@ const wren: AppAddressesInput["mates"][number] = {
   copies: knownCopies({ leases: [lease] }),
   deployments: new Map([[part, appVersionId!]]),
 };
+
+// witness: packages/client-runtime/src/zerops/mateParts.ts | if (lease.unverified === true) → if (lease.unverified !== false)
+it("ZV-COPYKEPT: A Draft keeps its address when the Mate retains a confirmed copy after zcp cannot reach it; breaks: a wake clears the warning but the address stays hidden", () => {
+  const { repo, change } = sitesDraftLiterals;
+  const { unverified: _, ...held } = lease;
+  const listed = (unverified: boolean | undefined) => {
+    const checkout = {
+      ...held,
+      repo: repo.url,
+      ...(unverified === undefined ? {} : { unverified }),
+    };
+    const { sites } = mateAddressSites({
+      projectId: change.mateProjectId,
+      routes: [],
+      hostnames: [lease.pool],
+      controlPlane: undefined,
+      pools: [lease.pool],
+      leases: [checkout],
+      poolPairs: undefined,
+      repositories: [repo],
+      yourApp: {
+        history: [{ ...change, ...standingLiterals.ready, branch: lease.branch }],
+        runs: undefined,
+        changes: undefined,
+      },
+    });
+    const mate = {
+      ...wren,
+      projectId: change.mateProjectId,
+      sites,
+      copies: knownCopies({ leases: [checkout] }),
+    };
+    return appAddresses({ places: [], mates: [mate], ...unreadServices })
+      .filter(({ open }) => open)
+      .map(({ url }) => url);
+  };
+  expect([false, undefined, true].map(listed)).toEqual([[draftUrl], [draftUrl], []]);
+});
 
 const site = "https://shop.example";
 const routed = (service: string, path: string) =>

@@ -15,7 +15,7 @@ import { engineRouteOf } from "../engineHost.ts";
 import { ENGINE_UPDATE_WORDS } from "../projections/mateEngine.ts";
 import { request } from "../../rpc/client.ts";
 import { archiveScope } from "../families/mateArchive.ts";
-import type { AccountStore } from "../store.ts";
+import { readsOfState, type AccountStore } from "../store.ts";
 import { streamOf } from "../reducer.ts";
 import { superviseLink, type LinkSupervisor } from "../supervisor.ts";
 import type { LinkKey } from "../model.ts";
@@ -210,10 +210,16 @@ export function makeArchiveReads(
   };
   return {
     demand,
-    /** Whether its archive is not in the store, or moved since it was read. */
+    /** A release can finish after the visit disconnects from a Mate that still holds a copy. */
     due: (id: EnvironmentId): boolean => {
-      const held = store.state().facts.get(`mateArchive:${id}`);
-      return invalidated.has(id) || held?.content.kind !== "value" || held.access !== "allowed";
+      const held = readsOfState(store.state()).fact("mateArchive", id);
+      return (
+        invalidated.has(id) ||
+        held.kind !== "known" ||
+        held.value.threads.some(
+          (thread) => thread.crew === undefined && (thread.leases?.length ?? 0) > 0,
+        )
+      );
     },
     again: (key: EnvironmentId) => {
       if (closed) return;

@@ -101,7 +101,7 @@ export const bindLease = (
       } satisfies LeaseTaskPayload,
     );
   }
-  if (b.state.archived) askLeaseRelease(b);
+  if (b.state.archived) askLeaseRelease(b, command.lease);
 };
 
 /** The task and the identity of the holding zcp should tell it to. */
@@ -130,10 +130,11 @@ export const leaseTaskSettled = (b: StepBuilder, runId: RunId | null, outcome: E
   );
 };
 
-/** Each selected holding gets a release request. A request still in flight keeps its place. */
-export const askLeaseRelease = (b: StepBuilder, leases = b.state.leases): void => {
+/** Only an archive asks for every holding. A later event concerns one exact holding. */
+export const askLeaseRelease = (b: StepBuilder, only?: LeaseReleaseTarget): void => {
   const pending = Object.values(b.state.effects);
-  for (const { lease } of leases) {
+  for (const { lease } of b.state.leases) {
+    if (only !== undefined && !sameHolding(only, lease)) continue;
     if (pending.some(({ leaseRelease }) => leaseRelease && sameHolding(leaseRelease, lease))) {
       continue;
     }
@@ -184,6 +185,6 @@ export const leaseReleaseSettled = (
   ) {
     b.emit({ _tag: "LeaseUnbound", alias: target.alias });
   }
-  // Archived again before the withdrawal was recorded, while that request still kept its place.
-  if (result.outcome === "withdrawn" && b.state.archived) askLeaseRelease(b);
+  // A second archive skips a request whose withdrawal the engine has yet to record.
+  if (result.outcome === "withdrawn" && b.state.archived) askLeaseRelease(b, target);
 };

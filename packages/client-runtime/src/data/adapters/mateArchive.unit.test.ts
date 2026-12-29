@@ -155,22 +155,58 @@ function archiveRegistry(archived: OrchestrationShellSnapshot): EnvironmentRegis
   } as EnvironmentRegistry["Service"];
 }
 
-// witness: packages/client-runtime/src/data/adapters/mateArchive.ts | again: true, → again: streamOf(store.state(), scope).fault !== null,
+const archived = decodeArchive({
+  ...empty,
+  threads: [
+    {
+      id: "5a0345f1-1ab7-4b01-9fef-4410b3e16067",
+      projectId: "workspace",
+      title: "Archived chat",
+      modelSelection: { instanceId: "codex", model: "gpt-5" },
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      latestTurn: null,
+      createdAt: empty.updatedAt,
+      updatedAt: empty.updatedAt,
+      archivedAt: empty.updatedAt,
+      settledOverride: null,
+      settledAt: null,
+      session: null,
+      latestUserMessageAt: null,
+      hasPendingApprovals: false,
+      hasPendingUserInput: false,
+      hasActionableProposedPlan: false,
+    },
+  ],
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateArchive.ts | (thread.leases?.length ?? 0) > 0 → (thread.leases?.length ?? 0) > 1
 it("AD-ARCHIVE-REOPENED: An archive opened again shows what it held at once and is read again behind it; breaks: what a release left in an archived chat's copy shows only after the app is reloaded", async () => {
   const atoms = AtomRegistry.make();
   const store = makeAccountStore(atoms);
-  let served = empty;
+  const pending = decodeArchive({
+    ...archived,
+    threads: archived.threads.map((thread) => ({
+      ...thread,
+      leases: [{ alias: "webpool-3", pool: "webpool", branch: "menu" }],
+    })),
+  });
+  let served: OrchestrationShellSnapshot = pending;
   const reads = makeArchiveReads(store, { read: () => Effect.promise(async () => served) });
   try {
     const first = until(store, () => !shown(store).isLoading);
     const close = reads.demand(env);
     await first;
     close();
-    served = { ...empty, snapshotSequence: 1 };
-    const later = until(store, () => shown(store).snapshots[0]?.snapshot.snapshotSequence === 1);
+    expect(reads.due(env), "an archived copy can change while disconnected").toBe(true);
+    served = archived;
+    const later = until(store, () => !reads.due(env));
     reads.demand(env);
-    expect(shown(store).snapshots).toEqual([{ environmentId: env, snapshot: empty }]);
+    expect(shown(store).snapshots).toEqual([{ environmentId: env, snapshot: pending }]);
     await later;
+    expect(shown(store).snapshots).toEqual([{ environmentId: env, snapshot: archived }]);
   } finally {
     reads.close();
     atoms.dispose();
@@ -181,33 +217,6 @@ it("AD-ARCHIVE-REOPENED: An archive opened again shows what it held at once and 
 it("AD24: A conversation the engine archived appears in the archived list", async () => {
   const atoms = AtomRegistry.make();
   const store = makeAccountStore(atoms);
-  const archived = decodeArchive({
-    ...empty,
-    snapshotSequence: 466,
-    threads: [
-      {
-        id: "5a0345f1-1ab7-4b01-9fef-4410b3e16067",
-        projectId: "gus",
-        title: "Gus conversation",
-        modelSelection: { instanceId: "codex", model: "gpt-5" },
-        runtimeMode: "full-access",
-        interactionMode: "default",
-        branch: null,
-        worktreePath: null,
-        latestTurn: null,
-        createdAt: empty.updatedAt,
-        updatedAt: empty.updatedAt,
-        archivedAt: empty.updatedAt,
-        settledOverride: null,
-        settledAt: null,
-        session: null,
-        latestUserMessageAt: null,
-        hasPendingApprovals: false,
-        hasPendingUserInput: false,
-        hasActionableProposedPlan: false,
-      },
-    ],
-  });
   const registry = archiveRegistry(archived);
   const reads = makeArchiveReads(store, makeArchiveWire(registry));
   try {

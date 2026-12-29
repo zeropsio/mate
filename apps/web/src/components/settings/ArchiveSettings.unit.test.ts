@@ -102,6 +102,21 @@ it("TI-ARCHIVELEFT: An archived chat whose copy holds work says how much and how
   expect((await rowOf({ ...nothing, unread: true })).before).toContain(
     "Its copy could not be checked.",
   );
+  expect(
+    archivedLeftWords([
+      { ...lease, kept: { ...nothing, files: 2 } },
+      { ...lease, alias: "webpool-4", kept: { ...nothing, commits: 1 } },
+      { ...lease, alias: "webpool-5", kept: { ...nothing, unread: true } },
+    ]),
+  ).toBe(
+    "2 changed files and 1 commit are still in 2 copies. Bring it back to save them. 1 copy could not be checked.",
+  );
+  expect(
+    archivedLeftWords([
+      { ...lease, kept: { ...nothing, sessions: 2 } },
+      { ...lease, alias: "webpool-4", kept: { ...nothing, unread: true } },
+    ]),
+  ).toBe("1 copy is still in use. 1 copy could not be checked.");
 });
 
 // witness: apps/web/src/zerops/mateArchives.ts | return kept.length === 0 → return kept.length < 0

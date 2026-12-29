@@ -20,13 +20,10 @@
  * zcp's status file, plus service and dev-server observations from any tool
  * envelope. A file read replaces the lease set, while a later envelope can
  * enrich only leases still present.
- * Which leases a conversation is bound to is the conversation's own fact: each
- * lease its agent acquires (`zerops_lease`) binds that
- * conversation's record (`recordLease`), a hold zcp reused only where no
- * conversation has it, and any call that releases a lease, acquires it again, or reads it no longer held unbinds every other
- * conversation bound to it (`leaseBindings`), each then bound to the
- * earliest-acquired lease of its repository and branch still held, if any — two
- * apps of one Mate both on `main` hold two groups. Every read of the
+ * Each conversation records the leases that its agent acquires (`recordLease`).
+ * A reused copy can bind when no active conversation holds it.
+ * When a holding ends, each active conversation can take the earliest remaining
+ * lease of its repository and branch. Two apps on `main` hold two groups. Every read of the
  * leases is told to the repository source (`noteLeases`), whose mounts named
  * after one are a lease's, never a service's, and every lease that changed hands
  * is told by its alias (`checkoutChanged`): its checkout may be another branch's
@@ -306,7 +303,8 @@ export const make = (options: ZeropsLifecycleOptions) =>
     const forwardCopies = currentCopies.pipe(
       Effect.flatMap((copies) => PubSub.publish(copiesChannel, copies)),
     );
-    const statusHasLeases = yield* Ref.make(false);
+    // Older files list the holdings but leave their state to tool results.
+    const statusStates = yield* Ref.make<ReadonlySet<string> | undefined>(undefined);
     const random = yield* SecureRandom.SecureRandom.pipe(
       Effect.provide(SecureRandom.layerWebCrypto),
     );
@@ -457,7 +455,8 @@ export const make = (options: ZeropsLifecycleOptions) =>
           const envelope =
             resultText === undefined || failed ? undefined : extractZeropsEnvelope(resultText);
           const sharedBefore = yield* Ref.get(shared);
-          const statusOwnsLeases = yield* Ref.get(statusHasLeases);
+          const fileStates = yield* Ref.get(statusStates);
+          const statusOwnsLeases = fileStates !== undefined;
           let leases = sharedBefore.leases;
           if (envelope?.leases !== undefined) {
             if (statusOwnsLeases) {
@@ -473,7 +472,14 @@ export const make = (options: ZeropsLifecycleOptions) =>
                 if (read === undefined) return lease;
                 // zcp omits start once the branch has a change (spec-mate §2.8a.3).
                 const { start: _previousStart, ...copy } = lease;
-                const { start, ...observation } = read;
+                const { start, state, unverified, ...details } = read;
+                const observation = fileStates.has(lease.alias)
+                  ? details
+                  : {
+                      ...details,
+                      state: isZeropsLeaseHeld(state) ? state : lease.state,
+                      unverified: unverified ?? lease.unverified,
+                    };
                 return withLastRead(
                   {
                     ...copy,
@@ -485,7 +491,6 @@ export const make = (options: ZeropsLifecycleOptions) =>
                     repo: lease.repo,
                     containerHostname: lease.containerHostname,
                     acquiredAt: lease.acquiredAt,
-                    state: isZeropsLeaseHeld(read.state) ? read.state : lease.state,
                   },
                   lease,
                 );
@@ -622,8 +627,9 @@ export const make = (options: ZeropsLifecycleOptions) =>
             let leases = before.leases;
             let facts: LeaseFacts | undefined;
             if (status.leases !== null) {
-              yield* Ref.set(statusHasLeases, true);
+              const fileStates = new Set<string>();
               leases = status.leases.map(({ state, ...lease }): ZeropsLease => {
+                if (state !== undefined) fileStates.add(lease.alias);
                 const last = before.leases?.find(
                   (old) =>
                     old.alias === lease.alias &&
@@ -637,6 +643,7 @@ export const make = (options: ZeropsLifecycleOptions) =>
                 const { unverified: _unverified, ...known } = last;
                 return withLastRead({ ...known, ...lease, ...word }, last);
               });
+              yield* Ref.set(statusStates, fileStates);
               yield* noteLeases(leases.map((lease) => lease.alias));
               const prior = yield* Ref.get(checked);
               const key = leasesKey(leases);
@@ -683,7 +690,7 @@ export const make = (options: ZeropsLifecycleOptions) =>
               yield* applyCopies(yield* options.readCopies);
             }
             let facts = yield* fold(event, call);
-            if (facts !== undefined && (yield* Ref.get(statusHasLeases))) {
+            if (facts !== undefined && (yield* Ref.get(statusStates)) !== undefined) {
               const held = (yield* Ref.get(shared)).leases ?? [];
               const { acquired = [], reused = [], ...otherFacts } = facts;
               const isStillHeld = (answered: ThreadLease | ZeropsLease) =>

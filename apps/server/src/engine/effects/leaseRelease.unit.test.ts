@@ -17,7 +17,7 @@ const holding: LeaseReleaseTarget = {
 
 // witness: apps/server/src/engine/effects/leaseRelease.ts | if (answer.outcome === "unanswered") → if (false)
 it.effect(
-  "PSE-UNANSWERED: An unanswered release is tried again over minutes, and a conversation brought back meanwhile , or one whose copy went to another chat, is withdrawn without asking zcp; breaks: a copy whose release zcp was too slow to answer stays leased for good, or a chat loses the copy it works in",
+  "PSE-UNANSWERED: An unanswered release retries only while the archived chat holds the same copy; breaks: a late retry releases a copy that another chat uses",
   () =>
     Effect.gen(function* () {
       let archived = true;
@@ -48,6 +48,13 @@ it.effect(
       archived = false;
       expect(yield* attempt).toEqual(withdrawn);
       archived = true;
+      leases = [
+        {
+          lease: { ...holding, pool: "webpool", acquiredAt: "2026-12-02T10:00:00Z" },
+          taskId: null,
+        },
+      ];
+      expect(yield* attempt, "the same alias now names a later holding").toEqual(withdrawn);
       leases = [];
       expect(yield* attempt, "another chat took the copy over").toEqual(withdrawn);
       expect(asked).toBe(1);

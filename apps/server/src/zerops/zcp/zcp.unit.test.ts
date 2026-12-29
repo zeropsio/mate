@@ -106,7 +106,10 @@ const ranOut = (answer: {
  * A `ZeropsCli` over an in-process zcp: `version` prints `zcp v<version> (…)`, every other verb
  * gives the row's answer; each call's `args` and `stdin` are recorded.
  */
-const zcpAnswering = (answer: ZcpAnswer, version = "9.223.0") => {
+const zcpAnswering = (
+  answer: ZcpAnswer,
+  version: string | ProcessRunner.ProcessSpawnError = "9.223.0",
+) => {
   const calls: Array<{ readonly args: ReadonlyArray<string>; readonly stdin?: string }> = [];
   const runner = Layer.succeed(ProcessRunner.ProcessRunner, {
     run: (input) =>
@@ -115,8 +118,10 @@ const zcpAnswering = (answer: ZcpAnswer, version = "9.223.0") => {
           args: input.args,
           ...(input.stdin === undefined ? {} : { stdin: input.stdin }),
         });
-        if (input.args[0] === "version")
+        if (input.args[0] === "version") {
+          if (typeof version !== "string") return Effect.fail(version);
           return Effect.succeed(ranOut({ stdout: `zcp v${version} (0869cf51a, 2026-10-27)\n` }));
+        }
         return "_tag" in answer ? Effect.fail(answer) : Effect.succeed(ranOut(answer));
       }),
   });
@@ -749,20 +754,26 @@ it.effect("ZC14: A release zcp gave no answer to never carries what zcp wrote to
 
 // witness: apps/server/src/zerops/ZeropsCli.ts | Effect.catch(Effect.succeed), → Effect.catch(Effect.die),
 it.effect(
-  "ZC15: A release that ran out of time is unanswered, zcp's own error is failed, and so is a Mate with no zcp; breaks: a copy whose release zcp was too slow to answer is never asked for again, or a refusal zcp gave is asked for over and over",
+  "ZC15: Only the archive retries a timeout or temporary spawn failure. A missing zcp or its own error ends the attempt; breaks: the archive abandons a copy on timeout or retries a refusal",
   () =>
     Effect.gen(function* () {
       const outcomes = [];
       for (const answer of [
         new ProcessRunner.ProcessTimeoutError({ command: "zcp", argumentCount: 0, timeoutMs: 200 }),
+        new ProcessRunner.ProcessSpawnError({
+          command: "zcp",
+          argumentCount: 0,
+          cause: Object.assign(new Error("spawn zcp EAGAIN"), { code: "EAGAIN" }),
+        }),
         { stdout: '{"error":"the pool did not answer"}', code: 1 },
         missingZcp(),
       ]) {
         const zcp = yield* releaseAnswering(answer).cli;
         const exit = yield* Effect.exit(zcp.leaseRelease(releaseHolding));
         outcomes.push(Exit.isSuccess(exit) ? exit.value.outcome : "not an answer");
+        expect((yield* zcp.leaseReleaseCopy(releaseHolding)).outcome).toBe("failed");
       }
-      expect(outcomes).toEqual(["unanswered", "failed", "failed"]);
+      expect(outcomes).toEqual(["unanswered", "unanswered", "failed", "failed"]);
     }),
 );
 
@@ -801,9 +812,9 @@ it.effect("ZC17: A zcp once found able to release is not asked its version again
   }),
 );
 
-// witness: apps/server/src/zerops/ZeropsCli.ts | able._tag === "Failure" → able._tag === "Success"
+// witness: apps/server/src/zerops/ZeropsCli.ts | able.failure === "missing" ? NOT_INSTALLED : unanswered(VERSION_UNREAD) → unanswered(VERSION_UNREAD)
 it.effect(
-  "ZC-VERSIONUNREAD: A zcp whose version cannot be read is refused a release for that reason, not as one too old to release; breaks: the Mate is told to update a zcp that may already release",
+  "ZC-VERSIONUNREAD: Only an unreadable version leaves a release unanswered when checking zcp support; breaks: the archive retries a release on a Mate without zcp",
   () =>
     Effect.gen(function* () {
       const unread = yield* releaseAnswering({ stdout: '{"released":[]}' }, "dev").cli;
@@ -815,6 +826,11 @@ it.effect(
       expect(yield* old.leaseRelease(releaseHolding)).toEqual({
         outcome: "failed",
         reason: "this zcp can't release yet",
+      });
+      const absent = yield* zcpAnswering({}, missingZcp()).cli;
+      expect(yield* absent.leaseRelease(releaseHolding)).toEqual({
+        outcome: "failed",
+        reason: "zcp is not installed here",
       });
     }),
 );

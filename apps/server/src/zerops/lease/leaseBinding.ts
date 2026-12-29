@@ -383,6 +383,7 @@ export const leaseChangesFor = (
         ?.taskTitle ?? null,
   }));
   const taken = ended.flatMap((binding) => {
+    if (binding.archived) return [];
     const lease = boundNext(binding);
     return lease === undefined ? [] : [{ binding, lease }];
   });

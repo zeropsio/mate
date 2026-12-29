@@ -343,6 +343,7 @@ const releaseFailed = (reason: string) => ({ outcome: "failed", reason }) as con
 /** A release zcp gave no answer to, so asking again may still make it. */
 const unanswered = (reason: string): ReleaseUnanswered => ({ outcome: "unanswered", reason });
 const TOO_OLD = releaseFailed("this zcp can't release yet");
+const NOT_INSTALLED = releaseFailed("zcp is not installed here");
 const VERSION_UNREAD = "Mate cannot read zcp's version now. Try again.";
 const NOTHING_TO_READ = "zcp gave no answer to read";
 
@@ -1158,7 +1159,7 @@ export const make = (options: ZeropsCliOptions) =>
                 )
               : cause._tag === "ProcessSpawnError" &&
                   spawnErrorToCliError(command, cause.cause)._tag === "ZeropsCliNotFound"
-                ? releaseFailed("zcp is not installed here")
+                ? NOT_INSTALLED
                 : unanswered("zcp could not be run"),
           ),
         );
@@ -1280,7 +1281,9 @@ export const make = (options: ZeropsCliOptions) =>
     const leaseRelease: ZeropsCli["Service"]["leaseRelease"] = ({ leaseId }) =>
       Effect.flatMap(Effect.result(ableToRelease), (able) =>
         able._tag === "Failure"
-          ? Effect.succeed<CliReleaseResult>(unanswered(VERSION_UNREAD))
+          ? Effect.succeed<CliReleaseResult>(
+              able.failure === "missing" ? NOT_INSTALLED : unanswered(VERSION_UNREAD),
+            )
           : able.success
             ? release(leaseId)
             : Effect.succeed<CliReleaseResult>(TOO_OLD),

@@ -249,10 +249,9 @@ export const sessionClosed = (
     }
   }
   noteLostWork(b);
-  // zcp counted this session among those in the copy. Only that refusal has a new answer.
-  // A refusal for unsaved work stands until the person archives again.
-  for (const bound of b.state.leases) {
-    const { kept } = bound.lease;
-    if (b.state.archived && kept !== undefined && kept.sessions > 0) askLeaseRelease(b, [bound]);
+  // zcp can count this session among those using a copy.
+  for (const { lease } of b.state.leases) {
+    const { kept } = lease;
+    if (b.state.archived && kept !== undefined && kept.sessions > 0) askLeaseRelease(b, lease);
   }
 };
