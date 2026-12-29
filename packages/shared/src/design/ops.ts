@@ -2216,6 +2216,9 @@ function heldOf(
       for (const first of [
         "id" in op && typeof op.id === "string" ? op.id : null,
         "parent" in op && typeof op.parent === "string" ? op.parent : null,
+        // Words of a line that name what her step put in (typed in her look, beside it, over
+        // it): they are laid on it, and without it they stand nowhere.
+        ...(op.op === "runs" ? keptIn(op.to) : []),
       ])
         for (
           let id: Id | undefined | null = first, depth = 0;

@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { applyEdit, runsOf } from "./edit.ts";
 import { editOps } from "./editOps.ts";
+import type { WordRun } from "./model.ts";
 import { fileNow, fileOps, idsOf, undoOf, type OpStep } from "./ops.ts";
 import { readScreen } from "./tree.ts";
 import { markWords, type MarkedProperty, type WordMark } from "./wordMarks.ts";
@@ -380,6 +381,45 @@ it("DSG-MARK-UNDOGONE: Ana puts a look on a word, Ben deletes the word, Ana undo
   };
   const afterGone = undoStep(text, ana, 7, [ana, gone]);
   expect(keptBy(text, [ana, gone, afterGone])).toEqual(["Hello ", ["ben.b"]]);
+});
+
+// witness: packages/shared/src/design/ops.ts | ...(op.op === "runs" ? keptIn(op.to) : []), →
+it("DSG-MARK-UNDOTYPED: Ana bolds or links a word, Ben types in the line as his field writes it (in her look, at its end, before it, over the whole word), Ana undoes her look, whether her canvas had his typing when she pressed or not: his letters stand, her look stays whole round them, she is told Ben keeps it, and her redo changes nothing; once Ben takes his typing back her undo takes hold; breaks: the line reads as before either press, his letters gone and nobody told", () => {
+  const text = page("Hello world");
+  for (const mark of [BOLD, linkTo("https://example.com")]) {
+    const ana = stepOf(text, "ana.a", 5, 6, 11, mark);
+    const look = "s:ana.a:5:0";
+    const line = ana.ops.find((op) => op.op === "runs")!.id;
+    const open = /<[^>]+>/u.exec(folded(text, [ana]).words!)![0];
+    const typed = (to: ReadonlyArray<WordRun>): OpStep => ({
+      seat: "ben.b",
+      clock: 6,
+      file: FILE,
+      ops: [{ op: "runs", id: line, from: ["Hello ", { node: look, runs: ["world"] }], to }],
+    });
+    const rows: ReadonlyArray<[ReadonlyArray<WordRun>, string]> = [
+      [["Hello ", { node: look, runs: ["wor bent1ld"] }], `Hello ${open}wor bent1ld</`],
+      [["Hello ", { node: look, runs: ["world bent1"] }], `Hello ${open}world bent1</`],
+      [["Hello bent1", { node: look, runs: ["world"] }], `Hello bent1${open}world</`],
+      [["Hello ", { node: look, runs: ["bent1"] }], `Hello ${open}bent1</`],
+    ];
+    for (const [to, words] of rows) {
+      const ben = typed(to);
+      const seen = undoStep(text, ana, 7, [ana, ben]);
+      const unseen = undoStep(text, ana, 6, [ana]);
+      for (const [steps, undo] of [
+        [[ana, ben, seen], seen],
+        [[ana, unseen, ben], unseen],
+      ] as const) {
+        const [now, kept] = keptBy(text, steps);
+        expect([now, kept]).toEqual([expect.stringMatching(`^${words}`), ["ben.b"]]);
+        const redo = undoStep(text, undo, 8, steps);
+        expect(keptBy(text, [...steps, redo])[0]).toBe(now);
+      }
+      const benBack = undoStep(text, ben, 8, [ana, ben, seen]);
+      expect(keptBy(text, [ana, ben, seen, benBack])).toEqual(["Hello world", []]);
+    }
+  }
 });
 
 // witness: packages/shared/src/design/edit.ts | const layout = (blanks: string) => (blanks.includes("\n") ? blanks : ""); → const layout = (blanks: string) => blanks;
