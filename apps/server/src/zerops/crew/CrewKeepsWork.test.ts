@@ -993,16 +993,16 @@ const landedAside = Effect.gen(function* () {
   return { w, landed: landed as { readonly _tag: string; readonly commit: string } };
 });
 
-// witness: apps/server/src/zerops/crew/CrewIntegration.ts | findLanding(assignment, shellVariable("ref")), → findLanding(assignment, "HEAD"),
+// witness: apps/server/src/zerops/crew/CrewIntegration.ts | findLanding(assignment, [shellVariable("ref")]) → findLanding(assignment, ["HEAD"])
 it.effect(
-  "CK-LANDEDASIDE: A landing is found on the branch it went into, on your tree once that branch is gone, and a look git cannot make fails; breaks: finished work is named lost, or lands again, because your tree stands on another branch",
+  "CK-LANDEDASIDE: A landing is found on the branch it went into, on every branch when none is named or that branch is gone, and a look git cannot make fails; breaks: finished work is named lost, or lands again, because your tree stands on another branch",
   () =>
     Effect.gen(function* () {
       const { w, landed } = yield* landedAside;
       expect(landed._tag).toBe("landed");
       const look = (base?: string) => w.integration.landingEvidence("appdev", "t1", base);
       expect(yield* look("piece")).toBe(landed.commit);
-      expect(yield* look()).toBeNull();
+      expect(yield* look()).toBe(landed.commit);
 
       const ref = w.git("rev-parse", "--git-path", "refs/heads/piece");
       w.put(ref, "no commit\n");
@@ -1014,6 +1014,49 @@ it.effect(
       expect(yield* look("piece")).toBe(landed.commit);
       w.git("branch", "piece/next");
       expect(yield* look("piece")).toBe(landed.commit);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/CrewIntegration.ts | input.base === undefined ? ANY_BRANCH : [H] → [H]
+it.effect(
+  "CK-LANDEDONCE: A landing that names no branch, asked again once your tree was switched to another branch, is answered with its first commit; breaks: a restart between a landing and its answer puts the same work in twice",
+  () =>
+    Effect.gen(function* () {
+      const w = yield* world;
+      w.git("branch", "two");
+      w.git("checkout", "-q", "-b", "one");
+      yield* w.workspace.create({ ...KEY, host: "appdev" } as never);
+      w.put(`${COPY}/a.txt`, "ada's\n");
+      yield* w.workspace.commitTurn(KEY, { assignment: "t1", turn: 1 } as never);
+      const land = w.integration.land({ ...KEY, assignment: "t1", title: "Ada's piece" } as never);
+      const first = yield* land;
+      expect(first._tag).toBe("landed");
+
+      w.git("checkout", "-q", "two");
+      expect(yield* land).toEqual({
+        _tag: "already-landed",
+        commit: (first as { readonly commit: string }).commit,
+      });
+      expect(w.git("rev-parse", "two")).toBe(w.start);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/CrewIntegration.ts | ["HEAD", `--exclude=${CREW_LANE_BRANCH_PREFIX}*`, "--branches"] → ["HEAD", "--branches"]
+it.effect(
+  "CK-COPYISNOLANDING: A landing whose branch was thrown away is not found on its builder's copy, and the piece goes in again; breaks: work that no branch holds is called landed and never reaches the code",
+  () =>
+    Effect.gen(function* () {
+      const { w } = yield* landedAside;
+      w.git("branch", "-D", "piece");
+      expect(yield* w.integration.landingEvidence("appdev", "t1", "piece")).toBeNull();
+      expect(yield* w.integration.landingEvidence("appdev", "t1")).toBeNull();
+      const again = yield* w.integration.land({
+        ...KEY,
+        assignment: "t1",
+        title: "Ada's piece",
+      } as never);
+      expect(again._tag).toBe("landed");
+      expect(w.read("a.txt")).toBe("ada's\n");
     }),
 );
 

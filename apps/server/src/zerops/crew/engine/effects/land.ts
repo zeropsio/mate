@@ -2,7 +2,8 @@
  * `crew.land` (replay-safe): a checked copy landed on your tree as one squash
  * commit (`CrewIntegration.land`, unchanged: its anchor, its fast-forward, git's refusals).
  *
- * A landing's own evidence is its `Crew-Assignment:` trailer in its base's first-parent history:
+ * A landing's own evidence is its `Crew-Assignment:` trailer in the first-parent history of its base,
+ * or of any branch but the copies' own where it names none (`landingEvidence`):
  * one landing per task, which HQ's squash merge carries onto main where a sha does not. Run again
  * after a crash, the handler first reads it; a landing that went through is adopted — the copy
  * moved to it as the landing would have and recorded, unless it holds other work by then, its

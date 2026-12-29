@@ -27,11 +27,12 @@
  * turn end a change nobody explains parks the lane. Other lanes' branches are
  * explained by their recorded tips, the engine's own writes by the caller.
  * The integration branch is the person's and is not policed; whether a task
- * landed on it is read when asked, from its trailer in the branch's
- * first-parent history (`landingEvidence`).
+ * landed is read when asked, from its trailer in the first-parent history of
+ * its base, or of every branch but the copies' own (`landingEvidence`).
  *
  * @module CrewIntegration
  */
+import { CREW_LANE_BRANCH_PREFIX } from "@t3tools/shared/crewBranches";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -259,8 +260,8 @@ export interface CrewIntegrationService {
     CrewIntegrationError
   >;
   /**
-   * The commit that landed the assignment on `base`, or on your tree as it stands where there is
-   * no base or its branch is gone. A look Git cannot make fails; it is never "not there".
+   * The commit that landed the assignment on `base`, or on any branch but the copies' own where
+   * there is no base or its branch is gone. A look Git cannot make fails; it is never "not there".
    */
   readonly landingEvidence: (
     host: string,
@@ -423,15 +424,21 @@ export const make = Effect.gen(function* () {
       }
     });
 
-  /** The first-parent commit of `revision` whose trailer names `assignment`, as `landed-commit`. */
-  const findLanding = (assignment: string, revision: string | ShellVariable) =>
+  /**
+   * Where a landing with no base may have gone. A copy's own branch is left out: it is moved onto
+   * its landing, and would name one that no other branch holds any more.
+   */
+  const ANY_BRANCH = ["HEAD", `--exclude=${CREW_LANE_BRANCH_PREFIX}*`, "--branches"];
+
+  /** The first-parent commit of `revisions` whose trailer names `assignment`, as `landed-commit`. */
+  const findLanding = (assignment: string, revisions: ReadonlyArray<string | ShellVariable>) =>
     `matches=$(${git("integration", [
       "log",
       "--first-parent",
       "--fixed-strings",
       `--grep=${ASSIGNMENT_TRAILER}: ${assignment}`,
       `--format=%H %(trailers:key=${ASSIGNMENT_TRAILER},valueonly,separator=%x20)`,
-      revision,
+      ...revisions,
     ])}) || exit 1\n` +
     `printf '%s\\n' "$matches" | awk -v a=${shellQuote(assignment)} '{ for (i = 2; i <= NF; i++) if ($i == a) { print "landed-commit\\t" $1; exit } }'\n`;
 
@@ -478,7 +485,7 @@ export const make = Effect.gen(function* () {
         "land",
         EXCLUDE_LINE +
           head +
-          `landed=$(${findLanding(input.assignment, H).trimEnd()}) || exit 1\n` +
+          `landed=$(${findLanding(input.assignment, input.base === undefined ? ANY_BRANCH : [H]).trimEnd()}) || exit 1\n` +
           `[ -z "$landed" ] || { printf '%s\\n' "$landed"; exit 0; }\n` +
           laneReady(row) +
           (input.checkedTip === undefined
@@ -591,16 +598,15 @@ export const make = Effect.gen(function* () {
     run(
       host,
       "landingEvidence",
-      (base === undefined || base === null
-        ? `ref=HEAD\n`
+      base === undefined || base === null
+        ? findLanding(assignment, ANY_BRANCH)
         : `ref=${shellQuote(`refs/heads/${base}`)}\n` +
-          // Only this read tells a branch that is gone (nothing said) from a broken one (a warning).
-          `seen=$(${git("integration", ["for-each-ref", "--format=%(refname)", shellVariable("ref")])} 2>&1) || { printf '%s\\n' "$seen" >&2; exit 1; }\n` +
-          // The pattern also lists the branches under it (`piece/next`), which are not it.
-          `seen=$(printf '%s\\n' "$seen" | while IFS= read -r line; do case "$line" in (*"$ref"/*) ;; (*) printf '%s\\n' "$line" ;; esac; done)\n` +
-          `[ -n "$seen" ] || ref=HEAD\n` +
-          `[ -z "$seen" ] || [ "$seen" = "$ref" ] || { printf '%s\\n' "$seen" >&2; exit 1; }\n`) +
-        findLanding(assignment, shellVariable("ref")),
+            // Only this read tells a branch that is gone (nothing said) from a broken one (a warning).
+            `seen=$(${git("integration", ["for-each-ref", "--format=%(refname)", shellVariable("ref")])} 2>&1) || { printf '%s\\n' "$seen" >&2; exit 1; }\n` +
+            // The pattern also lists the branches under it (`piece/next`), which are not it.
+            `seen=$(printf '%s\\n' "$seen" | while IFS= read -r line; do case "$line" in (*"$ref"/*) ;; (*) printf '%s\\n' "$line" ;; esac; done)\n` +
+            `[ -z "$seen" ] || [ "$seen" = "$ref" ] || { printf '%s\\n' "$seen" >&2; exit 1; }\n` +
+            `if [ -n "$seen" ]; then\n${findLanding(assignment, [shellVariable("ref")])}else\n${findLanding(assignment, ANY_BRANCH)}fi\n`,
     ).pipe(Effect.map((out) => field(out, "landed-commit") ?? null));
 
   const pieceHead: CrewIntegrationService["pieceHead"] = (host, commits) =>

@@ -5,8 +5,8 @@
  * unchanged).
  *
  * The landings that must still be in your tree come with the effect (`landings`): the engine
- * keeps its tasks, not the git core's tables. One in the first-parent history of neither its base
- * nor your tree is named and no copy comes back, as `recover` itself does for a lost branch or lost work.
+ * keeps its tasks, not the git core's tables. One that no branch but the copies' own has in its
+ * first-parent history is named and no copy comes back, as `recover` itself does for a lost branch or lost work.
  *
  * A copy brought back writes no commit. Run again after a crash, `recover` finds a copy its
  * earlier attempt re-added already there and does not add it twice, but cannot tell it from one

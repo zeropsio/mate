@@ -544,7 +544,10 @@ export type CrewEffectPayload =
       readonly title: string;
       readonly checkedTip: string | null;
       readonly assignment: string;
-      /** The branch it lands into (`baseOf`); `null`: the branch your tree has checked out. */
+      /**
+       * The branch it lands into (`baseOf`); `null`: the branch your tree has checked out. One made
+       * before a crash is looked for on that branch; with `null`, on every branch but the copies' own.
+       */
       readonly base?: string | null;
     }
   | {
