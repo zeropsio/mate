@@ -41,6 +41,9 @@ const ANSWER_WAIT_MS = 800;
 /** How long a page may take to draw its picture: its fonts and easing are waited for first. */
 const STILL_WAIT_MS = 6000;
 
+/** A change's hand as its morph says it: none for nobody's. */
+const handOf = (hand: string | null) => (hand === null ? {} : { hand });
+
 export interface ScreenFrameProps {
   readonly screen: string;
   /** The screen's text `composed` was made from: the frame's element names are this text's. */
@@ -540,7 +543,11 @@ export const ScreenFrame = memo(function ScreenFrame({
           if (!questions.answer(message.id, message)) message.bitmap?.close();
           break;
         case "walk":
-          store.getState().walked(screen, { animated: message.animated, steps: message.steps });
+          store.getState().walked(screen, {
+            animated: message.animated,
+            steps: message.steps,
+            ...(message.hand === undefined ? {} : { hand: message.hand }),
+          });
           break;
         case "typed":
         case "key":
@@ -598,6 +605,7 @@ export const ScreenFrame = memo(function ScreenFrame({
         html,
         animate,
         marked,
+        ...(marked ? handOf(store.getState().writerOf(screen)) : {}),
         version,
         ...(editing === undefined ? {} : { editing }),
         ...(landing ? { landing: true as const } : {}),

@@ -113,7 +113,7 @@ import {
   type ToldRange,
   toldLinesAfter,
 } from "./people/toldOnce";
-import { pageNamedBy, whoWrote } from "./people/whoWrote";
+import { pageNamedBy, whoWrote, writerOfText } from "./people/whoWrote";
 import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
 import type { Piece } from "./stage/closePiece";
 import type { RoomView } from "~/zerops/designs/designRoom";
@@ -453,6 +453,8 @@ export interface FrameWalk {
   /** False with less motion: one still mark where the change ends. */
   readonly animated: boolean;
   readonly steps: ReadonlyArray<WalkStep>;
+  /** The hand whose change it walks, as its change was sent to the frame; absent: its writer's. */
+  readonly hand?: string;
 }
 
 /** A walk as the session tells it: `beside` another page its writer's same write made. */
@@ -4105,7 +4107,7 @@ export function createDesignSession(
           const writer =
             (first && !landedBefore) || text === undefined || text.by !== undefined
               ? null
-              : whoWrote(next.hands, file);
+              : writerOfText(next.hands, file, text.conversation);
           // Another Mate's agent's write: its hand there walks it, as that Mate tells its hands.
           const mate =
             first || text?.by !== "project"
@@ -4115,7 +4117,7 @@ export function createDesignSession(
             mate === undefined
               ? null
               : whoWrote(
-                  theirs.filter((hand) => hand.mate === mate && hand.screen === file),
+                  theirs.filter((hand) => hand.mate === mate),
                   file,
                 );
           const drawer = theirWriter ?? writer;
@@ -5596,7 +5598,7 @@ export function createDesignSession(
         };
       },
       walked: (screen, walk) => {
-        const hand = lastWriter.get(screen) ?? null;
+        const hand = walk.hand ?? lastWriter.get(screen) ?? null;
         const now = performance.now();
         const was = hand === null ? undefined : walking.get(hand);
         const beside =

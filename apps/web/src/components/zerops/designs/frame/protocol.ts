@@ -36,6 +36,8 @@ export type ToFrame =
       readonly animate: boolean;
       /** Somebody else made the change: the frame says where it landed (`walk`). */
       readonly marked: boolean;
+      /** Whose hand made the change, said back with its walk: each hand walks its own. */
+      readonly hand?: string;
       /** Which text this page is: the frame says it back with every answer. */
       readonly version: number;
       /**
@@ -330,6 +332,8 @@ export type FromFrame =
       readonly version: number;
       readonly animated: boolean;
       readonly steps: ReadonlyArray<WalkStep>;
+      /** The hand whose change it is, as its change said it (`morph.hand`). */
+      readonly hand?: string;
     }
   /**
    * The page as it stands, still: its elements and the rules built for them, no script. Whoever
@@ -593,7 +597,13 @@ export function readFrameMessage(data: unknown): FromFrame | null {
           ...(lines.length > 0 ? { lines } : {}),
         });
       }
-      return { kind: "walk", version: versionOf(message), animated: message.animated, steps };
+      return {
+        kind: "walk",
+        version: versionOf(message),
+        animated: message.animated,
+        steps,
+        ...(typeof message.hand === "string" ? { hand: message.hand } : {}),
+      };
     }
     case "page":
       return isNumber(message.id) && typeof message.page === "string"

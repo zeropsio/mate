@@ -535,7 +535,7 @@ function useRecentlyWalked(store: DesignSessionStore): ReadonlySet<string> {
   useEffect(() => {
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     const off = store.getState().onWalk((screen, walk) => {
-      if (store.getState().writerOf(screen) === null) return;
+      if ((walk.hand ?? store.getState().writerOf(screen)) === null) return;
       const last = walk.steps.at(-1);
       const drawing = walk.animated && last ? last.at + last.span : 0;
       clearTimeout(timers.get(screen));
@@ -596,7 +596,7 @@ function useWalksToHands(store: DesignSessionStore): Walkers {
   useEffect(
     () =>
       store.getState().onWalk((screen, walk) => {
-        const hand = store.getState().writerOf(screen);
+        const hand = walk.hand ?? store.getState().writerOf(screen);
         // A page its write made beside the one its hand draws draws in by itself.
         if (hand === null || walk.beside) return;
         const taker = walkers.takers.get(hand);

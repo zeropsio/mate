@@ -59,6 +59,29 @@ export function changedBy(
   return state.hands.find((hand) => hand.id === writer)?.name ?? null;
 }
 
+/**
+ * The hand whose write a text the Mate told is, as the Mate says it: of the conversation its copy's
+ * take names (`DesignText.conversation`), the one writing that page, else the turn's own writer,
+ * else one of its subagents; none where that conversation has no hand here. Only where the Mate
+ * names no conversation (one from before) is the writer guessed from the calls (`whoWrote`).
+ */
+export function writerOfText(
+  hands: ReadonlyArray<DesignHand>,
+  file: string,
+  conversation: string | undefined,
+): DesignHand | null {
+  if (conversation === undefined) return whoWrote(hands, file);
+  const its = hands.filter(
+    (hand) => hand.conversation === conversation && hand.mate === undefined && !hand.copy,
+  );
+  return (
+    its.find((hand) => hand.screen === file && hand.writing) ??
+    its.find((hand) => hand.by !== "subagent") ??
+    its[0] ??
+    null
+  );
+}
+
 export function whoWrote(hands: ReadonlyArray<DesignHand>, file: string): DesignHand | null {
   const here = hands.filter((hand) => !hand.copy);
   return (

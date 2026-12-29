@@ -481,3 +481,24 @@ it("PJ-DESIGNOWNCOPY: A call writing a design in its conversation's own copy (.d
     { screen: "home.html", copy: false, writing: true },
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/designHands.ts |       (drewHere && writer === "") || →       false ||
+it("PJ-DESIGNDREWHERE: A running turn the Mate says drew in the design, by its texts' conversation or its run's drawn files, is its hand there though no call of it names a file of the design (a script); a turn the Mate says nothing of, naming none, has no hand there; breaks: Opal adds three room cards by a script and no pointer of hers is on the page", () => {
+  const row = engineRow(ENV, "mine", {
+    activeRunId: RunId.make("mine/r/1"),
+    state: { kind: "working", since: 0, waitsOnHelpers: false },
+  });
+  const path = "app-designs/design/lodge";
+  const script = callItem("mine/r/1", 1, {
+    step: "command",
+    tool: { name: "Bash" },
+    state: "done",
+    input: "python3 /tmp/cards.py",
+  });
+  expect(designWriters({ row, items: [script], path, root: "/var/www" })).toEqual([]);
+  expect(
+    designWriters({ row, items: [script], path, root: "/var/www", drewHere: true }).map(
+      ({ writer, screen }) => ({ writer, screen }),
+    ),
+  ).toEqual([{ writer: "", screen: null }]);
+});

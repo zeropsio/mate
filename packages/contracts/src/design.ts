@@ -187,6 +187,12 @@ export const DesignFile = Schema.Struct({
    * it has a project), never this Mate's agent. Absent from an older Mate.
    */
   who: Schema.optionalKey(Schema.Array(DesignBy)),
+  /**
+   * On a `changed` event alone, with no `by`: the conversation of this Mate whose agent wrote these
+   * contents, taken from its copy of the design. Absent: no conversation's (a hand outside the
+   * copies), or a Mate before.
+   */
+  conversation: Schema.optionalKey(TrimmedNonEmptyString),
   /** It came as an earlier state was brought back: the ISO time that state is of. */
   back: Schema.optionalKey(Schema.String),
   /** What this new screen was called here until another person's took its name. */

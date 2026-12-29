@@ -175,7 +175,7 @@ it.live(
   20_000,
 );
 
-// witness: apps/server/src/zerops/design/ProjectDesigns.ts |               disk.write(folder, edits, copy === undefined ? "project" : null, moved), →               disk.write(folder, edits, "project", moved),
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                 copy === undefined ? "project" : null, →                 "project",
 it.live(
   "DG-COPYHAND: A conversation's write in its copy that takes Ana's boxes away (the page written whole without them, a removal in place, the page removed) is told to her canvas as its Mate's own agent's write, as one in the design's folder is, so she is offered them back; breaks: she reads that the agent deleted her boxes and finds no Bring it back",
   () =>

@@ -154,3 +154,59 @@ it("CNV-THEIRNEW: A new page another Mate's agent writes, its hand told on that 
   store.getState().sync(source());
   expect(store.getState().drawnFrom("rooms.html")).toBe("<title>Rooms</title>\n<body></body>\n");
 });
+
+// witness: apps/web/src/components/zerops/designs/people/whoWrote.ts |   if (conversation === undefined) return whoWrote(hands, file); →   return whoWrote(hands, file);
+it("CNV-HANDOFTEXT: Each page a told change brings is walked by the hand of the conversation its Mate names for it, two agents' pages in one change each by its own, whatever their calls named; a text whose Mate names none (a Mate from before) by the hand its calls point to, as before; breaks: Opal's script draws three cards and no pointer comes, or Ronan's piece is walked by Opal's pointer", () => {
+  let files: DesignSource["files"] = new Map([
+    ["home.html", { file: "home.html", text: whole("Home"), revision: "r0" }],
+    ["rooms.html", { file: "rooms.html", text: whole("Rooms"), revision: "r0" }],
+    ["about.html", { file: "about.html", text: whole("About"), revision: "r0" }],
+  ]);
+  const hand = (id: string, conversation: string, screen: string | null): DesignHand => ({
+    ...helper("Home"),
+    id,
+    name: id,
+    by: "mate",
+    words: null,
+    of: null,
+    screen,
+    conversation,
+  });
+  const hands = [hand("opal", "c-opal", null), hand("juno", "c-juno", "about.html")];
+  const source = (): DesignSource => ({
+    path: "app/design/lodge",
+    state: "live",
+    files,
+    assets: new Map(),
+    mayEdit: true,
+    order: { seat: "juno", clock: 0 },
+    hands,
+    write: () => Promise.reject(new Error("nothing is written here")),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const store = createDesignSession(source());
+  files = new Map(files)
+    .set("home.html", {
+      file: "home.html",
+      text: `${whole("Home")}<p>Card</p>\n`,
+      revision: "r1",
+      conversation: "c-opal",
+    })
+    .set("rooms.html", {
+      file: "rooms.html",
+      text: `${whole("Rooms")}<p>Sun</p>\n`,
+      revision: "r1",
+      conversation: "c-juno",
+    })
+    .set("about.html", {
+      file: "about.html",
+      text: `${whole("About")}<p>Map</p>\n`,
+      revision: "r1",
+    });
+  store.getState().sync(source());
+  expect(["home.html", "rooms.html", "about.html"].map(store.getState().writerOf)).toEqual([
+    "opal",
+    "juno",
+    "juno",
+  ]);
+});

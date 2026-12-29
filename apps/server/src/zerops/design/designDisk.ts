@@ -29,7 +29,7 @@ export type DiskWrite =
   | { readonly _tag: "conflict"; readonly standing: ReadonlyMap<string, Uint8Array | null> };
 
 /** What else a change of a project's file says: what save it came in with, what it was called here. */
-export type Told = Pick<DesignFile, "who" | "back" | "was">;
+export type Told = Pick<DesignFile, "who" | "back" | "was" | "conversation">;
 /** Who wrote a file through the server, as a change of it says; no `by`: this Mate's own agent. */
 interface Hand extends Told {
   readonly by?: DesignHandOrigin;

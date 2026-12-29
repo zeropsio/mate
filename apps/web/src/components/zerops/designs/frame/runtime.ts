@@ -12,6 +12,7 @@ import { deviceHeight } from "@t3tools/shared/design/format";
 import { choosesWhole } from "./fieldChoice";
 import { heardWords } from "./heardWords";
 import { newIn } from "./newIn";
+import { walkQueue } from "./walkQueue";
 import * as pictures from "./pictures";
 import { FRAME_PROTOCOL } from "./protocol";
 
@@ -117,6 +118,7 @@ function frameRuntime(
   deviceHeightOf: typeof deviceHeight,
   wholeChosen: typeof choosesWhole,
   drawnAnew: typeof newIn,
+  queueWalks: typeof walkQueue,
 ) {
   const own = document.currentScript;
   // Every message says which version of the screen's text the page was when it was sent.
@@ -216,6 +218,8 @@ function frameRuntime(
     html: Record<string, string>;
     animate: boolean;
     marked?: boolean;
+    /** Whose change it is, said back with its walk. */
+    hand?: string;
     version: number;
     editing?: string | null;
     landing?: true;
@@ -1178,12 +1182,17 @@ function frameRuntime(
     );
     overHeard.clear();
     heard.clear();
-    // A new save while the last is still drawn in: the last stands at once, so the drawing is
-    // never more than one save behind the file, and this one is paced to the saves' own beat.
+    // A new save while the last is still drawn in is drawn after it, paced to the saves' own beat,
+    // so pieces landing at once come one after the other; one that would wait too long, or a
+    // change of the person's, has what is drawn stand at once.
     const now = performance.now();
     const cadence = marked && lastMarkedAt > 0 ? now - lastMarkedAt : Infinity;
     if (marked) lastMarkedAt = now;
-    settleWalk();
+    const queued = walks.change(now, marked);
+    if (queued.settle) settleWalk();
+    else finishTyping();
+    walkAfter = queued.after;
+    walkHand = marked ? message.hand : undefined;
     paceBudget = Math.max(WALK_MIN_MS, cadence * WALK_CADENCE_SHARE);
     // The page's theme and other axes stand on <html>: those it has now, and no others.
     const html = document.documentElement;
@@ -1270,7 +1279,7 @@ function frameRuntime(
       // Less motion, or asleep: the walk is said still, where the change ends.
       if (log && !animate) {
         const steps = stepsOf(walkPlan(log, before), false);
-        if (steps.length > 0) post({ kind: "walk", animated: false, steps });
+        if (steps.length > 0) tellWalk(false, steps);
       }
     }, 0);
   };
@@ -1315,8 +1324,15 @@ function frameRuntime(
   /** When the last marked save came, and how long its walk may take. */
   let lastMarkedAt = 0;
   let paceBudget = Infinity;
-  /** What the walk draws in now: it stands at once on the next save. */
+  /** What the walk draws in now: it stands at once on a change it does not go on with. */
   let walkAnimations: Animation[] = [];
+  /** The longest a save's walk waits for the walk before it to end: past it, that one stands. */
+  const WALK_BEHIND_MAX_MS = 3000;
+  /** The walks of saves landing one on another (`walkQueue`). */
+  const walks = queueWalks(WALK_BEHIND_MAX_MS);
+  /** How long this change's walk waits for the one drawn, and whose hand it is. */
+  let walkAfter = 0;
+  let walkHand: string | undefined;
   const settleWalk = () => {
     finishTyping();
     for (const animation of walkAnimations) {
@@ -1324,6 +1340,17 @@ function frameRuntime(
     }
     walkAnimations = [];
   };
+  /** Tells a walk with its hand, its hand's steps still to come of the walks before it first. */
+  const tellWalk = (
+    animated: boolean,
+    steps: ReadonlyArray<{ readonly at: number; readonly span: number }>,
+  ) =>
+    post({
+      kind: "walk",
+      animated,
+      steps: walks.tell(performance.now(), walkHand, steps),
+      ...(walkHand === undefined ? {} : { hand: walkHand }),
+    });
 
   type WalkKind = "add" | "change" | "colour" | "type" | "remove";
   interface WalkPlan {
@@ -1653,6 +1680,8 @@ function frameRuntime(
   const settle = (log: MorphLog, before: Map<Element, DOMRect>) => {
     const added = new Set(log.added);
     const plans = walkPlan(log, before);
+    // After the walk before it, where one is drawn still.
+    for (const plan of plans) plan.at += walkAfter;
     const planned = new Set(plans.map((plan) => plan.element));
     const start = performance.now();
     for (const plan of plans) {
@@ -1732,7 +1761,7 @@ function frameRuntime(
         );
       }
     }
-    if (plans.length > 0) post({ kind: "walk", animated: true, steps: stepsOf(plans, true) });
+    if (plans.length > 0) tellWalk(true, stepsOf(plans, true));
     standUntilReached(log, before, plans);
     // Moved elements ease to their place; inside a moved one, only that one moves.
     const moved = new Map<Element, { dx: number; dy: number }>();
@@ -3938,4 +3967,4 @@ function frameRuntime(
 }
 
 /** The runtime as a page's script. */
-export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)}, ${pictures.picturesFirst.toString()}, ${pictures.classLook.toString()}, ${heardWords.toString()}, ${deviceHeight.toString()}, ${choosesWhole.toString()}, ${newIn.toString()});`;
+export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)}, ${pictures.picturesFirst.toString()}, ${pictures.classLook.toString()}, ${heardWords.toString()}, ${deviceHeight.toString()}, ${choosesWhole.toString()}, ${newIn.toString()}, ${walkQueue.toString()});`;

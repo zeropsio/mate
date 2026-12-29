@@ -250,6 +250,11 @@ export interface DesignWritersInput {
    * from its first letters, before the call itself names anything: its turn's writer is here.
    */
   readonly writesNow?: boolean;
+  /**
+   * The Mate saw this conversation's running turn change the design (`RunSummary.drew`), by a
+   * command or a script whose words name no file of it: its turn's writer is here.
+   */
+  readonly drewHere?: boolean;
 }
 
 /** One writer of a conversation at work in the design, not named yet. */
@@ -293,6 +298,7 @@ export function designWriters({
   path,
   root,
   writesNow = false,
+  drewHere = false,
 }: DesignWritersInput): ReadonlyArray<DesignWriter> {
   const live = row.activeRunId !== null;
   const runs = runsAtWork(row.activeRunId, all);
@@ -398,6 +404,7 @@ export function designWriters({
     const writesHere = writesNow && writer === "";
     const here =
       writesHere ||
+      (drewHere && writer === "") ||
       handIsIn(path, {
         wrote: wrote.get(writer) ?? NONE,
         task: helper?.words ?? null,

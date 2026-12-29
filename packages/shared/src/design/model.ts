@@ -27,6 +27,11 @@ export interface DesignText {
         readonly mate?: string;
       }>
     | undefined;
+  /**
+   * With no `by`: the conversation of the Mate whose agent wrote it, as the Mate took it from that
+   * conversation's copy. Absent: none said (a hand outside the copies, a Mate before).
+   */
+  readonly conversation?: string | undefined;
   /** It came as an earlier state was brought back: the ISO time that state is of. */
   readonly back?: string | undefined;
   /** What this new screen was called here until another person's took its name. */

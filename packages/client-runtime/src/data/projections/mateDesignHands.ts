@@ -31,6 +31,7 @@ import { sameValue } from "./equal.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
 import { hqMateOverview } from "./hqMates.ts";
 import { mateFeed } from "./mateFeeds.ts";
+import { mateDesignId } from "../families/mateDesign.ts";
 
 /** Someone working on a screen now, in the shape the canvas draws (`DesignHand`). */
 export interface MateDesignHand {
@@ -124,6 +125,12 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
       listed.state === "known"
         ? (listed.value.designs.find((design) => design.path === path)?.writing ?? [])
         : [];
+    // The conversations whose copies' writes the Mate told as its texts: theirs, said, not guessed.
+    const design = read.fact("mateDesign", mateDesignId({ environmentId, path }));
+    const wroteHere = new Set<string>();
+    if (design.kind === "known" && design.value.kind === "files")
+      for (const file of design.value.files.values())
+        if (file.conversation !== undefined) wroteHere.add(file.conversation);
     for (const rowId of read.index("engineRowsOf", engineRowsKey(environmentId))) {
       const row = read.fact("mateEngineRow", rowId);
       if (row.kind !== "known") continue;
@@ -135,15 +142,16 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
         const item = read.fact("mateEngineItem", itemId);
         if (item.kind === "known") items.push(item.value);
       }
+      const drew = turnDrew(read, environmentId, runsAtWork(row.value.activeRunId, items), path);
       const writers = designWriters({
         row: row.value,
         items,
         path,
         root,
         writesNow: writingNow.includes(row.value.conversationId),
+        drewHere: drew.length > 0 || wroteHere.has(row.value.conversationId),
       });
       if (writers.length === 0) continue;
-      const drew = turnDrew(read, environmentId, runsAtWork(row.value.activeRunId, items), path);
       const profile = row.value.agent?.profile;
       const crewmate =
         profile?.kind === "crewmate"

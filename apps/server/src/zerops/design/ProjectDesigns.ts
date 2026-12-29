@@ -4922,7 +4922,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           { unread: held?.unread ?? NO_NAMES },
           (edits, _, moved) =>
             Effect.map(
-              disk.write(folder, edits, copy === undefined ? "project" : null, moved),
+              disk.write(
+                folder,
+                edits,
+                copy === undefined ? "project" : null,
+                // A copy's write says whose conversation's it is: its hand draws it on the canvas.
+                copy === undefined
+                  ? moved
+                  : new Map(
+                      edits.map(({ file }) => [file, { ...moved.get(file), conversation: copy }]),
+                    ),
+              ),
               (wrote) => wrote._tag === "written",
             ),
         );
