@@ -38,6 +38,9 @@ export function followPhoneKeyboard(): void {
       told = inset;
       if (inset === 0) root.style.removeProperty("--keyboard-inset");
       else root.style.setProperty("--keyboard-inset", `${String(inset)}px`);
+      // What holds the field has just ended over the keys and may have left it under its edge.
+      if (inset > 0 && typesIn(document.activeElement))
+        document.activeElement?.scrollIntoView({ block: "nearest" });
     }
     // The app already ends over the keys: slid up as well, its head would leave the screen, and an
     // iPhone can leave it there after the keyboard is gone.
