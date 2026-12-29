@@ -6,7 +6,9 @@
 import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import type { ComponentProps, ReactNode } from "react";
 
+import { askConfirm } from "~/confirmDialog";
 import { useAccountOperations } from "~/zerops/accountOperations";
+import { useAssistantsSwitch } from "~/zerops/assistants";
 import type { FollowRequest, FollowRows } from "~/zerops/follow.logic";
 import { useAutoUpdatePolicy } from "~/zerops/useAutoUpdatePolicy";
 import { useFollowSettings } from "~/zerops/useFollowSettings";
@@ -45,6 +47,7 @@ function WiredMatesSettings({ orgId }: { readonly orgId: string }) {
   const { policy, again } = useAutoUpdatePolicy(admin);
   const operations = useAccountOperations();
   const tierTags = useOrgTierTags(admin);
+  const assistants = useAssistantsSwitch();
   const setAutoUpdate = (enabled: boolean) =>
     void operations.submit({ kind: "set-auto-update-policy", orgId, enabled }, policy.requestId);
   return (
@@ -72,6 +75,17 @@ function WiredMatesSettings({ orgId }: { readonly orgId: string }) {
         },
         tierTags,
         hq: <ZeropsHqCard look="row" />,
+        connectedApps:
+          assistants === null
+            ? null
+            : {
+                allowed: assistants.allowed,
+                editable: admin && !assistants.saving,
+                saving: assistants.saving,
+                trouble: assistants.trouble,
+                organization: activeOrganization?.name ?? "the organization",
+                onSet: assistants.set,
+              },
       }}
     />
   );
@@ -104,6 +118,18 @@ export interface MatesSettingsParts {
   readonly tierTags: ComponentProps<typeof TierTagsSetting>;
   /** HQ's row (`HqRow`). */
   readonly hq: ReactNode;
+  /** Whether members may connect outside apps; absent where HQ does not say. */
+  readonly connectedApps?: ConnectedAppsSwitch | null;
+}
+
+interface ConnectedAppsSwitch {
+  readonly allowed: boolean;
+  /** An Owner or Admin, and no change on its way. */
+  readonly editable: boolean;
+  readonly saving: boolean;
+  readonly trouble: string | null;
+  readonly organization: string;
+  readonly onSet: (allowed: boolean) => void;
 }
 
 /** The page; `organization` is `null` while none is chosen. */
@@ -120,7 +146,7 @@ export function MatesSettingsView({
         </SettingsLines>
       </SettingsPageContainer>
     );
-  const { follow, personas, autoUpdate, tierTags, hq } = organization;
+  const { follow, personas, autoUpdate, tierTags, hq, connectedApps } = organization;
   return (
     <SettingsPageContainer>
       <FollowRules level="organisation" {...follow} />
@@ -130,7 +156,67 @@ export function MatesSettingsView({
         <TierTagsSetting {...tierTags} />
         {hq}
       </SettingsGroup>
+      {connectedApps === undefined || connectedApps === null ? null : (
+        <SettingsGroup title="Outside Mate">
+          <ConnectedAppsRow {...connectedApps} />
+        </SettingsGroup>
+      )}
     </SettingsPageContainer>
+  );
+}
+
+const CONNECT_APPS = "Members can connect outside apps";
+
+/** The organization's switch; turning it off ends every connected app, so it asks first. */
+function ConnectedAppsRow({
+  allowed,
+  editable,
+  saving,
+  trouble,
+  organization,
+  onSet,
+}: ConnectedAppsSwitch) {
+  return (
+    <SettingsRow
+      control={
+        <span className="flex items-center gap-2">
+          {saving ? (
+            <span className="flex" role="status">
+              <Spinner size="md" tone="muted" />
+              <span className="sr-only">Saving…</span>
+            </span>
+          ) : null}
+          <Switch
+            aria-label={CONNECT_APPS}
+            checked={allowed}
+            disabled={!editable}
+            onCheckedChange={(next) => {
+              if (!editable) return;
+              if (next) return onSet(true);
+              void askConfirm({
+                title: "Turn off outside apps?",
+                description: `Every app connected in ${organization} stops.`,
+                confirm: "Turn off",
+                tone: "destructive",
+              }).then((confirmed) => {
+                if (confirmed) onSet(false);
+              });
+            }}
+          />
+        </span>
+      }
+      description={
+        <>
+          Each person’s own ChatGPT, Claude or terminal
+          {trouble === null ? null : (
+            <span className="block" role="alert">
+              <AttentionLine>{trouble}</AttentionLine>
+            </span>
+          )}
+        </>
+      }
+      title={CONNECT_APPS}
+    />
   );
 }
 

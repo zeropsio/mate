@@ -167,12 +167,24 @@ const HQ_RUNNING: HqCardView = {
 };
 const hq = (view: HqCardView = HQ_RUNNING) => <HqRow onSignInAgain={nothing} view={view} />;
 
+type ConnectedAppsSwitch = NonNullable<MatesSettingsParts["connectedApps"]>;
+const connectedApps = (set: Partial<ConnectedAppsSwitch> = {}): ConnectedAppsSwitch => ({
+  allowed: true,
+  editable: true,
+  saving: false,
+  trouble: null,
+  organization: "Acme",
+  onSet: nothing,
+  ...set,
+});
+
 const ready: MatesSettingsParts = {
   follow: follow(RULES),
   personas: personas(),
   autoUpdate: autoUpdate(),
   tierTags: tierTags(),
   hq: hq(),
+  connectedApps: connectedApps(),
 };
 
 export const howMatesWorkFixtures = {
@@ -274,6 +286,16 @@ export const howMatesWorkFixtures = {
     },
   },
   "no-personas": { organization: { ...ready, personas: personas({ templates: [] }) } },
+  "apps-off": { organization: { ...ready, connectedApps: connectedApps({ allowed: false }) } },
+  "apps-saving": {
+    organization: {
+      ...ready,
+      connectedApps: connectedApps({ allowed: false, editable: false, saving: true }),
+    },
+  },
+  "apps-member": {
+    organization: { ...ready, connectedApps: connectedApps({ editable: false }) },
+  },
   long: {
     organization: {
       ...ready,
