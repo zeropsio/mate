@@ -3,6 +3,7 @@ import { assert, it } from "@effect/vitest";
 import { diffOps, fileOps } from "@t3tools/shared/design/ops";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
@@ -505,4 +506,80 @@ it.live(
       ]);
     }).pipe(Effect.scoped, Effect.provide(layer)),
   120_000,
+);
+
+// witness: apps/server/src/zerops/design/Designs.ts |     const lanes = makeSendLanes(); →     const all = makeSendLanes(), lanes = (_: string, effect: never) => all("one", effect);
+it.live(
+  "DG-ONESTREAM: A conversation's look at a page is taken at once while another conversation's turn end tries its put-in for seconds under a writer that never rests: it then writes that page whole, as one that read it; breaks: the look waits behind the other turn's end, its write is taken first, and its page goes to a second name though it read it",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const copyOf = (c: string) => `${mate.ws}/app-designs/.drawing/${c}/design/shop`;
+      const design = `${mate.ws}/app-designs/design/shop`;
+      const ended = (c: string) => mate.say({ type: "turn.completed", threadId: c, payload: {} });
+      yield* mate.words("cA", "Work on app-designs/design/shop please");
+      yield* mate.words("cB", "Work on app-designs/design/shop please");
+      // cA's new page; a put-in at cB's next words brings it into cB's copy.
+      yield* fs.writeFileString(`${copyOf("cA")}/p0.html`, page(h1("Cart one")));
+      yield* mate.call(
+        "cA",
+        "a1",
+        "Bash",
+        "command_execution",
+        { command: `cat > ${copyOf("cA")}/p0.html` },
+        true,
+      );
+      yield* ended("cA");
+      yield* Effect.sleep("1500 millis");
+      yield* mate.words("cB", "Look at the cart");
+      yield* mate.words("cA", "Keep going");
+      let going = true;
+      let n = 0;
+      const writer = yield* Effect.forkChild(
+        Effect.gen(function* () {
+          while (going) {
+            n += 1;
+            yield* fs.writeFileString(`${copyOf("cA")}/home.html`, page(h1(`Home v${String(n)}`)));
+            yield* Effect.sleep("5 millis");
+          }
+        }),
+      );
+      // Ana's change: cA's turn end has something to put in, and its writer never lets it.
+      yield* mate.act((text) => text.replace("</body>", "<p>Ana</p>\n</body>"));
+      yield* Effect.sleep("200 millis");
+      yield* ended("cA");
+      yield* Effect.sleep("100 millis");
+      yield* mate.call(
+        "cB",
+        "b1",
+        "Bash",
+        "command_execution",
+        { command: `cat ${copyOf("cB")}/p0.html` },
+        true,
+      );
+      yield* Effect.sleep("300 millis");
+      yield* fs.writeFileString(`${copyOf("cB")}/p0.html`, page(h1("Cart two")));
+      yield* mate.call(
+        "cB",
+        "b2",
+        "Bash",
+        "command_execution",
+        { command: `cat > ${copyOf("cB")}/p0.html` },
+        true,
+      );
+      yield* Effect.sleep("6000 millis");
+      going = false;
+      yield* Fiber.join(writer);
+      yield* ended("cB");
+      yield* Effect.sleep("1500 millis");
+      const pages = (yield* fs.readDirectory(design))
+        .filter((file) => file.endsWith(".html"))
+        .toSorted();
+      assert.deepStrictEqual(
+        [pages, (yield* fs.readFileString(`${design}/p0.html`)).includes("Cart two")],
+        [["home.html", "p0.html"], true],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
 );

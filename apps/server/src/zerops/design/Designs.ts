@@ -76,6 +76,7 @@ import { HttpServer } from "effect/http";
 import { FONT_FILE } from "@t3tools/shared/design/fonts";
 
 import { signFolderAddress } from "../../assets/AssetAccess.ts";
+import { makeSendLanes } from "../../sendLanes.ts";
 import { readFontFile } from "./designFonts.ts";
 import type { NamedFiles } from "./designRecord.ts";
 import { type PageMoved, seatTail, type StaleChange } from "./designSteps.ts";
@@ -606,22 +607,28 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
    */
   const working = new Map<string, Scope.Closeable>();
   const copied = new Map<string, ReadonlyArray<string>>();
-  /** The project's designs open here now, the latest opened last: whose changes this Mate hears. */
-  const sayOpen = Effect.suspend(() => {
-    if (project === undefined) return Effect.void;
-    const names = [
-      ...new Set([
-        ...[...working.keys()].flatMap((conversation) => copied.get(conversation) ?? []),
-        ...[...watched.keys()].flatMap((folder) => {
-          const name = projectName(path.relative(root, folder));
-          return name === null ? [] : [name];
-        }),
-      ]),
-    ].filter(isLiveName);
-    return project.link.open(
-      [...(listsOpen > 0 || working.size > 0 ? [LIST_OPEN] : []), ...names].slice(-OPEN_AT_MOST),
-    );
-  });
+  /**
+   * The project's designs open here now, the latest opened last: whose changes this Mate hears. One
+   * at a time, so the set told last is the latest.
+   */
+  const opening = Semaphore.makeUnsafe(1);
+  const sayOpen = opening.withPermits(1)(
+    Effect.suspend(() => {
+      if (project === undefined) return Effect.void;
+      const names = [
+        ...new Set([
+          ...[...working.keys()].flatMap((conversation) => copied.get(conversation) ?? []),
+          ...[...watched.keys()].flatMap((folder) => {
+            const name = projectName(path.relative(root, folder));
+            return name === null ? [] : [name];
+          }),
+        ]),
+      ].filter(isLiveName);
+      return project.link.open(
+        [...(listsOpen > 0 || working.size > 0 ? [LIST_OPEN] : []), ...names].slice(-OPEN_AT_MOST),
+      );
+    }),
+  );
   /** Whether a picture or font is this Mate's own; one gone again by now is no longer anybody's. */
   const drawnHere = (folder: string, file: string) =>
     Effect.map(
@@ -2431,40 +2438,52 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       yield* Scope.close(scope, Exit.void);
       yield* sayOpen;
     });
-  if (project !== undefined && options.drawing !== undefined)
+  if (project !== undefined && options.drawing !== undefined) {
     // A call's end says what it showed its agent and which designs it drew in; a turn's end takes
-    // what it wrote in its copies and brings them to the designs as they stand.
+    // what it wrote in its copies and brings them to the designs as they stand. One conversation's
+    // in their order, the conversations side by side: a turn's end trying its put-in for seconds
+    // holds no other conversation's looks (the design's lock keeps their takes apart).
+    const lanes = makeSendLanes();
+    const scope = yield* Effect.scope;
     yield* options.drawing.pipe(
       Stream.runForEach((one) =>
-        (one._tag === "turned"
-          ? Effect.andThen(project.designs.turnEnded(one.conversation), turnLetGo(one.conversation))
-          : one._tag === "begun"
+        lanes(
+          one.conversation,
+          one._tag === "turned"
             ? Effect.andThen(
-                project.designs.turnBegan(one.conversation),
-                turnHolds(one.conversation),
+                project.designs.turnEnded(one.conversation),
+                turnLetGo(one.conversation),
               )
-            : Effect.andThen(
-                Effect.forEach(
-                  one.names,
-                  ({ name }) => project.designs.namedBy(name, one.conversation),
-                  { discard: true },
+            : one._tag === "begun"
+              ? Effect.andThen(
+                  project.designs.turnBegan(one.conversation),
+                  turnHolds(one.conversation),
+                )
+              : Effect.andThen(
+                  Effect.forEach(
+                    one.names,
+                    ({ name }) => project.designs.namedBy(name, one.conversation),
+                    { discard: true },
+                  ),
+                  project.designs.callEnded(one.conversation, one.looks),
                 ),
-                project.designs.callEnded(one.conversation, one.looks),
-              )
-        ).pipe(
-          // One end that fails is said and left out: a conversation's later looks and turn ends
-          // are never lost with it.
-          Effect.catchCause((cause) =>
-            Effect.logWarning("An agent's call or turn end was not taken", {
-              kind: one._tag,
-              conversation: one.conversation,
-              cause,
-            }),
-          ),
-        ),
+        )
+          .pipe(
+            // One end that fails is said and left out: a conversation's later looks and turn ends
+            // are never lost with it.
+            Effect.catchCause((cause) =>
+              Effect.logWarning("An agent's call or turn end was not taken", {
+                kind: one._tag,
+                conversation: one.conversation,
+                cause,
+              }),
+            ),
+          )
+          .pipe(Effect.forkIn(scope), Effect.asVoid),
       ),
       Effect.forkScoped,
     );
+  }
 
   if (project !== undefined && options.archived !== undefined)
     yield* options.archived.pipe(
