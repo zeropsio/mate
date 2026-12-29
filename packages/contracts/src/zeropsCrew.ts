@@ -985,8 +985,8 @@ export const CrewSnapshot = Schema.Struct({
   /** Rises with every change the engine records; a client keeps the highest. */
   seq: NonNegativeInt,
   /**
-   * The crew owner's revision on the engine: the Mate's start epoch and the crew's gapless sequence,
-   * which a client compares epoch first. Absent from a V1 Mate, whose `seq` is the only order.
+   * The crew owner's revision on the engine: when the crew's log began and its gapless sequence, which
+   * a client compares epoch first. Absent from a V1 Mate, whose `seq` is the only order.
    */
   revision: Schema.optionalKey(CrewRevision),
   crew: Schema.NullOr(CrewSummary),

@@ -6,7 +6,6 @@ import { draftAddress, handedDraftAddresses } from "./draftAddress.ts";
 const host = "apppool-9abc-4001.prg1.zerops.app";
 const url = `https://${host}/contact?from=chat#email`;
 const change = { appId: "sprig", number: 8 } as const;
-const acquiredAt = "2026-12-01T09:58:00Z";
 const handovers = handedDraftAddresses([
   {
     toolName: "zerops_workflow",
@@ -16,7 +15,6 @@ const handovers = handedDraftAddresses([
       pullRequest: change.number,
       pullRequestUrl: "https://hq.example.test/changes/sprig/8",
       draftUrls: [`https://${host}`],
-      draftCopies: [{ url: `https://${host}`, lease: "apppool-9abc", acquiredAt }],
     }),
   },
 ]);
@@ -26,7 +24,7 @@ const address: AppAddress = {
   url: `https://${host}`,
   kind: "draft",
   place: "draft",
-  change: { number: 8, acquiredAt },
+  change: { number: 8, acquiredAt: "2026-12-01T09:58:00Z" },
   state: "live",
   answers: "serves",
   open: true,
@@ -46,35 +44,20 @@ it("ZV442: A live application link keeps its page, query and fragment while usin
   });
 });
 
-// witness: packages/client-runtime/src/zerops/draftAddress.ts |             : { number: latest.change.number, acquiredAt: latest.acquiredAt }, →             : { number: latest.change.number },
-it("ZV-POOLHOST: A Draft link opens its pool host only while the copy the handover named serves there: leased again, to another change or to the same change anew, the link names its change and opens no copy; breaks: a link #4 handed over opens #6's Draft, or a later lease's, on a reused pool host", () => {
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | (oneChange && servesCopy(address, { number: latest.number })) → oneChange
+it("ZV-POOLHOST: A Draft link opens its pool host while its change's Draft serves there, leased anew too; leased to another change, the link names its own and opens no copy; breaks: a link #4 handed over opens #6's Draft on a reused pool host, or no longer opens #4's once its copy moved back", () => {
   const expected = { kind: "unavailable", change };
   const otherChange = { ...address, change: { number: 9, acquiredAt: "2026-12-01T12:00:00Z" } };
   const leasedAnew = { ...address, change: { number: 8, acquiredAt: "2026-12-01T12:00:00Z" } };
   expect(draftAddress({ ...input, addresses: [] })).toEqual(expected);
   expect(draftAddress({ ...input, addresses: [otherChange] })).toEqual(expected);
-  expect(draftAddress({ ...input, addresses: [leasedAnew] })).toEqual(expected);
+  expect(draftAddress({ ...input, addresses: [leasedAnew] })).toMatchObject({ kind: "live" });
 });
 
 // witness: packages/client-runtime/src/zerops/addressFirst.ts |   if (copy.acquiredAt === undefined) return true; →   if (copy.acquiredAt === undefined) return false;
-it("ZV-CLASSICCOPY: A classic dev copy's handed Draft, which names no lease, opens while its change's Draft serves there.", () => {
-  const classic = handedDraftAddresses([
-    {
-      toolName: "zerops_workflow",
-      input: { action: "describe-change" },
-      status: "completed",
-      resultText: JSON.stringify({
-        pullRequest: change.number,
-        pullRequestUrl: "https://hq.example.test/changes/sprig/8",
-        draftUrls: [`https://${host}`],
-        draftCopies: [{ url: `https://${host}` }],
-      }),
-    },
-  ]);
+it("ZV-CLASSICCOPY: A classic dev copy's handed Draft, which has no lease, opens while its change's Draft serves there.", () => {
   const served = { ...address, change: { number: 8 } };
-  expect(draftAddress({ ...input, handovers: classic, addresses: [served] })).toMatchObject({
-    kind: "live",
-  });
+  expect(draftAddress({ ...input, addresses: [served] })).toMatchObject({ kind: "live" });
 });
 
 // witness: packages/client-runtime/src/zerops/draftAddress.ts | ? readRecord(answer.description) → ? undefined
@@ -97,7 +80,6 @@ it("ZV582: A Draft handed over by an open-change carrying its description keeps 
           pullRequestUrl: "https://hq.example.test/changes/sprig/8",
           described: true,
           draftUrls: [`https://${host}`],
-          draftCopies: [{ url: `https://${host}`, lease: "apppool-9abc", acquiredAt }],
         },
       }),
     },
@@ -129,45 +111,10 @@ it("ZV445: An exact address with no running version has no Open action.", () => 
   });
 });
 
-const handover = (copies: {
-  readonly draftUrls: ReadonlyArray<string>;
-  readonly draftCopies?: unknown;
-}) => ({
-  toolName: "zerops_workflow",
-  input: { action: "describe-change" },
-  status: "completed" as const,
-  resultText: JSON.stringify({
-    pullRequest: change.number,
-    pullRequestUrl: "https://hq.example.test/changes/sprig/8",
-    ...copies,
-  }),
-});
-
-// witness: packages/client-runtime/src/zerops/draftAddress.ts |   return readList(described.draftUrls).flatMap((entry) => { →   return readList(undefined).flatMap((entry) => {
-it("ZV-OLDHANDOVER: A handover from a zcp that names its Draft's addresses without their copies still names its change, so its link on a pool host another change took since opens no copy; breaks: an old conversation's link to #8's pool host opens #9's Draft", () => {
-  const old = handedDraftAddresses([handover({ draftUrls: [`https://${host}`] })]);
-  const nine = { ...address, change: { number: 9, acquiredAt: "2026-12-01T12:00:00Z" } };
-  expect(draftAddress({ ...input, handovers: old, addresses: [nine] })).toEqual({
-    kind: "unavailable",
-    change,
-  });
-});
-
-// witness: packages/client-runtime/src/zerops/draftAddress.ts |   const latest = handed.at(-1); →   const latest = handed.at(0);
-it("ZV-RELEASED: A Draft that lost its pool lease and got the same host anew opens at that host by its latest handover, which names the new acquisition; breaks: once the same change is handed the host again, every link to it reads as no longer running", () => {
-  const later = "2026-12-01T12:00:00Z";
-  const twice = handedDraftAddresses([
-    handover({
-      draftUrls: [`https://${host}`],
-      draftCopies: [{ url: `https://${host}`, acquiredAt }],
-    }),
-    handover({
-      draftUrls: [`https://${host}`],
-      draftCopies: [{ url: `https://${host}`, acquiredAt: later }],
-    }),
-  ]);
-  const anew = { ...address, change: { number: 8, acquiredAt: later } };
-  expect(draftAddress({ ...input, handovers: twice, addresses: [anew] })).toMatchObject({
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | return left.appId === right.appId && left.number === right.number; → return left === right;
+it("ZV-RELEASED: A Draft handed over twice at one host opens there still; breaks: once the same change is handed the host again, every link to it reads as no longer running", () => {
+  const twice = new Map([[host, [{ ...change }, { ...change }]]]);
+  expect(draftAddress({ ...input, handovers: twice, addresses: [address] })).toMatchObject({
     kind: "live",
   });
 });

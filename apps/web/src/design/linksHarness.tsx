@@ -78,7 +78,6 @@ const handover = [
       pullRequest: contactChange.number,
       pullRequestUrl: changeUrl(HQ, contactChange.appId, contactChange.number),
       draftUrls: [contactDraftAddress.url],
-      draftCopies: [{ url: contactDraftAddress.url }],
     }),
   },
 ];

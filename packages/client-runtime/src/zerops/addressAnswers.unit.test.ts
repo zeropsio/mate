@@ -310,7 +310,7 @@ it("ZV471: A held Draft's published address stays out of the list until its dev 
       url,
       groupId: change.appId,
       addresses,
-      handovers: new Map([[host, [{ change }]]]),
+      handovers: new Map([[host, [change]]]),
     }),
   ).toMatchObject({ kind: "unavailable" });
 });

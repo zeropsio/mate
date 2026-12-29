@@ -6,9 +6,6 @@ import { readRecord, readString, readZeropsCardSource } from "./cards/decode.ts"
 import { COPY_WORDS, PHASE_WORDS } from "./phaseWords.ts";
 import type { ZeropsCall } from "./model/types.ts";
 
-/** A Draft copy a handover named: its change, and a pooled copy's lease acquisition. */
-type HandedCopy = { readonly change: ChangeLink; readonly acquiredAt?: string };
-
 export type DraftAddress =
   | { readonly kind: "live"; readonly address: AppAddress; readonly href: string }
   | {
@@ -25,12 +22,10 @@ function sameChange(left: ChangeLink, right: ChangeLink): boolean {
 const readList = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
 
 /**
- * The ready Draft's addresses in a handover (zcp spec-mate, describe-change `draftUrls`), each with
- * its pooled copy's lease acquisition where `draftCopies` names one: its own answer, or the
- * description an open-change with `description=` nests under `description`. Every zcp writes
- * `draftUrls`, so a handover from before `draftCopies` still names its change.
+ * The ready Draft's addresses in a handover (zcp spec-mate, describe-change `draftUrls`): its own
+ * answer, or the description an open-change with `description=` nests under `description`.
  */
-function handedCopies(action: unknown, answer: Readonly<Record<string, unknown>>) {
+function handedUrls(action: unknown, answer: Readonly<Record<string, unknown>>) {
   const described =
     action === "describe-change"
       ? answer
@@ -38,38 +33,26 @@ function handedCopies(action: unknown, answer: Readonly<Record<string, unknown>>
         ? readRecord(answer.description)
         : undefined;
   if (described === undefined) return [];
-  const acquired = new Map<string, string>();
-  for (const entry of readList(described.draftCopies)) {
-    const copy = readRecord(entry);
-    const url = readString(copy?.url);
-    const acquiredAt = readString(copy?.acquiredAt);
-    if (url !== undefined && acquiredAt !== undefined) acquired.set(url, acquiredAt);
-  }
-  return readList(described.draftUrls).flatMap((entry) => {
-    const url = readString(entry);
-    if (url === undefined) return [];
-    const acquiredAt = acquired.get(url);
-    return [acquiredAt === undefined ? { url } : { url, acquiredAt }];
-  });
+  return readList(described.draftUrls).flatMap((entry) => readString(entry) ?? []);
 }
 
-/** zcp's handover names the copies it saw serving a ready Draft, each by its address. */
+/** The changes zcp's handovers named, by the address each ready Draft was served at. */
 export function handedDraftAddresses(
   calls: ReadonlyArray<Pick<ZeropsCall, "toolName" | "input" | "status" | "resultText">>,
-): ReadonlyMap<string, ReadonlyArray<HandedCopy>> {
-  const addresses = new Map<string, HandedCopy[]>();
+): ReadonlyMap<string, ReadonlyArray<ChangeLink>> {
+  const addresses = new Map<string, ChangeLink[]>();
   for (const call of calls) {
     if (call.toolName !== "zerops_workflow" || call.status !== "completed") continue;
     const answer = readZeropsCardSource(call)?.document;
     if (answer === undefined) continue;
-    const copies = handedCopies(call.input.action, answer);
-    const change = copies.length === 0 ? null : changeOfZcpAnswer(answer);
+    const urls = handedUrls(call.input.action, answer);
+    const change = urls.length === 0 ? null : changeOfZcpAnswer(answer);
     if (change === null) continue;
-    for (const { url, acquiredAt } of copies) {
+    for (const url of urls) {
       const host = addressRoute(url)?.host;
       if (host === undefined) continue;
       const entries = addresses.get(host) ?? [];
-      entries.push({ change, ...(acquiredAt === undefined ? {} : { acquiredAt }) });
+      entries.push(change);
       addresses.set(host, entries);
     }
   }
@@ -91,7 +74,7 @@ export function draftAddress(input: {
   readonly url: string;
   readonly groupId: string;
   readonly addresses: ReadonlyArray<AppAddress>;
-  readonly handovers: ReadonlyMap<string, ReadonlyArray<HandedCopy>>;
+  readonly handovers: ReadonlyMap<string, ReadonlyArray<ChangeLink>>;
   /** When the link's words were written, where its surface knows. */
   readonly writtenAt?: string | null | undefined;
   /** When a change was merged or closed; nothing while it is open or not read. */
@@ -101,25 +84,15 @@ export function draftAddress(input: {
   const host = address?.host ?? addressRoute(input.url)?.host;
   if (host === undefined) return undefined;
   const handed = (input.handovers.get(host) ?? []).filter(
-    ({ change }) =>
+    (change) =>
       change.appId === input.groupId && !writtenAfter(input.writtenAt, input.overAt?.(change)),
   );
-  // Every handover of the host names one change, and the address serves the latest one's copy: a
-  // pooled host's earlier acquisitions by that change are its past, never a reason to refuse now.
+  // Every handover of the host names one change, and the address serves that change's copy.
   const latest = handed.at(-1);
-  const oneChange = handed.every(
-    ({ change }) => latest !== undefined && sameChange(change, latest.change),
-  );
+  const oneChange = handed.every((change) => latest !== undefined && sameChange(change, latest));
   if (
     address !== undefined &&
-    (latest === undefined ||
-      (oneChange &&
-        servesCopy(
-          address,
-          latest.acquiredAt === undefined
-            ? { number: latest.change.number }
-            : { number: latest.change.number, acquiredAt: latest.acquiredAt },
-        )))
+    (latest === undefined || (oneChange && servesCopy(address, { number: latest.number })))
   ) {
     return address.open
       ? { kind: "live", address, href: input.url }
@@ -127,7 +100,7 @@ export function draftAddress(input: {
   }
   if (latest === undefined) return undefined;
   // The copy no longer serves there: the link names its change where every handover agrees.
-  return oneChange ? { kind: "unavailable", change: latest.change } : { kind: "unavailable" };
+  return oneChange ? { kind: "unavailable", change: latest } : { kind: "unavailable" };
 }
 
 /** A Draft's version as its address names it: its title and number. */

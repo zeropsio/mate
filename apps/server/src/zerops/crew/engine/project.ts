@@ -100,7 +100,7 @@ export interface CrewView {
   readonly crewsKept?: ReadonlyArray<string>;
   /** The clock at this frame, for how long a question or a task has waited. */
   readonly nowMs: number;
-  /** The Mate's start epoch: a client compares the revision epoch first. */
+  /** When the crew's log began (`crewEpochOf`): a client compares it before the sequence. */
   readonly epoch: number;
   /** A crewmate's login as the section names it, by handle. */
   readonly logins: Readonly<Record<string, CrewLogin>>;
