@@ -285,6 +285,16 @@ export function releaseTagsSaid(
 const sentence = (words: string) => (/[.!?]$/u.test(words) ? words : `${words}.`);
 
 /**
+ * One settings line's key: its service and the fields it says. HQ records a service's settings as two
+ * effects where the release wrote some and left others as a person had set them.
+ */
+const settingLineKey = (
+  kind: "containers" | "changes" | "owed",
+  service: string,
+  changes: ReadonlyArray<{ readonly field: string }>,
+) => `${kind}:${service}:${changes.map(({ field }) => field).join(",")}`;
+
+/**
  * What a release does to Production besides its deploys, in one line per effect, the same before
  * its press as while it goes out and after: each service it creates, by what it runs. Where the
  * number of a service's containers turns, it says both, and why where it is one. Then each other
@@ -333,7 +343,7 @@ export function releaseEffectsSaid(
         ...(line !== undefined && containers.length > 0
           ? [
               {
-                key: `containers:${effect.service}`,
+                key: settingLineKey("containers", effect.service, containers),
                 words: containersChangeSaid(effect.service, containers, {
                   line,
                   because: effect.because,
@@ -345,7 +355,7 @@ export function releaseEffectsSaid(
         ...(fresh.length > 0
           ? [
               {
-                key: `changes:${effect.service}`,
+                key: settingLineKey("changes", effect.service, fresh),
                 words: `${settingsChangeSaid(effect.service, fresh, effect.state)}.`,
               },
             ]
@@ -353,7 +363,7 @@ export function releaseEffectsSaid(
         ...(owed.length > 0
           ? [
               {
-                key: `owed:${effect.service}`,
+                key: settingLineKey("owed", effect.service, owed),
                 words: `${owedSettingsSaid(effect.service, owed, effect.state)}.`,
               },
             ]

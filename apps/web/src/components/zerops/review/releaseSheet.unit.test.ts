@@ -673,6 +673,34 @@ it("RV-CONTAINERS: A release's sheet says a service's containers as one number w
   ]);
 });
 
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | ) => `${kind}:${service}:${changes.map(({ field }) => field).join(",")}`; → ) => `${kind}:${service}`;
+it("RV-SETTINGSLEFT: A release's sheet draws a line of its own both for the settings it wrote on a service and for those it left there as a person had set them, for a reviewed setting as for one an earlier release owed; breaks: two lines under one key, so React warns and a repaint may drop or double the settings production never got", () => {
+  const change = (field: string, to: number, owed?: true) => ({
+    field,
+    from: null,
+    to,
+    ...(owed === undefined ? {} : { owed }),
+  });
+  const said = releaseEffectsSaid({
+    effects: [
+      {
+        kind: "settings",
+        service: "cache",
+        changes: [change("minContainers", 2), change("verticalAutoscaling.minRam", 1, true)],
+        state: "done",
+      },
+      {
+        kind: "settings",
+        service: "cache",
+        changes: [change("maxContainers", 4), change("verticalAutoscaling.maxRam", 4, true)],
+        state: "failed",
+      },
+    ],
+  });
+  expect(said).toHaveLength(4);
+  expect(new Set(said.map(({ key }) => key)).size).toBe(4);
+});
+
 const effectsPlan = {
   hash: "b".repeat(64),
   vault: { state: "known" as const, gaps: [] },
