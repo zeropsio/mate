@@ -117,6 +117,29 @@ const lateSteer = (
   b.emit({ _tag: "ItemClosed", runId: item.runId, itemId: item.id, body });
 };
 
+/** Only admission refuses a run, and before anything of it ran: its words are the refusal. */
+const endRefused = (
+  b: StepBuilder,
+  run: RunRecord,
+  { reason, admission, forNow }: Extract<EffectOutcome, { readonly kind: "failed" }>,
+): void => {
+  endRun(
+    b,
+    run,
+    {
+      kind: "failed",
+      reason,
+      next: null,
+      ...(admission === undefined ? {} : { admission }),
+      ...(forNow === true ? { forNow: true } : {}),
+    },
+    "inferred-from-effect",
+    undefined,
+    { detail: "refused", refusal: reason },
+  );
+  admitNext(b);
+};
+
 export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutcome): void => {
   const effect = b.state.effects[id];
   if (effect === undefined) throw new Rejected("unknown-effect");
@@ -210,23 +233,7 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
           endRun(b, run, { kind: "stopped", by: ENGINE }, "inferred-from-effect");
           return admitNext(b);
         }
-        // Only admission refuses a run, and before anything of it ran: its words are the refusal.
-        endRun(
-          b,
-          run,
-          {
-            kind: "failed",
-            reason: outcome.reason,
-            next: null,
-            ...(outcome.admission === undefined ? {} : { admission: outcome.admission }),
-            ...(outcome.forNow === true ? { forNow: true } : {}),
-          },
-          "inferred-from-effect",
-          undefined,
-          { detail: "refused", refusal: outcome.reason },
-        );
-        admitNext(b);
-        return;
+        return endRefused(b, run, outcome);
       }
       if (run.state === "admitted") dispatch(b, b.run(run.id));
       return;
@@ -236,6 +243,12 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
       if (run.state === "queued") {
         if (outcome.kind === "ok") openSession(b, outcome.value);
         return;
+      }
+      // Its login became another person's between its admission and the agent's start.
+      if (outcome.kind === "failed" && outcome.refused === true) {
+        // As at admission: a refusal for an instance the agent no longer is ends nothing.
+        if (run.preparedFor !== (b.state.agent?.instanceId ?? null)) return dispatch(b, run);
+        return endRefused(b, run, outcome);
       }
       if (failure !== null) {
         // The agent may no longer hold the thread it resumed: the run's end says so.

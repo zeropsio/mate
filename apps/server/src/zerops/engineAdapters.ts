@@ -16,7 +16,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
-import type { ServerProvider } from "@t3tools/contracts";
+import type { Principal, RunTrigger, ServerProvider } from "@t3tools/contracts";
 
 import { ServerConfig } from "../config.ts";
 import { writeServing } from "../mateServing.ts";
@@ -52,37 +52,40 @@ import { ZeropsCli } from "./ZeropsCli.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { untilNotOnlyHanded, ZeropsMateKey } from "./ZeropsMateKey.ts";
 import { restartCause, ZeropsRestartRead } from "./ZeropsRestartRead.ts";
-import { turnPrincipalOf, ZeropsTurnAdmission } from "./ZeropsTurnAdmission.ts";
+import { turnPrincipalOf, type TurnRefused, ZeropsTurnAdmission } from "./ZeropsTurnAdmission.ts";
 import { makeWhereAhead } from "./whereAhead.ts";
 
-/** Runs admitted by D6's gate, `ZeropsTurnAdmission.admitRun`. */
+const runRefused = (refusal: TurnRefused) =>
+  new RunRefused({
+    message: refusal.message,
+    ...(refusal.agentAdmission === undefined ? {} : { admission: refusal.agentAdmission }),
+    ...(refusal.undetermined === true ? { undetermined: true } : {}),
+    ...(refusal.forNow === true ? { forNow: true } : {}),
+  });
+
+/** Runs admitted by D6's gate, `ZeropsTurnAdmission.admitRun`; as they start, `keepsLogin`. */
 export const zeropsRunAdmission = Layer.effect(
   RunAdmission,
-  Effect.map(ZeropsTurnAdmission, (admission) =>
-    RunAdmission.of({
-      admit: ({ instanceId, principal, trigger }) => {
-        const turnPrincipal = turnPrincipalOf(principal, trigger);
-        if (turnPrincipal === null) {
-          return Effect.fail(new RunRefused({ message: "Nobody this run could act for." }));
-        }
-        return admission
-          .admitRun({ instanceId, principal: turnPrincipal, opens: trigger.kind === "person" })
-          .pipe(
-            Effect.mapError(
-              (refusal) =>
-                new RunRefused({
-                  message: refusal.message,
-                  ...(refusal.agentAdmission === undefined
-                    ? {}
-                    : { admission: refusal.agentAdmission }),
-                  ...(refusal.undetermined === true ? { undetermined: true } : {}),
-                  ...(refusal.forNow === true ? { forNow: true } : {}),
-                }),
-            ),
-          );
-      },
-    }),
-  ),
+  Effect.map(ZeropsTurnAdmission, (admission) => {
+    const actingFor = (principal: Principal, trigger: RunTrigger) => {
+      const turnPrincipal = turnPrincipalOf(principal, trigger);
+      return turnPrincipal === null
+        ? Effect.fail(new RunRefused({ message: "Nobody this run could act for." }))
+        : Effect.succeed(turnPrincipal);
+    };
+    return RunAdmission.of({
+      admit: ({ instanceId, principal, trigger }) =>
+        Effect.flatMap(actingFor(principal, trigger), (acting) =>
+          admission
+            .admitRun({ instanceId, principal: acting, opens: trigger.kind === "person" })
+            .pipe(Effect.mapError(runRefused)),
+        ),
+      keeps: ({ instanceId, principal, trigger }) =>
+        Effect.flatMap(actingFor(principal, trigger), (acting) =>
+          admission.keepsLogin({ instanceId, principal: acting }).pipe(Effect.mapError(runRefused)),
+        ),
+    });
+  }),
 );
 
 const iso = (millis: number) => DateTime.formatIso(DateTime.makeUnsafe(millis));
@@ -225,7 +228,10 @@ const serverProviderUsage = Layer.effect(
 
 /** Outside Zerops: every run is admitted, and there is no restart to read. */
 const engineAdaptersOpen = Layer.mergeAll(
-  Layer.succeed(RunAdmission, RunAdmission.of({ admit: () => Effect.void })),
+  Layer.succeed(
+    RunAdmission,
+    RunAdmission.of({ admit: () => Effect.void, keeps: () => Effect.void }),
+  ),
   noRestartEvidence,
 );
 

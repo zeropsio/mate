@@ -84,6 +84,15 @@ export class RunAdmission extends Context.Service<
       readonly principal: Principal;
       readonly trigger: RunTrigger;
     }) => Effect.Effect<void, RunRefused>;
+    /**
+     * Asked of somebody already admitted, as their session opens: fails when the login has a
+     * credential that is another person's by now. Read here alone: nothing it asks is far away.
+     */
+    readonly keeps: (input: {
+      readonly instanceId: string;
+      readonly principal: Principal;
+      readonly trigger: RunTrigger;
+    }) => Effect.Effect<void, RunRefused>;
   }
 >()("t3/engine/ports/RunAdmission") {}
 

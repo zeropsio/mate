@@ -80,6 +80,8 @@ export interface WorldOptions {
   readonly driver: BridgeDriver;
   /** Admission refuses every run with these words, or the principals this names. */
   readonly refuse?: string | ((principal: Principal) => string | undefined);
+  /** An admitted run's login has become somebody else's, in these words; it stays its person's by default. */
+  readonly loses?: () => string | undefined;
   /** Admission itself breaks (a defect) with these words. */
   readonly admissionDies?: string;
   /** The workspace's first this many reads cannot tell it. */
@@ -137,6 +139,13 @@ export const makeEngineWorld = (options: WorldOptions) =>
             const answer = admit(principal, trigger);
             return gate === undefined ? answer : Deferred.await(gate).pipe(Effect.andThen(answer));
           },
+          keeps: () =>
+            Effect.suspend(() => {
+              const lost = options.loses?.();
+              return lost === undefined
+                ? Effect.void
+                : Effect.fail(new RunRefused({ message: lost }));
+            }),
         }),
       ),
       Layer.succeed(

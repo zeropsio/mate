@@ -284,7 +284,10 @@ export function loginRefusalMessage(
 }
 
 /** The login a refusal is about and why, as clients and the engine's run ends carry it. */
-const admissionRefusalOf = (loginId: string, refusal: TurnRefusal): AgentAdmissionRefusal => {
+export const admissionRefusalOf = (
+  loginId: string,
+  refusal: TurnRefusal,
+): AgentAdmissionRefusal => {
   switch (refusal.kind) {
     case "someone-else":
       return { loginId, reason: "not-permitted" };

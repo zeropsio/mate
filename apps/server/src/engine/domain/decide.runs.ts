@@ -341,6 +341,9 @@ export const dispatch = (b: StepBuilder, run: RunRecord, kept = false): void => 
   }
   b.effect("session.open", run.id, run.sessionOpenAttempts + 1, run.id, {
     runId: run.id,
+    // Whose login it was admitted on: the open starts on no other's.
+    principal: run.principal,
+    trigger: run.trigger,
     ...openWith(b.state, run),
   });
 };

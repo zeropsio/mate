@@ -11,6 +11,10 @@
  * before it opens the session's gate, since the actor refuses a session's boundaries until its
  * open has committed; the worker's settlement after it is the same receipt.
  *
+ * A login can become another person's after its run was admitted. An agent reads its credential as
+ * it starts, so whose the login is, is asked right before the start and again right after it: the
+ * agent of a login that moved is stopped before any words reach it, and the run ends refused.
+ *
  * @module engine/effects/sessionOpen
  */
 import * as Cause from "effect/Cause";
@@ -24,6 +28,7 @@ import {
   type EffectOutcome,
   type Principal,
   type ProviderOptionSelection,
+  type RunTrigger,
   type RuntimeMode,
   type SessionCapabilities,
 } from "@t3tools/contracts";
@@ -37,14 +42,17 @@ import type { SessionOpenedValue } from "../domain/decide.effects.ts";
 import { effectSettledCommandId } from "../domain/ids.ts";
 import type { EffectHandler } from "../outbox/EffectWorker.ts";
 import { AgentWorkspace, ProviderUsageFeed, ThreadResume } from "../ports.ts";
+import type { SessionHost } from "../pump/SessionHost.ts";
 import { TurnPump } from "../pump/TurnPump.ts";
-import { makeAdmit } from "./admission.ts";
+import { type AdmitRefusal, makeAdmit, makeKeeps } from "./admission.ts";
 import { bounded, failed, knownDriver, recovering, timedOut, wordsOf } from "./shared.ts";
 
 interface Payload {
   /** `null`: opened while a person writes, before any run; `principal` is that person. */
   readonly runId: string | null;
+  /** Whom it opens for, and their run's trigger (absent from a run's open a build before it wrote). */
   readonly principal?: Principal;
+  readonly trigger?: RunTrigger;
   readonly instanceId: string | null;
   readonly driver: string | null;
   readonly model: string | null;
@@ -65,6 +73,10 @@ interface Payload {
 
 const ENGINE = { kind: "engine" } as const;
 
+/** The end of an open whose login is no longer its person's: refused, as admission refuses. */
+const refusedOpen = ({ words, admission }: AdmitRefusal) =>
+  failed(words, { refused: true, ...(admission === undefined ? {} : { admission }) });
+
 export const makeSessionOpen = Effect.gen(function* () {
   const provider = yield* ProviderService;
   const usage = yield* Effect.serviceOption(ProviderUsageFeed);
@@ -74,6 +86,7 @@ export const makeSessionOpen = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const threadResume = yield* ThreadResume;
   const admit = yield* makeAdmit;
+  const keeps = yield* makeKeeps;
 
   /** The model options a session of this driver takes on its next send, as V1 decides it. */
   const inSessionOptions = (driver: BridgeDriver, instanceId: string) =>
@@ -95,6 +108,16 @@ export const makeSessionOpen = Effect.gen(function* () {
         AND rowid <= (SELECT rowid FROM engine_effect WHERE effect_id = ${effectId})
     `.pipe(Effect.map((rows) => SessionId.make(`${thread}.${rows[0]?.n ?? 1}`)));
 
+  /** Stops the thread's agent; one that will not stop is said in the log. */
+  const stop = (threadId: SessionHost["thread"], warning: string) =>
+    bounded(provider.stopSession({ threadId })).pipe(
+      Effect.catchCause((cause) =>
+        Cause.hasInterrupts(cause)
+          ? Effect.failCause(cause)
+          : Effect.logWarning(warning, { cause }),
+      ),
+    );
+
   return {
     kind: "session.open",
     run: (row) =>
@@ -106,13 +129,18 @@ export const makeSessionOpen = Effect.gen(function* () {
         if (!knownDriver(payload.driver)) {
           return failed(`The engine cannot run the ${payload.driver} driver yet.`);
         }
+        const whose = {
+          instanceId: payload.instanceId,
+          principal: payload.principal ?? ENGINE,
+          trigger: payload.trigger ?? {
+            kind: "person" as const,
+            itemId: ItemId.make(row.effectId),
+          },
+        };
+        const stillTheirs = payload.principal === undefined ? Effect.succeed(null) : keeps(whose);
         // No run was admitted for it: a person no run would go for starts no agent either.
         if (payload.runId === null) {
-          const refused = yield* admit({
-            instanceId: payload.instanceId,
-            principal: payload.principal ?? ENGINE,
-            trigger: { kind: "person", itemId: ItemId.make(row.effectId) },
-          });
+          const refused = yield* admit(whose);
           if (refused !== null) return failed(refused.words);
         }
         const driver = payload.driver;
@@ -135,21 +163,12 @@ export const makeSessionOpen = Effect.gen(function* () {
             String(candidate.threadId) === host.thread && candidate.status !== "closed",
         );
         if (left) {
-          yield* bounded(provider.stopSession({ threadId: host.thread })).pipe(
-            Effect.catchCause((cause) =>
-              Cause.hasInterrupts(cause)
-                ? Effect.failCause(cause)
-                : Effect.logWarning(
-                    "engine: a session left open would not stop; a new one starts",
-                    {
-                      cause,
-                    },
-                  ),
-            ),
-          );
+          yield* stop(host.thread, "engine: a session left open would not stop; a new one starts");
           // What it still says is heard before the new session's words.
           yield* bounded(host.settled);
         }
+        const lost = yield* stillTheirs;
+        if (lost !== null) return refusedOpen(lost);
         const runtimeMode = payload.runtimeMode ?? setup.runtimeMode;
         yield* host.begin(
           session,
@@ -207,6 +226,13 @@ export const makeSessionOpen = Effect.gen(function* () {
           // An agent that no longer holds the conversation it resumed (its own instance's or
           // one handed over) fails it as any other open.
           return failed(words, resume.resumes ? { resumed: true } : {});
+        }
+        const lostMeanwhile = yield* stillTheirs;
+        if (lostMeanwhile !== null) {
+          yield* stop(host.thread, "engine: an agent on another person's login would not stop");
+          yield* host.record({ kind: "start-failed", words: lostMeanwhile.words });
+          yield* host.discard(session);
+          return refusedOpen(lostMeanwhile);
         }
         const startedSession = Option.getOrThrow(started.value);
         yield* host.record({ kind: "started", resume: startedSession.resumeCursor });

@@ -56,6 +56,7 @@ import {
   type AdmissionFacts,
   type AdmissionTarget,
   type AdmissionVerdict,
+  admissionRefusalOf,
   admissionVerdict,
   asksStanding,
   loginRefusalMessage,
@@ -202,6 +203,15 @@ export class ZeropsTurnAdmission extends Context.Service<
       readonly principal: TurnPrincipal;
       readonly opens?: boolean;
       readonly standing?: (userId: ZeropsUserId) => Effect.Effect<AdmissionFacts["standing"]>;
+    }) => Effect.Effect<void, TurnRefused>;
+    /**
+     * Fails with the refusal when the login of `instanceId` holds a credential `principal`, admitted
+     * on it, did not sign: somebody else's sign-in, or one nobody is recorded for, landed since. A
+     * login that holds none fails as its agent starts. It waits for no sign-in and asks HQ nothing.
+     */
+    readonly keepsLogin: (input: {
+      readonly instanceId: string;
+      readonly principal: TurnPrincipal;
     }) => Effect.Effect<void, TurnRefused>;
     readonly admitOperator: (input: {
       readonly instanceIds: ReadonlyArray<string>;
@@ -378,27 +388,24 @@ export const make = Effect.gen(function* () {
    * that holds a credential goes on to its token and its signer, exactly as a
    * turn on it would; one that holds none is nobody's. Resolved as a turn
    * resolves it: a login beyond the defaults by its own row, any other
-   * instance by its driver's agent.
+   * instance by its driver's agent. Answers the refusal, its words, and
+   * whether the login holds a credential.
    */
-  const operatorRefusal = Effect.fnUntraced(function* (
-    instanceId: string,
-    principal: TurnPrincipal,
-  ) {
+  const heldRefusal = Effect.fnUntraced(function* (instanceId: string, principal: TurnPrincipal) {
     const person = principalUserId(principal);
     const login = yield* zeropsLogins.resolve(instanceId);
     if (login !== undefined) {
       const row = (yield* zeropsLogins.latest).find((entry) => entry.id === login.id);
+      const held = LOGIN_HOLDS_CREDENTIAL[row?.state ?? "not-authorized"];
       const refusal = yield* projectSigners.loginRefusal({
         key: login.id,
-        state: LOGIN_HOLDS_CREDENTIAL[row?.state ?? "not-authorized"]
-          ? "authorized"
-          : "not-authorized",
+        state: held ? "authorized" : "not-authorized",
         token: false,
         person,
       });
-      return refusal === undefined || refusal.kind === "not-signed-in"
+      return refusal === undefined
         ? undefined
-        : loginRefusalMessage(login, refusal);
+        : { id: login.id, held, refusal, message: loginRefusalMessage(login, refusal) };
     }
     const agentId = yield* agentIdOf(instanceId);
     if (agentId === undefined) return undefined;
@@ -410,22 +417,40 @@ export const make = Effect.gen(function* () {
       token: agent.flagToken,
       person,
     });
-    return refusal === undefined || refusal.kind === "not-signed-in"
+    return refusal === undefined
       ? undefined
-      : turnRefusalMessage(agentId, refusal);
+      : {
+          id: agentId,
+          held: agent.credPresent,
+          refusal,
+          message: turnRefusalMessage(agentId, refusal),
+        };
+  });
+
+  const keepsLogin: ZeropsTurnAdmission["Service"]["keepsLogin"] = Effect.fnUntraced(function* ({
+    instanceId,
+    principal,
+  }) {
+    if (!isZeropsEnvironment(config)) return;
+    const found = yield* heldRefusal(instanceId, principal);
+    if (found === undefined || !found.held) return;
+    return yield* new TurnRefused({
+      message: found.message,
+      agentAdmission: admissionRefusalOf(found.id, found.refusal),
+    });
   });
 
   const admitOperator: ZeropsTurnAdmission["Service"]["admitOperator"] = Effect.fnUntraced(
     function* ({ instanceIds, principal }) {
       if (!isZeropsEnvironment(config)) return;
       for (const instanceId of instanceIds) {
-        const message = yield* operatorRefusal(instanceId, principal);
-        if (message !== undefined) return yield* refuse(message);
+        const found = yield* heldRefusal(instanceId, principal);
+        if (found?.refusal.kind === "someone-else") return yield* refuse(found.message);
       }
     },
   );
 
-  return ZeropsTurnAdmission.of({ admitRun, admitOperator });
+  return ZeropsTurnAdmission.of({ admitRun, keepsLogin, admitOperator });
 });
 
 export const layer = Layer.effect(ZeropsTurnAdmission, make);

@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import { ZeropsUserId } from "@t3tools/contracts";
 import { CLASHES_WITH_MAIN } from "@t3tools/shared/hqChanges";
+import { loginTurnRefusal } from "@t3tools/shared/zeropsAgentAuth";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -147,5 +148,101 @@ it.effect(
       expect(yield* start("left", { opens: false })).toEqual(["starts", []]);
       const own = { standing: () => Effect.succeed("left") };
       expect(yield* start("may", own)).toEqual([true, []]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+/** The door over a login's record in `signer`, its credential in `held`. */
+const doorOnLogin = (
+  login: "work" | "default",
+  now: { signer?: string; held: boolean; token?: boolean },
+) =>
+  Effect.gen(function* () {
+    const signers = {
+      loginRefusal: ({ state, token, person }: Parameters<typeof loginTurnRefusal>[0]) =>
+        Effect.succeed(
+          loginTurnRefusal({
+            state,
+            token,
+            person,
+            signer: now.signer === undefined ? undefined : ZeropsUserId.make(now.signer),
+          }),
+        ),
+    };
+    return yield* make.pipe(
+      Effect.provideService(
+        HttpClient.HttpClient,
+        HttpClient.make(() => Effect.die("HQ was asked")),
+      ),
+      Effect.provideService(ZeropsMateKey, snapshotOnlyReader("key")),
+      Effect.provideService(ServerConfig.ServerConfig, {
+        cwd: "/",
+        zerops: { hqOrigin: "https://hq.test" },
+      } as never),
+      Effect.provideService(ZeropsLogins, {
+        resolve: () =>
+          Effect.succeed(
+            login === "work"
+              ? { id: "work", agent: "claude-code", kind: "subscription", label: "work" }
+              : undefined,
+          ),
+        latest: Effect.sync(() => [
+          { id: "work", state: now.held ? "authorized" : "not-authorized" },
+        ]),
+      } as never),
+      Effect.provideService(ZeropsAgentLogin, {
+        latest: Effect.succeed({}),
+        changes: Stream.never,
+      } as never),
+      Effect.provideService(ZeropsProjectSigners, signers as never),
+      Effect.provideService(ZeropsAutomation, { automated: Effect.succeed(false) } as never),
+      Effect.provideService(ZeropsAgentAuth, {
+        rowOn: () => Effect.sync(() => ({ credPresent: now.held, flagToken: now.token === true })),
+      } as never),
+      Effect.provideService(ZeropsSignerStanding, {
+        standing: () => Effect.die("HQ was asked"),
+      } as never),
+      Effect.provideService(ProviderInstances, {
+        driverKindOf: () => Effect.succeed("claudeAgent"),
+      } as never),
+    );
+  });
+
+// witness: apps/server/src/zerops/ZeropsTurnAdmission.ts | if (found === undefined || !found.held) return; → return;
+it.effect(
+  "PSE-KEEPS: As an admitted turn's agent starts, a login that holds another person's credential, or one nobody is recorded for, refuses it in admission's own sentence; its own person's, a token and a login that went pass; breaks: one person's words run on another person's account, or an ordinary turn is refused",
+  () =>
+    Effect.gen(function* () {
+      const asks = (login: "work" | "default", now: Parameters<typeof doorOnLogin>[1]) =>
+        Effect.gen(function* () {
+          const door = yield* doorOnLogin(login, now);
+          return yield* door
+            .keepsLogin({
+              instanceId: login,
+              principal: { kind: "standup", startedBy: ZeropsUserId.make("u-ana") },
+            })
+            .pipe(
+              Effect.match({
+                onFailure: ({ message, agentAdmission }) => [message, agentAdmission?.reason],
+                onSuccess: () => "starts",
+              }),
+            );
+        });
+      expect(yield* asks("default", { signer: "u-ben", held: true })).toEqual([
+        "This agent was signed in by another project member — only they can run it.",
+        "not-permitted",
+      ]);
+      expect(yield* asks("work", { signer: "u-ben", held: true })).toEqual([
+        "Claude Code · work was signed in by another project member — only they can run it.",
+        "not-permitted",
+      ]);
+      expect(yield* asks("default", { held: true })).toEqual([
+        expect.any(String),
+        "missing-sign-in",
+      ]);
+      for (const login of ["work", "default"] as const) {
+        expect(yield* asks(login, { signer: "u-ana", held: true })).toBe("starts");
+        expect(yield* asks(login, { held: false })).toBe("starts");
+      }
+      expect(yield* asks("default", { signer: "u-ben", held: true, token: true })).toBe("starts");
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
