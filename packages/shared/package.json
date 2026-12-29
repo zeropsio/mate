@@ -612,6 +612,10 @@
       "types": "./src/design/words.ts",
       "import": "./src/design/words.ts"
     },
+    "./design/wordMarks": {
+      "types": "./src/design/wordMarks.ts",
+      "import": "./src/design/wordMarks.ts"
+    },
     "./design/steps": {
       "types": "./src/design/steps.ts",
       "import": "./src/design/steps.ts"

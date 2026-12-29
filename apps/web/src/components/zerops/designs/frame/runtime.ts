@@ -2354,6 +2354,8 @@ function frameRuntime(
   };
   /** How many times the element's holding was said: a change laid from an older one is refused. */
   let typedSeq = 0;
+  /** Her last change here was a look the canvas laid: ⌘Z takes it back there, until she types. */
+  let lookLast = false;
   /** Where its caret and the other end of what is chosen were said last, in letters. */
   let saidAt: { caret?: number; anchor?: number } = {};
   /** Letters she is composing (an input method, a dead key): a take waits for their end. */
@@ -2448,7 +2450,16 @@ function frameRuntime(
         const name = child.getAttribute("data-node");
         const was = name === null ? undefined : own.get(name);
         if (was === undefined) {
-          const plain = document.createElement(child.tagName === "BR" ? "br" : "span");
+          // A look put on part of the words (`data-made`) stands as the page writes it, by the
+          // name the canvas gave it; else what the field never held comes in as words.
+          const made = child.hasAttribute("data-made");
+          const plain = document.createElement(
+            child.tagName === "BR" ? "br" : made ? child.tagName.toLowerCase() : "span",
+          );
+          if (made)
+            for (const attribute of Array.from(child.attributes))
+              if (attribute.name !== "data-made")
+                plain.setAttribute(attribute.name, attribute.value);
           plain.append(...rebuilt(child));
           return plain;
         }
@@ -2511,10 +2522,32 @@ function frameRuntime(
       sayTyped("key");
       return;
     }
-    // The canvas's zoom keys zoom the canvas, never the page or the browser.
+    // ⌘B, ⌘I and ⌘U put a look on what is chosen, as the canvas writes it (never the browser's
+    // own markup): said with the holding and the caret as they stand, and the text's own look.
+    const looks: Record<string, string> = { KeyB: "bold", KeyI: "italic", KeyU: "underline" };
+    const look = looks[event.code];
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && look) {
+      event.preventDefault();
+      if (event.isComposing || !editing) return;
+      sayTyped(null);
+      const own = getComputedStyle(editing.element);
+      post({
+        kind: "mark",
+        toggle: look,
+        base: {
+          "font-weight": own.fontWeight,
+          "font-style": own.fontStyle,
+          "text-decoration-line": own.textDecorationLine,
+        },
+      });
+      return;
+    }
+    // The canvas's zoom keys zoom the canvas, never the page or the browser; after a look she
+    // pressed, so do her ⌘Z and ⇧⌘Z: the look is the canvas's step.
     if (
       (event.metaKey || event.ctrlKey) &&
-      (["=", "+", "-", "0"].includes(event.key) ||
+      ((lookLast && event.code === "KeyZ") ||
+        ["=", "+", "-", "0"].includes(event.key) ||
         ["Equal", "Minus", "Digit0", "NumpadAdd", "NumpadSubtract"].includes(event.code))
     ) {
       event.preventDefault();
@@ -2549,6 +2582,7 @@ function frameRuntime(
     if (event.inputType.startsWith("format")) event.preventDefault();
   };
   const onEditInput = () => {
+    lookLast = false;
     // Its copies drawn for effect show the same words as they are typed, each in its own look.
     const lines: Node[] = [];
     const walk = (parent: Node) => {
@@ -2620,6 +2654,7 @@ function frameRuntime(
     at: { x: number; y: number } | null,
     twins: ReadonlyArray<string> = [],
   ) => {
+    lookLast = false;
     if (node === null) {
       const was = editing;
       if (!was) return;
@@ -3783,13 +3818,15 @@ function frameRuntime(
           typeof message.html === "string" &&
           typeof message.caret === "number" &&
           typeof message.seq === "number"
-        )
+        ) {
+          lookLast = message.mark === true;
           takeTyped(
             message.html,
             message.caret,
             message.seq,
             typeof message.anchor === "number" ? message.anchor : undefined,
           );
+        }
         break;
       case "text-insert":
         if (editing && typeof message.words === "string") {

@@ -570,7 +570,7 @@ export interface FramePort {
   readonly focus: () => void;
   /** What the frame says of the element written in, and its keys, until the returned call. */
   readonly typing: (
-    listener: (message: Extract<FromFrame, { readonly kind: "typed" | "key" }>) => void,
+    listener: (message: Extract<FromFrame, { readonly kind: "typed" | "key" | "mark" }>) => void,
   ) => () => void;
   /**
    * The page the frame had drawn as it said `version`, with an element of today's page as that

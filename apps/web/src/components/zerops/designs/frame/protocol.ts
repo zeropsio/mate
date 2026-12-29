@@ -156,6 +156,8 @@ export type ToFrame =
       readonly caret: number;
       readonly anchor?: number;
       readonly seq: number;
+      /** It lays her own look, pressed last: her ⌘Z and ⇧⌘Z go to the canvas until she types. */
+      readonly mark?: true;
     }
   /** Words typed before the element written in had the keys: they go in at its caret. */
   | { readonly kind: "text-insert"; readonly words: string }
@@ -382,6 +384,15 @@ export type FromFrame =
       readonly anchor?: number;
       readonly done?: "key" | "left";
     }
+  /**
+   * ⌘B, ⌘I or ⌘U pressed while writing, right after the holding and caret it acts on are said
+   * (`typed`): the canvas puts the look on what is chosen. `base`: the element's own look then.
+   */
+  | {
+      readonly kind: "mark";
+      readonly toggle: "bold" | "italic" | "underline";
+      readonly base: Readonly<Record<string, string>>;
+    }
   /** A key of the canvas's own pressed while writing (its zoom): the canvas does what it does. */
   | {
       readonly kind: "key";
@@ -450,6 +461,16 @@ export function readFrameMessage(data: unknown): FromFrame | null {
             ...(isNumber(message.caret) ? { caret: message.caret } : {}),
             ...(isNumber(message.anchor) ? { anchor: message.anchor } : {}),
             ...(message.done === "key" || message.done === "left" ? { done: message.done } : {}),
+          }
+        : null;
+    case "mark":
+      return message.toggle === "bold" ||
+        message.toggle === "italic" ||
+        message.toggle === "underline"
+        ? {
+            kind: "mark",
+            toggle: message.toggle,
+            base: isRecord(message.base) ? strings(message.base) : {},
           }
         : null;
     case "key":

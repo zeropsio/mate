@@ -1,9 +1,10 @@
 /** How the selection looks: its words, fill, stroke, effects, opacity and whether it shows. */
-import type { ScreenEdit } from "@t3tools/shared/design/model";
+import type { DesignToken, ScreenEdit } from "@t3tools/shared/design/model";
 import { use, useContext } from "react";
 import { SHOW_ATTRIBUTE } from "@t3tools/shared/design/compose";
 import { partWords } from "@t3tools/shared/design/parts";
-import { aliasOf } from "@t3tools/shared/design/tokens";
+import { aliasOf, themedValue } from "@t3tools/shared/design/tokens";
+import type { MarkedProperty } from "@t3tools/shared/design/wordMarks";
 import {
   AlignCenterIcon,
   AlignJustifyIcon,
@@ -39,6 +40,7 @@ import { MenuTrigger } from "~/components/ui/menu";
 import { ratioWords } from "~/components/ui/color.logic";
 import { Text } from "~/components/ui/text";
 import { keepTextLook } from "../canvas/textLook";
+import { lookOnChoice, useFieldChoice } from "../canvas/TextEditor";
 import { DesignSessionContext } from "../designSession";
 
 import {
@@ -128,6 +130,48 @@ function followingLeading(elements: ReadonlyArray<InspectedElement>): Record<str
   return { "line-height": String(Math.round((line / size) * 100) / 100) };
 }
 
+/** The rows of the type whose look goes on part of a text's words. */
+const PART_PROPERTIES = ["color", "font-weight", "font-size"] as const;
+
+/** A text's own look, as the panel reads it: what part of its words is set against. */
+const ownLookOfText = (element: InspectedElement) => {
+  const variable = variableOf(element, "color");
+  return {
+    color: variable === null ? (element.computed.color ?? "") : `var(${variable})`,
+    "font-weight": element.computed["font-weight"] ?? "400",
+    "font-size": element.computed["font-size"] ?? "",
+  };
+};
+
+/**
+ * Part of a text's words read as the rows read an element: the text, with what their own elements
+ * say (`looksIn`) in place of its own values.
+ */
+function lookAs(
+  holder: InspectedElement,
+  look: Partial<Record<MarkedProperty, string>>,
+  tokens: ReadonlyArray<DesignToken>,
+): InspectedElement {
+  const variable = (value: string) => /^var\((--[\w-]+)\)$/u.exec(value)?.[1];
+  const drawn = (value: string) => {
+    const name = variable(value);
+    const token = name === undefined ? undefined : tokens.find((one) => one.name === name);
+    return name === undefined ? value : token === undefined ? undefined : themedValue(token, {});
+  };
+  const computed: Record<string, string> = { ...holder.computed };
+  const declared: Record<string, string> = {};
+  for (const [property, value] of Object.entries(holder.declared))
+    if (value !== undefined) declared[property] = value;
+  for (const property of PART_PROPERTIES) {
+    const value = look[property];
+    if (value === undefined) continue;
+    declared[property] = value;
+    const shown = drawn(value);
+    if (shown !== undefined) computed[property] = shown;
+  }
+  return { ...holder, computed, declared };
+}
+
 export function TypeSection({
   hands: given,
   usedFonts,
@@ -136,13 +180,38 @@ export function TypeSection({
   readonly usedFonts: ReadonlyArray<string>;
 }) {
   const session = useContext(DesignSessionContext);
+  const choice = useFieldChoice(session);
+  const holder = given.elements.length === 1 ? given.elements[0] : undefined;
+  // Part of the open field's words chosen (or only its caret): its colour, weight and size go on
+  // those words alone, and read as theirs.
+  const part =
+    choice !== null && choice.part && holder !== undefined && choice.node === holder.node.id
+      ? { choice, holder }
+      : null;
+  const onPart = (edit: ScreenEdit | ReadonlyArray<ScreenEdit>) => {
+    if (part === null || session === null || Array.isArray(edit)) return false;
+    const one = edit as ScreenEdit;
+    if (one.kind !== "style" || one.when !== undefined) return false;
+    const property = PART_PROPERTIES.find((each) => each in one.set);
+    if (property === undefined) return false;
+    return lookOnChoice(
+      session,
+      { property, value: one.set[property] ?? null },
+      ownLookOfText(part.holder),
+    );
+  };
   // What the person sets here is the type the next new text starts in.
   const hands: InspectorHands = {
     ...given,
+    ...(part === null
+      ? {}
+      : { elements: part.choice.looks.map((look) => lookAs(part.holder, look, given.tokens)) }),
     edit: (edit, run) => {
+      if (onPart(edit)) return;
       if (session !== null) keepTextLook(session, given.elements[0], edit);
       given.edit(edit, run);
     },
+    preview: (edit) => given.preview(part !== null && edit !== null ? null : edit),
   };
   const { elements, mayEdit } = hands;
   const fonts = fontChoices(hands.tokens, usedFonts);

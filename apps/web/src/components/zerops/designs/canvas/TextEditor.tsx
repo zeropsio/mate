@@ -3,12 +3,14 @@
  * words keep their face, size, breaks, colours and width to the pixel and the caret is the
  * browser's own. The frame says back what the element holds (`typed`); Enter, Escape and leaving
  * all keep the words (⇧Enter breaks the line); ⌘Z takes them back. Inline elements (a link, an
- * emphasis) stay in the file as written. Words that are one of a component's fields set that
+ * emphasis) stay in the file as written. ⌘B, ⌘I, ⌘U and the panel's colour, weight and size put
+ * their look on what is chosen (`markWords`), at a caret on what is typed next, all chosen on the
+ * text itself: each a step of its own after the typing before it, one undo. Words that are one of a component's fields set that
  * field's default (`componentField.ts`). Somebody else's change of the words under the field is
  * taken into it as it comes (`layWords`), the caret at the letter it stood at; the element
  * deleted under it, the field stands until it is left.
  */
-import { memo, useEffect, useRef, useState, type MouseEvent } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 
 import { applyEdit, runsOf as wordsInText } from "@t3tools/shared/design/edit";
 import { THEME_FILE } from "@t3tools/shared/design/format";
@@ -23,6 +25,13 @@ import type {
 } from "@t3tools/shared/design/model";
 import { textWhenEmpty } from "@t3tools/shared/design/naming";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
+import {
+  looksIn,
+  markWords,
+  ownLookOf,
+  type MarkedProperty,
+  type WordMark,
+} from "@t3tools/shared/design/wordMarks";
 import { changesWithin, layWords, ownRanges } from "@t3tools/shared/design/words";
 
 import {
@@ -42,6 +51,56 @@ import { toWorld } from "./geometry";
 import { leftEmpty, NEW_TEXT } from "./newText";
 import { twinsOf } from "./twins";
 import { innerElement, writeInnerWords } from "./instanceSets";
+
+/** The text's own look where its words say nothing else, as the panel or the frame reads it. */
+type OwnLook = Readonly<Partial<Record<MarkedProperty, string>>>;
+
+/**
+ * What she chose in the open field, for the panel: the looks of the words chosen (`looksIn`), and
+ * whether it is part of them (a look then goes on those words alone).
+ */
+export interface FieldChoice {
+  readonly screen: string;
+  readonly node: NodeId;
+  readonly looks: ReadonlyArray<Partial<Record<MarkedProperty, string>>>;
+  /** Part of its words chosen, or only a caret: a look of the panel goes there, never on all. */
+  readonly part: boolean;
+}
+interface FieldHands {
+  choice: FieldChoice | null;
+  readonly listeners: Set<() => void>;
+  press: ((mark: WordMark, base: OwnLook) => void) | null;
+}
+const FIELDS = new WeakMap<DesignSessionStore, FieldHands>();
+const handsOf = (store: DesignSessionStore): FieldHands => {
+  let hands = FIELDS.get(store);
+  if (hands === undefined) {
+    hands = { choice: null, listeners: new Set(), press: null };
+    FIELDS.set(store, hands);
+  }
+  return hands;
+};
+const NO_STORE: FieldHands = { choice: null, listeners: new Set(), press: null };
+
+/** What she chose in the open field, as it changes; null with no field open. */
+export function useFieldChoice(store: DesignSessionStore | null): FieldChoice | null {
+  const hands = store === null ? NO_STORE : handsOf(store);
+  return useSyncExternalStore(
+    (listener) => {
+      hands.listeners.add(listener);
+      return () => hands.listeners.delete(listener);
+    },
+    () => hands.choice,
+  );
+}
+
+/** A look of the panel put on what she chose in the open field (or on what she types next there). */
+export function lookOnChoice(store: DesignSessionStore, mark: WordMark, base: OwnLook): boolean {
+  const press = handsOf(store).press;
+  if (press === null) return false;
+  press(mark, base);
+  return true;
+}
 
 export const TextEditor = memo(function TextEditor() {
   const editing = useDesignSession((s) => s.editingText);
@@ -142,6 +201,11 @@ const lettersOf = (runs: ReadonlyArray<WordRun>): string =>
     .join("");
 const escaped = (words: string) =>
   words.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
+/** An element's start tag as the page writes it, from its tag and attributes. */
+const startTagOf = (tag: string, attributes: ReadonlyMap<string, string>) =>
+  `<${tag}${[...attributes]
+    .map(([name, value]) => ` ${name}="${escaped(value).replace(/"/gu, "&quot;")}"`)
+    .join("")}>`;
 
 /**
  * The page's words now under a field, taken into what it holds (`layWords`: the page's change and
@@ -161,8 +225,10 @@ function layIn(
 ): {
   readonly laid: Laid;
   readonly runs: ReadonlyArray<WordRun>;
-  /** The field's inline elements and things by their names in the field: undefined, new to it. */
+  /** The field's inline elements and things by their names in the field. */
   readonly fieldRuns: ReadonlyArray<WordRun>;
+  /** The elements new to the field, by the names it gives them: their start tags. */
+  readonly made: ReadonlyMap<NodeId, string>;
   readonly caret: number | null;
   readonly anchor: number | null;
   readonly page: ReadonlyArray<WordRun>;
@@ -190,17 +256,36 @@ function layIn(
   const theirs = renamed(page, (one) => back.get(one) ?? `+${one}`);
   const laid = layWords(before, mine, theirs, caret);
   const now = (one: NodeId) => (one.startsWith("+") ? one.slice(1) : follow.get(one));
+  // An element new to the line (a look somebody put on part of it, hers too) comes into the field
+  // as the page writes it, by a name of the field's own: her next save names it, never drops it.
+  const adopted = new Map<NodeId, NodeId>();
+  const made = new Map<NodeId, string>();
+  const adopt = (runs: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
+    runs.flatMap((run): ReadonlyArray<WordRun> => {
+      if (typeof run === "string" || "break" in run) return [run];
+      const inside = adopt(run.runs);
+      const name = wasOf.get(run.node);
+      if (name !== undefined) return [{ ...run, node: name, runs: inside }];
+      const one = run.node.startsWith("+") ? tree.nodes.get(run.node.slice(1)) : undefined;
+      if (one === undefined || run.kept === true) return inside;
+      const field = `~${one.id}`;
+      adopted.set(field, one.id);
+      made.set(field, startTagOf(one.tag, one.attributes));
+      return [{ ...run, node: field, runs: inside }];
+    });
+  const fieldRuns = adopt(laid.runs);
   return {
     laid: {
       words: lettersOf(page),
       text,
       node,
-      named: (name) => follow.get(was.named(name) ?? ""),
+      named: (name) => adopted.get(name) ?? follow.get(was.named(name) ?? ""),
       field: was.field,
       made: was.made,
     },
     runs: renamed(laid.runs, now),
-    fieldRuns: renamed(laid.runs, (one) => wasOf.get(one)),
+    fieldRuns,
+    made,
     caret: laid.caret,
     anchor:
       anchor === null || anchor === caret ? null : layWords(before, mine, theirs, anchor).caret,
@@ -210,20 +295,58 @@ function layIn(
   };
 }
 
+const TOGGLED = {
+  bold: { property: "font-weight", on: "700", off: "400" },
+  italic: { property: "font-style", on: "italic", off: "normal" },
+  underline: { property: "text-decoration-line", on: "underline", off: "none" },
+} as const;
+
+/**
+ * A key's look on all of a text's words: the text's own, as a press of the panel sets it. On where
+ * a word lacks it, else off: the text's own taken away, or where it has it from around it, its own
+ * opposite set. Null: nothing to change.
+ */
+function wholeLook(
+  tree: ScreenTree,
+  node: NodeId,
+  runs: ReadonlyArray<WordRun>,
+  toggle: keyof typeof TOGGLED,
+  base: OwnLook,
+  theme: string | null,
+): ScreenEdit | null {
+  const { property, on, off } = TOGGLED[toggle];
+  const has = (value: string | undefined) =>
+    property === "font-weight"
+      ? Number.parseFloat(value ?? "400") >= 600
+      : (value ?? "").split(/\s+/u).includes(on);
+  const looks = looksIn({ tree, runs, from: 0, to: lettersOf(runs).length, theme });
+  if (looks.length === 0) return null;
+  const turnOn = looks.some((look) => !has(look[property] ?? base[property]));
+  const own = ownLookOf(tree, node, theme)[property];
+  const value = turnOn ? on : own !== undefined && has(own) ? null : off;
+  return { kind: "style", nodes: [node], set: { [property]: value } };
+}
+
 /** The field's holding as the frame's `text-take` says it, its elements by the frame's names. */
 const takeHtml = (
   runs: ReadonlyArray<WordRun>,
   frameName: (field: NodeId) => NodeId | undefined,
+  made: ReadonlyMap<NodeId, string> = new Map(),
 ): string =>
   runs
     .map((run) => {
       if (typeof run === "string") return escaped(run);
       if ("break" in run) return "<br>";
+      const start = made.get(run.node);
+      if (start !== undefined) {
+        const tag = /^<([a-z][a-z0-9-]*)/u.exec(start)?.[1] ?? "span";
+        return `${start.slice(0, -1)} data-node="${escaped(run.node).replace(/"/gu, "&quot;")}" data-made>${takeHtml(run.runs, frameName, made)}</${tag}>`;
+      }
       const name = frameName(run.node);
       const named =
         name === undefined ? "" : ` data-node="${escaped(name).replace(/"/gu, "&quot;")}"`;
       if (run.kept === true) return name === undefined ? "" : `<span${named} data-kept></span>`;
-      return `<span${named}>${takeHtml(run.runs, frameName)}</span>`;
+      return `<span${named}>${takeHtml(run.runs, frameName, made)}</span>`;
     })
     .join("");
 
@@ -369,6 +492,22 @@ function Field({ editing }: { readonly editing: EditingText }) {
   // A save waiting for the answer to the last one, or for the page's change to be in the field.
   const saveAfter = useRef(false);
   const saving = useRef(false);
+  // A look pressed while she writes, put on what she chose (`range`: on what she just typed) once
+  // her typing is saved under it: the look is a step of its own, one undo.
+  const asked = useRef<{
+    readonly mark: WordMark;
+    readonly base: OwnLook;
+    readonly range?: readonly [number, number];
+  } | null>(null);
+  // A look pressed at a caret: put on what she types next there.
+  const next = useRef<{
+    readonly mark: WordMark;
+    readonly base: OwnLook;
+    readonly at: number;
+    readonly words: string;
+  } | null>(null);
+  // Her last change here was a look: ⌘Z there takes it back as the canvas's undo.
+  const pressed = useRef(false);
 
   /** The page's words under the field changed: taken into it, the caret where it stood. */
   const takeIn = () => {
@@ -417,9 +556,16 @@ function Field({ editing }: { readonly editing: EditingText }) {
     if (taken === null || taken.caret === null) return;
     const frameOf = new Map([...(names.current ?? [])].map(([frame, field]) => [field, frame]));
     pending.current = { seq: said.current.seq, laid: taken.laid };
+    // What comes in new is named in the frame as in the field.
+    if (taken.made.size > 0)
+      names.current = new Map([
+        ...(names.current ?? []),
+        ...[...taken.made.keys()].map((name) => [name, name] as const),
+      ]);
     port.post({
       kind: "text-take",
-      html: takeHtml(taken.fieldRuns, (field) => frameOf.get(field)),
+      html: takeHtml(taken.fieldRuns, (field) => frameOf.get(field), taken.made),
+      ...(pressed.current ? { mark: true } : {}),
       caret: taken.caret,
       ...(taken.anchor === null ? {} : { anchor: taken.anchor }),
       seq: said.current.seq,
@@ -489,6 +635,95 @@ function Field({ editing }: { readonly editing: EditingText }) {
     };
   };
 
+  /** Where she chose, in letters of the field: from, to. */
+  const chosen = (): readonly [number, number] | null => {
+    const { caret, anchor } = said.current;
+    if (caret === null) return null;
+    return anchor === null || anchor === undefined
+      ? [caret, caret]
+      : [Math.min(caret, anchor), Math.max(caret, anchor)];
+  };
+
+  /** A look pressed: on what she chose, at a caret on what she types next, all chosen the text's. */
+  const press = (mark: WordMark, base: OwnLook) => {
+    asked.current = { mark, base };
+    putLook();
+  };
+
+  const putLook = () => {
+    const ask = asked.current;
+    const element = holding.current;
+    if (ask === null || settled.current || !element || !laid.current || pending.current) return;
+    if (laid.current.field !== null || node.includes("/")) {
+      asked.current = null;
+      return;
+    }
+    const inPage = () => {
+      const was = laid.current;
+      return (
+        was !== null &&
+        store.getState().files.get(screen)?.text === was.text &&
+        typedOf(element) === was.words
+      );
+    };
+    // Her typing goes first, as the step it is; the look waits until it stands under it.
+    if (!inPage()) {
+      saveSoFar();
+      if (!inPage()) return;
+    }
+    asked.current = null;
+    const range = ask.range ?? chosen();
+    if (range === null) return;
+    const [from, to] = range;
+    if (from === to) {
+      const again =
+        next.current !== null && JSON.stringify(next.current.mark) === JSON.stringify(ask.mark);
+      next.current = again ? null : { ...ask, at: from, words: typedOf(element) };
+      return;
+    }
+    const session = store.getState();
+    const was = laid.current!;
+    const tree = readScreen(was.text);
+    const theme = session.files.get(THEME_FILE)?.text ?? null;
+    const runs = runsNamed(runsOf(element), was.named);
+    const marked = markWords({ tree, runs, from, to, mark: ask.mark, base: ask.base, theme });
+    const edit: ScreenEdit | null =
+      marked !== null
+        ? { kind: "words", node: was.node, runs: marked.runs, made: marked.made }
+        : "toggle" in ask.mark
+          ? wholeLook(tree, was.node, runs, ask.mark.toggle, ask.base, theme)
+          : { kind: "style", nodes: [was.node], set: { [ask.mark.property]: ask.mark.value } };
+    if (edit === null) return;
+    pressed.current = true;
+    session.changeDesign({ screen: { file: screen, edits: [edit] } });
+  };
+
+  /** What she chose, said to the panel as it changes. */
+  const sayChoice = () => {
+    const element = holding.current;
+    const was = laid.current;
+    const range = chosen();
+    const hands = handsOf(store);
+    let choice: FieldChoice | null = null;
+    if (element && was && range && was.field === null && !node.includes("/")) {
+      const runs = runsNamed(runsOf(element), was.named);
+      const theme = store.getState().files.get(THEME_FILE)?.text ?? null;
+      const total = lettersOf(runs).length;
+      // At a caret, the look of the letter before it: what she types there takes it.
+      const [from, to] =
+        range[0] < range[1] ? range : [Math.max(0, range[0] - 1), Math.max(1, range[0])];
+      choice = {
+        screen,
+        node: was.node,
+        looks: looksIn({ tree: readScreen(was.text), runs, from, to, theme }),
+        part: !(range[0] === 0 && range[1] >= total && total > 0),
+      };
+    }
+    if (JSON.stringify(choice) === JSON.stringify(hands.choice)) return;
+    hands.choice = choice;
+    for (const listener of hands.listeners) listener();
+  };
+
   /** Keeps what was typed; unchanged words come back as the same text: no write, no undo step. */
   const finish = () => {
     if (settled.current) return;
@@ -547,10 +782,20 @@ function Field({ editing }: { readonly editing: EditingText }) {
     if (session.editingText?.id === editing.id) session.setEditingText(null);
   };
 
-  const keeping = useRef({ saveSoFar, finish, takeIn });
+  const keeping = useRef({ saveSoFar, finish, takeIn, press, putLook, sayChoice });
   useEffect(() => {
-    keeping.current = { saveSoFar, finish, takeIn };
+    keeping.current = { saveSoFar, finish, takeIn, press, putLook, sayChoice };
   });
+  // The panel's looks go on what she chose here while the field is open.
+  useEffect(() => {
+    const hands = handsOf(store);
+    hands.press = (mark, base) => keeping.current.press(mark, base);
+    return () => {
+      hands.press = null;
+      hands.choice = null;
+      for (const listener of hands.listeners) listener();
+    };
+  }, [store]);
 
   // The element is written in where it stands; what it holds comes back at every change.
   const [first] = useState(node);
@@ -559,6 +804,10 @@ function Field({ editing }: { readonly editing: EditingText }) {
     const port = session.frame(screen);
     if (!port) return;
     const stop = port.typing((message) => {
+      if (message.kind === "mark") {
+        if (!settled.current) keeping.current.press({ toggle: message.toggle }, message.base);
+        return;
+      }
       if (message.kind === "key") {
         // A key of the canvas's (its zoom) does there what it does.
         stageOf(store)?.dispatchEvent(
@@ -599,6 +848,24 @@ function Field({ editing }: { readonly editing: EditingText }) {
         pending.current = null;
         if (saveAfter.current) queueMicrotask(() => keeping.current.saveSoFar());
       }
+      // A look waits for her typing to stand under it, or for what she types next at its caret.
+      queueMicrotask(() => keeping.current.putLook());
+      const waiting = next.current;
+      if (waiting !== null && message.took !== true) {
+        const grew = typedOf(element).length - waiting.words.length;
+        next.current = null;
+        if (grew > 0 && message.caret === waiting.at + grew && message.anchor === undefined) {
+          asked.current = {
+            mark: waiting.mark,
+            base: waiting.base,
+            range: [waiting.at, waiting.at + grew],
+          };
+          queueMicrotask(() => keeping.current.putLook());
+        }
+      }
+      if (message.took !== true && typedOf(element) !== laid.current?.words)
+        pressed.current = false;
+      queueMicrotask(() => keeping.current.sayChoice());
       if (laid.current === null) {
         const now = store.getState();
         const today = now.files.get(screen)?.text;
@@ -678,6 +945,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
         if (!saving.current) keeping.current.takeIn();
       }
       if (answered && saveAfter.current) keeping.current.saveSoFar();
+      if (answered) keeping.current.putLook();
     });
   }, [store]);
 

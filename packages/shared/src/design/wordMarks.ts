@@ -9,7 +9,13 @@
  * leaves part of it; one that holds another element is never split or taken away.
  */
 import type { NodeId, ScreenTree, WordRun } from "./model.ts";
-import { designLengths, probesFor, tailwindClasses, utilitiesFor } from "./utilities.ts";
+import {
+  designLengths,
+  probesFor,
+  tailwindClasses,
+  utilitiesFor,
+  valueOfUtility,
+} from "./utilities.ts";
 
 /** What a look on part of the words says, as a CSS property. */
 export type MarkedProperty =
@@ -97,67 +103,13 @@ const lookKey = (ref: Ref) =>
       .toSorted(),
   ].join("|");
 
-/**
- * The words of `node` (`runs`, as `runsOf` reads them) with `mark` put on its words from `from`
- * to `to` (a line break counts one, a thing among them none). Null where the range is empty or
- * holds all of its words: the look is then the whole text's, as a press on the text itself.
- */
-export function markWords(input: {
-  readonly tree: ScreenTree;
-  readonly runs: ReadonlyArray<WordRun>;
-  readonly from: number;
-  readonly to: number;
-  readonly mark: WordMark;
-  /** The text's own values (what the panel reads on it), where its words say nothing else. */
-  readonly base: Readonly<Partial<Record<MarkedProperty, string>>>;
-  readonly theme: string | null;
-}): MarkedWords | null {
-  const { tree, mark, base } = input;
-  const lengths = designLengths(input.theme);
-  const tailwind = tailwindClasses(input.theme);
-  const tokens = (property: MarkedProperty, value: string) =>
-    utilitiesFor(property, value, lengths).join(" ");
-  const toggle = "toggle" in mark ? TOGGLES[mark.toggle] : null;
-  const property: MarkedProperty =
-    toggle?.property ?? ("property" in mark ? mark.property : "color");
-  const sets = (token: string) =>
-    !token.includes(":") &&
-    probesFor(property).some(
-      (probe) => tailwind.isReplacedBy(token, probe) || tailwind.isReplacedBy(probe, token),
-    );
-  /** What an element says of the property, as the classes that say it; null: nothing. */
-  const saysOf = (ref: Ref): string | null => {
-    const own = classesOf(ref).filter(sets);
-    if (own.length > 0) return own.join(" ");
-    const value = TAG_LOOKS[ref.tag]?.[property];
-    return value === undefined ? null : tokens(property, value);
-  };
-  const baseValue = base[property];
-  const baseOf = baseValue === undefined ? null : tokens(property, baseValue);
-  const valueAt = (path: ReadonlyArray<Ref>) => {
-    for (const ref of path.toReversed()) {
-      const said = saysOf(ref);
-      if (said !== null) return said;
-    }
-    return baseOf;
-  };
-  const weightOf = (said: string | null) => {
-    for (const weight of [100, 200, 300, 400, 500, 600, 700, 800, 900])
-      if (said === tokens("font-weight", String(weight))) return weight;
-    return Number.parseFloat(base["font-weight"] ?? "400");
-  };
-  /** Whether a value has the toggled look: bold from semibold up. */
-  const has = (said: string | null) =>
-    toggle?.property === "font-weight"
-      ? weightOf(said) >= 600
-      : toggle !== null && said === tokens(property, toggle.on);
-
-  // The words as leaves, each with the elements it stands in, outermost first.
+/** The words as leaves, each with the elements it stands in (outermost first), and where each element's words start and end. */
+function leavesOf(tree: ScreenTree, runs: ReadonlyArray<WordRun>) {
   const leaves: Array<Leaf> = [];
   const spans = new Map<string, { start: number; end: number }>();
   let at = 0;
-  const walk = (runs: ReadonlyArray<WordRun>, path: ReadonlyArray<Ref>) => {
-    for (const run of runs) {
+  const walk = (list: ReadonlyArray<WordRun>, path: ReadonlyArray<Ref>) => {
+    for (const run of list) {
       if (typeof run === "string") {
         leaves.push({ kind: "words", words: run, path });
         at += run.length;
@@ -182,18 +134,14 @@ export function markWords(input: {
       }
     }
   };
-  walk(input.runs, []);
-  const total = at;
-  const [from, to] = [Math.max(0, input.from), Math.min(total, input.to)];
-  if (from >= to || (from === 0 && to === total)) return null;
-  const within = (ref: Ref) => {
-    const span = spans.get(ref.key);
-    return span === undefined || (span.start >= from && span.end <= to);
-  };
+  walk(runs, []);
+  return { leaves, spans, total: at };
+}
 
-  // Split at the range's two ends; the leaves between are the press's.
+/** The leaves split at a range's two ends, each said inside it or not. */
+function cutAt(leaves: ReadonlyArray<Leaf>, from: number, to: number) {
   const cut: Array<{ leaf: Leaf; inside: boolean }> = [];
-  at = 0;
+  let at = 0;
   for (const leaf of leaves) {
     if (leaf.kind === "words") {
       const end = at + leaf.words.length;
@@ -215,6 +163,164 @@ export function markWords(input: {
       at = end;
     }
   }
+  return cut;
+}
+
+/** How a design's classes say a look: a value's classes, an element's word of it, and back. */
+function lookReader(theme: string | null) {
+  const lengths = designLengths(theme);
+  const tailwind = tailwindClasses(theme);
+  const tokens = (property: MarkedProperty, value: string) =>
+    utilitiesFor(property, value, lengths).join(" ");
+  const sets = (token: string, property: MarkedProperty) =>
+    !token.includes(":") &&
+    probesFor(property).some(
+      (probe) => tailwind.isReplacedBy(token, probe) || tailwind.isReplacedBy(probe, token),
+    );
+  const saysOf = (ref: Ref, property: MarkedProperty): string | null => {
+    const own = classesOf(ref).filter((token) => sets(token, property));
+    if (own.length > 0) return own.join(" ");
+    const value = TAG_LOOKS[ref.tag]?.[property];
+    return value === undefined ? null : tokens(property, value);
+  };
+  /** The value a class says, as the panel writes it (`text-primary`: `var(--color-primary)`). */
+  const valueOf = (property: MarkedProperty, token: string): string => {
+    const name = token.slice(token.indexOf("-") + 1);
+    const candidates = [
+      valueOfUtility(property, token, lengths),
+      ...(property === "font-weight"
+        ? ["100", "200", "300", "400", "500", "600", "700", "800", "900"]
+        : []),
+      ...(property === "font-style" ? ["italic", "normal"] : []),
+      ...(property === "text-decoration-line" ? ["underline", "line-through", "none"] : []),
+      `var(--color-${name})`,
+      `var(--text-${name})`,
+      `var(--font-weight-${name})`,
+    ];
+    return candidates.find((one) => one !== null && tokens(property, one) === token) ?? token;
+  };
+  return { tokens, sets, saysOf, valueOf };
+}
+
+/** The properties a look on part of the words says, as the panel reads them. */
+export const MARKED_PROPERTIES: ReadonlyArray<MarkedProperty> = [
+  "font-weight",
+  "font-style",
+  "text-decoration-line",
+  "color",
+  "font-size",
+];
+
+/** What an element of the page says itself of each look (`MARKED_PROPERTIES`), as the panel reads it. */
+export function ownLookOf(
+  tree: ScreenTree,
+  node: NodeId,
+  theme: string | null,
+): Partial<Record<MarkedProperty, string>> {
+  const looks = lookReader(theme);
+  const one = tree.nodes.get(node);
+  const ref: Ref = {
+    key: node,
+    id: node,
+    tag: one?.tag ?? "span",
+    attrs: [...(one?.attributes ?? new Map<string, string>())],
+    locked: false,
+  };
+  const out: Partial<Record<MarkedProperty, string>> = {};
+  for (const property of MARKED_PROPERTIES) {
+    const token = looks.saysOf(ref, property);
+    if (token !== null) out[property] = looks.valueOf(property, token);
+  }
+  return out;
+}
+
+/**
+ * The looks of the words from `from` to `to`, one per look they differ by: what their own elements
+ * say of each property (`MARKED_PROPERTIES`), a property they leave to the text left out. One look
+ * where they all look the same; none where the range holds no words.
+ */
+export function looksIn(input: {
+  readonly tree: ScreenTree;
+  readonly runs: ReadonlyArray<WordRun>;
+  readonly from: number;
+  readonly to: number;
+  readonly theme: string | null;
+}): ReadonlyArray<Partial<Record<MarkedProperty, string>>> {
+  const looks = lookReader(input.theme);
+  const { leaves } = leavesOf(input.tree, input.runs);
+  const words = cutAt(leaves, input.from, input.to).flatMap(({ leaf, inside }) =>
+    inside && leaf.kind === "words" ? [leaf] : [],
+  );
+  const said = words.some((leaf) => leaf.words.trim() !== "");
+  const out = new Map<string, Partial<Record<MarkedProperty, string>>>();
+  for (const leaf of words) {
+    if (said && leaf.words.trim() === "") continue;
+    const look: Partial<Record<MarkedProperty, string>> = {};
+    for (const property of MARKED_PROPERTIES)
+      for (const ref of leaf.path.toReversed()) {
+        const token = looks.saysOf(ref, property);
+        if (token === null) continue;
+        look[property] = looks.valueOf(property, token);
+        break;
+      }
+    out.set(JSON.stringify(look), look);
+  }
+  return [...out.values()];
+}
+
+/**
+ * The words of `node` (`runs`, as `runsOf` reads them) with `mark` put on its words from `from`
+ * to `to` (a line break counts one, a thing among them none). Null where the range is empty or
+ * holds all of its words: the look is then the whole text's, as a press on the text itself.
+ */
+export function markWords(input: {
+  readonly tree: ScreenTree;
+  readonly runs: ReadonlyArray<WordRun>;
+  readonly from: number;
+  readonly to: number;
+  readonly mark: WordMark;
+  /** The text's own values (what the panel reads on it), where its words say nothing else. */
+  readonly base: Readonly<Partial<Record<MarkedProperty, string>>>;
+  readonly theme: string | null;
+}): MarkedWords | null {
+  const { tree, mark, base } = input;
+  const looks = lookReader(input.theme);
+  const tokens = looks.tokens;
+  const toggle = "toggle" in mark ? TOGGLES[mark.toggle] : null;
+  const property: MarkedProperty =
+    toggle?.property ?? ("property" in mark ? mark.property : "color");
+  const sets = (token: string) => looks.sets(token, property);
+  /** What an element says of the property, as the classes that say it; null: nothing. */
+  const saysOf = (ref: Ref): string | null => looks.saysOf(ref, property);
+  const baseValue = base[property];
+  const baseOf = baseValue === undefined ? null : tokens(property, baseValue);
+  const valueAt = (path: ReadonlyArray<Ref>) => {
+    for (const ref of path.toReversed()) {
+      const said = saysOf(ref);
+      if (said !== null) return said;
+    }
+    return baseOf;
+  };
+  const weightOf = (said: string | null) => {
+    for (const weight of [100, 200, 300, 400, 500, 600, 700, 800, 900])
+      if (said === tokens("font-weight", String(weight))) return weight;
+    return Number.parseFloat(base["font-weight"] ?? "400");
+  };
+  /** Whether a value has the toggled look: bold from semibold up. */
+  const has = (said: string | null) =>
+    toggle?.property === "font-weight"
+      ? weightOf(said) >= 600
+      : toggle !== null && said === tokens(property, toggle.on);
+
+  const { leaves, spans, total } = leavesOf(tree, input.runs);
+  const [from, to] = [Math.max(0, input.from), Math.min(total, input.to)];
+  if (from >= to || (from === 0 && to === total)) return null;
+  const within = (ref: Ref) => {
+    const span = spans.get(ref.key);
+    return span === undefined || (span.start >= from && span.end <= to);
+  };
+
+  const cut = cutAt(leaves, from, to);
 
   // On where a word in the range lacks it, else off; a panel's value is set.
   // Blanks count only where the range holds nothing else (the space between two bold words).
