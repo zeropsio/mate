@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import { ServerConfig } from "../config.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { ServerCommandReadiness } from "../spi/serverCommandReadiness.ts";
@@ -20,6 +21,7 @@ import {
 } from "../update/UpdateCandidate.ts";
 import { dropDatabaseSnapshots } from "./mateUpdateDatabase.ts";
 import { writeLoaderRequest } from "./loaderState.ts";
+import { exitWhenAnswered } from "./exitWhenAnswered.ts";
 import { localRequest } from "./localRequest.ts";
 import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
 import {
@@ -288,16 +290,20 @@ const exitRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<v
 /**
  * The update's stop: the runtime's own SIGTERM path (sockets close as an update, `1012` `update`:
  * `ZeropsToldToStop.forUpdate`; stores close), and the process ends with status 0, since this stop
- * is the update's, not an interruption.
+ * is the update's, not an interruption. It begins once the answer that says so is out
+ * (`exitWhenAnswered`): the loader reads a cut answer as a refusal and abandons the update.
  */
 const exitForUpdate = Effect.gen(function* () {
   const told = yield* Effect.serviceOption(ZeropsToldToStop);
   if (Option.isSome(told)) yield* told.value.forUpdate;
+  const response = NodeHttpServerRequest.toServerResponse(
+    yield* HttpServerRequest.HttpServerRequest,
+  );
   yield* Effect.sync(() => {
     process.once("exit", () => {
       process.exitCode = 0;
     });
-    setImmediate(() => process.kill(process.pid, "SIGTERM"));
+    exitWhenAnswered(response, () => process.kill(process.pid, "SIGTERM"));
   });
 });
 
