@@ -360,8 +360,9 @@ const staleStop = (state: ConversationState, seen: RunId): boolean => {
   const endedAt = Math.max(...turn.map((run) => run.endedAt ?? 0));
   // The words seen were taken back while this run was already at work: it is the turn on the screen.
   const wasAtWork =
-    latest.admittedAt < endedAt ||
-    (latest.admittedAt === endedAt && latest.ordinal < first.ordinal);
+    turn.every((run) => run.admittedAt === null) &&
+    (latest.admittedAt < endedAt ||
+      (latest.admittedAt === endedAt && latest.ordinal < first.ordinal));
   if (wasAtWork) return false;
   const stopped = turn.some((run) => run.admittedAt !== null && run.stopAsked !== null);
   return stopped || !ownWords(latest) || latest.queuedAt > endedAt;

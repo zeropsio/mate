@@ -1,12 +1,14 @@
 // @effect-diagnostics globalConsole:off -- the printed table is the unit's receipt in its output.
 import { expect, it } from "vite-plus/test";
-import type { ItemFrom, MateMessageItem } from "@t3tools/contracts";
+import { effectId, wakeId, type ItemFrom, type MateMessageItem } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
 import {
   T,
   T0,
+  atWork,
   ended,
+  opened,
   play,
   prepared,
   r,
@@ -52,8 +54,8 @@ const longAgo = Array.from({ length: 18 }, (_, i) => i + 2).flatMap((n) => [
   ...(n === 19 ? [] : [at(n * 10 + 5, ended(n))]),
 ]);
 
-/** What a Stop finds; the turn its person saw is always run 1. */
-const STATES: ReadonlyArray<readonly [name: string, before: Steps]> = [
+/** What a Stop finds; the turn its person saw is run 1, unless the row names another. */
+const STATES: ReadonlyArray<readonly [name: string, before: Steps, seen?: number]> = [
   ["it runs", running],
   ["it runs, their words wait", [...running, at(1, send("behind"))]],
   ["it runs, a Mate's message waits", [...running, told("ask")]],
@@ -87,12 +89,27 @@ const STATES: ReadonlyArray<readonly [name: string, before: Steps]> = [
     [...running, stop(), at(1, send("instead")), at(5, interrupted), ...begun(2, 6)],
   ],
   ["it ended eighteen turns ago", [...running, at(5, ended(1)), ...longAgo]],
+  [
+    "it went on with a turn a restart cut, a Mate's older message now runs",
+    [
+      ...running,
+      atWork(1),
+      told("ask"),
+      at(5, restart),
+      at(5, { _tag: "WakeFired", wakeId: wakeId("mate" as never, "restart-continuation", r(1)) }),
+      at(5, prepared(3)),
+      at(5, opened(3)),
+      at(5, sent(3)),
+      at(5, ended(3)),
+    ],
+    3,
+  ],
 ];
 
-const ACTS: ReadonlyArray<readonly [name: string, command: Command]> = [
-  ["names it", { _tag: "Stop", expectTurnId: r(1) }],
-  ["names it, lists nothing", { _tag: "Stop", expectTurnId: r(1), waiting: [] }],
-  ["names nothing", stop()],
+const ACTS: ReadonlyArray<readonly [name: string, command: (seen: number) => Command]> = [
+  ["names it", (seen) => ({ _tag: "Stop", expectTurnId: r(seen) })],
+  ["names it, lists nothing", (seen) => ({ _tag: "Stop", expectTurnId: r(seen), waiting: [] })],
+  ["names nothing", () => stop()],
 ];
 
 /** One answer: refused, or the runs stopped or asked to and whether the session closes. */
@@ -127,15 +144,21 @@ const TABLE = [
   ["it was stopped, a Mate's message now runs", "run-ended", "run-ended", "stops 2"],
   ["it was stopped, words written after the Stop now run", "run-ended", "run-ended", "stops 2"],
   ["it ended eighteen turns ago", "run-ended", "run-ended", "stops 19"],
+  [
+    "it went on with a turn a restart cut, a Mate's older message now runs",
+    "run-ended",
+    "run-ended",
+    "stops 2",
+  ],
 ];
 
 // witness: apps/server/src/engine/domain/decide.send.ts | return stopped || !ownWords(latest) || latest.queuedAt > endedAt; → return latest.queuedAt > endedAt;
 it("ED-STOP-LATE: A Stop that comes late ends only what it would have ended in time, the turn its person saw and the person's own words behind it; breaks: a Stop pressed as the turn ends, twice, or on an old screen stops another Mate's message, a brief or a turn nobody pressed it for", () => {
-  const rows = STATES.map(([name, before]) => [
+  const rows = STATES.map(([name, before, seen = 1]) => [
     name,
-    ...ACTS.map(([, command]) => answer([...before, at(1_000, command)])),
+    ...ACTS.map(([, command]) => answer([...before, at(1_000, command(seen))])),
   ]);
-  const head = ["the turn seen (run 1)", ...ACTS.map(([name]) => name)];
+  const head = ["the turn seen", ...ACTS.map(([name]) => name)];
   const wide = head.map((_, i) => Math.max(...[head, ...rows].map((row) => row[i]!.length)));
   console.log(
     [head, ...rows].map((row) => row.map((c, i) => c.padEnd(wide[i]!)).join(" | ")).join("\n"),
@@ -179,8 +202,21 @@ it("ED-STOP-RESTART: A restart remembers the Stop: the run ends stopped by its p
     by: { kind: "person", subject: "ana" },
   });
   expect(ends(asked).wakes).toEqual([]);
-  const closing = play([...running, helper, ended(1), stop(), restart]);
-  expect(ends([...running, helper, ended(1), stop(), restart]).wakes).toEqual([]);
+  // The close was on its way as the server died: the restart names it cut, or never started.
+  const close = effectId("s1", "session.close", 1);
+  const bootId = "boot-2" as never;
+  const cutClose: Command = { _tag: "Recovered", bootId, cutEffects: [close] };
+  const unsentClose: Command = {
+    _tag: "Recovered",
+    bootId,
+    cutEffects: [],
+    unstartedEffects: [close],
+  };
+  for (const boot of [cutClose, unsentClose]) {
+    expect(ends([...running, helper, ended(1), stop(), boot]).wakes).toEqual([]);
+  }
+  const closing = play([...running, helper, ended(1), stop(), cutClose]);
+  expect(Object.keys(closing.state.effects)).toEqual([]);
   expect(
     closing.log.flatMap((e) =>
       e._tag === "ItemClosed" && e.body.kind === "work" ? [e.body.status] : [],
