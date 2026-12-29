@@ -118,6 +118,14 @@ function Harness() {
         />
         <Row heldAhead isNext={false} queued={message("b", "Then write the release note.")} />
       </State>
+      <State label="Held: no Mate answered, it sends itself">
+        <Row
+          queued={message("a", FOLLOW_UP, {
+            holdUntilUserAction: true,
+            heldReason: "Couldn't reach it. It sends itself when it's back.",
+          })}
+        />
+      </State>
       <State blocked label="Waiting on a question the person has to answer">
         <Row queued={message("a", FOLLOW_UP)} />
         <Row isNext={false} queued={message("b", "Then write the release note.")} />
