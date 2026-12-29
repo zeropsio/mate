@@ -12,6 +12,7 @@ import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../../config.ts";
 import { MateEngine } from "../../engine/MateEngine.ts";
+import { MessagePictures } from "../../engine/ports.ts";
 import { ProjectionSnapshotQuery } from "../../orchestration/Services/ProjectionSnapshotQuery.ts";
 import { ProviderInstances } from "../../spi/providerInstances.ts";
 import { clash, clashing } from "../admission/clashFixture.ts";
@@ -78,6 +79,8 @@ const workOn = (
       getActiveProjectByWorkspaceRoot: () => Effect.succeed(Option.none()),
     } as never),
     Effect.provideService(ZeropsStandUpReceipt, { await: Effect.never } as never),
+    // No message here comes with pictures.
+    Effect.provideService(MessagePictures, {} as never),
   );
 
 // witness: apps/server/src/zerops/work/MessageWork.ts | end your answer with its preview address → end your answer
@@ -253,6 +256,7 @@ it.live(
               phase: "sent",
               message: comment,
               ownerUserId: OWNER,
+              pictures: [],
               // A weekly usage limit held it.
               takenAt: (yield* Clock.currentTimeMillis) - (unread > 0 ? 0 : 3 * 24 * 60 * 60_000),
               place: {},
@@ -351,6 +355,7 @@ it.live(
       const kept = {
         message: clash,
         ownerUserId: OWNER,
+        pictures: [],
         takenAt: yield* Clock.currentTimeMillis,
         place: { target: "chat" },
         waits: null,
@@ -444,6 +449,7 @@ it.live(
         phase: "waiting",
         message: { ...message("ask"), id },
         ownerUserId: OWNER,
+        pictures: [],
         takenAt: 0,
         place: { target: "chat" },
         attempt: 0,
@@ -533,7 +539,7 @@ it.live(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/zerops/work/MessageWork.ts |       if (!namesWritersOwnPicture(target)) return whole; →       return whole;
+// witness: apps/server/src/zerops/work/MessageWork.ts |     if (!namesWritersOwnPicture(target)) return whole; →     return whole;
 it("WM-PICTUREWORDS: Another Mate's words tell each picture of its own (an id of its store, a file of its) in words, with one line once that those pictures stay in its conversation; a picture by address stays as written, and words with none get no line; breaks: the asked Mate reads shot-75 as its own picture, opens or shows its own shot-75, an old page of another design, as Bee's", () => {
   const said = (words: string) => toldOf({ ...message("answer"), words }, OWNER);
   const told = said(
@@ -547,4 +553,19 @@ it("WM-PICTUREWORDS: Another Mate's words tell each picture of its own (an id of
     told.split("Its pictures are Bee's and stay in its conversation").length - 1,
     said("Done, no pictures.").includes("Its pictures are"),
   ]).toEqual([true, true, true, false, 1, false]);
+});
+
+// witness: apps/server/src/zerops/work/MessageWork.ts |     if (given > 0) →     if (given > 1)
+it("WM-PICTURESTOLD: Another Mate's picture that came with its words is told as the attached picture its place numbers, and one that did not stays its caption with the line that it stays there; breaks: the asked Mate is given a picture it is not told is shot-3, or told a picture is in its attachments when it is not", () => {
+  const told = toldOf(
+    { ...message("answer"), words: "Done: ![Home after](shot-3) and ![Cart](<shot-4>)." },
+    OWNER,
+    ["shot-3"],
+  );
+  expect([
+    told.includes(
+      "Done: [picture 1 of those attached: Home after] and [a picture in Bee's conversation: Cart].",
+    ),
+    told.includes("Its pictures are Bee's and stay in its conversation"),
+  ]).toEqual([true, true]);
 });

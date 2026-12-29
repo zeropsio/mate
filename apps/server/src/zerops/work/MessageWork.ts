@@ -85,6 +85,7 @@ import * as Clock from "effect/Clock";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -96,6 +97,7 @@ import {
   lastEndedNotice,
   MateEngine,
 } from "../../engine/MateEngine.ts";
+import { MessagePictures } from "../../engine/ports.ts";
 import { ProjectionSnapshotQuery } from "../../orchestration/Services/ProjectionSnapshotQuery.ts";
 import { ProviderInstances } from "../../spi/providerInstances.ts";
 import { mateMessageAgent } from "../admission/mateMessageAgent.ts";
@@ -121,6 +123,7 @@ import { ZeropsProjectSigners } from "../ZeropsProjectSigners.ts";
 import { type SignerStanding, ZeropsSignerStanding } from "../ZeropsSignerStanding.ts";
 import { ZeropsStandUpReceipt } from "../ZeropsStandUpReceipt.ts";
 import { ZeropsTurnAdmission } from "../ZeropsTurnAdmission.ts";
+import { attachKept, SHOWN_PICTURE, shownTarget } from "./carriedPictures.ts";
 import {
   arrivedProviders,
   dueOf,
@@ -178,27 +181,35 @@ const approvedWords = (by: string | undefined, ownerUserId: string): string =>
 /**
  * A peer's words as its agent hears them: each picture they name of the sender's own (an id of its
  * store, a file of its: `namesWritersOwnPicture`) is told in words, since a picture of that name
- * here is another; with one line once, where any was.
+ * here is another. One that came with them is the attached picture its place in `attached` numbers;
+ * any other stays its caption, with one line once, where any was.
  */
-const peerWords = (words: string, name: string): string => {
+const peerWords = (words: string, name: string, attached: ReadonlyArray<string>): string => {
   let named = false;
-  const told = words.replace(
-    /!\[([^\]]*)\]\(\s*(<[^>]*>|[^\s)]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/gu,
-    (whole, caption: string, target: string) => {
-      if (!namesWritersOwnPicture(target)) return whole;
-      named = true;
-      const shows = caption.trim();
+  const told = words.replace(SHOWN_PICTURE, (whole, caption: string, target: string) => {
+    if (!namesWritersOwnPicture(target)) return whole;
+    const shows = caption.trim();
+    const given = attached.indexOf(shownTarget(target)) + 1;
+    if (given > 0)
       return shows === ""
-        ? `[a picture in ${name}'s conversation]`
-        : `[a picture in ${name}'s conversation: ${shows}]`;
-    },
-  );
+        ? `[picture ${String(given)} of those attached]`
+        : `[picture ${String(given)} of those attached: ${shows}]`;
+    named = true;
+    return shows === ""
+      ? `[a picture in ${name}'s conversation]`
+      : `[a picture in ${name}'s conversation: ${shows}]`;
+  });
   return named
     ? `${told}\n\nIts pictures are ${name}'s and stay in its conversation: none can be opened here, and no picture of yours stands in for one.`
     : told;
 };
 
-export const toldOf = (message: MateMessage, ownerUserId: string): string => {
+export const toldOf = (
+  message: MateMessage,
+  ownerUserId: string,
+  /** The pictures its words show that its agent is given, by target, in their order. */
+  attached: ReadonlyArray<string> = [],
+): string => {
   if (message.kind === "notice") return message.words;
   if ("assistant" in message) return assistantToldOf(message, ownerUserId);
   const name = mateMessageSenderName(message);
@@ -209,14 +220,14 @@ export const toldOf = (message: MateMessage, ownerUserId: string): string => {
   if (message.kind === "answer") {
     return [
       `${sender} answered the message you sent it:`,
-      peerWords(message.words, name),
+      peerWords(message.words, name, attached),
       CARRY_ON,
     ].join("\n\n");
   }
   if (message.kind === "follow-up") {
     return [
       `${sender} adds this to its answer to the message you sent it, from work it finished since:`,
-      peerWords(message.words, name),
+      peerWords(message.words, name, attached),
       CARRY_ON,
     ].join("\n\n");
   }
@@ -224,7 +235,7 @@ export const toldOf = (message: MateMessage, ownerUserId: string): string => {
     message.fromOwner === undefined || message.fromOwner === ownerUserId
       ? `${sender}, another Mate of your owner, sends you this message:`
       : `${sender}, a Mate another person owned when it sent this (Zerops user ${message.fromOwner}), sends you this message:`,
-    peerWords(message.words, name),
+    peerWords(message.words, name, attached),
     ...(message.attachment === undefined
       ? []
       : [`[Attachment: ${message.attachment.title}]\n${message.attachment.text}`]),
@@ -409,7 +420,8 @@ export const makeMessageWork = Effect.gen(function* () {
   const logins = yield* ZeropsLogins;
   const instances = yield* ProviderInstances;
   const projection = yield* ProjectionSnapshotQuery;
-  const { cwd } = yield* ServerConfig.ServerConfig;
+  const { cwd, stateDir } = yield* ServerConfig.ServerConfig;
+  const messagePictures = yield* MessagePictures;
   const standUp = yield* ZeropsStandUpReceipt;
   const crypto = yield* SecureRandom.SecureRandom;
   const readNoticeChange = yield* makeNoticeChangeRead;
@@ -838,21 +850,43 @@ export const makeMessageWork = Effect.gen(function* () {
       const conversationId = ConversationId.make(place);
       if (given !== undefined && !(yield* engine.assignAgent(conversationId, given))) return;
       const reply = askForReply(commentOf(message)?.commentId);
-      const result = yield* engine.deliver(
+      // The pictures that came with it are its agent's as a person's attached ones are: claimed
+      // for the conversation, and let go of where the send was not taken.
+      const attached = yield* attachKept(
+        stateDir,
         conversationId,
-        settledNotice === undefined
-          ? {
-              _tag: "Send",
-              text: wordsOf(message),
-              told: [toldOf(message, ownerUserId), ...reply.told].join("\n\n"),
-              from: { kind: "mate", message: mateMessageItemOf(message), ...reply.from },
-            }
-          : { _tag: "RecordSettledNotice", item: settledNotice },
-        CommandId.make(
-          record.attempt === 0 ? `mate-message:${id}` : `mate-message:${id}:${record.attempt}`,
-        ),
-        principalOf(id, ownerUserId),
+        settledNotice === undefined ? record.pictures : [],
+        messagePictures.claim,
       );
+      const result = yield* engine
+        .deliver(
+          conversationId,
+          settledNotice !== undefined
+            ? { _tag: "RecordSettledNotice", item: settledNotice }
+            : {
+                _tag: "Send",
+                text: wordsOf(message),
+                ...(attached.attachments.length === 0 ? {} : { attachments: attached.attachments }),
+                told: [toldOf(message, ownerUserId, attached.attached), ...reply.told].join("\n\n"),
+                from: {
+                  kind: "mate",
+                  message: mateMessageItemOf(message, record.pictures),
+                  ...reply.from,
+                },
+              },
+          CommandId.make(
+            record.attempt === 0 ? `mate-message:${id}` : `mate-message:${id}:${record.attempt}`,
+          ),
+          principalOf(id, ownerUserId),
+        )
+        .pipe(
+          Effect.onExit((exit) =>
+            attached.attachments.length === 0 ||
+            (Exit.isSuccess(exit) && exit.value._tag === "Accepted")
+              ? Effect.void
+              : messagePictures.release(attached.attachments),
+          ),
+        );
       if (result._tag === "Rejected") {
         const forGood = FOR_GOOD.has(result.rejection.reason);
         yield* Effect.logWarning("zerops mate messages: the conversation refused a message", {

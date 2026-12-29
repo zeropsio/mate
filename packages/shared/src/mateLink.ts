@@ -66,6 +66,7 @@ import {
   MateMessage,
   MateMessageEnd,
   MateMessageNotAdmittedReason,
+  MateMessagePicture,
   MatePersona,
   MateTask,
   MateTaskBrief,
@@ -1068,6 +1069,8 @@ export const KeyLinkUp = Schema.Union([
     end: MateMessageEnd,
     reason: Schema.optionalKey(MateMessageNotAdmittedReason),
     words: Schema.optionalKey(Schema.String),
+    /** The kept pictures (`shot-N`) its words show, uploaded first; none to a connected assistant. */
+    pictures: Schema.optionalKey(Schema.Array(MateMessagePicture)),
   }),
   /**
    * What the agent wrote on work an answered ask's turn left running, once that work finished: a
@@ -1079,6 +1082,8 @@ export const KeyLinkUp = Schema.Union([
     id: Schema.String,
     inReplyTo: Schema.String,
     words: Schema.String,
+    /** As an end's. */
+    pictures: Schema.optionalKey(Schema.Array(MateMessagePicture)),
   }),
 ]);
 export type KeyLinkUp = typeof KeyLinkUp.Type;

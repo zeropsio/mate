@@ -30,6 +30,7 @@ import {
   MateMessageEnd,
   MateMessageFrom,
   MateMessageNotAdmittedReason,
+  NotePicture,
   isProviderAvailable,
   type Rejection,
   type ServerProvider,
@@ -84,6 +85,8 @@ const MessageTaken = Schema.TaggedStruct("MessageTaken", {
   ...header,
   message: MateMessage,
   ownerUserId: Schema.NullOr(Schema.String),
+  /** The pictures its words show, kept here before it was taken; none where none reached it. */
+  pictures: Schema.optionalKey(Schema.Array(NotePicture)),
 });
 const MessagePlaced = Schema.TaggedStruct("MessagePlaced", {
   ...header,
@@ -192,6 +195,8 @@ interface MessageTakenFacts {
   readonly message: MateMessage;
   /** The owner HQ named as the Mate took it; none: nobody's to run. */
   readonly ownerUserId: string | null;
+  /** The pictures its words show, kept here as it was taken. */
+  readonly pictures: ReadonlyArray<NotePicture>;
   readonly takenAt: number;
   readonly place: MessagePlace;
   /** Sends taken back so far: each send after one goes under a new command id. */
@@ -269,6 +274,7 @@ export type WorkCommand =
       readonly _tag: "TakeMessage";
       readonly message: MateMessage;
       readonly ownerUserId: string | null;
+      readonly pictures: ReadonlyArray<NotePicture>;
     }
   | { readonly _tag: "PlaceMessage"; readonly messageId: string; readonly place: MessagePlace }
   | {
@@ -520,7 +526,12 @@ export const decideMessage = (
       if (taken !== undefined)
         return { _tag: "Reject", rejection: workRejection(command._tag, taken.phase) };
       return accept([
-        { _tag: "MessageTaken", message: command.message, ownerUserId: command.ownerUserId },
+        {
+          _tag: "MessageTaken",
+          message: command.message,
+          ownerUserId: command.ownerUserId,
+          ...(command.pictures.length === 0 ? {} : { pictures: command.pictures }),
+        },
       ]);
     }
   }
@@ -641,6 +652,7 @@ export const evolveMessages = (previous: WorkState, event: WorkEvent): WorkState
       phase: "waiting",
       message: event.message,
       ownerUserId: event.ownerUserId,
+      pictures: event.pictures ?? [],
       takenAt: event.at,
       place: {},
       attempt: 0,
@@ -701,8 +713,8 @@ export const evolveMessages = (previous: WorkState, event: WorkEvent): WorkState
     ...state,
     messages: { ...state.messages, [event.messageId]: next },
   });
-  const { message, ownerUserId, takenAt, place, attempt } = record;
-  const facts = { message, ownerUserId, takenAt, place, attempt };
+  const { message, ownerUserId, pictures, takenAt, place, attempt } = record;
+  const facts = { message, ownerUserId, pictures, takenAt, place, attempt };
   switch (event._tag) {
     case "MessagePlaced":
       return record.phase === "waiting" ? put({ ...record, place: event.place }) : state;

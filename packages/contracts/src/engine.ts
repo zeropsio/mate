@@ -20,6 +20,7 @@ import {
   PositiveInt,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { NotePicture } from "./assetReference.ts";
 import { ProviderOptionSelection } from "./model.ts";
 import {
   AgentAdmissionRefusal,
@@ -841,17 +842,6 @@ export const personBodyWithFrom = (body: Record<string, unknown>): Record<string
             : { kind: "person" };
   return { ...kept, from };
 };
-
-/** A picture an answer shows, with its size in pixels: its room stands before its bytes come. */
-const NotePicture = Schema.Struct({
-  /** As the text names it, its escapes decoded: zcp's id (`shot-3`), or a path. */
-  target: Schema.String,
-  /** The bytes the answer showed (`mate-asset:<id>`); absent on a record kept by its path alone. */
-  asset: Schema.optionalKey(Schema.String),
-  width: Schema.Int,
-  height: Schema.Int,
-});
-export type NotePicture = typeof NotePicture.Type;
 
 /** A film an answer shows, kept with it. Apart from the pictures: its size is not known. */
 const NoteFilm = Schema.Struct({

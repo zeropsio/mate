@@ -13,6 +13,8 @@
  */
 import * as Schema from "effect/Schema";
 
+import { NotePicture } from "./assetReference.ts";
+
 /**
  * The protocol a Mate that takes messages advertises in its overview (`identity.messages`): 5 reads
  * a refusal notice, which HQ sends no link below it; 6 admits a handed-over Draft's own conflict
@@ -208,9 +210,22 @@ const messageFields = {
   sentAt: Schema.String,
 };
 
+/**
+ * A picture an answer's or a follow-up's words show, as the link names it: the target its words
+ * show it by (`![what](shot-3)`) and HQ's id of its bytes, read once through the Mate door
+ * (`zeropsio/mate-hq:spec/mate-link.md`, _Mate messages_, Pictures).
+ */
+export const MateMessagePicture = Schema.Struct({ target: Schema.String, id: Schema.String });
+export type MateMessagePicture = typeof MateMessagePicture.Type;
+
 /** A message as HQ delivers it on the link (`message` frame). */
 export const MateMessage = Schema.Union([
-  Schema.Struct({ ...messageFields, ...peerFields }),
+  Schema.Struct({
+    ...messageFields,
+    ...peerFields,
+    /** The pictures its words show that HQ carries with them; the words alone where none. */
+    pictures: Schema.optionalKey(Schema.Array(MateMessagePicture)),
+  }),
   Schema.Struct({ ...messageFields, ...assistantFields }),
   Schema.Struct({ ...messageFields, ...noticeFields }),
 ]);
@@ -221,7 +236,12 @@ export type MateMessage = typeof MateMessage.Type;
  * the sending Mate's row, the connected assistant's or HQ's notice, never as the person's words.
  */
 export const MateMessageItem = Schema.Union([
-  Schema.Struct({ ...itemFields, ...peerFields }),
+  Schema.Struct({
+    ...itemFields,
+    ...peerFields,
+    /** The pictures its words show that reached this Mate, kept here, by the target they name. */
+    pictures: Schema.optionalKey(Schema.Array(NotePicture)),
+  }),
   Schema.Struct({ ...itemFields, ...assistantFields }),
   Schema.Struct({
     ...itemFields,
@@ -242,7 +262,11 @@ export type MateSettledNoticeItem = Extract<MateMessageItem, { kind: "notice" }>
  * The item a message's run opens with: its id and kind, the notice's change or the sender and
  * message details, never its words.
  */
-export const mateMessageItemOf = (message: MateMessage): MateMessageItem => {
+export const mateMessageItemOf = (
+  message: MateMessage,
+  /** The pictures its words show that were kept here as it was taken. */
+  pictures: ReadonlyArray<NotePicture> = [],
+): MateMessageItem => {
   if (message.kind === NOTICE) return { id: message.id, kind: message.kind, about: message.about };
   if ("assistant" in message)
     return {
@@ -265,6 +289,7 @@ export const mateMessageItemOf = (message: MateMessage): MateMessageItem => {
           },
         }
       : {}),
+    ...(pictures.length === 0 ? {} : { pictures }),
   };
 };
 

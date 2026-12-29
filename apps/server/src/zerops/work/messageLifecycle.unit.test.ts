@@ -61,7 +61,12 @@ const after = (...commands: ReadonlyArray<WorkCommand>) =>
     initialWorkState(MATE_MESSAGES_OWNER),
   );
 
-const take: WorkCommand = { _tag: "TakeMessage", message: ask, ownerUserId: "author" };
+const take: WorkCommand = {
+  _tag: "TakeMessage",
+  message: ask,
+  ownerUserId: "author",
+  pictures: [],
+};
 const send = (sentTo: string): WorkCommand => ({
   _tag: "RecordMessageSent",
   messageId: ask.id,
@@ -251,6 +256,7 @@ const takeOf = (message: MateMessage): WorkCommand => ({
   _tag: "TakeMessage",
   message,
   ownerUserId: "author",
+  pictures: [],
 });
 const waitOn = (on: "sign-in" | "provider" | "standing", instance: string | null): WorkCommand => ({
   _tag: "WaitMessage",

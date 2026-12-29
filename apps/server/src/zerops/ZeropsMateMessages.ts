@@ -14,10 +14,17 @@
  * - **Followed up:** what the agent wrote later on work an answered ask's turn left running goes up
  *   as `message-follow-up`, told the same way until HQ's `message-ack` names it, and only once HQ
  *   acknowledged the ask's end, so HQ holds the ask ended when it hears it.
+ * - **Pictures:** a message's pictures are read and kept before it is taken, an end's or a
+ *   follow-up's uploaded as it is told (`work/carriedPictures.ts`).
  *
  * @module ZeropsMateMessages
  */
-import { CommandId, type MateMessage } from "@t3tools/contracts";
+import {
+  CommandId,
+  type MateMessage,
+  type MateMessageFrom,
+  type MateMessagePicture,
+} from "@t3tools/contracts";
 import type { KeyLinkUp } from "@t3tools/shared/mateLink";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -26,6 +33,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import { type EngineStoreError, MateEngine } from "../engine/MateEngine.ts";
+import { makeCarriedPictures } from "./work/carriedPictures.ts";
 import {
   followUpAsk,
   type FollowUpToTell,
@@ -73,23 +81,33 @@ export class ZeropsMateMessages extends Context.Service<
   }
 >()("t3/zerops/ZeropsMateMessages") {}
 
-/** An end as HQ hears it. */
+/** An end as HQ hears it, with the pictures its words carry. */
 const endedUp = (
   id: string,
   ended: Pick<Extract<MessageRecord, { readonly phase: "ended" }>, "end" | "reason" | "words">,
+  pictures: ReadonlyArray<MateMessagePicture>,
 ): EndedUp => ({
   type: "message-ended",
   id,
   end: ended.end,
   ...(ended.reason === null ? {} : { reason: ended.reason }),
   ...(ended.words === null ? {} : { words: ended.words }),
+  ...(pictures.length === 0 ? {} : { pictures }),
 });
 
-/** A follow-up as HQ hears it. */
-const followUpUp = (followUp: FollowUpToTell): MessageUp => ({
+/** A follow-up as HQ hears it, likewise. */
+const followUpUp = (
+  followUp: FollowUpToTell,
+  pictures: ReadonlyArray<MateMessagePicture>,
+): MessageUp => ({
   type: "message-follow-up",
   ...followUp,
+  ...(pictures.length === 0 ? {} : { pictures }),
 });
+
+/** Who an ask's end and follow-ups go back to: the Mate that asked; none for a connected assistant's. */
+const askerOf = (message: MateMessage): MateMessageFrom | null =>
+  "from" in message ? message.from : null;
 
 export const make = Effect.gen(function* () {
   const engine = yield* MateEngine;
@@ -100,6 +118,7 @@ export const make = Effect.gen(function* () {
   const door = found.value;
   const owner = yield* ZeropsMateOwner;
   const work = yield* makeMessageWork;
+  const carried = yield* makeCarriedPictures;
 
   /** HQ's message frame and HQ's ack, as the work owner's commands under the message's id. */
   const tellOwner = (commandId: string, command: Parameters<typeof door.tell>[0]["command"]) =>
@@ -116,10 +135,13 @@ export const make = Effect.gen(function* () {
       const held = (yield* door.state(MATE_MESSAGES_OWNER)).messages[message.id];
       if (held !== undefined) return yield* send({ type: "message-taken", id: message.id });
       const ownerUserId = yield* owner.owner;
+      // Kept before it is said taken: HQ lets go of its pictures then, and sends it again until.
+      const pictures = yield* carried.keep(message);
       const result = yield* tellOwner(`mate-message-take:${message.id}`, {
         _tag: "TakeMessage",
         message,
         ownerUserId: typeof ownerUserId === "string" ? ownerUserId : null,
+        pictures,
       });
       if (result._tag === "Accepted")
         yield* Effect.logInfo("zerops mate messages: a message was taken", {
@@ -174,30 +196,59 @@ export const make = Effect.gen(function* () {
    */
   const tellEnds = (send: (frame: MessageUp) => Effect.Effect<void>) =>
     Effect.gen(function* () {
+      /** An end, with the pictures its words carry to `asker`. */
+      const tellEnd = (
+        id: string,
+        ended: Parameters<typeof endedUp>[1],
+        asker: MateMessageFrom | null,
+      ) =>
+        Effect.flatMap(
+          ended.words === null ? Effect.succeed([]) : carried.carry(ended.words, asker),
+          (pictures) => send(endedUp(id, ended, pictures)),
+        );
+      /** A follow-up, likewise. */
+      const tellFollowUp = (followUp: FollowUpToTell, asker: MateMessageFrom | null) =>
+        Effect.flatMap(carried.carry(followUp.words, asker), (pictures) =>
+          send(followUpUp(followUp, pictures)),
+        );
       const state = yield* door.state(MATE_MESSAGES_OWNER);
       yield* Effect.forEach(
         Object.entries(state.messages),
-        ([id, record]) => (record.phase === "ended" ? send(endedUp(id, record)) : Effect.void),
+        ([id, record]) =>
+          record.phase === "ended" ? tellEnd(id, record, askerOf(record.message)) : Effect.void,
         { discard: true },
       );
       yield* Effect.forEach(
         Object.keys(state.followUps).flatMap((askId) => followUpsToTell(state, askId)),
-        (followUp) => send(followUpUp(followUp)),
+        (followUp) => tellFollowUp(followUp, state.followUps[followUp.inReplyTo]?.asker ?? null),
         { discard: true },
       );
       yield* Stream.runForEach(door.subscribe(MATE_MESSAGES_OWNER, state.headSeq), (event) =>
         Effect.gen(function* () {
-          if (event._tag === "MessageEnded") return yield* send(endedUp(event.messageId, event));
-          if (event._tag !== "MessageAcked" && event._tag !== "FollowUpSaid") return;
+          if (
+            event._tag !== "MessageEnded" &&
+            event._tag !== "MessageAcked" &&
+            event._tag !== "FollowUpSaid"
+          )
+            return;
           const now = yield* door.state(MATE_MESSAGES_OWNER);
+          if (event._tag === "MessageEnded") {
+            const record = now.messages[event.messageId];
+            return yield* tellEnd(
+              event.messageId,
+              event,
+              record === undefined ? null : askerOf(record.message),
+            );
+          }
           const askId = event._tag === "MessageAcked" ? event.messageId : event.askId;
           const told = followUpsToTell(now, askId);
+          const asker = now.followUps[askId]?.asker ?? null;
           // A follow-up said goes up alone; an ask's ack lets every one of it go up.
           yield* Effect.forEach(
             event._tag === "FollowUpSaid"
               ? told.filter((followUp) => followUp.id === event.followUpId)
               : told,
-            (followUp) => send(followUpUp(followUp)),
+            (followUp) => tellFollowUp(followUp, asker),
             { discard: true },
           );
         }),
