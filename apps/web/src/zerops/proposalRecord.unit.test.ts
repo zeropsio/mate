@@ -143,3 +143,20 @@ it("CDS-DECISIONAWAY: A card that waits reads HQ again when the Mate's decisions
     asked: 2,
   });
 });
+
+// witness: apps/web/src/zerops/proposalRecord.ts | done: 3, → done: 2,
+it("CDS-DECISIONCORRECTED: When HQ corrects a failed approval to done, the open card shows done without a reload", async () => {
+  const held: HqProposalDecision[] = [{ ...DONE, outcome: "failed", words: "No answer yet." }];
+  const hq = hqThatMisses(0, held);
+  const record = makeProposalRecord(tab().listen);
+  await record.read(hq.at, [DONE.id]);
+  await record.heard(hq.at, DONE.id, "t-1");
+  const before = entryOf(record, DONE.id).state;
+  held[0] = DONE;
+  await record.heard(hq.at, DONE.id, "t-2");
+  expect({ before, after: entryOf(record, DONE.id).state, asked: hq.asked.length }).toEqual({
+    before: "failed",
+    after: "done",
+    asked: 2,
+  });
+});

@@ -134,7 +134,7 @@ function hqWriteOf(decision: ProposalDecision, projectId: string): HqProposalDec
 
 const REACH: Readonly<Record<ProposalDecision["state"], number>> = {
   running: 1,
-  done: 2,
+  done: 3,
   failed: 2,
   declined: 2,
 };
@@ -419,16 +419,16 @@ export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
       }
     },
     /**
-     * A decision of the Mate's proposals, heard: a card still undecided or running reads HQ again
-     * once `decided` is past what it last heard, also when it moved while the card was off the
-     * screen.
+     * When `decided` changes, undecided, running and failed cards read HQ again, even after time off screen.
+     * A late answer can cause HQ to correct a failed approval to done.
      */
     async heard(at: ProposalDecisionsAt, id: string, decided: string | undefined): Promise<void> {
       const first = !heardAt.has(id);
       if (!first && heardAt.get(id) === decided) return;
       heardAt.set(id, decided);
       const state = decisions[id]?.state;
-      if (first || (state === undefined ? decided === undefined : state !== "running")) return;
+      if (first || state === "done" || state === "declined") return;
+      if (state === undefined && decided === undefined) return;
       await this.reread(at, id);
     },
     /**
@@ -573,8 +573,8 @@ export function useProposalOperationId(id: string): string | undefined {
  * operation carrying out its approval stands in navigation: while it runs, each change of it reads
  * HQ's decision again, so every tab draws the end HQ recorded. When a proposal of the
  * conversation's Mate was last decided (`mateProposalsDecidedAt`, HQ's mate-detail) moves, an
- * undecided or running card reads again, so another person's Send or Not now, or an approval HQ took
- * back, reaches every open tab.
+ * undecided, running or failed card reads again. Every open tab sees another person's Send or Not now
+ * and any approval that HQ takes back or corrects.
  * Never on a timer: a repeated read hides a missing event and loads HQ.
  */
 export function useProposalDecision(
