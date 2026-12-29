@@ -80,6 +80,53 @@ it("AK-TELLKEPT: Words told to a crew from its Draft's sheet stay in their open 
   ]);
 });
 
+// witness: apps/web/src/components/ask/CrewWorker.tsx |           onReply(draft.reply, answer, () => { →           onReply(reply, answer, () => {
+it("AK-REPLYBEGUN: Of two questions open at once, words begun on one are sent to that one though the card shows the other by then, on a Mate that names its questions and on an older one, and refused they stay and go there again; breaks: an answer reaches the crewmate who did not ask it, or is lost where the Mate refuses it", () => {
+  const sentTo = (named: boolean) => {
+    const asks = (handle: string, taskId: string | null): CrewCardReply => ({
+      kind: "answer",
+      handle,
+      taskId,
+      ...(named ? { replyKey: `question:${handle}` } : {}),
+      choices: [],
+      placeholder: "Answer",
+    });
+    const sent: Array<string> = [];
+    let shows: (reply: CrewCardReply) => void = () => {};
+    const Host = () => {
+      const draftState = useReplyDraft();
+      const [reply, setReply] = useState(asks("nico", "t-2"));
+      shows = setReply;
+      return (
+        <CrewReplyField
+          draftState={draftState}
+          // The Mate refuses each: `taken` never runs.
+          onReply={(to, text) => sent.push(`${text} → ${to.handle} ${to.taskId}`)}
+          reply={reply}
+        />
+      );
+    };
+    let drawn!: ReactTestRenderer;
+    act(() => {
+      drawn = create(<Host />);
+    });
+    act(() => {
+      const typed = { value: "Size six" };
+      drawn.root
+        .findByType("input")
+        .props.onChange({ target: typed, currentTarget: typed, nativeEvent: {} });
+    });
+    act(() => shows(asks("lea", "t-1")));
+    const submit = () =>
+      act(() => drawn.root.findByType("form").props.onSubmit({ preventDefault: () => {} }));
+    submit();
+    submit();
+    return { sent, words: String(drawn.root.findByType("input").props.value) };
+  };
+  const kept = { sent: ["Size six → nico t-2", "Size six → nico t-2"], words: "Size six" };
+  expect([sentTo(true), sentTo(false)]).toEqual([kept, kept]);
+});
+
 // witness: apps/web/src/components/ask/CrewWorker.tsx | current !== null && sameReply(current.reply, reply) ? null : current, → null,
 it("AK-CHOICEKEEPS: A choice the Mate took empties the field of words begun on the same question and leaves words begun on another crewmate's; breaks: answering one crewmate by a choice deletes the unsent answer to another", () => {
   const asks = (handle: string, taskId: string): CrewCardReply => ({

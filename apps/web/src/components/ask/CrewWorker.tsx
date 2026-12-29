@@ -42,7 +42,6 @@ import {
   type CrewCardPress,
   type CrewCardReply,
   type CrewPressUnderWay,
-  replyFor,
   sameReply,
   replyUnderPress,
   type CrewOnCard,
@@ -966,7 +965,7 @@ export function CrewReplyField({
         onSubmit={(event) => {
           event.preventDefault();
           if (draft === null || answer.length === 0 || held) return;
-          onReply(replyFor(draft.reply, reply), answer, () => {
+          onReply(draft.reply, answer, () => {
             setDraft((current) => (current === draft ? null : current));
           });
         }}

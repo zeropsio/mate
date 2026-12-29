@@ -8,7 +8,6 @@ import {
   type CrewProposal,
   crewCardSheet,
   crewOnCard,
-  replyFor,
   withCrewPress,
   crewTaskTitle,
 } from "./crewOnCard.logic";
@@ -663,25 +662,6 @@ it("AK-CREWANSWER: An answer under way says its working word where the reader ga
     { held: true, working: { text: "Accept plan", word: "Answering…", cue: false } },
     { held: true, working: null },
   ]);
-});
-
-// witness: apps/web/src/components/ask/crewOnCard.logic.ts | begun.replyKey === undefined && shown.replyKey === undefined ? shown : begun; → shown;
-it("AK-REPLYBEGUN: Words begun on one question go to that question though the card shows the next, and words for the lead stay the lead's; where the Mate names no question they go to the one shown; breaks: a typed answer answers a newer question, or nobody can answer a Mate on an older version", () => {
-  const answer = (handle: string, replyKey?: string) => ({
-    kind: "answer" as const,
-    handle,
-    taskId: null,
-    choices: [],
-    placeholder: "",
-    replyKey,
-  });
-  const tell = { ...answer("lead"), kind: "tell" as const };
-  const [first, next] = [answer("lead", "question:lead:1"), answer("lead", "question:lead:2")];
-  expect([
-    replyFor(first, next),
-    replyFor(tell, next),
-    replyFor(answer("erik"), answer("lead")),
-  ]).toEqual([first, tell, answer("lead")]);
 });
 
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |           : [CREW_TASK_WORDS.takesTurnAfter(name, behind)]), →           : []),

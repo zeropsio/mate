@@ -296,13 +296,6 @@ export function replyUnderPress(
   };
 }
 
-/**
- * Where words begun on `begun` go once the card shows `shown`: to what they were begun on, or to
- * what is shown where the Mate names neither.
- */
-export const replyFor = (begun: CrewCardReply, shown: CrewCardReply): CrewCardReply =>
-  begun.replyKey === undefined && shown.replyKey === undefined ? shown : begun;
-
 /** Both answer the one question, or tell the one lead. */
 export const sameReply = (one: CrewCardReply, other: CrewCardReply): boolean =>
   one.kind === other.kind &&
