@@ -1,8 +1,9 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { beforeEach, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import { useComposerDraftStore, type ComposerImageAttachment } from "./composerDraftStore";
+import { createMemoryStorage } from "./lib/storage";
 import { closeAccountLifetime, openAccountLifetime } from "./zerops/accountLifetime";
 import {
   beginPictureReads,
@@ -37,7 +38,21 @@ const pressed = (send: HeldSend = PRESS) => {
   return target;
 };
 
-beforeEach(() => openAccountLifetime("held-sends"));
+// A page of its own, as the product always has: the account's close writes the drafts' waiting save
+// there, never into whatever test runs next.
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+beforeEach(() => {
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: Object.assign(new EventTarget(), { localStorage: createMemoryStorage() }),
+  });
+  openAccountLifetime("held-sends");
+});
+afterEach(async () => {
+  await closeAccountLifetime();
+  if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+  else Reflect.deleteProperty(globalThis, "window");
+});
 
 // The table of the decision: what a waiting send does in each state its composer can stand in.
 const OPENING = {
