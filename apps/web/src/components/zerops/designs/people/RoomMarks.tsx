@@ -58,6 +58,7 @@ import {
   type BringBackOffer,
   type DesignSessionState,
   type DesignSessionStore,
+  type HandTone,
   type PageHeld,
 } from "../designSession";
 import type { ToFrame } from "../frame/protocol";
@@ -88,8 +89,10 @@ import {
   lookSaid,
   pointerSaid,
   type RoomPoint,
+  type RoomTone,
   type RoomValues,
   type RoomView,
+  TONE_MOST,
 } from "~/zerops/designs/designRoom";
 import { formatMateFace } from "@t3tools/shared/mateFaces";
 
@@ -107,6 +110,8 @@ const PATH_MS = 120;
 const PATH_STEP_MS = 15;
 /** The least time between two values of a drag said: the others pass through those between. */
 const LOOK_STEP_MS = 40;
+/** How long a tone let go into a change is said as such before it is taken away. */
+const TONE_KEPT_SAID_MS = 2000;
 /**
  * How long the Mate's words of a file's happenings gather before they are said together, one note
  * for all that came close together.
@@ -576,7 +581,43 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
       });
     });
   }, [tell, store]);
+
+  // The theme's value the hand drags, as it goes (a hue, a shade, a number): the others' pages
+  // show it, never a change. Let go into a change, it is said so a moment, for their pages to hold
+  // it until that change is drawn; broken off, it goes at once.
+  useEffect(() => {
+    if (!tell) return;
+    let was = store.getState().handTone;
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    const off = store.subscribe((state) => {
+      const tone = state.handTone;
+      if (tone === was) return;
+      was = tone;
+      clearTimeout(quiet);
+      const said = tone === null || tone.ended === "dropped" ? null : toneSaid(tone);
+      tell.want({ tone: said });
+      if (said?.l === 1) quiet = setTimeout(() => tell.want({ tone: null }), TONE_KEPT_SAID_MS);
+    });
+    return () => {
+      clearTimeout(quiet);
+      off();
+    };
+  }, [tell, store]);
 }
+
+/** The theme's value this person drags, as the room says it; none past its bound. */
+const toneSaid = (tone: HandTone): RoomTone | null =>
+  tone.name.length > TONE_MOST ||
+  tone.value.length > TONE_MOST ||
+  (tone.theme?.length ?? 0) > TONE_MOST
+    ? null
+    : {
+        n: tone.name,
+        v: tone.value,
+        t: Math.round(performance.now()),
+        ...(tone.theme === null ? {} : { th: tone.theme }),
+        ...(tone.ended === "kept" ? { l: 1 as const } : {}),
+      };
 
 /** A few chosen elements' ids, so another page names them before it holds this text. */
 const idsOf = (store: DesignSessionStore, screen: string, nodes: ReadonlyArray<NodeId>) => {
@@ -1378,6 +1419,41 @@ interface HeardTyping extends Typing {
  * so their letters stand at once and each frame is told one line once; an element gone takes them
  * along. Only here is it decided what of the room's typing stands: a frame lays the line it is told.
  */
+/**
+ * The theme's values others drag, on every page here that uses them (`hearTone`), each person's
+ * apart, two at once both; taken away as they go, or held until the change they were let go into
+ * is drawn. Read again as the files change: a page that comes to use the variable shows it too.
+ */
+function useHeardTones(people: ReadonlyArray<RoomPerson>) {
+  const store = useDesignSessionStore();
+  const files = useDesignSession((s) => s.files);
+  const heard = useRef(new Map<string, string>());
+  const tones = people.flatMap((person) =>
+    person.here.tone ? [[person.id, person.here.tone] as const] : [],
+  );
+  const key = JSON.stringify(tones);
+  useEffect(() => {
+    const now = new Map<string, string>();
+    for (const [who, tone] of JSON.parse(key) as Array<[string, RoomTone]>) {
+      now.set(who, JSON.stringify(tone));
+      store.getState().hearTone(who, {
+        name: tone.n,
+        theme: tone.th ?? null,
+        value: tone.v,
+        kept: tone.l === 1,
+      });
+    }
+    for (const who of heard.current.keys()) if (!now.has(who)) store.getState().hearTone(who, null);
+    heard.current = now;
+  }, [key, files, store]);
+  useEffect(
+    () => () => {
+      for (const who of heard.current.keys()) store.getState().hearTone(who, null);
+    },
+    [store],
+  );
+}
+
 function useHeardLines(people: ReadonlyArray<RoomPerson>) {
   const store = useDesignSessionStore();
   // What is saved here meanwhile (somebody's words their field has not taken in yet) stands in the
@@ -1650,6 +1726,7 @@ export const RoomMarks = memo(function RoomMarks({
   readonly onPlateSize: (plate: string, size: { width: number; height: number }) => void;
 }) {
   useHeardLines(people);
+  useHeardTones(people);
   const hands = useHands(people);
   // A step heard over the room stands while the seat that made it is here.
   const store = useDesignSessionStore();

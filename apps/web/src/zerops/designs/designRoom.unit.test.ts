@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { drawnNames, seatNames, type RoomSeat } from "./designRoom";
+import { drawnNames, readHere, seatNames, type RoomSeat } from "./designRoom";
 
 const seat = (personId: string, called: string, mateId: string | null): RoomSeat => ({
   id: `${personId}\u0000${mateId ?? ""}`,
@@ -48,4 +48,18 @@ it("ROOM-DRAWN: Who drew, in every note, is named as seats are: a person alone b
     "Ana · Mira",
   ]);
   expect(said([by("ana", "Ana", "mira")], "ana", "juno")).toEqual(["You · Mira"]);
+});
+
+// witness: apps/web/src/zerops/designs/designRoom.ts |   const v = short(value.v, TONE_MOST); →   const v = short(value.v, 4096);
+it("ROOM-TONE: The theme's value another person drags is read as they said it, its variable, theme, value, time and let-go, and left out whole where a part is missing or past its bound; breaks: a peer's long value is laid on every page here, or one without a variable breaks the canvas", () => {
+  expect(
+    readHere({ tone: { n: "--color-sky", th: "dark", v: "#38bdf8", t: 1200, l: 1 } }).tone,
+  ).toEqual({ n: "--color-sky", th: "dark", v: "#38bdf8", t: 1200, l: 1 });
+  expect(readHere({ tone: { n: "--color-sky", v: "#38bdf8", t: 1200 } }).tone).toEqual({
+    n: "--color-sky",
+    v: "#38bdf8",
+    t: 1200,
+  });
+  expect(readHere({ tone: { n: "--color-sky", v: "x".repeat(65), t: 1 } }).tone).toBeUndefined();
+  expect(readHere({ tone: { v: "#38bdf8", t: 1 } }).tone).toBeUndefined();
 });

@@ -94,6 +94,23 @@ export interface RoomLook extends RoomElements {
   readonly l?: 1;
 }
 
+/**
+ * The value of a theme's variable a person drags while it goes (`n` the variable, `th` the theme it
+ * is a value of, none: the theme every page stands in without one, `v` the value, `t` its time on
+ * the hand's clock); with `l`, let go into a change, which the others' pages take over. A picture,
+ * never a change.
+ */
+export interface RoomTone {
+  readonly n: string;
+  readonly th?: string;
+  readonly v: string;
+  readonly t: number;
+  readonly l?: 1;
+}
+
+/** The longest a tone's variable, theme or value is said. */
+export const TONE_MOST = 64;
+
 /** The most a look says: elements, values of one, and the values before. */
 export const LOOK_MOST = { nodes: 8, values: 8, before: 3, value: 64 } as const;
 
@@ -271,6 +288,8 @@ export interface RoomHere {
   readonly box?: RoomBox | null;
   /** What they change by hand while they do it. */
   readonly look?: RoomLook | null;
+  /** The theme's value they drag while it goes. */
+  readonly tone?: RoomTone | null;
 }
 
 /** The Mate a seat is at, as its face shows it. */
@@ -491,6 +510,23 @@ function readAllValues(value: unknown, count: number): ReadonlyArray<RoomValues>
   return all.every((one) => one !== null) ? (all as ReadonlyArray<RoomValues>) : null;
 }
 
+/** A tone as said, each part within its bound; none where a part is missing or too long. */
+export function readTone(value: unknown): RoomTone | null {
+  if (!isRecord(value)) return null;
+  const n = short(value.n, TONE_MOST);
+  const v = short(value.v, TONE_MOST);
+  const t = number(value.t);
+  const th = value.th === undefined ? undefined : short(value.th, TONE_MOST);
+  if (n === null || v === null || t === null || th === null) return null;
+  return {
+    n,
+    v,
+    t,
+    ...(th === undefined ? {} : { th }),
+    ...(value.l === 1 ? { l: 1 as const } : {}),
+  };
+}
+
 function readLook(value: unknown): RoomLook | null {
   const elements = readElements(value);
   if (elements === null || !isRecord(value) || elements.n.length > LOOK_MOST.nodes) return null;
@@ -614,5 +650,7 @@ export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
   if (box) here.box = box;
   const look = readLook(value.look);
   if (look) here.look = look;
+  const tone = readTone(value.tone);
+  if (tone) here.tone = tone;
   return here;
 }

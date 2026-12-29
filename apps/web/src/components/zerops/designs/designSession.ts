@@ -288,6 +288,27 @@ export interface HandLook {
   readonly ended: "kept" | "dropped" | null;
 }
 
+/**
+ * The value of a theme's variable this person drags now (`previewToken`), for the others in the
+ * room to see on their pages while it goes; `ended`: let go into a change, or broken off.
+ */
+export interface HandTone {
+  readonly name: string;
+  /** The theme it is a value of; null: the theme every page stands in without one. */
+  readonly theme: string | null;
+  readonly value: string;
+  readonly ended: "kept" | "dropped" | null;
+}
+
+/** A variable's value another person drags, as their room says it (`DesignSession.hearTone`). */
+export interface HeardTone {
+  readonly name: string;
+  readonly theme: string | null;
+  readonly value: string;
+  /** Let go into a change: it stands until the page holding that change is drawn. */
+  readonly kept: boolean;
+}
+
 /** What a hand is doing right now; world coordinates. */
 export type CanvasDrag =
   | { readonly kind: "pan" }
@@ -702,6 +723,8 @@ export interface DesignSessionState {
   readonly previewing: ReadonlyArray<string>;
   /** What this person's hand changes now, for the others in the room to see while it goes. */
   readonly handLook: HandLook | null;
+  /** The theme's value this person drags now, for the others in the room (`HandTone`). */
+  readonly handTone: HandTone | null;
   /** Whose steps were heard last over the room: what their hand let go is in the page now. */
   readonly heardFrom: { readonly seat: string } | null;
   /**
@@ -1203,6 +1226,12 @@ export interface DesignSessionActions {
    * it takes it; nothing is saved. Null puts each back.
    */
   readonly previewToken: (name: string, theme: string | null, value: string | null) => void;
+  /**
+   * Another person's dragged value of a variable (`who`: theirs alone), shown on every page here
+   * that uses it, never written; null takes it away. Kept, it stands until each page draws anew
+   * (the change that holds it), a moment at most.
+   */
+  readonly hearTone: (who: string, tone: HeardTone | null) => void;
   /** Moves screens on the canvas: their places go into `design.json`. */
   /**
    * Puts screens at places of their own (out of their rows), as one change. `glide`: they move
@@ -1397,6 +1426,8 @@ const HEARD_MS = 45_000;
 const HEARD_CLOCK_MOST = 1_000_000;
 /** Pages a dragged value of a variable makes live, at most. */
 const PREVIEW_LIVE_MOST = 8;
+/** How long another person's value let go into a change waits on a page for that change at most. */
+const TONE_LANDS_MS = 1500;
 /** A page seen too small to go live: by its longer side, as a phone's page is narrow and tall. */
 const speck = (box: { readonly width: number; readonly height: number }, zoom: number) =>
   Math.max(box.width, box.height) * zoom < 64;
@@ -2832,6 +2863,8 @@ export function createDesignSession(
     /** Edits this canvas made, counted: a value let go into one was kept, else broken off. */
     let editsMade = 0;
     let editsAtLook = 0;
+    /** The theme as a dragged value's gesture began: a change of it in the same moment keeps it. */
+    let themeAtTone: string | undefined;
     let handEnds: ReturnType<typeof setTimeout> | undefined;
     /** The hand's look ends: kept or broken off, said so a while, then nothing. */
     const endHand = (ended: "kept" | "dropped") => {
@@ -4023,12 +4056,37 @@ export function createDesignSession(
      * A page's body where the variable dragged now shows on it: the page stands in that value's
      * theme (its own, else the canvas's). Null for any other page.
      */
-    const tokenBody = (screen: string): NodeId | null => {
+    const tokenBody = (screen: string, theme = tokenNow?.theme): NodeId | null => {
       const state = get();
       const tree = state.tree(screen);
-      if (tree === null || tokenNow === null) return null;
+      if (tree === null || theme === undefined) return null;
       const shown = chosenAround(tree, tree.body, { theme: state.screenTheme }, ["theme"]).theme;
-      return shown === tokenNow.theme ? tree.body : null;
+      return shown === theme ? tree.body : null;
+    };
+    /**
+     * Others' dragged values of variables, by who drags: the pages each shows on, and the hold on
+     * the frames of those in sight, so a picture follows too.
+     */
+    const heardTones = new Map<
+      string,
+      {
+        tone: HeardTone;
+        pages: ReadonlySet<string>;
+        readonly awake: Map<string, () => void>;
+        timer: ReturnType<typeof setTimeout> | undefined;
+      }
+    >();
+    /** Their value on one page's frame, as the frame shows others' hands (`carried`); null: gone. */
+    const toneOn = (who: string, screen: string, tone: HeardTone | null) => {
+      const port = frames.get(screen);
+      const body = tone === null ? null : tokenBody(screen, tone.theme);
+      port?.post({
+        kind: "carried",
+        who: `${who}\u0000tone`,
+        moves: {},
+        looks: tone === null || body === null ? {} : { [body]: { [tone.name]: tone.value } },
+        ...(tone?.kept === true ? { landing: TONE_LANDS_MS } : {}),
+      });
     };
     const see = (box: Box) => {
       const { view, viewport, insetLeft, insetRight, insetBottom } = get();
@@ -4140,6 +4198,7 @@ export function createDesignSession(
       woken: [],
       previewing: [],
       handLook: null,
+      handTone: null,
       heardFrom: null,
       shown: false,
       openAt: null,
@@ -5486,8 +5545,19 @@ export function createDesignSession(
           tokenShown = new Set();
           tokenNow = null;
           if (state.previewing.length > 0) set({ previewing: [] });
+          // The change it is let go into is written in the same moment, before or just after.
+          const tone = state.handTone;
+          if (tone !== null && tone.ended === null)
+            queueMicrotask(() => {
+              if (get().handTone !== tone) return;
+              const kept = get().files.get(THEME_FILE)?.text !== themeAtTone;
+              set({ handTone: { ...tone, ended: kept ? "kept" : "dropped" } });
+            });
           return;
         }
+        if (state.handTone === null || state.handTone.ended !== null)
+          themeAtTone = state.files.get(THEME_FILE)?.text;
+        set({ handTone: { name, theme, value, ended: null } });
         if (tokenPages?.name !== name || tokenPages.files !== state.files)
           tokenPages = { name, files: state.files, pages: pagesUsing(name, state.files) };
         tokenNow = { name, theme, value };
@@ -5525,6 +5595,57 @@ export function createDesignSession(
         ];
         if (seen.length !== previewing.length || seen.some((one, at) => previewing[at] !== one))
           set({ previewing: seen });
+      },
+      hearTone: (who, tone) => {
+        const was = heardTones.get(who);
+        const end = () => {
+          const held = heardTones.get(who);
+          if (held === undefined) return;
+          clearTimeout(held.timer);
+          for (const release of held.awake.values()) release();
+          heardTones.delete(who);
+        };
+        if (tone === null) {
+          for (const screen of was?.pages ?? []) toneOn(who, screen, null);
+          end();
+          return;
+        }
+        const state = get();
+        const pages = new Set(
+          pagesUsing(tone.name, state.files).filter(
+            (screen) => tokenBody(screen, tone.theme) !== null,
+          ),
+        );
+        for (const screen of was?.pages ?? []) if (!pages.has(screen)) toneOn(who, screen, null);
+        for (const screen of pages) toneOn(who, screen, tone);
+        const held = was ?? { tone, pages, awake: new Map(), timer: undefined };
+        held.tone = tone;
+        held.pages = pages;
+        heardTones.set(who, held);
+        // The largest pages in sight come live while it goes, as for one's own drag: a picture
+        // cannot follow it.
+        const inSight = [...pages].flatMap((screen) => {
+          const box = screenBox(state, screen);
+          return box === null || speck(box, state.view.zoom) || !screenInView(state, screen)
+            ? []
+            : [{ screen, area: box.width * box.height }];
+        });
+        const wanted = new Set(
+          inSight
+            .toSorted((a, b) => b.area - a.area)
+            .slice(0, PREVIEW_LIVE_MOST)
+            .map(({ screen }) => screen),
+        );
+        for (const [screen, release] of held.awake)
+          if (!wanted.has(screen)) {
+            release();
+            held.awake.delete(screen);
+          }
+        for (const screen of wanted)
+          if (!held.awake.has(screen)) held.awake.set(screen, get().keepAwake(screen));
+        // Let go into a change: its frames keep it until they draw that change; then it goes.
+        clearTimeout(held.timer);
+        held.timer = tone.kept ? setTimeout(end, TONE_LANDS_MS) : undefined;
       },
       preview: (screen, edit, keep) => {
         const letGo = keep === true && edit === null;
@@ -5748,6 +5869,8 @@ export function createDesignSession(
               set: { [tokenNow.name]: tokenNow.value },
             });
           }
+          for (const [who, { tone, pages }] of heardTones)
+            if (pages.has(screen)) toneOn(who, screen, tone);
           return;
         }
         frames.delete(screen);
