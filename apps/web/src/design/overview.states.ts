@@ -56,6 +56,16 @@ export default {
       shows: "known",
     },
     {
+      id: "reply-refused",
+      label: "A reply whose Mark done HQ refused: Read reply says why",
+      shows: "known",
+    },
+    {
+      id: "reply-unanswered",
+      label: "A reply whose Mark done got no answer: Read reply says so",
+      shows: "known",
+    },
+    {
       id: "asks-keys",
       label: "What waits in the organization; a schedule a Mate proposes, its key refused",
       shows: "known",

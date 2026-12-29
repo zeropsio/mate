@@ -973,6 +973,90 @@ export const OLD_KEY: ReadonlyArray<DayProject> = [
   },
 ];
 
+/**
+ * One project whose Mate replied to a task the viewer took and pressed Mark done on: HQ refused it
+ * in `refusal`'s words, or never answered (`null`).
+ */
+export function replyDay(refusal: string | null): EvidenceFixture<OverviewProps> {
+  const title = "Explain how the kettle's timer works";
+  const taken: HqAppTask = {
+    ...boardTask("kettle-reply", title, 1_400),
+    state: "taken",
+    taker: { kind: "person", userId: "studio-viewer", mateProjectId: "amos" },
+    ...hqFiled("kettle-reply", title, "taken"),
+  };
+  const day = overviewDay([
+    {
+      id: "kettle",
+      name: "Kettle",
+      mates: [{ id: "amos", name: "Amos", face: "coral" }],
+      tasks: [taken],
+      replied: { mate: "amos", title, minutes: 1_400 },
+    },
+  ]);
+  const owner = { orgId: projectFixtureOrg, appId: "kettle" };
+  const requestId = "kettle-done";
+  const record = JSON.stringify([
+    "hqAppTasks",
+    JSON.stringify([owner.orgId, owner.appId]),
+    "task",
+    taken.id,
+  ]);
+  const account = day.evidence.account;
+  if (account === undefined) return day;
+  return {
+    ...day,
+    evidence: {
+      ...day.evidence,
+      boardPresses: true,
+      account: {
+        ...account,
+        commits: [
+          ...account.commits,
+          {
+            kind: "rows",
+            scope: `hq:${owner.orgId}:task-source-request:${record}`,
+            generation: 0,
+            method: "read",
+            via: "hq-stream",
+            rows: [
+              {
+                family: "hqTaskSourceRequest",
+                id: record,
+                revision: { kind: "mate-link", sequence: 1 },
+                value: { requestId, after: null },
+              },
+            ],
+          },
+          {
+            kind: "operation-recorded",
+            requestId,
+            intent: {
+              kind: "task-source",
+              ...owner,
+              write: { kind: "task-done", taskId: taken.id },
+            },
+          },
+          refusal === null
+            ? { kind: "operation-uncertain", requestId }
+            : {
+                kind: "operation-receipt",
+                receipt: {
+                  requestId,
+                  operationId: requestId,
+                  executor: "hq",
+                  affected: [],
+                  handles: [],
+                  acceptance: { kind: "refused", reason: refusal },
+                  outcome: { kind: "pending" },
+                },
+              },
+        ],
+      },
+    },
+  };
+}
+
 /** What waits in the organization itself: a GitHub account to accept, a model provider's refused key. */
 export const ORGANIZATION_WAITS: ReadonlyArray<HqWait> = [
   { kind: "installation", key: "481516", need: "accept", since: minutesAgo(60), name: "leaf-labs" },

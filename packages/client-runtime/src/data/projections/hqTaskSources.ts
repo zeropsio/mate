@@ -111,11 +111,14 @@ const TASK_WRITE_UNRESOLVED = "No answer. The Board updates once there is one.";
 export function taskSourceWriteAction(record: OperationRecord | undefined): TaskWriteAction {
   if (record?.intent.kind !== "task-source") return { kind: "idle" };
   const verb = record.intent.write.kind;
-  return actionOf(
-    record,
-    () => verb,
-    (verb === "task-message" ? record.uncertainBecause : undefined) ?? TASK_WRITE_UNRESOLVED,
-  );
+  return {
+    ...actionOf(
+      record,
+      () => verb,
+      (verb === "task-message" ? record.uncertainBecause : undefined) ?? TASK_WRITE_UNRESOLVED,
+    ),
+    verb,
+  };
 }
 
 /**
@@ -204,6 +207,8 @@ interface AppTaskWritesKey {
  * Where this account's write stands; `verb` names which write it is.
  */
 export type TaskWriteAction = AutomationAction<TaskSourceWrite["kind"]> & {
+  /** Which write it is, on a refused or unanswered one too; absent: none was made. */
+  readonly verb?: TaskSourceWrite["kind"];
   /** HQ accepted this rule, but the read after the write failed. */
   readonly acceptedSchedule?: HqScheduleRule;
   /** Which HQ question the task-message was written for, even after a refusal. */

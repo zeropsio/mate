@@ -212,7 +212,7 @@ it("AD-ACCEPT-READ: An Accept says back HQ's mark of the words the person read; 
     ];
     expect({ said, action }).toEqual({
       said: ["m-old"],
-      action: { kind: "failed", words: ASK_CHANGED_WORDS },
+      action: { kind: "failed", verb: "task-approve", words: ASK_CHANGED_WORDS },
     });
   } finally {
     release();
@@ -252,7 +252,7 @@ it("AD-EDIT-READ: An edit of a task whose words somebody rewrote meanwhile says 
     ];
     expect({ said, action }).toEqual({
       said: ["m-old"],
-      action: { kind: "failed", words: EDIT_CHANGED_WORDS },
+      action: { kind: "failed", verb: "task-edit", words: EDIT_CHANGED_WORDS },
     });
   } finally {
     sources.close();
@@ -585,7 +585,11 @@ it("AD-SCHEDULE: Each schedule card keeps its own answer when another card in th
       expect(cards.action("B").kind).toBe("working");
       cards.list.resolve([cards.made]);
       await cards.refreshed();
-      expect(cards.action("A")).toEqual({ kind: "failed", words: cards.words });
+      expect(cards.action("A")).toEqual({
+        kind: "failed",
+        verb: "schedule-make",
+        words: cards.words,
+      });
       expect(cards.action("B")).toEqual({ kind: "done", verb: "schedule-make" });
       expect(cards.action("C").kind).toBe("idle");
     } finally {

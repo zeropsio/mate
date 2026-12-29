@@ -155,6 +155,8 @@ it("TI-ACTIVITY-SAID: Every act HQ records of a person has a sentence of its own
     merge_limit_lifted: "removed the limit on who may merge in the project Lark",
     ai_key_set: "saved an AI provider's key",
     ai_key_removed: "removed an AI provider's key",
+    voice_key_set: "set the organization's voice key",
+    voice_key_removed: "removed the organization's voice key",
     github_connected: "connected a GitHub App",
     github_suspended: "suspended a GitHub App",
     github_resumed: "resumed a GitHub App",

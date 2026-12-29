@@ -545,7 +545,6 @@ function ReplyBody({
   // Its Board is read while the reply is open: the offer of Mark done is the Board's.
   const markDone = useTaskMarkDone(mate.boardTask?.appId ?? null, mate.boardTask?.taskId);
   const reply = useTaskReply(mate.environmentId, mate.threadId);
-  const [marking, setMarking] = useState(false);
   return (
     <>
       {/* The reply whole, scrolling inside the row past about twelve lines. */}
@@ -558,16 +557,13 @@ function ReplyBody({
       </Text>
       <div className="flex flex-wrap gap-1.5">
         <Button
-          disabled={markDone === null || marking}
-          onClick={() => {
-            if (markDone === null) return;
-            setMarking(true);
-            void markDone();
-          }}
+          aria-busy={markDone.busy || undefined}
+          disabled={markDone.press === null || markDone.busy}
+          onClick={markDone.press ?? undefined}
           size="sm"
           variant="secondary"
         >
-          {marking ? <Spinner aria-hidden="true" size="xs" tone="busy" /> : null}
+          {markDone.busy ? <Spinner aria-hidden="true" size="xs" tone="busy" /> : null}
           Mark done
         </Button>
         <Button
@@ -578,6 +574,7 @@ function ReplyBody({
           Write back
         </Button>
       </div>
+      {markDone.failure === null ? null : <Failure cause={markDone.failure} size="line" />}
     </>
   );
 }

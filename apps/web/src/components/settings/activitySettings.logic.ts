@@ -254,6 +254,8 @@ const PEOPLE_ACTS: Readonly<
   }),
   ai_key_set: (entry) => ({ what: "saved an AI provider's key", line: providerSaid(entry) }),
   ai_key_removed: (entry) => ({ what: "removed an AI provider's key", line: providerSaid(entry) }),
+  voice_key_set: () => ({ what: "set the organization's voice key" }),
+  voice_key_removed: () => ({ what: "removed the organization's voice key" }),
   assistant_connected: (entry) => ({ what: "connected an app", line: entry.subjectLabel }),
   assistant_removed: (entry) => ({ what: "removed a connected app", line: entry.subjectLabel }),
   assistants_allowed: () => ({ what: "let members connect apps" }),

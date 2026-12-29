@@ -12,6 +12,8 @@ import {
   type OperationInput,
   type OperationResult,
   type Operations,
+  type AccountSettingsReads,
+  type SettingsReadKind,
 } from "@t3tools/client-runtime/data";
 import { fixtureOrganization, liveProjects, ORG } from "@t3tools/client-runtime/data/fixtures";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
@@ -67,6 +69,7 @@ import { GivenRunCards } from "~/components/chat/useEngineCardPaging";
 import { environmentProjects } from "~/state/projects";
 import { environmentThreadStateAtom } from "~/state/threads";
 import type { ChatMessage } from "~/types";
+import { SettingsReadHostsContext } from "~/zerops/accountSettingsReads";
 import { AccountDataContext, AccountStoreContext, type AccountData } from "~/zerops/accountData";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
 import { bindAccountFlow } from "~/zerops/accountForge";
@@ -180,6 +183,8 @@ export interface FlowEvidence {
    * (a picture ask's) or a sent picture's attachment id, the SVG each is drawn from.
    */
   readonly pictures?: Readonly<Record<string, string>>;
+  /** The Board's presses are offered here, as to a signed-in person; none is sent. */
+  readonly boardPresses?: true;
   /** What HQ answers a write pressed here, by the write's kind; any other is not sent. */
   readonly refusals?: Readonly<Record<string, HqWriteRefusal>>;
   /** The result HQ takes a write pressed here with, by the write's kind. */
@@ -385,6 +390,15 @@ const noAccountOperation = async () => {
   throw new Error("The design mount has no account connection.");
 };
 
+/** The Board's writes as a signed-in account holds them, every press unanswered (`boardPresses`). */
+const unsentBoard = {
+  target: { api: "", orgId: "" },
+  settingsReadHost: (_api: string, kind: SettingsReadKind) =>
+    kind === "taskSources"
+      ? { demandApp: holdNothing, doneTask: () => new Promise<null>(() => {}) }
+      : null,
+} as unknown as AccountSettingsReads;
+
 type HqWriteRefusal = Parameters<typeof hqRefusalWords>[0];
 
 /** The kit's executors, HQ's taking each write of `answers` and refusing each of `refusals`. */
@@ -584,13 +598,17 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
                   seeds={atomSeeds?.stopServices}
                   store={store}
                 >
-                  <ClientSettingsSeed settings={evidence.clientSettings}>
-                    {pictures === null ? (
-                      view
-                    ) : (
-                      <MateImagesContext value={pictures}>{view}</MateImagesContext>
-                    )}
-                  </ClientSettingsSeed>
+                  <SettingsReadHostsContext
+                    value={evidence.boardPresses === true ? unsentBoard : null}
+                  >
+                    <ClientSettingsSeed settings={evidence.clientSettings}>
+                      {pictures === null ? (
+                        view
+                      ) : (
+                        <MateImagesContext value={pictures}>{view}</MateImagesContext>
+                      )}
+                    </ClientSettingsSeed>
+                  </SettingsReadHostsContext>
                 </FixtureArrivals>
               </RunningNowFixture>
             </AccountOperationsContext>

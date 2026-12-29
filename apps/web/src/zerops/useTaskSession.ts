@@ -9,6 +9,7 @@
  * record the Board's Stop has (`appTaskWrites`). Its Put back is HQ's release, on whose word a crew
  * of the Mate that has the task up next lets go of it.
  */
+import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import { EnvironmentId, ThreadId, type MateTaskSource } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { useAtomValue } from "@effect/atom-react";
@@ -130,15 +131,37 @@ export function useTaskSession(
 /**
  * A task's Mark done where a list offers it beside its Mate's reply (a Needs you row), its Board
  * read while it is drawn: the press its conversation's card makes, offered where the Board offers
- * it (`useBoardOffers`), else `null`.
+ * it (`useBoardOffers`), and where HQ's answer to it stands.
  */
-export function useTaskMarkDone(appId: string | null, taskId: string | undefined) {
+export function useTaskMarkDone(appId: string | null, taskId: string | undefined): MarkDoneView {
   useAppTaskSource("hqAppTasks", appId);
   const offers = useBoardOffers(appId);
   const writes = useBoardTaskWrites(appId);
-  return taskId !== undefined && writes !== null && offers?.tasks?.[taskId]?.done === true
-    ? () => writes.done(taskId)
-    : null;
+  const { stops } = useAppTaskStops(appId, taskId === undefined ? [] : [taskId]);
+  if (taskId === undefined) return markDoneView(null, undefined);
+  const offered = writes !== null && offers?.tasks?.[taskId]?.done === true;
+  return markDoneView(offered ? () => void writes.done(taskId) : null, stops[taskId]);
+}
+
+export interface MarkDoneView {
+  /** `null` where the Board does not offer it. */
+  readonly press: (() => void) | null;
+  readonly busy: boolean;
+  /** Why the last press did not mark it done. */
+  readonly failure: string | null;
+}
+
+/** The task's record holds its latest write of any kind; only a Mark done's says anything here. */
+export function markDoneView(
+  offered: (() => void) | null,
+  action: TaskWriteAction | undefined,
+): MarkDoneView {
+  const own = action?.verb === "task-done" ? action : undefined;
+  return {
+    press: offered,
+    busy: own?.kind === "working",
+    failure: own?.kind === "failed" || own?.kind === "unresolved" ? own.words : null,
+  };
 }
 
 /**
