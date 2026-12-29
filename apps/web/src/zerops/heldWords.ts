@@ -229,19 +229,20 @@ export function mateUnlisted(
   return its.length > 0 && its.every((id) => without.has(id));
 }
 
-/** Whether a conversation has these words, said since their press. */
-export const conversationHas = (
+/** The message of a conversation that says these words since their press. */
+export const messageWith = (
   held: HeldWords,
   messages: ReadonlyArray<{
+    readonly id: string;
     readonly role: string;
     readonly text: string;
     readonly createdAt: string;
   }>,
-): boolean =>
-  messages.some(
+): string | undefined =>
+  messages.find(
     ({ role, text, createdAt }) =>
       role === "user" && text === held.text && Date.parse(createdAt) >= held.at,
-  );
+  )?.id;
 
 export function heldWordsStep(input: {
   readonly held: HeldWords;
@@ -255,7 +256,7 @@ export function heldWordsStep(input: {
   readonly read: boolean;
   /** What is read is the Mate's own word now, not a copy kept from before. */
   readonly live: boolean;
-  /** The conversation has the words already (`conversationHas`). */
+  /** The conversation has the words already (`messageWith`). */
   readonly has: boolean;
   /** The write to its conversation, as its act says it (`ActView`), and whether one is held. */
   readonly act: {

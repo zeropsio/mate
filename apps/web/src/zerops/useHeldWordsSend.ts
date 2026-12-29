@@ -9,14 +9,15 @@ import { useAtomValue } from "@effect/atom-react";
 import { useEffect } from "react";
 
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
+import { sentIn } from "~/composerWordsBack";
 import { useAccountOrgId } from "./accountData";
 import { mateDecision } from "./mateDecision.logic";
 import { endHeldWords } from "./heldWordsEnd";
 import {
-  conversationHas,
   heldWordsGoing,
   heldWordsStep,
   mateUnlisted,
+  messageWith,
   useHeldWords,
   type HeldWordsStep,
 } from "./heldWords";
@@ -68,6 +69,7 @@ export function useHeldWordsSend(held: HeldWords): void {
           userInputs: requests.userInputs,
           failure: undefined,
         });
+  const taken = detail === undefined ? undefined : messageWith(held, detail.messages);
   const step: HeldWordsStep = heldWordsStep({
     held,
     nowMs,
@@ -75,7 +77,7 @@ export function useHeldWordsSend(held: HeldWords): void {
     gone: deleted || (environmentId === null && unlisted),
     read: detail !== undefined && shell !== undefined,
     live: write.live,
-    has: detail !== undefined && conversationHas(held, detail.messages),
+    has: taken !== undefined,
     act: { ...write.act.view, pressed: write.act.which !== null },
     readOnly,
     started: shell?.latestUserMessageAt !== null,
@@ -97,6 +99,12 @@ export function useHeldWordsSend(held: HeldWords): void {
           write.answer(decision.requestId, decision.questionId, held.text, sent)
         )
           heldWordsGoing(held);
+        return;
+      case "sent":
+        // A reload took the send's answer: its words still come back if they are cancelled.
+        if (threadRef !== null && taken !== undefined)
+          sentIn(`${threadRef.environmentId}:${threadId}`).add(taken);
+        end(step);
         return;
       default:
         end(step);

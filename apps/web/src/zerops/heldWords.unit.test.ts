@@ -6,13 +6,13 @@ import {
   openAccountLifetime,
 } from "./accountLifetime.ts";
 import {
-  conversationHas,
   dropHeldWords,
   heldWordsAfterReload,
   heldWordsGoing,
   heldWordsStep,
   holdMateWords,
   mateUnlisted,
+  messageWith,
   useHeldWords,
 } from "./heldWords.ts";
 import type { HeldWords } from "./draftStorage.ts";
@@ -146,10 +146,15 @@ it("CDS-HELDWORDS-GONE: a Mate is gone once its organization's list, read whole 
 
 // witness: apps/web/src/zerops/heldWords.ts | && Date.parse(createdAt) >= held.at →
 it("CDS-HELDWORDS-HAS: a conversation has a closed tab's words once it says them since their press; breaks: a message the Mate took stands in its composer too and goes twice", () => {
-  const said = { role: "user", text: held.text, createdAt: new Date(held.at + 5).toISOString() };
-  expect(conversationHas(held, [said])).toBe(true);
-  expect(conversationHas(held, [{ ...said, createdAt: new Date(0).toISOString() }])).toBe(false);
-  expect(conversationHas(held, [{ ...said, role: "assistant" }])).toBe(false);
+  const said = {
+    id: "m1",
+    role: "user",
+    text: held.text,
+    createdAt: new Date(held.at + 5).toISOString(),
+  };
+  expect(messageWith(held, [said])).toBe("m1");
+  expect(messageWith(held, [{ ...said, createdAt: new Date(0).toISOString() }])).toBeUndefined();
+  expect(messageWith(held, [{ ...said, role: "assistant" }])).toBeUndefined();
 });
 
 // witness: apps/web/src/zerops/heldWords.ts | if (locks === undefined) take(); → if (locks !== undefined) take();
