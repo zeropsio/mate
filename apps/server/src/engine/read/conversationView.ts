@@ -42,7 +42,7 @@ import { wasCut } from "../domain/decide.carried.ts";
 import { isUsageWake } from "../domain/evolve.ts";
 import { usageWakeResumes } from "../domain/decide.queue.ts";
 import { isAutoCompaction } from "../domain/decide.runs.ts";
-import type { RunRecord } from "../domain/state.ts";
+import { type RunRecord, takenBackRun } from "../domain/state.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
 import { ENGINE_MIGRATIONS_TABLE } from "../store/migrations.ts";
 import { taskTitleOf } from "./conversationRow.ts";
@@ -373,11 +373,15 @@ export const readConversationView = (conversationId: ConversationId) =>
       ORDER BY ordinal
     `;
     // Runs brought in from before the engine stand in the rows alone: the newest of those is the last.
-    const endedLast = state.endedRuns.findLast((id) => !isHousekeeping(state.runs[id]));
+    // One taken back before it started is the last only when nothing else ended.
+    const takenBack = state.endedRuns.filter((id) => takenBackRun(state.runs[id]));
+    const endedLast = state.endedRuns.findLast(
+      (id) => !isHousekeeping(state.runs[id]) && !takenBack.includes(id),
+    );
     const [ended] = yield* sql<RunRow>`
       SELECT * FROM engine_run WHERE conversation_id = ${conversationId} AND state = 'ended'
         AND ${endedLast === undefined ? sql`NOT (${sql.literal(HOUSEKEEPING)})` : sql`run_id = ${endedLast}`}
-      ORDER BY ordinal DESC LIMIT 1
+      ORDER BY ${sql.in("run_id", takenBack)}, ordinal DESC LIMIT 1
     `;
     const runs = yield* Effect.forEach(notEnded, runOf);
     const on = runs.find((run) => ON.has(run.state));

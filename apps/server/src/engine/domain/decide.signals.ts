@@ -42,7 +42,7 @@ import {
   personStopped,
 } from "./decide.lostWork.ts";
 import { turnDueWakeId, expectAgentTurn, closeSession, sessionClosed } from "./decide.sessions.ts";
-import { asleepEnd } from "./decide.asleep.ts";
+import { asleep, asleepEnd } from "./decide.asleep.ts";
 import { queueRun, runOfSteer, settleLateSteers, unreadSteer } from "./decide.queue.ts";
 import {
   WATCHDOG_SILENCE_MS,
@@ -440,7 +440,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       // A turn that ends before it was seen to start still started: the message reached the agent.
       if (run.state === "sending") markStarted(b, run, null, signal.turn);
       const live = b.run(run.id);
-      const end = turnEnd(live, signal.outcome, refusedBy(b, live));
+      const end = turnEnd(live, signal.outcome, refusedBy(b, live), asleep(b.state, live));
       endRun(b, live, end, signal.source, undefined, endFacts(signal));
       if (end.kind === "usage-limit") limited(b, live, end.resetsAt);
       if (
@@ -589,15 +589,15 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       const item = b.state.items[id];
       if (item === undefined) {
         const own = runOfSteer(b.state, id);
-        if (own !== undefined && own.stopAsked === null) updatePerson(b, own, "refused");
+        if (own !== undefined && own.stopAsked === null) updatePerson(b, own, "refused", NOT_TAKEN);
         return;
       }
       if (!unreadSteer(item)) return;
       const run = b.state.runs[item.runId];
       // A Stop's own cancel: the message it leaves is the person's to take back.
       if (run !== undefined && run.stopAsked !== null) return;
-      const why = "The agent would not take it.";
-      const body = { ...item.body, delivery: { state: "refused" as const, at: b.now, why } };
+      const said = { state: "refused" as const, at: b.now, why: NOT_TAKEN };
+      const body = { ...item.body, delivery: said };
       b.emit({ _tag: "ItemUpdated", runId: item.runId, itemId: item.id, body });
       if (run === undefined || run.state === "ended")
         b.emit({ _tag: "ItemClosed", runId: item.runId, itemId: item.id, body });
@@ -746,8 +746,17 @@ const limitEnd = (
   ...(window === undefined ? {} : { window }),
 });
 
+/** Why a message its agent dropped was not delivered. */
+const NOT_TAKEN = "The agent would not take it.";
+
 /** What a turn's outcome makes of its run, said in one place; the source is always the bridge's. */
-const turnEnd = (run: RunRecord, outcome: TurnOutcome, driver: string | undefined): RunEnd => {
+const turnEnd = (
+  run: RunRecord,
+  outcome: TurnOutcome,
+  driver: string | undefined,
+  /** Its turn slept for good (`asleep`): the engine's close of its session ended nothing at work. */
+  slept: boolean,
+): RunEnd => {
   const stoppedBy = run.stopAsked?.by;
   switch (outcome.kind) {
     case "completed":
@@ -770,7 +779,7 @@ const turnEnd = (run: RunRecord, outcome: TurnOutcome, driver: string | undefine
     case "cut":
       return stoppedBy !== undefined
         ? { kind: "stopped", by: stoppedBy }
-        : run.awaitsMessage && outcome.cause === "session-closed"
+        : slept && outcome.cause === "session-closed"
           ? asleepEnd(run)
           : { kind: "crashed", reason: outcome.words ?? CUT_WORDS[outcome.cause] };
   }

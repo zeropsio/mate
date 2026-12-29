@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import { itemId, type EffectOutcome, type TurnHandle } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
+import { lastEndedRun } from "./state.ts";
 import {
   atWork,
   ended,
@@ -183,19 +184,21 @@ it("ED-STEER-OWN: A message that went into the agent's own turn and was refused,
     state: "running",
     personBody: { delivery: { state: "steered" } },
   });
-  for (const rest of [
-    [took, dropped],
-    [took, ownEnded, dropped],
-    [ownEnded, failed],
+  const refused = "The agent would not take it.";
+  for (const { rest, why } of [
+    { rest: [took, dropped], why: refused },
+    { rest: [took, ownEnded, dropped], why: refused },
+    { rest: [failed], why: "gone" },
+    { rest: [ownEnded, failed], why: "gone" },
   ]) {
     const said = play([...inOwnTurn, ...rest]);
     expect(said.events.at(-1)).toMatchObject({ _tag: "ItemUpdated", itemId: own });
-    expect(said.state.runs[r(2)]?.personBody?.delivery.state).toBe("refused");
+    expect(said.state.runs[r(2)]?.personBody?.delivery).toMatchObject({ state: "refused", why });
   }
   expect(play([...inOwnTurn, took, stop(), dropped]).events).toEqual([]);
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | const unjoined = takenBack → const unjoined = takenBack && folded === null
+// witness: apps/server/src/engine/domain/evolve.ts | const unjoined = unsent → const unjoined = unsent && folded === null
 it("ED-BACK-CONTINUE: A Continue taken back before it was sent leaves the turn a restart cut as it was, to be continued again; breaks: the card says the work goes on and Continue is refused, though nothing will ever go on", () => {
   const cut = [
     ...running,
@@ -214,9 +217,13 @@ it("ED-BACK-CONTINUE: A Continue taken back before it was sent leaves the turn a
   const press = send("Continue", { continues: r(1) });
   expect(play([...cut, press]).state.runs[r(1)]?.end).toMatchObject({ continuedBy: r(2) });
   const back = [...cut, press, withdraw(2)];
+  // The turn that waits stays the one the conversation's header names.
+  expect(lastEndedRun(play(back).state)?.id).toBe(r(1));
   expect(play(back).state.runs[r(1)]?.end).toMatchObject({
     kind: "cut-by-restart",
     continuedBy: null,
   });
   expect(play([...back, press]).decision._tag).toBe("Accept");
+  // Stopped before it was sent, it went on with nothing either.
+  expect(play([...cut, press, stop()]).state.runs[r(1)]?.end).toMatchObject({ continuedBy: null });
 });

@@ -122,6 +122,13 @@ it("ED-ASLEEP-UNREACHED: A turn asleep whose end the driver could not ask for, o
   }
 });
 
+// witness: apps/server/src/engine/domain/decide.signals.ts | slept && outcome.cause === "session-closed" → run.awaitsMessage && outcome.cause === "session-closed"
+it("ED-ASLEEP-CUT: Work its agent still does after its person dismissed a question reads as broken off when another reason closes its session (a sign-out), never as done; breaks: a sign-out in the middle of the work leaves a finished card, and nobody goes on with it", () => {
+  const signedOut: Command = { _tag: "CloseSession", reason: "signed-out" };
+  const cut = play([...asleep, signedOut, ended(1, { kind: "cut", cause: "session-closed" })]);
+  expect(cut.state.runs[r(1)]).toMatchObject({ end: { kind: "crashed" } });
+});
+
 // witness: apps/server/src/engine/domain/decide.questions.ts | // At rest, the session it kept open is idle from now. → return;
 it("ED-DISMISS-IDLE: The last question of a conversation at rest closed, by its person or its driver, starts the session's idle time again; breaks: a dismissed question leaves the agent's process running until the next message", () => {
   const idle = (scene: ReturnType<typeof play>) =>

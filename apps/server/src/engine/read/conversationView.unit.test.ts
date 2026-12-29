@@ -114,7 +114,7 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
-// witness: apps/server/src/engine/read/conversationView.ts | state.endedRuns.findLast((id) => → state.endedRuns.find((id) =>
+// witness: apps/server/src/engine/read/conversationView.ts | const endedLast = state.endedRuns.findLast( → const endedLast = state.endedRuns.find(
 it.effect(
   "RS-ENDEDLAST: A conversation's last ended run is the one that ended last, in its row and its header, though a usage limit's resume queued after it ended before it; breaks: a message that failed after the resume reads as done, and nobody is told",
   () =>
@@ -220,6 +220,53 @@ it.effect(
         lastPerson: view?.lastPerson?.text,
         latestAsk: view?.latestAsk?.text,
       }).toStrictEqual({ lastPerson: "Fix the footer", latestAsk: "Fix the footer" });
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/read/conversationView.ts | && !takenBack.includes(id), → || takenBack.includes(id),
+it.effect(
+  "RS-BACK-LAST: A press or a message taken back before it started is not the conversation's last ended run while another ended: the turn a restart cut, or one that failed, stays it, and one taken back alone still is; breaks: Continue taken back leaves the row at rest, and nothing says the work waits",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const lastAfter = Effect.fnUntraced(function* (commands: ReadonlyArray<Command>) {
+        const sql = yield* SqlClient.SqlClient;
+        const { state } = yield* drive(store, initialState(conversation), commands, T0);
+        const view = yield* readConversationView(conversation);
+        expect(headerOf(state).latestRunId).toBe(view?.lastEnded?.id);
+        for (const table of ["event", "run", "item", "effect", "request", "wake", "conversation"])
+          yield* sql`DELETE FROM ${sql(`engine_${table}`)}`;
+        return view?.lastEnded;
+      });
+      const back: Command = { _tag: "Withdraw", runId: r(2) };
+      const begun = [send("Fix the footer"), prepared(1), opened(1), sent(1)];
+      const failed = [...begun, signal({ kind: "session-exited", reason: "exit 137" })];
+      expect(yield* lastAfter([...failed, send("Try again"), back])).toMatchObject({
+        id: r(1),
+        end: { kind: "crashed" },
+      });
+      const cut: ReadonlyArray<Command> = [
+        ...begun,
+        signal({
+          kind: "request-opened",
+          key: "q1",
+          ask: {
+            kind: "question",
+            questions: [{ id: "0", question: "Which?" }],
+            dismissible: false,
+          },
+          answerable: true,
+        }),
+        { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] },
+      ];
+      const press: Command = { _tag: "Send", text: "Continue", continues: r(1) };
+      expect(yield* lastAfter([...cut, press, back])).toMatchObject({
+        id: r(1),
+        end: { kind: "cut-by-restart", continuedBy: null },
+      });
+      expect(
+        yield* lastAfter([send("Fix the footer"), { _tag: "Withdraw", runId: r(1) }]),
+      ).toMatchObject({ id: r(1), end: { kind: "stopped" } });
     }).pipe(Effect.provide(engine)),
 );
 

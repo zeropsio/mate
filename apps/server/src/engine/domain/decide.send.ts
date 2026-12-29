@@ -13,7 +13,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import type { ConversationState, RunRecord } from "./state.ts";
+import { type ConversationState, ownWords, type RunRecord } from "./state.ts";
 import { calledWith, toldWith } from "./told.ts";
 import { ENGINE_ACTOR, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { sleepingTurn } from "./decide.asleep.ts";
@@ -222,13 +222,6 @@ const stopWork = (b: StepBuilder): void => {
  * a person, never a task's brief, another Mate's message or the crew's.
  */
 const waitingWords = (run: RunRecord): boolean => run.state === "queued" && ownWords(run);
-
-/** Whether a run is a person's own message, whatever its state. */
-const ownWords = (run: RunRecord): boolean =>
-  run.trigger.kind === "person" &&
-  run.principal.kind === "person" &&
-  !run.maintenance &&
-  (run.personBody?.from.kind === "person" || run.personBody?.from.kind === "aimed");
 
 /** Ends a waiting message's run before any agent has it: the person took it back. */
 const withdrawRun = (b: StepBuilder, run: RunRecord): void => {

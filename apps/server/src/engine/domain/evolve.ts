@@ -386,12 +386,20 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               ],
             }))
           : state;
-      // One taken back before it was let start goes on with nothing: the run a restart cut waits again.
-      const takenBack = end.kind === "stopped" && folded?.admittedAt === null;
-      const unjoined = takenBack
+      // One stopped before its message was sent went on with nothing: the run a restart cut waits again.
+      const unsent = end.kind === "stopped" && folded?.turn === null;
+      const unjoined = unsent
         ? withRun(carried, folded.joins, (joined) =>
             joined.end?.kind === "cut-by-restart" && joined.end.continuedBy === folded.id
-              ? { ...joined, end: { ...joined.end, continuedBy: null } }
+              ? {
+                  ...joined,
+                  end: {
+                    ...joined.end,
+                    continuedBy: null,
+                    // One the engine queued goes on by itself no more.
+                    notContinued: joined.end.notContinued ?? "its person stopped it",
+                  },
+                }
               : joined,
           )
         : carried;

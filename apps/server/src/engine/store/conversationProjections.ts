@@ -83,10 +83,10 @@ const projectWith = (
         upsertRun(sql, state, event.joins, event.seq),
       );
     case "RunEnded":
-      // One taken back before it was let start leaves the run it would have gone on with as it was.
+      // One stopped before its message was sent leaves the run it would have gone on with as it was.
       return Effect.andThen(
         upsertRun(sql, state, event.runId, event.seq),
-        event.end.kind === "stopped" && state.runs[event.runId]?.admittedAt === null
+        event.end.kind === "stopped" && state.runs[event.runId]?.turn === null
           ? upsertRun(sql, state, state.runs[event.runId]?.joins ?? null, event.seq)
           : Effect.void,
       );

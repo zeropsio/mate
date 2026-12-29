@@ -379,6 +379,10 @@ where a test sentence names that row, and updates the row in the same commit.
   restart remembers the Stop: the run ends stopped by its person, is not continued, and nobody is
   woken for work the Stop was closing. _Why:_ A stopped turn read as cut by the restart and asked
   to go on. _Held by:_ ED-STOP-UNREACHED, ED-STOP-RESTART
+- A turn restarts cut and the Mate does not carry on by itself waits on its card with Continue. A
+  Continue taken back, or stopped before the agent had it, leaves the work waiting there still.
+  _Why:_ The card said the work went on, though nothing did. _Held by:_ CS-RESTART-WAITS,
+  ED-BACK-CONTINUE, ES-BACK-CONTINUE, RS-BACK-LAST
 - A message can be taken back until it is sent to the agent, also while its session opens; a Mate
   waiting for its update takes it back too. One joined with another on its way is refused, and says
   so. A message taken back is no work that came after a broken run: Try again stays. _Held by:_

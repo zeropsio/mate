@@ -428,9 +428,16 @@ export const redispatch = (b: StepBuilder): void => {
 type Delivery = "queued" | "delivered" | "steered" | "refused" | "unknown";
 
 /** A run's message reads as its delivery says, and so does each message folded into its turn. */
-export const updatePerson = (b: StepBuilder, run: RunRecord, delivery: Delivery) => {
+export const updatePerson = (
+  b: StepBuilder,
+  run: RunRecord,
+  delivery: Delivery,
+  /** Why it was not delivered, where that is known. */
+  why?: string,
+) => {
   if (run.personBody === null || run.trigger.kind !== "person") return;
-  const said = { state: delivery, at: delivery === "queued" ? null : b.now };
+  const at = delivery === "queued" ? null : b.now;
+  const said = { state: delivery, at, ...(why === undefined ? {} : { why }) };
   b.emit({
     _tag: "ItemUpdated",
     runId: run.id,

@@ -106,7 +106,7 @@ const lateSteer = (
   const item = b.state.items[steeredItem(id)];
   if (item === undefined) {
     const own = runOfSteer(b.state, steeredItem(id) as ItemId);
-    if (failure !== null && own !== undefined) updatePerson(b, own, notTaken(outcome));
+    if (failure !== null && own !== undefined) updatePerson(b, own, notTaken(outcome), failure);
     return;
   }
   if (!openSteer(item)) return;
@@ -284,7 +284,7 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
       const itemId = steeredItem(id);
       // A waiting message steered into the agent's own turn is its run's own message.
       if (run.trigger.kind === "person" && run.trigger.itemId === itemId) {
-        updatePerson(b, run, notTaken(outcome));
+        updatePerson(b, run, notTaken(outcome), failure);
         return;
       }
       steerFailed(b, itemId, outcome, failure);

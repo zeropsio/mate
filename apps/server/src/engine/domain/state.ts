@@ -682,9 +682,25 @@ export const initialState = (conversationId: ConversationId): ConversationState 
 export const activeRun = (state: ConversationState): RunRecord | undefined =>
   state.activeRunId === null ? undefined : state.runs[state.activeRunId];
 
-/** The run that ended last; one queued before it may have. */
+/** Whether a run is a person's own message, whatever its state. */
+export const ownWords = (run: RunRecord): boolean =>
+  run.trigger.kind === "person" &&
+  run.principal.kind === "person" &&
+  !run.maintenance &&
+  (run.personBody?.from.kind === "person" || run.personBody?.from.kind === "aimed");
+
+/**
+ * A person's own message taken back before it was let start: nothing came of it, so what ended
+ * before it stays the last that did.
+ */
+export const takenBackRun = (run: RunRecord | undefined): boolean =>
+  run !== undefined && run.end?.kind === "stopped" && run.admittedAt === null && ownWords(run);
+
+/** The run that ended last; one queued before it may have. One taken back only when nothing else ended. */
 export const lastEndedRun = (state: ConversationState): RunRecord | null =>
-  state.runs[state.endedRuns.at(-1) ?? ""] ?? null;
+  state.runs[
+    state.endedRuns.findLast((id) => !takenBackRun(state.runs[id])) ?? state.endedRuns.at(-1) ?? ""
+  ] ?? null;
 
 /**
  * Every run in a crewmate's chat, whoever it ran for, is its crew's to carry on: the engine arms no

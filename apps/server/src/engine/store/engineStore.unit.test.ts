@@ -101,7 +101,7 @@ const runCycle = (n: number): ReadonlyArray<Command> => [
 
 // witness: apps/server/src/engine/store/conversationProjections.ts | event.end.kind === "stopped" && state.runs → false && state.runs
 it.effect(
-  "ES-BACK-CONTINUE: The record of a run a restart cut says again that nothing goes on with it once the Continue its person pressed is taken back; breaks: every screen says the work goes on, and offers no Continue",
+  "ES-BACK-CONTINUE: The record of a run a restart cut says again that nothing goes on with it once the Continue its person pressed is taken back, or stopped before it was sent; breaks: every screen says the work goes on, and offers no Continue",
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -120,6 +120,8 @@ it.effect(
         { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] },
         { _tag: "Send", text: "Continue", continues: r(1) },
         { _tag: "Withdraw", runId: r(2) },
+        { _tag: "Send", text: "Continue", continues: r(1) },
+        { _tag: "Stop" },
       ]);
       const [cut] = yield* sql<{ readonly end_json: string }>`
         SELECT end_json FROM engine_run WHERE run_id = ${r(1)}
