@@ -131,23 +131,26 @@ export const makeGitReviewFiles = (git: GitProcess) => {
   const getReviewDiffFileContents = Effect.fn("getReviewDiffFileContents")(function* (
     input: ReviewDiffFileContentsInput,
   ) {
+    // Each side asks git only for what it reads: on a Zerops service every git call is an ssh
+    // round trip, so a deleted file never asks for the root and a new one never for the base.
     if (input.sourceKind === "working-tree") {
-      const repositoryRoot = yield* runGitStdout(
-        "GitVcsDriver.getReviewDiffFileContents.repositoryRoot",
-        input.cwd,
-        ["rev-parse", "--show-toplevel"],
-      ).pipe(Effect.map((value) => value.trim()));
-      if (repositoryRoot.length === 0) {
-        return yield* reviewDiffFileError(input, "Could not resolve the Git repository root.");
-      }
+      const readNewContents = Effect.gen(function* () {
+        const repositoryRoot = yield* runGitStdout(
+          "GitVcsDriver.getReviewDiffFileContents.repositoryRoot",
+          input.cwd,
+          ["rev-parse", "--show-toplevel"],
+        ).pipe(Effect.map((value) => value.trim()));
+        if (repositoryRoot.length === 0) {
+          return yield* reviewDiffFileError(input, "Could not resolve the Git repository root.");
+        }
+        return yield* readWorkingTreeReviewFile(input, repositoryRoot);
+      });
       const [oldContents, newContents] = yield* Effect.all(
         [
           input.changeType === "new"
             ? Effect.succeed("")
             : readReviewFileAtRevision(input, input.baseRef ?? "HEAD", input.oldPath),
-          input.changeType === "deleted"
-            ? Effect.succeed("")
-            : readWorkingTreeReviewFile(input, repositoryRoot),
+          input.changeType === "deleted" ? Effect.succeed("") : readNewContents,
         ],
         { concurrency: 2 },
       );
@@ -160,22 +163,24 @@ export const makeGitReviewFiles = (git: GitProcess) => {
         "Branch diff file expansion requires both base and head refs.",
       );
     }
-    const mergeBase = yield* runGitStdout(
-      "GitVcsDriver.getReviewDiffFileContents.mergeBase",
-      input.cwd,
-      ["merge-base", input.baseRef, input.headRef],
-    ).pipe(Effect.map((value) => value.trim()));
-    if (mergeBase.length === 0) {
-      return yield* reviewDiffFileError(input, "Could not resolve the branch comparison base.");
-    }
+    const { baseRef, headRef } = input;
+    const readOldContents = Effect.gen(function* () {
+      const mergeBase = yield* runGitStdout(
+        "GitVcsDriver.getReviewDiffFileContents.mergeBase",
+        input.cwd,
+        ["merge-base", baseRef, headRef],
+      ).pipe(Effect.map((value) => value.trim()));
+      if (mergeBase.length === 0) {
+        return yield* reviewDiffFileError(input, "Could not resolve the branch comparison base.");
+      }
+      return yield* readReviewFileAtRevision(input, mergeBase, input.oldPath);
+    });
     const [oldContents, newContents] = yield* Effect.all(
       [
-        input.changeType === "new"
-          ? Effect.succeed("")
-          : readReviewFileAtRevision(input, mergeBase, input.oldPath),
+        input.changeType === "new" ? Effect.succeed("") : readOldContents,
         input.changeType === "deleted"
           ? Effect.succeed("")
-          : readReviewFileAtRevision(input, input.headRef, input.newPath),
+          : readReviewFileAtRevision(input, headRef, input.newPath),
       ],
       { concurrency: 2 },
     );
