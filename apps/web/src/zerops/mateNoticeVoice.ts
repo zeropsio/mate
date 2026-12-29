@@ -146,7 +146,7 @@ type SpokenVoice = Exclude<MateVoice, { readonly surface: "none" }> & {
 };
 
 /**
- * Where the web says it: the banner over the composer, the stage, or `header`: beside the Mate's
+ * Where the web says it: the banner at the top of the composer's card, the stage, or `header`: beside the Mate's
  * name in the conversation's header, where a link that is only reconnecting says so and moves
  * nothing (the owner, 2026-11-10: a notice that pops in over the composer and shifts the whole
  * conversation, twice, for a tab left a minute).
@@ -166,6 +166,18 @@ export function settlesQuietly(reachability: Reachability): boolean {
     reachability.kind === "address-unreachable" ||
     reachability.kind === "container" ||
     (reachability.kind === "connecting" && reachability.waitingOn === "mate-link")
+  );
+}
+
+/**
+ * A link lost under a shown conversation: this browser opened it, so its Mate's address answered
+ * here before, and one that stops is a weak connection far more often than a setting in Platform.
+ */
+function leavesQuietly(reachability: Reachability): boolean {
+  return (
+    reachability.kind === "reconnecting" ||
+    reachability.kind === "retrying" ||
+    reachability.kind === "address-unreachable"
   );
 }
 
@@ -196,6 +208,10 @@ export function deletionNotice(
   };
 }
 
+/** What to check when a running Mate's address gives this browser no answer, likeliest first. */
+const addressCheckWords = (name: string): string =>
+  `${name} is running, so check your connection first. If other sites open, check public access for its Zerops Control Plane service in Platform.`;
+
 /** Web copy and pose follow source evidence. */
 export function mateNoticeVoice(
   input: Omit<MateVoiceInput, "heldMs"> & {
@@ -215,7 +231,7 @@ export function mateNoticeVoice(
      * `MATE_VOICE_QUIET_MS`: no blip.
      */
     readonly linkHeld?: boolean;
-    /** A lost link over a shown conversation has lasted past `MATE_VOICE_SLOW_MS`. */
+    /** The same, over a shown conversation, has lasted past `MATE_VOICE_SLOW_MS`. */
     readonly linkSlow?: boolean;
     /** HQ's word on the Mate's key, from its own config (`ServerConfig.hqKey`). */
     readonly hqKey?: MateHqKey | undefined;
@@ -323,11 +339,30 @@ export function mateNoticeVoice(
   if (reachability === null) return { surface: "none" };
   // Over a shown conversation a link not up yet says nothing for a blip, as a lost one does
   // (`linkHeld`): opened after a while away, a Mate whose first probe goes unanswered for a moment
-  // never flashes its verbs over the composer.
+  // never flashes its verbs in the composer.
   if (surface === "banner" && input.linkHeld !== true && settlesQuietly(reachability))
     return { surface: "none" };
   const phrase = reachabilityPhrase(reachability, { ...input, mateName: name });
   const actions = decision.actions;
+  // Over a shown conversation a lost link never takes the composer's banner: the conversation
+  // stays where it was. A blip says nothing; past it, one line in the Mate's name stands
+  // beside that name in the header, and Try now joins it once the link is slow. The
+  // conversation already shows what the Mate last said, and the cause waits under Details.
+  if (surface === "banner" && leavesQuietly(reachability)) {
+    if (input.linkHeld !== true && input.linkSlow !== true) return { surface: "none" };
+    const cause =
+      reachability.kind === "address-unreachable"
+        ? addressCheckWords(name)
+        : reachability.kind === "reconnecting"
+          ? reachability.unavailableReason
+          : undefined;
+    return {
+      ...say(`Reconnecting to ${name}…`, "", "sleep", input.linkSlow === true ? ["try-now"] : []),
+      surface: "header",
+      severity: "info",
+      ...(cause === undefined ? {} : { details: cause }),
+    };
+  }
   switch (reachability.kind) {
     case "replaced":
       return say(
@@ -390,12 +425,7 @@ export function mateNoticeVoice(
         actions,
       );
     case "address-unreachable":
-      return say(
-        phrase.text ?? "",
-        "In Platform, check public access for the Zerops Control Plane service.",
-        "sleep",
-        actions,
-      );
+      return say(phrase.text ?? "", addressCheckWords(name), "sleep", actions);
     case "unanswered":
       if (reachability.sinceMs !== undefined)
         return say(
@@ -424,26 +454,6 @@ export function mateNoticeVoice(
       );
     case "reconnecting":
     case "retrying": {
-      // Over a shown conversation a lost link never takes the composer's banner: the conversation
-      // stays where it was. A blip says nothing; past it, one line in the Mate's name stands
-      // beside that name in the header, and Try now joins it once the link is slow. The
-      // conversation already shows what the Mate last said, and a raw cause waits under Details.
-      if (surface === "banner") {
-        if (input.linkHeld !== true && input.linkSlow !== true) return { surface: "none" };
-        const cause =
-          reachability.kind === "reconnecting" ? reachability.unavailableReason : undefined;
-        return {
-          ...say(
-            `Reconnecting to ${name}…`,
-            "",
-            "sleep",
-            input.linkSlow === true ? ["try-now"] : [],
-          ),
-          surface: "header",
-          severity: "info",
-          ...(cause === undefined ? {} : { details: cause }),
-        };
-      }
       if (reachability.kind === "reconnecting" && reachability.retryAtMs === undefined) {
         return say(
           mateUnreachableWords(name, input.offlineSince, input.timestampFormat, true),

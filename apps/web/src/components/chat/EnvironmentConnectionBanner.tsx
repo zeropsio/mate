@@ -34,14 +34,13 @@ export function environmentConnectionBannerItem(input: {
     id: `environment-unavailable:${input.environmentId}`,
     variant: input.connection.phase === "error" ? "error" : "default",
     icon: null,
-    layout: "centered",
     title: copy.title,
     ...(copy.description === null ? {} : { description: copy.description }),
     ...(copy.action === null
       ? {}
       : {
           actions: (
-            <Button size="md" variant="primary" onClick={input.onRetry}>
+            <Button size="sm" variant="secondary" onClick={input.onRetry}>
               {copy.action}
             </Button>
           ),
@@ -70,7 +69,6 @@ export function mateVoiceBannerItem(input: {
       id: `mate-link:${input.environmentId}`,
       variant: "default",
       icon: null,
-      layout: "centered",
       title: input.recoveryFeedback,
     };
   if (voice.surface !== "banner" || voice.text === null) return null;
@@ -84,6 +82,51 @@ export function mateVoiceBannerItem(input: {
       action === "enable" ||
       (action === "open-in-zerops" && !openInZerops),
   );
+  // One press leads, at the end: the container's own verb filled, for nothing else brings the
+  // Mate back; any other way on stands lighter, and those beside the lead are words alone.
+  const ways: ReadonlyArray<(variant: "secondary" | "ghost") => ReactElement> = [
+    ...(askAgain === null
+      ? []
+      : [
+          (variant: "secondary" | "ghost") => (
+            <Button key="ask-again" size="sm" variant={variant} onClick={input.onRetry}>
+              {askAgain}
+            </Button>
+          ),
+        ]),
+    ...(openInZerops
+      ? [
+          (variant: "secondary" | "ghost") => (
+            <Button
+              key="open"
+              render={<a href={input.projectUrl} target="_blank" rel="noreferrer" />}
+              size="sm"
+              variant={variant}
+            >
+              Open in Platform
+            </Button>
+          ),
+        ]
+      : []),
+    ...(toProjects
+      ? [
+          (variant: "secondary" | "ghost") => (
+            <Button key="projects" render={input.projects} size="sm" variant={variant}>
+              Go to projects
+            </Button>
+          ),
+        ]
+      : []),
+  ];
+  const lead =
+    containerAction === null || press === undefined ? (
+      ways[0]?.("secondary")
+    ) : (
+      <Button variant="primary" disabled={input.busy} size="sm" onClick={press}>
+        {mateRecoveryActionLabel(containerAction, input.busy)}
+      </Button>
+    );
+  const quiet = (press === undefined ? ways.slice(1) : ways).map((way) => way("ghost"));
   return {
     id: `mate-link:${input.environmentId}`,
     variant:
@@ -93,7 +136,6 @@ export function mateVoiceBannerItem(input: {
           ? "warning"
           : "default",
     icon: null,
-    layout: "centered",
     title: voice.headline ?? voice.text,
     ...(voice.secondary === undefined
       ? {}
@@ -104,44 +146,20 @@ export function mateVoiceBannerItem(input: {
             ) : (
               <>
                 {voice.secondary}
-                {voice.details ? (
-                  <FailureDetails align="center">{voice.details}</FailureDetails>
-                ) : null}
+                {voice.details ? <FailureDetails>{voice.details}</FailureDetails> : null}
               </>
             ),
         }),
-    ...(askAgain !== null || toProjects || openInZerops || press !== undefined
-      ? {
+    ...(lead === undefined && quiet.length === 0
+      ? {}
+      : {
           actions: (
             <>
-              {containerAction === null || press === undefined ? null : (
-                <Button variant="primary" disabled={input.busy} size="md" onClick={press}>
-                  {mateRecoveryActionLabel(containerAction, input.busy)}
-                </Button>
-              )}
-              {askAgain === null ? null : (
-                <Button size="md" variant="primary" onClick={input.onRetry}>
-                  {askAgain}
-                </Button>
-              )}
-              {openInZerops ? (
-                <Button
-                  render={<a href={input.projectUrl} target="_blank" rel="noreferrer" />}
-                  size="md"
-                  variant="primary"
-                >
-                  Open in Platform
-                </Button>
-              ) : null}
-              {toProjects ? (
-                <Button render={input.projects} size="md" variant="primary">
-                  Go to projects
-                </Button>
-              ) : null}
+              {quiet}
+              {lead}
             </>
           ),
-        }
-      : {}),
+        }),
   };
 }
 

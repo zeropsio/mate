@@ -148,3 +148,32 @@ it("CDS-ACCESS-UNCHECKED: A page paused because Zerops or HQ gives no answer say
     }
   }
 });
+
+// witness: apps/web/src/zerops/mateNoticeVoice.ts |   if (surface === "banner" && leavesQuietly(reachability)) { →   if (surface === "banner" && reachability.kind !== "address-unreachable" && leavesQuietly(reachability)) {
+it("CDS-ADDRESS-SILENT: Over an open conversation a running Mate whose address stops answering is only reconnecting, beside its name, with what to check behind it, and where none is open the page says so with both ways on; breaks: a phone on a weak signal is told over the composer to repair the Mate's public access", () => {
+  const voice = (conversationShown: boolean, linkHeld: boolean, linkSlow: boolean) =>
+    mateNoticeVoice({
+      reachability: { kind: "address-unreachable" },
+      conversationShown,
+      linkHeld,
+      linkSlow,
+      mateName: "Wren",
+      nowMs: 0,
+      operates: true,
+    });
+  const connectionFirst = expect.stringContaining("check your connection first");
+  expect(voice(true, false, false)).toEqual({ surface: "none" });
+  expect(voice(true, true, false)).toMatchObject({
+    surface: "header",
+    headline: "Reconnecting to Wren…",
+    details: connectionFirst,
+    actions: [],
+  });
+  expect(voice(true, true, true)).toMatchObject({ surface: "header", actions: ["try-now"] });
+  expect(voice(false, true, true)).toMatchObject({
+    surface: "stage",
+    headline: "This browser can't reach Wren.",
+    secondary: connectionFirst,
+    actions: ["try-now", "open-in-zerops"],
+  });
+});

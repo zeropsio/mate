@@ -289,7 +289,8 @@ function SignedInRootRouteView() {
     linkReachability !== null && linkReachability !== undefined && settlesQuietly(linkReachability);
   const linkSettling = linkLost || ((conversationShown || knownAhead) && tabShown && settling);
   const linkHeld = useHeldFor(linkSettling, MATE_VOICE_QUIET_MS);
-  const linkSlow = useHeldFor(linkLost, MATE_VOICE_SLOW_MS);
+  // Of a shown conversation only: an address that stops answering settles as a lost link does.
+  const linkSlow = useHeldFor(conversationShown && linkSettling, MATE_VOICE_SLOW_MS);
   const voice =
     speaksFor !== null &&
     (waited.kind === "outlet" ||

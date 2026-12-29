@@ -23,8 +23,8 @@ export function mateHealthBannerItem(input: {
           actions: (
             <Button
               render={<a href={input.projectUrl} target="_blank" rel="noreferrer" />}
-              size="md"
-              variant="primary"
+              size="sm"
+              variant="secondary"
             >
               Open in Platform
             </Button>

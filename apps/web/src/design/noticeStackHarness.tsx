@@ -8,8 +8,10 @@ import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { CpuIcon, PlugZapIcon } from "lucide-react";
 import { RegistryContext } from "@effect/atom-react";
+import { EnvironmentId } from "@t3tools/contracts";
 import { AtomRegistry } from "effect/reactivity";
 import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
+import type { Reachability } from "@t3tools/client-runtime/zerops/environments";
 import {
   navigationStandingLiteral,
   noticeStackLiterals,
@@ -19,6 +21,7 @@ import {
   ComposerBannerStack,
   type ComposerBannerStackItem,
 } from "~/components/chat/ComposerBannerStack";
+import { mateVoiceBannerItem } from "~/components/chat/EnvironmentConnectionBanner";
 import { servicesNotBuiltBannerItem } from "~/components/chat/ServicesNotBuiltBanner";
 import { SidebarNewVersionPill } from "~/components/sidebar/SidebarNewVersionPill";
 import { Button } from "~/components/ui/button";
@@ -26,19 +29,18 @@ import { TooltipProvider } from "~/components/ui/tooltip";
 import { MateMessageRow } from "~/components/zerops/MateMessageRow";
 import { makeNewVersionNotice } from "~/lib/newVersion";
 import { hqPeopleAtom } from "~/state/zerops";
+import { mateNoticeVoice } from "~/zerops/mateNoticeVoice";
 import "../index.css";
 
 const CPU: ComposerBannerStackItem = {
   id: "cpu",
   variant: "default",
-  layout: "centered",
   icon: <CpuIcon />,
   title: "Fen is under CPU pressure",
 };
 const REFUSED: ComposerBannerStackItem = {
   id: "refused",
   variant: "error",
-  layout: "centered",
   icon: <PlugZapIcon />,
   title: "Couldn't connect to Fen",
   description: "Fen refused the connection.",
@@ -76,6 +78,48 @@ function ServicesNotBuilt({
   return <Composer items={[...(item === null ? [] : [item]), ...behind]} label={label} />;
 }
 
+const WREN = EnvironmentId.make("notice-stack-wren");
+
+/** A Mate's link over its conversation, in the words and with the presses the app gives them. */
+function MateLinkNotice({
+  label,
+  reachability,
+  busy = false,
+}: {
+  readonly label: string;
+  readonly reachability: Reachability;
+  readonly busy?: boolean;
+}) {
+  const voice = mateNoticeVoice({
+    reachability,
+    conversationShown: true,
+    linkHeld: true,
+    linkSlow: true,
+    mateName: "Wren",
+    nowMs: 0,
+    operates: true,
+  });
+  const item = mateVoiceBannerItem({
+    environmentId: WREN,
+    voice,
+    busy,
+    onRetry: () => undefined,
+    presses: { start: () => undefined, restart: () => undefined },
+    projects: <span />,
+    projectUrl: "https://app.example.test/project/wren",
+  });
+  return <Composer items={item === null ? [] : [item]} label={label} />;
+}
+
+const MATE_LINKS: ReadonlyArray<readonly [string, Reachability]> = [
+  ["Its address stops answering: nothing here", { kind: "address-unreachable" }],
+  ["Stopped", { kind: "container", container: { level: "inactive", status: "STOPPED" } }],
+  ["Failed", { kind: "container", container: { level: "inactive", status: "FAILED" } }],
+  ["Not answering", { kind: "not-answering", overdue: true }],
+  ["No public address", { kind: "no-address", reason: "no-subdomain" }],
+  ["Refused", { kind: "refused-credential" }],
+];
+
 function Composer({
   items,
   label,
@@ -86,14 +130,13 @@ function Composer({
   return (
     <section className="flex w-full max-w-3xl flex-col gap-2">
       <span className="text-caption font-medium text-muted-foreground">{label}</span>
-      <div className="pt-6">
-        <ComposerBannerStack className="relative z-0" items={items} />
-        <div
-          className="relative z-10 w-full overflow-hidden rounded-sheet border border-border bg-card"
-          data-chat-composer-main-surface="true"
-        >
-          <div className="px-4 pt-3 pb-12 text-placeholder text-body">
-            Describe what you want to build or change…
+      <div className="chat-composer-glass-shell relative w-full">
+        <div className="chat-composer-glass-host relative z-10 w-full">
+          <ComposerBannerStack items={items} />
+          <div className="relative z-10 rounded-sheet" data-chat-composer-main-surface="true">
+            <div className="px-4 pt-3 pb-12 text-placeholder text-body">
+              Describe what you want to build or change…
+            </div>
           </div>
         </div>
       </div>
@@ -181,6 +224,17 @@ function shown(name: string | null) {
             <ServicesNotBuilt behind={[CPU]} label="Over another notice" services={[WORKER]} />
           </div>
         </TooltipProvider>
+      );
+    case "N-mate-link":
+      return (
+        <div
+          className="flex min-h-screen flex-col items-center gap-6 bg-background p-4 text-foreground"
+          data-kit-state={`notice-stack/${name}`}
+        >
+          {MATE_LINKS.map(([label, reachability]) => (
+            <MateLinkNotice key={label} label={label} reachability={reachability} />
+          ))}
+        </div>
       );
     default:
       return undefined;

@@ -62,8 +62,9 @@ export const mateOpeningFixtures = {
   }),
   "address-unreachable": fixture({
     surface: "stage",
-    text: "Wren is online. This browser can't reach its address.",
-    secondary: "In Platform, check public access for the Zerops Control Plane service.",
+    text: "This browser can't reach Wren.",
+    secondary:
+      "Wren is running, so check your connection first. If other sites open, check public access for its Zerops Control Plane service in Platform.",
     face: "sleep",
     severity: "attention",
     actions: ["try-now", "open-in-zerops"],

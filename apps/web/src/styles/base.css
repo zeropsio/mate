@@ -152,24 +152,6 @@
     }
   }
 
-  .chat-composer-banner-stack-cap {
-    background: color-mix(
-      in srgb,
-      var(--chat-composer-attached-surface) var(--glass-opacity),
-      transparent
-    );
-    -webkit-backdrop-filter: var(--glass-backdrop);
-    backdrop-filter: var(--glass-backdrop);
-    /* The next notice's edge peeking above the front one. */
-    width: 96%;
-    border-color: var(--chat-composer-attached-outline);
-    box-shadow: var(--zerops-shadow-card);
-
-    @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-      background: var(--chat-composer-attached-surface);
-    }
-  }
-
   /* Mirror the run-context strip above the composer. These surfaces deliberately
      own no card fill or border themselves: a masked pseudo-element draws the
      same inset glass, 16px outer corners, quiet outline, and open attachment
@@ -199,12 +181,10 @@
   }
 
   [data-chat-composer-form="true"],
-  .chat-composer-drawer-slot,
   .chat-composer-top-drawer {
     --chat-composer-drawer-inset: 1.375rem;
   }
 
-  .chat-composer-drawer-slot,
   .chat-composer-top-drawer {
     --chat-composer-attachment-overlap: calc(1rem + 1px);
     width: calc(100% - var(--chat-composer-drawer-inset) - var(--chat-composer-drawer-inset));
@@ -251,32 +231,8 @@
     }
   }
 
-  .chat-composer-drawer-slot + .chat-composer-drawer-slot::before,
-  .chat-composer-drawer-slot + :has(.chat-composer-top-drawer) .chat-composer-top-drawer::before {
-    border-top: 0;
-    border-radius: 0;
-  }
-
   .chat-composer-top-drawer {
     z-index: 0;
-  }
-
-  /* A notice stands on the card, fully clear of it: none of it reaches under the card, and its
-     own card ends a hair above the composer's, its bottom edge and corners in view. The notice's
-     bottom padding grows by that hair. */
-  .chat-composer-drawer-slot {
-    --chat-composer-attachment-overlap: 0px;
-  }
-
-  .chat-composer-drawer-slot .chat-composer-drawer-surface {
-    --chat-composer-attachment-overlap: 0.25rem;
-  }
-
-  .chat-composer-drawer-slot .chat-composer-drawer-surface::before {
-    bottom: var(--chat-composer-attachment-overlap);
-    border-radius: var(--radius-card);
-    -webkit-mask-image: none;
-    mask-image: none;
   }
 
   :is(.chat-composer-drawer-surface, .chat-composer-top-drawer)[data-variant="error"] {
@@ -358,6 +314,22 @@
     )
     .chat-composer-glass-host {
     box-shadow: none;
+  }
+
+  /* Split, the card's notices stand as their own over the drawer. */
+  .chat-composer-glass-shell:is(
+      .chat-composer-glass-shell-attached,
+      :has(:is(.chat-composer-top-drawer, .chat-composer-shoulder-tab))
+    )
+    [data-composer-notices] {
+    margin-bottom: 0.5rem;
+    border: 1px solid var(--chat-composer-outline);
+    border-radius: var(--radius-card);
+    background: var(--chat-composer-glass-surface);
+
+    > :last-child {
+      border-bottom: 0;
+    }
   }
 
   .chat-composer-glass-shell:is(
