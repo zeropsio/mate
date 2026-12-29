@@ -8,9 +8,8 @@
  * drawn again shows the same press.
  */
 import { useAtomValue } from "@effect/atom-react";
-import type { ActState } from "@t3tools/client-runtime/data";
+import { stageUpdateAnswer, type ActState } from "@t3tools/client-runtime/data";
 import { updateSaid } from "@t3tools/client-runtime/zerops/hq";
-import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
@@ -45,11 +44,6 @@ const WORDS = {
   failed: ({ reason }: { readonly reason: string | null }) => reason ?? OPERATION_PRESS_REFUSED,
 };
 
-const answerOf = (state: ActState | null) =>
-  state?.stage === "done"
-    ? (state.result as { readonly deploys: HqDeployAnswer | undefined } | undefined)?.deploys
-    : undefined;
-
 /**
  * A Stage's Update as its press stands: on its way, taken with HQ's words for it (`updateSaid`, by
  * the application's `rollouts`, `others` those of its other Stages' Updates), or its failure or
@@ -61,7 +55,7 @@ export function stageUpdateOf(
   others?: ReadonlyArray<string>,
 ): StageUpdateState | undefined {
   if (state?.stage === "done") {
-    const words = updateSaid(answerOf(state), rollouts, others);
+    const words = updateSaid(stageUpdateAnswer(state), rollouts, others);
     return words === undefined ? undefined : { kind: "taken", words };
   }
   const view = actView(WORDS, state, 0);
@@ -100,7 +94,7 @@ export function useStageUpdate(appId: string, environments: ReadonlyArray<string
   const stages: Record<string, StageUpdateState> = {};
   for (const [name, act] of Object.entries(acts)) {
     const others = Object.values(acts).flatMap((other) => {
-      const id = other === act ? undefined : answerOf(other)?.rollout;
+      const id = other === act ? undefined : stageUpdateAnswer(other)?.rollout;
       return id === undefined ? [] : [id];
     });
     const stage = stageUpdateOf(act, rollouts, others);

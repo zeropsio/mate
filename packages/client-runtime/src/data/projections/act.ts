@@ -14,7 +14,7 @@
 import { engineResendId, engineSteerMissed } from "@t3tools/shared/engineItems";
 
 import type { OperationProgress } from "../../zerops/operationProgress.ts";
-import type { OperationReceipt } from "../model.ts";
+import type { OperationReceipt, OperationResults } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { operationProgress } from "./operation.ts";
@@ -193,3 +193,9 @@ export const mateActState: Projection<string, ActState | null> = {
     }
   },
 };
+
+/** HQ's answer to a Stage's Update it took; none while its press stands otherwise. */
+export const stageUpdateAnswer = (state: ActState | null) =>
+  state?.stage === "done"
+    ? (state.result as OperationResults["update-stage"] | null)?.deploys
+    : undefined;
