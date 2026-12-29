@@ -15,6 +15,12 @@ const AHEAD_SLICE_MS = 6;
  * the first bursts of answers, which leave only short gaps between their tasks.
  */
 const QUIET_IDLE_MS = 45;
+/**
+ * How long that moment is waited for. Safari on an iPhone grants idle time only to the next frame,
+ * and so does any browser while something on the page moves: asked for on and on, it kept the page
+ * drawing every frame for as long as it was open.
+ */
+const QUIET_WAIT_MS = 3_000;
 /** How long after a scroll, a press or a key the rows ahead wait: the person's frames come first. */
 const INPUT_QUIET_MS = 300;
 
@@ -121,13 +127,15 @@ const idle = (then: (deadline?: IdleDeadline) => void) => {
   else setTimeout(then, 0);
 };
 
-/** Waits for the page's first quiet moment (`QUIET_IDLE_MS`), then builds rows ahead. */
+/** Waits for the page's first quiet moment (`QUIET_IDLE_MS`, `QUIET_WAIT_MS` at most), then builds rows ahead. */
 function openAhead(): void {
   if (opening) return;
   opening = true;
+  const asked = performance.now();
   const wait = () =>
     idle((deadline) => {
-      if (deadline !== undefined && deadline.timeRemaining() < QUIET_IDLE_MS) return wait();
+      const quiet = deadline === undefined || deadline.timeRemaining() >= QUIET_IDLE_MS;
+      if (!quiet && performance.now() - asked < QUIET_WAIT_MS) return wait();
       aheadOpen = true;
       askAhead();
     });
