@@ -2046,15 +2046,11 @@ export class GhosttyTerminalSurface {
     this.scrollViewport(offset - state.offset);
   }
 
-  private updateScrollbar(): void {
-    const state = this.readScrollbarState();
+  private updateScrollbar(state: GhosttyScrollbar | null, mountHeight: number): void {
     const geometry =
       state === null
         ? null
-        : terminalScrollbarGeometry(
-            state,
-            Math.max(0, this.mount.clientHeight - TERMINAL_CONTENT_PADDING * 2),
-          );
+        : terminalScrollbarGeometry(state, Math.max(0, mountHeight - TERMINAL_CONTENT_PADDING * 2));
     this.scrollbar.hidden = geometry === null;
     if (state === null || geometry === null) return;
     this.scrollbar.setAttribute("aria-valuemin", "0");
@@ -2133,7 +2129,9 @@ export class GhosttyTerminalSurface {
     // Hidden thread drawers stay mounted so switching back is instant, but a
     // display:none canvas has nothing to show. Ghostty keeps parsing; the
     // ResizeObserver refits and repaints in full once the mount has a size.
-    if (this.mount.clientWidth === 0 || this.mount.clientHeight === 0) {
+    // Layout is read only here: every DOM write below comes after it.
+    const mountHeight = this.mount.clientHeight;
+    if (this.mount.clientWidth === 0 || mountHeight === 0) {
       this.hasSize = false;
       this.forceFullRender = true;
       this.cancelRender();
@@ -2200,7 +2198,7 @@ export class GhosttyTerminalSurface {
         : null;
     if (this.scrollbarDirty) {
       this.scrollbarDirty = false;
-      this.updateScrollbar();
+      this.updateScrollbar(scrollState, mountHeight);
     }
     this.forceFullRender = false;
     this.scheduleCursorBlink();
