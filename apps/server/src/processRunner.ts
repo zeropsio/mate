@@ -341,7 +341,7 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
   const writeStdin =
     stdin === undefined
       ? Effect.void
-      : Stream.run(Stream.encodeText(Stream.make(stdin)), child.stdin).pipe(
+      : writeChildInput(child, stdin).pipe(
           Effect.mapError(
             (cause) =>
               new ProcessStdinError({
@@ -411,6 +411,22 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
     stderrInvalidUtf8: stderr.invalidUtf8,
   } satisfies ProcessRunOutput;
 });
+
+/**
+ * Writes `text` to a child's input. A child that exits before it reads all of it breaks the pipe;
+ * its exit code and output say why, so the write fails only when the child's exit cannot be read.
+ */
+export const writeChildInput = (
+  child: Pick<ChildProcessSpawner.ChildProcessHandle, "stdin" | "exitCode">,
+  text: string,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  Stream.run(Stream.encodeText(Stream.make(text)), child.stdin).pipe(
+    Effect.catch((error) =>
+      child.exitCode.pipe(
+        Effect.matchEffect({ onFailure: () => Effect.fail(error), onSuccess: () => Effect.void }),
+      ),
+    ),
+  );
 
 /** @public Service construction is part of the canonical Effect module API. */
 export const make = Effect.fn("ProcessRunner.make")(function* () {

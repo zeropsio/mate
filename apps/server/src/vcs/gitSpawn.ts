@@ -1,7 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { GitCommandError } from "@t3tools/contracts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
@@ -9,6 +8,7 @@ import { createTrace2Monitor } from "./gitTrace2.ts";
 import { gitCommandContext, classifyGitFailure } from "./gitFailure.ts";
 import { collectOutput } from "./gitProcessOutput.ts";
 import { DEFAULT_MAX_OUTPUT_BYTES, DEFAULT_TIMEOUT_MS } from "./gitDriverLimits.ts";
+import { writeChildInput } from "../processRunner.ts";
 
 /** Spawns one Git process: its arguments and environment, output limits, trace2 monitor and timeout. */
 export const makeGitSpawn = Effect.fnUntraced(function* () {
@@ -114,7 +114,7 @@ export const makeGitSpawn = Effect.fnUntraced(function* () {
             ),
             input.stdin === undefined
               ? Effect.void
-              : Stream.run(Stream.encodeText(Stream.make(input.stdin)), child.stdin).pipe(
+              : writeChildInput(child, input.stdin).pipe(
                   Effect.mapError(
                     (cause) =>
                       new GitCommandError({
