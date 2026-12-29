@@ -120,6 +120,7 @@ const SHUT: Readonly<Record<string, ReturnType<typeof newMateDoor>>> = {
     ],
   }),
   unreadable: door({ recipe: "unreadable" }),
+  "too-large": door({ recipe: "too_large" }),
 };
 const SHUTS = SHUT[STATE] ?? SHUT[params.get("resolves") ?? ""];
 

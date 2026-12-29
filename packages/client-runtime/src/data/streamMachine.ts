@@ -14,6 +14,7 @@
  */
 
 import type { HqProblem } from "@t3tools/shared/hqProblems";
+import type { MovedRecipe } from "@t3tools/shared/hqRecipe";
 
 import type { StreamOutcome } from "../zerops/outcomeClass.ts";
 
@@ -33,6 +34,8 @@ export interface StreamFault {
   readonly problems?: ReadonlyArray<HqProblem>;
   /** The change the refusal waits on, by its number, where the owner named one. */
   readonly change?: number;
+  /** What a Stage would be made from now, where its recipe moved since its person saw it. */
+  readonly recipe?: MovedRecipe;
   readonly outcome: StreamOutcome;
   readonly message: string;
   /** The source's own code for it (HQ's `scope-error` code), where it named one. */

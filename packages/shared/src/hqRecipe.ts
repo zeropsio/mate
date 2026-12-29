@@ -8,10 +8,10 @@
  * Core lands one that only adds files by itself (HQ's `permissions.ts` `land_recipe`), a person
  * merges one that edits a file, and Core closes an empty one.
  *
- * A person reads each tier, on `main`, in the application's stream (`recipe:<tier>`, `hqStream.ts`);
- * a Mate reads its own application's tier at `GET /api/mate/recipe/:tier`. Both answer
- * {@link RecipeTierResponse}: `absent` when the file is not there or declares no service; a file
- * past the read's bound is refused `413 too_large` with the reason `recipe_too_large`.
+ * A person reads each tier, on `main`, in the application's stream (`recipe:<tier>`, `hqStream.ts`)
+ * as a {@link RecipeTierResponse}: `absent` when the file is not there or declares no service.
+ * A Mate reads its own application's tier at `GET /api/mate/recipe/:tier`, where a tier HQ has not
+ * read is a refusal: `503 recipe_pending`, or `413 too_large` past the read's bound.
  *
  * @module hqRecipe
  */
@@ -52,5 +52,18 @@ export const RecipeTierResponse = Schema.Union([
     mainHead: Sha,
   }),
   Schema.Struct({ state: Schema.Literal("absent") }),
+  /** HQ has not read this `main` yet, could not read it, or its file is past the read's bound. */
+  Schema.Struct({ state: Schema.Literals(["pending", "unreadable", "too_large"]) }),
 ]);
 export type RecipeTierResponse = typeof RecipeTierResponse.Type;
+
+/** A tier HQ read on `main`: its file, or that there is none. */
+export type RecipeTierRead = Extract<RecipeTierResponse, { readonly state: "present" | "absent" }>;
+/** Why HQ has no answer for a tier: never "no such tier". */
+export type RecipeTierUnread = Exclude<RecipeTierResponse, RecipeTierRead>["state"];
+
+/** The tier a Stage would be made from now, where its recipe moved since its person saw it. */
+export interface MovedRecipe {
+  readonly revision: string;
+  readonly importYaml: string;
+}

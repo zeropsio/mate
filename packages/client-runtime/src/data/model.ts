@@ -1,4 +1,5 @@
 import type { HqProblem } from "@t3tools/shared/hqProblems";
+import type { MovedRecipe } from "@t3tools/shared/hqRecipe";
 import type { HqCommitCursor, HqWriteCommit } from "@t3tools/shared/hqStream";
 // Include every registered kind's declarations even for consumers that reach only a model leaf.
 import type * as _RegisteredOperationKinds from "./operations/kinds.ts";
@@ -175,6 +176,8 @@ export interface OperationReceipt {
         readonly code?: string;
         /** The change the refusal waits on, by its number, where the owner named one. */
         readonly change?: number;
+        /** What a Stage would be made from now, where its recipe moved since its person saw it. */
+        readonly recipe?: MovedRecipe;
         /** The target write itself received a synchronous refusal from its owner. */
         readonly synchronousRefusal?: true;
         /** The target write was never sent, even if its preparation made other writes. */

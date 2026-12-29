@@ -63,13 +63,18 @@ export function useEnvironmentStarts(): EnvironmentStarts {
         throw new Error("Open an organization to set this up.");
       const { progress, evidence } = await operations.submit(intent(orgId), id);
       const trouble = writeTrouble(progress, evidence);
-      // HQ's refusal on findings stays HQ's refusal, so the press shows what it found.
-      if (trouble !== null && progress.stage === "refused" && (progress.problems?.length ?? 0) > 0)
+      // HQ's refusal on findings or on moved files stays HQ's refusal, so the press shows them.
+      if (
+        trouble !== null &&
+        progress.stage === "refused" &&
+        ((progress.problems?.length ?? 0) > 0 || progress.recipe !== undefined)
+      )
         throw new HqError({
           kind: "refused",
           code: progress.code ?? "conflict",
           message: trouble,
           problems: progress.problems,
+          recipe: progress.recipe,
         });
       if (trouble !== null) throw new Error(trouble);
     },

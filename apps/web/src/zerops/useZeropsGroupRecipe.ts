@@ -17,20 +17,21 @@
  * form previews those services and sends HQ the chosen tier and recipe revision. HQ decides what
  * to create in Zerops.
  *
- * Four honest answers, and the New Mate dialog says a different thing for each (`newMateDoor`):
- * `loading` while HQ's stream has not said the application's tiers yet, `present`, `absent` where
- * HQ says `main` has no such tier (no file, or one declaring no service), and `unreadable` where
- * HQ's read failed, HQ holds a tier this build finds no service in, or its snapshot says nothing
- * of the tier: that is not "no recipe", and a Mate is never made empty for it.
+ * Five honest answers, and the New Mate dialog says a different thing for each (`newMateDoor`):
+ * `loading` while HQ's stream has not said the application's tiers yet or HQ is still reading a
+ * `main` that just moved, `present`, `absent` where HQ says `main` has no such tier (no file, or
+ * one declaring no service), `too_large` where its file is past what HQ reads, and `unreadable`
+ * where HQ's read failed, HQ holds a tier this build finds no service in, or its snapshot says
+ * nothing of the tier. The last two are not "no recipe": a Mate is never made empty for them.
  */
 
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
-import type { RecipeTierResponse } from "@t3tools/shared/hqRecipe";
 import {
   recipeTierServices,
   type EnvironmentRecipeChoice,
   type RecipeTier,
 } from "@t3tools/client-runtime/zerops";
+import type { NewMateRecipeRead } from "@t3tools/client-runtime/zerops/newMateDoor";
 import { useCallback, useState } from "react";
 
 import { useHqAppDetail } from "./useHqAppDetail";
@@ -39,7 +40,7 @@ import { useAccountDataOptional } from "./ZeropsAccountData";
 type GroupRecipeTier = Extract<EnvironmentRecipeChoice, { kind: "tier" }>;
 
 export interface GroupRecipe {
-  readonly state: "loading" | "present" | "absent" | "unreadable";
+  readonly state: NewMateRecipeRead;
   /** The tier, while the recipe is `present`. */
   readonly tier: GroupRecipeTier | undefined;
   readonly services: ReadonlyArray<string>;
@@ -56,33 +57,42 @@ type Answer = Pick<GroupRecipe, "state" | "tier" | "services">;
 const LOADING: Answer = { state: "loading", tier: undefined, services: [] };
 const ABSENT: Answer = { state: "absent", tier: undefined, services: [] };
 const UNREADABLE: Answer = { state: "unreadable", tier: undefined, services: [] };
+const TOO_LARGE: Answer = { state: "too_large", tier: undefined, services: [] };
 
-/** A streamed declaration and its services, without keeping a second copy of HQ's fact. */
-const answerOf = (read: RecipeTierResponse | undefined, tier: RecipeTier): Answer => {
-  if (read === undefined) return UNREADABLE;
-  if (read.state === "absent") return ABSENT;
-  const services = recipeTierServices(read.importYaml);
+/** Where an application's detail leaves the recipe's `tier`, without a second copy of HQ's fact. */
+export function groupRecipeAnswer(
+  read: Pick<HqAppDetailRead, "failure" | "read" | "recipes" | "recipesUnread">,
+  tier: RecipeTier,
+): Answer {
+  if (read.failure !== null) return UNREADABLE;
+  const said = read.recipes[tier];
+  if (said === undefined) {
+    const unread = read.recipesUnread?.[tier];
+    if (unread === "too_large") return TOO_LARGE;
+    if (unread === "unreadable") return UNREADABLE;
+    // A tier HQ has not said is loading while its read is under way, and unreadable once read.
+    return unread === "pending" || read.read !== "read" ? LOADING : UNREADABLE;
+  }
+  if (said.state === "absent") return ABSENT;
+  const services = recipeTierServices(said.importYaml);
   return services === undefined
     ? UNREADABLE
     : {
         state: "present",
-        tier: { kind: "tier", tier, revision: read.mainHead, yaml: read.importYaml },
+        tier: { kind: "tier", tier, revision: said.mainHead, yaml: said.importYaml },
         services: services.map((service) => service.hostname),
       };
-};
+}
 
 /**
- * Where a held application detail leaves the recipe's `tier`: the same four answers the hook gives,
+ * Where a held application detail leaves the recipe's `tier`: the same answers the hook gives,
  * for a surface that reads the details others hold and holds none (`useNewMateGates`). Only a live
  * read answers: one paused or catching up may predate a merge elsewhere, so it is `loading` — a
  * gate built on it stands aside, and the dialog reads fresh.
  */
 export function heldRecipeState(read: HqAppDetailRead, tier: RecipeTier): GroupRecipe["state"] {
   if (!read.live || read.reconnecting) return "loading";
-  if (read.failure !== null) return "unreadable";
-  const said = read.recipes[tier];
-  if (said === undefined && read.read !== "read") return "loading";
-  return answerOf(said, tier).state;
+  return groupRecipeAnswer(read, tier).state;
 }
 
 export function useZeropsGroupRecipe(input: {
@@ -102,16 +112,7 @@ export function useZeropsGroupRecipe(input: {
     retry();
   }, [appRead, retry]);
 
-  const said = appRead.recipes[tier];
-  // A tier HQ has not said is loading while its read is under way, and unreadable once read.
-  const answer =
-    !enabled || appId === undefined
-      ? LOADING
-      : appRead.failure !== null
-        ? UNREADABLE
-        : said === undefined && appRead.read !== "read"
-          ? LOADING
-          : answerOf(said, tier);
+  const answer = !enabled || appId === undefined ? LOADING : groupRecipeAnswer(appRead, tier);
   return {
     ...answer,
     loading: answer.state === "loading",

@@ -14,7 +14,7 @@ import {
   type HqRun,
   type MergedChange,
 } from "@t3tools/shared/hqChanges";
-import type { RecipeTierResponse } from "@t3tools/shared/hqRecipe";
+import type { RecipeTierRead } from "@t3tools/shared/hqRecipe";
 
 import { mateMainSites, type ChangeSites, type StageHold } from "./changeSites.ts";
 import { LINK_WORDS, PLACE_WORDS } from "./phaseWords.ts";
@@ -182,7 +182,7 @@ export function mainPreviewCodeWithoutPart(
 export function mainPreviewUnrun(
   repos: Parameters<typeof mainPreviewCodeWithoutPart>[0],
   changes: Parameters<typeof mainPreviewCodeWithoutPart>[1],
-  tier: RecipeTierResponse | undefined,
+  tier: RecipeTierRead | undefined,
 ): "noPart" | "notYet" | undefined {
   if (!mainPreviewCodeWithoutPart(repos, changes)) return undefined;
   if (tier === undefined) return "notYet";

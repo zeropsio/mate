@@ -52,6 +52,17 @@ it("ZV23: A project whose recipe cannot be read takes no Mate, not even its firs
   });
 });
 
+// witness: packages/client-runtime/src/zerops/newMateDoor.ts | too large for Mate to read. → out of reach.
+it("ZV-RECIPE-TOO-LARGE: A project whose setup files are too large to read says so and offers no second try, even for its first Mate; breaks: Try again is offered for a read that ends the same way every time", () => {
+  for (const mates of [[CLEO], []])
+    expect(newMateDoor({ ...doorInput, recipe: "too_large", mates })).toEqual({
+      kind: "closed",
+      reason:
+        "Fernwood's setup files are too large for Mate to read. Its Mate can make them smaller.",
+      action: undefined,
+    });
+});
+
 // witness: packages/client-runtime/src/zerops/newMateDoor.ts | if (change !== undefined) { → if (change !== undefined && change.number < 0) {
 it("ZV24: Without a recipe on main, a project whose Mates have one waiting in an open change takes no Mate and offers that change", () => {
   expect(newMateDoor({ ...doorInput, change: { number: 11, mate: "Cleo" } })).toMatchObject({

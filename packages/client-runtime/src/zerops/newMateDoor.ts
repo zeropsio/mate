@@ -31,7 +31,7 @@ function recipeProposalRedone(
 export type NewMateRecipe = "reading" | "recipe" | "none";
 
 /** Where the recipe on its repository's `main` stands, as HQ answered (`useZeropsGroupRecipe`). */
-export type NewMateRecipeRead = "loading" | "present" | "absent" | "unreadable";
+export type NewMateRecipeRead = "loading" | "present" | "absent" | "unreadable" | "too_large";
 
 /** One of the project's Mates, as the door names it. */
 interface NewMateDoorMate {
@@ -81,7 +81,8 @@ export type NewMateDoor =
  * would set the application up a second time, beside the first — and says where the recipe is:
  * waiting in a Mate's change, which it offers to review, or still to be written by the Mate
  * setting the project up, which it offers to open. A recipe that cannot be read takes none either:
- * nobody knows what the Mate would be made from, so the dialog offers to read it again.
+ * nobody knows what the Mate would be made from, so the dialog offers to read it again. One too
+ * large to read offers nothing: reading it again ends the same way.
  */
 export function newMateDoor(input: {
   readonly groupName: string;
@@ -100,8 +101,14 @@ export function newMateDoor(input: {
     case "unreadable":
       return {
         kind: "closed",
-        reason: `${crewPossessive(groupName)} setup files can't be read right now.`,
+        reason: `${crewPossessive(groupName)} setup files can't be read right now. Mate tries again by itself.`,
         action: { kind: "retry", label: "Try again", busy: input.rereading },
+      };
+    case "too_large":
+      return {
+        kind: "closed",
+        reason: `${crewPossessive(groupName)} setup files are too large for Mate to read. Its Mate can make them smaller.`,
+        action: undefined,
       };
     case "absent":
       break;

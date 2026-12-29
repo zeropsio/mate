@@ -12,7 +12,13 @@
  * (`PlaceSheetHost`); HQ makes the Stage as its `environment` operation.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { recipeTierCorePackage, recipeTierRunning } from "@t3tools/client-runtime/zerops";
+import type { MovedRecipe } from "@t3tools/shared/hqRecipe";
+import {
+  recipeTierCorePackage,
+  recipeTierRunning,
+  type EnvironmentRecipeChoice,
+} from "@t3tools/client-runtime/zerops";
+import type { NewMateRecipeRead } from "@t3tools/client-runtime/zerops/newMateDoor";
 import {
   hqOperationOf,
   operationById,
@@ -35,7 +41,7 @@ import {
   waitsForMaker,
   type PutLiveService,
 } from "./putLive.logic";
-import { branchProblem, type StageDraft } from "./stage.logic";
+import { branchProblem, draftSource, type StageDraft } from "./stage.logic";
 
 export interface StageSheetModel {
   readonly title: string;
@@ -81,7 +87,12 @@ export interface StageSheetModel {
 
 const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING = "The project has no setup files for a Stage yet: ask the Mate to add them.";
-const SETUP_UNREADABLE = "Mate can't read the setup files right now.";
+export const SETUP_UNREADABLE =
+  "Mate can't read the setup files right now. It tries again by itself.";
+export const SETUP_TOO_LARGE =
+  "The project's setup files are too large for Mate to read. Its Mate can make them smaller.";
+/** HQ refused the press because the files moved: the sheet now draws the ones it answered with. */
+export const SETUP_MOVED = "The setup files changed. Here is what the Stage gets now.";
 /** The project's rename or deletion runs: HQ refuses every place's start (`operation_in_flight`). */
 const OTHER_SETUP = "The project is being renamed or deleted: add it once that ends.";
 
@@ -126,12 +137,12 @@ const ADD = "Add a Stage";
 const COSTS_UNKNOWN = "Not known yet: Mate hasn't read the setup file on that branch.";
 
 /**
- * The setup file HQ imports the Stage from: `main`'s, its branch's own (`yaml`), none where that
- * branch holds none (HQ refuses the start), or not known.
+ * The setup file HQ imports the Stage from: `main`'s, its branch's own (`yaml`, read at the commit
+ * `revision`), none where that branch holds none (HQ refuses the start), or not known.
  */
 export type StageFile =
   | { readonly kind: "main" }
-  | { readonly kind: "branch"; readonly yaml: string }
+  | { readonly kind: "branch"; readonly revision: string; readonly yaml: string }
   | { readonly kind: "absent" }
   | { readonly kind: "unknown" };
 
@@ -155,17 +166,85 @@ export function stageFileOf(input: {
   if (home?.state !== "known" || home.busy || home.failed) return { kind: "unknown" };
   if (blob?.state === "refused" && blob.reason === "path_not_found") return { kind: "absent" };
   if (blob?.state !== "known" || blob.answer.truncated) return { kind: "unknown" };
+  const revision = home.answer.sha;
   const yaml = blob.answer.content;
-  return yaml === null || recipeTierRunning(yaml) === undefined
+  return revision === null || yaml === null || recipeTierRunning(yaml) === undefined
     ? { kind: "unknown" }
-    : { kind: "branch", yaml };
+    : { kind: "branch", revision, yaml };
+}
+
+/** The setup files as read: `main`'s, and the file HQ imports the drafted Stage from. */
+export interface StageFilesRead {
+  readonly recipe: {
+    readonly state: NewMateRecipeRead;
+    readonly tier: Extract<EnvironmentRecipeChoice, { readonly kind: "tier" }> | undefined;
+  };
+  readonly file: StageFile;
+}
+
+/** The setup files the sheet draws, with the commit its press sends. */
+export interface StageFiles extends StageFilesRead {
+  /** The commit the drawn file was read at; `undefined` where that file is not read. */
+  readonly recipeHead: string | undefined;
+}
+
+/** The files HQ refused a press with (`group_moved`), and the draft and read they answered. */
+export interface StageRecipeMoved extends MovedRecipe {
+  /** The branch the Stage was to follow; `undefined` for `main`. */
+  readonly branch: string | undefined;
+  /** The commit of the file the sheet had read as HQ refused. */
+  readonly over: string | undefined;
+}
+
+const stageBranch = (draft: StageDraft): string | undefined => {
+  const source = draftSource(draft);
+  return source.kind === "branch" ? source.branch : undefined;
+};
+
+const headRead = ({ recipe, file }: StageFilesRead): string | undefined =>
+  file.kind === "main" ? recipe.tier?.revision : file.kind === "branch" ? file.revision : undefined;
+
+/** The refusal's files as the press was answered with them. */
+export function stageMoved(
+  recipe: MovedRecipe,
+  draft: StageDraft,
+  read: StageFilesRead,
+): StageRecipeMoved {
+  return { ...recipe, branch: stageBranch(draft), over: headRead(read) };
+}
+
+/** A refusal's files are for a Stage HQ makes from the same source: a birth or another branch reads its own. */
+export function movedAnswers(moved: StageRecipeMoved | undefined, draft: StageDraft): boolean {
+  return moved !== undefined && !draft.ownMate && moved.branch === stageBranch(draft);
+}
+
+/**
+ * The files the sheet stands on now: the ones HQ refused the last press with, while they answer
+ * this draft and no newer read has arrived; else the ones read.
+ */
+export function stageFilesNow(
+  read: StageFilesRead,
+  moved: StageRecipeMoved | undefined,
+  draft: StageDraft,
+): StageFiles {
+  const { recipe, file } = read;
+  const recipeHead = headRead(read);
+  const settled = file.kind === "main" ? recipe.state !== "loading" : file.kind !== "unknown";
+  if (moved === undefined || !movedAnswers(moved, draft) || (settled && recipeHead !== moved.over))
+    return { recipe, file, recipeHead };
+  const { revision, importYaml: yaml } = moved;
+  return {
+    recipe: { state: "present", tier: { kind: "tier", tier: "stage", revision, yaml } },
+    file: { kind: "main" },
+    recipeHead: revision,
+  };
 }
 
 /** The sheet from what the project's setup files say of its Stage. */
 export function stageSheet(input: {
   readonly project: string;
   /** The Stage's recipe, as read (`useZeropsGroupRecipe`). */
-  readonly recipe: "loading" | "present" | "absent" | "unreadable";
+  readonly recipe: NewMateRecipeRead;
   /** The Stage's setup file on `main`, once read. */
   readonly yaml: string | undefined;
   /** The setup file HQ imports it from (`stageFileOf`); `main`'s where absent. */
@@ -196,7 +275,9 @@ export function stageSheet(input: {
           ? RECIPE_READING
           : input.recipe === "absent"
             ? SETUP_MISSING
-            : SETUP_UNREADABLE,
+            : input.recipe === "too_large"
+              ? SETUP_TOO_LARGE
+              : SETUP_UNREADABLE,
   };
 }
 

@@ -1,6 +1,7 @@
 import { ObserveCredential } from "./observeCredential.ts";
 import type { ReadAccessOutcome } from "./readAccess.ts";
 import { type HqProblem, HqRefusal } from "@t3tools/shared/hqProblems";
+import type { MovedRecipe } from "@t3tools/shared/hqRecipe";
 import {
   HqAccessOffers,
   HqServiceDeletion,
@@ -650,6 +651,8 @@ export interface HqProjectMoveStart {
 export interface HqEnvironmentStart {
   readonly id: string;
   readonly tier: "stage" | "production";
+  /** The recipe commit a Stage's person saw: HQ refuses `group_moved` where it would use another. */
+  readonly recipeHead?: string;
   readonly projectId?: string;
   readonly create?: {
     readonly name: string;
@@ -661,8 +664,7 @@ export interface HqEnvironmentStart {
   /**
    * The environment's name, and a Stage's alone: the branch it builds from (`{}` for `main`) and
    * its own After merge rule (spec/structure.md S13d, `environment?:{name?,source?,afterMerge?}`).
-   */
-  readonly environment?: {
+   */ readonly environment?: {
     readonly name: string;
     readonly source?: { readonly branch?: string };
     readonly afterMerge?: HqFollowValue;
@@ -848,6 +850,8 @@ export class HqError extends Error {
   readonly change: number | undefined;
   /** Which limit of OpenAI's a voice key reached (`no-credit`). */
   readonly limit: string | undefined;
+  /** What a Stage would be made from now (`group_moved`). */
+  readonly recipe: MovedRecipe | undefined;
   constructor(input: {
     readonly kind: HqError["kind"];
     readonly code: string;
@@ -858,6 +862,7 @@ export class HqError extends Error {
     readonly problems?: ReadonlyArray<HqProblem> | undefined;
     readonly change?: number | undefined;
     readonly limit?: string | undefined;
+    readonly recipe?: MovedRecipe | undefined;
   }) {
     super(input.message);
     this.name = "HqError";
@@ -869,6 +874,7 @@ export class HqError extends Error {
     this.problems = input.problems;
     this.change = input.change;
     this.limit = input.limit;
+    this.recipe = input.recipe;
   }
 }
 
@@ -1960,6 +1966,10 @@ async function errorOf(
     problems,
     change,
     limit: typeof refusal?.limit === "string" ? refusal.limit : undefined,
+    recipe:
+      refusal?.revision !== undefined && refusal.importYaml !== undefined
+        ? { revision: refusal.revision, importYaml: refusal.importYaml }
+        : undefined,
     status: response.status,
     message:
       probeMessage ??

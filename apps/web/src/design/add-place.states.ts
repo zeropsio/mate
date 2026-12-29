@@ -34,6 +34,7 @@ export default {
       label: "Add a Stage with no setup files: the warning, the press waits",
     },
     { id: "stage-unreadable", label: "Add a Stage with setup files unreadable: the press waits" },
+    { id: "stage-too-large", label: "Add a Stage with setup files too large: the press waits" },
     { id: "stage-limit", label: "Add a Stage at Zerops' project limit: the press waits" },
     {
       id: "stage-findings",
@@ -45,6 +46,10 @@ export default {
     },
     { id: "stage-sending", label: "Add a Stage pressed: on its way to HQ" },
     { id: "stage-refused", label: "Add a Stage refused: HQ's reason in the footer" },
+    {
+      id: "stage-moved",
+      label: "Add a Stage refused: its setup files changed, the new ones drawn",
+    },
     { id: "stage-creating", label: "The Stage being created: its row opens its steps" },
     { id: "stage-failed", label: "A Stage that stopped: the dialog again, its steps a link" },
     {

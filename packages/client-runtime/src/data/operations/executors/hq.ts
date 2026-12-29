@@ -455,6 +455,7 @@ function faultOf(cause: unknown, keepCode = false): StreamFault | UncertainAccep
       message,
       ...(cause.problems === undefined ? {} : { problems: cause.problems }),
       ...(cause.change === undefined ? {} : { change: cause.change }),
+      ...(cause.recipe === undefined ? {} : { recipe: cause.recipe }),
       ...(keepCode ? { code: cause.reason ?? cause.code } : {}),
     };
   return { outcome: "transient", message };

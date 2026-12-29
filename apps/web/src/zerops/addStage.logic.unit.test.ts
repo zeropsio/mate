@@ -1,0 +1,131 @@
+import { expect, it } from "vite-plus/test";
+
+import {
+  stageFileOf,
+  stageFilesNow,
+  stageMoved,
+  stageSheet,
+  type StageFile,
+  type StageFilesRead,
+} from "./addStage.logic";
+import { NEW_STAGE_DRAFT, stageStartOf } from "./stage.logic";
+
+const tier = (revision: string, ...hostnames: ReadonlyArray<string>) => ({
+  kind: "tier" as const,
+  tier: "stage" as const,
+  revision,
+  yaml: ["services:", ...hostnames.map((name) => `  - hostname: ${name}\n    type: bun@1.4`)].join(
+    "\n",
+  ),
+});
+const present = (revision: string, ...hostnames: ReadonlyArray<string>) => ({
+  state: "present" as const,
+  tier: tier(revision, ...hostnames),
+});
+const MAIN = { ...NEW_STAGE_DRAFT, name: "Stage" };
+const BRANCH = { ...MAIN, source: "branch" as const, branch: "release" };
+const answered = { revision: "new", importYaml: tier("new", "app", "search").yaml };
+
+const read = (
+  recipe: StageFilesRead["recipe"],
+  file: StageFile = { kind: "main" },
+): StageFilesRead => ({ recipe, file });
+/** The `release` branch's own file as the sheet reads it: its head, then the file at that commit. */
+const onBranch = (sha: string, ...hostnames: ReadonlyArray<string>): StageFile =>
+  stageFileOf({
+    draft: BRANCH,
+    asked: "release",
+    home: { state: "known", answer: { sha } } as never,
+    blob: {
+      state: "known",
+      answer: { content: tier(sha, ...hostnames).yaml, truncated: false },
+    } as never,
+  });
+/** What the sheet draws and what its press sends, from one state of the reads. */
+const shown = (
+  files: StageFilesRead,
+  moved: Parameters<typeof stageFilesNow>[1],
+  draft: typeof MAIN | typeof BRANCH,
+) => {
+  const now = stageFilesNow(files, moved, draft);
+  const { stage, press } = stageSheet({
+    project: "Shop",
+    recipe: now.recipe.state,
+    yaml: now.recipe.tier?.yaml,
+    file: now.file,
+  });
+  return {
+    services: stage.creates?.map(({ hostname }) => hostname),
+    held: press?.held,
+    sends: stageStartOf(draft, now.recipeHead).recipeHead,
+  };
+};
+
+// witness: apps/web/src/zerops/addStage.logic.ts | (settled && recipeHead !== moved.over) → settled
+it("STAGE-MOVED: A Stage refused because its setup files moved draws the files HQ answered with and its next press sends their commit; breaks: the sheet keeps the old list and every press is refused, or a service nobody was shown is made", () => {
+  const old = read(present("old", "app"));
+  expect(shown(old, undefined, MAIN)).toEqual({ services: ["app"], held: false, sends: "old" });
+  expect(shown(old, stageMoved(answered, MAIN, old), MAIN)).toEqual({
+    services: ["app", "search"],
+    held: false,
+    sends: "new",
+  });
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts | file.kind === "branch" ? file.revision : undefined; → recipe.tier?.revision;
+it("STAGE-BRANCH-HEAD: A Stage from a branch sends the commit its branch's file was read at, main's where the setup repository has no such branch, and none while that file is not read; breaks: the first press is refused though nothing changed", () => {
+  const main = present("main", "app", "db");
+  expect(shown(read(main, onBranch("release", "app")), undefined, BRANCH)).toEqual({
+    services: ["app"],
+    held: false,
+    sends: "release",
+  });
+  expect(shown(read(main), undefined, BRANCH).sends).toBe("main");
+  for (const kind of ["unknown", "absent"] as const)
+    expect(shown(read(main, { kind }), undefined, BRANCH).sends).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts |     : { kind: "branch", revision, yaml }; →     : { kind: "branch", revision: "main", yaml };
+it("STAGE-BRANCH-MOVED: A branch that moved up to main while the sheet was open is asked about again: the press sends the commit shown, and HQ's refusal draws the branch's new files until a newer read of it; breaks: a Stage other than the one priced is made", () => {
+  const main = present("main", "app", "search");
+  const priced = read(main, onBranch("release", "app"));
+  expect(shown(priced, undefined, BRANCH).sends).toBe("release");
+  const moved = stageMoved({ ...answered, revision: "main" }, BRANCH, priced);
+  const now = { services: ["app", "search"], held: false, sends: "main" };
+  expect(shown(priced, moved, BRANCH)).toEqual(now);
+  expect(shown(read(main, { kind: "unknown" }), moved, BRANCH)).toEqual(now);
+  expect(shown(read(main, onBranch("next", "app", "db")), moved, BRANCH)).toEqual({
+    services: ["app", "db"],
+    held: false,
+    sends: "next",
+  });
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts | moved.branch === stageBranch(draft); → true;
+it("STAGE-MOVED-SOURCE: The refusal's files hold only for the source they were read from: on main until its newer files arrive, on a branch for that branch alone, never for a Stage with its own Mate; breaks: a Stage from main is priced and sent with a branch's files", () => {
+  const old = read(present("old", "app"));
+  const ofMain = stageMoved(answered, MAIN, old);
+  const ofBranch = stageMoved(answered, BRANCH, old);
+  const sends = (...args: Parameters<typeof stageFilesNow>) => stageFilesNow(...args).recipeHead;
+  expect(sends(read({ state: "loading", tier: undefined }), ofMain, MAIN)).toBe("new");
+  expect(sends(read(present("newest", "app")), ofMain, MAIN)).toBe("newest");
+  expect(sends(old, ofBranch, MAIN)).toBe("old");
+  expect(sends(old, ofBranch, { ...BRANCH, branch: "demo" })).toBe("old");
+  expect(sends(old, ofBranch, { ...BRANCH, ownMate: true })).toBe("old");
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts | input.recipe === "too_large" → input.recipe === ("large" as never)
+it("STAGE-WHY-UNREAD: Add a Stage says whether the setup files are being read, cannot be read now or are too large, and waits in each; breaks: one sentence stands for all three and a person waits for a read that never ends", () => {
+  const holds = (["loading", "unreadable", "too_large"] as const).map((recipe) => {
+    const { hold, press } = stageSheet({ project: "Shop", recipe, yaml: undefined });
+    return [hold, press?.held];
+  });
+  expect(holds).toEqual([
+    ["Reading how the project runs…", true],
+    ["Mate can't read the setup files right now. It tries again by itself.", true],
+    [
+      "The project's setup files are too large for Mate to read. Its Mate can make them smaller.",
+      true,
+    ],
+  ]);
+});

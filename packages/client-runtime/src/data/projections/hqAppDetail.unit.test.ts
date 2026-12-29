@@ -114,3 +114,38 @@ it("PJ-APPREADRETRY: An application read HQ fails for a while and is tried again
   expect(detail.failure).toBe(null);
   expect(detail.reconnecting).toBe(true);
 });
+
+// witness: packages/client-runtime/src/data/projections/hqAppDetail.ts | else recipesUnread[tier] = value.state; → else recipes[tier] = { state: "absent" };
+it("PJ-UNREAD-TIER: An unread tier is no missing tier: one HQ has not read, cannot read or finds too large is absent from the recipes as if nothing was said, with why beside them; breaks: for seconds after every merge the project loses its Stage tier and a main preview says a setup is missing", () => {
+  const tiers = (said: ReadonlyArray<readonly [string, Row["value"]]>) =>
+    hqAppDetail.derive(
+      readsOfState(
+        apply(emptyAccount, [
+          stream(linkKeys.hq(ORG), { kind: "demand", demanded: true }),
+          stream(linkKeys.hq(ORG), { kind: "handshake" }),
+          stream(linkKeys.hq(ORG), { kind: "baseline-committed" }),
+          stream(SCOPE, { kind: "demand", demanded: true }),
+          stream(SCOPE, { kind: "attempt" }),
+          stream(SCOPE, { kind: "handshake" }),
+          deliver(
+            said.map(([key, value]) => row(key, value)),
+            true,
+          ),
+          { kind: "hq-ready", scopes: [{ scope: SCOPE, generation: 1 }] },
+          stream(SCOPE, { kind: "baseline-committed" }),
+        ]),
+      ),
+      { orgId: ORG, appId: "shop" },
+    );
+  const unread = tiers([
+    ["recipe:mate", { kind: "recipe", value: { state: "pending" } }],
+    ["recipe:stage", { kind: "recipe", value: { state: "unreadable" } }],
+    ["recipe:production", { kind: "recipe", value: { state: "too_large" } }],
+  ]);
+  expect(unread.recipes).toEqual(tiers([]).recipes);
+  expect(unread.recipesUnread).toEqual({
+    mate: "pending",
+    stage: "unreadable",
+    production: "too_large",
+  });
+});

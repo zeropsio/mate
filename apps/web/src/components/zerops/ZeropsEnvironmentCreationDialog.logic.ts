@@ -74,9 +74,9 @@ export function validateBotName(
 /**
  * Where the project's recipe stands for the creation forms: being read — no answer this time yet,
  * whatever the last read said (`useZeropsGroupRecipe`'s `loading`) — or what HQ answered: a recipe,
- * none on `main`, or a read that failed.
+ * none on `main`, a read that failed, or files too large to read.
  */
-export type CreationRecipe = "reading" | "present" | "absent" | "unreadable";
+export type CreationRecipe = "reading" | Exclude<NewMateRecipeRead, "loading">;
 
 export function creationRecipe(read: {
   readonly state: NewMateRecipeRead;

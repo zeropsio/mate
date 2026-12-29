@@ -231,6 +231,7 @@ export function makeOperations(options: {
               ...(fault.problems === undefined ? {} : { problems: fault.problems }),
               ...(fault.code === undefined ? {} : { code: fault.code }),
               ...(fault.change === undefined ? {} : { change: fault.change }),
+              ...(fault.recipe === undefined ? {} : { recipe: fault.recipe }),
               ...(fault.synchronousRefusal === true ? { synchronousRefusal: true as const } : {}),
               ...(fault.writeNotSent === true ? { writeNotSent: true as const } : {}),
             },

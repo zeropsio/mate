@@ -26,6 +26,7 @@ import {
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { HqError, type HqEnvironmentStart } from "@t3tools/client-runtime/zerops/hq";
 import type { MatePersona } from "@t3tools/contracts";
+import type { MovedRecipe } from "@t3tools/shared/hqRecipe";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 import {
   accountReadsAtom,
@@ -132,8 +133,8 @@ export interface EnvironmentCreationChoice {
   readonly automated?: true;
   /** How a Mate works with its person from its stand-up (`NewMatePersona`). */
   readonly persona?: MatePersona;
-  /** A Stage's: its environment's name at HQ, its source and its rule (`stageStartOf`). */
-  readonly stage?: Pick<HqEnvironmentStart, "environment">;
+  /** A Stage's: its name at HQ, source, rule and the recipe commit shown (`stageStartOf`). */
+  readonly stage?: Pick<HqEnvironmentStart, "environment" | "recipeHead">;
 }
 
 /** One environment to stand up in a group, as the surface that asked for it knows it. */
@@ -156,6 +157,8 @@ type EnvironmentCreationRefused = {
   readonly reason: string | null;
   /** What HQ found where it refused a Stage's or a production's start on its setup files. */
   readonly problems?: HqError["problems"];
+  /** What the Stage would be made from now, where its setup files moved since they were shown. */
+  readonly recipe?: MovedRecipe;
 };
 
 /**
@@ -261,6 +264,9 @@ export function useEnvironmentCreation(): EnvironmentCreate {
             reason: zeropsErrorMessage(cause),
             ...(cause instanceof HqError && cause.problems !== undefined
               ? { problems: cause.problems }
+              : {}),
+            ...(cause instanceof HqError && cause.recipe !== undefined
+              ? { recipe: cause.recipe }
               : {}),
           };
         }

@@ -21,6 +21,7 @@ import {
   type PutLiveShapeChoice,
   type PutLiveStanding,
 } from "./putLive.logic";
+import { SETUP_TOO_LARGE, SETUP_UNREADABLE } from "./addStage.logic";
 import { useApplicationEnvironmentFacts, useEnvironmentOffers } from "./useAddEnvironment";
 import { useAppWork } from "./useAppWork";
 import { applicationOperationAtom } from "./useEnvironmentOperation";
@@ -32,7 +33,6 @@ const NOTHING_ON_MAIN = "Nothing is merged yet, so there is nothing to release."
 const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING =
   "The project has no setup files for production yet: ask the Mate to add them.";
-const SETUP_UNREADABLE = "Mate can't read the setup files right now.";
 const READING_WHAT_GOES_LIVE = "Reading what goes live…";
 
 /** No setup files to read an answer from: nothing is asked, their own sentence says why. */
@@ -110,8 +110,10 @@ export function useFirstReleaseReads(
         ? SETUP_MISSING
         : recipe.state === "unreadable"
           ? SETUP_UNREADABLE
-          : (otherSetup ??
-            (!read ? READING_WHAT_GOES_LIVE : noneMerged ? NOTHING_ON_MAIN : refused));
+          : recipe.state === "too_large"
+            ? SETUP_TOO_LARGE
+            : (otherSetup ??
+              (!read ? READING_WHAT_GOES_LIVE : noneMerged ? NOTHING_ON_MAIN : refused));
   const offered =
     environments.production.kind === "offered" ||
     // Again after a stop: HQ's Put live verdict itself, never the Git setup offered beside it.

@@ -260,8 +260,13 @@ export function newStageName(taken: ReadonlyArray<string>, stages: number): stri
 /**
  * What a new Stage's start sends HQ beside its project, all inside `environment` as HQ reads it:
  * its name, its source (`{}` is main, so a gone Stage's branch is not taken over it) and its rule.
+ * `recipeHead` is the commit whose setup files the sheet showed.
  */
-export function stageStartOf(draft: StageDraft): {
+export function stageStartOf(
+  draft: StageDraft,
+  recipeHead?: string,
+): {
+  readonly recipeHead?: string;
   readonly environment: {
     readonly name: string;
     readonly source: { readonly branch?: string };
@@ -270,6 +275,7 @@ export function stageStartOf(draft: StageDraft): {
 } {
   const source = draftSource(draft);
   return {
+    ...(recipeHead === undefined ? {} : { recipeHead }),
     environment: {
       name: stageSlug(draft.name),
       source: source.kind === "branch" ? { branch: source.branch } : {},

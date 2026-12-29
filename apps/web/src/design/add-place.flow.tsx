@@ -22,7 +22,7 @@ import { StageDraftForm, StageOwnMateField } from "~/components/zerops/stage/Sta
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import type { PutLiveWay } from "~/zerops/addPlace.logic";
 import type { PlanEdits, PlanService, ServiceLimits } from "~/zerops/productionPlan.logic";
-import type { StageSheetModel } from "~/zerops/addStage.logic";
+import { SETUP_MOVED, type StageSheetModel } from "~/zerops/addStage.logic";
 import type { StageDraft } from "~/zerops/stage.logic";
 
 import { HarnessAccess } from "./accessFixtures";
@@ -112,6 +112,20 @@ function stageModelOf(state: State): StageSheetModel {
       return held(STAGE_HOLDS_SAID.setupMissing);
     case "stage-unreadable":
       return held(STAGE_HOLDS_SAID.unreadable);
+    case "stage-too-large":
+      return held(STAGE_HOLDS_SAID.tooLarge);
+    case "stage-moved":
+      return {
+        ...ADD_STAGE_MODEL,
+        stage: {
+          creates: [
+            ...(ADD_STAGE_MODEL.stage.creates ?? []),
+            { hostname: "search", kind: "Meilisearch 1.20" },
+          ],
+          costs: "What its 3 running copies use; the Lightweight core adds no monthly fee.",
+        },
+        refused: SETUP_MOVED,
+      };
     case "stage-findings":
       return {
         ...ADD_STAGE_MODEL,

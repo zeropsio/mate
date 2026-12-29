@@ -9,7 +9,7 @@
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import type { HqAppDetailFields } from "@t3tools/shared/hqStream";
 import type { HqChange, HqFollowing, RepoListEntry } from "@t3tools/shared/hqChanges";
-import type { RecipeTierResponse } from "@t3tools/shared/hqRecipe";
+import type { RecipeTier, RecipeTierRead, RecipeTierUnread } from "@t3tools/shared/hqRecipe";
 import type { Release } from "@t3tools/shared/hqRelease";
 import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import { isActiveChange, type HqGitAdoption, type HqRemoteProbe } from "@t3tools/shared/hqChanges";
@@ -25,11 +25,7 @@ import { recipeTierServices } from "../../zerops/recipeTier.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
 import type { RosterRead } from "./projects.ts";
 
-interface HqAppRecipes {
-  readonly mate?: RecipeTierResponse;
-  readonly stage?: RecipeTierResponse;
-  readonly production?: RecipeTierResponse;
-}
+type HqAppRecipes = { readonly [T in RecipeTier]?: RecipeTierRead };
 
 export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly problems?: ReadonlyArray<HqProblem> | undefined;
@@ -62,8 +58,10 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly releaseOutside?: HqReleaseOutside | undefined;
   /** The titles the release offer carries (wire 10); absent where HQ does not say them here. */
   readonly releaseSummary?: HqReleaseSummary | undefined;
-  /** Each tier HQ said; a tier it did not say is absent from here, never "no recipe". */
+  /** Each tier HQ read; a tier it did not read is absent from here, never "no recipe". */
   readonly recipes: HqAppRecipes;
+  /** Why HQ has no answer for a tier missing from `recipes`, where it said. */
+  readonly recipesUnread?: { readonly [T in RecipeTier]?: RecipeTierUnread };
   /** Where the application's read stands: not asked for, its first catchup under way, or read. */
   readonly read: RosterRead;
   /**
@@ -145,7 +143,8 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
     const { complete, ...freshness } = scopeFreshness(read, scope);
     const stream = read.stream(scope);
     const records = recordsOf(read, key);
-    const recipes: Record<string, RecipeTierResponse> = {};
+    const recipes: { [T in RecipeTier]?: RecipeTierRead } = {};
+    const recipesUnread: { [T in RecipeTier]?: RecipeTierUnread } = {};
     const preflight: Record<string, HqGitReleasePreflight> = {};
     const probes: Record<string, HqRemoteProbe> = {};
     const adoption: Record<string, HqGitAdoption> = {};
@@ -158,7 +157,9 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
     }
     for (const tier of ["mate", "stage", "production"] as const) {
       const value = tierOf(records.get(`recipe:${tier}`));
-      if (value !== undefined) recipes[tier] = value;
+      if (value === undefined) continue;
+      if (value.state === "present" || value.state === "absent") recipes[tier] = value;
+      else recipesUnread[tier] = value.state;
     }
     const changesRecord = records.get("changes");
     const changes = changesOf(changesRecord);
@@ -188,6 +189,7 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       releaseOutside: releaseOutsideOf(records.get("releaseOutside")),
       releaseSummary: releaseSummaryOf(records.get("releaseSummary")),
       recipes,
+      recipesUnread,
       read: complete
         ? "read"
         : stream.phase === "idle" || stream.phase === "paused"

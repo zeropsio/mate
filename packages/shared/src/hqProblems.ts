@@ -98,6 +98,9 @@ export const HqRefusal = Schema.Struct({
   change: added(
     Schema.Union([Schema.Number, Schema.Struct({ number: Schema.Number, title: Schema.String })]),
   ),
+  /** The commit a Stage would be made from now, and its tier's file (`group_moved`). */
+  revision: added(Schema.String),
+  importYaml: added(Schema.String),
   /** The repository an open `change` keeps from its deletion, and the one it touches that stays (`in_use:open_change`). */
   repo: added(Schema.String),
   stays: added(Schema.String),

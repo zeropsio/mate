@@ -1,6 +1,7 @@
 /** Where one operation stands, as the person sees it: the stages `data/projections/operation.ts`
  * derives from an operation's record and its owner's receipt. */
 import type { HqProblem } from "@t3tools/shared/hqProblems";
+import type { MovedRecipe } from "@t3tools/shared/hqRecipe";
 
 export type OperationProgress =
   | { readonly stage: "unknown" }
@@ -20,6 +21,8 @@ export type OperationProgress =
       readonly code?: string;
       /** The change the refusal waits on, by its number, where the owner named one. */
       readonly change?: number;
+      /** What a Stage would be made from now, where its recipe moved since its person saw it. */
+      readonly recipe?: MovedRecipe;
       /** Answered in this tab, never sent: the owner was out of reach (`hqAwayAnswer`). */
       readonly notSent?: true;
     }

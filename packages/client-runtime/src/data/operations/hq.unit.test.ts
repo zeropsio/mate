@@ -341,6 +341,45 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/operations/coordinator.ts |               ...(fault.recipe === undefined ? {} : { recipe: fault.recipe }), →               ...{},
+it.effect(
+  "OP-STAGE-MOVED: A Stage's start carries the commit its person saw, and HQ's refusal of a moved one keeps the commit and the file the Stage would get now; breaks: a Stage is made with services nobody was shown, or its refusal has nothing to show",
+  () =>
+    Effect.gen(function* () {
+      const store = account();
+      const [seen, now] = ["a".repeat(40), "b".repeat(40)];
+      const importYaml = "services:\n  - hostname: search\n    type: meilisearch@1.20\n";
+      const heads: unknown[] = [];
+      const operations = operationsOf(
+        store,
+        hqDoor(async (_url, init) => {
+          heads.push(JSON.parse(String(init?.body)).recipeHead);
+          return Response.json(
+            { code: "conflict", reason: "group_moved", revision: now, importYaml },
+            { status: 409 },
+          );
+        }),
+      );
+      yield* operations.submit({
+        kind: "start-environment",
+        orgId: ORG,
+        appId: shop.id,
+        start: {
+          id: "stage-1",
+          tier: "stage",
+          recipeHead: seen,
+          create: { name: "Shop - Stage", access: { changes: [] } },
+        },
+      });
+      expect(heads).toEqual([seen]);
+      expect(progress(store, "r1")).toMatchObject({
+        stage: "refused",
+        code: "group_moved",
+        recipe: { revision: now, importYaml },
+      });
+    }),
+);
+
 // witness: packages/client-runtime/src/data/operations/hqWrites.ts | return { ...shown(...declared), replayByRequestId: true }; → return shown(...declared);
 it.effect(
   "OP-PUT-LIVE-LOST: A Put live whose answer was lost is sent again by itself under its own id, and stands as asked, never as unconfirmed, until HQ answers; breaks: a person whose network changed at the press is told to check the project, or a second production is started",
