@@ -339,11 +339,15 @@ export type TakenTaskAnswer =
   | { readonly outcome: "refused"; readonly status: number; readonly code: string | null }
   | { readonly outcome: "unreachable"; readonly why: string };
 
+/** A task a person took on this Mate, as HQ lists it now: taken here still, over, or HQ did not say. */
+export type TakenStanding = { readonly kind: "taken" | "over" | "unread" };
+
 /**
  * What HQ is told of a task a person took on this Mate: its start, once its brief reached the
  * agent in a conversation, so the Board reads it at work rather than next; and the progress of the
  * crew run for it (`progress`), its state and pieces done of all. And what the Mate reads of a
- * task: a picture its brief names (`picture`, HQ's id of it). Absent outside Zerops: no HQ,
+ * task: a picture its brief names (`picture`, HQ's id of it), and whether it is still taken on this
+ * Mate (`stillTaken`). Absent outside Zerops: no HQ,
  * nothing told or read.
  */
 export class TakenTasks extends Context.Service<
@@ -361,6 +365,7 @@ export class TakenTasks extends Context.Service<
       readonly total: number;
     }) => Effect.Effect<TakenTaskAnswer>;
     readonly picture: (id: string) => Effect.Effect<TaskPictureFetch>;
+    readonly stillTaken: (taskId: string) => Effect.Effect<TakenStanding>;
   }
 >()("t3/engine/ports/TakenTasks") {}
 

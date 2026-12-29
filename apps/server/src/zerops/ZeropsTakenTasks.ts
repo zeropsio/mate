@@ -2,6 +2,8 @@
  * The delivery of taken tasks into the Mate's main conversation and its Board task door at HQ.
  * `GET {hqOrigin}/api/mate/tasks/attachments/:id` reads a picture a task's brief names, one of the
  * Mate's own application (`404` for any other, or none); HQ's answer comes within `TELL_WAIT`.
+ * `GET {hqOrigin}/api/mate/tasks` lists its application's open tasks, by which a brief tried again is
+ * still taken here or is over.
  * `POST {hqOrigin}/api/mate/tasks/:taskId/started {conversationId}`, its brief reached the agent;
  * `POST {hqOrigin}/api/mate/tasks/:taskId/progress {seq, state, done, total}`, the progress of the
  * crew run for it.
@@ -36,7 +38,12 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import * as ServerConfig from "../config.ts";
 import { MateEngine, type ConversationView } from "../engine/MateEngine.ts";
-import { MessagePictures, TakenTasks, type TakenTaskAnswer } from "../engine/ports.ts";
+import {
+  MessagePictures,
+  TakenTasks,
+  type TakenStanding,
+  type TakenTaskAnswer,
+} from "../engine/ports.ts";
 import { engineShellOf } from "./engineOverview.ts";
 import { taskBriefPictures, type TaskBriefPictures } from "./taskBriefPictures.ts";
 import { ZeropsMateKey } from "./ZeropsMateKey.ts";
@@ -44,6 +51,19 @@ import { ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 
 /** How long one word waits on HQ before it is told again. */
 const TELL_WAIT = Duration.seconds(15);
+
+/** Of HQ's open tasks, what says whether one is still taken, and on which Mate. */
+const decodeOpenTasks = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    tasks: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        state: Schema.String,
+        taker: Schema.optionalKey(Schema.NullOr(Schema.Struct({ mateProjectId: Schema.String }))),
+      }),
+    ),
+  }),
+);
 
 const decodeRefusal = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }));
 
@@ -63,10 +83,11 @@ export type TakenCrewGive = (input: TakenCrewGiveInput) => Effect.Effect<boolean
 
 /**
  * What became of a taken brief: a run of the Mate's holds it already, a crew has it, it was sent to
- * the main conversation, or the Mate could not take it in now, with the reason for the log.
+ * the main conversation, its task is no longer taken on this Mate (marked done, merged), or the Mate
+ * could not take it in now, with the reason for the log.
  */
 export type TakenHeard =
-  | { readonly heard: "held" | "crew" | "sent" }
+  | { readonly heard: "held" | "crew" | "sent" | "over" }
   | { readonly heard: "not-now"; readonly why: string };
 
 const notNow = (why: string): TakenHeard => ({ heard: "not-now", why });
@@ -153,8 +174,40 @@ export const make = Effect.gen(function* () {
         orElse: () => Effect.succeed<TaskPictureFetch>({ kind: "unreachable" }),
       }),
     );
+  /** Whether the task is still taken on this Mate, as HQ lists it. */
+  const stillTaken = (taskId: string): Effect.Effect<TakenStanding> =>
+    Effect.gen(function* () {
+      const environment = config.zerops;
+      if (environment === undefined) return { kind: "unread" } as const;
+      const key = yield* mateKey.read;
+      if (key === undefined) return { kind: "unread" } as const;
+      const response = yield* httpClient.execute(
+        HttpClientRequest.get(`${environment.hqOrigin}/api/mate/tasks`).pipe(
+          HttpClientRequest.setHeaders({
+            authorization: `Project ${key}`,
+            accept: "application/json",
+          }),
+        ),
+      );
+      if (response.status !== 200) return { kind: "unread" } as const;
+      const { tasks } = yield* decodeOpenTasks(yield* response.json);
+      const here = tasks.some(
+        (task) =>
+          task.id === taskId &&
+          task.state === "taken" &&
+          task.taker?.mateProjectId === environment.projectId,
+      );
+      return { kind: here ? "taken" : "over" } as const;
+    }).pipe(
+      Effect.orElseSucceed((): TakenStanding => ({ kind: "unread" })),
+      Effect.timeoutOrElse({
+        duration: TELL_WAIT,
+        orElse: () => Effect.succeed<TakenStanding>({ kind: "unread" }),
+      }),
+    );
   return {
     picture,
+    stillTaken,
     started: (input: {
       readonly taskId: string;
       readonly conversationId: string;
@@ -212,6 +265,8 @@ export const claimTaskBrief = (
  * the crew cannot.
  * One a crew works is told started in the main conversation, where the crew's card stands; one
  * a crew has up next stays taken but not started until that crew's run begins and says so.
+ * A brief tried `again` starts only a task HQ says is still taken here: its frame may be hours old,
+ * and HQ sends no stop for one marked done or merged meanwhile.
  */
 export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   agentFor: (
@@ -228,6 +283,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
     task: MateTaskBrief,
     crewsHold: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>,
     crewTake?: (main: string, startedBy: ZeropsUserId) => Effect.Effect<boolean>,
+    again = false,
   ): Effect.Effect<TakenHeard> =>
     Effect.gen(function* () {
       const held = yield* engine.taskTake(task.id);
@@ -241,6 +297,11 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       if (!desk.complete) return notNow("the conversations are not all read yet");
       const person = yield* owner;
       if (person == null) return notNow("the Mate's owner is not known");
+      if (again && hq !== undefined) {
+        const standing = yield* hq.stillTaken(task.id);
+        if (standing.kind === "unread") return notNow("HQ did not say whether it is still taken");
+        if (standing.kind === "over") return { heard: "over" } as const;
+      }
 
       const main = resolvePrimaryConversation(
         desk.views.map((view) => ({ ...engineShellOf(view), view })),

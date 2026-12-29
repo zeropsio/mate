@@ -590,12 +590,13 @@ export interface TaskLink {
   /**
    * HQ's `task` frame for a person's Take, with the Board tasks the Mate's crews hold now, and
    * where the Take names a crew, that crew's give (whether it holds the task now). One answered
-   * `not-now` is received again while the link lives.
+   * `not-now` is received `again` while the link lives, as long as HQ says it is still taken here.
    */
   readonly receiveTaken: (
     task: MateTaskBrief,
     crewsHold: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>,
     crewTake?: (main: string, startedBy: ZeropsUserId) => Effect.Effect<boolean>,
+    again?: boolean,
   ) => Effect.Effect<TakenHeard>;
   /**
    * HQ's `task-message` frame: heard once in the task's conversation, then how it stands — with

@@ -53,7 +53,7 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  *   and only on a link of a Mate HQ said is automated. A `task` with
  *   `taken:true` goes through the person's main conversation, which tells HQ when its brief
  *   reaches the agent; a brief the Mate cannot take in now is tried again while the link lives
- *   ({@link TAKEN_AGAIN}), until the task's stop. A task's frame told before HQ's welcome on a
+ *   ({@link TAKEN_AGAIN}), until the task's stop or until HQ no longer lists it taken here. A task's frame told before HQ's welcome on a
  *   link is held until it comes ({@link HQ_TASK_HOLD}). The
  *   messages the person's other Mates send (`message`), held the same way, are worked by
  *   `ZeropsMateMessages`, which answers `message-taken` once it kept one, and whose ends go up
@@ -1316,7 +1316,10 @@ export const makeZeropsHqLink = (
       // The taken brief each task still waits to have taken in. A stop of the task, or its next
       // brief, takes its place here and so ends its tries.
       const awaited = new Map<string, object>();
-      const takenFrame = (taskId: string, receive: Effect.Effect<TakenHeard>) => {
+      const takenFrame = (
+        taskId: string,
+        receive: (again: boolean) => Effect.Effect<TakenHeard>,
+      ) => {
         const brief = {};
         const current = () => awaited.get(taskId) === brief;
         const tries = Effect.gen(function* () {
@@ -1325,7 +1328,7 @@ export const makeZeropsHqLink = (
             yield* inTaskLane(
               Effect.suspend(() =>
                 current()
-                  ? Effect.map(receive, (answer) => {
+                  ? Effect.map(receive(tried > 0), (answer) => {
                       heard = answer;
                     })
                   : Effect.void,
@@ -1333,7 +1336,7 @@ export const makeZeropsHqLink = (
             );
             if (heard?.heard !== "not-now") {
               if (heard !== undefined && tried > 0)
-                yield* Effect.logInfo("zerops hq link: a taken task was taken in on a later try", {
+                yield* Effect.logInfo("zerops hq link: a taken task's later try was its last", {
                   taskId,
                   heard: heard.heard,
                   tries: tried + 1,
@@ -1569,14 +1572,14 @@ export const makeZeropsHqLink = (
             return tasks === undefined
               ? Effect.void
               : frame.taken === true
-                ? takenFrame(
-                    frame.task.id,
+                ? takenFrame(frame.task.id, (again) =>
                     tasks.receiveTaken(
                       frame.task,
                       options.crewsHold ?? NO_HELD_TASKS,
                       frame.crew === undefined || options.crewTakes === undefined
                         ? undefined
                         : crewTakeOf(options.crewTakes, frame.task, frame.crew),
+                      again,
                     ),
                   )
                 : taskFrame(

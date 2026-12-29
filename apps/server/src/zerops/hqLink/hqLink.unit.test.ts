@@ -2413,17 +2413,20 @@ const takenBriefOf = (id: string) => ({
   delivery: deliveryIdOf(7),
 });
 
-/** A Mate that cannot take in "board-7", and every task frame it worked. */
+/** A Mate that cannot take in "board-7" and holds any other task, and every task frame it worked. */
 const unreadyMate = () => {
-  const mate = { ready: false, worked: [] as Array<string> };
+  const mate = {
+    answer: undefined as { readonly heard: "sent" | "over" } | undefined,
+    worked: [] as Array<string>,
+  };
   const tasks: TaskLink = {
     receive: () => Effect.void,
-    receiveTaken: (task) =>
+    receiveTaken: (task, _crewsHold, _crewTake, again) =>
       Effect.sync(() => {
-        mate.worked.push(`take ${task.id}`);
-        return mate.ready || task.id !== "board-7"
-          ? { heard: "sent" }
-          : { heard: "not-now", why: "no agent is available" };
+        mate.worked.push(`${again === true ? "again" : "take"} ${task.id}`);
+        return task.id !== "board-7"
+          ? { heard: "held" }
+          : (mate.answer ?? { heard: "not-now", why: "no agent is available" });
       }),
     message: () => Effect.succeed("recorded"),
     stop: ({ taskId }) => Effect.sync(() => mate.worked.push(`stop ${taskId}`) > 0),
@@ -2434,7 +2437,7 @@ const unreadyMate = () => {
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | if (heard?.heard !== "not-now") { → if (true) {
 it.effect(
-  "HL-TAKEAGAIN: A taken brief the Mate could not take in is tried again on the same link after 5 seconds, 30 seconds and then every minute until it is taken in, and between its tries another task's frame is heard; breaks: a task taken while its Mate starts stands Up next until the link happens to drop, or holds back every other task",
+  "HL-TAKEAGAIN: A taken brief the Mate could not take in is tried again on the same link after 5 seconds, 30 seconds and then every minute until it is taken in, each later try told as one, and between its tries another task's frame is heard; a brief a run holds, or whose task is over, is not tried again; breaks: a task taken while its Mate starts stands Up next until the link happens to drop, or holds back every other task",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -2457,16 +2460,23 @@ it.effect(
           yield* heardAfter(1),
           yield* heardAfter(60),
         ];
-        mate.ready = true;
+        mate.answer = { heard: "sent" };
         const taken = yield* heardAfter(60);
+        const after = yield* heardAfter(600);
+        mate.answer = undefined;
+        socket.hear(takenBriefOf("board-7"));
+        yield* heardAfter(0);
+        mate.answer = { heard: "over" };
+        const over = [yield* heardAfter(5), yield* heardAfter(600)];
         assert.deepStrictEqual(
-          { first, between, waits, taken, after: yield* heardAfter(600) },
+          { first, between, waits, taken, after, over },
           {
             first: ["take board-7"],
             between: ["take board-8"],
-            waits: [["take board-7"], [], ["take board-7"], ["take board-7"]],
-            taken: ["take board-7"],
+            waits: [["again board-7"], [], ["again board-7"], ["again board-7"]],
+            taken: ["again board-7"],
             after: [],
+            over: [["again board-7"], []],
           },
         );
       }),
@@ -2495,7 +2505,7 @@ it.effect(
           { stopped, again: mate.worked.slice(stopped.length) },
           {
             stopped: ["take board-7", "stop board-7"],
-            again: ["take board-7", "take board-7", "take board-7"],
+            again: ["take board-7", "take board-7", "again board-7"],
           },
         );
       }),

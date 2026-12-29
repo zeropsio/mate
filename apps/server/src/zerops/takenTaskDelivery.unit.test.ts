@@ -15,16 +15,19 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as ServerConfig from "../config.ts";
 import { MateEngine } from "../engine/MateEngine.ts";
-import { TakenTasks } from "../engine/ports.ts";
+import { TakenTasks, type TakenStanding } from "../engine/ports.ts";
 import { conversationRowOf } from "../engine/read/conversationRow.ts";
 import { makeEngineWorld, mate } from "../engine/testing/pump/engineWorld.ts";
 import { serverMessagePictures } from "./engineAdapters.ts";
 import { memoryLinkValues, ZeropsLinkValues } from "./ZeropsLinkValues.ts";
 import { ZeropsMateOwner, make as makeOwner } from "./ZeropsMateOwner.ts";
-import { makeTakenTaskDelivery } from "./ZeropsTakenTasks.ts";
+import { snapshotOnlyReader, ZeropsMateKey } from "./ZeropsMateKey.ts";
+import { make as makeTakenTasks, makeTakenTaskDelivery } from "./ZeropsTakenTasks.ts";
 
 const pictureId = "9e8d7c6b-5a49-4382-b1a0-f9e8d7c6b5a4";
 const appId = "3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b";
@@ -61,7 +64,11 @@ const inMate = Effect.gen(function* () {
   const world = yield* makeEngineWorld({ driver: "codex", assets: true });
   const starts = yield* Ref.make<ReadonlyArray<{ taskId: string; conversationId: string }>>([]);
   /** What a Mate in the middle of its start does not answer yet. */
-  const starting = { pictures: false, desk: false };
+  const starting = {
+    pictures: false,
+    desk: false,
+    standing: "unread" as TakenStanding["kind"],
+  };
   const hq = TakenTasks.of({
     picture: (id) =>
       Effect.sync(() =>
@@ -83,6 +90,7 @@ const inMate = Effect.gen(function* () {
     started: (request) =>
       Ref.update(starts, (kept) => [...kept, request]).pipe(Effect.as({ outcome: "kept" })),
     progress: () => Effect.succeed({ outcome: "kept" }),
+    stillTaken: () => Effect.sync(() => ({ kind: starting.standing })),
   });
   yield* world.boot.pipe(Effect.provideService(TakenTasks, hq));
   const engine = yield* world.engine;
@@ -368,8 +376,9 @@ it.effect(
       const early = yield* world.runs;
       starting.pictures = false;
       const next = yield* receive(task, noCrews);
+      const again = yield* receive(task, noCrews);
       yield* world.settle;
-      expect({ desk, pictures, early, next, again: yield* receive(task, noCrews) }).toEqual({
+      expect({ desk, pictures, early, next, again }).toEqual({
         desk: { heard: "not-now", why: "the conversations are not all read yet" },
         pictures: { heard: "not-now", why: "its pictures could not be read" },
         early: [],
@@ -379,4 +388,94 @@ it.effect(
       expect((yield* starts)[0]).toEqual({ taskId: task.id, conversationId: mate });
       expect(yield* world.runs).toMatchObject([{ state: "running" }]);
     }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (standing.kind === "over") return { heard: "over" } as const; →
+it.effect(
+  "RH-TAKEOVER: A taken brief tried again starts only a task HQ says is still taken on this Mate: while HQ does not say, it waits for the next try, and one no longer taken is over, no turn started and no crew asked; breaks: a task marked done while its brief waited starts on the Mate hours later",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive, starting } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      let crewAsked = 0;
+      const again = receive(
+        task,
+        noCrews,
+        () =>
+          Effect.sync(() => {
+            crewAsked += 1;
+            return false;
+          }),
+        true,
+      );
+      const unsaid = yield* again;
+      starting.standing = "over";
+      const over = yield* again;
+      yield* world.settle;
+      const early = { runs: yield* world.runs, crewAsked };
+      starting.standing = "taken";
+      expect({ unsaid, over, early, taken: yield* again }).toEqual({
+        unsaid: { heard: "not-now", why: "HQ did not say whether it is still taken" },
+        over: { heard: "over" },
+        early: { runs: [], crewAsked: 0 },
+        taken: { heard: "sent" },
+      });
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | task.taker?.mateProjectId === environment.projectId, → true,
+it.effect(
+  "RH-STILLTAKEN: A task is still taken here where HQ lists it taken on this Mate; handed to another Mate, back in line or no longer open it is not, and HQ answering an error or something else says nothing",
+  () =>
+    Effect.gen(function* () {
+      const listed = (state: string, mateProjectId: string | null) => ({
+        tasks: [
+          { id: "other", state: "queued" },
+          { id: task.id, state, taker: mateProjectId && { kind: "person", mateProjectId } },
+        ],
+      });
+      const asked: Array<string> = [];
+      const answers = [
+        { status: 200, body: listed("taken", "this-mate") },
+        { status: 200, body: listed("taken", "other-mate") },
+        { status: 200, body: listed("queued", null) },
+        { status: 200, body: { tasks: [] } },
+        { status: 503, body: {} },
+        { status: 200, body: {} },
+      ];
+      const said: Array<TakenStanding["kind"]> = [];
+      const base = yield* ServerConfig.ServerConfig;
+      for (const { status, body } of answers) {
+        const { stillTaken } = yield* makeTakenTasks.pipe(
+          Effect.provideService(ZeropsMateKey, snapshotOnlyReader("key")),
+          Effect.provideService(
+            ServerConfig.ServerConfig,
+            ServerConfig.make({
+              ...base,
+              zerops: { projectId: "this-mate", hqOrigin: "https://hq.test" } as never,
+            }),
+          ),
+          Effect.provideService(
+            HttpClient.HttpClient,
+            HttpClient.make((request) => {
+              asked.push(`${request.method} ${request.url} ${request.headers.authorization}`);
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(request, new Response(JSON.stringify(body), { status })),
+              );
+            }),
+          ),
+        );
+        said.push((yield* stillTaken(task.id)).kind);
+      }
+      expect({ said, asked: new Set(asked) }).toEqual({
+        said: ["taken", "over", "over", "over", "unread", "unread"],
+        asked: new Set(["GET https://hq.test/api/mate/tasks Project key"]),
+      });
+    }).pipe(
+      Effect.provide(
+        ServerConfig.layerTest("/tmp", { prefix: "still-taken-" }).pipe(
+          Layer.provide(NodeServices.layer),
+        ),
+      ),
+    ),
 );

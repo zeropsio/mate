@@ -54,7 +54,7 @@ export const HELD_FOR_SEND = Number.MAX_SAFE_INTEGER;
  * nothing here; a change of meaning alone writes a new word. A word, never a counter: two changes in
  * flight write different words and meet as a conflict.
  */
-export const STATE_EPOCH = "taken-back-replaces-nothing";
+export const STATE_EPOCH = "try-again-keeps-its-task";
 
 /** A file of the Mate's designs a run's agent changed, and what became of it over the run. */
 export interface RunDrawn {

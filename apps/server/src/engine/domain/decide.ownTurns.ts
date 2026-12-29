@@ -3,7 +3,13 @@
  *
  * @module engine/domain/decide.ownTurns
  */
-import type { Principal, RunId, RunTrigger, TurnHandle } from "@t3tools/contracts";
+import {
+  isMateTaskConversation,
+  type Principal,
+  type RunId,
+  type RunTrigger,
+  type TurnHandle,
+} from "@t3tools/contracts";
 
 import { activeRun, type RunRecord } from "./state.ts";
 import { refusedWith, steeredWith, whereWith } from "./told.ts";
@@ -12,15 +18,8 @@ import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
 import { endTurnDue, misfit, onAnothersLogin } from "./decide.sessions.ts";
 import { queueRun, refusalsFor, wordsOf } from "./decide.queue.ts";
-import {
-  askAdmission,
-  isAutoCompaction,
-  markStarted,
-  updatePerson,
-  wordsBack,
-  wordsLeft,
-} from "./decide.runs.ts";
-import { chapterTask, takenBrief } from "./decide.taskChange.ts";
+import { isAutoCompaction, markStarted } from "./decide.runs.ts";
+import { chapterTask } from "./decide.taskChange.ts";
 
 /**
  * The run a turn the agent opened itself joins, and that run's principal: the steered run when the
@@ -106,8 +105,8 @@ export const steerOpened = (b: StepBuilder, turn: TurnHandle): RunId | undefined
 /**
  * The run admitted (first in line, nothing of it sent) when it is a person's message that can go
  * into a running turn as a steer: words and files in the mode the turn runs in, on a session that
- * takes a steer and fits it, never a taken task's brief, which starts a run of its own. The line
- * keeps its order: a message behind it waits for it.
+ * takes a steer and fits it, never a taken task's work (its brief, or the press that says a refused
+ * one again), which starts a run of its own. The line keeps its order: a message behind it waits for it.
  */
 export const waitingMessage = (b: StepBuilder): RunRecord | undefined => {
   const session = b.state.session;
@@ -119,7 +118,7 @@ export const waitingMessage = (b: StepBuilder): RunRecord | undefined => {
   if (first.maintenance || first.interactionMode !== "default") return;
   // One that goes again may have reached the agent: only a send of its own says so to it.
   if (first.resentAfter !== undefined) return;
-  if (takenBrief(b, first.personBody?.from) !== undefined) return;
+  if (first.taskId !== null && !isMateTaskConversation(b.state.conversationId)) return;
   return first.personBody?.delivery.state === "queued" ? first : undefined;
 };
 

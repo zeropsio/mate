@@ -5566,6 +5566,7 @@ it.effect(
               TakenTasks.of({
                 started: () => Effect.succeed({ outcome: "kept" }),
                 picture: () => Effect.die("not read"),
+                stillTaken: () => Effect.die("not read"),
                 progress: (word) =>
                   Effect.sync(() => {
                     told.push(word);
@@ -5698,6 +5699,7 @@ it.effect(
                 return { outcome: "kept" } as const;
               }),
             picture: () => Effect.die("not read"),
+            stillTaken: () => Effect.die("not read"),
             progress: ({ state }) =>
               Effect.sync(() => {
                 told.push(`progress ${state}`);
