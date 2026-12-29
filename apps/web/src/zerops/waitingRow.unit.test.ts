@@ -294,18 +294,18 @@ it("CDS-OPERATIONWAITS: An operation of the viewer's that stopped stands in the 
   );
 });
 
-// witness: apps/web/src/zerops/waitingRow.ts | item.what === undefined || item.about === undefined → item.what === undefined || item.about !== undefined
-it("CDS-OPERATIONABOUT: Two stopped operations of one kind say whom each changes, in their rows, their buttons and the notice; breaks: an Admin continues the change of access of one person believing it is the other's", () => {
+// witness: apps/web/src/zerops/waitingKinds.ts | what === undefined || place === undefined ? what → what === undefined || place !== undefined ? what
+it("CDS-OPERATIONPLACE: Two waiting removals are two rows that name their places, in their sentence, their button and the notice, and one whose place the viewer does not see stands in the organization; breaks: a person continues the removal that deletes a Zerops project believing it is the other one", () => {
   const entries = needsYouEntries(
     needsYouList(
-      ["Jana Novak", "Petr Svoboda"].map((about, index) =>
+      ["Shop production", "Tea production", undefined].map((place, index) =>
         waitingRowOf(
           {
             kind: "operation",
             sourceKey: String(index),
             code: "token_expired",
-            what: "Changing access",
-            about,
+            what: "Removing Production",
+            ...(place === undefined ? {} : { place }),
             since,
           },
           facts,
@@ -314,15 +314,28 @@ it("CDS-OPERATIONABOUT: Two stopped operations of one kind say whom each changes
     ),
   );
   expect(
-    entries.map((entry) => (entry.kind === "one" ? needsYouRow(entry.item).title : null)),
+    entries.map((entry) =>
+      entry.kind === "one"
+        ? [needsYouRow(entry.item).title, projectWaitLabel(entry), waitingPhrase(entry.item)]
+        : null,
+    ),
   ).toEqual([
-    "Changing access (Jana Novak) waits for you",
-    "Changing access (Petr Svoboda) waits for you",
+    [
+      "Removing Production (Shop production) waits for you",
+      "Continue in Shop production: Removing Production waits for you",
+      "Continue: Removing Production (Shop production)",
+    ],
+    [
+      "Removing Production (Tea production) waits for you",
+      "Continue in Tea production: Removing Production waits for you",
+      "Continue: Removing Production (Tea production)",
+    ],
+    [
+      "Removing Production waits for you",
+      "Continue in your organization: Removing Production waits for you",
+      "Continue: Removing Production",
+    ],
   ]);
-  expect(new Set(entries.map(projectWaitLabel)).size).toBe(2);
-  expect(entries.map((entry) => (entry.kind === "one" ? waitingPhrase(entry.item) : null))).toEqual(
-    ["Continue: Changing access (Jana Novak)", "Continue: Changing access (Petr Svoboda)"],
-  );
 });
 
 // witness: apps/web/src/zerops/waitingRow.ts | unclear: item.account === undefined || sharedAccounts.has(item.account), → unclear: item.account === undefined,

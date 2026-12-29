@@ -1778,9 +1778,15 @@ it("PJ-VOICEWAITS: Needs you lists who asks for voice, by name where the organiz
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (kind === "operation" && need !== undefined) → if (kind === "operation" && need === "token_expired")
-it("PJ-OPERATIONWAITS: Needs you lists the reader's operation that waits for their Continue, by what HQ names it and why it waits; one HQ gives no cause is left out; breaks: a stopped change of the team rings and stands nowhere", () => {
+it("PJ-OPERATIONWAITS: Needs you lists the reader's operation that waits for their Continue, by what HQ names it, the project it acts on where the reader sees it, and why it waits; one HQ gives no cause is left out; breaks: a stopped change of the team rings and stands nowhere", () => {
   const { store, read } = account();
-  seedHqNavigation(store, orgId, { person });
+  seedHqNavigation(store, orgId, {
+    person,
+    structure: {
+      apps: [],
+      ungrouped: [{ projectId: "ada", name: "Ada", mate: { face: "" } }],
+    },
+  });
   baseline(store, hqOrgWaitsScope(orgId), [
     {
       family: "hqOrgWaits",
@@ -1793,13 +1799,14 @@ it("PJ-OPERATIONWAITS: Needs you lists the reader's operation that waits for the
             key: "op-1",
             need: "token_expired",
             name: "Renaming a Mate",
-            about: "Ada",
+            project: "ada",
             since: at,
           },
           {
             kind: "operation",
             key: "op-2",
             need: "zerops_not_answering",
+            project: "unseen",
             since: "2026-12-03T07:00:00Z",
           },
           { kind: "operation", key: "op-3" },
@@ -1813,7 +1820,7 @@ it("PJ-OPERATIONWAITS: Needs you lists the reader's operation that waits for the
       sourceKey: "op-1",
       code: "token_expired",
       what: "Renaming a Mate",
-      about: "Ada",
+      place: "Ada",
       since: at,
     },
     {

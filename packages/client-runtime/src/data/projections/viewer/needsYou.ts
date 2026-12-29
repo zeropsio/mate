@@ -19,6 +19,7 @@ import {
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { hqMateOverview } from "../hqMates.ts";
+import { placementName } from "../hqNavigation.ts";
 import { matesAttention } from "../mateAttention.ts";
 import { zeropsPeople, zeropsViewerId, type ZeropsPerson } from "../zeropsPeople.ts";
 
@@ -194,8 +195,8 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly kind: "operation";
       /** What it does, as HQ names it. */
       readonly what?: string;
-      /** Whose or what it changes, by name. */
-      readonly about?: string;
+      /** The project it acts on, by its name where the reader sees it. */
+      readonly place?: string;
       /** Why it waits, HQ's failure code (`waitingWords`). */
       readonly code: string;
       readonly since?: string;
@@ -391,7 +392,8 @@ const decodeRule = Schema.decodeUnknownOption(HqWaitRule);
 
 /** What waits in the organization itself; null for a kind this build does not know. */
 function orgItem(
-  { kind, key, name, about, need, since }: HqWait,
+  read: ProjectionReads,
+  { kind, key, name, project, need, since }: HqWait,
   people: ReturnType<typeof zeropsPeople>,
 ): NeedsYouItem | null {
   const base = { sourceKey: key, ...(since === undefined ? {} : { since }) };
@@ -403,14 +405,24 @@ function orgItem(
   }
   if (kind === "voice-key" && (need === "replace" || need === "raise-limit"))
     return { ...base, kind, need };
-  if (kind === "operation" && need !== undefined)
+  if (kind === "operation" && need !== undefined) {
+    const placement = project === undefined ? undefined : read.fact("placement", project);
+    const place =
+      project === undefined
+        ? undefined
+        : placementName(
+            read,
+            project,
+            placement?.kind === "known" ? placement.value.name : undefined,
+          );
     return {
       ...base,
       kind,
       code: need,
       ...(name === undefined ? {} : { what: name }),
-      ...(about === undefined ? {} : { about }),
+      ...(place === undefined ? {} : { place }),
     };
+  }
   return kind === "model-key" ? { ...base, kind } : null;
 }
 
@@ -518,7 +530,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
     const own = read.fact("hqOrgWaits", orgId);
     if (own.kind === "known")
       for (const row of own.value.rows ?? []) {
-        const item = orgItem(row, people);
+        const item = orgItem(read, row, people);
         if (item !== null) items.push(item);
       }
 

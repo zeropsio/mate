@@ -76,12 +76,13 @@ declare module "../model.ts" {
      * An operation waiting for its maker (a birth's: its id), given their current access token;
      * `projectId` where it is the operation HQ shows on that project (a Mate's deletion), `appId`
      * where HQ shows it on that application or one of its productions (its deletion, a removal);
-     * `row` where it is known only as the organization's waiting row.
+     * `row` where it is known only as the organization's waiting row, which waits `since` then.
      */
     readonly "continue-operation": {
       readonly orgId: string;
       readonly id: string;
       readonly row?: true;
+      readonly since?: string;
       readonly projectId?: string;
       readonly appId?: string;
     };
@@ -314,7 +315,13 @@ const continueOperation = shown(
       const waits = read.fact("hqOrgWaits", intent.orgId);
       return (
         waits.kind === "known" &&
-        !(waits.value.rows ?? []).some((row) => row.kind === "operation" && row.key === intent.id)
+        !(waits.value.rows ?? []).some(
+          (row) =>
+            row.kind === "operation" &&
+            row.key === intent.id &&
+            // Stopped again since: this Continue was taken.
+            (intent.since === undefined || row.since === intent.since),
+        )
       );
     }
     if (intent.appId !== undefined) {

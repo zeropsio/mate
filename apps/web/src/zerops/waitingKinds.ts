@@ -26,6 +26,7 @@ import type {
   WaitingKind,
   WaitingMate,
   WaitingMateItem,
+  WaitingOperation,
   WaitingReleaseAsk,
 } from "./waiting.logic";
 
@@ -286,6 +287,10 @@ const answerAct = ({ mate }: WaitingMateItem): NeedsYouAct =>
   mate.environmentId === undefined || mate.threadId === undefined
     ? GO
     : { press: "open", body: "answer" };
+
+/** What a stopped operation does and on which project; two removals differ only by the second. */
+const operationWords = ({ what, place }: WaitingOperation): string | undefined =>
+  what === undefined || place === undefined ? what : `${what} (${place})`;
 
 /** The one table of what waits: a new kind is one entry here. */
 const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
@@ -578,16 +583,19 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     }),
   },
   operation: {
-    place: () => "your organization",
+    place: ({ operation }) => operation.place ?? "your organization",
     soon: () => SOON.stuck,
     phrase: ({ operation }) => {
       const { press } = waitingWords(operation.code);
-      return operation.what === undefined ? press : `${press}: ${operation.what}`;
+      const does = operationWords(operation);
+      return does === undefined ? press : `${press}: ${does}`;
     },
     row: ({ operation }) => ({
-      title: `${operation.what ?? "Something you started"} waits for you`,
+      title: `${operationWords(operation) ?? "Something you started"} waits for you`,
       word: waitingWords(operation.code).press,
     }),
+    label: ({ operation }, where) =>
+      `${waitingWords(operation.code).press} in ${where}: ${operation.what ?? "Something you started"} waits for you`,
   },
   "sign-in": {
     ...ofMate,

@@ -1403,8 +1403,8 @@ export const HqWait = Schema.Struct({
   stopped: Schema.optionalKey(Schema.Boolean),
   /** What it is called: a proposed schedule's name, the GitHub account Mate was added on. */
   name: Schema.optionalKey(Schema.String),
-  /** Whose or what it changes, by name, where `name` says only what is done (`operation`). */
-  about: Schema.optionalKey(Schema.String),
+  /** The project it acts on, where `name` says only what is done (`operation`). */
+  project: Schema.optionalKey(Schema.String),
   /** The conversation of that Mate it stands in. */
   conversation: Schema.optionalKey(Schema.String),
   /** When a proposed schedule runs (`HqWaitRule`), read on its own: an odd one never drops its row. */
