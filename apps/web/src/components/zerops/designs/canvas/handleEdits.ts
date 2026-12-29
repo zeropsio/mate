@@ -44,14 +44,14 @@ export function cornerEdit(
         ? "9999px"
         : `${String(radius.px)}px`;
   if (alone) return { kind: "style", nodes, set: { [CORNER_PROPERTY[corner]]: value } };
-  return {
-    kind: "style",
-    nodes,
-    set: {
-      "border-radius": radius.kind === "length" && radius.px === 0 ? null : value,
-      ...Object.fromEntries(Object.values(CORNER_PROPERTY).map((one) => [one, null])),
-    },
-  };
+  const cleared = Object.values(CORNER_PROPERTY).map((one) => [one, null] as const);
+  const all = [
+    "border-radius",
+    radius.kind === "length" && radius.px === 0 ? null : value,
+  ] as const;
+  // The corners cleared first, then the four as one: a preview writes them in this order, and a
+  // corner unset after the shorthand would hold the box square while it is pulled.
+  return { kind: "style", nodes, set: Object.fromEntries([...cleared, all]) };
 }
 
 /** A turn as the panel's Rotation writes it: none where it is straight. */
