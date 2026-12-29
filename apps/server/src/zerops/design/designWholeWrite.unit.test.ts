@@ -14,6 +14,7 @@ import * as VcsProcess from "../../vcs/VcsProcess.ts";
 import { makeDesignDisk } from "./designDisk.ts";
 import * as Link from "./designLink.ts";
 import { heardSteps, liveFiles } from "./designLive.ts";
+import { packSteps, unpackSteps } from "./designSave.ts";
 import { DesignRecord, EMPTY_RECORD } from "./designRecord.ts";
 import { saysAnew } from "./designWholeWrite.ts";
 import * as Designs from "./Designs.ts";
@@ -181,5 +182,14 @@ it("DG-SAWTRAVELS: What a page said anew was made on stays with its step whereve
   assert.deepStrictEqual(
     [heard.map(({ saw }) => saw), kept.mine.map(({ step: one }) => one.saw)],
     [[SAW], [SAW]],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSave.ts |         ...(saw === undefined ? {} : { saw }), →         ...{},
+it("DG-SAWSAVED: A save that carries a page said anew keeps what that page was made on, so the step it brings back in every Mate's log still lets the later page stand alone; breaks: two agents' pages stand twice again once the design is saved", () => {
+  const step = { seat: "id-Juno", clock: 3, file: "home.html", ops: [], saw: SAW };
+  assert.deepStrictEqual(
+    (unpackSteps(packSteps([{ step }])) ?? []).map(({ step: one }) => one.saw),
+    [SAW],
   );
 });
