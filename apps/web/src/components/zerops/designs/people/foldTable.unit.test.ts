@@ -553,3 +553,57 @@ it("PPL-BACKASDELETED: Her undo of her deletion, waiting over a text that took h
   const shown = foldFile(F, under, folded)!;
   expect(elementOf(shown.text, shown.ids, p1)?.html).toBe(was);
 });
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |       const op = one.op === "style" ? { ...one, drop: backTo(step, one) } : one; →       const op = one;
+it("PPL-BACKPASTTAKEN: Her waiting undo of her look, over a text that holds it, a colleague's look before it and his undo of that, sets the value back to what stands without hers: from before both, never to his value taken back; breaks: Ben colours a box, Ana colours it over, Ben takes his back, Ana takes hers back while her Mate is late, and her canvas shows Ben's colour, which her next colour then builds on", () => {
+  const P = `<title>Home</title>\n<body>\n  <div data-k="h4" class="bg-[#123123]">h4</div>\n</body>\n`;
+  const page = { text: P, ids: idsOf(P, "c0") };
+  const h4 = page.ids.get(0)!;
+  const fill = (seat: string, clock: number, from: string, to: string): OpStep => ({
+    seat,
+    clock,
+    file: F,
+    ops: [
+      {
+        op: "style",
+        id: h4,
+        prop: "background-color",
+        to,
+        from: null,
+        add: [`bg-[${to}]`],
+        drop: [`bg-[${from}]`],
+      },
+    ],
+  });
+  const his = fill(BEN, 116, "#123123", "#379575");
+  const hers = fill(ANA, 143, "#379575", "#b0fcbf");
+  const hisBack: OpStep = {
+    seat: BEN,
+    clock: 230,
+    file: F,
+    ops: [{ op: "undo", of: { seat: BEN, clock: 116 } }],
+  };
+  const herBack: OpStep = {
+    seat: ANA,
+    clock: 231,
+    file: F,
+    ops: [{ op: "undo", of: { seat: ANA, clock: 143 } }],
+  };
+  const held = [his, hers, hisBack];
+  const text = { ...fileNow(F, page, held).file!, holds: holdsSaid(held) };
+  const holds = (one: OpStep) => holdsStep(text.holds, one.seat, one.clock);
+  const atHand = new Map([...held, herBack].map((one) => [stampKey(one), one] as const));
+  const laid = overText(
+    [herBack],
+    [his, hisBack],
+    holds,
+    () => false,
+    (stamp) => atHand.get(stampKey(stamp)),
+    text,
+    [hers, herBack],
+  );
+  const shown = foldFile(F, text, stepsToFold(F, laid, atHand))!;
+  expect(elementOf(shown.text, shown.ids, h4)?.html).toBe(
+    elementOf(fileNow(F, page, [...held, herBack]).file!.text, page.ids, h4)?.html,
+  );
+});

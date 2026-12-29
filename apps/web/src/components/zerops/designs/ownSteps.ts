@@ -314,9 +314,43 @@ export function overText(
         return true;
     }
   };
+  // The steps at hand, and which T holds as taken back.
+  const atHand = [
+    ...new Map([...own, ...mine, ...heard].map((one) => [stampKey(one), one] as const)).values(),
+  ];
+  const takenBackInT = new Set(atHand.filter(holds).flatMap((one) => undoneBy(one).map(stampKey)));
+  /**
+   * What a look op set its value back from, as T leaves it without the step: where that was a
+   * step's value at hand that T holds as taken back, what that step set it from, and so on.
+   */
+  const backTo = (step: OpStep, op: Extract<Op, { op: "style" }>): ReadonlyArray<string> => {
+    let tokens = op.drop;
+    const seen = new Set<string>([stampKey(step)]);
+    for (let found = true; found;) {
+      found = false;
+      for (const one of atHand) {
+        const key = stampKey(one);
+        if (seen.has(key) || !takenBackInT.has(key) || !holds(one) || !later(step, one)) continue;
+        const set = one.ops.find(
+          (its): its is Extract<Op, { op: "style" }> =>
+            its.op === "style" &&
+            its.id === op.id &&
+            its.prop === op.prop &&
+            its.add.length === tokens.length &&
+            its.add.every((token) => tokens.includes(token)),
+        );
+        if (set === undefined) continue;
+        seen.add(key);
+        tokens = set.drop;
+        found = true;
+      }
+    }
+    return tokens;
+  };
   /** A step T holds, the other way round: what its undo lays over T. */
   const reverse = (step: OpStep, keep: ReadonlyArray<number> = []): ReadonlyArray<Op> =>
-    step.ops.flatMap((op, at): ReadonlyArray<Op> => {
+    step.ops.flatMap((one, at): ReadonlyArray<Op> => {
+      const op = one.op === "style" ? { ...one, drop: backTo(step, one) } : one;
       if (keep.includes(at) || !stillSet(op)) return [];
       switch (op.op) {
         case "style":
