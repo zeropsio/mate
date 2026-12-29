@@ -763,7 +763,7 @@ it("WSA158: A merged change whose own Work record says Stage deploys it reads M1
 });
 
 // witness: packages/shared/src/hqWorkVerdict.ts | end: Schema.optionalKey(Schema.String), → ends: Schema.optionalKey(Schema.String),
-it("WSA212: A merged change whose Merge and put live stopped reads M20 and says why HQ stopped it, a reason or a refusal this build does not know as not live alone, a running one as merged, and a merged design never of Production; breaks: a person who asked to put it live reads plain Merged and waits for a release nobody starts", () => {
+it("WSA-PUTLIVE-STOPPED: A merged change whose Merge and put live stopped reads M20 and says why HQ stopped it, a reason or a refusal this build does not know as not live alone, a running one as merged, and a merged design never of Production; breaks: a person who asked to put it live reads plain Merged and waits for a release nobody starts", () => {
   const said = (goal: object, change: object = {}) => {
     const work = mergedVerdict({ ask: null, busy: [], failed: [], goal: { tag: null, ...goal } });
     const step = changeWorkStep({ number: ref, state: "merged", work, ...change }, reader);
