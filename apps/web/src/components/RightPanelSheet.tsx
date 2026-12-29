@@ -29,10 +29,10 @@ export function RightPanelSheet(props: {
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, []);
-  const onInput = useFoldsForAsk(props.open, props.onClose);
   // Opened, the sheet itself takes the keys, never its first press: nobody went to the first tab,
   // which wore a ring and its name's plate at every load. Tab walks on from the sheet.
   const popup = useRef<HTMLDivElement>(null);
+  const onInput = useFoldsForAsk(props.open, props.onClose, popup);
   const { width, handlers } = useResizableWidth({
     storageKey: "t3code:right-panel-sheet-width",
     defaultWidth: Math.min(SHEET_DEFAULT_WIDTH, Math.round(room * 0.42)),
