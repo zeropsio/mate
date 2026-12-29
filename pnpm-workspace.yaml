@@ -129,6 +129,9 @@ patchedDependencies:
   # The design rules' cache asks which component a JSX name is, as the library's own rules do
   # (`project.componentTrackerFor`). Drop once @shadcn/lint exports its component tracker.
   "@shadcn/lint@0.1.5": patches/@shadcn__lint@0.1.5.patch
+  # A theme that could not be built (`@custom-variant cannot be nested`) left the build's queue a
+  # rejected promise, so no theme after it was ever built in that page: an error now ends one build.
+  "@tailwindcss/browser@4.3.3": patches/@tailwindcss__browser@4.3.3.patch
   # HQ's sign-in and sign-up pages name the app (`app=mate`), so the account and its e-mail links are
   # Mate's. Drop once @zerops/session sets `app` itself.
   "@zerops/session@0.0.3": patches/@zerops__session@0.0.3.patch
