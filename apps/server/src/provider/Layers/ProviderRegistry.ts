@@ -545,8 +545,9 @@ export const ProviderRegistryLive = Layer.effect(
             discard: true,
           });
         }
+        // The list as it stands after the writes: an upsert that committed meanwhile is in it.
         if (options?.publish !== false) {
-          yield* PubSub.publish(changesPubSub, providers);
+          yield* PubSub.publish(changesPubSub, yield* Ref.get(providersRef));
         }
       }
 
