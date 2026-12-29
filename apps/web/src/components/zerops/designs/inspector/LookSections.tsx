@@ -41,6 +41,7 @@ import { ratioWords } from "~/components/ui/color.logic";
 import { Text } from "~/components/ui/text";
 import { keepTextLook } from "../canvas/textLook";
 import { lookOnChoice, useFieldChoice } from "../canvas/TextEditor";
+import { LinkRow } from "./LinkRow";
 import { DesignSessionContext } from "../designSession";
 
 import {
@@ -181,6 +182,9 @@ export function TypeSection({
 }) {
   const session = useContext(DesignSessionContext);
   const choice = useFieldChoice(session);
+  const screenOfSelection = useDesignSession((state) =>
+    state.selection.kind === "nodes" ? state.selection.screen : null,
+  );
   const holder = given.elements.length === 1 ? given.elements[0] : undefined;
   // Part of the open field's words chosen (or only its caret): its colour, weight and size go on
   // those words alone, and read as theirs.
@@ -369,6 +373,24 @@ export function TypeSection({
             <ColorProp hands={hands} name="Text colour" property="color" />
           </InspectorRow>
         )
+      }
+      {
+        // Where its words lead: a text that writes words, never one that is a link itself (its
+        // press says where it goes) nor words a drawing paints.
+        session !== null &&
+        holder !== undefined &&
+        holder.node.typable &&
+        holder.node.tag !== "a" &&
+        !isDrawn(holder.node.tag) &&
+        screenOfSelection !== null ? (
+          <LinkRow
+            mayEdit={mayEdit}
+            node={holder.node.id}
+            part={part?.choice ?? null}
+            screen={screenOfSelection}
+            store={session}
+          />
+        ) : null
       }
       {contrast === null || contrast.passes ? null : (
         <Text variant="note">
