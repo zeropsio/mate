@@ -287,7 +287,7 @@ const fromKeys = (from: ItemFrom, mateNamesOf: MateNamesOf): Partial<EngineMessa
     case "mate":
       return {
         mateMessage:
-          from.message.kind === "notice"
+          from.message.kind === "notice" || "assistant" in from.message
             ? from.message
             : { ...from.message, from: namedAsMenu(from.message.from, mateNamesOf) },
       };

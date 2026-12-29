@@ -11,9 +11,10 @@ import { cn } from "~/lib/utils";
  *
  * Sizes follow the row they lead (`Row`): `md` (32 px) an `md` row's or a card's start, `lg`
  * (36 px) an `lg` row's or a picker's start, both raised on a hairline; `sm` (22 px) a compact
- * line, flat; `xl` (56 px, the card's corner) the mark that heads a place's empty or waiting state
- * (Code with no code yet), raised the same way. The mark inside takes the size its tile gives
- * it: an icon or a logo 16, 18, 14 or 28 px, letters in the tile's own type. `ground="menu"` is the tile on the menu's ground: flat, in the
+ * line, flat; `xs` (20 px) a conversation's faces column, beside a Mate's face, flat; `xl` (56 px,
+ * the card's corner) the mark that heads a place's empty or waiting state (Code with no code yet),
+ * raised the same way. The mark inside takes the size its tile gives it: an icon or a logo 16, 18,
+ * 14, 12 or 28 px, letters in the tile's own type. `ground="menu"` is the tile on the menu's ground: flat, in the
  * menu's tint and its muted ink. Decorative: the name beside it says what it is.
  */
 const logoTileVariants = cva(
@@ -22,6 +23,7 @@ const logoTileVariants = cva(
     defaultVariants: { size: "md", ground: "card" },
     variants: {
       size: {
+        xs: "size-5 text-3xs [&_svg:not([class*='size-'])]:size-3",
         sm: "size-5.5 text-3xs [&_svg:not([class*='size-'])]:size-3.5",
         md: "size-8 text-body [&_svg:not([class*='size-'])]:size-4",
         lg: "size-9 text-body [&_svg:not([class*='size-'])]:size-4.5",

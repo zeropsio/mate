@@ -1,8 +1,9 @@
 /**
- * Messages another Mate or HQ sends this Mate (`MateMessage`), as the link speaks of them: HQ hands
- * one over the link, the Mate works it as a conversation run (`work/MessageWork.ts`) and says how it
- * ended (`message-ended`). HQ answers an ask from that end; an answer or notice only closes. Each
- * message is the work owner's (`work/WorkOwner.ts`), which the engine keeps.
+ * Messages another Mate, a connected assistant of the owner's or HQ sends this Mate (`MateMessage`),
+ * as the link speaks of them: HQ hands one over the link, the Mate works it as a conversation run
+ * (`work/MessageWork.ts`) and says how it ended (`message-ended`). HQ answers an ask from that end;
+ * an answer or notice only closes. Each message is the work owner's (`work/WorkOwner.ts`), which the
+ * engine keeps.
  *
  * - **Taken:** a message is taken by the work owner before the Mate says `message-taken`, so a
  *   restart never loses one it said it took. One the owner already holds, or took under the same

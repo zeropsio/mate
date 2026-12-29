@@ -71,6 +71,29 @@ it("CT7: A message of kind notice decodes with the change it is about and no sen
   }
 });
 
+// witness: packages/contracts/src/mateMessage.ts |   assistant: MateMessageAssistant, →   assistant: Schema.optionalKey(MateMessageAssistant),
+it("CT-ASSISTANT: An ask of a connected assistant decodes with the assistant's name and no sending Mate, and its conversation item keeps the assistant and the person it asks for; an ask with neither a Mate nor an assistant is refused; breaks: an ask that names nobody is worked as if someone sent it", () => {
+  const message = {
+    id: "message-9",
+    chainId: "message-9",
+    hop: 1,
+    kind: "ask",
+    assistant: { name: "ChatGPT" },
+    fromOwner: "user-ana",
+    words: "Is the pricing page live?",
+    sentAt: "2026-12-29T10:00:00.000Z",
+  };
+  expect(decoded(decodeMessage(message))).toEqual(message);
+  expect(mateMessageItemOf(decoded(decodeMessage(message)))).toEqual({
+    id: "message-9",
+    kind: "ask",
+    assistant: { name: "ChatGPT" },
+    fromOwner: "user-ana",
+  });
+  const { assistant: _assistant, ...nobody } = message;
+  expect(Exit.isFailure(decodeMessage(nobody))).toBe(true);
+});
+
 // witness: packages/contracts/src/mateMessage.ts | checks: Schema.optionalKey(Schema.Array(MateNoticeCheck)), → checks: Schema.optionalKey(Schema.Array(Schema.Never)),
 it("CT9: A check notice keeps the failing checks HQ lists, in HQ's order, into the conversation item it opens; breaks: the notice falls back to one line for the pull request although HQ named each check", () => {
   const checks = [

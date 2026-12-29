@@ -67,9 +67,9 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
 };
 
 /**
- * The Mate whose ask started the run, by its own name: its person item's, or the run's it
- * continues; none for a run that is no Mate's ask — an answer that woke its asker goes back to
- * nobody.
+ * Whoever's ask started the run, by its own name (a Mate, or a connected assistant): its person
+ * item's, or the run's it continues; none for a run that is no ask — an answer that woke its asker
+ * goes back to nobody.
  */
 const mateSenderOf = (state: ConversationState, run: RunRecord): string | undefined => {
   if (run.principal.kind !== "mate") return undefined;
@@ -78,7 +78,7 @@ const mateSenderOf = (state: ConversationState, run: RunRecord): string | undefi
     seen.add(at.id);
     const from = at.personBody?.from;
     if (from?.kind === "mate")
-      return from.message.kind === "ask" ? mateMessageSenderName(from.message.from) : undefined;
+      return from.message.kind === "ask" ? mateMessageSenderName(from.message) : undefined;
     at = at.joins === null ? undefined : state.runs[at.joins];
   }
   return "another Mate";

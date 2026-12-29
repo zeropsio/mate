@@ -116,3 +116,10 @@ export function noticeCheckWord(conclusion: string): string | null {
  */
 export const approvedByWords = (approver: "you" | string | null): string =>
   approver === null ? "approved" : `approved by ${approver}`;
+
+/**
+ * For whom a connected assistant asked, where a Mate's row says its project: "for you" only to the
+ * person who connected it, a colleague by name, and nothing where that person is unknown.
+ */
+export const assistantForWords = (person: "you" | string | null): string | null =>
+  person === null ? null : `for ${person}`;

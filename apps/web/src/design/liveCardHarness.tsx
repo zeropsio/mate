@@ -2246,7 +2246,10 @@ function entriesAt(t: number): TimelineEntry[] {
       t < RUN.end,
     );
     // An ask's answer went back to the Mate that asked: marked once its run ended.
-    const to = RUN.askFrom?.kind === "ask" && t >= RUN.end ? RUN.askFrom.from : undefined;
+    const to =
+      RUN.askFrom?.kind === "ask" && "from" in RUN.askFrom && t >= RUN.end
+        ? RUN.askFrom.from
+        : undefined;
     entries.push(
       to === undefined || answer.kind !== "message"
         ? answer

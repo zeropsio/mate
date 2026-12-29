@@ -11,6 +11,9 @@
  *   obvious this is the reply sent to Fia, not something for the user"). The name line is that
  *   wrapper; a card around the words only moved them off the name's edge (the owner, 2026-11-28:
  *   "why even use the card at all").
+ * - A connected assistant's ask (ChatGPT, Claude…) is drawn as a Mate's is, its mark the assistant's
+ *   and "for you" where a Mate's row says its project: its person asked through it. This Mate's
+ *   answer to it stays its own turn: the assistant reads it, not the person here, and no Mate does.
  * - While this Mate waits for an answer, the asked Mate stands at the conversation's bottom, as work
  *   that runs on elsewhere does: its face live, what was asked and since when, its conversation a
  *   press away. A bare line there said nothing of whether anyone was at it.
@@ -66,8 +69,10 @@ import { Text } from "../ui/text";
 import { useAskedMateWord } from "./mateFaceLine";
 import { useRecordedPerson } from "../../zerops/useZeropsMateOwners";
 import { MateFace } from "./primitives";
+import { AssistantMark } from "../assistants/AssistantMark";
 import {
   approvedByWords,
+  assistantForWords,
   conflictNoticeFiles,
   mateNoticeLook,
   noticeCheckWord,
@@ -87,16 +92,19 @@ export function OpenMateProvider({ children }: { readonly children: ReactNode })
   return <OpenMateContext value={open}>{children}</OpenMateContext>;
 }
 
+/** A message that is no notice: another Mate's, or a connected assistant's ask. */
+type Sent = Exclude<MateMessageItem, { readonly kind: "notice" }>;
+/** An ask a connected assistant passed on for its person. */
+type AssistantAsk = Extract<Sent, { readonly assistant: unknown }>;
+/** A message another Mate sent: an ask, an answer or a follow-up. */
+type MateSent = Exclude<Sent, AssistantAsk>;
+
 /**
  * What follows the sender's name: for a message its project, and HQ's mark that a person approved
  * sending it, named as `approver` (the sender stays the Mate that wrote it); that it answered for an
  * answer.
  */
-function headingRest(
-  item: Exclude<MateMessageItem, { kind: "notice" }>,
-  name: string,
-  approver: "you" | string | null,
-): string | null {
+function headingRest(item: MateSent, name: string, approver: "you" | string | null): string | null {
   if (item.kind === "answer") return "answered";
   if (item.kind === "follow-up") return "followed up";
   const project = item.from.projectName.trim();
@@ -122,10 +130,13 @@ type MessageRowProps = {
 };
 
 export function MateMessageRow(props: MessageRowProps) {
-  return props.item.kind === "notice" ? (
-    <NoticeMessageRow {...props} item={props.item} />
+  const { item } = props;
+  if (item.kind === "notice") return <NoticeMessageRow {...props} item={item} />;
+  const name = mateMessageSenderName(item);
+  return "assistant" in item ? (
+    <AssistantMessageRow {...props} item={item} name={name} />
   ) : (
-    <PeerMessageRow {...props} item={props.item} />
+    <PeerMessageRow {...props} item={item} name={name} />
   );
 }
 
@@ -344,11 +355,13 @@ function PeerMessageRow({
   markdownCwd,
   threadRef,
   skills,
+  name,
 }: MessageRowProps & {
-  readonly item: Exclude<MateMessageItem, { kind: "notice" }>;
+  readonly item: MateSent;
+  /** The sending Mate's name (`mateMessageSenderName`). */
+  readonly name: string;
 }) {
   const look = useMateLook(item.from.projectId);
-  const name = mateMessageSenderName(item.from);
   const approver = useRecordedPerson(item.approval?.by ?? null);
   const rest = headingRest(item, name, approver);
   // Another Mate's answer to what this Mate asked it folds into the asking turn when it stands
@@ -384,14 +397,63 @@ function PeerMessageRow({
   );
 }
 
+/**
+ * A connected assistant's ask, as a Mate's is drawn: its mark and name, whom it asked and for whom,
+ * its words on the name's edge under a quiet rule, folded past a message's length.
+ */
+function AssistantMessageRow({
+  item,
+  text,
+  mateName,
+  markdownCwd,
+  threadRef,
+  skills,
+  name,
+}: MessageRowProps & {
+  readonly item: AssistantAsk;
+  /** The assistant's name (`mateMessageSenderName`). */
+  readonly name: string;
+}) {
+  const person = useRecordedPerson(item.fromOwner ?? null);
+  return (
+    <SpeakerTurn
+      face={<AssistantMark name={name} size="xs" />}
+      meta={assistantForWords(person)}
+      name={name}
+      other={{}}
+      surface="mate-message"
+      to={mateName}
+      verb="asked"
+    >
+      <FoldedWords folds={foldsLikeAMessage(text)}>
+        {/* Its words are the assistant's: a picture they name is none of this Mate's. */}
+        <WordsOfAnotherMateContext value={name}>
+          <ChatMarkdown
+            cwd={markdownCwd}
+            skills={skills}
+            text={text}
+            threadRef={threadRef}
+            variant="answer"
+          />
+        </WordsOfAnotherMateContext>
+      </FoldedWords>
+    </SpeakerTurn>
+  );
+}
+
 /** What another Mate did with its message: asked, answered, or followed up an answer. */
 function peerVerb(kind: "ask" | "answer" | "follow-up"): "asked" | "answered" | "followed up" {
   return kind === "answer" ? "answered" : kind === "follow-up" ? "followed up" : "asked";
 }
 
-/** The mark of a message that reached the Mate in its work: its sender's face, a notice's mark. */
+/**
+ * The mark of a message that reached the Mate in its work: its sender's face, a connected
+ * assistant's mark, a notice's mark.
+ */
 export function MateMessageRunMark({ item }: { readonly item: MateMessageItem }) {
-  return item.kind === "notice" ? <NoteMark /> : <PeerFace projectId={item.from.projectId} />;
+  if (item.kind === "notice") return <NoteMark />;
+  if ("assistant" in item) return <AssistantMark name={item.assistant.name} size="xs" />;
+  return <PeerFace projectId={item.from.projectId} />;
 }
 
 /** Another Mate's own face, in a Chief's conversation too: the mark there is the Chief's. */
@@ -416,7 +478,7 @@ export function MateMessageRunLine({
   if (item.kind === "notice") return <NoticeRunLine item={item} />;
   return (
     <p className="min-w-0 truncate" data-chat-kind="mate-message">
-      <span className="font-medium text-foreground">{mateMessageSenderName(item.from)}</span>
+      <span className="font-medium text-foreground">{mateMessageSenderName(item)}</span>
       <Text className="ms-1.5" render={<span />} variant="voice">
         {peerVerb(item.kind)}
       </Text>
@@ -448,7 +510,7 @@ export function MateAnswerFrame({
   return (
     <article className="grid min-w-0 gap-1" data-zerops-surface="mate-answer">
       <Text render={<p />} variant="voice">
-        To {mateMessageSenderName(to)}
+        To {mateMessageSenderName({ from: to })}
       </Text>
       <div className="min-w-0 text-foreground">{children}</div>
     </article>

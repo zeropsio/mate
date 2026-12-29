@@ -201,8 +201,9 @@ export const sentAgainWith = (told: string, how: string, work: WorkItCameInto): 
     : `<zerops-note>The person sent this while you worked, and ${how} before you gave a sign of having read it: it is sent again and may have reached you already.${ITS_WORK[work]}</zerops-note>\n\n${told}`;
 
 /**
- * What the agent also hears of the person's words steered into a run another Mate's message
- * started: they are the person's, answered here, while the turn's end still goes back to that Mate.
+ * What the agent also hears of the person's words steered into a run another Mate's message, or a
+ * connected assistant's, started: they are the person's, answered here, while the turn's end still
+ * goes back to that sender.
  */
 const mateRunNote = (mate: string): string =>
   `<zerops-note>Your owner wrote this while you work on ${mate}'s message: answer them here. Your answer at the end of this turn still goes back to ${mate}, so finish with it written for ${mate}.</zerops-note>`;

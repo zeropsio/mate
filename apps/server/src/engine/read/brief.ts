@@ -9,7 +9,12 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ItemBody, type ConversationId } from "@t3tools/contracts";
+import {
+  ItemBody,
+  type ConversationId,
+  type ItemFrom,
+  mateMessageSenderName,
+} from "@t3tools/contracts";
 
 /** The brief's whole size, in characters: about six thousand tokens. */
 export const BRIEF_MAX = 24_000;
@@ -26,6 +31,14 @@ const HEAD =
 const cut = (text: string, max: number) =>
   text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
 
+/** Who said a person item: the person, their connected assistant by its name, or another Mate. */
+const speakerOf = (from: ItemFrom): string =>
+  from.kind !== "mate"
+    ? "Person"
+    : "assistant" in from.message
+      ? `${mateMessageSenderName(from.message)} (the person's assistant)`
+      : "Another Mate";
+
 /** One item of the record as the brief says it, or nothing for one it leaves out. */
 export const briefLine = (body: ItemBody): string | null => {
   switch (body.kind) {
@@ -41,7 +54,7 @@ export const briefLine = (body: ItemBody): string | null => {
         return null;
       const text = body.text.trim();
       if (text === "") return null;
-      return `${body.from.kind === "mate" ? "Another Mate" : "Person"}: ${cut(text, MESSAGE_MAX)}`;
+      return `${speakerOf(body.from)}: ${cut(text, MESSAGE_MAX)}`;
     }
     case "note": {
       const text = body.text.trim();

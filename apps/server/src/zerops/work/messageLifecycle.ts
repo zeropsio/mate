@@ -122,7 +122,8 @@ const FollowUpsWatched = Schema.TaggedStruct("FollowUpsWatched", {
   ...header,
   askId: Schema.String,
   conversation: Schema.String,
-  asker: MateMessageFrom,
+  /** The asking Mate; `null` for a connected assistant's ask, whose follow-ups no Mate reads. */
+  asker: Schema.NullOr(MateMessageFrom),
   ownerUserId: Schema.NullOr(Schema.String),
 });
 /** One of the agent's own turns on an answered ask's work said `words`: a follow-up under its id. */
@@ -219,8 +220,11 @@ interface FollowUp {
  */
 export interface FollowUpWatch {
   readonly conversation: string;
-  /** The Mate that asked, the follow-ups' receiver, and the owner the ask ran for. */
-  readonly asker: MateMessageFrom;
+  /**
+   * The Mate that asked, the follow-ups' receiver (`null`: a connected assistant asked), and the
+   * owner the ask ran for.
+   */
+  readonly asker: MateMessageFrom | null;
   readonly ownerUserId: string | null;
   readonly watch: { readonly dueAt: number; readonly armedSeq: number } | null;
   readonly said: ReadonlyArray<FollowUp>;
@@ -589,7 +593,7 @@ export const decideMessage = (
           _tag: "FollowUpsWatched",
           askId: id,
           conversation: record.sentTo,
-          asker: record.message.from,
+          asker: "from" in record.message ? record.message.from : null,
           ownerUserId: record.ownerUserId,
         },
         {
