@@ -4,7 +4,13 @@ import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/m
 import { expect, it } from "vite-plus/test";
 
 import { saveComposerDrafts, useComposerDraftStore } from "./composerDraftStore";
-import { landWordsBack, putWordsBack, sentIn, useWordsBackReadStore } from "./composerWordsBack";
+import {
+  landWordsBack,
+  messageMarks,
+  putWordsBack,
+  sentIn,
+  useWordsBackReadStore,
+} from "./composerWordsBack";
 import {
   keepWordsUntilStored,
   letWordsGo,
@@ -24,7 +30,7 @@ const inBrowser = async (
     readonly refuse: (drafts: boolean) => void;
     readonly reload: () => Promise<void>;
     readonly put: (back: EngineWordsBack) => void;
-    readonly resume: (back: EngineWordsBack) => void;
+    readonly resume: (...back: ReadonlyArray<EngineWordsBack>) => void;
   }) => Promise<void>,
 ) => {
   const window = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -72,12 +78,12 @@ const inBrowser = async (
           },
         ]);
       },
-      resume: (back) =>
+      resume: (...back) =>
         resumeWordsInBox({
           target,
           environmentId,
           conversationKey: "mate:kept",
-          back: [back],
+          back,
           take,
         }),
     });
@@ -163,5 +169,32 @@ it("RP-WORDS-UNSTORED: Words a full storage would not keep are not said taken, a
     put(back);
     letWordsGo("mate:kept", [back]);
     settleWordsInBox();
+    expect(taken).toEqual([]);
+  }));
+
+// witness: apps/web/src/composerWordsKept.ts |   if (/^\[(Picture|File) \d+\]$/m.test(draft.prompt)) return false; →
+it("RP-WORDS-UNREAD: Words whose picture could not be read are not said taken while its name still stands for it, and are once the person takes the name out; breaks: the Mate lets go of a picture this browser never got", () =>
+  inBrowser(async ({ target, taken, put }) => {
+    put(message("Look\n[Picture 1]", "t-a"));
+    const [read] = useWordsBackReadStore.getState().reads;
+    if (read === undefined) throw new Error("the picture is not read");
+    await landWordsBack(read, null, null);
+    settleWordsInBox();
+    expect(taken).toEqual([]);
+    useComposerDraftStore.getState().setPrompt(target, "Look");
+    settleWordsInBox();
+    expect(taken).toEqual(["m1"]);
+  }));
+
+// witness: apps/web/src/composerWordsKept.ts |   const inBox = inBoxIn(conversationKey); → const inBox = { delete: (id: string) => inBoxIn(conversationKey).delete(id) };
+it("RP-WORDS-TWOTABS: Words one tab is still putting into its draft are left to it by a tab that had the conversation open before; breaks: both tabs read the picture, and it stands in the draft twice", () =>
+  inBrowser(async ({ taken, resume }) => {
+    const back = message("Look\n[Picture 1]", "t-a");
+    resume();
+    const otherTab = messageMarks("mate:words-in-box:v1");
+    otherTab("mate:kept").add("m1");
+    resume(back);
+    expect(useWordsBackReadStore.getState().reads).toEqual([]);
+    expect(sentIn("mate:kept").delete("m1")).toBe(false);
     expect(taken).toEqual([]);
   }));

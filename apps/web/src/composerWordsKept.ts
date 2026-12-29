@@ -71,6 +71,8 @@ function storable(target: ComposerThreadTarget): boolean {
   if (wordsBackReading(useWordsBackReadStore.getState().reads, target)) return false;
   const draft = useComposerDraftStore.getState().getComposerDraft(target);
   if (draft === null) return true;
+  // A picture or file that could not be read: only its name stands in the draft.
+  if (/^\[(Picture|File) \d+\]$/m.test(draft.prompt)) return false;
   const stored = new Set(draft.persistedAttachments.map(({ id }) => id));
   return (
     draft.images.every(({ id }) => stored.has(id) && !draft.nonPersistedImageIds.includes(id)) &&
@@ -140,13 +142,15 @@ export function resumeWordsInBox(input: {
   readonly take: (back: EngineWordsBack) => void;
 }): void {
   const { target, conversationKey } = input;
+  // Read as the conversation opens: a mark another tab makes later is that tab's.
+  const inBox = inBoxIn(conversationKey);
   const here = new Set(
     waiting.filter((one) => one.conversationKey === conversationKey).map((one) => one.messageId),
   );
   const left = input.back.filter(
     (back) =>
       !here.has(back.messageId) &&
-      inBoxIn(conversationKey).delete(back.messageId) &&
+      inBox.delete(back.messageId) &&
       back.taken !== true &&
       back.saidAgain !== true,
   );
