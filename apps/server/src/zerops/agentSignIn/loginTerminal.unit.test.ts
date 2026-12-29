@@ -115,8 +115,15 @@ it.effect(
 );
 
 /** A Mate's login walker over a terminal whose CLI prints what `say` gives, and the terminals it closed. */
-const makeLogin = Effect.fn(function* (attempts?: SignInAttemptStore) {
+const makeLogin = Effect.fn(function* (
+  attempts?: SignInAttemptStore,
+  {
+    prepared = Effect.void,
+    stays = false,
+  }: { prepared?: Effect.Effect<void>; stays?: boolean } = {},
+) {
   const closed: Array<string> = [];
+  const discarded: Array<string> = [];
   let heard: ((event: TerminalAttachStreamEvent) => Effect.Effect<void>) | undefined;
   const login = yield* make({
     terminalManager: {
@@ -142,16 +149,26 @@ const makeLogin = Effect.fn(function* (attempts?: SignInAttemptStore) {
             heard = undefined;
           };
         }),
-      close: ({ threadId, deleteHistory }) =>
-        Effect.sync(() => {
-          if (deleteHistory !== true) closed.push(threadId);
+      close: ({ threadId, terminalId, deleteHistory }) =>
+        Effect.suspend(() => {
+          if (deleteHistory === true) return Effect.void;
+          if (stays) {
+            return Effect.fail(
+              new TerminalSessionLookupError({ threadId, terminalId: terminalId ?? "" }),
+            );
+          }
+          closed.push(threadId);
+          return Effect.void;
         }),
     },
     zeropsAgentAuth: { recheckNow: () => Effect.void },
     homes: {
-      prepare: () => Effect.succeed({}),
+      prepare: () => Effect.as(prepared, {}),
       commit: () => Effect.void,
-      discard: () => Effect.void,
+      discard: (key) =>
+        Effect.sync(() => {
+          discarded.push(key);
+        }),
     },
     isZeropsEnvironment: true,
     ...(attempts === undefined ? {} : { attempts }),
@@ -165,7 +182,7 @@ const makeLogin = Effect.fn(function* (attempts?: SignInAttemptStore) {
     );
   const start = (person: ZeropsUserId) => login.start("claude-code", zeropsSubjectOf(person));
   const standing = Effect.map(login.latest, (logins) => logins["claude-code"]);
-  return { login, start, say, standing, closed };
+  return { login, start, say, standing, closed, discarded };
 });
 
 const silentLogin = makeLogin();
@@ -226,6 +243,41 @@ it.effect(
         expect(stopped).toEqual(Object.keys(signers));
         expect((yield* standing)?.phase).toBe(phase);
       }
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentLogin.ts | if (reserved?.status === "reserved" && reserved.ended) { → if (false) {
+it.effect(
+  "ZS-HANDOVER-OPENING: A sign-in still opening its terminal as its person leaves never starts, and its terminal and scratch home go; breaks: they approve on the provider's page after the hand-over and the Mate keeps their account",
+  () =>
+    Effect.gen(function* () {
+      const former = ZeropsUserId.make("u-former");
+      const opening = yield* Deferred.make<void>();
+      const gate = yield* Deferred.make<void>();
+      const { login, start, standing, closed, discarded } = yield* makeLogin(undefined, {
+        prepared: Effect.andThen(Deferred.succeed(opening, undefined), Deferred.await(gate)),
+      });
+      const started = yield* start(former).pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.await(opening);
+      yield* login.endSignInsOf((person) => person === former);
+      yield* Deferred.succeed(gate, undefined);
+      expect(Exit.isFailure(yield* Fiber.await(started))).toBe(true);
+      expect(yield* standing).toBeUndefined();
+      expect(closed).toEqual(["agent-login:claude-code"]);
+      expect(discarded).toEqual(["claude-code"]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentLogin.ts | .pipe(Effect.ensuring(homes.discard(key))); → .pipe(Effect.tap(() => homes.discard(key)));
+it.effect(
+  "ZS-HANDOVER-TERMINAL-STAYS: A sign-in of a person who left loses its scratch home also when its terminal would not close; breaks: what they had signed in there stays in the Mate",
+  () =>
+    Effect.gen(function* () {
+      const former = ZeropsUserId.make("u-former");
+      const { login, start, discarded } = yield* makeLogin(undefined, { stays: true });
+      yield* start(former);
+      yield* login.endSignInsOf((person) => person === former);
+      expect(discarded).toEqual(["claude-code"]);
     }).pipe(Effect.scoped),
 );
 

@@ -404,6 +404,9 @@ interface ReservedSession {
   readonly status: "reserved";
   /** Only the start holding this may discard the scratch home, put the login back or let go. */
   readonly token: symbol;
+  readonly startedBy: ZeropsUserId | undefined;
+  /** Its person left while it was opening: the start undoes itself instead of going live. */
+  readonly ended?: true;
 }
 
 interface ActiveSession {
@@ -852,22 +855,26 @@ export const make = (options: ZeropsAgentLoginOptions) =>
           startedBy: session.startedBy,
         });
         yield* terminalManager.write({ ...session.terminal, data: "\x03" }).pipe(Effect.ignore);
-        yield* terminalManager.close(session.terminal);
-        yield* homes.discard(key);
+        yield* terminalManager.close(session.terminal).pipe(Effect.ensuring(homes.discard(key)));
       }).pipe(Effect.uninterruptible);
 
     const endSignInsOf = (leaves: (person: ZeropsUserId) => boolean) =>
       Effect.forEach(
         [...sessions],
-        ([key, session]) =>
-          session.status === "live" && session.startedBy !== undefined && leaves(session.startedBy)
-            ? stop(key, session).pipe(
-                Effect.ignore({
-                  log: "Warn",
-                  message: "agent login: a sign-in of a person who left kept its terminal",
-                }),
-              )
-            : Effect.void,
+        ([key, session]) => {
+          if (session.startedBy === undefined || !leaves(session.startedBy)) return Effect.void;
+          if (session.status === "reserved") {
+            return Effect.sync(() => {
+              if (sessions.get(key) === session) sessions.set(key, { ...session, ended: true });
+            });
+          }
+          return stop(key, session).pipe(
+            Effect.ignore({
+              log: "Warn",
+              message: "agent login: a sign-in of a person who left kept its terminal",
+            }),
+          );
+        },
         { discard: true },
       );
 
@@ -924,6 +931,14 @@ export const make = (options: ZeropsAgentLoginOptions) =>
           const bufferRef = yield* Ref.make("");
           const stallQueue = yield* Queue.unbounded<void>();
           const unsubscribeOutput = yield* attachTerminalListener(key, token, terminal);
+          const reserved = sessions.get(key);
+          if (reserved?.status === "reserved" && reserved.ended) {
+            unsubscribeOutput();
+            return yield* new ZeropsAgentLoginError({
+              reason: "unavailable",
+              detail: "This sign-in ended while it was starting.",
+            });
+          }
 
           sessions.set(key, {
             status: "live",
@@ -981,7 +996,7 @@ export const make = (options: ZeropsAgentLoginOptions) =>
                 detail: "This sign-in is already starting. Try again in a moment.",
               });
             }
-            sessions.set(key, { status: "reserved", token });
+            sessions.set(key, { status: "reserved", token, startedBy });
             const before = (yield* Ref.get(state)).logins[key];
             return yield* restore(attempt).pipe(
               // Its person hears why from this call: nothing waits for them to put it away.
