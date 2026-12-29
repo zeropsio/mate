@@ -20,6 +20,11 @@ export interface ConnectApp {
 }
 
 const PASTE: ReadonlyArray<ConnectStepPart> = ["Paste this address:", { copy: "address" }];
+/** Mate's own page, which a command opens in the browser. */
+const CONNECT_HERE: ReadonlyArray<ConnectStepPart> = [
+  "On the page that opens, press",
+  { press: "Connect" },
+];
 
 export const CONNECT_APPS: ReadonlyArray<ConnectApp> = [
   {
@@ -56,18 +61,27 @@ export const CONNECT_APPS: ReadonlyArray<ConnectApp> = [
     name: "Claude Code",
     steps: [
       [
-        "Run",
-        { copy: { command: (address) => `claude mcp add --transport http mate ${address}` } },
+        "Run in a terminal:",
+        {
+          copy: {
+            command: (address) =>
+              `claude mcp add --transport http --scope user mate ${address} && claude mcp login mate`,
+          },
+        },
       ],
-      ["Then", { copy: { command: () => "claude mcp login mate" } }],
+      CONNECT_HERE,
     ],
   },
   {
     id: "codex",
     name: "Codex",
     steps: [
-      ["Run", { copy: { command: (address) => `codex mcp add mate --url ${address}` } }],
-      ["Then", { copy: { command: () => "codex mcp login mate" } }],
+      // It signs in by itself as it adds a server that asks for it.
+      [
+        "Run in a terminal:",
+        { copy: { command: (address) => `codex mcp add mate --url ${address}` } },
+      ],
+      CONNECT_HERE,
     ],
   },
   {
