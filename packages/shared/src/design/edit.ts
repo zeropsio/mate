@@ -376,8 +376,43 @@ const childrenOf = (context: Context, node: ScreenNode) =>
 /** A drawing's element, the place SVG's own markup is read in (`<stop/>` closes itself there). */
 const IN_DRAWING = parseFragment("<svg></svg>").childNodes[0] as DefaultTreeAdapterTypes.Element;
 
+/** SVG's own elements, which HTML has none of: a piece that opens with one goes into a drawing. */
+const DRAWN = new Set([
+  "circle",
+  "clippath",
+  "defs",
+  "ellipse",
+  "g",
+  "line",
+  "lineargradient",
+  "marker",
+  "mask",
+  "path",
+  "pattern",
+  "polygon",
+  "polyline",
+  "radialgradient",
+  "rect",
+  "stop",
+  "symbol",
+  "text",
+  "textpath",
+  "tspan",
+  "use",
+]);
+
+/**
+ * Whether a piece read by itself (an op's html) is a drawing's: it opens with one of SVG's own
+ * elements, so it is read as SVG wherever it is read, as the page reads it (`<path/>` closes
+ * itself there).
+ */
+export const drawnPiece = (html: string): boolean => {
+  const tag = /^\s*<([a-z][\w-]*)/iu.exec(html)?.[1]?.toLowerCase();
+  return tag !== undefined && (DRAWN.has(tag) || tag.startsWith("fe"));
+};
+
 /** `inDrawing`: it goes into a drawing, where it is read as SVG, as the page will read it. */
-export const blockOf = (raw: string, inDrawing = false): string => {
+export const blockOf = (raw: string, inDrawing = drawnPiece(raw)): string => {
   // A part's instance written as `<x-icon />` is closed, as its writer meant.
   const html = raw.replace(
     /<(x-[\w-]+)((?:\s+[^\s/>=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/>/g,

@@ -5814,3 +5814,22 @@ it("DSG-OPS-TOKENSBACK: A theme write whose tokens taken back would not give bac
     }).file?.text,
   ).toBe(THEME);
 });
+
+// witness: packages/shared/src/design/edit.ts | export const blockOf = (raw: string, inDrawing = drawnPiece(raw)): string => { → export const blockOf = (raw: string, inDrawing = false): string => {
+it("DSG-OPS-DRAWNGROUP: Things put into a drawing whose shapes close themselves (a group of `<path … />`, as a script writes them) are one insert that gives the page after, read as the drawing reads them; breaks: an agent's small replace adds three huts to a picture and the whole page is deleted and put in anew, so a word a person changed meanwhile stands twice", () => {
+  const hut = (x: number) =>
+    `<g transform="translate(${String(x)} 9)"><path class="wall" d="M0 0h4v3H0z"/><path class="roof" d="M0 0 2-2l2 2z"/></g>`;
+  const hills = '<svg viewBox="0 0 99 30">\n  <path class="hill" d="M0 9h99"/>\n</svg>';
+  const before = project(
+    page(
+      '<x-site-header data-name="Header"></x-site-header>',
+      `<section data-name="Hero">${hills}<h1>Sleep above the clouds</h1></section>`,
+    ),
+  );
+  const huts = `<g data-name="Huts">${[9, 40, 70].map(hut).join("")}</g>`;
+  const after = before.text.replace('99 30">\n', `99 30">\n  ${huts}\n`);
+  const ops = fileOps(FILE, before, after, { seat: "opal", clock: 21 });
+  expect(ops.unsaid).toBeUndefined();
+  expect(ops.map(({ op }) => op)).toEqual(["insert"]);
+  expect(pageNow(FILE, before, [step("opal", 21, ...ops)]).text).toBe(after);
+});

@@ -13,6 +13,7 @@ import {
   applyEdit,
   blanksKeptOn,
   blockOf,
+  drawnPiece,
   editDeclarations,
   readDeclarations,
   runsOf,
@@ -498,9 +499,32 @@ function shapesIn(
 }
 const countIn = (tree: ScreenTree, node: NodeId): number =>
   1 + tree.nodes.get(node)!.children.reduce((sum, child) => sum + countIn(tree, child), 0);
+/**
+ * A piece read by itself, as where it stands reads it: a drawing's inside an svg (`drawnPiece`).
+ * `inside`: what holds its elements, its tops the children of that.
+ */
+const readPiece = (piece: string) => {
+  const drawn = drawnPiece(piece);
+  const text = drawn ? `<template><svg>${piece}</svg></template>` : `<template>${piece}</template>`;
+  const tree = readScreen(text);
+  const inside = drawn ? (tree.nodes.get(tree.body)!.children[0] ?? tree.body) : tree.body;
+  return { text, tree, inside };
+};
+/** A piece's elements, in its document order. */
+const elementsOfPiece = ({ tree, inside }: ReturnType<typeof readPiece>) => {
+  const out: Array<NodeId> = [];
+  const walk = (node: NodeId) => {
+    for (const child of tree.nodes.get(node)!.children) {
+      out.push(child);
+      walk(child);
+    }
+  };
+  walk(inside);
+  return out;
+};
 /** How many elements a piece's text opens, as its own reading finds them. */
 const countTags = (piece: string) =>
-  recent(COUNTS, piece, () => readScreen(`<template>${piece}</template>`).nodes.size - 1);
+  recent(COUNTS, piece, () => elementsOfPiece(readPiece(piece)).length);
 const COUNTS = new Map<string, number>();
 
 /** Shapes made elements under `parent`, taking ids in document order. */
@@ -2300,15 +2324,11 @@ const INNER = new Map<string, readonly [string | null, number]>();
 /** The text of a piece's element at a place of its document order, and how many it is. */
 const pieceAt = (block: string, at: number): readonly [string | null, number] =>
   recent(INNER, `${String(at)}:${block}`, () => {
-    const text = `<template>${block}</template>`;
-    const tree = readScreen(text);
-    const order = [...tree.nodes.values()]
-      .filter((node) => node.id !== tree.body)
-      .toSorted((a, b) => a.range[0] - b.range[0]);
-    const node = order[at];
+    const piece = readPiece(block);
+    const node = elementsOfPiece(piece)[at];
     if (node === undefined) return [null, 0];
-    const [from, to] = node.range;
-    return [text.slice(from, to), countIn(tree, node.id)];
+    const [from, to] = piece.tree.nodes.get(node)!.range;
+    return [piece.text.slice(from, to), countIn(piece.tree, node)];
   });
 
 /** By the op whose piece it is: read once while that op is held, whatever else is read. */
@@ -2317,10 +2337,10 @@ const SHAPES = new WeakMap<object, ReadonlyArray<number>>();
 export const parentsIn = (html: string, owner: object): ReadonlyArray<number> => {
   const known = SHAPES.get(owner);
   if (known !== undefined) return known;
-  const tree = readScreen(`<template>${blockOf(html)}</template>`);
-  const order = [...tree.nodes.keys()].filter((id) => id !== tree.body);
+  const piece = readPiece(blockOf(html));
+  const order = elementsOfPiece(piece);
   const at = new Map(order.map((id, n) => [id, n] as const));
-  const parents = order.map((id) => at.get(tree.nodes.get(id)!.parent!) ?? -1);
+  const parents = order.map((id) => at.get(piece.tree.nodes.get(id)!.parent!) ?? -1);
   SHAPES.set(owner, parents);
   return parents;
 };
