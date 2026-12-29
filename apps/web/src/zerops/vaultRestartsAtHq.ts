@@ -198,7 +198,10 @@ export async function restartAskAtHq(
  */
 export async function restartReadersAtHq(
   run: VaultRestartsRun,
-  operations: Pick<AccountOperations, "restartsListed" | "untilServiceRestarts">,
+  operations: Pick<
+    AccountOperations,
+    "restartsListed" | "restartsWatched" | "untilServiceRestarts"
+  >,
   project: Project | undefined,
   plan: VaultRestarts | null,
   save: VaultSave,
@@ -227,6 +230,11 @@ export async function restartReadersAtHq(
     ...(restarts.length > 0 ? restarts : [[]]).map((services) => ({ services, keys: named })),
     ...unnamed.map((keys) => ({ services: [], keys })),
   ].map((part) => ({ ...part, id: randomUUID() }));
+  const watched = operations.restartsWatched(
+    orgId,
+    projectId,
+    new Set(parts.map((part) => part.id)),
+  );
   const start = ({ id, services, keys }: (typeof parts)[number], written: boolean) =>
     run({
       kind: "start-vault-restarts",
@@ -256,6 +264,7 @@ export async function restartReadersAtHq(
   };
   await startEach(writeAll === null);
   const saved = writeAll === null ? "written" : await writeAll();
+  const behind = watched();
   if (saved === "refused") {
     for (const { id } of parts) if (started.has(id)) mark("mark-restarts-unwritten", id);
     return null;
@@ -282,7 +291,14 @@ export async function restartReadersAtHq(
       failed = joinFailed(failed, { hostname: first.hostname, reason, left: services });
       continue;
     }
-    const ended = await operations.untilServiceRestarts(orgId, projectId, id, services, before);
+    const ended = await operations.untilServiceRestarts(
+      orgId,
+      projectId,
+      id,
+      services,
+      before,
+      behind,
+    );
     restarted.push(...ended.restarted);
     failed = joinFailed(failed, ended.failed);
     onPart(ended.restarted);

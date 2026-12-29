@@ -189,10 +189,20 @@ export interface AccountOperations {
    */
   readonly restartsListed: (orgId: string, projectId: string) => Promise<ReadonlySet<string>>;
   /**
+   * Watches from a save's press whether HQ runs restarts other than `mine` on the project: its
+   * values may be written only once those are over. The answer ends the watch and says so.
+   */
+  readonly restartsWatched: (
+    orgId: string,
+    projectId: string,
+    mine: ReadonlySet<string>,
+  ) => () => boolean;
+  /**
    * How HQ's restarts `id` ended on the project, service by service, once Zerops lists each
    * service's restart after `before` or HQ's navigation no longer shows them: they run on at HQ
-   * whether this waits or not. While HQ runs another save's restarts there first, only its own
-   * count. Their start is let go with it. The caller holds the project's history.
+   * whether this waits or not. `behind` another save's restarts (`restartsWatched`), or once
+   * navigation shows such, only its own count. Their start is let go with it. The caller holds the
+   * project's history.
    */
   readonly untilServiceRestarts: <Service extends RestartedService>(
     orgId: string,
@@ -200,6 +210,7 @@ export interface AccountOperations {
     id: string,
     services: ReadonlyArray<Service>,
     before: ReadonlySet<string>,
+    behind: boolean,
   ) => Promise<ServiceRestartsRead<Service>>;
   /** HQ's restarts as the mark `requestId` that their values are written found them. */
   readonly restartsMarked: (requestId: string) => HqOperation | undefined;
@@ -285,12 +296,27 @@ export function accountOperations(
         if (before !== null) settle(before);
       });
     });
+  const restartsWatched: AccountOperations["restartsWatched"] = (orgId, projectId, mine) => {
+    let another = false;
+    const cancel = registry.subscribe(
+      store.data.project(serviceRestartsOf, { orgId, projectId }),
+      (open) => {
+        if (open !== undefined && !mine.has(open.id)) another = true;
+      },
+      { immediate: true },
+    );
+    return () => {
+      cancel();
+      return another;
+    };
+  };
   const untilServiceRestarts: AccountOperations["untilServiceRestarts"] = (
     orgId,
     projectId,
     id,
     services,
     before,
+    startsBehind,
   ) =>
     new Promise((resolve) => {
       const shownAtom = store.data.project(serviceRestartsShown, { orgId, projectId, id });
@@ -298,7 +324,7 @@ export function accountOperations(
       const processesAtom = store.data.project(projectProcesses, { orgId, projectId });
       // HQ runs another save's restarts first: each one over by the time this save's begin is not
       // this save's.
-      let behind = false;
+      let behind = startsBehind;
       let notMine = before;
       // Navigation may never show restarts that end at once: a minute after the start they are over.
       let late = false;
@@ -510,6 +536,7 @@ export function accountOperations(
     untilEnd,
     untilEnvironment,
     restartsListed,
+    restartsWatched,
     untilServiceRestarts,
     restartsMarked: (requestId) =>
       operationResult(store.state().operations.get(requestId), "mark-restarts-written")?.operation,

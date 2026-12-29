@@ -21,6 +21,7 @@ const panelSave = async (saved: VaultSaved) => {
     run,
     {
       restartsListed: async () => new Set<string>(),
+      restartsWatched: () => () => false,
       untilServiceRestarts: async (_org, _project, _id, services) => ({
         restarted: services,
         failed: null,
@@ -71,6 +72,7 @@ const answeredSave = async (
     },
     {
       restartsListed: async () => new Set<string>(),
+      restartsWatched: () => () => false,
       untilServiceRestarts: async (_org, _project, _id, services) => ({
         restarted: services,
         failed: null,
@@ -145,6 +147,7 @@ it("CDS-VAULTNOWRITE: A save with nothing to write is told to HQ as written with
     },
     {
       restartsListed: async () => new Set<string>(),
+      restartsWatched: () => () => false,
       untilServiceRestarts: async () => ({ restarted: [], failed: null, running: false }),
     },
     { orgId: "o", projectId: "p" },
@@ -169,6 +172,7 @@ it("CDS-VAULT-LEFTEMPTY: A value left empty is told to HQ as left so with the st
       },
       {
         restartsListed: async () => new Set<string>(),
+        restartsWatched: () => () => false,
         untilServiceRestarts: async () => ({ restarted: [], failed: null, running: false }),
       },
       { orgId: "o", projectId: "p" },
@@ -274,4 +278,30 @@ it("CDS-ASKUNSEEN: A Mate's ask whose value HQ saw too late says its services di
     1,
   ]);
   expect(await saved()).toEqual([null, 1]);
+});
+
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | const behind = watched(); → const behind = false; void watched;
+it("CDS-VAULTBEHIND: A save pressed while another save's restarts run waits as one behind them, though they are over once its values are written; breaks: its row says restarted while its service is about to restart with its value", async () => {
+  let another = false;
+  const told: boolean[] = [];
+  await restartReadersAtHq(
+    async () => ({ ok: true }),
+    {
+      restartsListed: async () => new Set<string>(),
+      restartsWatched: () => () => another,
+      untilServiceRestarts: async (_org, _project, _id, services, _before, behind) => {
+        told.push(behind);
+        return { restarted: services, failed: null, running: false };
+      },
+    },
+    { orgId: "o", projectId: "p" },
+    { restart: [web], notRunning: [], deploying: [] },
+    { scope: shared, keys: ["K"] },
+    async () => {
+      another = true;
+      return "written";
+    },
+    () => {},
+  );
+  expect(told).toEqual([true]);
 });

@@ -320,7 +320,7 @@ it("CDS-LATEPUSH: Once HQ's restarts are over, a restart Zerops has not pushed i
         },
       },
     });
-    const ended = operations.untilServiceRestarts(ORG, "p1", "op", [web], new Set());
+    const ended = operations.untilServiceRestarts(ORG, "p1", "op", [web], new Set(), false);
     expect(await ended).toEqual({ restarted: [web], failed: null, running: false });
     await new Promise((resolve) => later(resolve, 0));
     expect([answers.length, released]).toEqual([0, 1]);
@@ -334,6 +334,7 @@ const behindAnother = async (
   walk: (told: {
     readonly shows: (id: string | null) => void;
     readonly restart: (id: string, status: "RUNNING" | "FINISHED", minute: number) => void;
+    readonly written: () => void;
     readonly ended: () => Promise<unknown>;
   }) => Promise<void>,
 ) => {
@@ -388,20 +389,30 @@ const behindAnother = async (
   };
   shows("first");
   let said: unknown = "waits";
-  void operations
-    .untilServiceRestarts(ORG, "p1", "second", [{ serviceId: "s-web", hostname: "web" }], new Set())
-    .then((read) => (said = read));
+  const another = operations.restartsWatched(ORG, "p1", new Set(["second"]));
+  const written = () =>
+    void operations
+      .untilServiceRestarts(
+        ORG,
+        "p1",
+        "second",
+        [{ serviceId: "s-web", hostname: "web" }],
+        new Set(),
+        another(),
+      )
+      .then((read) => (said = read));
   const ended = async () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     return said;
   };
-  await walk({ shows, restart, ended });
+  await walk({ shows, restart, written, ended });
 };
 
 // witness: apps/web/src/zerops/accountOperations.ts | if (said.running || (behind && !read)) return; → if (said.running) return;
 it("CDS-OWNRESTART: A save made while another save's restarts run waits for its own; breaks: its row says restarted while its service is about to restart with its value", async () => {
-  await behindAnother(async ({ shows, restart, ended }) => {
+  await behindAnother(async ({ shows, restart, written, ended }) => {
     restart("r1", "RUNNING", 1);
+    written();
     restart("r1", "FINISHED", 1);
     expect(await ended()).toBe("waits");
     shows(null);
@@ -417,11 +428,28 @@ it("CDS-OWNRESTART: A save made while another save's restarts run waits for its 
 
 // witness: apps/web/src/zerops/accountOperations.ts | if (over !== null) notMine = new Set([...notMine, ...over]); → void over;
 it("CDS-NOTANOTHERS: Restarts HQ ended before the service are not told by the restart of the save before; breaks: a value nothing runs reads as restarted", async () => {
-  await behindAnother(async ({ shows, restart, ended }) => {
+  await behindAnother(async ({ shows, restart, written, ended }) => {
     restart("r1", "FINISHED", 1);
     shows(null);
+    written();
+    expect(await ended()).toBe("waits");
     shows("second");
     shows(null);
     expect(await ended()).toMatchObject({ restarted: [], failed: { hostname: "web" } });
+  });
+});
+
+// witness: apps/web/src/zerops/accountOperations.ts | let behind = startsBehind; → let behind = false;
+it("CDS-WRITTENAFTER: A save whose values are written once the other save's restarts are over waits for its own all the same; breaks: Zerops writes a value only after the service's running restart, and the row reads that one as its own", async () => {
+  await behindAnother(async ({ shows, restart, written, ended }) => {
+    restart("r1", "FINISHED", 1);
+    shows(null);
+    written();
+    expect(await ended()).toBe("waits");
+    shows("second");
+    restart("r2", "RUNNING", 2);
+    restart("r2", "FINISHED", 2);
+    shows(null);
+    expect(await ended()).toMatchObject({ restarted: [{ hostname: "web" }], failed: null });
   });
 });
