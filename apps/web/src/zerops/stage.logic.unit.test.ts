@@ -7,6 +7,7 @@ import {
   branchProblem,
   NEW_STAGE_DRAFT,
   stageDraftProblem,
+  stageDraftSaid,
   stageRowOf,
   stageRuleChoices,
   newStageName,
@@ -114,6 +115,21 @@ it("CDS-STAGE-DRAFT: A new Stage needs a name no environment of the project hold
     "Name the branch.",
     undefined,
     "Start the name with a letter.",
+  ]);
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts |   if (press.sent) return →   if (false) return
+it("CDS-STAGE-SENT: A Stage sent to be created is not refused for its own name; breaks: the sheet says in red that the project already has Stage while that very Stage is being added", () => {
+  const draft = { ...NEW_STAGE_DRAFT, name: "Stage" };
+  const taken = ["Production", "Stage"];
+  expect([
+    stageDraftSaid(draft, taken, { tried: true, sent: true }),
+    stageDraftSaid(draft, taken, { tried: false, sent: false }),
+    stageDraftSaid(NEW_STAGE_DRAFT, taken, { tried: false, sent: false }),
+  ]).toEqual([
+    { problem: undefined, nameTaken: false },
+    { problem: "This project already has Stage.", nameTaken: true },
+    { problem: undefined, nameTaken: false },
   ]);
 });
 

@@ -219,6 +219,24 @@ export function stageNameProblem(typed: string, taken: ReadonlyArray<string>): s
   return undefined;
 }
 
+/**
+ * What the sheet says of its draft, and whether the name is taken: a taken name as it is typed (lead
+ * 12-20 16:20), the rest once Add was pressed. One already sent is judged no more: the names being
+ * created are its own then, and it would be refused for itself while it is set up.
+ */
+export function stageDraftSaid(
+  draft: StageDraft,
+  taken: ReadonlyArray<string>,
+  press: { readonly tried: boolean; readonly sent: boolean },
+): { readonly problem: string | undefined; readonly nameTaken: boolean } {
+  if (press.sent) return { problem: undefined, nameTaken: false };
+  const nameTaken = stageNameTaken(draft.name, taken);
+  return {
+    problem: press.tried || nameTaken ? stageDraftProblem(draft, taken) : undefined,
+    nameTaken,
+  };
+}
+
 /** The typed name is one this project's Stages already have: said under the field as it is typed, not first at the press. */
 export function stageNameTaken(typed: string, taken: ReadonlyArray<string>): boolean {
   const slug = stageSlug(typed.trim());

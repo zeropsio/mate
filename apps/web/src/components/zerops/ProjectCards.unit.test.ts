@@ -131,3 +131,41 @@ it("MN-CARDROWLANDING: A row whose address names a card starts at that card on t
   expect(touched[0]).toBe("into view: card-b");
   expect(touched).not.toContain("scrollLeft=");
 });
+
+/** A mounted row whose own scrolls and whose page's gestures the test sends by hand. */
+function heldRow() {
+  const heard = new Map<string, () => void>();
+  const addEventListener = (name: string, listener: () => void) => heard.set(name, listener);
+  const element = {
+    ...measuredElement({ scrollHeight: 300, clientHeight: 300 }),
+    addEventListener,
+    scrollLeft: 0,
+  };
+  Object.assign(globals.window as object, { addEventListener });
+  mount(createElement(CardRow, { contentsKey: "a,b", children: null }), element);
+  act(() => notices[0]?.());
+  return {
+    element,
+    /** The browser moves the row by itself, as Safari does when cards land before the one it snapped to. */
+    moved: (left: number) => {
+      element.scrollLeft = left;
+      act(() => heard.get("scroll")?.());
+    },
+    press: () => act(() => heard.get("pointerdown")?.()),
+  };
+}
+
+// witness: apps/web/src/components/zerops/projects/ProjectCards.tsx | addEventListener("scroll", scrolled → addEventListener("scroll", measure
+it("MN-CARDROWHELD: A row the browser moves right after its cards landed goes back to its first card; breaks: on an iPhone the overview opens at its third project after a change of organization.", () => {
+  const row = heldRow();
+  row.moved(792);
+  expect(row.element.scrollLeft).toBe(0);
+});
+
+// witness: apps/web/src/components/zerops/projects/ProjectCards.tsx | window.addEventListener(intent, release, { passive: true, capture: true }); → void 0;
+it("MN-CARDROWRELEASED: A row a person moves right after its cards landed stays where they moved it; breaks: a swipe between projects jumps back to the first one.", () => {
+  const row = heldRow();
+  row.press();
+  row.moved(396);
+  expect(row.element.scrollLeft).toBe(396);
+});

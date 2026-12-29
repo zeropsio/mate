@@ -27,8 +27,8 @@ import {
 import {
   NEW_STAGE_DRAFT,
   newStageName,
-  stageNameTaken,
   stageDraftProblem,
+  stageDraftSaid,
   stageStartOf,
   type StageDraft,
 } from "~/zerops/stage.logic";
@@ -342,20 +342,16 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
   const proceed = () => waiting.continue?.press();
   /** The End HQ offers of a set-up that waits for its maker, where it offers it to the reader. */
   const end = waiting.end?.press;
-  const form = {
-    draft,
-    onDraft: setDraft,
-    // A taken name is said as it is typed (lead 12-20 16:20); the rest waits for the press.
-    problem: tried || stageNameTaken(draft.name, taken) ? problem : undefined,
-    // Sent: what was asked stays as it was asked.
-    disabled: pressed && stopped === undefined,
-  };
+  // Sent: what was asked stays as it was asked.
+  const asked = pressed && stopped === undefined;
+  const said = stageDraftSaid(draft, taken, { tried, sent: asked });
+  const form = { draft, onDraft: setDraft, problem: said.problem, disabled: asked };
   return {
     sheet,
     /** The Zerops project the press makes, from the typed name; `undefined` while read. */
     zeropsName: entry === undefined ? undefined : stageProjectName(entry, draft),
     /** The typed name is another place's of the project. */
-    nameTaken: stageNameTaken(draft.name, taken),
+    nameTaken: said.nameTaken,
     /** Pressed here and on its way to HQ: the press says its working word. */
     sending: press.kind === "sending" || held,
     /** Taken, and its row shows it (or it waited long enough): its confirm closes. */

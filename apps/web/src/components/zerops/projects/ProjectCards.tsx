@@ -120,6 +120,12 @@ const ROW_FOOT_PX = 20;
  */
 const BELOW_KEPT_PX = 64;
 
+/** How long a set of cards just landed goes back to its start when something else than a person moves it. */
+const START_HELD_MS = 2000;
+
+/** What a person does to move the row, or the page, for themselves. */
+const SCROLL_INTENTS = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+
 /**
  * The row the cards scroll in, which a card watches itself come into sight against: a row that
  * scrolls sideways is the only reliable root for that (the window missed cards scrolled into sight).
@@ -251,15 +257,29 @@ export function CardRow({
     // forced a layout of its own, one per answer while a page's reads arrive.
     let observer: ResizeObserver | null = null;
     let first = true;
+    // A different set starts at its first card, or at the one its address names; scroll snap must
+    // not retain a filtered card.
+    const place = () => {
+      const start = startsAt();
+      const card = start === undefined ? null : document.getElementById(start);
+      if (card === null) element.scrollLeft = 0;
+      else card.scrollIntoView({ block: "nearest", inline: "start" });
+    };
+    // Safari on an iPhone follows the card it snapped to when others land before it, after the row
+    // took its place: until a person moves it, a set just landed goes back to its start.
+    let heldUntil = 0;
+    const release = () => {
+      heldUntil = 0;
+    };
+    const scrolled = () => {
+      if (performance.now() < heldUntil) place();
+      measure();
+    };
     const settle = () => {
       if (first) {
         first = false;
-        // A different set starts at its first card, or at the one its address names; scroll snap must
-        // not retain a filtered card.
-        const start = startsAt();
-        const card = start === undefined ? null : document.getElementById(start);
-        if (card === null) element.scrollLeft = 0;
-        else card.scrollIntoView({ block: "nearest", inline: "start" });
+        heldUntil = performance.now() + START_HELD_MS;
+        place();
         // Every box around it up to the page's scroll: whatever comes in above the row (the
         // filters, a notice) moves its top without a change to the row's own size.
         const scroller = scrollingParent(element);
@@ -275,11 +295,15 @@ export function CardRow({
     else observer = new ResizeObserver(settle);
     observer?.observe(element);
     window.addEventListener("resize", fit);
-    element.addEventListener("scroll", measure, { passive: true });
+    element.addEventListener("scroll", scrolled, { passive: true });
+    for (const intent of SCROLL_INTENTS)
+      window.addEventListener(intent, release, { passive: true, capture: true });
     return () => {
       observer?.disconnect();
       window.removeEventListener("resize", fit);
-      element.removeEventListener("scroll", measure);
+      element.removeEventListener("scroll", scrolled);
+      for (const intent of SCROLL_INTENTS)
+        window.removeEventListener(intent, release, { capture: true });
     };
   }, [measure, fit, contentsKey, startsAt]);
   // How tall the first cards stand once the row has filled, for the next load's stand-ins
@@ -1375,11 +1399,10 @@ export function ProjectCards<T>({
     const stop = () => {
       landing.current = undefined;
     };
-    const intents = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
-    for (const intent of intents) window.addEventListener(intent, stop, { passive: true });
+    for (const intent of SCROLL_INTENTS) window.addEventListener(intent, stop, { passive: true });
     return () => {
       stop();
-      for (const intent of intents) window.removeEventListener(intent, stop);
+      for (const intent of SCROLL_INTENTS) window.removeEventListener(intent, stop);
     };
   }, [focusGroup]);
   useEffect(() => {
