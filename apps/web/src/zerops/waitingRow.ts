@@ -193,6 +193,12 @@ function rowOf(
       people: [item.person ?? { called: "Somebody", avatarUrl: null }],
     };
   if (item.kind === "voice-key") return { key, kind: "voice-key", need: item.need };
+  if (item.kind === "operation")
+    return {
+      key,
+      kind: "operation",
+      operation: { id: item.sourceKey, what: item.what, code: item.code },
+    };
   if (item.kind === "model-key")
     return {
       key,

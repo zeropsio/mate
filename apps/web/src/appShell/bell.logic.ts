@@ -38,10 +38,12 @@ const releaseAskPath = (orgId: string, appId: string) =>
 const mergeAskPath = (orgId: string, appId: string, number: number) =>
   `/org/${encodeURIComponent(orgId)}/merge-ask/${encodeURIComponent(appId)}/${String(number)}`;
 
+const needsYouPath = (orgId: string) => `/org/${encodeURIComponent(orgId)}/needs-you`;
+
 /**
  * The organization an address under the app's root names, `null` for one that names none: the
- * organization's own (`routes/org.$orgId.index.tsx`, with or without its trailing slash), a
- * conversation, a release request or a change to merge in it.
+ * organization's own (`routes/org.$orgId.index.tsx`, with or without its trailing slash), what
+ * waits for the person, a conversation, a release request or a change to merge in it.
  */
 export function organizationInPath(pathname: string): string | null {
   const named = /^\/org\/([^/]+)(?:\/|$)/u.exec(pathname)?.[1];
@@ -65,7 +67,7 @@ export function ringOf(payload: unknown): Ring {
 }
 
 function leadsTo(said: Readonly<Record<string, unknown>>): Pick<Ring, "tag" | "path"> | null {
-  const { kind, orgId, appId, number, environmentId, threadId } = said;
+  const { kind, orgId, appId, number, environmentId, threadId, tag } = said;
   if (typeof orgId !== "string") return null;
   if (kind === "releaseAsk")
     return typeof appId !== "string"
@@ -78,8 +80,8 @@ function leadsTo(said: Readonly<Record<string, unknown>>): Pick<Ring, "tag" | "p
           tag: `merge-ask:${appId}:${String(number)}`,
           path: mergeAskPath(orgId, appId, number),
         };
-  if (kind === "continue")
-    return { tag: `continue:${orgId}`, path: `/org/${encodeURIComponent(orgId)}` };
+  if (kind === "continue") return { tag: `continue:${orgId}`, path: needsYouPath(orgId) };
+  if (kind === "wait") return typeof tag !== "string" ? null : { tag, path: needsYouPath(orgId) };
   if (typeof environmentId !== "string" || typeof threadId !== "string") return null;
   return {
     tag: `${environmentId}:${threadId}`,

@@ -184,6 +184,15 @@ export interface WaitingOldKey extends Pick<
   readonly operationId: string;
 }
 
+/** An operation the viewer started that stopped until they continue it. */
+export interface WaitingOperation {
+  readonly id: string;
+  /** What it does, as HQ names it ("Renaming a Mate"). */
+  readonly what?: string | undefined;
+  /** Why it waits, HQ's failure code (`waitingWords`). */
+  readonly code: string;
+}
+
 /** Who on a Mate's crew needs the viewer, as its face shows it. */
 interface WaitingCrewmate {
   readonly handle: string;
@@ -322,6 +331,7 @@ export type WaitingItem = {
       readonly key: string;
       readonly need: "replace" | "raise-limit";
     }
+  | { readonly kind: "operation"; readonly key: string; readonly operation: WaitingOperation }
 );
 
 /** What waits in a Mate's own conversation: its plan, question, error, changes or sign-in. */
@@ -340,6 +350,7 @@ const ORG_WAITS: ReadonlySet<WaitingItem["kind"]> = new Set([
   "model-key",
   "voice-ask",
   "voice-key",
+  "operation",
 ]);
 
 /** The Needs you row drawn for an owner's conversation question. */

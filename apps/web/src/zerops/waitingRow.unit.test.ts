@@ -1,8 +1,8 @@
 import type { NeedsYouItem } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
-import { isOrgWait, needsYouEntries, needsYouList } from "~/zerops/waiting.logic";
-import { needsYouRow, waitingAct } from "~/zerops/waitingKinds";
+import { isOrgWait, needsYouEntries, needsYouList, projectWaitLabel } from "~/zerops/waiting.logic";
+import { needsYouRow, waitingAct, waitingPhrase } from "~/zerops/waitingKinds";
 import { sharedAccountsOf, waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
 
 const since = "2026-01-15T08:15:00.000Z";
@@ -252,6 +252,43 @@ it("CDS-VOICEWAITS: Everybody who asks for voice stands in one row, since one ke
     "Eva, Tom and Somebody want to talk with their Mates.",
     "The organization’s voice key has no OpenAI credit or limit left. Nobody can call on it.",
   ]);
+});
+
+// witness: apps/web/src/zerops/waitingKinds.ts | const { press } = waitingWords(operation.code); → const press = "Continue";
+it("CDS-OPERATIONWAITS: An operation of the viewer's that stopped stands in the organization's waits by its name, with the press its cause asks for; breaks: its maker never learns where to continue it, or is told to continue what only wants another try", () => {
+  const stopped = (sourceKey: string, code: string, what?: string) =>
+    waitingRowOf(
+      { kind: "operation", sourceKey, code, since, ...(what === undefined ? {} : { what }) },
+      facts,
+    );
+  const list = needsYouList([
+    stopped("op-1", "token_expired", "Renaming a Mate"),
+    stopped("op-2", "zerops_not_answering"),
+  ]);
+  const entries = needsYouEntries(list);
+  expect(entries.map(isOrgWait)).toEqual([true, true]);
+  expect(list.count).toBe(2);
+  expect(
+    entries.map((entry) =>
+      entry.kind === "one"
+        ? [needsYouRow(entry.item).title, needsYouRow(entry.item).word, projectWaitLabel(entry)]
+        : null,
+    ),
+  ).toEqual([
+    [
+      "Renaming a Mate waits for you",
+      "Continue",
+      "Continue in your organization: Renaming a Mate waits for you",
+    ],
+    [
+      "Something you started waits for you",
+      "Try again",
+      "Try again in your organization: Something you started waits for you",
+    ],
+  ]);
+  expect(entries.map((entry) => (entry.kind === "one" ? waitingPhrase(entry.item) : null))).toEqual(
+    ["Continue: Renaming a Mate", "Try again"],
+  );
 });
 
 // witness: apps/web/src/zerops/waitingRow.ts | unclear: item.account === undefined || sharedAccounts.has(item.account), → unclear: item.account === undefined,

@@ -77,7 +77,7 @@ it("SW-BELL-MERGE: An ask to merge leads to that change in its organization, one
 });
 
 // witness: apps/web/src/appShell/bell.logic.ts | if (kind === "continue") → if (kind === "goOn")
-it("SW-BELL-CONTINUE: An operation that waits for its person leads to its organization; breaks: its press opens another organization.", () => {
+it("SW-BELL-CONTINUE: An operation that waits for its person leads to what waits in its organization; breaks: its press opens another organization, or a page that does not show it.", () => {
   expect(
     ringOf({
       title: "Renaming a Mate waits for you",
@@ -89,8 +89,20 @@ it("SW-BELL-CONTINUE: An operation that waits for its person leads to its organi
     title: "Renaming a Mate waits for you",
     body: "Open Mate to continue it",
     tag: "continue:org-2",
-    path: "/org/org-2",
+    path: "/org/org-2/needs-you",
   });
+});
+
+// witness: apps/web/src/appShell/bell.logic.ts | typeof tag !== "string" ? null : { tag, path: needsYouPath(orgId) } → { tag, path: needsYouPath(orgId) }
+it("SW-BELL-WAIT: A push about anything else that waits leads to what waits in its organization, under the tag HQ gave it; breaks: HQ's new kind opens the app's start, or one wait's notification hides another's.", () => {
+  const waits = { title: "Eva wants to talk", body: "Acme", kind: "wait", orgId: "org-2" };
+  expect(ringOf({ ...waits, tag: "wait:voice-ask:u-1" })).toEqual({
+    title: "Eva wants to talk",
+    body: "Acme",
+    tag: "wait:voice-ask:u-1",
+    path: "/org/org-2/needs-you",
+  });
+  expect(ringOf(waits).path).toBe("/");
 });
 
 // witness: apps/web/src/appShell/bell.logic.ts | const named = /^\/org\/([^/]+)(?:\/|$)/u.exec(pathname)?.[1]; → const named = /^\/org\/([^/]+)\//u.exec(pathname)?.[1];
@@ -98,6 +110,7 @@ it("SW-ORGADDRESS: An organization's own address names it with or without its tr
   expect(organizationInPath("/org/org-2")).toBe("org-2");
   expect(organizationInPath("/org/org-2/")).toBe("org-2");
   expect(organizationInPath("/org/org-2/env-1/thread-1")).toBe("org-2");
+  expect(organizationInPath("/org/org-2/needs-you")).toBe("org-2");
   expect(organizationInPath("/org/")).toBeNull();
   expect(organizationInPath("/organizations/org-2")).toBeNull();
 });

@@ -816,6 +816,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // An operation its maker is to continue, known only as HQ's row of the organization: its Needs
+    // you row presses the Continue, whose standing is the act's own.
+    concept: "the reader's stopped operation in Needs you: its press",
+    owner: [`${WEB}/zerops/useOperationContinue.ts`],
+    answer: ["useOperationContinue"],
+    derive: [],
+  },
+  {
     // A photo shared from the phone's Photos: it waits for its Mate, then for that Mate's message.
     // The palette asks, the jump box gives and the composer takes from this one answer.
     concept: "files shared to the app from another one",

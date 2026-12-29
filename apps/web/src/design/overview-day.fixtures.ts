@@ -1063,6 +1063,24 @@ export const ORGANIZATION_WAITS: ReadonlyArray<HqWait> = [
   { kind: "model-key", key: "nebius", need: "replace", since: minutesAgo(90) },
 ];
 
+/** The reader's own operations that stopped: their sign-in ended, and Zerops did not answer. */
+export const OPERATION_WAITS: ReadonlyArray<HqWait> = [
+  {
+    kind: "operation",
+    key: "op-rename",
+    need: "token_expired",
+    since: minutesAgo(60),
+    name: "Renaming a Mate",
+  },
+  {
+    kind: "operation",
+    key: "op-access",
+    need: "zerops_not_answering",
+    since: minutesAgo(90),
+    name: "Changing someone's access",
+  },
+];
+
 /** One project whose Mate proposes a schedule and has its key refused, beside a release asked for. */
 export const LEFT_BEHIND: ReadonlyArray<DayProject> = [
   {

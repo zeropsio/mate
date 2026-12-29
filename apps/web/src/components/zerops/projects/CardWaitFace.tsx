@@ -1,4 +1,11 @@
-import { GitMergeIcon, KeyRoundIcon, PackageIcon, SquareKanbanIcon, UserIcon } from "lucide-react";
+import {
+  CirclePauseIcon,
+  GitMergeIcon,
+  KeyRoundIcon,
+  PackageIcon,
+  SquareKanbanIcon,
+  UserIcon,
+} from "lucide-react";
 
 import { GitHubIcon } from "~/components/Icons";
 import { isMateWait, type NeedsYouEntry } from "~/zerops/waiting.logic";
@@ -50,6 +57,8 @@ export function CardWaitFace({ wait }: { readonly wait: NeedsYouEntry }) {
     case "model-key":
     case "voice-key":
       return <KeyRoundIcon className="size-4" />;
+    case "operation":
+      return <CirclePauseIcon className="size-4" />;
     case "voice-ask":
       return <UserIcon className="size-4" />;
     case "release":

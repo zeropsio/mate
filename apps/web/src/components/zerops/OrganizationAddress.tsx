@@ -9,9 +9,10 @@ import { Spinner } from "../ui/spinner";
 import { StatusPage } from "../ui/status-page";
 import { organizationAddressVerdict } from "./organizationAddress.logic";
 
-/** What an address naming an organization opens there: home, a conversation, a release request or a change to merge. */
+/** What an address naming an organization opens there: home, what waits for the person, a conversation, a release request or a change to merge. */
 export type OrganizationAddressTarget =
   | { readonly kind: "home" }
+  | { readonly kind: "needs-you" }
   | { readonly kind: "conversation"; readonly environmentId: string; readonly threadId: string }
   | { readonly kind: "release-ask"; readonly appId: string }
   | { readonly kind: "merge-ask"; readonly appId: string; readonly number: number };
@@ -52,6 +53,7 @@ export function OrganizationAddress({
   const appId = target.kind === "release-ask" ? target.appId : null;
   const mergeAppId = target.kind === "merge-ask" ? target.appId : null;
   const mergeNumber = target.kind === "merge-ask" ? target.number : null;
+  const needsYou = target.kind === "needs-you";
   const askPlace = usePressedAsk(verdict === "open" ? appId : null);
 
   useEffect(() => {
@@ -77,6 +79,10 @@ export function OrganizationAddress({
           });
         return;
       }
+      if (needsYou) {
+        void navigate({ to: "/zerops", search: { show: "waiting" }, replace: true });
+        return;
+      }
       void (environmentId === null || threadId === null
         ? navigate({ to: "/", replace: true })
         : navigate({
@@ -96,6 +102,7 @@ export function OrganizationAddress({
     mergeAppId,
     mergeNumber,
     navigate,
+    needsYou,
     selectOrganization,
     threadId,
     verdict,
@@ -116,6 +123,11 @@ const WORDS = {
     refused: "You can't open this organization",
     because: (email: string | null) =>
       email === null ? "You are not a member of it." : `${email} is not a member of it.`,
+  },
+  "needs-you": {
+    opening: "Opening what waits for you…",
+    refused: "You can't open this",
+    because: () => "It is in an organization you are not a member of.",
   },
   conversation: {
     opening: "Opening the conversation…",

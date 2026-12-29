@@ -45,6 +45,7 @@ import { Route as OrgOrgIdIndexRouteImport } from './routes/org.$orgId.index'
 import { Route as SettingsTeamInviteRouteImport } from './routes/settings.team_.invite'
 import { Route as SettingsTeamClientUserIdRouteImport } from './routes/settings.team_.$clientUserId'
 import { Route as ProjectsProjectKeyDeleteRouteImport } from './routes/projects.$projectKey_.delete'
+import { Route as OrgOrgIdNeedsYouRouteImport } from './routes/org.$orgId.needs-you'
 import { Route as ChatMateProjectIdRouteImport } from './routes/_chat.mate.$projectId'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
@@ -241,6 +242,11 @@ const ProjectsProjectKeyDeleteRoute =
     path: '/projects/$projectKey/delete',
     getParentRoute: () => rootRouteImport,
   } as any)
+const OrgOrgIdNeedsYouRoute = OrgOrgIdNeedsYouRouteImport.update({
+  id: '/org/$orgId/needs-you',
+  path: '/org/$orgId/needs-you',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChatMateProjectIdRoute = ChatMateProjectIdRouteImport.update({
   id: '/mate/$projectId',
   path: '/mate/$projectId',
@@ -353,6 +359,7 @@ export interface FileRoutesByFullPath {
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
   '/mate/$projectId': typeof ChatMateProjectIdRoute
+  '/org/$orgId/needs-you': typeof OrgOrgIdNeedsYouRoute
   '/projects/$projectKey/delete': typeof ProjectsProjectKeyDeleteRoute
   '/settings/team/$clientUserId': typeof SettingsTeamClientUserIdRoute
   '/settings/team/invite': typeof SettingsTeamInviteRoute
@@ -404,6 +411,7 @@ export interface FileRoutesByTo {
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
   '/mate/$projectId': typeof ChatMateProjectIdRoute
+  '/org/$orgId/needs-you': typeof OrgOrgIdNeedsYouRoute
   '/projects/$projectKey/delete': typeof ProjectsProjectKeyDeleteRoute
   '/settings/team/$clientUserId': typeof SettingsTeamClientUserIdRoute
   '/settings/team/invite': typeof SettingsTeamInviteRoute
@@ -457,6 +465,7 @@ export interface FileRoutesById {
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/_chat/draft/$draftId': typeof ChatDraftDraftIdRoute
   '/_chat/mate/$projectId': typeof ChatMateProjectIdRoute
+  '/org/$orgId/needs-you': typeof OrgOrgIdNeedsYouRoute
   '/projects/$projectKey_/delete': typeof ProjectsProjectKeyDeleteRoute
   '/settings/team_/$clientUserId': typeof SettingsTeamClientUserIdRoute
   '/settings/team_/invite': typeof SettingsTeamInviteRoute
@@ -510,6 +519,7 @@ export interface FileRouteTypes {
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
     | '/mate/$projectId'
+    | '/org/$orgId/needs-you'
     | '/projects/$projectKey/delete'
     | '/settings/team/$clientUserId'
     | '/settings/team/invite'
@@ -561,6 +571,7 @@ export interface FileRouteTypes {
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
     | '/mate/$projectId'
+    | '/org/$orgId/needs-you'
     | '/projects/$projectKey/delete'
     | '/settings/team/$clientUserId'
     | '/settings/team/invite'
@@ -613,6 +624,7 @@ export interface FileRouteTypes {
     | '/_chat/$environmentId/$threadId'
     | '/_chat/draft/$draftId'
     | '/_chat/mate/$projectId'
+    | '/org/$orgId/needs-you'
     | '/projects/$projectKey_/delete'
     | '/settings/team_/$clientUserId'
     | '/settings/team_/invite'
@@ -645,6 +657,7 @@ export interface RootRouteChildren {
   ZeropsRoute: typeof ZeropsRoute
   ProjectsProjectKeyRoute: typeof ProjectsProjectKeyRoute
   ZeropsNewRoute: typeof ZeropsNewRoute
+  OrgOrgIdNeedsYouRoute: typeof OrgOrgIdNeedsYouRoute
   ProjectsProjectKeyDeleteRoute: typeof ProjectsProjectKeyDeleteRoute
   OrgOrgIdIndexRoute: typeof OrgOrgIdIndexRoute
   OrgOrgIdEnvironmentIdThreadIdRoute: typeof OrgOrgIdEnvironmentIdThreadIdRoute
@@ -907,6 +920,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectKeyDeleteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/org/$orgId/needs-you': {
+      id: '/org/$orgId/needs-you'
+      path: '/org/$orgId/needs-you'
+      fullPath: '/org/$orgId/needs-you'
+      preLoaderRoute: typeof OrgOrgIdNeedsYouRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_chat/mate/$projectId': {
       id: '/_chat/mate/$projectId'
       path: '/mate/$projectId'
@@ -1101,6 +1121,7 @@ const rootRouteChildren: RootRouteChildren = {
   ZeropsRoute: ZeropsRoute,
   ProjectsProjectKeyRoute: ProjectsProjectKeyRoute,
   ZeropsNewRoute: ZeropsNewRoute,
+  OrgOrgIdNeedsYouRoute: OrgOrgIdNeedsYouRoute,
   ProjectsProjectKeyDeleteRoute: ProjectsProjectKeyDeleteRoute,
   OrgOrgIdIndexRoute: OrgOrgIdIndexRoute,
   OrgOrgIdEnvironmentIdThreadIdRoute: OrgOrgIdEnvironmentIdThreadIdRoute,

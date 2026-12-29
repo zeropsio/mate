@@ -10,7 +10,7 @@ import {
   crewPossessive,
   crewShowOnDevAsk,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { NeedsYouPerson } from "@t3tools/client-runtime/data";
+import { waitingWords, type NeedsYouPerson } from "@t3tools/client-runtime/data";
 import { NEED_WORDS, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workNeedPhrase, workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
 import { mateTurnRefused } from "@t3tools/client-runtime/data/mateStatus";
@@ -575,6 +575,18 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
           ? voiceKeyWords("the organization", { reason: "key-refused" })
           : voiceKeyWords("the organization", { reason: "no-credit" }),
       word: need === "replace" ? "Replace it" : "Check it",
+    }),
+  },
+  operation: {
+    place: () => "your organization",
+    soon: () => SOON.stuck,
+    phrase: ({ operation }) => {
+      const { press } = waitingWords(operation.code);
+      return operation.what === undefined ? press : `${press}: ${operation.what}`;
+    },
+    row: ({ operation }) => ({
+      title: `${operation.what ?? "Something you started"} waits for you`,
+      word: waitingWords(operation.code).press,
     }),
   },
   "sign-in": {

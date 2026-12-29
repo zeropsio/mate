@@ -15,8 +15,10 @@ import { VoiceAskWait, VoiceKeyWait } from "~/components/voice/VoiceWaits";
 import { organizationVoiceLink } from "~/components/voice/voicePlaces";
 import { useVoicePresses, useVoiceStanding } from "~/zerops/voice/useVoice";
 import { useVoiceOrganization } from "~/zerops/voice/useVoicePages";
+import { waitingWords } from "@t3tools/client-runtime/data";
 import { useInstallationAccept } from "~/zerops/useInstallationAccept";
 import { useOldKeyDelete } from "~/zerops/useOldKeyDelete";
+import { useOperationContinue } from "~/zerops/useOperationContinue";
 import { useTaskMarkDone, useTaskReply } from "~/zerops/useTaskSession";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useSendCard } from "~/zerops/useSendCard";
@@ -35,6 +37,7 @@ import {
   projectWaitLabel,
   type NeedsYouEntry,
   type WaitingMateItem,
+  type WaitingOperation,
   type WaitingReleaseAsk,
 } from "~/zerops/waiting.logic";
 import { fixRequest, type NeedsYouAct } from "~/zerops/waitingKinds";
@@ -119,6 +122,8 @@ export function NeedsYouWait({
     return <MergeAskedWait change={merge} entry={entry} go={go} />;
   if (entry.kind === "one" && entry.item.kind === "old-key")
     return <OldKeyWait entry={entry} oldKey={entry.item.oldKey} />;
+  if (entry.kind === "one" && entry.item.kind === "operation")
+    return <OperationWait entry={entry} operation={entry.item.operation} />;
   if (entry.kind === "one" && entry.item.kind === "installation" && !entry.item.unclear)
     return <InstallationWait entry={entry} installationId={entry.item.installationId} />;
   if (entry.kind === "one" && entry.item.kind === "voice-ask")
@@ -303,6 +308,50 @@ function OldKeyWait({
   );
 }
 
+/** The viewer's own operation that stopped: why it waits under its name, its Continue in place. */
+function OperationWait({
+  entry,
+  operation,
+}: {
+  readonly entry: AskedEntry;
+  readonly operation: WaitingOperation;
+}) {
+  const presses = useOperationContinue(operation, entry.row.word ?? undefined);
+  const press = presses.continue;
+  return (
+    <WaitRow
+      face={<CardWaitFace wait={entry} />}
+      text={entry.row.title}
+      verb={
+        <Button
+          aria-busy={press?.busy || undefined}
+          aria-label={projectWaitLabel(entry)}
+          disabled={press === undefined || press.held}
+          onClick={press?.press}
+          size="sm"
+          variant="secondary"
+        >
+          {press?.word ?? entry.row.word}
+        </Button>
+      }
+      waitKey={entry.key}
+      whole
+    >
+      <div className="col-start-2 grid gap-1.5">
+        <Text render={<p />} variant="remark">
+          {waitingWords(operation.code).line}
+        </Text>
+        {presses.failure === null ? null : <Failure cause={presses.failure} size="line" />}
+        {presses.line === null ? null : (
+          <Text render={<p />} variant="remark">
+            {presses.line}
+          </Text>
+        )}
+      </div>
+    </WaitRow>
+  );
+}
+
 /** Who asks for voice: the page that turns it on for everyone, or Not now to all of them. */
 function VoiceAsked({
   entry,
@@ -412,6 +461,7 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn, handOver: HandOverMat
           { from },
         );
       case "old-key":
+      case "operation":
         return;
       case "installation":
       case "model-key":

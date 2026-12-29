@@ -188,6 +188,15 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly need: "replace" | "raise-limit";
       readonly since?: string;
     }
+  | {
+      /** An operation of the reader's own that stopped until they continue it: its key is its id. */
+      readonly kind: "operation";
+      /** What it does, as HQ names it. */
+      readonly what?: string;
+      /** Why it waits, HQ's failure code (`waitingWords`). */
+      readonly code: string;
+      readonly since?: string;
+    }
 );
 
 /**
@@ -382,6 +391,8 @@ function orgItem(
   }
   if (kind === "voice-key" && (need === "replace" || need === "raise-limit"))
     return { ...base, kind, need };
+  if (kind === "operation" && need !== undefined)
+    return { ...base, kind, code: need, ...(name === undefined ? {} : { what: name }) };
   return kind === "model-key" ? { ...base, kind } : null;
 }
 

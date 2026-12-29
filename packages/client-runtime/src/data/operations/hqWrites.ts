@@ -75,11 +75,13 @@ declare module "../model.ts" {
     /**
      * An operation waiting for its maker (a birth's: its id), given their current access token;
      * `projectId` where it is the operation HQ shows on that project (a Mate's deletion), `appId`
-     * where HQ shows it on that application or one of its productions (its deletion, a removal).
+     * where HQ shows it on that application or one of its productions (its deletion, a removal);
+     * `row` where it is known only as the organization's waiting row.
      */
     readonly "continue-operation": {
       readonly orgId: string;
       readonly id: string;
+      readonly row?: true;
       readonly projectId?: string;
       readonly appId?: string;
     };
@@ -308,6 +310,13 @@ const continueOperation = shown(
   "continue-operation",
   (intent) => intent.id,
   (read, intent) => {
+    if (intent.row === true) {
+      const waits = read.fact("hqOrgWaits", intent.orgId);
+      return (
+        waits.kind === "known" &&
+        !(waits.value.rows ?? []).some((row) => row.kind === "operation" && row.key === intent.id)
+      );
+    }
     if (intent.appId !== undefined) {
       const app = read.fact("hqApp", intent.appId);
       if (removedForViewer(app)) return true;

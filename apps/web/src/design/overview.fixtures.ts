@@ -49,6 +49,7 @@ import {
   LEFT_BEHIND,
   OLD_KEY,
   ONE_PROJECT,
+  OPERATION_WAITS,
   ORGANIZATION_WAITS,
   replyDay,
   RELEASE_OF_COMMITS,
@@ -701,6 +702,19 @@ function connectionLost(now: number): Commit {
 // Zerops still lists a project while HQ cannot place Mates in the organization.
 const platformOnly = [zeropsProject("office", "Office")];
 
+/** A day where HQ refuses a Continue pressed here. */
+const continueRefused = (
+  fixture: EvidenceFixture<OverviewProps>,
+): EvidenceFixture<OverviewProps> => ({
+  ...fixture,
+  evidence: {
+    ...fixture.evidence,
+    refusals: {
+      "continue-operation": { code: "unauthenticated", reason: "zerops_person_required" },
+    },
+  },
+});
+
 /** A day's evidence while HQ's stream is lost past its grace: what it last said stands. */
 function hqSilent(fixture: EvidenceFixture<OverviewProps>): EvidenceFixture<OverviewProps> {
   const { account } = fixture.evidence;
@@ -779,6 +793,7 @@ export const overviewFixtures = {
   "reply-refused": replyDay("Nobody has this task taken now."),
   "reply-unanswered": replyDay(null),
   "asks-keys": overviewDay(LEFT_BEHIND, "", ORGANIZATION_WAITS),
+  "asks-operation": continueRefused(overviewDay(BUSY_DAY, "", OPERATION_WAITS)),
   "asks-board": askingOverview(boardAsks),
   "asks-stopped": askingOverview(docsHeader, { stopped: true }),
   "asks-sign-in": askingOverview(docsHeader, { signIn: true }),

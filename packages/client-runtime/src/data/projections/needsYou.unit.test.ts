@@ -1713,6 +1713,52 @@ it("PJ-VOICEWAITS: Needs you lists who asks for voice, by name where the organiz
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (kind === "operation" && need !== undefined) → if (kind === "operation" && need === "token_expired")
+it("PJ-OPERATIONWAITS: Needs you lists the reader's operation that waits for their Continue, by what HQ names it and why it waits; one HQ gives no cause is left out; breaks: a stopped change of the team rings and stands nowhere", () => {
+  const { store, read } = account();
+  seedHqNavigation(store, orgId, { person });
+  baseline(store, hqOrgWaitsScope(orgId), [
+    {
+      family: "hqOrgWaits",
+      id: orgId,
+      revision: { ...revision, incarnation: "seed", revision: 200 },
+      value: {
+        rows: [
+          {
+            kind: "operation",
+            key: "op-1",
+            need: "token_expired",
+            name: "Renaming a Mate",
+            since: at,
+          },
+          {
+            kind: "operation",
+            key: "op-2",
+            need: "zerops_not_answering",
+            since: "2026-12-03T07:00:00Z",
+          },
+          { kind: "operation", key: "op-3" },
+        ],
+      },
+    },
+  ]);
+  expect(read().items).toEqual([
+    {
+      kind: "operation",
+      sourceKey: "op-1",
+      code: "token_expired",
+      what: "Renaming a Mate",
+      since: at,
+    },
+    {
+      kind: "operation",
+      sourceKey: "op-2",
+      code: "zerops_not_answering",
+      since: "2026-12-03T07:00:00Z",
+    },
+  ]);
+});
+
 // witness: packages/shared/src/hqStream.ts | asks: Schema.UndefinedOr(HqMateAsks), → asks: HqMateAsks,
 it("PJ-SENDASK: Needs you lists a Mate's question that waits for a Send the reader may press, on a colleague's Mate too, by its card's proposal, and drops it once HQ says it no longer; an ask this build cannot read leaves the others; breaks: a decided question stays in Needs you, or one HQ added later takes the rest with it", () => {
   const { store, read } = account();
