@@ -610,6 +610,8 @@ export type HqProposalEffect =
 /** A Mate's last clean server as HQ holds it. */
 export interface HqCleanServer {
   readonly id: string;
+  /** Zerops still has a key of the old server, which only an Owner may delete there. */
+  readonly keyWaits?: boolean;
   readonly phase: string;
   readonly state: string;
   readonly acceptedAt: string;

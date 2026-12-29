@@ -67,6 +67,12 @@ function Left({ run }: { readonly run: HqCleanServer }) {
       <p className="font-medium text-body">What is left for you</p>
       <ul className="list-disc space-y-1 pl-4 text-body text-muted-foreground">
         <li>Connect your AI subscription again.</li>
+        {run.keyWaits === true ? (
+          <li>
+            Ask an Owner to delete the old server's key. Mate refuses it already, but Zerops lets it
+            change this project until then.
+          </li>
+        ) : null}
         {branches.map(({ repo, branch, files }) => (
           <li key={branch}>
             Unfinished work from {repo} ({files.length} files) is on the branch{" "}
@@ -168,7 +174,7 @@ export function CleanServerDialog({
           </DialogTitle>
           <DialogDescription>
             {whole !== null && shown?.failure === null
-              ? `It took ${whole}. The old server is gone and its key no longer works.`
+              ? `It took ${whole}. The old server is gone${shown.keyWaits === true ? ", its key still waits for an Owner." : " and its key no longer works."}`
               : shown !== null || pending
                 ? `${name} can't be reached for about three minutes. You can close this.`
                 : `Use this when somebody was on ${name}'s server. It gets a new one in about three minutes.`}
