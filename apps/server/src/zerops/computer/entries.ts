@@ -178,6 +178,11 @@ const isEditorOwn = (words: string): boolean =>
   (words.startsWith("/usr/lib/code-server/lib/node") &&
     (!words.includes("bootstrap-fork") ||
       /--type=(?:agentHost|fileWatcher|ptyHost)\b/u.test(words)));
+/** VS Code keeps the window of a browser that vanished for three hours; one that is there holds a connection to :8081. */
+const editorSeen = (): boolean =>
+  ["/proc/net/tcp6", "/proc/net/tcp"].some((path) =>
+    /^ *\d+: \S+:1F91 \S+ 01 /mu.test(textOf(path) ?? ""),
+  );
 
 export interface EntriesOptions {
   readonly everyMs: number;
@@ -305,8 +310,15 @@ export const watchEntries = async (options: EntriesOptions) => {
     standing: (but: ReadonlySet<string>): ReadonlyArray<Connection> =>
       standingNow().filter(({ key, itself }) => !itself && !but.has(key)),
     /** A shell in VS Code that is open now. */
-    editing: () =>
-      pids(editor()).some((pid) => tellOf(pid).words !== "" && !isEditorOwn(tellOf(pid).words)),
+    editing: () => {
+      const theirs = pids(editor())
+        .map((pid) => tellOf(pid).words)
+        .filter((words) => words !== "" && !isEditorOwn(words));
+      return (
+        theirs.some((words) => !words.includes("--type=extensionHost")) ||
+        (theirs.length > 0 && editorSeen())
+      );
+    },
     /** The longest time between two looks, since asked last. */
     longest: () => {
       const was = longest;
