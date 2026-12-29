@@ -149,9 +149,11 @@ const preparedForAgent = (b: StepBuilder, run: RunRecord): boolean =>
  */
 export const admittedInTurn = (b: StepBuilder, run: RunRecord, refusal: string | null): void => {
   const { session } = b.state;
+  // Its turn's end gives the words back (`endRun`).
+  if (run.stopAsked !== null) return;
   if (preparedForAgent(b, run) && refusal !== null) return updatePerson(b, run, "refused", refusal);
   if (session === null || session.id !== run.sessionId || b.state.closing !== null) return;
-  if (run.stopAsked !== null || misfit(b.state, session, run) !== null) return;
+  if (misfit(b.state, session, run) !== null) return;
   if (!preparedForAgent(b, run)) return askAdmission(b, run);
   steerOwnMessage(b, run);
   updatePerson(b, run, "steered");

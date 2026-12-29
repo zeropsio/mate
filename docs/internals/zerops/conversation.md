@@ -303,9 +303,16 @@ where a test sentence names that row, and updates the row in the same commit.
   ED-STEER-DROPPED, ED-STEER-STOPPED
 - A message that meets a turn the agent opened itself enters it once its admission settles. Refused,
   it says "Not delivered: <reason>" where it stands and comes back to no composer; stopped first, its
-  words come back to its sender; its turn over first, it goes as its sender's next message, at the place it was sent.
+  words come back to its sender; its turn over first, it goes as its sender's next message, at the
+  place it was sent.
   _Why:_ The agent worked on it without knowing its branch, and its refusal was said to nobody.
-  _Held by:_ ED-INTURN-READY, ED106, ED-INTURN-MOVES, ED-INTURN-STOPPED, ED-INTURN-ORDER
+  _Held by:_ ED-INTURN-READY, ED106, ED-INTURN-MOVES, ED-INTURN-STOPPED, ED-INTURN-STOPPED-REFUSED,
+  ED-INTURN-ORDER
+- A message that goes again by itself changes only the model or mode its person changed at the press,
+  and only while the conversation still stands as it showed then. Once out, it ends its composer's
+  aim. _Why:_ A late resend put Full access back over a Supervised chosen on another device, and
+  "Ask to change it" reached the Mate but not HQ. _Held by:_ CS-LEFTSENDSETTINGS, CS-LEFTQUEUEDTURN,
+  CS-AIMLANDS, CS-AIMLANDS-TAKEN
 - Every other message a Mate refuses comes back whole to the composer of the browser that sent it, once
   that composer is empty; several come back together, in their order. They aim a composer aimed at
   none at the Draft all of them named. _Why:_ Of two refused in one step the second was nowhere.

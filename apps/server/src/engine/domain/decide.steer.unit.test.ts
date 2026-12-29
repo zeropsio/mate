@@ -416,6 +416,16 @@ it("ED-INTURN-STOPPED: A message stopped while it waits in the agent's own turn 
   expect(state.runs[r(3)]).toBeUndefined();
 });
 
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | if (run.stopAsked !== null) return; → void 0;
+it("ED-INTURN-STOPPED-REFUSED: A message stopped in the agent's own turn comes back to its sender also when its admission is refused after the Stop; breaks: the words stand in no composer", () => {
+  const no = prepared(2, { kind: "failed", reason: "Your sign-in has expired.", refused: true });
+  const { state } = play([...idle, send("carry on"), selfTurn(), stop(2), no, bgEnded()]);
+  expect(state.runs[r(2)]?.personBody).toMatchObject({
+    delivery: { state: "refused", why: "it was stopped first" },
+    back: { why: "withdrawn" },
+  });
+});
+
 // witness: apps/server/src/engine/domain/decide.queue.ts | run.startedAt !== null && run.personBody?.delivery.state === "refused"; → false;
 it("ED-INTURN-REFUSED: A message its admission turned away in the agent's own turn is not sent by itself after a restart or a usage limit; breaks: the person reads why it was not delivered, and it runs later all the same", () => {
   const no = prepared(2, { kind: "failed", reason: "Your sign-in has expired.", refused: true });
