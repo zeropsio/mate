@@ -28,20 +28,25 @@ export function followPhoneKeyboard(): void {
   /** The page's height with no keyboard, for each way the phone is held. */
   const whole = new Map<number, number>();
   let told = 0;
+  /** How much of the page the keys took, whichever way they took it. */
+  let taken = 0;
   const read = () => {
     const inset = keyboardInset(window.innerHeight, view.height, view.scale);
     const width = window.innerWidth;
     whole.set(width, Math.max(whole.get(width) ?? 0, window.innerHeight));
-    const shrunk = (whole.get(width) ?? 0) - window.innerHeight >= KEYBOARD_MIN_PX;
-    root.toggleAttribute("data-keyboard", typesIn(document.activeElement) && (inset > 0 || shrunk));
+    const lost = (whole.get(width) ?? 0) - window.innerHeight;
+    const shrunk = lost >= KEYBOARD_MIN_PX;
+    const typing = typesIn(document.activeElement);
+    root.toggleAttribute("data-keyboard", typing && (inset > 0 || shrunk));
     if (inset !== told) {
       told = inset;
       if (inset === 0) root.style.removeProperty("--keyboard-inset");
       else root.style.setProperty("--keyboard-inset", `${String(inset)}px`);
-      // What holds the field has just ended over the keys and may have left it under its edge.
-      if (inset > 0 && typesIn(document.activeElement))
-        document.activeElement?.scrollIntoView({ block: "nearest" });
     }
+    const before = taken;
+    taken = inset + (shrunk ? lost : 0);
+    // What holds the field has just ended over the keys and may have left it under its edge.
+    if (taken > before && typing) document.activeElement?.scrollIntoView({ block: "nearest" });
     // The app already ends over the keys: slid up as well, its head would leave the screen, and an
     // iPhone can leave it there after the keyboard is gone.
     if (view.scale === 1 && (view.offsetTop > 0 || window.scrollY > 0)) window.scrollTo(0, 0);

@@ -142,10 +142,7 @@ export function PlaceLine({
         {versionWord === undefined ? null : (
           // A narrow row says its pill whole ("v0.1.3 didn't go live") before what runs meanwhile.
           <span
-            className={cn(
-              "contents",
-              density === "row" && view.pill !== undefined && "@max-md/place:hidden",
-            )}
+            className={cn("contents", !header && view.pill !== undefined && "@max-md/place:hidden")}
           >
             {header ? null : <Sep />}
             <Tooltip>

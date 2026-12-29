@@ -708,15 +708,17 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     [visibleModels],
   );
   const [searchHeight, setSearchHeight] = useState(0);
-  // Every row is one line, so the list's height is known before its rows are drawn.
+  // The list's height is its first row's, as many times as it has rows: known before they are drawn.
   const [rowHeight, setRowHeight] = useState(MODEL_LIST_ESTIMATED_ITEM_SIZE);
   // The list is unmounted while a provider's own panel shows, so the listener follows it.
   const modelListMounted = selectedInstancePanel === null && step !== "sign-ins";
   useLayoutEffect(() => {
     if (!modelListMounted) return;
     const read = () => {
-      const row = pickerContentRef.current?.querySelector<HTMLElement>("[role=option]");
-      if (row && row.offsetHeight > 0) setRowHeight(row.offsetHeight);
+      // The list's own word: it gives its elements to other models as it steps, so an element
+      // read here may still be a row of the step before, one line under models of two.
+      const first = modelListRef.current?.getState().sizeAtIndex(0) ?? 0;
+      if (first > 0) setRowHeight(first);
     };
     read();
     return modelListRef.current?.getState().listen("totalSize", read);
