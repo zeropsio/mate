@@ -56,6 +56,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -67,6 +68,7 @@ import * as Queue from "effect/Queue";
 import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
+import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { HttpServer } from "effect/http";
@@ -590,15 +592,30 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       readonly madeAgain: (files: ReadonlySet<string>) => Effect.Effect<void>;
     }
   >();
-  let listOpen = false;
+  /** Windows on the project's list of designs open here now. */
+  let listsOpen = 0;
+  /**
+   * The conversations whose turn works here, each one somebody at the project's designs as a window
+   * is: what other Mates save comes in (`looking`), the list counts as open to HQ, and so does each
+   * design it has a copy of (`copied`, as its words last got them). Closed at the turn's end.
+   */
+  const working = new Map<string, Scope.Closeable>();
+  const copied = new Map<string, ReadonlyArray<string>>();
   /** The project's designs open here now, the latest opened last: whose changes this Mate hears. */
   const sayOpen = Effect.suspend(() => {
     if (project === undefined) return Effect.void;
-    const names = [...watched.keys()].flatMap((folder) => {
-      const name = projectName(path.relative(root, folder));
-      return name === null || !isLiveName(name) ? [] : [name];
-    });
-    return project.link.open([...(listOpen ? [LIST_OPEN] : []), ...names].slice(-OPEN_AT_MOST));
+    const names = [
+      ...new Set([
+        ...[...working.keys()].flatMap((conversation) => copied.get(conversation) ?? []),
+        ...[...watched.keys()].flatMap((folder) => {
+          const name = projectName(path.relative(root, folder));
+          return name === null ? [] : [name];
+        }),
+      ]),
+    ].filter(isLiveName);
+    return project.link.open(
+      [...(listsOpen > 0 || working.size > 0 ? [LIST_OPEN] : []), ...names].slice(-OPEN_AT_MOST),
+    );
   });
   /** Whether a picture or font is this Mate's own; one gone again by now is no longer anybody's. */
   const drawnHere = (folder: string, file: string) =>
@@ -1332,11 +1349,11 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             Effect.logWarning("The project's designs have no folder", { cause }),
           ),
         );
-        listOpen = true;
+        listsOpen++;
         yield* sayOpen;
         yield* Effect.addFinalizer(() =>
           Effect.suspend(() => {
-            listOpen = false;
+            listsOpen--;
             return sayOpen;
           }),
         );
@@ -2312,15 +2329,36 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     );
   }
 
+  /** A turn that works here holds the project's designs as a window does (`working`). */
+  const turnHolds = (conversation: string) =>
+    Effect.gen(function* () {
+      if (project === undefined || working.has(conversation)) return;
+      const scope = yield* Scope.make();
+      working.set(conversation, scope);
+      yield* project.designs.looking.pipe(Scope.provide(scope));
+      yield* sayOpen;
+    });
+  const turnLetGo = (conversation: string) =>
+    Effect.gen(function* () {
+      const scope = working.get(conversation);
+      copied.delete(conversation);
+      if (scope === undefined) return;
+      working.delete(conversation);
+      yield* Scope.close(scope, Exit.void);
+      yield* sayOpen;
+    });
   if (project !== undefined && options.drawing !== undefined)
     // A call's end says what it showed its agent and which designs it drew in; a turn's end takes
     // what it wrote in its copies and brings them to the designs as they stand.
     yield* options.drawing.pipe(
       Stream.runForEach((one) =>
         (one._tag === "turned"
-          ? project.designs.turnEnded(one.conversation)
+          ? Effect.andThen(project.designs.turnEnded(one.conversation), turnLetGo(one.conversation))
           : one._tag === "begun"
-            ? project.designs.turnBegan(one.conversation)
+            ? Effect.andThen(
+                project.designs.turnBegan(one.conversation),
+                turnHolds(one.conversation),
+              )
             : Effect.andThen(
                 Effect.forEach(
                   one.names,
@@ -2367,9 +2405,15 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   if (project !== undefined && Option.isSome(copies))
     yield* copies.value.answering({
       beforeWords: (conversation, words, steer) =>
-        Effect.map(
+        Effect.flatMap(
           project.designs.copyFor(conversation, designNamesIn(words), steer),
-          ({ copied, renamed, kept }) => inCopies(words, conversation, copied, renamed, kept),
+          ({ copied: names, renamed, kept }) => {
+            copied.set(conversation, names);
+            return Effect.as(
+              working.has(conversation) ? sayOpen : Effect.void,
+              inCopies(words, conversation, names, renamed, kept),
+            );
+          },
         ),
     });
 
