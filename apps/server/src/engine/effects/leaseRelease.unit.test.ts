@@ -17,14 +17,15 @@ const holding: LeaseReleaseTarget = {
 
 // witness: apps/server/src/engine/effects/leaseRelease.ts | if (answer.outcome === "unanswered") → if (false)
 it.effect(
-  "PSE-UNANSWERED: An unanswered release is tried again over minutes, and a conversation brought back meanwhile is withdrawn without asking zcp; breaks: a copy whose release zcp was too slow to answer stays leased for good, or a chat brought back loses its copy",
+  "PSE-UNANSWERED: An unanswered release is tried again over minutes, and a conversation brought back meanwhile , or one whose copy went to another chat, is withdrawn without asking zcp; breaks: a copy whose release zcp was too slow to answer stays leased for good, or a chat loses the copy it works in",
   () =>
     Effect.gen(function* () {
       let archived = true;
+      let leases = [{ lease: { ...holding, pool: "webpool" }, taskId: null }];
       let asked = 0;
       const handler = yield* makeLeaseRelease.pipe(
         Effect.provideService(Conversations, {
-          state: () => Effect.sync(() => ({ ...initialState(conversationId), archived })),
+          state: () => Effect.sync(() => ({ ...initialState(conversationId), archived, leases })),
         } as unknown as Conversations["Service"]),
         Effect.provideService(LeaseRelease, {
           release: () =>
@@ -40,11 +41,15 @@ it.effect(
         reason: "zcp did not answer",
         patient: true,
       });
-      archived = false;
-      expect(yield* attempt).toEqual({
+      const withdrawn = {
         _tag: "Done",
         outcome: { kind: "ok", value: { outcome: "withdrawn" } },
-      });
+      };
+      archived = false;
+      expect(yield* attempt).toEqual(withdrawn);
+      archived = true;
+      leases = [];
+      expect(yield* attempt, "another chat took the copy over").toEqual(withdrawn);
       expect(asked).toBe(1);
     }),
 );

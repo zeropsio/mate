@@ -83,6 +83,7 @@ const adaOnWeb: LeaseBinding = {
   alias: "webpool-3",
   taskId: null,
   taskTitle: null,
+  archived: false,
   branch: "feat-x",
   repo: undefined,
   acquiredAt: undefined,
@@ -149,6 +150,7 @@ it("LB15: A task an acquire finds on its branch carries the title of the convers
     ...adaOnWeb,
     taskId: "task-7",
     taskTitle: "Phone menu",
+    archived: false,
     acquiredAt: old.acquiredAt,
   };
   const leases = [{ ...old, reused: true, task: "task-9" }];
@@ -218,6 +220,7 @@ const adaOnHq: LeaseBinding = {
   alias: "hqpool-2",
   taskId: null,
   taskTitle: null,
+  archived: false,
   branch: "feat-x",
   repo: undefined,
   acquiredAt: "2026-10-23T12:00:03Z",
@@ -323,6 +326,7 @@ it("LB2: A group acquire binds its conversation to every lease its result lists 
           alias: "hqpool-2",
           taskId: null,
           taskTitle: null,
+          archived: false,
           branch: "feat-x",
           repo: undefined,
           acquiredAt: undefined,
@@ -437,6 +441,39 @@ it("LB-REUSEDUNHELD: A reused copy no conversation holds binds to the one that a
   ).toEqual([bindHq]);
 });
 
+// witness: apps/server/src/zerops/lease/leaseBinding.ts | binding.archived && binding.conversation !== origin?.conversation → false
+it("LB-REUSEDARCHIVED: A copy only an archived conversation holds goes to the one that acquires it again, and stays with the archived one too while a task stands on it; breaks: an archived chat goes on saying its files are in a copy another chat works in, and that chat's archive never gives the copy back", () => {
+  const web = { ...web3, acquiredAt: "2026-10-23T12:00:01Z" };
+  const adas = { ...adaOnWeb, acquiredAt: web.acquiredAt, archived: true };
+  const ask = (bindings: ReadonlyArray<LeaseBinding>, owner = bob, complete = true) =>
+    changes(
+      acquireWeb,
+      JSON.stringify({ action: "acquire", leases: [{ ...web, reused: true }] }),
+      [web],
+      bindings,
+      owner,
+      [],
+      undefined,
+      complete,
+    );
+  const adaLoses = { conversation: ada, change: { _tag: "UnbindLease", ended: "webpool-3" } };
+  const lease = {
+    alias: "webpool-3",
+    pool: "webpool",
+    branch: "feat-x",
+    acquiredAt: web.acquiredAt,
+  };
+  const bobGets = { conversation: bob, change: { _tag: "BindLease", lease } };
+  expect(ask([adas])).toEqual([adaLoses, bobGets]);
+  const heldTasks = [{ taskId: "task-7", title: null }];
+  expect(ask([{ ...adas, taskId: "task-7" }])).toEqual([
+    { conversation: bob, change: { ...bobGets.change, heldTasks } },
+  ]);
+  expect(ask([adas, { ...adas, conversation: cid, archived: false }])).toEqual([]);
+  expect(ask([adas], ada), "its own acquire").toEqual([]);
+  expect(ask([adas], bob, false), "a record was not read").toEqual([]);
+});
+
 // witness: apps/server/src/zerops/lease/leaseBinding.ts | .filter((lease) => !isZeropsLeaseHeld(lease.state)) → .filter((lease) => isZeropsLeaseHeld(lease.state))
 it("LB5: A release unbinds every conversation bound to the lease it names and to each lease its result says it released, whichever conversation released it", () => {
   const released = JSON.stringify({ action: "release", leases: [{ ...web3, state: "released" }] });
@@ -463,6 +500,7 @@ it("LB5: A release unbinds every conversation bound to the lease it names and to
           alias: "hqpool-2",
           taskId: null,
           taskTitle: null,
+          archived: false,
           branch: "feat-x",
           repo: undefined,
           acquiredAt: undefined,
@@ -472,6 +510,7 @@ it("LB5: A release unbinds every conversation bound to the lease it names and to
           alias: "webpool-3",
           taskId: null,
           taskTitle: null,
+          archived: false,
           branch: "feat-x",
           repo: undefined,
           acquiredAt: undefined,
@@ -495,6 +534,7 @@ it("LB6: A read of zcp's leases that no longer names a bound lease, or names it 
       alias: "webpool-4",
       taskId: null,
       taskTitle: null,
+      archived: false,
       branch: "feat-y",
       repo: undefined,
       acquiredAt: undefined,
@@ -546,6 +586,7 @@ it("LB7: A lease another conversation acquires unbinds the conversation bound to
           alias: "webpool-3",
           taskId: null,
           taskTitle: null,
+          archived: false,
           branch: "feat-y",
           repo: undefined,
           acquiredAt: undefined,
@@ -641,6 +682,7 @@ it("LB9: When a conversation's lease ends, the conversation is bound to the earl
           alias: "webpool-2",
           taskId: null,
           taskTitle: null,
+          archived: false,
           branch: "main",
           repo: WEB,
           acquiredAt: "2026-10-23T12:00:03Z",
@@ -785,6 +827,7 @@ it("LB12: The conversation that acquired an alias handed out again stays bound a
           alias: "webpool-3",
           taskId: null,
           taskTitle: null,
+          archived: false,
           branch: "feat-x",
           repo: undefined,
           acquiredAt: "2026-10-23T14:00:00Z",

@@ -265,6 +265,11 @@ const ownWork = {
   lease: "webpool-4",
   unsaved: { files: ["src/app.ts", "src/menu.ts"], commits: ["abc1234 wip"] },
 };
+const webpool4Release = {
+  alias: "webpool-4",
+  branch: "feat-y",
+  acquiredAt: "2026-12-02T09:20:00Z",
+};
 const siblingWork = { lease: "webpool-3", unsaved: { files: ["README.md"], commits: [] } };
 
 // witness: apps/server/src/engine/domain/evolve.ts | (left) => left.lease === alias → () => true
@@ -303,6 +308,32 @@ it("ED-LEASEKEPT: A refused release leaves its reason on the bound copy and brin
   const bare = [{ lease: webpool4, taskId: null }];
   expect(playFrom(refused, back).state.leases).toEqual(bare);
   expect(playFrom(playFrom(asked, back), answer).state.leases).toEqual(bare);
+});
+
+// witness: apps/server/src/engine/domain/decide.sessions.ts | if (b.state.archived && kept !== undefined && kept.sessions > 0) → if (false)
+it("ED-LEASEAFTERSESSION: A release refused because agents were in the copy is asked again once the archived conversation's own session closes, and one refused for unsaved work is not; breaks: a chat archived right after its work never gives its copy back, because its own agent counted as using it", () => {
+  const atRest = play([send(), prepared(1), opened(1), sent(1), bind(webpool4), ended(), archive]);
+  const afterClose = (answer: unknown) => {
+    const refused = playFrom(atRest, settled(atRest, "webpool-4", { kind: "ok", value: answer }));
+    const closed = playFrom(refused, signal({ kind: "session-exited", reason: "idle" }));
+    expect(closed.state.session).toBeNull();
+    return releaseOf(closed).map(({ payload }) => payload);
+  };
+  expect(afterClose(refusedWith({ lease: "webpool-4", inUse: { sessions: 1 } }))).toEqual([
+    webpool4Release,
+  ]);
+  expect(afterClose(refusedWith(ownWork))).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/decide.lease.ts | if (result.outcome === "withdrawn" && b.state.archived) askLeaseRelease(b); → ;
+it("ED-LEASEREARCHIVED: A release withdrawn because the conversation was brought back is asked again when it was archived again before the answer; breaks: archiving twice in quick succession leaves the copy leased for good", () => {
+  const asked = play([bind(webpool4), archive]);
+  const back = playFrom(asked, { _tag: "Unarchive" });
+  const withdrawn = settled(asked, "webpool-4", { kind: "ok", value: { outcome: "withdrawn" } });
+  expect(releaseOf(playFrom(playFrom(back, archive), withdrawn)).map((e) => e.payload)).toEqual([
+    webpool4Release,
+  ]);
+  expect(releaseOf(playFrom(back, withdrawn))).toEqual([]);
 });
 
 // witness: apps/server/src/engine/domain/evolve.ts | bound.lease.alias === event.alias && bound.lease.acquiredAt === event.acquiredAt → bound.lease.alias === event.alias

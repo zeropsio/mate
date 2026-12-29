@@ -155,6 +155,28 @@ function archiveRegistry(archived: OrchestrationShellSnapshot): EnvironmentRegis
   } as EnvironmentRegistry["Service"];
 }
 
+// witness: packages/client-runtime/src/data/adapters/mateArchive.ts | again: true, → again: streamOf(store.state(), scope).fault !== null,
+it("AD-ARCHIVE-REOPENED: An archive opened again shows what it held at once and is read again behind it; breaks: what a release left in an archived chat's copy shows only after the app is reloaded", async () => {
+  const atoms = AtomRegistry.make();
+  const store = makeAccountStore(atoms);
+  let served = empty;
+  const reads = makeArchiveReads(store, { read: () => Effect.sync(() => served) });
+  try {
+    const first = until(store, () => !shown(store).isLoading);
+    const close = reads.demand(env);
+    await first;
+    close();
+    served = { ...empty, snapshotSequence: 1 };
+    const later = until(store, () => shown(store).snapshots[0]?.snapshot.snapshotSequence === 1);
+    reads.demand(env);
+    expect(shown(store).snapshots).toEqual([{ environmentId: env, snapshot: empty }]);
+    await later;
+  } finally {
+    reads.close();
+    atoms.dispose();
+  }
+});
+
 // witness: packages/client-runtime/src/data/adapters/mateArchive.ts | request(WS_METHODS.engineGetArchivedShellSnapshot, { → request("orchestration.getArchivedShellSnapshot", {
 it("AD24: A conversation the engine archived appears in the archived list", async () => {
   const atoms = AtomRegistry.make();
