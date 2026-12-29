@@ -135,6 +135,7 @@ function pagesOf(
             (farOut &&
               state.editingText?.screen !== screen &&
               !state.previewing.includes(screen) &&
+              !state.toned.includes(screen) &&
               !state.walkingIn.has(screen) &&
               !showsEmptyBlocks(state, screen))) &&
           still !== undefined &&
@@ -373,6 +374,7 @@ export function StageCanvas() {
         (state.working && state.files !== before.files) ||
         state.framed !== before.framed ||
         state.previewing !== before.previewing ||
+        state.toned !== before.toned ||
         state.zoomHeld !== before.zoomHeld ||
         (state.zoomHeld && state.drawn !== before.drawn)
       ) {

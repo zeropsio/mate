@@ -54,15 +54,14 @@ const canvas = () => {
 const shown = (one: Extract<ToFrame, { kind: "carried" }> | undefined) =>
   one === undefined ? undefined : Object.values(one.looks ?? {}).map((set) => set["--color-sky"]);
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts |         for (const screen of pages) toneOn(who, screen, tone); →         for (const screen of [...pages].slice(0, 1)) toneOn(who, screen, tone);
+// witness: apps/web/src/components/zerops/designs/designSession.ts |         ...new Set([...heardTones.values()].flatMap(({ awake }) => [...awake.keys()])), →         ...new Set<string>(),
 it("CNV-TONEHEARD: A theme's value another person drags shows on every page here that uses it, each person's apart, never on a page that does not; let go into a change it is held until that page draws anew, a moment at most; broken off or gone, it goes; breaks: Ben drags the sky's hue and Ana's pages stand still until he lets go, then jump", () => {
   const { store, sent } = canvas();
-  store.getState().hearTone("ben", {
-    name: "--color-sky",
-    theme: null,
-    value: "#38bdf8",
-    kept: false,
-  });
+  store.getState().setViewport({ width: 1600, height: 900 });
+  store.getState().setView({ x: 0, y: 0, zoom: 0.13 });
+  // Three values of Ben's as he drags.
+  for (const value of ["#7dd3fc", "#60c5fa", "#38bdf8"])
+    store.getState().hearTone("ben", { name: "--color-sky", theme: null, value, kept: false });
   store.getState().hearTone("mira", {
     name: "--color-sky",
     theme: null,
@@ -70,8 +69,14 @@ it("CNV-TONEHEARD: A theme's value another person drags shows on every page here
     kept: false,
   });
   const last = (screen: string) => sent.get(screen)!.at(-1);
+  // Far out, every page in sight: those it shows on come live, one more with each value heard, and
+  // stand over their pictures while it goes.
+  expect(store.getState().toned.toSorted()).toEqual(["home.html", "rooms.html"]);
   expect([shown(last("home.html")), shown(last("rooms.html"))]).toEqual([["#0ea5e9"], ["#0ea5e9"]]);
-  expect(sent.get("home.html")!.map((one) => one.who)).toEqual(["ben\u0000tone", "mira\u0000tone"]);
+  expect([...new Set(sent.get("home.html")!.map((one) => one.who))]).toEqual([
+    "ben\u0000tone",
+    "mira\u0000tone",
+  ]);
   expect(sent.get("about.html")).toEqual([]);
   // Let go into a change: held until the page draws that change.
   store.getState().hearTone("ben", {

@@ -721,6 +721,11 @@ export interface DesignSessionState {
   readonly woken: ReadonlyArray<string>;
   /** Pages in sight a dragged value of a variable shows on (`previewToken`): live while it is. */
   readonly previewing: ReadonlyArray<string>;
+  /**
+   * Pages in sight another person's dragged value of a variable shows on (`hearTone`): live while
+   * it is, their frames over their pictures, as `previewing` is for one's own.
+   */
+  readonly toned: ReadonlyArray<string>;
   /** What this person's hand changes now, for the others in the room to see while it goes. */
   readonly handLook: HandLook | null;
   /** The theme's value this person drags now, for the others in the room (`HandTone`). */
@@ -4076,6 +4081,15 @@ export function createDesignSession(
         timer: ReturnType<typeof setTimeout> | undefined;
       }
     >();
+    /** The pages others' dragged values keep live, for the stage to show their frames over pictures. */
+    const showToned = () => {
+      const toned = [
+        ...new Set([...heardTones.values()].flatMap(({ awake }) => [...awake.keys()])),
+      ];
+      const was = get().toned;
+      if (toned.length !== was.length || toned.some((screen, at) => was[at] !== screen))
+        set({ toned });
+    };
     /** Their value on one page's frame, as the frame shows others' hands (`carried`); null: gone. */
     const toneOn = (who: string, screen: string, tone: HeardTone | null) => {
       const port = frames.get(screen);
@@ -4199,6 +4213,7 @@ export function createDesignSession(
       previewing: [],
       handLook: null,
       handTone: null,
+      toned: [],
       heardFrom: null,
       shown: false,
       openAt: null,
@@ -5604,6 +5619,7 @@ export function createDesignSession(
           clearTimeout(held.timer);
           for (const release of held.awake.values()) release();
           heardTones.delete(who);
+          showToned();
         };
         if (tone === null) {
           for (const screen of was?.pages ?? []) toneOn(who, screen, null);
@@ -5641,8 +5657,13 @@ export function createDesignSession(
             release();
             held.awake.delete(screen);
           }
-        for (const screen of wanted)
-          if (!held.awake.has(screen)) held.awake.set(screen, get().keepAwake(screen));
+        // A few more with each value heard, never all at once, as for one's own drag: each new
+        // frame costs the move it comes in.
+        for (const screen of [...wanted]
+          .filter((one) => !held.awake.has(one))
+          .slice(0, PREVIEW_LIVE_EACH))
+          held.awake.set(screen, get().keepAwake(screen));
+        showToned();
         // Let go into a change: its frames keep it until they draw that change; then it goes.
         clearTimeout(held.timer);
         held.timer = tone.kept ? setTimeout(end, TONE_LANDS_MS) : undefined;
