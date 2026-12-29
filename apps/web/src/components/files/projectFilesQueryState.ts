@@ -13,12 +13,15 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
 import { useProjectPathSearch } from "~/state/queries";
 
+import type { FileDraft } from "./fileDraft";
+
 const EMPTY_PROJECT_FILE_PATH = "";
 const EMPTY_PROJECT_FILE_QUERY_ATOM = Atom.make(
   AsyncResult.initial<ProjectReadFileResult, never>(false),
 ).pipe(Atom.withLabel("project-file-query:empty"));
+// Kept while no editor shows it, so a reopened tab finds it.
 const drafts = Atom.family((key: string) =>
-  Atom.make<string | null>(null).pipe(Atom.keepAlive, Atom.withLabel(`file-draft:${key}`)),
+  Atom.make<FileDraft | null>(null).pipe(Atom.keepAlive, Atom.withLabel(`file-draft:${key}`)),
 );
 function fileDraftAtom(environmentId: EnvironmentId, cwd: string, relativePath: string) {
   return drafts(JSON.stringify([environmentId, cwd, relativePath]));
@@ -58,9 +61,9 @@ function getWorkspaceFileAtom(
 const unwritten = new Set<ReturnType<typeof drafts>>();
 const askBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
 /** Leaving asks only while there is text to lose, so every other close, reload or quit stays silent. */
-function setDraft(draft: ReturnType<typeof drafts>, contents: string | null): void {
-  appAtomRegistry.set(draft, contents);
-  if (contents === null) unwritten.delete(draft);
+function setDraft(draft: ReturnType<typeof drafts>, next: FileDraft | null): void {
+  appAtomRegistry.set(draft, next);
+  if (next === null) unwritten.delete(draft);
   else unwritten.add(draft);
   if (typeof window === "undefined") return;
   if (unwritten.size > 0) window.addEventListener("beforeunload", askBeforeLeaving);
@@ -72,29 +75,20 @@ export function setProjectFileDraft(
   environmentId: EnvironmentId,
   cwd: string,
   relativePath: string,
-  contents: string,
+  next: FileDraft | null,
 ): void {
-  setDraft(fileDraftAtom(environmentId, cwd, relativePath), contents);
+  const atom = fileDraftAtom(environmentId, cwd, relativePath);
+  const changedNow = next?.state === "changed" && appAtomRegistry.get(atom)?.state !== "changed";
+  setDraft(atom, next);
+  // What the file holds now is read, so taking the Mate's version shows it at once.
+  if (changedNow) appAtomRegistry.refresh(getWorkspaceFileAtom(environmentId, cwd, relativePath));
 }
 export function getProjectFileDraft(
   environmentId: EnvironmentId,
   cwd: string,
   relativePath: string,
-): ProjectReadFileResult | null {
-  const text = appAtomRegistry.get(fileDraftAtom(environmentId, cwd, relativePath));
-  return text === null ? null : draftFile(relativePath, text);
-}
-/** Called only once mate-write-file has verified its later owner read-back. */
-export function confirmProjectFileQueryData(
-  environmentId: EnvironmentId,
-  cwd: string,
-  relativePath: string,
-  contents: string,
-): boolean {
-  const atom = fileDraftAtom(environmentId, cwd, relativePath);
-  if (appAtomRegistry.get(atom) !== contents) return false;
-  setDraft(atom, null);
-  return true;
+): FileDraft | null {
+  return appAtomRegistry.get(fileDraftAtom(environmentId, cwd, relativePath));
 }
 
 function failureCause<A>(result: AsyncResult.AsyncResult<A, unknown>): unknown {
@@ -111,6 +105,8 @@ interface ProjectFileQueryState extends ProjectQueryState<ProjectReadFileResult>
   readonly isNotFile: boolean;
   /** The Mate says the path no longer holds the text file: a draft over it is not saved. */
   readonly isGone: boolean;
+  /** The draft's state, `null` while nothing typed waits. */
+  readonly draftState: FileDraft["state"] | null;
 }
 
 export function useProjectEntriesQuery(
@@ -181,7 +177,8 @@ export function useProjectFileQuery(
   const draft = useAtomValue(
     fileDraftAtom(environmentId, cwd, relativePath ?? EMPTY_PROJECT_FILE_PATH),
   );
-  const drafted = relativePath === null || draft === null ? null : draftFile(relativePath, draft);
+  const drafted =
+    relativePath === null || draft === null ? null : draftFile(relativePath, draft.contents);
   const cause = failureCause(result);
 
   return {
@@ -193,6 +190,7 @@ export function useProjectFileQuery(
       "code" in cause &&
       cause.code === "ProjectReadFileError:path_not_file",
     isGone: "read" in result && result.read.gone,
+    draftState: drafted === null ? null : (draft?.state ?? null),
     isPending: result.waiting,
     refresh,
   };

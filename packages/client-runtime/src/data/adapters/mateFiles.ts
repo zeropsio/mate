@@ -2,7 +2,6 @@
  * Saving retains a receipt and its owner read-back beyond the initiating view. A save that could
  * not leave waits, unsent, for the Mate's link and is then sent under its own id.
  */
-import { sameValue } from "../projections/equal.ts";
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
@@ -43,19 +42,6 @@ export function makeFileWrites(options: {
     | AsyncResult.Success<ProjectWriteFileResult, StreamFault>
     | AsyncResult.Failure<ProjectWriteFileResult, StreamFault>
   > => {
-    for (const record of options.store.state().operations.values()) {
-      if (
-        record.intent.kind === "mate-write-file" &&
-        record.intent.environmentId === target.environmentId &&
-        sameValue(record.intent.input, target.input) &&
-        record.receipt === null &&
-        ["uncertain", "uncertain-unasked"].includes(record.submission)
-      )
-        return AsyncResult.fail({
-          outcome: "transient",
-          message: "The original save is unresolved. Read the file again before saving again.",
-        });
-    }
     const file = {
       environmentId: target.environmentId,
       input: { cwd: target.input.cwd, relativePath: target.input.relativePath },
@@ -92,12 +78,9 @@ export function makeFileWrites(options: {
       record?.submission === "uncertain"
     ) {
       const read = await options.reads.sample("file", file);
-      if (
-        result !== undefined &&
-        read._tag === "Success" &&
-        !read.value.truncated &&
-        read.value.contents === target.input.contents
-      ) {
+      // A save the Mate took is saved; a read-back holding other text is a later write (a
+      // formatter, the agent), which the file now shows.
+      if (result !== undefined && read._tag === "Success") {
         if (!options.current())
           return AsyncResult.fail({
             outcome: "definitive-refusal",
@@ -111,7 +94,10 @@ export function makeFileWrites(options: {
               ...receipt,
               outcome: {
                 kind: "succeeded",
-                evidence: "The owner read-back confirms the saved contents.",
+                evidence:
+                  !read.value.truncated && read.value.contents === target.input.contents
+                    ? "The owner read-back confirms the saved contents."
+                    : "The Mate took the save, and the file was written again since.",
               },
             },
           });
@@ -137,12 +123,16 @@ export function makeFileWrites(options: {
         message: "The save has not been confirmed. Read the file again before saving again.",
       });
     }
-    const reason =
-      record?.receipt?.acceptance.kind === "refused"
-        ? record.receipt.acceptance.reason
-        : (stopped ?? record?.unsentBecause);
+    const refused =
+      record?.receipt?.acceptance.kind === "refused" ? record.receipt.acceptance : null;
+    const reason = refused?.reason ?? stopped ?? record?.unsentBecause;
     return AsyncResult.failure(
-      Cause.fail({ outcome: "definitive-refusal", message: reason ?? "The file was not saved." }),
+      Cause.fail({
+        outcome: "definitive-refusal",
+        message: reason ?? "The file was not saved.",
+        // The Mate's own code, so a file that changed under the draft is told apart.
+        ...(refused?.code === undefined ? {} : { code: refused.code }),
+      }),
     );
   };
 }

@@ -16,15 +16,22 @@ interface EditorFileIdentity {
   readonly contents: string;
 }
 
+/**
+ * The editor's key for the text it shows: its own while it holds that text, else one of this read
+ * (`reads` counts the times the file was read with text the editor did not hold). The editor keeps
+ * each key's edited document, so a text read again under an old key would bring back what was
+ * typed over it, and a save would name the text read while the editor showed another.
+ */
 export function projectFileEditorCacheKey(
   environmentId: string,
   cwd: string,
   relativePath: string,
   contents: string,
   editorFile: EditorFileIdentity | undefined,
+  reads: number,
 ): string {
   if (editorFile?.contents === contents && editorFile.cacheKey) {
     return editorFile.cacheKey;
   }
-  return `editor:${environmentId}:${projectFileCacheKey(cwd, relativePath, contents)}`;
+  return `editor:${environmentId}:${reads}:${projectFileCacheKey(cwd, relativePath, contents)}`;
 }

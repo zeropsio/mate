@@ -1,4 +1,4 @@
-import { Alert } from "~/components/ui/alert";
+import { Alert, AlertAction } from "~/components/ui/alert";
 import { resolveDiffThemeName } from "~/lib/diffPresentation";
 import { AssetImage } from "~/assets/AssetImage";
 import type {
@@ -68,12 +68,8 @@ import { DiffCommentAnnotation } from "../diffs/DiffCommentAnnotation";
 import { projectFileCacheKey, projectFileEditorCacheKey } from "./fileContentRevision";
 import { fileBreadcrumbs } from "./filePath";
 import { isMarkdownPreviewFile, setMarkdownTaskChecked } from "./filePreviewMode";
-import { useFileSaveCoordinator } from "./useFileSaveCoordinator";
-import {
-  getProjectFileDraft,
-  setProjectFileDraft,
-  useProjectFileQuery,
-} from "./projectFilesQueryState";
+import { type FileSave, useFileSaveCoordinator } from "./useFileSaveCoordinator";
+import { getProjectFileDraft, useProjectFileQuery } from "./projectFilesQueryState";
 import { noticeDoor } from "~/lib/notices";
 
 interface FilePreviewPanelProps {
@@ -149,13 +145,11 @@ interface EditableFileSurfaceProps {
   commentFilePath: string;
   composerDraftTarget: ScopedThreadRef | DraftId;
   contents: string;
-  /** The Mate says the file is gone or no longer text: what is typed here is not saved. */
-  gone: boolean;
+  save: FileSave;
   resolvedTheme: "light" | "dark";
   revealRequestId: number;
   wordWrap: boolean;
   onPostRender: FilePostRender;
-  onPendingChange: (relativePath: string, pending: boolean) => void;
 }
 
 interface FileSelectionOverride {
@@ -172,12 +166,11 @@ function EditableFileSurface({
   commentFilePath,
   composerDraftTarget,
   contents,
-  gone,
+  save,
   resolvedTheme,
   revealRequestId,
   wordWrap,
   onPostRender,
-  onPendingChange,
 }: EditableFileSurfaceProps) {
   const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
   const removeReviewComment = useComposerDraftStore((store) => store.removeReviewComment);
@@ -201,21 +194,16 @@ function EditableFileSurface({
   );
   const surfaceRef = useRef<HTMLDivElement>(null);
   const selectionFrameRef = useRef<number | null>(null);
-  const saveCoordinator = useFileSaveCoordinator({
-    environmentId,
-    cwd,
-    relativePath,
-    gone,
-    onPendingChange,
-  });
+  const [editorFocused, setEditorFocused] = useState(false);
   const editor = useMemo(
     () =>
       new Editor<FileCommentAnnotationGroup>({
         persistState: true,
         persistStateStorage: "inMemory",
+        onFocus: () => setEditorFocused(true),
+        onBlur: () => setEditorFocused(false),
         onChange: (file, nextLineAnnotations) => {
-          setProjectFileDraft(environmentId, cwd, relativePath, file.contents);
-          saveCoordinator.change(file.contents);
+          save.change(file.contents);
           if (nextLineAnnotations) {
             const remapped = remapFileCommentAnnotations(
               nextLineAnnotations as FileCommentLineAnnotation[],
@@ -248,15 +236,7 @@ function EditableFileSurface({
           }
         },
       }),
-    [
-      addReviewComment,
-      commentFilePath,
-      composerDraftTarget,
-      cwd,
-      environmentId,
-      relativePath,
-      saveCoordinator,
-    ],
+    [addReviewComment, commentFilePath, composerDraftTarget, save],
   );
 
   useEffect(
@@ -265,6 +245,20 @@ function EditableFileSurface({
     },
     [editor],
   );
+
+  // Text the editor does not hold came from the file, not from typing: the editor shows it as a
+  // read of its own.
+  const [shownContents, setShownContents] = useState(contents);
+  const [reads, setReads] = useState(0);
+  // The line a read replaced the document under the caret at: the caret is given back there.
+  const [caretLine, setCaretLine] = useState<number | null>(null);
+  if (contents !== shownContents) {
+    setShownContents(contents);
+    if (contents !== editor.getFile()?.contents) {
+      setReads(reads + 1);
+      if (editorFocused) setCaretLine(editor.getState().selections?.at(-1)?.start.line ?? 0);
+    }
+  }
 
   const removeAnnotationEntry = useCallback(
     (entryId: string) => {
@@ -400,9 +394,16 @@ function EditableFileSurface({
         selectionFrameRef.current = null;
         if (!fileContainer.isConnected) return;
         instance.setSelectedLines(selectedRange, { notify: false });
+        if (caretLine === null) return;
+        // The document a read put in place has no caret, so typing would go nowhere.
+        const line = Math.min(caretLine, contents.split("\n").length - 1);
+        const at = { line, character: 0 };
+        editor.setSelections([{ start: at, end: at, direction: "none" }]);
+        editor.focus({ preventScroll: true });
+        setCaretLine(null);
       });
     },
-    [onPostRender, selectedRange],
+    [caretLine, contents, editor, onPostRender, selectedRange],
   );
 
   return (
@@ -429,6 +430,7 @@ function EditableFileSurface({
                 relativePath,
                 contents,
                 editor.getFile(),
+                reads,
               ),
             }}
             options={{
@@ -497,29 +499,17 @@ function selectRenderedContentOnSelectAll(event: ReactKeyboardEvent<HTMLElement>
 }
 
 function RenderedMarkdownSurface({
-  environmentId,
-  cwd,
   codeFolder,
-  relativePath,
   contents,
-  gone,
+  truncated,
+  save,
   threadRef,
-  onPendingChange,
-}: Pick<
-  EditableFileSurfaceProps,
-  "environmentId" | "cwd" | "relativePath" | "contents" | "gone" | "onPendingChange"
-> & {
+}: Pick<EditableFileSurfaceProps, "contents" | "save"> & {
   codeFolder: string;
+  /** Only the file's first part is here: a check box saved would cut the rest off. */
+  truncated: boolean;
   threadRef: ScopedThreadRef;
 }) {
-  const saveCoordinator = useFileSaveCoordinator({
-    environmentId,
-    cwd,
-    relativePath,
-    gone,
-    onPendingChange,
-  });
-
   return (
     <ScrollArea className="min-h-0 flex-1" onKeyDown={selectRenderedContentOnSelectAll}>
       <ChatMarkdown
@@ -527,13 +517,16 @@ function RenderedMarkdownSurface({
         cwd={codeFolder}
         threadRef={threadRef}
         className="mx-auto max-w-4xl px-6 py-5"
-        onTaskListChange={({ markerOffset, checked }) => {
-          const currentContents = saveCoordinator.draftContents() ?? contents;
-          const nextContents = setMarkdownTaskChecked(currentContents, markerOffset, checked);
-          if (nextContents === currentContents) return;
-          setProjectFileDraft(environmentId, cwd, relativePath, nextContents);
-          saveCoordinator.change(nextContents);
-        }}
+        onTaskListChange={
+          truncated
+            ? undefined
+            : ({ markerOffset, checked }) => {
+                const currentContents = save.draftContents() ?? contents;
+                const nextContents = setMarkdownTaskChecked(currentContents, markerOffset, checked);
+                if (nextContents === currentContents) return;
+                save.change(nextContents);
+              }
+        }
       />
     </ScrollArea>
   );
@@ -623,6 +616,16 @@ function WorkspaceFilePreviewPanel({
   // The read still runs: a folder named `assets.png` is only knowable as a
   // folder from the read failure, and the server stats before reading.
   const file = useProjectFileQuery(environmentId, cwd, relativePath);
+  // One save session per file, whichever surface shows it: switching the view keeps its draft's pause.
+  const save = useFileSaveCoordinator({
+    environmentId,
+    cwd,
+    relativePath: relativePath ?? "",
+    gone: file.isGone,
+    shown: file.data?.contents ?? "",
+    onPendingChange,
+    onOpenFile,
+  });
   // A chat link cannot tell a folder from a file, so a folder arrives here as a
   // file surface and the read fails. Keep the breadcrumbs, drop the preview
   // pane, and let the tree fill the surface with the folder revealed.
@@ -814,9 +817,35 @@ function WorkspaceFilePreviewPanel({
           Only the first 1 MB of this {file.data.byteLength.toLocaleString()} byte file is shown.
         </Alert>
       ) : null}
-      {previewPath && file.isGone && file.data ? (
-        <Alert className="shrink-0" surface="band" variant="warning">
-          This file was removed or replaced. What you typed stays here and is not saved.
+      {previewPath &&
+      file.draftState !== null &&
+      (file.isGone || file.draftState === "changed" || file.draftState === "keeping") ? (
+        <Alert
+          className="shrink-0"
+          layout="wrap"
+          surface="band"
+          variant={file.isGone ? "warning" : "default"}
+        >
+          {file.isGone
+            ? "This file was removed or replaced on the Mate. What you typed is kept and not saved."
+            : "This file changed on the Mate while you typed."}
+          <AlertAction>
+            {/* Its spinner stands while its save waits. */}
+            <Button onClick={save.keepMine} size="xs" variant="secondary">
+              Keep mine
+            </Button>
+            <Button
+              disabled={file.draftState === "keeping"}
+              onClick={() => {
+                save.takeMates();
+                file.refresh();
+              }}
+              size="xs"
+              variant="secondary"
+            >
+              {file.isGone ? "Drop mine" : "Take the Mate's version"}
+            </Button>
+          </AlertAction>
         </Alert>
       ) : null}
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -844,14 +873,11 @@ function WorkspaceFilePreviewPanel({
               // wrap state carries into the next document.
               <RenderedMarkdownSurface
                 key={relativePath}
-                environmentId={environmentId}
-                cwd={cwd}
                 codeFolder={codeFolder}
-                relativePath={relativePath}
                 threadRef={threadRef}
                 contents={file.data.contents}
-                gone={file.isGone}
-                onPendingChange={onPendingChange}
+                truncated={file.data.truncated}
+                save={save}
               />
             ) : file.data.truncated ? (
               <DiffWorkerPoolProvider>
@@ -891,12 +917,11 @@ function WorkspaceFilePreviewPanel({
                   commentFilePath={commentFilePath ?? relativePath}
                   composerDraftTarget={composerDraftTarget}
                   contents={file.data.contents}
-                  gone={file.isGone}
+                  save={save}
                   resolvedTheme={resolvedTheme}
                   revealRequestId={revealRequestId}
                   wordWrap={wordWrap}
                   onPostRender={onFilePostRender}
-                  onPendingChange={onPendingChange}
                 />
               </DiffWorkerPoolProvider>
             )

@@ -216,6 +216,8 @@ export const ProjectFileFailure = Schema.Literals([
   "not_found",
   "path_not_file",
   "binary_file",
+  // Only for a write that names `ifRevisions`.
+  "changed_on_disk",
   "operation_failed",
 ]);
 export type ProjectFileFailure = typeof ProjectFileFailure.Type;
@@ -274,6 +276,10 @@ export const ProjectWriteFileInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   relativePath: TrimmedNonEmptyString.check(Schema.isMaxLength(PROJECT_WRITE_FILE_PATH_MAX_LENGTH)),
   contents: Schema.String,
+  // `fileTextRevision` of each text this write may replace. A file holding any other text than these
+  // and `contents`, or one that is gone, is left as it is and the write fails with `changed_on_disk`.
+  // Omitted, the write replaces whatever the file holds. A Mate that predates it ignores it.
+  ifRevisions: Schema.optional(Schema.Array(Schema.String)),
 });
 export type ProjectWriteFileInput = typeof ProjectWriteFileInput.Type;
 

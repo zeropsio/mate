@@ -7,7 +7,7 @@ interface FileSaveCoordinatorOptions<A, E> {
   readonly onConfirmed: (contents: string) => void;
   /**
    * Whether these contents are still the file's draft to write: the newest any surface typed, on a
-   * file the Mate has not said is gone or no longer text.
+   * file the Mate has not said is gone or no longer text, and not held for the person's choice.
    */
   readonly isDraft: (contents: string) => boolean;
 }
@@ -37,6 +37,20 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
   flush(): void {
     this.clearTimer();
     void this.persistLatest();
+  }
+
+  /** Writes `contents` now, as the person asked; ends once that save has its answer. */
+  async saveNow(contents: string): Promise<void> {
+    this.change(contents);
+    this.clearTimer();
+    await this.persistLatest();
+  }
+
+  /** The draft is dropped: nothing typed so far is written. */
+  discard(): void {
+    this.clearTimer();
+    this.confirmedRevision = this.latestRevision;
+    this.options.onPendingChange(false);
   }
 
   dispose(): void {
@@ -69,9 +83,12 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
 
     this.saving = true;
     const contents = this.latestContents;
-    const revision = this.latestRevision;
+    const sentRevision = this.latestRevision;
     const result = await this.options.persist(contents);
     const succeeded = result._tag === "Success";
+    // Typed and undone back to the saved text during the save: nothing is left to send.
+    const revision =
+      succeeded && contents === this.latestContents ? this.latestRevision : sentRevision;
     if (succeeded) {
       this.confirmedRevision = revision;
       this.options.onConfirmed(contents);

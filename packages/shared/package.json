@@ -303,6 +303,10 @@
       "types": "./src/KeyedLock.ts",
       "import": "./src/KeyedLock.ts"
     },
+    "./fileTextRevision": {
+      "types": "./src/fileTextRevision.ts",
+      "import": "./src/fileTextRevision.ts"
+    },
     "./clientSettingsStore": {
       "types": "./src/clientSettingsStore.ts",
       "import": "./src/clientSettingsStore.ts"

@@ -16,6 +16,8 @@ import type {
   ProjectWriteFileInput,
   ProjectWriteFileResult,
 } from "@t3tools/contracts";
+import { fileTextRevision } from "@t3tools/shared/fileTextRevision";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -29,10 +31,12 @@ import * as WorkspaceEntries from "./WorkspaceEntries.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 
 const PROJECT_READ_FILE_MAX_BYTES = 1024 * 1024;
+// A file opened below the read limit can grow past it while somebody types.
+const SAVE_COMPARE_MAX_BYTES = 8 * PROJECT_READ_FILE_MAX_BYTES;
 // A workspace is an sshfs mount of its service: while the service is stopped or its link stalls,
 // every call on the mount, a realpath included, holds a libuv pool thread until the kernel answers,
 // and no timeout or interruption frees it. The pool has four threads and also resolves host names,
-// so a read takes one of two lanes and the reader stops waiting after ten seconds.
+// so a read or a save takes one of two lanes, and the reader stops waiting after ten seconds.
 const FILE_READ_LANES = 2;
 const FILE_READ_TIMEOUT = "10 seconds";
 
@@ -114,12 +118,27 @@ export class WorkspaceBinaryFileError extends Schema.TaggedError<WorkspaceBinary
   }
 }
 
+/** A save that names the texts it may replace found another one, or none, and wrote nothing. */
+export class WorkspaceFileChangedError extends Schema.TaggedError<WorkspaceFileChangedError>()(
+  "WorkspaceFileChangedError",
+  {
+    workspaceRoot: Schema.String,
+    relativePath: Schema.String,
+    resolvedPath: Schema.String,
+  },
+) {
+  override get message(): string {
+    return `Workspace file '${this.relativePath}' in '${this.workspaceRoot}' changed on disk and was not written: ${this.resolvedPath}`;
+  }
+}
+
 export const WorkspaceFileSystemError = Schema.Union([
   WorkspaceFileSystemOperationError,
   WorkspaceFilePathEscapeError,
   WorkspaceFileNotFoundError,
   WorkspacePathNotFileError,
   WorkspaceBinaryFileError,
+  WorkspaceFileChangedError,
 ]);
 export type WorkspaceFileSystemError = typeof WorkspaceFileSystemError.Type;
 
@@ -138,7 +157,7 @@ export class WorkspaceFileSystem extends Context.Service<
      * Write a file relative to the workspace root.
      *
      * Creates parent directories as needed and rejects paths that escape the
-     * workspace root.
+     * workspace root. With `ifRevisions` it writes only over one of those texts.
      */
     readonly writeFile: (
       input: ProjectWriteFileInput,
@@ -150,22 +169,129 @@ export class WorkspaceFileSystem extends Context.Service<
 >()("t3/workspace/WorkspaceFileSystem") {}
 
 const UTF8_BOM = "\uFEFF";
+const UTF8_BOM_BYTES = Buffer.from(UTF8_BOM);
 
-async function startsWithUtf8Bom(filePath: string): Promise<boolean> {
-  // O_NONBLOCK keeps a FIFO with no writer from hanging the save; a missing file has no BOM.
+async function readStart(
+  handle: NodeFSP.FileHandle,
+  length: number,
+  position = 0,
+): Promise<Buffer> {
+  const buffer = Buffer.alloc(length);
+  let offset = 0;
+  while (offset < length) {
+    const { bytesRead } = await handle.read(buffer, offset, length - offset, position + offset);
+    if (bytesRead <= 0) break;
+    offset += bytesRead;
+  }
+  return buffer.subarray(0, offset);
+}
+
+/**
+ * The file to its end, whatever its size said: sshfs can answer an old size, and the text past it
+ * is text too. `null` past `max`.
+ */
+async function readToEnd(
+  handle: NodeFSP.FileHandle,
+  size: number,
+  max: number,
+): Promise<Buffer | null> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  // One byte past the size ends the read in one call when the size is right.
+  for (let length = Math.min(size, max) + 1; total <= max; length = 64 * 1024) {
+    const chunk = await readStart(handle, length, total);
+    chunks.push(chunk);
+    total += chunk.length;
+    if (chunk.length < length) return total > max ? null : Buffer.concat(chunks);
+  }
+  return null;
+}
+
+async function writeStart(handle: NodeFSP.FileHandle, bytes: Buffer): Promise<void> {
+  let offset = 0;
+  while (offset < bytes.length) {
+    offset += (await handle.write(bytes, offset, bytes.length - offset, offset)).bytesWritten;
+  }
+}
+
+/** What a save found in the file and did with it. */
+type SaveOutcome = "written" | "unchanged" | "changed" | "not-file";
+
+/**
+ * Writes `text` over the file in place, so hard links and permissions stay and a full disk still
+ * takes a save that does not grow the file. With `ifRevisions` the file must hold one of those
+ * texts, or `text` itself (another tab's save, or one whose answer was lost, wrote it already).
+ */
+async function saveInPlace(
+  filePath: string,
+  text: string,
+  ifRevisions: ReadonlyArray<string> | undefined,
+): Promise<SaveOutcome> {
+  const conditional = ifRevisions !== undefined;
+  // No O_TRUNC: a write that fails partway has to leave the old text. O_NONBLOCK keeps a FIFO from
+  // holding the save, and stat refuses it; a final link is not followed. A conditional save never
+  // creates: a file that is gone holds no text it was typed over.
   const handle = await NodeFSP.open(
     filePath,
-    NodeFS.constants.O_RDONLY | NodeFS.constants.O_NONBLOCK,
-  ).catch(() => null);
-  if (handle === null) return false;
+    NodeFS.constants.O_RDWR |
+      NodeFS.constants.O_NONBLOCK |
+      NodeFS.constants.O_NOFOLLOW |
+      (conditional ? 0 : NodeFS.constants.O_CREAT),
+    0o666,
+  ).catch((cause: unknown) => {
+    if (conditional && isMissing(cause)) return null;
+    throw cause;
+  });
+  if (handle === null) return "changed";
   try {
-    const { bytesRead, buffer } = await handle.read(Buffer.alloc(3), 0, 3, 0);
-    return bytesRead === 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf;
-  } catch {
-    return false;
+    const stat = await handle.stat();
+    if (!stat.isFile()) return "not-file";
+    const textBytes = Buffer.from(text, "utf8");
+    // The whole file to compare it, else as much as the write replaces and a byte more, which is
+    // put back if the write fails.
+    const plainLength = textBytes.length + UTF8_BOM_BYTES.length + 1;
+    const old = conditional
+      ? await readToEnd(handle, stat.size, SAVE_COMPARE_MAX_BYTES)
+      : await readStart(handle, plainLength);
+    if (old === null) return "changed";
+    const size =
+      !conditional && old.length === plainLength ? Math.max(stat.size, old.length) : old.length;
+    const hasBom = old.subarray(0, UTF8_BOM_BYTES.length).equals(UTF8_BOM_BYTES);
+    // readFile decodes a UTF-8 BOM away, so a save would otherwise drop it from the file.
+    const bytes =
+      hasBom && !text.startsWith(UTF8_BOM) ? Buffer.concat([UTF8_BOM_BYTES, textBytes]) : textBytes;
+    if (conditional) {
+      const onDisk = fileTextRevision(hasBom ? old.subarray(UTF8_BOM_BYTES.length) : old);
+      if (!ifRevisions.includes(onDisk) && onDisk !== fileTextRevision(textBytes)) return "changed";
+    }
+    if (old.equals(bytes)) return "unchanged";
+    try {
+      await writeStart(handle, bytes);
+      // Always: a size the mount answered can be old, and a longer tail would stay.
+      await handle.truncate(bytes.length);
+    } catch (error) {
+      // The truncate first frees the space the failed write took. A copy-on-write file system can
+      // need free space for the rest too.
+      await handle
+        .truncate(size)
+        .then(() => writeStart(handle, old))
+        .catch((restoreError: unknown) => {
+          throw new AggregateError(
+            [error, restoreError],
+            "The write failed and the old text could not be put back, so the file may hold part of the new text.",
+            { cause: error },
+          );
+        });
+      throw error;
+    }
+    return "written";
   } finally {
     await handle.close();
   }
+}
+
+function isMissing(cause: unknown): boolean {
+  return typeof cause === "object" && cause !== null && "code" in cause && cause.code === "ENOENT";
 }
 
 /** @public Service construction is part of the canonical Effect module API. */
@@ -176,6 +302,8 @@ export const make = Effect.gen(function* () {
   const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
 
   const readLanes = yield* Semaphore.make(FILE_READ_LANES);
+  // One save at a time per file: two saves typed over the same text must not both replace it.
+  const saveLocks = yield* KeyedLock.make<string>();
 
   // The read runs detached, so one its reader stopped waiting for keeps its lane until the kernel
   // answers.
@@ -364,6 +492,13 @@ export const make = Effect.gen(function* () {
       workspaceRoot: input.cwd,
       relativePath: input.relativePath,
     });
+    const conditional = input.ifRevisions !== undefined;
+    const changed = (resolvedPath: string) =>
+      new WorkspaceFileChangedError({
+        workspaceRoot: input.cwd,
+        relativePath: input.relativePath,
+        resolvedPath,
+      });
 
     // A save stays inside the root on disk too: no folder on its way and not the file itself may be
     // a symlink out of it, so the parent is resolved before and after it is made, and the file is
@@ -386,96 +521,118 @@ export const make = Effect.gen(function* () {
           operation,
           cause,
         });
-    const realWorkspaceRoot = yield* Effect.tryPromise({
-      try: () => NodeFSP.realpath(input.cwd),
-      catch: operationError("realpath-workspace-root", input.cwd),
+    // Every call on the mount runs in a read lane, the path checks and the save each in its own
+    // turn, so a save never holds two lanes or waits on its own.
+    const onDisk = Effect.gen(function* () {
+      const realWorkspaceRoot = yield* Effect.tryPromise({
+        try: () => NodeFSP.realpath(input.cwd),
+        catch: operationError("realpath-workspace-root", input.cwd),
+      });
+      const withinRoot = (realPath: string) => {
+        const relative = path.relative(realWorkspaceRoot, realPath);
+        return !(
+          relative === ".." ||
+          relative.startsWith(`..${path.sep}`) ||
+          path.isAbsolute(relative)
+        );
+      };
+      const parent = path.dirname(target.absolutePath);
+      const realExistingAncestor = yield* Effect.tryPromise({
+        try: async () => {
+          for (let folder = parent; ; folder = path.dirname(folder)) {
+            const real = await NodeFSP.realpath(folder).catch((cause: unknown) => {
+              if (isMissing(cause)) return null;
+              throw cause;
+            });
+            if (real !== null || folder === path.dirname(folder)) return real ?? folder;
+          }
+        },
+        catch: operationError("realpath-target", parent),
+      });
+      if (!withinRoot(realExistingAncestor)) {
+        return yield* escape(realWorkspaceRoot, realExistingAncestor);
+      }
+      // A conditional save makes no folder: one that is gone held the file it was typed over.
+      if (!conditional) {
+        yield* fileSystem
+          .makeDirectory(parent, { recursive: true })
+          .pipe(Effect.mapError(operationError("make-directory", parent)));
+      }
+      const realParent = yield* Effect.tryPromise({
+        try: () =>
+          NodeFSP.realpath(parent).catch((cause: unknown) => {
+            if (conditional && isMissing(cause)) return null;
+            throw cause;
+          }),
+        catch: operationError("realpath-target", parent),
+      });
+      if (realParent === null) return yield* changed(parent);
+      if (!withinRoot(realParent)) {
+        return yield* escape(realWorkspaceRoot, realParent);
+      }
+      // A file that is a link inside the root saves to where it points, as its read does.
+      const linkPath = path.join(realParent, path.basename(target.absolutePath));
+      const existing = yield* Effect.tryPromise({
+        try: () =>
+          NodeFSP.realpath(linkPath).catch((cause: unknown) => {
+            if (isMissing(cause)) return null;
+            throw cause;
+          }),
+        catch: operationError("realpath-target", linkPath),
+      });
+      const realTarget = existing ?? linkPath;
+      if (!withinRoot(realTarget)) {
+        return yield* escape(realWorkspaceRoot, realTarget);
+      }
+      return { realWorkspaceRoot, realTarget, existing };
     });
-    const withinRoot = (realPath: string) => {
-      const relative = path.relative(realWorkspaceRoot, realPath);
-      return !(
-        relative === ".." ||
-        relative.startsWith(`..${path.sep}`) ||
-        path.isAbsolute(relative)
+    const save = Effect.gen(function* () {
+      // A call on the mount goes on once started, so its lane is kept until it ends.
+      const { realWorkspaceRoot, realTarget, existing } = yield* readLanes.withPermit(
+        Effect.uninterruptible(onDisk),
       );
-    };
-    const parent = path.dirname(target.absolutePath);
-    const realExistingAncestor = yield* Effect.tryPromise({
-      try: async () => {
-        for (let folder = parent; ; folder = path.dirname(folder)) {
-          const real = await NodeFSP.realpath(folder).catch((cause: unknown) => {
-            if (
+      const outcome = yield* saveLocks.withLock(
+        realTarget,
+        // A write that has started goes on in the OS, so its lock and lane are kept until it ends.
+        readLanes.withPermit(
+          Effect.tryPromise({
+            try: () => saveInPlace(realTarget, input.contents, input.ifRevisions),
+            catch: (cause) =>
               typeof cause === "object" &&
               cause !== null &&
               "code" in cause &&
-              cause.code === "ENOENT"
-            )
-              return null;
-            throw cause;
-          });
-          if (real !== null || folder === path.dirname(folder)) return real ?? folder;
-        }
-      },
-      catch: operationError("realpath-target", parent),
+              cause.code === "ELOOP"
+                ? escape(realWorkspaceRoot, realTarget)
+                : operationError("write-file", realTarget)(cause),
+          }).pipe(Effect.uninterruptible),
+        ),
+      );
+      return { outcome, realTarget, existing };
     });
-    if (!withinRoot(realExistingAncestor)) {
-      return yield* escape(realWorkspaceRoot, realExistingAncestor);
+    // Detached, so a client that leaves does not wait on a disk that hangs; until the write starts,
+    // its leaving still stops the save.
+    const { outcome, realTarget, existing } = yield* Effect.uninterruptibleMask((restore) =>
+      Effect.forkDetach(save).pipe(
+        Effect.flatMap((fiber) =>
+          restore(Fiber.join(fiber)).pipe(
+            Effect.onInterrupt(() => Effect.forkDetach(Fiber.interrupt(fiber))),
+          ),
+        ),
+      ),
+    );
+    if (outcome === "changed") return yield* changed(realTarget);
+    if (outcome === "not-file") {
+      return yield* new WorkspacePathNotFileError({
+        workspaceRoot: input.cwd,
+        relativePath: input.relativePath,
+        resolvedPath: realTarget,
+      });
     }
-    yield* fileSystem
-      .makeDirectory(parent, { recursive: true })
-      .pipe(Effect.mapError(operationError("make-directory", parent)));
-    const realParent = yield* Effect.tryPromise({
-      try: () => NodeFSP.realpath(parent),
-      catch: operationError("realpath-target", parent),
-    });
-    if (!withinRoot(realParent)) {
-      return yield* escape(realWorkspaceRoot, realParent);
+    // fff's watcher applies an overwrite on its own; a forced rescan re-walks the whole workspace,
+    // and the save would wait for it. A new path is listed at once.
+    if (existing === null) {
+      yield* workspaceEntries.refresh(input.cwd);
     }
-    // A file that is a link inside the root saves to where it points, as its read does.
-    const linkPath = path.join(realParent, path.basename(target.absolutePath));
-    const realTarget = yield* Effect.tryPromise({
-      try: () =>
-        NodeFSP.realpath(linkPath).catch((cause: unknown) => {
-          if (
-            typeof cause === "object" &&
-            cause !== null &&
-            "code" in cause &&
-            cause.code === "ENOENT"
-          )
-            return linkPath;
-          throw cause;
-        }),
-      catch: operationError("realpath-target", linkPath),
-    });
-    if (!withinRoot(realTarget)) {
-      return yield* escape(realWorkspaceRoot, realTarget);
-    }
-    // readFile decodes a UTF-8 BOM away, so a save would otherwise drop it from the file.
-    const keepsBom =
-      !input.contents.startsWith(UTF8_BOM) &&
-      (yield* Effect.promise(() => startsWithUtf8Bom(realTarget)));
-    const contents = keepsBom ? UTF8_BOM + input.contents : input.contents;
-    yield* Effect.tryPromise({
-      try: async () => {
-        const handle = await NodeFSP.open(
-          realTarget,
-          NodeFS.constants.O_WRONLY |
-            NodeFS.constants.O_CREAT |
-            NodeFS.constants.O_TRUNC |
-            NodeFS.constants.O_NOFOLLOW,
-          0o666,
-        );
-        try {
-          await handle.writeFile(contents, "utf8");
-        } finally {
-          await handle.close();
-        }
-      },
-      catch: (cause) =>
-        typeof cause === "object" && cause !== null && "code" in cause && cause.code === "ELOOP"
-          ? escape(realWorkspaceRoot, realTarget)
-          : operationError("write-file", realTarget)(cause),
-    });
-    yield* workspaceEntries.refresh(input.cwd);
     return { relativePath: target.relativePath };
   });
 

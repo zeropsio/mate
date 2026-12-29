@@ -19,6 +19,7 @@ import { registerVcsRpc } from "../vcs/registerVcsRpc.ts";
 import type { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import * as Stream from "effect/Stream";
 import { WS_METHODS } from "@t3tools/contracts";
+import { fileTextRevision } from "@t3tools/shared/fileTextRevision";
 import { mateReach } from "@t3tools/shared/mateReach";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
@@ -383,6 +384,43 @@ it.effect(
       expect(yield* fs.readLink(path.join(root, "CLAUDE.md"))).toBe(
         path.join(root, "docs", "AGENTS.md"),
       );
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/workspace/WorkspaceFileSystem.ts | if (!ifRevisions.includes(onDisk) && → if (ifRevisions.includes(onDisk) &&
+it.effect(
+  "WS-TYPEDOVER: A save that names the text it was typed over writes only over that text or the text it saves, keeping the file's BOM, and a file holding other text, or one that is gone, is refused and left as it is; breaks: typing in an open file overwrites what the agent wrote to it",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { root, base } = yield* scopedDisk;
+      const file = path.join(root, "notes.md");
+      const onDisk = Effect.map(fs.readFile(file), (bytes) => Buffer.from(bytes).toString("utf8"));
+      const save = (contents: string, typedOver: string) =>
+        Effect.result(
+          Effect.flatMap(WorkspaceFileSystem.WorkspaceFileSystem, (files) =>
+            files.writeFile({
+              cwd: root,
+              relativePath: "notes.md",
+              contents,
+              ifRevisions: [fileTextRevision(typedOver)],
+            }),
+          ),
+        ).pipe(Effect.provide(workspaceFileSystemLayer(root, base, [])));
+
+      yield* fs.writeFileString(file, "\uFEFFfirst\n");
+      expect(failureTag(yield* save("mine\n", "first\n"))).toBe("Success");
+      expect(yield* onDisk).toBe("\uFEFFmine\n");
+      // The agent wrote in between: the next save, typed over "mine", is refused.
+      yield* fs.writeFileString(file, "agent\n");
+      expect(failureTag(yield* save("mine, more\n", "mine\n"))).toBe("WorkspaceFileChangedError");
+      expect(yield* onDisk).toBe("agent\n");
+      // A save whose text is there already went through before its answer was lost.
+      expect(failureTag(yield* save("agent\n", "mine\n"))).toBe("Success");
+      yield* fs.remove(file);
+      expect(failureTag(yield* save("mine\n", "agent\n"))).toBe("WorkspaceFileChangedError");
+      expect(yield* fs.exists(file)).toBe(false);
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
