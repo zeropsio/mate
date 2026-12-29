@@ -163,8 +163,8 @@ const tellOf = (pid: string): { readonly told: Told; readonly words: string } =>
       return { told: "gone", words: said };
     }
   }
-  // The Mate's own shim calls it `computer -- attach`.
-  const asked = /(?:^|\s)computer (?:-- )?attach ([\w-]+)$/u.exec(said)?.[1];
+  // The same process on its way: the shell's words, the shim's path, the program with `--`.
+  const asked = /(?:^|[\s/])computer (?:-- )?attach ([\w-]+)$/u.exec(said)?.[1];
   if (asked !== undefined && decodeHello(asked) !== undefined) {
     return { told: "computer", words: said };
   }
