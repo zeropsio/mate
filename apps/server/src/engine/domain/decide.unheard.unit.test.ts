@@ -436,6 +436,7 @@ it("ED-STEER-CHANCE: If the next run never starts a turn, a restart still queues
 it("ED-STEER-HISTORY: Folding a queue longer than the run history keeps the previous turn's unheard message for recovery", () => {
   const queue = Array.from({ length: KEPT_ENDED_RUNS + 1 }, (_, i) => send(`next ${i}`));
   const last = queue.length + 1;
+  const refusal = { kind: "failed", refused: true, reason: "Sign in again." } as const;
   const { log, state } = play([
     ...claude,
     steer,
@@ -443,11 +444,12 @@ it("ED-STEER-HISTORY: Folding a queue longer than the run history keeps the prev
     ...queue,
     turnEnded,
     recovered,
-    prepared(last, { kind: "failed", refused: true, reason: "Sign in again." }),
+    prepared(last, refusal),
   ]);
   expect(reads(log)["1: and the docs"]).toBe("moved");
   expect(state.activeRunId).toBe(r(last + 1));
-  expect(state.runs[r(1)]).toBeUndefined();
+  const after = play([prepared(last + 1, refusal)], state);
+  expect(after.state.runs[r(1)]).toBeUndefined();
 });
 
 // witness: apps/server/src/engine/domain/decide.queue.ts | Object.values(b.state.items).filter(openSteer) → Object.values(b.state.items).filter(unreadSteer)
@@ -662,6 +664,47 @@ it("ED-UNREAD-CORRECTED: A message whose session is replaced before the agent to
     [state.activeRunId!, ...state.queue].map((id) => state.runs[id]?.personBody?.text),
   ).toEqual(["and the docs", "no docs after all"]);
   expect(effects).toMatchObject([{ kind: "run.prepare", runId: state.activeRunId }]);
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | if (run?.state !== "admitted" || run.maintenance) return; → if (run?.state !== "admitted" || run.maintenance || run.prepare === "asked") return;
+it("ED-UNREAD-ADMISSION: If the session closes during admission, the unread message goes before its correction and only an answer after readmission can send or refuse the correction", () => {
+  const replaced: ReadonlyArray<Step> = [
+    ...claude,
+    steer,
+    steered,
+    turnEnded,
+    { _tag: "ReplaceTools" },
+    { command: send("no docs after all"), by: bo },
+    closed,
+  ];
+  const { state } = play([...replaced, prepared(2)]);
+  expect(
+    [state.activeRunId!, ...state.queue].map((id) => state.runs[id]?.personBody?.text),
+  ).toEqual(["and the docs", "no docs after all"]);
+  expect(play(replaced).effects).toMatchObject([{ kind: "run.prepare", runId: state.activeRunId }]);
+
+  const first = [prepared(3), opened(3, { session: "s2" }), sent(3), onSecond(ended(3))];
+  const refused = prepared(2, { kind: "failed", refused: true, reason: "Sign in again." });
+  for (const answer of [prepared(2), refused]) {
+    const next = [...replaced, answer, ...first];
+    expect(play(next).effects).toMatchObject([{ kind: "run.prepare", runId: r(2) }]);
+    const { log } = play([...next, admittedAgain(2)]);
+    expect(log.flatMap((event) => (event._tag === "RunSending" ? [event.runId] : []))).toEqual([
+      r(1),
+      r(3),
+      r(2),
+    ]);
+  }
+
+  const readmitted = [...replaced, ...first];
+  expect(play(readmitted).state.runs[r(2)]).toMatchObject({ state: "admitted", prepare: "asked" });
+  expect(play([...readmitted, prepared(2)]).effects).toMatchObject([
+    { kind: "provider.send", runId: r(2), payload: { text: "no docs after all" } },
+  ]);
+  expect(play([...readmitted, refused]).state.runs[r(2)]).toMatchObject({
+    end: { kind: "failed", reason: "Sign in again." },
+    sendAttempts: 0,
+  });
 });
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | run?.stopAsked ? "stop" : "exited" → "exited"

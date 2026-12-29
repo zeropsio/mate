@@ -489,13 +489,12 @@ const sentSeq = (b: StepBuilder, id: RunId) =>
 
 /**
  * A run admitted but not sent yet, whose message came after one of the `moved`, waits behind it
- * again: it may correct the earlier one. One whose admission is still being asked keeps its place,
- * since a refusal that settles on a waiting run ends nothing.
+ * again: it may correct the earlier one.
  */
 const standBack = (b: StepBuilder, moved: ReadonlySet<RunId>): void => {
   const { activeRunId } = b.state;
   const run = activeRunId === null ? undefined : b.run(activeRunId);
-  if (run?.state !== "admitted" || run.maintenance || run.prepare === "asked") return;
+  if (run?.state !== "admitted" || run.maintenance) return;
   if (![...moved].some((id) => sentSeq(b, id) < sentSeq(b, run.id))) return;
   b.emit({ _tag: "RunRequeued", runId: run.id, reason: "a message sent before it goes first" });
 };
