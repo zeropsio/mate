@@ -110,7 +110,7 @@ because a Mate's container cannot build it.
   the person's windows, and a text is read back before it counts as typed. A shortcut and a click at a point need the
   app in front for a moment; it gives the front back.
 - **Only the Mate's owner writes to it**, but others who work in the project reach the computer through the Mate's
-  terminal. Read only in Zerops keeps them from it.
+  terminal. Read only on the project keeps them from it, but not the organization's Owners and Admins.
 - **A connected computer is its person's.** The Mate's record of it names the owner who connected it. The pass that ends
   the personal sign-ins of an owner who left (`ZeropsOffboarding.ts`) forgets their computers too, on both sides; a
   computer that is away is let go when it comes back. A record that names nobody is not judged: that computer stays

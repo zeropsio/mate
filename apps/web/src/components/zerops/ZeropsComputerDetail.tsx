@@ -62,7 +62,7 @@ import {
   type WindowRefusal,
 } from "./computer.logic";
 import { LiveFrameViewer, type LiveFrameKey } from "./LiveFrameViewer";
-import { ConnectSteps, YOURS } from "./ZeropsComputerConnect";
+import { ConnectSteps, READ_ONLY_KEEPS_OUT, YOURS } from "./ZeropsComputerConnect";
 
 /** How long typing pauses before what was typed goes to the app. */
 const TYPING_PAUSE_MS = 150;
@@ -1119,7 +1119,7 @@ export function CanDo({
               <UsersIcon />
             </LogoTile>
           }
-          line="Only you write to your Mate, but its terminal reaches your computer too. Give them Read only if they shouldn't."
+          line={`Only you write to your Mate, but its terminal reaches your computer too. ${READ_ONLY_KEEPS_OUT}`}
           lineWraps
           title="Others in this project"
         />

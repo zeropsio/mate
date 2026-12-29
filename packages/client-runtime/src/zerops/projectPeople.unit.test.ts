@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { defaultAccessMenu, tellApart, type PersonFace } from "./projectPeople.ts";
+import { defaultAccessMenu, othersAtWork, tellApart, type PersonFace } from "./projectPeople.ts";
 
 const menu = (
   memberRole: "ADMIN" | "BASIC_USER" | "READ_ONLY",
@@ -53,4 +53,44 @@ it("ZV-TELLAPART: Two people of one list whose short names are the same read who
     "eva@example.com",
     "berg@example.com",
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/projectPeople.ts | level === "basic" || admins.has(key) → level === "basic"
+it("ZV-OTHERSATWORK: Whoever can work in a Mate's project is named, an organization owner or admin also with Read only there, while anyone else with Read only is not; breaks: a person connects a computer and is not told of an admin who can reach it", () => {
+  const member = (id: string, fullName: string, roleCode: string, status = "ACTIVE") => ({
+    id,
+    roleCode,
+    status,
+    user: { id: `user-${id}`, fullName, email: `${id}@example.com` },
+  });
+  const readOnly = (clientUserId: string) => ({ clientUserId, roleCode: "READ_ONLY" });
+  const others = othersAtWork(
+    {
+      members: {
+        known: true,
+        status: "ready",
+        refused: false,
+        list: [
+          member("me", "Mia Moss", "OWNER"),
+          member("owner", "Olga Oak", "OWNER"),
+          member("admin", "Adam Ash", "ADMIN"),
+          member("basic", "Beth Birch", "BASIC_USER"),
+          member("lowered", "Rex Rowan", "BASIC_USER"),
+          member("invited", "Ivy Inn", "ADMIN", "WAITING_AUTHORIZATION"),
+        ],
+      },
+      projects: [{ projectId: "mate", kind: "mate", mate: true }],
+      grants: {
+        mate: {
+          status: "ready",
+          grants: [readOnly("owner"), readOnly("admin"), readOnly("lowered")],
+        },
+      },
+      owners: { mate: "user-me" },
+      pictures: {},
+      viewerUserId: "user-me",
+    },
+    "mate",
+  );
+  expect(others?.toString().split(",").toSorted()).toEqual(["Adam A.", "Beth B.", "Olga O."]);
 });

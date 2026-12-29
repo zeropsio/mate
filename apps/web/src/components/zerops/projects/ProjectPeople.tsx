@@ -85,6 +85,7 @@ import {
   accessChanges,
   changeConcerns,
   hqProjectsChanges,
+  othersAtWork,
   projectPeople,
   type AccessCandidate,
   type ProjectPeopleInput,
@@ -642,21 +643,10 @@ export function useOthersAtWork(
     [projectId],
   );
   const { base } = useAccessReads(projects);
-  return useMemo(() => {
-    if (projectId === undefined) return undefined;
-    const view = projectPeople({ ...base, projects });
-    if (view.kind === "reading") return undefined;
-    // Without this project's own grants the list could leave out who has only those.
-    if (view.kind === "unreadable" || base.grants[projectId]?.status === "failed") {
-      return "unreadable";
-    }
-    if (base.grants[projectId]?.grants === undefined) return undefined;
-    return view.people
-      .filter(
-        ({ you, pending, level }) => !you && !pending && (level === "full" || level === "basic"),
-      )
-      .map(({ short }) => short);
-  }, [base, projectId, projects]);
+  return useMemo(
+    () => (projectId === undefined ? undefined : othersAtWork({ ...base, projects }, projectId)),
+    [base, projectId, projects],
+  );
 }
 
 /** The way to a grouped Mate's column on its app's access, where Read only is given. */

@@ -25,6 +25,7 @@ import {
   asOrgRole,
   effectiveRole,
   projectReach,
+  roleAtLeast,
   type ProjectReach,
   ZEROPS_ACTIVE_MEMBER_STATUS,
   type RoleProjectKind,
@@ -500,6 +501,32 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
         .map(({ person }) => person),
     ),
   };
+}
+
+/**
+ * Who else can work in the project `projectId`, by name; `undefined` while that is read. An organization
+ * owner or admin always counts, because Read only on the project does not keep them out.
+ */
+export function othersAtWork(
+  input: ProjectPeopleInput,
+  projectId: string,
+): ReadonlyArray<string> | "unreadable" | undefined {
+  const view = projectPeople(input);
+  if (view.kind === "reading") return undefined;
+  // Without this project's own grants the list could leave out who has only those.
+  if (view.kind === "unreadable" || input.grants[projectId]?.status === "failed") {
+    return "unreadable";
+  }
+  if (input.grants[projectId]?.grants === undefined) return undefined;
+  const admins = new Set(
+    input.members.list.flatMap(({ id, roleCode }) => (roleAtLeast(roleCode, "ADMIN") ? [id] : [])),
+  );
+  return view.people
+    .filter(
+      ({ key, you, pending, level }) =>
+        !you && !pending && (level === "full" || level === "basic" || admins.has(key)),
+    )
+    .map(({ short }) => short);
 }
 
 /** What someone reaching only Mates here may do on them: "Full access on Fen · read only on Juno". */
