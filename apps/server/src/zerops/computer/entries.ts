@@ -178,7 +178,7 @@ const isEditorOwn = (words: string): boolean =>
   (words.startsWith("/usr/lib/code-server/lib/node") &&
     (!words.includes("bootstrap-fork") ||
       /--type=(?:agentHost|fileWatcher|ptyHost)\b/u.test(words)));
-/** VS Code keeps the window of a browser that vanished for three hours; one that is there holds a connection to :8081. */
+/** VS Code keeps the window and the shells of a browser that vanished for three hours. A browser that is there holds a connection to :8081. */
 const editorSeen = (): boolean =>
   ["/proc/net/tcp6", "/proc/net/tcp"].some((path) =>
     /^ *\d+: \S+:1F91 \S+ 01 /mu.test(textOf(path) ?? ""),
@@ -188,6 +188,8 @@ export interface EntriesOptions {
   readonly everyMs: number;
   /** The addresses the Mate's computers come from. */
   readonly computers: () => ReadonlySet<string>;
+  /** Its key is only a computer's connector's: a login that never got to `attach` is a link that failed. */
+  readonly onlyComputers: (address: string) => boolean;
   /** A computer nobody knows the address of yet may come: its login is waited for. */
   readonly waitsForAny?: boolean;
   readonly entered: (entry: Entry) => void;
@@ -203,7 +205,10 @@ export const watchEntries = async (options: EntriesOptions) => {
   const enter = (way: EntryWay, sign: string) => options.entered({ at: Date.now(), way, sign });
 
   /** Connections that may be a computer's own login, oldest first. */
-  const logins = new Map<string, { since: number; way: EntryWay; sequence: number }>();
+  const logins = new Map<
+    string,
+    { since: number; way: EntryWay; sequence: number; from: string }
+  >();
   const heard = NodeChildProcess.spawn(
     "sudo",
     ["-n", "tcpdump", "--immediate-mode", "-l", "-n", "-S", "-tt", "-i", "any", PACKETS],
@@ -233,7 +238,8 @@ export const watchEntries = async (options: EntriesOptions) => {
     }
     const way = one.web ? "web" : one.inside ? "service" : "ssh";
     if (!one.web && (options.waitsForAny === true || options.computers().has(one.from))) {
-      if (!logins.has(one.key)) logins.set(one.key, { since: Date.now(), way, sequence });
+      if (!logins.has(one.key))
+        logins.set(one.key, { since: Date.now(), way, sequence, from: one.from });
     } else {
       enter(way, `T ${one.web ? "65436" : "22"}`);
     }
@@ -292,10 +298,10 @@ export const watchEntries = async (options: EntriesOptions) => {
       const alive = new Set([...ofDaemon, ...ofEditor]);
       for (const pid of processes.keys()) if (!alive.has(pid)) processes.delete(pid);
     }
-    for (const [key, { since, way }] of logins) {
+    for (const [key, { since, way, from }] of logins) {
       if (Date.now() - since < LOGIN_WAIT_MS) continue;
       logins.delete(key);
-      enter(way, "T 22, no computer attach");
+      if (!options.onlyComputers(from)) enter(way, "T 22, no computer attach");
     }
   };
   const timer = setInterval(look, options.everyMs);
@@ -310,15 +316,9 @@ export const watchEntries = async (options: EntriesOptions) => {
     standing: (but: ReadonlySet<string>): ReadonlyArray<Connection> =>
       standingNow().filter(({ key, itself }) => !itself && !but.has(key)),
     /** A shell in VS Code that is open now. */
-    editing: () => {
-      const theirs = pids(editor())
-        .map((pid) => tellOf(pid).words)
-        .filter((words) => words !== "" && !isEditorOwn(words));
-      return (
-        theirs.some((words) => !words.includes("--type=extensionHost")) ||
-        (theirs.length > 0 && editorSeen())
-      );
-    },
+    editing: () =>
+      editorSeen() &&
+      pids(editor()).some((pid) => tellOf(pid).words !== "" && !isEditorOwn(tellOf(pid).words)),
     /** The longest time between two looks, since asked last. */
     longest: () => {
       const was = longest;
