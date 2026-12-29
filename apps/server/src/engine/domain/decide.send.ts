@@ -7,6 +7,7 @@ import {
   type EffectId,
   type ItemId,
   itemId as deriveItemId,
+  type Principal,
   runId as deriveRunId,
   type RunId,
   WORK_ALIVE,
@@ -238,6 +239,13 @@ const stopWork = (b: StepBuilder): void => {
  */
 const waitingWords = (run: RunRecord): boolean => run.state === "queued" && ownWords(run);
 
+/** Whether a run is a message of this very person. */
+const wordsOf = (run: RunRecord, person: Principal): boolean =>
+  ownWords(run) &&
+  run.principal.kind === "person" &&
+  person.kind === "person" &&
+  run.principal.subject === person.subject;
+
 /** Ends a waiting message's run before any agent has it: the person took it back. */
 const withdrawRun = (b: StepBuilder, run: RunRecord): void => {
   b.emit({ _tag: "RunStopAsked", runId: run.id, by: b.envelope.principal, effectId: null });
@@ -363,12 +371,12 @@ const anothersTurn = (
  * A Stop with no list is stale when the turn its person saw (`seen`, its first run) has ended and
  * the run it would stop, the one at work or else the last to go to work, is not one it would have
  * ended in time. In time it ends that turn, what goes on with it or carries its words, and the
- * person's own words waiting behind it; so once the turn ended, only such words are still its to
- * stop, and none after a Stop ended the turn, which took them back. Another Mate's message, a brief
- * or a wake that began since is nobody's to stop by it. The turn seen
+ * person's own words waiting behind it; so once the turn ended, only words of `presser` are still
+ * its to stop, and none after a Stop ended the turn, which took them back. Another person's turn,
+ * another Mate's message, a brief or a wake that began since is not stopped by it. The turn seen
  * is theirs still where it is cut and to go on (`stop`).
  */
-const staleStop = (state: ConversationState, seen: RunId): boolean => {
+const staleStop = (state: ConversationState, seen: RunId, presser: Principal): boolean => {
   const latest =
     (state.activeRunId === null ? undefined : state.runs[state.activeRunId]) ?? lastAdmitted(state);
   if (latest === undefined || latest.admittedAt === null) return false;
@@ -386,7 +394,7 @@ const staleStop = (state: ConversationState, seen: RunId): boolean => {
       (latest.admittedAt === endedAt && latest.ordinal < first.ordinal));
   if (wasAtWork) return false;
   const stopped = turn.some((run) => run.admittedAt !== null && run.stopAsked !== null);
-  return stopped || !ownWords(latest) || latest.queuedAt > endedAt;
+  return stopped || !wordsOf(latest, presser) || latest.queuedAt > endedAt;
 };
 
 /**
@@ -414,7 +422,11 @@ export const stop = (
     // The turn the person saw has ended and a later one runs: neither that turn nor its helpers
     // are theirs to stop, only the words their control drew.
     // The turn itself, where it is cut and to go on, is theirs still.
-    if (drawn === undefined ? staleStop(b.state, expect) : anothersTurn(b.state, expect, drawn)) {
+    if (
+      drawn === undefined
+        ? staleStop(b.state, expect, b.envelope.principal)
+        : anothersTurn(b.state, expect, drawn)
+    ) {
       const cut = cutWork(b.state).filter((run) => goesOnWith(b.state, run, isOf([expect])));
       const words = drawn === undefined ? [] : waiting;
       const first = cut[0] ?? words[0];

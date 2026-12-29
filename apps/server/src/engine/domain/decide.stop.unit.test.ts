@@ -300,6 +300,15 @@ it("ED-STOP-TABLE: A Stop that lists the words its control drew takes back exact
     at(2, send("drawn")),
     at(3, send("not drawn"), ben),
   ];
+  // Queued before the turn seen ended, at work since.
+  const queuedBehind = (by?: typeof ben) => [
+    ...running,
+    at(1, send("behind"), by),
+    at(2, ended(1)),
+    ...begun(2, 2),
+    at(3, send("waits"), by),
+  ];
+  const behindLeftHelpers = [...queuedBehind(ben).slice(0, -1), at(2, helper(2)), at(3, ended(2))];
   const nothingRuns = [
     ...running,
     heard,
@@ -364,6 +373,9 @@ it("ED-STOP-TABLE: A Stop that lists the words its control drew takes back exact
     ["another's turn runs, none listed waits", nextPersons, drew(), "refused", [], [3, 4]],
     ["another's turn runs, named", nextPersons, named, "refused", [], [3, 4]],
     ["another's turn runs, canvas", nextPersons, canvas, "taken", [2, 3, 4], []],
+    ["another's words behind it run, named", queuedBehind(ben), named, "refused", [], [3]],
+    ["another's words behind it left helpers, named", behindLeftHelpers, named, "refused", [], []],
+    ["the presser's words behind it run, named", queuedBehind(), named, "taken", [2, 3], []],
     ["another's turn left helpers, listed", nextLeftHelpers, drew(), "refused", [], []],
     ["nothing runs, listed", nothingRuns, drew(2), "taken", [2], [3], true],
     ["nothing runs, none listed", nothingRuns, drew(), "taken", [], [2, 3], true],

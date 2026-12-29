@@ -398,8 +398,8 @@ where a test sentence names that row, and updates the row in the same commit.
 - A Stop that comes late (the turn just ended, a second press, an old screen) ends only what it
   would have ended in time: the turn its person saw and their own words waiting behind it. A run
   that waits is never the turn a menu row's Stop names. _Why:_ A Stop pressed as a turn ended
-  stopped another Mate's message that started right after it. _Held by:_ ED-STOP-LATE,
-  PJ-ROW-STOP-TURN
+  stopped another Mate's message, or another person's, that started right after it. _Held by:_
+  ED-STOP-LATE, ED-STOP-TABLE, PJ-ROW-STOP-TURN
 - A Stop whose interrupt fails closes the session, and the next message goes on a new one. A
   restart remembers the Stop: the run ends stopped by its person, is not continued, and nobody is
   woken for work the Stop was closing. _Why:_ A stopped turn read as cut by the restart and asked
