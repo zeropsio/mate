@@ -1321,7 +1321,7 @@ it("PPL-LOSTBYMATE: Ben draws into a box while Ana's deletion of it reaches his 
   free();
 });
 
-// witness: packages/shared/src/design/ops.ts | if (op.op === "insert" && !standing.has(op.id)) { → if (op.op === "insert" && !standing.has(op.id)) { told.push({ step, op });
+// witness: apps/web/src/components/zerops/designs/designSession.ts |       if (taking.size === 0) { →       if (true) {
 it("PPL-UNDOUNSEEN: Ben draws into a box while Ana's deletion of it reaches his canvas, his drawing still on its way, and presses ⌘Z: the undo goes to his Mate, which holds his step and judges it, and stands on his stack to redo; breaks: it is refused for what his canvas cannot see, and his drawing can never be taken back", async () => {
   const BOXES = `<title>Home</title>\n<body class="relative">\n  <div data-name="k1" class="absolute left-6 top-6 size-40"></div>\n</body>\n`;
   const mates = designMates({ [HOME]: BOXES }, ["juno", "mira"], {
@@ -1372,7 +1372,7 @@ it("PPL-UNDOUNSEEN: Ben draws into a box while Ana's deletion of it reaches his 
 });
 
 // witness: packages/shared/src/design/ops.ts |     if (op.op === "insert" && !standing.has(op.id)) { →     if (op.op === "insert" && !standing.has(op.id) && false) {
-it("PPL-REFUSEDNAMED: Ben, with another box chosen, draws a box and titles it; Ana deletes it: his ⌘Z is refused, said of the box gone, never of the one he had chosen; had he only drawn it, his ⌘Z takes it, says nothing, and the next ⌘Z takes back his step before; breaks: Ben's ⌘Z of a drawing Ana deleted tells him it was not taken back, or does nothing and swallows his next ⌘Z", async () => {
+it("PPL-REFUSEDNAMED: Ben draws a box and titles it; Ana deletes it: his ⌘Z of the title goes to his Mate, which tells him who changed it after him, and leaves his stack, his canvas saying nothing of it itself; had he only drawn it, his ⌘Z takes it, says nothing, stands on his stack to redo, and the next ⌘Z takes back his step before; breaks: his canvas tells him at the press and his Mate tells him again, one undo in two lines, or his ⌘Z of a drawing Ana deleted does nothing and swallows his next ⌘Z", async () => {
   const BOXES = `<title>Home</title>\n<body class="relative">\n  <div data-name="k166" class="absolute left-6 top-6 size-10"></div>\n</body>\n`;
   const play = async (last: "title" | "draw") => {
     const mates = designMates({ [HOME]: BOXES }, ["juno", "mira"], {
@@ -1381,7 +1381,15 @@ it("PPL-REFUSEDNAMED: Ben, with another box chosen, draws a box and titles it; A
       twice: () => false,
     });
     const mira = mates.get("mira")!;
-    const ben = canvas(mira).store;
+    const sent: Array<Op["op"]> = [];
+    const ben = canvas({
+      ...mira,
+      write: (edits) => {
+        for (const edit of edits)
+          for (const step of edit.steps ?? []) sent.push(...step.ops.map(({ op }) => op));
+        return mira.write(edits);
+      },
+    }).store;
     const ana = canvas(mates.get("juno")!).store;
     const named = (store: DesignSessionStore, name: string) =>
       [...readScreen(textOf(store)).nodes.values()].find(
@@ -1432,17 +1440,18 @@ it("PPL-REFUSEDNAMED: Ben, with another box chosen, draws a box and titles it; A
       screen: { file: HOME, edits: [{ kind: "remove", nodes: [named(ana, "k214")!] }] },
     });
     await until(mira, (text) => !text.includes(`data-name="k214"`));
+    sent.length = 0;
     ben.getState().undoChange();
     const first = ben.getState().notice?.text ?? null;
+    const redo = ben.getState().redo.length;
     await written();
+    const went = [...sent];
     ben.getState().undoChange();
     await written();
-    return { first, title: textOf(ben).includes(`title="Ben's"`) };
+    return { first, redo, went, title: textOf(ben).includes(`title="Ben's"`) };
   };
-  const refused = await play("title");
-  expect(refused.first).toContain("no longer there");
-  expect(refused.first).not.toContain("k166");
-  expect(await play("draw")).toEqual({ first: null, title: false });
+  expect(await play("title")).toMatchObject({ first: null, redo: 0, went: ["undo"] });
+  expect(await play("draw")).toEqual({ first: null, redo: 1, went: ["undo"], title: false });
 });
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts |       const all = pending.map(({ step }) => madeAgain.get(stampKey(step)) ?? step); →       const all = pending.map(({ step }) => step);

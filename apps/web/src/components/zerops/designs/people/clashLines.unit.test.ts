@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import type { DesignSource } from "../source";
-import { clashWords, notTakenBackLine, takenWords } from "./clashLines";
+import { clashWords, takenWords } from "./clashLines";
 
 type Clash = NonNullable<DesignSource["clashes"]>["list"][number];
 
@@ -87,29 +87,6 @@ it("PPL-GONEKEPT: A thing Ben deleted with my change in it and a thing I deleted
   expect(told(clash("gone", "Card"))).toEqual(["Ben deleted “Card”, which you changed."]);
   expect(told(clash("kept", "Card"))).toEqual([
     "Ben changed “Card”, which you deleted, so it stands.",
-  ]);
-});
-
-// witness: apps/web/src/components/zerops/designs/people/clashLines.ts | if (gone) → if (false)
-it("PPL-NOTTAKENBACK: An undo the canvas cannot make says only what the canvas knows: the thing is no longer there, or who changed it after; breaks: a thing taken away is said as changed after you, or a page's name stands for the thing", () => {
-  const line = (label: string, gone: boolean, whose: string | null) =>
-    notTakenBackLine({ label, page: "Home", gone, whose });
-  expect([
-    line("Card", true, "Ana"),
-    line("", true, "Ana"),
-    line("Card", false, "Ana"),
-    line("", false, "Ana"),
-    line("Card", false, null),
-    line("", false, null),
-    line("Card", false, "You"),
-  ]).toEqual([
-    "Not taken back: “Card” is no longer there.",
-    "Not taken back: what you changed on Home is no longer there.",
-    "Not taken back: Ana changed “Card” after you.",
-    "Not taken back: Ana changed something on Home after you.",
-    "“Card” can't be taken back any more.",
-    "Something on Home can't be taken back any more.",
-    "Not taken back: you changed “Card” again after that.",
   ]);
 });
 

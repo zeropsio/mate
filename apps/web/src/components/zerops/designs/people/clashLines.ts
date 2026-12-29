@@ -254,25 +254,20 @@ export const byHand = <
 };
 
 /**
- * Said once where an undo does not go, of what it would take back: `gone`, it is no longer there;
- * else it was changed since, by `whose` ("You" the person here, a name); null: nobody named (the
- * person through another Mate, a hand not known here, or a step older than all its Mate holds),
- * it can't be taken back any more. The thing by its name, else by its page (`named`).
+ * Said once where an undo does not go, of what it would take back, by `whose` changed it since:
+ * "You" the person here, a name; "Someone": nobody named (the person through another Mate, a hand
+ * not known here, a step older than all its Mate holds), it can't be taken back any more. The
+ * thing by its name, else by its page (`named`).
  */
-export function notTakenBackLine(input: {
+function notTakenBackLine(input: {
   readonly label: string;
   readonly page: string;
-  readonly gone: boolean;
-  readonly whose: string | null;
+  readonly whose: string;
 }): string {
-  const { label, page, gone, whose } = input;
-  if (gone)
-    return label === ""
-      ? `Not taken back: what you changed on ${page} is no longer there.`
-      : `Not taken back: “${short(label)}” is no longer there.`;
+  const { label, page, whose } = input;
   const thing = named(label, page);
   if (whose === "You") return `Not taken back: you changed ${thing} again after that.`;
-  if (whose === null || whose === "Someone")
+  if (whose === "Someone")
     return `${thing.replace(/^something/u, "Something")} can't be taken back any more.`;
   return `Not taken back: ${whose} changed ${thing} after you.`;
 }
@@ -369,7 +364,6 @@ export function clashWords(
         notTakenBackLine({
           label: here.length === 1 ? here[0]!.label : "",
           page: placeOf(file, nameOf),
-          gone: false,
           whose: by.some(self) ? "You" : names(by),
         }),
       );

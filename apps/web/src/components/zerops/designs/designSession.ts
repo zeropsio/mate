@@ -62,7 +62,6 @@ import {
   type Id,
   type IdMap,
   type IdText,
-  type LostOp,
   meaningOf,
   type Op,
   type OpStep,
@@ -103,7 +102,7 @@ import type {
   WalkStep,
 } from "./frame/protocol";
 import { joinedPathNow } from "./paint/joinedLoader";
-import { madeMeanwhileLine, names, notTakenBackLine } from "./people/clashLines";
+import { madeMeanwhileLine, names } from "./people/clashLines";
 import { ownWork, type WorkTaken } from "./people/ownWork";
 import { matesHands, type MateHandsHere } from "./people/matesHands";
 import {
@@ -1520,28 +1519,6 @@ const drawable = (source: DesignSource): boolean =>
   source.order !== undefined &&
   source.order !== null &&
   source.order.look !== true;
-
-/**
- * The element an op is about, as Layers names it: the one it puts in (by its own html), else the
- * one of its id in a page that holds it.
- */
-const thingOf = (
-  op: Op,
-  page: { readonly text: string; readonly ids: ReadonlyArray<string> | undefined } | null,
-  read: (text: string) => ScreenTree,
-): ScreenNode | undefined => {
-  if (op.op === "insert") {
-    const piece = read(`<body>${op.html}</body>`);
-    return piece.nodes.get(piece.nodes.get(piece.body)?.children[0] ?? "");
-  }
-  if (!("id" in op) || typeof op.id !== "string" || page === null || page.ids === undefined)
-    return undefined;
-  const tree = read(page.text);
-  const order = elementOrder(tree);
-  return order.length === page.ids.length
-    ? tree.nodes.get(order[page.ids.indexOf(op.id)] ?? "")
-    : undefined;
-};
 
 /** Said of a press the canvas refused because the page changed under it (a defect, logged too). */
 const NOT_TAKEN = "That did not take: the page changed as you did it. Try it again.";
@@ -3943,28 +3920,15 @@ export function createDesignSession(
       const change = stack[index];
       if (!change) return;
       const rest = stack.filter((_, at) => at !== index);
-      /**
-       * Who changed a file since, as the line names them: "You" for this person here, their name,
-       * null for nobody known or this person through another Mate.
-       */
-      const whoseAfter = (file: string) => {
-        const on = state.undo.findLast(
-          (later) => later.at > change.at && later.files.some((one) => one.file === file),
-        );
-        const by = on === undefined ? null : (on.was ?? on);
-        if (by === null) return null;
-        if (by.by === "You") return "You";
-        const me = state.personId;
-        if (by.who?.some((one) => one.kind === "person" && one.id === me) === true) return null;
-        return by.by;
-      };
       const named = (change.steps ?? []).flatMap((stamp) => {
         const step = stepOf(stamp);
         return step === undefined ? [] : [step];
       });
       const files = [...new Set(named.map(({ file }) => file))];
       const mine = [...kept.values(), ...pending.map(({ step }) => step)];
-      const told: LostOp[] = [];
+      // The files where anything of it is taken back here; what is not, the Mate tells
+      // (`undoneAgain`).
+      const taking = new Set<string>();
       // One undo step per file, by the rules every Mate takes it back by (`undoOf`).
       const undos: PendingStep[] = files.flatMap((file) => {
         const shown = state.files.get(file);
@@ -3978,51 +3942,23 @@ export function createDesignSession(
           .toReversed()
           .flatMap((step) => {
             const back = undoOf(step, now, stamp.clock);
-            if ("refused" in back) {
-              // Refused only for what this page does not show, of a step the Mate has not said it
-              // holds: the page may not hold what it stands on yet. The Mate, which holds every
-              // step, takes it back or tells why not.
-              if (!heldSteps.has(stampKey(step)))
-                return [{ op: "undo" as const, of: { seat: step.seat, clock: step.clock } }];
-              told.push(...back.refused);
-              return [];
+            if (!("refused" in back)) {
+              taking.add(file);
+              return back.step.ops;
             }
-            told.push(...back.told);
-            return back.step.ops;
+            // Refused here only for what this page does not show, of a step the Mate has not said
+            // it holds: the page may not hold what it stands on yet, and it is on its way.
+            if (!heldSteps.has(stampKey(step))) taking.add(file);
+            // Sent either way: the Mate, which holds every step, takes it back or tells why not,
+            // naming who changed it since. The canvas says nothing of it itself.
+            return [{ op: "undo" as const, of: { seat: step.seat, clock: step.clock } }];
           });
         return ops.length === 0 ? [] : [{ step: { ...stamp, file, ops } }];
       });
-      /**
-       * What could not be taken back, said once: it is no longer there, or it was changed since. The
-       * thing by the refused op's own element, as Layers names it: what it put in, or where it stood
-       * in the change's pages; else by its page. Never by what was chosen around it.
-       */
-      const tell = () => {
-        const lost = told[0];
-        if (lost === undefined) return;
-        const file = lost.step.file;
-        const shown = get().files.get(file);
-        const standing = new Set(shown === undefined ? [] : ["body", ...(shown.ids ?? [])]);
-        const gone = told.some(
-          ({ op }) => "id" in op && typeof op.id === "string" && !standing.has(op.id),
-        );
-        const shownNow = shown === undefined ? null : { text: shown.text, ids: shown.ids };
-        const node = lost === undefined ? undefined : thingOf(lost.op, shownNow, treeOf);
-        say(
-          notTakenBackLine({
-            label: node?.label ?? "",
-            page: get().screenName(file),
-            gone,
-            whose: whoseAfter(file),
-          }),
-        );
-      };
-      if (undos.length === 0) {
-        // Nothing of it stands any more to take back: it leaves the stack, said once.
+      if (taking.size === 0) {
+        // Nothing of it stands any more to take back: it leaves the stack.
         set(from === "undo" ? { undo: rest } : { redo: rest });
-        if (told.length === 0)
-          told.push(...named.flatMap((step) => step.ops.map((op) => ({ step, op }))));
-        tell();
+        if (undos.length > 0) queue(undos);
         return;
       }
       const shownBefore = state.files;
@@ -4030,7 +3966,6 @@ export function createDesignSession(
       pending = [...pending, ...undos];
       const { files: after } = fold();
       pending = was;
-      tell();
       const takenFiles = files.map((file) => ({
         file,
         before: shownBefore.get(file)?.text ?? null,
