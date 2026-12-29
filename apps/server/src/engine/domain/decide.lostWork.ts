@@ -20,12 +20,16 @@ import { ENGINE, type StepBuilder, needsPrepare, type LostWork } from "./decide.
 /** How the note says a person's Stop ended the work: never a restart (Milo called it one). */
 export const BY_THE_PERSON = "by the person";
 
+/** How the note says the next message came from somebody on another login (`misfit`). */
+const BY_ANOTHER_LOGIN = "by a move to another person's sign-in";
+
 /** How the note says the work's session went, by why it closed; a close not listed tells nothing. */
 export const LOST_HOW: Partial<Record<SessionCloseReason, string>> = {
   restart: "by a restart",
   exited: "when its session ended",
   model: "by a session change",
   settings: "by a session change",
+  login: BY_ANOTHER_LOGIN,
   stop: BY_THE_PERSON,
 };
 
@@ -75,6 +79,10 @@ const lostWorkText = (titles: ReadonlyArray<string | null>, how: string): string
     : `Your background work ${list} were stopped ${how} before they reported.`;
 };
 
+/** What the Mate is told of finished work whose result its closed session had not taken up. */
+const untakenText = (how: string): string =>
+  `Background work of yours finished, and your session was closed ${how} before you took its result: read what it left before you rely on it.`;
+
 /** A run whose message has not reached the agent yet: queued, admitted, or its send in flight. */
 export const runPending = (state: ConversationState): boolean => {
   if (state.queue.length > 0) return true;
@@ -106,12 +114,14 @@ export const noteLostWork = (b: StepBuilder): void => {
   if (crewCarriesOn(b.state)) return;
   const hows = [...new Set(lost.map((work) => work.how!))];
   const text = hows
-    .map((how) =>
-      lostWorkText(
-        lost.filter((work) => work.how === how).map((work) => work.title),
-        how,
-      ),
-    )
+    .flatMap((how) => {
+      const work = lost.filter((one) => one.how === how);
+      const cut = work.filter((one) => one.finished !== true).map((one) => one.title);
+      return [
+        ...(cut.length === 0 ? [] : [lostWorkText(cut, how)]),
+        ...(cut.length === work.length ? [] : [untakenText(how)]),
+      ];
+    })
     .join(" ");
   const armed = b.state.wakes[lostWorkWakeId(b)];
   const served = lost.findLast((work) => work.runId !== null)?.runId ?? null;

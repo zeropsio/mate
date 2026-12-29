@@ -230,7 +230,7 @@ const serverProviderUsage = Layer.effect(
 const engineAdaptersOpen = Layer.mergeAll(
   Layer.succeed(
     RunAdmission,
-    RunAdmission.of({ admit: () => Effect.void, keeps: () => Effect.void }),
+    RunAdmission.of({ admit: () => Effect.undefined, keeps: () => Effect.undefined }),
   ),
   noRestartEvidence,
 );

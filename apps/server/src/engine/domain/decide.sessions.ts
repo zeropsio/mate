@@ -8,8 +8,10 @@ import {
   wakeId as deriveWakeId,
   type SessionCloseReason,
   type SessionId,
+  SessionSubject,
   WORK_ENDED,
   workEndAtClose,
+  zeropsUserIdOf,
 } from "@t3tools/contracts";
 import { changedOptionIds } from "@t3tools/shared/modelOptions";
 
@@ -164,13 +166,15 @@ export const agentOwes = (state: ConversationState): boolean =>
  * what the engine asked for when it opened it — the model, the instance and the driver, never the
  * driver's own spelling of the model — and by the conversation's settings: its runtime mode, and
  * every model option it does not take per turn (a session opened before the engine said fits any).
- * `run`: the run it would take, whose own mode counts (`modeFor`).
+ * `run`: the run it would take, whose own mode counts (`modeFor`), and whose login: a run goes
+ * only on the login it was admitted on, so a session started on another person's is replaced, with
+ * the work living in it. The same person's new sign-in fits: the agent holds theirs either way.
  */
 export const misfit = (
   state: ConversationState,
   session: SessionRecord,
   run?: RunRecord,
-): "closed" | "model" | "settings" | "tools" | null => {
+): "closed" | "model" | "settings" | "tools" | "login" | null => {
   // Read loosely: a record from before the rotation was kept carries none.
   if (state.rotation != null) return "closed";
   const agent = state.agent;
@@ -181,6 +185,9 @@ export const misfit = (
     (session.instanceId !== agent.instanceId || session.driver !== agent.driver)
   ) {
     return "model";
+  }
+  if (session.login !== undefined && run?.login !== undefined && run.login !== session.login) {
+    return "login";
   }
   const mode = modeFor(state, run);
   if (mode !== null && session.runtimeMode !== null && session.runtimeMode !== mode) {
@@ -193,6 +200,14 @@ export const misfit = (
   }
   return session.toolsStale === true ? "tools" : null;
 };
+
+/** Whether a run whose admission has not answered yet is another person's than the session's login. */
+export const onAnothersLogin = (session: SessionRecord, run: RunRecord): boolean =>
+  run.prepare !== "done" &&
+  session.login !== undefined &&
+  session.login !== "token" &&
+  run.principal.kind === "person" &&
+  zeropsUserIdOf(SessionSubject.make(run.principal.subject)) !== session.login;
 
 /**
  * Whether replacing the session for what it lacks would end background work its person was not
@@ -225,6 +240,10 @@ export const sessionClosed = (
         state: "expired",
       });
     }
+  }
+  const untaken = b.state.session?.id === sessionId ? b.state.reportsDue[0] : undefined;
+  if (reason === "login" && untaken !== undefined) {
+    b.lost.push({ title: null, runId: untaken, how: LOST_HOW[reason], finished: true });
   }
   b.emit({ _tag: "SessionClosed", sessionId, reason });
   settleLateSteers(b, { sessionId, reason });

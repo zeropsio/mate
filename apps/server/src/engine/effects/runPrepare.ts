@@ -62,7 +62,7 @@ export const makeRunPrepare = Effect.gen(function* () {
                 )
               : null;
           // Admission's outcome is its own: refused or broken, the run never goes without it.
-          const refused = yield* admit(payload);
+          const { refused, login } = yield* admit(payload);
           // Asked again while the patient policy has tries left; its last try refuses here, with the
           // refusal's mark, never as a bare failure (which `decide` would let run).
           if (refused?.undetermined === true && row.attempt < OWNER_RETRY.maxAttempts)
@@ -86,9 +86,10 @@ export const makeRunPrepare = Effect.gen(function* () {
                   (thread) => conversationOfThread(thread) === row.conversationId,
                 )
               : [];
-          if (where === null && unheard.length === 0) return ok();
+          if (where === null && unheard.length === 0 && login === undefined) return ok();
           return ok({
             ...(where === null ? {} : { where }),
+            ...(login === undefined ? {} : { login }),
             ...(unheard.length === 0 ? {} : { refused: unheard }),
           });
         }),

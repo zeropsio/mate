@@ -71,6 +71,12 @@ export class RunRefused extends Data.TaggedError("RunRefused")<{
 }> {}
 
 /**
+ * Whose login a run spends: its person's Zerops id, `token` for the project's own, `none` for one
+ * that holds nothing. `undefined` where nothing says: an agent with no sign-in, or outside Zerops.
+ */
+export type WhoseLogin = string | undefined;
+
+/**
  * The engine's D6 door: asked at every run's admitted transition, for every trigger. A run is
  * for its principal (a person, or the principal its wake names; a continuation inherits the one
  * it continues), and its trigger says whether that person is at the keyboard (`person`) or not
@@ -83,7 +89,7 @@ export class RunAdmission extends Context.Service<
       readonly instanceId: string;
       readonly principal: Principal;
       readonly trigger: RunTrigger;
-    }) => Effect.Effect<void, RunRefused>;
+    }) => Effect.Effect<WhoseLogin, RunRefused>;
     /**
      * Asked of somebody already admitted, as their session opens: fails when the login has a
      * credential that is another person's by now. Read here alone: nothing it asks is far away.
@@ -92,7 +98,7 @@ export class RunAdmission extends Context.Service<
       readonly instanceId: string;
       readonly principal: Principal;
       readonly trigger: RunTrigger;
-    }) => Effect.Effect<void, RunRefused>;
+    }) => Effect.Effect<WhoseLogin, RunRefused>;
   }
 >()("t3/engine/ports/RunAdmission") {}
 

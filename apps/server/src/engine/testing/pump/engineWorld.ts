@@ -82,6 +82,8 @@ export interface WorldOptions {
   readonly refuse?: string | ((principal: Principal) => string | undefined);
   /** An admitted run's login has become somebody else's, in these words; it stays its person's by default. */
   readonly loses?: () => string | undefined;
+  /** Whose login each person's run is admitted on; nothing says by default. */
+  readonly login?: (principal: Principal) => string;
   /** Admission itself breaks (a defect) with these words. */
   readonly admissionDies?: string;
   /** The workspace's first this many reads cannot tell it. */
@@ -123,7 +125,7 @@ export const makeEngineWorld = (options: WorldOptions) =>
       const acting = turnPrincipalOf(principal, trigger);
       const user = acting === null ? null : (principalUserId(acting) ?? null);
       return user !== null && /^[^:]+$/.test(user)
-        ? Effect.void
+        ? Effect.succeed(options.login?.(principal))
         : Effect.fail(
             new RunRefused({ message: `No Zerops user this run acts for: ${String(user)}.` }),
           );
@@ -139,11 +141,11 @@ export const makeEngineWorld = (options: WorldOptions) =>
             const answer = admit(principal, trigger);
             return gate === undefined ? answer : Deferred.await(gate).pipe(Effect.andThen(answer));
           },
-          keeps: () =>
+          keeps: ({ principal }) =>
             Effect.suspend(() => {
               const lost = options.loses?.();
               return lost === undefined
-                ? Effect.void
+                ? Effect.succeed(options.login?.(principal))
                 : Effect.fail(new RunRefused({ message: lost }));
             }),
         }),

@@ -1538,7 +1538,8 @@ export type ConversationRow = typeof ConversationRow.Type;
 /**
  * Why a session closed: a model switch rotated it; it exited; the server restarted; it was closed
  * (a newer session replaced it); the person signed out; a second Stop; a usage limit parked its
- * turn; it sat idle; a setting only a new session runs with (a model option, the runtime mode).
+ * turn; it sat idle; a setting only a new session runs with (a model option, the runtime mode); the
+ * next turn is admitted on another person's login than it was started on.
  */
 export const SESSION_CLOSE_REASONS = [
   "model",
@@ -1551,6 +1552,7 @@ export const SESSION_CLOSE_REASONS = [
   "idle",
   "settings",
   "tools",
+  "login",
 ] as const;
 export const SessionCloseReason = forwardCompatibleLiterals(SESSION_CLOSE_REASONS);
 export type SessionCloseReason = typeof SessionCloseReason.Type;
@@ -1917,6 +1919,8 @@ export const SessionOpened = event("SessionOpened", {
   options: Schema.optionalKey(Schema.Array(ProviderOptionSelection)),
   /** The runtime mode it opened with: a session fits only the conversation's. */
   runtimeMode: Schema.optionalKey(RuntimeMode),
+  /** Whose login its agent was started on (`RunAdmission`); absent where nothing says. */
+  login: Schema.optionalKey(Schema.String),
   /**
    * What goes before the next message the agent is sent (`BriefGiven`): the brief read from the
    * record as it opened, when another agent took the conversation over (`AgentAssigned.brief`),

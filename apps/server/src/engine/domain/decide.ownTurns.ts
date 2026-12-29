@@ -10,7 +10,7 @@ import { refusedWith, steeredWith, whereWith } from "./told.ts";
 import { takeResults } from "./decide.drew.ts";
 import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
-import { endTurnDue, misfit } from "./decide.sessions.ts";
+import { endTurnDue, misfit, onAnothersLogin } from "./decide.sessions.ts";
 import { queueRun, refusalsFor, wordsOf } from "./decide.queue.ts";
 import {
   askAdmission,
@@ -113,6 +113,7 @@ export const waitingMessage = (b: StepBuilder): RunRecord | undefined => {
   if (session === null || !session.capabilities.steer || b.state.closing !== null) return;
   const first = activeRun(b.state);
   if (first?.state !== "admitted" || misfit(b.state, session, first) !== null) return;
+  if (onAnothersLogin(session, first)) return;
   if (first.trigger.kind !== "person" || first.principal.kind !== "person") return;
   if (first.maintenance || first.interactionMode !== "default") return;
   // One that goes again may have reached the agent: only a send of its own says so to it.

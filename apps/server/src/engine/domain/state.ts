@@ -145,6 +145,11 @@ export interface RunRecord {
   readonly preparedFor: string | null;
   /** Admission asks made for this run: one more each time it is asked for another instance. */
   readonly prepareAsks: number;
+  /**
+   * Whose login its latest admission put it on, then the one its own session opened on
+   * (`SessionRecord.login`). Absent where admission did not say.
+   */
+  readonly login?: string;
   /** What this run's latest admission read for the agent. */
   readonly where?: string;
   /** The language of the person's app when they sent its message (`RunQueued.locale`). */
@@ -507,6 +512,8 @@ export interface SessionRecord {
   readonly options: ReadonlyArray<ProviderOptionSelection> | null;
   /** The runtime mode it opened with; null for one opened before the engine said. */
   readonly runtimeMode: RuntimeMode | null;
+  /** Whose login its agent was started on; absent where nothing said. */
+  readonly login?: string;
   readonly nativeRef: string | null;
   readonly capabilities: SessionCapabilities;
   /** Closes asked of it: one an idle check kept is asked again later as a new effect. */

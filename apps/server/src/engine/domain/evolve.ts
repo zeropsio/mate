@@ -23,7 +23,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { Envelope, EventDraft } from "./command.ts";
-import type { RunPreparedValue } from "./decide.effects.ts";
+import type { RunPreparedValue, SessionOpenedValue } from "./decide.effects.ts";
 import { takesOnSend } from "./decide.taskChange.ts";
 import { joinsOrder } from "./itemFrom.ts";
 import { answerHeard, asksAfter, outlivedBy } from "./mateAsks.ts";
@@ -62,8 +62,8 @@ const keptOf = (
 };
 
 /** Stamps drafts with the header the store writes: gapless seq after the head, one time. */
-/** Closes that replace a session (a model switch, a setting, replaced tools): the next one resumes it. */
-const REPLACING_CLOSES: ReadonlySet<string> = new Set(["model", "settings", "tools"]);
+/** Closes that replace a session (a model switch, a setting, replaced tools, another person's login): the next one resumes it. */
+const REPLACING_CLOSES: ReadonlySet<string> = new Set(["model", "settings", "tools", "login"]);
 
 export const stampEvents = (
   headSeq: number,
@@ -929,6 +929,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           model: event.model,
           options: event.options ?? null,
           runtimeMode: event.runtimeMode ?? null,
+          ...(event.login === undefined ? {} : { login: event.login }),
           nativeRef: event.nativeRef,
           capabilities: event.capabilities,
           closeAttempts: 0,
@@ -1098,6 +1099,11 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     }
     case "EffectOutcomeRecorded": {
       const effect = state.effects[event.effectId];
+      // The session opened for a run is the one it goes on: its login was asked again as it opened.
+      const openedOn =
+        effect?.kind === "session.open" && event.outcome.kind === "ok"
+          ? (event.outcome.value as SessionOpenedValue | undefined)?.login
+          : undefined;
       const prepared =
         effect?.kind === "run.prepare"
           ? withRun(state, effect.runId, (run) => {
@@ -1105,7 +1111,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
                 event.outcome.kind === "ok"
                   ? (event.outcome.value as RunPreparedValue | undefined)
                   : undefined;
-              const { where: _previous, ...rest } = run;
+              const { where: _previous, login: _earlier, ...rest } = run;
               // Taken words are gone from their store: a run asked again keeps the earlier ones.
               const refused = [...(run.refused ?? []), ...(answer?.refused ?? [])];
               return {
@@ -1113,10 +1119,13 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
                 // Back in the queue, it is asked again when its turn comes.
                 prepare: run.state === "queued" ? "none" : "done",
                 ...(answer?.where === undefined ? {} : { where: answer.where }),
+                ...(answer?.login === undefined ? {} : { login: answer.login }),
                 ...(refused.length === 0 ? {} : { refused }),
               };
             })
-          : state;
+          : openedOn !== undefined
+            ? withRun(state, effect!.runId, (run) => ({ ...run, login: openedOn }))
+            : state;
       return {
         ...prepared,
         effects: without(prepared.effects, event.effectId),

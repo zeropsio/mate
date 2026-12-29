@@ -197,22 +197,25 @@ export class ZeropsTurnAdmission extends Context.Service<
      *
      * HQ is asked for the person's standing by a crew turn and by a Mate's message whose run
      * `opens`. A caller that passes `standing` answers it instead.
+     *
+     * Answers whose login the run spends (`WhoseLogin` of `engine/ports.ts`), as `keepsLogin` does.
      */
     readonly admitRun: (input: {
       readonly instanceId: string;
       readonly principal: TurnPrincipal;
       readonly opens?: boolean;
       readonly standing?: (userId: ZeropsUserId) => Effect.Effect<AdmissionFacts["standing"]>;
-    }) => Effect.Effect<void, TurnRefused>;
+    }) => Effect.Effect<string | undefined, TurnRefused>;
     /**
      * Fails with the refusal when the login of `instanceId` holds a credential `principal`, admitted
      * on it, did not sign: somebody else's sign-in, or one nobody is recorded for, landed since. A
-     * login that holds none fails as its agent starts. It waits for no sign-in and asks HQ nothing.
+     * login that holds none passes as `none`, and fails as its agent starts. It waits for no sign-in
+     * and asks HQ nothing.
      */
     readonly keepsLogin: (input: {
       readonly instanceId: string;
       readonly principal: TurnPrincipal;
-    }) => Effect.Effect<void, TurnRefused>;
+    }) => Effect.Effect<string | undefined, TurnRefused>;
     readonly admitOperator: (input: {
       readonly instanceIds: ReadonlyArray<string>;
       readonly principal: TurnPrincipal;
@@ -347,7 +350,7 @@ export const make = Effect.gen(function* () {
       ? signerStanding.standing
       : () => Effect.succeed("unasked" as const),
   }) {
-    if (!isZeropsEnvironment(config)) return;
+    if (!isZeropsEnvironment(config)) return undefined;
     yield* untilNotOnlyHanded(mateKey);
     const target = yield* targetOf(instanceId, principal);
     const standing = asksStanding(principal, target)
@@ -376,11 +379,19 @@ export const make = Effect.gen(function* () {
       mateMessage,
     });
     if (verdict._tag !== "Admit") return yield* refusedOf(verdict);
+    // Admitted on a personal login is admitted as its signer.
+    const whose =
+      target.kind === "agent" && target.token
+        ? "token"
+        : target.kind === "agent" || target.kind === "login"
+          ? principalUserId(principal)
+          : undefined;
     const notice = opens === true ? changeNoticeOf(mateMessage) : undefined;
-    if (mateMessage === undefined || notice === undefined) return;
+    if (mateMessage === undefined || notice === undefined) return whose;
     // Queued behind other work: HQ may have moved the change on since it let the notice in.
     if (noticeDelivery(mateMessage, yield* readNoticeChange(notice), undefined) !== "run")
       return yield* new TurnRefused({ message: HQ_HOLDS_CHANGE, forNow: true });
+    return whose;
   });
 
   /**
@@ -388,8 +399,8 @@ export const make = Effect.gen(function* () {
    * that holds a credential goes on to its token and its signer, exactly as a
    * turn on it would; one that holds none is nobody's. Resolved as a turn
    * resolves it: a login beyond the defaults by its own row, any other
-   * instance by its driver's agent. Answers the refusal, its words, and
-   * whether the login holds a credential.
+   * instance by its driver's agent. Answers whose it is, and the refusal with
+   * its words; nothing where the instance has no login.
    */
   const heldRefusal = Effect.fnUntraced(function* (instanceId: string, principal: TurnPrincipal) {
     const person = principalUserId(principal);
@@ -403,9 +414,13 @@ export const make = Effect.gen(function* () {
         token: false,
         person,
       });
-      return refusal === undefined
-        ? undefined
-        : { id: login.id, held, refusal, message: loginRefusalMessage(login, refusal) };
+      return {
+        whose: held ? person : "none",
+        held,
+        ...(refusal === undefined
+          ? {}
+          : { refused: { id: login.id, refusal, message: loginRefusalMessage(login, refusal) } }),
+      };
     }
     const agentId = yield* agentIdOf(instanceId);
     if (agentId === undefined) return undefined;
@@ -417,27 +432,24 @@ export const make = Effect.gen(function* () {
       token: agent.flagToken,
       person,
     });
-    return refusal === undefined
-      ? undefined
-      : {
-          id: agentId,
-          held: agent.credPresent,
-          refusal,
-          message: turnRefusalMessage(agentId, refusal),
-        };
+    return {
+      whose: agent.flagToken ? "token" : agent.credPresent ? person : "none",
+      held: agent.credPresent,
+      ...(refusal === undefined
+        ? {}
+        : { refused: { id: agentId, refusal, message: turnRefusalMessage(agentId, refusal) } }),
+    };
   });
 
   const keepsLogin: ZeropsTurnAdmission["Service"]["keepsLogin"] = Effect.fnUntraced(function* ({
     instanceId,
     principal,
   }) {
-    if (!isZeropsEnvironment(config)) return;
+    if (!isZeropsEnvironment(config)) return undefined;
     const found = yield* heldRefusal(instanceId, principal);
-    if (found === undefined || !found.held) return;
-    return yield* new TurnRefused({
-      message: found.message,
-      agentAdmission: admissionRefusalOf(found.id, found.refusal),
-    });
+    if (found?.refused === undefined || !found.held) return found?.whose;
+    const { id, refusal, message } = found.refused;
+    return yield* new TurnRefused({ message, agentAdmission: admissionRefusalOf(id, refusal) });
   });
 
   const admitOperator: ZeropsTurnAdmission["Service"]["admitOperator"] = Effect.fnUntraced(
@@ -445,7 +457,8 @@ export const make = Effect.gen(function* () {
       if (!isZeropsEnvironment(config)) return;
       for (const instanceId of instanceIds) {
         const found = yield* heldRefusal(instanceId, principal);
-        if (found?.refusal.kind === "someone-else") return yield* refuse(found.message);
+        const refused = found?.refused;
+        if (refused?.refusal.kind === "someone-else") return yield* refuse(refused.message);
       }
     },
   );

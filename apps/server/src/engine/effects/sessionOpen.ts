@@ -137,10 +137,13 @@ export const makeSessionOpen = Effect.gen(function* () {
             itemId: ItemId.make(row.effectId),
           },
         };
-        const stillTheirs = payload.principal === undefined ? Effect.succeed(null) : keeps(whose);
+        const stillTheirs =
+          payload.principal === undefined
+            ? Effect.succeed({ refused: null, login: undefined })
+            : keeps(whose);
         // No run was admitted for it: a person no run would go for starts no agent either.
         if (payload.runId === null) {
-          const refused = yield* admit(whose);
+          const { refused } = yield* admit(whose);
           if (refused !== null) return failed(refused.words);
         }
         const driver = payload.driver;
@@ -167,8 +170,8 @@ export const makeSessionOpen = Effect.gen(function* () {
           // What it still says is heard before the new session's words.
           yield* bounded(host.settled);
         }
-        const lost = yield* stillTheirs;
-        if (lost !== null) return refusedOpen(lost);
+        const before = yield* stillTheirs;
+        if (before.refused !== null) return refusedOpen(before.refused);
         const runtimeMode = payload.runtimeMode ?? setup.runtimeMode;
         yield* host.begin(
           session,
@@ -227,13 +230,15 @@ export const makeSessionOpen = Effect.gen(function* () {
           // one handed over) fails it as any other open.
           return failed(words, resume.resumes ? { resumed: true } : {});
         }
-        const lostMeanwhile = yield* stillTheirs;
-        if (lostMeanwhile !== null) {
+        const after = yield* stillTheirs;
+        if (after.refused !== null) {
           yield* stop(host.thread, "engine: an agent on another person's login would not stop");
-          yield* host.record({ kind: "start-failed", words: lostMeanwhile.words });
+          yield* host.record({ kind: "start-failed", words: after.refused.words });
           yield* host.discard(session);
-          return refusedOpen(lostMeanwhile);
+          return refusedOpen(after.refused);
         }
+        // One that moved while the agent started, though it stayed runnable, is nobody's for certain.
+        const login = before.login === after.login ? after.login : "none";
         const startedSession = Option.getOrThrow(started.value);
         yield* host.record({ kind: "started", resume: startedSession.resumeCursor });
         const value: SessionOpenedValue = {
@@ -257,6 +262,7 @@ export const makeSessionOpen = Effect.gen(function* () {
           // None asked is none: an option set later is a change.
           options: payload.options ?? [],
           runtimeMode,
+          ...(login === undefined ? {} : { login }),
           // A rotation asked while it opened is still owed: the step compares what this one served.
           rotation:
             payload.fresh === undefined

@@ -36,7 +36,7 @@ export const makeProviderSteer = Effect.gen(function* () {
         const payload = row.payload as SteerPayload;
         // The person steering spends the agent's login as a send would: asked first (D6).
         if (payload.principal !== undefined) {
-          const refused = yield* admit({
+          const { refused } = yield* admit({
             instanceId: payload.instanceId ?? null,
             principal: payload.principal,
             trigger: { kind: "person", itemId: payload.itemId as never },

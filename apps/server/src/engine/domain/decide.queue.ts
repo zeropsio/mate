@@ -485,6 +485,7 @@ const ENDED_HOW: Readonly<Record<SessionCloseReason, string | null>> = {
   model: "your session was replaced",
   settings: "your session was replaced",
   tools: "your session was replaced",
+  login: "your session was replaced",
   closed: "your session was replaced",
   "signed-out": "your session ended",
   unknown: "your session ended",

@@ -50,6 +50,8 @@ export interface SessionOpenedValue {
   readonly options?: ReadonlyArray<ProviderOptionSelection> | null;
   /** The runtime mode the session opened with. */
   readonly runtimeMode?: RuntimeMode;
+  /** Whose login its agent was started on. */
+  readonly login?: string;
   /** The rotation the open served, null for none; absent from a build that did not say. */
   readonly rotation?: { readonly fresh: boolean; readonly seed: string | null } | null;
   /** The thread generation the open was asked for. */
@@ -66,6 +68,8 @@ export interface SessionOpenedValue {
 /** What a `run.prepare` effect read for the run. */
 export interface RunPreparedValue {
   readonly where?: string;
+  /** Whose login the run was admitted on. */
+  readonly login?: string;
   readonly refused?: ReadonlyArray<string>;
 }
 
@@ -431,6 +435,7 @@ const openSession = (b: StepBuilder, value: unknown): void => {
     ...(opened.instanceId === undefined ? {} : { instanceId: opened.instanceId }),
     ...(opened.options == null ? {} : { options: [...opened.options] }),
     ...(opened.runtimeMode === undefined ? {} : { runtimeMode: opened.runtimeMode }),
+    ...(opened.login === undefined ? {} : { login: opened.login }),
     model: opened.model,
     nativeRef: opened.nativeRef,
     capabilities: opened.capabilities,

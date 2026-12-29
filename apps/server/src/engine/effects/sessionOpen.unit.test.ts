@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest";
 import { ProviderInstanceId, RunId, type ConversationAgent } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
-import { makeEngineWorld, mate } from "../testing/pump/engineWorld.ts";
+import { ana, makeEngineWorld, mate } from "../testing/pump/engineWorld.ts";
 
 const agent: ConversationAgent = {
   instanceId: ProviderInstanceId.make("codex"),
@@ -104,7 +104,7 @@ const lostLogin = (when: (starts: number) => boolean) =>
     };
   });
 
-// witness: apps/server/src/engine/effects/sessionOpen.ts | const lost = yield* stillTheirs; → const lost = null;
+// witness: apps/server/src/engine/effects/sessionOpen.ts | if (before.refused !== null) return refusedOpen(before.refused); →
 it.effect(
   "PSE-LOST: A message admitted on its person's login starts no agent once another person signed that login in, and says so; breaks: one person's words run on another person's account",
   () =>
@@ -115,7 +115,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/engine/effects/sessionOpen.ts | const lostMeanwhile = yield* stillTheirs; → const lostMeanwhile = null;
+// witness: apps/server/src/engine/effects/sessionOpen.ts | const after = yield* stillTheirs; → const after = before;
 it.effect(
   "PSE-LOST-STARTING: An agent whose login became another person's while it started is stopped before it hears a word; breaks: one person's words run on another person's account",
   () =>
@@ -124,5 +124,41 @@ it.effect(
       assert.deepStrictEqual([starts, stops, sends], [1, 1, 0]);
       assert.deepInclude(end, { kind: "failed", reason: SOMEONE_ELSE });
       assert.deepStrictEqual(yield* world.sessionsOpen, []);
+    }),
+);
+
+// witness: apps/server/src/engine/effects/runPrepare.ts | ...(login === undefined ? {} : { login }), →
+it.effect(
+  "PSE-LOGINMOVED: Another person's message goes to an agent started on their own login, in the same conversation, never to the one still open on the former person's; one more of theirs goes on there; breaks: one person's words run on another person's account",
+  () =>
+    Effect.gen(function* () {
+      const ben = { kind: "person", subject: "zerops-user:ben" } as const;
+      const world = yield* makeEngineWorld({
+        driver: "codex",
+        login: (principal) => (principal.kind === "person" ? principal.subject : "none"),
+      });
+      yield* world.boot;
+      const engine = yield* world.engine;
+      yield* engine.assignAgent(mate, agent);
+      const says = (text: string, by: typeof ana) =>
+        world
+          .tell({ _tag: "Send", text }, by)
+          .pipe(Effect.andThen(world.agent((provider, thread) => provider.finish(thread))));
+      const seen = () => [
+        world.provider.starts.length,
+        world.provider.calls.filter((call) => call.startsWith("stop ")).length,
+        world.provider.sends.length,
+      ];
+      yield* says("First.", ana);
+      yield* says("Mine again.", ana);
+      assert.deepStrictEqual(seen(), [1, 0, 2]);
+      yield* says("Second.", ben);
+      yield* says("Third.", ben);
+      assert.deepStrictEqual(seen(), [2, 1, 4]);
+      assert.strictEqual(
+        new Set(world.provider.starts.map((input) => (input as { threadId: string }).threadId))
+          .size,
+        1,
+      );
     }),
 );
