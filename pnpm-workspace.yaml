@@ -123,6 +123,9 @@ patchedDependencies:
   "@ff-labs/fff-node@0.9.4": patches/@ff-labs__fff-node@0.9.4.patch
   "@legendapp/list@3.3.5": patches/@legendapp__list@3.3.5.patch
   "@pierre/diffs@1.3.0-beta.10": patches/@pierre%2Fdiffs@1.3.0-beta.10.patch
+  # A path through a file threw in the tree's lookup, so the Files panel died when a folder it had
+  # focused or selected became a file and one of that folder's file names stood elsewhere.
+  "@pierre/trees@1.0.0-beta.4": patches/@pierre__trees@1.0.0-beta.4.patch
   # The design rules' cache asks which component a JSX name is, as the library's own rules do
   # (`project.componentTrackerFor`). Drop once @shadcn/lint exports its component tracker.
   "@shadcn/lint@0.1.5": patches/@shadcn__lint@0.1.5.patch

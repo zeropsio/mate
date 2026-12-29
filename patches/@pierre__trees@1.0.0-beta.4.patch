@@ -1,0 +1,15 @@
+diff --git a/dist/path-store/src/canonical.js b/dist/path-store/src/canonical.js
+index 6416288..cffb091 100644
+--- a/dist/path-store/src/canonical.js
++++ b/dist/path-store/src/canonical.js
+@@ -175,7 +175,9 @@ function findNodeIdBySegments(state, segments, requireDirectory) {
+ 	for (const segment of segments) {
+ 		const segmentId = state.snapshot.segmentTable.idByValue.get(segment);
+ 		if (segmentId === void 0) return null;
+-		const currentIndex = getDirectoryIndex(state, currentNodeId);
++		// Nothing sits below a file: a path through one is not in the tree.
++		const currentIndex = state.snapshot.directories.get(currentNodeId);
++		if (currentIndex === void 0) return null;
+ 		const nextNodeId = ensureChildIdByNameId(state.snapshot.nodes, currentIndex).get(segmentId);
+ 		if (nextNodeId === void 0) return null;
+ 		currentNodeId = nextNodeId;
