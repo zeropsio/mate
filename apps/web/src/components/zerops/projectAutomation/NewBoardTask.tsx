@@ -27,7 +27,6 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useComposerDraftStore, useComposerThreadDraft } from "~/composerDraftStore";
 import { DraftId } from "~/composerDraftId";
-import { picturesBlockReason } from "~/lib/composerPictures";
 import { randomUUID } from "~/lib/utils";
 import { BRIEF_PICTURE_CHARACTERS, briefOfDraft, briefOverBy } from "~/zerops/boardBrief";
 import { ANY_MATE_NORMAL, manualTaskPut, type ComposerTaskChoice } from "~/zerops/composerTask";
@@ -338,7 +337,8 @@ export function NewBoardTaskView({
     onError: setRefused,
   });
   const { images } = useComposerThreadDraft(pictures);
-  const preparing = picturesBlockReason(images);
+  // A picture still being read counts as one preparing: it is not in the draft yet.
+  const preparing = briefPictures.composer.blockReason;
   const over = briefOverBy(brief, images);
   // The composer's own check of a task as written (`manualTaskPut`): a press it is not ready for
   // says why on the quiet line, as the composer's press does.

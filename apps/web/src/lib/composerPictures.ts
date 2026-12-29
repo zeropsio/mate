@@ -223,8 +223,10 @@ export function restorePicturePlaces<A extends { readonly id: string }>(
 /** Why the message cannot go while pictures are still being made, or null. */
 export function picturesBlockReason(
   images: ReadonlyArray<{ readonly picture?: Pick<ComposerPicture, "preparing"> | undefined }>,
+  /** Pictures added and still being read, in no draft yet. */
+  arriving = 0,
 ): string | null {
-  const preparing = images.filter((image) => image.picture?.preparing).length;
+  const preparing = images.filter((image) => image.picture?.preparing).length + arriving;
   if (preparing === 0) return null;
   return oneOrMany(preparing, "Picture still preparing", "Pictures still preparing");
 }

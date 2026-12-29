@@ -1384,7 +1384,15 @@ export interface ComposerPromptEditorHandle {
    * text.
    */
   isCaretOnVisualEdge: (edge: "start" | "end") => boolean;
+  /**
+   * Settles once no word is being composed with an input method and the composed word is in the
+   * draft, or after `COMPOSITION_WAIT_MS`: a text written meanwhile would break the word.
+   */
+  compositionSettled: () => Promise<void>;
 }
+
+/** How long something that writes the text waits for a word being composed. */
+const COMPOSITION_WAIT_MS = 5_000;
 
 interface ComposerPromptEditorProps {
   value: string;
@@ -2746,8 +2754,30 @@ function ComposerPromptEditorInner({
           ? caretRect.top - edgeRect.top < threshold
           : edgeRect.bottom - caretRect.bottom < threshold;
       },
+      compositionSettled: () => {
+        const rootElement = editor.getRootElement();
+        if (!rootElement || !editor.isComposing()) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+          const settle = () => {
+            window.clearTimeout(timer);
+            rootElement.removeEventListener("compositionend", ended);
+            stopUpdates();
+            resolve();
+          };
+          // The editor ends its composition on this event or, in Firefox and Safari, on the input or
+          // key after it, and commits the word in a microtask: the task after that commit has the
+          // word in the draft.
+          const settleAfterCommit = () => {
+            if (!editor.isComposing()) window.setTimeout(settle);
+          };
+          const ended = () => settleAfterCommit();
+          const stopUpdates = editor.registerUpdateListener(settleAfterCommit);
+          const timer = window.setTimeout(settle, COMPOSITION_WAIT_MS);
+          rootElement.addEventListener("compositionend", ended);
+        });
+      },
     }),
-    [focusAt, readSnapshot],
+    [editor, focusAt, readSnapshot],
   );
 
   const handleEditorChange = useCallback((editorState: EditorState) => {

@@ -44,6 +44,7 @@ import {
   fullPictureCrop,
   insertInlinePicturePlaceholder,
   pictureNeedsNewCopy,
+  picturesBlockReason,
   pictureThumbSize,
   removeInlinePicturePlaceholder,
   type ComposerPicture,
@@ -115,7 +116,10 @@ export interface ComposerPictures {
    * place takes, or null for a picture this composer cannot place again.
    */
   readonly paste: (ids: ReadonlyArray<string>) => ReadonlyArray<string | null>;
-  /** Why the message cannot go yet, or null. */
+  /**
+   * Why the message cannot go yet, or null: a picture of the draft on screen still preparing, or
+   * one added and still being read (or waiting for a word being composed), in the draft only then.
+   */
   readonly blockReason: string | null;
   /** The open picture, rendered over everything. */
   readonly view: ReactNode;
@@ -152,6 +156,9 @@ function thumbnailOf(bitmap: ImageBitmap, picture: ComposerPicture): string | nu
   });
   return canvas.toDataURL("image/png");
 }
+
+const sameDraft = (one: DraftTarget, other: DraftTarget) =>
+  composerTargetKey(one) === composerTargetKey(other);
 
 export function useComposerPictures(input: ComposerPicturesInput): ComposerPictures {
   const insertImage = useComposerDraftStore((store) => store.insertImage);
@@ -197,8 +204,7 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
     [targetOf],
   );
   const isOnScreen = useCallback(
-    (target: DraftTarget) =>
-      composerTargetKey(target) === composerTargetKey(latest.current.draftTarget),
+    (target: DraftTarget) => sameDraft(target, latest.current.draftTarget),
     [],
   );
 
@@ -423,108 +429,164 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
     [makeCopy, supersede],
   );
 
+  // Each draft's additions in the order they were made: a second paste waits for the first, which
+  // may take longer to read.
+  const additions = useRef<Array<{ readonly target: DraftTarget; readonly added: Promise<void> }>>(
+    [],
+  );
+  // How many files of each addition are not in their draft yet.
+  const [arrivals, setArrivals] = useState<
+    ReadonlyArray<{ readonly key: symbol; readonly target: DraftTarget; readonly left: number }>
+  >([]);
+
+  const addInOrder = useCallback(
+    async (
+      {
+        draftTarget: target,
+        environmentId,
+      }: Pick<ComposerPicturesInput, "draftTarget" | "environmentId">,
+      files: ReadonlyArray<File>,
+      options: ComposerPictureOptions | undefined,
+      landed: () => void,
+    ) => {
+      for (const file of files) {
+        // However it ends (in the draft, refused, or ending the addition), it arrives no longer.
+        try {
+          const { onError } = latest.current;
+          const draft = draftOf(target);
+          if (
+            composerAttachmentCount(draft?.images ?? [], draft?.files ?? []) >=
+            PROVIDER_SEND_TURN_MAX_ATTACHMENTS
+          ) {
+            onError(
+              `You can attach up to ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} pictures and files per message.`,
+            );
+            return;
+          }
+          const heic = isHeicImageFile(file);
+          if (!heic && !isProviderSendTurnSupportedImageMimeType(file.type)) {
+            onError(
+              `'${file.name}' is not a picture this can send. Attach PNG, JPEG, WebP, GIF or HEIC.`,
+            );
+            continue;
+          }
+          const prepared = await pictureSourceFile(file);
+          if (!prepared.ok) {
+            onError(
+              prepared.reason === "unreadable"
+                ? `'${file.name}' could not be read as a picture.`
+                : `'${file.name}' is too large to open.`,
+            );
+            continue;
+          }
+          const id = randomUUID();
+          const source = prepared.file;
+          owners.current.set(id, target);
+          arriving.current.add(id);
+          let bitmap: ImageBitmap;
+          try {
+            bitmap = await decode(id, source, prepared.size);
+          } catch {
+            arriving.current.delete(id);
+            owners.current.delete(id);
+            onError(`'${file.name}' could not be read as a picture.`);
+            continue;
+          }
+          // Its own size, whatever size it is kept at.
+          const size = prepared.size ?? { width: bitmap.width, height: bitmap.height };
+          const crop = fullPictureCrop(size.width, size.height);
+          const fitted = pictureFitSize(crop);
+          const picture: ComposerPicture = {
+            source,
+            sourceWidth: size.width,
+            sourceHeight: size.height,
+            crop,
+            marks: [],
+            keepOriginal: options?.keepOriginal === true && environmentId !== null,
+            width: fitted.width,
+            height: fitted.height,
+            asPasted: false,
+            preparing: true,
+          };
+          drawThumbnail(id, picture);
+          // A word being composed with an input method is finished first: writing the text breaks it.
+          if (isOnScreen(target)) await latest.current.editorRef.current?.compositionSettled();
+          // On screen it lands at the caret; in a draft off screen, at its end.
+          const shown = isOnScreen(target);
+          const { editorRef, draftWords, promptRef, onPromptWritten } = latest.current;
+          const at = shown
+            ? insertionPoint(draftWords(), editorRef.current)
+            : insertionPoint(draftOf(target)?.prompt ?? "", null);
+          const insertion = insertInlinePicturePlaceholder(at.prompt, at.cursor);
+          insertImage(
+            target,
+            insertion.prompt,
+            {
+              type: "image",
+              id,
+              name: source.name || "image.png",
+              mimeType: source.type,
+              sizeBytes: source.size,
+              previewUrl: URL.createObjectURL(source),
+              file: source,
+              picture,
+            },
+            insertion.pictureIndex,
+          );
+          arriving.current.delete(id);
+          if (shown) {
+            promptRef.current = insertion.prompt;
+            onPromptWritten(
+              insertion.prompt,
+              collapseExpandedComposerCursor(insertion.prompt, insertion.cursor),
+            );
+          }
+          void makeCopy(id);
+        } finally {
+          landed();
+        }
+      }
+    },
+    [decode, drawThumbnail, insertImage, isOnScreen, makeCopy],
+  );
+
   const add = useCallback(
-    async (files: ReadonlyArray<File>, options?: ComposerPictureOptions) => {
+    (files: ReadonlyArray<File>, options?: ComposerPictureOptions) => {
       const refusal = latest.current.refusal(options?.shared === true);
       if (refusal) {
         latest.current.onError(refusal);
-        return;
+        return Promise.resolve();
       }
       // The pictures go to the draft they were added to, even when another
       // Mate is on screen by the time they are read.
       const { draftTarget: target, environmentId } = latest.current;
-      for (const file of files) {
-        const { onError } = latest.current;
-        const draft = draftOf(target);
-        if (
-          composerAttachmentCount(draft?.images ?? [], draft?.files ?? []) >=
-          PROVIDER_SEND_TURN_MAX_ATTACHMENTS
-        ) {
-          onError(
-            `You can attach up to ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} pictures and files per message.`,
-          );
-          return;
-        }
-        const heic = isHeicImageFile(file);
-        if (!heic && !isProviderSendTurnSupportedImageMimeType(file.type)) {
-          onError(
-            `'${file.name}' is not a picture this can send. Attach PNG, JPEG, WebP, GIF or HEIC.`,
-          );
-          continue;
-        }
-        const prepared = await pictureSourceFile(file);
-        if (!prepared.ok) {
-          onError(
-            prepared.reason === "unreadable"
-              ? `'${file.name}' could not be read as a picture.`
-              : `'${file.name}' is too large to open.`,
-          );
-          continue;
-        }
-        const id = randomUUID();
-        const source = prepared.file;
-        owners.current.set(id, target);
-        arriving.current.add(id);
-        let bitmap: ImageBitmap;
-        try {
-          bitmap = await decode(id, source, prepared.size);
-        } catch {
-          arriving.current.delete(id);
-          owners.current.delete(id);
-          onError(`'${file.name}' could not be read as a picture.`);
-          continue;
-        }
-        // Its own size, whatever size it is kept at.
-        const size = prepared.size ?? { width: bitmap.width, height: bitmap.height };
-        const crop = fullPictureCrop(size.width, size.height);
-        const fitted = pictureFitSize(crop);
-        const picture: ComposerPicture = {
-          source,
-          sourceWidth: size.width,
-          sourceHeight: size.height,
-          crop,
-          marks: [],
-          keepOriginal: options?.keepOriginal === true && environmentId !== null,
-          width: fitted.width,
-          height: fitted.height,
-          asPasted: false,
-          preparing: true,
-        };
-        drawThumbnail(id, picture);
-        // On screen it lands at the caret; in a draft off screen, at its end.
-        const shown = isOnScreen(target);
-        const { editorRef, draftWords, promptRef, onPromptWritten } = latest.current;
-        const at = shown
-          ? insertionPoint(draftWords(), editorRef.current)
-          : insertionPoint(draftOf(target)?.prompt ?? "", null);
-        const insertion = insertInlinePicturePlaceholder(at.prompt, at.cursor);
-        insertImage(
-          target,
-          insertion.prompt,
-          {
-            type: "image",
-            id,
-            name: source.name || "image.png",
-            mimeType: source.type,
-            sizeBytes: source.size,
-            previewUrl: URL.createObjectURL(source),
-            file: source,
-            picture,
-          },
-          insertion.pictureIndex,
+      const key = Symbol();
+      setArrivals((now) => [...now, { key, target, left: files.length }]);
+      const landed = () =>
+        setArrivals((now) =>
+          now.flatMap((arrival) =>
+            arrival.key !== key
+              ? [arrival]
+              : arrival.left > 1
+                ? [{ ...arrival, left: arrival.left - 1 }]
+                : [],
+          ),
         );
-        arriving.current.delete(id);
-        if (shown) {
-          promptRef.current = insertion.prompt;
-          onPromptWritten(
-            insertion.prompt,
-            collapseExpandedComposerCursor(insertion.prompt, insertion.cursor),
-          );
-        }
-        void makeCopy(id);
-      }
+      const run = () => addInOrder({ draftTarget: target, environmentId }, files, options, landed);
+      // Runs after the one before however that ended: its failure is its own caller's to hear.
+      const before = additions.current.findLast((entry) => sameDraft(entry.target, target));
+      const added = before ? before.added.then(run, run) : run();
+      const entry = { target, added };
+      additions.current.push(entry);
+      const forget = () => {
+        additions.current = additions.current.filter((other) => other !== entry);
+        // Files an addition never reached (it stopped at the limit) are not coming either.
+        setArrivals((now) => now.filter((arrival) => arrival.key !== key));
+      };
+      added.then(forget, forget);
+      return added;
     },
-    [decode, drawThumbnail, insertImage, isOnScreen, makeCopy],
+    [addInOrder],
   );
 
   const edit = useCallback(
@@ -795,9 +857,12 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
     retry,
     sync,
     paste,
-    blockReason: input.images.some((image) => image.picture?.preparing)
-      ? "Picture still preparing"
-      : null,
+    blockReason: picturesBlockReason(
+      input.images,
+      arrivals
+        .filter((arrival) => sameDraft(arrival.target, input.draftTarget))
+        .reduce((sum, arrival) => sum + arrival.left, 0),
+    ),
     view,
   };
 }
