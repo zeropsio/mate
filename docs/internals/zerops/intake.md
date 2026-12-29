@@ -628,3 +628,54 @@ table keeps the decisions.
       suggestions for every agent.
   - _Open security candidates:_
     - Row 7's two still stand.
+- `f639fc460d0caf1ef154575f172d4320dced6e48` (`upstream/main`, 2026-12-28)
+  - _Date:_ 2026-12-29
+  - _Decisions:_ 3,144 upstream commits since row 10, most of them for upstream's mobile and desktop
+    apps, its V2 engine and its forges. The owner: "take in what makes sense". Changed lines were
+    matched against the whole fork, since `main` has split its large files; four scouts and the lead
+    confirmed each defect in fork code; five lanes built, and an independent reviewer read each
+    lane twice.
+    - **Wire packages.** Both re-imported byte for byte at this SHA on Effect 4.2.1. Upstream
+      renamed 22 Codex types the drivers use.
+    - **Files.** A save names the text it was typed over, and the Mate refuses it when the file
+      holds other text: the person keeps theirs or takes the Mate's. A full disk keeps the old file.
+      Typing stays in the file after a window switch. Comments keep the code they were made on.
+      A folder that becomes a file no longer breaks the panel.
+    - **Engine.** A refused write of an effect's outcome is written again until storage takes it,
+      so one failed write no longer holds a conversation until the restart.
+    - **Claude.** A refusal for missing usage credits, or a short throttle, is no usage limit. A
+      message sent during "build, then test" no longer starts the test early. A new process waits
+      until the conversation's old one has exited. Skills with a bracketed argument hint show.
+      Opus 4.7 and Sonnet 4.6 run at the picked effort.
+    - **Codex.** Its instructions are not put back mid-turn after a compaction (`8b21cbdf1e`,
+      `e66a0063aa`, both missed in rows 7 and 8).
+    - **OpenCode.** A helper's approval outlives the main reply and ends with the helper. A long
+      or repeated provider retry says why once.
+    - **Antigravity.** The picked model is bound before the first prompt, and an open conversation
+      takes a model added since.
+    - **Web.** micromark's table, bracket and autolink patches (a 4,000-row table: 4.3 s to
+      0.17 s). Pictures keep their order and wait for a composed word. A long question scrolls.
+      The jump box ignores accents.
+    - **Terminal.** One WebAssembly instance per terminal, so closing one frees its memory; one
+      report per wheel notch; Ctrl+[, I, M and @ as control bytes.
+    - **Connection.** The browser's `online` event finds a dead link in about 6 s.
+    - **Server.** Content search finds `*/`; a lease's new branch gets a new file index; Changes
+      makes fewer Git round trips.
+  - _Declined:_
+    - **Android Back closing layers** (`b8d6f8a52`): no one place in the fork knows every open
+      layer. It needs one `CloseWatcher` per kit Root.
+    - **Effect 4.2.2**: 4.2.1 keeps a descriptor when a child's output is never read, and every
+      spawn here reads its output.
+    - **Compressing small frames outside the thread pool** (`3c5f65071`): the patch is for another
+      `ws` version and no outage was seen.
+    - **The terminal's stream window** (`88c8676e4`): chat shares the socket, and no slow terminal
+      was measured.
+    - **A locale for terminals** (`38734470c`): the Mate's server already sets one.
+    - **Git index refresh and file monitor** (`f54e63924`, `9a08a3d00`): unsafe while Git runs on
+      the service.
+  - _Open for the owner:_
+    - Android Back, in the shape above.
+    - A message sent while the link is down could wait in the queue instead of being refused.
+    - A text mirror of the terminal for screen readers.
+  - _Open security candidates:_
+    - Row 7's two still stand.
