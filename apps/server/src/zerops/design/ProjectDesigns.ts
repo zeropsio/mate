@@ -2966,7 +2966,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             : [],
         ),
       );
-      const textEdits = yield* editsTo(folder, ours, filesOf(texts));
+      // A new page it is still writing (empty yet) is none of the design's: left where it is.
+      const underway = (file: string) =>
+        emptied.has(file) && (was?.files[file]?.id ?? null) === null && texts[file] === undefined;
+      const textEdits = yield* editsTo(
+        folder,
+        new Map([...ours].filter(([file]) => !underway(file))),
+        filesOf(texts),
+      );
       if (textEdits === null) return false;
       // Its files that are no text come in as the design holds them where the copy left them as
       // they were put in (`copyFileEnd`); one it changed since stays as it is, for its take.

@@ -292,11 +292,14 @@ describe("a design's record beside its folder", () => {
   });
 });
 
-// witness: apps/server/src/zerops/design/designRecord.ts | idsOf(text, "written").size === 0 → idsOf(text, "written").size < 0
-it("DG-UNFINISHED: A page an agent's write left with no element in it, where the record holds one, is an unfinished write, never a wish: an empty file, a newline, a head without a body; a page with any element, a file that is no page, and a page the record holds none of are writes as any; breaks: an agent's script opens the page for writing and dies, the empty file stands, and nothing more the person draws there is ever saved", () => {
+// witness: apps/server/src/zerops/design/designRecord.ts |     ? !/<body[\s>]/iu.test(text) →     ? false
+it("DG-UNFINISHED: A page an agent's write left with no element in it, where the record holds one with elements or holds none of it (a new page), is an unfinished write, never a wish: an empty file, a newline, a head without a body; a page with any element, a file that is no page, a page the record holds with no element, and a new page with a body and nothing in it (a blank page) are writes as any; breaks: an agent's script opens the page for writing and dies, the empty file stands, and nothing more the person draws there is ever saved; or a new page's empty file is made a page whose later text folds to nothing", () => {
   const page = { id: "h1", ids: ["c:1:0", "c:1:1"] };
-  const left = (file: string, text: string, held: typeof page | undefined) =>
-    unfinishedWrite(file, text, held);
+  const left = (
+    file: string,
+    text: string,
+    held: { readonly id: string | null; readonly ids: ReadonlyArray<string> } | undefined,
+  ) => unfinishedWrite(file, text, held);
   assert.deepStrictEqual(
     [
       left("home.html", "", page),
@@ -306,8 +309,16 @@ it("DG-UNFINISHED: A page an agent's write left with no element in it, where the
       left("theme.css", "", page),
       left("home.html", "", { id: "h0", ids: [] }),
       left("home.html", "", undefined),
+      left("home.html", "", { id: null, ids: [] }),
+      left("home.html", "<!doctype html>\n<title>Home</title>\n", undefined),
+      left("home.html", "<!doctype html>\n<body>\n  <p>one</p>\n</body>\n", undefined),
+      left(
+        "home.html",
+        '<!doctype html>\n<html>\n<body class="relative">\n</body>\n</html>\n',
+        undefined,
+      ),
     ],
-    [true, true, true, false, false, false, false],
+    [true, true, true, false, false, false, true, true, true, false, false],
   );
 });
 

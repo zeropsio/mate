@@ -383,16 +383,18 @@ export type FolderFile =
   | { readonly _tag: "written"; readonly on: ReadonlyArray<Held> };
 
 /**
- * Whether an agent's write left `file`, a page or part the record holds with elements (`held`),
- * with no element in it: an empty file, a newline, a head without a body. A script that opened it
- * for writing and died, or is still between its open and its write; never a wish.
+ * Whether an agent's write left `file`, a page or part, being written: where the record holds it
+ * with elements, with no element in it (an empty file, a newline, a head without a body); where
+ * the record holds none of it (a new page: `cat >` lands an empty file before its text), with no
+ * body to hold any. A script that opened it for writing and died, or is still between its open
+ * and its write; never a wish, and never a page: what comes after it is the page's make. A page
+ * with a body and nothing in it is a page (a blank one); so is a blank page written blank again.
  */
 export const unfinishedWrite = (file: string, text: string, held: Held | undefined): boolean =>
   ["screen", "part"].includes(designFileKind(file)) &&
-  held !== undefined &&
-  held.id !== null &&
-  held.ids.length > 0 &&
-  idsOf(text, "written").size === 0;
+  (held === undefined || held.id === null
+    ? !/<body[\s>]/iu.test(text)
+    : held.ids.length > 0 && idsOf(text, "written").size === 0);
 
 /** What one file of the folder, holding `now` (git's name of its contents; null: none), is to the record. */
 export const folderFile = (record: DesignRecord, file: string, now: string | null): FolderFile => {

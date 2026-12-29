@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import type { DesignClash, Principal } from "@t3tools/contracts";
+import { fileNow, type OpStep } from "@t3tools/shared/design/ops";
 
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { DesignCopies, layer as copiesLayer } from "../../spi/designCopies.ts";
@@ -145,7 +146,7 @@ const juno = Effect.gen(function* () {
     }),
   );
   yield* saved;
-  return { words, writes, toldOf, saved, clashes };
+  return { words, writes, toldOf, saved, clashes, ws };
 });
 
 const PATH = "app-designs/design/shop";
@@ -195,6 +196,41 @@ it.live(
           ],
           true,
         ],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);
+
+// witness: apps/server/src/zerops/design/designRecord.ts |     ? !/<body[\s>]/iu.test(text) →     ? false
+it.live(
+  "DG-EMPTYMAKE: A new page an agent's write leaves empty (its file opened, its text still to come) is no page: its turn ends with the empty file still in its copy and none in the design, and the text it writes next is the page's make, its elements its own; breaks: the empty file is made a page, the text after it goes in as changes that fold to a page with nothing in it, and the agent's words stand nowhere",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const copy = `${mate.ws}/app-designs/.drawing/c1/design/shop/n1.html`;
+      const design = `${mate.ws}/app-designs/design/shop/n1.html`;
+      yield* mate.words("c1", "Add a page to app-designs/design/shop", AS_ANA);
+      yield* mate.writes("c1", { "n1.html": "" });
+      const underway = [yield* fs.readFileString(copy), yield* fs.exists(design)];
+      yield* mate.words("c1", "Go on with app-designs/design/shop", AS_ANA);
+      yield* mate.writes("c1", {
+        "n1.html": page("<h1>New one</h1>\n<p>Its body</p>\n"),
+        "design.json": manifest(["p0.html", "q0.html", "r0.html", "n1.html"]),
+      });
+      const record = JSON.parse(
+        yield* fs.readFileString(`${mate.ws}/state/design-records/shop.json`),
+      ) as { readonly mine: ReadonlyArray<{ readonly step: OpStep }> };
+      const steps = record.mine.flatMap(({ step }) => (step.file === "n1.html" ? [step] : []));
+      const folded = fileNow("n1.html", null, steps).file;
+      assert.deepStrictEqual(
+        [
+          underway,
+          steps.map(({ ops }) => ops.map(({ op }) => op)),
+          folded?.text.includes("<p>Its body</p>"),
+          folded?.ids.size,
+        ],
+        [["", false], [["make"]], true, 2],
       );
     }).pipe(Effect.scoped, Effect.provide(layer)),
   60_000,
