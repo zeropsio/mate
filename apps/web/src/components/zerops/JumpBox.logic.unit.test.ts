@@ -15,6 +15,7 @@ import {
   jumpKey,
   jumpWritePlan,
   changeFoundLine,
+  highlightParts,
   mateFoundLine,
   type JumpFrom,
   type JumpMate,
@@ -191,6 +192,36 @@ it("MN-JUMPSHARING: The Mate that files shared to the app go to, and one @ write
   expect(sharing("nov")).toEqual(["write:p-nova"]);
   expect(sharing("log")).toEqual([]);
   expect(itemsOf(list("@blo", {}, menu))).toEqual(["write:p-shopper"]);
+});
+
+// witness: apps/web/src/lib/wordStart.ts | .normalize("NFKD") → .normalize("NFC")
+it("MN-JUMPACCENT: A Mate is found by its name typed without its accents, and its row marks exactly the letters found, whether the name is written composed or decomposed; breaks: a person types uvod and reads that no Mate is called so, or the mark lands a letter off", () => {
+  const composed = mate("p-composed", "Úvod", undefined);
+  const decomposed = mate("p-decomposed", "U\u0301vod", undefined);
+  const greek = mate("p-greek", "ΟΔΟΣ", undefined);
+  const menu = { ...EMPTY_JUMP_INDEX, mates: [composed, decomposed, greek] };
+  expect({
+    uvod: itemsOf(list("uvod", {}, menu)),
+    // A final sigma typed finds the capital one, and the reverse.
+    odos: itemsOf(list("οδος", {}, menu)),
+    reverse: itemsOf(list("ΟΔΟΣ", {}, { ...menu, mates: [mate("p-odos", "οδος", undefined)] })),
+  }).toEqual({
+    uvod: ["mate:p-composed", "mate:p-decomposed"],
+    odos: ["mate:p-greek"],
+    reverse: ["mate:p-odos"],
+  });
+  const marked = (text: string, typed: string) =>
+    highlightParts(text, typed).flatMap((part) => (part.match ? [part.text] : []));
+  expect([
+    marked("Plan Úvod", "uvod"),
+    marked("Plan U\u0301vod", "uvod"),
+    // The accent after the last letter found is marked with it.
+    marked("Plan U\u0301vod", "u"),
+    // A character that folds to three is marked once.
+    marked("Wait… now", "."),
+    // The voicing left of が is part of its word: く starts none here.
+    marked("がく", "く"),
+  ]).toEqual([["Úvod"], ["U\u0301vod"], ["U\u0301"], ["…"], []]);
 });
 
 // witness: apps/web/src/lib/wordStart.ts | !WORD_PART.test(before) → true

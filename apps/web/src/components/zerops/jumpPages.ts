@@ -9,7 +9,7 @@ import {
   SETTINGS_SECTION_LABELS,
   type SettingsPath,
 } from "../settings/settingsSearch";
-import { wordStarts } from "~/lib/wordStart";
+import { foldForSearch, wordStarts } from "~/lib/wordStart";
 import { SETTINGS_ROOMS } from "../settings/settingsRooms";
 import type { JumpPage } from "./JumpBox.logic";
 import { PROJECTS_PAGE_NAME } from "./projects/projectsView.logic";
@@ -24,8 +24,6 @@ const sectionPlace = (to: SettingsPath): string => {
     ? "Settings · You"
     : "Settings · Organization";
 };
-
-const fold = (text: string) => text.toLocaleLowerCase();
 
 /** What else people call the pages beside the settings: their former names among it. */
 const ALSO_CALLED: Readonly<Record<string, ReadonlyArray<string>>> = {
@@ -56,7 +54,7 @@ export function findJumpPages(
   const offered = (to: SettingsPath) => settingsPageOffered(to, viewer);
   const found = searchSettings(text).filter((item) => offered(item.to));
   const isSection = (item: (typeof found)[number]) =>
-    fold(item.title) === fold(SETTINGS_SECTION_LABELS[item.to]);
+    foldForSearch(item.title) === foldForSearch(SETTINGS_SECTION_LABELS[item.to]);
   const sections = (Object.keys(SETTINGS_SECTION_LABELS) as SettingsPath[])
     .filter(
       (to) =>

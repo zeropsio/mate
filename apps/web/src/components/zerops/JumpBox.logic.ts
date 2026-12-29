@@ -30,7 +30,7 @@ import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 
-import { wordStartAt, wordStarts } from "~/lib/wordStart";
+import { foldForSearch, wordStartRanges, wordStarts } from "~/lib/wordStart";
 
 import type { SettingsPagePath } from "../settings/settingsRooms";
 
@@ -352,14 +352,12 @@ const JUMP_LIMITS = {
   designs: 4,
 } as const;
 
-const fold = (text: string) => text.toLocaleLowerCase();
-
 /** The ones whose name starts with the query first, the menu's order kept otherwise. */
 function startsFirst<T>(items: ReadonlyArray<T>, nameOf: (item: T) => string, query: string) {
-  const q = fold(query);
+  const q = foldForSearch(query);
   return [
-    ...items.filter((item) => fold(nameOf(item)).startsWith(q)),
-    ...items.filter((item) => !fold(nameOf(item)).startsWith(q)),
+    ...items.filter((item) => foldForSearch(nameOf(item)).startsWith(q)),
+    ...items.filter((item) => !foldForSearch(nameOf(item)).startsWith(q)),
   ];
 }
 
@@ -623,7 +621,7 @@ const QUOTE_LEAD = 24;
 /** The words from just before what matched, so the match is in sight on a row that cuts its end. */
 function quoteAt(words: string, text: string): string {
   const line = words.replace(/\s+/gu, " ").trim();
-  const at = wordStartAt(fold(line), fold(text));
+  const at = wordStartRanges(line, text)[0]?.start ?? -1;
   if (at <= QUOTE_LEAD) return line;
   const from = line.indexOf(" ", at - QUOTE_LEAD);
   return `…${line.slice(from === -1 || from >= at ? at : from + 1)}`;
@@ -807,21 +805,15 @@ interface HighlightPart {
   readonly start: number;
 }
 
-/**
- * The text cut where a word starts with the query, every time one does. Nothing is
- * marked where folding the case would move the letters — a mark on the wrong
- * letters is worse than none.
- */
+/** The text cut where a word starts with the query, every time one does. */
 export function highlightParts(text: string, query: string): ReadonlyArray<HighlightPart> {
-  const q = fold(query.trim());
-  const folded = fold(text);
-  if (q.length === 0 || folded.length !== text.length) return [{ text, match: false, start: 0 }];
   const parts: HighlightPart[] = [];
   let cursor = 0;
-  for (let at = wordStartAt(folded, q); at !== -1; at = wordStartAt(folded, q, cursor)) {
-    if (at > cursor) parts.push({ text: text.slice(cursor, at), match: false, start: cursor });
-    parts.push({ text: text.slice(at, at + q.length), match: true, start: at });
-    cursor = at + q.length;
+  for (const { start, end } of wordStartRanges(text, query.trim())) {
+    if (start > cursor)
+      parts.push({ text: text.slice(cursor, start), match: false, start: cursor });
+    parts.push({ text: text.slice(start, end), match: true, start });
+    cursor = end;
   }
   if (cursor < text.length) parts.push({ text: text.slice(cursor), match: false, start: cursor });
   return parts;

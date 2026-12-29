@@ -1,5 +1,5 @@
 import type { AutomatedModel } from "@t3tools/shared/openCodeKeyProviders";
-import { wordStarts } from "~/lib/wordStart";
+import { foldForSearch, wordStarts } from "~/lib/wordStart";
 
 export type SettingsPath =
   | "/settings/general"
@@ -429,12 +429,7 @@ export function searchableSetting(id: Exclude<SettingsSearchItemId, AutomationRo
 }
 
 function normalizeSearchText(value: string): string {
-  return value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
+  return foldForSearch(value).replace(/\s+/g, " ").trim();
 }
 
 /** Shorter than this, a query would find most settings by some word's start. */
