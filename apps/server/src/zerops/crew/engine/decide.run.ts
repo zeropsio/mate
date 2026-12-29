@@ -2149,14 +2149,19 @@ export const boardTaskStopped = (b: Builder, task: string): void => {
 export const tellTaskProgress = (
   b: Builder,
   before: CrewState,
-  needsOf: (state: CrewState) => ReadonlyArray<CrewAttention>,
+  needsOf: (state: CrewState, now: number) => ReadonlyArray<CrewAttention>,
 ): void => {
   const run = b.state.run;
   const from = run?.from;
   const taskId = from?.task;
   if (run == null || from === undefined || taskId === undefined) return;
-  const now = runProgress(b.state, run, needsOf(b.state));
-  const was = before.run?.id === run.id ? runProgress(before, before.run, needsOf(before)) : null;
+  const { input } = b.envelope;
+  const wake = input._tag === "WakeFired" ? before.wakes[input.wakeId] : undefined;
+  // An unattended task can start waiting on the person at the deadline, even if the wake fires later.
+  const beforeAt = wake?.kind === "unattended" ? wake.dueAt - 1 : b.now;
+  const now = runProgress(b.state, run, needsOf(b.state, b.now));
+  const was =
+    before.run?.id === run.id ? runProgress(before, before.run, needsOf(before, beforeAt)) : null;
   if (was !== null && was.state === now.state && was.done === now.done && was.total === now.total) {
     return;
   }

@@ -5462,7 +5462,24 @@ it("CD-STOPWAIT: A stopped run's progress on its Board task waits on its person 
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.ts | const needsOf = (at: CrewState) => crewNeedsYou(at, now); → const needsOf = (_at: CrewState) => [];
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | wake.dueAt - 1 → b.now
+it("CD-STALL: If a builder stays silent for five minutes after a nudge, the Board shows that the crew needs the person even when the wake fires late; breaks: the Board still says working while Needs you shows the stalled builder", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
+  newTask(w, "backend", "Build it");
+  w.start("backend");
+  turnEnds(w);
+  w.run("backend");
+  turnEnds(w);
+  expect(progressWords(w).at(-1)?.state).toBe("working");
+
+  w.advance(5 * 60_000 + 100).fire("unattended", w.task(1).id);
+  expect(crewNeedsYou(w.state, w.now).map((row) => row.kind)).toEqual(["stalled"]);
+  expect(progressWords(w).at(-1)?.state).toBe("waiting");
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.ts | tellTaskProgress(b, state, crewNeedsYou); → tellTaskProgress(b, state, () => []);
 it("CD-NEEDS: A run for a Board task tells HQ it waits on its person once a piece waits for the person's Accept, the same row the crew's Needs you shows; breaks: the Board row says the crew works, no needs-you mark, while the menu says Accept the builder's work", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
