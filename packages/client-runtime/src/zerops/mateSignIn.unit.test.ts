@@ -105,7 +105,7 @@ it("ZV517: An extra subscription still registering without a check leaves the Ma
     state: "registering",
     kind: "subscription",
     token: false,
-    signedInBy: "owner",
+    signedInBy: ZeropsUserId.make("owner"),
     present: true,
   } as const;
   const identity = signInIdentity({ logins: [loginSeat(login)], alternatives: [] });

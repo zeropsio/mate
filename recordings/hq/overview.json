@@ -74,7 +74,7 @@
       },
       "logins": {
         "claude-work": {
-          "signedInBy": null,
+          "signedInBy": "user-1",
           "lastSignedInBy": "user-1",
           "lastSignedInAt": "2026-12-10T08:00:00Z",
           "present": true,

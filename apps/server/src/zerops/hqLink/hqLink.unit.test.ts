@@ -3253,6 +3253,7 @@ const login = {
   token: false,
   state: "authorized",
   verification: { status: "authenticated" },
+  signedInBy: ZeropsUserId.make("user-1"),
 } as const;
 const shell = Schema.decodeUnknownSync(OrchestrationThreadShell)({
   id: "chat-1",

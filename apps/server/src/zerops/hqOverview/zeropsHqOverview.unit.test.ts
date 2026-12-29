@@ -158,6 +158,7 @@ it.effect(
         kind: "subscription",
         default: false,
         token: false,
+        signedInBy: ZeropsUserId.make("user-1"),
       } as const;
       const signedIn = {
         ...login,

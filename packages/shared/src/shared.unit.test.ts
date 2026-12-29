@@ -1,4 +1,4 @@
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId, ZeropsUserId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
@@ -28,6 +28,7 @@ import {
   tokenSeat,
   type SignInSeat,
 } from "./mateSignInAnswer.ts";
+import { loginTurnRefusal, turnRefusal } from "./zeropsAgentAuth.ts";
 import { conversationOfBranch, type ZeropsConversationCandidate } from "./primaryConversation.ts";
 import { nextReadState } from "./readState.ts";
 import { THEME_COLOR_ROLES, ZEROPS_THEME, type ThemeColorRole } from "./themePalettes.ts";
@@ -741,9 +742,58 @@ it("SH38: A Mate reports sign-in needed when every seat says no, not needed once
   }
 });
 
+// witness: packages/shared/src/mateSignInAnswer.ts | mateLoginState(row.state, false, row.signedInBy) → row.state
+it("SH-NOBODY: A login with nobody recorded asks for a sign-in, as its turn is refused: a login's seat is yes only where its signer's turn may start, and never yes or pending where that turn is refused; breaks: HQ is told no sign-in is needed, nobody is asked, and every message is refused", () => {
+  const person = ZeropsUserId.make("person");
+  const agent = {
+    state: "authorized",
+    credPresent: true,
+    providerAuth: "authenticated",
+    flagToken: false,
+  } as const;
+  const further = { kind: "subscription", state: "authorized" } as const;
+  const checking = { verification: { status: "checking" } } as const;
+  const agents = [
+    ["working", agent, "yes"],
+    ["no answer to its check", { ...agent, providerAuth: "unknown" }, "yes"],
+    ["first check running", { ...agent, providerAuth: "unknown", ...checking }, "pending"],
+    ["expired", { ...agent, providerAuth: "unauthenticated" }, "no"],
+    ["credential gone", { ...agent, state: "reconnect", credPresent: false }, "no"],
+    ["never signed in", { ...agent, state: "not-authorized", credPresent: false }, "no"],
+  ] as const;
+  const furthers = [
+    ["working", further, "yes"],
+    ["first check running", { ...further, state: "registering", ...checking }, "pending"],
+    ["expired", { ...further, state: "needs-reauth" }, "no"],
+    ["never signed in", { ...further, state: "not-authorized" }, "no"],
+    ["API key", { ...further, kind: "apiKey" }, "yes"],
+  ] as const;
+  const runs = (refusal: unknown) => refusal === undefined;
+  for (const [name, row, seat] of agents) {
+    const signed = { ...row, authorizedBy: { subject: person } };
+    expect(loginSeat(signed), name).toBe(seat);
+    expect(runs(turnRefusal({ agent: signed, signer: person, person })), name).toBe(seat !== "no");
+    expect(loginSeat(row), `${name}, nobody recorded`).toBe("no");
+    expect(runs(turnRefusal({ agent: row, signer: undefined, person })), name).toBe(false);
+  }
+  for (const [name, row, seat] of furthers) {
+    const turn = { state: row.state, token: false, person };
+    expect(loginSeat({ ...row, signedInBy: person }), name).toBe(seat);
+    expect(runs(loginTurnRefusal({ ...turn, signer: person })), name).toBe(seat !== "no");
+    expect(loginSeat(row), `${name}, nobody recorded`).toBe("no");
+    expect(runs(loginTurnRefusal({ ...turn, signer: undefined })), name).toBe(false);
+  }
+});
+
 // witness: packages/shared/src/mateSignInAnswer.ts | row.verification?.status === "checking" && row.providerAuth === "unknown" → false
 it("SH39: A login check with no earlier answer leaves its seat pending, an inconclusive check follows the login flag when there is one, and a stand-in counts once its probe answers; breaks: an expired login reads signed in at each restart", () => {
-  const oauth = { state: "authorized", credPresent: true, providerAuth: "unknown" } as const;
+  const signer = ZeropsUserId.make("person");
+  const oauth = {
+    state: "authorized",
+    credPresent: true,
+    providerAuth: "unknown",
+    authorizedBy: { subject: signer },
+  } as const;
   // Claude's `loggedIn` true and false answers in agentSignIn's ZS1 reach this seam as providerAuth.
   const loggedIn = { ...oauth, providerAuth: "authenticated" } as const;
   const loggedOut = { ...oauth, providerAuth: "unauthenticated" } as const;
@@ -752,8 +802,8 @@ it("SH39: A login check with no earlier answer leaves its seat pending, an incon
   const refused = { status: "unauthenticated" } as const;
   const authenticated = { status: "authenticated" } as const;
   const projectToken = { state: "authorized-token" } as const;
-  const extra = { kind: "subscription", state: "registering" } as const;
-  const apiKey = { kind: "apiKey" } as const;
+  const extra = { kind: "subscription", state: "registering", signedInBy: signer } as const;
+  const apiKey = { kind: "apiKey", signedInBy: signer } as const;
   const loginCases = [
     [{ ...loggedIn, verification: authenticated }, "yes"],
     [{ ...loggedOut, verification: refused }, "no"],

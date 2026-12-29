@@ -7,29 +7,38 @@ import {
 
 import { openCodeRunsOnKey, type OpenCodeProviderFields } from "./openCodeKeyProviders.ts";
 import type { ReadState } from "./readState.ts";
-import { classifyZeropsAgentAuth, isAgentWithoutSignInReady } from "./zeropsAgentAuth.ts";
+import {
+  classifyZeropsAgentAuth,
+  isAgentWithoutSignInReady,
+  mateLoginState,
+} from "./zeropsAgentAuth.ts";
 
 export type SignInSeat = "yes" | "no" | "pending";
 
 type DefaultLogin = Pick<
   ZeropsAgentAuth,
-  "state" | "credPresent" | "providerAuth" | "verification"
+  "state" | "credPresent" | "providerAuth" | "verification" | "authorizedBy"
 >;
-type ExtraLogin = Pick<ZeropsLogin, "state" | "kind" | "verification">;
+type ExtraLogin = Pick<ZeropsLogin, "state" | "kind" | "verification" | "signedInBy">;
 
-/** A personal login. The project token has its own seat. */
+/**
+ * A personal login. Without a recorded signer it is "no", because its turn is refused
+ * (`loginTurnRefusal`). The project token has its own seat.
+ */
 export function loginSeat(row: DefaultLogin | ExtraLogin): SignInSeat {
   if ("providerAuth" in row) {
     const auth = classifyZeropsAgentAuth(row);
     if (auth.kind !== "authorized" || auth.token) return "no";
+    if (mateLoginState(auth.kind, false, row.authorizedBy?.subject) !== "authorized") return "no";
     // The owner retains a definite provider answer while refreshing the check.
     return row.verification?.status === "checking" && row.providerAuth === "unknown"
       ? "pending"
       : "yes";
   }
-  if (row.state === "authorized") return "yes";
+  const state = mateLoginState(row.state, false, row.signedInBy);
+  if (state === "authorized") return "yes";
   return row.kind === "subscription" &&
-    row.state === "registering" &&
+    state === "registering" &&
     row.verification?.status === "checking"
     ? "pending"
     : "no";
