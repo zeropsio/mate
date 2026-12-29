@@ -146,7 +146,7 @@ function MenuItem({
   return (
     <MenuPrimitive.Item
       className={cn(
-        "[&>svg]:-mx-0.5 flex min-h-8 cursor-pointer select-none items-center gap-2 rounded-control px-2 py-1 text-body text-foreground outline-none data-disabled:pointer-events-none data-disabled:cursor-not-allowed aria-disabled:cursor-not-allowed data-highlighted:bg-item-hover data-inset:ps-8 data-[variant=destructive]:text-destructive-foreground data-disabled:opacity-64 aria-disabled:opacity-64 sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&>svg:not([class*='opacity-'])]:opacity-80 [&>svg:not([class*='size-'])]:size-4.5 sm:[&>svg:not([class*='size-'])]:size-4 [&>svg:not([class*='text-'])]:text-muted-foreground data-[variant=destructive]:[&>svg:not([class*='text-'])]:text-current [&>svg]:pointer-events-none [&>svg]:shrink-0",
+        "[&>svg]:-mx-0.5 flex min-h-8 cursor-pointer select-none items-center gap-2 rounded-control px-2 py-1 text-body text-foreground outline-none data-disabled:pointer-events-none data-disabled:cursor-not-allowed aria-disabled:cursor-not-allowed highlighted:bg-item-hover data-inset:ps-8 data-[variant=destructive]:text-destructive-foreground data-disabled:opacity-64 aria-disabled:opacity-64 sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&>svg:not([class*='opacity-'])]:opacity-80 [&>svg:not([class*='size-'])]:size-4.5 sm:[&>svg:not([class*='size-'])]:size-4 [&>svg:not([class*='text-'])]:text-muted-foreground data-[variant=destructive]:[&>svg:not([class*='text-'])]:text-current [&>svg]:pointer-events-none [&>svg]:shrink-0",
         variant === "ghost" &&
           buttonVariants({
             variant: "ghost",
@@ -177,7 +177,7 @@ function MenuEndLink({ className, closeOnClick = true, ...props }: MenuPrimitive
     <MenuPrimitive.LinkItem
       closeOnClick={closeOnClick}
       className={cn(
-        "absolute inset-y-1 end-1 flex aspect-square cursor-pointer items-center justify-center rounded-control text-muted-foreground outline-none data-highlighted:bg-item-hover data-highlighted:text-foreground [&>svg]:pointer-events-none [&>svg]:size-4 [&>svg]:shrink-0",
+        "absolute inset-y-1 end-1 flex aspect-square cursor-pointer items-center justify-center rounded-control text-muted-foreground outline-none highlighted:bg-item-hover highlighted:text-foreground [&>svg]:pointer-events-none [&>svg]:size-4 [&>svg]:shrink-0",
         className,
       )}
       data-slot="menu-end-link"
@@ -242,7 +242,7 @@ function MenuCheckboxItem({
     <MenuPrimitive.CheckboxItem
       checked={checked}
       className={cn(
-        "grid min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-pointer items-center gap-2 rounded-control py-1 ps-2 text-body text-foreground outline-none data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-highlighted:bg-item-hover data-disabled:opacity-64 sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "grid min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-pointer items-center gap-2 rounded-control py-1 ps-2 text-body text-foreground outline-none data-disabled:pointer-events-none data-disabled:cursor-not-allowed highlighted:bg-item-hover data-disabled:opacity-64 sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         variant === "switch"
           ? "grid-cols-[1fr_auto] gap-4 pe-1.5"
           : "grid-cols-[1rem_minmax(0,1fr)] pe-4",
@@ -299,13 +299,13 @@ function MenuRadioGroup(props: MenuPrimitive.RadioGroup.Props) {
 type MenuRadioItemVariant = "fill" | "check" | "segment";
 
 const RADIO_ITEM_VARIANT: Record<MenuRadioItemVariant, string> = {
-  fill: "[&_svg]:-mx-0.5 flex min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] items-center rounded-control px-2 py-1 text-body text-foreground data-checked:bg-item-picked data-highlighted:not-data-checked:bg-item-hover sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
+  fill: "[&_svg]:-mx-0.5 flex min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] items-center rounded-control px-2 py-1 text-body text-foreground data-checked:bg-item-picked highlighted:not-data-checked:bg-item-hover sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
   check:
-    "grid min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-control py-1 ps-2 pe-4 text-body text-foreground data-highlighted:bg-item-hover sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
+    "grid min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-control py-1 ps-2 pe-4 text-body text-foreground highlighted:bg-item-hover sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
   segment:
     // Three share one row of the track, more stand two to a row (`MenuSwitch`): four choices keep
     // their words whole within the menu's width, "Creation date" never cut.
-    "flex min-h-6 items-center justify-center whitespace-nowrap rounded-control px-2 font-medium text-muted-foreground text-caption pointer-coarse:min-h-10 data-checked:bg-popover data-checked:text-foreground data-checked:shadow-xs data-checked:ring-1 data-checked:ring-border data-highlighted:text-foreground",
+    "flex min-h-6 items-center justify-center whitespace-nowrap rounded-control px-2 font-medium text-muted-foreground text-caption pointer-coarse:min-h-10 data-checked:bg-popover data-checked:text-foreground data-checked:shadow-xs data-checked:ring-1 data-checked:ring-border highlighted:text-foreground",
 };
 
 function MenuRadioItem({
@@ -451,7 +451,7 @@ function MenuSubTrigger({
         // with theirs. Scoped away from the last child because the chevron is
         // also a direct svg — on a sub-trigger with no leading icon it is the
         // only one, and these rules would take away its `ms-auto` alignment.
-        "[&>svg:not(:last-child)]:-mx-0.5 flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 text-body text-foreground outline-none data-disabled:cursor-not-allowed data-disabled:pointer-events-none data-highlighted:bg-item-hover data-popup-open:bg-item-hover data-inset:ps-8 data-disabled:opacity-64 sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground [&>svg:not(:last-child):not([class*='opacity-'])]:opacity-80 [&_svg]:pointer-events-none [&>svg]:shrink-0",
+        "[&>svg:not(:last-child)]:-mx-0.5 flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 text-body text-foreground outline-none data-disabled:cursor-not-allowed data-disabled:pointer-events-none highlighted:bg-item-hover data-popup-open:bg-item-hover data-inset:ps-8 data-disabled:opacity-64 sm:min-h-7 pointer-coarse:min-h-11 sm:pointer-coarse:min-h-11 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground [&>svg:not(:last-child):not([class*='opacity-'])]:opacity-80 [&_svg]:pointer-events-none [&>svg]:shrink-0",
         density === "roomy" && "min-h-8 gap-3 sm:min-h-8",
         density === "touch" && "min-h-10 sm:min-h-10",
         className,

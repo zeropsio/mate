@@ -22,15 +22,18 @@ export function hearWorker(
   if (conversation !== null) ports[0]?.postMessage(seesConversation(conversation));
 }
 
-/** One pressed before this page ran is taken as it starts, so a press that started the app opens too. */
-export function followShellPresses(open: (path: string) => void): void {
+/**
+ * One pressed before this page ran is taken as it starts, so a press that started the app opens too.
+ * `quiet`: the person chose that an open Mate says nothing.
+ */
+export function followShellPresses(open: (path: string) => void, quiet: () => boolean): void {
   const { bell } = shell();
   if (bell === undefined) return;
   const take = async () => {
     const pressed = await bell.takePressed();
     if (pressed !== null) openPressed(ringOf(pressed).path, open);
   };
-  bell.onRinging?.(seesConversation);
+  bell.onRinging?.((conversation) => quiet() || seesConversation(conversation));
   bell.onPressed(() => void take());
   void take();
 }

@@ -29,16 +29,12 @@ export function useRememberPosition(
   const rememberPosition = useCallback((): boolean | undefined => {
     const state = listRef.current?.getState?.();
     // Nothing is the person's place while the list is still being placed.
-    if (
-      noticeResizeRef.current !== null ||
-      restoringReadingPosition ||
-      !listPlaced ||
-      state === undefined ||
-      state.data !== rows
-    ) {
+    if (restoringReadingPosition || !listPlaced || state === undefined || state.data !== rows) {
       return undefined;
     }
     const isAtEnd = resolveTimelineIsAtEnd(state);
+    // A notice or a turned phone changed the room under a kept place: it stays the place.
+    if (noticeResizeRef.current !== null) return isAtEnd;
     const anchor = state.data.length ? resolveTimelineScrollAnchor(state) : undefined;
     const row = anchor === undefined ? undefined : state.elementAtIndex(anchor.index);
     const element = listRef.current?.getScrollableNode();

@@ -15,6 +15,34 @@
   }
 }
 
+/* A pressable item under the pointer or stepped to by keys (`lit`), and an open menu's or list's one
+   item in hand (`highlighted`). A finger leaves both marks where it last was, so without a hovering
+   pointer only the item pressed now lights. */
+@custom-variant lit {
+  @media (any-hover: hover) {
+    &:is(:hover, [data-highlighted]) {
+      @slot;
+    }
+  }
+  @media not (any-hover: hover) {
+    &:active {
+      @slot;
+    }
+  }
+}
+@custom-variant highlighted {
+  @media (any-hover: hover) {
+    &[data-highlighted] {
+      @slot;
+    }
+  }
+  @media not (any-hover: hover) {
+    &:is(:active, :focus-visible) {
+      @slot;
+    }
+  }
+}
+
 /* A transition is a picture over a live page, never a cover: a browser gives no press to what a
    transition has captured of the page it opens. So the page being left is captured, and it lets
    presses through; of the next one only layers that hold no press are (a place's words and surfaces,

@@ -1744,7 +1744,7 @@ const ROWS =
  * it stands picked.
  */
 const ROW =
-  "group/task relative col-span-full grid min-w-0 grid-cols-subgrid [&:hover>[data-press]:not([data-picked])]:bg-item-hover";
+  "group/task relative col-span-full grid min-w-0 grid-cols-subgrid any-hover:[&:hover>[data-press]:not([data-picked])]:bg-item-hover [&:active>[data-press]:not([data-picked])]:bg-item-hover";
 const PRESS = "col-span-full row-start-1 grid grid-cols-subgrid items-center";
 
 /**

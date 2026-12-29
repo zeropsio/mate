@@ -41,6 +41,10 @@ final class BellTests: XCTestCase {
     XCTAssertFalse(other)
     XCTAssertFalse(none)
 
+    await show("mateShell.bell.onRinging(() => true)", at: Origins.live.web)
+    let quietForAll = await sees("")
+    XCTAssertTrue(quietForAll)
+
     await show("", at: Origins.live.web)
     let unsaid = await sees("env/talk")
     XCTAssertFalse(unsaid)

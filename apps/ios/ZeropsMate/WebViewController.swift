@@ -10,6 +10,10 @@ final class WebViewController: UIViewController {
   private let files = Files()
   private let bridge: Bridge
   private let network = NWPathMonitor()
+  /// Stands in for WebKit's swipe back, which draws the page before under the finger, while our page
+  /// holds it.
+  private let heldBack = UIScreenEdgePanGestureRecognizer()
+  private var letGo: Task<Void, Never>?
   private var watched: [NSKeyValueObservation] = []
   /// A window our page opened before it knew the address (`window.open("")`): it is shown, or handed
   /// to Safari, once it goes somewhere.
@@ -37,6 +41,12 @@ final class WebViewController: UIViewController {
     web.navigationDelegate = self
     web.uiDelegate = self
     web.allowsBackForwardNavigationGestures = true
+    heldBack.edges = .left
+    heldBack.isEnabled = false
+    heldBack.delegate = self
+    heldBack.addTarget(self, action: #selector(swipedBack))
+    web.addGestureRecognizer(heldBack)
+    bridge.onHoldBack = { [weak self] in self?.holdBack($0) }
     // The page scrolls inside itself and draws under the clock and the home bar by its own insets.
     web.scrollView.bounces = false
     web.scrollView.contentInsetAdjustmentBehavior = .never
@@ -93,8 +103,8 @@ final class WebViewController: UIViewController {
 
     Bell.shared.sees = { [weak self] conversation, answer in
       // A window over the page hides the conversation, and the page does not know of it.
-      guard let self, presentedViewController == nil else { return answer(false) }
-      bridge.sees(conversation, answer)
+      guard let self else { return answer(false) }
+      bridge.sees(presentedViewController == nil ? conversation : "", answer)
     }
     Bell.shared.onPress = { [weak self] in self?.pressed() }
   }
@@ -135,6 +145,28 @@ final class WebViewController: UIViewController {
     } else {
       bridge.press()
     }
+  }
+
+  /// A press beside a menu may close it, and so let go of the swipe, while the same finger still
+  /// swipes: WebKit gets the next one.
+  private func holdBack(_ held: Bool) {
+    letGo?.cancel()
+    if held || heldBack.numberOfTouches == 0 {
+      web.allowsBackForwardNavigationGestures = !held
+      heldBack.isEnabled = held
+    } else {
+      letGo = Task { [weak self] in
+        try? await Task.sleep(for: .milliseconds(100))
+        if !Task.isCancelled { self?.holdBack(false) }
+      }
+    }
+  }
+
+  @objc private func swipedBack() {
+    guard heldBack.state == .ended, heldBack.translation(in: web).x > 40,
+      heldBack.velocity(in: web).x >= 0
+    else { return }
+    bridge.back()
   }
 
   func retryIfFailed() {
@@ -243,7 +275,9 @@ extension WebViewController: WKNavigationDelegate {
   }
 
   func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-    if webView === web, failed { reached() }
+    guard webView === web else { return }
+    holdBack(false)
+    if failed { reached() }
   }
 
   func webView(
@@ -269,6 +303,13 @@ extension WebViewController: WKNavigationDelegate {
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     if webView === web { load(ownAddress ?? origins.web) }
   }
+}
+
+extension WebViewController: UIGestureRecognizerDelegate {
+  /// The page keeps its own scrolling and presses beside the held swipe.
+  func gestureRecognizer(
+    _ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+  ) -> Bool { true }
 }
 
 extension WebViewController: WKUIDelegate {

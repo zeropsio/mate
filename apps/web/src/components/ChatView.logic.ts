@@ -1128,11 +1128,19 @@ export function sendStepAfterUploads(input: {
  */
 type QueuedSendOutcome =
   | { readonly action: "requeue" }
-  | { readonly action: "hold"; readonly reason: string; readonly unanswered?: true }
+  | {
+      readonly action: "hold";
+      readonly reason: string;
+      readonly unanswered?: true;
+      /** It goes again by itself this much later. */
+      readonly againInMs?: number;
+    }
   | { readonly action: "drop"; readonly reason: string };
 
 /** How many times a send interrupted goes back before it is held for the person. */
 const QUEUED_SEND_RETRIES = 3;
+/** How long one held unanswered waits before it goes again by itself. */
+const QUEUED_SEND_AGAIN_MS = 15_000;
 
 const errorWords = (error: unknown): string | undefined => {
   if (typeof error !== "object" || error === null || !("message" in error)) return undefined;
@@ -1143,12 +1151,18 @@ const errorWords = (error: unknown): string | undefined => {
 /**
  * A send that did not go. A failure of the moment — the command interrupted, the link dropped,
  * the Mate's answer never here, the account's access still being read when its wait ran out — goes back unheld for
- * the drain to send once the link and the gates allow, up to {@link QUEUED_SEND_RETRIES} times.
+ * the drain to send once the link and the gates allow, up to {@link QUEUED_SEND_RETRIES} times, then
+ * stands held for a while between its attempts. One the Mate may take twice (`once` false: the crew's)
+ * never goes again by itself.
  * A refusal with words — D6, an upload, the server's own — is held with them, for its bubble to
  * say and the person to retry; a press too late to go on with a run that broke off is dropped
  * with them, since sending it again could only be refused again.
  */
-export function queuedSendOutcome(failure: QueuedSendFailure, retries: number): QueuedSendOutcome {
+export function queuedSendOutcome(
+  failure: QueuedSendFailure,
+  retries: number,
+  once = true,
+): QueuedSendOutcome {
   switch (failure.kind) {
     case "upload-failed":
       return { action: "hold", reason: "An attachment didn't upload." };
@@ -1167,12 +1181,19 @@ export function queuedSendOutcome(failure: QueuedSendFailure, retries: number): 
         sendUnanswered(error) ||
         isTransportConnectionErrorMessage(words);
       if (momentary) {
+        if (!once)
+          return {
+            action: "hold",
+            reason: "Couldn't reach it. Retry when it's back.",
+            unanswered: true,
+          };
         return retries < QUEUED_SEND_RETRIES
           ? { action: "requeue" }
           : {
               action: "hold",
-              reason: "Couldn't reach it. Retry when it's back.",
+              reason: "Couldn't reach it. It sends itself when it's back.",
               unanswered: true,
+              againInMs: QUEUED_SEND_AGAIN_MS,
             };
       }
       if (continueTooLate(error)) {

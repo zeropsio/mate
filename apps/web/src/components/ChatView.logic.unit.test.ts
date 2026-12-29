@@ -64,6 +64,28 @@ it("RPB-NO-ANSWER: A send whose answer never came goes again by itself, then sta
   expect(queuedSendOutcome(cut, 99)).toMatchObject({ action: "hold", unanswered: true });
 });
 
+// witness: apps/web/src/components/ChatView.logic.ts |         if (!once) →         if (false)
+it("RPB-SENDS-ITSELF: A message no Mate answered says it sends itself and names when it goes again; one of a crew, which could land twice, waits for Retry; breaks: the line asks for a Retry while the message goes by itself, or a crew's lead reads it twice", () => {
+  const cut = {
+    kind: "error" as const,
+    error: new OrchestrationDispatchCommandError({
+      message: "The Mate did not answer.",
+      cause: new EngineOperationFailed({ outcome: "unresolved", message: "No answer." }),
+    }),
+  };
+  expect(queuedSendOutcome(cut, 99)).toEqual({
+    action: "hold",
+    unanswered: true,
+    againInMs: 15_000,
+    reason: "Couldn't reach it. It sends itself when it's back.",
+  });
+  expect(queuedSendOutcome(cut, 0, false)).toEqual({
+    action: "hold",
+    unanswered: true,
+    reason: "Couldn't reach it. Retry when it's back.",
+  });
+});
+
 // witness: apps/web/src/components/ChatView.logic.ts | aim: newest.about ?? null }; → ...(newest.about === undefined ? {} : { aim: newest.about }) };
 it("RPB-STOP-ORDER: Two messages a Stop took back return to the composer oldest first, after what the person typed, aimed where the newest one was aimed, at no Draft when it was aimed at none; a refused send goes back only into an empty composer; breaks: a Stop over a message aimed at Draft #7 and a newer one aimed at none leaves the composer aimed at #7", () => {
   const about = { kind: "change" as const, appId: "app-1", number: 7 };

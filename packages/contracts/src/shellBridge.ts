@@ -12,6 +12,10 @@ export interface ShellBridge {
   readonly onShared?: (listener: () => void) => () => void;
   /** This device's own notifications, which ring with the app closed. */
   readonly bell?: ShellBell;
+  /** While held, the swipe from the left edge leaves the page where it is and calls `onBack`. */
+  readonly holdBack?: (held: boolean) => Promise<void>;
+  /** Calls back at each such swipe; returns the way to stop. */
+  readonly onBack?: (listener: () => void) => () => void;
 }
 
 export interface ShellBell {
@@ -32,10 +36,11 @@ export interface ShellBell {
   /** Calls back at each press while the page is open; returns the way to stop. */
   readonly onPressed: (listener: () => void) => () => void;
   /**
-   * Asks as a notification comes while the app is open: one of a `conversation`
-   * (`<environment>/<thread>`) the page says the person sees stays quiet. Returns the way to stop.
+   * Asks as a notification comes while the app is open whether it stays quiet: its `conversation`
+   * (`<environment>/<thread>`), empty where it speaks of none or a window of the app's own hides the
+   * page. Returns the way to stop.
    */
-  readonly onRinging?: (sees: (conversation: string) => boolean) => () => void;
+  readonly onRinging?: (quiet: (conversation: string) => boolean) => () => void;
 }
 
 export interface SharedFile {

@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from "vite-plus/test";
 
+import { otherChatsNotice } from "../threadNotifications";
 import { useInFront } from "../zerops/inFront";
 import { followShellPresses } from "./notificationPress";
 
@@ -15,7 +16,7 @@ const settled = async () => {
 const push = { title: "Finn", body: "", orgId: "org", environmentId: "env", threadId: "talk" };
 
 /** The iPhone app around the page, started by a press of `waiting`. */
-function app(waiting: unknown) {
+function app(waiting: unknown, onRinging?: (quiet: (conversation: string) => boolean) => void) {
   let pressed = waiting;
   let heard = () => {};
   const bell = {
@@ -24,6 +25,7 @@ function app(waiting: unknown) {
       pressed = null;
       return taken;
     },
+    onRinging,
     onPressed: (listener: () => void) => {
       heard = listener;
       return () => {};
@@ -31,7 +33,7 @@ function app(waiting: unknown) {
   };
   Object.defineProperty(globalThis, "window", {
     configurable: true,
-    value: { mateShell: { bell } },
+    value: { mateShell: { bell }, location: { pathname: "/" } },
   });
   return (next: unknown) => {
     pressed = next;
@@ -43,7 +45,10 @@ function app(waiting: unknown) {
 it("SW-BELL-SHELL-PRESS: A press opens its conversation once, whether it started the app or came to an open one; breaks: a pressed notification opens Mate at the page left last.", async () => {
   const press = app(push);
   const opened: string[] = [];
-  followShellPresses((path) => opened.push(path));
+  followShellPresses(
+    (path) => opened.push(path),
+    () => false,
+  );
   await settled();
   expect(opened).toEqual(["/org/org/env/talk"]);
   press({ ...push, threadId: "next" });
@@ -56,8 +61,25 @@ it("SW-BELL-PRESS-OVER: A press closes the phone's menu lying over the page it o
   app(push);
   const order: string[] = [];
   const end = useInFront.subscribe(() => order.push("folded"));
-  followShellPresses(() => order.push("opened"));
+  followShellPresses(
+    () => order.push("opened"),
+    () => false,
+  );
   await settled();
   end();
   expect(order).toEqual(["opened", "folded"]);
+});
+
+// witness: apps/web/src/appShell/notificationPress.ts | quiet() || → false ||
+it("SW-BELL-NOTHING: Nothing chosen for while Mate is open keeps every banner off an open app, and a sound chosen lets them come; breaks: a person who chose Nothing gets a banner over the chat they write in.", () => {
+  let asks = (_conversation: string) => false;
+  app(null, (quiet) => (asks = quiet));
+  let notificationMode: "off" | "sound" = "off";
+  followShellPresses(
+    () => {},
+    () => otherChatsNotice({ inAppNotificationsEnabled: false, notificationMode }) === "off",
+  );
+  expect(asks("env/other")).toBe(true);
+  notificationMode = "sound";
+  expect(asks("env/other")).toBe(false);
 });

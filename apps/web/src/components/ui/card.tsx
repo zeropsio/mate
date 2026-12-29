@@ -101,7 +101,7 @@ const cardVariants = cva("", {
      * card lights like every pressable item, on a page, a card and a tray alike.
      */
     pressable: {
-      true: "cursor-pointer text-start outline-none transition-[background-color,box-shadow] duration-150 ease-out-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background [:hover,:focus-visible,[data-highlighted]]:inset-shadow-[0_0_0_100vmax_var(--color-item-hover)]",
+      true: "cursor-pointer text-start outline-none transition-[background-color,box-shadow] duration-150 ease-out-strong focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background lit:inset-shadow-[0_0_0_100vmax_var(--color-item-hover)] focus-visible:inset-shadow-[0_0_0_100vmax_var(--color-item-hover)]",
       false: "",
     },
     picked: {

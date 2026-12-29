@@ -44,6 +44,8 @@ export interface QueuedComposerMessage {
    * user pressing send. It waits for Send now instead of leaving on its own.
    */
   holdUntilUserAction?: boolean;
+  /** Held as its Mate gave no answer: when it goes again by itself, once nothing gates it. */
+  againAt?: number;
   /** Why its send was refused, in the refusal's own words; its bubble says it. */
   heldReason?: string;
   /**
@@ -108,13 +110,14 @@ interface QueuedMessageStoreState {
     message: QueuedComposerMessage,
     reason?: string,
     unanswered?: ComposerSendIds,
+    againAt?: number,
   ) => void;
   /**
    * Puts a message whose send was interrupted back at the head, unheld and counted: the drain
    * sends it again once the link and the gates allow.
    */
   requeueAtFront: (threadKey: string, message: QueuedComposerMessage) => void;
-  /** The person's Retry: the held message's hold and reason go. Null when already gone. */
+  /** The person's Retry, or its time to go again: its hold and reason go. Null when already gone. */
   release: (
     threadKey: string,
     id: string,
@@ -204,24 +207,25 @@ export const useQueuedMessageStore = create<QueuedMessageStoreState>()((set, get
       });
       return entry;
     },
-    holdAtFront: (threadKey, message, reason, unanswered) => {
-      const { heldReason: _was, sendIds: _ids, ...rest } = message;
+    holdAtFront: (threadKey, message, reason, unanswered, againAt) => {
+      const { heldReason: _was, sendIds: _ids, againAt: _at, ...rest } = message;
       putAtFront(threadKey, {
         ...rest,
         holdUntilUserAction: true,
         ...(unanswered === undefined ? {} : { sendIds: unanswered }),
         ...(reason === undefined ? {} : { heldReason: reason }),
+        ...(againAt === undefined ? {} : { againAt }),
       });
     },
     requeueAtFront: (threadKey, message) => {
-      const { holdUntilUserAction: _held, heldReason: _reason, ...rest } = message;
+      const { holdUntilUserAction: _held, heldReason: _reason, againAt: _at, ...rest } = message;
       putAtFront(threadKey, { ...rest, retries: (message.retries ?? 0) + 1 });
     },
     release: (threadKey, id, sendIds) => {
       const entry = get().queuesByThreadKey[threadKey]?.find((message) => message.id === id);
       if (!entry) return null;
       // The ids stay only where no answer came (`holdAtFront`): the Mate may have taken it.
-      const { holdUntilUserAction: _held, heldReason: _reason, ...rest } = entry;
+      const { holdUntilUserAction: _held, heldReason: _reason, againAt: _at, ...rest } = entry;
       const released = sendIds === undefined ? rest : { ...rest, sendIds };
       set((state) => ({
         queuesByThreadKey: {

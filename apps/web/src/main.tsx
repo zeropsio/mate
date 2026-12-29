@@ -16,6 +16,7 @@ import {
 import { AppRoot } from "./AppRoot";
 import { keepBootFrame, rememberBootPageOnLeave } from "./zerops/bootFrame";
 import { appBasePath } from "./basePath";
+import { backClosesLayer } from "./lib/backClosesLayer";
 import { followPhoneKeyboard } from "./lib/phoneKeyboard";
 import { keepChatLinkCode } from "./zerops/chatLinkCode";
 import { githubReturn } from "./components/zerops/github/githubReturn";
@@ -26,6 +27,7 @@ import { hearBrowserErrors, hearCaughtRender } from "./zerops/browserErrors";
 import { appShellWorkerMode, startAppShellWorker } from "./appShell/appShellClient";
 import { followShellPresses, hearWorker } from "./appShell/notificationPress";
 import { isHostedStaticApp } from "./hostedPairing";
+import { quietWhileOpen } from "./threadNotifications";
 
 // Every Zerops link and the sign-in hand-over go to this build's Zerops app.
 configureZeropsGui(import.meta.env.VITE_ZEROPS_APP_URL);
@@ -42,7 +44,9 @@ githubReturn();
 // The try of a call that sees a shared window (`call-sees=`) is kept in this browser alone.
 takeSightSwitch();
 
-const router = getRouter(createBrowserHistory());
+const history = createBrowserHistory();
+backClosesLayer(history);
+const router = getRouter(history);
 // What breaks from here on is told to HQ's log, with nothing of what a person wrote.
 hearBrowserErrors(() => router.state.matches.at(-1)?.routeId);
 // Each opening of a page, timed to the first paint of its words, for HQ's open line.
@@ -75,7 +79,7 @@ if ("serviceWorker" in navigator)
   navigator.serviceWorker.addEventListener("message", (event: MessageEvent<unknown>) =>
     hearWorker(event, openPath),
   );
-followShellPresses(openPath);
+followShellPresses(openPath, quietWhileOpen);
 
 followPhoneKeyboard();
 

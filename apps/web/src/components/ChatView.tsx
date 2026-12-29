@@ -4970,6 +4970,7 @@ function ConversationView(props: ChatViewProps) {
     nextQueuedMessage !== null && blockedByRequest(nextQueuedMessage.fromCall === true);
   // The Mate's engine goes on after a usage limit whatever stands open, as it does at the reset.
   const continueWaitsOnAnswer = queueBlockedByPendingRequest && !engineConversation && !inCrewChat;
+  const releaseQueued = useQueuedMessageStore((state) => state.release);
   // A queued send in flight is waited for here: the next one never leaves on its boundary.
   const queuedSendInFlight = useQueuedMessageStore((state) =>
     activeThreadKey ? state.queuedSendByThreadKey[activeThreadKey] : undefined,
@@ -4997,6 +4998,21 @@ function ConversationView(props: ChatViewProps) {
     if (!isQueuedMessageDue(nextQueuedMessage)) return;
     sendQueuedMessage(nextQueuedMessage);
   }, [isSendBusy, nextQueuedMessage, nextBlockedByRequest, queueSendGate]);
+  // One its Mate never answered goes again by itself, once that Mate is in reach.
+  useEffect(() => {
+    const { id, againAt } = nextQueuedMessage ?? {};
+    if (id === undefined || againAt === undefined || !activeThreadKey) return;
+    if (isSendBusy || nextBlockedByRequest || queueSendGate) return;
+    const timer = setTimeout(() => releaseQueued(activeThreadKey, id), againAt - Date.now());
+    return () => clearTimeout(timer);
+  }, [
+    activeThreadKey,
+    isSendBusy,
+    nextQueuedMessage,
+    nextBlockedByRequest,
+    queueSendGate,
+    releaseQueued,
+  ]);
 
   // The row handlers are read from refs at call-time so their identity stays
   // stable and does not bust the timeline's row context on every render.
@@ -5017,7 +5033,7 @@ function ConversationView(props: ChatViewProps) {
       // leaves it for the drain rather than held again with nothing to say.
       const released =
         message.holdUntilUserAction && activeThreadKey
-          ? (useQueuedMessageStore.getState().release(activeThreadKey, id) ?? message)
+          ? (releaseQueued(activeThreadKey, id) ?? message)
           : message;
       void onSend(undefined, released.submissionIntent, released);
     },

@@ -181,7 +181,7 @@ function CommandItem({
     <AutocompleteItem
       className={cn(
         "py-1.5",
-        active !== undefined && "cursor-pointer [:hover,[data-highlighted]]:bg-transparent",
+        active !== undefined && "cursor-pointer lit:bg-transparent",
         active && "bg-item-hover!",
         className,
       )}

@@ -93,9 +93,9 @@ export function NotificationSettingsView({
 
 /** HQ rings for a person's release request; an open desktop window rings for its Mates alone. */
 const WHAT_RINGS = {
-  window: "A question, a plan to approve, or a stop on an error, while Mate is open",
+  window: "A question, an approval, or a stop on an error, while Mate is open",
   device:
-    "A question, a plan or a release to approve, or a stop on an error, also with Mate closed",
+    "A question, an approval, a release request, or a stop on an error, also with Mate closed",
 };
 
 /** Only an app on the home screen rings on an iPhone, so there the way to it stands for the switch. */

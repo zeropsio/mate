@@ -699,10 +699,7 @@ export function useConversationSend(input: ConversationSendInput) {
         settleQueuedSend(activeThreadKey, null);
         const store = useQueuedMessageStore.getState();
         // The crew takes a message under no id, so one it may have taken never goes again by itself.
-        const outcome = queuedSendOutcome(
-          failure,
-          route.kind === "crew" ? Number.POSITIVE_INFINITY : (message.retries ?? 0),
-        );
+        const outcome = queuedSendOutcome(failure, message.retries ?? 0, route.kind !== "crew");
         if (outcome.action === "drop") {
           store.remove(activeThreadKey, message.id);
           settleSavedSend(message.savedSend, "accepted");
@@ -718,6 +715,7 @@ export function useConversationSend(input: ConversationSendInput) {
             message,
             outcome.reason,
             outcome.unanswered === true ? attemptIds : undefined,
+            outcome.againInMs === undefined ? undefined : Date.now() + outcome.againInMs,
           );
           settleSavedSend(message.savedSend, "failed");
         }

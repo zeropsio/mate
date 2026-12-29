@@ -438,6 +438,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useRingingMates",
       "RingingOrganization",
       "useOtherChatsNotice",
+      "otherChatsNotice",
+      "quietWhileOpen",
       "hasDesktopNotifications",
       "hasNotificationSound",
     ],

@@ -10,6 +10,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
   private weak var web: WKWebView?
   /// Copies iOS made of what a person shared, until the page takes them.
   private var shared: [URL] = []
+  /// Our page holds the swipe back while something of its own lies over it.
+  var onHoldBack: (Bool) -> Void = { _ in }
 
   init(_ web: WKWebView, origins: Origins) {
     self.origins = origins
@@ -36,6 +38,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
       Object.defineProperty(window, "mateShell", { value: Object.freeze({
         takeShared: () => ask("takeShared"),
         onShared: hears("mateshell:shared"),
+        holdBack: (held) => ask(held ? "back.hold" : "back.release"),
+        onBack: hears("mateshell:back"),
         bell: Object.freeze({
           app: "\(Bundle.main.bundleIdentifier ?? "")",
           \(Self.bell.map { "\($0): () => ask('bell.\($0)')," }.joined(separator: " "))
@@ -56,10 +60,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     web?.evaluateJavaScript("dispatchEvent(new Event('mateshell:shared'))")
   }
 
-  /// Whether our page says the person sees `conversation`; not so where it gives no answer within a
-  /// second, as a notification shown twice costs less than one missed.
+  /// Whether our page says a notification of `conversation` (empty: of none in sight) stays quiet; not
+  /// so where it gives no answer within a second, as one shown twice costs less than one missed.
   func sees(_ conversation: String, _ answer: @escaping (Bool) -> Void) {
-    guard let web, !conversation.isEmpty, origins.isOurs(web.url) else { return answer(false) }
+    guard let web, origins.isOurs(web.url) else { return answer(false) }
     var waiting = true
     let once = { (seen: Bool) in
       guard waiting else { return }
@@ -72,6 +76,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
       arguments: ["detail": conversation], in: nil, in: .page
     ) { said in once((try? said.get()) as? Bool == true) }
   }
+
+  func back() { web?.evaluateJavaScript("dispatchEvent(new Event('mateshell:back'))") }
 
   func press() { web?.evaluateJavaScript("dispatchEvent(new Event('mateshell:pressed'))") }
 
@@ -86,6 +92,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
       let files = shared
       shared = []
       return (files.map(Self.handOver), nil)
+    case "back.hold", "back.release":
+      onHoldBack(message.body as? String == "back.hold")
+      return (NSNull(), nil)
     case "bell.permission": return (await Bell.shared.permission(), nil)
     case "bell.ask": return (await Bell.shared.ask(), nil)
     case "bell.on": return (Bell.shared.isOn, nil)

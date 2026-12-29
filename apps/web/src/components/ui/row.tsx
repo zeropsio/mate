@@ -50,7 +50,7 @@ const rowVariants = cva("group/row relative flex min-w-0 gap-3 text-left outline
      * slides to the row lit (the menu).
      */
     pressable: {
-      true: "w-full cursor-pointer select-none transition-colors duration-150 ease-out-strong not-aria-disabled:[:hover,[data-highlighted]]:bg-item-hover focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default motion-reduce:transition-none",
+      true: "w-full cursor-pointer select-none transition-colors duration-150 ease-out-strong not-aria-disabled:lit:bg-item-hover focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default motion-reduce:transition-none",
       band: "w-full cursor-pointer select-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default",
       false: "",
     },
@@ -68,7 +68,7 @@ const rowVariants = cva("group/row relative flex min-w-0 gap-3 text-left outline
     {
       pressable: true,
       picked: true,
-      className: "not-aria-disabled:[:hover,[data-highlighted]]:bg-item-picked",
+      className: "not-aria-disabled:lit:bg-item-picked",
     },
     // On the run card's tray the line's keyboard ring stays inside the card.
     { size: "bar", pressable: true, className: "focus-visible:ring-inset" },
@@ -441,7 +441,7 @@ const rowColumnsVariants = cva(
     variants: {
       /** As a slotted row's: `true` lights its own ground (`bg-item-hover`); `band` leaves that to its list. */
       pressable: {
-        true: "cursor-pointer transition-colors duration-150 ease-out-strong [:hover,:focus-visible,[data-highlighted]]:bg-item-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
+        true: "cursor-pointer transition-colors duration-150 ease-out-strong lit:bg-item-hover focus-visible:bg-item-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
         band: "cursor-pointer focus-visible:ring-2 focus-visible:ring-ring",
         false: "",
       },
@@ -473,7 +473,7 @@ const rowColumnsVariants = cva(
       {
         pressable: true,
         picked: true,
-        className: "[:hover,:focus-visible,[data-highlighted]]:bg-item-picked",
+        className: "lit:bg-item-picked focus-visible:bg-item-picked",
       },
     ],
   },

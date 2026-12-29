@@ -178,7 +178,7 @@ export function MateRowTime({
 
 /** A Mate on a card: its face, its name and time, its line. */
 const MATE =
-  "relative grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3 rounded-card px-1.5 py-2 transition-[background-color,box-shadow] duration-200 ease-out-strong motion-reduce:transition-opacity has-[[data-ov-mate-open]:hover]:bg-item-hover";
+  "relative grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3 rounded-card px-1.5 py-2 transition-[background-color,box-shadow] duration-200 ease-out-strong motion-reduce:transition-opacity any-hover:has-[[data-ov-mate-open]:hover]:bg-item-hover has-[[data-ov-mate-open]:active]:bg-item-hover";
 const LINE_ONE = "flex min-h-5.5 min-w-0 items-start gap-1.5";
 /** The name keeps its own width, up to most of the line. */
 const NAME =

@@ -18,6 +18,7 @@ import {
   hasDesktopNotifications,
   hasNotificationSound,
   notificationMode,
+  otherChatsNotice,
   unlockNotificationAudio,
 } from "../threadNotifications";
 import { accountHqApi, configuredHq, useOfficialHq } from "./accountHq";
@@ -251,16 +252,8 @@ export function useBellHere(): boolean {
 /** What an open Mate does about a chat the person is not looking at. */
 export function useOtherChatsNotice() {
   const mode = useClientSettings((settings) => settings.notificationMode);
-  const note = useClientSettings((settings) => settings.inAppNotificationsEnabled);
+  const value = useClientSettings(otherChatsNotice);
   const updateSettings = useUpdateClientSettings();
-  const sound = hasNotificationSound(mode);
-  const value: "off" | "note" | "sound" | "both" = note
-    ? sound
-      ? "both"
-      : "note"
-    : sound
-      ? "sound"
-      : "off";
   return {
     value,
     choose: (next: typeof value) => {
