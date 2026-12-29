@@ -16,7 +16,7 @@ const HOME = "home.html";
 const turns = async () => {
   for (let turn = 0; turn < 80; turn += 1) await Promise.resolve();
 };
-type Said = Extract<FromFrame, { readonly kind: "typed" | "key" | "mark" }>;
+type Said = Extract<FromFrame, { readonly kind: "typed" | "key" | "mark" | "link" }>;
 
 /** What the frame says it holds after laying a take: tags and words, each element by its name. */
 const saidBack = (html: string) => {
@@ -85,7 +85,9 @@ async function pressed(
   store.getState().sync(source());
   juno.listen(() => store.getState().sync(source()));
   store.getState().registerFrame(HOME, port);
-  const root = createRoot(document.createElement("div"));
+  const shell = document.createElement("div");
+  document.body.append(shell);
+  const root = createRoot(shell);
   await act(async () =>
     root.render(
       createElement(DesignSessionContext.Provider, { value: store }, createElement(TextEditor)),
@@ -113,7 +115,29 @@ async function pressed(
     seq += 1;
     await tell({ kind: "typed", laid: 0, html: holding, seq, caret: 11, anchor: from });
     if ("toggle" in mark) await tell({ kind: "mark", toggle: mark.toggle, base });
-    else
+    else if (mark.property === "link") {
+      // ⌘K, then the card: what she writes, and Enter; or Remove.
+      await tell({ kind: "link", box: { x: 40, y: 40, width: 80, height: 20 } });
+      await act(async () => {
+        const field = shell.querySelector<HTMLInputElement>(
+          "input[aria-label='Where the words lead']",
+        )!;
+        if (mark.value === null)
+          [...shell.querySelectorAll("button")]
+            .find((one) => one.textContent === "Remove")
+            ?.click();
+        else {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+            field,
+            mark.value,
+          );
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          field.form!.requestSubmit();
+        }
+        await turns();
+      });
+      seen.push(shell.querySelector("[data-slot=text], p")?.textContent ?? "");
+    } else
       await act(async () => {
         lookOnChoice(store, mark, { ...base, color: "#000000" });
         await turns();
@@ -175,4 +199,18 @@ it("CNV-FIELDLOOKS: Ana chooses a word in her open heading and presses ⌘B, the
     ],
     left: "Sleep <em><strong>above</strong></em><br>the clouds",
   });
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/TextEditor.tsx | mark: { property: "link", value: href }, → mark: { property: "link", value: null },
+it("CNV-FIELDLINK: Ana chooses a word in her open heading, presses ⌘K and writes a bare web address, then presses ⌘K on it again and takes the link off; a script's address she writes is refused under the field and nothing is put on; breaks: Enter in the card puts no link on her words", async () => {
+  const to = (value: string | null) => ({ property: "link", value }) as const;
+  const { seen } = await pressed("", [to("example.com"), to(null), to("javascript:alert(1)")]);
+  expect(seen).toEqual([
+    "",
+    'Sleep <a href="https://example.com" class="underline">above</a><br>the clouds',
+    "",
+    "Sleep above<br>the clouds",
+    "That is no web address, mail address or page of this design.",
+    "Sleep above<br>the clouds",
+  ]);
 });

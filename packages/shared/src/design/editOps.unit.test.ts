@@ -65,7 +65,7 @@ it("DSG-EDIT-OPS-IDSAPART: A recolour on a page that has one id fewer than eleme
   ).toEqual({ apart: "ids", elements: 3, ids: 2 });
 });
 
-// witness: packages/shared/src/design/editOps.ts | .filter((node) => pieceOf(node).every((one) => !kept.has(one))) → .filter(() => false)
+// witness: packages/shared/src/design/editOps.ts | ...outOf(from).map((node) => → ...[].map((node: NodeId) =>
 it("DSG-EDIT-OPS-TYPEDAWAY: Ana types over a sentence and takes its bold word out, types on, saves, and takes both typings back: the sentence with its bold word is back; Ben's colour on the bold word meanwhile is told lost to Ana's deletion; breaks: from the save the bold word never comes back, its words gone with it", () => {
   const before = `<!doctype html><html><head><title>Home</title></head><body><p>Hello <b>bold</b> world</p></body></html>`;
   const known = idsOf(before, "c0");

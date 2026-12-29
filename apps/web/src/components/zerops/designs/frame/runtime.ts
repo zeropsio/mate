@@ -2647,6 +2647,29 @@ function frameRuntime(
       });
       return;
     }
+    // ⌘K: a link on what is chosen, its card under it, where the chosen words stand on the page.
+    if (
+      (event.metaKey || event.ctrlKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.code === "KeyK"
+    ) {
+      event.preventDefault();
+      if (event.isComposing || !editing) return;
+      sayTyped(null);
+      const range = window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0) : null;
+      const box = (range ?? document.createRange()).getBoundingClientRect();
+      const field = editing.element.getBoundingClientRect();
+      const [x, y, width, height] =
+        range === null || (box.width === 0 && box.height === 0)
+          ? [field.left, field.top, field.width, field.height]
+          : [box.left, box.top, box.width, box.height];
+      post({
+        kind: "link",
+        box: { x: x + window.scrollX, y: y + window.scrollY, width, height },
+      });
+      return;
+    }
     // The canvas's zoom keys zoom the canvas, never the page or the browser; after a look she
     // pressed, so do her ⌘Z and ⇧⌘Z: the look is the canvas's step.
     if (

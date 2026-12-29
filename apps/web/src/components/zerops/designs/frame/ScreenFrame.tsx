@@ -282,7 +282,7 @@ export const ScreenFrame = memo(function ScreenFrame({
       post(translated({ kind: "watch", nodes: lastWatch.nodes }));
     };
     const typingListeners = new Set<
-      (message: Extract<FromFrame, { readonly kind: "typed" | "key" | "mark" }>) => void
+      (message: Extract<FromFrame, { readonly kind: "typed" | "key" | "mark" | "link" }>) => void
     >();
     let lastField: { readonly node: NodeId; readonly text: NamedText | undefined } | null = null;
     fieldIn.current = (text) => {
@@ -445,6 +445,7 @@ export const ScreenFrame = memo(function ScreenFrame({
         case "typed":
         case "key":
         case "mark":
+        case "link":
           for (const listener of typingListeners) listener(message);
           break;
         case "asset-error":

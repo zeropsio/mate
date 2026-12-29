@@ -4,6 +4,7 @@ import { composeScreen, designPageFiles } from "../compose.ts";
 import { readScreen } from "../tree.ts";
 import {
   besidePress,
+  linkAddress,
   overMotion,
   playStep,
   pressEdits,
@@ -193,4 +194,48 @@ it("DIO-PLAYBESIDE: A screen opened by an element stands under it and centred on
   });
   expect(besidePress({ x: 340, y: 100, width: 40, height: 40 }, size, room).x).toBe(185);
   expect(besidePress({ x: 0, y: 100, width: 20, height: 40 }, size, room).x).toBe(5);
+});
+
+// witness: packages/shared/src/design/io/play.ts | if (url !== null && /^https?:$/u.test(url.protocol) && url.hostname.includes(".")) → if (url !== null)
+it("DIO-LINKADDRESS: What Ana may write as a link: a page of the design by its name or file, kept as its file, a mail address with or without mailto, a web address with or without https; a script's address, a data address, another scheme, a word or nothing are refused in words; breaks: a link that runs a script or opens a data page is written into the design", () => {
+  const pages = [{ file: "checkout.html", name: "Checkout" }];
+  const href = (written: string) => {
+    const said = linkAddress(written, pages);
+    return "href" in said ? said.href : "refused";
+  };
+  expect(
+    [
+      "Checkout",
+      "checkout",
+      "checkout.html",
+      "ana@example.com",
+      "mailto:ana@example.com",
+      "example.com/rooms?x=1",
+      "https://example.com",
+      " http://example.com/a ",
+      "javascript:alert(1)",
+      "JavaScript:alert(1)",
+      "data:text/html,hi",
+      "ftp://example.com",
+      "https://localhost",
+      "hello",
+      "",
+    ].map(href),
+  ).toEqual([
+    "checkout.html",
+    "checkout.html",
+    "checkout.html",
+    "mailto:ana@example.com",
+    "mailto:ana@example.com",
+    "https://example.com/rooms?x=1",
+    "https://example.com",
+    "http://example.com/a",
+    "refused",
+    "refused",
+    "refused",
+    "refused",
+    "refused",
+    "refused",
+    "refused",
+  ]);
 });

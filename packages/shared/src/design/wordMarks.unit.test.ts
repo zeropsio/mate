@@ -143,7 +143,7 @@ it("DSG-MARK-CLEAN: A size on a coloured word is one span with both classes, on 
   );
 });
 
-// witness: packages/shared/src/design/wordMarks.ts | if (from >= to || (from === 0 && to === total)) return null; → if (from >= to) return null;
+// witness: packages/shared/src/design/wordMarks.ts | if (from >= to || (from === 0 && to === total && !isLink)) return null; → if (from >= to) return null;
 it("DSG-MARK-WHOLE: A press with all the words selected, or only a caret, writes nothing among the words: the whole text takes the look, as a press on the text itself; breaks: a strong holds all the text's words inside it", () => {
   expect(pressed("Hello world", 0, 11, BOLD)).toBeNull();
   expect(pressed("Hello world", 3, 3, BOLD)).toBeNull();
@@ -209,4 +209,66 @@ it("DSG-MARK-HOLDS: Ana bolds words that hold a whole link while Ben types in th
     words: '<strong>H<a href="/x">bigger</a></strong> x',
     lost: 0,
   });
+});
+
+const linkTo = (href: string | null): WordMark => ({ property: "link", value: href });
+
+// witness: packages/shared/src/design/wordMarks.ts | ["href", wanted], → ["href", ""],
+it("DSG-MARK-LINKON: Ana puts a link on a word, on all the words of a text, and over the ends of two links: the words chosen lead there, in an `<a>` underlined so the link shows, the two links keep the words outside her choice; breaks: the link goes nowhere, or the whole text takes it as a look it cannot have", () => {
+  const to = linkTo("https://example.com");
+  const link = (words: string) => `<a href="https://example.com" class="underline">${words}</a>`;
+  expect(pressed("Hello world", 6, 11, to)).toBe(`Hello ${link("world")}`);
+  expect(pressed("Hello world", 0, 11, to)).toBe(link("Hello world"));
+  expect(pressed('<a href="/a">Hi</a> and <a href="/b">yo</a>', 1, 8, to)).toBe(
+    `<a href="/a">H</a>${link("i and y")}<a href="/b">o</a>`,
+  );
+});
+
+// witness: packages/shared/src/design/wordMarks.ts | const link = isLink && ref.tag === "a"; → const link = false;
+it("DSG-MARK-LINKOFF: Ana takes a link off its words, her own and an agent's coloured one: the words stand without it, her underline goes with her link, the agent's colour stays on its words; breaks: an `<a>` with no address stays, a link the words no longer lead by", () => {
+  const off = linkTo(null);
+  expect(
+    pressed('Hello <a href="https://example.com" class="underline">world</a>', 6, 11, off),
+  ).toBe("Hello world");
+  expect(pressed('Hello <a href="/x" class="text-primary">world</a>', 6, 11, off)).toBe(
+    'Hello <span class="text-primary">world</span>',
+  );
+});
+
+// witness: packages/shared/src/design/editOps.ts | pieceOf(node).some((one) => kept.has(one)), → false,
+it("DSG-MARK-LINKHOLDS: Ana takes off an agent's link that holds a bold word, while Ben types in that bold word: on every Mate the words and the bold stand where the link stood, with Ben's words, and no link is left; breaks: the bold word goes with the link, or an `<a>` stays", () => {
+  const text = page('Go <a href="/x"><b>now</b> please</a>');
+  const ana = stepOf(text, "ana.a", 5, 3, 13, linkTo(null));
+  // As a reader reads the line: a blank at its end is none (the fold leaves one where the link's
+  // words stood, which no page shows).
+  const read = (steps: ReadonlyArray<OpStep>) => {
+    const out = folded(text, steps);
+    return { ...out, words: out.words?.trimEnd() };
+  };
+  expect(read([ana])).toEqual({ words: "Go <b>now</b> please", lost: 0 });
+  const bold = "c:c0:2";
+  const ben: OpStep = {
+    seat: "ben.b",
+    clock: 6,
+    file: FILE,
+    ops: [{ op: "runs", id: bold, from: ["now"], to: ["right now"] }],
+  };
+  expect(read([ana, ben])).toEqual({ words: "Go <b>right now</b> please", lost: 0 });
+});
+
+// witness: packages/shared/src/design/wordMarks.ts | : `${name}=${value}`, → : name,
+it("DSG-MARK-LINKMEET: Ana links the words right after a link to the same address: one link holds them all; after a link elsewhere, two links stand side by side; breaks: two links side by side lead to one place, or one link swallows words meant for another address", () => {
+  expect(
+    pressed('<a href="/a" class="underline">Hello</a> world', 5, 11, linkTo("https://example.com")),
+  ).toBe(
+    '<a href="/a" class="underline">Hello</a><a href="https://example.com" class="underline"> world</a>',
+  );
+  expect(
+    pressed(
+      '<a href="https://example.com" class="underline">Hello</a> world',
+      5,
+      11,
+      linkTo("https://example.com"),
+    ),
+  ).toBe('<a href="https://example.com" class="underline">Hello world</a>');
 });

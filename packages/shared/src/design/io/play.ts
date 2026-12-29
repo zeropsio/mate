@@ -77,6 +77,39 @@ export function pageOf(address: string, has: (page: string) => boolean): string 
   return has(`${decoded}.html`) ? `${decoded}.html` : null;
 }
 
+/**
+ * What a person may write as a link on words, the one rule of it: a page of the design by its
+ * name or its file (kept as its file, as every way to a screen is), a mail address (`mailto:`,
+ * written or not), or a web address (`https://` put before a bare one). Anything else, a script's
+ * address above all, is refused in words; nothing is guessed.
+ */
+export function linkAddress(
+  written: string,
+  pages: ReadonlyArray<{ readonly file: string; readonly name: string }>,
+): { readonly href: string } | { readonly refused: string } {
+  const said = written.trim();
+  if (said === "") return { refused: "Write an address, a mail address or a page's name." };
+  const named = pages.find((page) => page.name.trim().toLowerCase() === said.toLowerCase());
+  if (named !== undefined) return { href: named.file };
+  const page = pageOf(said, (file) => pages.some((one) => one.file === file));
+  if (page !== null) return { href: page };
+  const mail = /^(?:mailto:)?([^\s@/:?#]+@[^\s@/:?#]+\.[a-z]{2,})$/iu.exec(said)?.[1];
+  if (mail !== undefined) return { href: `mailto:${mail}` };
+  const web = /^https?:\/\//iu.test(said)
+    ? said
+    : /^[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/iu.test(said)
+      ? `https://${said}`
+      : null;
+  try {
+    const url = web === null || /\s/u.test(web) ? null : new URL(web);
+    if (url !== null && /^https?:$/u.test(url.protocol) && url.hostname.includes("."))
+      return { href: web! };
+  } catch {
+    // No address a browser reads: refused below.
+  }
+  return { refused: "That is no web address, mail address or page of this design." };
+}
+
 /** The design's screen an address names, or null for anything else (`pageOf`). */
 export const screenOf = (address: string, screens: ReadonlyArray<string>): string | null =>
   pageOf(address, (page) => screens.includes(page));
