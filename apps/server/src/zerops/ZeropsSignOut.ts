@@ -439,7 +439,11 @@ export const make = (options: ZeropsSignOutOptions) => {
     Effect.gen(function* () {
       yield* refusedTo("remove", { loginId }, asker);
       const login = yield* known(loginId);
-      yield* endLogin(login, asker);
+      const end = yield* endLogin(login, asker);
+      if (!goneFor(end)) {
+        if (login.kind !== "apiKey") yield* zeropsLogins.recheckNow(login.id);
+        return yield* signOutAnswer(end);
+      }
       yield* zeropsLogins.forget(login.id);
     });
 

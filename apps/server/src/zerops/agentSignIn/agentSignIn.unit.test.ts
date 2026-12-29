@@ -443,6 +443,7 @@ const claudeSignedInBy = (subject: ZeropsUserId): ZeropsAgentAuthSnapshot => ({
 
 /** An agent's sign-out over fakes that log each step as `[label, whose]`, in call order. */
 const agentSignOutHarness = (input: {
+  readonly login?: MateLogin;
   readonly snapshot?: ZeropsAgentAuthSnapshot;
   readonly cancelFails?: boolean;
   readonly stopSessionsFails?: boolean;
@@ -487,9 +488,9 @@ const agentSignOutHarness = (input: {
       },
       zeropsLogins: {
         latest: Effect.succeed([]),
-        resolve: () => Effect.succeed(undefined as MateLogin | undefined),
+        resolve: (id) => Effect.succeed(input.login?.id === id ? input.login : undefined),
         recheckNow: () => Effect.void,
-        forget: () => Effect.void,
+        forget: (id) => record("forget", id),
       },
       stopSessions: (target) =>
         record("stopSessions", "agentId" in target ? target.agentId : target.loginId).pipe(
@@ -737,6 +738,37 @@ it.effect(
             : Result.fail({ _tag: "ZeropsAgentLoginError", reason: "unavailable", detail: said });
         assert.deepStrictEqual(Result.mapError(answer, encodeLoginError), expected);
       }
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsSignOut.ts | if (!goneFor(end)) { → if (end.anew) {
+it.effect(
+  "ZS-REMOVE: Removing an additional login keeps its row and reports what remains if sign-out leaves it usable",
+  () =>
+    Effect.gen(function* () {
+      const login: MateLogin = {
+        id: "codex-work",
+        agent: "codex",
+        kind: "subscription",
+        label: "work",
+        home: "/home/logins/codex-work",
+        keyStored: false,
+      };
+      const { service, called } = yield* agentSignOutHarness({
+        login,
+        stopSessionsFails: true,
+        credentialStillExists: true,
+        removalFails: true,
+      });
+      const result = yield* Effect.result(
+        service.remove(login.id, SessionSubject.make("test-person")),
+      );
+      assert.deepStrictEqual(yield* called("forget"), []);
+      const detail = Result.isFailure(result) ? result.failure.detail : "";
+      assert.strictEqual(
+        detail,
+        "a session on it is still running and its credential is still on this Mate",
+      );
     }),
 );
 
