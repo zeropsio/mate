@@ -17,6 +17,7 @@ import { PopoverClose } from "../ui/popover";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { RunsOnGlyph } from "../zerops/crew/RunsOnMark";
+import { pressRefused } from "../zerops/process/ChangeCard";
 import {
   type CrewCardActions,
   type CrewLineEnd,
@@ -131,6 +132,7 @@ export function CrewHead({
 export function CrewAtTask({
   crew,
   actions,
+  refused,
   task,
   still = null,
   also = null,
@@ -138,6 +140,8 @@ export function CrewAtTask({
 }: {
   readonly crew: CrewOnCard;
   readonly actions: CrewCardActions;
+  /** Why the last press did not take, until the next one. */
+  readonly refused: string | null;
   /** The work it is on: its mark (its number, or who gave it), its title and its sheet. */
   readonly task: { readonly mark: ReactNode; readonly title: string; readonly onOpen: () => void };
   /**
@@ -178,7 +182,9 @@ export function CrewAtTask({
         }
       />
       {crew.waits ? (
-        <CrewTurn draftState={draftState} actions={actions} crew={crew} listed />
+        <CrewTurn draftState={draftState} actions={actions} crew={crew} listed>
+          {pressRefused(refused)}
+        </CrewTurn>
       ) : still === null ? null : (
         <div className="grid min-w-0 grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3">
           <span className="flex h-5 items-center justify-center">
@@ -195,6 +201,7 @@ export function CrewAtTask({
       {crewSaysFirst(crew) ? says : null}
       {crew.pieces.length === 0 ? null : <CrewPieceList actions={actions} by="crew" crew={crew} />}
       {crewSaysFirst(crew) ? null : says}
+      {crew.waits ? null : pressRefused(refused)}
     </section>
   );
 }

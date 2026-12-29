@@ -305,6 +305,7 @@ function MateCrewAtTask({
         <CrewAtTask
           actions={read.actions}
           crew={read.crew}
+          refused={read.refused}
           {...rest}
           task={{ mark: <WorkLead row={row} />, title: row.title, onOpen: row.onOpen }}
         />

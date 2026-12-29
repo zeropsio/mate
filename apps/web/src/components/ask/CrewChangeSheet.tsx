@@ -23,6 +23,7 @@ import {
   CrewLineBlock,
   HeadSeat,
   WorkPath,
+  pressRefused,
 } from "../zerops/process/ChangeCard";
 import { ProcessLine } from "../zerops/process/ProcessLine";
 import { WorkCardSheet } from "../zerops/review/WorkSheet";
@@ -52,6 +53,7 @@ export function CrewChangeSheet({
   reader,
   brief,
   usage,
+  refused,
   actions,
   change,
   onClose,
@@ -68,6 +70,8 @@ export function CrewChangeSheet({
   readonly brief: string | null;
   /** Everything the task used of what it may use, while its run tells it. */
   readonly usage: ReadonlyArray<CrewRunLimitPart>;
+  /** Why the last press did not take, until the next one. */
+  readonly refused: string | null;
   readonly actions: CrewCardActions;
   /** The Draft that holds its work, once its Mate opened one. */
   readonly change?: CrewTaskChange | undefined;
@@ -114,12 +118,17 @@ export function CrewChangeSheet({
           crew={crew}
           draftState={draftState}
           listed={crew.lineUp === null && piecesOpen}
-        />
+        >
+          {pressRefused(refused)}
+        </CrewTurn>
       </WorkSheetAsk>
     ) : null;
+  // Where it asks nothing, why their last press did not take stands under the crew.
+  const said = asks === null ? pressRefused(refused) : null;
   // What the card says and offers beside that; with nothing of either, no room is held for it.
   const says =
     run !== null ||
+    said !== null ||
     (!saysFirst &&
       (crewHasWords(crew) || (!crew.waits && (crew.reply !== null || crew.presses.length > 0))));
   const now =
@@ -142,6 +151,7 @@ export function CrewChangeSheet({
           />
         )}
         {crew.waits || saysFirst ? null : <CrewPresses actions={actions} crew={crew} />}
+        {said}
       </div>
     );
   return (
@@ -169,7 +179,10 @@ export function CrewChangeSheet({
             note={
               <>
                 {asks}
-                <WorkSheetNow>{who}</WorkSheetNow>
+                <WorkSheetNow>
+                  {who}
+                  {said}
+                </WorkSheetNow>
               </>
             }
             leads={crew.leads}

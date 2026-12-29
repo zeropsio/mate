@@ -43,6 +43,7 @@ import {
   type CrewCardReply,
   type CrewPressUnderWay,
   replyFor,
+  sameReply,
   replyUnderPress,
   type CrewOnCard,
   crewHoldsPieces,
@@ -939,7 +940,14 @@ export function CrewReplyField({
           className="justify-start"
           disabled={held}
           key={choice}
-          onClick={() => onReply(reply, choice, () => setDraft(null))}
+          onClick={() =>
+            onReply(reply, choice, () =>
+              // Words begun on another question are not this answer's: they stay.
+              setDraft((current) =>
+                current !== null && sameReply(current.reply, reply) ? null : current,
+              ),
+            )
+          }
           size="md"
           variant="secondary"
         >

@@ -260,6 +260,7 @@ export function CrewRunChangeCard({
           actions: crewCardActions({ onAct: act, onReply, onPiece, faces, onOpenChat, faceOpens }),
           brief: task.brief,
           usage: card?.usage ?? [],
+          refused,
         };
   useCrewTaskPanelFeed(task.key, panel);
   if (crew === null) return null;
@@ -305,6 +306,8 @@ interface CrewRunSurface {
   readonly onReply: CrewCardActions["onReply"];
   /** Why the last command did not take, until the next one. */
   readonly refused: string | null;
+  /** That command was words told to the lead (`CrewAct.refusedTell`). */
+  readonly refusedTell: boolean;
   readonly pressing: CrewPressing | null;
   readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
   /** This reader may run the crew: a press on it is theirs. */
@@ -360,7 +363,7 @@ function useCrewRunSurface({
   const mainConversation = useMateMainConversation(environmentId);
   // One press of the crew's at a time, every card of the crew drawing it (`useCrewAct`).
   const crewAct = useCrewAct(`${environmentId}:${shownCrewId}`, snapshot, commands);
-  const { refused, pressing } = crewAct;
+  const { refused, refusedTell, pressing } = crewAct;
   const send = (command: CrewCommand) => {
     crewAct.press(command);
   };
@@ -493,6 +496,7 @@ function useCrewRunSurface({
       }
     },
     refused,
+    refusedTell,
     pressing,
     onPiece: (piece, from) => {
       if (piece.opens !== null)

@@ -8,7 +8,7 @@
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { type ReactNode, useState } from "react";
 
-import { CrewLineBlock } from "../zerops/process/ChangeCard";
+import { CrewLineBlock, pressRefused } from "../zerops/process/ChangeCard";
 import type { CrewCardActions, CrewOnCard } from "./crewOnCard.logic";
 import { CrewPieces, CrewPiecesFold, CrewTell, CrewTurn, useReplyDraft } from "./CrewWorker";
 import { PiecesMeter } from "./EndedRunRow";
@@ -49,23 +49,29 @@ export function CrewInDraftCard({
  */
 export function CrewInDraftNote({
   run,
+  telling,
   onClose,
 }: {
   readonly run: CrewRunIn;
+  /** Tell the crew…'s field is open (`CrewTellField`): it says itself why its words were refused. */
+  readonly telling: boolean;
   /** Closes the sheet: a crewmate's conversation it opens takes its place. */
   readonly onClose: () => void;
 }) {
-  const { read, dialog } = useCrewInDraft(run, onClose);
+  const { read, dialog, refusedTell } = useCrewInDraft(run, onClose);
   const draftState = useReplyDraft();
   const [own, setOwn] = useState<boolean | null>(null);
   if (read === null) return dialog;
   const { crew, actions } = read;
+  const refused = telling && refusedTell ? null : read.refused;
   const open = own ?? crew.unfolds;
   return (
     <>
       {crew.waits ? (
         <WorkSheetAsk>
-          <CrewTurn draftState={draftState} actions={actions} crew={crew} listed={open} />
+          <CrewTurn draftState={draftState} actions={actions} crew={crew} listed={open}>
+            {pressRefused(refused)}
+          </CrewTurn>
         </WorkSheetAsk>
       ) : null}
       <CrewLineBlock
@@ -78,6 +84,7 @@ export function CrewInDraftNote({
         open={open}
         yours={null}
       />
+      {crew.waits ? null : pressRefused(refused)}
       {dialog}
     </>
   );
@@ -86,20 +93,22 @@ export function CrewInDraftNote({
 /**
  * The Draft's Tell the crew…, opened: the crew's own tell field, its words going to the lead as
  * the crew's card sends them (the crew's `tell`). It closes once the Mate took them: words it
- * refused stay in the field.
+ * refused stay in the field, with why.
  */
 export function CrewTellField({
   crew,
+  draftState,
   onClose,
   onDone,
 }: {
   readonly crew: ProcessCrew & { readonly run: CrewRunIn };
+  /** The words, held by the sheet: folding the field away keeps them. */
+  readonly draftState: ReturnType<typeof useReplyDraft>;
   /** Closes the sheet: a crewmate's conversation it opens takes its place. */
   readonly onClose: () => void;
   readonly onDone: () => void;
 }) {
-  const { read, dialog, pressing } = useCrewInDraft(crew.run, onClose);
-  const draftState = useReplyDraft();
+  const { read, dialog, pressing, refusedTell } = useCrewInDraft(crew.run, onClose);
   if (read === null) return dialog;
   return (
     <>
@@ -111,6 +120,7 @@ export function CrewTellField({
         onReply={read.actions.onReply}
         pressing={pressing}
       />
+      {pressRefused(refusedTell ? read.refused : null)}
       {dialog}
     </>
   );

@@ -1052,6 +1052,10 @@ export function PressAnswer({
   );
 }
 
+/** Why the reader's last press was refused, where they made it; `null` while none was. */
+export const pressRefused = (why: string | null): ReactNode =>
+  why === null ? null : <PressAnswer said={{ line: why, failed: true }} />;
+
 /** A build or a release as one line, as tall as the presses beside it: the clock runs from its start. */
 function RunLine({
   run,

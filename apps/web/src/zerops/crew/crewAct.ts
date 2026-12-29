@@ -123,6 +123,8 @@ const workingWord = (tag: CrewCommand["_tag"]): string =>
 export interface CrewAct {
   readonly pressing: CrewPressing | null;
   readonly refused: string | null;
+  /** The press refused was words told to the lead (`tell`): their own field says why. */
+  readonly refusedTell: boolean;
   /**
    * Sends `before` first, one after another (a paused run's Resume before its plan's Accept), and
    * `command` last, which the press is: the first that does not take fails it. `false` where a
@@ -170,6 +172,7 @@ export function useCrewAct(
         ? { key: press.key, command: press.command, word: view.word, cue: view.cue }
         : null,
     refused: press?.failure ?? null,
+    refusedTell: press !== null && press.failure !== null && press.command._tag === "tell",
     press: (command, before = [], onTaken) => {
       if (subject === null || working) return false;
       const pressed: CrewCommandPress = {

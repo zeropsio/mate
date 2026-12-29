@@ -192,6 +192,7 @@ export function CrewAtTaskStill({
       actions={ACTIONS}
       crew={crew}
       picked={picked}
+      refused={null}
       task={{ mark: <WorkLead row={row} />, title: row.title, onOpen: nothing }}
     />
   );

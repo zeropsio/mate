@@ -21,6 +21,8 @@ export interface CrewTaskPanelRead {
   readonly brief: string | null;
   /** What the task used of what it may use, while its run tells it. */
   readonly usage: ReadonlyArray<CrewRunLimitPart>;
+  /** Why the last press did not take, until the next one, as the card says it. */
+  readonly refused: string | null;
 }
 
 /** Each shown card's hand-off, by its key; the last one stays until the card hands a new one. */

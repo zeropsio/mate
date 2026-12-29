@@ -303,6 +303,13 @@ export function replyUnderPress(
 export const replyFor = (begun: CrewCardReply, shown: CrewCardReply): CrewCardReply =>
   begun.replyKey === undefined && shown.replyKey === undefined ? shown : begun;
 
+/** Both answer the one question, or tell the one lead. */
+export const sameReply = (one: CrewCardReply, other: CrewCardReply): boolean =>
+  one.kind === other.kind &&
+  one.handle === other.handle &&
+  one.taskId === other.taskId &&
+  one.replyKey === other.replyKey;
+
 /** What the reader writes on the card: a crewmate's question answered, or its lead told. */
 export interface CrewCardReply {
   /** What it answers (`CrewAttention.replyKey`); a Mate on an older version sends none. */

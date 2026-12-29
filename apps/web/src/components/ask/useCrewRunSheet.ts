@@ -39,14 +39,14 @@ export function useCrewRunSheet(
   readonly dialog: ReactNode;
   /** The crew's press under way, for a field of the sheet's own (`CrewTellField`). */
   readonly pressing: CrewPressUnderWay | null;
+  /** What `read.refused` refused was words told to the lead: that field says it, while it is open. */
+  readonly refusedTell: boolean;
 } {
   const environmentId = EnvironmentId.make(target.environmentId);
   const { crewId } = target;
   const { snapshot } = useCrew(environmentId, crewId);
-  const { card, dialog, endedAt, onAct, onReply, onPiece, pressing } = useCrewRunNow({
-    environmentId,
-    crewId,
-  });
+  const { card, dialog, endedAt, onAct, onReply, onPiece, pressing, refused, refusedTell } =
+    useCrewRunNow({ environmentId, crewId });
   const { crewName, faces, faceOpens } = useCrewReportFaces(environmentId, null, crewId);
   const frame = useCrewTaskFrame(environmentId);
   const navigate = useNavigate();
@@ -107,6 +107,7 @@ export function useCrewRunSheet(
       }),
       brief: null,
       usage: card?.usage ?? [],
+      refused,
     };
   }, [
     card,
@@ -124,8 +125,9 @@ export function useCrewRunSheet(
     onPiece,
     onReply,
     pressing,
+    refused,
     title,
     upNext,
   ]);
-  return { read, dialog, pressing };
+  return { read, dialog, pressing, refusedTell };
 }

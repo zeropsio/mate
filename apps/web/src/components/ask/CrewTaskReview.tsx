@@ -27,6 +27,7 @@ export function CrewTaskReview({
       mate={read.frame.mate}
       onClose={onClose}
       reader={read.frame.reader}
+      refused={read.refused}
       title={read.title}
       usage={read.usage}
     />
@@ -52,6 +53,7 @@ export function CrewRunReview({
         mate={read.frame.mate}
         onClose={onClose}
         reader={read.frame.reader}
+        refused={read.refused}
         title={read.title}
         usage={read.usage}
       />

@@ -481,6 +481,7 @@ function Panel({
         nowMs={frame.reader.now}
         onClose={() => {}}
         reader={frame.reader}
+        refused={card.refused ?? null}
         title={title}
         usage={card.change === undefined ? (run?.usage ?? []) : []}
       />

@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vite-plus/test";
 
-import type { CrewCardActions } from "./crewOnCard.logic";
+import type { CrewCardActions, CrewCardReply } from "./crewOnCard.logic";
 import { CrewReplyField, CrewTell, useReplyDraft } from "./CrewWorker";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -77,4 +78,46 @@ it("AK-TELLKEPT: Words told to a crew from its Draft's sheet stay in their open 
     { words: "Keep the old header", closed: false },
     { words: "", closed: true },
   ]);
+});
+
+// witness: apps/web/src/components/ask/CrewWorker.tsx | current !== null && sameReply(current.reply, reply) ? null : current, → null,
+it("AK-CHOICEKEEPS: A choice the Mate took empties the field of words begun on the same question and leaves words begun on another crewmate's; breaks: answering one crewmate by a choice deletes the unsent answer to another", () => {
+  const asks = (handle: string, taskId: string): CrewCardReply => ({
+    kind: "answer",
+    handle,
+    taskId,
+    replyKey: `question:${handle}`,
+    choices: ["Yes"],
+    placeholder: "Answer",
+  });
+  const lea = asks("lea", "t-2");
+  const kept = [asks("nico", "t-1"), lea].map((next) => {
+    let choose: (reply: CrewCardReply) => void = () => {};
+    const Host = () => {
+      const draftState = useReplyDraft();
+      const [reply, setReply] = useState(lea);
+      choose = setReply;
+      return (
+        <CrewReplyField
+          draftState={draftState}
+          onReply={(_reply, _text, taken) => taken?.()}
+          reply={reply}
+        />
+      );
+    };
+    let drawn!: ReactTestRenderer;
+    act(() => {
+      drawn = create(<Host />);
+    });
+    act(() => {
+      const typed = { value: "Size six" };
+      drawn.root
+        .findByType("input")
+        .props.onChange({ target: typed, currentTarget: typed, nativeEvent: {} });
+    });
+    act(() => choose(next));
+    act(() => drawn.root.findAllByType("button")[0]!.props.onClick({}));
+    return String(drawn.root.findByType("input").props.value);
+  });
+  expect(kept).toEqual(["Size six", ""]);
 });

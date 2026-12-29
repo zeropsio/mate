@@ -85,6 +85,7 @@ import { ProcessLine } from "../process/ProcessLine";
 import { WorkCardSheet, WorkSheetAskedBy, type WorkCardSheetProps } from "./WorkSheet";
 import { useWorkSheetDock, WorkSheetDocked, WorkSheetNow } from "./workSheetDock";
 import { CrewBuiltPieces, CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
+import { useReplyDraft } from "../../ask/CrewWorker";
 import { PullRequestLinks } from "../system/ChangeRow";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
@@ -615,6 +616,7 @@ export function ChangeReviewView({
   const [backNote, setBackNote] = useState("");
   // Tell the crew…'s field, while a crew's run works in it: open once pressed, closed once sent.
   const [tellingCrew, setTellingCrew] = useState(false);
+  const crewWords = useReplyDraft();
   const [initialConfirm, setInitialConfirm] = useState(props.confirmsDrop === true);
   const [baseRefusal, setBaseRefusal] = useState<string>();
   // The Description stands open beside the conversation, where the Draft is tried; wide, the files
@@ -1076,6 +1078,7 @@ export function ChangeReviewView({
       {tellingCrew && tellsCrew !== undefined ? (
         <CrewTellField
           crew={tellsCrew}
+          draftState={crewWords}
           onClose={props.onClose ?? NOTHING_TO_CLOSE}
           onDone={() => setTellingCrew(false)}
         />
@@ -1188,7 +1191,11 @@ export function ChangeReviewView({
   const crewNote =
     crewRun === undefined ? undefined : (
       <WorkSheetNow>
-        <CrewInDraftNote onClose={props.onClose ?? NOTHING_TO_CLOSE} run={crewRun} />
+        <CrewInDraftNote
+          onClose={props.onClose ?? NOTHING_TO_CLOSE}
+          run={crewRun}
+          telling={tellingCrew}
+        />
       </WorkSheetNow>
     );
   // What it includes or is built on, and its pull requests where it has several, said under its path.
