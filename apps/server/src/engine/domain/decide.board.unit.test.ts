@@ -540,11 +540,10 @@ it("ED-BRIEFPUTBACK: After Put back, Try again names no task, binds no task to t
   const putBack: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 2) };
   const acquires = [...started(chat, 3), leased("copy-1", "work-1")];
   const before = play(chat, [...refused, putBack, tryAgain(chat, 2), ...acquires]);
-  const waiting = play(chat, [...refused, tryAgain(chat, 2), putBack, ...acquires]);
   const retaken = play(chat, [
     ...refused,
-    tryAgain(chat, 2),
     putBack,
+    tryAgain(chat, 2),
     { ...take("task-7"), takenFromHq: true },
     ...acquires,
   ]);
@@ -557,14 +556,14 @@ it("ED-BRIEFPUTBACK: After Put back, Try again names no task, binds no task to t
     leaseTold: [],
   };
   expect(
-    [before, waiting, retaken].map(({ effects, state, refused }) => ({
+    [before, retaken].map(({ effects, state, refused }) => ({
       refused,
       starts: starts(effects),
       told: chapterTaskIds(effects),
       leases: state.leases.map(({ taskId }) => taskId),
       leaseTold: effects.filter(({ kind }) => kind === "lease.task"),
     })),
-  ).toEqual([kept, kept, kept]);
+  ).toEqual([kept, kept]);
 });
 
 // witness: apps/server/src/engine/domain/takeTable.ts | briefSeq: goesOn ? take.briefSeq : briefSeq, → briefSeq,
@@ -702,7 +701,7 @@ it("ED-RELEASESTOPS: A taken task HQ stops or puts back while its Mate is at wor
   ).toEqual([runId(chat, 1)]);
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | return next === undefined ? state.runs[id] : goneOnAs(state, next.id); → return state.runs[id];
+// witness: apps/server/src/engine/domain/decide.send.ts | return next === undefined ? state.runs[id] : goneOnAs(state, next.id, taskId); → return state.runs[id];
 it("ED-RELEASEHELD: A taken task HQ stops or puts back while a usage limit holds its work, or once the limit's try goes on with it, starts no more; breaks: the Mate opens a Draft hours later for a task the person took from it", () => {
   const chat = ConversationId.make("ana-chat");
   const limited = (ordinal: number): Command => ({
@@ -739,15 +738,25 @@ it("ED-RELEASEHELD: A taken task HQ stops or puts back while a usage limit holds
   expect(heldAgain.state.runs[runId(chat, 3)]).toBeUndefined();
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | if (run.taskId !== taskId) continue; → if (run.taskId === taskId) continue;
-it("ED-RELEASEUNTOLD: A taken task HQ stops or puts back drops the start HQ has not heard yet, and another task's release leaves it; breaks: the old start reaches HQ after the task is taken again, which then counts as started before its brief arrives", () => {
-  const chat = ConversationId.make("ana-chat");
-  const owed = (taskId: string) =>
-    Object.values(
-      atWork(chat, take("task-7"), [{ _tag: "ReleaseTaskTake", taskId, runId: runId(chat, 1) }])
-        .state.effects,
-    ).filter(({ kind }) => kind === "task.started").length;
-  expect([owed("task-8"), owed("task-7")]).toEqual([1, 0]);
+// witness: apps/server/src/engine/domain/decide.send.ts | trigger.kind === "person" && taskId !== null && → trigger.kind === "person" && taskId === null &&
+it("ED-RELEASERETRY: Putting a task back stops the Try again that works on its refused brief, queued, at work or gone on after a second refusal, and leaves a run of other words alone; breaks: the Mate works on a task the person took from it", () => {
+  const chat = ConversationId.make("chat");
+  const release: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 1) };
+  const refused = [take("task-7"), loginRefused(chat, 1)];
+  const stopped = (ordinal: number, commands: ReadonlyArray<Command>) =>
+    play(chat, [...commands, release]).state.runs[runId(chat, ordinal)]?.stopAsked != null;
+  expect({
+    queued: stopped(2, [...refused, tryAgain(chat, 1)]),
+    atWork: stopped(2, [...refused, tryAgain(chat, 1), ...begun(chat, 2)]),
+    twice: stopped(3, [
+      ...refused,
+      tryAgain(chat, 1),
+      loginRefused(chat, 2),
+      tryAgain(chat, 2),
+      ...begun(chat, 3),
+    ]),
+    otherWords: stopped(2, [...refused, { _tag: "Send", text: "Hello." }, ...begun(chat, 2)]),
+  }).toEqual({ queued: true, atWork: true, twice: true, otherWords: false });
 });
 
 // witness: apps/server/src/engine/domain/decide.send.ts | if (b.state.queue.length > 0) return; → void 0;

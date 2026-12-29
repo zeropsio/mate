@@ -175,7 +175,7 @@ export const releaseTaskTake = (
   command: Extract<Command, { _tag: "ReleaseTaskTake" }>,
 ): void => {
   const { taskId, runId } = command;
-  const run = goneOnAs(b.state, runId);
+  const run = goneOnAs(b.state, runId, taskId);
   const cut = run !== undefined && cutWork(b.state).includes(run);
   b.emit({ _tag: "TaskTakeReleased", taskId, runId });
   dropUntoldStarts(b, taskId);
@@ -212,15 +212,23 @@ const stopCut = (b: StepBuilder, held: ReadonlyArray<RunRecord>, answers = held[
   admitNext(b);
 };
 
-/** The run a run's work is in now: the last that a restart or a usage limit went on with it by itself. */
-const goneOnAs = (state: ConversationState, id: RunId): RunRecord | undefined => {
+/**
+ * The run a run's work is in now: the last that a restart or a usage limit went on with it by
+ * itself, and for a task's work also the last its person's Try again or Continue went on with.
+ */
+const goneOnAs = (
+  state: ConversationState,
+  id: RunId,
+  taskId: string | null = null,
+): RunRecord | undefined => {
   const next = Object.values(state.runs).find(
-    ({ joins, trigger }) =>
+    ({ joins, trigger, taskId: works }) =>
       joins === id &&
-      trigger.kind === "wake" &&
-      (isUsageWake(trigger.cause) || trigger.cause === "restart-continuation"),
+      ((trigger.kind === "person" && taskId !== null && works === taskId) ||
+        (trigger.kind === "wake" &&
+          (isUsageWake(trigger.cause) || trigger.cause === "restart-continuation"))),
   );
-  return next === undefined ? state.runs[id] : goneOnAs(state, next.id);
+  return next === undefined ? state.runs[id] : goneOnAs(state, next.id, taskId);
 };
 
 /** Whether the session works on with no turn running, or its agent's own turn is still to come. */
