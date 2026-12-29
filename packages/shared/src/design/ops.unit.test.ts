@@ -5966,6 +5966,28 @@ describe("what an agent writes after the body's end", () => {
     ]).toEqual([true, true]);
   });
 
+  // witness: packages/shared/src/design/ops.ts |           const pastEnd = id === tree.body && where.endOffset > content.range[1]; →           const pastEnd = false;
+  it("DSG-AFTERBODYWORDS: Words an agent writes after </html> with no element round them are the body's last words, as HTML reads them; breaks: an appended line of words is dropped at the next put-in without a word to anybody", () => {
+    const { body, tail } = read(taken(doc("<h1>Shop</h1>\n", "Aside words\n")));
+    expect([body.includes("Aside words"), tail]).toEqual([true, ""]);
+    // A page that writes no end tag: its last words are its own, once, before and after a step.
+    const bare =
+      "<!doctype html>\n<html>\n<head><title>Home</title></head>\n<body>\n<h1>Shop</h1>\nLast words\n";
+    const plain = { text: bare, ids: idsOf(bare, "b0") };
+    const stepped = fileNow(FILE, plain, [
+      step(
+        "a",
+        3,
+        ...fileOps(FILE, plain, bare.replace(">Shop<", ">Shops<"), { seat: "a", clock: 3 }),
+      ),
+    ]).file!.text;
+    expect([
+      fileNow(FILE, plain, []).file?.text,
+      stepped.split("Last words").length - 1,
+      stepped.includes(">Shops<"),
+    ]).toEqual([bare, 1, true]);
+  });
+
   // witness: packages/shared/src/design/ops.ts |         const trailing = id === tree.body && where.startOffset >= content.range[1]; →         const trailing = false;
   it("DSG-AFTERBODYPARTS: A style or a script an agent writes after </html> is one of the body's own, as one inside it is, and stands there once; breaks: an agent's appended style or script is dropped at the next put-in", () => {
     const rows = [

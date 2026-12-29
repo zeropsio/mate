@@ -1673,12 +1673,15 @@ function innerParts(text: string, tree: ScreenTree): ReadonlyArray<InnerPart> {
         )
           continue;
         if (loose && node.nodeName === "#text") {
-          const raw = text.slice(
-            where.startOffset,
-            trailing ? where.endOffset : Math.min(where.endOffset, contentEnd),
-          );
-          // After the body's end, HTML's own end tags read as no words.
-          const words = (trailing ? raw.replace(/<\/(?:body|html)\s*>/giu, "") : raw).trim();
+          // Words that run on past the body's end are the body's last words, as HTML reads them;
+          // its own end tags among them read as white space, each as long as it is.
+          const pastEnd = id === tree.body && where.endOffset > content.range[1];
+          const raw = (
+            pastEnd
+              ? text.slice(where.startOffset, where.endOffset)
+              : text.slice(where.startOffset, Math.min(where.endOffset, contentEnd))
+          ).replace(/<\/(?:body|html)\s*>/giu, (tag) => " ".repeat(tag.length));
+          const words = raw.trim();
           if (words === "") continue;
           const from = where.startOffset + raw.indexOf(words);
           const holderNode = tree.nodes.get(id)!;
