@@ -50,7 +50,7 @@ import {
   type ZeropsSignOutOptions,
 } from "../ZeropsSignOut.ts";
 import { overlayZeropsAgentAuth } from "../zeropsAgentProviderOverlay.ts";
-import { turnAuthFailureAgent } from "../zeropsTurnAuthFailure.ts";
+import { turnAuthFailure } from "../zeropsTurnAuthFailure.ts";
 import { ZEROPS_AGENT_LOGIN_HANDLERS } from "../zeropsAgentLoginHandlers.ts";
 import { matchAuthUrl, parseTerminalOutput } from "../zeropsAgentLoginOutputParser.ts";
 import { stallLoginAction, stepLoginOutput } from "../zeropsAgentLoginWalker.ts";
@@ -923,7 +923,7 @@ it("ZS10: On Zerops the project's sign-in flag decides whether Claude Code or Co
 });
 
 // witness: apps/server/src/zerops/zeropsTurnAuthFailure.ts | event.payload.message.trimStart().startsWith(opening), → event.payload.message.includes("could not authenticate") || event.payload.message.trimStart().startsWith(opening),
-it("ZS11: A turn counts as failed for want of a login only when its error is Claude's own signed-out opening or Codex's unauthorized or 401 answer on that agent's own instance; a warning, another failure, a Git refusal or another driver's or custom instance's error does not", () => {
+it("ZS11: A turn counts as failed for want of a login only when its error is Claude's own signed-out opening or Codex's unauthorized or 401 answer, and it names the instance the turn ran on, a further login's too; a warning, another failure, a Git refusal or another driver's error does not", () => {
   const CLAUDE_SIGNED_OUT =
     "Claude could not authenticate. For subscription login, run `claude auth login` on this environment's machine, then start a new thread. For API-key authentication, check this instance's configured credentials.";
   const event = (input: {
@@ -951,7 +951,7 @@ it("ZS11: A turn counts as failed for want of a login only when its error is Cla
         provider: "claudeAgent",
         payload: { message: CLAUDE_SIGNED_OUT },
       }),
-      "claude-code",
+      { agentId: "claude-code", instanceId: "claudeAgent" },
     ],
     [
       event({
@@ -962,11 +962,11 @@ it("ZS11: A turn counts as failed for want of a login only when its error is Cla
             "Claude's sign-in has expired. Sign Claude in again, then send a message to pick up where it left off.",
         },
       }),
-      "claude-code",
+      { agentId: "claude-code", instanceId: "claudeAgent" },
     ],
     [
       event({ type: "runtime.error", provider: "codex", payload: codexError("unauthorized") }),
-      "codex",
+      { agentId: "codex", instanceId: "codex" },
     ],
     [
       event({
@@ -974,7 +974,7 @@ it("ZS11: A turn counts as failed for want of a login only when its error is Cla
         provider: "codex",
         payload: codexError({ responseStreamConnectionFailed: { httpStatusCode: 401 } }),
       }),
-      "codex",
+      { agentId: "codex", instanceId: "codex" },
     ],
     [
       event({
@@ -983,7 +983,7 @@ it("ZS11: A turn counts as failed for want of a login only when its error is Cla
         providerInstanceId: "claude-code",
         payload: { message: CLAUDE_SIGNED_OUT },
       }),
-      "claude-code",
+      { agentId: "claude-code", instanceId: "claude-code" },
     ],
     [
       event({
@@ -1036,10 +1036,10 @@ it("ZS11: A turn counts as failed for want of a login only when its error is Cla
         providerInstanceId: "claude-work",
         payload: { message: CLAUDE_SIGNED_OUT },
       }),
-      undefined,
+      { agentId: "claude-code", instanceId: "claude-work" },
     ],
   ] as const) {
-    expect(turnAuthFailureAgent(input)).toBe(expected);
+    expect(turnAuthFailure(input)).toEqual(expected);
   }
 });
 

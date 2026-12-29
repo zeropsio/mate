@@ -7,6 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { instanceProcessEnvironment } from "../spi/agentProjectToken.ts";
@@ -93,6 +94,56 @@ it.effect(
       Effect.scoped,
       Effect.provide(Path.layer),
       Effect.provideService(FileSystem.FileSystem, fileSystem),
+    );
+  },
+);
+
+// witness: apps/server/src/zerops/ZeropsLogins.ts | if (listed) yield* requestCheck(id); → if (!listed) yield* requestCheck(id);
+it.effect(
+  "RH-FURTHEREXPIRED: A turn of a second login that failed signed out has that login checked at once, and an instance no login lists is asked nothing; breaks: the login goes on reading signed in until its next periodic check, and the next message fails too",
+  () => {
+    const work = "claudeAgent-work";
+    const asked: Array<string> = [];
+    let expired = false;
+    return Effect.gen(function* () {
+      const failures = yield* Queue.unbounded<string>();
+      const extras = yield* ZeropsLogins.make({
+        isZeropsEnvironment: true,
+        homeDir: "/mate",
+        readInstances: Effect.succeed({
+          [work]: {
+            driver: ProviderDriverKind.make("claudeAgent"),
+            config: { homePath: `/mate/.mate/logins/${work}` },
+          },
+        }),
+        instanceChanges: Stream.empty,
+        editInstances: () => Effect.die("Unexpected settings edit"),
+        verify: ({ id }) =>
+          Effect.sync(() => {
+            asked.push(id);
+            return { status: expired ? "unauthenticated" : "authenticated", checkedAt: 1_000 };
+          }),
+        turnAuthFailures: Stream.fromQueue(failures),
+        watch: () => ({ dispose: () => {} }),
+      });
+      yield* TestClock.adjust("1 second");
+      expect(yield* extras.latest).toMatchObject([{ id: work, state: "authorized" }]);
+
+      expired = true;
+      yield* Queue.offer(failures, "claudeAgent");
+      yield* TestClock.adjust("1 second");
+      expect(asked).toEqual([work]);
+      yield* Queue.offer(failures, work);
+      yield* TestClock.adjust("1 second");
+      expect(asked).toEqual([work, work]);
+      expect(yield* extras.latest).toMatchObject([{ id: work, state: "needs-reauth" }]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Path.layer),
+      Effect.provideService(
+        FileSystem.FileSystem,
+        FileSystem.makeNoop({ exists: () => Effect.succeed(true) }),
+      ),
     );
   },
 );

@@ -1,8 +1,9 @@
 /**
  * Recognising, on the provider runtime event bus, a turn that failed because
- * its agent is not signed in — so the agent-auth feed re-asks the agent's own
- * CLI (`ZeropsAgentAuth`'s `turnAuthFailures`) instead of waiting for the next
- * credential event or periodic check.
+ * its login is not signed in — so the login is checked at once
+ * (`turnAuthFailures` of `ZeropsAgentAuth` for an agent's own, of
+ * `ZeropsLogins` for any other) instead of waiting for the next credential
+ * event or periodic check.
  *
  * Read off the SPI events only: the ported drivers stay as they are, and this
  * decides nothing about the agent — the re-probe does, and the project's
@@ -22,7 +23,12 @@
  *
  * @module zeropsTurnAuthFailure
  */
-import { agentIdForProviderInstance, type SpiEvent, type ZeropsAgentId } from "@t3tools/contracts";
+import {
+  agentIdForDriverKind,
+  agentIdForProviderInstance,
+  type SpiEvent,
+  type ZeropsAgentId,
+} from "@t3tools/contracts";
 
 /** Claude's own sentences for a refused sign-in, as they open: never a phrase anywhere. */
 const CLAUDE_SIGNED_OUT_OPENINGS = [
@@ -42,25 +48,40 @@ const isCodexUnauthorized = (info: unknown): boolean => {
   );
 };
 
-/** The agent whose turn this event failed for want of a login, or `undefined`. */
-export function turnAuthFailureAgent(event: SpiEvent): ZeropsAgentId | undefined {
-  if (event.type !== "runtime.error") return undefined;
-  const agentId = agentIdForProviderInstance(event.providerInstanceId ?? event.provider);
+export interface TurnAuthFailure {
+  readonly agentId: ZeropsAgentId;
+  /** The provider instance the turn ran on. */
+  readonly instanceId: string;
+}
+
+/** Whether the turn ran on the agent's own login, not on a further one. */
+export const onAgentsOwnLogin = ({ agentId, instanceId }: TurnAuthFailure): boolean =>
+  agentIdForProviderInstance(instanceId) === agentId;
+
+const saysSignedOut = (
+  event: Extract<SpiEvent, { type: "runtime.error" }>,
+  agentId: ZeropsAgentId,
+): boolean => {
   switch (agentId) {
     case "claude-code":
       return CLAUDE_SIGNED_OUT_OPENINGS.some((opening) =>
         event.payload.message.trimStart().startsWith(opening),
-      )
-        ? agentId
-        : undefined;
+      );
     case "codex": {
       const detail = event.payload.detail;
       const error = isRecord(detail) ? detail["error"] : undefined;
-      return isRecord(error) && isCodexUnauthorized(error["codexErrorInfo"]) ? agentId : undefined;
+      return isRecord(error) && isCodexUnauthorized(error["codexErrorInfo"]);
     }
     case "antigravity":
     case "grok":
-    case undefined:
-      return undefined;
+      return false;
   }
+};
+
+/** The login whose turn this event failed for want of a sign-in, or `undefined`. */
+export function turnAuthFailure(event: SpiEvent): TurnAuthFailure | undefined {
+  if (event.type !== "runtime.error") return undefined;
+  const agentId = agentIdForDriverKind(event.provider);
+  if (agentId === undefined || !saysSignedOut(event, agentId)) return undefined;
+  return { agentId, instanceId: event.providerInstanceId ?? event.provider };
 }

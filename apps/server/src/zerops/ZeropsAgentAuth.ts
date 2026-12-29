@@ -100,7 +100,7 @@ import { watchWithFallback, type WatcherHandle } from "./ZeropsAgentAuthWatcher.
 import { agentCredentialSegments } from "./ZeropsLogins.ts";
 import * as ZeropsProjectSignersModule from "./ZeropsProjectSigners.ts";
 import { subscribeChanges } from "./zeropsChanges.ts";
-import { turnAuthFailureAgent } from "./zeropsTurnAuthFailure.ts";
+import { onAgentsOwnLogin, turnAuthFailure } from "./zeropsTurnAuthFailure.ts";
 import {
   completeLoginCheck,
   spawnAgentAuthProbe,
@@ -369,7 +369,7 @@ export interface ZeropsAgentAuthOptions {
     "signers" | "changes"
   >;
   /**
-   * The agents whose turn just failed because they are not signed in
+   * The agents whose turn on their own login just failed because it is not signed in
    * (`zeropsTurnAuthFailure.ts` over the provider runtime event bus at
    * {@link layer}). Each one re-asks that agent's own CLI at once, never
    * flag-write-eligible: a failed turn is not a credential event, and the
@@ -1162,8 +1162,10 @@ export const layer = Layer.effect(
       keptSignInsPath: (yield* Path.Path).join(config.stateDir, "agent-sign-ins-verified.json"),
       projectSigners,
       turnAuthFailures: bus.events.pipe(
-        Stream.map(turnAuthFailureAgent),
-        Stream.filter((agentId) => agentId !== undefined),
+        Stream.map(turnAuthFailure),
+        Stream.filter((failure) => failure !== undefined),
+        Stream.filter(onAgentsOwnLogin),
+        Stream.map(({ agentId }) => agentId),
       ),
       isZeropsEnvironment: isZeropsEnvironment(config),
       watch: watchWithFallback,

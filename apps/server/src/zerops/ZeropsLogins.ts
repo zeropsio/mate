@@ -48,6 +48,7 @@ import { ServerConfig } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { NO_CLAUDE_TOKEN } from "../spi/agentProjectToken.ts";
+import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
 import { readCodexAccountAuth } from "../spi/codexAccount.ts";
 import { readGrokSignIn } from "../spi/agentSignInChecks.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
@@ -91,6 +92,7 @@ import {
   makeExtraLoginId,
 } from "./zeropsLoginIds.ts";
 import { ZeropsSignIns, type SignInStore } from "./zeropsSignIns.ts";
+import { turnAuthFailure } from "./zeropsTurnAuthFailure.ts";
 
 /** One login beyond the defaults, as the settings hold it. */
 export interface MateLogin {
@@ -516,6 +518,11 @@ export interface ZeropsLoginsOptions {
   readonly readSigners?: Effect.Effect<ProjectSigners>;
   /** Every later move of `readSigners` (`ZeropsProjectSigners.changes`). */
   readonly signerChanges?: Stream.Stream<void>;
+  /**
+   * The provider instances whose turn just failed signed out (`turnAuthFailure`): a login listed
+   * here is checked at once. Absent, a turn's failure is not heard here.
+   */
+  readonly turnAuthFailures?: Stream.Stream<string>;
   /** Where an API key login's signer is kept (`zeropsSignIns`); absent, nobody signs one in. */
   readonly signIns?: SignInStore;
   readonly watch: (target: string, fallbackDir: string, onChange: () => void) => WatcherHandle;
@@ -633,6 +640,7 @@ export const make = (options: ZeropsLoginsOptions) =>
       reconcile,
       readSigners,
       signerChanges,
+      turnAuthFailures,
       signIns,
       watch,
       checkDebounce = CHECK_DEBOUNCE,
@@ -820,8 +828,8 @@ export const make = (options: ZeropsLoginsOptions) =>
       }),
     );
 
-    // A row's signer moves without a settings change: HQ's `signers` frame refills the store
-    // after a restart, once the rows are already out. Subscribed before the first publish.
+    // A row's signer moves without a settings change: a sign-in is recorded or cleared.
+    // Subscribed before the first publish.
     if (signerChanges !== undefined) {
       yield* signerChanges.pipe(
         Stream.runForEach(() => publish),
@@ -849,6 +857,21 @@ export const make = (options: ZeropsLoginsOptions) =>
       ),
       Effect.forkScoped,
     );
+
+    if (turnAuthFailures !== undefined) {
+      yield* turnAuthFailures.pipe(
+        Stream.runForEach((id) =>
+          Effect.gen(function* () {
+            const listed = (yield* Ref.get(logins)).some((login) => login.id === id);
+            if (listed) yield* requestCheck(id);
+          }),
+        ),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("zerops logins: turn auth failures stopped", { cause }),
+        ),
+        Effect.forkScoped,
+      );
+    }
 
     const recheckNow = (id: string) => requestCheck(id);
 
@@ -982,6 +1005,7 @@ export const layer = Layer.effect(
     const projectSigners = yield* ZeropsProjectSigners;
     const signIns = yield* ZeropsSignIns;
     const providerInstances = yield* ProviderInstances;
+    const bus = yield* ProviderRuntimeEventBus;
     return yield* make({
       isZeropsEnvironment: isZeropsEnvironment(config),
       homeDir: config.homeDir,
@@ -1005,6 +1029,11 @@ export const layer = Layer.effect(
       reconcile: providerInstances.reconcileInstanceAuth,
       readSigners: projectSigners.signers,
       signerChanges: projectSigners.changes,
+      turnAuthFailures: bus.events.pipe(
+        Stream.map(turnAuthFailure),
+        Stream.filter((failure) => failure !== undefined),
+        Stream.map(({ instanceId }) => instanceId),
+      ),
       signIns,
       watch: watchWithFallback,
     });
