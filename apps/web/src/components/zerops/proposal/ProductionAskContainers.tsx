@@ -106,8 +106,8 @@ export function ReleaseOfferAsk({
   const ask = useAskDecision(proposal, environmentId);
   const { home, decision } = ask;
   const groupId = useAppOfProject(home?.projectId);
-  // Not now, or another ask in its place: the card reads nothing more of production.
-  const reading = decision?.state !== "declined" && !newerAsk;
+  // Not now is the card's last word: it reads nothing more of production.
+  const reading = decision?.state !== "declined";
   const flow = useAskFlow(groupId, reading);
   const ended = useAppReleaseEnded(reading ? groupId : undefined);
   const work = useAppWork(reading ? (groupId ?? null) : null);

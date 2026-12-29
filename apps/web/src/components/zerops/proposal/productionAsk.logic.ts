@@ -101,9 +101,9 @@ export interface ReleaseOfferView {
 }
 
 /**
- * The release card from its sources. A release made after the Mate asked speaks first: live
- * (done), on its way (working), or not live with the cause the flow knows (failed, *Review
- * release* again). Else Not now as HQ records it; replaced where a newer ask stands in the
+ * The release card from its sources. Not now, as HQ records it, is its last word. Else a release
+ * made after the Mate asked speaks first: live (done), on its way (working), or not live with the
+ * cause the flow knows (failed, *Review release* again). Else replaced where a newer ask stands in the
  * conversation or nothing waits any more; someone else's where HQ does not offer the viewer the
  * release; reading, with no press and no line, while HQ has not answered what it needs to know
  * any of these; else waiting, naming the live offer's release where `main` moved on.
@@ -148,7 +148,11 @@ export function releaseOfferView(input: {
   });
   const mayReview = live?.permission?.allowed !== false;
   // Until HQ answers, the card cannot know it ended: it says nothing rather than wait.
-  if (!input.releasesRead || !input.decisionKnown) return view({ kind: "reading" });
+  if (!input.decisionKnown) return view({ kind: "reading" });
+  // Said without the releases: the card stops reading them once the person put it off.
+  if (decision?.state === "declined")
+    return view({ kind: "notNow", words: notNowWords(input.by, input.at) }, { collapsed: true });
+  if (!input.releasesRead) return view({ kind: "reading" });
 
   // What was released after the ask says how it came out: the first release that did not fail,
   // else the newest that did.
@@ -200,8 +204,6 @@ export function releaseOfferView(input: {
       { again: mayReview && live?.gate?.allowed === true, suggestion: failed.tag },
     );
   }
-  if (decision?.state === "declined")
-    return view({ kind: "notNow", words: notNowWords(input.by, input.at) }, { collapsed: true });
   if (input.newerAsk)
     return view(
       { kind: "replaced", words: "Other changes merged: see the newer ask" },

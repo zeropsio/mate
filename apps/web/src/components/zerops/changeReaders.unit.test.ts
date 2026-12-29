@@ -51,6 +51,7 @@ import {
   mateChangesByNumber,
 } from "~/zerops/useZeropsChangeLandedEvents";
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
+import { notNowWords } from "../ask/ask.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewSections } from "./projectAutomation/boardChanges.logic";
 import { releaseOfferProcess, releaseOfferView } from "./proposal/productionAsk.logic";
@@ -163,7 +164,7 @@ it("MN-ASKED-ONCE: A release made after a conversation's release ask is said by 
   expect(told.map(({ tag }) => tag)).toEqual(["v0.1.2"]);
 });
 
-// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |   if (!input.releasesRead || !input.decisionKnown) return view({ kind: "reading" }); →   if (!input.decisionKnown) return view({ kind: "reading" });
+// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |   if (!input.releasesRead) return view({ kind: "reading" }); →   if (!input.releasesRead && input.newerAsk) return view({ kind: "reading" });
 it("MN-ENDED-UNREAD: A release card whose releases HQ has not answered yet offers no Review release and says no waiting, and once HQ answers it says its release went live; breaks: an ended release card flashes Reading what waits for production with a greyed Review release on a cold load", () => {
   const event = {
     key: "release-ended:v0.1.1:live",
@@ -224,6 +225,24 @@ it("MN-ENDED-UNREAD: A release card whose releases HQ has not answered yet offer
     offerUnread.state.kind,
     offerUnread.blocked,
   ]).toEqual(["reading", undefined, "done", "reading", undefined]);
+});
+
+// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |   if (!input.decisionKnown) return view({ kind: "reading" }); →   if (!input.releasesRead || !input.decisionKnown) return view({ kind: "reading" });
+it("MN-ASK-PUTOFF: A release card the person put off says Not now by whom, though it reads the releases no more; breaks: after Not now the card stands empty for good, as if it still read", () => {
+  const ask = releaseOfferView({
+    params: { head: "f".repeat(40), suggestion: "v0.1.4" },
+    askedAt: "2026-12-29T16:05:00.000Z",
+    live: undefined,
+    ended: [],
+    releases: [],
+    releasesRead: false,
+    newerAsk: false,
+    decision: { state: "declined", at: "2026-12-29T16:09:00.000Z" },
+    decisionKnown: true,
+    by: "Dana",
+    at: "17:09",
+  });
+  expect(ask.state).toEqual({ kind: "notNow", words: notNowWords("Dana", "17:09") });
 });
 
 // witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |     if (went.standing === "not_known") →     if (went.standing === "failed")
