@@ -45,7 +45,8 @@ export interface PageStills {
   /**
    * The page as it stands now has no true picture: it did not load or draw in time (no still),
    * or a picture of another site in it could not be read (`now` has it with that place showing
-   * the ground under it: the best there is out of reach of a live frame).
+   * the ground under it: the best there is out of reach of a live frame), or its newest picture
+   * lacked a part and an older one stands (`pictureFailed`). In sight its live frame shows it.
    */
   readonly failed: (screen: string) => boolean;
   /**

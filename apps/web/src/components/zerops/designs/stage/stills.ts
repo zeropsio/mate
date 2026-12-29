@@ -31,7 +31,7 @@ import type { PageStill, PageStills } from "./pageStills";
 import { looseThingOf } from "@t3tools/shared/design/loose";
 import { paperShown } from "../canvas/loosePages";
 import { groundOf, pageTheme } from "./ground";
-import { FAILS_GIVEN_UP, PICTURE_BYTES, stillNeed, stillWidths } from "./stillNeed";
+import { FAILS_GIVEN_UP, PICTURE_BYTES, pictureFailed, stillNeed, stillWidths } from "./stillNeed";
 import { watchViewMoving } from "./viewMoving";
 import { holdPagePicture, pageContentKey, pagePicture } from "./pagePictures";
 import { encodedPicture } from "./pictureEncoder";
@@ -969,6 +969,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       if ((before && partial.get(screen) !== before.key) || own.reading()) {
         made.bitmap.close();
         made = null;
+        // The page has no true picture now: told, so that in sight its frame shows it.
+        tell(screen);
       }
     }
     if (made) {
@@ -1178,13 +1180,16 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       return ground;
     },
     failed: (screen) => {
-      const given = failures.get(screen);
-      const key =
-        (given !== undefined && given.times >= FAILS_GIVEN_UP ? given.key : undefined) ??
-        partial.get(screen);
-      if (key === undefined) return false;
       const page = pageOf(store.getState(), screen);
-      return page?.key === key;
+      if (!page) return false;
+      const given = failures.get(screen);
+      return pictureFailed({
+        key: page.key,
+        givenUp: given !== undefined && given.times >= FAILS_GIVEN_UP ? given.key : undefined,
+        partial: partial.get(screen),
+        lacking: lacking.get(screen)?.key,
+        kept: kept.get(screen)?.key,
+      });
     },
     compose: (next) => {
       inputs = next;

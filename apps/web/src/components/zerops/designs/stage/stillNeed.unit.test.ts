@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { stillNeed, stillWidths } from "./stillNeed";
+import { pictureFailed, stillNeed, stillWidths } from "./stillNeed";
 
 // witness: apps/web/src/components/zerops/designs/stage/stillNeed.ts | const live = input.live && input.missed !== input.drawn; → const live = input.live;
 it("STG-STILLOWED: At rest every page wanted has a picture of its text at its width, or one is made: a page's first picture, a page changed, a sharper one; a live frame that could not picture itself is pictured by a worker, never left blurred until it draws again; a page that failed is tried once more, then owes nothing (its last picture, or its frame, stands); breaks: after a fit every page stays blurred, or a page just drawn by another never shows", () => {
@@ -86,4 +86,29 @@ it("STG-STILLBUDGET: The design's pictures together stay within one budget, with
   );
   // A page shown smaller than the least step keeps its own width.
   expect(stillWidths([page("a", 40)], 1)).toEqual(new Map([["a", 40]]));
+});
+
+// witness: apps/web/src/components/zerops/designs/stage/stillNeed.ts | return input.lacking === input.key && input.kept !== input.key; → return false;
+it("STG-LACKINGLIVE: The photos page's night picture lacked its photo while its day picture stands: the page has no true picture, so in sight its frame shows it, never the day colours for good; once the photo's read ends its picture is asked again, and a whole night picture ends it; breaks: the photos page keeps the day colours until a reload", () => {
+  const page = { width: 390, height: 2439 };
+  const failed = (kept: string, lacking: string | undefined) =>
+    pictureFailed({ key: "night", givenUp: undefined, partial: undefined, lacking, kept });
+  const asked = (lacks: boolean) =>
+    stillNeed({
+      key: "night",
+      width: 512,
+      live: true,
+      drawn: 4,
+      missed: undefined,
+      failures: 0,
+      lacks,
+      again: true,
+      kept: { key: "day", drawn: 4, width: 512, page },
+    }) !== null;
+  expect([failed("day", "night"), asked(true), asked(false), failed("night", undefined)]).toEqual([
+    true,
+    false,
+    true,
+    false,
+  ]);
 });

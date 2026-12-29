@@ -67,6 +67,29 @@ export function stillWidths(
 /** A page whose picture failed this many times for the same text owes nothing more. */
 export const FAILS_GIVEN_UP = 2;
 
+/**
+ * Whether the page as it stands now has no true picture, so that in sight its live frame shows
+ * it: its picture was given up, the one kept lacks a part, or the newest one made lacked a part
+ * and was let go while an older whole one stands (a picture of another page, its colours old).
+ * The last holds until a whole picture of it comes: asked again once a read that may bring the
+ * part has ended (`stillNeed`'s `again`).
+ */
+export function pictureFailed(input: {
+  /** The page as it is now, by what it is made from. */
+  readonly key: string;
+  /** The page whose picture was given up (`FAILS_GIVEN_UP`), if any. */
+  readonly givenUp: string | undefined;
+  /** The page of the picture kept, when that picture lacks a part. */
+  readonly partial: string | undefined;
+  /** The page of the newest picture made, when that picture lacked a part. */
+  readonly lacking: string | undefined;
+  /** The page of the picture kept, if any. */
+  readonly kept: string | undefined;
+}): boolean {
+  if (input.givenUp === input.key || input.partial === input.key) return true;
+  return input.lacking === input.key && input.kept !== input.key;
+}
+
 /** The widest picture of a page a canvas holds, at most `width` (as the frame's runtime draws). */
 export const widest = (width: number, page: { readonly width: number; readonly height: number }) =>
   Math.round(
