@@ -2317,8 +2317,8 @@ describe("a design's steps and saves, as ops on element ids", () => {
     }
     assert.ok(folds > 20);
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts | if (made.keep.length < named.ops.length) → if (made.keep.length < 0)
-  it("DG-UNDOGONE: An undo of a change on a thing somebody deleted is kept, so once the deletion is taken back the thing comes back without that change, whichever undo is heard first; one somebody built on is dropped beside it; breaks: Ana takes back her move of a heading Ben had deleted, Ben brings the heading back, and it returns where Ana had moved it", () => {
+  // witness: apps/server/src/zerops/design/designSteps.ts | if (named.ops.length > 0) ops.push({ op: "undo", of: op.of }); → if (false) ops.push({ op: "undo", of: op.of });
+  it("DG-UNDOGONE: An undo of a change on a thing somebody deleted is kept, so once the deletion is taken back the thing comes back without that change, whichever undo is heard first; one somebody built on goes beside it and is told, the fold keeping what it put in while that change stands; breaks: Ana takes back her move of a heading Ben had deleted, Ben brings the heading back, and it returns where Ana had moved it", () => {
     const text = page("a", "b");
     const ids = idsOf(text, K1);
     const [h1, , b] = [...ids.values()];
@@ -2358,7 +2358,8 @@ describe("a design's steps and saves, as ops on element ids", () => {
     const after = again(undo("juno.a", 44, 41), [moved, deleted, restored]);
     assert.strictEqual(order([moved, deleted, restored, after]), "Guestbook,a,b");
     // One press takes back a card Ana put in, which Ben has since changed inside, and her move of
-    // the deleted heading: the first is dropped and told, the second kept.
+    // the deleted heading: both go, the first told (the fold keeps the card while Ben's change
+    // stands), the second kept.
     const card = "s:juno.a:40:0";
     const put = at("juno.a", 40, [
       { op: "insert", id: card, parent: "body", after: b!, html: '<div class="card">x</div>' },
@@ -2370,7 +2371,15 @@ describe("a design's steps and saves, as ops on element ids", () => {
       text,
       ids,
     });
-    assert.deepStrictEqual(both.step.ops, [{ op: "undo", of: { seat: "juno.a", clock: 41 } }]);
+    assert.deepStrictEqual(both.step.ops, [
+      { op: "undo", of: { seat: "juno.a", clock: 40 } },
+      { op: "undo", of: { seat: "juno.a", clock: 41 } },
+    ]);
+    assert.ok(
+      fileNow(HOME, { text, ids }, [put, moved, deleted, inside, both.step]).file!.text.includes(
+        'class="card"',
+      ),
+    );
     assert.strictEqual(both.told.length, 2);
   });
   // witness: apps/server/src/zerops/design/designSteps.ts |       told.push({ op }); →       ops.push(op);

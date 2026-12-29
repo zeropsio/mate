@@ -1321,7 +1321,7 @@ it("PPL-LOSTBYMATE: Ben draws into a box while Ana's deletion of it reaches his 
   free();
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | if (back.keep.length === 0 && !heldSteps.has(stampKey(step))) → if (false)
+// witness: packages/shared/src/design/ops.ts | if (op.op === "insert" && !standing.has(op.id)) { → if (op.op === "insert" && !standing.has(op.id)) { told.push({ step, op });
 it("PPL-UNDOUNSEEN: Ben draws into a box while Ana's deletion of it reaches his canvas, his drawing still on its way, and presses ⌘Z: the undo goes to his Mate, which holds his step and judges it, and stands on his stack to redo; breaks: it is refused for what his canvas cannot see, and his drawing can never be taken back", async () => {
   const BOXES = `<title>Home</title>\n<body class="relative">\n  <div data-name="k1" class="absolute left-6 top-6 size-40"></div>\n</body>\n`;
   const mates = designMates({ [HOME]: BOXES }, ["juno", "mira"], {

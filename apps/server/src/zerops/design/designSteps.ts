@@ -3035,15 +3035,9 @@ export const undoneAgain = (
     const made = undoOf(named, { steps: all, ids, placed }, step.clock);
     if ("refused" in made) {
       told.push(...made.refused.filter(sayable));
-      // Somebody built on all of it: it stays, and is told. What is refused only because its thing
-      // does not stand now (deleted, maybe not for good) is kept as sent: it changes nothing while
-      // the thing is gone, and takes it back should it return.
-      if (made.keep.length < named.ops.length)
-        ops.push({
-          op: "undo",
-          of: op.of,
-          ...(made.keep.length === 0 ? {} : { keep: [...made.keep] }),
-        });
+      // Refused only because its thing does not stand now (deleted, maybe not for good): kept as
+      // sent, it changes nothing while the thing is gone, and takes it back should it return.
+      if (named.ops.length > 0) ops.push({ op: "undo", of: op.of });
       continue;
     }
     told.push(...made.told.filter(sayable));

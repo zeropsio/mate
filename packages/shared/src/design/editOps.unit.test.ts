@@ -809,3 +809,56 @@ it("DSG-EDIT-OPS-SIDES: Sides set as the inspector writes them, every other side
   });
   expect(seen).toEqual(rows.map(([look, , after]) => [look, after, after, look]));
 });
+
+// witness: packages/shared/src/design/ops.ts | taken.set(key, new Set(step.ops.map((_, at) => at))); → taken.set(key, new Set([...(taken.get(key) ?? []), ...putting(step)]));
+it("DSG-EDIT-OPS-UNGROUPKEPT: Ana ungroups a price card, Ben types in the span its loose words went into, Ana undoes the ungroup: it stays whole while Ben's typing stands, the words once; a box she drew alone and Ben deleted goes by her undo as before; breaks: the card comes back with its words while Ben's span keeps them too", () => {
+  const card = `<!doctype html><html><head><title>Home</title></head><body><div class="flex">Price <p>9</p> each</div></body></html>`;
+  const ids = idsOf(card, "c0");
+  const shell = [...readScreen(card).nodes.values()].find((one) => one.tag === "div")!.id;
+  const ops = opsOf({ text: card, ids }, { kind: "unwrap", node: shell }, step, () => null);
+  const ungroup: OpStep = { seat: "ana", clock: 7, file: "home.html", ops };
+  const span = ops.find((op) => op.op === "insert")!.id;
+  const typed: OpStep = {
+    seat: "ben",
+    clock: 8,
+    file: "home.html",
+    ops: [{ op: "text", id: span, from: "Price", to: "Prices" }],
+  };
+  const back = {
+    seat: "ana",
+    clock: 9,
+    file: "home.html",
+    ops: [{ op: "undo" as const, of: { seat: "ana", clock: 7 } }],
+  };
+  const words = (text: string) =>
+    text
+      .replace(/<[^>]*>/gu, " ")
+      .replace(/\s+/gu, " ")
+      .trim();
+  expect(words(pageNow("home.html", { text: card, ids }, [ungroup, typed, back]).text)).toBe(
+    "Home Prices 9 each",
+  );
+  const drawn: OpStep = {
+    seat: "ana",
+    clock: 7,
+    file: "home.html",
+    ops: [{ op: "insert", id: "s:ana:7:0", parent: "body", after: null, html: "<div>Box</div>" }],
+  };
+  const gone: OpStep = {
+    seat: "ben",
+    clock: 8,
+    file: "home.html",
+    ops: [
+      {
+        op: "delete",
+        id: "s:ana:7:0",
+        was: "<div>Box</div>",
+        ids: ["s:ana:7:0"],
+        parent: "body",
+        after: null,
+      },
+    ],
+  };
+  const undone = pageNow("home.html", { text: card, ids }, [drawn, gone, back]);
+  expect(words(undone.text)).toBe("Home Price 9 each");
+});

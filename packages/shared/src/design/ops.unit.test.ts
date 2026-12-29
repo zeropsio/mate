@@ -2313,7 +2313,6 @@ describe("structure decided by the order", () => {
       undoOf(del, { steps: [del, group], ids: pageNow(FILE, start, [del, group]).ids }, 5),
     ).toEqual({
       refused: [{ step: del, op: del.ops[0], by: { seat: "juno", clock: 4 } }],
-      keep: [],
     });
   });
 
@@ -2375,9 +2374,13 @@ describe("structure decided by the order", () => {
     const steps = [made, inside];
     const now = pageNow(FILE, start, steps);
     const undo = undoOf(made, { steps, ids: now.ids }, 4);
+    // The undo says it all: the fold keeps the addition, its step whole, while that change stands.
     expect("step" in undo && undo.step.ops).toEqual([
-      { op: "undo", of: { seat: "juno", clock: 2 }, keep: [0] },
+      { op: "undo", of: { seat: "juno", clock: 2 } },
     ]);
+    expect(pageNow(FILE, start, [...steps, (undo as { step: OpStep }).step]).text).toContain(
+      "Ben's card",
+    );
     expect("step" in undo && undo.told.map(({ by }) => by)).toEqual([{ seat: "mira", clock: 3 }]);
     const titled = step("juno", 5, { op: "attr", id: li, name: "title", to: "y", from: null });
     const gone = step("mira", 6, {
@@ -2391,7 +2394,6 @@ describe("structure decided by the order", () => {
     const after = pageNow(FILE, start, [titled, gone]);
     expect(undoOf(titled, { steps: [titled, gone], ids: after.ids }, 7)).toEqual({
       refused: [{ step: titled, op: titled.ops[0], by: { seat: "mira", clock: 6 } }],
-      keep: [],
     });
   });
 
@@ -2410,12 +2412,11 @@ describe("structure decided by the order", () => {
     const steps = [deleted("juno.a", 43), resized, deleted("juno.b", 44)];
     expect(undoOf(resized, { steps, ids: pageNow(FILE, start, steps).ids }, 45)).toEqual({
       refused: [{ step: resized, op: resized.ops[0] }],
-      keep: [],
     });
   });
 
   // witness: packages/shared/src/design/ops.ts | const brought = undone?.ops.length === 1 ? named(undone.ops[0]) : undefined; → const brought = undefined as OpStep | undefined;
-  it("DSG-OPS-UNDOREDO: Undoing a redo is undoing what it brought back: an addition somebody changed inside since is kept and said, as for the first undo, and an undo of nothing else is refused; breaks: Ben's undo after his redo takes away the card Ana drew inside meanwhile", () => {
+  it("DSG-OPS-UNDOREDO: Undoing a redo is undoing what it brought back: an addition somebody changed inside since is said, as for the first undo, and the fold keeps it while that change stands; breaks: Ben's undo after his redo takes away the card Ana drew inside meanwhile", () => {
     const made = step("mira", 2, {
       op: "insert",
       id: "s:mira:2:0",
@@ -2433,11 +2434,20 @@ describe("structure decided by the order", () => {
       html: "<p>Ana</p>",
     });
     const steps = [made, undo, redo, inside];
-    // Nothing of it can be done: refused, and said with who drew inside.
-    expect(undoOf(redo, { steps, ids: pageNow(FILE, start, steps).ids }, 6)).toEqual({
-      refused: [{ step: made, op: made.ops[0], by: { seat: "juno", clock: 5 } }],
-      keep: [0],
+    // The addition's own undo again, said with who drew inside; the fold keeps the card.
+    const again = undoOf(redo, { steps, ids: pageNow(FILE, start, steps).ids }, 6);
+    expect(again).toEqual({
+      step: {
+        seat: "mira",
+        clock: 6,
+        file: FILE,
+        ops: [{ op: "undo", of: { seat: "mira", clock: 2 } }],
+      },
+      told: [{ step: made, op: made.ops[0], by: { seat: "juno", clock: 5 } }],
     });
+    expect(pageNow(FILE, start, [...steps, (again as { step: OpStep }).step]).text).toContain(
+      "Card",
+    );
   });
 
   // witness: packages/shared/src/design/ops.ts | const anchor = anchorOf(el, at, false) as Anchor; → if (at !== undefined) continue; const anchor = anchorOf(el, at, false) as Anchor;

@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { applyEdit, runsOf } from "./edit.ts";
 import { editOps } from "./editOps.ts";
-import { fileNow, fileOps, idsOf, type OpStep } from "./ops.ts";
+import { fileNow, fileOps, idsOf, undoOf, type OpStep } from "./ops.ts";
 import { readScreen } from "./tree.ts";
 import { markWords, type MarkedProperty, type WordMark } from "./wordMarks.ts";
 
@@ -279,4 +279,110 @@ it("DSG-MARK-SAMELOOK: Ana bolds the words after an agent's `<b>`, or puts in it
   expect(pressed("<i>From</i> €140 a night", 4, 9, { toggle: "italic" })).toBe(
     "<i>From €140</i> a night",
   );
+});
+
+/** A seat's undo of a step, as its canvas makes it on the page the steps leave (`undoOf`). */
+const undoStep = (text: string, step: OpStep, clock: number, steps: ReadonlyArray<OpStep>) => {
+  const ids = fileNow(FILE, { text, ids: idsOf(text, "c0") }, steps).file!.ids;
+  const back = undoOf(step, { steps, ids }, clock);
+  if (!("step" in back)) throw new Error("refused");
+  return back.step;
+};
+/** The words after the steps, and whose later work keeps an undo of hers from taking hold. */
+const keptBy = (text: string, steps: ReadonlyArray<OpStep>) => {
+  const out = fileNow(FILE, { text, ids: idsOf(text, "c0") }, steps);
+  return [
+    wordsOf(out.file?.text),
+    out.lost.flatMap((one) => (one.kept !== undefined && one.by ? [one.by.seat] : [])),
+  ];
+};
+
+// witness: packages/shared/src/design/ops.ts | taken.set(key, new Set(step.ops.map((_, at) => at))); → taken.set(key, new Set([...(taken.get(key) ?? []), ...putting(step)]));
+it("DSG-MARK-UNDOKEPT: Ana puts a look on a word, Ben types in it, Ana undoes her look: it stays whole, the word once, she is told Ben keeps it; the same for a link, a colour, two looks on one word, for an agent's rewrite of the word; once Ben takes his typing back her undo takes hold, the line clean, and her redo after that brings her look back; breaks: the word stands twice, once plain and once in her look", () => {
+  const text = page("Hello world");
+  const look = "s:ana.a:5:0";
+  const ana = stepOf(text, "ana.a", 5, 6, 11, BOLD);
+  const ben: OpStep = {
+    seat: "ben.b",
+    clock: 6,
+    file: FILE,
+    ops: [{ op: "runs", id: look, from: ["world"], to: ["worlds"] }],
+  };
+  const undo = undoStep(text, ana, 7, [ana, ben]);
+  expect(keptBy(text, [ana, ben, undo])).toEqual(["Hello <strong>worlds</strong>", ["ben.b"]]);
+  const redo = undoStep(text, undo, 8, [ana, ben, undo]);
+  expect(keptBy(text, [ana, ben, undo, redo])).toEqual(["Hello <strong>worlds</strong>", []]);
+  const benBack = undoStep(text, ben, 8, [ana, ben, undo]);
+  expect(keptBy(text, [ana, ben, undo, benBack])).toEqual(["Hello world", []]);
+  const after = undoStep(text, undo, 9, [ana, ben, undo, benBack]);
+  expect(keptBy(text, [ana, ben, undo, benBack, after])).toEqual([
+    "Hello <strong>world</strong>",
+    [],
+  ]);
+
+  const link = stepOf(text, "ana.a", 5, 6, 11, linkTo("https://example.com"));
+  const linkBack = undoStep(text, link, 7, [link, ben]);
+  expect(keptBy(text, [link, ben, linkBack])).toEqual([
+    'Hello <a href="https://example.com" class="underline">worlds</a>',
+    ["ben.b"],
+  ]);
+
+  const colour = stepOf(text, "ana.a", 5, 6, 11, { property: "color", value: "#ff0000" });
+  const colourBack = undoStep(text, colour, 7, [colour, ben]);
+  expect(keptBy(text, [colour, ben, colourBack])).toEqual([
+    'Hello <span class="text-[#ff0000]">worlds</span>',
+    ["ben.b"],
+  ]);
+
+  const bold = folded(text, [ana]).words!;
+  const italic = stepOf(page(bold), "ana.a", 6, 6, 11, { toggle: "italic" });
+  const both = [ana, italic, { ...ben, clock: 7 }];
+  const italicBack = undoStep(text, italic, 8, both);
+  const boldBack = undoStep(text, ana, 9, [...both, italicBack]);
+  expect(keptBy(text, [...both, italicBack, boldBack])).toEqual([
+    // Her italic, which his typing is not in, goes whole; her bold stays whole.
+    "Hello <strong>worlds</strong>",
+    ["ben.b"],
+  ]);
+
+  const rewrite: OpStep = {
+    seat: "mate.m",
+    clock: 6,
+    file: FILE,
+    ops: fileOps(
+      FILE,
+      fileNow(FILE, { text, ids: idsOf(text, "c0") }, [ana]).file!,
+      page("Hello <strong>worlds</strong>"),
+      { seat: "mate.m", clock: 6 },
+    ),
+  };
+  const afterAgent = undoStep(text, ana, 7, [ana, rewrite]);
+  expect(keptBy(text, [ana, rewrite, afterAgent])).toEqual([
+    "Hello <strong>worlds</strong>",
+    ["mate.m"],
+  ]);
+});
+
+// witness: packages/shared/src/design/ops.ts | if (key !== null && key !== own && inLines.has(key)) add(key, step, at); → if (false) add(key, step, at);
+it("DSG-MARK-UNDOGONE: Ana puts a look on a word, Ben deletes the word, Ana undoes her look: the word stays gone, she is told Ben keeps her step; breaks: her undo brings back as plain words the word Ben deleted", () => {
+  const text = page("Hello world");
+  const look = "s:ana.a:5:0";
+  const ana = stepOf(text, "ana.a", 5, 6, 11, BOLD);
+  const gone: OpStep = {
+    seat: "ben.b",
+    clock: 6,
+    file: FILE,
+    ops: [
+      {
+        op: "delete",
+        id: look,
+        was: "<strong>world</strong>",
+        ids: [look],
+        parent: "c:c0:0",
+        after: null,
+      },
+    ],
+  };
+  const afterGone = undoStep(text, ana, 7, [ana, gone]);
+  expect(keptBy(text, [ana, gone, afterGone])).toEqual(["Hello ", ["ben.b"]]);
 });

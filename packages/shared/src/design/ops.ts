@@ -2149,6 +2149,18 @@ function heldOf(
   const taking = steps.filter((step) => putting(step).length > 0 && taken.has(stepKey(step)));
   if (taking.length === 0) return held;
   const keys = new Set(taking.map(stepKey));
+  // Steps that put something in and name it in their own words of a line (`markWords`).
+  const named = (runs: ReadonlyArray<WordRun>, ids: ReadonlySet<Id>): boolean =>
+    runs.some(
+      (run) =>
+        typeof run === "object" && "node" in run && (ids.has(run.node) || named(run.runs, ids)),
+    );
+  const inLines = new Set(
+    taking.flatMap((step) => {
+      const put = new Set(step.ops.flatMap((op) => (op.op === "insert" ? insertedIds(op) : [])));
+      return step.ops.some((op) => op.op === "runs" && named(op.to, put)) ? [stepKey(step)] : [];
+    }),
+  );
   const oldest = taking.reduce((one, other) => (later(one, other) ? other : one));
   // `s:<seat>:<clock>:<n>`: the step that made it, as `stepKey` names it.
   const makerOf = (id: Id) => (id.startsWith("s:") ? id.slice(2, id.lastIndexOf(":")) : null);
@@ -2190,7 +2202,16 @@ function heldOf(
       if (op.op !== "make" && op.op !== "drop")
         for (const page of pages)
           if (stepKey(page) !== own && !madeSince(page, step)) add(stepKey(page), step, at);
-      if (op.op === "delete") return;
+      // A deletion of what a step put in among a line's words, named by that step's own words
+      // of the line (a look on part of them), keeps that step whole: else her undo brings back
+      // as plain words what he deleted. A thing put in alone goes by its undo as before.
+      if (op.op === "delete") {
+        for (const id of op.ids) {
+          const key = makerOf(id);
+          if (key !== null && key !== own && inLines.has(key)) add(key, step, at);
+        }
+        return;
+      }
       const makers = new Set<string>();
       for (const first of [
         "id" in op && typeof op.id === "string" ? op.id : null,
@@ -2219,8 +2240,10 @@ function heldOf(
           !cancelled(one.step, one.at),
       );
     if (by === undefined) continue;
-    const kept = taken.get(key);
-    taken.set(key, new Set([...(kept ?? []), ...putting(step)]));
+    // What it put in stays, and the whole step with it: a line it rewrote to name what it put in
+    // (a look on part of the words, a piece pasted into a line) is never taken back from under
+    // that thing, its words standing twice.
+    taken.set(key, new Set(step.ops.map((_, at) => at)));
     held.set(key, { seat: by.step.seat, clock: by.step.clock });
   }
   return held;
@@ -4251,7 +4274,7 @@ export function undoOf(
   clock: number,
 ):
   | { readonly step: OpStep; readonly told: ReadonlyArray<LostOp> }
-  | { readonly refused: ReadonlyArray<LostOp>; readonly keep: ReadonlyArray<number> } {
+  | { readonly refused: ReadonlyArray<LostOp> } {
   // Undoing a redo is undoing what it brought back: the same step, kept where it must be.
   const named = (one: Op | undefined) =>
     one?.op === "undo"
@@ -4294,9 +4317,8 @@ export function undoOf(
     return at === undefined ? {} : { by: { seat: at.seat, clock: at.clock } };
   };
   const told: Array<LostOp> = [];
-  const keep: Array<number> = [];
   let some = false;
-  step.ops.forEach((op, at) => {
+  step.ops.forEach((op) => {
     if (op.op === "make") {
       // A page another seat drew in since is told so; whether it goes is the fold's to say,
       // alike wherever and whenever the drawing is heard (`fileNow`).
@@ -4323,9 +4345,10 @@ export function undoOf(
           standing.has(one.op.id) &&
           [...needsOf(one.op), one.op.id].some(madeHere),
       );
+      // Kept by the fold while that change stands, with the whole step (`heldOf`); told so.
       if (inside !== undefined) {
-        keep.push(at);
         told.push({ step, op, ...by(inside) });
+        some = true;
         return;
       }
     }
@@ -4355,7 +4378,7 @@ export function undoOf(
     }
     some = true;
   });
-  if (!some) return { refused: told, keep };
+  if (!some) return { refused: told };
   return {
     step: {
       seat: step.seat,
@@ -4365,7 +4388,6 @@ export function undoOf(
         {
           op: "undo",
           of: { seat: step.seat, clock: step.clock },
-          ...(keep.length === 0 ? {} : { keep }),
         },
       ],
     },
