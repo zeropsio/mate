@@ -28,7 +28,7 @@ import {
   type EnvironmentServiceState,
   type GroupRowTone,
 } from "../groupRows.ts";
-import { type HqJob, jobFailed, jobInFlight } from "../hq/environments.ts";
+import { type HqJob, jobFailed, jobInFlight, jobUnderstood } from "../hq/environments.ts";
 import { deployFollowText } from "../hq/deployAnswer.ts";
 import { deployLogTarget, type DeployLogTarget } from "../hq/deployLog.ts";
 import type { Shown } from "../knowledge/known.ts";
@@ -479,7 +479,13 @@ export interface StopServiceRow {
   readonly offers: ReadonlyArray<ZeropsRouteOffer>;
   /** Its newest deploy, while HQ records it as failed: its job, its commit, and HQ's words for why. */
   readonly failed:
-    | { readonly jobId: string; readonly sha: string; readonly message: string | undefined }
+    | {
+        readonly jobId: string;
+        readonly sha: string;
+        readonly message: string | undefined;
+        /** HQ says something of it this build does not know (`jobUnderstood`). */
+        readonly notAgain?: true;
+      }
     | undefined;
   /** Its newest job, while it says what its row does not (`jobOf`). */
   readonly job: StopServiceJob | undefined;
@@ -517,9 +523,11 @@ export interface StopServiceDrift {
   readonly zerops: string | undefined;
 }
 
-/** *Run again* of a service's job at its commit. */
-const againOf = ({ service, id }: HqJob, sha: string): Pick<StopServiceJob, "redeploy"> =>
-  service === null ? {} : { redeploy: { service, sha, after: id } };
+/** *Run again* of a service's job at its commit; none of a job this build does not wholly know. */
+const againOf = (job: HqJob, sha: string): Pick<StopServiceJob, "redeploy"> =>
+  job.service === null || !jobUnderstood(job)
+    ? {}
+    : { redeploy: { service: job.service, sha, after: job.id } };
 
 /**
  * The service's newest job, said where it is not live (`StopServiceJob`). A job whose commit the
@@ -604,7 +612,7 @@ export function driftOf(state: EnvironmentServiceState): StopServiceDrift | unde
         ? `${state.hostname} runs a version Mate did not deploy`
         : `${state.hostname} runs “${runs}”, which Mate did not deploy`,
     redeploy:
-      newest.sha === live.sha && state.left !== true
+      newest.sha === live.sha && state.left !== true && jobUnderstood(newest)
         ? { service: state.hostname, sha: live.sha, after: newest.id }
         : undefined,
     zerops: state.serviceId === undefined ? undefined : serviceDashboardUrl(state.serviceId),
@@ -753,6 +761,7 @@ export function failedDeployOf(latest: HqJob | undefined): StopServiceRow["faile
     jobId: latest.id,
     sha: latest.sha,
     message: message === undefined || message === "" ? undefined : message,
+    ...(jobUnderstood(latest) ? {} : { notAgain: true as const }),
   };
 }
 
@@ -958,7 +967,9 @@ export function stopFailedDeploys(input: {
             sha: commit,
             running: input.rows.find((row) => row.hostname === service)?.runs,
             redeploy:
-              record === undefined ? undefined : { service, sha: record.sha, after: record.jobId },
+              record === undefined || record.notAgain === true
+                ? undefined
+                : { service, sha: record.sha, after: record.jobId },
             message: record?.message,
           };
         });
@@ -972,7 +983,10 @@ export function stopFailedDeploys(input: {
         service: hostname,
         sha: failed.sha,
         running: sameCommit(row.sha, failed.sha) ? undefined : row.runs,
-        redeploy: { service: hostname, sha: failed.sha, after: failed.jobId },
+        redeploy:
+          failed.notAgain === true
+            ? undefined
+            : { service: hostname, sha: failed.sha, after: failed.jobId },
         message: failed.message,
       },
     ];

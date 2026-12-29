@@ -32,6 +32,14 @@ export type HqJob = HqNavigationJob;
 export const jobInFlight = (job: Pick<HqJob, "state">): boolean =>
   job.state === "queued" || job.state === "submitting" || job.state === "building";
 
+/**
+ * Whether this build knows every word of the job. One newer than it may say that asking again
+ * changes nothing or does harm, so such a job is never offered again.
+ */
+export const jobUnderstood = (
+  job: Pick<HqJob, "state" | "cause" | "deployKey" | "evidence">,
+): boolean => ![job.state, job.cause, job.deployKey, job.evidence?.nextActor].includes("unknown");
+
 /** A job that ended deploying nothing: the build's own failure, or HQ's refusal. */
 export const jobFailed = (job: Pick<HqJob, "state">): boolean =>
   job.state === "failed" || job.state === "refused";

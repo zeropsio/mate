@@ -45,6 +45,7 @@ import {
   jobInFlight,
   standingJobs,
 } from "./hq/environments.ts";
+import { deployFollowText } from "./hq/deployAnswer.ts";
 import { notBuildableWords } from "./hq/refusals.ts";
 import { recipeTierRepositories, recipeTierServices, recipeTierSetups } from "./recipeTier.ts";
 import { gitDeliveryOf, type GitDelivery, type GitDeliveryFacts } from "./gitDelivery.ts";
@@ -95,6 +96,8 @@ export interface StageNotCreated {
    * any other end.
    */
   readonly setup?: "same" | "changed";
+  /** How its creation stands is newer than this build: it may be under way, so nothing adds it. */
+  readonly unread?: true;
 }
 
 /** What a Stage's creations left out: each service by the newest one that names it. */
@@ -129,6 +132,14 @@ function stageNotCreatedOf(
           jobId: job.id,
           refused: job.state === "refused",
           reason: creationReason(job.reason),
+        });
+      else if (job.state === "unknown")
+        notCreated.push({
+          service,
+          jobId: job.id,
+          refused: false,
+          reason: deployFollowText(job),
+          unread: true,
         });
     }
   }

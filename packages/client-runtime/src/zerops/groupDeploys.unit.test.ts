@@ -184,6 +184,20 @@ const stageRow = (jobs: ReadonlyArray<HqNavigationJob>, recipe = "a") =>
     versions: new Map(),
   })[0];
 
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | else if (job.state === "unknown") → else if (false)
+it("ZV-STAGEADDUNREAD: A Stage's service whose newest creation stands in a state newer than this build says so; breaks: the page offers Add over a creation under way", () => {
+  expect(stageRow([stageCreation({ state: "unknown", endedAt: null })])?.stageNotCreated).toEqual([
+    {
+      service: "mailer",
+      jobId: "1",
+      refused: false,
+      reason:
+        "How this deploy stands could not be read by this version of Mate. Reload to update it.",
+      unread: true,
+    },
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts |       if (seen.has(service)) continue; →       if (false) continue;
 it("ZV-STAGENOTCREATED: A Stage's service is not created by its newest creation alone, with why in a person's words; breaks: a service added since still reads as refused, or a refused one says nothing or HQ's own text", () => {
   const refused = stageCreation({ reason: "HQ cannot build mailer" });

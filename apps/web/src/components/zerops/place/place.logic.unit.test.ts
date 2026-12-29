@@ -46,3 +46,9 @@ it("PDR-NOTADDEDSTEP: A service that was not added says the last press's refusal
     "Not added. Try later.",
   );
 });
+
+// witness: apps/web/src/components/zerops/place/place.logic.ts | if (notCreated?.unread === true) return → if (false) return
+it("PDR-NOTADDEDUNREAD: A service whose creation this build cannot read says so and offers no press; breaks: Add creates it again while it is being created", () => {
+  const unread = { refused: false, reason: "Reload to update it.", unread: true } as const;
+  expect(says({ notCreated: unread })).toEqual({ line: "Reload to update it.", presses: [] });
+});

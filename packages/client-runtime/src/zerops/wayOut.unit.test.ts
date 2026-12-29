@@ -2,7 +2,15 @@ import { expect, it } from "vite-plus/test";
 
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 
-import { driftOf, jobOf, stopRunAgain, type StopFailedDeploy } from "./flow/stopDetail.ts";
+import {
+  driftOf,
+  failedDeployOf,
+  jobOf,
+  stopFailedDeploys,
+  stopRunAgain,
+  type StopFailedDeploy,
+} from "./flow/stopDetail.ts";
+import type { HqJob } from "./hq/environments.ts";
 import { failedDeployWayOut, wayOutInputOf, type WayOut, type WayOutFacts } from "./flow/wayOut.ts";
 
 type Input = Parameters<typeof failedDeployWayOut>[0];
@@ -271,6 +279,42 @@ it("ZV-NEWWORD: A service whose newest deploy stands in a state newer than this 
   const service = { hostname: "web", activeVersionId: "v2" };
   expect(driftOf({ ...service, deploy: { latest: job, live } })).toBeUndefined();
   expect(driftOf({ ...service, deploy: { latest: live, live } })).toBeDefined();
+});
+
+// witness: packages/client-runtime/src/zerops/hq/environments.ts | [job.state, job.cause, job.deployKey, job.evidence?.nextActor].includes("unknown") → [job.state].includes("unknown")
+it("ZV-NEWWORD-AGAIN: A deploy that ended and says a word newer than this build is said and offers no Run again; breaks: the page offers a press that word may forbid", () => {
+  const job = {
+    id: "12",
+    kind: "deploy",
+    service: "web",
+    sha: "a".repeat(40),
+    state: "refused",
+    cause: "merge",
+    ref: null,
+    reason: "no key",
+    appVersionId: null,
+    processId: null,
+    requestedBy: null,
+    at: "2026-12-19T10:05:00Z",
+    endedAt: "2026-12-19T10:06:00Z",
+    supersededBy: null,
+  } as const;
+  const again = (over: Partial<HqJob>) => {
+    const failed = failedDeployOf({ ...job, ...over });
+    const rows = [{ hostname: "web", failed, runs: undefined, sha: undefined }];
+    return stopFailedDeploys({ tier: "stage", rows, releases: [] }).map(
+      ({ redeploy }) => redeploy !== undefined,
+    );
+  };
+  expect([again({}), again({ cause: "unknown" }), again({ deployKey: "unknown" })]).toEqual([
+    [true],
+    [false],
+    [false],
+  ]);
+  const evidence = { nextActor: "unknown" } as unknown as NonNullable<HqJob["evidence"]>;
+  const unresolved = { ...job, state: "unresolved" } as const;
+  expect(jobOf(unresolved, () => "")?.redeploy).toBeDefined();
+  expect(jobOf({ ...unresolved, evidence }, () => "")?.redeploy).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | ...(left ? {} : againOf(job, job.sha)), → ...againOf(job, job.sha),
