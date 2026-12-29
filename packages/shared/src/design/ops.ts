@@ -5086,6 +5086,16 @@ export const diffOps = (
   step: { readonly seat: string; readonly clock: number },
 ): ReadonlyArray<Op> => diffPage(page, after, step).ops;
 
+/** The ids `diffOps` gives the elements of `after`, by their places in it: those its ops make or keep. */
+export const diffIds = (
+  page: IdText,
+  after: string,
+  step: { readonly seat: string; readonly clock: number },
+): IdMap => {
+  const { ids } = diffPage(page, after, step);
+  return new Map(ordered(readScreen(after)).map((node, at) => [at, ids.get(node)!] as const));
+};
+
 /**
  * `diffOps`, with the ids it gives the page after. `anew`: elements of the page after (by its
  * reading) said whole as new, with all they hold: nothing in them is found again.

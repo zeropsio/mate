@@ -3353,8 +3353,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       return { put, record: next, see, moved };
     });
 
-  /** By design, this Mate's own steps the last settle found ready to save. */
-  const readyThen = new Map<string, ReadonlySet<string>>();
   /**
    * A design said saving for too long without a save: which own step waits for what (the unsaved
    * steps of others its ops name, by stamp) and when the loop would pass next, once.
@@ -3366,14 +3364,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // What the project holds stands; any other id carries the stamp of the step that made it.
       const standing = new Set(Object.values(record?.project ?? {}).flatMap(({ ids }) => ids));
       const madeBy = (id: string) => /^s:(.+):(\d+):\d+$/.exec(id);
-      const ready = readyThen.get(name);
       yield* Effect.logWarning("A design says saving and no save comes", {
         design: name,
         seconds: Math.round((now - since) / 1000),
         steps: (record?.mine ?? []).map(({ step }) => ({
           step: `${step.seat}:${step.clock}`,
           file: step.file,
-          ready: ready === undefined ? "not settled" : ready.has(stepFileKey(step)),
           waitsFor: [
             ...new Set(
               (JSON.stringify(step.ops).match(/"s:[^"]+"/g) ?? []).flatMap((quoted) => {
@@ -3932,7 +3928,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (committed.size === 0 && theirs.size === 0)
         return { _tag: "settled", saved: null } as const;
       const { ready } = put;
-      readyThen.set(name, new Set(ready.map(({ step }) => stepFileKey(step))));
       /** Hands known by name go with the save that held what they drew. */
       const leaveHands = (hands: typeof drawnHere) => {
         if (drawn.get(name) === hands) drawn.delete(name);
@@ -4185,7 +4180,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (committed.size === 0 && settled.theirs.size === 0)
         return { _tag: "settled", saved: null } as const;
       const { ready } = put;
-      readyThen.set(name, new Set(ready.map(({ step }) => stepFileKey(step))));
       // Its own steps to save are `settle`'s to save.
       if (ready.length > 0) return null;
       drawn.delete(name);

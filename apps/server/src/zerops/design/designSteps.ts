@@ -20,6 +20,7 @@ import { designFileKind, freeName, MANIFEST_FILE } from "@t3tools/shared/design/
 import {
   applyOps,
   designOps,
+  diffIds,
   diffOps,
   fileNow,
   fileOps,
@@ -85,14 +86,10 @@ export function idsAfter(
   const count = idsOf(after, "count").size;
   const put = applyOps(file, before.text, before.ids, ops);
   if (put.text === after || put.ids.size === count) return put.ids;
-  // What the ops did not make as written is known by likeness, under ids of its own.
-  const again = applyOps(
-    file,
-    put.text,
-    put.ids,
-    diffOps(put, after, { ...stamp, seat: `${stamp.seat}~` }),
-  );
-  return again.ids;
+  // Ops that do not give the page as written (their fold lost some of them): its elements are
+  // called as the step's diff calls them, by ids it or an earlier step makes, never by ids of
+  // their own that no step makes, on which a later step would wait for good.
+  return diffIds(before, after, stamp);
 }
 
 /**
