@@ -19,6 +19,15 @@ where a test sentence names that row, and updates the row in the same commit.
 
 ## Rules, newest first
 
+- A plan an agent writes with its own plan tool is its message: it stands in the conversation whole
+  and once, where it was proposed, before the words the agent closes with and whatever step follows
+  it. The person answers in the conversation; there is no approve button, and the next message runs
+  outside the agent's plan mode, so "do it" is done. It is written for the person in the
+  conversation: another Mate that asked, or a comment on a change, is answered with the agent's last
+  message alone, and the agent is told so. A subagent's plan goes to the agent that started it.
+  _Why:_ The agent ended with "the plan is in the plan tool for your review" and no plan stood
+  anywhere (12-29).
+  _Held by:_ PU-PLAN, PU-CLAUDEPLAN, PA-CODEXPLAN, ES-PLAN, CS-PLAN, RS-MESSAGE-PLAN
 - A usage limit's row stays whole whatever else is asked of the person: a Board proposal, a value to
   give, code to keep, a question, a helper's request. It says when the limit resets and offers
   Continue, and Continue on another agent where one is signed in; a message the limit holds says

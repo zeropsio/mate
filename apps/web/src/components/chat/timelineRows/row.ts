@@ -20,7 +20,7 @@ import type { AskedQuestionStanding } from "~/lib/conversationGrammar";
 import type { BackgroundJob, WorkStep } from "~/zerops/runSteps/steps";
 import type { QueuedComposerMessage } from "../../../queuedMessageStore";
 import type { WorkLogEntry, TurnPlanEntry } from "../../../session-logic";
-import type { ChatMessage, ChatImageAttachment, ProposedPlan } from "../../../types";
+import type { ChatMessage, ChatImageAttachment } from "../../../types";
 import type { FixProblem } from "../../../zerops/fixRequest";
 import type { StartAskPlace } from "../../ask/startAsk.logic";
 import type { AttachedThumbnails } from "../../zerops/TaskBriefPictures";
@@ -665,7 +665,6 @@ export type MessagesTimelineRowBody =
       /** One it was handed: its foot says that it went in, so no line of the crew's says it again. */
       handed?: true;
     }
-  | { kind: "proposed-plan"; id: string; createdAt: string; proposedPlan: ProposedPlan }
   /** A task taken into the Mate that waits its turn (`UpNextTask`), after the work under way. */
   | { kind: "up-next"; id: string; createdAt: string; task: UpNextTask }
   /**

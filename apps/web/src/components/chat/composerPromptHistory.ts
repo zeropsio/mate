@@ -6,7 +6,6 @@ import {
 } from "@t3tools/shared/userAsk";
 
 import { extractTrailingTerminalContexts } from "../../lib/terminalContext";
-import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "../../proposedPlan";
 
 /**
  * Terminal-style prompt recall for the composer. ArrowUp on an empty
@@ -18,6 +17,8 @@ import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "../../proposedPlan";
  */
 
 const CLAUDE_ULTRATHINK_PREFIX = "Ultrathink:\n";
+/** How the Implement button of an earlier version began its message: the app wrote it. */
+const PLAN_IMPLEMENTATION_PREFIX = "PLEASE IMPLEMENT THIS PLAN:\n";
 const REVIEW_COMMENT_BLOCK_PATTERN = /<review_comment\b[^>]*>[\s\S]*?<\/review_comment>/g;
 
 interface ComposerPromptHistoryMessage {
@@ -154,7 +155,7 @@ function recallableComposerPrompt(messageText: string): string {
     isUsageLimitResumePrompt(trimmed) ||
     isCrewCard(trimmed) ||
     isCrewReport(trimmed) ||
-    trimmed.startsWith(PLAN_IMPLEMENTATION_PROMPT_PREFIX)
+    trimmed.startsWith(PLAN_IMPLEMENTATION_PREFIX)
   ) {
     return "";
   }

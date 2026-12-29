@@ -127,7 +127,6 @@ export function crewTold({
                 run,
                 7,
                 "A shopper picks a day and a slot before paying, and the order keeps both.",
-                { answer: true } as never,
               ),
               418,
             ),

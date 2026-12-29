@@ -532,7 +532,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         marker(signal.turn, "compacted");
         break;
       case "plan.updated":
-        marker(signal.turn, "plan", signal.explanation ?? signal.proposal);
+        marker(signal.turn, "plan", signal.explanation);
         break;
       case "notice":
         if (signal.level === "error") marker(signal.turn, "error", signal.words);
@@ -654,8 +654,9 @@ const engineBody = (
           ...(said.length > ITEM_TEXT_LIMIT ? { detail: "" } : {}),
         };
       const { text, detail } = capped(said);
+      // A proposed plan answers the person by itself, whatever the agent says or does after it.
       return {
-        body: { kind: "note", text, streaming, answer: false },
+        body: { kind: "note", text, streaming, answer: body.kind === "plan" },
         ...(detail === undefined ? {} : { detail }),
       };
     }

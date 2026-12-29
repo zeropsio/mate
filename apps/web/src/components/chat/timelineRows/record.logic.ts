@@ -849,14 +849,6 @@ export function stretchRecord(input: {
         rows.push(line);
         break;
       }
-      case "proposed-plan":
-        rows.push({
-          kind: "proposed-plan",
-          id: entry.id,
-          createdAt: entry.createdAt,
-          proposedPlan: entry.proposedPlan,
-        });
-        break;
       case "turn-plan":
         push({ kind: "plan", key: `plan:${entry.id}`, at: entry.createdAt, plan: entry.turnPlan });
         break;

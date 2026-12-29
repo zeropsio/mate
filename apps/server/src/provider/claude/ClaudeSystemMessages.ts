@@ -171,6 +171,7 @@ export const makeClaudeSystemMessages = (
 
     switch (message.subtype) {
       case "init": {
+        context.planning = message.permissionMode === "plan";
         yield* offerRuntimeEvent({
           ...base,
           type: "session.configured",
@@ -197,6 +198,8 @@ export const makeClaudeSystemMessages = (
         return;
       }
       case "status":
+        if (message.permissionMode !== undefined)
+          context.planning = message.permissionMode === "plan";
         // A status notice is progress inside a turn. With none open it
         // belongs to a turn this adapter is not tracking (a queued /compact
         // whose turn a background wake's result already closed), or it only

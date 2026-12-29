@@ -216,7 +216,7 @@ export function fixtureTimeline(
   const { entries } = deriveZeropsThreadModel({ activities });
   return {
     threadKey: scopedThreadKey(thread),
-    entries: deriveTimelineEntries(messages, [], [], [], entries),
+    entries: deriveTimelineEntries(messages, [], [], entries),
   };
 }
 
@@ -228,7 +228,7 @@ export function engineFixtureTimeline(thread: {
   readonly messages: ReadonlyArray<ChatMessage>;
   readonly activities: ReadonlyArray<OrchestrationThreadActivity>;
 }) {
-  return deriveTimelineEntries(thread.messages, [], deriveWorkLogEntries(thread.activities));
+  return deriveTimelineEntries(thread.messages, deriveWorkLogEntries(thread.activities));
 }
 
 /** Seed a remembered Mate environment in the design mount's account store. */

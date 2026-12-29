@@ -97,7 +97,7 @@ export const noteItem = (
     kind: "note",
     text,
     streaming: false,
-    answer: true,
+    answer: false,
     ...patch,
   }) as Item;
 

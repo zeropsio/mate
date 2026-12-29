@@ -2010,7 +2010,6 @@ function ConversationView(props: ChatViewProps) {
     const project = (before: TimelineEntriesProjection | null) =>
       deriveTimelineEntriesWithState(
         timelineMessages,
-        activeThread?.proposedPlans ?? [],
         workLogEntries,
         before,
         turnPlans,
@@ -2037,7 +2036,6 @@ function ConversationView(props: ChatViewProps) {
   }, [
     timelineProjectionRef,
     activeThreadKey,
-    activeThread?.proposedPlans,
     threadActivities,
     timelineMessages,
     turnPlans,

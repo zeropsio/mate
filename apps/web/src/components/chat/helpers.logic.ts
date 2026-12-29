@@ -91,7 +91,7 @@ export function helperRecord(input: {
   const report = live ? null : (helper.result ?? helper.error);
   const stopped = helper.status === "interrupted" || helper.status === "cancelled";
   const rows = deriveMessagesTimelineRows({
-    timelineEntries: deriveTimelineEntries([], [], deriveWorkLogEntries(steps)),
+    timelineEntries: deriveTimelineEntries([], deriveWorkLogEntries(steps)),
     latestTurn: {
       turnId,
       state: live

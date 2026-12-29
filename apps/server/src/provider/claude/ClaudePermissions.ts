@@ -33,6 +33,7 @@ import {
 import { helperOfCall } from "./ClaudeTasks.ts";
 import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
 import { ZCP_READ_ONLY_TOOLS } from "../../zcpReadOnlyTools.ts";
+import { PLAN_IS_EMPTY, PLAN_IS_SEEN } from "../proposedPlan.ts";
 import { SESSION_APPROVAL_OPTIONS } from "../sessionApprovalOptions.ts";
 
 /**
@@ -299,6 +300,14 @@ export const makeClaudeSessionPermissions = (
     }
 
     if (toolName === "ExitPlanMode") {
+      // A helper's plan is its answer to the agent that sent it, not a message to the person.
+      if (callbackOptions.agentID !== undefined) {
+        return {
+          behavior: "deny",
+          message:
+            "Nobody approves a subagent's plan. Return the whole plan as your final reply to the agent that started you.",
+        } satisfies PermissionResult;
+      }
       const planMarkdown = extractExitPlanModePlan(toolInput);
       if (planMarkdown) {
         yield* emitProposedPlanCompleted(context, {
@@ -315,8 +324,7 @@ export const makeClaudeSessionPermissions = (
 
       return {
         behavior: "deny",
-        message:
-          "The client captured your proposed plan. Stop here and wait for the user's feedback or implementation request in a later turn.",
+        message: planMarkdown ? PLAN_IS_SEEN : PLAN_IS_EMPTY,
       } satisfies PermissionResult;
     }
 

@@ -248,7 +248,6 @@ export const makeClaudeTurns = (
       ...(startMessageId === undefined ? { startMessagePending: true } : {}),
       assistantTextBlocks: new Map(),
       assistantTextBlockOrder: [],
-      capturedProposedPlanKeys: new Set(),
       latestAssistantUsage: undefined,
       compactedSinceLatestAssistantUsage: false,
       nextSyntheticAssistantBlockIndex: -1,

@@ -21,7 +21,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { wordsJustStood } from "./wordsLanding";
-import { ProposedPlanTimelineRow, OperationTimelineRow, AskTimelineRow } from "./TimelineAskRows";
+import { OperationTimelineRow, AskTimelineRow } from "./TimelineAskRows";
 import { BoardPutCard } from "../zerops/board/BoardAskCardContainer";
 import {
   TaskCardTimelineRow,
@@ -122,7 +122,6 @@ function rowInset(row: TimelineRow): string {
     row.kind === "board-request" ||
     row.kind === "proposal" ||
     row.kind === "crew-card" ||
-    row.kind === "proposed-plan" ||
     // The crew reporting is a named voice (`SpeakerTurn`'s own row).
     (row.kind === "event" && row.event.type === "crew-report") ||
     // A run's line with nothing under it draws its card whole (`WorkLineTimelineRow`).
@@ -513,7 +512,6 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       ) : (
         <CrewSeamActivity asEvent seam={row.seam} words={row.words} />
       )}
-      {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "queued-message" ? <QueuedMessageTimelineRow row={row} /> : null}
       {row.kind === "up-next" ? <TaskUpNext task={row.task} threadRef={ctx.threadRef} /> : null}
     </>

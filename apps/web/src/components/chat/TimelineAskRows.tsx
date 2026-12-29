@@ -2,7 +2,6 @@ import { memo, use } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import { useStartAnswer } from "./useStartAnswer";
 import { StartAsk } from "../ask/StartAsk";
-import { ProposedPlanCard } from "./ProposedPlanCard";
 import { TimelineRowCtx } from "./timelineContext";
 import { ZeropsOperationCard } from "../zerops/ZeropsOperationCard";
 import { ProposalCardContainer } from "../zerops/proposal/ProposalCardContainer";
@@ -13,26 +12,6 @@ import { VaultRequestCardContainer } from "../zerops/vault/VaultAskContainer";
 import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import { useOperationCard } from "../zerops/operation/useOperationCard";
 import type { AskRow, MessagesTimelineRow as TimelineRow } from "./timelineRows/row";
-
-export function ProposedPlanTimelineRow({
-  row,
-}: {
-  row: Extract<TimelineRow, { kind: "proposed-plan" }>;
-}) {
-  const ctx = use(TimelineRowCtx);
-
-  return (
-    <div className="min-w-0 py-0.5">
-      <ProposedPlanCard
-        planMarkdown={row.proposedPlan.planMarkdown}
-        environmentId={ctx.activeThreadEnvironmentId}
-        threadRef={ctx.threadRef ?? undefined}
-        cwd={ctx.markdownCwd}
-        workspaceRoot={ctx.workspaceRoot}
-      />
-    </div>
-  );
-}
 
 /** One `ZeropsOperation` card, anchored at the transcript position the reducer gave it. */
 export const OperationTimelineRow = memo(function OperationTimelineRow({

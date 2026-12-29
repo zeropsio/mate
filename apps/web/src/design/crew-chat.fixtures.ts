@@ -457,7 +457,7 @@ export function crewChat(state: keyof typeof CHATS) {
       );
     const answer = `${run}/i/${String(n + 1)}`;
     if (!running && did.says !== undefined)
-      items.push(at(noteItem(run, next(), did.says, { answer: true } as never), end - 1000));
+      items.push(at(noteItem(run, next(), did.says), end - 1000));
     if (did.landed !== undefined)
       items.push(
         at(

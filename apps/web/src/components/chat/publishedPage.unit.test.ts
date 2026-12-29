@@ -126,7 +126,6 @@ const rowsOf = (given: EngineRecords) => {
   return deriveMessagesTimelineRows({
     timelineEntries: deriveTimelineEntries(
       thread.messages,
-      [],
       deriveWorkLogEntries(thread.activities, { exclude: zerops.zeropsActivityIds }),
       [],
       zerops.entries,

@@ -61,7 +61,7 @@ const refusedThenResumed = () => {
   };
   const thread = engineThreadOfRecords(key, records);
   return deriveMessagesTimelineRows({
-    timelineEntries: deriveTimelineEntries(thread?.messages ?? [], [], []),
+    timelineEntries: deriveTimelineEntries(thread?.messages ?? [], []),
     runCards: engineRunCardsOfRecords(key, records) ?? {},
     isWorking: false,
     activeTurnStartedAt: null,
@@ -122,7 +122,6 @@ const continuedOnAgent = (end: RunEnd = { kind: "completed" }) => {
   return deriveMessagesTimelineRows({
     timelineEntries: deriveTimelineEntries(
       thread?.messages ?? [],
-      [],
       deriveWorkLogEntries(thread?.activities ?? []),
     ),
     runCards: engineRunCardsOfRecords(key, records) ?? {},
@@ -208,7 +207,6 @@ const continuedAfterLimit = (recordsHoldIt: boolean) => {
   const rows = deriveMessagesTimelineRows({
     timelineEntries: deriveTimelineEntries(
       thread?.messages ?? [],
-      [],
       deriveWorkLogEntries(thread?.activities ?? []),
     ),
     runCards: engineRunCardsOfRecords(key, records) ?? {},
@@ -303,7 +301,7 @@ const refusedMessages = (reasons: ReadonlyArray<string>, from?: ItemFrom) => {
   };
   const thread = engineThreadOfRecords(key, records);
   return deriveMessagesTimelineRows({
-    timelineEntries: deriveTimelineEntries(thread?.messages ?? [], [], []),
+    timelineEntries: deriveTimelineEntries(thread?.messages ?? [], []),
     runCards: engineRunCardsOfRecords(key, records) ?? {},
     latestTurn: thread?.latestTurn ?? null,
     isWorking: false,
@@ -359,7 +357,7 @@ const failedAndReopened = (
   const thread = engineThreadOfRecords(key, records);
   const runCards = engineRunCardsOfRecords(key, records);
   return deriveMessagesTimelineRows({
-    timelineEntries: deriveTimelineEntries(thread?.messages ?? [], [], []),
+    timelineEntries: deriveTimelineEntries(thread?.messages ?? [], []),
     runCards,
     cardPaging: engineCardPagingOfRecords(key, records),
     isWorking: false,
@@ -433,7 +431,7 @@ const crashes = (held: number, reported: number) => {
   })!;
   const runCards = engineRunCardsOfRecords(key, records);
   return {
-    timelineEntries: deriveTimelineEntries(thread.messages, [], []),
+    timelineEntries: deriveTimelineEntries(thread.messages, []),
     runCards,
     latestTurn: shell.latestTurn,
     isWorking: false,

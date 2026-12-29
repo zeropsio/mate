@@ -748,3 +748,100 @@ it("PU-ASKAPP: The record of a Codex ask to use an app keeps the app's name besi
   );
   expect(opened).toMatchObject([{ kind: "approval", detail: "Allow it?", appName: "browser" }]);
 });
+
+// witness: apps/server/src/engine/bridge/translate.ts | if (text === "" || said) { → if (text === "") {
+it("PU-PLAN: A plan an agent proposes with its own tool is its message in the record, whole, once and where it came, whichever way and however often its driver reports it, and what the agent says or does after it stays as it was; an empty plan says nothing, and the explanation of its step list stays a marker; breaks: the agent ends with 'the plan is in the plan tool for your review' and no plan stands anywhere", () => {
+  const plan = "# Plan: dark mode\n\n1. Add the switch.\n2. Keep the choice.";
+  const shorter = "# Plan: dark mode\n\n1. Add the switch.";
+  const says = (id: string, delta: string) => [
+    ["item.started", { itemId: id, payload: { itemType: "assistant_message" } }],
+    ["content.delta", { itemId: id, payload: { streamKind: "assistant_text", delta } }],
+    ["item.completed", { itemId: id, payload: { itemType: "assistant_message" } }],
+  ];
+  const proposes = (planMarkdown: string, call: string) => [
+    [
+      "turn.proposed.completed",
+      { payload: { planMarkdown }, providerRefs: { providerItemId: call } },
+    ],
+  ];
+  const streams = (delta: string) => [["turn.proposed.delta", { itemId: "p", payload: { delta } }]];
+  const finishes = (planMarkdown: string) => [
+    ["turn.proposed.completed", { itemId: "p", payload: { planMarkdown } }],
+  ];
+  const reads = [
+    ["item.started", { itemId: "c", payload: { itemType: "command_execution" } }],
+    ["item.completed", { itemId: "c", payload: { itemType: "command_execution" } }],
+  ];
+  const steps = [["turn.plan.updated", { payload: { plan: [], explanation: "Two steps left" } }]];
+  const written: string[] = [];
+  const recorded = (events: ReadonlyArray<ReadonlyArray<unknown>>) => {
+    const turn = "r1" as TurnHandle;
+    const core = makeToCore();
+    const translated = translate({ driver: "claudeAgent", threadId: hostThread }, [
+      { kind: "start", session: SessionId.make("s1"), from: "fresh" },
+      { kind: "started" },
+      { kind: "send", turn, mode: "new" },
+      { kind: "sent", turn, nativeTurn: "T1" },
+      ...[...events, ["turn.completed", { payload: { state: "completed" } }]].map(
+        ([type, fields]) =>
+          ({
+            kind: "event",
+            event: hostEvent(type as string, { turnId: "T1", ...(fields as object) }),
+          }) as const,
+      ),
+    ]);
+    written.push(
+      ...translated.flatMap((each) => (each.type === "item.append" ? [each.stream] : [])),
+    );
+    const signals = translated.flatMap((signal) => core.step(signal, 0).signals);
+    const order = signals.flatMap((each) => (each.kind === "item-opened" ? [each.key] : []));
+    return signals
+      .flatMap((each) => (each.kind === "item-closed" ? [each] : []))
+      .toSorted((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
+      .flatMap(({ body }) =>
+        body.kind === "note"
+          ? body.text === ""
+            ? []
+            : [`${body.answer ? "plan" : "words"}: ${body.text}`]
+          : body.kind === "marker"
+            ? [`marker: ${body.marker.reason}`]
+            : [body.kind],
+      );
+  };
+  const closing = "The plan is in the plan tool for your review.";
+  const table = {
+    "proposed, told by the message and by the permission": [
+      ...says("a", "I looked around."),
+      ...proposes(plan, "tu1"),
+      ...proposes(plan, "tu1"),
+      ...says("b", closing),
+    ],
+    "called again with the same plan": [...proposes(plan, "tu1"), ...proposes(plan, "tu2")],
+    "called again with another plan": [...proposes(plan, "tu1"), ...proposes(shorter, "tu2")],
+    "followed by a step": [...proposes(plan, "tu1"), ...reads],
+    "streamed, then finished": [...streams("# Plan:"), ...finishes(plan), ...says("b", closing)],
+    "streamed, then cut": streams("# Plan:"),
+    "streamed, already said": [...proposes(plan, "tu1"), ...streams("# Plan:"), ...finishes(plan)],
+    empty: [...proposes("  ", "tu1"), ...says("b", "No plan yet.")],
+    "the step list's explanation": steps,
+  };
+  expect(
+    Object.fromEntries(Object.entries(table).map(([row, events]) => [row, recorded(events)])),
+  ).toEqual({
+    "proposed, told by the message and by the permission": [
+      "words: I looked around.",
+      `plan: ${plan}`,
+      `words: ${closing}`,
+    ],
+    "called again with the same plan": [`plan: ${plan}`],
+    "called again with another plan": [`plan: ${plan}`, `plan: ${shorter}`],
+    "followed by a step": [`plan: ${plan}`, "call"],
+    "streamed, then finished": [`plan: ${plan}`, `words: ${closing}`],
+    "streamed, then cut": ["plan: # Plan:"],
+    "streamed, already said": [`plan: ${plan}`],
+    empty: ["words: No plan yet."],
+    "the step list's explanation": ["marker: Two steps left"],
+  });
+  // The chat follows a message's "text" while it is written, a plan's like any other.
+  expect(new Set(written)).toEqual(new Set(["text"]));
+});

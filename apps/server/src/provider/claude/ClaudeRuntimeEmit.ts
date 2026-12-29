@@ -10,7 +10,6 @@ import {
   nativeProviderRefs,
 } from "./ClaudeSessionState.ts";
 import { sdkNativeMethod, sdkNativeItemId } from "./ClaudeSdkMessages.ts";
-import { exitPlanCaptureKey } from "./ClaudeToolItems.ts";
 import { claudeAutoCompactThreshold } from "../ClaudeModelCatalog.ts";
 import { planStepsFromClaudeTasks } from "./ClaudeTasks.ts";
 
@@ -157,6 +156,7 @@ export const makeClaudeRuntimeEmit = (
     });
   });
 
+  /** One call is reported by its message and by its permission; the engine's bridge says it once. */
   const emitProposedPlanCompleted = Effect.fn("emitProposedPlanCompleted")(function* (
     context: ClaudeSessionContext,
     input: {
@@ -172,15 +172,6 @@ export const makeClaudeRuntimeEmit = (
     if (!turnState || planMarkdown.length === 0) {
       return;
     }
-
-    const captureKey = exitPlanCaptureKey({
-      toolUseId: input.toolUseId,
-      planMarkdown,
-    });
-    if (turnState.capturedProposedPlanKeys.has(captureKey)) {
-      return;
-    }
-    turnState.capturedProposedPlanKeys.add(captureKey);
 
     const stamp = yield* makeEventStamp();
     yield* offerRuntimeEvent({

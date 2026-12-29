@@ -146,12 +146,8 @@ interface GrokSessionContext {
   turns: Array<{ id: TurnId; items: Array<unknown> }>;
   readonly turnUsage: ReturnType<typeof makeAcpTurnUsage>;
   lastPlanFingerprint: string | undefined;
-  /**
-   * Latest plan.md body + turn it was emitted for. Dedupe is turn-scoped so a
-   * later turn re-proposing the same text still gets a new proposed-plan card.
-   */
-  lastKnownProposedPlanMarkdown: string | undefined;
-  lastKnownProposedPlanTurnId: TurnId | undefined;
+  /** The latest draft it wrote to its plan file, for an exit from plan mode that carries none. */
+  lastPlanDraft: string | undefined;
   /** True after enter_plan_mode until the turn ends or exit_plan_mode resolves. */
   planModeActive: boolean;
   activeTurnId: TurnId | undefined;
@@ -227,8 +223,7 @@ const resolveNotificationTurnId = (ctx: GrokSessionContext): TurnId | undefined 
 const resolveCallbackTurnId = (ctx: GrokSessionContext): TurnId | undefined => ctx.activeTurnId;
 
 function clearProposedPlanFallback(ctx: GrokSessionContext): void {
-  ctx.lastKnownProposedPlanMarkdown = undefined;
-  ctx.lastKnownProposedPlanTurnId = undefined;
+  ctx.lastPlanDraft = undefined;
   ctx.planModeActive = false;
 }
 
@@ -643,45 +638,6 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
         );
       });
 
-    /** Surface Grok plan.md as T3's proposed-plan card (while writing + on exit). */
-    const emitProposedPlanCompleted = (
-      ctx: GrokSessionContext,
-      turnId: TurnId | undefined,
-      stamp: { readonly eventId: EventId; readonly createdAt: string },
-      planMarkdown: string,
-      raw: { readonly method: string; readonly payload: unknown },
-    ) =>
-      Effect.gen(function* () {
-        const trimmed = planMarkdown.trim();
-        if (trimmed.length === 0) {
-          ctx.lastKnownProposedPlanMarkdown = "";
-          ctx.lastKnownProposedPlanTurnId = turnId;
-          return;
-        }
-        // Turn-scoped dedupe: identical text on a later turn must still emit.
-        if (
-          ctx.lastKnownProposedPlanMarkdown === trimmed &&
-          ctx.lastKnownProposedPlanTurnId === turnId
-        ) {
-          return;
-        }
-        ctx.lastKnownProposedPlanMarkdown = trimmed;
-        ctx.lastKnownProposedPlanTurnId = turnId;
-        yield* offerRuntimeEvent({
-          type: "turn.proposed.completed",
-          ...stamp,
-          provider: PROVIDER,
-          threadId: ctx.threadId,
-          turnId,
-          payload: { planMarkdown: trimmed },
-          raw: {
-            source: "acp.grok.extension",
-            method: raw.method,
-            payload: raw.payload,
-          },
-        });
-      });
-
     const requireSession = (
       threadId: ThreadId,
     ): Effect.Effect<GrokSessionContext, ProviderAdapterSessionNotFoundError> => {
@@ -874,7 +830,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
               { discard: true },
             );
             // Grok intercepts exit_plan_mode and reverse-requests client approval.
-            // Capture plan into T3 proposed-plan UI and abandon the native gate so
+            // The plan becomes its message in the conversation and the native gate is abandoned, so
             // the turn does not hang (Claude ExitPlanMode pattern).
             yield* Effect.forEach(
               ["x.ai/exit_plan_mode", "_x.ai/exit_plan_mode"] as const,
@@ -885,20 +841,9 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
                       yield* logNative(input.threadId, method, params);
                       const turnId = resolveSessionCallbackTurnId(sessions, input.threadId);
                       const ctx = sessions.get(input.threadId);
-                      const planMarkdown = extractXAiExitPlanMarkdown(
-                        params,
-                        ctx?.lastKnownProposedPlanMarkdown,
-                      );
-                      if (ctx) {
-                        yield* emitProposedPlanCompleted(
-                          ctx,
-                          turnId,
-                          yield* makeEventStamp(),
-                          planMarkdown,
-                          { method, payload: params },
-                        );
-                        ctx.planModeActive = false;
-                      } else {
+                      const planMarkdown = extractXAiExitPlanMarkdown(params, ctx?.lastPlanDraft);
+                      if (ctx) ctx.planModeActive = false;
+                      if (planMarkdown !== undefined) {
                         yield* offerRuntimeEvent({
                           type: "turn.proposed.completed",
                           ...(yield* makeEventStamp()),
@@ -913,7 +858,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
                           },
                         });
                       }
-                      return makeXAiExitPlanModeCapturedResponse();
+                      return makeXAiExitPlanModeCapturedResponse(planMarkdown !== undefined);
                     }),
                   ),
                 ),
@@ -1076,8 +1021,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
             turns: [],
             turnUsage: makeAcpTurnUsage(),
             lastPlanFingerprint: undefined,
-            lastKnownProposedPlanMarkdown: undefined,
-            lastKnownProposedPlanTurnId: undefined,
+            lastPlanDraft: undefined,
             planModeActive: false,
             activeTurnId: undefined,
             interruptedTurnIds: new Set(),
@@ -1225,26 +1169,14 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
                       }),
                     );
                     ctx.planModeActive = nextGrokPlanModeActive(ctx.planModeActive, event.toolCall);
-                    // Only promote session plan.md writes while plan mode is
-                    // active — avoids treating unrelated plan files as proposals.
-                    // Fresh stamp: must not share eventId with the tool lifecycle event.
+                    // A draft is only remembered, and only in plan mode: another plan file is no
+                    // proposal, and the person reads the plan it proposes, not each draft of it.
                     if (ctx.planModeActive) {
                       const planMarkdown = extractGrokPlanMarkdownFromToolCallData(
                         event.toolCall.data,
                         grokPlanPathHost,
                       );
-                      if (planMarkdown !== undefined) {
-                        yield* emitProposedPlanCompleted(
-                          ctx,
-                          notificationTurnId,
-                          yield* makeEventStamp(),
-                          planMarkdown,
-                          {
-                            method: "session/update",
-                            payload: event.rawPayload,
-                          },
-                        );
-                      }
+                      if (planMarkdown !== undefined) ctx.lastPlanDraft = planMarkdown;
                     }
                     return;
                   }

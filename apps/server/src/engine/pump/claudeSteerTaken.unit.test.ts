@@ -27,6 +27,7 @@ import {
 } from "../../provider/Layers/ClaudeAdapter.ts";
 import type { ClaudeAdapterShape } from "../../provider/Services/ClaudeAdapter.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
+import { PLAN_IS_EMPTY, PLAN_IS_SEEN } from "../../provider/proposedPlan.ts";
 import { ClaudeThreadExtensionRegistry } from "../../spi/claudeThreadProfile.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import { makeTranslator, type BridgeInput } from "../bridge/translate.ts";
@@ -245,6 +246,101 @@ it.live(
           { kind: "request-closed", state: first === "abort" ? "dismissed" : "answered" },
         ]);
       }
+    }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
+);
+
+// witness: apps/server/src/provider/Layers/ClaudeAdapter.ts | (steeringTurnState === null && context.planning ? "default" : undefined) → undefined
+it.live(
+  "PU-CLAUDEPLAN: A plan Claude proposes from a plan mode it entered by itself is read in the record once, Claude is told that the person reads it, a subagent's plan goes to the agent that started it and not to the person, and the person's next message runs outside plan mode while one into the running turn leaves the mode alone; breaks: 'do it' is answered with another plan, because Claude may still only plan",
+  () =>
+    Effect.gen(function* () {
+      const feed = sdkFeed();
+      const query = fakeQuery(feed, []);
+      const modes: string[] = [];
+      let ask: CanUseTool | undefined;
+      const adapter = yield* makeClaudeAdapter(yield* decodeClaudeSettings({}), {
+        environment: { CLAUDE_CONFIG_DIR: "/nowhere/claude" },
+        createQuery: (input) => {
+          ask = input.options.canUseTool;
+          return Object.assign(query(input), {
+            setPermissionMode: async (mode: string) => {
+              modes.push(mode);
+            },
+          });
+        },
+      });
+      const threadId = ThreadId.make("plan");
+      const { events, tell } = yield* listening(adapter, feed);
+      yield* adapter.startSession({ threadId, runtimeMode: "full-access" });
+      const first = yield* adapter.sendTurn({ threadId, input: "Plan it first", attachments: [] });
+      yield* tell({
+        type: "system",
+        subtype: "status",
+        status: null,
+        permissionMode: "plan",
+        uuid: "st1",
+        session_id: "native-1",
+      } as unknown as SDKMessage);
+      yield* adapter.sendTurn({ threadId, input: "Keep it short", attachments: [] });
+      expect(modes).toEqual([]);
+
+      const plan = "# Plan: dark mode\n\n1. Add the switch.";
+      const exitPlan = (toolUseID: string, text: string, agentID?: string) =>
+        Effect.promise(async () =>
+          ask!(
+            "ExitPlanMode",
+            { plan: text },
+            {
+              signal: new AbortController().signal,
+              toolUseID,
+              requestId: toolUseID,
+              ...(agentID === undefined ? {} : { agentID }),
+            },
+          ),
+        );
+      expect(yield* exitPlan("tu0", "# A helper's plan", "helper")).toMatchObject({
+        behavior: "deny",
+        message: expect.stringContaining("the agent that started you"),
+      });
+      yield* tell({
+        type: "assistant",
+        uuid: "a1",
+        session_id: "native-1",
+        parent_tool_use_id: null,
+        message: {
+          id: "m1",
+          role: "assistant",
+          model: "claude",
+          content: [{ type: "tool_use", id: "tu1", name: "ExitPlanMode", input: { plan } }],
+        },
+      } as unknown as SDKMessage);
+      expect(yield* exitPlan("tu1", plan)).toEqual({ behavior: "deny", message: PLAN_IS_SEEN });
+      expect(yield* exitPlan("tu2", " ")).toEqual({ behavior: "deny", message: PLAN_IS_EMPTY });
+      yield* tell(turnResult);
+
+      const turn = "r1" as TurnHandle;
+      const bridge = makeTranslator({ driver: "claudeAgent", threadId });
+      const core = makeToCore();
+      const inputs: BridgeInput[] = [
+        { kind: "start", session: SessionId.make("s1"), from: "fresh" },
+        { kind: "started" },
+        { kind: "send", turn, mode: "new" },
+        { kind: "sent", turn, nativeTurn: first.turnId },
+        ...events.map((event) => ({ kind: "event", event }) as const),
+      ];
+      const plans = inputs
+        .flatMap((input) => bridge.step(input))
+        .flatMap((signal) => core.step(signal, 0).signals)
+        .flatMap((each) =>
+          each.kind === "item-closed" && each.body.kind === "note" && each.body.answer
+            ? [each.body.text]
+            : [],
+        );
+      expect(plans).toEqual([plan]);
+
+      yield* adapter.sendTurn({ threadId, input: "Do it", attachments: [] });
+      expect(modes).toHaveLength(1);
+      expect(modes).not.toContain("plan");
     }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
 );
 

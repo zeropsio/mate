@@ -694,6 +694,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           streamFiber: undefined,
           startedAt,
           basePermissionMode: permissionMode,
+          planning: permissionMode === "plan",
           profiled: threadSetup !== undefined,
           currentApiModelId: apiModelId,
           currentEffort: effectiveEffort ?? undefined,
@@ -944,17 +945,21 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     // Apply interaction mode by switching the SDK's permission mode.
     // "plan" maps directly to the SDK's "plan" permission mode;
     // "default" restores the session's original permission mode.
-    // When interactionMode is absent we leave the current mode unchanged.
-    if (input.interactionMode === "plan") {
+    // A turn that names none is in the default mode: a plan mode Claude entered itself ends with
+    // the turn that planned, so the person's "do it" can be done. A message into the running turn
+    // leaves its mode alone.
+    const mode =
+      input.interactionMode ??
+      (steeringTurnState === null && context.planning ? "default" : undefined);
+    if (mode !== undefined) {
       yield* Effect.tryPromise({
-        try: () => context.query.setPermissionMode("plan"),
+        try: () =>
+          context.query.setPermissionMode(
+            mode === "plan" ? "plan" : (context.basePermissionMode ?? "default"),
+          ),
         catch: (cause) => toRequestError(input.threadId, "turn/setPermissionMode", cause),
       });
-    } else if (input.interactionMode === "default") {
-      yield* Effect.tryPromise({
-        try: () => context.query.setPermissionMode(context.basePermissionMode ?? "default"),
-        catch: (cause) => toRequestError(input.threadId, "turn/setPermissionMode", cause),
-      });
+      context.planning = mode === "plan";
     }
 
     // The message is built before its turn opens: an attachment that cannot
@@ -1012,7 +1017,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         startedAt: yield* nowIso,
         assistantTextBlocks: new Map(),
         assistantTextBlockOrder: [],
-        capturedProposedPlanKeys: new Set(),
         latestAssistantUsage: undefined,
         compactedSinceLatestAssistantUsage: false,
         nextSyntheticAssistantBlockIndex: -1,

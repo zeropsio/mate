@@ -1,20 +1,18 @@
 /**
  * What a Mate waits on, answered under its row in its card's Needs you (`useWaitingAnswer`): the
  * ask the row's words name, drawn by the card its conversation draws where it has one, a question
- * with its choices and its field, an approval with what it would run, a plan with its text. Its
- * conversation is one press away only where nothing of it can be answered here.
+ * with its choices and its field, an approval with what it would run. Its conversation is one press
+ * away only where nothing of it can be answered here.
  */
 import { CheckIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ProviderApprovalDecision } from "@t3tools/contracts";
 
 import { cn } from "~/lib/utils";
 import { mateDecision } from "~/zerops/mateDecision.logic";
 import {
   useWaitingAnswer,
-  useWaitingPlan,
   useWaitingQuestion,
   useWaitingStart,
   useWaitingStartCard,
@@ -27,7 +25,6 @@ import { StartAsk } from "../../ask/StartAsk";
 import { ApprovalCautions, CautionMark } from "../../chat/ApprovalCautions";
 import { ApprovalDetail } from "../../chat/ApprovalDetail";
 import { AskUnderRowContext, ConversationWatchContext } from "../../chat/conversationWatch";
-import { ProposedPlanCard } from "../../chat/ProposedPlanCard";
 import { recommendedOption } from "../../chat/recommendedOption";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
@@ -64,8 +61,6 @@ export function MateAnswer({
     />
   );
   if (threadRef === null) return other;
-  if (item.kind === "plan")
-    return <PlanAnswer name={mate.name} other={other} threadRef={threadRef} write={write} />;
   if (ask === null) return other;
   return (
     <ConversationWatchContext value={watching}>
@@ -445,67 +440,5 @@ function QuestionOptions({
         );
       })}
     </div>
-  );
-}
-
-/** A plan with its text: accepted to be built, or sent back with what to change. */
-function PlanAnswer({
-  name,
-  other,
-  threadRef,
-  write,
-}: {
-  readonly name: string;
-  /** What stands where no plan is read. */
-  readonly other: ReactNode;
-  readonly threadRef: ThreadRef;
-  readonly write: Write;
-}) {
-  const [replying, setReplying] = useState(false);
-  const [text, setText] = useState("");
-  const plan = useWaitingPlan(threadRef, write);
-  if (plan === null) return other;
-  const label = `Tell ${name} what to change`;
-  return (
-    <>
-      <ProposedPlanCard {...plan.card} />
-      {replying ? (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (text.trim() !== "" && !plan.held) plan.change(text.trim());
-          }}
-        >
-          <AnswerField
-            autoFocus
-            held={plan.held}
-            label={label}
-            onEscape={() => setReplying(false)}
-            onType={setText}
-            placeholder={label}
-            send={
-              <Button disabled={plan.held || text.trim() === ""} size="sm" type="submit">
-                <PressWords which="reply" write={write}>
-                  Send
-                </PressWords>
-              </Button>
-            }
-            value={text}
-          />
-        </form>
-      ) : (
-        <div className="flex flex-wrap gap-1.5">
-          <Button disabled={plan.held} onClick={plan.accept}>
-            <PressWords which="approve" write={write}>
-              {WORK_PRESS_WORDS.accept}
-            </PressWords>
-          </Button>
-          <Button disabled={plan.held} onClick={() => setReplying(true)} variant="secondary">
-            {WORK_PRESS_WORDS.change(name)}
-          </Button>
-        </div>
-      )}
-      <ActSaid write={write} />
-    </>
   );
 }

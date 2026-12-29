@@ -85,13 +85,6 @@ export function looseRow(
       createdAt: entry.createdAt,
       operation: entry.operation,
     };
-  } else if (entry.kind === "proposed-plan") {
-    return {
-      kind: "proposed-plan",
-      id: entry.id,
-      createdAt: entry.createdAt,
-      proposedPlan: entry.proposedPlan,
-    };
   } else if (entry.kind === "work" || entry.kind === "generic-call") {
     return {
       kind: "work",

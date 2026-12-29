@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
+import { PLAN_IS_EMPTY, PLAN_IS_SEEN } from "../proposedPlan.ts";
 import type * as AcpSessionRuntime from "./AcpSessionRuntime.ts";
 
 const XAiPromptCompleteNotification = Schema.Struct({
@@ -227,24 +228,17 @@ function unwrapExitPlanModeParams(params: XAiExitPlanModeRequest): XAiExitPlanMo
   return "params" in params ? params.params : params;
 }
 
-/** Empty-state copy when Grok exits plan mode without a plan file. */
-export const XAI_EMPTY_PLAN_MARKDOWN =
-  "# No plan written yet\n\n(The agent exited plan mode without writing a plan.)";
-
+/** The plan Grok exits plan mode with, else the last draft it wrote; none when it wrote none. */
 export function extractXAiExitPlanMarkdown(
   params: XAiExitPlanModeRequest,
   fallback?: string | null,
-): string {
+): string | undefined {
   const content = unwrapExitPlanModeParams(params).planContent;
   const fromRequest = typeof content === "string" ? trimmed(content) : undefined;
   if (fromRequest) {
     return fromRequest;
   }
-  const fromFallback = fallback?.trim();
-  if (fromFallback && fromFallback.length > 0) {
-    return fromFallback;
-  }
-  return XAI_EMPTY_PLAN_MARKDOWN;
+  return fallback?.trim() || undefined;
 }
 
 export type XAiExitPlanModeOutcome = "approved" | "abandoned" | "request_changes";
@@ -255,16 +249,11 @@ export interface XAiExitPlanModeResponse {
 }
 
 /**
- * Client captured the plan for T3's proposed-plan card. Abandon the native
- * Grok plan-approval gate so the turn unblocks; the user implements via T3 UI.
+ * The plan is said in the conversation, where the person answers it. Grok's own approval gate is
+ * abandoned, so the turn goes on.
  */
-export function makeXAiExitPlanModeCapturedResponse(feedback?: string): XAiExitPlanModeResponse {
-  return {
-    outcome: "abandoned",
-    feedback:
-      feedback ??
-      "The client captured your proposed plan. Stop here and wait for the user's feedback or implementation request in a later turn.",
-  };
+export function makeXAiExitPlanModeCapturedResponse(planned: boolean): XAiExitPlanModeResponse {
+  return { outcome: "abandoned", feedback: planned ? PLAN_IS_SEEN : PLAN_IS_EMPTY };
 }
 
 function normalizeFsPath(value: string): string {

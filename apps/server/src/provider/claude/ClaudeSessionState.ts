@@ -80,7 +80,6 @@ export interface ClaudeTurnState {
   readonly synthetic?: boolean;
   readonly assistantTextBlocks: Map<number, AssistantTextBlockState>;
   readonly assistantTextBlockOrder: Array<AssistantTextBlockState>;
-  readonly capturedProposedPlanKeys: Set<string>;
   latestAssistantUsage: unknown | undefined;
   compactedSinceLatestAssistantUsage: boolean;
   /** Set on the turn of a Summarise: whether Claude Code has compacted for it yet. */
@@ -218,6 +217,8 @@ export interface ClaudeSessionContext {
   streamFiber: Fiber.Fiber<void, Error> | undefined;
   readonly startedAt: string;
   readonly basePermissionMode: PermissionMode | undefined;
+  /** It is in plan mode now, as the CLI last said: Claude may enter it by itself. */
+  planning: boolean;
   /** It runs a thread tool profile (a crewmate): the MCP tab never reaches it. */
   readonly profiled: boolean;
   currentApiModelId: string | undefined;

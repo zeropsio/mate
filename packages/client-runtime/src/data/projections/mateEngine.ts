@@ -197,6 +197,8 @@ interface EngineMessage extends OrchestrationMessage {
   readonly mateAnswerTo?: MateMessageFrom;
   /** With `mateAnswerTo`: the note went as a later follow-up to that answer, named so. */
   readonly mateFollowUp?: true;
+  /** The plan the agent proposed: an answer to the person by itself, whatever follows it. */
+  readonly plan?: true;
   /** The pictures and films its words show, by the target they name. */
   readonly pictures?: ReadonlyArray<NotePicture | NoteFilm>;
   /** Sent by a press on a page (an ask a side panel wrote), never typed by the person. */
@@ -508,6 +510,7 @@ function messageOf(
         role: "assistant",
         text: item.text,
         streaming: item.streaming,
+        ...(item.answer ? { plan: true as const } : {}),
         ...(to === undefined ? {} : { mateAnswerTo: namedAsMenu(to.to, mateNamesOf) }),
         ...(to?.followUp === true ? { mateFollowUp: true as const } : {}),
         ...(item.pictures === undefined && item.films === undefined
@@ -1978,7 +1981,6 @@ function engineThreadOf(
     settledAt: null,
     deletedAt: null,
     messages,
-    proposedPlans: [],
     activities,
     session,
     ...(crew === null ? {} : { crew }),

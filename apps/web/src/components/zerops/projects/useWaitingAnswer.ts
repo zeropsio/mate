@@ -8,7 +8,7 @@ import {
   type VaultAskActivityPayload,
 } from "@t3tools/client-runtime/data";
 import type { PendingUserInput } from "@t3tools/client-runtime/pending-requests";
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   EnvironmentId,
   ThreadId,
@@ -35,9 +35,6 @@ import {
   togglePendingUserInputOptionSelection,
   type PendingUserInputDraftAnswer,
 } from "~/pendingUserInput";
-import { buildPlanImplementationPrompt } from "~/proposedPlan";
-import { findLatestProposedPlan } from "~/session-logic";
-import { useProject } from "~/state/entities";
 
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useMateWrite } from "~/zerops/useMateWrite";
@@ -261,36 +258,4 @@ function vaultAsked(
     };
   }
   return null;
-}
-
-/** The plan the Mate waits to hear about, its Accept and its way back with what to change. */
-export function useWaitingPlan(threadRef: ScopedThreadRef, write: WaitingWrite) {
-  const { detail } = write;
-  const [sent, setSent] = useState(false);
-  const project = useProject(
-    detail === undefined ? null : scopeProjectRef(threadRef.environmentId, detail.projectId),
-  );
-  const plan =
-    detail === undefined
-      ? null
-      : findLatestProposedPlan(detail.proposedPlans, detail.latestTurn?.turnId ?? null);
-  if (plan === null) return null;
-  const done = () => setSent(true);
-  return {
-    held: sent || write.act.view.busy,
-    card: {
-      cwd: detail?.worktreePath ?? project?.workspaceRoot,
-      environmentId: threadRef.environmentId,
-      planMarkdown: plan.planMarkdown,
-      threadRef,
-      workspaceRoot: project?.workspaceRoot,
-    },
-    accept: () => write.send(buildPlanImplementationPrompt(plan.planMarkdown), done, "approve"),
-    change: (words: string) =>
-      write.send(
-        `Revise the proposed plan using the changes below. Present the revised plan for approval before implementing it.\n\n${words}`,
-        done,
-        "reply",
-      ),
-  };
 }

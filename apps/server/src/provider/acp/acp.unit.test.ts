@@ -38,7 +38,12 @@ import {
   permissionAnswerDeclines,
 } from "./AcpRuntimeModel.ts";
 import { grokSignedInFromInitialize } from "../Layers/GrokProvider.ts";
-import { makeXAiAskUserQuestionResponse } from "./XAiAcpExtension.ts";
+import {
+  extractXAiExitPlanMarkdown,
+  makeXAiAskUserQuestionResponse,
+  makeXAiExitPlanModeCapturedResponse,
+} from "./XAiAcpExtension.ts";
+import { PLAN_IS_EMPTY, PLAN_IS_SEEN } from "../proposedPlan.ts";
 import { mapAcpToAdapterError } from "./AcpAdapterSupport.ts";
 import { make as makeAcpSessionRuntime, requestEndStatus } from "./AcpSessionRuntime.ts";
 import { sanitizeAcpStderrExcerpt } from "./AcpStderr.ts";
@@ -79,6 +84,22 @@ it("AP-GROKQUESTION: Grok's question callback returns cancelled on interruption 
       answers: { "Which branch?": ["main"] },
     },
   );
+});
+
+// witness: apps/server/src/provider/acp/XAiAcpExtension.ts | planned ? PLAN_IS_SEEN : PLAN_IS_EMPTY → PLAN_IS_SEEN
+it("AP-GROKPLAN: Grok leaving plan mode proposes the plan it names, else its last draft, and with neither it proposes none and is told that the person sees none; breaks: Grok waits for an answer to a plan nobody was shown", () => {
+  const exit = (planContent?: string) => ({
+    sessionId: "s1",
+    toolCallId: "t1",
+    ...(planContent === undefined ? {} : { planContent }),
+  });
+  const read = (planContent?: string, draft?: string) => {
+    const plan = extractXAiExitPlanMarkdown(exit(planContent), draft);
+    return [plan, makeXAiExitPlanModeCapturedResponse(plan !== undefined).feedback];
+  };
+  expect(read("# Plan", "# Draft")).toEqual(["# Plan", PLAN_IS_SEEN]);
+  expect(read(undefined, "# Draft")).toEqual(["# Draft", PLAN_IS_SEEN]);
+  expect(read(" ", " ")).toEqual([undefined, PLAN_IS_EMPTY]);
 });
 
 const makeGrokRecordingRuntime = () => {

@@ -8,7 +8,6 @@ import type {
   MateTaskSource,
   MessageAbout,
   OrchestrationMessage,
-  OrchestrationProposedPlan,
   OrchestrationSession,
   ProviderInteractionMode,
   RuntimeMode,
@@ -91,6 +90,8 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly mateAnswerTo?: MateMessageFrom | undefined;
   /** With `mateAnswerTo`: the note went as a later follow-up to that answer ("followed up Fen"). */
   readonly mateFollowUp?: true | undefined;
+  /** The plan the agent proposed: it stands under its card whatever follows it. */
+  readonly plan?: true | undefined;
   /** The pictures and films its words show, by the target they name. */
   readonly pictures?: ReadonlyArray<ShownPictureSize> | undefined;
   /**
@@ -136,8 +137,6 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
    */
   readonly unconfirmed?: true | undefined;
 }
-
-export type ProposedPlan = OrchestrationProposedPlan;
 
 export type Project = EnvironmentProject;
 export type Thread = EnvironmentThread;

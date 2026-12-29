@@ -1553,6 +1553,8 @@ export const makeCodexSessionRuntime = (
       updatedAt: sessionCreatedAt,
     } satisfies ProviderSession;
     const sessionRef = yield* Ref.make<ProviderSession>(initialSession);
+    /** The last turn that named a mode named plan: Codex keeps it until a turn names another. */
+    const planningRef = yield* Ref.make(false);
     const offerEvent = (event: ProviderEvent) => Queue.offer(events, event).pipe(Effect.asVoid);
 
     const emitEvent = (event: Omit<ProviderEvent, "id" | "provider" | "createdAt">) =>
@@ -2937,6 +2939,14 @@ export const makeCodexSessionRuntime = (
           const modelName = catalogModel?.name;
           const effort = input.effort ?? codexModelEffort(catalogModel);
           const persona = options.persona ? yield* options.persona : undefined;
+          // A turn that names no mode is in the default one, so the person's answer to a plan can be
+          // done. A message into the running turn leaves its mode alone.
+          const interactionMode =
+            input.interactionMode ??
+            ((yield* Ref.get(planningRef)) &&
+            (yield* Ref.get(sessionRef)).activeTurnId === undefined
+              ? "default"
+              : undefined);
           const params = yield* buildTurnStartParams({
             threadId: providerThreadId,
             runtimeMode: options.runtimeMode,
@@ -2947,7 +2957,7 @@ export const makeCodexSessionRuntime = (
             ...(modelName ? { modelName } : {}),
             ...(input.serviceTier ? { serviceTier: input.serviceTier } : {}),
             ...(effort ? { effort } : {}),
-            ...(input.interactionMode ? { interactionMode: input.interactionMode } : {}),
+            ...(interactionMode ? { interactionMode } : {}),
             ...(persona !== undefined ? { persona } : {}),
             ...(options.threadSetup ? { overrides: options.threadSetup.turn } : {}),
           });
@@ -2962,6 +2972,8 @@ export const makeCodexSessionRuntime = (
               ),
             ),
           );
+          if (interactionMode !== undefined)
+            yield* Ref.set(planningRef, interactionMode === "plan");
           const turnId = TurnId.make(response.turn.id);
           yield* updateSession(sessionRef, (session) => ({
             status: "running",

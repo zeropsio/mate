@@ -548,7 +548,7 @@ function deployTurn(
     runningTurnId,
     builds: () => "running",
   });
-  const timelineEntries = deriveTimelineEntries(thread.messages, [], [], [], entries);
+  const timelineEntries = deriveTimelineEntries(thread.messages, [], [], entries);
   const { turns } = deriveConversationStructure({
     timelineEntries,
     runCards: engineRunCardsOfRecords(key, records),

@@ -499,7 +499,7 @@ export class CrewWorld {
         ...this.header(member.conversationId),
         runId,
         itemId: `${runId}/i/1`,
-        body: { kind: "note", text, streaming: false, answer: true },
+        body: { kind: "note", text, streaming: false, answer: false },
       },
     ] as unknown as ReadonlyArray<KnownEngineEvent>);
   }

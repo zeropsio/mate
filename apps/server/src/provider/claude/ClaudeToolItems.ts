@@ -190,15 +190,6 @@ export function extractExitPlanModePlan(value: unknown): string | undefined {
     : undefined;
 }
 
-export function exitPlanCaptureKey(input: {
-  readonly toolUseId?: string | undefined;
-  readonly planMarkdown: string;
-}): string {
-  return input.toolUseId && input.toolUseId.length > 0
-    ? `tool:${input.toolUseId}`
-    : `plan:${input.planMarkdown}`;
-}
-
 export function tryParseJsonRecord(value: string): Record<string, unknown> | undefined {
   const result = decodeUnknownJsonStringExit(value);
   if (!Exit.isSuccess(result)) {

@@ -77,7 +77,6 @@ const run = (input: {
   const rows = deriveMessagesTimelineRows({
     timelineEntries: deriveTimelineEntries(
       thread.messages,
-      [],
       deriveWorkLogEntries(thread.activities),
     ),
     runCards: engineRunCardsOfRecords(key, records),

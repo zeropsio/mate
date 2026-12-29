@@ -559,7 +559,7 @@ it("MN183: Chat keeps each reader-visible Merge and Drop of a change it named on
   );
   const rows = deriveMessagesTimelineRows({
     runCards: {},
-    timelineEntries: deriveTimelineEntries([], [], [], [], [], placed),
+    timelineEntries: deriveTimelineEntries([], [], [], [], placed),
     isWorking: false,
     activeTurnStartedAt: null,
   });

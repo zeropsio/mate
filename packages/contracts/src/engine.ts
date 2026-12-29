@@ -906,6 +906,7 @@ const itemBodyFields = {
   note: {
     text: Schema.String,
     streaming: Schema.Boolean,
+    /** The plan the agent proposed: an answer to its person whatever follows it in the run. */
     answer: Schema.Boolean,
     /** The crew's card, on a note the crew sent as a turn. */
     card: Schema.optionalKey(CrewCard),

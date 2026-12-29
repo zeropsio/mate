@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import type { Command } from "../domain/command.ts";
-import { initialState } from "../domain/state.ts";
+import { initialState, lastSaidOf } from "../domain/state.ts";
 import type { TurnHandle } from "../bridge/spi3.ts";
 import { makeEngineStore } from "../store/EngineStore.ts";
 import {
@@ -338,7 +338,7 @@ it.effect(
 
 // witness: apps/server/src/engine/read/messageRuns.ts | '$.text'), ${" \t\n\r"}) <> '' → '$.text'), ${" \t\n\r"}) IS NOT NULL
 it.effect(
-  "RS-MESSAGE-CUTBLANK: A restart that cut a run before the first word of its answer leaves what the run after it says whole; breaks: a full answer never stands under its comment",
+  "RS-MESSAGE-CUTBLANK: A restart that cut a run before the first word of its answer leaves what the run after it says whole, also when a plan for its person stood before the cut, which the agent is not told to carry on; breaks: a full answer never stands under its comment",
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -354,6 +354,14 @@ it.effect(
       yield* sql`UPDATE engine_run SET joins = 'r-1' WHERE run_id = 'r-2'`;
       yield* sql`UPDATE engine_run SET end_json = '{"kind":"cut-by-restart"}' WHERE run_id = 'r-1'`;
       assert.isTrue((yield* replyRun(find))?.alone);
+      const plan = { kind: "note", text: "# Plan", streaming: false, answer: true } as const;
+      yield* sql`
+        INSERT INTO engine_item (item_id, conversation_id, run_id, kind, state, by_json, body_json,
+          opened_seq, rev, at)
+        VALUES ('plan', 'c', 'r-1', 'note', 'closed', '{"kind":"mate"}', ${JSON.stringify(plan)}, 12, 1, 1)
+      `;
+      assert.isTrue((yield* replyRun(find))?.alone);
+      assert.isNull(lastSaidOf(plan));
     }).pipe(Effect.provide(engineDatabase())),
 );
 
@@ -428,5 +436,45 @@ it.effect(
         [first?.ended, first?.alone, first?.replyTo, second?.ended, second?.alone],
         [true, true, "1", false, true],
       );
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: apps/server/src/engine/read/messageRuns.ts | body_json, '$.answer') IS NOT 1 → body_json, '$.answer') IS NOT 2
+it.effect(
+  "RS-MESSAGE-PLAN: A plan is written for the person in the conversation, so the words that answer another Mate's message, those of its follow-ups and the reply under a comment are the agent's last message beside it, also when the plan came last; breaks: a plan holding what the owner said in private is sent to the Mate that asked or published on the change",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const item = (id: string, n: number, seq: number, kind: string, by: string, body: object) =>
+        sql`
+          INSERT INTO engine_item (item_id, conversation_id, run_id, kind, state, by_json, body_json,
+            opened_seq, rev, at)
+          VALUES (${id}, 'c', ${`r-${n}`}, ${kind}, 'closed', ${JSON.stringify({ kind: by })},
+            ${JSON.stringify(body)}, ${seq}, 1, ${n})
+        `;
+      const plan = { text: "# Plan for my person alone", answer: true };
+      yield* run(1, person(1), "Tell me what to change.");
+      yield* run(2, wake("self"), "The check passed.");
+      yield* run(3, wake("self"), null);
+      const message = { id: "comment:7" };
+      yield* item("own", 1, 7, "person", "person", {
+        text: "…",
+        from: { kind: "task-message", message },
+      });
+      for (const [n, seq] of [
+        [1, 8],
+        [1, 18],
+        [2, 28],
+        [3, 38],
+      ] as const)
+        yield* item(`plan-${seq}`, n, seq, "note", "mate", plan);
+
+      assert.strictEqual((yield* messageLastWords(find, []))?.text, "Tell me what to change.");
+      assert.deepStrictEqual(
+        (yield* followUpRunsOf(find)).map((one) => one.lastWords?.text),
+        ["The check passed.", undefined],
+      );
+      const reply = yield* replyRun({ conversationId: "c", messageId: message.id });
+      assert.strictEqual(reply?.lastWords, "Tell me what to change.");
     }).pipe(Effect.provide(engineDatabase())),
 );

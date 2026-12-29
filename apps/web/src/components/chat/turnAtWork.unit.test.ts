@@ -82,7 +82,7 @@ const named = (records: EngineRecords, notices: ReadonlyArray<TimelineEntry> = [
   if (thread === null) throw new Error("no thread");
   const rows = deriveMessagesTimelineRows({
     timelineEntries: [
-      ...deriveTimelineEntries(thread.messages, [], deriveWorkLogEntries(thread.activities)),
+      ...deriveTimelineEntries(thread.messages, deriveWorkLogEntries(thread.activities)),
       ...notices,
     ],
     runCards: engineRunCardsOfRecords(key, records),

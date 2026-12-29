@@ -210,13 +210,11 @@ export function useWarmTimeline(
     );
   }, [project, resources, serverMessages, urls]);
   const changeEvents = useZeropsConversationChangeNotices(environmentId, messages, zeropsEntries);
-  const proposedPlans = thread?.proposedPlans;
   const entries = useMemo(
     () =>
       projectKeptTimeline(activities, threadKey, (before) =>
         deriveTimelineEntriesWithState(
           messages,
-          proposedPlans ?? [],
           workLog,
           before,
           turnPlans,
@@ -224,16 +222,7 @@ export function useWarmTimeline(
           changeEvents,
         ),
       ).entries,
-    [
-      activities,
-      threadKey,
-      changeEvents,
-      messages,
-      proposedPlans,
-      turnPlans,
-      workLog,
-      zeropsEntries,
-    ],
+    [activities, threadKey, changeEvents, messages, turnPlans, workLog, zeropsEntries],
   );
   const phase = derivePhase(session);
   const isWorking = phase === "running" || phase === "connecting";

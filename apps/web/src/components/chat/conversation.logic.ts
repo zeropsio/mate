@@ -245,7 +245,6 @@ export function timelineEntryTurnId(entry: TimelineEntry): TurnId | null {
       : null;
   }
   if (entry.kind === "turn-plan") return entry.turnPlan.turnId;
-  if (entry.kind === "proposed-plan") return entry.proposedPlan.turnId;
   if (entry.kind === "operation") {
     // `ZeropsOperation.turnId` is a plain string — the reducer's package is
     // platform-free (R1) and never imports the branded `TurnId` type.
@@ -633,7 +632,9 @@ function isOwnEntry(entry: TimelineEntry): boolean {
  * follows are a note of the card where they were said, the work they announced under them (the
  * owner, 2026-10-12, twice: "Reading the docs:" stood under the card the reading went on in). What
  * the Mate asked the person for, or proposed, stands under its words and moves none into the card.
- * A running turn's words are its working row's until it ends (D4).
+ * A plan is no note of the way to an answer but one by itself: it stands there whatever followed it.
+ * A running turn's words are its working row's until it ends (D4); a plan an earlier turn of the card
+ * proposed stays.
  */
 function wordsUnderCard(
   entries: ReadonlyArray<TimelineEntry>,
@@ -646,17 +647,28 @@ function wordsUnderCard(
         : [String(run.summary.answerItemId)],
     ),
   );
+  const going = Math.min(
+    ...runs.flatMap((run) => (run.turnState === "running" ? [run.startedAt ?? run.queuedAt] : [])),
+  );
   const under: MessageEntry[] = [];
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const entry = entries[index]!;
-    if (!isOwnEntry(entry)) continue;
+  let tail = true;
+  for (const entry of entries.toReversed()) {
+    if (
+      entry.kind === "message" &&
+      entry.message.plan === true &&
+      Date.parse(entry.createdAt) < going
+    ) {
+      under.unshift(entry);
+      continue;
+    }
+    if (!tail || !isOwnEntry(entry)) continue;
     if (
       entry.kind === "operation" &&
       (vaultAskOf(entry.operation) !== null || entry.operation.proposal !== undefined)
     )
       continue;
-    if (entry.kind !== "message" || !answers.has(String(entry.message.id))) break;
-    under.unshift(entry);
+    if (entry.kind === "message" && answers.has(String(entry.message.id))) under.unshift(entry);
+    else tail = false;
   }
   return under;
 }

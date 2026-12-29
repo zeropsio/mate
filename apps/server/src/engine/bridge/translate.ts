@@ -155,6 +155,8 @@ interface TurnState {
   /** Items the bridge made for deltas that name no item (ACP reasoning). */
   readonly synthetic: Map<AppendStream, ItemState>;
   readonly parkedWindows: Set<string>;
+  /** The plans it proposed, by the call that did and by their text: one is said once. */
+  readonly plans: Set<string>;
 }
 
 interface ItemState {
@@ -265,6 +267,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       responses: new Map(),
       synthetic: new Map(),
       parkedWindows: new Set(),
+      plans: new Set(),
     };
     turns.set(handle, turn);
     return turn;
@@ -599,11 +602,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
     return key;
   };
 
-  const onDelta = (
-    owner: SessionState,
-    event: Extract<ProviderRuntimeEvent, { type: "content.delta" }>,
-  ) => {
-    const stream = appendStream(event.payload.streamKind);
+  const append = (owner: SessionState, event: SpiEvent, stream: AppendStream, delta: string) => {
     const nativeId = event.itemId === undefined ? undefined : String(event.itemId);
     let item = nativeId === undefined ? undefined : owner.items.get(nativeId);
     if (item === undefined) {
@@ -618,14 +617,46 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       }
     }
     const at = item.offsets.get(stream) ?? 0;
-    item.offsets.set(stream, at + event.payload.delta.length);
+    item.offsets.set(stream, at + delta.length);
     emit(owner, {
       type: "item.append",
       item: item.key,
-      stream,
+      // A plan is written as the words of the message it is.
+      stream: stream === "plan" ? "text" : stream,
       at,
-      text: event.payload.delta,
+      text: delta,
     });
+  };
+
+  /**
+   * A plan the agent proposed is its message to the person, whole and where it came: the words it
+   * closes with follow it. A driver may report one call twice, and an agent call its tool again
+   * with the same plan: a turn says it once. A driver that streamed it (Codex) completes the
+   * same item, whose finished text stands over what was streamed.
+   */
+  const sayPlan = (
+    owner: SessionState,
+    event: Extract<ProviderRuntimeEvent, { type: "turn.proposed.completed" }>,
+  ) => {
+    const native = event.itemId === undefined ? undefined : String(event.itemId);
+    const streamed = native === undefined ? undefined : owner.items.get(native);
+    if (streamed !== undefined && streamed.status !== "running") return;
+    const turn = streamed?.turn ?? turnOf(owner, event);
+    if (turn === undefined) return;
+    const text = event.payload.planMarkdown.trim();
+    const call = event.providerRefs?.providerItemId;
+    const said = turn.plans.has(text) || (call !== undefined && turn.plans.has(call));
+    if (text === "" || said) {
+      if (streamed !== undefined) upsertItem(streamed, "withdrawn");
+      return;
+    }
+    turn.plans.add(text);
+    if (call !== undefined) turn.plans.add(call);
+    const item = streamed ?? newItem(turn, { kind: "plan" });
+    if (native !== undefined) owner.items.set(native, item);
+    if (streamed === undefined) upsertItem(item, "running");
+    emit(owner, { type: "item.append", item: item.key, stream: "text", at: 0, text });
+    upsertItem(item, "completed");
   };
 
   // ── requests ──
@@ -795,7 +826,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
         onItemLifecycle(owner, event);
         return;
       case "content.delta":
-        onDelta(owner, event);
+        append(owner, event, appendStream(event.payload.streamKind), event.payload.delta);
         return;
       case "tool.denied": {
         const nativeId = event.payload.toolUseId;
@@ -1009,28 +1040,23 @@ export function makeTranslator(options: TranslatorOptions): Translator {
         });
         return;
       }
-      case "turn.plan.updated":
-      case "turn.proposed.completed": {
+      case "turn.plan.updated": {
         const turn = turnOf(owner, event);
         if (turn === undefined || turn.phase !== "open") return;
-        emit(
-          owner,
-          event.type === "turn.plan.updated"
-            ? {
-                type: "plan.updated",
-                turn: turn.handle,
-                steps: event.payload.plan,
-                ...(event.payload.explanation ? { explanation: event.payload.explanation } : {}),
-              }
-            : {
-                type: "plan.updated",
-                turn: turn.handle,
-                steps: [],
-                proposal: event.payload.planMarkdown,
-              },
-        );
+        emit(owner, {
+          type: "plan.updated",
+          turn: turn.handle,
+          steps: event.payload.plan,
+          ...(event.payload.explanation ? { explanation: event.payload.explanation } : {}),
+        });
         return;
       }
+      case "turn.proposed.delta":
+        append(owner, event, "plan", event.payload.delta);
+        return;
+      case "turn.proposed.completed":
+        sayPlan(owner, event);
+        return;
       case "runtime.error": {
         const errorClass = event.payload.class;
         if (errorClass === "process_exit") owner.sawProcessExit = true;

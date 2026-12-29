@@ -319,6 +319,8 @@ export const tailOf = (text: string): string => {
 export const lastSaidOf = (body: ItemBody): LastSaid | null | undefined => {
   switch (body.kind) {
     case "note":
+      // A plan is said whole by its call: nothing of it is left to carry on.
+      if (body.answer) return null;
       return body.text.trim() === ""
         ? { kind: "thinking" }
         : { kind: "answer", tail: tailOf(body.text) };

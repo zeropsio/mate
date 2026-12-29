@@ -694,7 +694,6 @@ function askedThread(activities: ReadonlyArray<OrchestrationThreadActivity>): Or
     settledAt: null,
     deletedAt: null,
     messages: [],
-    proposedPlans: [],
     activities: [...activities],
     session: null,
   };

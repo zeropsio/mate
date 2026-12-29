@@ -1,3 +1,4 @@
+import { engineRun } from "@t3tools/client-runtime/data/fixtures";
 import {
   changeDetailLiteral,
   changeNoticeLiterals,
@@ -317,4 +318,35 @@ it("CS-COMPACTING: While the engine summarises the earlier conversation on its o
     event: { type: "command", command: { name: "compact" }, done: false },
   });
   expect(rowsWith(null).some((row) => row.kind === "event")).toBe(false);
+});
+
+// witness: apps/web/src/components/chat/conversation.logic.ts | Date.parse(entry.createdAt) < going → Date.parse(entry.createdAt) < going && going === Infinity
+it("CS-PLAN: A plan the agent proposed stands in the conversation under its turn's card, before the words it closed with and whatever step followed it, also while a later turn of the card runs, and while its own turn runs it stays with the turn's work; breaks: the agent asks the person to review a plan folded away among its steps", () => {
+  const planned = (isWorking: boolean, woken = false) => {
+    const plan = said("plan", "10:02", "assistant", "# Plan: opening hours");
+    const timelineEntries = [
+      said("ask-plan", "10:00", "user", "Plan it first."),
+      said("note", "10:01", "assistant", "Reading the page."),
+      plan.kind === "message"
+        ? { ...plan, message: { ...plan.message, plan: true as const } }
+        : plan,
+      { ...offered, operation: { ...anOperation, key: "op:step", callIds: ["call-step"] } },
+      said("closing", "10:05", "assistant", "Tell me what to change."),
+    ];
+    const startedAt = Date.parse(at("10:06"));
+    const next = engineRun("c1", 2, { startedAt, state: "running", end: null, endedAt: null });
+    const cards = Object.entries(turnRunCards(timelineEntries, isWorking)).map(
+      ([id, card]) => [id, woken ? { ...card, runs: [...card.runs, next] } : card] as const,
+    );
+    return deriveMessagesTimelineRows({
+      runCards: Object.fromEntries(cards),
+      isWorking: isWorking || woken,
+      activeTurnStartedAt: isWorking ? at("10:00") : woken ? at("10:06") : null,
+      mate: { name: "Lark", projectId: "p-lark" },
+      timelineEntries,
+    }).flatMap((row) => (row.kind === "message" ? [row.id] : []));
+  };
+  expect(planned(false)).toEqual(["ask-plan", "plan", "closing"]);
+  expect(planned(false, true)).toEqual(["ask-plan", "plan", "closing"]);
+  expect(planned(true)).not.toContain("plan");
 });

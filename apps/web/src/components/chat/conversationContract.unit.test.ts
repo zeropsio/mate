@@ -360,7 +360,6 @@ const rowsOfState = (name: string) => {
   return deriveMessagesTimelineRows({
     timelineEntries: deriveTimelineEntries(
       thread.messages,
-      [],
       deriveWorkLogEntries(thread.activities),
     ),
     runCards: engineRunCardsOfRecords(key, records),
@@ -632,7 +631,6 @@ const sentOnly = (working: boolean) => {
         },
       ],
       [],
-      [],
     ),
     runCards: engineRunCards.derive(notYetRead, key),
     isWorking: working,
@@ -675,7 +673,6 @@ it("CS-UNLOADED-CARD: A settled card the page holds none of yet, its lines to pa
   const structure = deriveConversationStructure({
     timelineEntries: deriveTimelineEntries(
       thread.messages,
-      [],
       deriveWorkLogEntries(thread.activities),
     ),
     runCards: engineRunCardsOfRecords(key, records),

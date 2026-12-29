@@ -319,7 +319,6 @@ export type SignalBody =
       readonly turn: TurnHandle;
       readonly steps: ReadonlyArray<RuntimePlanStep>;
       readonly explanation?: string;
-      readonly proposal?: string;
     }
   | {
       readonly type: "notice";

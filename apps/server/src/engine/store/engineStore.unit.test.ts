@@ -14,7 +14,7 @@ import {
   mateMessageItemOf,
 } from "@t3tools/contracts";
 
-import type { Command } from "../domain/command.ts";
+import type { Command, ProviderSignal } from "../domain/command.ts";
 import { decide } from "../domain/decide.ts";
 import { fold } from "../domain/evolve.ts";
 import { initialState, type ConversationState } from "../domain/state.ts";
@@ -609,6 +609,51 @@ it.effect(
         { run: r(1), kind: "note", card: "Build the page" },
         { run: r(2), kind: "person", card: null },
       ]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/wire/records.ts | json_extract(body_json, '$.answer') = 1 → json_extract(body_json, '$.answer') = 2
+it.effect(
+  "ES-PLAN: A conversation's window carries every plan its ended runs proposed as the agent's message, whatever it said after them, and leaves out the marker of a step list; breaks: a plan the person is to answer is gone from the chat once its run ends",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const item = (key: string, body: object) =>
+        [
+          { kind: "item-opened", turn: turn(1), key, by: { kind: "mate" }, body },
+          { kind: "item-closed", key, body },
+        ] as unknown as ReadonlyArray<ProviderSignal>;
+      const note = (text: string, answer: boolean) => ({
+        kind: "note",
+        text,
+        streaming: false,
+        answer,
+      });
+      const marker = (reason: string) => ({ kind: "marker", marker: { kind: "plan", reason } });
+      yield* drive(store, initialState(conversation), [
+        send("Plan it"),
+        prepared(1),
+        opened(1),
+        sent(1),
+        signal(
+          ...item("first", note("# Plan: dark mode", true)),
+          ...item("steps", marker("Two steps left")),
+          ...item("plan", note("# Plan: footer", true)),
+          ...item("words", note("Tell me what to change.", false)),
+          ...item("last", note("Shall I begin?", false)),
+        ),
+        ended(1),
+      ]);
+      const records = yield* makeRecords;
+      const window = yield* records.windowsOf(conversation, [r(1)]);
+      const { items } = window([r(1)], { oldestOrdinal: 1, earlier: false });
+      const notes = items.flatMap((each) => (each.kind === "note" ? [each] : []));
+      expect(notes.map((each) => [each.text.slice(0, 17), each.answer])).toEqual([
+        ["# Plan: dark mode", true],
+        ["# Plan: footer", true],
+        ["Shall I begin?", false],
+      ]);
+      expect(items.some((each) => each.kind === "marker")).toBe(false);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 

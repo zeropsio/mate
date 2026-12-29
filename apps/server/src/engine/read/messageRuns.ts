@@ -42,6 +42,13 @@ const wordsOf = (row: { readonly item_id: string; readonly body_json: string } |
     : { itemId: ItemId.make(row.item_id), text: body.text };
 };
 
+/**
+ * A note whose words may leave the conversation: never a plan, which the agent writes for the person
+ * in it and is told so (`provider/proposedPlan.ts`). What the asker needs of it the agent says last.
+ */
+const outward = (sql: SqlClient.SqlClient, item: string) =>
+  sql`json_extract(${sql(item)}.body_json, '$.answer') IS NOT 1`;
+
 /** The latest run a Mate's message started in its conversation, never the agent's own turn on it. */
 export const latestMessageRun = (find: MessageFind) =>
   Effect.gen(function* () {
@@ -70,6 +77,7 @@ export const messageLastWords = (find: MessageFind, carriers: ReadonlyArray<stri
       JOIN engine_run AS run ON run.run_id = item.run_id
       WHERE item.conversation_id = ${find.conversationId} AND item.kind = 'note'
         AND item.state = 'closed' AND json_extract(item.by_json, '$.kind') = 'mate'
+        AND ${outward(sql, "item")}
         AND ((json_extract(run.principal_json, '$.kind') = 'mate'
           AND json_extract(run.principal_json, '$.messageId') = ${find.messageId}
           AND NOT (json_extract(run.trigger_json, '$.kind') = 'wake'
@@ -86,7 +94,7 @@ export const messageLastWords = (find: MessageFind, carriers: ReadonlyArray<stri
  */
 const cutInAnswer = (sql: SqlClient.SqlClient) => sql`
   json_extract(run.end_json, '$.kind') IS 'cut-by-restart' AND (
-    SELECT last.kind = 'note'
+    SELECT last.kind = 'note' AND ${outward(sql, "last")}
         AND trim(json_extract(last.body_json, '$.text'), ${" \t\n\r"}) <> ''
       FROM engine_item AS last
     WHERE last.run_id = run.run_id AND last.kind IN ('note', 'thought', 'call', 'work')
@@ -155,7 +163,7 @@ export const replyRun = (find: MessageFind) =>
     const [note] = yield* sql<{ readonly item_id: string; readonly body_json: string }>`
       SELECT item_id, body_json FROM engine_item
       WHERE run_id = ${run.run_id} AND kind = 'note' AND state = 'closed'
-        AND json_extract(by_json, '$.kind') = 'mate'
+        AND json_extract(by_json, '$.kind') = 'mate' AND ${outward(sql, "engine_item")}
       ORDER BY opened_seq DESC LIMIT 1
     `;
     const lastWords = wordsOf(note)?.text;
@@ -195,6 +203,7 @@ export const followUpRunsOf = (find: MessageFind) =>
           SELECT item_id, body_json FROM engine_item
           WHERE conversation_id = ${find.conversationId} AND run_id = ${run_id}
             AND kind = 'note' AND state = 'closed' AND json_extract(by_json, '$.kind') = 'mate'
+            AND ${outward(sql, "engine_item")}
           ORDER BY opened_seq DESC LIMIT 1
         `,
         ([row]) => {

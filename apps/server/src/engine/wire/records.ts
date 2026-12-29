@@ -497,8 +497,8 @@ export const makeRecords = Effect.gen(function* () {
 
   /**
    * What a window shows of a run whatever its state: a person's messages, the Mate's next words
-   * after each one sent into the run, crew cards, asks, published pages and the answer. By the runs'
-   * items (`+conversation_id`, as `runsById`), never a scan of every item.
+   * after each one sent into the run, crew cards, asks, published pages, the plans it proposed and the
+   * answer. By the runs' items (`+conversation_id`, as `runsById`), never a scan of every item.
    */
   const shownItems = (
     conversation: ConversationId,
@@ -515,6 +515,7 @@ export const makeRecords = Effect.gen(function* () {
             AND ${sql.in("run_id", runIds)}
             AND (kind IN ('person', 'request')
               OR (kind = 'note' AND json_extract(body_json, '$.card') IS NOT NULL)
+              OR (kind = 'note' AND json_extract(body_json, '$.answer') = 1)
               OR (kind = 'call' AND json_extract(body_json, '$.result.page') IS NOT NULL)
               OR (kind = 'note' AND item_id IN (
                 SELECT (

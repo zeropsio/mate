@@ -42,9 +42,7 @@ import {
   type AssetResource,
   type OrchestrationLatestTurn,
   type OrchestrationThreadActivity,
-  type OrchestrationProposedPlanId,
   type ToolLifecycleItemType,
-  type ThreadId,
   type TurnId,
   UserInputAttachmentAnswerPayload,
   type ToolPresentation,
@@ -70,7 +68,6 @@ import {
   isImageAttachment,
   type ChatAttachment,
   type ChatMessage,
-  type ProposedPlan,
   type SessionPhase,
   type Thread,
   type ThreadSession,
@@ -325,28 +322,12 @@ export interface ActivePlanState {
   }>;
 }
 
-interface LatestProposedPlanState {
-  id: OrchestrationProposedPlanId;
-  createdAt: string;
-  updatedAt: string;
-  turnId: TurnId | null;
-  planMarkdown: string;
-  implementedAt: string | null;
-  implementationThreadId: ThreadId | null;
-}
-
 export type TimelineEntry =
   | {
       id: string;
       kind: "message";
       createdAt: string;
       message: ChatMessage;
-    }
-  | {
-      id: string;
-      kind: "proposed-plan";
-      createdAt: string;
-      proposedPlan: ProposedPlan;
     }
   | {
       id: string;
@@ -730,36 +711,6 @@ function inActivityOrder(
     }
   }
   return activities;
-}
-
-export function findLatestProposedPlan(
-  proposedPlans: ReadonlyArray<ProposedPlan>,
-  latestTurnId: TurnId | string | null | undefined,
-): LatestProposedPlanState | null {
-  if (latestTurnId) {
-    const matchingTurnPlan = [...proposedPlans]
-      .filter((proposedPlan) => proposedPlan.turnId === latestTurnId)
-      .toSorted(
-        (left, right) =>
-          left.updatedAt.localeCompare(right.updatedAt) || left.id.localeCompare(right.id),
-      )
-      .at(-1);
-    if (matchingTurnPlan) {
-      return toLatestProposedPlanState(matchingTurnPlan);
-    }
-  }
-
-  const latestPlan = [...proposedPlans]
-    .toSorted(
-      (left, right) =>
-        left.updatedAt.localeCompare(right.updatedAt) || left.id.localeCompare(right.id),
-    )
-    .at(-1);
-  if (!latestPlan) {
-    return null;
-  }
-
-  return toLatestProposedPlanState(latestPlan);
 }
 
 /**
@@ -1570,18 +1521,6 @@ function deriveToolLifecycleCollapseKey(entry: DerivedWorkLogEntry): string | un
   return [itemType, normalizedLabel, detail].join("\u001f");
 }
 
-function toLatestProposedPlanState(proposedPlan: ProposedPlan): LatestProposedPlanState {
-  return {
-    id: proposedPlan.id,
-    createdAt: proposedPlan.createdAt,
-    updatedAt: proposedPlan.updatedAt,
-    turnId: proposedPlan.turnId,
-    planMarkdown: proposedPlan.planMarkdown,
-    implementedAt: proposedPlan.implementedAt,
-    implementationThreadId: proposedPlan.implementationThreadId,
-  };
-}
-
 function readInputQuestions(value: unknown): InputQuestion[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((candidate) => {
@@ -1888,15 +1827,6 @@ function timelineEntryFromMessage(message: ChatMessage): TimelineEntry {
   }));
 }
 
-function timelineEntryFromProposedPlan(proposedPlan: ProposedPlan): TimelineEntry {
-  return rememberedTimelineEntry(proposedPlan, () => ({
-    id: proposedPlan.id,
-    kind: "proposed-plan",
-    createdAt: proposedPlan.createdAt,
-    proposedPlan,
-  }));
-}
-
 function timelineEntryFromTurnPlan(turnPlan: TurnPlanEntry): TimelineEntry {
   return rememberedTimelineEntry(turnPlan, () => ({
     id: turnPlan.id,
@@ -2044,7 +1974,6 @@ function mergeTimelineEntrySuffix(
 
 export interface TimelineEntriesProjection {
   readonly messages: ReadonlyArray<ChatMessage>;
-  readonly proposedPlans: ReadonlyArray<ProposedPlan>;
   readonly turnPlans: ReadonlyArray<TurnPlanEntry>;
   readonly workEntries: ReadonlyArray<WorkLogEntry>;
   readonly zeropsEntries: ReadonlyArray<ZeropsTimelineEntry>;
@@ -2225,7 +2154,6 @@ function replaceStreamingTimelineMessages(
  */
 export function deriveTimelineEntriesWithState(
   messages: ReadonlyArray<ChatMessage>,
-  proposedPlans: ReadonlyArray<ProposedPlan>,
   workEntries: ReadonlyArray<WorkLogEntry>,
   previous: TimelineEntriesProjection | null = null,
   turnPlans: ReadonlyArray<TurnPlanEntry> = [],
@@ -2233,10 +2161,9 @@ export function deriveTimelineEntriesWithState(
   changeEvents: ReadonlyArray<TimelineFlowEvent> = [],
 ): TimelineEntriesProjection {
   const zeropsEntries = sameZeropsEntriesAsBefore(givenZeropsEntries, previous?.zeropsEntries);
-  const sources = { messages, proposedPlans, turnPlans, workEntries, zeropsEntries, changeEvents };
+  const sources = { messages, turnPlans, workEntries, zeropsEntries, changeEvents };
   if (
     previous !== null &&
-    hasSameArrayItems(previous.proposedPlans, proposedPlans) &&
     hasSameArrayItems(previous.turnPlans, turnPlans) &&
     hasSameArrayItems(previous.workEntries, workEntries) &&
     hasSameArrayItems(previous.zeropsEntries, zeropsEntries) &&
@@ -2248,7 +2175,6 @@ export function deriveTimelineEntriesWithState(
   if (
     previous !== null &&
     hasExactArrayPrefix(previous.messages, messages) &&
-    hasExactArrayPrefix(previous.proposedPlans, proposedPlans) &&
     hasExactArrayPrefix(previous.turnPlans, turnPlans) &&
     hasExactArrayPrefix(previous.workEntries, workEntries) &&
     hasExactArrayPrefix(previous.zeropsEntries, zeropsEntries) &&
@@ -2256,7 +2182,6 @@ export function deriveTimelineEntriesWithState(
   ) {
     const suffix = [
       ...messages.slice(previous.messages.length).map(timelineEntryFromMessage),
-      ...proposedPlans.slice(previous.proposedPlans.length).map(timelineEntryFromProposedPlan),
       ...turnPlans.slice(previous.turnPlans.length).map(timelineEntryFromTurnPlan),
       ...workEntries.slice(previous.workEntries.length).map(timelineEntryFromWork),
       ...zeropsEntries.slice(previous.zeropsEntries.length).map(timelineEntryFromZerops),
@@ -2266,7 +2191,6 @@ export function deriveTimelineEntriesWithState(
   }
   const entries = [
     ...messages.map(timelineEntryFromMessage),
-    ...proposedPlans.map(timelineEntryFromProposedPlan),
     ...turnPlans.map(timelineEntryFromTurnPlan),
     ...workEntries.map(timelineEntryFromWork),
     ...zeropsEntries.map(timelineEntryFromZerops),
@@ -2285,7 +2209,6 @@ export function deriveTimelineEntriesWithState(
 
 export function deriveTimelineEntries(
   messages: ReadonlyArray<ChatMessage>,
-  proposedPlans: ReadonlyArray<ProposedPlan>,
   workEntries: ReadonlyArray<WorkLogEntry>,
   turnPlans: ReadonlyArray<TurnPlanEntry> = [],
   zeropsEntries: ReadonlyArray<ZeropsTimelineEntry> = [],
@@ -2293,7 +2216,6 @@ export function deriveTimelineEntries(
 ): TimelineEntry[] {
   return deriveTimelineEntriesWithState(
     messages,
-    proposedPlans,
     workEntries,
     null,
     turnPlans,

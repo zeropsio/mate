@@ -282,7 +282,6 @@ export function buildLocalDraftThread(
     branch: draftThread.branch,
     worktreePath: draftThread.worktreePath,
     activities: [],
-    proposedPlans: [],
   };
 }
 
@@ -290,7 +289,6 @@ export function buildLoadingThreadFromShell(shell: ThreadShell): Thread {
   return {
     ...shell,
     messages: [],
-    proposedPlans: [],
     activities: [],
     deletedAt: null,
   };

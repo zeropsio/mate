@@ -52,7 +52,6 @@ const thread: NonNullable<Input["thread"]> = {
   settledOverride: null,
   deletedAt: null,
   messages: [],
-  proposedPlans: [],
   activities: [],
   session: {
     threadId,

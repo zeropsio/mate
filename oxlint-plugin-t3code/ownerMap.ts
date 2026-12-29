@@ -3478,7 +3478,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       // The start question's card in its conversation and under its row.
       "useStartAnswer",
       "useWaitingVault",
-      "useWaitingPlan",
     ],
     derive: [],
     inputs: {

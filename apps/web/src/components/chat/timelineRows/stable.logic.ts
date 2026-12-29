@@ -189,8 +189,6 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.items.every((item, index) => sameRecordItem(item, br.items[index]!))
       );
     }
-    case "proposed-plan":
-      return a.proposedPlan === (b as typeof a).proposedPlan;
     case "queued-message": {
       const bq = b as typeof a;
       return a.queuedMessage === bq.queuedMessage && a.isNext === bq.isNext;

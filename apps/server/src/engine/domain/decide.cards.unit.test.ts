@@ -28,7 +28,7 @@ const answered = (run: number, text: string, extra: object = {}): Command =>
     kind: "item-closed",
     turn: T(run),
     key: `answer-${(answers += 1)}`,
-    body: { kind: "note", text, streaming: false, answer: true },
+    body: { kind: "note", text, streaming: false, answer: false },
     ...extra,
   } as never);
 const noteFired = fired("card-undrawn", "note", T0);

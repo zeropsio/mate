@@ -357,27 +357,6 @@ export const OrchestrationMessage = Schema.Struct({
 });
 export type OrchestrationMessage = typeof OrchestrationMessage.Type;
 
-export const OrchestrationProposedPlanId = TrimmedNonEmptyString;
-export type OrchestrationProposedPlanId = typeof OrchestrationProposedPlanId.Type;
-
-export const OrchestrationProposedPlan = Schema.Struct({
-  id: OrchestrationProposedPlanId,
-  turnId: Schema.NullOr(TurnId),
-  planMarkdown: TrimmedNonEmptyString,
-  implementedAt: Schema.NullOr(IsoDateTime).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
-  implementationThreadId: Schema.NullOr(ThreadId).pipe(
-    Schema.withDecodingDefault(Effect.succeed(null)),
-  ),
-  createdAt: IsoDateTime,
-  updatedAt: IsoDateTime,
-});
-export type OrchestrationProposedPlan = typeof OrchestrationProposedPlan.Type;
-
-const SourceProposedPlanReference = Schema.Struct({
-  threadId: ThreadId,
-  planId: OrchestrationProposedPlanId,
-});
-
 export const OrchestrationSessionStatus = Schema.Literals([
   "idle",
   "starting",
@@ -439,7 +418,6 @@ export const OrchestrationLatestTurn = Schema.Struct({
   startedAt: Schema.NullOr(IsoDateTime),
   completedAt: Schema.NullOr(IsoDateTime),
   assistantMessageId: Schema.NullOr(MessageId),
-  sourceProposedPlan: Schema.optional(SourceProposedPlanReference),
 });
 export type OrchestrationLatestTurn = typeof OrchestrationLatestTurn.Type;
 
@@ -613,9 +591,6 @@ export const OrchestrationThread = Schema.Struct({
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(IsoDateTime)),
   deletedAt: Schema.NullOr(IsoDateTime),
   messages: Schema.Array(OrchestrationMessage),
-  proposedPlans: Schema.Array(OrchestrationProposedPlan).pipe(
-    Schema.withDecodingDefault(Effect.succeed([])),
-  ),
   // A newer Mate may send an activity this build cannot read (a new tone): it
   // is dropped instead of failing the whole thread.
   activities: ForwardCompatibleArray(OrchestrationThreadActivity),
@@ -1114,7 +1089,6 @@ export const ThreadTurnStartCommand = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_PROVIDER_INTERACTION_MODE)),
   ),
   bootstrap: Schema.optional(ThreadTurnStartBootstrap),
-  sourceProposedPlan: Schema.optional(SourceProposedPlanReference),
   /** A press on a page sent it for the person (an ask a side panel wrote): never the chat's subject. */
   fromPanel: Schema.optional(Schema.Literal(true)),
   /** Sent to be put on the Board (Put on board, `/board`): its bubble says so. */
@@ -1149,7 +1123,6 @@ const ClientThreadTurnStartCommand = Schema.Struct({
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
   bootstrap: Schema.optional(ThreadTurnStartBootstrap),
-  sourceProposedPlan: Schema.optional(SourceProposedPlanReference),
   /** A press on a page sent it for the person (an ask a side panel wrote): never the chat's subject. */
   fromPanel: Schema.optional(Schema.Literal(true)),
   /** Sent to be put on the Board (Put on board, `/board`): its bubble says so. */
@@ -1311,14 +1284,6 @@ const ThreadMessageReasoningCompleteCommand = Schema.Struct({
   createdAt: IsoDateTime,
 });
 
-const ThreadProposedPlanUpsertCommand = Schema.Struct({
-  type: Schema.Literal("thread.proposed-plan.upsert"),
-  commandId: CommandId,
-  threadId: ThreadId,
-  proposedPlan: OrchestrationProposedPlan,
-  createdAt: IsoDateTime,
-});
-
 const ThreadActivityAppendCommand = Schema.Struct({
   type: Schema.Literal("thread.activity.append"),
   commandId: CommandId,
@@ -1362,7 +1327,6 @@ const InternalOrchestrationCommand = Schema.Union([
   ThreadMessageAssistantCompleteCommand,
   ThreadMessageReasoningDeltaCommand,
   ThreadMessageReasoningCompleteCommand,
-  ThreadProposedPlanUpsertCommand,
   ThreadActivityAppendCommand,
   ThreadTitleGenerateCompleteCommand,
   ThreadTitleRefineCommand,
@@ -1404,7 +1368,6 @@ export const OrchestrationEventType = Schema.Literals([
   "thread.user-input-response-requested",
   "thread.session-stop-requested",
   "thread.session-set",
-  "thread.proposed-plan-upserted",
   "thread.activity-appended",
 ]);
 export type OrchestrationEventType = typeof OrchestrationEventType.Type;
@@ -1596,7 +1559,6 @@ export const ThreadTurnStartRequestedPayload = Schema.Struct({
   interactionMode: ProviderInteractionMode.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_PROVIDER_INTERACTION_MODE)),
   ),
-  sourceProposedPlan: Schema.optional(SourceProposedPlanReference),
   createdAt: IsoDateTime,
 });
 
@@ -1629,11 +1591,6 @@ export const ThreadSessionStopRequestedPayload = Schema.Struct({
 export const ThreadSessionSetPayload = Schema.Struct({
   threadId: ThreadId,
   session: OrchestrationSession,
-});
-
-export const ThreadProposedPlanUpsertedPayload = Schema.Struct({
-  threadId: ThreadId,
-  proposedPlan: OrchestrationProposedPlan,
 });
 
 export const ThreadActivityAppendedPayload = Schema.Struct({
@@ -1810,11 +1767,6 @@ export const OrchestrationEvent = Schema.Union([
     ...EventBaseFields,
     type: Schema.Literal("thread.session-set"),
     payload: ThreadSessionSetPayload,
-  }),
-  Schema.Struct({
-    ...EventBaseFields,
-    type: Schema.Literal("thread.proposed-plan-upserted"),
-    payload: ThreadProposedPlanUpsertedPayload,
   }),
   Schema.Struct({
     ...EventBaseFields,

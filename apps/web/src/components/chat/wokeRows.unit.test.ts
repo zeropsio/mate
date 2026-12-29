@@ -83,7 +83,6 @@ const wokeRows = (given: EngineRecords) => {
   return deriveMessagesTimelineRows({
     timelineEntries: deriveTimelineEntries(
       thread.messages,
-      [],
       deriveWorkLogEntries(thread.activities),
     ),
     runCards: engineRunCardsOfRecords(key, given),

@@ -120,7 +120,6 @@ function recovered(states: readonly Attempt[], job?: Job) {
   const rows = deriveMessagesTimelineRows({
     timelineEntries: deriveTimelineEntries(
       thread.messages,
-      [],
       deriveWorkLogEntries(thread.activities),
     ),
     runCards: engineRunCardsOfRecords(key, records),
