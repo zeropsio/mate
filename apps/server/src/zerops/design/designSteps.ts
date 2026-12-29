@@ -1710,6 +1710,8 @@ export type KeptWord = {
   readonly removal: boolean;
   /** It left the page empty in its copy; the design kept its page, which its copy holds again. */
   readonly emptied?: boolean;
+  /** Its page said anew was replaced by a later one said anew, by these (`saysAnew`). */
+  readonly replaced?: ReadonlyArray<string>;
 };
 
 /** A page's kept-out word joined with another on it: the names joined, a cut write and a removal each kept. */
@@ -1722,7 +1724,11 @@ export const keptJoin = (
   cut: !removal || was?.cut === true,
   removal: removal || was?.removal === true,
   ...(was?.emptied === true ? { emptied: true } : {}),
+  ...(was?.replaced === undefined ? {} : { replaced: was.replaced }),
 });
+
+/** A line's first letter as a sentence starts it. */
+const upperFirst = (words: string) => `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
 
 /**
  * What a conversation is told at its next words of what it wrote that did not go in, in the past
@@ -1733,12 +1739,16 @@ export const keptLines = (
   kept: Readonly<Record<string, KeptWord>>,
   nameOf: (page: string) => string | null,
 ): ReadonlyArray<string> =>
-  Object.entries(kept).flatMap(([key, { who, cut, removal, emptied }]) => {
+  Object.entries(kept).flatMap(([key, { who, cut, removal, emptied, replaced }]) => {
     const page = nameOf(key);
     if (page === null) return [];
     const names = who.join(" and ");
     const read = "Read the page again before you say what it holds.";
     const lines: Array<string> = [];
+    if (replaced !== undefined)
+      lines.push(
+        `${upperFirst(replaced.join(" and "))} wrote ${page} whole since you wrote it, and that page stands in place of yours. Read it, and do not write it whole again unless you are asked to.`,
+      );
     if (emptied === true)
       lines.push(
         `${page} was left empty in your copy, so the design kept its page; your copy holds it again.`,

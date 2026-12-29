@@ -1070,7 +1070,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     const kept = namedApart(project, [make], new Set(["plans.html"]), [], [drop]);
     assert.strictEqual(kept.renamed.size, 0);
   });
-  // witness: apps/server/src/zerops/design/designLive.ts | ? [{ seat, clock, file, ops }] → ? [{ seat: change.mate, clock, file, ops }]
+  // witness: apps/server/src/zerops/design/designLive.ts | ? [{ seat, clock, file, ops, ...(saw === undefined ? {} : { saw }) }] → ? [{ seat: change.mate, clock, file, ops, ...(saw === undefined ? {} : { saw }) }]
   it("DG-HEARDSTEPS: A step heard live keeps the seat and counter its canvas made it with: a change here on a card another canvas made and its Mate has not saved waits for that save, and an undo heard live takes the card back here; breaks: a save drops a change on a colleague's new card while it says it holds it, and their undo stands undone here", () => {
     const text = page("one");
     const ids = idsOf(text, K1);

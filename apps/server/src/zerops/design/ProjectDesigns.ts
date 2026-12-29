@@ -45,7 +45,14 @@ import {
   type DesignMet,
   type Joined,
 } from "@t3tools/shared/design/join";
-import { fileNow, pageMade, type IdText, type Op, type OpStep } from "@t3tools/shared/design/ops";
+import {
+  fileNow,
+  insertedIds,
+  pageMade,
+  type IdText,
+  type Op,
+  type OpStep,
+} from "@t3tools/shared/design/ops";
 import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
 import type { DesignChangeDown } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
@@ -75,7 +82,7 @@ import {
   isDesignTextFile,
   revisionOf,
 } from "./designFiles.ts";
-import { holdsSaid } from "@t3tools/shared/design/holds";
+import { type HoldsSaid, holdsSaid } from "@t3tools/shared/design/holds";
 import {
   type FileIdentity,
   type FileSeen,
@@ -198,6 +205,7 @@ import {
   keptLeftOut,
   writtenAgain,
 } from "./designSteps.ts";
+import { saysAnew } from "./designWholeWrite.ts";
 import { makeDesignHistory } from "./designHistory.ts";
 import type { DesignLooks } from "./designLooks.ts";
 
@@ -229,6 +237,8 @@ type Taken = {
   /** The page as the record holds it; the page the write was made on. */
   readonly standing: IdText | null;
   readonly page: Held;
+  /** A copy's write that says the page anew (`saysAnew`): what the page it was made on held. */
+  readonly saw?: HoldsSaid;
 };
 /**
  * How the take of one file that reads ends: exactly one of three (now/three-ends). `same`: the
@@ -2000,13 +2010,39 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 }
               : null;
           const ops = judged === null ? asked.ops : theirsStand(judged);
+          // A copy's page holds what it was made on and this write: what its next write was made on.
+          const holds =
+            was === undefined || page.holds === undefined
+              ? undefined
+              : ops.length === 0
+                ? page.holds
+                : holdsSaid([stamp], new Map(), page.holds);
           // What the place holds now: the folder's, these bytes; a copy's, these bytes too, which
           // its conversation knows whole, as it wrote them.
           const held =
             now.id === null || now.text === null
               ? null
-              : { id: now.id, ids: idListOf(idsAfter(there, base, diffed, now.text, stamp)) };
-          const take: Taken = { there, ops, held, judged, standing, page };
+              : {
+                  id: now.id,
+                  ids: idListOf(idsAfter(there, base, diffed, now.text, stamp)),
+                  ...(holds === undefined ? {} : { holds }),
+                };
+          // Said anew by its conversation's agent, the step carries what its page held: every fold
+          // lets it stand alone over an earlier one said anew that it never saw.
+          const anew =
+            was !== undefined &&
+            person === undefined &&
+            page.holds !== undefined &&
+            saysAnew(there, base, ops);
+          const take: Taken = {
+            there,
+            ops,
+            held,
+            judged,
+            standing,
+            page,
+            ...(anew ? { saw: page.holds } : {}),
+          };
           // Its taking a page away goes only where nobody else changed the page after the last
           // put-in brought it to its copy: else the page stands, said once.
           if (
@@ -2133,12 +2169,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       /** What the steps of a take make: this Mate's step, its draw, and her things it took. */
       const stepOf = (
         now: { readonly text: string | null },
-        { there: file, ops, judged, standing, page }: Taken,
+        { there: file, ops, judged, standing, page, saw }: Taken,
         person: DesignBy | undefined,
       ) =>
         Effect.gen(function* () {
           if (ops.length === 0) return;
-          const step = { ...stamp, file, ops };
+          const step = { ...stamp, file, ops, ...(saw === undefined ? {} : { saw }) };
           made.push(step);
           if (copy !== undefined && file !== MANIFEST_FILE)
             draws.push({
@@ -2704,9 +2740,22 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (was !== undefined && !anew && !copyAsRecorded(was.files, was.coming, ours, emptied))
         return false;
       const { shown } = yield* foldOf(record, Object.keys(record.folder));
+      // With what each text holds: a write its conversation says the page anew with is marked
+      // with what it was made on (`saysAnew`).
       const texts = Object.fromEntries(
         Object.entries(shown).flatMap(([file, held]) =>
-          isDesignTextFile(file) ? [[file, { id: held.id, ids: held.ids }] as const] : [],
+          isDesignTextFile(file)
+            ? [
+                [
+                  file,
+                  {
+                    id: held.id,
+                    ids: held.ids,
+                    ...(held.holds === undefined ? {} : { holds: held.holds }),
+                  },
+                ] as const,
+              ]
+            : [],
         ),
       );
       const edits = yield* editsTo(folder, ours, filesOf(texts));
@@ -2783,9 +2832,43 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               [key]: { ...(all?.[key] ?? { who: [], cut: false, removal: false }), emptied: true },
             };
       }, was?.kept);
+      // Its page said anew that a later one said anew took the place of (`saysAnew`): said once,
+      // by whom, at the put-in that brings that page in place of its own.
+      const madeBy = ({ ops, saw }: OpStep) =>
+        saw === undefined ? [] : ops.flatMap((op) => (op.op === "insert" ? insertedIds(op) : []));
+      const steps = [...record.log, ...record.theirs, ...record.mine];
+      const own = (yield* options.mate).id;
+      const itsOwn = (one: (typeof steps)[number]) =>
+        "conversation" in one && one.conversation === conversation;
+      let told = kept;
+      for (const [file, { ids }] of Object.entries(texts)) {
+        const had = new Set(was?.files[file]?.ids ?? []);
+        const stands = new Set(ids);
+        const on = (one: (typeof steps)[number], where: ReadonlySet<string>) =>
+          one.step.file === file && madeBy(one.step).some((id) => where.has(id));
+        if (!steps.some((one) => itsOwn(one) && on(one, had) && !on(one, stands))) continue;
+        const by = steps.filter((one) => !itsOwn(one) && on(one, stands) && !on(one, had));
+        const key = by.length === 0 ? null : ((keys ?? (yield* keysOf(record))).get(file) ?? null);
+        if (key === null) continue;
+        const names = by.map((one) => {
+          const { id, name: called } = whoseStep(
+            one,
+            (mate) => matesCalled.get(mate) ?? "Another Mate",
+          );
+          return id === own ? OWN_CONVERSATION : `${called}'s agent`;
+        });
+        const before = told?.[key];
+        told = {
+          ...told,
+          [key]: {
+            ...(before ?? { who: [], cut: false, removal: false }),
+            replaced: [...new Set([...(before?.replaced ?? []), ...names])],
+          },
+        };
+      }
       yield* keepRecord(name, {
         ...noted,
-        copies: { ...noted.copies, [conversation]: copy(texts, record.clock, undefined, kept) },
+        copies: { ...noted.copies, [conversation]: copy(texts, record.clock, undefined, told) },
       });
       return true;
     });

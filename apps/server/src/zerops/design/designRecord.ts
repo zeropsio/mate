@@ -27,6 +27,8 @@ const OpStepSchema = Schema.Struct({
   clock: Schema.Number,
   file: Schema.String,
   ops: Schema.Array(DesignOp),
+  /** An agent's step that said the page anew: what the page it was made on held (`saysAnew`). */
+  saw: Schema.optionalKey(DesignHolds),
 });
 
 /**
@@ -131,6 +133,8 @@ const DesignCopy = Schema.Struct({
         removal: Schema.Boolean,
         /** It left the page empty; a put-in brought the design's page into its copy again. */
         emptied: Schema.optionalKey(Schema.Boolean),
+        /** Its page said anew gave way to a later one said anew, by these. */
+        replaced: Schema.optionalKey(Schema.Array(Schema.String)),
       }),
     ),
   ),

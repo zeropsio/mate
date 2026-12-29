@@ -57,7 +57,12 @@ export const liveFiles = (
     return { files: [], whole: false };
   let room = TEXT_BYTES_AT_MOST;
   const opsOf = (write: LiveWrite) =>
-    write.steps.map(({ seat, clock, ops }) => ({ seat, clock, ops }));
+    write.steps.map(({ seat, clock, ops, saw }) => ({
+      seat,
+      clock,
+      ops,
+      ...(saw === undefined ? {} : { saw }),
+    }));
   const opsCost = (write: LiveWrite) => (write.steps.length === 0 ? 0 : costOf(opsOf(write)));
   // The ops first, the smallest first; then the texts: one large screen goes by its ops or by git,
   // the small files beside it do not wait.
@@ -109,6 +114,8 @@ export const heardSteps = (
   file: string,
   steps: ReadonlyArray<Omit<OpStep, "file">>,
 ): ReadonlyArray<OpStep> =>
-  steps.flatMap(({ seat, clock, ops }) =>
-    seat === change.mate || seat.startsWith(`${change.mate}.`) ? [{ seat, clock, file, ops }] : [],
+  steps.flatMap(({ seat, clock, ops, saw }) =>
+    seat === change.mate || seat.startsWith(`${change.mate}.`)
+      ? [{ seat, clock, file, ops, ...(saw === undefined ? {} : { saw }) }]
+      : [],
   );
