@@ -1099,12 +1099,12 @@ const twoCrews = (asks: boolean): MateBar => ({
 });
 
 /** Lark's one crew of six, at rest: six lights. */
-const LARK_SIX: MateBar = {
+const larkSix = (name: string): MateBar => ({
   ...OPAL_BAR,
   crew: crewsOf([
     {
       id: "crew",
-      name: "Crew",
+      name,
       doing: { kind: "free" },
       seats: [
         seat("nell", "rose", { kind: "lead", shape: "flower" }),
@@ -1116,16 +1116,27 @@ const LARK_SIX: MateBar = {
       ],
     },
   ]),
-};
+});
+const LARK_SIX = larkSix("Crew");
+const LARK_NAMED = larkSix("Website redesign crew");
+const LARK_HANDLES = ["nell", "rui", "kit", "edda", "moss", "vale"];
 const CODEX_HIGH = {
   driver: ProviderDriverKind.make("codex"),
   words: "Codex · GPT-6.3-Astra · High",
+  name: "GPT-6.3-Astra",
   model: "GPT-6.3-Astra High",
   effort: "High",
+};
+const CODEX_EXTRA = {
+  ...CODEX_HIGH,
+  words: "Codex · GPT-6.3-Astra · Extra High",
+  model: "GPT-6.3-Astra Extra High",
+  effort: "Extra High",
 };
 const CLAUDE_OPUS = {
   driver: ProviderDriverKind.make("claudeAgent"),
   words: "Claude Code · Opus 5.6",
+  name: "Opus 5.6",
   model: "Opus 5.6",
   effort: null,
 };
@@ -1145,6 +1156,37 @@ const LARK_AT_REST: Readonly<Record<string, CrewCardRun>> = {
     },
   },
 };
+/** One agent on two models: who leads and who reviews on the larger one, the lead as hard as `lead`. */
+const larkTwoModels = (lead: string): Readonly<Record<string, CrewCardRun>> => ({
+  crew: {
+    ...LARK_AT_REST["crew"]!,
+    runsOn: Object.fromEntries(
+      LARK_HANDLES.map((handle) => {
+        const name = handle === "nell" || handle === "vale" ? "Opus 5.6" : "Sonnet 5.6";
+        const effort = handle === "nell" ? lead : "High";
+        return [
+          handle,
+          {
+            driver: ProviderDriverKind.make("claudeAgent"),
+            words: `Claude Code · ${name} · ${effort}`,
+            name,
+            model: `${name} ${effort}`,
+            effort,
+          },
+        ];
+      }),
+    ),
+  },
+});
+/** Everybody on one model: some think harder than others, or all alike. */
+const larkAlike = (harder: ReadonlyArray<string>): Readonly<Record<string, CrewCardRun>> => ({
+  crew: {
+    ...LARK_AT_REST["crew"]!,
+    runsOn: Object.fromEntries(
+      LARK_HANDLES.map((handle) => [handle, harder.includes(handle) ? CODEX_EXTRA : CODEX_HIGH]),
+    ),
+  },
+});
 const opalStage = (bar: MateBar, rest: Partial<AppBarViewProps> = {}) =>
   stage(WIDE, bar, { mate: OPAL, project: GUESTBOOK_APP, ...rest });
 /** Theo's own conversation in Guestbook crew: his light raised by name among his crew's. */
@@ -1294,6 +1336,34 @@ const WIDE_FIXTURES = {
   "p155-crew-at-rest": stage(WIDE, LARK_SIX, {
     open: "crew",
     crewPopover: crewPopoverOf(LARK_SIX, LARK.name, null, [], LARK_AT_REST),
+  }),
+  "p156-crew-one-model": stage(WIDE, LARK_SIX, {
+    open: "crew",
+    crewPopover: crewPopoverOf(LARK_SIX, LARK.name, null, [], larkAlike(["nell", "rui", "kit"])),
+  }),
+  "p157-crew-one-effort": stage(WIDE, LARK_SIX, {
+    open: "crew",
+    crewPopover: crewPopoverOf(LARK_SIX, LARK.name, null, [], larkAlike([])),
+  }),
+  "p158-crew-one-model-360": stage(PHONE, LARK_SIX, {
+    open: "crew",
+    crewPopover: crewPopoverOf(LARK_SIX, LARK.name, null, [], larkAlike(["nell", "rui", "kit"])),
+  }),
+  "p160-crew-two-models": stage(WIDE, LARK_SIX, {
+    open: "crew",
+    crewPopover: crewPopoverOf(LARK_SIX, LARK.name, null, [], larkTwoModels("Extra High")),
+  }),
+  "p162-crew-two-models-one-effort": stage(WIDE, LARK_SIX, {
+    open: "crew",
+    crewPopover: crewPopoverOf(LARK_SIX, LARK.name, null, [], larkTwoModels("High")),
+  }),
+  "p161-crew-at-rest-360": stage(PHONE, LARK_NAMED, {
+    open: "crew",
+    crewPopover: crewPopoverOf(LARK_NAMED, LARK.name, null, [], LARK_AT_REST),
+  }),
+  "p159-crew-long-name-360": stage(PHONE, LARK_NAMED, {
+    open: "crew",
+    crewPopover: crewPopoverOf(LARK_NAMED, LARK.name, null, [], larkAlike(LARK_HANDLES)),
   }),
   "p117-crews": opalStage(OPAL_BAR, { open: "crew" }),
   "p147-crews-moving-360": stage(PHONE, OPAL_MOVING, {

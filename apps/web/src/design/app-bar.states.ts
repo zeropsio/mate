@@ -189,6 +189,28 @@ export default {
       id: "p155-crew-at-rest",
       label: "The crews' card: one crew with no task, its people where they will work",
     },
+    {
+      id: "p156-crew-one-model",
+      label: "The crews' card: a crew at rest on one model, some of it thinking harder",
+    },
+    {
+      id: "p157-crew-one-effort",
+      label: "The crews' card: a crew at rest, everybody on one model and one effort",
+    },
+    { id: "p158-crew-one-model-360", label: "At 360, a crew at rest on one model" },
+    {
+      id: "p160-crew-two-models",
+      label: "The crews' card: a crew at rest on two models of one agent",
+    },
+    {
+      id: "p162-crew-two-models-one-effort",
+      label: "The crews' card: a crew at rest on two models of one agent, all on one effort",
+    },
+    { id: "p161-crew-at-rest-360", label: "At 360, a crew at rest that mixes agents" },
+    {
+      id: "p159-crew-long-name-360",
+      label: "At 360, a crew at rest whose name and model take a line each",
+    },
     { id: "p116-lark", label: "Lark: one crew of six at rest, six lights" },
     {
       id: "p117-crews",

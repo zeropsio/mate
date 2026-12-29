@@ -1879,9 +1879,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "CrewRunsOnMark",
       "CrewRunsOnMarks",
       "crewRunsOnMarks",
+      "crewRunsSaid",
     ],
     derive: [],
-    read: "`crewRunsOnMarks` from `@t3tools/client-runtime/zerops/crew/crewRunsOn` for each crewmate's agent's mark and its words, drawn by `RunsOnMark`; `crewRunsOn` for one crewmate's login, model and effort by name",
+    read: "`crewRunsOnMarks` from `@t3tools/client-runtime/zerops/crew/crewRunsOn` for each crewmate's agent's mark and its words, drawn by `RunsOnMark`; `crewRunsOn` for one crewmate's login, model and effort by name; `crewRunsSaid` for what a whole crew runs on, each agent once",
   },
   {
     // Someone new in a crew starts on what the Mate itself runs, where its seat allows that login.

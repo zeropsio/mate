@@ -81,6 +81,7 @@ const RESTS: CrewCardRun = {
 const RUNS_ON = {
   driver: ProviderDriverKind.make("claudeAgent"),
   words: "Claude Code · Opus 5.6",
+  name: "Opus 5.6",
   model: "Opus 5.6",
   effort: null,
 };

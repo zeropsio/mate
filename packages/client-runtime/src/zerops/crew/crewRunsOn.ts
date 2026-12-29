@@ -122,6 +122,8 @@ export interface CrewRunsOnMark {
   readonly driver: ProviderDriverKind;
   /** "Codex · GPT-6.3-Astra · High". */
   readonly words: string;
+  /** The model it really runs (`crewRunsAt`), named alone: "GPT-6.3-Astra"; its login where none is known. */
+  readonly name: string;
   /** The same beside the mark, which names the agent: "GPT-6.3-Astra High"; `null` for its default. */
   readonly model: string | null;
   /** How hard it thinks (`crewRunsAt`), as its model names the level: "High"; `null` where it has none. */
@@ -130,6 +132,43 @@ export interface CrewRunsOnMark {
 
 /** By handle; none for a crewmate whose agent neither the Mate's logins nor its own login name. */
 export type CrewRunsOnMarks = Readonly<Record<string, CrewRunsOnMark>>;
+
+/** One agent of a crew's line: its mark, and what those of the crew on it run. */
+export interface CrewRunsSaid {
+  readonly mark: CrewRunsOnMark;
+  /** "GPT-6.3-Astra · High"; every model it runs where they differ: "Opus 5.6, Sonnet 5.6 · High". */
+  readonly words: string;
+  /** How hard they think differs and is not in `words`: it stands under each one's name. */
+  readonly apart: boolean;
+}
+
+const distinct = <T>(all: ReadonlyArray<T>): ReadonlyArray<T> => [...new Set(all)];
+
+/**
+ * What a crew runs on, each agent once with its models, and with how hard they think where all on
+ * it think alike. Where they don't, that stands under their names (`underNames`), or, with no room
+ * there, each level once beside the models.
+ */
+export function crewRunsSaid(
+  marks: ReadonlyArray<CrewRunsOnMark | undefined>,
+  underNames: boolean,
+): ReadonlyArray<CrewRunsSaid> {
+  const known = marks.filter((mark) => mark !== undefined);
+  return distinct(known.map(({ driver }) => driver)).map((driver) => {
+    const on = known.filter((mark) => mark.driver === driver);
+    const models = distinct(on.map(({ name }) => name));
+    const efforts = distinct(on.map(({ effort }) => effort));
+    const apart = underNames && efforts.length > 1;
+    const levels = apart ? [] : efforts;
+    return {
+      mark: on[0]!,
+      words: [models.join(", "), levels.filter((level) => level !== null).join(", ")]
+        .filter((part) => part !== "")
+        .join(" \u00b7 "),
+      apart,
+    };
+  });
+}
 
 export const crewRunsOnMarks = (
   crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "login" | "model" | "effort">>,
@@ -144,13 +183,14 @@ export const crewRunsOnMarks = (
       if (driver === undefined) return [];
       const runsOn = crewRunsOn(crewmate, providers);
       const at = crewRunsAt(providers, { ...crewmate, login: id });
-      const { effort } = crewRunsOn({ ...crewmate, ...at }, providers);
+      const { model, effort } = crewRunsOn({ ...crewmate, ...at }, providers);
       return [
         [
           crewmate.handle,
           {
             driver,
             words: crewRunsOnLine({ ...runsOn, effort }),
+            name: model ?? runsOn.login,
             model: runsOn.model === null ? null : crewRunsOnNote(runsOn),
             effort,
           },

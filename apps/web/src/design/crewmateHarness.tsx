@@ -467,6 +467,7 @@ function ComposerSlot({ current }: { readonly current: HarnessState }) {
                         mark: {
                           driver: ProviderDriverKind.make("claudeAgent"),
                           words: "Claude · Claude Opus 5.6 · High",
+                          name: "Claude Opus 5.6",
                           model: "Claude Opus 5.6 High",
                           effort: "High",
                         },

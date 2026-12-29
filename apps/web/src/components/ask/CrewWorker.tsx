@@ -269,6 +269,7 @@ export function CrewPeople({
   onFace,
   pressable,
   under,
+  badge,
   runsOn,
 }: {
   readonly seats: NonNullable<CrewOnCard["lineUp"]>["seats"];
@@ -282,6 +283,8 @@ export function CrewPeople({
   readonly pressable?: ((handle: string) => boolean) | undefined;
   /** What stands under a crewmate's name. */
   readonly under?: ((handle: string) => ReactNode) | undefined;
+  /** On a face's lower corner (`CrewLineUpProps.badge`). */
+  readonly badge?: ((handle: string) => ReactNode) | undefined;
   /** What a crewmate runs on, in words, on its hover. */
   readonly runsOn?: ((handle: string) => string | undefined) | undefined;
 }) {
@@ -292,6 +295,7 @@ export function CrewPeople({
       pressable={pressable}
       runsOn={runsOn}
       even={size === 36}
+      badge={badge}
       under={under}
     />
   );

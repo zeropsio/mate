@@ -5,10 +5,11 @@
  * as the work's sheet and its card in the conversation list them, led here by who (`CrewPieceList`).
  * Those tell the same work from the work's side: its way to Production leads there, the crew here.
  */
-import type { CrewRunsOnMark } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
+import { crewRunsSaid, type CrewRunsOnMark } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import type { ComponentProps, ReactNode } from "react";
 
 import { useIsMobile } from "../../hooks/useMediaQuery";
+import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Dot } from "../ui/dot";
 import { OpensSign } from "../ui/opens";
@@ -51,21 +52,50 @@ export function CrewHead({
   readonly picked: string | null;
   /** A crewmate's press; `null` where it opens nothing. */
   readonly faceOpens: (handle: string) => (() => void) | null;
-  /** What a crewmate runs on: how hard it thinks stands under its name, the rest on hover. */
+  /**
+   * What a crewmate runs on, all of it on hover. At rest the crew's line ends in it (`crewRunsSaid`):
+   * each agent's mark with its models. A face wears its agent's mark only where they differ, and
+   * under a name stands only an effort that differs, on one line.
+   */
   readonly runsOn: (handle: string) => CrewRunsOnMark | undefined;
   /** It has no task, so no piece's row to wear its agents' marks: they stand here. */
   readonly rests?: boolean;
 }) {
   // Seven people stand on one line on a phone too.
   const phone = useIsMobile();
+  const marks = people.seats.map(({ handle }) => runsOn(handle));
+  const said = rests ? crewRunsSaid(marks, !phone) : [];
+  const mixed = said.length > 1 || (said.length > 0 && marks.includes(undefined));
   return (
     <div className="grid min-w-0 gap-4">
       <div className="grid min-w-0 gap-1">
-        <div className="flex min-w-0 items-center justify-between gap-4">
-          <Text className="min-w-0" render={<h4 />} truncate variant="headline">
+        {/* A long name beside long models: they go under it, neither is cut. */}
+        <div
+          className={cn(
+            "flex min-w-0 items-center justify-between gap-x-4",
+            said.length > 0 && "flex-wrap",
+          )}
+        >
+          <Text className="max-w-full min-w-0" render={<h4 />} truncate variant="headline">
             {name}
           </Text>
-          <CrewEnd end={end} />
+          {said.length === 0 ? (
+            <CrewEnd end={end} />
+          ) : (
+            <span className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3">
+              {said.map(({ mark, words }) => (
+                <Text
+                  className="flex max-w-full min-w-0 items-center gap-1"
+                  key={mark.driver}
+                  render={<span />}
+                  variant="meta"
+                >
+                  <RunsOnGlyph runsOn={mark} />
+                  <span className="min-w-0 wrap-anywhere">{words}</span>
+                </Text>
+              ))}
+            </span>
+          )}
         </div>
         {task}
       </div>
@@ -76,14 +106,20 @@ export function CrewHead({
         pressable={(handle) => faceOpens(handle) !== null}
         runsOn={(handle) => runsOn(handle)?.words}
         size={phone ? 32 : 36}
+        badge={(handle) => {
+          const on = runsOn(handle);
+          return !mixed || on === undefined ? null : <RunsOnGlyph runsOn={on} />;
+        }}
         under={(handle) => {
           const on = runsOn(handle);
-          if (on === undefined || (!rests && (phone || on.effort === null))) return null;
+          // A phone's faces stand too close for a word each: the crew's line says it.
+          if (on === undefined || on.effort === null || phone) return null;
+          if (rests && !said.some(({ mark, apart }) => apart && mark.driver === on.driver))
+            return null;
           return (
-            <Text className="flex items-center gap-1" render={<span />} variant="meta">
-              {rests ? <RunsOnGlyph runsOn={on} /> : null}
+            <span className="-mt-1 max-w-13 min-w-0 truncate text-3xs text-muted-foreground">
               {on.effort}
-            </Text>
+            </span>
           );
         }}
       />

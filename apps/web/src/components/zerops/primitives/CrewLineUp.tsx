@@ -4,8 +4,9 @@
  * under each. A crew shown before it stands, the Mate's proposal: who would sit where, at a glance.
  * A crew that stands is a list of its people instead (`CrewSection`). Its view model is `crewLineUp`'s.
  *
- * - Whoever works stands in the turning ring, as everywhere; a face's corner is state only: the
- *   needs-you dot while it asks (its face wears `needs`), the failed dot where its set-up failed.
+ * - Whoever works stands in the turning ring, as everywhere; a face's upper corner is state only: the
+ *   needs-you dot while it asks (its face wears `needs`), the failed dot where its set-up failed. Its
+ *   lower corner is its agent's mark (`badge`), only at rest in a crew that mixes agents.
  * - A crewmate with a press is one press over face and name, lit on the item's hover ground; the
  *   reader ("You") is never a press. A ghost seat is the dashed ring of nobody's seat, and says
  *   what whoever sits there does.
@@ -49,6 +50,8 @@ export interface CrewLineUpProps {
   readonly pressable?: ((handle: string) => boolean) | undefined;
   /** What stands under a crewmate's name, where its card shows more than who sits where. */
   readonly under?: ((handle: string) => ReactNode) | undefined;
+  /** On a face's lower corner: its agent's mark, where a crew mixes agents. */
+  readonly badge?: ((handle: string) => ReactNode) | undefined;
   /** What a crewmate runs on, in words: under what its face says, on hover. */
   readonly runsOn?: ((handle: string) => string | undefined) | undefined;
   /** Its faces stand one step apart, whatever their names and what stands under them take. */
@@ -143,6 +146,7 @@ export function CrewLineUp({
   onFace,
   pressable,
   under,
+  badge,
   runsOn,
   even = false,
   className,
@@ -162,6 +166,7 @@ export function CrewLineUp({
           pressable={pressable}
           size={lineUp.size}
           runsOn={runsOn}
+          badge={badge}
           under={under}
         />
       ))}
@@ -196,6 +201,7 @@ function Group({
   onFace,
   pressable,
   under,
+  badge,
   runsOn,
 }: {
   readonly group: CrewLineUpGroup;
@@ -204,6 +210,7 @@ function Group({
   readonly onFace: CrewLineUpProps["onFace"];
   readonly pressable: CrewLineUpProps["pressable"];
   readonly under: CrewLineUpProps["under"];
+  readonly badge: CrewLineUpProps["badge"];
   readonly runsOn: CrewLineUpProps["runsOn"];
 }) {
   const { drawn, arrived, faded } = useComings(itemsOf(group));
@@ -261,6 +268,7 @@ function Group({
                   size={size}
                   runsOn={runsOn?.(item.face.handle)}
                   under={under?.(item.face.handle)}
+                  badge={badge?.(item.face.handle)}
                 />
               ) : item.kind === "you" ? (
                 <YouSeat look={look} you={item.you} />
@@ -342,6 +350,7 @@ function FaceSeat({
   look,
   onFace,
   under,
+  badge,
   runsOn,
 }: {
   readonly face: CrewLineUpFace;
@@ -350,6 +359,7 @@ function FaceSeat({
   readonly look: Look;
   readonly onFace: CrewLineUpProps["onFace"];
   readonly under: ReactNode;
+  readonly badge: ReactNode;
   readonly runsOn: string | undefined;
 }) {
   const body = (
@@ -378,6 +388,9 @@ function FaceSeat({
           tint={face.tint}
         />
         <FaceCorner corner={face.corner} />
+        {badge == null ? null : (
+          <span className="absolute -end-1 -bottom-1 flex rounded-full bg-popover">{badge}</span>
+        )}
       </span>
       <span className="relative flex max-w-full min-w-0 items-center gap-0.5">
         <span
@@ -395,7 +408,7 @@ function FaceSeat({
           {face.note}
         </span>
       )}
-      {under == null ? null : <span className="relative -mt-0.5 flex">{under}</span>}
+      {under == null ? null : <span className="relative -mt-0.5 flex min-w-0">{under}</span>}
     </span>
   );
   return (

@@ -493,8 +493,8 @@ function CrewHands({
 
 /**
  * A Mate's one crew with no task: the head it has at one, with the place its task goes (`slot`)
- * where its task stands, and under each of its people what they run on; then what of it waits on
- * the reader.
+ * where its task stands, and what it runs on at the end of its name's line; then what of it waits
+ * on the reader.
  */
 function CrewAlone({
   slot,
