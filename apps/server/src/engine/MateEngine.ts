@@ -29,6 +29,7 @@ import type {
   EngineEvent,
   Item,
   ItemId,
+  NotePicture,
   Principal,
   RunEnd,
   RunEndSource,
@@ -426,7 +427,12 @@ export interface MateEngineService {
          * on, said whole — what its asker hears back — and the note that said them. Absent: it said
          * none.
          */
-        readonly lastWords?: { readonly itemId: ItemId; readonly text: string };
+        readonly lastWords?: {
+          readonly itemId: ItemId;
+          readonly text: string;
+          /** The pictures its words show, kept with its note. */
+          readonly pictures: ReadonlyArray<NotePicture>;
+        };
         /**
          * A Mate message's runs only: whether this run is the one the message itself opened (its
          * trigger is the message), not a continuation of it; and whether any run of it reached
@@ -471,7 +477,12 @@ export interface MateEngineService {
   }) => Effect.Effect<
     ReadonlyArray<{
       readonly runId: RunId;
-      readonly lastWords?: { readonly itemId: ItemId; readonly text: string };
+      readonly lastWords?: {
+        readonly itemId: ItemId;
+        readonly text: string;
+        /** The pictures its words show, kept with its note. */
+        readonly pictures: ReadonlyArray<NotePicture>;
+      };
     }>
   >;
 }

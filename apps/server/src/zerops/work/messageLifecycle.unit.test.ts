@@ -78,6 +78,7 @@ const end: WorkCommand = {
   end: "answered",
   reason: null,
   words: "Yes.",
+  shown: [],
 };
 
 /** An answer whose turn left work running: watched for follow-ups until 5 000. */
@@ -88,6 +89,7 @@ const say = (runId: string, followUpId = `f-${runId}`): WorkCommand => ({
   followUpId,
   runId,
   words: "The deploy finished.",
+  shown: [],
 });
 
 const phases = {
@@ -422,7 +424,7 @@ describe("the work owner's message lifecycle", () => {
     const recorded = tell(acked, { _tag: "AckFollowUp", followUpId: "f-r-1" }).state;
     expect([said, acked, recorded].map((state) => followUpsToTell(state, ask.id))).toEqual([
       [],
-      [{ id: "f-r-1", inReplyTo: ask.id, words: "The deploy finished." }],
+      [{ id: "f-r-1", inReplyTo: ask.id, words: "The deploy finished.", shown: [] }],
       [],
     ]);
   });

@@ -4,16 +4,17 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { expect, it } from "@effect/vitest";
-import type { MateMessage } from "@t3tools/contracts";
+import { type MateMessage, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as TestClock from "effect/testing/TestClock";
 
+import { contentAssetsAt } from "../../assets/ContentAssets.ts";
 import * as ServerConfig from "../../config.ts";
 import { snapshotOnlyReader, ZeropsMateKey } from "../ZeropsMateKey.ts";
-import { makeCarriedPictures } from "./carriedPictures.ts";
+import { makeCarriedPictures, type ShownPicture, travelOf } from "./carriedPictures.ts";
 
 /** A picture of one pixel, as zcp keeps one. */
 const PIXEL = Buffer.from(
@@ -95,33 +96,86 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/work/carriedPictures.ts |   if (asker === null) return []; →   if (asker === undefined) return [];
+// witness: apps/server/src/zerops/work/carriedPictures.ts |   return picture.zcps ? "as-is" : "re-encoded"; →   return "as-is";
+it("WM-PICTURESTRAVEL: An answer's picture goes up only to a Mate and only where its note kept it: zcp's own picture as zcp wrote it, any other (a provider's saved tool result, a project file, an SVG) as the store's re-encoded copy; a film, a file it may not read, a target past 300 characters or a copy past what a turn takes stays its caption; breaks: a project file's bytes after its picture's end reach another Mate, or a picture the words show never travels", () => {
+  const kept = { width: 1440, height: 2400 };
+  const picture = (target: string, more: Partial<ShownPicture> = {}): ShownPicture => ({
+    target,
+    kept,
+    zcps: false,
+    bytes: null,
+    ...more,
+  });
+  const toolResult =
+    "/home/zerops/.claude/projects/-var-www/5f1c2e0a-7b7d-4c43-9f0e-2a1b3c4d5e6f/tool-results/mcp-zerops-blob-1798552214467-8n2vah.png";
+  const rows: ReadonlyArray<readonly [string, typeof BEE | null, ShownPicture]> = [
+    ["zcp's shot", BEE, picture("shot-3", { zcps: true })],
+    ["a provider's saved tool result", BEE, picture(toolResult)],
+    ["a project file", BEE, picture("public/plant.png")],
+    ["a file outside what the answer may read", BEE, picture("/etc/plant.png", { kept: null })],
+    ["a film", BEE, picture("demo.mp4", { kept: null })],
+    ["an SVG", BEE, picture("assets/leaf.svg")],
+    [
+      "past what a turn takes once re-encoded",
+      BEE,
+      picture("public/huge.png", { bytes: 11 * 1024 * 1024 }),
+    ],
+    ["a target past 300 characters", BEE, picture(`/home/zerops/${"x".repeat(300)}.png`)],
+    ["to a connected assistant", null, picture("shot-3", { zcps: true })],
+  ];
+  expect(rows.map(([what, asker, shown]) => [what, travelOf(asker, shown)])).toEqual([
+    ["zcp's shot", "as-is"],
+    ["a provider's saved tool result", "re-encoded"],
+    ["a project file", "re-encoded"],
+    ["a file outside what the answer may read", "caption"],
+    ["a film", "caption"],
+    ["an SVG", "re-encoded"],
+    ["past what a turn takes once re-encoded", "caption"],
+    ["a target past 300 characters", "caption"],
+    ["to a connected assistant", "caption"],
+  ]);
+});
+
+// witness: apps/server/src/zerops/work/carriedPictures.ts |         how === "as-is" →         how !== "caption"
 it.effect(
-  "WM-PICTURESASSISTANT: An ask's end carries the kept pictures its words show up to the Mate that asked, and none to a connected assistant, which has no Mate at the other end; breaks: an assistant's answer uploads pictures nobody reads",
+  "WM-PICTURESCOPY: The picture of an answer's file goes up as the store's re-encoded copy, without what its file holds after the picture's end, while zcp's own picture goes byte for byte; breaks: a file with data hidden after its picture hands it to another Mate",
   () =>
     Effect.gen(function* () {
-      const uploads: Array<string> = [];
+      const sent: Array<Uint8Array> = [];
       const { carried, cwd } = carriedThrough((request) =>
         Effect.sync(() => {
-          uploads.push(request.url);
+          if (request.body._tag === "Uint8Array") sent.push(request.body.body);
           return Response.json({ id: SHOWN });
         }),
       );
       const pictures = NodePath.join(cwd, ".zcp", "state", "pictures");
       NodeFS.mkdirSync(pictures, { recursive: true });
       NodeFS.writeFileSync(NodePath.join(pictures, "shot-3.png"), PIXEL);
-      const words = "Done: ![Home after](shot-3), see https://example.com.";
-      const pictured = yield* carried;
+      const hidden = Buffer.from("secret after the picture");
+      const store = contentAssetsAt(NodePath.join(cwd, "state"));
+      const keptAs = async (target: string, bytes: Uint8Array) => {
+        const kept = await store.ingestBytes(bytes, {
+          threadId: ThreadId.make("chat-1"),
+          ownerId: "answer",
+          name: NodePath.basename(target),
+          provenance: "capture",
+        });
+        return { target, asset: `mate-asset:${kept.id}`, width: 1, height: 1 };
+      };
+      const shown = [
+        yield* Effect.promise(() => keptAs("shot-3", PIXEL)),
+        yield* Effect.promise(() => keptAs("public/plant.png", Buffer.concat([PIXEL, hidden]))),
+      ];
+      const carriedUp = yield* (yield* carried).carry(
+        "Now: ![Home](shot-3) and ![Plant](public/plant.png).",
+        shown,
+        BEE,
+      );
+      const asSent = sent.map((bytes) => Buffer.from(bytes));
       expect([
-        yield* pictured.carry(words, null),
-        uploads.length,
-        yield* pictured.carry(words, BEE),
-        uploads,
-      ]).toEqual([
-        [],
-        0,
-        [{ target: "shot-3", id: SHOWN }],
-        ["https://hq.test/api/mate/messages/pictures"],
-      ]);
+        carriedUp.length,
+        asSent.some((bytes) => bytes.equals(PIXEL)),
+        asSent.some((bytes) => bytes.includes(hidden)),
+      ]).toEqual([2, true, false]);
     }),
 );

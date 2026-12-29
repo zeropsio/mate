@@ -1,8 +1,10 @@
 // @effect-diagnostics nodeBuiltinImport:off - a kept picture is a plain file under the Mate's directory.
 /**
  * The pictures Mates' messages carry (`zeropsio/mate-hq:spec/mate-link.md`, _Mate messages_,
- * Pictures). An ask's end or follow-up to another Mate uploads each kept picture (`shot-N`) its
- * words show, `POST {hqOrigin}/api/mate/messages/pictures`, and names it in its frame. A message
+ * Pictures). An ask's end or follow-up to another Mate uploads each picture its words show that its
+ * note kept (`travelOf`), `POST {hqOrigin}/api/mate/messages/pictures`, and names it in its frame by
+ * the target its words show it by: a picture zcp keeps as zcp wrote it, any other only as the asset
+ * store's lossless copy at its own size, never a file's own bytes. A message
  * that comes with pictures has each read, `GET {hqOrigin}/api/mate/messages/pictures/:id`, and kept
  * in the asset store before it is taken, as HQ lets go of them once it hears `message-taken`; one
  * read again after a restart is the same picture. Its agent is given them as a person's attached
@@ -11,11 +13,14 @@
  *
  * @module zerops/work/carriedPictures
  */
+import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
+import * as NodePath from "node:path";
 
 import {
   type ChatImageAttachment,
   type ConversationId,
+  type ImageOccurrence,
   isProviderSendTurnSupportedImageMimeType,
   type MateMessage,
   type MateMessageFrom,
@@ -24,7 +29,7 @@ import {
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   ThreadId,
 } from "@t3tools/contracts";
-import { KEPT_PICTURE_ID } from "@t3tools/shared/filePreview";
+import { pictureNameOf } from "@t3tools/client-runtime/markdown-images";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -34,7 +39,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { contentAssetsAt } from "../../assets/ContentAssets.ts";
 import * as ServerConfig from "../../config.ts";
 import type { MessagePictures } from "../../engine/ports.ts";
-import { keptPictureFile } from "../zcpPictures.ts";
+import { keptPicturesFolder } from "../zcpPictures.ts";
 import { requestWithMateKey, ZeropsMateKey } from "../ZeropsMateKey.ts";
 import { MATE_MESSAGES_OWNER } from "./WorkOwner.ts";
 
@@ -44,8 +49,8 @@ export const PICTURES_WAIT = Duration.seconds(10);
 /** The most pictures one message carries, as HQ gives them. */
 const CARRIED_MAX = 8;
 
-/** The most bytes of one picture HQ takes. */
-const UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
+/** The most characters of a picture's target HQ takes. */
+const TARGET_MAX = 300;
 
 /** A picture words show, `![what](target)`, its target in angle brackets or plain, with a title or none. */
 export const SHOWN_PICTURE =
@@ -55,20 +60,83 @@ export const SHOWN_PICTURE =
 export const shownTarget = (written: string): string =>
   written.trim().replace(/^<|>$/gu, "").trim();
 
+/** How a picture an end's or a follow-up's words show goes up, if at all. */
+export type Travel =
+  /** Its kept bytes as they are: zcp's picture, which zcp wrote. */
+  | "as-is"
+  /** The asset store's lossless copy at its own size, never the file's own bytes. */
+  | "re-encoded"
+  /** Not at all: its words keep its caption. */
+  | "caption";
+
+/** What is known of one picture the words show, as {@link travelOf} decides on it. */
+export interface ShownPicture {
+  /** As the words show it, without its angle brackets. */
+  readonly target: string;
+  /** What the note kept of it; none where its answer could not keep it (a film, or outside what it may read). */
+  readonly kept: { readonly width: number; readonly height: number } | null;
+  /** Whether its kept bytes are a picture of zcp's, as zcp's folder holds it. */
+  readonly zcps: boolean;
+  /** The bytes of the copy that would go, once made; none before. */
+  readonly bytes: number | null;
+}
+
 /**
- * The kept pictures (`shot-N`) an ask's end or follow-up carries to `asker`: each its words show,
- * once, in their order, at most {@link CARRIED_MAX}. None to a connected assistant's ask, which
- * has no Mate at the other end to read them.
+ * How a picture an ask's end or follow-up shows goes up to `asker`. Only one its note kept goes,
+ * and only to a Mate: a connected assistant's ask has no Mate at the other end. zcp's picture goes
+ * as zcp wrote it; any other only as the store's re-encoded copy, so no byte the agent's tools
+ * wrote after a picture's end leaves the Mate. A target HQ would not take, or a copy no turn takes,
+ * stays its caption.
  */
-const carriedPictures = (words: string, asker: MateMessageFrom | null): ReadonlyArray<string> => {
-  if (asker === null) return [];
-  const targets = new Set<string>();
+export const travelOf = (asker: MateMessageFrom | null, picture: ShownPicture): Travel => {
+  if (asker === null || picture.kept === null) return "caption";
+  if (Array.from(picture.target).length > TARGET_MAX) return "caption";
+  if (picture.bytes !== null && picture.bytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES)
+    return "caption";
+  return picture.zcps ? "as-is" : "re-encoded";
+};
+
+/**
+ * Each picture `words` show, once, in their order, by the target they show it by, with the one
+ * its note kept of that name.
+ */
+const shownWithKept = (
+  words: string,
+  kept: ReadonlyArray<NotePicture>,
+): ReadonlyArray<{ readonly target: string; readonly kept: NotePicture | undefined }> => {
+  const shown = new Map<string, NotePicture | undefined>();
   for (const [, , written] of words.matchAll(SHOWN_PICTURE)) {
     const target = shownTarget(written!);
-    if (KEPT_PICTURE_ID.test(target) && targets.size < CARRIED_MAX) targets.add(target);
+    const name = pictureNameOf(target);
+    if (!shown.has(target))
+      shown.set(
+        target,
+        kept.find((one) => one.target === target || one.target === name),
+      );
   }
-  return [...targets];
+  return [...shown].map(([target, one]) => ({ target, kept: one }));
 };
+
+const sha256 = (bytes: Uint8Array) => NodeCrypto.createHash("sha256").update(bytes).digest("hex");
+
+/** A kept picture's stored original, as a copy of it is made. */
+interface KeptOriginal {
+  readonly digest: string;
+  readonly sizeBytes: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The stored original of a kept picture, with its size in pixels; none for one not kept whole. */
+const keptOriginal = (original: ImageOccurrence["original"]): KeptOriginal | null =>
+  original.status === "ready" && original.width !== undefined && original.height !== undefined
+    ? {
+        digest: original.digest,
+        sizeBytes: original.sizeBytes,
+        width: original.width,
+        height: original.height,
+      }
+    : null;
 
 const EXTENSIONS: Readonly<Record<string, string>> = {
   "image/png": "png",
@@ -148,18 +216,61 @@ export const makeCarriedPictures = Effect.gen(function* () {
     ).pipe(Effect.map((kept) => kept.filter((each) => each !== CAPTION)));
   };
 
-  /** One kept picture uploaded to HQ; none when it could not be. */
-  const sendOne = (target: string, origin: string) =>
+  /**
+   * Whether `original` is a picture zcp keeps now, as zcp wrote it: a file of zcp's folder of its
+   * size and bytes, never its name.
+   */
+  const isZcps = (original: { readonly digest: string; readonly sizeBytes: number }) =>
+    Effect.tryPromise(async () => {
+      const folder = keptPicturesFolder(cwd);
+      for (const name of await NodeFSP.readdir(folder)) {
+        const file = NodePath.join(folder, name);
+        if (!name.endsWith(".png") || (await NodeFSP.stat(file)).size !== original.sizeBytes)
+          continue;
+        if (sha256(await NodeFSP.readFile(file)) === original.digest) return true;
+      }
+      return false;
+    }).pipe(Effect.match({ onFailure: () => false, onSuccess: (read) => read }));
+
+  /** The bytes that go of a kept picture, as `how` says, and their type. */
+  const copyOf = (how: Exclude<Travel, "caption">, id: string, original: KeptOriginal) =>
+    Effect.tryPromise(async () => {
+      const copy =
+        how === "as-is"
+          ? await store.object(original.digest)
+          : await store.object(
+              (await store.preview(id, original.width, original.height)).digest,
+              true,
+            );
+      return { bytes: await NodeFSP.readFile(copy.path), mimeType: copy.mimeType };
+    });
+
+  /** One picture the words show uploaded to HQ, as {@link travelOf} says; none when it could not be. */
+  const sendOne = (
+    target: string,
+    kept: NotePicture | undefined,
+    asker: MateMessageFrom | null,
+    origin: string,
+  ) =>
     Effect.gen(function* () {
-      const file = keptPictureFile(cwd, target);
-      if (file === null) return CAPTION;
-      const bytes = yield* Effect.tryPromise(() => NodeFSP.readFile(file));
-      if (bytes.byteLength === 0 || bytes.byteLength > UPLOAD_MAX_BYTES) return CAPTION;
+      const id = /^mate-asset:(.+)$/u.exec(kept?.asset ?? "")?.[1];
+      const found = id === undefined ? null : yield* Effect.tryPromise(() => store.occurrence(id));
+      const original = found === null ? null : keptOriginal(found.original);
+      const facts: ShownPicture = {
+        target,
+        kept: original,
+        zcps: original !== null && (yield* isZcps(original)),
+        bytes: null,
+      };
+      const how = travelOf(asker, facts);
+      if (how === "caption" || id === undefined || original === null) return CAPTION;
+      const { bytes, mimeType } = yield* copyOf(how, id, original);
+      if (travelOf(asker, { ...facts, bytes: bytes.byteLength }) === "caption") return CAPTION;
       const { response } = yield* requestWithMateKey(mateKey, (key) =>
         http.execute(
           HttpClientRequest.post(`${origin}/api/mate/messages/pictures`, {
             headers: { authorization: `Project ${key}`, accept: "application/json" },
-          }).pipe(HttpClientRequest.bodyUint8Array(new Uint8Array(bytes), "image/png")),
+          }).pipe(HttpClientRequest.bodyUint8Array(new Uint8Array(bytes), mimeType)),
         ),
       );
       if (response?.status !== 200) return CAPTION;
@@ -169,17 +280,24 @@ export const makeCarriedPictures = Effect.gen(function* () {
         : CAPTION;
     }).pipe(Effect.match({ onFailure: () => CAPTION, onSuccess: (read) => read }));
 
-  /** The pictures an end's or follow-up's `words` carry to `asker`, uploaded; the rest stay captions. */
+  /**
+   * The pictures an end's or follow-up's `words` show that its note kept (`shown`) and carry to
+   * `asker`, uploaded, at most {@link CARRIED_MAX}; the rest stay captions.
+   */
   const carry = (
     words: string,
+    shown: ReadonlyArray<NotePicture>,
     asker: MateMessageFrom | null,
   ): Effect.Effect<ReadonlyArray<MateMessagePicture>> => {
-    const targets = carriedPictures(words, asker);
-    if (targets.length === 0 || zerops === undefined) return Effect.succeed([]);
+    const candidates = shownWithKept(words, shown)
+      .filter(({ kept }) => kept !== undefined)
+      .slice(0, CARRIED_MAX);
+    if (asker === null || candidates.length === 0 || zerops === undefined)
+      return Effect.succeed([]);
     return Effect.forEach(
-      targets,
-      (target) =>
-        sendOne(target, zerops.hqOrigin).pipe(
+      candidates,
+      ({ target, kept }) =>
+        sendOne(target, kept, asker, zerops.hqOrigin).pipe(
           Effect.timeoutOrElse({ duration: PICTURES_WAIT, orElse: () => Effect.succeed(CAPTION) }),
         ),
       { concurrency: "unbounded" },

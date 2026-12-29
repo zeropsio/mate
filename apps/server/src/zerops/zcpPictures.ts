@@ -31,7 +31,9 @@ export const keptPictureFile = (
       : target;
   if (inside.startsWith("..") || NodePath.isAbsolute(inside)) return null;
   const id = NodePath.basename(inside);
-  return KEPT_PICTURE_ID.test(id)
-    ? NodePath.join(cwd, ".zcp", "state", "pictures", `${id}.png`)
-    : null;
+  return KEPT_PICTURE_ID.test(id) ? NodePath.join(keptPicturesFolder(cwd), `${id}.png`) : null;
 };
+
+/** The folder of zcp's kept pictures under the Mate's working directory. */
+export const keptPicturesFolder = (cwd: string): string =>
+  NodePath.join(cwd, ".zcp", "state", "pictures");

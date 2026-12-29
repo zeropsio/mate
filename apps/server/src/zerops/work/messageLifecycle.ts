@@ -114,6 +114,8 @@ const MessageEnded = Schema.TaggedStruct("MessageEnded", {
   end: MateMessageEnd,
   reason: Schema.NullOr(MateMessageNotAdmittedReason),
   words: Schema.NullOr(Schema.String),
+  /** The pictures its words show, kept with the note that said them; none where none. */
+  shown: Schema.optionalKey(Schema.Array(NotePicture)),
 });
 const MessageAcked = Schema.TaggedStruct("MessageAcked", {
   ...header,
@@ -136,6 +138,8 @@ const FollowUpSaid = Schema.TaggedStruct("FollowUpSaid", {
   followUpId: Schema.String,
   runId: Schema.String,
   words: Schema.String,
+  /** As an end's. */
+  shown: Schema.optionalKey(Schema.Array(NotePicture)),
 });
 /** HQ recorded a follow-up: it is told no more. */
 const FollowUpAcked = Schema.TaggedStruct("FollowUpAcked", {
@@ -215,6 +219,8 @@ interface FollowUp {
   readonly id: string;
   readonly runId: string;
   readonly words: string;
+  /** The pictures its words show, kept with its note. */
+  readonly shown: ReadonlyArray<NotePicture>;
   readonly acked: boolean;
 }
 
@@ -250,6 +256,8 @@ export type MessageRecord =
       readonly end: MateMessageEnd;
       readonly reason: MateMessageNotAdmittedReason | null;
       readonly words: string | null;
+      /** The pictures its words show, kept with the note that said them. */
+      readonly shown: ReadonlyArray<NotePicture>;
     });
 export type MessagePhase = MessageRecord["phase"];
 
@@ -291,6 +299,7 @@ export type WorkCommand =
       readonly end: MateMessageEnd;
       readonly reason: MateMessageNotAdmittedReason | null;
       readonly words: string | null;
+      readonly shown: ReadonlyArray<NotePicture>;
       /** An answered ask whose turn left work running: watched for follow-ups until then. */
       readonly watchUntil?: number;
     }
@@ -301,6 +310,7 @@ export type WorkCommand =
       readonly followUpId: string;
       readonly runId: string;
       readonly words: string;
+      readonly shown: ReadonlyArray<NotePicture>;
     }
   | { readonly _tag: "EndFollowUps"; readonly askId: string }
   | { readonly _tag: "AckFollowUp"; readonly followUpId: string }
@@ -381,6 +391,7 @@ export interface FollowUpToTell {
   readonly id: string;
   readonly inReplyTo: string;
   readonly words: string;
+  readonly shown: ReadonlyArray<NotePicture>;
 }
 
 /**
@@ -391,7 +402,7 @@ export const followUpsToTell = (state: WorkState, askId: string): ReadonlyArray<
   state.messages[askId] !== undefined
     ? []
     : (state.followUps[askId]?.said ?? []).flatMap((said) =>
-        said.acked ? [] : [{ id: said.id, inReplyTo: askId, words: said.words }],
+        said.acked ? [] : [{ id: said.id, inReplyTo: askId, words: said.words, shown: said.shown }],
       );
 
 /** The ask a follow-up HQ has not recorded is on; none for another id. */
@@ -479,6 +490,7 @@ export const decideMessage = (
           followUpId: command.followUpId,
           runId: command.runId,
           words: command.words,
+          ...(command.shown.length === 0 ? {} : { shown: command.shown }),
         },
         ...(watch.said.length + 1 < FOLLOW_UPS_MAX
           ? []
@@ -588,6 +600,7 @@ export const decideMessage = (
         end: command.end,
         reason: command.reason,
         words: command.words,
+        ...(command.shown.length === 0 ? {} : { shown: command.shown }),
       };
       // Only an answered ask that was sent to a conversation has follow-ups.
       if (
@@ -693,7 +706,13 @@ export const evolveMessages = (previous: WorkState, event: WorkEvent): WorkState
           ...watch,
           said: [
             ...watch.said,
-            { id: event.followUpId, runId: event.runId, words: event.words, acked: false },
+            {
+              id: event.followUpId,
+              runId: event.runId,
+              words: event.words,
+              shown: event.shown ?? [],
+              acked: false,
+            },
           ],
         });
       case "FollowUpAcked":
@@ -744,6 +763,7 @@ export const evolveMessages = (previous: WorkState, event: WorkEvent): WorkState
         end: event.end,
         reason: event.reason,
         words: event.words,
+        shown: event.shown ?? [],
       });
     case "MessageAcked":
       return { ...state, messages: without(state.messages, event.messageId) };

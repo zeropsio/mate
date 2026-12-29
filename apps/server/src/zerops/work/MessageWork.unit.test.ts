@@ -230,7 +230,7 @@ it.live(
         principal,
         message: { opened: true, reached: true },
         // Said by a later turn made for the same message, which nobody asked to publish.
-        lastWords: { itemId: "i-2", text: "The nightly job found two errors." },
+        lastWords: { itemId: "i-2", text: "The nightly job found two errors.", pictures: [] },
       };
       const answered = {
         ended: true,

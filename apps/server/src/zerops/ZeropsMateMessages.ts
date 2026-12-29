@@ -24,6 +24,7 @@ import {
   type MateMessage,
   type MateMessageFrom,
   type MateMessagePicture,
+  type NotePicture,
 } from "@t3tools/contracts";
 import type { KeyLinkUp } from "@t3tools/shared/mateLink";
 import * as Context from "effect/Context";
@@ -101,7 +102,9 @@ const followUpUp = (
   pictures: ReadonlyArray<MateMessagePicture>,
 ): MessageUp => ({
   type: "message-follow-up",
-  ...followUp,
+  id: followUp.id,
+  inReplyTo: followUp.inReplyTo,
+  words: followUp.words,
   ...(pictures.length === 0 ? {} : { pictures }),
 });
 
@@ -196,26 +199,29 @@ export const make = Effect.gen(function* () {
    */
   const tellEnds = (send: (frame: MessageUp) => Effect.Effect<void>) =>
     Effect.gen(function* () {
-      /** An end, with the pictures its words carry to `asker`. */
+      /** An end, with the pictures its words show that its note kept (`shown`) carried to `asker`. */
       const tellEnd = (
         id: string,
         ended: Parameters<typeof endedUp>[1],
+        shown: ReadonlyArray<NotePicture>,
         asker: MateMessageFrom | null,
       ) =>
         Effect.flatMap(
-          ended.words === null ? Effect.succeed([]) : carried.carry(ended.words, asker),
+          ended.words === null ? Effect.succeed([]) : carried.carry(ended.words, shown, asker),
           (pictures) => send(endedUp(id, ended, pictures)),
         );
       /** A follow-up, likewise. */
       const tellFollowUp = (followUp: FollowUpToTell, asker: MateMessageFrom | null) =>
-        Effect.flatMap(carried.carry(followUp.words, asker), (pictures) =>
+        Effect.flatMap(carried.carry(followUp.words, followUp.shown, asker), (pictures) =>
           send(followUpUp(followUp, pictures)),
         );
       const state = yield* door.state(MATE_MESSAGES_OWNER);
       yield* Effect.forEach(
         Object.entries(state.messages),
         ([id, record]) =>
-          record.phase === "ended" ? tellEnd(id, record, askerOf(record.message)) : Effect.void,
+          record.phase === "ended"
+            ? tellEnd(id, record, record.shown, askerOf(record.message))
+            : Effect.void,
         { discard: true },
       );
       yield* Effect.forEach(
@@ -237,6 +243,7 @@ export const make = Effect.gen(function* () {
             return yield* tellEnd(
               event.messageId,
               event,
+              event.shown ?? [],
               record === undefined ? null : askerOf(record.message),
             );
           }

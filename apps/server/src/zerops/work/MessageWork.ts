@@ -67,6 +67,7 @@ import {
   type MateMessageFrom,
   type MateMessageItem,
   type MateMessageNotAdmittedReason,
+  type NotePicture,
   type Principal,
   type RunEnd,
   ZeropsUserId,
@@ -529,7 +530,8 @@ export const makeMessageWork = Effect.gen(function* () {
     id: string,
     record: OpenRecord,
     end: MateMessageEnd,
-    words: string | null = null,
+    /** An ask's answer: its words, and the pictures they show kept with its note. */
+    said: { readonly words: string; readonly shown: ReadonlyArray<NotePicture> } | null = null,
     reason: MateMessageNotAdmittedReason | null = null,
     watchUntil?: number,
   ) =>
@@ -540,7 +542,8 @@ export const makeMessageWork = Effect.gen(function* () {
           messageId: id,
           end,
           reason,
-          words,
+          words: said?.words ?? null,
+          shown: said?.shown ?? [],
           ...(watchUntil === undefined ? {} : { watchUntil }),
         }))
       )
@@ -1046,7 +1049,9 @@ export const makeMessageWork = Effect.gen(function* () {
         id,
         record,
         end,
-        answered === undefined ? null : answerWordsOf(answered.text),
+        answered === undefined
+          ? null
+          : { words: answerWordsOf(answered.text), shown: answered.pictures },
         null,
         goesOn ? (yield* Clock.currentTimeMillis) + FOLLOW_UP_WATCH_MS : undefined,
       );
@@ -1084,6 +1089,7 @@ export const makeMessageWork = Effect.gen(function* () {
             followUpId,
             runId: run.runId,
             words: answerWordsOf(words.text),
+            shown: words.pictures,
           }))
         )
           return;

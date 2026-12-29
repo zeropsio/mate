@@ -6,7 +6,7 @@
  *
  * @module engine/read/messageRuns
  */
-import { ItemId, RunId } from "@t3tools/contracts";
+import { ItemId, NotePicture, RunId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -28,18 +28,20 @@ export interface MessageFind {
   readonly messageId: string;
 }
 
-/** A note's words, read past the rest of its body. */
+/** A note's words and the pictures they show kept with it, read past the rest of its body. */
 const decodeNoteText = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ text: Schema.String })),
+  Schema.fromJsonString(
+    Schema.Struct({ text: Schema.String, pictures: Schema.optionalKey(Schema.Array(NotePicture)) }),
+  ),
 );
 
-/** A note's item and words; none for words that are only blank. */
+/** A note's item, words and kept pictures; none for words that are only blank. */
 const wordsOf = (row: { readonly item_id: string; readonly body_json: string } | undefined) => {
   if (row === undefined) return undefined;
   const body = Option.getOrUndefined(decodeNoteText(row.body_json));
   return body === undefined || body.text.trim() === ""
     ? undefined
-    : { itemId: ItemId.make(row.item_id), text: body.text };
+    : { itemId: ItemId.make(row.item_id), text: body.text, pictures: body.pictures ?? [] };
 };
 
 /**
