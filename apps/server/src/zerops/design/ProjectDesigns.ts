@@ -50,6 +50,7 @@ import {
   insertedIds,
   pageMade,
   type IdText,
+  type LostOp,
   type Op,
   type OpStep,
 } from "@t3tools/shared/design/ops";
@@ -159,6 +160,8 @@ import {
   unfinishedWrite,
 } from "./designRecord.ts";
 import {
+  filesKeptByCome,
+  keptByCome,
   bookOf,
   drawnOn,
   emptiedAgain,
@@ -3357,7 +3360,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       record.mine.length === 0 &&
       [...record.log, ...record.theirs].every((one) => one.at + AFTER_MS <= now)
     )
-      return [];
+      return { after: [], logged: [] };
     const seen = lastSteps.get(name) ?? {
       last: new Map(),
       live: new Set<string>(),
@@ -3378,6 +3381,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         at: one.at,
       });
     }
+    const logged = came.map(({ step }) => step);
     const end = record.log.at(-1);
     if (end !== undefined) seen.logged = stepFileKey(end.step);
     for (const one of [...record.mine, ...record.theirs]) {
@@ -3390,7 +3394,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         at: "at" in one ? one.at : now,
       });
     }
-    return changedAfter(seen.last, came, mate, told, now);
+    return { after: changedAfter(seen.last, came, mate, told, now), logged };
   };
   /**
    * What of this Mate's steps found no place is told to whoever made it, once, and what of a
@@ -3434,9 +3438,33 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const over = untoldOver.get(name) ?? [];
       untoldOver.delete(name);
       const takenAt = new Map(record.log.map(({ step, at }) => [stepFileKey(step), at]));
+      const came = cameAfter(name, record, at, mate.id, told);
+      // An undo of hers a step come in a save keeps from taking hold since: told by it, once,
+      // as at the undo's own take. Its page folded only where a come step touches an undone one.
+      const own = [
+        ...record.log.filter(
+          ({ step }) => step.seat === mate.id || step.seat.startsWith(`${mate.id}.`),
+        ),
+        ...record.mine,
+      ];
+      const folded = new Map<string, ReadonlyArray<LostOp>>();
+      const touched = filesKeptByCome(came.logged, own);
+      const known =
+        touched.size === 0
+          ? []
+          : [...laidOf(record.log), ...[...record.mine, ...record.theirs].map((one) => one.step)];
+      for (const file of touched) {
+        const page = yield* idTextOf(file, record.project[file]);
+        folded.set(file, fileNow(file, page, known).lost);
+      }
       const fresh = [
         ...untoldLost(lossesToTellNow(put.lost, takenAt, at), told, wasHeard),
-        ...cameAfter(name, record, at, mate.id, told),
+        ...came.after,
+        ...untoldLost(
+          keptByCome(came.logged, own, (file) => folded.get(file) ?? []),
+          told,
+          wasHeard,
+        ),
         ...over,
       ];
       const names = new Map<LostHere, ThingName | null>();

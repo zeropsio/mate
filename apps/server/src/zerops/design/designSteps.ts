@@ -30,6 +30,7 @@ import {
   madeIds,
   madeOn,
   meaningOf,
+  namedIn,
   type Op,
   type OpStep,
   needsOf,
@@ -700,6 +701,59 @@ export interface CameStep {
   readonly by?: DesignBy;
   readonly at: number;
 }
+
+/** The files where a come step names what a step one of `own`'s undos names put in. */
+export const filesKeptByCome = (
+  came: ReadonlyArray<OpStep>,
+  own: ReadonlyArray<Mine>,
+): ReadonlySet<string> => {
+  const files = new Set<string>();
+  if (came.length === 0) return files;
+  const undone = new Set<string>();
+  for (const { step } of own)
+    for (const op of step.ops) if (op.op === "undo") undone.add(`${step.file}\n${stepKey(op.of)}`);
+  if (undone.size === 0) return files;
+  // What it works on, and what its words of a line name (`namedIn`), by the step that made it.
+  for (const step of came)
+    for (const id of [...worksOn(step), ...step.ops.flatMap(namedIn)])
+      if (undone.has(`${step.file}\n${stepKey(stampOf(id))}`)) files.add(step.file);
+  return files;
+};
+
+/**
+ * Undos of this Mate's own seats that a step come in a save keeps from taking hold since, made
+ * before the undo and heard after it (`heldOf`): told by that step, as an undo is at its own take
+ * where the step came first. A step heard live tells nothing until a save holds it: its Mate may
+ * still let it go. Only undos whose step put in what a come step names are looked at; only then is
+ * their page folded (`fold`), once per file. An undo held by an earlier step was told by that one.
+ */
+export const keptByCome = (
+  came: ReadonlyArray<OpStep>,
+  /** This Mate's own steps, saved or not. */
+  own: ReadonlyArray<Mine>,
+  fold: (file: string) => ReadonlyArray<LostOp>,
+): ReadonlyArray<LostHere> => {
+  const files = filesKeptByCome(came, own);
+  if (files.size === 0) return [];
+  const cameKeys = new Set(came.map(stepFileKey));
+  const ownBy = new Map(own.map((one) => [stepFileKey(one.step), one] as const));
+  return [...files].flatMap((file) =>
+    fold(file).flatMap((lost): ReadonlyArray<LostHere> => {
+      const mine = ownBy.get(stepFileKey(lost.step));
+      if (
+        lost.op.op !== "undo" ||
+        lost.kept === undefined ||
+        lost.by === undefined ||
+        mine === undefined ||
+        !cameKeys.has(stepFileKey({ ...lost.by, file }))
+      )
+        return [];
+      return [
+        { mine, op: lost.op, by: lost.by, ...(lost.line === undefined ? {} : { line: lost.line }) },
+      ];
+    }),
+  );
+};
 
 /** A design's steps as this Mate heard them, by file: what `changedAfter` keeps between two looks. */
 export type LastSteps = Map<string, FileHeard>;

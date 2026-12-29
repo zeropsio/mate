@@ -2144,7 +2144,7 @@ export function keptAfter<T extends { readonly step: OpStep; readonly at: number
  * What an op names in a line's words besides its own element (typed in a look, beside it, over
  * it): its words are laid on those things, and without them they stand nowhere.
  */
-const namedIn = (op: Op): ReadonlyArray<Id> => (op.op === "runs" ? keptIn(op.to) : []);
+export const namedIn = (op: Op): ReadonlyArray<Id> => (op.op === "runs" ? keptIn(op.to) : []);
 
 /** The words a list of runs gives `id` among them, at any depth; undefined: it is not among them. */
 const wordsOfIn = (runs: ReadonlyArray<WordRun>, id: Id): ReadonlyArray<WordRun> | undefined => {
