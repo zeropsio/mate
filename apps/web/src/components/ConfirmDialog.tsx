@@ -63,7 +63,10 @@ export function ConfirmDialog(props: {
         ? {}
         : { onOpenChangeComplete: props.onOpenChangeComplete })}
     >
-      <AlertDialogPopup {...(props.overDrawer ? { "data-composer-drawer-layer": "true" } : {})}>
+      <AlertDialogPopup
+        showCloseButton={!pending}
+        {...(props.overDrawer ? { "data-composer-drawer-layer": "true" } : {})}
+      >
         {/* A question taller than the screen scrolls here, so its buttons stay in reach. */}
         <AlertDialogHeader className="min-h-0 overflow-y-auto">
           <AlertDialogTitle>{props.title}</AlertDialogTitle>

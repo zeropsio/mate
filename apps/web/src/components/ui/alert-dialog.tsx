@@ -53,11 +53,13 @@ function AlertDialogPopup({
   className,
   bottomStickOnMobile = true,
   portalContainer,
+  showCloseButton = true,
   children,
   ...props
 }: AlertDialogPrimitive.Popup.Props & {
   bottomStickOnMobile?: boolean;
   portalContainer?: AlertDialogPrimitive.Portal.Props["container"];
+  showCloseButton?: boolean;
 }) {
   const held = useHeldHeight(props.ref);
   return (
@@ -79,13 +81,15 @@ function AlertDialogPopup({
           ref={held}
         >
           {children}
-          <AlertDialogPrimitive.Close
-            aria-label="Close"
-            className={DIALOG_CLOSE_CLASS}
-            render={<Button size="icon-md" variant="ghost" />}
-          >
-            <XIcon />
-          </AlertDialogPrimitive.Close>
+          {showCloseButton && (
+            <AlertDialogPrimitive.Close
+              aria-label="Close"
+              className={DIALOG_CLOSE_CLASS}
+              render={<Button size="icon-md" variant="ghost" />}
+            >
+              <XIcon />
+            </AlertDialogPrimitive.Close>
+          )}
         </AlertDialogPrimitive.Popup>
       </AlertDialogViewport>
     </AlertDialogPortal>

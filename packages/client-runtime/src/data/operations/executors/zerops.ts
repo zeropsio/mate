@@ -174,19 +174,37 @@ export function makeZeropsExecutor(input: {
         }),
     };
   };
-  const readProcessesAfresh = async (orgId: string, projectId: string) => {
-    const demand = { family: "process", listing: "history", ownerId: projectId } as const;
+  /** Asks Zerops for a detail again and holds it until `release`; `read` says whether it answered. */
+  const readAfresh = async (orgId: string, demand: DetailDemand) => {
     const release = input.demandDetail(demand);
     input.revalidate(orgId, demand);
     const read = await input.readDetail(demand).catch(() => false);
+    return { read: read && input.active(), release };
+  };
+  const readProcessesAfresh = async (orgId: string, projectId: string) => {
+    const { read, release } = await readAfresh(orgId, {
+      family: "process",
+      listing: "history",
+      ownerId: projectId,
+    });
     if (
       read &&
-      input.active() &&
       readsOfState(input.store.state()).coverage(historyScope(orgId, projectId)) === "complete"
     )
       return release;
     release();
     return null;
+  };
+  /** How Zerops says the service stands now, not as the page last heard; none where it gave no answer. */
+  const serviceStatusNow = async (orgId: string, serviceId: string) => {
+    const { read, release } = await readAfresh(orgId, {
+      family: "service",
+      listing: "service",
+      ownerId: serviceId,
+    });
+    const service = readsOfState(input.store.state()).fact("service", serviceId);
+    release();
+    return read && service.kind === "known" ? service.value.status : undefined;
   };
   return {
     readProcessesAfresh,
@@ -233,12 +251,7 @@ export function makeZeropsExecutor(input: {
             if (intent.kind !== "delete-service") throw new ZeropsWriteNotSent(undefined);
             await deletionAllowed({
               hq: () => input.serviceDeletion(intent.orgId, intent.projectId, id),
-              status: () => {
-                const service = readsOfState(input.store.state()).fact("service", id);
-                return input.active() && service.kind === "known"
-                  ? service.value.status
-                  : undefined;
-              },
+              status: () => serviceStatusNow(intent.orgId, id),
             });
           }),
         enableSubdomainAccess: (id) => enableSubdomainAccess(source.door, id, check),

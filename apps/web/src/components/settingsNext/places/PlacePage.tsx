@@ -169,69 +169,69 @@ function PlaceFacts({
       : null,
     NO_CONTAINERS,
   );
-  const deleteOf = ({ serviceId, name, tierStop }: BandServiceRow) =>
-    projectId !== undefined && (tierStop?.deletable === true || tierStop?.deleting === true) ? (
-      <TierStopDelete
-        going={tierStop.deleting === true}
-        name={name}
-        projectId={projectId}
-        serviceId={serviceId}
-      />
-    ) : undefined;
   return (
-    <PlacePageView
-      addresses={projectId === undefined ? undefined : addresses}
-      building={
-        stage === undefined || row === undefined ? undefined : (
-          <StageBuildSettings appId={groupId} name={row.name} stage={stage} />
-        )
-      }
-      addressesLink={
-        opens && projectId !== undefined ? (
-          <PlacePageLink groupId={groupId} intent="add-domain" place={projectId} sub="addresses" />
-        ) : undefined
-      }
-      groupId={groupId}
-      removal={
-        row?.kind === "stage" && projectId !== undefined ? (
-          <StageRemoval appId={groupId} name={row.name} projectId={projectId} />
-        ) : row?.kind === "production" ? (
-          <ProductionPageRemoval appId={groupId} place={place} />
-        ) : undefined
-      }
-      onReadAddressesAgain={projectId === undefined ? undefined : addresses.again}
-      platformHref={projectId === undefined ? undefined : zeropsProjectUrl(projectId)}
-      read={read}
-      row={row}
-      services={
-        resources === undefined
-          ? undefined
-          : {
-              rows: withTierStops(
-                withContainersWhy(bandServiceRows(resources, spend), containers),
-                work?.tierStops ?? [],
-              ),
-              cents: spend.kind === "read" ? spend.totalCents : undefined,
-              actionOf: deleteOf,
-            }
-      }
-      values={
-        row?.lacks === undefined || projectId === undefined ? undefined : (
-          <StageValues lacks={row.lacks} name={row.name} projectId={projectId} />
-        )
-      }
-      vault={
-        vault !== undefined && projectId !== undefined
-          ? {
-              line: vault.words,
-              empty: vault.values === 0,
-              link: <PlacePageLink groupId={groupId} place={projectId} sub="vault" />,
-            }
-          : undefined
-      }
-      when={when}
-      work={work}
-    />
+    <TierStopDelete projectId={projectId}>
+      {(actionOf) => (
+        <PlacePageView
+          addresses={projectId === undefined ? undefined : addresses}
+          building={
+            stage === undefined || row === undefined ? undefined : (
+              <StageBuildSettings appId={groupId} name={row.name} stage={stage} />
+            )
+          }
+          addressesLink={
+            opens && projectId !== undefined ? (
+              <PlacePageLink
+                groupId={groupId}
+                intent="add-domain"
+                place={projectId}
+                sub="addresses"
+              />
+            ) : undefined
+          }
+          groupId={groupId}
+          removal={
+            row?.kind === "stage" && projectId !== undefined ? (
+              <StageRemoval appId={groupId} name={row.name} projectId={projectId} />
+            ) : row?.kind === "production" ? (
+              <ProductionPageRemoval appId={groupId} place={place} />
+            ) : undefined
+          }
+          onReadAddressesAgain={projectId === undefined ? undefined : addresses.again}
+          platformHref={projectId === undefined ? undefined : zeropsProjectUrl(projectId)}
+          read={read}
+          row={row}
+          services={
+            resources === undefined
+              ? undefined
+              : {
+                  rows: withTierStops(
+                    withContainersWhy(bandServiceRows(resources, spend), containers),
+                    work?.tierStops ?? [],
+                  ),
+                  cents: spend.kind === "read" ? spend.totalCents : undefined,
+                  actionOf,
+                }
+          }
+          values={
+            row?.lacks === undefined || projectId === undefined ? undefined : (
+              <StageValues lacks={row.lacks} name={row.name} projectId={projectId} />
+            )
+          }
+          vault={
+            vault !== undefined && projectId !== undefined
+              ? {
+                  line: vault.words,
+                  empty: vault.values === 0,
+                  link: <PlacePageLink groupId={groupId} place={projectId} sub="vault" />,
+                }
+              : undefined
+          }
+          when={when}
+          work={work}
+        />
+      )}
+    </TierStopDelete>
   );
 }
 

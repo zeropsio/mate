@@ -4,9 +4,10 @@ import * as Result from "effect/Result";
 import { AtomRegistry } from "effect/reactivity";
 import { ZeropsApiClient } from "../../zerops/api.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
-import { liveProjects, liveZerops } from "../__fixtures__/account.ts";
+import { liveProjects, liveZerops, ORG, zeropsVersion } from "../__fixtures__/account.ts";
 import { accountOf } from "../__fixtures__/operations.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
+import { projectServicesScope } from "../families/service.ts";
 import { makeAccountStore, type AccountStore } from "../store.ts";
 import { DELETION_NOT_STOPPED, DELETION_UNCHECKED } from "./executors/serviceWrites.ts";
 import { makeZeropsExecutor } from "./executors/zerops.ts";
@@ -17,13 +18,14 @@ function executorFor(
   active: () => boolean,
   serviceDeletion: Parameters<typeof makeZeropsExecutor>[0]["serviceDeletion"] = () =>
     Promise.reject(new Error("not asked here")),
+  readDetail: () => Promise<boolean> = async () => false,
 ) {
   return makeZeropsExecutor({
     client,
     store,
     active,
     viewerOf: () => ({ id: "org", name: "Org", membershipId: "member", roleCode: "ADMIN" }),
-    readDetail: async () => false,
+    readDetail,
     demandDetail: () => () => undefined,
     revalidate: () => undefined,
     vaultReceipt: async () => undefined,
@@ -114,14 +116,13 @@ it.effect(
         answers: ReadonlyArray<() => Response>,
         status: "STOPPED" | "ACTIVE" = "STOPPED",
         renewed = false,
+        /** What Zerops answers when asked again; none where it does not. */
+        now: "STOPPED" | "ACTIVE" | "no answer" = status,
       ) =>
         Effect.gen(function* () {
+          const service = { id: "s1", projectId: "p1", status };
           const store = accountOf(
-            liveZerops({
-              running: [],
-              projects: [{ id: "p1" }],
-              services: [{ id: "s1", projectId: "p1", status }],
-            }),
+            liveZerops({ running: [], projects: [{ id: "p1" }], services: [service] }),
           );
           const sent: string[] = [];
           const asked: string[] = [];
@@ -170,6 +171,25 @@ it.effect(
             store,
             () => true,
             (_, projectId, serviceId) => hq.serviceDeletion(projectId, serviceId),
+            async () => {
+              if (now === "no answer") return false;
+              store.dispatch({
+                kind: "rows",
+                scope: projectServicesScope(ORG, "p1"),
+                generation: 1,
+                method: "push",
+                via: "zerops-realtime",
+                rows: [
+                  {
+                    family: "service",
+                    id: "s1",
+                    value: { name: "s1", ...service, status: now },
+                    revision: zeropsVersion(2),
+                  },
+                ],
+              });
+              return true;
+            },
           );
           const result = yield* Effect.result(
             executor.submit("r1", {
@@ -205,6 +225,12 @@ it.effect(
         said: DELETION_NOT_STOPPED,
         sent: 0,
       });
+      // The page still held it as stopped, its stream down, while a person started it in Zerops.
+      for (const now of ["ACTIVE", "no answer"] as const)
+        expect(yield* deletion([yes], "STOPPED", false, now)).toMatchObject({
+          said: DELETION_NOT_STOPPED,
+          sent: 0,
+        });
       // Zerops refused the first send for its token; the setup took the service back meanwhile.
       expect(yield* deletion([yes, no], "STOPPED", true)).toEqual({
         said: REASON,

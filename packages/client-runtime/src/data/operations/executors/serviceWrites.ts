@@ -33,18 +33,18 @@ const DELETION_REFUSED = "The setup may still use this service, so it was not de
 
 /**
  * The last word before a service and its data go (mate-hq S16b): HQ says yes for that very service,
- * as it reads the setup now, and Zerops says it is stopped, which HQ's answer does not cover. No
- * answer, or one that does not read, is no yes. Throws what the person reads.
+ * as it reads the setup now, and Zerops, asked again, says it is stopped, which HQ's answer does
+ * not cover. No answer, or one that does not read, is no yes. Throws what the person reads.
  */
 export async function deletionAllowed(ask: {
   readonly hq: () => Promise<HqServiceDeletion>;
-  readonly status: () => ServiceStatus | undefined;
+  readonly status: () => Promise<ServiceStatus | undefined>;
 }): Promise<void> {
   const answer = await ask.hq().catch(() => {
     throw new Error(DELETION_UNCHECKED);
   });
   if (!answer.deletable) throw new Error(answer.reason ?? DELETION_REFUSED);
-  if (serviceStands(ask.status()) !== "stopped") throw new Error(DELETION_NOT_STOPPED);
+  if (serviceStands(await ask.status()) !== "stopped") throw new Error(DELETION_NOT_STOPPED);
 }
 
 /** The only caller of a service's deletion: a person's confirmed Delete (`delete-service`). */
