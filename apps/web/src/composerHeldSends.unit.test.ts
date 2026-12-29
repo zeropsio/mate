@@ -11,9 +11,12 @@ import {
   heldSendsKept,
   heldSendStep,
   holdSend,
+  leaveHeldSends,
   leftSends,
   picturesBeingRead,
+  pressedWords,
   takeHeldSend,
+  takeKeptSends,
   type HeldSend,
 } from "./composerHeldSends";
 
@@ -47,7 +50,10 @@ const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 beforeEach(() => {
   Object.defineProperty(globalThis, "window", {
     configurable: true,
-    value: Object.assign(new EventTarget(), { localStorage: createMemoryStorage() }),
+    value: Object.assign(new EventTarget(), {
+      localStorage: createMemoryStorage(),
+      CustomEvent,
+    }),
   });
   openAccountLifetime("held-sends");
 });
@@ -250,23 +256,64 @@ it("RP-LEFTSENDWHO: A waiting send whose composer left the page is the layout's 
 });
 
 // The table of a closed page: which marks the next page makes good.
-// witness: apps/web/src/composerHeldSends.ts | nowMs - at <= HELD_SEND_WAIT_MS && → true &&
-it("RP-LEFTSENDCLOSED: The next page makes a fresh waiting send whose words it still has; breaks: closing the tab loses the send, or an old press goes by itself days later", () => {
-  const target = conversation();
-  drafts().setPrompt(target, "Fix the header");
-  const [key = ""] = Object.keys(drafts().draftsByThreadKey).slice(-1);
-  const kept = { [key]: { settingsKey: null, at: 1_000 } };
-  const made = (after: number, stand: ReturnType<typeof drafts>["draftsByThreadKey"]) =>
-    key in heldSendsKept(kept, stand, 1_000 + after);
+// witness: apps/web/src/composerHeldSends.ts | words === pressedWords(drafts[key], aims[key]) → true
+it("RP-LEFTSENDCLOSED: The next page makes a fresh waiting send whose words still stand as pressed; breaks: closing the tab loses the send, an old press goes by itself days later, or words nobody sent go", () => {
+  const made = (after: number, happens: (target: ReturnType<typeof conversation>) => void) => {
+    const target = conversation();
+    const before = new Set(Object.keys(drafts().draftsByThreadKey));
+    drafts().setPrompt(target, "Fix the header");
+    const key = Object.keys(drafts().draftsByThreadKey).find((one) => !before.has(one)) ?? "";
+    const words = pressedWords(drafts().draftsByThreadKey[key], undefined);
+    const kept = { [key]: { settingsKey: null, at: 1_000, words } };
+    happens(target);
+    return key in heldSendsKept(kept, drafts(), 1_000 + after);
+  };
   expect([
-    ["opened again at once", made(0, drafts().draftsByThreadKey)],
-    ["a minute later", made(HELD_SEND_WAIT_MS, drafts().draftsByThreadKey)],
-    ["later still", made(HELD_SEND_WAIT_MS + 1, drafts().draftsByThreadKey)],
-    ["the words are gone", made(0, {})],
+    ["opened again at once", made(0, () => {})],
+    ["a minute later", made(HELD_SEND_WAIT_MS, () => {})],
+    ["later still", made(HELD_SEND_WAIT_MS + 1, () => {})],
+    ["the words are gone", made(0, (target) => drafts().setPrompt(target, ""))],
+    [
+      "another tab wrote other words",
+      made(0, (target) => drafts().setPrompt(target, "A note of mine")),
+    ],
+    [
+      "aimed at another Draft since",
+      made(0, (target) =>
+        drafts().aimComposer(target, { number: 12 } as Parameters<
+          ReturnType<typeof drafts>["aimComposer"]
+        >[1]),
+      ),
+    ],
   ]).toEqual([
     ["opened again at once", true],
     ["a minute later", true],
     ["later still", false],
     ["the words are gone", false],
+    ["another tab wrote other words", false],
+    ["aimed at another Draft since", false],
   ]);
+});
+
+// The table of a page that goes and comes back whole (the browser's back): one owner at a time.
+// witness: apps/web/src/composerHeldSends.ts | useHeldSends.setState({ byDraft: kept.reduce(without<HeldSend>, byDraft) }); → void kept;
+it("RP-LEFTSENDONEOWNER: A page that goes gives its waiting sends away and takes back only those no other page took; breaks: a send cancelled in another tab goes at the browser's back", () => {
+  const target = pressed();
+  leaveHeldSends();
+  const whileAway = takeHeldSend(target) !== null;
+  takeKeptSends();
+  const backFirst = takeHeldSend(target) !== null;
+
+  holdSend(target, PRESS);
+  leaveHeldSends();
+  // Another tab opens the conversation, and its person presses Escape there.
+  takeKeptSends();
+  const inTheOther = takeHeldSend(target) !== null;
+  takeKeptSends();
+  expect({ whileAway, backFirst, inTheOther, backAfterIt: takeHeldSend(target) }).toEqual({
+    whileAway: false,
+    backFirst: true,
+    inTheOther: true,
+    backAfterIt: null,
+  });
 });

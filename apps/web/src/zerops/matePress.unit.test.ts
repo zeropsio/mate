@@ -102,7 +102,7 @@ it("CDS-PRESS-WAITS-ONCE: A press made before the Mate connects waits for it and
   expect(sent.times).toBe(2);
 });
 
-// witness: apps/web/src/zerops/matePress.ts | return await work(); → return work();
+// witness: apps/web/src/zerops/matePress.ts | release(); → void release;
 it("CDS-PRESS-HELD-WHILE: A send that reads its pictures first holds its Mate from the press to its end, a failed one too; breaks: a message with a picture whose person leaves at once stays until they come back", async () => {
   const { mates, state } = page(linked("connected"));
   let read = () => {};

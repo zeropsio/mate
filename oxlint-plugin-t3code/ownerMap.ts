@@ -3576,7 +3576,38 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "beginPictureReads",
       "picturesBeingRead",
       "usePicturesBeingRead",
+      "useComposerShown",
+      "heldSettingsKey",
     ],
+    derive: [],
+  },
+  {
+    // A send reads its pictures and waits for its Mate after its page is gone: the Mate stays
+    // connected from the press to the send's end.
+    concept: "a Mate held for a send under way",
+    owner: [`${WEB}/zerops/accountEnvironments.ts`],
+    answer: ["useWhileMateHeld"],
+    derive: [],
+  },
+  {
+    // The composer and the layout send one message alike: the name it gives its conversation.
+    concept: "what a first message calls its conversation",
+    owner: [`${WEB}/components/chat/conversationSend.logic.ts`],
+    answer: ["sendTitle"],
+    derive: [],
+  },
+  {
+    // Whether a message to a crewmate is known not to have arrived, and why.
+    concept: "a message to a crewmate that failed",
+    owner: [`${WEB}/zerops/crew/useCrewCommand.ts`],
+    answer: ["crewSendFailure"],
+    derive: [],
+  },
+  {
+    // A crewmate as its page edits it: from the crew's files, or from its feed until they are read.
+    concept: "a crewmate as its page edits it",
+    owner: [`${WEB}/zerops/crew/crewHome.ts`],
+    answer: ["CrewmateDraft", "emptyCrewmateDraft", "crewmateDraftOf", "crewmateDraftOfStanding"],
     derive: [],
   },
   {

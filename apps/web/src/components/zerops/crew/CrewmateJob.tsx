@@ -177,8 +177,9 @@ export function CrewmateJob({
     seat,
     threadId: standing?.currentThreadId ?? null,
     otherLead:
-      definition.members.find((member) => member.kind === "lead" && member.handle !== target.handle)
-        ?.displayName ?? null,
+      [...definition.members, ...crewmates].find(
+        (member) => member.kind === "lead" && member.handle !== target.handle,
+      )?.displayName ?? null,
     places: places.length,
     personaKept: crewPersonaKept(crewmates),
   });

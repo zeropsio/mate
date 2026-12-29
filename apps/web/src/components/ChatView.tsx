@@ -614,6 +614,9 @@ function chatActionErrorMessage(error: unknown): string {
   return failureWords(error, "An error occurred.");
 }
 
+// The app's layout makes a send whose chat was left: it comes with this file, not one of its own.
+export { default as LeftSend } from "./chat/LeftSend";
+
 export default function ChatView(props: ChatViewProps) {
   // A Chief's conversation draws its Mate as the product's own mark (`chief.ts`).
   const mate = useZeropsMate(props.environmentId);

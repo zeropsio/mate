@@ -47,6 +47,30 @@ export function crewFailureSentence(cause: unknown): string {
   return crewPressFailedWords(crewFailureCauseOf(cause));
 }
 
+const NO_ANSWER: ReadonlySet<unknown> = new Set([
+  "RpcClientError",
+  "TimeoutError",
+  "TimeoutException",
+]);
+
+/**
+ * Why a message to a crewmate did not go, and whether that is known at all: a link that went under
+ * it, or a wait that ran out, leaves it in doubt. The crew takes the same words twice, so the
+ * person looks before they send them again.
+ */
+export function crewSendFailure(failed: {
+  readonly interrupted: boolean;
+  readonly cause: unknown;
+}): { readonly why: string; readonly unsure: boolean } {
+  const { interrupted, cause } = failed;
+  const unsure =
+    interrupted ||
+    (typeof cause === "object" && cause !== null && "_tag" in cause && NO_ANSWER.has(cause._tag));
+  return unsure
+    ? { why: "It may have arrived: look in the conversation before you send it again.", unsure }
+    : { why: crewFailureSentence(cause), unsure };
+}
+
 /**
  * A failed request as a surface keeps it: the engine's reason, and the source's own words
  * (`pressFailureWords`); neither where nobody answered it.

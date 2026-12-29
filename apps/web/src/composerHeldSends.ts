@@ -25,6 +25,7 @@ import {
   type ComposerThreadDraftState,
   type ComposerThreadTarget,
 } from "./composerDraftStore";
+import { fnv1a32 } from "./lib/diffPresentation";
 import { storedValue } from "./lib/storedState";
 import { onAccountLifetimeClose, onAccountLifetimeOpen } from "./zerops/accountLifetime";
 
@@ -203,55 +204,94 @@ useComposerDraftStore.subscribe((state, previous) => {
 export const HELD_SEND_WAIT_MS = 60_000;
 
 /**
- * The marks a page that goes leaves for the next one, which finds the words in their drafts. One
- * older than a send waits is not made any more: the words stand in the composer, unsent as it says.
+ * The marks a page that goes leaves for the next one, which finds the words in their drafts: never
+ * the words, only a number that tells whether they still stand as pressed. One older than a send
+ * waits is not made any more: the words stand in the composer, unsent as it says.
  */
 const keptSends = storedValue(
   "mate:held-sends",
   Schema.Record(
     Schema.String,
-    Schema.Struct({ settingsKey: Schema.NullOr(Schema.String), at: Schema.Number }),
+    Schema.Struct({
+      settingsKey: Schema.NullOr(Schema.String),
+      at: Schema.Number,
+      words: Schema.Number,
+    }),
   ),
   {},
 );
 
+/** The words and what they point at as Send was pressed on them, as a number. */
+export const pressedWords = (
+  draft: ComposerThreadDraftState | undefined,
+  aim: { readonly about: unknown } | undefined,
+): number =>
+  fnv1a32(
+    JSON.stringify([
+      draft?.prompt ?? "",
+      (draft?.terminalContexts ?? []).map(({ id }) => id),
+      (draft?.reviewComments ?? []).map(({ id }) => id),
+      aim?.about ?? null,
+    ]),
+  );
+
 export function heldSendsKept(
-  kept: Readonly<Record<string, Omit<HeldSend, "intent">>>,
-  drafts: Readonly<Record<string, ComposerThreadDraftState | undefined>>,
+  kept: Readonly<Record<string, Omit<HeldSend, "intent"> & { readonly words: number }>>,
+  {
+    draftsByThreadKey: drafts,
+    aimsByThreadKey: aims,
+  }: Pick<
+    ReturnType<typeof useComposerDraftStore.getState>,
+    "draftsByThreadKey" | "aimsByThreadKey"
+  >,
   nowMs: number,
 ): Readonly<Record<string, HeldSend>> {
   return Object.fromEntries(
-    Object.entries(kept).flatMap(([key, { settingsKey, at }]) =>
-      nowMs - at <= HELD_SEND_WAIT_MS && composerDraftHasUserContent(drafts[key])
+    Object.entries(kept).flatMap(([key, { settingsKey, at, words }]) =>
+      nowMs - at <= HELD_SEND_WAIT_MS &&
+      composerDraftHasUserContent(drafts[key]) &&
+      // Another tab may have written over them since: those words nobody sent.
+      words === pressedWords(drafts[key], aims[key])
         ? [[key, { intent: "foreground" as const, settingsKey, at }]]
         : [],
     ),
   );
 }
 
-if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-  const forget = () => {
-    if (Object.keys(keptSends.read()).length > 0) keptSends.write({});
-  };
-  window.addEventListener("pagehide", () => {
-    const { byDraft, picturesRead } = useHeldSends.getState();
-    const { draftsByThreadKey } = useComposerDraftStore.getState();
-    // Pictures and files are not surely stored yet: words never go without what they came with.
-    const whole = Object.entries(byDraft).filter(([key]) => {
-      const draft = draftsByThreadKey[key];
-      return !draft?.images.length && !draft?.files.length && picturesRead[key] === undefined;
-    });
-    if (whole.length > 0) keptSends.write({ ...keptSends.read(), ...Object.fromEntries(whole) });
+/** The page goes: its waiting sends are the next page's to make, and no longer its own. */
+export function leaveHeldSends(): void {
+  const { byDraft, picturesRead } = useHeldSends.getState();
+  const { draftsByThreadKey, aimsByThreadKey } = useComposerDraftStore.getState();
+  // Pictures and files are not surely stored yet: words never go without what they came with.
+  const kept = Object.keys(byDraft).filter((key) => {
+    const draft = draftsByThreadKey[key];
+    return !draft?.images.length && !draft?.files.length && picturesRead[key] === undefined;
   });
-  // The page came back whole, its marks with it: no other page is to make them.
+  if (kept.length === 0) return;
+  const marks = kept.flatMap((key) => {
+    const held = byDraft[key];
+    if (held === undefined) return [];
+    const words = pressedWords(draftsByThreadKey[key], aimsByThreadKey[key]);
+    return [[key, { settingsKey: held.settingsKey, at: held.at, words }] as const];
+  });
+  keptSends.write({ ...keptSends.read(), ...Object.fromEntries(marks) });
+  useHeldSends.setState({ byDraft: kept.reduce(without<HeldSend>, byDraft) });
+}
+
+/** A page that opens, or comes back whole, takes the sends left waiting: of two pages, one gets them. */
+export function takeKeptSends(): void {
+  const kept = keptSends.read();
+  if (Object.keys(kept).length === 0) return;
+  keptSends.write({});
+  const taken = heldSendsKept(kept, useComposerDraftStore.getState(), Date.now());
+  useHeldSends.setState(({ byDraft }) => ({ byDraft: { ...byDraft, ...taken } }));
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("pagehide", leaveHeldSends);
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) forget();
+    if (event.persisted) takeKeptSends();
   });
   // After the drafts are read (`composerDraftStore`), whose words these are.
-  onAccountLifetimeOpen(() => {
-    const { draftsByThreadKey } = useComposerDraftStore.getState();
-    const byDraft = heldSendsKept(keptSends.read(), draftsByThreadKey, Date.now());
-    forget();
-    if (Object.keys(byDraft).length > 0) useHeldSends.setState({ byDraft });
-  });
+  onAccountLifetimeOpen(takeKeptSends);
 }

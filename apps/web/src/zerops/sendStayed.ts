@@ -6,6 +6,10 @@
  */
 import { noticeDoor } from "~/lib/notices";
 
+/** What became of a message to `name`: not sent, or, with no answer, not known. */
+export const stayedTitle = (name: string, unsure: boolean): string =>
+  unsure ? `No answer from ${name}` : `Not sent to ${name}`;
+
 export function tellSendStayed(input: {
   readonly title: string;
   readonly why: string;

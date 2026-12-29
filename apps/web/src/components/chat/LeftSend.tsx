@@ -21,7 +21,7 @@ import {
   type ComposerSendIds,
 } from "../../composerDraftStore";
 import { takeHeldSend, usePicturesBeingRead, type HeldSend } from "../../composerHeldSends";
-import { useWordsBackReading } from "../../composerWordsBack";
+import { sentIn, useWordsBackReading } from "../../composerWordsBack";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import {
   attachmentUploadKeys,
@@ -48,11 +48,11 @@ import { useMateCommand, useWhileMateHeld } from "../../zerops/accountEnvironmen
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { captureAccountLifetime } from "../../zerops/accountLifetime";
 import { crewCommands } from "../../zerops/crew/crewCommands";
-import { crewFailureSentence } from "../../zerops/crew/useCrewCommand";
+import { crewSendFailure } from "../../zerops/crew/useCrewCommand";
 import { mateMentionNotes, useMentionableMates } from "../../zerops/mateMentions";
 import { NO_MATE_ROW } from "../../zerops/mateRowFallback";
 import { useSendTurnReceipts } from "../../zerops/sentAsk";
-import { tellSendStayed } from "../../zerops/sendStayed";
+import { stayedTitle, tellSendStayed } from "../../zerops/sendStayed";
 import { useMateReadOnly } from "../../zerops/useMateReadOnly";
 import { useMateWrite } from "../../zerops/useMateWrite";
 import { useSecondsNowMs } from "../../zerops/useNowMs";
@@ -220,9 +220,9 @@ function LeftSendTo({
     unreadMs: nowMs - readAt.current,
   });
 
-  const stays = (why: string, place: "composer" | "conversation" = "composer") =>
+  const stays = (why: string, place: "composer" | "conversation" = "composer", unsure = false) =>
     tellSendStayed({
-      title: `Not sent to ${name}`,
+      title: stayedTitle(name, unsure),
       why,
       place,
       open: () =>
@@ -279,14 +279,14 @@ function LeftSendTo({
       submissionIntent: "foreground" as const,
       createdAt,
     });
-    const back = (message: ReturnType<typeof own>, why: string) => {
+    const back = (message: ReturnType<typeof own>, why: string, unsure = false) => {
       const stands = settleFailedSend({
         draft: threadRef,
         conversation: threadRef,
         message,
         reason: why,
       });
-      stays(why, stands === "composer" ? "composer" : "conversation");
+      stays(why, stands === "composer" ? "composer" : "conversation", unsure);
     };
 
     if (going.kind === "crew") {
@@ -296,12 +296,11 @@ function LeftSendTo({
       });
       if (result._tag === "Success") return settleSent();
       if (!accountStillOpen()) return;
-      return back(
-        own(),
-        isAtomCommandInterrupted(result)
-          ? "It was interrupted before it went out."
-          : crewFailureSentence(squashAtomCommandFailure(result)),
-      );
+      const { why, unsure } = crewSendFailure({
+        interrupted: isAtomCommandInterrupted(result),
+        cause: squashAtomCommandFailure(result),
+      });
+      return back(own(), why, unsure);
     }
 
     const sentAsk = turnSendAsk({
@@ -349,6 +348,8 @@ function LeftSendTo({
           });
     if (result._tag === "Success") {
       settleSent();
+      // Cancelled or refused later, its words come back in the conversation's composer.
+      sentIn(scopedThreadKey(threadRef)).add(messageId);
       if (named !== result && "value" in result)
         receipts?.accepted(
           environmentId,

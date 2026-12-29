@@ -91,9 +91,9 @@ import {
 import { useMateCommand, useWhileMateHeld } from "../../zerops/accountEnvironments";
 import { captureAccountLifetime } from "../../zerops/accountLifetime";
 import { crewCommands } from "../../zerops/crew/crewCommands";
-import { crewFailureSentence } from "../../zerops/crew/useCrewCommand";
+import { crewSendFailure } from "../../zerops/crew/useCrewCommand";
 import { useSendTurnReceipts } from "../../zerops/sentAsk";
-import { tellSendStayed } from "../../zerops/sendStayed";
+import { stayedTitle, tellSendStayed } from "../../zerops/sendStayed";
 import {
   UNCONFIRMED_SEND_AFTER_MS,
   buildExpiredTerminalContextToastCopy,
@@ -735,12 +735,13 @@ export function useConversationSend(input: ConversationSendInput) {
         message: Parameters<typeof settleFailedSend>[0]["message"],
         reason: string,
         conversation = routeThreadRef,
+        unsure = false,
       ) => {
         const stands = settleFailedSend({ draft: routeThreadRef, conversation, message, reason });
         // Its person went on before it was refused: said here alone, they would believe it went.
         if (!isShowingThisConversation())
           tellSendStayed({
-            title: `Not sent to ${input.pageMateName ?? "the Mate"}`,
+            title: stayedTitle(input.pageMateName ?? "the Mate", unsure),
             why: reason,
             place: stands === "composer" ? "composer" : "conversation",
             open: () => input.openThread(conversation),
@@ -861,9 +862,10 @@ export function useConversationSend(input: ConversationSendInput) {
           releaseAttachmentUploads(composerFilesSnapshot);
         } else {
           const interrupted = isAtomCommandInterrupted(crewResult);
-          const crewWhy = interrupted
-            ? SEND_INTERRUPTED
-            : crewFailureSentence(squashAtomCommandFailure(crewResult));
+          const { why: crewWhy, unsure } = crewSendFailure({
+            interrupted,
+            cause: squashAtomCommandFailure(crewResult),
+          });
           if (queuedMessage) {
             abortQueuedReplay(
               interrupted
@@ -872,8 +874,7 @@ export function useConversationSend(input: ConversationSendInput) {
             );
           } else if (
             accountStillOpen() &&
-            takeBackLiveSend(ownMessage(), crewWhy) === "composer" &&
-            !interrupted
+            takeBackLiveSend(ownMessage(), crewWhy, routeThreadRef, unsure) === "composer"
           )
             setThreadError(threadIdForSend, crewWhy);
           return declined(crewWhy);

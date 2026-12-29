@@ -312,6 +312,8 @@ export function CrewSectionHost({
   const definition = fresh
     ? (held.definition ?? { ...emptyHome, name: "" })
     : (home.definition ?? emptyHome);
+  // Until its files are read a standing crew is called what the Mate calls it.
+  const crewName = fresh || home.definition ? definition.name : (snapshot?.crew?.name ?? "");
   /**
    * Writes `next`'s files among `paths`: into the page's own state for a new crew it holds; for a
    * standing crew only once its files are read (`useCrewHome`'s save says which it writes), with
@@ -567,7 +569,7 @@ export function CrewSectionHost({
   const { giving: give, newTask } = useCrewGiving({
     environmentId,
     crewId,
-    crewName: definition.name,
+    crewName,
     commands,
     meter,
     hasLead,
@@ -655,7 +657,7 @@ export function CrewSectionHost({
             applied={standing}
             commands={editorCommands}
             crewApplied={created}
-            crewName={definition.name.trim() === "" ? null : definition.name}
+            crewName={crewName.trim() === "" ? null : crewName}
             definition={definition}
             devHosts={devHosts}
             crewmates={created && snapshot !== null ? snapshot.crewmates : []}
@@ -829,8 +831,7 @@ export function CrewSectionHost({
               })
             : null
         }
-        // Until its files are read a standing crew is called what the Mate calls it.
-        name={fresh || home.definition ? definition.name : (snapshot?.crew?.name ?? "")}
+        name={crewName}
         onFace={
           locked ? undefined : (handle) => setView({ kind: "crewmate", handle, crew: crewId })
         }

@@ -45,7 +45,7 @@ const CELLS: ReadonlyArray<readonly [state: string, facts: Partial<Facts>, end: 
 ];
 
 // witness: apps/web/src/components/chat/leftSend.logic.ts | input.unreadMs > HELD_SEND_WAIT_MS ? → false ?
-it("RP-LEFTSENDSTATES: A send whose person left goes, waits, or is given back with why, one answer in each state; breaks: it is lost unsaid, or answers a question nobody saw", () => {
+it("CS-LEFTSENDSTATES: A send whose person left goes, waits, or is given back with why, one answer in each state; breaks: it is lost unsaid, or answers a question nobody saw", () => {
   const said = (step: ReturnType<typeof leftSendStep>) =>
     typeof step === "string" ? step : step.back;
   expect(
@@ -54,7 +54,7 @@ it("RP-LEFTSENDSTATES: A send whose person left goes, waits, or is given back wi
 });
 
 // witness: apps/web/src/components/chat/leftSend.logic.ts | modelSelection: pressed?.[0] ?? thread.modelSelection → modelSelection: thread.modelSelection
-it("RP-LEFTSENDSETTINGS: It goes with the model and mode of its press where those were kept, else the conversation's; breaks: a send goes to another model than the person chose", () => {
+it("CS-LEFTSENDSETTINGS: It goes with the model and mode of its press where those were kept, else the conversation's; breaks: a send goes to another model than the person chose", () => {
   const model = (name: string) => ({
     instanceId: ProviderInstanceId.make("claudeAgent"),
     model: name,
