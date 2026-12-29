@@ -659,3 +659,16 @@ it.effect(
       expect((error as HqError).message).toContain("change #41 is open in it and in storefront");
     }),
 );
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts |         ({ rollout }) => rollout, →         () => undefined,
+it.effect(
+  "AD-UPDATEROLLOUT: A Stage's Update answers the rollout HQ handed it over to, and one this version cannot read stays an Update made; breaks: a waiting Update says nothing, or one HQ took reads as failed",
+  () =>
+    Effect.gen(function* () {
+      const rollout = { jobs: [], note: null, planned: false, rollout: "9" };
+      const read = (body: unknown) =>
+        Effect.promise(() => hqAnswering(200, body).updateStage("app", "demo"));
+      expect(yield* read({ stage: {}, rollout })).toEqual(rollout);
+      expect(yield* read({ stage: {}, rollout: { jobs: "none" } })).toBeUndefined();
+    }),
+);

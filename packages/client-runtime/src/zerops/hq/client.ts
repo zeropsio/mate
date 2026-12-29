@@ -95,7 +95,7 @@ import {
   StopBuildReceipt,
 } from "@t3tools/shared/hqChanges";
 import { GitCredential, GitCredentialList, type GitCredentialRecord } from "@t3tools/shared/hqGit";
-import { type HqDeployAnswer, WithDeploys } from "@t3tools/shared/hqDeploys";
+import { HqDeployAnswer, WithDeploys } from "@t3tools/shared/hqDeploys";
 import {
   Release,
   ReleaseListResponse,
@@ -1224,8 +1224,11 @@ export interface HqApi {
   ) => Promise<HqStageFollow>;
   /** What a Stage builds from (`PUT …/environments/:name/source`), `null` for `main`. */
   readonly setStageSource: (appId: string, name: string, branch: string | null) => Promise<HqStage>;
-  /** A Stage built from its source's head now (`POST …/environments/:name/stage-update`). */
-  readonly updateStage: (appId: string, name: string) => Promise<void>;
+  /**
+   * A Stage built from its source's head now (`POST …/environments/:name/stage-update`): the rollout
+   * HQ handed over, `undefined` where this version cannot read it.
+   */
+  readonly updateStage: (appId: string, name: string) => Promise<HqDeployAnswer | undefined>;
   /** A page of what people did in the organization, or of everything, newest first, before the entry `before` names (`GET /api/activity`). */
   readonly activity: (
     show: "people" | "everything",
@@ -2093,6 +2096,10 @@ const readAiKey = decoded(HqAiKeyView, "an AI key");
 const readTierTags = decoded(HqTierTags, "the organization's tier tags");
 const readFollow = decoded(HqFollow, "what rebuilds after Accept and after a merge");
 const readStageRule = decoded(HqStageFollow, "a Stage's rule");
+const readStageUpdate = decoded(
+  Schema.Struct({ rollout: Schema.optionalKey(HqDeployAnswer) }),
+  "a Stage's Update",
+);
 const readStageAnswer = decoded(Schema.Struct({ stage: HqStage }), "a Stage's source");
 const stagePath = (appId: string, name: string, tail: string) =>
   `/api/apps/${encodeURIComponent(appId)}/environments/${encodeURIComponent(name)}/${tail}`;
@@ -3252,10 +3259,15 @@ export function makeHqApi(input: {
       }
     },
     updateStage: async (appId, name) => {
-      await authorized(
+      const response = await authorized(
         stagePath(appId, name, "stage-update"),
         { method: "POST", body: "{}" },
         true,
+      );
+      // An answer this version cannot read still followed an Update HQ made.
+      return readStageUpdate(response).then(
+        ({ rollout }) => rollout,
+        () => undefined,
       );
     },
     activity: async (show, before) => {
@@ -4159,24 +4171,15 @@ export function makeHqApi(input: {
           signal === undefined ? {} : { signal },
         ),
       ),
-    // A roll back is a new release HQ names: the newest, rolling back to `tag` at the same `main`,
-    // is taken for it.
-    rollback: (appId, tag, request) =>
-      confirmed(
-        async () =>
-          readRelease(
-            await authorized(
-              `${releasesPath(appId)}/${encodeURIComponent(tag)}/rollback`,
-              { method: "POST", body: JSON.stringify(request) },
-              true,
-            ),
-          ),
-        async () => {
-          const [newest] = await releasesOf(appId);
-          return heldAsked(
-            newest?.rollbackOf === tag && newest.sha === request.groupHead ? newest : undefined,
-          );
-        },
+    // A roll back is a new release HQ names, so another roll back to `tag` looks the same: its lost
+    // answer stays uncertain, and the press sends it again under its request id, which HQ replays.
+    rollback: async (appId, tag, request) =>
+      readRelease(
+        await authorized(
+          `${releasesPath(appId)}/${encodeURIComponent(tag)}/rollback`,
+          { method: "POST", body: JSON.stringify(request) },
+          true,
+        ),
       ),
   };
 }

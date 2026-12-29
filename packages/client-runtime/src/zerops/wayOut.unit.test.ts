@@ -267,3 +267,27 @@ it("ZV-LEFT-UNRESOLVED: A deploy HQ could not follow, of a commit its Stage has 
   expect(jobOf(job, age, true)).toMatchObject({ state: "unresolved" });
   expect(jobOf(job, age, true)?.redeploy).toBeUndefined();
 });
+
+// witness: packages/client-runtime/src/zerops/flow/stopDetail.ts | line: `${commit} queued`, reason }; → line: `${commit} queued`, reason: undefined };
+it("ZV-QUEUED-WHY: A queued deploy's row says HQ's reason for the wait; breaks: a deploy Zerops does not answer for reads only as queued", () => {
+  const job = {
+    id: "12",
+    kind: "deploy",
+    service: "web",
+    sha: "a".repeat(40),
+    state: "queued",
+    cause: "merge",
+    ref: null,
+    reason: "Zerops or Mate's Git is not answering; it is tried again.",
+    appVersionId: null,
+    processId: null,
+    requestedBy: null,
+    at: "2026-12-19T10:05:00Z",
+    endedAt: null,
+    supersededBy: null,
+  } as const;
+  expect(jobOf(job, () => "1 min ago")).toMatchObject({
+    line: "aaaaaaa queued",
+    reason: "Zerops or Mate's Git is not answering; it is tried again.",
+  });
+});

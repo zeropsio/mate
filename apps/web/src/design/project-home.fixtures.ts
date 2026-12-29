@@ -4,7 +4,11 @@ import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/co
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqStage } from "@t3tools/shared/hqStage";
-import type { HqNavigationChange, HqNavigationJob } from "@t3tools/shared/hqStream";
+import type {
+  HqNavigationChange,
+  HqNavigationJob,
+  HqNavigationRollout,
+} from "@t3tools/shared/hqStream";
 import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 
 import type { SettingsSearch } from "~/components/settingsNext/settingsNext.logic";
@@ -1207,6 +1211,7 @@ function almanac(
   demoJobs?: ReadonlyArray<HqNavigationJob>,
   roleCode: "OWNER" | "READ_ONLY" = "OWNER",
   demoHeld = false,
+  rollouts?: ReadonlyArray<HqNavigationRollout>,
 ): EvidenceFixture<HomeProps> {
   const id = "almanac";
   const name = "Almanac";
@@ -1317,6 +1322,7 @@ function almanac(
       roleCode,
       apps: [
         projectApp(id, name, {
+          ...(rollouts === undefined ? {} : { rollouts }),
           // People open the app part: Production's own domain stands on it.
           frontDoor: "app",
           projectIds: [
@@ -1656,6 +1662,51 @@ export const projectHomeStageRefused = {
   reader: mailerRefused([creation(ALMANAC_HEAD)], "READ_ONLY"),
   held: mailerRefused([creation(ALMANAC_HEAD)], "OWNER", true),
 };
+
+/** Demo's Update as HQ took it: rollout 512, which the application lists as `listed`. */
+const demoUpdated = (
+  listed: Pick<HqNavigationRollout, "planned" | "note">,
+): EvidenceFixture<HomeProps> => {
+  const fixture = almanac("stages", [], "OWNER", false, [{ id: "512", ...listed }]);
+  return {
+    ...fixture,
+    evidence: {
+      ...fixture.evidence,
+      answers: {
+        "update-stage": { deploys: { jobs: [], note: null, planned: false, rollout: "512" } },
+      },
+    },
+  };
+};
+
+/** Demo once its Update is taken: waiting to be planned, and planned without a stopped service. */
+export const projectHomeStageUpdated = {
+  waits: demoUpdated({
+    planned: false,
+    note: "HQ could not submit the deploys now (upstream); HQ submits them later",
+  }),
+  left: demoUpdated({
+    planned: true,
+    note: "HQ could not stop api: this service cannot be stopped",
+  }),
+};
+
+/** Demo's page while its api's deploy waits for Zerops, which does not answer. */
+export const projectHomeStageQueued = mailerRefused([
+  {
+    ...creation(ALMANAC_HEAD),
+    id: "1031",
+    kind: "deploy",
+    service: "api",
+    sha: ALMANAC_HEAD,
+    state: "queued",
+    reason: "Zerops or Mate's Git is not answering; it is tried again.",
+    endedAt: null,
+    services: [],
+    unbuildable: [],
+  },
+  creation(ALMANAC_HEAD),
+]);
 
 /** The project page with two Stages, qa and demo (the `stages` proposal). */
 export const projectHomeStages = almanac("stages");

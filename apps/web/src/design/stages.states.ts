@@ -40,6 +40,15 @@ export default {
     { id: "settings", label: "One Stage's place page: Demo, How it builds, Remove" },
     { id: "update-held", label: "Demo behind release: half merged change #41 holds its Update" },
     { id: "update-refused", label: "Demo's Update: press it, it needs what change #41 adds" },
+    {
+      id: "update-waits",
+      label: "Demo's Update: press it, HQ could not submit it yet and says why",
+    },
+    {
+      id: "update-left",
+      label: "Demo's Update: press it, HQ planned it and says what it left out",
+    },
+    { id: "deploy-queued", label: "Demo's page: api's deploy waits, with HQ's reason" },
     { id: "not-added", label: "Demo's page: the rest was added, mailer left out and why" },
     {
       id: "not-added-changed",

@@ -3,6 +3,7 @@ import {
   deployAnswerFollowing,
   deployLogTarget,
   followHandedOver,
+  keepHandedOver,
 } from "@t3tools/client-runtime/zerops/hq";
 import type { AppDeployRollout, HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
@@ -45,9 +46,9 @@ export function useDeployAnswerFollowing(answer: HqDeployAnswer | undefined) {
 
 /**
  * A press's answer as its review says it: one that handed planning over waits for planning until
- * HQ's navigation shows its rollout's jobs in its application, then is those jobs — or HQ's note,
- * once navigation reads that rollout planned with none — kept, so jobs that leave navigation's
- * window later never turn it back into a wait.
+ * HQ's navigation shows its rollout's jobs in its application, then is those jobs with HQ's note —
+ * or the note alone, once navigation reads that rollout planned with none. What was read of it is
+ * kept, so jobs that leave navigation's window later never turn it back into a wait.
  */
 export function useHandedOverAnswer(
   answer: HqDeployAnswer | undefined,
@@ -56,8 +57,10 @@ export function useHandedOverAnswer(
   const environments = useAppsEnvironments(useEveryAppId());
   const [kept, setKept] = useState<{
     readonly of: HqDeployAnswer;
+    readonly read: HqDeployAnswer;
     readonly said: HqDeployAnswer;
   }>();
+  const rollouts = rollout === undefined ? undefined : environments[rollout.appId]?.rollouts;
   const said = useMemo(
     () =>
       answer === undefined
@@ -66,12 +69,14 @@ export function useHandedOverAnswer(
             answer,
             rollout,
             rollout === undefined ? [] : (environments[rollout.appId]?.environments ?? []),
-            rollout === undefined ? undefined : environments[rollout.appId]?.rollouts,
+            rollouts,
           ),
-    [answer, environments, rollout],
+    [answer, environments, rollout, rollouts],
   );
   if (answer === undefined || said === undefined) return undefined;
-  if (kept?.of === answer) return kept.said;
-  if (answer.planned === false && said.planned !== false) setKept({ of: answer, said });
-  return said;
+  if (answer.planned !== false) return said;
+  if (kept?.of === answer && kept.read === said) return kept.said;
+  const next = keepHandedOver(answer, kept?.of === answer ? kept.said : undefined, said, rollouts);
+  setKept({ of: answer, read: said, said: next });
+  return next;
 }

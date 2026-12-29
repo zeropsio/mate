@@ -419,7 +419,7 @@ export { recordedEnvironment } from "./projections/recordedEnvironment.ts";
 export { operationProgress } from "./projections/operation.ts";
 export { actState, mateActState, type ActEnd, type ActState } from "./projections/act.ts";
 export type { OperationProgress } from "../zerops/operationProgress.ts";
-export { operationResult } from "./model.ts";
+export { operationResult, type OperationResult } from "./model.ts";
 export { operationEnd, type OperationEnd } from "./projections/operationEnd.ts";
 export { operationWait, type OperationWait } from "./projections/operationWait.ts";
 export {

@@ -53,6 +53,7 @@ function press(kind: string, answers: ReadonlyArray<SubmissionFault | null>) {
   return {
     sent,
     submit: operations.submit({ kind } as unknown as OperationIntent),
+    retry: operations.retry("r1"),
     progress: () => operationProgressOf(kinds).derive(readsOfState(store.state()), "r1"),
   };
 }
@@ -80,6 +81,39 @@ it.effect(
         stage: "refused",
         reason: "The release moved on.",
       });
+    }),
+);
+
+const HELD: SubmissionFault = {
+  outcome: "definitive-refusal",
+  message: "HQ is not answering.",
+  writeNotSent: true,
+};
+
+// witness: packages/client-runtime/src/data/operations/coordinator.ts | "writeNotSent" in fault && fault.writeNotSent === true; → false;
+it.effect(
+  "OP-RESEND-HELD: A lost press stays unconfirmed while a send again is held back before it leaves, and ends as the owner answers it; breaks: a roll back HQ made is said as one that did not happen, and the next press makes a second",
+  () =>
+    Effect.gen(function* () {
+      const taken = press("press", [LOST, HELD, null]);
+      const pressed = yield* Effect.forkChild(taken.submit);
+      yield* TestClock.adjust(60_000);
+      yield* Fiber.join(pressed);
+      expect(taken.sent).toEqual(["r1", "r1", "r1"]);
+      expect(taken.progress()).toMatchObject({ stage: "accepted", operationId: "op-1" });
+
+      const away = press("press", [LOST, HELD]);
+      const asked = yield* Effect.forkChild(away.submit);
+      yield* TestClock.adjust(60_000);
+      yield* Fiber.join(asked);
+      expect(away.progress()).toEqual({ stage: "uncertain", next: "ask-owner-again" });
+      yield* away.retry;
+      expect(away.progress()).toEqual({ stage: "uncertain", next: "ask-owner-again" });
+
+      // Held at the first send, nothing left: the press says so.
+      const held = press("press", [HELD]);
+      yield* held.submit;
+      expect(held.progress()).toMatchObject({ stage: "refused", notSent: true });
     }),
 );
 

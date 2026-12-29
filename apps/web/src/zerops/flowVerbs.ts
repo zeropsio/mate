@@ -147,8 +147,16 @@ export function useFlowVerbs(): FlowVerbs {
     },
     [board],
   );
-  const pending = useSyncExternalStore(subscribe, () => board.pending);
-  const trouble = useSyncExternalStore(subscribe, () => board.trouble);
+  const pending = useSyncExternalStore(
+    subscribe,
+    () => board.pending,
+    () => board.pending,
+  );
+  const trouble = useSyncExternalStore(
+    subscribe,
+    () => board.trouble,
+    () => board.trouble,
+  );
 
   /**
    * Sends the verb's intent as the account's operation, the verb on its way from the press until
@@ -170,7 +178,7 @@ export function useFlowVerbs(): FlowVerbs {
         next.delete(key);
         publish(board, { pending: next });
       };
-      const { requestId, progress } = await operations.submit(intent(orgId)).catch((cause) => {
+      const { requestId, progress } = await operations.press(intent(orgId)).catch((cause) => {
         done();
         throw cause;
       });

@@ -29,8 +29,10 @@ import { defineFlow, type EvidenceFixture } from "./mount";
 import type { ProjectHomeProps } from "./project-home.flow";
 import {
   projectHomeFixtures,
+  projectHomeStageQueued,
   projectHomeStageRefused,
   projectHomeStages,
+  projectHomeStageUpdated,
   projectHomeStagesCreating,
 } from "./project-home.fixtures";
 import {
@@ -215,6 +217,9 @@ type View =
   | "creating-page"
   | "update-held"
   | "update-refused"
+  | "update-waits"
+  | "update-left"
+  | "deploy-queued"
   | "not-added"
   | "not-added-changed"
   | "not-added-reader";
@@ -274,6 +279,9 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     places: at("places", projectHomeStages, { tab: "places" }),
     "update-held": at("update-held", projectHomeStageRefused.held),
     "update-refused": at("update-refused", projectHomeStageRefused.same),
+    "update-waits": at("update-waits", projectHomeStageUpdated.waits),
+    "update-left": at("update-left", projectHomeStageUpdated.left),
+    "deploy-queued": at("deploy-queued", projectHomeStageQueued, DEMO),
     "not-added": at("not-added", projectHomeStageRefused.same, DEMO),
     "not-added-changed": at("not-added-changed", projectHomeStageRefused.changed, DEMO),
     "not-added-reader": at("not-added-reader", projectHomeStageRefused.reader, DEMO),

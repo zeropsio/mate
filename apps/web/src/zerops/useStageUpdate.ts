@@ -2,23 +2,28 @@
  * A Stage's *Update*: builds it from its source's head now, one HQ write (`update-stage`) by the
  * Stage's environment name, pressed through the account's press door (`operations.press`). HQ's
  * answer is the press's end; its navigation then says the Stage builds, and Behind leaves once it
- * runs its source's head. A refusal, or an answer lost, is said in its own words. Each Stage's
- * Update is its own press (the press's subject names the Stage): one on its way holds only its
- * own Stage, and a sheet or row drawn again shows the same press.
+ * runs its source's head. Until then the row says that the Update waits, and what HQ left out of it.
+ * A refusal, or an answer lost, is said in its own words. Each Stage's Update is its own press (the
+ * press's subject names the Stage): one on its way holds only its own Stage, and a sheet or row
+ * drawn again shows the same press.
  */
 import { useAtomValue } from "@effect/atom-react";
 import type { ActState } from "@t3tools/client-runtime/data";
+import { updateSaid } from "@t3tools/client-runtime/zerops/hq";
+import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
 import { actView } from "./act";
 import { HQ_UNFOLLOWED, useAccountOperations } from "./accountOperations";
 import { OPERATION_PRESS_REFUSED } from "./useOperationPresses";
+import { useAppsEnvironments } from "./projectFlows";
 import { useAccountData } from "./ZeropsAccountData";
 
-/** One Stage's Update: on its way, or why its last one did not land. */
+/** One Stage's Update: on its way, what HQ says of it once taken, or why its last one did not land. */
 export type StageUpdateState =
   | { readonly kind: "updating" }
+  | { readonly kind: "taken"; readonly words: string }
   | {
       readonly kind: "failed";
       readonly words: string;
@@ -40,8 +45,25 @@ const WORDS = {
   failed: ({ reason }: { readonly reason: string | null }) => reason ?? OPERATION_PRESS_REFUSED,
 };
 
-/** A Stage's Update as its press stands: on its way, or its failure or lost answer in words. */
-export function stageUpdateOf(state: ActState | null): StageUpdateState | undefined {
+const answerOf = (state: ActState | null) =>
+  state?.stage === "done"
+    ? (state.result as { readonly deploys: HqDeployAnswer | undefined } | undefined)?.deploys
+    : undefined;
+
+/**
+ * A Stage's Update as its press stands: on its way, taken with HQ's words for it (`updateSaid`, by
+ * the application's `rollouts`, `others` those of its other Stages' Updates), or its failure or
+ * lost answer in words.
+ */
+export function stageUpdateOf(
+  state: ActState | null,
+  rollouts?: Parameters<typeof updateSaid>[1],
+  others?: ReadonlyArray<string>,
+): StageUpdateState | undefined {
+  if (state?.stage === "done") {
+    const words = updateSaid(answerOf(state), rollouts, others);
+    return words === undefined ? undefined : { kind: "taken", words };
+  }
   const view = actView(WORDS, state, 0);
   if (view.busy) return { kind: "updating" };
   const words = view.failure ?? view.line;
@@ -74,9 +96,14 @@ export function useStageUpdate(appId: string, environments: ReadonlyArray<string
       [operations, orgId, appId, key],
     ),
   );
+  const { rollouts } = useAppsEnvironments([appId])[appId] ?? {};
   const stages: Record<string, StageUpdateState> = {};
   for (const [name, act] of Object.entries(acts)) {
-    const stage = stageUpdateOf(act);
+    const others = Object.values(acts).flatMap((other) => {
+      const id = other === act ? undefined : answerOf(other)?.rollout;
+      return id === undefined ? [] : [id];
+    });
+    const stage = stageUpdateOf(act, rollouts, others);
     if (stage !== undefined) stages[name] = stage;
   }
   return {

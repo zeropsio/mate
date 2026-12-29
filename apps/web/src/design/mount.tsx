@@ -10,6 +10,7 @@ import {
   type AccountStore,
   type OperationExecutor,
   type OperationInput,
+  type OperationResult,
   type Operations,
 } from "@t3tools/client-runtime/data";
 import { fixtureOrganization, liveProjects, ORG } from "@t3tools/client-runtime/data/fixtures";
@@ -180,6 +181,8 @@ export interface FlowEvidence {
   readonly pictures?: Readonly<Record<string, string>>;
   /** What HQ answers a write pressed here, by the write's kind; any other is not sent. */
   readonly refusals?: Readonly<Record<string, HqWriteRefusal>>;
+  /** The result HQ takes a write pressed here with, by the write's kind. */
+  readonly answers?: Readonly<Record<string, OperationResult>>;
   /** The person's settings on this device, as Settings holds them (its Labs switches). */
   readonly clientSettings?: ClientSettingsPatch;
   /** Conversations' side panels as the person left them, by thread key (`useRightPanelStore`). */
@@ -382,14 +385,25 @@ const noAccountOperation = async () => {
 
 type HqWriteRefusal = Parameters<typeof hqRefusalWords>[0];
 
-/** The kit's executors, HQ's refusing each write of `refusals` as its client reads the answer. */
-const refusingExecutors = (
+/** The kit's executors, HQ's taking each write of `answers` and refusing each of `refusals`. */
+const answeringExecutors = (
   refusals: Readonly<Record<string, HqWriteRefusal>>,
+  answers: Readonly<Record<string, OperationResult>>,
 ): AccountOperationExecutors => ({
   ...kitExecutors,
   hq: {
     ...kitExecutors.hq,
     submit: (requestId, intent) => {
+      if (intent.kind in answers)
+        return Effect.succeed({
+          requestId,
+          operationId: requestId,
+          executor: "hq" as const,
+          affected: [],
+          handles: [],
+          acceptance: { kind: "accepted" as const, result: answers[intent.kind] },
+          outcome: { kind: "succeeded" as const, evidence: "kit" },
+        });
       const refusal = refusals[intent.kind];
       if (refusal === undefined) return refuseKitWrite(requestId, intent);
       return Effect.fail({
@@ -466,7 +480,9 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
   const operations = accountOperations(
     store,
     registry,
-    evidence.refusals === undefined ? kitExecutors : refusingExecutors(evidence.refusals),
+    evidence.refusals === undefined && evidence.answers === undefined
+      ? kitExecutors
+      : answeringExecutors(evidence.refusals ?? {}, evidence.answers ?? {}),
   );
   const pictures =
     evidence.pictures === undefined ? null : drawnMateImages(store, evidence.pictures);

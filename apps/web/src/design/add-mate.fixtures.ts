@@ -62,8 +62,8 @@ const recipe = (appId: string): Baseline =>
     },
   ]);
 
-/** An organization with a project whose Mates are gone and one a Mate works in. */
-const commits: ReadonlyArray<Commit> = [
+/** An organization with a project whose Mates are gone and one a Mate works in, its `shop` more. */
+const commitsWith = (shop: Partial<NavigationApp>): ReadonlyArray<Commit> => [
   baseline(`zerops:${orgId}:organization-user:${orgId}`, [
     {
       family: "organizationUser",
@@ -100,7 +100,7 @@ const commits: ReadonlyArray<Commit> = [
   ]),
   ...navigationApps(
     orgId,
-    [app("kept", "Billing", []), app("shop", "Shop", [shopMate.id])],
+    [app("kept", "Billing", []), { ...app("shop", "Shop", [shopMate.id]), ...shop }],
     hqRevision,
   ),
   baseline(`hq:${orgId}:hq-placements`, [
@@ -122,7 +122,7 @@ const commits: ReadonlyArray<Commit> = [
 ];
 
 /** The organization as its Owner reads it: Billing, with no Mate, and Shop, with one. */
-export const organizationEvidence: FlowEvidence = {
+export const organizationWith = (shop: Partial<NavigationApp>): FlowEvidence => ({
   viewer: {
     user,
     activeOrganization: {
@@ -133,8 +133,9 @@ export const organizationEvidence: FlowEvidence = {
       canCreateProjects: true,
     },
   },
-  account: { orgId, commits },
-};
+  account: { orgId, commits: commitsWith(shop) },
+});
+export const organizationEvidence = organizationWith({});
 
 const fixture = (addMateTo: string): EvidenceFixture<AddMateProps> => ({
   kind: "evidence",

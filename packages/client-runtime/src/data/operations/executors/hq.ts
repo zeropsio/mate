@@ -772,9 +772,9 @@ export function makeHqExecutor(ports: {
           answered(requestId, intent.name),
         );
       case "update-stage":
-        return Effect.as(
+        return Effect.map(
           write(() => api.updateStage(intent.appId, intent.name)),
-          answered(requestId, intent.name),
+          (deploys) => answered(requestId, intent.name, { deploys }),
         );
       case "update-mate-face":
         return Effect.as(

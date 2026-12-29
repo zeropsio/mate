@@ -475,6 +475,56 @@ function changeOperations(
   });
 }
 
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | api.rollback(intent.appId, intent.tag, { requestId, groupHead: intent.groupHead }), → api.rollback(intent.appId, intent.tag, { groupHead: intent.groupHead }),
+it.effect(
+  "OP-ROLLBACK-OWN: A roll back whose answer was lost follows the release HQ made for this press, never an earlier roll back to the same version; breaks: a roll back that went through is shown as the one that failed before it",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const made: Release = {
+        tag: "v1.0.6",
+        sha: HEAD,
+        entries: [{ service: "api", sha: SHA }],
+        by: "ada",
+        at: "2026-11-28T10:00:00Z",
+        state: "approved",
+        reason: null,
+        rollbackOf: "v1.0.1",
+        effects: [],
+        tags: [],
+      };
+      const earlier: Release = {
+        ...made,
+        tag: "v1.0.5",
+        state: "refused",
+        reason: "Production is busy.",
+      };
+      const presses: unknown[] = [];
+      const operations = changeOperations(store, ({ method, body }) => {
+        if (method !== "POST") return Response.json({ releases: [earlier], more: false });
+        presses.push(body);
+        if (presses.length === 1) throw new TypeError("Failed to fetch");
+        return Response.json({ ...made, deploys: { jobs: [], note: null } }, { status: 201 });
+      });
+      yield* afterResends(
+        operations.submit({
+          kind: "roll-back",
+          orgId: ORG,
+          appId: "app-1",
+          tag: "v1.0.1",
+          groupHead: HEAD,
+        }),
+      );
+      expect(operationProgress.derive(readsOfState(store.state()), "press-1")).toMatchObject({
+        operationId: "v1.0.6",
+      });
+      expect(presses).toEqual([
+        { requestId: "press-1", groupHead: HEAD },
+        { requestId: "press-1", groupHead: HEAD },
+      ]);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | if (cause.kind === "refused") → if (cause.kind === "refused" && cause.problems !== undefined)
 it.effect(
   "OP-RELEASE-409: A Release HQ answers 409 is refused with HQ's code, with problems or without, and only a lost answer is uncertain; breaks: a release refused because what goes out moved reads as maybe made, and the press offers no Review again",

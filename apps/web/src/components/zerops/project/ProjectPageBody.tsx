@@ -388,12 +388,13 @@ function ProjectPlaces<T>({
         {view.verb}
       </Button>
     );
-  /** What holds a Stage's Update, or why its last one failed, under its row. */
+  /** What holds a Stage's Update, what it waits for or left out, or why its last one failed, under its row. */
   const stageTrouble = (environment: string | undefined, held: StageRowFacts["held"]) => {
     const update = environment === undefined ? undefined : stageUpdates.stages[environment];
-    const said = held ?? (update?.kind === "failed" ? update : undefined);
+    const said = held ?? (update === undefined || update.kind === "updating" ? undefined : update);
     if (said === undefined) return null;
-    const { change, words } = said;
+    const { words } = said;
+    const change = "change" in said ? said.change : undefined;
     return (
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className={cn(PAGE_WORDS, "min-w-0 flex-1 basis-64")} role="status">

@@ -185,6 +185,10 @@ export default {
       id: "releasing-values-added",
       label: "Releasing · building, the two values it added said under its first step",
     },
+    {
+      id: "releasing-left-out",
+      label: "Releasing · the note HQ left on its deploys stays under the steps",
+    },
     { id: "release-late", label: "Releasing · taking longer than usual" },
     { id: "released", label: "Released" },
     { id: "released-tag-pushed", label: "Released · its tag pushed to GitHub: nothing said" },

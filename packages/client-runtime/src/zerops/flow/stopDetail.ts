@@ -537,7 +537,7 @@ export function jobOf(
   const ended = age(job.endedAt ?? job.at);
   switch (job.state) {
     case "queued":
-      return { state: job.state, line: `${commit} queued`, reason: undefined };
+      return { state: job.state, line: `${commit} queued`, reason };
     case "submitting":
       return { state: job.state, line: `Submitting ${commit}`, reason: undefined };
     case "unresolved":

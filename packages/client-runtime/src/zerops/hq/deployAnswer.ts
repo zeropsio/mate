@@ -74,6 +74,15 @@ const subjectOf = (outcome: HqDeployOutcome) =>
     ? "The recipe's services"
     : `${outcome.service ?? "A service"}${outcome.sha === null ? "" : ` ${shortCommit(outcome.sha)}`}`;
 
+/** The states a job no longer holds the next one back in. */
+const ENDED: ReadonlySet<HqDeployOutcome["state"]> = new Set([
+  "live",
+  "failed",
+  "refused",
+  "skipped",
+  "superseded",
+]);
+
 const jobText = (
   outcome: HqDeployOutcome,
   answer: HqDeployAnswer,
@@ -88,8 +97,13 @@ const jobText = (
     case "submitting":
       return `${prefix}on its way`;
     case "queued": {
-      const ahead = answer.jobs.find((other) => other.job !== null && other.job === outcome.behind);
-      return `${prefix}queued behind ${ahead === undefined ? "the build under way" : subjectOf(ahead)}`;
+      if (reason !== undefined) return `${prefix}queued: ${reason}`;
+      if (outcome.behind === null) return `${prefix}queued`;
+      const ahead = answer.jobs.find((other) => other.job === outcome.behind);
+      if (ahead === undefined) return `${prefix}queued behind an earlier deploy`;
+      return ENDED.has(ahead.state)
+        ? `${prefix}queued`
+        : `${prefix}queued behind ${subjectOf(ahead)}`;
     }
     case "live":
       return reason === undefined
@@ -104,7 +118,7 @@ const jobText = (
     case "skipped":
       return reason === undefined ? `${prefix}skipped` : `${prefix}skipped: ${reason}`;
     case "superseded":
-      return `${prefix}superseded`;
+      return `${prefix}${reason ?? "superseded"}`;
   }
 };
 

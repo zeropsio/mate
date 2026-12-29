@@ -7,6 +7,7 @@
  * @module data/operations/hqWrites
  */
 import type { HqAutoUpdatePolicy } from "@t3tools/shared/mateAutoUpdatePolicy";
+import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import {
   hqStructuresScope,
   knownAppDeploys,
@@ -215,6 +216,8 @@ declare module "../model.ts" {
   interface OperationResults {
     readonly "set-auto-update-policy": { readonly policy: HqAutoUpdatePolicy };
     readonly "create-birth": { readonly appId: string; readonly birthId: string };
+    /** The rollout HQ handed the Update over to. */
+    readonly "update-stage": { readonly deploys: HqDeployAnswer | undefined };
   }
 }
 

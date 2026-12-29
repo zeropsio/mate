@@ -36,11 +36,12 @@ import type {
 import { ReleaseLookContext, useReleaseLook } from "~/components/zerops/review/ReleaseCard";
 import type { ReleaseWayOut } from "~/zerops/useReleaseWayOut";
 import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
-import { organizationEvidence } from "./add-mate.fixtures";
+import { organizationEvidence, organizationWith } from "./add-mate.fixtures";
 import type { ChangeReviewStageProps } from "./change-review.fixtures";
 import type { EvidenceFixture } from "./mount";
 import type states from "./release-review.states";
 import { rollbackCommitFacts } from "./rollback.fixtures";
+import { projectFixtureEnvironment } from "./project-page.fixtures";
 import { minutesAgo, NOW } from "./time.fixtures";
 
 const noop = () => {};
@@ -891,6 +892,8 @@ const QUEUED_ANSWER: HqDeployAnswer = {
       state: "queued",
       processId: null,
       behind: "1",
+      reason:
+        "Zerops is still changing a service of the production; the release goes on once it settles.",
     },
     {
       ...DEPLOY_ANSWER.jobs[0]!,
@@ -1965,6 +1968,40 @@ export const releaseReviewFixtures = {
       },
     ]),
   ) as Record<(typeof RELEASE_SHEETS)[number]["id"], EvidenceFixture<ChangeReviewStageProps>>),
+  // Pressed here: HQ answered before it planned the release, then listed its jobs and its note.
+  "releasing-left-out": {
+    kind: "evidence",
+    evidence: organizationWith({
+      projectIds: ["shop-mate", "shop-production"],
+      environments: [
+        projectFixtureEnvironment("shop-production", "production", "Production", 1, RUNNING_JOBS),
+      ],
+      rollouts: [
+        {
+          id: "158",
+          planned: true,
+          note: "HQ could not stop worker: this service cannot be stopped",
+        },
+      ],
+    }),
+    props: {
+      sheet: (
+        <Release
+          outcome={releaseOutcome57(tagged57())}
+          over={{
+            steps: hqSteps(["now", "next", "next", "next"]),
+            progress: progressOfJobs(RUNNING_JOBS),
+            started: { at: minutesAgo(1.2), by: "you" },
+          }}
+          press={{
+            kind: "done",
+            deploys: { jobs: [], note: null, planned: false, rollout: "158" },
+            rollout: { appId: "shop", cause: "release", ref: "v0.1.57" },
+          }}
+        />
+      ),
+    },
+  },
   rollback: withSession(<Rollback />),
   "rollback-containers": withSession(<Rollback effects={TURNS_BACK} />),
   "rollback-containers-unread": withSession(<Rollback effects={TURNS_BACK_UNREAD} />),

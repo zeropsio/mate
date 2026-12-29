@@ -115,6 +115,10 @@ const RESEND_AFTER_MS = [1_000, 3_000, 10_000, 30_000];
 /** The last moment after the first lost answer at which another send leaves: a person waits on it. */
 const RESEND_WITHIN_MS = 60_000;
 
+/** Held back before it left: the owner said nothing, so what an earlier send did stays unknown. */
+const notSent = (fault: SubmissionFault): boolean =>
+  "writeNotSent" in fault && fault.writeNotSent === true;
+
 export function makeOperations(options: {
   readonly store: AccountStore;
   /** Each owner's executor; an intent goes to the one its kind names. */
@@ -152,7 +156,13 @@ export function makeOperations(options: {
       return { sentAt, ...(before == null ? {} : { before }) };
     });
 
-  const send = (requestId: string, intent: OperationIntent, resend: boolean): Effect.Effect<void> =>
+  /** `lost`: an earlier send of this request may have been taken. */
+  const send = (
+    requestId: string,
+    intent: OperationIntent,
+    resend: boolean,
+    lost = false,
+  ): Effect.Effect<void> =>
     Effect.matchEffect(executorOf(intent).executor.submit(requestId, intent), {
       onSuccess: (answer) => admit(answer, requestId),
       onFailure: (fault) => {
@@ -162,6 +172,7 @@ export function makeOperations(options: {
             ? sendAgain(requestId, intent)
             : reconcile(requestId, intent, resend, false);
         }
+        if (lost && notSent(fault)) return admit(null, requestId);
         return settleFault(fault, requestId, intent);
       },
     });
@@ -188,7 +199,8 @@ export function makeOperations(options: {
         const settled = yield* Effect.matchEffect(executor.submit(requestId, intent), {
           onSuccess: (answer) => Effect.as(admit(answer, requestId), true),
           onFailure: (fault) =>
-            fault.outcome === "definitive-refusal" || fault.outcome === "authoritative-denial"
+            (fault.outcome === "definitive-refusal" || fault.outcome === "authoritative-denial") &&
+            !notSent(fault)
               ? Effect.as(settleFault(fault, requestId, intent), true)
               : Effect.succeed(false),
         });
@@ -436,7 +448,8 @@ export function makeOperations(options: {
         const record = store.state().operations.get(requestId);
         if (record === undefined || record.receipt !== null) return Effect.void;
         const replayed =
-          record.submission === "uncertain-unasked" && kindOf(record.intent).replayByRequestId;
+          record.submission === "uncertain-unasked" &&
+          kindOf(record.intent).replayByRequestId === true;
         // The owner's facts may have come to show it since.
         const adopted = replayed ? adoptable(requestId, record.intent, false) : null;
         if (adopted !== null && adopted !== "none")
@@ -447,7 +460,7 @@ export function makeOperations(options: {
         if (record.submission === "unsent" || replayed)
           return Effect.andThen(baselineOf(record.intent), (baseline) => {
             store.dispatch({ kind: "operation-absent", requestId, ...baseline });
-            return send(requestId, record.intent, true);
+            return send(requestId, record.intent, true, replayed);
           });
         if (record.submission === "uncertain-unasked")
           return reconcile(requestId, record.intent, true, true);

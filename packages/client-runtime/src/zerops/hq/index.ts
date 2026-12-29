@@ -32,7 +32,12 @@ export {
   deployNoteSaid,
   type DeployAnswerJob,
 } from "./deployAnswer.ts";
-export { followHandedOver, type AppDeployRollout } from "./deployHandover.logic.ts";
+export {
+  followHandedOver,
+  keepHandedOver,
+  updateSaid,
+  type AppDeployRollout,
+} from "./deployHandover.logic.ts";
 export {
   deployLogTarget,
   deployLogProcess,
