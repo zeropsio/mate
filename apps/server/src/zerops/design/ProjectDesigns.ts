@@ -1013,18 +1013,30 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (id === null) delete files[file];
         else files[file] = { id, ids: [] };
       }
+      // An aside taken and gone above is gone from the record too.
+      const stillAside = new Set(
+        [...asides.values()].flatMap((one) =>
+          one.conversation === conversation && one.name === name ? [one.file] : [],
+        ),
+      );
+      const { asides: wasAside, ...rest } = copy;
+      const leftAside = Object.fromEntries(
+        Object.entries(wasAside ?? {}).filter(([file]) => stillAside.has(file)),
+      );
+      const asideGone = Object.keys(leftAside).length !== Object.keys(wasAside ?? {}).length;
       const taken: DesignRecord =
-        !moved && !told
+        !moved && !told && !asideGone
           ? record
           : {
               ...record,
               copies: {
                 ...record.copies,
                 [conversation]: {
-                  ...copy,
+                  ...rest,
                   files,
                   ...(told ? { kept } : {}),
                   ...(Object.keys(took).length === 0 ? {} : { took }),
+                  ...(Object.keys(leftAside).length === 0 ? {} : { asides: leftAside }),
                 },
               },
             };
@@ -2911,6 +2923,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ([file, id]) => !replaced.some(([one]) => one === file) && brought[file]?.id === id,
         ),
       );
+      /** Its pages moved aside for a writer that held them open, as each was: kept on record. */
+      const setAside: Record<string, Held> = { ...was?.asides };
       const copy = (
         files: Record<string, Held>,
         at: number,
@@ -2920,6 +2934,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       ) => ({
         files,
         ...(took === undefined || Object.keys(took).length === 0 ? {} : { took }),
+        ...(Object.keys(setAside).length === 0 ? {} : { asides: { ...setAside } }),
         read: was?.read ?? {},
         readAt: was?.readAt ?? {},
         ...(was?.pages === undefined ? {} : { pages: was.pages }),
@@ -2955,9 +2970,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // What the copy held, moved aside, waits for a writer of its conversation that held it
         // open, while a turn of it runs; with none running, nobody writes there: it goes now.
         if (put.aside !== null)
-          if (atWork.has(conversation) && expected !== null && on !== undefined)
+          if (atWork.has(conversation) && expected !== null && on !== undefined) {
             asides.set(put.aside, { conversation, name, file, on, id: expected });
-          else yield* fs.remove(put.aside).pipe(Effect.ignore);
+            setAside[file] = on;
+          } else yield* fs.remove(put.aside).pipe(Effect.ignore);
         if (put._tag === "written") {
           yield* stopped;
           return false;
@@ -5597,12 +5613,40 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     if (name === undefined || !isDesignName(name) || file === "") return undefined;
     return ["screen", "part"].includes(designFileKind(file)) ? { name, file } : undefined;
   };
-  // A put-in a stop cut short leaves no copy's file aside: before any copy is looked at.
-  yield* copyPut
+  // A put-in a stop cut short leaves no copy's page missing: before any copy is looked at. A page
+  // moved aside beside the one put in is judged by its copy's record: as it was moved, it goes;
+  // written since, it is its writer's write, taken at its conversation's next take with the
+  // rest. One its record cannot tell stays where it is, said.
+  const standing = yield* copyPut
     .putBack(path.join(options.home, COPIES_FOLDER))
     .pipe(
       Effect.catchCause((cause) =>
-        Effect.logWarning("A put-in a stop cut short could not be put back", { cause }),
+        Effect.as(
+          Effect.logWarning("A put-in a stop cut short could not be put back", { cause }),
+          [],
+        ),
+      ),
+    );
+  for (const { aside: at, target } of standing)
+    yield* Effect.gen(function* () {
+      const found = designPathOf(target);
+      if (found?.conversation === undefined) return;
+      const { conversation, name, file } = found;
+      const copy = (yield* recordOf(name)).copies?.[conversation];
+      // Its record says how it was moved, or a put-in still coming says it was as the copy held it.
+      const held =
+        copy?.asides?.[file] ?? (copy?.coming === undefined ? undefined : copy.files[file]);
+      if (held?.id == null)
+        return yield* Effect.logWarning("A page moved aside that no record names stays aside", {
+          design: name,
+          file,
+        });
+      const id = contentId(yield* fs.readFile(at));
+      if (id === held.id) yield* fs.remove(at);
+      else asides.set(at, { conversation, name, file, on: held, id: held.id });
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("A page moved aside could not be judged", { cause }),
       ),
     );
   // Each design the watch saw change is taken in turn; one seen again during its take, once more.

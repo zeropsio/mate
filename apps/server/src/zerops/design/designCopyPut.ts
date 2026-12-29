@@ -98,10 +98,13 @@ export const makeCopyPut = Effect.gen(function* () {
   /**
    * After a stop, before any copy under `copies` is looked at: a file moved aside with none in its
    * place goes back, so the copy holds what it held and no look takes it for its agent's removal;
-   * every other aside and staged file a put-in left goes.
+   * a staged file a put-in left goes. Answers every other aside with the file in its place: what
+   * it holds may be a write of its agent made after it was moved, which only the copy's record can
+   * tell, so none of them goes here.
    */
   const putBack = (copies: string) =>
     Effect.gen(function* () {
+      const standing: Array<{ readonly aside: string; readonly target: string }> = [];
       const found = yield* fs.readDirectory(copies, { recursive: true }).pipe(
         Effect.catchTags({
           PlatformError: (error) => (isNotFound(error) ? Effect.succeed([]) : Effect.fail(error)),
@@ -114,9 +117,10 @@ export const makeCopyPut = Effect.gen(function* () {
         if (name.endsWith(STAGED)) yield* fs.remove(at).pipe(Effect.ignore);
         if (!name.endsWith(ASIDE)) continue;
         const target = path.join(path.dirname(at), name.slice(1, -ASIDE.length));
-        if (yield* fs.exists(target)) yield* fs.remove(at).pipe(Effect.ignore);
+        if (yield* fs.exists(target)) standing.push({ aside: at, target });
         else yield* back(at, target);
       }
+      return standing;
     });
 
   return { put, putBack };

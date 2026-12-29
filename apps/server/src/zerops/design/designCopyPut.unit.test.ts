@@ -60,7 +60,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/design/designCopyPut.ts | else yield* back(at, target); → else yield* fs.remove(at).pipe(Effect.ignore);
 it.effect(
-  "DG-COPYSTOPPED: A Mate stopped between moving a page of Ana's conversation's copy aside and linking the new one in finds that page back in its place before it looks at any copy, and every other leftover of a put-in gone; breaks: at the next start the page is missing from the copy, and the design takes it as deleted by Ana's conversation",
+  "DG-COPYSTOPPED: A Mate stopped between moving a page of Ana's conversation's copy aside and linking the new one in finds that page back in its place before it looks at any copy, a staged file gone, and an aside beside its page kept and named for the copy's record to judge; breaks: at the next start the page is missing from the copy, and the design takes it as deleted by Ana's conversation",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -73,8 +73,11 @@ it.effect(
       // Stopped after the link: the page stands beside its aside.
       yield* fs.writeFileString(`${copy}/parts/card.html`, "<template>new</template>");
       yield* fs.writeFileString(`${copy}/parts/.card.html.mate-was`, "<template>old</template>");
-      yield* (yield* makeCopyPut).putBack(copies);
+      const standing = yield* (yield* makeCopyPut).putBack(copies);
       assert.strictEqual(yield* textAt(`${copy}/home.html`), PAGE);
+      assert.deepStrictEqual(standing, [
+        { aside: `${copy}/parts/.card.html.mate-was`, target: `${copy}/parts/card.html` },
+      ]);
       assert.strictEqual(
         yield* fs.readFileString(`${copy}/parts/card.html`),
         "<template>new</template>",
@@ -82,6 +85,7 @@ it.effect(
       assert.deepStrictEqual((yield* fs.readDirectory(copy, { recursive: true })).toSorted(), [
         "home.html",
         "parts",
+        "parts/.card.html.mate-was",
         "parts/card.html",
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
