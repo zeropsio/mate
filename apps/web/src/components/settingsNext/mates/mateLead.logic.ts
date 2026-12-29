@@ -1,13 +1,17 @@
 import { listWords } from "@t3tools/shared/listWords";
 import {
+  askedUpdate,
+  heldByWork,
   operationFailureWords,
   updateHeld,
+  type AskedUpdate,
   type HqOperationStanding,
   type MateProjectChange,
   type MateUpdateState,
   type MateUpdateTargets,
 } from "@t3tools/client-runtime/data";
 import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
+import { compareSemverVersions } from "@t3tools/shared/semver";
 
 import { mateUpdateRunning } from "~/zerops/mateMoments.logic";
 
@@ -70,6 +74,47 @@ export function mateUpdateOffer(answer: UpdateWord) {
   return updateRead(answer).offer;
 }
 
+/** The versions of an Update in words; empty when neither is known. */
+const versionsName = (mate: string | null | undefined, zcp: string | null | undefined) =>
+  listWords(
+    [mate, zcp == null ? null : `Zerops Control Plane ${zcp}`].filter((version) => version != null),
+  );
+
+/**
+ * An ordered Update that has not ended, as every window draws it. It names the versions the loader
+ * chose, and until it chose them the ones offered.
+ */
+function orderedStanding(asked: AskedUpdate, answer: UpdateWord): MateVersionStanding {
+  const offer = offerOf(answer);
+  // A part whose version already runs only waits for the loader to close its request.
+  const left = asked.parts.filter(
+    ({ component, version }) =>
+      version === undefined ||
+      version !== (component === "zcp" ? answer?.zcp?.installed : answer?.installed),
+  );
+  const part = (component: string) =>
+    (left.length > 0 ? left : asked.parts).find((each) => each.component === component);
+  const mate = part("mate");
+  const zcp = part("zcp");
+  const name = versionsName(
+    mate && (mate.version ?? offer?.mate),
+    zcp && (zcp.version ?? offer?.targets?.zcp),
+  );
+  const why = left.length > 0 ? (mate?.why ?? zcp?.why) : undefined;
+  if (asked.is === "switches" || why === undefined)
+    return { line: name ? `Updating to ${name}…` : "Updating…", press: "update", busy: true };
+  const held = heldByWork(why);
+  if (held === undefined)
+    return { line: `Update waits: ${why}`, tone: "muted", press: "update", busy: true };
+  return {
+    line: `${name ? `Update to ${name}` : "Update"} waits: ${held.words}`,
+    tone: "update",
+    press: "update",
+    busy: true,
+    stops: held.conversationId,
+  };
+}
+
 function offerOf(answer: UpdateWord) {
   // `available` says an Update has something to install; under the release loader that may be zcp
   // alone, with `latest` the installed Mate, which is no Mate version to offer.
@@ -79,11 +124,7 @@ function offerOf(answer: UpdateWord) {
       : null;
   const zcp = answer?.zcp?.behind === true && answer.zcp.latest !== "" ? answer.zcp.latest : null;
   if (mate === null && zcp === null) return null;
-  const name = listWords(
-    [mate, zcp === null ? null : `Zerops Control Plane ${zcp}`].filter(
-      (version) => version !== null,
-    ),
-  );
+  const name = versionsName(mate, zcp);
   // Under the release loader a press asks for exactly the components its confirmation names.
   const targets: MateUpdateTargets | undefined =
     answer?.loader === undefined
@@ -177,7 +218,11 @@ export function mateUpdateAnswer(
   return live == null ? held : live.update;
 }
 
-/** The update slot follows the Mate's own availability and the operation receipt. */
+/** Whether an offered version is no newer than the one an Update installed. */
+const noNewer = (offered: string | null | undefined, installed: string | null | undefined) =>
+  offered == null || (installed != null && compareSemverVersions(offered, installed) <= 0);
+
+/** The update slot follows an ordered Update, the Mate's own availability and this tab's receipt. */
 export function mateVersionStanding({
   state,
   answer,
@@ -187,15 +232,19 @@ export function mateVersionStanding({
   readonly state: MateUpdateState;
   readonly answer: UpdateWord;
   readonly justChecked: boolean;
+  /** This tab's Update ended while its page stayed open. */
   readonly justUpdated: boolean;
 }): MateVersionStanding {
+  const asked = askedUpdate(answer?.loader);
+  if (asked?.is === "waits" || asked?.is === "switches") return orderedStanding(asked, answer);
   const { running, offer: reportedOffer } = updateRead(answer);
   // The return of the new boot settles the receipt before the release reading can catch up.
   const tookReportedOffer =
     state.phase === "updated" &&
     reportedOffer !== null &&
-    reportedOffer.mate === state.to &&
-    reportedOffer.targets?.zcp === state.zcp;
+    (reportedOffer.targets === undefined
+      ? reportedOffer.mate === state.to
+      : noNewer(reportedOffer.mate, state.to) && noNewer(reportedOffer.targets.zcp, state.zcp));
   const offer = tookReportedOffer ? null : reportedOffer;
   // Under a hold a person's Update installs anyway: the press says it overrides.
   const press = answer?.loader?.policy === "hold" ? "update-anyway" : "update";
@@ -282,10 +331,17 @@ export function mateVersionStanding({
       busy: state.phase === "checking",
     };
   }
+  if (state.phase === "nothing-newer" && justUpdated && answer != null)
+    return {
+      line: `Nothing newer: it runs ${answer.installed}`,
+      press: answer.loader === undefined ? "check" : undefined,
+    };
   return {
     line: justUpdated
       ? "Up to date · just updated"
-      : state.phase === "already-current" || (answer != null && answer.latest !== "")
+      : state.phase === "already-current" ||
+          state.phase === "nothing-newer" ||
+          (answer != null && answer.latest !== "")
         ? justChecked
           ? "Up to date · just checked"
           : "Up to date"
@@ -320,7 +376,11 @@ export function mateVersionRow({
   if (compact) return { title, compact };
   const working = standing.busy === true && standing.press !== "check";
   const disabled = (link !== "ready" && !working) || failure !== undefined;
-  const visible = disabled ? { line: last?.line, press: last?.press ?? "check" } : standing;
+  // Away in the middle of a switch, a tab that pressed keeps the version the loader chose too.
+  const switching = link !== "ready" && last?.busy === true && last.tone === undefined;
+  const visible = disabled
+    ? { line: last?.line, press: last?.press ?? "check" }
+    : { ...standing, ...(switching && { line: last.line }) };
   return {
     ...visible,
     title,

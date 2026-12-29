@@ -9,7 +9,9 @@ import { operationProgress } from "./operation.ts";
 export type MateUpdateState =
   | { readonly phase: "idle" | "checking" | "already-current" }
   | { readonly phase: "updating"; readonly to: string }
-  /** `to` null: only zcp moved (`zcp`), the mate stayed on its version. */
+  /** An Update ended and there was nothing newer to install. */
+  | { readonly phase: "nothing-newer" }
+  /** What the Update installed. `to` null: only zcp moved (`zcp`), the mate stayed on its version. */
   | { readonly phase: "updated"; readonly to: string | null; readonly zcp?: string }
   | { readonly phase: "failed"; readonly action: "check" | "update"; readonly message: string };
 interface MateUpdateRead {
@@ -49,29 +51,29 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
                       "The update did not take."),
               },
             };
-          // Under the loader: the components the person confirmed, at the versions offered.
-          const targets = record.intent.targets;
-          if (targets !== undefined)
+          const result = operationResult(record, "mate-update");
+          if (result?.alreadyCurrent === true)
+            return { checked: undefined, state: { phase: "nothing-newer" } };
+          // Under the loader: what it installed, else what the person confirmed.
+          const installed = result?.installed ?? record.intent.targets;
+          if (installed !== undefined)
             return {
               checked: undefined,
               state: {
                 phase: "updated",
-                to: targets.mate ?? null,
-                ...(targets.zcp === undefined ? {} : { zcp: targets.zcp }),
+                to: installed.mate ?? null,
+                ...(installed.zcp === undefined ? {} : { zcp: installed.zcp }),
               },
             };
           return {
             checked: undefined,
-            state:
-              operationResult(record, "mate-update")?.alreadyCurrent === true
-                ? { phase: "already-current" }
-                : {
-                    phase: "updated",
-                    to:
-                      operationResult(record, "mate-update")?.version ??
-                      updateServer(read, environmentId)?.serverVersion ??
-                      record.intent.to,
-                  },
+            state: {
+              phase: "updated",
+              to:
+                result?.version ??
+                updateServer(read, environmentId)?.serverVersion ??
+                record.intent.to,
+            },
           };
         }
         if (progress.stage === "unsent")

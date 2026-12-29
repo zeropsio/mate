@@ -480,3 +480,141 @@ it("SNM-EXITCUT: An update whose switch the Mate's exit cut (the loader read a b
     line: "Update failed: Mate 0.16.112: the Mate did not answer the switch; it still runs 0.16.111",
   });
 });
+
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (asked?.is === "waits" || asked?.is === "switches") return orderedStanding(asked, answer); → if (asked?.is === "waits") return orderedStanding(asked, answer);
+it("SNM-ORDERED: An Update ordered in another window, on the phone or before a reload reads as ordered: what it waits for, with Stop it where a turn holds it, or the version it is switching to, and Update stands grey; a restart's request is no Update, and a loader that switches with none ordered updates itself; breaks: the second window says Not updated and offers Update again as if nobody had pressed", () => {
+  const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
+  type Loader = NonNullable<ExecutionEnvironmentUpdate["loader"]>;
+  const ordered: Loader["requests"][number] = {
+    id: "r-1",
+    kind: "update",
+    targets: ["mate"],
+    done: false,
+    outcome: {},
+    resolved: {},
+    result: "pending",
+  };
+  const answer = (
+    over: Partial<Loader>,
+    latest = mateBehind.latest,
+  ): ExecutionEnvironmentUpdate => ({
+    ...mateBehind,
+    latest,
+    available: latest !== mateBehind.installed,
+    loader: {
+      phase: "idle",
+      policy: "auto",
+      enabled: true,
+      waiting: {},
+      requests: [ordered],
+      ...over,
+    },
+  });
+  const turn = { mate: "busy: dax-conversation: active run" };
+  const held = { tone: "update", press: "update", busy: true, stops: "dax-conversation" };
+  const lineOf = (over: Partial<Loader>, latest?: string) =>
+    mateVersionStanding({ ...idle, answer: answer(over, latest) });
+  expect(lineOf({ waiting: turn })).toEqual({
+    ...held,
+    line: "Update to 0.16.112 waits: a turn hasn't finished",
+  });
+  const chose = { ...ordered, resolved: { mate: "0.16.113" } };
+  expect(lineOf({ waiting: turn, requests: [chose] })).toEqual({
+    ...held,
+    line: "Update to 0.16.113 waits: a turn hasn't finished",
+  });
+  expect(lineOf({ waiting: turn }, mateBehind.installed)).toEqual({
+    ...held,
+    line: "Update waits: a turn hasn't finished",
+  });
+  expect(lineOf({ waiting: { mate: "GitHub is not read" } })).toEqual({
+    line: "Update waits: GitHub is not read",
+    tone: "muted",
+    press: "update",
+    busy: true,
+  });
+  const both = {
+    ...ordered,
+    targets: ["mate", "zcp"],
+    resolved: { mate: "0.16.113", zcp: "9.4.1" },
+  };
+  const later = { ...ordered, id: "r-2", done: true, result: "committed" as const };
+  expect(lineOf({ phase: "exiting", requests: [both, later] })).toEqual({
+    line: "Updating to 0.16.113 and Zerops Control Plane 9.4.1…",
+    press: "update",
+    busy: true,
+  });
+  expect(
+    mateVersionStanding({
+      ...idle,
+      state: { phase: "failed", action: "update", message: "It stopped." },
+      answer: answer({}),
+    }).line,
+  ).toBe("Updating to 0.16.112…");
+  // Between two runs of the loader the reason stands in the request alone, and a part that already
+  // runs its version waits for nothing.
+  const kept = {
+    ...both,
+    outcome: {
+      mate: { state: "waiting" as const, why: turn.mate },
+      zcp: { state: "waiting" as const },
+    },
+  };
+  expect(lineOf({ requests: [kept] })).toEqual({
+    ...held,
+    line: "Update to 0.16.113 and Zerops Control Plane 9.4.1 waits: a turn hasn't finished",
+  });
+  expect(
+    lineOf({
+      requests: [{ ...kept, resolved: { mate: mateBehind.installed, zcp: "9.4.1" } }],
+    }).line,
+  ).toBe("Updating to Zerops Control Plane 9.4.1…");
+  const restart = { ...ordered, kind: "restart" };
+  expect(lineOf({ waiting: turn, requests: [restart] })).toMatchObject({
+    line: "Not updated: a turn hasn't finished",
+  });
+  expect(lineOf({ phase: "exiting", requests: [] })).toMatchObject({ line: "Updating itself…" });
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (state.phase === "nothing-newer" && justUpdated && answer != null) → if (state.phase === "nothing-newer" && !justUpdated && answer != null)
+it("SNM-NOTHINGNEWER: An Update that found nothing newer says so with the version that runs, and one that installed a newer version than its question named leaves no older offer standing, while a newer one still shows; breaks: a press that installed nothing reads just updated, or the page offers the version the Mate already passed", () => {
+  const loader = {
+    phase: "idle",
+    policy: "auto",
+    enabled: true,
+    waiting: {},
+    requests: [],
+  } as const;
+  const ended = { justChecked: false, justUpdated: true } as const;
+  expect(
+    mateVersionStanding({
+      ...ended,
+      state: { phase: "nothing-newer" },
+      answer: { ...mateCurrent, loader },
+    }),
+  ).toEqual({ line: `Nothing newer: it runs ${mateCurrent.installed}`, press: undefined });
+  const after = (offered: string) =>
+    mateVersionStanding({
+      ...ended,
+      state: { phase: "updated", to: "0.16.113" },
+      answer: { ...mateBehind, latest: offered, loader },
+    }).line;
+  expect(after("0.16.112")).toBe("Up to date · just updated");
+  expect(after("0.16.114")).toBe("0.16.114 available");
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | last?.busy === true && last.tone === undefined → false
+it("SNM-SWITCHAWAY: While the Mate is away to switch, the tab that pressed keeps the version the loader chose; breaks: the line goes back to the older version its question named", () => {
+  const row = (last: { readonly line: string; readonly tone?: "update" }) =>
+    mateVersionRow({
+      version: "0.16.111",
+      link: "away",
+      standing: { line: "Updating to 0.16.112…", press: "update", busy: true },
+      last: { ...last, press: "update", busy: true },
+      mayUpdate: true,
+    }).line;
+  expect(row({ line: "Updating to 0.16.113…" })).toBe("Updating to 0.16.113…");
+  expect(row({ line: "Update to 0.16.112 waits: a turn hasn't finished", tone: "update" })).toBe(
+    "Updating to 0.16.112…",
+  );
+});

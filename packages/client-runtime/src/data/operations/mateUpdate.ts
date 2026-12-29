@@ -13,6 +13,8 @@ declare module "../model.ts" {
       readonly version: string | null;
       /** The boot that answered. */
       readonly bootId?: string | undefined;
+      /** Under the release loader: the versions the press's request put in, by its receipt. */
+      readonly installed?: MateUpdateTargets | undefined;
     };
   }
   interface OperationIntents {
@@ -26,10 +28,12 @@ declare module "../model.ts" {
        * offered at. The request asks for these alone (`zerops.mate.update`'s `targets`).
        */
       readonly targets?: MateUpdateTargets | undefined;
+      /** Under the release loader: the versions installed at the press. */
+      readonly installed?: MateUpdateTargets | undefined;
     };
   }
 }
-/** The components an Update under the release loader asks for, each with its offered version. */
+/** A version of the Mate and one of zcp, whichever of the two are meant. */
 export interface MateUpdateTargets {
   readonly mate?: string | undefined;
   readonly zcp?: string | undefined;
@@ -73,8 +77,12 @@ export interface UpdateHeld {
 export function updateHeld(
   update: ExecutionEnvironmentUpdate | null | undefined,
 ): UpdateHeld | undefined {
-  const waits = update?.loader?.waiting["mate"];
-  const named = waits === undefined ? null : BUSY_ON_CONVERSATION.exec(waits);
+  return heldByWork(update?.loader?.waiting["mate"]);
+}
+
+/** The Mate's work a waiting reason of the loader names, if it names any. */
+export function heldByWork(why: string | undefined): UpdateHeld | undefined {
+  const named = why === undefined ? null : BUSY_ON_CONVERSATION.exec(why);
   if (named === null) return undefined;
   return {
     words:
@@ -85,6 +93,91 @@ export function updateHeld(
           : "a turn hasn't finished",
     conversationId: named[1]!,
   };
+}
+
+/** The release loader's phases while a new version takes over (state.json, design C2). */
+const LOADER_SWITCHING: ReadonlySet<string> = new Set(["starting", "exiting", "go", "committing"]);
+
+/** Whether the Mate's release loader says a new version takes over, a person's press or its own. */
+export function loaderSwitching(loader: ExecutionEnvironmentUpdate["loader"]): boolean {
+  return loader !== undefined && LOADER_SWITCHING.has(loader.phase);
+}
+
+/**
+ * What holds only the updates nobody ordered. The loader keeps the reason of its last run beside a
+ * new request until it reads the release source, though an ordered Update passes both.
+ */
+const HOLDS_UNORDERED = /^(?:held by the organisation$|pinned: )/u;
+
+interface AskedPart {
+  readonly component: string;
+  /** The version the loader chose; absent until it chose one. */
+  readonly version?: string | undefined;
+  /** What the part waits for, in the loader's words. */
+  readonly why?: string | undefined;
+}
+/**
+ * How an Update somebody ordered stands. While it is open, `parts` are the components still to be
+ * installed; once it is `done`, the ones it installed.
+ */
+export interface AskedUpdate {
+  readonly id: string;
+  readonly is: "waits" | "switches" | "done" | "nothing-newer" | "failed";
+  readonly parts: ReadonlyArray<AskedPart>;
+}
+
+/**
+ * The Update the loader's record lists, whoever ordered it: the request named by `press`, else the
+ * newest open one, else the newest. When nothing newer is offered, the loader answers a request with
+ * the version that already runs, so only the versions installed at the press tell that end from an
+ * installed one.
+ */
+export function askedUpdate(
+  loader: ExecutionEnvironmentUpdate["loader"],
+  press?: { readonly id: string; readonly installed?: MateUpdateTargets | undefined },
+): AskedUpdate | undefined {
+  if (loader === undefined) return undefined;
+  const updates = loader.requests.filter((each) => each.kind === "update");
+  const request =
+    press === undefined
+      ? (updates.findLast((each) => !each.done) ?? updates.at(-1))
+      : updates.find((each) => each.id === press.id);
+  if (request === undefined) return undefined;
+  const { id, outcome, resolved } = request;
+  if (!request.done)
+    return {
+      id,
+      is: loaderSwitching(loader) ? "switches" : "waits",
+      parts: request.targets
+        .filter(
+          (component) => !["committed", "failed"].includes(outcome[component]?.state ?? "waiting"),
+        )
+        .map((component) => ({
+          component,
+          version: resolved[component],
+          why: [loader.waiting[component], outcome[component]?.why].find(
+            (why) => why !== undefined && !HOLDS_UNORDERED.test(why),
+          ),
+        })),
+    };
+  const ended = Object.entries(outcome);
+  if (ended.some(([, part]) => part.state !== "committed"))
+    return {
+      id,
+      is: "failed",
+      parts: ended
+        .filter(([, part]) => part.state !== "committed")
+        .map(([component, part]) => ({
+          component,
+          version: resolved[component] ?? part.version,
+          why: part.why,
+        })),
+    };
+  const before: Readonly<Record<string, string | undefined>> = { ...press?.installed };
+  const parts = ended
+    .map(([component]) => ({ component, version: resolved[component] }))
+    .filter(({ component, version }) => version !== undefined && version !== before[component]);
+  return { id, is: parts.length === 0 ? "nothing-newer" : "done", parts };
 }
 
 /** How a component reads in a receipt's words. */

@@ -592,7 +592,15 @@ export {
 } from "./projections/inventoryTopology.ts";
 
 export { makeMateUpdates, makeMateUpdateWire, type MateUpdateHost } from "./adapters/mateUpdate.ts";
-export { updateHeld, type MateUpdateTargets, type UpdateHeld } from "./operations/mateUpdate.ts";
+export {
+  askedUpdate,
+  heldByWork,
+  loaderSwitching,
+  updateHeld,
+  type AskedUpdate,
+  type MateUpdateTargets,
+  type UpdateHeld,
+} from "./operations/mateUpdate.ts";
 export { mateUpdate, type MateUpdateState } from "./projections/mateUpdate.ts";
 export { composerControl, type ComposerControlLook } from "./projections/composerControl.ts";
 export {

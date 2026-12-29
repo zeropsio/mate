@@ -139,6 +139,8 @@ export type MatePageRecordKey =
   | "mateweb-mate-dax-rolled-back"
   | "mateweb-mate-dax-update-held"
   | "mateweb-mate-dax-update-ordered"
+  | "mateweb-mate-dax-update-waits"
+  | "mateweb-mate-dax-nothing-newer"
   | "p2git-mate-move-stopped"
   | "p2git-mate-handover-failed"
   | "mateweb-mate-dax-observe-stopped"
@@ -266,6 +268,22 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
       busy: true,
       stops: "dax-conversation",
     },
+  },
+  // An ordered Update that something other than the Mate's work holds, in the loader's words.
+  "mateweb-mate-dax-update-waits": {
+    ...dax,
+    version: {
+      title: "Mate 0.16.111",
+      line: "Update waits: no release source answered: HQ timed out",
+      tone: "muted",
+      press: "update",
+      busy: true,
+    },
+  },
+  // This tab's Update ended and the loader had nothing newer to install.
+  "mateweb-mate-dax-nothing-newer": {
+    ...dax,
+    version: { title: "Mate 0.16.111", line: "Nothing newer: it runs 0.16.111" },
   },
   "xyz-reader-mate-toby": {
     name: "Toby",

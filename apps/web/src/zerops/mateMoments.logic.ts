@@ -3,6 +3,7 @@
  * surfaces already hold — nothing here reads anything remote. A cue is a fact that holds now; the
  * face plays it when it becomes true while the face is on screen (`mateFaceMoment.logic.ts`).
  */
+import { loaderSwitching } from "@t3tools/client-runtime/data";
 import {
   containerChangeOf,
   reachabilityChange,
@@ -117,13 +118,9 @@ export function mateRestarting(reachability: Reachability | null): boolean {
   return reachability.kind === "ready" && reachability.notice?.level === "restarting";
 }
 
-/** The release loader's phases while a new version takes over (state.json, design C2). */
-const LOADER_SWITCHING: ReadonlySet<string> = new Set(["starting", "exiting", "go", "committing"]);
-
 /** Whether the Mate's release loader says a new version takes over, a person's press or its own. */
 export function mateUpdateRunning(answer: ExecutionEnvironmentUpdate | null | undefined): boolean {
-  const phase = answer?.loader?.phase;
-  return phase !== undefined && LOADER_SWITCHING.has(phase);
+  return loaderSwitching(answer?.loader);
 }
 
 /** A connected Mate can report its own update before the socket closes. */

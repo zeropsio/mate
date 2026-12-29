@@ -25,6 +25,14 @@ export default {
       label: "A person's Update waits on a turn: it says so, with Stop it",
     },
     {
+      id: "mateweb-mate-dax-update-waits",
+      label: "A person's Update waits on its loader: it says for what, Update stands grey",
+    },
+    {
+      id: "mateweb-mate-dax-nothing-newer",
+      label: "A person's Update found nothing newer",
+    },
+    {
       id: "mateweb-mate-dax-loader-zcp",
       label: "Release loader: only Zerops Control Plane is newer, Update offers it",
     },

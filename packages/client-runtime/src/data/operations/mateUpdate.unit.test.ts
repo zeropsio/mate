@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 import {
+  askedUpdate,
   loaderReceiptVerdict,
   updateOutcome,
   watchLoader,
@@ -138,4 +139,59 @@ it("OP-UNTAKEN: Under the release loader a press whose receipt never appears end
   expect(loaderReceiptVerdict("r-1", done, watchLoader(replayed, "r-1", done))).toEqual({
     kind: "succeeded",
   });
+});
+
+// witness: packages/client-runtime/src/data/operations/mateUpdate.ts | (updates.findLast((each) => !each.done) ?? updates.at(-1)) → updates.at(-1)
+it("OP-ASKED: The Update somebody ordered is read from the loader's record alone: an open one before any that ended, waiting with the loader's reason or switching, and once ended as done with the versions it installed, as nothing newer when the version that ran at the press still runs, or as failed; breaks: a window that did not press cannot tell an ordered Update, or a press that installed nothing reads as an update", () => {
+  type Loader = NonNullable<ExecutionEnvironmentUpdate["loader"]>;
+  type Request = Loader["requests"][number];
+  const request = (over: Partial<Request>): Request => ({
+    id: "r-1",
+    kind: "update",
+    targets: ["mate"],
+    done: false,
+    outcome: {},
+    resolved: {},
+    result: "pending",
+    ...over,
+  });
+  const loader = (requests: ReadonlyArray<Request>, over: Partial<Loader> = {}): Loader => ({
+    phase: "idle",
+    policy: "auto",
+    enabled: true,
+    waiting: {},
+    requests,
+    ...over,
+  });
+  const committed = { state: "committed" } as const;
+  const ended = (over: Partial<Request>) =>
+    request({ done: true, result: "committed", outcome: { mate: committed }, ...over });
+  const open = request({ id: "r-0", resolved: { mate: "0.16.1242" } });
+  const waiting = { mate: "busy: 6f1c2d9e-aaaa: active run" };
+  expect(askedUpdate(loader([open, ended({})], { waiting }))).toEqual({
+    id: "r-0",
+    is: "waits",
+    parts: [{ component: "mate", version: "0.16.1242", why: waiting.mate }],
+  });
+  for (const phase of ["starting", "exiting", "go", "committing"] as const)
+    expect(askedUpdate(loader([open], { phase }))?.is).toBe("switches");
+  expect(askedUpdate(loader([request({ kind: "restart" })]))).toBeUndefined();
+  // Neither the organisation's hold nor a pin holds an ordered Update.
+  for (const mate of ["held by the organisation", "pinned: a test"])
+    expect(askedUpdate(loader([open], { waiting: { mate } }))?.parts[0]?.why).toBeUndefined();
+  const press = { id: "r-1", installed: { mate: "0.16.1240", zcp: "9.4.0" } };
+  const end = (over: Partial<Request>) => askedUpdate(loader([ended(over)]), press);
+  expect(end({ resolved: { mate: "0.16.1242" } })).toMatchObject({
+    is: "done",
+    parts: [{ component: "mate", version: "0.16.1242" }],
+  });
+  expect(end({})?.is).toBe("nothing-newer");
+  expect(end({ resolved: { mate: "0.16.1240" } })?.is).toBe("nothing-newer");
+  expect(
+    end({
+      outcome: { mate: committed, zcp: committed },
+      resolved: { mate: "0.16.1240", zcp: "9.4.1" },
+    }),
+  ).toEqual({ id: "r-1", is: "done", parts: [{ component: "zcp", version: "9.4.1" }] });
+  expect(end({ outcome: { mate: committed, zcp: { state: "failed" } } })?.is).toBe("failed");
 });

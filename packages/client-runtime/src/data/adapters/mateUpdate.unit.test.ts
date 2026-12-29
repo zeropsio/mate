@@ -7,7 +7,12 @@ import { AtomRegistry } from "effect/reactivity";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { EnvironmentId, WS_METHODS, ZeropsMateUpdateError } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  WS_METHODS,
+  ZeropsMateUpdateError,
+  type ExecutionEnvironmentUpdate,
+} from "@t3tools/contracts";
 import { PrimaryConnectionTarget } from "../../connection/model.ts";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import { EnvironmentSupervisor } from "../../connection/supervisor.ts";
@@ -17,6 +22,7 @@ import { makeAccountStore, readsOfState } from "../store.ts";
 import { mateUpdate } from "../projections/mateUpdate.ts";
 import { makeMateUpdates, makeMateUpdateWire } from "./mateUpdate.ts";
 
+type Requests = NonNullable<ExecutionEnvironmentUpdate["loader"]>["requests"];
 const env = EnvironmentId.make("one");
 const other = EnvironmentId.make("two");
 const server = { serverVersion: "1", bootId: "old" };
@@ -158,3 +164,53 @@ it.effect(
       host.close();
     }),
 );
+
+// witness: packages/client-runtime/src/data/projections/mateUpdate.ts | const installed = result?.installed ?? record.intent.targets; → const installed = record.intent.targets;
+it("AD-ENDVERSION: An Update that ended names the version the Mate's loader installed, also when a newer one came out after the question, and says when there was nothing newer; breaks: the page names a version the Mate does not run, or a press that installed nothing reads as an update", async () => {
+  const end = async (resolved: string) => {
+    const { host, read } = setup({
+      wire: {
+        update: () =>
+          Effect.succeed({ accepted: true as const, request: "request-1", serverVersion: "1" }),
+        check: () => Effect.succeed(available),
+      },
+    });
+    const at = (requests: Requests) => ({
+      serverVersion: "1",
+      bootId: "old",
+      update: {
+        installed: "0.16.1240",
+        latest: "0.16.1241",
+        available: true,
+        checkedAt: "source",
+        loader: {
+          phase: "idle" as const,
+          policy: "auto" as const,
+          enabled: true,
+          waiting: {},
+          requests,
+        },
+      },
+    });
+    await host.update(env, at([]), "0.16.1241", { mate: "0.16.1241" });
+    host.observe(
+      env,
+      at([
+        {
+          id: "request-1",
+          kind: "update",
+          targets: ["mate"],
+          done: true,
+          outcome: { mate: { state: "committed" } },
+          resolved: { mate: resolved },
+          result: "committed",
+        },
+      ]),
+    );
+    const { state } = read();
+    host.close();
+    return state;
+  };
+  expect(await end("0.16.1242")).toEqual({ phase: "updated", to: "0.16.1242" });
+  expect(await end("0.16.1240")).toEqual({ phase: "nothing-newer" });
+});

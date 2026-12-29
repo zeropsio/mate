@@ -20,10 +20,12 @@ import { STREAM_POLICY, type StreamEvent } from "../streamMachine.ts";
 import { makeOperations } from "../operations/coordinator.ts";
 import { makeMateUpdateExecutor } from "../operations/executors/mateUpdate.ts";
 import {
+  askedUpdate,
   updateAnswer,
   updateServer,
   updateVerdict,
   watchLoader,
+  type AskedUpdate,
   type LoaderWatch,
   type MateUpdateTargets,
   type UpdateServer,
@@ -158,10 +160,19 @@ export function makeMateUpdates(options: {
       watch,
     );
     if (verdict === null) return;
-    settle(record.requestId, server!.serverVersion, verdict);
+    const asked = askedUpdate(loader, {
+      id: record.requestId,
+      installed: record.intent.installed,
+    });
+    settle(record.requestId, server!.serverVersion, verdict, asked);
   };
   const loaderWatches = new Map<string, LoaderWatch>();
-  const settle = (requestId: string, version: string, end: Settlement) => {
+  const settle = (
+    requestId: string,
+    version: string,
+    end: Settlement,
+    asked: AskedUpdate | undefined,
+  ) => {
     loaderWatches.delete(requestId);
     store.dispatch({
       kind: "operation-receipt",
@@ -173,7 +184,17 @@ export function makeMateUpdates(options: {
         handles: [],
         acceptance: {
           kind: "accepted",
-          result: { alreadyCurrent: false, version },
+          result: {
+            alreadyCurrent: asked?.is === "nothing-newer",
+            version,
+            ...(asked?.is === "done"
+              ? {
+                  installed: Object.fromEntries(
+                    asked.parts.map((part) => [part.component, part.version]),
+                  ),
+                }
+              : {}),
+          },
         },
         outcome:
           end.kind === "failed"
@@ -227,6 +248,9 @@ export function makeMateUpdates(options: {
         value: { requestId },
         revision: revision("mateUpdateRequest", environmentId),
       });
+      // What runs now: another window's Update may have ended while this one's question stood.
+      const update =
+        updateServer(readsOfState(store.state()), environmentId)?.update ?? server.update;
       // Observation starts before the call: the restart may lose the answer entirely.
       if (options.demand !== undefined) demands.set(requestId, options.demand(environmentId));
       await Effect.runPromise(
@@ -238,6 +262,9 @@ export function makeMateUpdates(options: {
             bootId: server.bootId,
             to,
             ...(targets === undefined ? {} : { targets }),
+            ...(update?.loader === undefined
+              ? {}
+              : { installed: { mate: update.installed, zcp: update.zcp?.installed } }),
           },
           requestId,
         ),
