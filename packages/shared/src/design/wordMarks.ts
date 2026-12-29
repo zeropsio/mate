@@ -95,9 +95,11 @@ const isPlainSpan = (ref: Ref) =>
 const escapeAttr = (value: string) => value.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;");
 const startTagOf = (ref: Ref) =>
   `<${ref.tag}${ref.attrs.map(([name, value]) => ` ${name}="${escapeAttr(value)}"`).join("")}>`;
+/** Tags that are one look under two names: `<b>` is a `<strong>`, `<i>` an `<em>`. */
+const SAME_LOOK: Readonly<Record<string, string>> = { b: "strong", i: "em" };
 const lookKey = (ref: Ref) =>
   [
-    ref.tag,
+    SAME_LOOK[ref.tag] ?? ref.tag,
     ...ref.attrs
       .map(([name, value]) =>
         name === "class"

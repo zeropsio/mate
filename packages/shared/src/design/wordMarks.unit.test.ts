@@ -272,3 +272,11 @@ it("DSG-MARK-LINKMEET: Ana links the words right after a link to the same addres
     ),
   ).toBe('<a href="https://example.com" class="underline">Hello world</a>');
 });
+
+// witness: packages/shared/src/design/wordMarks.ts | SAME_LOOK[ref.tag] ?? ref.tag, → ref.tag,
+it("DSG-MARK-SAMELOOK: Ana bolds the words after an agent's `<b>`, or puts in italics the words after its `<i>`: one element holds them, the agent's own, under its own name; breaks: a `<b>` and a `<strong>` stand side by side, one bold in two names", () => {
+  expect(pressed("<b>From</b> €140 a night", 4, 9, BOLD)).toBe("<b>From €140</b> a night");
+  expect(pressed("<i>From</i> €140 a night", 4, 9, { toggle: "italic" })).toBe(
+    "<i>From €140</i> a night",
+  );
+});
