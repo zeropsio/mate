@@ -36,7 +36,12 @@ import { ServerSettingsService } from "../../serverSettings.ts";
 import { makeAntigravityProvider } from "../Layers/AntigravityProvider.ts";
 import { standingAnswer } from "../providerStatusCache.ts";
 import { probeClaudeWorkspaceSnapshot } from "../Layers/ClaudeProvider.ts";
-import { rateLimitIsUsageLimit, summariseOutcome } from "../claude/ClaudeFailures.ts";
+import {
+  rateLimitIsUsageLimit,
+  rateLimitRefusal,
+  rateLimitRefusalIsUsageLimit,
+  summariseOutcome,
+} from "../claude/ClaudeFailures.ts";
 import { compactBoundaryTokenUsageSnapshot } from "../claude/ClaudeTokenUsage.ts";
 import { makeClaudeResumeCursor } from "../claude/ClaudeResumeCursor.ts";
 import type { ClaudeAdapterKit, ClaudeSessionContext } from "../claude/ClaudeSessionState.ts";
@@ -1537,6 +1542,73 @@ it("PA-CLAUDETHROTTLE: Claude's rate-limit error is the plan's usage limit only 
     noWindowRefused: false,
     windowPast: false,
     otherError: false,
+  });
+});
+
+// witness: apps/server/src/provider/claude/ClaudeFailures.ts | (planWindow && info.resetsAt !== undefined) || → planWindow ||
+it("PA-CLAUDECREDITS: A refusal Claude reports is a usage limit only when it ends by itself: a plan window, a spend limit held until a date, or extra usage out of credits; usage credits the request needs, extra usage the account cannot get or a bare refusal that names nothing never pause, and words that say credits are needed are no limit whatever the frame said; breaks: a plan without credits for the 1M context reads Paused, marks the account used up and is probed for a reset that never comes", () => {
+  const resetsAt = 1_900_000_000;
+  const said = (text: string, apiError?: string) =>
+    rateLimitRefusal(text, { apiError, chosenContext: true }).credits;
+  expect({
+    planWindow: rateLimitRefusalIsUsageLimit({ rateLimitType: "five_hour", resetsAt }),
+    planWindowNoOverage: rateLimitRefusalIsUsageLimit({
+      rateLimitType: "seven_day",
+      overageDisabledReason: "overage_not_provisioned",
+    }),
+    spendLimitUntil: rateLimitRefusalIsUsageLimit({
+      errorCode: "credits_required",
+      overageDisabledReason: "org_level_disabled_until",
+      resetsAt,
+    }),
+    creditsOnPlanWindow: rateLimitRefusalIsUsageLimit({
+      errorCode: "credits_required",
+      rateLimitType: "seven_day_overage_included",
+      overageDisabledReason: "out_of_credits",
+      resetsAt,
+    }),
+    overageOutOfCredits: rateLimitRefusalIsUsageLimit({
+      rateLimitType: "overage",
+      overageDisabledReason: "out_of_credits",
+    }),
+    creditsRequired: rateLimitRefusalIsUsageLimit({ errorCode: "credits_required" }),
+    creditsOnWindowNoReset: rateLimitRefusalIsUsageLimit({
+      rateLimitType: "five_hour",
+      errorCode: "credits_required",
+      overageDisabledReason: "overage_not_provisioned",
+    }),
+    overageNotProvisioned: rateLimitRefusalIsUsageLimit({
+      rateLimitType: "overage",
+      overageDisabledReason: "overage_not_provisioned",
+    }),
+    overageSeatDisabled: rateLimitRefusalIsUsageLimit({
+      rateLimitType: "overage",
+      overageDisabledReason: "member_zero_credit_limit",
+    }),
+    bareRefusal: rateLimitRefusalIsUsageLimit({}),
+    longContextWords: said(
+      "API Error: Request rejected (429) · Usage credits are required for long context requests.",
+    ),
+    creditsModelWords: said(
+      "Fable 5.2 requires usage credits. Switch to another model to continue.",
+    ),
+    creditsModelTag: said("", "model_requires_usage_credits"),
+    limitWords: said("You've hit your limit · resets 3pm"),
+  }).toEqual({
+    planWindow: true,
+    planWindowNoOverage: true,
+    spendLimitUntil: true,
+    creditsOnPlanWindow: true,
+    overageOutOfCredits: true,
+    creditsRequired: false,
+    creditsOnWindowNoReset: false,
+    overageNotProvisioned: false,
+    overageSeatDisabled: false,
+    bareRefusal: false,
+    longContextWords: true,
+    creditsModelWords: true,
+    creditsModelTag: true,
+    limitWords: false,
   });
 });
 

@@ -89,6 +89,8 @@ export interface ClaudeTurnState {
   summaryRefusal?: string;
   nextSyntheticAssistantBlockIndex: number;
   authenticationFailureMessage: string | undefined;
+  /** Claude Code's reply to a rate-limit refusal, kept out of the conversation for the run's end. */
+  rateLimitWords?: string | undefined;
   rejectedRateLimitTypes: Set<string>;
   latestAssistantRateLimited: boolean;
   emittedThinkingText: boolean;

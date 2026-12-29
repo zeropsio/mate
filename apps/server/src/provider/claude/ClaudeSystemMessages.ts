@@ -29,7 +29,7 @@ import {
   compactBoundaryTokenUsageSnapshot,
   normalizeClaudeTaskProgressTokenUsage,
 } from "./ClaudeTokenUsage.ts";
-import { toMessage } from "./ClaudeFailures.ts";
+import { rateLimitRefusalIsUsageLimit, toMessage } from "./ClaudeFailures.ts";
 import { claudeRefusalFallbackModel, type ClaudeModelCatalog } from "../ClaudeModelCatalog.ts";
 import type { ClaudeAdapterLiveOptions } from "../Layers/ClaudeAdapter.ts";
 import type { ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
@@ -765,6 +765,19 @@ export const makeClaudeSystemMessages = (
         ? yield* Ref.get(options.scopedLimitNames)
         : { overageIncluded: undefined };
       const limits = claudeRateLimitEventToUpdate(rateLimitInfo, names);
+      // A refusal that is no usage limit (usage credits the request needs, a passing throttle):
+      // nothing pauses, the account is not read as used up, and a window refused before still is.
+      // The run ends in its words (ClaudeTurns).
+      if (rateLimitInfo.status === "rejected" && !rateLimitRefusalIsUsageLimit(rateLimitInfo)) {
+        if (limits) {
+          yield* offerRuntimeEvent({
+            ...base,
+            type: "account.rate-limits.updated",
+            payload: { limits },
+          });
+        }
+        return;
+      }
       // A rejected window parks the turn inside the SDK: no further messages
       // arrive and no result lands, so without a row the thread just spins.
       // Warnings (allowed_warning) still have headroom and stay quiet, an

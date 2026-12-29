@@ -22,7 +22,12 @@ import {
   claudeTotalProcessedTokens,
   normalizeClaudeActiveTokenUsage,
 } from "./ClaudeTokenUsage.ts";
-import { resultEndsAnotherTurn, resultOutcome, summariseOutcome } from "./ClaudeFailures.ts";
+import {
+  rateLimitRefusal,
+  resultEndsAnotherTurn,
+  resultOutcome,
+  summariseOutcome,
+} from "./ClaudeFailures.ts";
 import type { ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
 import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
 import type { ClaudeAssistantText } from "./ClaudeAssistantText.ts";
@@ -312,15 +317,29 @@ export const makeClaudeTurns = (
       });
       return;
     }
+    // A 429 that is no usage limit (a throttle that passes, usage credits the request needs) ends
+    // in its words; one that says credits are needed is no limit whatever its frames said.
+    const refusal = rateLimitRefusal(
+      turn?.rateLimitWords ??
+        (message.subtype === "success" && message.is_error && message.api_error_status === 429
+          ? message.result
+          : undefined),
+      {
+        apiError: (message as { readonly api_error?: unknown }).api_error,
+        // Claude Code runs a 1M context the person chose as the model id's `[1m]`.
+        chosenContext: context.currentApiModelId?.endsWith("[1m]") === true,
+      },
+    );
     const usageLimited =
       turn !== undefined &&
+      !refusal.credits &&
       turn.authenticationFailureMessage === undefined &&
       (turn.rejectedRateLimitTypes.size > 0 || turn.latestAssistantRateLimited);
     const failureHint =
       turn?.authenticationFailureMessage ??
       (usageLimited
         ? "Claude usage limit reached. Send the message again once the limit resets."
-        : undefined);
+        : refusal.words);
     const outcome = summariseOutcome(turn, resultOutcome(message, failureHint));
     const status = outcome.status;
     const errorMessage = turnPictureError(message, turn) ?? outcome.errorMessage;

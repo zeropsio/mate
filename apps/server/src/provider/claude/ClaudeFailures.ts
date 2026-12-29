@@ -1,4 +1,4 @@
-import type { SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKRateLimitInfo, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ProviderRuntimeTurnStatus, ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 
@@ -164,6 +164,86 @@ export function rateLimitIsUsageLimit(
   nowMs: number,
 ): boolean {
   return error === "rate_limit" && (blockedUntilMs ?? 0) > nowMs;
+}
+
+/** Extra usage the account cannot get until someone changes its plan, its seat or its settings. */
+const OVERAGE_NEVER_RESETS: ReadonlySet<SDKRateLimitInfo["overageDisabledReason"]> = new Set([
+  "overage_not_provisioned",
+  "no_limits_configured",
+  "org_level_disabled",
+  "org_service_level_disabled",
+  "seat_tier_level_disabled",
+  "member_level_disabled",
+  "seat_tier_zero_credit_limit",
+  "group_zero_credit_limit",
+  "member_zero_credit_limit",
+]);
+
+/**
+ * Whether a refusal Claude reports (`rate_limit_event`, `status: "rejected"`) is a usage limit, one
+ * that ends by itself: a plan's usage window at its reset, a spend limit held until a date
+ * (`…_until`). Usage credits a request needs (`credits_required` with no plan window and reset: the
+ * 1M context on a plan without credits) and extra usage the account cannot get come back only when
+ * the person acts, and a bare refusal naming no window, extra usage or reset is a throttle that
+ * passes: none of them is a usage limit. `credits_required` on a plan window with a reset stays one,
+ * as before: no recording shows that frame.
+ */
+export function rateLimitRefusalIsUsageLimit(
+  info: Pick<
+    SDKRateLimitInfo,
+    "errorCode" | "rateLimitType" | "resetsAt" | "overageStatus" | "overageDisabledReason"
+  >,
+): boolean {
+  const planWindow = info.rateLimitType !== undefined && info.rateLimitType !== "overage";
+  if (info.errorCode === "credits_required") {
+    return (
+      (planWindow && info.resetsAt !== undefined) ||
+      info.overageDisabledReason?.endsWith("_until") === true
+    );
+  }
+  if (
+    info.rateLimitType === undefined &&
+    info.resetsAt === undefined &&
+    info.overageStatus === undefined &&
+    info.overageDisabledReason === undefined
+  ) {
+    return false;
+  }
+  return !(
+    info.rateLimitType === "overage" && OVERAGE_NEVER_RESETS.has(info.overageDisabledReason)
+  );
+}
+
+/** Claude Code's refusal of the 1M context on a plan without usage credits. */
+const LONG_CONTEXT_CREDITS_REFUSAL =
+  /^(?:API Error:\s*)?(?:Usage credits required for 1M context|(?:Request rejected \(429\) · )?Usage credits are required for long context requests)\b/i;
+/** Claude Code's refusal of a model that runs only on usage credits ("… requires usage credits"). */
+const MODEL_CREDITS_REFUSAL = /\brequires usage credits\b/i;
+
+/**
+ * A rate-limit refusal that is no usage limit, read off Claude Code's words (its reply or the
+ * result's text) and the result's `api_error`: `credits` when the request needs usage credits (the
+ * 1M context, a model that runs only on them), which no reset brings, whatever its frame said; and
+ * the words the run ends in, Claude Code's own or, for the 1M context, Mate's. Only a model whose
+ * 1M context is a choice (`chosenContext`) is told to pick the 200k one.
+ */
+export function rateLimitRefusal(
+  text: string | undefined,
+  options: { readonly apiError: unknown; readonly chosenContext: boolean },
+): { readonly credits: boolean; readonly words: string | undefined } {
+  const words = text?.trim() || undefined;
+  const longContext = words !== undefined && LONG_CONTEXT_CREDITS_REFUSAL.test(words);
+  return {
+    credits:
+      longContext ||
+      options.apiError === "model_requires_usage_credits" ||
+      (words !== undefined && MODEL_CREDITS_REFUSAL.test(words)),
+    words: !longContext
+      ? words
+      : options.chosenContext
+        ? "This Claude plan has no usage credits for the 1M context. Pick the 200k context or another model, or add usage credits to the Claude account."
+        : "This Claude plan has no usage credits for this model's 1M context. Pick another model, or add usage credits to the Claude account.",
+  };
 }
 
 /**
