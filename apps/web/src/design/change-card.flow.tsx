@@ -1167,6 +1167,15 @@ export default defineFlow(states, {
         mayMerge: undefined,
       },
     },
+    // Accepted to merge: HQ merges it by itself, and lets the reader merge it sooner.
+    "github-checks-merges": {
+      process: {
+        ...checked,
+        step: hqStep("checked", "GitHub checks running", { cell: "C6" }),
+        mayMerge: true,
+        mergesItself: true,
+      },
+    },
     "setup-merge": {
       process: {
         ...work,

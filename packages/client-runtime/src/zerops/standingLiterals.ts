@@ -147,22 +147,32 @@ export const standingLiterals = {
   baseFirst: change({ kind: "base-first" }, reviewAndDrop, false),
   githubWaitChecks: change({ kind: "github-wait", reason: "checks" }, reviewAndDrop, false),
   githubWaitReview: change({ kind: "github-wait", reason: "review" }, reviewAndDrop, false),
-  mergeWaitsChecks: change(
-    { kind: "merge-waits", reason: "checks" },
-    ["review", "not-now", "drop"],
-    false,
-  ),
-  mergeWaitsChecksReader: change({ kind: "merge-waits", reason: "checks" }, review, false),
-  mergeWaitsReview: change({ kind: "merge-waits", reason: "review" }, reviewAndDrop, false),
-  mergeWaitsBase: change({ kind: "merge-waits", reason: "base" }, reviewAndDrop, false),
+  mergeWaitsChecks: {
+    ...change({ kind: "merge-waits", reason: "checks" }, ["review", "not-now", "drop"], false),
+    automaticMerge: true,
+  },
+  mergeWaitsChecksReader: {
+    ...change({ kind: "merge-waits", reason: "checks" }, review, false),
+    automaticMerge: true,
+  },
+  mergeWaitsReview: {
+    ...change({ kind: "merge-waits", reason: "review" }, reviewAndDrop, false),
+    automaticMerge: true,
+  },
+  mergeWaitsBase: {
+    ...change({ kind: "merge-waits", reason: "base" }, reviewAndDrop, false),
+    automaticMerge: true,
+  },
   // HQ holds only a recipe change for setup: its recipe repository's, with no Draft side.
   mergeWaitsSetup: {
     ...change({ kind: "merge-waits", reason: "setup", with: null }, reviewMergeAndDrop, false),
     repos: recipeRepos,
+    automaticMerge: true,
   },
   mergeWaitsSetupWith: {
     ...change({ kind: "merge-waits", reason: "setup", with: 12 }, reviewMergeAndDrop, false),
     repos: recipeRepos,
+    automaticMerge: true,
     next: { who: null, move: "wait-setup" },
   },
   notMergedAuthor: change({ kind: "not-merged", reason: "refused" }, reviewAndDrop, true),

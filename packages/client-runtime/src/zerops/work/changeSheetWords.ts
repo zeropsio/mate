@@ -448,6 +448,9 @@ export function changeSheetVerdict(
   const failureLine = failure !== "" ? `${failure} ` : "";
   const next = changeNextWords(change, reader);
   const { undescribed, describer } = readerWords;
+  // After what holds it at GitHub, where HQ merges it by itself.
+  const mergesOnce = (github: "has" | "allows") =>
+    change.automaticMerge === true ? ` It merges by itself once GitHub ${github} it.` : "";
   const builtOnDropped = `Built on ${base}, which was dropped. This ${work} still contains the base's work.`;
   const rebuildProgress = () => {
     const state = status.build;
@@ -641,9 +644,9 @@ export function changeSheetVerdict(
       const reason = changeSide?.kind === "sending" ? changeSide.reason : undefined;
       // GitHub does not hold the accepted head: the step's own words (GitHub's, quoted).
       if (publicationRefusalOf(change.repos) !== undefined)
-        return sheet({ body: step.explain ?? "" });
+        return sheet({ body: `${step.explain ?? ""}${mergesOnce("has")}` });
       return sheet({
-        body:
+        body: `${
           reason === "diverged"
             ? (step.explain ?? "")
             : mirrorPaused
@@ -652,7 +655,8 @@ export function changeSheetVerdict(
                 ? change.repos.some(({ pullRequest }) => pullRequest !== undefined)
                   ? "The PR on GitHub still has the earlier version."
                   : "GitHub has an earlier version."
-                : "Mate is putting it on GitHub.",
+                : "Mate is putting it on GitHub."
+        }${mergesOnce("has")}`,
       });
     }
     case "C3":
@@ -732,7 +736,7 @@ export function changeSheetVerdict(
         requiredChecksOf(changeSide) !== undefined
       )
         return sheet({
-          body: step.explain ?? "",
+          body: `${step.explain ?? ""}${mergesOnce("allows")}`,
           ...(step.tone === "failed" ? { tone: "failed" as const } : {}),
           ...(changeSide?.kind === "merge-waits" ? { statusDetail: changeStatusWord(status) } : {}),
         });

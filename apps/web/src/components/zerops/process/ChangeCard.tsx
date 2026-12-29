@@ -727,7 +727,10 @@ function foldedStatus({ status }: ChangeCardModel): CardStatus | undefined {
   return {
     ...status,
     wrong: status.short?.wrong ?? status.wrong,
-    says: says.length === 0 ? undefined : says.join(" "),
+    says:
+      says.length === 0
+        ? undefined
+        : `${says.join(" ")}${status.then === undefined ? "" : `, ${status.then}`}`,
   };
 }
 
@@ -1245,6 +1248,7 @@ function OpenCard({
   // Too long for the card's one line, an answer stands whole under its presses.
   const longAnswer = !leads && pressSaid !== undefined && pressSaid.line.length > LINE_HOLDS;
   const takeBack = presses.find(({ act }) => act === "take-back-ask");
+  const { mergeNow } = model;
   const crewNext =
     leads &&
     (crew.progress !== null ||
@@ -1307,6 +1311,9 @@ function OpenCard({
             ...(takeBack === undefined
               ? []
               : [{ label: takeBack.label, onPress: () => list.press(takeBack) }]),
+            ...(mergeNow === undefined
+              ? []
+              : [{ label: mergeNow.label, onPress: () => list.press(mergeNow) }]),
           ]}
         />
       </div>

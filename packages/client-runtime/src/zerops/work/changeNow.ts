@@ -312,6 +312,13 @@ function stepNow(work: Open, reader: ProcessReader, trouble: ChangeTrouble | und
       work.setupWith === undefined
         ? undefined
         : { is: "waits-for", draft: { number: work.setupWith } };
+    // HQ merges it once that setup is in main: nobody's turn, whoever may merge it sooner.
+    if (work.mergesItself === true)
+      return {
+        is: "waits-for",
+        who: work.setupWith === undefined ? "the code it needs" : { number: work.setupWith },
+        trouble,
+      };
     if (work.mayMerge === true || setupDrop(work)) return { is: "yours", trouble, note };
     if (work.mergeAsking !== undefined) return { is: "merge-ask", ask: work.mergeAsking, trouble };
     return waitsFor(work, reader, trouble);
@@ -321,6 +328,9 @@ function stepNow(work: Open, reader: ProcessReader, trouble: ChangeTrouble | und
     return work.mayDrop === true
       ? { is: "yours", trouble, note: { is: "nothing-to-merge" } }
       : { is: "said", words: PROCESS_STEP.nothingToMerge, trouble };
+  // HQ merges it by itself: nobody's turn, whoever may merge it sooner. What it waits on is said.
+  if (work.at === "checked" && work.mergesItself === true)
+    return { is: "said", ...(trouble === undefined ? saidBy(work) : { trouble }) };
   // HQ offers the reader its Merge, whoever it names for it: their press, and whose move it is.
   if (work.at === "checked" && whoIsReader(work.merger, reader))
     return { is: "yours", trouble, note: turnNote(work, reader) };

@@ -482,6 +482,8 @@ export type WorkProcess = {
   readonly mateFixes?: true | undefined;
   /** HQ keeps its Accept and merge for its Mate's fix: checked, the fix merges by itself. */
   readonly fixMerges?: true | undefined;
+  /** HQ merges it by itself once what it waits on allows (`automaticMerge`): no Merge is anybody's to press. */
+  readonly mergesItself?: true | undefined;
   /** Whom HQ names next (`changeWorkPeople`); absent where the host read no change. */
   readonly turn?: ProcessWho | undefined;
   /** Where it clashes with main, for a change of several repositories: "api and web". */
@@ -1395,7 +1397,6 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         acceptedStep(work.accepted, reader, [whatChanged]),
         ...pullRequestSteps(work.pullRequest, reader),
       ];
-      const merge = changePressWords("merge");
       // A crew's run in it: what it lands is checked and merged after the run; a check that runs
       // keeps its Stop.
       if (work.changing === true && work.crew?.run !== undefined)
@@ -1403,7 +1404,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           ...head,
           ...(work.at === "checking" && work.hold === undefined ? [checkRunning(work)] : []),
           crewStep(work, work.crew, builder, reader),
-          step("merge", "waiting", merge.label),
+          mergeAhead(work, false),
         ];
       if (work.hold !== undefined) {
         const { hold } = work;
@@ -1427,19 +1428,20 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
                 remark: hold.remark,
                 offered: [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)],
               }),
-          step("merge", "waiting", merge.label, {
-            actor:
-              work.at === "checked"
-                ? mergerActor(work.merger, work.mate, reader)
-                : personActor(work.owner, reader),
-          }),
+          mergeAhead(
+            work,
+            hold.failed === true,
+            work.at === "checked"
+              ? mergerActor(work.merger, work.mate, reader)
+              : personActor(work.owner, reader),
+          ),
         ];
       }
       if (work.at === "checking")
         return [
           ...head,
           checkRunning(work),
-          step("merge", "waiting", merge.label, { actor: personActor(work.owner, reader) }),
+          mergeAhead(work, false, personActor(work.owner, reader)),
         ];
       // Its Mate repairs it under the Accept HQ keeps: the repair is checked before anybody merges.
       if (work.changing === true)
@@ -1447,9 +1449,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           ...head,
           fixStep(work, reader, work.mateWait === undefined),
           step("check", "waiting", PROCESS_STEP.check, { actor: place(PLACE_WORDS.preview) }),
-          step("merge", "waiting", merge.label, {
-            actor: mergerActor(work.merger, work.mate, reader),
-          }),
+          mergeAhead(work, true, mergerActor(work.merger, work.mate, reader)),
         ];
       // Several repositories merge one after another, called parts first: the step says the order
       // of those left, then each already merged and where (one merged on GitHub never blocks it).
@@ -1469,9 +1469,15 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         return [
           ...head,
           checked(work.checkParts, work.checkTookMs),
-          step("merge", "waiting", merge.label, { remark: workPhaseLine(work.step) }),
+          { ...mergeAhead(work, false), remark: workPhaseLine(work.step) },
         ];
-      return [...head, checked(work.checkParts, work.checkTookMs), mergerStep(work, reader, order)];
+      return [
+        ...head,
+        checked(work.checkParts, work.checkTookMs),
+        work.mergesItself === true && work.nothingToMerge !== true
+          ? { ...mergeAhead(work, false), ...order }
+          : mergerStep(work, reader, order),
+      ];
     }
     case "setup":
       return setupSteps(work, reader);
@@ -1707,6 +1713,44 @@ function mergePresses(work: {
   return work.mayMerge === true ? [press] : [];
 }
 
+/** Merge by hand beside HQ's own merge, only where HQ offers it to the reader: quiet, never the way on. */
+const mergeNowPresses = (work: Parameters<typeof mergePresses>[0]): ReadonlyArray<ProcessPress> =>
+  mergePresses(work).map((press) => ({
+    ...press,
+    label: PROCESS_STEP.mergeNow,
+    look: "quiet" as const,
+  }));
+
+/**
+ * What stands in Merge's place while nobody is to press it: HQ merges it once its Mate fixed what is
+ * wrong (`troubled`), or by itself; else Merge, held.
+ */
+export function mergeWord(
+  work: Pick<WorkProcess, "fixMerges" | "mergesItself">,
+  troubled: boolean,
+): string {
+  if (work.fixMerges === true && (troubled || work.mergesItself !== true))
+    return PROCESS_STEP.mergesOnceFixed;
+  return work.mergesItself === true
+    ? PROCESS_STEP.mergesAutomatically
+    : changePressWords("merge").label;
+}
+
+/** Merge still ahead: a merge HQ makes by itself names nobody. */
+function mergeAhead(
+  work: Extract<WorkProcess, { readonly at: "checking" | "checked" }>,
+  troubled: boolean,
+  actor?: ProcessActor,
+): StepOf<"step"> {
+  const alone = work.mergesItself === true || work.fixMerges === true;
+  return step("merge", "waiting", mergeWord(work, troubled), {
+    ...(alone || actor === undefined ? {} : { actor }),
+    ...(work.at === "checked" && work.mergesItself === true
+      ? { presses: mergeNowPresses(work) }
+      : {}),
+  });
+}
+
 /**
  * An open setup change's steps: its Mate's work, then its way into main. HQ merging it by itself
  * runs Merge; waiting for the setup it builds on, HQ's Merge waits, naming the change bringing it;
@@ -1756,7 +1800,7 @@ function setupSteps(
         worked,
         step("merge", "waiting", merges, {
           remark: PROCESS_STEP.setupFirst(work.setupWith),
-          presses: mergePresses(work),
+          presses: mergeNowPresses(work),
         }),
       ];
     case "mate":

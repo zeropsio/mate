@@ -1120,6 +1120,8 @@ export const HqChangeLifecycleFields = {
    * once the build passes. Absent while none stands.
    */
   acceptWish: Schema.optionalKey(Schema.String),
+  /** HQ merges it by itself once what it waits on allows, told to every reader; else absent. */
+  automaticMerge: Schema.optionalKey(Schema.Boolean),
   previewBuild: Schema.optionalKey(HqPreviewBuild),
   merge: Schema.optionalKey(HqMergeAttempt),
   mergeRefusal: Schema.optionalKey(HqMergeRefusal),

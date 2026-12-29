@@ -454,9 +454,13 @@ export const PROCESS_STEP_WORDS = {
   stageBuild: "Stage build",
   /** Its Mate repairing what failed: a setup change HQ could not merge, a check that did not pass. */
   fix: "Fix",
-  /** HQ's own merge of a setup change, nobody's press: under way, and still to come. */
+  /** HQ's own merge, nobody's press: under way, and still to come. */
   mergingAutomatically: "Merging automatically",
   mergesAutomatically: "Merges automatically",
+  /** While HQ keeps the Accept and merge for its Mate's fix: nobody presses it again. */
+  mergesOnceFixed: "Merges once fixed",
+  /** Merging by hand what HQ merges by itself, sooner. */
+  mergeNow: "Merge now",
   /** HQ's merge of a setup change waiting for the setup it builds on: the change bringing it. */
   setupFirst: (number: number | undefined) =>
     number === undefined

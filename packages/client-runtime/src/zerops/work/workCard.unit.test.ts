@@ -66,6 +66,8 @@ const cardSeen = (process: WorkProcess, who: ProcessReader, facts?: CardFacts) =
     runs: card.press !== undefined && "runs" in card.press ? card.press.runs : undefined,
     running: card.press !== undefined && "running" in card.press ? card.press.running : undefined,
     held: card.press !== undefined && "held" in card.press ? card.press.held : undefined,
+    then: card.status?.then,
+    mergeNow: card.mergeNow?.label,
     reply: card.reply === "free",
     mayStop: card.mayStop,
     links: card.links,
@@ -2603,7 +2605,8 @@ it("WSA-LIVE-UNTAGGED: Work HQ calls live whose release HQ does not name stands 
 
 /** A change's card for a reader, through HQ's step, people and moment, from HQ's answer. */
 const cardFrom = (
-  answer: Parameters<typeof navigationStandingLiteral>[2] & Pick<ChangeWorkRecord, "acceptWish">,
+  answer: Parameters<typeof navigationStandingLiteral>[2] &
+    Pick<ChangeWorkRecord, "acceptWish" | "automaticMerge">,
   userId: "dana" | "sam",
   links?: CardFacts["links"],
   repos?: ChangeWorkRecord["repos"],
@@ -2612,6 +2615,7 @@ const cardFrom = (
     ...navigationStandingLiteral(15, "Opening hours", answer),
     authorUserId: "dana",
     ...(answer.acceptWish === undefined ? {} : { acceptWish: answer.acceptWish }),
+    ...(answer.automaticMerge === undefined ? {} : { automaticMerge: answer.automaticMerge }),
     ...(repos === undefined ? {} : { repos }),
   };
   const standingReader = {
@@ -2647,13 +2651,20 @@ const cardFrom = (
     waits: cardStanding(process).waits,
     running: card.running,
     held: card.held,
+    then: card.then,
+    mergeNow: card.mergeNow,
+    sheet: processSteps(process, reader(people.reader), { sheet: true }).steps.flatMap((step) =>
+      "presses" in step && step.key === "merge"
+        ? [step.act, ...step.presses.map(({ label, look }) => `${look} ${label}`)]
+        : [],
+    ),
   };
 };
 
 /** What a card says of a clash: its words, presses, whose face it shows and whether they are at it, and its mark. */
 const clashCard = (...args: Parameters<typeof cardFrom>) => {
-  const { running: _, short: _short, held: _held, ...seen } = cardFrom(...args);
-  return seen;
+  const { wrong, says, presses, working, face, reply, waits } = cardFrom(...args);
+  return { wrong, says, presses, working, face, reply, waits };
 };
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | if (who === "mate" && change.next?.move === "merge-main") { → if (who === "mate" || change.next?.move === "review") {
@@ -2703,7 +2714,7 @@ it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, i
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | work.fixMerges === true ? MERGES_ONCE_FIXED : MERGE → MERGE
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | return { held: mergeWord(work, "trouble" in now && now.trouble !== undefined) }; → return { held: MERGE };
 it("WSA-FIXMERGES: While its Mate fixes what stopped an Accept and merge, a clash or a failed GitHub check, Merge's seat says it merges once fixed beside what stopped it, its Mate at work, nobody asked and no message sent that would take the Accept back; where HQ keeps no merge the seat stays Merge and the card says it didn't merge; breaks: the person thinks their Accept and merge was undone and presses it again", () => {
   const { conflictTold, notMergedCheck } = standingLiterals;
   const failedCheck = {
@@ -2906,7 +2917,7 @@ it("WSA-SEAT: The stop's press stands only where it is the reader's to press: li
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | act: "merge" as const, → act: "ask-to-change" as const,
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   act: "merge", →   act: "ask-to-change",
 it("WSA-REVIEWASK: At Pull request, where HQ offers the reader Send back, Merge stays the card's one press on, the way back being its quiet ask beside it; breaks: asking its Mate to change it stands as a second press on and sends the Draft back at a press", () => {
   const asks = (answer: Parameters<typeof cardFrom>[0]) => cardFrom(answer, "dana").presses;
   const sendBack = ["review", "merge", "drop", "send-back"] as const;
@@ -3454,9 +3465,56 @@ it("WSA-RELEASESTEP: Merged, a change's sheet holds the step of its release from
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeWork.ts | (change.may?.includes("not-now") === true && change.standing?.change?.kind === "mergeable"), → false,
+// witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (work.at === "checked" && work.mergesItself === true) → if (work.at === "crew")
+it("WSA-MERGESALONE: While HQ merges an accepted change by itself, whatever it waits on, Merge's seat and the sheet's Merge step say it merges automatically, its folded row that it then merges, nobody is asked, and merging it sooner is a quiet Merge now only where HQ offers it; without HQ's word the seat stays Merge; breaks: a person finds a plain Merge after their Accept and merge, thinks it was forgotten and presses it", () => {
+  const alone = {
+    presses: [],
+    held: "Merges automatically",
+    then: "then merges",
+    waits: false,
+  };
+  const seen = (answer: Parameters<typeof cardFrom>[0]) => {
+    const { presses, held, then, waits, mergeNow, sheet } = cardFrom(answer, "dana");
+    return { presses, held, then, waits, mergeNow, sheet };
+  };
+  const { mergeWaitsChecks, mergeWaitsReview, mergeWaitsBase, mergeWaitsSetupWith } =
+    standingLiterals;
+  const sending = {
+    ...mergeWaitsReview,
+    standing: { draft: null, change: { kind: "sending", reason: "pending" } },
+  } as const;
+  const offered = {
+    ...mergeWaitsChecks,
+    may: ["review", "merge", "not-now", "drop"],
+    next: { who: ["dana"], move: "merge" },
+  } as const;
+  for (const waiting of [mergeWaitsChecks, mergeWaitsReview, mergeWaitsBase, sending])
+    expect(seen(waiting), JSON.stringify(waiting.standing)).toEqual({
+      ...alone,
+      mergeNow: undefined,
+      sheet: ["Merges automatically"],
+    });
+  for (const waiting of [offered, mergeWaitsSetupWith])
+    expect(seen(waiting), JSON.stringify(waiting.standing)).toEqual({
+      ...alone,
+      mergeNow: "Merge now",
+      sheet: ["Merges automatically", "quiet Merge now"],
+    });
+  // Merged by hand only, as before.
+  const { automaticMerge: _review, ...byHand } = mergeWaitsReview;
+  expect(seen(byHand)).toMatchObject({ held: "Merge", then: undefined });
+  const { automaticMerge: _checks, ...pressed } = offered;
+  expect(seen(pressed)).toMatchObject({ presses: ["merge"], mergeNow: undefined });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts | (change.automaticMerge === true && change.standing?.change?.kind === "mergeable"), → false,
 it("WSA-MERGESITSELF: A change HQ merges by itself, unchecked or accepted to merge and checked, says Merging… until it lands, with no Merge and no ask beside it; breaks: a live Merge shows for a second before the change merges alone, and a press on it is refused", () => {
-  const seat = (standing: object, may: ReadonlyArray<string>, next: object) => {
+  const seat = (
+    standing: object,
+    may: ReadonlyArray<string>,
+    next: object,
+    automaticMerge?: true,
+  ) => {
     const change = {
       ...navigationStandingLiteral(15, "Opening hours", {
         standing,
@@ -3465,6 +3523,7 @@ it("WSA-MERGESITSELF: A change HQ merges by itself, unchecked or accepted to mer
         next,
       } as never),
       authorUserId: "dana",
+      automaticMerge,
     };
     const named = { userId: "dana", person: () => "Dana", mateName: "Lark" };
     const { process } = changeWorkProcess(
@@ -3492,11 +3551,13 @@ it("WSA-MERGESITSELF: A change HQ merges by itself, unchecked or accepted to mer
       who: null,
       move: "wait-merge",
     }),
-    checked: seat(mergeable, ["review", "merge", "not-now", "send-back"], merges),
+    checked: seat(mergeable, ["review", "merge", "not-now", "send-back"], merges, true),
+    reader: seat(mergeable, ["review"], merges, true),
     asked: seat(mergeable, ["review", "merge", "send-back"], merges),
   }).toEqual({
     unchecked: ["Merging…", false],
     checked: ["Merging…", false],
+    reader: ["Merging…", false],
     asked: [["Merge"], true],
   });
 });

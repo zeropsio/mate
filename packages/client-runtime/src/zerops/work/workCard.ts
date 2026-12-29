@@ -567,6 +567,8 @@ export interface WorkChangeRecord {
   readonly previewBuild?: HqChange["previewBuild"];
   /** How far the Accept that stands on it goes, one HQ keeps for its Mate's fix included. */
   readonly acceptWish?: HqChange["acceptWish"];
+  /** HQ merges it by itself, whatever it waits on. */
+  readonly automaticMerge?: HqChange["automaticMerge"];
   readonly next?: HqChange["next"];
   readonly standing?:
     | {
@@ -769,6 +771,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     ...(record.acceptWish === "merge" || record.acceptWish === "live"
       ? { fixMerges: true as const }
       : {}),
+    ...(record.automaticMerge === true ? { mergesItself: true as const } : {}),
     ...(change.movedIn === undefined ? {} : { movedIn: change.movedIn }),
     ...(change.setup === true ? { setup: true as const } : {}),
     ...(change.design === true ? { design: true as const } : {}),

@@ -40,14 +40,13 @@ import {
   type ProcessMate,
   type ProcessNamedDraft,
   type ProcessPerson,
+  mergeWord,
   processSteps,
   type ProcessReader,
   type WorkProcess,
 } from "./processSteps.ts";
 
 const MERGE = "Merge";
-/** In Merge's seat while HQ keeps the Accept and merge for its Mate's fix: nobody presses it again. */
-const MERGES_ONCE_FIXED = "Merges once fixed";
 const REVIEW_RELEASE = "Review release…";
 
 /** What the card's view says of its own, beside its status. */
@@ -133,6 +132,8 @@ export interface CardStatus {
     | undefined;
   /** Its folded row's words, only where the whole ones are too long for one. */
   readonly short?: { readonly wrong?: string; readonly says?: string } | undefined;
+  /** What follows by itself, after the folded row's words: the open card's seat says it there. */
+  readonly then?: string | undefined;
 }
 
 export interface ChangeCardModel {
@@ -161,6 +162,8 @@ export interface ChangeCardModel {
     | undefined;
   /** Whom the reader may ask to merge it, and who is asked: its presses beside the held Merge. */
   readonly mergeAsking?: ProcessMergeAsk | undefined;
+  /** Merging it by hand before HQ does by itself, where HQ offers it: a row of its ···. */
+  readonly mergeNow?: CardPress | undefined;
   /**
    * Its Mate can be asked to change it: the reader's next message says what. `held`, the ask keeps
    * its place from the first request to the merge while it cannot be pressed.
@@ -302,7 +305,8 @@ const ROWS: {
   retries: ({ at, merges }, { mate, reader }) => ({
     status: {
       says: `A preview didn’t answer${at === undefined ? "" : ` · ${mate.name} tries again at ${reader.clock(at)}`}${merges ? `, ${THEN_MERGES}` : ""}`,
-      short: { says: "A preview didn’t answer" },
+      // Its row says the way on: what did not answer is the open card's to say.
+      short: { says: merges ? "Tries again" : "A preview didn’t answer" },
     },
   }),
   checking: ({ parts, index, since, again, merges }, { facts }) => {
@@ -438,22 +442,31 @@ export function changeCard(
   });
   const open = work.at === "draft" || work.at === "checking" || work.at === "checked";
   const stop = stopOf(work);
-  const press = row.press ?? heldPress(work, stop, facts);
+  // HQ merges it by itself, now or once its check passes: its folded row, which holds no seat, says it.
+  const mergesAfter =
+    ("merges" in now && now.merges) ||
+    (work.mergesItself === true && (now.is === "said" || now.is === "waits-for"));
+  const status =
+    mergesAfter && row.status !== undefined && row.status.wrong === undefined
+      ? { ...row.status, then: THEN_MERGES }
+      : row.status;
+  const press = row.press ?? heldPress(work, now, stop, facts);
   return {
     now,
     stop,
     last: work.design === true ? 2 : 3,
     moves: row.moves === true,
     ...(row.toward === undefined ? {} : { toward: row.toward }),
-    ...(row.status === undefined || Object.values(row.status).every((part) => part === undefined)
+    ...(status === undefined || Object.values(status).every((part) => part === undefined)
       ? {}
-      : { status: row.status }),
+      : { status }),
     ...(press === undefined ? {} : { press }),
     ...(now.is === "merge-ask"
       ? {
           mergeAsking: { ...now.ask, choices: mergeAskOrder(now.ask.choices, facts.lastMerger) },
         }
       : {}),
+    ...mergeNowOf(work, now, facts),
     reply: replyOf(now, work, reader, row.press),
     mayStop: work.at === "checking" && work.mayStop === true,
     ...(work.at === "live" || facts.links?.kind === "none"
@@ -512,6 +525,19 @@ const repairsMerge = (now: ChangeNow): boolean =>
   (now.trouble?.is === "clash" ||
     (now.trouble?.is === "not-merged" && now.trouble.onceFixed === true));
 
+/** Merging by hand what HQ merges by itself, sooner: only where HQ offers it, and never in the seat. */
+const mergeNowOf = (
+  work: WorkProcess,
+  now: ChangeNow,
+  facts: CardFacts,
+): Pick<ChangeCardModel, "mergeNow"> =>
+  (work.at === "checked" || work.at === "setup") &&
+  work.mergesItself === true &&
+  work.mayMerge === true &&
+  now.is !== "pressed"
+    ? { mergeNow: { ...mergeOffer(work, facts), label: PROCESS_STEP.mergeNow } }
+    : {};
+
 /** The moments whose stop's press keeps its seat: Accept from the first request, then Merge. */
 const SEATED: ReadonlySet<WorkProcess["at"]> = new Set<WorkProcess["at"]>([
   "planning",
@@ -529,14 +555,15 @@ const SEATED: ReadonlySet<WorkProcess["at"]> = new Set<WorkProcess["at"]>([
  */
 function heldPress(
   work: WorkProcess,
+  now: ChangeNow,
   stop: PathStop,
   { releaseGate: gate }: CardFacts,
 ): ChangeCardModel["press"] {
   if (work.at === "merged")
     return releaseUnread(work) && gateUnsaid(gate) ? { held: REVIEW_RELEASE } : undefined;
-  if (!SEATED.has(work.at) || stop > 1) return undefined;
+  if (!(SEATED.has(work.at) || work.mergesItself === true) || stop > 1) return undefined;
   if (stop === 0) return { held: WORK_PRESS_WORDS.accept };
-  return { held: work.fixMerges === true ? MERGES_ONCE_FIXED : MERGE };
+  return { held: mergeWord(work, "trouble" in now && now.trouble !== undefined) };
 }
 
 /** HQ stands it merged and has not read what its next release carries. */
@@ -955,6 +982,16 @@ function noteOf(note: ChangeNote, { mate, reader }: Reading): CardStatus {
   }
 }
 
+const mergeOffer = (
+  work: Extract<WorkProcess, { readonly at: "checked" | "setup" }>,
+  facts: CardFacts,
+): CardPress => ({
+  act: "merge",
+  label: MERGE,
+  toward: 2,
+  does: work.mergeSays ?? mergeAdds(work, facts),
+});
+
 /** The reader's presses where nothing holds it, as HQ offers them, the nearest stop first. */
 function offersOf({ work, reader, facts }: Reading): ReadonlyArray<CardPress> {
   if (work.at === "draft") {
@@ -989,16 +1026,7 @@ function offersOf({ work, reader, facts }: Reading): ReadonlyArray<CardPress> {
   }
   if (work.at !== "checked" && work.at !== "setup") return [];
   return [
-    ...(work.mayMerge === true
-      ? [
-          {
-            act: "merge" as const,
-            label: MERGE,
-            toward: 2 as const,
-            does: work.mergeSays ?? mergeAdds(work, facts),
-          },
-        ]
-      : []),
+    ...(work.mayMerge === true ? [mergeOffer(work, facts)] : []),
     ...((
       work.at === "setup" ? setupDrop(work) : work.nothingToMerge === true && work.mayDrop === true
     )

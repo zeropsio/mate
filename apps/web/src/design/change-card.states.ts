@@ -256,6 +256,10 @@ export default {
     { id: "check-stopped", label: "Its check was stopped: You stopped its check, Accept again" },
     { id: "held-by-draft", label: "Ready, another Draft first: Waits for #1, no Accept" },
     { id: "github-checks", label: "Checked, GitHub's own checks still run: HQ's words, no Merge" },
+    {
+      id: "github-checks-merges",
+      label: "Accepted to merge, GitHub's checks still run: merges automatically, Merge now in ···",
+    },
     { id: "setup-merge", label: "A setup change: Merge alone, at In review" },
     { id: "setup-merged", label: "A setup change merged: where Production takes it" },
     { id: "design-merging", label: "A design's own change: HQ merges it by itself, no Live stop" },
