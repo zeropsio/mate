@@ -228,6 +228,9 @@ const unheardBefore = (state: ConversationState, run: RunRecord): RunRecord | un
   if (before.personBody?.movedTo !== undefined) return undefined;
   // Only its person says again one its turn refused.
   if (isLimitResume(run) && refusedInTurn(before)) return undefined;
+  // The agent never had them, whatever its turn showed.
+  const back = before.personBody?.back;
+  if (refusedInTurn(before) && (back === undefined || back.why === "refused")) return before;
   const lost =
     before.end?.kind === "crashed" ||
     before.end?.kind === "cut-by-restart" ||

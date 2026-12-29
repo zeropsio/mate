@@ -491,6 +491,16 @@ const ENDS: ReadonlyArray<
     { [itemId(r(2), 1)]: "stopped" },
   ],
   [
+    "admission refuses it in the agent's own turn",
+    [...waitsInOwnTurn(ana), refusedSignIn(2)],
+    { [itemId(r(2), 1)]: "refused" },
+  ],
+  [
+    "the agent's own turn is stopped once admission refused it there",
+    [...waitsInOwnTurn(ana), refusedSignIn(2), stop(2), theirTurnEnded],
+    { [itemId(r(2), 1)]: "refused" },
+  ],
+  [
     "the agent's own turn is stopped once it was let in there",
     [...waitsInOwnTurn(ana), prepared(2), stop(2), theirTurnEnded],
     {},
@@ -584,6 +594,30 @@ it("ED-WORDS-RETRIED: Words a Try again says leave the box that took them, so a 
   expect(message(thrice)?.takenBack).toBeUndefined();
   expect(play([...thrice, takeBack(1)]).decision._tag).toBe("Accept");
   expect(message([...first("/review"), ...again(2)])).toMatchObject({ takenBack: true });
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | if (refusedInTurn(before) && (back === undefined || back.why === "refused")) return before; → void back;
+it("ED-WORDS-INTURN: Words refused in the agent's own turn go with a Try again, though that turn showed work of its own; breaks: the press empties the box that took them, and the agent is told only to try again", () => {
+  const step = signal({
+    kind: "item-opened",
+    turn: "bg" as TurnHandle,
+    key: "step",
+    by: { kind: "mate" },
+    body: { kind: "note", text: "On it.", streaming: true, answer: false },
+  });
+  const crash = signal({ kind: "session-exited", reason: "exit 137" });
+  const again: Steps = [
+    ...waitsInOwnTurn(ana),
+    refusedSignIn(2),
+    takeBack(2),
+    step,
+    crash,
+    send("Try again.", { continues: r(2) }),
+  ];
+  expect(play(again).state.runs[r(2)]?.personBody).toMatchObject({ back: { why: "refused" } });
+  expect(play(again).state.runs[r(2)]?.personBody?.takenBack).toBeUndefined();
+  const goes = play([...again, prepared(3), opened(3)]).effects;
+  expect(JSON.stringify(goes)).toMatch(/also.*Try again\./);
 });
 
 // witness: apps/server/src/engine/domain/decide.runs.ts | sayAgain(b, run, "left"); → void sayAgain;

@@ -443,8 +443,9 @@ function messageOf(
       const stopped = item.back !== undefined && item.back.why !== "refused";
       const cameBack = stopped || wentBack(item.runId);
       if (wordsBack && item.delivery.state === "refused" && cameBack) return null;
-      // Taken back after the Stop that left it unread: it never reached the agent.
-      if (wordsBack && item.takenBack !== undefined) return null;
+      // Taken back after the Stop that left it unread: it never reached the agent. One refused in the
+      // agent's own turn stays: nothing else there says why.
+      if (wordsBack && item.takenBack !== undefined && item.back?.why !== "refused") return null;
       // Its session ended before the agent read it: it waits as its sender's own message, drawn once.
       if (item.movedTo !== undefined && item.delivery.state !== "steered") return null;
       // An answer to a question asked by message stands on that question, as every agent's does.
@@ -2358,10 +2359,12 @@ export function wordsBackOf(
       if (withdrawn && !tookBack(run, item)) return [{ ...entry(true), byAnother: true }];
       if (withdrawn) return [entry(true)];
       // A press's words name nothing of their own: the message it went on with goes back.
-      if (!refused || goesOnByPress(run)) return [];
-      return saidAgain(run, item, every, items) === undefined
-        ? [entry(false)]
-        : [{ ...entry(false), saidAgain: true }];
+      if (goesOnByPress(run)) return [];
+      const again = saidAgain(run, item, every, items);
+      const refusedInTurn =
+        run.startedAt !== null && (item.back?.why === "refused" || again !== undefined);
+      if (!refused && !refusedInTurn) return [];
+      return again === undefined ? [entry(false)] : [{ ...entry(false), saidAgain: true }];
     });
   return back.length === 0 ? NO_WORDS_BACK : back;
 }

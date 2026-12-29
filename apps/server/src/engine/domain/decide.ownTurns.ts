@@ -17,6 +17,7 @@ import {
   isAutoCompaction,
   markStarted,
   updatePerson,
+  wordsBack,
   wordsLeft,
 } from "./decide.runs.ts";
 import { chapterTask, takenBrief } from "./decide.taskChange.ts";
@@ -146,13 +147,17 @@ const preparedForAgent = (b: StepBuilder, run: RunRecord): boolean =>
 
 /**
  * The admission of a message waiting in the agent's own turn settled: its words go into that turn,
- * or read refused, and the turn runs on. One the session no longer takes waits for the turn's end.
+ * or come back to their sender refused, and the turn runs on. One the session no longer takes waits
+ * for the turn's end.
  */
 export const admittedInTurn = (b: StepBuilder, run: RunRecord, refusal: string | null): void => {
   const { session } = b.state;
   // Its turn's end gives the words back (`endRun`).
   if (run.stopAsked !== null) return;
-  if (preparedForAgent(b, run) && refusal !== null) return updatePerson(b, run, "refused", refusal);
+  if (preparedForAgent(b, run) && refusal !== null) {
+    const back = wordsBack(run, { kind: "failed", reason: refusal, next: null }, b.now);
+    return updatePerson(b, run, "refused", refusal, back);
+  }
   if (session === null || session.id !== run.sessionId || b.state.closing !== null) return;
   if (misfit(b.state, session, run) !== null) return;
   if (!preparedForAgent(b, run)) return askAdmission(b, run);

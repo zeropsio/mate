@@ -433,6 +433,37 @@ it("PJ-WORDSBACK-INTURN: A message stopped as it waited in the agent's own turn 
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (wordsBack && item.takenBack !== undefined && item.back?.why !== "refused") return null; → if (wordsBack && item.takenBack !== undefined) return null;
+it("PJ-WORDSBACK-INTURN-REFUSED: A message refused in the agent's own turn goes back to its author while that turn runs on, and stays where it was sent with why, also once a composer took it; a Try again takes it up; breaks: the words stand in no composer, or nobody reads why they were not delivered", () => {
+  const why = "Your sign-in has expired.";
+  const refused = (patch: object, retried = false) =>
+    held({
+      runs: [
+        engineRun("thread-ada", 1, retried ? {} : { state: "running", end: null }),
+        ...(retried ? [engineRun("thread-ada", 2, { joins: run1 as never })] : []),
+      ],
+      items: [
+        personItem(run1, 1, "Also the header", {
+          delivery: { state: "refused", at: null, why },
+          ...patch,
+        } as never),
+        ...(retried ? [personItem("thread-ada/r/2", 1, "Try again.", { seq: 2 })] : []),
+      ],
+    });
+  const back = (state: ReturnType<typeof refused>) =>
+    engineWordsBack.derive(readsOfState(state), key);
+  const drawn = (state: ReturnType<typeof refused>) => thread(state)?.messages[0];
+  const kept = { back: { why: "refused", by: null, at: 1 } };
+  expect(back(refused(kept))).toMatchObject([{ text: "Also the header", withdrawn: false }]);
+  const taken = refused({ ...kept, takenBack: true });
+  expect(back(taken)).toMatchObject([{ taken: true }]);
+  for (const state of [refused(kept), taken])
+    expect(drawn(state)).toMatchObject({ text: "Also the header", notDelivered: { why } });
+  for (const patch of [kept, {}])
+    expect(back(refused(patch, true))).toMatchObject([{ saidAgain: true }]);
+  expect(back(refused({}))).toEqual([]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.takenBack === true && item.back === undefined) return [entry(true)]; → if (item.takenBack === true) return [entry(true)];
 it("PJ-WORDSBACK-TAKEN: A message whose words came back names its run and item, and says when a composer took them, still refused or cancelled by another as before; one from a Mate that keeps none of that names neither; breaks: a page asks an older Mate for what it refuses, or a refused message taken in one window reads as withdrawn in the next", () => {
   const back = (patch: object) =>

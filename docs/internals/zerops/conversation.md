@@ -301,13 +301,13 @@ where a test sentence names that row, and updates the row in the same commit.
   that opened a card of its own. One on its way as the turn is stopped is not sent again. _Held by:_
   CS-NOT-DELIVERED, CS-RECEIPT-REFUSED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY, ED-STEER-LATE,
   ED-STEER-DROPPED, ED-STEER-STOPPED
-- A message that meets a turn the agent opened itself enters it once its admission settles. Refused,
-  it says "Not delivered: <reason>" where it stands and comes back to no composer; stopped first, its
-  words come back to its sender; its turn over first, it goes as its sender's next message, at the
-  place it was sent.
+- A message that meets a turn the agent opened itself enters it once its admission settles. Refused
+  or stopped first, its words come back to its sender's composer; refused, it also says "Not
+  delivered: <reason>" where it stands, as the turn runs on and nothing else says why. Its turn over
+  first, it goes as its sender's next message, at the place it was sent.
   _Why:_ The agent worked on it without knowing its branch, and its refusal was said to nobody.
   _Held by:_ ED-INTURN-READY, ED106, ED-INTURN-MOVES, ED-INTURN-STOPPED, ED-INTURN-STOPPED-REFUSED,
-  ED-INTURN-ORDER
+  ED-WORDS-REFUSED, ED-WORDS-INTURN, PJ-WORDSBACK-INTURN-REFUSED, ED-INTURN-ORDER
 - A message that goes again by itself changes only the model or mode its person changed at the press,
   and only while the conversation still stands as it showed then. Once out, it ends its composer's
   aim. _Why:_ A late resend put Full access back over a Supervised chosen on another device, and

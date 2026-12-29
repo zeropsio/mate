@@ -479,10 +479,11 @@ export const updatePerson = (
 };
 
 /**
- * Whose words come back as their run ends before any agent had them. A press that goes on with a
- * run (Try again) says nothing of its own: refused, the message it went on with stays back.
+ * Whose words come back as their run ends, or is refused in the agent's own turn, before any agent
+ * had them. A press that goes on with a run (Try again) says nothing of its own: refused, the
+ * message it went on with stays back.
  */
-const wordsBack = (run: RunRecord, end: RunEnd, at: number): PersonBody["back"] => {
+export const wordsBack = (run: RunRecord, end: RunEnd, at: number): PersonBody["back"] => {
   // In the agent's own turn its run began, and its words are still here (`waitsInTurn`).
   const here = waitsInTurn(run);
   if (!ownWords(run) || (!here && run.startedAt !== null)) return undefined;
