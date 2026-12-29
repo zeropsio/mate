@@ -35,6 +35,7 @@ export default {
       id: "watcher-stopped",
       label: "Watching a teammate whose Mate is stopped: Start is here too",
     },
+    { id: "not-delivered", label: "Two messages that did not arrive, no reason known" },
     { id: "change-refused", label: "A draft opened on a later try" },
     { id: "change-unresolved", label: "A draft the Mate couldn't prepare for review" },
     { id: "change-limit", label: "A draft refused by the open limit" },

@@ -92,6 +92,61 @@ export const watchedConversation: ComponentProps<typeof ConversationTranscript> 
   },
 };
 
+const undelivered = (
+  id: string,
+  createdAt: string,
+  text: string,
+  state: "refused" | "unknown",
+): TimelineEntry => ({
+  id,
+  kind: "message",
+  createdAt,
+  message: {
+    id: MessageId.make(id),
+    role: "user",
+    text,
+    turnId: TurnId.make(`run-${id}`),
+    createdAt,
+    updatedAt: createdAt,
+    streaming: false,
+    notDelivered: { state },
+  },
+});
+
+/** Two messages that did not arrive, neither with a reason: one refused, one whose send broke off. */
+export const undeliveredConversation: ComponentProps<typeof ConversationTranscript> = {
+  timeline: {
+    ...watchedConversation.timeline,
+    timeline: {
+      ...watchedConversation.timeline.timeline,
+      timelineEntries: [
+        ...entries,
+        undelivered(
+          "ask-refused",
+          "2026-11-20T09:20:00.000Z",
+          "Show how many are left, too.",
+          "refused",
+        ),
+        undelivered(
+          "ask-unknown",
+          "2026-11-20T09:24:00.000Z",
+          "And sort the list by name.",
+          "unknown",
+        ),
+      ],
+      // Both runs came and ended: that alone never says the agent had the message.
+      latestTurn: {
+        turnId: TurnId.make("run-ask-unknown"),
+        state: "error",
+        startedAt: "2026-11-20T09:24:00.000Z",
+        completedAt: "2026-11-20T09:24:10.000Z",
+      },
+      routeThreadKey: `${environmentId}:design-undelivered`,
+      watching: false,
+    },
+  },
+};
+
 /**
  * A screenshot's address in the answer's markdown (`public/design-fixtures`), drawn as a Mate's own
  * picture is: an address on its asset path holds a picture's room (`DirectMarkdownImage`). The path

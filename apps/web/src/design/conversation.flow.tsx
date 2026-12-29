@@ -10,6 +10,7 @@ import {
   watchedAsksConversation,
   refusedChangeConversation,
   carriedChangeConversation,
+  undeliveredConversation,
   unresolvedChangeConversation,
   watchedConversation,
 } from "./conversation.fixtures";
@@ -53,6 +54,11 @@ export default defineFlow(states, {
     "change-refused": refusedChangeConversation,
     "change-unresolved": unresolvedChangeConversation,
     "carried-draft": carriedChangeConversation,
+    "not-delivered": {
+      kind: "route",
+      props: undeliveredConversation,
+      route: { path: "/conversation", entry: "/conversation" },
+    },
     "watcher-shared-name": {
       kind: "route",
       props: {
