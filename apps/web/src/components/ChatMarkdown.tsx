@@ -3048,9 +3048,15 @@ const CHAT_MARKDOWN_COMPONENTS = {
     const { cwd, threadRef, ownOrigins } = use(ChatMarkdownRendererContext);
     const drawPicture = use(MarkdownPictureContext);
     const writer = use(WordsOfAnotherMateContext);
+    const kept = use(MarkdownPictureSizesContext);
     const srcString = typeof src === "string" ? normalizeMarkdownLinkDestination(src) : "";
     const altText = alt ?? "";
-    if (writer !== null && namesWritersOwnPicture(srcString))
+    // One that came with the words is kept here, and drawn as this Mate's own are.
+    if (
+      writer !== null &&
+      namesWritersOwnPicture(srcString) &&
+      toldOfPicture(kept, { source: srcString, path: srcString })?.asset === undefined
+    )
       return <PictureElsewhere alt={altText} writer={writer} />;
     const imageSource = classifyMarkdownImageSource(srcString, cwd, ownOrigins);
     if (imageSource._tag === "Remote" && drawPicture === null) {

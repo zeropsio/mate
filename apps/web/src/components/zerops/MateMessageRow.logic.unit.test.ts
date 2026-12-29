@@ -2,7 +2,10 @@ import { RegistryContext } from "@effect/atom-react";
 import { AtomRegistry } from "effect/reactivity";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import ChatMarkdown, { WordsOfAnotherMateContext } from "../ChatMarkdown";
+import ChatMarkdown, {
+  MarkdownPictureSizesContext,
+  WordsOfAnotherMateContext,
+} from "../ChatMarkdown";
 import { mateMessageNoticeHeading, mateMessageSenderName } from "@t3tools/contracts";
 import { failedTryOnMain } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import { noticeStackLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -232,7 +235,7 @@ it("MN-NOTICEENDED: A notice of a change that merged, was dropped or moved on is
   });
 });
 
-// witness: apps/web/src/components/ChatMarkdown.tsx |     if (writer !== null && namesWritersOwnPicture(srcString)) →     if (false)
+// witness: apps/web/src/components/ChatMarkdown.tsx |       namesWritersOwnPicture(srcString) && →       false &&
 it("MN-PICTUREELSEWHERE: In another Mate's words a picture of its own (a kept id, a file) is never asked for here: its caption stands on a line of its own, with where it is, and a picture by address stands as written; breaks: Juno's answer names its shot-75 and the reader is shown the reader's own shot-75, an old page of another design, as Juno's proof", () => {
   const words = [
     "The phone version is in photos-phone.html.",
@@ -262,4 +265,32 @@ it("MN-PICTUREELSEWHERE: In another Mate's words a picture of its own (a kept id
     markup.includes("<img"),
     markup.includes('shot-75"'),
   ]).toEqual([true, true, false, false]);
+});
+
+// witness: apps/web/src/components/ChatMarkdown.tsx |       toldOfPicture(kept, { source: srcString, path: srcString })?.asset === undefined →       true
+it("MN-PICTURECAME: In another Mate's words a picture of its own that came with them is drawn from the copy kept here, and one that did not keeps its caption; breaks: Juno's answer carries its screenshot and the reader still sees only its caption", () => {
+  const markup = renderToStaticMarkup(
+    createElement(
+      RegistryContext,
+      { value: AtomRegistry.make() },
+      createElement(
+        WordsOfAnotherMateContext,
+        { value: "Juno" },
+        createElement(
+          MarkdownPictureSizesContext,
+          { value: [{ target: "shot-75", asset: "mate-asset:kept-75", width: 390, height: 844 }] },
+          createElement(ChatMarkdown, {
+            cwd: "/var/www",
+            text: "![Add photos on a phone](shot-75)\n\n![Cart](shot-76)",
+            threadRef: { environmentId: "env-reader", threadId: "thread-reader" } as never,
+            variant: "answer",
+          }),
+        ),
+      ),
+    ),
+  );
+  expect([
+    markup.includes("Add photos on a phone · in Juno&#x27;s conversation"),
+    markup.includes("Cart · in Juno&#x27;s conversation"),
+  ]).toEqual([false, true]);
 });

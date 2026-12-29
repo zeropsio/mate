@@ -56,7 +56,10 @@ import { useHqAppDetail } from "../../zerops/useHqAppDetail";
 import { useLinkedChange } from "../../zerops/useLinkedChange";
 import { useMateLook } from "../../zerops/useMateLook";
 import { useOpenMate } from "../../zerops/useOpenMate";
-import ChatMarkdown, { WordsOfAnotherMateContext } from "../ChatMarkdown";
+import ChatMarkdown, {
+  MarkdownPictureSizesContext,
+  WordsOfAnotherMateContext,
+} from "../ChatMarkdown";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import type { AwaitedMateAnswer, MessagesTimelineRow } from "../chat/timelineRows/row";
 import { TimelineRowCtx } from "../chat/timelineContext";
@@ -382,15 +385,17 @@ function PeerMessageRow({
       toggle={answered ? { open, onToggle: () => setOpen((shown) => !shown) } : undefined}
     >
       <FoldedWords folds={folds}>
-        {/* Its words are that Mate's: a picture they name of its own is not read here. */}
+        {/* Its words are that Mate's: a picture they name of its own is read here only where it came with them. */}
         <WordsOfAnotherMateContext value={name}>
-          <ChatMarkdown
-            cwd={markdownCwd}
-            skills={skills}
-            text={text}
-            threadRef={threadRef}
-            variant="answer"
-          />
+          <MarkdownPictureSizesContext value={item.pictures}>
+            <ChatMarkdown
+              cwd={markdownCwd}
+              skills={skills}
+              text={text}
+              threadRef={threadRef}
+              variant="answer"
+            />
+          </MarkdownPictureSizesContext>
         </WordsOfAnotherMateContext>
       </FoldedWords>
     </SpeakerTurn>
