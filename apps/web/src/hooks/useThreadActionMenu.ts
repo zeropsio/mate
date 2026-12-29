@@ -78,6 +78,7 @@ export function useThreadActionMenu(input: {
         if (!thread) return;
         const items = buildThreadActionMenuItems({
           branch: thread.branch ?? null,
+          completedAt: thread.latestTurn?.completedAt ?? null,
           // The chat header has no project-scoped thread list behind the
           // menu, so the "Filter by project" affordance is sidebar-only.
           projectFilter: null,
