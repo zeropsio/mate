@@ -98,6 +98,12 @@ function ClosingRoom({ children }: { readonly children: ReactNode }) {
 }
 
 /**
+ * A message's widest: four fifths of its row, and always the room its foot's time and copy take
+ * beside it. Set by the row alone: a mark that comes or goes at the foot never moves its words.
+ */
+const BUBBLE_ROOM = "max-w-[min(80%,calc(100%-5rem))]";
+
+/**
  * A message waiting for the running turn: a dashed user bubble with icon
  * actions inside it. The dashed outline and the clock carry the state; the
  * timing reads from the clock's tooltip.
@@ -121,7 +127,7 @@ export function QueuedMessageTimelineRow({
   });
   return (
     <div className="flex flex-col items-end" data-queued-message-id={queuedMessage.id}>
-      <MessageBubble className="max-w-4/5" queued>
+      <MessageBubble className={BUBBLE_ROOM} queued>
         {text.length > 0 ? (
           <UserMessageBody
             text={text}
@@ -340,7 +346,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
         {/* One bubble for every message: a message sent as a turn ended can
           become the next turn's opener, and it must not change its size. */}
         <MessageBubble
-          className="relative max-w-4/5"
+          className={cn("relative shrink-0", BUBBLE_ROOM)}
           data-message-aside={row.aside ? "true" : undefined}
           queued={row.receipt === "queued"}
         >
@@ -421,18 +427,21 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
           )}
         </MessageBubble>
         {/* One foot line, on the bubble's last line (its bottom padding below it): the time,
-          its presses and the receipt, every mark in the same box, centred on the time. */}
-        <div className="mb-2.5 flex h-6 shrink-0 items-center">
+          its presses and the receipt, every mark in the same box, centred on the time. In a
+          narrow chat the time wraps before the bubble gives up any room. */}
+        <div className="mb-2.5 flex h-6 min-w-0 flex-1 items-center justify-end">
           <div className="flex items-center gap-1 text-caption tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100">
             <Tooltip>
-              <TooltipTrigger render={<Text render={<p />} variant="meta" />}>
+              <TooltipTrigger
+                render={<Text className="text-end leading-3" render={<p />} variant="meta" />}
+              >
                 {formatDayAwareTimestamp(row.message.createdAt, ctx.timestampFormat)}
               </TooltipTrigger>
               <TooltipPopup>
                 {formatChatTimestampTooltip(row.message.createdAt, ctx.timestampFormat)}
               </TooltipPopup>
             </Tooltip>
-            <div className="flex items-center">
+            <div className="flex shrink-0 items-center">
               {displayedUserMessage.copyText && (
                 <MessageCopyButton text={displayedUserMessage.copyText} />
               )}
