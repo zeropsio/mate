@@ -768,7 +768,7 @@ function RightNow({
               </LogoTile>
             }
             line={
-              level === "unknown"
+              level === "unknown" || (level === "lend" && !one.computer.confined)
                 ? undefined
                 : level === "files"
                   ? `Ask ${mateName} for a file, or leave it one in the folder.`
