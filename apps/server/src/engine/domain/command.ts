@@ -358,8 +358,8 @@ export type Command =
   /** The person takes back their message while it still waits: refused once an agent has it. */
   | { readonly _tag: "Withdraw"; readonly runId: RunId }
   /**
-   * The person takes back their message steered into a turn they stopped before its agent read
-   * it; `again`: sent again as a turn of its own.
+   * A composer took the words of its author's message that no agent had: one whose run ended before
+   * it (`back`), or one a Stop left unread in its turn (`delivery.unread`).
    */
   | { readonly _tag: "TakeBack"; readonly itemId: ItemId }
   /**

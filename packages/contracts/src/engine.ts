@@ -872,10 +872,21 @@ const itemBodyFields = {
      */
     first: Schema.optionalKey(Schema.Struct({ seq: Schema.Int, at: Millis })),
     /**
-     * Left unread by a Stop, then taken back by the person (`TakeBack`): its words went back to
-     * their composer, to change or send again. Drawn nowhere: it never reached the agent.
+     * Its words are in its author's composer (`TakeBack`): left unread by a Stop, or `back`. Drawn
+     * nowhere, for no agent had it. A Try again that says it takes it off.
      */
     takenBack: Schema.optionalKey(Schema.Literal(true)),
+    /**
+     * Its run ended before any agent had it: its words are its author's, until a composer took them
+     * (`takenBack`). `by`: whose Stop it was, null where admission or its session refused it.
+     */
+    back: Schema.optionalKey(
+      Schema.Struct({
+        why: forwardCompatibleLiterals(["refused", "withdrawn", "stopped"]),
+        by: Schema.NullOr(Principal),
+        at: Millis,
+      }),
+    ),
     delivery: Schema.Struct({
       /** `unknown`: a restart cut its send mid-flight; it may or may not have arrived. */
       state: forwardCompatibleLiterals(["queued", "delivered", "steered", "refused", "unknown"]),
@@ -2298,6 +2309,8 @@ const rejectionReasons = [
   "run-continued",
   /** A press that goes on with a run that did not break off, or that newer work came after. */
   "nothing-to-continue",
+  /** Another person's message: only its author takes it back. */
+  "not-yours",
   "unknown",
 ] as const;
 const knownRejectionReasons = new Set<string>(rejectionReasons);

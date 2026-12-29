@@ -261,6 +261,28 @@ const saidIn = (
 };
 
 /**
+ * The words a Try again says leave the composer that took them (`takenBack`): refused in their
+ * turn, they come back once more.
+ */
+export const sayAgain = (b: StepBuilder, run: RunRecord): void => {
+  const { lost } = saidIn(b.state, run);
+  if (lost === undefined || isSlashCommand(lost.text)) return;
+  for (
+    let before = unheardBefore(b.state, run);
+    before !== undefined;
+    before = unheardBefore(b.state, before)
+  ) {
+    for (const id of [before.id, ...before.folded.map(({ runId }) => runId)]) {
+      const { trigger, personBody } = b.state.runs[id] ?? {};
+      if (trigger?.kind !== "person" || personBody?.back === undefined) continue;
+      const { takenBack, ...body } = personBody;
+      if (takenBack === undefined) continue;
+      b.emit({ _tag: "ItemUpdated", runId: id, itemId: trigger.itemId, body });
+    }
+  }
+};
+
+/**
  * What a run's turn says and carries: its own words and files, after those the agent may never have
  * had. "Try again" or "Continue where you left off" alone would name nothing.
  */

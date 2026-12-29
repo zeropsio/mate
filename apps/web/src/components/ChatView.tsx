@@ -2241,6 +2241,8 @@ function ConversationView(props: ChatViewProps) {
       : `${activeThreadRef.environmentId}:${activeThreadRef.threadId}`;
   // A refused message's words leave the composer once a Try again says them, or they would be sent
   // twice; its mark goes back, so a try refused too brings them again.
+  const keepsWordsBack =
+    activeEnvironment?.serverConfig?.environment.capabilities.wordsBack === true;
   const wordsBackSeen = useRef({ conversationKey, wordsBack });
   useLayoutEffect(() => {
     const before = wordsBackSeen.current;
@@ -2277,6 +2279,14 @@ function ConversationView(props: ChatViewProps) {
       prompt,
       detectTrigger: true,
     });
+    // This composer has them now, so no other takes them. Nothing shows whether the Mate heard it.
+    if (keepsWordsBack)
+      for (const { runId, itemId } of here.items)
+        if (runId !== undefined && itemId !== undefined)
+          void withdrawMessage({
+            environmentId: activeThreadRef.environmentId,
+            input: { threadId: activeThreadRef.threadId, runId, itemId },
+          });
     // Send again: the composer sends them as its own (it waits while their pictures are read);
     // with other words already there it leaves them all for the person to send.
     const again = here.items.filter((item) => sendAgainRef.current.delete(item.messageId));
@@ -2289,8 +2299,10 @@ function ConversationView(props: ChatViewProps) {
     composerHasPrompt,
     composerRef,
     conversationKey,
+    keepsWordsBack,
     newestRecovered,
     newestTaken,
+    withdrawMessage,
     wordsBack,
     resetLocalDispatch,
   ]);

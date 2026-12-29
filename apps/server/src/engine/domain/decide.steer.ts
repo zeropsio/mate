@@ -17,7 +17,7 @@ import type { ConversationState, RunRecord } from "./state.ts";
 import { againWith, calledWith, requeuedWith, steeredWith, toldWith } from "./told.ts";
 import { Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { isSteeredItem, queueSteered } from "./decide.queue.ts";
-import { actsForSomeone, admitNext, isAutoCompaction } from "./decide.runs.ts";
+import { actsForSomeone, admitNext, isAutoCompaction, refuseAnothers } from "./decide.runs.ts";
 import type { ItemFrom } from "@t3tools/contracts";
 import { TYPED, typedAbout } from "./itemFrom.ts";
 import { applyTurnSettings } from "./decide.settings.ts";
@@ -172,13 +172,28 @@ export const requeue = (b: StepBuilder, command: Extract<Command, { _tag: "Reque
 };
 
 /**
- * The person takes back their message a Stop left unread (`delivery.unread` `waits`, the engine's
- * own verdict at the Stop): it closes, drawn nowhere, and its words go back to their composer, to
- * change or send again as their own send. Refused once a later run lapsed it, or for any other.
+ * A composer took the words of its author's message, to change or send again as their own send:
+ * one whose words came back (`back`), or one a Stop left unread (`delivery.unread` `waits`, the
+ * engine's own verdict at the Stop), which closes. Drawn nowhere from then on. Refused once taken,
+ * once a later run lapsed the unread one, or for any other.
  */
 export const takeBack = (b: StepBuilder, command: Extract<Command, { _tag: "TakeBack" }>): void => {
   actsForSomeone(b);
   if (b.state.archived) throw new Rejected("archived");
+  const run = Object.values(b.state.runs).find(
+    ({ trigger }) => trigger.kind === "person" && trigger.itemId === command.itemId,
+  );
+  if (run?.personBody?.back !== undefined && run.personBody.takenBack === undefined) {
+    refuseAnothers(b, run.principal);
+    b.emit({
+      _tag: "ItemUpdated",
+      runId: run.id,
+      itemId: command.itemId,
+      body: { ...run.personBody, takenBack: true },
+    });
+    b.result = { ...b.result, runId: run.id, itemId: command.itemId };
+    return;
+  }
   const item = b.state.items[command.itemId];
   if (
     item === undefined ||
@@ -187,7 +202,8 @@ export const takeBack = (b: StepBuilder, command: Extract<Command, { _tag: "Take
     item.body.delivery.unread !== "waits" ||
     item.body.takenBack !== undefined
   )
-    throw new Rejected("unknown-run", "No message a Stop left unread has that id.");
+    throw new Rejected("unknown-run", "No message that can be taken back has that id.");
+  if (item.by.kind === "person") refuseAnothers(b, item.by.principal);
   b.emit({
     _tag: "ItemClosed",
     runId: item.runId,

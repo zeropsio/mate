@@ -561,8 +561,8 @@ export const EngineStopInput = Schema.Struct({
   waiting: Schema.optionalKey(Schema.Array(RunId)),
   withdraw: Schema.optionalKey(Schema.Literal(true)),
   /**
-   * With `withdraw`: the person takes back their message a Stop left unread in the named run
-   * (`delivery.unread`). An engine before this field reads it as a Withdraw of that ended run,
+   * With `withdraw`: the person takes back their message that no agent had in the named run: one
+   * a Stop left unread (`delivery.unread`), or one whose words came back (`back`). An engine before this field reads it as a Withdraw of that ended run,
    * and refuses it.
    */
   itemId: Schema.optionalKey(ItemId),

@@ -412,6 +412,41 @@ it("PJ-WORDSBACK-OTHERS: A message taken back while it waited says when someone 
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.takenBack === true && item.back === undefined) return [entry(true)]; → if (item.takenBack === true) return [entry(true)];
+it("PJ-WORDSBACK-TAKEN: A message whose words came back names its run and item, and says when a composer took them, still refused or cancelled by another as before; one from a Mate that keeps none of that names neither; breaks: a page asks an older Mate for what it refuses, or a refused message taken in one window reads as withdrawn in the next", () => {
+  const back = (patch: object) =>
+    engineWordsBack.derive(
+      readsOfState(
+        held({
+          runs: [
+            engineRun("thread-ada", 1, {
+              startedAt: null,
+              end: { kind: "failed", reason: "Claude's sign-in has expired.", next: null },
+            }),
+          ],
+          items: [
+            personItem(run1, 1, "Start work", {
+              delivery: { state: "refused", at: null },
+              ...patch,
+            }),
+          ],
+        }),
+      ),
+      key,
+    );
+  const said = {
+    messageId: `send-${run1}-1`,
+    text: "Start work",
+    withdrawn: false,
+    attachments: [],
+  };
+  const kept = { back: { why: "refused", by: null, at: 1 } };
+  const ids = { runId: run1, itemId: `${run1}/i/1` };
+  expect(back({})).toEqual([said]);
+  expect(back(kept)).toEqual([{ ...said, ...ids }]);
+  expect(back({ ...kept, takenBack: true })).toEqual([{ ...said, ...ids, taken: true }]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (!carried) return undefined; → void carried;
 it("PJ-STEER-RETRIED: A message its agent never took while the turn ran stays marked not delivered when a Try again goes on with that turn, for the retry says only the turn's own message and those folded into it; breaks: the mark goes and nobody learns the agent never read those words", () => {
   const run2 = "thread-ada/r/2";

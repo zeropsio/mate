@@ -2327,6 +2327,13 @@ export function wordsBackOf(
         ...(sent === item ? {} : { sentId: personMessageId(sent) }),
         text: item.text,
         withdrawn,
+        ...(item.back === undefined
+          ? {}
+          : {
+              runId: item.runId as string,
+              itemId: item.id,
+              ...(item.takenBack === true ? { taken: true as const } : {}),
+            }),
         ...(board ? { forBoard: true as const } : {}),
         attachments: item.attachments,
         ...(item.from.kind === "aimed" && item.from.about?.kind === "change"
@@ -2334,7 +2341,7 @@ export function wordsBackOf(
           : {}),
       });
       // Taken back after the Stop that left it unread: its words go back as a withdrawn one's do.
-      if (item.takenBack === true) return [entry(true)];
+      if (item.takenBack === true && item.back === undefined) return [entry(true)];
       if (item.delivery.state !== "refused") return [];
       const own = runs.get(item.runId);
       // A message folded into a later run's turn went, or went back, with that run.

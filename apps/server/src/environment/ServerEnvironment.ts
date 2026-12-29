@@ -108,6 +108,7 @@ const makeServerEnvironmentCapabilities = (
     pageRead: true,
     voiceSession: true,
     computersInWords: true,
+    wordsBack: true,
     designWriting: true,
     mateEngine: { protocol: MATE_ENGINE_PROTOCOL },
   };

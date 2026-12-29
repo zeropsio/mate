@@ -445,6 +445,11 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       for (const item of Object.values(ended.items)) {
         if (item.body.kind === "person" && item.runId !== null) needed.add(item.runId);
       }
+      // Words that came back stay their author's until a composer took them.
+      for (const run of Object.values(ended.runs)) {
+        if (run.personBody?.back !== undefined && run.personBody.takenBack === undefined)
+          needed.add(run.id);
+      }
       const dropped = new Set(all.slice(0, -KEPT_ENDED_RUNS).filter((id) => !needed.has(id)));
       const pruned = new Set<string | null>([...dropped].filter((id) => id !== state.latestRunId));
       const prune = pruned.size > 0;

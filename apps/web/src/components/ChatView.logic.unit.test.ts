@@ -266,6 +266,33 @@ it("RPB-REFUSED-AIM: Refused words go back with the Draft they were aimed at whe
   expect(aim([message("m1", about)], true)).toBeUndefined();
 });
 
+// witness: apps/web/src/components/ChatView.logic.ts | if (back.taken !== true) return true; → if (back.taken !== undefined) return true;
+it("RPB-TAKEN: Words another window took go into no box and leave no mark here, and Try again still takes them out of the one that holds them; breaks: the same words stand in two windows and go to the agent twice, or stay in the box after Try again sent them", () => {
+  const refused: EngineWordsBack = {
+    messageId: "m1",
+    text: "Fix the footer",
+    withdrawn: false,
+    attachments: [],
+  };
+  const taken: EngineWordsBack = { ...refused, taken: true };
+  const takenBackHere = new Set(["m2"]);
+  const sentHere = new Set(["m1", "m2"]);
+  const here = (back: ReadonlyArray<EngineWordsBack>) =>
+    wordsBackHere({
+      composerHolds: false,
+      composerAimed: false,
+      back,
+      takenBackHere,
+      sentHere,
+    });
+  expect(here([taken, { ...taken, messageId: "m2", withdrawn: true }])).toBeNull();
+  expect([...takenBackHere, ...sentHere]).toEqual([]);
+  // The try that says them is refused: they are nobody's again, and no mark here claims them.
+  expect(here([refused])).toBeNull();
+  const again: EngineWordsBack = { ...refused, saidAgain: true };
+  expect(takenUpSince([taken], [again])).toEqual([again]);
+});
+
 /** A focused button, drawn with a keyboard focus ring or without one. */
 const button = (focusRing: boolean) => ({
   tagName: "BUTTON",

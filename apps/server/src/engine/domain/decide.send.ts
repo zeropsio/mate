@@ -20,8 +20,8 @@ import { ENGINE_ACTOR, Rejected, type StepBuilder, isLive } from "./decide.step.
 import { sleepingTurn } from "./decide.asleep.ts";
 import { workLives } from "./decide.lostWork.ts";
 import { turnDueWakeId, closeSession } from "./decide.sessions.ts";
-import { cutWork, queueRun } from "./decide.queue.ts";
-import { admitNext, endRun, actsForSomeone } from "./decide.runs.ts";
+import { cutWork, queueRun, sayAgain } from "./decide.queue.ts";
+import { admitNext, endRun, actsForSomeone, refuseAnothers } from "./decide.runs.ts";
 import { applyTurnSettings, refuseOverWork } from "./decide.settings.ts";
 import { steerInto } from "./decide.steer.ts";
 import { takenBrief } from "./decide.taskChange.ts";
@@ -83,6 +83,7 @@ export const send = (
     ...(command.locale === undefined ? {} : { locale: command.locale }),
     ...(command.about === undefined ? {} : { about: command.about }),
   });
+  if (continues !== undefined) sayAgain(b, b.run(run));
   if (taskId !== undefined) {
     b.emit({ _tag: "TaskTakeHeld", taskId, runId: run, fromHq: command.takenFromHq === true });
   }
@@ -259,6 +260,7 @@ const withdrawRun = (b: StepBuilder, run: RunRecord): void => {
 export const withdraw = (b: StepBuilder, target: RunId): void => {
   const run = b.state.runs[target];
   if (run === undefined) throw new Rejected("unknown-run");
+  refuseAnothers(b, run.principal);
   if (run.state === "admitted" && run.folded.length === 0 && ownWords(run)) {
     // Its session still opens or its sender is still let in: it waits again first, so it reads as
     // taken back, never as a turn that was stopped.

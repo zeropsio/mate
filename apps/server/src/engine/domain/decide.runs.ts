@@ -8,6 +8,7 @@ import {
   type ItemActor,
   type ItemBody,
   type PersonAttachment,
+  type Principal,
   type RotateSessionReason,
   type RequestId,
   type RunEnd,
@@ -25,6 +26,8 @@ import {
   crewCarriesOn,
   type ConversationState,
   type OpenItem,
+  ownWords,
+  type PersonBody,
   type RunRecord,
   helperStillCalls,
   modeFor,
@@ -441,24 +444,43 @@ export const updatePerson = (
   delivery: Delivery,
   /** Why it was not delivered, where that is known. */
   why?: string,
+  back?: PersonBody["back"],
 ) => {
   if (run.personBody === null || run.trigger.kind !== "person") return;
   const at = delivery === "queued" ? null : b.now;
   const said = { state: delivery, at, ...(why === undefined ? {} : { why }) };
+  const cameBack = back === undefined ? {} : { back };
   b.emit({
     _tag: "ItemUpdated",
     runId: run.id,
     itemId: run.trigger.itemId,
-    body: { ...run.personBody, delivery: said },
+    body: { ...run.personBody, delivery: said, ...cameBack },
   });
   for (const message of run.folded) {
     b.emit({
       _tag: "ItemUpdated",
       runId: message.runId,
       itemId: message.itemId,
-      body: { ...message.body, delivery: said },
+      body: { ...message.body, delivery: said, ...cameBack },
     });
   }
+};
+
+/**
+ * Whose words come back as their run ends before any agent had them. A press that goes on with a
+ * run (Try again) says nothing of its own: refused, the message it went on with stays back.
+ */
+const wordsBack = (run: RunRecord, end: RunEnd, at: number): PersonBody["back"] => {
+  if (!ownWords(run) || run.startedAt !== null) return undefined;
+  if (end.kind === "failed")
+    return run.joins === null ? { why: "refused", by: null, at } : undefined;
+  if (end.kind !== "stopped" || run.admittedAt !== null) return undefined;
+  if (end.by.kind !== "person" && end.by.kind !== "mate") return undefined;
+  const author =
+    end.by.kind === "person" &&
+    run.principal.kind === "person" &&
+    end.by.subject === run.principal.subject;
+  return { why: author ? "withdrawn" : "stopped", by: end.by, at };
 };
 
 /**
@@ -514,7 +536,14 @@ export const endRun = (
   }
   cancelWatchdog(b, run, "run ended");
   if (run.personBody?.delivery.state === "queued") {
-    updatePerson(b, run, run.state === "sending" ? unsent : "refused");
+    const said = run.state === "sending" ? unsent : "refused";
+    updatePerson(
+      b,
+      run,
+      said,
+      undefined,
+      said === "refused" ? wordsBack(run, end, b.now) : undefined,
+    );
   }
   if (stopped) forgetUndrawn(b, "the person stopped its run");
   b.emit({ _tag: "RunEnded", runId: run.id, end, source, ...facts });
@@ -655,6 +684,13 @@ export const markStarted = (
       state: "answered",
     });
   }
+};
+
+/** Only a message's author takes it back; a Mate takes back what it sent as before. */
+export const refuseAnothers = (b: StepBuilder, author: Principal): void => {
+  const presser = b.envelope.principal;
+  if (author.kind === "person" && presser.kind === "person" && author.subject !== presser.subject)
+    throw new Rejected("not-yours", "Only its author can take it back.");
 };
 
 /**

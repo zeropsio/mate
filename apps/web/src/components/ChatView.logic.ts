@@ -1286,7 +1286,14 @@ export function wordsBackHere(input: {
   readonly withdrawn: boolean;
   readonly aim?: EngineWordsBack["about"] | null;
 } | null {
-  const withdrawn = input.back.filter(
+  const open = input.back.filter((back) => {
+    if (back.taken !== true) return true;
+    // Another composer has them: a mark left here would bring them a second time.
+    input.takenBackHere.delete(back.messageId);
+    input.sentHere.delete(back.sentId ?? back.messageId);
+    return false;
+  });
+  const withdrawn = open.filter(
     (back) =>
       back.withdrawn && back.byAnother !== true && input.takenBackHere.delete(back.messageId),
   );
@@ -1297,7 +1304,7 @@ export function wordsBackHere(input: {
     return { items: withdrawn, withdrawn: true, aim: newest.about ?? null };
   }
   if (input.composerHolds) return null;
-  const sent = input.back.filter(
+  const sent = open.filter(
     (back) => back.saidAgain !== true && input.sentHere.delete(back.sentId ?? back.messageId),
   );
   if (sent.length === 0) return null;

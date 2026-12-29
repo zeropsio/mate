@@ -1134,6 +1134,11 @@ export interface EngineWordsBack {
   readonly sentId?: string;
   /** A Try again says it: it goes back no more, and leaves the composer it went back to. */
   readonly saidAgain?: true;
+  /** A composer took them already: they go in no other. */
+  readonly taken?: true;
+  /** Its run and item, where the Mate keeps whose words came back (`back`): a TakeBack names them. */
+  readonly runId?: string;
+  readonly itemId?: string;
   /** The Draft it was aimed at from a card or a fix: taken back, the composer is aimed there again. */
   readonly about?: MessageAbout;
   /** The pictures and files it carried, as it carried them: they come back with its words. */

@@ -1,5 +1,12 @@
 import { expect, it } from "vite-plus/test";
-import { itemId, type EffectOutcome, type TurnHandle } from "@t3tools/contracts";
+import { engineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
+import {
+  itemId,
+  type EffectOutcome,
+  type ItemId,
+  type Principal,
+  type TurnHandle,
+} from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
 import { lastEndedRun } from "./state.ts";
@@ -323,4 +330,228 @@ it("ED-BACK-REFUSED: Why the agent's calls were refused reaches it with the next
   ]);
   const heard = [send("go"), why("Bash: no"), opened(1), sent(1), ended(1), send("next")];
   expect(told([...heard, prepared(2)])).toEqual(["next"]);
+});
+
+const ana: Principal = { kind: "person", subject: "ana" };
+const ben: Principal = { kind: "person", subject: "ben" };
+type Steps = Parameters<typeof play>[0];
+type Played = ReturnType<typeof play>;
+
+/** Each person's message of a conversation as its last event left it. */
+const messagesOf = ({ log }: Played) => {
+  const items = new Map<string, Record<string, unknown>>();
+  for (const event of log) {
+    if (event._tag !== "ItemOpened" && event._tag !== "ItemUpdated" && event._tag !== "ItemClosed")
+      continue;
+    if (event.body.kind !== "person") continue;
+    const before =
+      items.get(event.itemId) ??
+      (event._tag === "ItemOpened"
+        ? { id: event.itemId, runId: event.runId, seq: event.seq, at: event.at, by: event.by }
+        : {});
+    items.set(event.itemId, { ...before, ...event.body, takenBack: event.body.takenBack });
+  }
+  return [...items.values()];
+};
+
+/** What a page reads of the conversation (`engineWordsBack`), by the id of each message. */
+const drawnBack = (played: Played): Record<string, string> => {
+  const facts: Record<string, ReadonlyArray<object>> = {
+    mateEngineRun: Object.values(played.state.runs),
+    mateEngineItem: messagesOf(played),
+  };
+  const read = {
+    fact: (family: string, id: string) => ({
+      kind: "known",
+      value: facts[family]?.find((fact) => (fact as { readonly id: string }).id === id) ?? {},
+    }),
+    index: (name: string) =>
+      (name === "engineRunsIn" ? facts.mateEngineRun : facts.mateEngineItem)?.map(
+        (fact) => (fact as { readonly id: string }).id,
+      ),
+  } as never;
+  const back = engineWordsBack.derive(read, {
+    environmentId: "env",
+    conversationId: played.state.conversationId,
+  });
+  const idOf = (sendId: string) =>
+    messagesOf(played).find((message) => message.sendId === sendId)?.id as string;
+  return Object.fromEntries(
+    back.map(({ messageId, withdrawn, byAnother }) => [
+      idOf(messageId),
+      byAnother === true ? "stopped" : withdrawn ? "withdrawn" : "refused",
+    ]),
+  );
+};
+
+const takeBack = (run: number, by: Principal = ana) => ({
+  command: { _tag: "TakeBack", itemId: itemId(r(run), 1) } as Command,
+  by,
+});
+const refusedSignIn = (run: number) =>
+  prepared(run, { kind: "failed", reason: "Your sign-in has expired.", refused: true } as never);
+const noSession = settled(r(1), "session.open", { kind: "failed", reason: "no agent" });
+
+// witness: apps/server/src/engine/domain/evolve.ts | if (run.personBody?.back !== undefined && run.personBody.takenBack === undefined) → if (run.personBody?.back === null)
+it("ED-WORDS-KEPT: A waiting message somebody else's Stop cancels stays its author's until a composer took it, once; breaks: Ben's words are gone when Ana stops the conversation and Ben comes back to it a day later", () => {
+  const stopped = [...running, { command: send("and the menu"), by: ben }, stop(2)];
+  const later = Array.from({ length: 20 }, (_, at) => {
+    const run = at + 3;
+    return [send("more"), prepared(run), sent(run), ended(run)];
+  }).flat();
+  const cancelled: Steps = [...stopped, turnEnded, ...later];
+  expect(play(cancelled).state.runs[r(2)]?.personBody).toMatchObject({
+    text: "and the menu",
+    back: { why: "stopped", by: ana },
+    delivery: { state: "refused" },
+  });
+  const taken = play([...cancelled, takeBack(2, ben)]);
+  expect(taken.events).toMatchObject([
+    {
+      _tag: "ItemUpdated",
+      itemId: itemId(r(2), 1),
+      body: { text: "and the menu", takenBack: true, back: { why: "stopped" } },
+    },
+  ]);
+  expect(play([...cancelled, takeBack(2, ben), takeBack(2, ben)]).decision).toMatchObject({
+    _tag: "Reject",
+    rejection: { reason: "unknown-run" },
+  });
+  // Nobody needs them any more: its run goes as any other does.
+  const over = play([
+    ...cancelled,
+    takeBack(2, ben),
+    send("on"),
+    prepared(23),
+    sent(23),
+    ended(23),
+  ]);
+  expect(over.state.runs[r(2)]).toBeUndefined();
+});
+
+/** Each way a run ends, and whose words come back by it. */
+const ENDS: ReadonlyArray<
+  readonly [name: string, steps: Steps, back: Readonly<Record<ItemId, string>>]
+> = [
+  ["admission refuses it", [send("go"), refusedSignIn(1)], { [itemId(r(1), 1)]: "refused" }],
+  [
+    "its session does not open",
+    [send("go"), prepared(1), noSession],
+    { [itemId(r(1), 1)]: "refused" },
+  ],
+  [
+    "admission refuses two sent as one",
+    [...running, send("also"), send("and"), turnEnded, refusedSignIn(3)],
+    { [itemId(r(2), 1)]: "refused", [itemId(r(3), 1)]: "refused" },
+  ],
+  [
+    "a Try again is refused too",
+    [send("go"), refusedSignIn(1), send("Try again.", { continues: r(1) }), refusedSignIn(2)],
+    { [itemId(r(1), 1)]: "refused" },
+  ],
+  [
+    "its author takes it back",
+    [...running, send("also"), withdraw(2)],
+    { [itemId(r(2), 1)]: "withdrawn" },
+  ],
+  [
+    "its author takes it back as its session opens",
+    [send("go"), prepared(1), withdraw(1)],
+    { [itemId(r(1), 1)]: "withdrawn" },
+  ],
+  [
+    "another person's Stop cancels it",
+    [...running, { command: send("also"), by: ben }, stop(2)],
+    { [itemId(r(2), 1)]: "stopped" },
+  ],
+  ["a Stop as it is let in", [send("go"), stop(1)], {}],
+  [
+    "its send fails",
+    [
+      send("go"),
+      prepared(1),
+      opened(1),
+      settled(r(1), "provider.send", { kind: "failed", reason: "gone" }),
+    ],
+    {
+      [itemId(r(1), 1)]: "refused",
+    },
+  ],
+  [
+    "its session exits as it is sent",
+    [send("go"), prepared(1), opened(1), signal({ kind: "session-exited", reason: "exit 137" })],
+    {},
+  ],
+  ["its turn completes", [...running, turnEnded], {}],
+  ["its turn fails", [...running, ended(1, { kind: "failed", class: "unknown", words: "x" })], {}],
+  ["its turn is stopped", [...running, stop(), ended(1, { kind: "interrupted" })], {}],
+  ["its session exits", [...running, signal({ kind: "session-exited", reason: "exit 137" })], {}],
+  [
+    "a restart cuts it",
+    [...running, { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] }],
+    {},
+  ],
+];
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | body: { ...message.body, delivery: said, ...cameBack }, → body: { ...message.body, delivery: said },
+it("ED-WORDS-REFUSED: A message whose run ended before any agent had it says who may have its words: refused, as admission did, each folded into its turn too; taken back by its author; or cancelled by another person's Stop; and it says so in just the ends whose words a page gives back; breaks: words nobody read are gone from the conversation, and no record says whose they are", () => {
+  const rows = ENDS.map(([name, steps]) => {
+    const played = play(steps);
+    const back = Object.fromEntries(
+      messagesOf(played).flatMap((message) =>
+        message.back === undefined
+          ? []
+          : [[message.id as string, (message.back as { readonly why: string }).why]],
+      ),
+    );
+    return [name, { engine: back, page: drawnBack(played) }];
+  });
+  expect(rows).toEqual(ENDS.map(([name, , back]) => [name, { engine: back, page: back }]));
+});
+
+// witness: apps/server/src/engine/domain/decide.steer.ts | refuseAnothers(b, run.principal); → void run.principal;
+it("ED-WORDS-AUTHORS: Nobody takes back another person's message, waiting, left unread by a Stop, or back from a run that never began; another Mate takes back its own as before; breaks: Ana takes Ben's words away from him, and they stand in no box", () => {
+  const theirs = {
+    _tag: "Reject",
+    rejection: { reason: "not-yours", detail: "Only its author can take it back." },
+  };
+  const waits: Steps = [...running, { command: send("also"), by: ben }];
+  expect(play([...waits, withdraw(2)]).decision).toMatchObject(theirs);
+  expect(play([...waits, { command: withdraw(2), by: ben }]).decision._tag).toBe("Accept");
+
+  const back: Steps = [...waits, stop(2)];
+  expect(play([...back, takeBack(2)]).decision).toMatchObject(theirs);
+  expect(play([...back, takeBack(2, ben)]).decision._tag).toBe("Accept");
+
+  const unread: Steps = [
+    ...running.slice(0, 2),
+    opened(1, { steer: true, steerTaken: true }),
+    sent(1),
+    atWork(1),
+    { command: steer(), by: ben },
+    steered,
+    stop(),
+    ended(1, { kind: "interrupted" }),
+  ];
+  const take: Command = { _tag: "TakeBack", itemId: into };
+  expect(play([...unread, take]).decision).toMatchObject(theirs);
+  expect(play([...unread, { command: take, by: ben }]).decision._tag).toBe("Accept");
+});
+
+// witness: apps/server/src/engine/domain/decide.send.ts | if (continues !== undefined) sayAgain(b, b.run(run)); → void continues;
+it("ED-WORDS-RETRIED: Words a Try again says leave the box that took them, so a try refused too gives them back once more, however often; those of a slash command, which no try says, stay where they are; breaks: a refused message is taken into a box, its Try again empties the box and is refused, and the words are nowhere", () => {
+  const first = (text: string): Steps => [send(text), refusedSignIn(1), takeBack(1)];
+  const again = (run: number): Steps => [
+    send("Try again.", { continues: r(run - 1) }),
+    refusedSignIn(run),
+  ];
+  const message = (steps: Steps) => play(steps).state.runs[r(1)]?.personBody;
+  expect(message(first("Fix the footer"))).toMatchObject({ takenBack: true });
+  const twice = [...first("Fix the footer"), ...again(2)];
+  expect(message(twice)?.back).toBeDefined();
+  expect(message(twice)?.takenBack).toBeUndefined();
+  const thrice = [...twice, takeBack(1), ...again(3)];
+  expect(message(thrice)?.takenBack).toBeUndefined();
+  expect(play([...thrice, takeBack(1)]).decision._tag).toBe("Accept");
+  expect(message([...first("/review"), ...again(2)])).toMatchObject({ takenBack: true });
 });
