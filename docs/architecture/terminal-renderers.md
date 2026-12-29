@@ -18,8 +18,9 @@ selection, and OSC 8 hyperlink metadata to the official ABI. Browser conventions
 holding Shift bypasses application mouse capture, and the platform link modifier opens hyperlinks.
 React does not participate in terminal frames.
 
-The web runtime is singleton-scoped per browser tab so split terminals share one compiled module
-and memory. Each visible terminal owns and frees its own terminal, render state, row iterator, cell
+A browser tab compiles the module once; each visible terminal instantiates its own copy, because a
+WebAssembly memory only grows and a shared one would keep every closed terminal's scrollback until
+the tab reloads. Each terminal owns and frees its terminal, render state, row iterator, cell
 iterator, key and mouse encoder, and input event handles. Restoring captured scrollback temporarily
 detaches the PTY callback so historical device queries cannot emit replies into the current shell.
 
