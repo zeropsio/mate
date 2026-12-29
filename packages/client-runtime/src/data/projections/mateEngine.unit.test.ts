@@ -160,8 +160,8 @@ it("PJ-VAULT-LEFT-EMPTY: An asked value the person left empty, or the recipe giv
     expect(answerOf("Declined")).not.toHaveProperty(`answer.${mark}`);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const goesBack = waits === "queued" || → const goesBack = waits === "queued" &&
-it("PJ71: A message no agent has yet can be taken back: one that waits, and a person's own whose session still opens, which waits no more; one the agent took, one joined with another and a brief cannot; breaks: Don't send is missing while a session opens, or is offered for what is refused", () => {
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const goesBack = waits !== null && ownWords(item.from); → const goesBack = waits !== null;
+it("PJ71: A person's own message no agent has yet can be taken back: one that waits, and one whose session still opens, which waits no more; one the agent took, one joined with another, another Mate's message and a brief cannot; breaks: Don't send is missing while a session opens, or is offered for what is refused", () => {
   const run2 = "thread-ada/r/2";
   const state = held({
     runs: [
@@ -221,6 +221,13 @@ it("PJ71: A message no agent has yet can be taken back: one that waits, and a pe
   expect(opening({ state: "sending" })).toEqual([null, null]);
   expect(opening({}, undefined, true)).toEqual([null, null]);
   expect(opening({}, { kind: "task", taskId: "t-1" })).toEqual([null, null]);
+  // Waiting in the queue, only a person's own words are theirs to take back.
+  const behind = { state: "queued" as const };
+  expect(opening(behind)).toEqual([run3, true]);
+  const from = { projectId: "p-b", projectName: "Notes", mateName: "Bee" };
+  const message = { id: "m-1", kind: "ask", inReplyTo: null, from };
+  expect(opening(behind, { kind: "mate", message })).toEqual([null, true]);
+  expect(opening(behind, { kind: "task", taskId: "t-1" })).toEqual([null, true]);
 });
 
 const ms = (value: number) => value as RunRecord["queuedAt"];
@@ -352,6 +359,64 @@ it("PJ-WORDSBACK-RETRIED: A refused message stands in the conversation, and goes
     back: ["/review"],
     said: ["Try again."],
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (withdrawn && !tookBack(run, item)) return → if (withdrawn && tookBack(run, item)) return
+it("PJ-WORDSBACK-OTHERS: A message taken back while it waited says when someone other than its sender took it back; breaks: Ben's words land in the composer of Ana, whose Stop cancelled them", () => {
+  const by = (subject: string) => ({
+    kind: "stopped" as const,
+    by: { kind: "person" as const, subject },
+  });
+  const run = (ordinal: number, stoppedBy: string) =>
+    engineRun("thread-ada", ordinal, {
+      end: by(stoppedBy),
+      admittedAt: null,
+      startedAt: null,
+    });
+  const refused = { delivery: { state: "refused" as const, at: null } };
+  const state = held({
+    runs: [engineRun("thread-ada", 1), run(2, "user-ada"), run(3, "user-ben")],
+    items: [
+      personItem(run1, 1, "Fix the footer"),
+      personItem("thread-ada/r/2", 1, "Also the header", { seq: 2, ...refused }),
+      personItem("thread-ada/r/3", 1, "And the menu", { seq: 3, ...refused }),
+    ],
+  });
+  const back = engineWordsBack.derive(readsOfState(state), key);
+  expect(back.map(({ text, byAnother }) => [text, byAnother])).toEqual([
+    ["Also the header", undefined],
+    ["And the menu", true],
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (!carried) return undefined; → void carried;
+it("PJ-STEER-RETRIED: A message its agent never took while the turn ran stays marked not delivered when a Try again goes on with that turn, for the retry says only the turn's own message and those folded into it; breaks: the mark goes and nobody learns the agent never read those words", () => {
+  const run2 = "thread-ada/r/2";
+  const failed = { kind: "failed" as const, reason: "The session ended.", next: null };
+  const refused = { state: "refused" as const, at: null, why: "The session ended." } as never;
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1, { end: { kind: "folded", into: run2 as never } }),
+      engineRun("thread-ada", 2, { end: failed }),
+      engineRun("thread-ada", 3, { joins: run2 as never }),
+    ],
+    items: [
+      personItem(run1, 1, "Survey the workspace", { delivery: refused }),
+      personItem(run2, 1, "And the uptime", { seq: 2, delivery: refused }),
+      personItem(run2, 2, "Use pnpm", { seq: 3, delivery: refused }),
+      personItem("thread-ada/r/3", 1, "Try again.", { seq: 4 }),
+    ],
+  });
+  const marks = thread(state)?.messages.map((message) => [
+    message.text,
+    (message as { readonly notDelivered?: unknown }).notDelivered ?? null,
+  ]);
+  expect(marks).toEqual([
+    ["Survey the workspace", null],
+    ["And the uptime", null],
+    ["Use pnpm", { state: "refused", why: "The session ended." }],
+    ["Try again.", null],
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.cut?.part === "text") return []; → if (item.cut?.part === "text") void 0;

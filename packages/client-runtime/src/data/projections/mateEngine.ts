@@ -321,14 +321,23 @@ const withdrawnRun = (run: RunRecord): boolean =>
 
 type PersonItem = Extract<Item, { kind: "person" }>;
 
+/** Whether the run's end came from the person who sent the message. */
+const tookBack = (run: RunRecord, item: PersonItem): boolean =>
+  run.end?.kind === "stopped" &&
+  run.end.by.kind === "person" &&
+  item.by.kind === "person" &&
+  item.by.principal.kind === "person" &&
+  run.end.by.subject === item.by.principal.subject;
+
 /** A press that goes on with a run that broke off (Try again, Continue). */
 const goesOnByPress = (run: RunRecord): boolean =>
   run.trigger.kind === "person" && run.joins !== null;
 
 /**
  * The press whose turn says a refused message again: the Try again that went on with its run
- * (`turnRun`), or a later one when that was refused too. None for a slash command, which the engine
- * never says again (`wordsOf` in the server's `decide.queue.ts`).
+ * (`turnRun`), or a later one when that was refused too. None for a slash command or a message sent
+ * into the turn while it ran, which the engine never says again (`wordsOf` in the server's
+ * `decide.queue.ts`).
  */
 function saidAgain(
   turnRun: RunRecord,
@@ -337,6 +346,10 @@ function saidAgain(
   items: ReadonlyArray<Item>,
 ): PersonItem | undefined {
   if (isSlashCommand(message.text)) return undefined;
+  const carried =
+    message.runId !== turnRun.id ||
+    (turnRun.trigger.kind === "person" && turnRun.trigger.itemId === message.id);
+  if (!carried) return undefined;
   const next = runs.find((run) => run.joins === turnRun.id && goesOnByPress(run));
   const again = items.find(
     (item): item is PersonItem =>
@@ -436,7 +449,7 @@ function messageOf(
       // Steered into a run that ended before reading it, it goes with the turn that read it.
       const place = placed(item);
       const waits = delivery.state === "queued" && item.runId !== null ? waitsOf(item.runId) : null;
-      const goesBack = waits === "queued" || (waits === "opening" && ownWords(item.from));
+      const goesBack = waits !== null && ownWords(item.from);
       const storyAt = iso(place?.at ?? personStoryAt({ ...item, delivery }) ?? item.at);
       return {
         ...base,
@@ -2301,6 +2314,7 @@ export function wordsBackOf(
       if (run === undefined) return [];
       const withdrawn = withdrawnRun(run);
       const refused = run.state === "ended" && run.startedAt === null && run.end?.kind === "failed";
+      if (withdrawn && !tookBack(run, item)) return [{ ...entry(true), byAnother: true }];
       if (withdrawn) return [entry(true)];
       // A press's words name nothing of their own: the message it went on with goes back.
       if (!refused || goesOnByPress(run)) return [];

@@ -1300,8 +1300,8 @@ export function turnSendAsk(input: {
 
 /**
  * The messages whose words go back to this composer (`engineWordsBack`, oldest first): each
- * one taken back from here, and the sends admission refused, together, only while the composer holds
- * nothing. The marks say which messages are this composer's; each is taken once, and a refused send
+ * one taken back from here, and the sends admission refused or another person's Stop cancelled,
+ * together, only while the composer holds nothing. The marks say which messages are this composer's; each is taken once, and a refused send
  * that finds the composer in use keeps its mark until it is empty. `aim`: the Draft the
  * newest taken-back message was aimed at, null when it was aimed at none. Refused sends aim a
  * composer aimed at none where all of them were aimed; absent, the aim stays as it is.
@@ -1319,17 +1319,25 @@ export function wordsBackHere(input: {
   readonly aim?: EngineWordsBack["about"] | null;
 } | null {
   const withdrawn = input.back.filter(
-    (back) => back.withdrawn && input.takenBackHere.delete(back.messageId),
+    (back) =>
+      back.withdrawn && back.byAnother !== true && input.takenBackHere.delete(back.messageId),
   );
   const newest = withdrawn.at(-1);
   if (newest !== undefined) return { items: withdrawn, withdrawn: true, aim: newest.about ?? null };
   if (input.composerHolds) return null;
   const refused = input.back.filter(
-    (back) => !back.withdrawn && back.saidAgain !== true && input.sentHere.delete(back.messageId),
+    (back) =>
+      (!back.withdrawn || back.byAnother === true) &&
+      back.saidAgain !== true &&
+      input.sentHere.delete(back.messageId),
   );
   if (refused.length === 0) return null;
   const aim = input.composerAimed ? undefined : commonAim(refused);
-  return { items: refused, withdrawn: false, ...(aim === undefined ? {} : { aim }) };
+  return {
+    items: refused,
+    withdrawn: refused.some((back) => back.withdrawn),
+    ...(aim === undefined ? {} : { aim }),
+  };
 }
 
 /**
