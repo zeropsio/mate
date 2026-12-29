@@ -525,6 +525,74 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/zerops/hq/client.ts | release: async (appId, request) => → release: async (appId, { requestId: _, ...request }) =>
+it.effect(
+  "OP-RELEASE-OWN: A Release ends as HQ answers its own request, and a colleague's release of the same version, commit and services is never told as it; breaks: a person whose Release HQ refused reads that it went through",
+  () =>
+    Effect.gen(function* () {
+      const colleagues: Release = {
+        tag: "v1.0.6",
+        sha: HEAD,
+        entries: [{ service: "api", sha: SHA }],
+        by: "ben",
+        at: "2026-11-28T10:00:00Z",
+        state: "approved",
+        reason: null,
+        rollbackOf: null,
+        effects: [],
+        tags: [],
+      };
+      const taken = () =>
+        Response.json(
+          { code: "conflict", reason: "tag_taken", message: "The name is taken." },
+          { status: 409 },
+        );
+      const ANSWERS = {
+        "refuses it": [taken],
+        "answer lost, then refuses it": [null, taken],
+        "answer lost, then made it": [
+          null,
+          () =>
+            Response.json(
+              { ...colleagues, by: "ada", deploys: { jobs: [], note: null } },
+              { status: 201 },
+            ),
+        ],
+      };
+      const table: string[] = [];
+      for (const [name, answers] of Object.entries(ANSWERS)) {
+        const store = makeAccountStore(AtomRegistry.make());
+        const presses: unknown[] = [];
+        const operations = changeOperations(store, ({ method, body }) => {
+          if (method !== "POST") return Response.json({ releases: [colleagues], more: false });
+          const answer = answers[presses.push(body) - 1];
+          if (answer === undefined || answer === null) throw new TypeError("Failed to fetch");
+          return answer();
+        });
+        yield* afterResends(
+          operations.submit({
+            kind: "release",
+            orgId: ORG,
+            appId: "app-1",
+            tag: "v1.0.6",
+            groupHead: HEAD,
+            entries: [{ service: "api", sha: SHA }],
+          }),
+        );
+        const receipt = store.state().operations.get("press-1")?.receipt;
+        const ids = presses.map((body) => (body as { requestId?: string }).requestId).join(" ");
+        table.push(`HQ ${name} | ${ids} | ${receipt?.acceptance.kind ?? "none"}`);
+      }
+      expect(table.join("\n")).toBe(
+        [
+          "HQ refuses it | press-1 | refused",
+          "HQ answer lost, then refuses it | press-1 press-1 | refused",
+          "HQ answer lost, then made it | press-1 press-1 | accepted",
+        ].join("\n"),
+      );
+    }),
+);
+
 // witness: packages/client-runtime/src/data/operations/coordinator.ts | ? sendAgain(requestId, intent) → ? reconcile(requestId, intent, false, false)
 it.effect(
   "OP-COLLEAGUES-RELEASE: A release or a roll back whose answer was lost ends as HQ answers its own request, whatever a colleague released meanwhile; breaks: a person reads a colleague's release as their own, and theirs is never made",

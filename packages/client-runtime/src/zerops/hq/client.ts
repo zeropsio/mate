@@ -99,7 +99,6 @@ import { GitCredential, GitCredentialList, type GitCredentialRecord } from "@t3t
 import { HqDeployAnswer, WithDeploys } from "@t3tools/shared/hqDeploys";
 import {
   Release,
-  ReleaseListResponse,
   PushTagAgainAnswer,
   ReleaseServicePlan,
   type CreateReleaseRequest,
@@ -2216,27 +2215,12 @@ const readMergeAsks = decodeChangeWrite(MergeAsksReceipt, "a merge ask receipt")
 
 const readGitCredential = decoded(GitCredential, "a Git password");
 const readGitCredentialList = decoded(GitCredentialList, "Git passwords");
-const readReleases = decoded(ReleaseListResponse, "an application's releases");
 const readRelease = decodedAsked(Release, "a release");
 const readDeploys = decoded(WithDeploys, "deploys");
-
-/** A write HQ holds made, read back for its lost answer: its deploys are the stream's to say. */
-const heldAsked = <T>(made: T | undefined): Asked<T> | undefined =>
-  made === undefined ? undefined : { made, deploys: undefined };
 
 /** An application's environment, as HQ's paths name it. */
 const environmentPath = (appId: string, environment: string) =>
   `/api/apps/${encodeURIComponent(appId)}/environments/${encodeURIComponent(environment)}`;
-
-/** Whether two releases put the same commits live: each service at the same commit. */
-const sameEntries = (
-  made: ReadonlyArray<{ readonly service: string; readonly sha: string }>,
-  asked: ReadonlyArray<{ readonly service: string; readonly sha: string }>,
-): boolean =>
-  made.length === asked.length &&
-  asked.every((entry) =>
-    made.some((other) => other.service === entry.service && other.sha === entry.sha),
-  );
 
 /** An application's releases' path at HQ's API. */
 const releasesPath = (appId: string): string => `/api/apps/${encodeURIComponent(appId)}/releases`;
@@ -2572,42 +2556,6 @@ export function makeHqApi(input: {
     );
 
   /**
-   * A write whose answer was lost, decided by what HQ holds now: `holds` reads it back — what the
-   * write would have answered, or `undefined` while HQ holds nothing of it. Nothing held, or no
-   * answer to the read either, leaves it uncertain.
-   *
-   * HQ finishes a write whose client went away (F22), so one pressed again can meet itself: a
-   * refusal for one of `itself` — HQ's reasons that may be this very write made already — is read
-   * back the same way, and stands where HQ holds nothing of it.
-   */
-  const confirmed = async <T>(
-    write: () => Promise<T>,
-    holds: () => Promise<T | undefined>,
-    itself: ReadonlyArray<string> = [],
-  ): Promise<T> => {
-    try {
-      return await write();
-    } catch (cause) {
-      const lost = cause instanceof HqError && cause.kind === "uncertain";
-      const met =
-        cause instanceof HqError &&
-        cause.kind === "refused" &&
-        cause.reason !== undefined &&
-        itself.includes(cause.reason);
-      if (!lost && !met) throw cause;
-      let held: T | undefined;
-      try {
-        held = await holds();
-      } catch {
-        // No answer to the read either: the write stays as it was answered.
-        throw cause;
-      }
-      if (held === undefined) throw cause;
-      return held;
-    }
-  };
-
-  /**
    * Create, Continue, an access change's start, a hand-over, a take-over replace and a deletion,
    * removal, move or rename start need a token that outlives the session's next renewal, and its
    * expiry: the operation runs on it after the request ends. The take-over list and the door finish
@@ -2705,9 +2653,6 @@ export function makeHqApi(input: {
     }
     return taken === null ? null : answerOf(taken, false);
   };
-  // Only a lost release/rollback write answer needs this direct confirmation, never a load.
-  const releasesOf = async (appId: string) =>
-    (await readReleases(await authorized(releasesPath(appId)))).releases;
   return {
     ...makeChiefCalls({ authorized, decoded }),
     structure: structureOf,
@@ -4195,8 +4140,6 @@ export function makeHqApi(input: {
       }
       return new Blob(chunks, { type: heldType(response.headers.get("content-type")) });
     },
-    // A release is named by its tag, which HQ gives no second one: the one HQ holds under it is
-    // this one where it tags the same `main` with the same commits.
     reviewRelease: async (appId, request, signal) =>
       decoded(
         ReleaseServicePlan,
@@ -4208,26 +4151,15 @@ export function makeHqApi(input: {
           body: JSON.stringify(request),
         }),
       ),
-    release: (appId, request) =>
-      confirmed(
-        async () =>
-          readRelease(
-            await authorized(
-              releasesPath(appId),
-              { method: "POST", body: JSON.stringify(request) },
-              true,
-            ),
-          ),
-        async () =>
-          heldAsked(
-            (await releasesOf(appId)).find(
-              (made) =>
-                made.tag === request.tag &&
-                made.sha === request.groupHead &&
-                sameEntries(made.entries, request.entries),
-            ),
-          ),
-        ["tag_taken"],
+    // A colleague's release can hold the same tag and commits: a lost answer stays uncertain, and
+    // the press sends it again under its request id, which HQ replays.
+    release: async (appId, request) =>
+      readRelease(
+        await authorized(
+          releasesPath(appId),
+          { method: "POST", body: JSON.stringify(request) },
+          true,
+        ),
       ),
     // HQ makes the tag pending once; a repeat while it is pending is refused `tag_not_refused`.
     pushTagAgain: async (appId, tag, repo) => {
