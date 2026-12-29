@@ -7,6 +7,7 @@
 import type { DesignBy, DesignClash } from "@t3tools/contracts";
 import type { NodeId, WordRun } from "@t3tools/shared/design/model";
 import { type HoldsSaid, holdsSaid } from "@t3tools/shared/design/holds";
+import { readDeclarations } from "@t3tools/shared/design/edit";
 import { elementOrder, readScreen, writerKeyOf } from "@t3tools/shared/design/tree";
 import { designFileKind, freeName, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import {
@@ -1279,27 +1280,15 @@ export interface StaleChange {
   readonly words?: string;
 }
 
+/** The page without the undos a write never read, by the page and those undos: one fold a write. */
+const FREED = new WeakMap<IdText, Map<string, IdText | null>>();
+
 /** What of a person's change a write puts away: her step, the op of it, and whether its thing goes. */
 export interface Overwritten {
   readonly mine: Mine;
   readonly op: Op & { readonly id: Id };
   readonly gone: boolean;
 }
-
-/** An op said the other way round: what an undo of it leaves. Null for one that sets no value. */
-const turned = (op: Op): Op | null => {
-  switch (op.op) {
-    case "style":
-      return { ...op, to: op.from, from: op.to, add: op.drop, drop: op.add };
-    case "class":
-    case "attr":
-    case "text":
-    case "runs":
-      return { ...op, to: op.from, from: op.to } as Op;
-    default:
-      return null;
-  }
-};
 
 /** An agent's write of a page, as it is held against what people changed. */
 interface AgentWrite {
@@ -1339,14 +1328,81 @@ const putAway = (
   if (ops.length === 0) return lost;
   const left = fileNow(file, page, [{ ...write, file, ops }]).file;
   if (left === null) return lost;
+  // What an undo of hers set back is hers while the page holds it as her undo leaves it, judged by
+  // the page as it would read without her undos its writer never read (a colleague's later change
+  // on the same value merged in, whatever its words), never by the undo's own ops: the write put it
+  // away where the page after it no longer holds it. One fold a write, kept for the law's asks.
+  const stands = standingOf(known.map(({ step }) => step));
+  // Whether its writer read the page with an undo: where the write's last look is known (`saw`),
+  // by the undo's counter; else by what `seen` holds of the value.
+  const unread = (undo: OpStep) =>
+    "saw" in input && typeof input.saw === "number" ? undo.clock > input.saw : true;
+  const undos = known.filter(
+    ({ step, by }) =>
+      by?.kind === "person" &&
+      unread(step) &&
+      step.ops.some((op, at) => op.op === "undo" && stands(step, at)),
+  );
+  const freeKey = undos.map(({ step }) => stepKey(step)).join(",");
+  const freedOf = FREED.get(page) ?? new Map<string, IdText | null>();
+  FREED.set(page, freedOf);
+  const free = () => {
+    if (!freedOf.has(freeKey))
+      freedOf.set(
+        freeKey,
+        fileNow(file, page, [
+          ...known.map(({ step }) => step),
+          {
+            ...write,
+            file,
+            ops: undos.map(({ step }) => ({
+              op: "undo" as const,
+              of: { seat: step.seat, clock: step.clock },
+            })),
+          },
+        ]).file,
+      );
+    return freedOf.get(freeKey)!;
+  };
+  // The values an undo speaks of: those of the ops it takes back, through a redo to the step it
+  // brings back.
+  const undoneOf = (
+    op: Extract<Op, { op: "undo" }>,
+    met: ReadonlySet<string> = new Set(),
+  ): ReadonlyArray<Op> => {
+    const key = stepKey(op.of);
+    if (met.has(key)) return [];
+    return (known.find((one) => stepKey(one.step) === key)?.step.ops ?? []).flatMap((one, at) =>
+      op.keep?.includes(at) === true
+        ? []
+        : one.op === "undo"
+          ? undoneOf(one, new Set([...met, key]))
+          : [one],
+    );
+  };
+  const setBack = (undo: OpStep, one: Op) => {
+    if (!undos.some(({ step }) => step === undo)) return false;
+    const now = valueIn(file, page, one);
+    return (
+      now !== valueIn(file, free(), one) &&
+      ("saw" in input || valueIn(file, seen, one) !== now) &&
+      valueIn(file, left, one) !== now
+    );
+  };
+
   // A theme or design.json: her token or entry, set by a step of hers that stands, which `seen`
   // lacks and the file as it stands holds, and the write sets otherwise.
   if (isKeyed(file)) {
     const wrote = new Set(ops.flatMap((op) => keysOf(file, op)));
-    const stands = standingOf(known.map(({ step }) => step));
     const said = (text: string, id: Id) => JSON.stringify(keyValueOf(file, text, id) ?? null);
     for (const mine of known)
       mine.step.ops.forEach((op, place) => {
+        if (mine.by?.kind === "person" && op.op === "undo" && stands(mine.step, place))
+          for (const one of undoneOf(op)) {
+            const id = keysOf(file, one)[0];
+            if (id !== undefined && wrote.has(id) && setBack(mine.step, one))
+              lost.set(id, { mine, op: one as Op & { id: Id }, gone: false });
+          }
         if (mine.by?.kind !== "person" || (op.op !== "token" && op.op !== "entry")) return;
         if (!stands(mine.step, place) || !wrote.has(op.id)) return;
         const hers = JSON.stringify(op.to ?? null);
@@ -1375,17 +1431,19 @@ const putAway = (
     );
     return anew.has(meaningOf(hers));
   };
-  const stands = standingOf(known.map(({ step }) => step));
   for (const mine of known) {
     const { step } = mine;
     if (mine.by?.kind !== "person") continue;
     const set = step.ops.flatMap((op, place): ReadonlyArray<Op> => {
       if (!stands(step, place)) return [];
       if (op.op !== "undo") return [op];
-      const of = known.find((one) => stepKey(one.step) === stepKey(op.of))?.step;
-      return (of?.ops ?? []).flatMap((one, at) =>
-        op.keep?.includes(at) === true ? [] : (turned(one) ?? []),
-      );
+      for (const one of undoneOf(op)) {
+        const aspect = aspectOf(one);
+        if (aspect === null || !("id" in one) || typeof one.id !== "string") continue;
+        if (!written.has(one.id) || !setBack(step, one)) continue;
+        lost.set(`${one.id}\n${aspect}`, { mine, op: one as Op & { id: Id }, gone: false });
+      }
+      return [];
     });
     // Hers to keep: what her steps made or changed, not what an undo of hers set back.
     const made = new Set(step.ops.filter((op) => op.op !== "undo"));
@@ -1813,7 +1871,8 @@ export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
       op.op === "runs" ||
       op.op === "class" ||
       op.op === "style" ||
-      op.op === "attr");
+      op.op === "attr" ||
+      op.op === "move");
   // What of hers the write puts away and stands against it.
   const standing = (ops: ReadonlyArray<Op>) => {
     const met = [...putAway({ ...input, said: ops }, without, true)];
@@ -2183,6 +2242,59 @@ const twinOf = (
     parent: idOf(node.parent),
     after: place > 0 ? idOf(siblings[place - 1]!) : null,
   };
+};
+
+/**
+ * The value an op of a step speaks of, as a page reads it: an element's words, a class, a look, an
+ * attribute or its place; a key's value in a theme or design.json. Null where the page lacks it.
+ * What two pages say of one value is compared by it, whatever ops brought each.
+ */
+const valueIn = (file: string, page: IdText | null, op: Op): string | null => {
+  if (page === null) return null;
+  if (isKeyed(file)) {
+    const [id] = keysOf(file, op);
+    return id === undefined ? null : JSON.stringify(keyValueOf(file, page.text, id) ?? null);
+  }
+  if (!("id" in op) || typeof op.id !== "string") return null;
+  const tree = readScreen(page.text);
+  const order = [...tree.nodes.values()]
+    .filter((one) => one.id !== tree.body)
+    .toSorted((x, y) => x.range[0] - y.range[0]);
+  const at = [...page.ids].find(([, one]) => one === op.id)?.[0];
+  const node = at === undefined ? undefined : order[at];
+  if (node === undefined) return null;
+  const idOf = (one: NodeId | null) =>
+    one === null || one === tree.body
+      ? "body"
+      : (page.ids.get(order.findIndex((other) => other.id === one)) ?? "?");
+  const classes = new Set((node.attributes.get("class") ?? "").split(/\s+/u).filter(Boolean));
+  const declared = (prop: string) =>
+    readDeclarations(node.attributes.get("style") ?? "").get(prop) ?? null;
+  switch (op.op) {
+    case "text":
+    case "runs": {
+      const source = page.text.slice(node.range[0], node.range[1]);
+      return source.replace(/^<[^>]*>/u, "").replace(/<\/[^>]*>$/u, "");
+    }
+    case "class":
+      return String(classes.has(op.name));
+    case "style":
+      return JSON.stringify([
+        [...op.add, ...op.drop].filter((one) => classes.has(one)).toSorted(),
+        declared(op.prop),
+      ]);
+    case "attr":
+      return op.name.startsWith("style:")
+        ? declared(op.name.slice("style:".length))
+        : (node.attributes.get(op.name) ?? null);
+    case "move": {
+      const siblings = tree.nodes.get(node.parent ?? tree.body)?.children ?? [];
+      const place = siblings.indexOf(node.id);
+      return JSON.stringify([idOf(node.parent), place > 0 ? idOf(siblings[place - 1]!) : null]);
+    }
+    default:
+      return "there";
+  }
 };
 
 /** An element's text in a page whose elements have `ids` in document order (its body aside); null: none. */
