@@ -226,23 +226,29 @@ export const ScreenFrame = memo(function ScreenFrame({
       if (clock) setTimeout(once, ANSWER_WAIT_MS);
     };
     /** Names the canvas uses today, as the frame's last page names them. */
-    const toFrame = (nodes: ReadonlyArray<NodeId>) => {
-      const map = rename(nowText(), versions.current.get(posted.current), nodes);
+    /** Nodes named in `from` (the canvas's text now, by default), named in the page the frame shows. */
+    const toFrame = (nodes: ReadonlyArray<NodeId>, from: string | undefined = nowText()) => {
+      const map = rename(from, versions.current.get(posted.current), nodes);
       return nodes.flatMap((node) => map.get(node) ?? []);
     };
     /** Names in the page of `version`, as the canvas names them today. */
     const toNow = (version: number, nodes: ReadonlyArray<NodeId>) =>
       rename(versions.current.get(version), nowText(), nodes);
-    const translated = (message: ToFrame): ToFrame => {
+    /**
+     * A message named in the canvas's text `from`, as the page the frame shows names it: one that
+     * waited for the frame (`whenCurrent`) is named in the text it was said in, never in the one
+     * standing when it goes (an answer in between moves what it names).
+     */
+    const translated = (message: ToFrame, from: string | undefined = nowText()): ToFrame => {
       switch (message.kind) {
         case "watch":
         case "places":
-          return { ...message, nodes: toFrame(message.nodes) };
+          return { ...message, nodes: toFrame(message.nodes, from) };
         case "preview":
-          return { ...message, nodes: toFrame(message.nodes) };
+          return { ...message, nodes: toFrame(message.nodes, from) };
         case "pressed": {
           const nodes = Object.keys(message.looks);
-          const named = toFrame(nodes);
+          const named = toFrame(nodes, from);
           return {
             ...message,
             looks: Object.fromEntries(
@@ -257,11 +263,11 @@ export const ScreenFrame = memo(function ScreenFrame({
           // the element that stands at its old place.
           return message.node === null
             ? message
-            : { ...message, node: toFrame([message.node])[0] ?? null };
+            : { ...message, node: toFrame([message.node], from)[0] ?? null };
         case "arrange":
         case "carried": {
           const keys = Object.keys(message.moves);
-          const map = rename(nowText(), versions.current.get(posted.current), keys);
+          const map = rename(from, versions.current.get(posted.current), keys);
           const moves: Record<NodeId, readonly [number, number]> = {};
           for (const key of keys) {
             const named = map.get(key);
@@ -274,8 +280,8 @@ export const ScreenFrame = memo(function ScreenFrame({
             ? message
             : {
                 ...message,
-                node: toFrame([message.node])[0] ?? message.node,
-                ...(message.twins === undefined ? {} : { twins: toFrame(message.twins) }),
+                node: toFrame([message.node], from)[0] ?? message.node,
+                ...(message.twins === undefined ? {} : { twins: toFrame(message.twins, from) }),
               };
         default:
           return message;
@@ -411,7 +417,10 @@ export const ScreenFrame = memo(function ScreenFrame({
         // A press's look goes at once, by the names of the page the frame shows: it is shown
         // before the page that holds it, never after it.
         else if (message.kind === "pressed") post(translated(message));
-        else whenCurrent(() => post(translated(message)));
+        else {
+          const from = nowText();
+          whenCurrent(() => post(translated(message, from)));
+        }
       },
       hit,
       looks,
