@@ -24,11 +24,20 @@ it("CS-HELD-END: A conversation whose place is kept while the room under it chan
     atEnd = useRememberPosition(listRef, rows, "chat", kept, false, true, true);
     return null;
   }
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  const root = createRoot(document.createElement("div"));
-  await act(() => root.render(createElement(Conversation)));
-  expect(atEnd()).toBe(false);
-  list.scroll = 600;
-  expect(atEnd()).toBe(true);
-  await act(() => root.unmount());
+  const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    configurable: true,
+    value: true,
+  });
+  try {
+    const root = createRoot(document.createElement("div"));
+    await act(() => root.render(createElement(Conversation)));
+    expect(atEnd()).toBe(false);
+    list.scroll = 600;
+    expect(atEnd()).toBe(true);
+    await act(() => root.unmount());
+  } finally {
+    if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
+    else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  }
 });
