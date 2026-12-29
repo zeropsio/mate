@@ -603,7 +603,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // the Mate.
     concept: "the design a person has in sight",
     owner: [`${WEB}/components/zerops/designs/panel/designInSight.ts`],
-    answer: ["designSeen", "designInSightNow", "designInSightNote", "pageInSight", "DesignTab"],
+    answer: ["designSeen", "designInSightNow", "designInSightLines", "pageInSight", "DesignTab"],
     derive: [],
   },
   {

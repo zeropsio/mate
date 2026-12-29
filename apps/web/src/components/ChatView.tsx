@@ -1951,7 +1951,7 @@ function ConversationView(props: ChatViewProps) {
           ...addressTurn.lines,
         ],
         vaultTurn.changes,
-        [...(seen === null ? [] : [seen]), ...mateMentionNotes(text, mentionableMates, ownAppId)],
+        [...(seen ?? []), ...mateMentionNotes(text, mentionableMates, ownAppId)],
       );
       return { notes: context.lines, vaultChanges: context.told };
     },

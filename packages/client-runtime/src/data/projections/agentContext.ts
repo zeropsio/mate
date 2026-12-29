@@ -1,7 +1,7 @@
 /**
  * What a message tells its agent besides the person's words, fitted to what the engine takes: the
  * changes merged since it last spoke, then each vault change on a line of its own — names, never a
- * value. More than fits ends in how many more vault changes there are; those wait for the next
+ * value. More than fits ends in how many more there are; vault changes not told wait for the next
  * message. Context never makes a send fail, so nothing here outgrows the bound.
  *
  * Pure: no network, no clock, no platform globals (rule R1).
@@ -31,38 +31,41 @@ export function fitContextLine(line: string): string {
 
 /**
  * The context lines for a message, and the vault changes they tell: only those are marked told,
- * so the rest are told with a later message. `asked` are lines the person's own words call for (a
- * Mate they named): they come first and keep their room; the rest fit in what is left.
+ * so the rest are told with a later message. `asked` are lines the person's own words or view call
+ * for (the design in sight, a Mate they named): they come first and keep their room, one line
+ * left whenever anything else waits. The rest fit in what is left, the newest landings first, and
+ * what does not fit is counted on the last line, never left out unsaid.
  */
 export function agentContext(
   landed: ReadonlyArray<string>,
   vault: ReadonlyArray<VaultChange>,
   asked: ReadonlyArray<string> = [],
 ): { readonly lines: ReadonlyArray<string>; readonly told: ReadonlyArray<VaultChange> } {
+  const waiting = landed.length + vault.length > 0;
   const named = asked
     .map(fitContextLine)
     .filter((line) => line.length > 0)
-    .slice(0, MAX_LINES);
+    .slice(0, waiting ? MAX_LINES - 1 : MAX_LINES);
   const room = MAX_LINES - named.length;
   const landings = landed.map(fitContextLine).filter((line) => line.length > 0);
   if (landings.length + vault.length <= room) {
     return { lines: [...named, ...landings, ...vault.map(lineOf)], told: vault };
   }
-  if (vault.length === 0) {
-    return { lines: [...named, ...landings.slice(landings.length - room)], told: [] };
-  }
-  if (room === 0) return { lines: named, told: [] };
-  // The newest landings keep their lines; one line is kept for what the vault cannot list.
+  // The newest landings keep their lines, then vault changes; one line counts the rest.
   const kept = landings.slice(landings.length - Math.min(landings.length, room - 1));
-  const listed = vault.slice(0, room - kept.length - 1);
+  const listed = vault.slice(0, room - 1 - kept.length);
+  const earlier = landings.length - kept.length;
   const more = vault.length - listed.length;
+  const rest = [
+    ...(earlier === 0
+      ? []
+      : [
+          `${String(earlier)} earlier ${oneOrMany(earlier, "change", "changes")} landed since you last spoke`,
+        ]),
+    ...(more === 0 ? [] : [`${String(more)} more vault ${oneOrMany(more, "change", "changes")}`]),
+  ];
   return {
-    lines: [
-      ...named,
-      ...kept,
-      ...listed.map(lineOf),
-      `and ${String(more)} more vault ${oneOrMany(more, "change", "changes")}`,
-    ],
+    lines: [...named, ...kept, ...listed.map(lineOf), `and ${rest.join(", ")}`],
     told: listed,
   };
 }
