@@ -110,7 +110,7 @@ export function ComposerPicture({ id }: { readonly id: string }) {
         </Button>
         {/* The untouched file goes along: over the picture, on the stage's dark ground. */}
         {picture.keepOriginal ? (
-          <span className="pointer-events-none absolute bottom-1.5 left-1.5 h-4.5 rounded-mark bg-stage/66 px-1.5 text-caption leading-4.5 font-medium text-stage-foreground">
+          <span className="pointer-events-none absolute bottom-1.5 left-1.5 h-4.5 rounded-mark bg-stage/66 px-1.5 text-caption leading-4.5 font-medium whitespace-nowrap text-stage-foreground">
             Original
           </span>
         ) : null}

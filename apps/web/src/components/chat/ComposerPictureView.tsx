@@ -617,6 +617,9 @@ export function ComposerPictureView(props: ComposerPictureViewProps) {
     >
       <DialogMediaPopup
         aria-label={`Picture: ${source?.name ?? image.name}`}
+        // The box's own layer: a press here is no press beside the box. On a phone the box folding
+        // behind the view cost that press its click.
+        data-composer-drawer-layer="true"
         initialFocus={doneRef}
       >
         {/* The picture's stage, filling the kit's media dialog: its head, the picture with its

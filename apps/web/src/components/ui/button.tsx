@@ -293,6 +293,8 @@ const inlineButtonVariants = cva(
         token:
           "inline rounded-mark bg-foreground/6 px-1 whitespace-normal text-foreground box-decoration-clone hover:bg-foreground/10 hover:no-underline [&_svg]:inline [&_svg]:size-[1em] [&_svg]:align-[-0.14em]",
         destructive: "text-destructive/80 hover:text-destructive",
+        /** An action word under a picture on the dark stage, dark in both appearances. */
+        stage: "text-stage-foreground",
         /** Opens a menu from inside a sentence; the dotted underline marks it as a choice. */
         picker:
           "gap-1.5 text-foreground underline decoration-foreground/30 decoration-dotted decoration-from-font underline-offset-4 hover:decoration-foreground hover:decoration-solid data-popup-open:decoration-foreground data-popup-open:decoration-solid",

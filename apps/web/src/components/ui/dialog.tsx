@@ -272,8 +272,9 @@ function DialogMediaPopup({ children, ...props }: DialogPrimitive.Popup.Props) {
 
 /**
  * The media dialog's close: a round-cornered press on the dark stage, in the window's top end
- * corner, 16 px in, clear of the picture whatever its size. It stands below a phone's status bar,
- * where iOS takes every press.
+ * corner, 16 px in. A picture as tall as a phone, or zoomed in, reaches under it: it stands over
+ * that picture as a step does, on the same disc of the stage's dark. It stands below a phone's
+ * status bar, where iOS takes every press.
  */
 function DialogMediaClose({ label = "Close" }: { readonly label?: string }) {
   return (
@@ -282,7 +283,7 @@ function DialogMediaClose({ label = "Close" }: { readonly label?: string }) {
       data-slot="dialog-media-close"
       render={
         <Button
-          className="fixed end-4 top-[calc(var(--safe-area-top)+--spacing(4))] size-10"
+          className="fixed end-4 top-[calc(var(--safe-area-top)+--spacing(4))] z-20 size-10 bg-stage/66"
           size="icon-md"
           variant="scrim"
         />
