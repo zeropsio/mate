@@ -127,6 +127,10 @@ const idle = (then: (deadline?: IdleDeadline) => void) => {
   else setTimeout(then, 0);
 };
 
+/** Whether the rows ahead may be built: in a quiet moment, or once one was waited for long enough. */
+export const aheadMayOpen = (idleMs: number, waitedMs: number): boolean =>
+  idleMs >= QUIET_IDLE_MS || waitedMs >= QUIET_WAIT_MS;
+
 /** Waits for the page's first quiet moment (`QUIET_IDLE_MS`, `QUIET_WAIT_MS` at most), then builds rows ahead. */
 function openAhead(): void {
   if (opening) return;
@@ -134,8 +138,8 @@ function openAhead(): void {
   const asked = performance.now();
   const wait = () =>
     idle((deadline) => {
-      const quiet = deadline === undefined || deadline.timeRemaining() >= QUIET_IDLE_MS;
-      if (!quiet && performance.now() - asked < QUIET_WAIT_MS) return wait();
+      const idleMs = deadline?.timeRemaining() ?? QUIET_IDLE_MS;
+      if (!aheadMayOpen(idleMs, performance.now() - asked)) return wait();
       aheadOpen = true;
       askAhead();
     });

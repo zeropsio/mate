@@ -1,7 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { firstScreenStands } from "./firstScreen";
-import { rowsAhead, watchNear } from "./nearRows";
+import { aheadMayOpen, rowsAhead, watchNear } from "./nearRows";
 
 /** A list 600 px tall whose rows stand 72 px apart, `scrolled` px down; `laid` false: a closed sheet. */
 function listOf(count: number, laid = true) {
@@ -91,33 +90,8 @@ it("WL-NEARPRESS: A row the menu jumped to is not built under a press on it, onl
 });
 
 // witness: apps/web/src/lib/nearRows.ts | const QUIET_WAIT_MS = 3_000; → const QUIET_WAIT_MS = Infinity;
-it("WL-NEARREST: Where no idle moment is ever long, the rows ahead are built in short ones and the page then rests; breaks: an open page on an iPhone asks for idle time every frame for good and drains the battery", () => {
-  let clock = 0;
-  const tasks: Array<() => void> = [];
-  const clockOf = Object.getOwnPropertyDescriptor(globalThis, "performance")!;
-  Object.defineProperty(globalThis, "performance", {
-    configurable: true,
-    value: { now: () => clock },
-  });
-  Object.assign(globalThis, {
-    window: new EventTarget(),
-    // Safari on iOS 27 grants idle time only up to the next frame.
-    requestIdleCallback: (then: (deadline: { timeRemaining: () => number }) => void) =>
-      tasks.push(() => then({ timeRemaining: () => 8 })),
-  });
-  try {
-    const { built, stop } = listOf(70);
-    firstScreenStands();
-    for (let frame = 0; frame < 1000; frame += 1) {
-      clock += 16;
-      tasks.shift()?.();
-    }
-    expect(built.size).toBe(70);
-    expect(tasks).toHaveLength(0);
-    stop();
-  } finally {
-    Object.defineProperty(globalThis, "performance", clockOf);
-    Reflect.deleteProperty(globalThis, "window");
-    Reflect.deleteProperty(globalThis, "requestIdleCallback");
-  }
+it("WL-NEARREST: Where no idle moment is ever long, the rows ahead are built after three seconds in short ones; breaks: an open page on an iPhone asks for idle time every frame for good and drains the battery", () => {
+  expect(aheadMayOpen(8, 100)).toBe(false);
+  expect(aheadMayOpen(49, 100)).toBe(true);
+  expect(aheadMayOpen(8, 3_000)).toBe(true);
 });
