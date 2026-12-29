@@ -109,6 +109,9 @@ export type HqWrites = Pick<
   | "acknowledgeBirthDeletion"
   | "establishZcpAuthorization"
   | "takeChatLink"
+  | "connectAssistant"
+  | "removeAssistant"
+  | "setAssistantsAllowed"
   | "claimMate"
   | "askReadAccess"
   | "closeReadAccess"
@@ -1393,6 +1396,27 @@ export function makeHqExecutor(ports: {
             catch: chatLinkFault,
           });
           return answered(requestId, intent.orgId, link);
+        }
+        if (intent.kind === "connect-assistant") {
+          const connected = yield* Effect.tryPromise({
+            try: () => api.connectAssistant(intent.request, intent.mayAsk),
+            catch: (cause) => faultOf(cause, true),
+          });
+          return answered(requestId, intent.orgId, connected);
+        }
+        if (intent.kind === "remove-assistant") {
+          yield* Effect.tryPromise({
+            try: () => api.removeAssistant(intent.id),
+            catch: (cause) => faultOf(cause, true),
+          });
+          return answered(requestId, intent.id);
+        }
+        if (intent.kind === "set-assistants-allowed") {
+          yield* Effect.tryPromise({
+            try: () => api.setAssistantsAllowed(intent.allowed),
+            catch: (cause) => faultOf(cause, true),
+          });
+          return answered(requestId, intent.orgId);
         }
         if (intent.kind === "claim-mate") {
           const claimed = yield* Effect.tryPromise({

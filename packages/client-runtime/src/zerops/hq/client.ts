@@ -196,6 +196,7 @@ import {
   HqVoiceUsage,
 } from "@t3tools/shared/hqVoice";
 import { HqChatLink } from "@t3tools/shared/hqChatLinks";
+import { HqAssistantConnected, HqAssistantRequest } from "@t3tools/shared/hqAssistants";
 import type { OverviewLogins } from "@t3tools/shared/mateLink";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 import * as Option from "effect/Option";
@@ -1446,6 +1447,14 @@ export interface HqApi {
   readonly ownVoiceKey: () => Promise<boolean>;
   /** The calls of a UTC month, `YYYY-MM` (`GET /api/voice/usage`). */
   readonly voiceUsage: (month: string) => Promise<HqVoiceUsage>;
+  /** What an app asks of the person, as its approval page shows it (`POST /api/assistants/requests`). */
+  readonly assistantRequest: (request: string) => Promise<HqAssistantRequest>;
+  /** The person lets the app in; the answer says where the page goes next (`POST /api/assistants`). */
+  readonly connectAssistant: (request: string, mayAsk: boolean) => Promise<HqAssistantConnected>;
+  /** The person removes an app they connected; one that ended already answers the same. */
+  readonly removeAssistant: (id: string) => Promise<void>;
+  /** Whether members may connect apps, for its Owners and Admins (`PUT /api/org/assistants`). */
+  readonly setAssistantsAllowed: (allowed: boolean) => Promise<void>;
   /**
    * Whether this organization stays quiet while the person is in another, on every device of theirs
    * (`PUT /api/me/muted`).
@@ -2126,6 +2135,8 @@ const stagePath = (appId: string, name: string, tail: string) =>
 const readTakeOverList = decoded(HqTakeOverList, "a member's tokens to take over");
 const readTakeOverStarted = decoded(HqTakeOverStarted, "a token's take-over");
 const readChatLink = decoded(HqChatLink, "a chat account link");
+const readAssistantRequest = decoded(HqAssistantRequest, "an app's request to connect");
+const readAssistantConnected = decoded(HqAssistantConnected, "a connected app");
 const readSlack = decoded(HqSlackView, "the Slack app");
 const readSlackChannels = decoded(HqSlackChannels, "the Slack app's channels");
 const readDiscord = decoded(HqDiscordView, "the Discord application");
@@ -3755,6 +3766,38 @@ export function makeHqApi(input: {
     ownVoiceKey: async () => (await readOwnVoiceKey(await authorized("/api/voice/key"))).own,
     voiceUsage: async (month) =>
       readVoiceUsage(await authorized(`/api/voice/usage?month=${encodeURIComponent(month)}`)),
+    assistantRequest: async (request) =>
+      readAssistantRequest(
+        await authorized("/api/assistants/requests", {
+          method: "POST",
+          body: JSON.stringify({ request }),
+        }),
+      ),
+    connectAssistant: async (request, mayAsk) => {
+      try {
+        return await readAssistantConnected(
+          await authorized(
+            "/api/assistants",
+            { method: "POST", body: JSON.stringify({ request, mayAsk }) },
+            true,
+          ),
+        );
+      } catch (cause) {
+        // An answer this version cannot read still followed a connection HQ made.
+        if (cause instanceof HqError && cause.code === "unreadable") throw uncertain();
+        throw cause;
+      }
+    },
+    removeAssistant: async (id) => {
+      await authorized(`/api/assistants/${encodeURIComponent(id)}`, { method: "DELETE" }, true);
+    },
+    setAssistantsAllowed: async (allowed) => {
+      await authorized(
+        "/api/org/assistants",
+        { method: "PUT", body: JSON.stringify({ allowed }) },
+        true,
+      );
+    },
     muteOrganization: async (muted) => {
       await authorized("/api/me/muted", { method: "PUT", body: JSON.stringify({ muted }) }, true);
     },
