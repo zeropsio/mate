@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { EnvironmentId, ThreadId, type MateAttention } from "@t3tools/contracts";
 
 import { hqMatesScope } from "../families/hqMate.ts";
+import { placementsScope } from "../families/hqNavigation.ts";
 import { mateAttentionFamily } from "../families/mateAttention.ts";
 import { scopeOf } from "../families/spec.ts";
 import {
@@ -15,7 +16,7 @@ import {
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
-import { mateAttention } from "./mateAttention.ts";
+import { mateAttention, navigationLive } from "./mateAttention.ts";
 
 const ORG = "org";
 const PROJECT = "ada";
@@ -96,4 +97,20 @@ it("PJ228: A Mate's attention is of now while HQ relays it live, and the same va
   expect(read(live)).toEqual({ attention, live: true, unseen: null });
   const stored = apply(live, [deliver(relayed(2, "stored"), false)]);
   expect(read(stored)).toEqual({ attention, live: false, unseen: null });
+});
+
+// witness: packages/client-runtime/src/data/projections/mateAttention.ts | read.phase(placementsScope(orgId)) === "live" → read.phase(placementsScope(orgId)) !== "idle"
+it("PJ-NAVIGATIONLIVE: HQ's navigation is of now once HQ said it whole, no longer from the moment its link is away, and again only when it was said whole on the next one; breaks: what a person saw is told on a link that is not there, and never again", () => {
+  const PLACED = placementsScope(ORG);
+  const live = (state: AccountState) => navigationLive.derive(readsOfState(state), ORG);
+  const said = stream(PLACED, { kind: "baseline-committed" });
+  const open = apply(emptyAccount, [...hqOpen, ...opened(PLACED)]);
+  expect(live(open)).toBe(false);
+  const first = apply(open, [said]);
+  expect(live(first)).toBe(true);
+  const away = apply(first, [stream(PLACED, { kind: "parent-lost" })]);
+  expect(live(away)).toBe(false);
+  const back = apply(away, opened(PLACED));
+  expect(live(back)).toBe(false);
+  expect(live(apply(back, [said]))).toBe(true);
 });

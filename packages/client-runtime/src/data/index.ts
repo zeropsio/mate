@@ -76,6 +76,7 @@ export { heldAskOf } from "./projections/viewer/needsYou.ts";
 export {
   mateAttention,
   matesAttention,
+  navigationLive,
   type MateAttentionRead,
 } from "./projections/mateAttention.ts";
 export { currentMate, onlyOwnMate, type CurrentMateCandidate } from "./projections/currentMate.ts";

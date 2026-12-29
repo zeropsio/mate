@@ -338,7 +338,7 @@ export function hqNavigationLink(options: {
   readonly compare: (
     ask: { readonly appId: string; readonly repo: string } & CompareQuery,
   ) => Effect.Effect<CompareResponse, StreamFault>;
-  /** Tells HQ the reader saw these results of a Mate: on the open socket, else on the next. */
+  /** Tells HQ the reader saw these results of a Mate, on the open socket; no answer comes. */
   readonly seen: (projectId: string, resultIds: ReadonlyArray<string>) => Effect.Effect<void>;
   /** Tells HQ a conversation open the page timed: on the open socket, else on the next. */
   readonly opened: (open: HqOpened) => Effect.Effect<void>;
@@ -589,19 +589,6 @@ export function hqNavigationLink(options: {
 
   /** The segment open now, if any: what a request is sent on. */
   let open: HqSegment | null = null;
-  /** What the person saw but has not yet sent to HQ, by project. */
-  const untold = new Map<string, Set<string>>();
-  /** Tells HQ on the open segment what the person saw of a project; a closed one leaves it untold. */
-  const tellSeen = (segment: HqSegment, projectId: string) =>
-    Effect.gen(function* () {
-      if (open !== segment) return;
-      const pending = untold.get(projectId);
-      if (pending === undefined || pending.size === 0) return;
-      const unsent = [...pending];
-      yield* segment.send({ type: "seen" as const, projectId, resultIds: unsent });
-      for (const id of unsent) pending.delete(id);
-      if (pending.size === 0) untold.delete(projectId);
-    });
   /** Opens timed but not yet sent to HQ, the newest few. */
   const untoldOpens: HqOpened[] = [];
   /** Whether the open socket's HQ serves `mate-computers`; it closes the socket on the frames otherwise. */
@@ -1548,7 +1535,6 @@ export function hqNavigationLink(options: {
               for (const registered of resumed) yield* register(registered);
               yield* subscribe(opened, resumed);
             }
-            for (const projectId of untold.keys()) yield* tellSeen(opened, projectId);
             yield* tellOpens(opened);
             // Each joined room says now and then that its tab is still there, and what is unsent.
             yield* Effect.forkScoped(
@@ -1748,14 +1734,13 @@ export function hqNavigationLink(options: {
         ...asked,
       })),
     seen: (projectId, resultIds) =>
-      Effect.suspend(() => {
-        const held = untold.get(projectId) ?? new Set<string>();
-        for (const id of resultIds) held.add(id);
-        untold.set(projectId, held);
-        return open === null
+      Effect.suspend(() =>
+        open === null
           ? Effect.void
-          : tellSeen(open, projectId).pipe(Effect.catch(() => Effect.void));
-      }),
+          : open
+              .send({ type: "seen" as const, projectId, resultIds })
+              .pipe(Effect.catch(() => Effect.void)),
+      ),
     opened: (timed) =>
       Effect.suspend(() => {
         untoldOpens.push(timed);

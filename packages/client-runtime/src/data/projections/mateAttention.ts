@@ -43,6 +43,17 @@ function attentionOf(read: ProjectionReads, projectId: string, listed: boolean):
   return { attention: fact.value, live: relayedNow, unseen };
 }
 
+/**
+ * Whether HQ's navigation is of now: `false` from the moment its link is away until it has said
+ * the navigation whole again. A reconnect's grace does not hold it.
+ */
+export const navigationLive: Projection<string, boolean> = {
+  name: "navigationLive",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => read.phase(placementsScope(orgId)) === "live",
+  equals: Object.is,
+};
+
 export interface MateProjectKey {
   readonly orgId: string;
   readonly projectId: string;
