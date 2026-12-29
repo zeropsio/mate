@@ -322,7 +322,7 @@ const conversationBlocker = (blocker: string) => {
 /**
  * The blockers with a conversation's run or question first, in their own order otherwise: the
  * loader writes only the first one into `waiting.mate`, and that one is the wait a person can end
- * by stopping the run (the web's "Stop it").
+ * by stopping the run (the web's "Open it" leads to it).
  */
 export const stoppableFirst = (waitedOn: ReadonlyArray<string>): ReadonlyArray<string> => {
   const stoppable = (blocker: string) => {

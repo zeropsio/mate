@@ -36,6 +36,7 @@ import { useMcpServers } from "~/components/mcp/useMcpServers";
 import { serverEnvironment } from "~/state/server";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateScreenLease } from "~/zerops/accountEnvironments";
+import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { newProjectView } from "~/zerops/newProjectBirth";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
@@ -307,6 +308,7 @@ function ExistingMatePage({
     }),
   );
   const openMate = useOpenMate();
+  const openConversation = useOpenTaskConversation();
   const card = useProjection(
     mateCards,
     orgId === null ? null : { orgId, groupId, cost: true },
@@ -519,7 +521,9 @@ function ExistingMatePage({
         primary: lead.primary === "version",
         onCheck: lead.onCheck,
         onUpdate: lead.onUpdate,
-        onStopHeld: lead.onStopHeld,
+        onOpenHeld: reach.openConversation
+          ? (conversationId) => openConversation({ mateProjectId: projectId, conversationId })
+          : undefined,
       }}
       whose={card?.whose}
       services={reach.live ? <MateServiceList services={services} /> : undefined}

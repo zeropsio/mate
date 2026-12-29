@@ -134,7 +134,7 @@ it("SNM-BACKWORD: A Mate that updated itself while its page stayed open is read 
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | return { ...heldStanding, line: heldStanding.line + holdWords }; → return { line: heldStanding.line + holdWords };
-it("SNM-HELD: Under the release loader, an update waiting on a conversation's turn or its question to the person says so in the version row with Stop it in its line and Update as its press, and a person's Update that waits says what it waits on with Stop it; a wait on anything else is said as the loader says it, with Update; breaks: Stop it takes Update's place, so no update can be ordered for when the work ends, or an ordered update reads Updating while it waits, with no Stop it until a reload", () => {
+it("SNM-HELD: Under the release loader, an update waiting on a conversation's turn or its question to the person says so in the version row with Open it for that conversation in its line and Update as its press, and a person's Update that waits says what it waits on with Open it; a wait on anything else is said as the loader says it, with Update; breaks: Open it takes Update's place, so no update can be ordered for when the work ends, or an ordered update reads Updating while it waits, with no way to the conversation it waits on", () => {
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
   const waiting = (mate: string) =>
     ({
@@ -153,19 +153,19 @@ it("SNM-HELD: Under the release loader, an update waiting on a conversation's tu
       line: "Not updated: a turn hasn't finished",
       tone: "update",
       press: "update",
-      stops: "crew-crew2-theo-1",
+      opens: "crew-crew2-theo-1",
     },
     {
       line: "Not updated: a question waits for an answer",
       tone: "update",
       press: "update",
-      stops: "6f1c2d9e-aaaa-bbbb-cccc-0123456789ab",
+      opens: "6f1c2d9e-aaaa-bbbb-cccc-0123456789ab",
     },
     {
       line: "Not updated: a turn stopped answering",
       tone: "update",
       press: "update",
-      stops: "crew-crew2-theo-1",
+      opens: "crew-crew2-theo-1",
     },
     { line: "Not updated: busy: mate did not prove idle", tone: "muted", press: "update" },
   ]);
@@ -181,7 +181,7 @@ it("SNM-HELD: Under the release loader, an update waiting on a conversation's tu
       tone: "update",
       press: "update",
       busy: true,
-      stops: "crew-crew2-theo-1",
+      opens: "crew-crew2-theo-1",
     },
     { line: `Updating to ${mateBehind.latest}…`, press: "update", busy: true },
   ]);
@@ -491,7 +491,7 @@ it("SNM-EXITCUT: An update whose switch the Mate's exit cut (the loader read a b
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | asked?.is === "waits" || asked?.is === "switches" → asked?.is === "waits"
-it("SNM-ORDERED: Every window shows what an ordered Update waits for and which version takes over, with Stop it for a turn and no second offer. A restart leaves the Update alone; breaks: another window offers Update again or reports a restart as a failed Update", () => {
+it("SNM-ORDERED: Every window shows what an ordered Update waits for and which version takes over, with Open it for the conversation it waits on and no second offer. A restart leaves the Update alone; breaks: another window offers Update again, a reader who may not update cannot open that conversation, or the page reports a restart as a failed Update", () => {
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
   type Loader = NonNullable<ExecutionEnvironmentUpdate["loader"]>;
   const ordered: Loader["requests"][number] = {
@@ -520,7 +520,7 @@ it("SNM-ORDERED: Every window shows what an ordered Update waits for and which v
     },
   });
   const turn = { mate: "busy: conversation-1: active run" };
-  const held = { tone: "update", press: "update", busy: true, stops: "conversation-1" };
+  const held = { tone: "update", press: "update", busy: true, opens: "conversation-1" };
   const lineOf = (over: Partial<Loader>, latest?: string) =>
     mateVersionStanding({ ...idle, answer: answer(over, latest) });
   expect(lineOf({ waiting: turn })).toEqual({
@@ -532,7 +532,7 @@ it("SNM-ORDERED: Every window shows what an ordered Update waits for and which v
     standing: lineOf({ waiting: turn }),
     mayUpdate: false,
   });
-  expect(reader.stops).toBeUndefined();
+  expect(reader.opens).toBe("conversation-1");
   expect(reader.press).toBeUndefined();
   const waiting = lineOf({ waiting: turn });
   const disconnected = mateVersionRow({
@@ -542,7 +542,7 @@ it("SNM-ORDERED: Every window shows what an ordered Update waits for and which v
     mayUpdate: true,
   });
   expect(disconnected.line).toBe(waiting.line);
-  expect(disconnected.stops).toBeUndefined();
+  expect(disconnected.opens).toBeUndefined();
   const chose = { ...ordered, resolved: { mate: "0.16.113" } };
   expect(lineOf({ waiting: turn, requests: [chose] })).toEqual({
     ...held,

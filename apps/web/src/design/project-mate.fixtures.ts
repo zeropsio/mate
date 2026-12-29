@@ -246,7 +246,7 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     },
   },
   // The loader waits on a conversation's turn (waiting.mate "busy: <id>: active run"): Update stays
-  // the press, and Stop it in the line ends the turn.
+  // the press, and Open it in the line opens that conversation.
   "mateweb-mate-dax-update-held": {
     ...dax,
     version: {
@@ -254,10 +254,10 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
       line: "Not updated: a turn hasn't finished",
       tone: "update",
       press: "update",
-      stops: "dax-conversation",
+      opens: "dax-conversation",
     },
   },
-  // A person's Update, ordered while that turn runs: it goes once the turn ends, or Stop it ends it.
+  // A person's Update, ordered while that turn runs: it goes once the turn ends.
   "mateweb-mate-dax-update-ordered": {
     ...dax,
     version: {
@@ -266,7 +266,7 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
       tone: "update",
       press: "update",
       busy: true,
-      stops: "dax-conversation",
+      opens: "dax-conversation",
     },
   },
   // An ordered Update that something other than the Mate's work holds, in the loader's words.

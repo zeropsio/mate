@@ -68,7 +68,7 @@ const BUSY_ON_CONVERSATION =
 
 /**
  * What holds the Mate's update back, as its release loader records it: the conversation whose run
- * or question the update waits on, so that run can be stopped, in the Mate's own words for it
+ * or question the update waits on, so a person can open it, in the Mate's own words for it
  * (`updateHeldWhy`). None while the loader waits on anything else.
  */
 export interface UpdateHeld {
@@ -130,7 +130,8 @@ export interface AskedUpdate {
 
 /**
  * Without a request id, every window follows the newest open Update before any that ended.
- * The loader can resolve a request to the version that already ran when the person pressed Update.
+ * A decided version (`resolved`) proves no move: the loader can decide the one that already ran.
+ * An ended part names its committed version, and `installed` is what ran at the press.
  */
 export function askedUpdate(
   loader: ExecutionEnvironmentUpdate["loader"],
@@ -176,7 +177,7 @@ export function askedUpdate(
     };
   const before: Readonly<Record<string, string | undefined>> = { ...installed };
   const parts = ended
-    .map(([component]) => ({ component, version: resolved[component] }))
+    .map(([component, part]) => ({ component, version: part.version }))
     .filter(({ component, version }) => version !== undefined && version !== before[component]);
   return { id, is: parts.length === 0 ? "nothing-newer" : "done", parts };
 }

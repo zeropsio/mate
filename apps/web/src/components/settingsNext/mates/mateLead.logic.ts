@@ -28,10 +28,10 @@ export interface MateVersionStanding {
   readonly dot?: boolean;
   readonly press?: UpdatePress | undefined;
   /**
-   * The conversation whose run the update waits on (`updateHeld`): its line carries Stop it, while
-   * Update keeps the row's press, so an update can be ordered for the moment the work ends.
+   * The conversation the update waits on (`updateHeld`): its line carries Open it, since only the
+   * conversation's own Stop names the turn it stops. Update keeps the row's press.
    */
-  readonly stops?: string | undefined;
+  readonly opens?: string | undefined;
   readonly busy?: boolean;
 }
 
@@ -117,7 +117,7 @@ function orderedStanding(asked: AskedUpdate, answer: UpdateWord): MateVersionSta
     tone: "update",
     press: "update",
     busy: true,
-    stops: held.conversationId,
+    opens: held.conversationId,
   };
 }
 
@@ -243,14 +243,14 @@ export function mateVersionStanding({
   const offer = tookReportedOffer ? null : reportedOffer;
   // Under a hold a person's Update installs anyway: the press says it overrides.
   const press = answer?.loader?.policy === "hold" ? "update-anyway" : "update";
-  // The loader waits on the Mate's work: the work it waits on, with Stop it in its line; Update
+  // The loader waits on the Mate's work: the work it waits on, with Open it in its line; Update
   // stays the press, so the update can be ordered for the moment the work ends.
   const busy = offer === null || state.phase === "checking" ? undefined : updateHeld(answer);
   const heldStanding: MateVersionStanding | undefined = busy && {
     line: `Not updated: ${busy.words}`,
     tone: "update",
     press,
-    stops: busy.conversationId,
+    opens: busy.conversationId,
   };
   if (state.phase === "failed") {
     if (state.action === "check") {
@@ -269,7 +269,7 @@ export function mateVersionStanding({
       press: "retry-update",
     };
   }
-  // An Update the loader holds back for the Mate's work: what it waits on, and Stop it.
+  // An Update the loader holds back for the Mate's work: what it waits on, and Open it.
   if (state.phase === "updating")
     return busy === undefined
       ? { line: `Updating to ${state.to}…`, press: "update", busy: true }
@@ -278,7 +278,7 @@ export function mateVersionStanding({
           tone: "update",
           press: "update",
           busy: true,
-          stops: busy.conversationId,
+          opens: busy.conversationId,
         };
   // The loader took a new version by itself: no press of the reader's started it, so none
   // stands busy beside it.
@@ -304,7 +304,7 @@ export function mateVersionStanding({
           dot: true,
           press: "retry-update",
         };
-      // Waiting on the Mate's own run or question: its words, with Stop it beside Update.
+      // Waiting on the Mate's own run or question: its words, with Open it beside Update.
       if (heldStanding !== undefined)
         return { ...heldStanding, line: heldStanding.line + holdWords };
       const waits = loader.waiting.mate ?? loader.waiting.zcp;
@@ -372,7 +372,7 @@ export function mateVersionRow({
   if (compact) return { title, compact };
   // A saved wait can name a turn that ended while the Mate was away.
   const working =
-    standing.busy === true && standing.press !== "check" && standing.stops === undefined;
+    standing.busy === true && standing.press !== "check" && standing.opens === undefined;
   const disabled = (link !== "ready" && !working) || failure !== undefined;
   // Away in the middle of a switch, a tab that pressed keeps the version the loader chose too.
   const switching = link !== "ready" && last?.busy === true && last.tone === undefined;
@@ -384,7 +384,7 @@ export function mateVersionRow({
   return {
     ...visible,
     title,
-    ...(mayUpdate ? {} : { press: undefined, stops: undefined }),
+    ...(mayUpdate ? {} : { press: undefined }),
     ...(disabled && { disabled, tone: "muted" }),
     // The dot stands where the head's word carries none: "● Restart failed" has it, while a
     // failed start leaves the head at "○ Stopped".

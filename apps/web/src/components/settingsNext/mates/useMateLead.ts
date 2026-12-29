@@ -136,11 +136,6 @@ export function useMateLead({
     }
   }
 
-  /** Stops the run the Mate's update waits on; the update goes once the Mate proves idle. */
-  function stopHeld() {
-    if (version.stops !== undefined) update.stop(version.stops);
-  }
-
   const primary =
     headHasPrimary || recovery.length > 0
       ? undefined
@@ -152,7 +147,6 @@ export function useMateLead({
         : undefined;
   return {
     onCheck: check,
-    onStopHeld: stopHeld,
     onUpdate: server == null ? undefined : () => void askToUpdate(server),
     primary,
     version,

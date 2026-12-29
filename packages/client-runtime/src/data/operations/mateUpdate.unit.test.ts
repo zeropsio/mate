@@ -163,9 +163,14 @@ it("OP-ASKED: The Update somebody ordered is read from the loader's record alone
     requests,
     ...over,
   });
-  const committed = { state: "committed" } as const;
+  const committed = (version: string) => ({ state: "committed", version }) as const;
   const ended = (over: Partial<Request>) =>
-    request({ done: true, result: "committed", outcome: { mate: committed }, ...over });
+    request({
+      done: true,
+      result: "committed",
+      outcome: { mate: committed("0.16.1240") },
+      ...over,
+    });
   const open = request({ id: "r-0", resolved: { mate: "0.16.1242" } });
   const waiting = { mate: "busy: 6f1c2d9e-aaaa: active run" };
   expect(askedUpdate(loader([open, ended({})], { waiting }))).toEqual({
@@ -185,17 +190,21 @@ it("OP-ASKED: The Update somebody ordered is read from the loader's record alone
   expect(askedUpdate(together, "r-0")?.id).toBe("r-0");
   const end = (over: Partial<Request>) =>
     askedUpdate(loader([open, ended(over)]), "r-1", installed);
-  expect(end({ resolved: { mate: "0.16.1242" } })).toMatchObject({
-    is: "done",
-    parts: [{ component: "mate", version: "0.16.1242" }],
-  });
+  // The committed version says what moved, whether or not the loader decided a version.
+  for (const resolved of [{ mate: "0.16.1242" }, {}])
+    expect(end({ outcome: { mate: committed("0.16.1242") }, resolved })).toMatchObject({
+      is: "done",
+      parts: [{ component: "mate", version: "0.16.1242" }],
+    });
   expect(end({})?.is).toBe("nothing-newer");
   expect(end({ resolved: { mate: "0.16.1240" } })?.is).toBe("nothing-newer");
   expect(
     end({
-      outcome: { mate: committed, zcp: committed },
+      outcome: { mate: committed("0.16.1240"), zcp: committed("9.4.1") },
       resolved: { mate: "0.16.1240", zcp: "9.4.1" },
     }),
   ).toEqual({ id: "r-1", is: "done", parts: [{ component: "zcp", version: "9.4.1" }] });
-  expect(end({ outcome: { mate: committed, zcp: { state: "failed" } } })?.is).toBe("failed");
+  expect(end({ outcome: { mate: committed("0.16.1240"), zcp: { state: "failed" } } })?.is).toBe(
+    "failed",
+  );
 });

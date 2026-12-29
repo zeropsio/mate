@@ -125,7 +125,7 @@ export function MateFlowView({
           primary: fix === undefined,
           onCheck: noop,
           onUpdate: noop,
-          onStopHeld: noop,
+          onOpenHeld: noop,
         }}
         services={
           record.services === undefined ? undefined : (

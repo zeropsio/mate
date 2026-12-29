@@ -69,8 +69,8 @@ interface MateCostAndVersion {
   readonly primary: boolean;
   readonly onCheck?: (() => void) | undefined;
   readonly onUpdate?: (() => void) | undefined;
-  /** Stops the run the Mate's update waits on. */
-  readonly onStopHeld?: (() => void) | undefined;
+  /** Opens the conversation the Mate's update waits on; none where the reader may not read it. */
+  readonly onOpenHeld?: ((conversationId: string) => void) | undefined;
 }
 
 export interface MatePageViewProps {
@@ -344,8 +344,8 @@ const LINE_INK = {
 } as const;
 
 /** The Mate's version and its update: one row that keeps its height and press width in every state. */
-function MateVersion({ version, primary, onCheck, onUpdate, onStopHeld }: MateCostAndVersion) {
-  const { press } = version;
+function MateVersion({ version, primary, onCheck, onUpdate, onOpenHeld }: MateCostAndVersion) {
+  const { press, opens } = version;
   return (
     <Row
       control={
@@ -380,17 +380,15 @@ function MateVersion({ version, primary, onCheck, onUpdate, onStopHeld }: MateCo
           >
             {version.dot ? <Dot className="me-1.5 align-middle" size="sm" tone="danger" /> : null}
             {version.line}
-            {/* What holds the update is stopped from its own line; Update keeps the row's press. */}
-            {version.stops === undefined || onStopHeld === undefined ? null : (
+            {opens === undefined || onOpenHeld === undefined ? null : (
               <Button
                 className="ms-1"
-                data-mate-update-stop=""
-                disabled={version.disabled}
-                onClick={onStopHeld}
+                data-mate-update-open=""
+                onClick={() => onOpenHeld(opens)}
                 size="2xs"
                 variant="link"
               >
-                Stop it
+                Open it
               </Button>
             )}
           </span>

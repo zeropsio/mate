@@ -62,7 +62,7 @@ it("RH-HELDWHY: A drain refused for work tells zcp which work in one line: a con
 });
 
 // witness: apps/server/src/zerops/mateUpdateDrain.ts | return [...waitedOn.filter(stoppable), ...waitedOn.filter((blocker) => !stoppable(blocker))]; → return [...waitedOn];
-it("RH-STOPPABLE: A busy drain answers a conversation's run or question before the pump's work, since the loader records only the first blocker; the rest keep their order; breaks: a Mate whose turn runs a helper shows the raw wait and no Stop it", () => {
+it("RH-STOPPABLE: A busy drain answers a conversation's run or question before the pump's work, since the loader records only the first blocker; the rest keep their order; breaks: a Mate whose turn runs a helper shows the raw wait and no Open it", () => {
   expect(
     stoppableFirst([
       "c1: live background work",
