@@ -2140,6 +2140,15 @@ export function keptAfter<T extends { readonly step: OpStep; readonly at: number
   return log.filter(({ step }) => keys.has(stepKey(step)));
 }
 
+const NO_PAGE_KEEPERS: ReadonlySet<Op["op"]> = new Set(["make", "drop", "undo", "delete"]);
+/**
+ * Whether another's op on a page keeps it standing when its maker takes the page back (`heldOf`),
+ * one answer for the fold and the canvas: work on it does; its make or drop, an undo, an op that
+ * says nothing, or a deletion does not (what a deletion took goes with the page anyway, and the
+ * page's undo takes nothing of the deleter's).
+ */
+export const keepsAPage = (op: Op): boolean => !NO_PAGE_KEEPERS.has(op.op) && !saysNothing(op);
+
 /**
  * What an op names in a line's words besides its own element (typed in a look, beside it, over
  * it): its words are laid on those things, and without them they stand nowhere.
@@ -2251,7 +2260,7 @@ function heldOf(
     const pages = madeFiles.get(step.file) ?? [];
     step.ops.forEach((op, at) => {
       if (op.op === "undo" || saysNothing(op)) return;
-      if (op.op !== "make" && op.op !== "drop")
+      if (keepsAPage(op))
         for (const page of pages)
           if (stepKey(page) !== own && !madeSince(page, step)) add(stepKey(page), step, at);
       // A deletion of what a step put in among a line's words, named by that step's own words

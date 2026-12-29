@@ -6017,3 +6017,48 @@ it("DSG-FOLDSTRAY: A component file a stray `<body>` was written into, with no <
   ]);
   expect([save, changed]).toContain(now.file?.text);
 });
+
+// witness: packages/shared/src/design/ops.ts | new Set(["make", "drop", "undo", "delete"]) → new Set(["make", "drop", "undo"])
+it("DSG-OPS-PAGEDELETEGOES: Ana makes a page with a box, Ben deletes the box, Ana takes her page back: the page goes, in whichever order they come, as what Ben deleted goes with it; a change of Ben's to the box keeps the page as before; breaks: Ana's undo of her page is not taken because Ben deleted a box on it, the empty page stands, and she is told he deleted what she made", () => {
+  const P = "two.html";
+  const made = page('<div class="rect">Box</div>');
+  const make: OpStep = {
+    seat: "juno.a",
+    clock: 146,
+    file: P,
+    ops: [{ op: "make", file: P, text: made }],
+  };
+  const box = madeIds(made, make).get(0)!;
+  const del: OpStep = {
+    seat: "mira.b",
+    clock: 151,
+    file: P,
+    ops: [
+      {
+        op: "delete",
+        id: box,
+        was: '<div class="rect">Box</div>',
+        ids: [box],
+        parent: "body",
+        after: null,
+      },
+    ],
+  };
+  const recolour: OpStep = {
+    seat: "mira.b",
+    clock: 151,
+    file: P,
+    ops: [{ op: "class", id: box, name: "rounded", to: true, from: false }],
+  };
+  const back: OpStep = {
+    seat: "juno.a",
+    clock: 155,
+    file: P,
+    ops: [{ op: "undo", of: { seat: "juno.a", clock: 146 } }],
+  };
+  expect([
+    fileNow(P, null, [make, del, back]).file,
+    fileNow(P, null, [make, back, del]).file,
+    fileNow(P, null, [make, recolour, back]).file === null,
+  ]).toEqual([null, null, false]);
+});

@@ -1255,6 +1255,49 @@ describe("a design's steps and saves, as ops on element ids", () => {
   /** This Mate's time as the latest of the steps came: nothing heard is older than its while. */
   const latest = (steps: ReadonlyArray<{ readonly at: number }>) =>
     Math.max(0, ...steps.map(({ at }) => at));
+  // witness: packages/shared/src/design/ops.ts | new Set(["make", "drop", "undo", "delete"]) → new Set(["make", "drop", "undo"])
+  it("DG-PAGEBACKDELETED: Ana makes a page with a box, Ben deletes the box, Ana takes her page back, her undo heard first: she is told nothing of the box, her page and what was on it gone by her own hand; breaks: she reads that Ben deleted what she made on a page she took back herself", () => {
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+    const ben = { kind: "person" as const, id: "u-ben", name: "Ben", mate: "mira" };
+    const P = "two.html";
+    const text = `<!doctype html>\n<html>\n<head><title>Two</title></head>\n<body class="relative">\n  <div data-k="k141" class="absolute left-[10px]">Box</div>\n</body>\n</html>\n`;
+    const make = {
+      seat: "juno.a",
+      clock: 146,
+      file: P,
+      ops: [{ op: "make" as const, file: P, text }],
+    };
+    const box = `s:juno.a:146:0`;
+    const del = {
+      seat: "mira.b",
+      clock: 151,
+      file: P,
+      ops: [
+        {
+          op: "delete" as const,
+          id: box,
+          was: '<div data-k="k141" class="absolute left-[10px]">Box</div>',
+          ids: [box],
+          parent: "body",
+          after: null,
+        },
+      ],
+    };
+    const back = {
+      seat: "juno.a",
+      clock: 155,
+      file: P,
+      ops: [{ op: "undo" as const, of: { seat: "juno.a", clock: 146 } }],
+    };
+    const last = new Map();
+    const told = new Set<string>();
+    const notes = [
+      { step: make, by: ana, at: 0 },
+      { step: back, by: ana, at: 1 },
+      { step: del, by: ben, at: 2 },
+    ].flatMap((one) => changedAfter(last, [one], "juno", told, 2));
+    assert.deepStrictEqual(notes, []);
+  });
   // witness: apps/server/src/zerops/design/designSteps.ts |       ? who.id === hers.id →       ? false
   it("DG-CHANGEDAFTER: What of Ana's another person changes or deletes after her, saved or not, is told to her once a thing, by the step that did it; never her own from another tab, nor her own change at another Mate, her own Mate's agent's, a thing she only copied from; another Mate's agent is told by that Mate, what her own undo took back, what is older than its while, or what stood before a start; breaks: Ana's saved box deleted by Ben is told to nobody, or Ana is told Ben changed what her other tab did", () => {
     const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
@@ -2786,7 +2829,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.strictEqual(written.on?.text, second.text);
     assert.deepStrictEqual(written.ops.map(({ op }) => op).toSorted(), ["delete", "insert"]);
   });
-  // witness: packages/shared/src/design/ops.ts |       if (op.op !== "make" && op.op !== "drop") →       if (false)
+  // witness: packages/shared/src/design/ops.ts |       if (keepsAPage(op)) →       if (false)
   it("DG-MADESTAYS: An undo of a page's make does not stand while another seat's step that stands, later in the order, draws in that page, and stands again once that step is taken back: the same page at every Mate whether the drawing was heard before or after the undo was taken; breaks: Ana takes back her page copy before her Mate heard Ben draw in it, and the page goes with his box", () => {
     const file = "s297.html";
     const made: OpStep = {

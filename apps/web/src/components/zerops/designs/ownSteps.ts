@@ -11,6 +11,7 @@ import {
   fileNow,
   type IdText,
   insertedIds,
+  keepsAPage,
   later,
   type Op,
   type OpStep,
@@ -490,9 +491,7 @@ export function overText(
                 other.seat !== step.seat &&
                 later(other, step) &&
                 other.file === op.file &&
-                other.ops.some(
-                  (one) => one.op !== "make" && one.op !== "drop" && one.op !== "undo",
-                ),
+                other.ops.some(keepsAPage),
             )
           )
             return [];

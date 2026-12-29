@@ -2644,3 +2644,76 @@ it("PPL-UNDOREDOUNDO: Ana moves a box her Mate takes, then, her Mate not answeri
   await between.answer();
   expect(shown).toBe(between.look(between.ana));
 });
+
+// witness: packages/shared/src/design/ops.ts | new Set(["make", "drop", "undo", "delete"]) → new Set(["make", "drop", "undo"])
+it("PPL-PAGEBACKDELETED: Ana makes a page with a box, Ben deletes the box at his Mate, and Ana takes her page back, hearing his deletion before her undo or after it: her page is gone from her canvas at once and stays gone, as at both Mates, and nothing is said to her; breaks: the page comes back on her canvas for as long as her Mate has not heard his deletion, or stands for good, empty, and she reads that Ben deleted what she made", async () => {
+  const TWO = "two.html";
+  const BOXED = `<title>Two</title>\n<body class="relative">\n  <div data-k="k141" class="absolute left-6 top-6 size-10">Box</div>\n</body>\n`;
+  const play = async (heardFirst: boolean) => {
+    let hold = false;
+    const held: Array<() => void> = [];
+    const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
+      // 7 ms is a step on its way between the Mates: held while `hold` says so.
+      later: (then, ms) => {
+        if (hold && ms === 7) held.push(then);
+        else void Promise.resolve().then(then);
+      },
+      lateMs: () => 7,
+      twice: () => false,
+    });
+    const juno = mates.get("juno")!;
+    const mira = mates.get("mira")!;
+    const ana = canvas(juno).store;
+    const ben = canvas(mira).store;
+    ana.getState().seatsHere(new Set(["ben"]));
+    ben.getState().seatsHere(new Set(["ana"]));
+    ana.getState().tellSteps((steps) => ben.getState().hearSteps(steps, "ana"));
+    let roomLate = !heardFirst;
+    const roomHeld: Array<() => void> = [];
+    ben.getState().tellSteps((steps) => {
+      if (roomLate) roomHeld.push(() => ana.getState().hearSteps(steps, "ben"));
+      else ana.getState().hearSteps(steps, "ben");
+    });
+    ana.getState().changeDesign({
+      files: [
+        { file: TWO, apply: (now) => (now === null ? BOXED : undefined), refused: "Not made." },
+      ],
+    });
+    await answered(ana);
+    const box = (store: DesignSessionStore) =>
+      [...readScreen(store.getState().files.get(TWO)?.text ?? "").nodes.values()].find(
+        (one) => one.text === "Box",
+      )?.id;
+    await new Promise<void>((done) => {
+      const look = () => box(ben) !== undefined && done();
+      ben.subscribe(look);
+      look();
+    });
+    hold = true;
+    ben
+      .getState()
+      .changeDesign({ screen: { file: TWO, edits: [{ kind: "remove", nodes: [box(ben)!] }] } });
+    const seen: Array<boolean> = [];
+    const look = () => seen.push(ana.getState().files.has(TWO));
+    ana.getState().undoChange();
+    look();
+    roomLate = false;
+    for (const then of roomHeld.splice(0)) then();
+    look();
+    await answered(ana);
+    look();
+    hold = false;
+    for (const then of held.splice(0)) then();
+    await answered(ben);
+    // His deletion reaches her Mate in the tasks the release queued: let them run.
+    for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
+    look();
+    return { seen, notice: ana.getState().notice?.text ?? null, mira: mira.files().has(TWO) };
+  };
+  for (const heardFirst of [true, false])
+    expect(await play(heardFirst)).toEqual({
+      seen: [false, false, false, false],
+      notice: null,
+      mira: false,
+    });
+});
