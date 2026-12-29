@@ -484,6 +484,53 @@ function terminalWheelDeltaRows(
   return { rows, remainder: total - rows };
 }
 
+const WHEEL_NOTCH_DELTA = 120;
+
+// Browsers count a mouse wheel notch as 120 in the legacy wheelDelta, whatever its pixel delta.
+// Chromium divides that by page zoom and truncates it (109 for one notch at 110 %).
+function terminalWheelNotches(event: WheelEvent, zoomFactor: number): number {
+  const { wheelDeltaY = 0 } = event as WheelEvent & { readonly wheelDeltaY?: number };
+  const notchDelta = WHEEL_NOTCH_DELTA / zoomFactor;
+  const notches = Math.round(wheelDeltaY / notchDelta);
+  return Math.abs(wheelDeltaY - notches * notchDelta) < 1.5 ? -notches : 0;
+}
+
+// Chromium's page zoom levels, 1 first so it wins when the window size says nothing.
+const BROWSER_ZOOM_LEVELS = [
+  1,
+  0.25,
+  1 / 3,
+  0.5,
+  2 / 3,
+  0.75,
+  0.8,
+  0.9,
+  1.1,
+  1.25,
+  1.5,
+  1.75,
+  2,
+  2.5,
+  3,
+  4,
+  5,
+];
+
+// A tab cannot read its zoom. devicePixelRatio is zoom times display scale, usually in quarter
+// steps, which leaves a few levels; 1 always stays, for odd scales. The window's outer to inner
+// size picks one. Browser panels only make that ratio larger, so the smaller axis is closer.
+// Firefox scales the outer size too, which gives 1, and its wheelDelta ignores zoom.
+function browserZoomFactor(): number {
+  const { devicePixelRatio, innerHeight, innerWidth, outerHeight, outerWidth } = window;
+  const levels = BROWSER_ZOOM_LEVELS.filter((level) => {
+    const quarters = (devicePixelRatio / level) * 4;
+    return level === 1 || (quarters > 3.99 && Math.abs(quarters - Math.round(quarters)) < 0.01);
+  });
+  const estimate = Math.min(outerWidth / innerWidth, outerHeight / innerHeight);
+  const distance = (level: number) => Math.abs(Math.log(level / estimate));
+  return levels.reduce((best, level) => (distance(level) < distance(best) ? level : best));
+}
+
 // Ramp from 1 to 15 rows per autoscroll tick over the first 50px past the edge, as xterm.js does.
 const SELECTION_AUTOSCROLL_RAMP_PX = 50;
 const SELECTION_AUTOSCROLL_MAX_ROWS = 15;
@@ -1777,23 +1824,33 @@ export class GhosttyTerminalSurface {
   private readonly onWheel = (event: WheelEvent) => {
     if (event.deltaY === 0) return;
     event.preventDefault();
-    const delta = terminalWheelDeltaRows(
-      event,
-      this.metrics.height,
-      this.rows,
-      this.wheelRemainder,
-    );
+    const target = this.wheelTarget(event);
+    // A program that tracks the mouse scrolls its own step per report: one report per notch,
+    // not one per row of pixels. A trackpad's deltas are no notches and keep the row count.
+    const notches = target === "mouse" ? terminalWheelNotches(event, browserZoomFactor()) : 0;
+    const delta =
+      notches === 0
+        ? terminalWheelDeltaRows(event, this.metrics.height, this.rows, this.wheelRemainder)
+        : { rows: notches, remainder: this.wheelRemainder };
     this.wheelRemainder = delta.remainder;
-    this.scrollRows(delta.rows, event);
+    this.scrollRows(delta.rows, event, target);
   };
 
-  private scrollRows(rows: number, event: MouseEvent): void {
+  private wheelTarget(event: MouseEvent): "viewport" | "mouse" | "alternate" {
+    // The visible scrollbar scrolls our scrollback; it is no part of the program's mouse grid.
+    if (event.currentTarget === this.scrollbar && !this.scrollbar.hidden) return "viewport";
+    if (shouldReportTerminalMouse(this.core.isMouseTracking(), event)) return "mouse";
+    if (this.core.isAlternateScreen()) return "alternate";
+    return "viewport";
+  }
+
+  private scrollRows(rows: number, event: MouseEvent, target = this.wheelTarget(event)): void {
     if (rows === 0) return;
-    if (shouldReportTerminalMouse(this.core.isMouseTracking(), event)) {
+    if (target === "mouse") {
       this.sendMouse("press", rows < 0 ? 4 : 5, event, Math.abs(rows));
       return;
     }
-    if (this.core.isAlternateScreen()) {
+    if (target === "alternate") {
       // The alternate screen has no scrollback: translate wheel motion into
       // arrow keys so full-screen apps like vim and less scroll, matching xterm.
       this.options.onData(terminalWheelArrowData(rows, this.core.isApplicationCursorKeys()));
