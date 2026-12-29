@@ -48,10 +48,10 @@ it.effect(
       source.titles.set(b, "b2");
       source.titles.set(c, "c1");
       yield* PubSub.publishAll(commits, [a, c, a]);
-      const changes = [yield* PubSub.take(first.changes), yield* PubSub.take(first.changes)];
-      expect(changes).toEqual([
-        { id: a, view: { id: a, title: "a2" } },
-        { id: c, view: { id: c, title: "c1" } },
+      expect(yield* held.current).toMatchObject({ unread: [] });
+      expect(yield* first.changes).toEqual([
+        { id: a, title: "a2" },
+        { id: c, title: "c1" },
       ]);
 
       const second = yield* held.open;
@@ -59,6 +59,30 @@ it.effect(
         { id: a, title: "a2" },
         { id: b, title: "b1" },
         { id: c, title: "c1" },
+      ]);
+    }),
+);
+
+// witness: apps/server/src/engine/read/heldViews.ts | ? [...held.values()] → ? []
+it.effect(
+  "RS-HELD-SLOW: A reader too slow to take every change of the list gets every conversation as it is held; breaks: a conversation's row stays as it was on that screen until its next change",
+  () =>
+    Effect.gen(function* () {
+      const commits = yield* PubSub.sliding<ConversationId>(256);
+      const source = store();
+      const held = yield* makeHeldViews(source.reads(commits));
+      const reader = yield* held.open;
+
+      source.titles.set(a, "a2");
+      yield* PubSub.publish(commits, a);
+      yield* held.current;
+      for (let turn = 0; turn < 300; turn += 1) {
+        yield* PubSub.publish(commits, b);
+        yield* held.current;
+      }
+      expect(yield* reader.changes).toEqual([
+        { id: a, title: "a2" },
+        { id: b, title: "b1" },
       ]);
     }),
 );

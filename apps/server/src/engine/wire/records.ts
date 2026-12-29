@@ -816,36 +816,38 @@ export const makeRecords = Effect.gen(function* () {
       `.pipe(Effect.map((rows) => rows[0]?.n ?? 0)),
     /**
      * Every record that changed past a cursor, whole, and every run one of whose items did (its
-     * summary moved with them).
+     * summary moved with them). One transaction, so `to` never passes a record the answer lacks.
      */
     changedSince: (conversation: ConversationId, after: number) =>
-      Effect.gen(function* () {
-        const itemRows = yield* sql<ItemRow>`
+      sql.withTransaction(
+        Effect.gen(function* () {
+          const itemRows = yield* sql<ItemRow>`
           SELECT * FROM engine_item WHERE conversation_id = ${conversation} AND rev > ${after}
           ORDER BY rev, opened_seq
         `;
-        const requestRows = yield* sql<RequestRow>`
+          const requestRows = yield* sql<RequestRow>`
           SELECT * FROM engine_request WHERE conversation_id = ${conversation} AND rev > ${after}
           ORDER BY rev, seq
         `;
-        const runIds = yield* sql<{ readonly run_id: string }>`
+          const runIds = yield* sql<{ readonly run_id: string }>`
           SELECT run_id FROM engine_run WHERE conversation_id = ${conversation} AND rev > ${after}
         `;
-        const touched = new Set([
-          ...runIds.map((row) => row.run_id),
-          ...itemRows.flatMap((row) => (row.run_id === null ? [] : [row.run_id])),
-        ]);
-        return {
-          runs: yield* runsById(conversation, [...touched]),
-          items: yield* items(itemRows),
-          requests: yield* requests(requestRows),
-          to: Math.max(
-            after,
-            ...itemRows.map((row) => row.rev),
-            ...requestRows.map((row) => row.rev),
-          ),
-        };
-      }),
+          const touched = new Set([
+            ...runIds.map((row) => row.run_id),
+            ...itemRows.flatMap((row) => (row.run_id === null ? [] : [row.run_id])),
+          ]);
+          return {
+            runs: yield* runsById(conversation, [...touched]),
+            items: yield* items(itemRows),
+            requests: yield* requests(requestRows),
+            to: Math.max(
+              after,
+              ...itemRows.map((row) => row.rev),
+              ...requestRows.map((row) => row.rev),
+            ),
+          };
+        }),
+      ),
     /**
      * A run's items, the newest page; `more` when older ones exist before it. After `afterSeq`,
      * the oldest page; `more` when later ones exist. `only: "outcome"`: the items a closed card

@@ -17,7 +17,7 @@ import * as PubSub from "effect/PubSub";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 
-/** The most commits taken in one batch: a full batch may have lost some, so all are read again. */
+/** The most commits or views in one batch: a full batch may have lost some, so all are taken. */
 const HELD_VIEWS_BATCH_MAX = 256;
 
 export interface HeldViewsReads<V, E> {
@@ -38,8 +38,11 @@ interface HeldChange<V> {
 interface HeldOpening<V> {
   /** The held views, the oldest conversation first. */
   readonly views: ReadonlyArray<V>;
-  /** Each view read after `views`, in the order read; ends with the opener's scope. */
-  readonly changes: PubSub.Subscription<HeldChange<V>>;
+  /**
+   * Waits for the next views read after `views`, each conversation once, as last read. A reader too
+   * slow to have heard every change gets every held view. Ends with the opener's scope.
+   */
+  readonly changes: Effect.Effect<ReadonlyArray<V>>;
 }
 
 /** The list as it stands after every commit made before it was asked. */
@@ -155,7 +158,12 @@ export const makeHeldViews = <V, E>(
       return yield* lock.withPermits(1)(
         Effect.gen(function* () {
           yield* caughtUp;
-          const changes = yield* PubSub.subscribe(changed);
+          const heard = yield* PubSub.subscribe(changed);
+          const changes = Effect.map(PubSub.takeAll(heard), (batch): ReadonlyArray<V> =>
+            batch.length >= HELD_VIEWS_BATCH_MAX
+              ? [...held.values()]
+              : [...new Map(batch.map((change) => [change.id, change.view])).values()],
+          );
           return { views: [...held.values()], changes } satisfies HeldOpening<V>;
         }),
       );

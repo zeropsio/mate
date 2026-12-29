@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -15,6 +16,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command, ProviderSignal } from "../domain/command.ts";
+import type { EngineStoreError } from "./EngineStore.ts";
 import { decide } from "../domain/decide.ts";
 import { fold } from "../domain/evolve.ts";
 import { initialState, type ConversationState } from "../domain/state.ts";
@@ -130,6 +132,57 @@ it.effect(
         kind: "cut-by-restart",
         continuedBy: null,
       });
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/wire/records.ts | sql.withTransaction( → (
+it.effect(
+  "ES-CHANGEDWHOLE: What changed since a revision is one read, so a commit made while it runs is wholly in the answer or wholly after it; breaks: a message that commit wrote is passed over and shows only after a reload",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* makeEngineStore();
+      const { state } = yield* drive(store, initialState(conversation), [
+        send("go"),
+        prepared(1),
+        opened(1),
+        sent(1),
+      ]);
+      const question = {
+        kind: "question",
+        questions: [{ id: "0", question: "Which?" }],
+        dismissible: false,
+      } as const;
+      let written = false;
+      const between = drive(store, state, [
+        send("and this"),
+        signal({ kind: "request-opened", key: "q1", ask: question, answerable: true }),
+      ]).pipe(Effect.andThen(Effect.sync(() => void (written = true))));
+      // Outside the read's own transaction, as another fiber's commit is.
+      const outside = Effect.runForkWith(yield* Effect.context<never>());
+      let writing: Fiber.Fiber<void, EngineStoreError> | undefined;
+      const slow = new Proxy(sql, {
+        apply: (target, self, args: ReadonlyArray<unknown>) => {
+          const statement = Reflect.apply(target as never, self, args) as Effect.Effect<unknown>;
+          const words = Array.isArray(args[0]) ? args[0].join("") : "";
+          if (writing !== undefined || !/FROM engine_item .*rev >/.test(words)) return statement;
+          return Effect.gen(function* () {
+            const rows = yield* statement;
+            writing = outside(between);
+            for (let turns = 0; !written && turns < 1000; turns += 1) yield* Effect.yieldNow;
+            return rows;
+          });
+        },
+      });
+      const records = yield* makeRecords.pipe(Effect.provideService(SqlClient.SqlClient, slow));
+      const changed = yield* records.changedSince(conversation, 0);
+      yield* Fiber.join(writing!);
+      const rows = yield* sql<{ readonly item_id: string; readonly rev: number }>`
+        SELECT item_id, rev FROM engine_item WHERE conversation_id = ${conversation}
+      `;
+      const answered = new Set<string>(changed.items.map((item) => item.id));
+      expect(rows.length).toBeGreaterThan(answered.size);
+      expect(rows.filter((row) => row.rev <= changed.to && !answered.has(row.item_id))).toEqual([]);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 

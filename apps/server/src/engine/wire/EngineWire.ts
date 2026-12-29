@@ -20,7 +20,6 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
-import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -992,11 +991,8 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
             },
             { type: "synchronized", epoch: caller.epoch },
           ];
-          // A batch carries each conversation once, as last read.
-          const changed = Effect.map(PubSub.takeAll(changes), (batch) =>
-            [...new Map(batch.map((change) => [change.id, change.view])).values()].map(
-              (view): EngineRowsFrame => ({ type: "row", row: rowOf(view) }),
-            ),
+          const changed = Effect.map(changes, (batch) =>
+            batch.map((view): EngineRowsFrame => ({ type: "row", row: rowOf(view) })),
           );
           return Stream.concat(
             Stream.fromIterable(opening),
