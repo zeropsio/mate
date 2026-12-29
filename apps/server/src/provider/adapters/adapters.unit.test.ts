@@ -50,7 +50,11 @@ import { codexFailureWords } from "../Layers/codexFailureWords.ts";
 import { codexModelEffort } from "../Layers/codexTurnEffort.ts";
 import { codexStoppedMail } from "../Layers/codexStoppedMail.ts";
 import codexMultiAgentWire from "../testFixtures/codexMultiAgentWire.json" with { type: "json" };
-import { openCodeExecutionFailure, openCodeSummariseFailure } from "../Layers/OpenCodeAdapter.ts";
+import {
+  openCodeAsksEnding,
+  openCodeExecutionFailure,
+  openCodeSummariseFailure,
+} from "../Layers/OpenCodeAdapter.ts";
 import { antigravityTurnPrompt } from "../acp/AntigravityAcpSupport.ts";
 import { makeCodexCompactedSize, makeCodexCompaction } from "../Layers/codexCompaction.ts";
 import { makeCodexMcpLogins, type CodexMcpLoginStart } from "../Layers/codexMcpLogins.ts";
@@ -1350,6 +1354,57 @@ it("PA-OCKEYREFUSED: A run its provider refused for its API key says whose key w
   );
   expect(said("nebius/zai-org/GLM-5.3", false)).toContain("refused this Mate's API key");
   expect(said("opencode/free", true)).toBe(refused.message);
+});
+
+// witness: apps/server/src/provider/Layers/OpenCodeAdapter.ts | (stopped === undefined || within(ask.sessionID)) && → (stopped === undefined || !within(ask.sessionID)) &&
+it("PA-OCHELPERASKS: An OpenCode helper that stops closes the asks of its own sessions, its subagents' included, while another working helper's and the session's own stay, also when the helper that started the stopped one works on; at a turn's end every ask closes but a working helper's; breaks: a stopped helper's approval stays on screen and Allow fails, or one helper's end closes another's question", () => {
+  const helper = (id: string, status: JobInfo["status"], parent = "ses_mate"): JobInfo => ({
+    kind: "subagent",
+    id,
+    sessionID: parent,
+    status,
+    time: { started: 1 },
+    childSessionID: id,
+    agent: "General",
+    description: id,
+  });
+  const job = (info: JobInfo) => ({
+    running: info.status === "running",
+    info,
+    call: undefined,
+    result: undefined,
+  });
+  const owners = {
+    openCodeSessionId: "ses_mate",
+    relatedSessions: new Map<string, string | undefined>([
+      ["ses_mate", undefined],
+      ["ses_ash", "ses_mate"],
+      ["ses_ash_sub", "ses_ash"],
+      ["ses_bo", "ses_mate"],
+      ["ses_bo_sub", "ses_bo"],
+    ]),
+    jobs: new Map([
+      ["ses_ash", job(helper("ses_ash", "cancelled"))],
+      ["ses_bo", job(helper("ses_bo", "running"))],
+      ["ses_bo_sub", job(helper("ses_bo_sub", "cancelled", "ses_bo"))],
+    ]),
+  };
+  const asks = [
+    { id: "own", sessionID: "ses_mate" },
+    { id: "ash", sessionID: "ses_ash" },
+    { id: "ash-sub", sessionID: "ses_ash_sub" },
+    { id: "bo", sessionID: "ses_bo" },
+    { id: "bo-sub", sessionID: "ses_bo_sub" },
+  ];
+  expect({
+    stopped: openCodeAsksEnding(owners, asks, "ses_ash"),
+    nestedStopped: openCodeAsksEnding(owners, asks, "ses_bo_sub"),
+    turnEnd: openCodeAsksEnding(owners, asks),
+  }).toEqual({
+    stopped: ["ash", "ash-sub"],
+    nestedStopped: ["bo-sub"],
+    turnEnd: ["own", "ash", "ash-sub", "bo-sub"],
+  });
 });
 
 // witness: apps/server/src/provider/Layers/codexCompaction.ts | Effect.andThen(Deferred.await(waiter)), → Effect.as(TurnId.make("other")),

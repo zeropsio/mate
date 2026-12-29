@@ -229,6 +229,68 @@ interface OpenCodeJob {
   result: string | undefined;
 }
 
+/** What tells whose an ask is: the sessions each was made from, and the jobs that run them. */
+type OpenCodeAskOwners = Pick<
+  OpenCodeSessionContext,
+  "openCodeSessionId" | "relatedSessions" | "jobs"
+>;
+
+/**
+ * The job of the helper still working whose session asked, or one of whose subagents did: its ask
+ * outlives the turn, since the helper waits on the answer. The nearest session a subagent job runs
+ * decides: a stopped helper's ask is nobody's, though the helper that started it works on. The
+ * session's own asks are no helper's.
+ */
+function openCodeAskingHelper(context: OpenCodeAskOwners, sessionId: string): string | undefined {
+  for (
+    let at: string | undefined = sessionId;
+    at !== undefined && at !== context.openCodeSessionId;
+    at = context.relatedSessions.get(at)
+  ) {
+    for (const job of context.jobs.values()) {
+      if (job.info?.kind === "subagent" && job.info.childSessionID === at) {
+        return job.running ? job.info.id : undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The asks that end now, by id. At a turn's end (no `stopped`): each one no working helper waits
+ * on. When a helper stops (`stopped`, its job's child session): each one asked in that helper or
+ * a subagent of it that no other working helper waits on; the session's own wait for its turn.
+ */
+export function openCodeAsksEnding(
+  owners: OpenCodeAskOwners,
+  asks: ReadonlyArray<{ readonly id: string; readonly sessionID: string }>,
+  stopped?: string,
+): ReadonlyArray<string> {
+  const within = (sessionId: string) => {
+    for (
+      let at: string | undefined = sessionId;
+      at !== undefined && at !== owners.openCodeSessionId;
+      at = owners.relatedSessions.get(at)
+    ) {
+      if (at === stopped) return true;
+    }
+    return false;
+  };
+  return asks
+    .filter(
+      (ask) =>
+        (stopped === undefined || within(ask.sessionID)) &&
+        openCodeAskingHelper(owners, ask.sessionID) === undefined,
+    )
+    .map((ask) => ask.id);
+}
+
+/** A helper's ask names its helper (`agentId`), as its job's task does. */
+const helperOf = (context: OpenCodeAskOwners, sessionId: string) => {
+  const helper = openCodeAskingHelper(context, sessionId);
+  return helper === undefined ? {} : { agentId: helper };
+};
+
 interface OpenCodeToolCall {
   readonly name: string;
   readonly messageId: string;
@@ -243,8 +305,11 @@ interface OpenCodeSessionContext {
   readonly server: OpenCodeServerConnection;
   readonly directory: string;
   readonly openCodeSessionId: string;
-  /** The session and its subagents' sessions: their asks and their steps are the thread's. */
-  readonly relatedSessionIds: Set<string>;
+  /**
+   * The session and its subagents' sessions, each to the session it was made from: their asks and
+   * their steps are the thread's.
+   */
+  readonly relatedSessions: Map<string, string | undefined>;
   /**
    * The models OpenCode lists, by `provider/model`, read when a turn needs one and read again
    * once OpenCode says its models changed.
@@ -851,16 +916,45 @@ export function makeOpenCodeAdapter(
       }
     });
 
-    /** Asks still open when their turn ends close with it. */
+    /**
+     * Asks still open when their turn ends, or when the helper that asked stops (`stopped`, its
+     * job's child session), close, and OpenCode is told so (rejected), so nothing there waits on
+     * them (`openCodeAsksEnding`). A helper still working keeps its own: it waits on the answer,
+     * which the person can still give.
+     */
     const closePendingRequests = Effect.fn("closePendingRequests")(function* (
       context: OpenCodeSessionContext,
-      turnId: TurnId,
+      turnId: TurnId | undefined,
       raw: unknown,
+      stopped?: string,
     ) {
-      const permissions = [...context.pendingPermissions.values()];
-      const forms = [...context.pendingForms.values()];
-      context.pendingPermissions.clear();
-      context.pendingForms.clear();
+      const ending = new Set(
+        openCodeAsksEnding(
+          context,
+          [...context.pendingPermissions.values(), ...context.pendingForms.values()],
+          stopped,
+        ),
+      );
+      const permissions = [...context.pendingPermissions.values()].filter((ask) =>
+        ending.has(ask.id),
+      );
+      const forms = [...context.pendingForms.values()].filter((form) => ending.has(form.id));
+      for (const ask of permissions) {
+        context.pendingPermissions.delete(ask.id);
+        yield* replyPermission(context, ask, "reject").pipe(
+          Effect.ignore({ log: true }),
+          Effect.forkIn(context.sessionScope),
+        );
+      }
+      for (const form of forms) {
+        context.pendingForms.delete(form.id);
+        yield* request("form.cancel", (signal) =>
+          context.client.session.form.cancel(
+            { sessionID: form.sessionID, formID: form.id },
+            { signal },
+          ),
+        ).pipe(Effect.ignore({ log: true }), Effect.forkIn(context.sessionScope));
+      }
       for (const ask of permissions) {
         yield* emit({
           ...(yield* buildEventBase({
@@ -1015,6 +1109,14 @@ export function makeOpenCodeAdapter(
       known.running = job.status === "running";
       known.info = job;
       if (!known.running) known.result = undefined;
+      if (job.kind === "subagent") {
+        // Its session is the thread's, also when its creation came before this server was there
+        // to see it (a Mate restarted while the helper worked).
+        context.relatedSessions.set(job.childSessionID, job.sessionID);
+        // OpenCode drops the asks of a stopped helper without a word: they close here.
+        if (!known.running)
+          yield* closePendingRequests(context, turn?.turnId, raw, job.childSessionID);
+      }
       if (task === undefined) return;
       yield* emit({
         ...(yield* buildEventBase({
@@ -1116,6 +1218,7 @@ export function makeOpenCodeAdapter(
               ? resources.join("\n")
               : [ask.action.replaceAll("_", " "), ...resources].join("\n"),
           ...(ask.metadata === undefined ? {} : { args: ask.metadata }),
+          ...helperOf(context, ask.sessionID),
           options: OPENCODE_APPROVAL_OPTIONS,
         },
       });
@@ -1191,7 +1294,7 @@ export function makeOpenCodeAdapter(
           raw,
         })),
         type: "user-input.requested",
-        payload: { questions: mapped.questions },
+        payload: { questions: mapped.questions, ...helperOf(context, form.sessionID) },
       });
     });
 
@@ -1610,8 +1713,8 @@ export function makeOpenCodeAdapter(
       if (event.type === "session.created") {
         // A subagent's session: its asks and its steps are the thread's.
         const parent = event.data.parentID;
-        if (parent !== undefined && context.relatedSessionIds.has(parent)) {
-          context.relatedSessionIds.add(event.data.sessionID);
+        if (parent !== undefined && context.relatedSessions.has(parent)) {
+          context.relatedSessions.set(event.data.sessionID, parent);
         }
         return;
       }
@@ -1624,7 +1727,7 @@ export function makeOpenCodeAdapter(
         return;
       }
       const sessionId = openCodeEventSessionId(event);
-      if (sessionId === undefined || !context.relatedSessionIds.has(sessionId)) return;
+      if (sessionId === undefined || !context.relatedSessions.has(sessionId)) return;
       const own = sessionId === context.openCodeSessionId;
       if (
         own &&
@@ -1950,7 +2053,7 @@ export function makeOpenCodeAdapter(
         server: started.server,
         directory,
         openCodeSessionId: started.openCodeSession.id,
-        relatedSessionIds: new Set([started.openCodeSession.id]),
+        relatedSessions: new Map([[started.openCodeSession.id, undefined]]),
         models: new Map(),
         catalogReady,
         planPaths: undefined,

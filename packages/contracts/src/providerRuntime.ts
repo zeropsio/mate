@@ -497,6 +497,8 @@ export type UserInputQuestion = typeof UserInputQuestion.Type;
 export const UserInputRequestedPayload = Schema.Struct({
   questions: Schema.Array(UserInputQuestion),
   responseMode: Schema.optional(Schema.Literal("message")),
+  /** A helper's question: its helper, as its task names it. */
+  agentId: Schema.optional(TrimmedNonEmptyStringSchema),
 });
 export type UserInputRequestedPayload = typeof UserInputRequestedPayload.Type;
 

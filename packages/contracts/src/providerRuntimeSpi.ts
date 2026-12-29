@@ -149,6 +149,10 @@
  *   it changed in place, wrote whole or took away, and whether the driver cut the answer its agent got.
  *   Read on the call's start too, from what it was given. A tool item of a driver whose call cannot be read so is
  *   reported on `enrichmentFailures` and logged once. Additive.
+ * - 2.16 (2026-12-29): `user-input.requested` may carry `agentId`, the helper whose session
+ *   asked, as `request.opened` already may. A helper's pending form or approval no longer lapses
+ *   when its turn ends while that helper works: it stays open and answerable, and closes when the
+ *   helper stops (OpenCode). Additive.
  *
  * @module providerRuntimeSpi
  */
@@ -162,7 +166,7 @@ import type { CanonicalItemType, ProviderRuntimeEvent } from "./providerRuntime.
  * enrichment) changes what owned code may depend on (a new member, a
  * renamed field, a narrowed payload shape).
  */
-export const PROVIDER_RUNTIME_SPI_VERSION = "2.15";
+export const PROVIDER_RUNTIME_SPI_VERSION = "2.16";
 
 /**
  * One image content block an MCP tool result carried, e.g. a
