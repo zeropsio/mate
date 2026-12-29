@@ -19,6 +19,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "apps/server/src/vcs/gitExecutionPolicy.unit.test.ts": ["apps/server/src/**/*.{ts,tsx}"],
   "apps/server/src/vcs/gitExecutionPolicy.test.ts": [],
   "apps/server/src/workspace/workspace.unit.test.ts": [],
+  "apps/server/src/zerops/ZeropsAgentLogin.unit.test.ts": [],
   "apps/server/src/zerops/automation/automation.unit.test.ts": [],
   "apps/server/src/zerops/computer/computer.unit.test.ts": [],
   "apps/server/src/zerops/computer/host/device.test.ts": [],

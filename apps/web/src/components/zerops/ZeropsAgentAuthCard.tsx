@@ -33,13 +33,12 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
-import type { LoginActStatus } from "~/zerops/loginAct.logic";
+import { extraLoginSignsOut, type LoginActOf, type LoginActStatus } from "~/zerops/loginAct.logic";
 import { AgentSettingsRow } from "./AgentSettingsRow";
 import type { OpenZeropsAgentSignIn } from "./useZeropsAgentSignInDialog";
 import {
   agentRowView,
   agentsInCatalogueOrder,
-  extraLoginSignsOut,
   loginActFailure,
   primaryAgentSignIn,
   type AgentRowView,
@@ -58,7 +57,7 @@ export interface AgentSettingsActions {
   readonly addLoginError?: string | undefined;
   readonly signOutLogin?: ((login: MateLoginRow) => void) | undefined;
   readonly removeLogin?: ((login: MateLoginRow) => void) | undefined;
-  readonly loginStatus?: ((login: MateLoginRow) => LoginActStatus) | undefined;
+  readonly loginStatus?: LoginActOf | undefined;
 }
 
 export function ZeropsAgentAuthCard({

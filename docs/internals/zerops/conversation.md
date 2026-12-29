@@ -302,8 +302,8 @@ where a test sentence names that row, and updates the row in the same commit.
   CS-NOT-DELIVERED, CS-RECEIPT-REFUSED, PJ-STEER-REFUSED, ED-STEER-REFUSED-WHY, ED-STEER-LATE,
   ED-STEER-DROPPED, ED-STEER-STOPPED
 - A message that meets a turn the agent opened itself enters it once its admission settles. Refused,
-  or its turn stopped first, it says "Not delivered: <reason>" where it stands and comes back to no
-  composer; its turn over first, it goes as its sender's next message, at the place it was sent.
+  it says "Not delivered: <reason>" where it stands and comes back to no composer; stopped first, its
+  words come back to its sender; its turn over first, it goes as its sender's next message, at the place it was sent.
   _Why:_ The agent worked on it without knowing its branch, and its refusal was said to nobody.
   _Held by:_ ED-INTURN-READY, ED106, ED-INTURN-MOVES, ED-INTURN-STOPPED, ED-INTURN-ORDER
 - Every other message a Mate refuses comes back whole to the composer of the browser that sent it, once

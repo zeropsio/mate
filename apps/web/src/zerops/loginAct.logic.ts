@@ -1,5 +1,6 @@
 import type { mateActions } from "@t3tools/client-runtime/data";
-import type { ZeropsAgentId } from "@t3tools/contracts";
+import type { MateLoginRow } from "@t3tools/client-runtime/zerops/logins";
+import type { ZeropsAgentId, ZeropsLogin, ZeropsUserId } from "@t3tools/contracts";
 
 type RetainedAction = Pick<
   ReturnType<typeof mateActions.derive>[number],
@@ -12,6 +13,9 @@ export interface LoginActStatus {
   readonly pending: boolean;
   readonly error: string | undefined;
 }
+
+/** How the last act on a further login stands, by its row. */
+export type LoginActOf = (login: MateLoginRow) => LoginActStatus;
 
 const NO_ACT: LoginActStatus = { pending: false, error: undefined };
 
@@ -36,4 +40,23 @@ export function lastLoginAct(
     if (act !== undefined) return { act, pending, error: error ?? undefined };
   }
   return undefined;
+}
+
+/**
+ * Whether a further login's row offers Sign out: to its signer, or anyone where none is recorded.
+ * A sign-out that failed can be pressed again even when the credential is already gone.
+ */
+export function extraLoginSignsOut(
+  login: Pick<ZeropsLogin, "kind" | "state" | "signedInBy">,
+  viewer: ZeropsUserId | undefined,
+  status: LoginActStatus | undefined,
+): boolean {
+  // A subscription with its credential in this container holds a login, whatever its check says;
+  // reconnect names a login the project had that this container lacks (ZeropsTurnAdmission).
+  const holds =
+    login.kind === "subscription" &&
+    login.state !== "not-authorized" &&
+    login.state !== "reconnect";
+  const failed = status?.act === "sign-out" && status.error !== undefined;
+  return (holds || failed) && (login.signedInBy === undefined || login.signedInBy === viewer);
 }

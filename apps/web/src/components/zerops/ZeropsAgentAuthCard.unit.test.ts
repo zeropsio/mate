@@ -9,12 +9,11 @@ import {
 import { fixtureNow } from "~/design/mount";
 
 import type { ZeropsAgentAuth } from "@t3tools/contracts";
-import { lastLoginAct } from "~/zerops/loginAct.logic";
+import { extraLoginSignsOut, lastLoginAct } from "~/zerops/loginAct.logic";
 
 import {
   agentRowView,
   agentsInCatalogueOrder,
-  extraLoginSignsOut,
   loginActFailure,
   openCodeRowLine,
   primaryAgentSignIn,
@@ -128,7 +127,7 @@ it("MN-OPENCODE-RUNS: OpenCode's row names the crewmates that run on it, as ever
   expect(line).toContain("10");
 });
 
-// witness: apps/web/src/components/zerops/ZeropsAgentAuthCard.logic.ts |   return (holds || failed) && → return holds &&
+// witness: apps/web/src/zerops/loginAct.logic.ts |   return (holds || failed) && → return holds &&
 it("MN-SIGNOUT-AGAIN: A further login whose sign-out failed says so and offers Sign out again although its credential is gone, until a sign-in on it starts; breaks: its row tells of a running session without saying the sign-out failed, and nobody can press it again", () => {
   const login = { kind: "subscription", state: "not-authorized" } as const;
   const target = { agentId: "codex", loginId: "codex-work" };

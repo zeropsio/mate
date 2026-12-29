@@ -7,12 +7,7 @@ import {
   resolveAgentAuthorizer,
   resolveAgentOwnership,
 } from "@t3tools/client-runtime/zerops/agentOwnership";
-import {
-  ZeropsAgentId,
-  type ZeropsAgentAuth,
-  type ZeropsLogin,
-  type ZeropsUserId,
-} from "@t3tools/contracts";
+import { ZeropsAgentId, type ZeropsAgentAuth, type ZeropsUserId } from "@t3tools/contracts";
 import type { RecordedAgentSignIn } from "@t3tools/client-runtime/zerops/mateSignIn";
 
 type AgentRowAction =
@@ -59,25 +54,6 @@ export const loginActFailure = (status: LoginActStatus | undefined): string | un
   status?.act === undefined || status.error === undefined
     ? undefined
     : ACT_FAILED[status.act] + status.error;
-
-/**
- * Whether a further login's row offers Sign out: to its signer, or anyone where none is recorded.
- * A sign-out that failed can be pressed again even when the credential is already gone.
- */
-export function extraLoginSignsOut(
-  login: Pick<ZeropsLogin, "kind" | "state" | "signedInBy">,
-  viewer: ZeropsUserId | undefined,
-  status: LoginActStatus | undefined,
-): boolean {
-  // A subscription with its credential in this container holds a login, whatever its check says;
-  // reconnect names a login the project had that this container lacks (ZeropsTurnAdmission).
-  const holds =
-    login.kind === "subscription" &&
-    login.state !== "not-authorized" &&
-    login.state !== "reconnect";
-  const failed = status?.act === "sign-out" && status.error !== undefined;
-  return (holds || failed) && (login.signedInBy === undefined || login.signedInBy === viewer);
-}
 
 export function agentsInCatalogueOrder(agents: ReadonlyArray<ZeropsAgentAuth>) {
   return ZeropsAgentId.literals.flatMap((id) => agents.find((agent) => agent.agentId === id) ?? []);

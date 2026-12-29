@@ -5622,7 +5622,6 @@ it.effect(
               TakenTasks.of({
                 started: () => Effect.sync(() => (told.push(["started", 0]), { outcome: "kept" })),
                 picture: () => Effect.die("not read"),
-                stillTaken: () => Effect.die("not read"),
                 progress: ({ state, seq }) =>
                   Effect.sync(() => {
                     told.push([state, seq]);

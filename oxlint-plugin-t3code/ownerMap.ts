@@ -921,8 +921,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // a label its bytes replace when read again; the conversation view writes them, the account's
     // reads land them, and both sends wait on this answer while they are read.
     concept: "words back",
-    owner: [`${WEB}/composerWordsBack.ts`, `${WEB}/zerops/WordsBackReads.tsx`],
+    owner: [
+      `${WEB}/composerWordsBack.ts`,
+      `${WEB}/composerWordsKept.ts`,
+      `${WEB}/zerops/WordsBackReads.tsx`,
+    ],
     answer: [
+      "keepWordsUntilStored",
+      "letWordsGo",
+      "resumeWordsInBox",
       "putWordsBack",
       "landWordsBack",
       "WordsBackReads",
@@ -1099,6 +1106,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // How the last sign-out or removal of a login stands, and whether its row offers Sign out: the
+    // agents' card draws these answers, never the Mate's retained actions.
+    concept: "a login's last sign-out",
+    owner: [`${WEB}/zerops/loginAct.logic.ts`],
+    answer: ["LoginActOf", "LoginActStatus", "extraLoginSignsOut", "lastLoginAct"],
+    derive: [],
+  },
+  {
     // Whether a person's MCP proposal card is finished for one agent: the card's sign-in step and
     // the Mate's note to the conversation that proposed it read this one answer.
     concept: "a finished MCP card",
@@ -1215,7 +1230,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "work state words",
     owner: [`${RUNTIME}/work/workStep.ts`, `${RUNTIME}/phaseWords.ts`],
-    answer: ["workStep", "WORK_CELLS", "workBuildFailed", "withWorkBuilds"],
+    answer: ["workStep", "WORK_CELLS", "workBuildFailed", "withWorkBuilds", "WORK_CARD_WORDS"],
     derive: [],
     inputs: {
       reader: `${RUNTIME}/work/workStep.ts`,

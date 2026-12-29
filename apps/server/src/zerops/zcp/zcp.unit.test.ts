@@ -777,7 +777,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsCli.ts | if (have === undefined || want === undefined) return false; → if (have === undefined || want === undefined) return true;
+// witness: apps/server/src/zerops/ZeropsCli.ts | if (have[index]! !== want[index]!) return have[index]! > want[index]!; → if (have[index]! !== want[index]!) return true;
 it.effect(
   "ZC16: A zcp older than 9.320.1, a dev build of one, or one whose version cannot be read is asked only its version for an archive release, which releases nothing",
   () =>

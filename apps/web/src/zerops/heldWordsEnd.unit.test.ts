@@ -225,6 +225,7 @@ const READ = {
   readOnly: false,
   started: true,
   decision: undefined,
+  ended: "unsaid" as const,
 };
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
@@ -420,7 +421,7 @@ it("CDS-HELDWORDS-LETGO: Words leave their hold only once storage has their draf
   }
 });
 
-// witness: apps/web/src/zerops/heldWords.ts | held.refused === undefined ? "unsure" : "failed" → "unsure"
+// witness: apps/web/src/zerops/heldWords.ts | input.ended === "refused" || held.refused !== undefined ? → input.ended === "refused" ?
 it("CDS-HELDWORDS-REFUSED: Words a Mate refused are still not sent on the next page, with the Mate's reason, and ones whose answer was lost may be there; breaks: a reload says a Mate may have a message it refused.", async () => {
   const browser = stubBrowser();
   const heldNow = () => useHeldWords.getState().byProject["p-ada"]!;

@@ -78,7 +78,7 @@ export function MateFlowView({
               actions={
                 record.signOutLeft ? signOutLeftActions : record.reached ? agentActions : undefined
               }
-              logins={record.signOutLeft ? signOutLeft.logins : undefined}
+              {...(record.signOutLeft ? { logins: signOutLeft.logins } : {})}
               nameOf={(id) => (id === agentColleague ? "Jonah" : undefined)}
               signInDemanded={false}
               snapshot={record.signOutLeft ? signOutLeft.snapshot : mateAgents}
