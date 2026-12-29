@@ -346,7 +346,11 @@ export {
 } from "./projections/mateDeletion.ts";
 export { projectMoveOf, type ProjectMove } from "./projections/projectMove.ts";
 export { mateRestartOf } from "./projections/mateRestart.ts";
-export { mateProjectChangeOf, type MateProjectChange } from "./projections/mateProjectChange.ts";
+export {
+  holdsMateDeletion,
+  mateProjectChangeOf,
+  type MateProjectChange,
+} from "./projections/mateProjectChange.ts";
 export { mateHandOverOf, type MateHandOver } from "./projections/mateHandOver.ts";
 export {
   PROPOSAL_EFFECT,

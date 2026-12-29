@@ -1,6 +1,7 @@
 import type { HqNavigationMateStage } from "@t3tools/shared/hqStream";
 import {
   birthPresentation,
+  holdsMateDeletion,
   mateHandOverOf,
   mateProjectChangeOf,
   mateRestartOf,
@@ -320,8 +321,7 @@ export function mateMenuOffers(
         id: "delete",
         label: deleteMateVerb(row.name),
         variant: "destructive",
-        // HQ refuses a deletion while any of these holds the Mate's project.
-        disabled: busy || moveRuns || restartRuns || changeRuns || handOverRuns,
+        disabled: busy || holdsMateDeletion(project.hq?.operation),
         intent: { kind: "delete", candidate },
       }
     : undefined;

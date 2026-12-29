@@ -146,23 +146,50 @@ it("MMO3: A birth's offered project deletion opens the bound project's deletion 
   ]);
 });
 
-// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | busy || moveRuns || restartRuns || changeRuns || handOverRuns, → busy,
-it("MMO-HELDDELETE: A Mate HQ is stopping, or whose rename waits for its maker, keeps Delete visible but held, and offers it again once that ended; breaks: Delete Rook… opens and HQ refuses it", () => {
-  const deleteHeld = (kind: string, more: object) => {
-    const candidate = {
-      ...mate,
-      project: { ...mate.project, hq: { ...app, operation: { ...restart, kind, ...more } } },
-    };
-    const { entries } = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, row);
-    const entry = entries.find(({ id }) => id === "delete");
-    return entry !== undefined && "intent" in entry ? entry.disabled : undefined;
+const deleteHeld = (kind: string, more: object) => {
+  const candidate = {
+    ...mate,
+    project: { ...mate.project, hq: { ...app, operation: { ...restart, kind, ...more } } },
   };
+  const { entries } = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, row);
+  const entry = entries.find(({ id }) => id === "delete");
+  return entry !== undefined && "intent" in entry ? entry.disabled : undefined;
+};
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | busy || holdsMateDeletion(project.hq?.operation), → busy,
+it("MMO-HELDDELETE: A Mate HQ is stopping, or whose rename waits for its maker, keeps Delete visible but held, and offers it again once that ended; breaks: Delete Rook… opens and HQ refuses it", () => {
   const failure = { step: "stop", code: "token_expired", at, origin: "hq" };
   expect({
     stopping: deleteHeld("mate_stop", {}),
     waiting: deleteHeld("mate_rename", { failure, continueBy: "maker" }),
     ended: deleteHeld("mate_stop", { failure }),
   }).toEqual({ stopping: true, waiting: true, ended: false });
+});
+
+// witness: packages/client-runtime/src/data/projections/mateProjectChange.ts | !(standing.yours && ENDED_BY_DELETION.has(operation.kind)) → true
+it("MMO-OWNDELETE: Delete is held by any operation HQ runs on the Mate's project and by a waiting one, but not by the person's own waiting change, which HQ ends when they delete; breaks: Delete stays grey until they find End", () => {
+  const failure = { step: "stop", code: "token_expired", at, origin: "hq" };
+  const waiting = { failure, continueBy: "maker" };
+  const offered = { ...waiting, offers: ["continue", "end"] };
+  const yields = [
+    "mate_rename",
+    "project_move",
+    "mate_restart",
+    "mate_stop",
+    "mate_start",
+    "service_restarts",
+  ];
+  for (const kind of [...yields, "mate_handover", "proposal_effect", "app_deletion"]) {
+    expect(
+      {
+        running: deleteHeld(kind, {}),
+        mine: deleteHeld(kind, offered),
+        another: deleteHeld(kind, { ...waiting, offers: ["end"] }),
+        failed: deleteHeld(kind, { failure }),
+      },
+      kind,
+    ).toEqual({ running: true, mine: !yields.includes(kind), another: true, failed: false });
+  }
 });
 
 // witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (verbs.restart) { → if (verbs.restart && !restartRuns) {
