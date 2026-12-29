@@ -189,7 +189,7 @@ export function workNow({
         closed: !message.streaming,
         card: message.turnId ?? null,
         fromCall: message.fromCall === true,
-        heldBy: message.heldRunId ?? null,
+        heldBy: message.queued === true ? (message.heldRunId ?? null) : null,
       },
     ];
   });

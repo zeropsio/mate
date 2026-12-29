@@ -160,8 +160,8 @@ it("PJ-VAULT-LEFT-EMPTY: An asked value the person left empty, or the recipe giv
     expect(answerOf("Declined")).not.toHaveProperty(`answer.${mark}`);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(delivery.state === "queued" && item.runId !== null && queued(item.runId) → ...(delivery.state === "queued" && item.runId !== null && !queued(item.runId)
-it("PJ71: A message no agent has taken yet can be withdrawn; one the agent took cannot", () => {
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const goesBack = waits === "queued" || → const goesBack = waits === "queued" &&
+it("PJ71: A message no agent has yet can be taken back: one that waits, and a person's own whose session still opens, which waits no more; one the agent took, one joined with another and a brief cannot; breaks: Don't send is missing while a session opens, or is offered for what is refused", () => {
   const run2 = "thread-ada/r/2";
   const state = held({
     runs: [
@@ -183,6 +183,44 @@ it("PJ71: A message no agent has taken yet can be withdrawn; one the agent took 
     ["Deploy the api", null],
     ["Still there?", run2],
   ]);
+
+  const run3 = "thread-ada/r/3";
+  const opening = (over: Parameters<typeof engineRun>[2] = {}, from?: unknown, folded = false) => {
+    const held3 = held({
+      runs: [
+        engineRun("thread-ada", 1),
+        ...(folded
+          ? [engineRun("thread-ada", 2, { end: { kind: "folded", into: run3 as never } })]
+          : []),
+        engineRun("thread-ada", 3, {
+          state: "admitted",
+          end: null,
+          endedAt: null,
+          startedAt: null,
+          ...over,
+        }),
+      ],
+      items: [
+        personItem(run1, 1, "Deploy the api"),
+        ...(folded
+          ? [personItem(run2, 1, "And this", { delivery: { state: "queued", at: null } })]
+          : []),
+        personItem(run3, 1, "Not that one", {
+          delivery: { state: "queued", at: null },
+          ...(from === undefined ? {} : { from: from as never }),
+        }),
+      ],
+    });
+    const last = thread(held3)?.messages.at(-1) as {
+      readonly heldRunId?: string;
+      readonly queued?: true;
+    };
+    return [last.heldRunId ?? null, last.queued ?? null];
+  };
+  expect(opening()).toEqual([run3, null]);
+  expect(opening({ state: "sending" })).toEqual([null, null]);
+  expect(opening({}, undefined, true)).toEqual([null, null]);
+  expect(opening({}, { kind: "task", taskId: "t-1" })).toEqual([null, null]);
 });
 
 const ms = (value: number) => value as RunRecord["queuedAt"];
@@ -506,7 +544,7 @@ it("PJ-NOTICE-HELD: HQ's notice the engine sent back to wait as its turn came dr
   expect(engineWordsBack.derive(readsOfState(state), key)).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |         ...(delivery.state === "queued" && item.runId !== null && queued(item.runId) → ...(delivery.state === "queued" && item.runId !== null
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (run?.state === "queued") return "queued"; → if (run?.state !== "ended") return "queued";
 it("PJ-QUEUED-WAITS: A message reads queued only while its run waits in the queue; once admitted, while the Mate saves its snapshot and starts its session, it waits no more", () => {
   const waiting = { delivery: { state: "queued" as const, at: null } };
   const queued = held({

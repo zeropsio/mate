@@ -60,6 +60,21 @@ describe("what a call may be told of a result", () => {
     expect(messages.map(({ text }) => text)).toEqual(["Zmenši nadpis."]);
   });
 
+  // witness: apps/web/src/zerops/voice/call/callWork.ts | message.queued === true ? → true ?
+  it("VCH-HELD: A message waits for the call only while it waits behind other work, not while its own session opens; breaks: the call says 'after the running work' of a message that starts now", () => {
+    const { messages } = workNow({
+      mateName: "Nova",
+      messages: [
+        { ...said("1", "user", "Teď."), heldRunId: "r/1" },
+        { ...said("2", "user", "Pak."), heldRunId: "r/2", queued: true },
+      ],
+      work: NO_ENGINE_WORK,
+      approvals: [],
+      userInputs: [],
+    });
+    expect(messages.map(({ heldBy }) => heldBy)).toEqual([null, "r/2"]);
+  });
+
   // witness: apps/web/src/zerops/voice/call/callWork.ts | [...whole.matchAll(ASKED)].at(-1)?.index → undefined as number | undefined
   it("VCH-ASKSAFTERCUT: What its person has to do is told even past the cut", () => {
     const told = toldResult(

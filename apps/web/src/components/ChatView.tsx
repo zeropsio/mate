@@ -2496,8 +2496,12 @@ function ConversationView(props: ChatViewProps) {
     const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
     const waiting: Array<string> = [];
     for (const message of activeThread.messages) {
-      const { heldRunId } = message as { readonly heldRunId?: string };
-      if (heldRunId === undefined) continue;
+      const { heldRunId, queued } = message as {
+        readonly heldRunId?: string;
+        readonly queued?: true;
+      };
+      // One whose session still opens is the turn the Stop ends, not words behind it.
+      if (heldRunId === undefined || queued !== true) continue;
       takenBack.add(message.id);
       waiting.push(heldRunId);
     }

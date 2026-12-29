@@ -226,7 +226,7 @@ interface EngineMessage extends OrchestrationMessage {
    * unknown (it may have), with the driver's reason.
    */
   readonly notDelivered?: { readonly state: "refused" | "unknown"; readonly why?: string };
-  /** A person's message whose run is still queued: no agent has it, and the person may withdraw it. */
+  /** A person's message no agent has yet, waiting or with its session still opening: the person may take it back. */
   readonly heldRunId?: string;
   /**
    * Steered into a turn the person stopped before its agent read it: not read, and nothing reads
@@ -365,11 +365,37 @@ export function personStoryAt(
 const placeOf = (item: Item): number =>
   (item.kind === "person" ? item.first?.seq : undefined) ?? item.seq;
 
+/** Words a person wrote themselves: never a brief, another Mate's message or the crew's. */
+const ownWords = (from: Extract<Item, { kind: "person" }>["from"]): boolean =>
+  from.kind === "person" || from.kind === "aimed";
+
+/**
+ * Where a message no agent has yet stands, by its run: in the queue, or with its session still
+ * opening, which the engine lets its person take back as long as no other message joined it
+ * (`withdraw` in the engine).
+ */
+const waitsIn =
+  (
+    byId: ReadonlyMap<string, RunRecord>,
+    joined: ReadonlySet<string | null>,
+  ): ((runId: string) => "queued" | "opening" | null) =>
+  (runId) => {
+    const run = byId.get(runId);
+    if (run?.state === "queued") return "queued";
+    const opening =
+      run?.state === "admitted" &&
+      run.trigger.kind === "person" &&
+      run.principal.kind === "person" &&
+      !joined.has(runId) &&
+      !run.maintenance;
+    return opening ? "opening" : null;
+  };
+
 function messageOf(
   item: Item,
   cardOf: CardOf,
   neverStarted: NeverStarted = () => false,
-  queued: (runId: string) => boolean = () => false,
+  waitsOf: (runId: string) => "queued" | "opening" | null = () => null,
   wentBack: NeverStarted = () => false,
   mateNamesOf: MateNamesOf = () => undefined,
   answerTo: (
@@ -407,6 +433,8 @@ function messageOf(
       // still waiting behind a run begun since it was sent, it stands under that run's head.
       // Steered into a run that ended before reading it, it goes with the turn that read it.
       const place = placed(item);
+      const waits = delivery.state === "queued" && item.runId !== null ? waitsOf(item.runId) : null;
+      const goesBack = waits === "queued" || (waits === "opening" && ownWords(item.from));
       const storyAt = iso(place?.at ?? personStoryAt({ ...item, delivery }) ?? item.at);
       return {
         ...base,
@@ -446,9 +474,8 @@ function messageOf(
             }),
         // Queued while its run waits in the engine's queue, behind another run or a usage
         // limit: once admitted, the run is the Mate taking it up (its snapshot, its session).
-        ...(delivery.state === "queued" && item.runId !== null && queued(item.runId)
-          ? { queued: true as const, heldRunId: item.runId }
-          : {}),
+        ...(waits === "queued" ? { queued: true as const } : {}),
+        ...(goesBack && item.runId !== null ? { heldRunId: item.runId } : {}),
         id: MessageId.make(personMessageId(item)),
         role: "user",
         text: item.text,
@@ -1758,6 +1785,11 @@ function engineThreadOf(
   const messages: EngineMessage[] = [];
   const activities: OrchestrationThreadActivity[] = [];
   const runById = new Map(runs.map((run) => [run.id as string, run]));
+  // Runs another message was folded into: its own run is not among those that draw a card.
+  const joined = new Set(
+    items.flatMap(({ runId }) => (turnRunOf(runId) === runId ? [] : [turnRunOf(runId)])),
+  );
+  const waitsOfRun = waitsIn(runById, joined);
   // A message folded into a later run's turn starts, or never starts, with that run.
   const neverStarted: NeverStarted = (runId) => {
     const turnRun = turnRunOf(runId);
@@ -1836,7 +1868,7 @@ function engineThreadOf(
       again === undefined || item.kind !== "person" ? item : { ...item, delivery: again.delivery },
       cardOf,
       neverStarted,
-      (runId) => runById.get(runId)?.state === "queued",
+      waitsOfRun,
       wentBack,
       mateNamesOf,
       (itemId) => answers.get(itemId),
