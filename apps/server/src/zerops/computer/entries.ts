@@ -174,7 +174,10 @@ const isEditorOwn = (words: string): boolean =>
   words === "-i" ||
   words.startsWith("/opt/zerops/bin/") ||
   words.startsWith("zcp service start vscode") ||
-  (words.startsWith("/usr/lib/code-server/lib/node") && !words.includes("bootstrap-fork"));
+  // What VS Code leaves running when its last window closes. An extension host is a window that is open.
+  (words.startsWith("/usr/lib/code-server/lib/node") &&
+    (!words.includes("bootstrap-fork") ||
+      /--type=(?:agentHost|fileWatcher|ptyHost)\b/u.test(words)));
 
 export interface EntriesOptions {
   readonly everyMs: number;
