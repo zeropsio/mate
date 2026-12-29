@@ -340,10 +340,14 @@ const opening = (state: ConversationState, run: RunId | null): boolean =>
   Object.values(state.effects).some(
     (effect) =>
       effect.kind === "session.open" &&
-      (effect.runId === run ||
-        effect.runId === null ||
-        (state.runs[effect.runId]?.state ?? "ended") === "ended"),
+      (effect.runId === run || !waitsForItsSession(state, effect.runId)),
   );
+
+/** Whether the run a session was opened for still waits for it. One opened while a person wrote has none. */
+const waitsForItsSession = (state: ConversationState, run: RunId | null): boolean => {
+  const owner = run === null ? undefined : state.runs[run];
+  return owner !== undefined && owner.state !== "ended";
+};
 
 /** What a session opens with, as the conversation stands. */
 const openWith = (state: ConversationState) => {
