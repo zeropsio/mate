@@ -51,13 +51,15 @@ export function useTimelineMotion({
   useLayoutEffect(() => {
     openingUnderwayRef.current = openingUnderway;
   }, [openingUnderway]);
-  const followingEndRef = useRef(followingEnd);
-  useLayoutEffect(() => {
-    followingEndRef.current = followingEnd;
-  }, [followingEnd]);
   // What keeps the list at its end while it follows (`createEndFollow`): growth of what is
   // already there carried at once, an arrival by a glide. The list's own keeping is off: it jumps.
   const endFollowRef = useRef<EndFollow | null>(null);
+  const followingEndRef = useRef(followingEnd);
+  useLayoutEffect(() => {
+    const returned = followingEnd && !followingEndRef.current;
+    followingEndRef.current = followingEnd;
+    if (returned && listPlacedRef.current) endFollowRef.current?.keep();
+  }, [followingEnd]);
   // Execution ownership only: fold compensation and end following cannot write together.
   const outerFoldsRef = useRef(new Set<() => void>());
   const foldExecutionsRef = useRef(new Set<ReturnType<typeof foldTimelineWork>>());

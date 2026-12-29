@@ -305,6 +305,43 @@ it("CS-SHRINKTAKEN: A row above the view that shrinks, whose shorter end the bro
   expect(element.scrollTop).toBe(2346);
 });
 
+// witness: apps/web/src/components/chat/timelineEndFollow.ts |     return kept === null ? end : Math.min(end, element.scrollTop); →     return end;
+it("CS-OWN-WAY: A person scrolling slowly back to the conversation's end moves it alone once following turns on just short of the end; breaks: as the way back to the end goes away, the conversation jumps up to 40 px under their finger", () => {
+  const { element, follow } = followedAtItsEnd();
+  element.scrollTop = 2363;
+  follow.keep();
+  follow.follow();
+  const turnedOn = element.scrollTop;
+  element.scrollTop = 2380;
+  follow.follow();
+  expect([turnedOn, element.scrollTop]).toEqual([2363, 2380]);
+});
+
+// witness: apps/web/src/components/chat/timelineEndFollow.ts |         (!wayLeft && endReach({ gap, tail: tail(), stoodWith }) === "at-once") || →         endReach({ gap, tail: tail(), stoodWith }) === "at-once" ||
+it("CS-OWN-WAY-GLIDES: When the end grows while a person stands just short of it, the growth is carried and the rest of the way glides; breaks: the first streamed line jumps the conversation by what they had left", () => {
+  let frames = 0;
+  const browser = {
+    window: { matchMedia: () => ({ matches: false }) },
+    requestAnimationFrame: () => ++frames,
+    cancelAnimationFrame: () => undefined,
+  };
+  Object.assign(globalThis, browser);
+  try {
+    const { element, follow } = followedAtItsEnd();
+    follow.follow();
+    element.scrollTop = 2370;
+    follow.keep();
+    element.scrollHeight = 3008;
+    follow.follow(8);
+    expect({ top: element.scrollTop, gliding: follow.gliding() }).toEqual({
+      top: 2378,
+      gliding: true,
+    });
+  } finally {
+    for (const name of Object.keys(browser)) Reflect.deleteProperty(globalThis, name);
+  }
+});
+
 // witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts |         entry.message.stoppedUnread !== undefined →         entry.message.stoppedUnread === undefined
 it("CS-STOPPED-UNREAD: A message the person steered into a turn and stopped before the Mate read it stands under the stopped card as not read because they stopped the Mate, with why and what they can do; a message read stays plain; breaks: it reads as a message the Mate reads at its next step, though nothing runs after a Stop", () => {
   const turn = TurnId.make("thread-ada/r/1");
