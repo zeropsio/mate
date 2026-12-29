@@ -339,3 +339,93 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   30_000,
 );
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |             ...(taker === undefined ? {} : { by: taker }), →             ...{},
+it.live(
+  "DG-UNDONAMED: Ana's undo of her recolour of a box Ben deleted since is told to her as not taken back by Ben's hand, the one that took the box: her Mate names who changed it after her; breaks: she reads that it can't be taken back any more, nobody named, while her canvas says at the press that it is no longer there",
+  () =>
+    Effect.gen(function* () {
+      const { designs } = yield* mate;
+      const BEN = { kind: "person", id: "u-ben", name: "Ben" } as const;
+      const BEN_SEAT = "id-Juno.ben";
+      const first = yield* designs.write(
+        {
+          path: PATH,
+          edits: [
+            {
+              file: "design.json",
+              base: null,
+              text: `${JSON.stringify({ name: "Kettle", pages: [{ name: "Main", screens: ["home.html"] }] })}\n`,
+            },
+            { file: "home.html", base: null, text: page("") },
+          ],
+        } as never,
+        ANA as never,
+      );
+      const clashes: Array<{ kind: string; who: ReadonlyArray<{ name?: string }> }> = [];
+      let revision =
+        first._tag === "written"
+          ? (first.files?.find((file) => file.file === "home.html")?.revision ?? null)
+          : null;
+      yield* Effect.forkScoped(
+        Stream.runForEach(designs.subscribe(PATH), (event) =>
+          Effect.sync(() => {
+            const one = event as unknown as {
+              clashes?: ReadonlyArray<{ kind: string; who: ReadonlyArray<{ name?: string }> }>;
+            };
+            clashes.push(...(one.clashes ?? []));
+          }),
+        ),
+      );
+      yield* Effect.sleep("2500 millis");
+      const box = `s:${SEAT}:1:0`;
+      const wider = BOX.replace('bg-[#336699]"', 'bg-[#336699] rounded"');
+      const write = (
+        by: typeof ANA | typeof BEN,
+        text: string,
+        step: { seat: string; clock: number; ops: ReadonlyArray<unknown> },
+      ) =>
+        Effect.map(
+          designs.write(
+            {
+              path: PATH,
+              edits: [{ file: "home.html", base: revision, text, steps: [step] }],
+            } as never,
+            by as never,
+          ),
+          (wrote) => {
+            if (wrote._tag === "written")
+              revision =
+                wrote.files?.find((file) => file.file === "home.html")?.revision ?? revision;
+          },
+        );
+      yield* write(ANA, page(`${BOX}\n`), {
+        seat: SEAT,
+        clock: 1,
+        ops: [{ op: "insert", id: box, html: BOX, parent: "body", after: null }],
+      });
+      yield* write(ANA, page(`${wider}\n`), {
+        seat: SEAT,
+        clock: 2,
+        ops: [{ op: "class", id: box, name: "rounded", to: true, from: false }],
+      });
+      yield* write(BEN, page(""), {
+        seat: BEN_SEAT,
+        clock: 3,
+        ops: [{ op: "delete", id: box, was: wider, ids: [box], parent: "body", after: null }],
+      });
+      yield* write(ANA, page(""), {
+        seat: SEAT,
+        clock: 4,
+        ops: [{ op: "undo", of: { seat: SEAT, clock: 2 } }],
+      });
+      yield* Effect.sleep("1500 millis");
+      assert.deepStrictEqual(
+        clashes
+          .filter(({ kind }) => kind === "since")
+          .map(({ who }) => who.map(({ name }) => name)),
+        [["Ben"]],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  30_000,
+);

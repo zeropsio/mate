@@ -2995,6 +2995,12 @@ export function drawnOn(
   }
 }
 
+/** What of an undo is not taken back, and the step that changed it after its maker, where one did. */
+interface UndoTold {
+  readonly op: Op;
+  readonly by?: { readonly seat: string; readonly clock: number };
+}
+
 /**
  * A canvas's step that takes steps back, made again on everything this Mate knows of its file
  * (`undoOf`): only here is it seen that somebody changed inside what an undone step added, which
@@ -3007,7 +3013,7 @@ export const undoneAgain = (
   known: ReadonlyArray<OpStep>,
   /** The project's page the known steps are laid on: what stands is their fold, one source. */
   page: IdText | null,
-): { readonly step: OpStep; readonly told: ReadonlyArray<{ readonly op: Op }> } => {
+): { readonly step: OpStep; readonly told: ReadonlyArray<UndoTold> } => {
   if (!step.ops.some((op) => op.op === "undo")) return { step, told: [] };
   const all = known.filter(
     (one) => one.file === step.file && stepFileKey(one) !== stepFileKey(step),
@@ -3015,7 +3021,7 @@ export const undoneAgain = (
   // Placed once, for the fold and for each undo made again on it.
   const placed = placedOf(step.file, all);
   const ids = fileNow(step.file, page, all, { placed }).file?.ids ?? new Map<number, Id>();
-  const told: Array<{ readonly op: Op }> = [];
+  const told: Array<UndoTold> = [];
   const ops: Array<Op> = [];
   // A thing that does not stand here and that no step known here took away has not come here
   // yet (made by another's step this Mate has not heard: a canvas shows it over the room first).

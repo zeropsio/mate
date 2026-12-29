@@ -6166,7 +6166,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // somebody changed inside what the undone step added (`keep`).
           const undone = yield* undoneHere(record, { seat: from, clock, file, ops }, made);
           const step = undone.step;
-          notes.push(...undone.told.map(({ op }) => ({ mine: { step, by }, op })));
+          // Named by the step that changed it after her, as the canvas's undo found it.
+          notes.push(
+            ...undone.told.map(({ op, by: taker }) => ({
+              mine: { step, by },
+              op,
+              ...(taker === undefined ? {} : { by: taker }),
+            })),
+          );
           made.push(step);
         }
         const takenAt = yield* Clock.currentTimeMillis;
