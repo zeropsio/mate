@@ -515,12 +515,12 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       imports.push(statement.trim());
       return "";
     });
-  // A shader or script reads the theme's variables itself (`var(--color-brand)`): every one is
-  // written out, not only those a class uses.
+  // A drawing's own style, a shader or a script names the theme's variables itself
+  // (`fill: var(--color-brand)`): every one is written out, not only those a class uses.
   const drawn = bodyElement ? serialize(bodyElement) : "";
   const codeFiles = codeFilesIn(drawn);
   const asWritten = (css: string) =>
-    codeFiles.length > 0 ? css.replace(/@theme\s*\{/g, "@theme static {") : css;
+    css.replace(/@theme((?:\s+(?:inline|default))*)\s*\{/g, "@theme static$1 {");
   // Under a library the design's own resets (`--color-*: initial`, which every style starts with)
   // would wipe the library's variables: the library's theme sets the baseline then.
   const ownTheme = takeImports(input.design.theme ?? "");

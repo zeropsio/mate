@@ -94,7 +94,7 @@ it("DSG-PAGE: The page loads Tailwind with the theme, never naming Tailwind as a
   expect(head.split("\n").filter((line) => /<(script|style|link)|@import/.test(line))).toEqual([
     '<script src="/tailwind.js"></script>',
     '<style data-mate-imports>@import url("https://fonts.example.test/inter.css");</style>',
-    '<style type="text/tailwindcss">@theme { --color-brand: #f00; }',
+    '<style type="text/tailwindcss">@theme static { --color-brand: #f00; }',
     '<link rel="stylesheet" href="/files/extra.css">',
   ]);
   expect(out.document).not.toContain('@import "tailwindcss"');
@@ -103,6 +103,18 @@ it("DSG-PAGE: The page loads Tailwind with the theme, never naming Tailwind as a
     '<div style="background: url(\'/files/assets/bg.jpg\')" data-node="n2"></div>',
     '<a href="assets/a.png" data-node="n3">x</a>',
     '<img src="https://example.test/x.png" data-node="n4">',
+  ]);
+});
+
+// witness: packages/shared/src/design/compose.ts | "@theme static$1 {" → "@theme$1 {"
+it("DSG-THEMEWHOLE: Every colour of the theme is written out in the page, also one no class uses, so a shape whose own style names it is painted in it; breaks: mountains drawn with the theme's colours stand pitch black", () => {
+  const out = compose(
+    '<svg><path style="fill:var(--color-ridge)" d="M0 0h9v9z"/></svg>',
+    "@theme { --color-ridge: #4a6; }\n@theme inline { --color-sea: var(--sea); }",
+  );
+  expect(out.document.match(/@theme[^{]*\{[^}]*\}/g)).toEqual([
+    "@theme static { --color-ridge: #4a6; }",
+    "@theme static inline { --color-sea: var(--sea); }",
   ]);
 });
 
