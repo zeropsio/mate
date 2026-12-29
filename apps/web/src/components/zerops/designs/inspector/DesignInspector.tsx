@@ -250,6 +250,8 @@ export function DesignInspector(props: DesignInspectorProps) {
       <aside
         aria-label="Properties"
         className="flex max-h-full min-h-0 w-full flex-col text-foreground"
+        // A text open for writing stays open while she works here (`FIELD_HOLDER`).
+        data-keeps-field=""
         data-zerops-surface="design-inspector"
       >
         {sections.length === 0 ? (

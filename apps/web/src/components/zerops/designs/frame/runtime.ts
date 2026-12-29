@@ -2733,6 +2733,13 @@ function frameRuntime(
     queueMeasure();
   };
   const onEditBlur = () => sayTyped("left");
+  // The keys back from beside the field (its link card, the panel): its words have them again,
+  // what she chose chosen again where it was said last.
+  window.addEventListener("focus", () => {
+    if (!editing || document.activeElement === editing.element) return;
+    editing.element.focus({ preventScroll: true });
+    if (saidAt.caret !== undefined) caretTo(editing.element, saidAt.caret, saidAt.anchor);
+  });
   /** The field over a drawing's words stands where they stand now, as wide as they are. */
   const placeOverWords = (words: SVGTextElement, field: HTMLElement) => {
     const box = words.getBoundingClientRect();

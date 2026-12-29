@@ -129,11 +129,27 @@ async function pressed(
     if ("toggle" in mark) await tell({ kind: "mark", toggle: mark.toggle, base });
     else if (mark.property === "link") {
       // ⌘K, then the card: what she writes, and Enter; or Remove.
+      let missing = false;
       await tell({ kind: "link", box: { x: 40, y: 40, width: 80, height: 20 } });
+      // The card takes the keys: the frame says its words lost them, as a frame does.
+      seq += 1;
+      await tell({
+        kind: "typed",
+        laid: 0,
+        html: holding,
+        seq,
+        caret: 11,
+        anchor: from,
+        done: "left",
+      });
       await act(async () => {
         const field = shell.querySelector<HTMLInputElement>(
           "input[aria-label='Where the words lead']",
-        )!;
+        );
+        if (field === null) {
+          missing = true;
+          return;
+        }
         if (mark.value === null)
           [...shell.querySelectorAll("button")]
             .find((one) => one.textContent === "Remove")
@@ -148,7 +164,9 @@ async function pressed(
         }
         await turns();
       });
-      seen.push(shell.querySelector("[data-slot=text], p")?.textContent ?? "");
+      seen.push(
+        missing ? "no card" : (shell.querySelector("[data-slot=text], p")?.textContent ?? ""),
+      );
     } else
       await act(async () => {
         lookOnChoice(store, mark, { ...base, color: "#000000" });
@@ -213,8 +231,8 @@ it("CNV-FIELDLOOKS: Ana chooses a word in her open heading and presses ⌘B, the
   });
 });
 
-// witness: apps/web/src/components/zerops/designs/canvas/TextEditor.tsx | mark: { property: "link", value: href }, → mark: { property: "link", value: null },
-it("CNV-FIELDLINK: Ana chooses a word in her open heading, presses ⌘K and writes a bare web address, then presses ⌘K on it again and takes the link off; a script's address she writes is refused under the field and nothing is put on; breaks: Enter in the card puts no link on her words", async () => {
+// witness: apps/web/src/components/zerops/designs/canvas/TextEditor.tsx | if (message.done === "left" && heldBeside(document.activeElement)) { → if (false) {
+it("CNV-FIELDLINK: Ana chooses a word in her open heading, presses ⌘K, the card taking the keys from her words and her heading staying open, and writes a bare web address, then presses ⌘K on it again and takes the link off; a script's address she writes is refused under the field and nothing is put on; breaks: the card goes with her heading the moment it takes the keys, and no link can be written", async () => {
   const to = (value: string | null) => ({ property: "link", value }) as const;
   const { seen } = await pressed("", [to("example.com"), to(null), to("javascript:alert(1)")]);
   expect(seen).toEqual([

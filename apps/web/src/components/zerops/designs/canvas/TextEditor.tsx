@@ -105,6 +105,15 @@ export function lookOnChoice(store: DesignSessionStore, mark: WordMark, base: Ow
   return true;
 }
 
+/**
+ * Where the keys may go while a text stays open for writing: the link card, the panel. The frame
+ * says the field is left when its words lose the keys; there, they only went beside it, and the
+ * choice waits for them to come back. Anywhere else, it is left.
+ */
+const FIELD_HOLDER = "[data-keeps-field]";
+const heldBeside = (at: EventTarget | null) =>
+  at instanceof Element && at.closest(FIELD_HOLDER) !== null;
+
 export const TextEditor = memo(function TextEditor() {
   const editing = useDesignSession((s) => s.editingText);
   return editing && <Field editing={editing} key={editing.id} />;
@@ -551,6 +560,8 @@ function Field({ editing }: { readonly editing: EditingText }) {
   } | null>(null);
   // Her last change here was a look: ⌘Z there takes it back as the canvas's undo.
   const pressed = useRef(false);
+  // Its keys went beside it (`FIELD_HOLDER`): left once they go anywhere else.
+  const beside = useRef(false);
   // The card a link on the chosen words is written in (⌘K): their letters, box and link.
   const [linking, setLinking] = useState<{
     readonly range: readonly [number, number];
@@ -966,6 +977,11 @@ function Field({ editing }: { readonly editing: EditingText }) {
         };
         opened.current = typedOf(element);
       } else if (typedOf(element) !== opened.current) wrote.current = true;
+      // Its keys gone beside it (the card, the panel): it stays open until they go elsewhere.
+      if (message.done === "left" && heldBeside(document.activeElement)) {
+        beside.current = true;
+        return;
+      }
       if (message.done !== undefined) {
         keeping.current.finish();
         // Left by a key, the canvas has the keys again: the next ⌘Z is its own.
@@ -1026,6 +1042,23 @@ function Field({ editing }: { readonly editing: EditingText }) {
       if (answered) keeping.current.putLook();
     });
   }, [store]);
+
+  // Kept open while its keys are beside it; a press or the keys anywhere else leave it, as there.
+  useEffect(() => {
+    const elsewhere = (event: Event) => {
+      if (!beside.current || heldBeside(event.target)) return;
+      beside.current = false;
+      // Back in its frame: the words have the keys again, nothing is left.
+      if (event.target instanceof HTMLIFrameElement) return;
+      keeping.current.finish();
+    };
+    document.addEventListener("focusin", elsewhere);
+    document.addEventListener("pointerdown", elsewhere, true);
+    return () => {
+      document.removeEventListener("focusin", elsewhere);
+      document.removeEventListener("pointerdown", elsewhere, true);
+    };
+  }, []);
 
   // The page going away keeps the words as leaving does.
   useEffect(() => {
@@ -1094,6 +1127,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
       <div
         className="absolute top-0 left-0 origin-top-left cursor-text ring-1 ring-info"
         data-canvas-chrome="design"
+        data-keeps-field=""
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           // The frame keeps the keys: a press here moves its caret, never the focus.
