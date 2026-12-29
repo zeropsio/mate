@@ -298,11 +298,20 @@ it("DSG-MARK-UNDOKEPT: Ana puts a look on a word, Ben types in it, Ana undoes he
   const text = page("Hello world");
   const look = "s:ana.a:5:0";
   const ana = stepOf(text, "ana.a", 5, 6, 11, BOLD);
+  // His field writes the line's words, naming her look among them.
+  const line = ana.ops.find((op) => op.op === "runs")!.id;
   const ben: OpStep = {
     seat: "ben.b",
     clock: 6,
     file: FILE,
-    ops: [{ op: "runs", id: look, from: ["world"], to: ["worlds"] }],
+    ops: [
+      {
+        op: "runs",
+        id: line,
+        from: ["Hello ", { node: look, runs: ["world"] }],
+        to: ["Hello ", { node: look, runs: ["worlds"] }],
+      },
+    ],
   };
   const undo = undoStep(text, ana, 7, [ana, ben]);
   expect(keptBy(text, [ana, ben, undo])).toEqual(["Hello <strong>worlds</strong>", ["ben.b"]]);
