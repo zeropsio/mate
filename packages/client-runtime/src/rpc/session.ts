@@ -319,6 +319,11 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       );
       return socket;
     };
+    /**
+     * Waits for the Mate's next frame. Any frame shows the link carries: a busy Mate's answer to a
+     * probe queues behind what it already sends.
+     */
+    let nextFrame: Deferred.Deferred<void> | null = null;
     /** Whether a large frame of ours left the socket since the last ping tick. */
     const sentSinceLastTick = () => {
       if (sending === null) return false;
@@ -357,6 +362,15 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
         // before the scope can close: neither needs an answer the socket could still carry.
         Effect.map((protocol): RpcClient.Protocol["Service"] => ({
           ...protocol,
+          run: (clientId, handle) =>
+            protocol.run(clientId, (message) => {
+              // A protocol error is the client's own (a closed socket, a frame it could not read).
+              if (nextFrame !== null && message._tag !== "ClientProtocolError") {
+                Deferred.doneUnsafe(nextFrame, Effect.void);
+                nextFrame = null;
+              }
+              return handle(message);
+            }),
           send: (clientId, request, transferables) =>
             Effect.suspend(() => {
               if (request._tag === "Request") openTiming.asked("mate");
@@ -533,9 +547,16 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
         : protocolClient[WS_METHODS.subscribeServerConfig](input).pipe(
             Stream.mapEffect((event) => receivedServerConfigEvent(event, undefined)),
           );
+    const frameArrives = Effect.suspend(() =>
+      Deferred.await((nextFrame ??= Deferred.makeUnsafe())),
+    );
+    // Answered by the probe's own reply or by any frame the Mate sends meanwhile.
     const probe = initialConfig.pipe(
       Effect.andThen(
-        protocolClient[WS_METHODS.serverProbe]({}).pipe(Effect.mapError(mapSessionRpcError)),
+        protocolClient[WS_METHODS.serverProbe]({}).pipe(
+          Effect.mapError(mapSessionRpcError),
+          Effect.raceFirst(frameArrives),
+        ),
       ),
       Effect.asVoid,
       Effect.withSpan("clientRuntime.connection.rpcSession.probe"),

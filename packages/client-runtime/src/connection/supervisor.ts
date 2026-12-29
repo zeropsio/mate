@@ -42,8 +42,10 @@ const CONNECTION_SETUP_PATIENCE = "15 seconds";
 const SETUP_STAGE_ORDER = { preparing: 0, opening: 1, synchronizing: 2 } as const;
 const CONNECTION_PROBE_TIMEOUT = "15 seconds";
 /**
- * Mobile resumes, explicit retries and the network's return after an offline spell want a fast
- * answer: the person is waiting, or the socket may have died meanwhile.
+ * Mobile resumes, explicit retries and the network's return want a fast answer: the person is
+ * waiting, or the socket may have died meanwhile. It allows a 2 s round trip, the network's return
+ * allows one miss (about 6 s for a dead link), and a busy Mate's frames answer a probe as well as
+ * its reply does (`rpc/session.ts`).
  */
 const QUICK_CONNECTION_PROBE_TIMEOUT = "3 seconds";
 const BACKOFF_RESET_AFTER_MS = 30_000;
@@ -496,7 +498,8 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   /**
    * How long a signal gives the live session to answer a probe, or undefined when the signal does
    * not question the connection. An offline report never probes: the lease rides the spell out,
-   * and the network's return probes it.
+   * and the network's return probes it. A browser never reports offline (the web's connectivity),
+   * so there the browser's own `online` event is the return.
    */
   const probeTimeoutFor = (
     next: SupervisorSignal,
@@ -506,7 +509,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       case "RetryRequested":
         return QUICK_CONNECTION_PROBE_TIMEOUT;
       case "NetworkChanged":
-        return next.network !== "offline" && coveringOfflineSpell
+        return next.network === "online" || (next.network !== "offline" && coveringOfflineSpell)
           ? QUICK_CONNECTION_PROBE_TIMEOUT
           : undefined;
       case "Wakeup":
@@ -522,14 +525,18 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     }
   };
 
-  /** The probe a return to the app sends, which allows a busy Mate its longer answer. */
-  const isReturnProbe = (next: SupervisorSignal) =>
-    next._tag === "Wakeup" && next.reason === "application-active";
+  /**
+   * The probes a return to the app and the network's return send, which allow a link one miss.
+   * Only called for a signal that probes.
+   */
+  const toleratesMissFor = (next: SupervisorSignal) =>
+    (next._tag === "Wakeup" && next.reason === "application-active") ||
+    next._tag === "NetworkChanged";
 
   /**
    * Watches a connected lease until it must end, and returns whether to restart the retry
-   * ladder. Returning to the app, an explicit retry and the network's return after an offline
-   * spell probe the live session instead of replacing it, so a healthy socket is never torn down;
+   * ladder. Returning to the app, an explicit retry and the network's return probe the live
+   * session instead of replacing it, so a healthy socket is never torn down;
    * a probe that fails or runs out of time is a dead transport, and the reconnect skips the first
    * backoff rung. Only a long mobile resume replaces the session without a probe.
    *
@@ -598,13 +605,15 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       if (probeTimeout === undefined) continue;
 
       yield* Ref.set(probeUnanswered, true);
-      let probe = yield* Effect.forkChild(lease.session.probe);
-      // A busy Mate can miss the return-to-the-tab probe while its socket is healthy, as when it
-      // sends a long catch-up the answer queues behind. The first miss asks again; only the second
-      // replaces the session. A dead socket does not wait for it: three unanswered pings close it.
-      let toleratesMiss = isReturnProbe(next);
+      const probe = yield* Effect.forkChild(lease.session.probe);
+      // A healthy link can miss a return's probe: a slow one answers late, a Mate's own work can
+      // hold the answer back. The first miss waits as long again for the same probe, whose late
+      // reply answers; only the second replaces the session. A dead socket does not wait for it:
+      // three unanswered pings close it.
+      let toleratesMiss = toleratesMissFor(next);
+      let timeout = probeTimeout;
       // Monotonic nanoseconds, so a wall-clock correction cannot move the deadline.
-      let deadline = (yield* Clock.monotonicTimeNanos) + Duration.toNanosUnsafe(probeTimeout);
+      let deadline = (yield* Clock.monotonicTimeNanos) + Duration.toNanosUnsafe(timeout);
       let answered = false;
       for (;;) {
         const remaining = deadline - (yield* Clock.monotonicTimeNanos);
@@ -618,13 +627,12 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
           ),
         ]);
         if (probeEvent._tag === "TimedOut") {
-          yield* Fiber.interrupt(probe);
           if (toleratesMiss) {
             toleratesMiss = false;
-            probe = yield* Effect.forkChild(lease.session.probe);
-            deadline = (yield* Clock.monotonicTimeNanos) + Duration.toNanosUnsafe(probeTimeout);
+            deadline = (yield* Clock.monotonicTimeNanos) + Duration.toNanosUnsafe(timeout);
             continue;
           }
+          yield* Fiber.interrupt(probe);
           return yield* new ConnectionTransientError({
             reason: "timeout",
             detail: `${target.label} did not respond to a connection health check.`,
@@ -659,11 +667,14 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         // quicker answer, so it shortens the running probe.
         const signalTimeout = probeTimeoutFor(probeEvent.signal, spell.covered !== null);
         if (signalTimeout !== undefined) {
-          // A retry or the network's return wants a definite answer.
-          if (!isReturnProbe(probeEvent.signal)) toleratesMiss = false;
+          // An explicit retry wants a definite answer.
+          if (!toleratesMissFor(probeEvent.signal)) toleratesMiss = false;
           const signalDeadline =
             (yield* Clock.monotonicTimeNanos) + Duration.toNanosUnsafe(signalTimeout);
-          if (signalDeadline < deadline) deadline = signalDeadline;
+          if (signalDeadline < deadline) {
+            deadline = signalDeadline;
+            timeout = signalTimeout;
+          }
         }
       }
       // The socket answered a probe with the network back: the face is live again at once.
@@ -1042,7 +1053,9 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         continue;
       }
 
-      if (failedProbe) {
+      // A hidden tab asks a Mate for no ticket, a dead link found by a probe included: it waits
+      // in the hold below, and redials once the tab is seen.
+      if (failedProbe && !(target._tag === "ZeropsMateConnectionTarget" && presence.hidden())) {
         // A probe found a dead transport, or the transport closed while a probe
         // waited for an answer (the user returned to the app, asked to retry,
         // or the network came back), so reconnect immediately instead of
