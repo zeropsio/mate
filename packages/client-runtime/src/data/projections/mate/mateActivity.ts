@@ -197,6 +197,7 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
     question: asked,
     errorLine,
     stopping,
+    stoppable,
     ...rest
   } = read;
   const told = question?.interruption;
@@ -217,6 +218,7 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
       ? { waitsOnHelpers, ...(backgroundWork === undefined ? {} : { backgroundWork }) }
       : {}),
     ...(working && stopping === true ? { stopping } : {}),
+    ...((working || asksPerson(kind)) && stoppable === true ? { stoppable } : {}),
     ...(asksPerson(kind) && asked !== undefined ? { question: asked } : {}),
     ...((kind === "failed" || read.usageLimited === true) && errorLine !== undefined
       ? { errorLine }

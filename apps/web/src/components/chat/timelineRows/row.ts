@@ -283,7 +283,7 @@ export type MessagesTimelineRowBody =
        * has not confirmed it yet.
        */
       /** `stopped`: steered into a turn the person stopped before the Mate read it (never read). */
-      /** `undelivered`: its agent refused it in a turn that still came (`notDelivered` says why). */
+      /** `undelivered`: its agent refused it, or may not have it (`notDelivered` says which). */
       receipt:
         | "sent"
         | "seen"

@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -10,7 +11,6 @@ import * as Schema from "effect/Schema";
 import {
   DEFAULT_MODEL,
   OrchestrationDispatchCommandError,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
@@ -65,7 +65,7 @@ import {
   startAttachmentUpload,
   startFileUpload,
 } from "../../lib/attachmentUploadQueue";
-import { composerAttachmentCount, optimisticFileAttachments } from "../../lib/composerFiles";
+import { optimisticFileAttachments } from "../../lib/composerFiles";
 import { optimisticPictureAttachments } from "../../lib/composerPictures";
 import type { createConversationSendFlights } from "../../lib/conversationSendFlights";
 import type { TerminalContextDraft } from "../../lib/terminalContext";
@@ -78,6 +78,7 @@ import {
   useQueuedMessageStore,
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
+import { openMessageBox, restoreQueuedMessages } from "./restoreQueued";
 import { settleFailedSend } from "./savedSendRecovery";
 import { threadEnvironment } from "../../state/threads";
 import {
@@ -100,7 +101,6 @@ import {
   cloneComposerImageForRetry,
   createLocalDispatchSnapshot,
   queuedSendOutcome,
-  restoreQueuedToComposer,
   revokeUserMessagePreviewUrls,
   sendStepAfterUploads,
   turnSendAsk,
@@ -228,6 +228,21 @@ interface ConversationSendInput {
   openThread: (threadRef: ScopedThreadRef) => void;
 }
 
+/** Puts words the store already holds into the open editor, the caret at their end. */
+function showInBox(
+  promptRef: RefObject<string>,
+  composerRef: RefObject<ChatComposerHandle | null>,
+  prompt: string,
+  detectTrigger: boolean,
+): void {
+  promptRef.current = prompt;
+  composerRef.current?.resetCursorState({
+    cursor: collapseExpandedComposerCursor(prompt, prompt.length),
+    prompt,
+    detectTrigger,
+  });
+}
+
 export function useConversationSend(input: ConversationSendInput) {
   const {
     environmentId,
@@ -259,9 +274,6 @@ export function useConversationSend(input: ConversationSendInput) {
   const { beginLocalDispatch, resetLocalDispatch, isSendBusy } = input.localDispatch;
   const {
     setPrompt: setComposerDraftPrompt,
-    addImages: addComposerDraftImages,
-    setTerminalContexts: setComposerDraftTerminalContexts,
-    setReviewComments: setComposerDraftReviewComments,
     clearComposerContent: clearComposerDraftContent,
     getDraftSession,
     setLogicalProjectDraftThreadId,
@@ -272,15 +284,8 @@ export function useConversationSend(input: ConversationSendInput) {
     settleComposerSend,
   } = useComposerDraftStore.getState();
   const draftNow = () => useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
-  /** Puts words the store already holds into the open editor, the caret at their end. */
-  const showPrompt = (prompt: string, detectTrigger: boolean) => {
-    promptRef.current = prompt;
-    composerRef.current?.resetCursorState({
-      cursor: collapseExpandedComposerCursor(prompt, prompt.length),
-      prompt,
-      detectTrigger,
-    });
-  };
+  const showPrompt = (prompt: string, detectTrigger: boolean) =>
+    showInBox(promptRef, composerRef, prompt, detectTrigger);
   // The command holds its Mate until it answers, even when the person opens another conversation.
   const whileMateHeld = useWhileMateHeld(environmentId);
   const startThreadTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
@@ -375,80 +380,27 @@ export function useConversationSend(input: ConversationSendInput) {
   const tellItStays = (ids: ComposerSendIds | undefined, why: string) => {
     if (ids !== undefined) tellSendOutcome(ids.messageId, { kind: "waits", why });
   };
-  // Stop and Cancel put queued content back without dropping any attachments.
-  const restoreQueuedMessagesToComposer = (messages: ReadonlyArray<QueuedComposerMessage>) => {
-    if (messages.length === 0) return;
-    // A queued request back in the composer never went: its asker hears so.
-    for (const message of messages) {
-      tellItStays(message.sendIds, "It was stopped before it went.");
-      settleSavedSend(message.savedSend, "accepted");
-    }
-    // The draft holds at most the per-turn cap of attachments. The pictures'
-    // overflow goes back into the queue so nothing is lost, its places out of
-    // the text; the user can send the first batch and the rest follows as a
-    // queued message.
-    const draft = draftNow();
-    const heldFiles = draft?.files ?? [];
-    const isVisible = isShowingThisConversation();
-    const heldImages = isVisible ? composerImagesRef.current : (draft?.images ?? []);
-    const {
-      prompt: nextPrompt,
-      images: restoredImages,
-      overflow,
-      files: restoredFiles,
-    } = restoreQueuedToComposer({
-      prompt: isVisible ? promptRef.current : (draft?.prompt ?? ""),
-      imageCount: heldImages.length,
-      fileCount: heldFiles.length,
-      heldAttachments: composerAttachmentCount(heldImages, heldFiles),
-      weigh: (image) => composerAttachmentCount([image], []),
-      messages,
-    });
-    setComposerDraftPrompt(composerDraftTarget, nextPrompt);
-    if (restoredFiles.length > 0) {
-      const files = [...heldFiles, ...restoredFiles];
-      useComposerDraftStore.getState().syncFiles(
-        composerDraftTarget,
-        files.map((file) => file.id),
-        files,
-      );
-    }
-    if (restoredImages.length > 0) addComposerDraftImages(composerDraftTarget, restoredImages);
-    if (overflow.length > 0 && activeThreadKey) {
-      useQueuedMessageStore.getState().enqueue(activeThreadKey, {
-        prompt: "",
-        images: overflow,
-        terminalContexts: [],
-        reviewComments: [],
-        submissionIntent: "foreground",
-        // Restoration is not a send. The user decides when the overflow goes.
-        holdUntilUserAction: true,
-        createdAt: new Date().toISOString(),
-      });
-      noticeDoor.add(
-        noticeDoor.stacked({
-          type: "info",
-          title: "Some attachments stayed queued",
-          description: `A message holds at most ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} attachments. Use Send now on the queued message when you want the rest to go.`,
-        }),
-      );
-    }
-    const restoredTerminalContexts = [
-      ...(isVisible ? composerTerminalContextsRef.current : (draft?.terminalContexts ?? [])),
-      ...messages.flatMap((message) => message.terminalContexts),
-    ];
-    setComposerDraftTerminalContexts(composerDraftTarget, restoredTerminalContexts);
-    setComposerDraftReviewComments(composerDraftTarget, [
-      ...(draft?.reviewComments ?? []),
-      ...messages.flatMap((message) => message.reviewComments),
-    ]);
-    if (isVisible) {
-      // The next send can precede the composer's effect that reads the restored draft.
-      composerImagesRef.current = [...heldImages, ...restoredImages];
-      composerTerminalContextsRef.current = restoredTerminalContexts;
-      showPrompt(nextPrompt, true);
-    }
-  };
+  // This conversation's box is on screen: a Stop pressed anywhere gives its words back to it.
+  useLayoutEffect(
+    () =>
+      openMessageBox(routeThreadRef, {
+        draft: composerDraftTarget,
+        prompt: promptRef,
+        images: composerImagesRef,
+        terminalContexts: composerTerminalContextsRef,
+        show: (prompt) => showInBox(promptRef, composerRef, prompt, true),
+      }),
+    [
+      composerDraftTarget,
+      composerImagesRef,
+      composerRef,
+      composerTerminalContextsRef,
+      promptRef,
+      routeThreadRef,
+    ],
+  );
+  const restoreQueuedMessagesToComposer = (messages: ReadonlyArray<QueuedComposerMessage>) =>
+    restoreQueuedMessages(routeThreadRef, messages, composerDraftTarget);
 
   const clearVisibleComposerAfterSend = () => {
     if (!isShowingThisConversation()) return;

@@ -525,10 +525,13 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
           onTakeBack={takeBackStopped === null ? null : () => takeBackStopped(false)}
         />
       ) : null}
-      {row.receipt === "undelivered" && notDelivered?.why !== undefined ? (
+      {row.receipt === "undelivered" && notDelivered !== undefined ? (
         <StoppedMessageLine
           why={deliveryWords(
-            { kind: notDelivered.state, why: notDelivered.why },
+            {
+              kind: notDelivered.state,
+              ...(notDelivered.why === undefined ? {} : { why: notDelivered.why }),
+            },
             ctx.speaker.name,
             (at) => formatDayAwareTimestamp(at, ctx.timestampFormat),
           )}

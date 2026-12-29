@@ -12,7 +12,12 @@ import {
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { readHqMateSummary } from "@t3tools/shared/hqStream";
 
-import { mateFaceOf, rowAgentActivity, type AgentActivityThread } from "./mate/agentActivity.ts";
+import {
+  mateFaceOf,
+  rowAgentActivity,
+  threadAgentActivity,
+  type AgentActivityThread,
+} from "./mate/agentActivity.ts";
 import { projectMateActivity, type MateActivityInput } from "./mate/mateActivity.ts";
 import { overlayEngineRow } from "./mateEngine.ts";
 import { projectMateLimit } from "./mateLimit.ts";
@@ -415,4 +420,52 @@ it("PJ-ASK-OVER-LIMIT: A Mate that asks its person something while a usage limit
       question: "Add a health page",
     });
   }
+});
+
+/** What one conversation says of its Stop in the menu's row, and open. */
+function stopReadings(row: ConversationRow) {
+  const open = overlayEngineRow(chat as unknown as OrchestrationThreadShell, row);
+  const of = ({ stopping, stoppable }: ReturnType<typeof rowAgentActivity>) => ({
+    stopping: stopping === true,
+    stoppable: stoppable === true,
+  });
+  return {
+    menu: of(rowAgentActivity(row, environmentId, undefined, input)),
+    open: of(threadAgentActivity({ ...open, environmentId }, undefined, input)),
+  };
+}
+const runOn = {
+  latestRun: { id: RunId.make("run"), end: null, endedAt: null, turnState: "running" as const },
+  runStatus: "running" as const,
+};
+
+// witness: packages/client-runtime/src/data/projections/mate/agentActivity.ts | state.kind === "working" ? state.stopping : undefined, → undefined,
+it("PJ-ROW-STOPPING: a row whose Stop is in force reads Stopping…, as the open conversation does", () => {
+  const stopped: ConversationRow = {
+    ...engineRow,
+    ...runOn,
+    state: { kind: "working", since, waitsOnHelpers: false, stopping: true },
+  };
+  const both = { stopping: true, stoppable: true };
+  expect(stopReadings(stopped)).toEqual({ menu: both, open: both });
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/agentActivity.ts | (asksPerson(kind) && runOn) → (kind === "input" && runOn)
+it("PJ-STOP-AT-APPROVAL: a Mate waiting for an approval can be stopped from the menu; one at rest cannot", () => {
+  const approval: ConversationRow = {
+    ...engineRow,
+    ...runOn,
+    state: { kind: "waiting", on: "approval", words: "May I run date?" },
+  };
+  // It asks with a card on the Board, its run over: there is nothing to stop.
+  const card: ConversationRow = {
+    ...engineRow,
+    activeRunId: null,
+    runStatus: "ready",
+    state: { kind: "waiting", on: "board", words: "Add a health page" },
+  };
+  const rest: ConversationRow = { ...card, state: { kind: "idle" } };
+  const read = [approval, card, rest].map(stopReadings);
+  expect(read.map(({ menu }) => menu.stoppable)).toEqual([true, false, false]);
+  expect(read.map(({ open }) => open.stoppable)).toEqual([true, false, false]);
 });

@@ -2477,10 +2477,6 @@ function ConversationView(props: ChatViewProps) {
     away,
   });
   interruptContextRef.current = { activeThread, phase, setThreadError, afterTurn: false, away };
-  // Assigned once the composer queue helpers exist further down.
-  const restoreQueuedMessagesRef = useRef<(messages: ReadonlyArray<QueuedComposerMessage>) => void>(
-    () => {},
-  );
   // The one Stop (`useStopConversation`): the turn and everything it started — its helpers, its
   // shells, the work it left running after it — whichever control or key pressed it.
   const stopConversation = useStopConversation();
@@ -2489,13 +2485,6 @@ function ConversationView(props: ChatViewProps) {
     if (!activeThread || away) return false;
     if (!afterTurn && buildRunningThreadTurnInterruptInput(activeThread, phase) === null)
       return false;
-    // Stop also cancels the queue: the messages return to the composer instead
-    // of starting a new turn the moment the interrupted one settles.
-    restoreQueuedMessagesRef.current(
-      useQueuedMessageStore
-        .getState()
-        .drain(scopedThreadKey(scopeThreadRef(activeThread.environmentId, activeThread.id))),
-    );
     // The engine's Stop takes back the person's words still waiting behind the turn: they come
     // back here as the engine says so.
     const takenBack = takenBackIn(`${activeThread.environmentId}:${activeThread.id}`);
@@ -4946,7 +4935,6 @@ function ConversationView(props: ChatViewProps) {
         void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
       },
     });
-  restoreQueuedMessagesRef.current = restoreQueuedMessagesToComposer;
 
   // Sends the oldest message that has not reached the Mate yet (its send was interrupted) as soon
   // as nothing gates it: mid-turn it goes as the Mate's next run (`sendRoute`), so nothing waits in

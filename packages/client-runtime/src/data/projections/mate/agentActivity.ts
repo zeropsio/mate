@@ -191,6 +191,11 @@ export interface ZeropsAgentActivity {
    */
   readonly stopping?: true;
   /**
+   * A Stop pressed now has something to end: work under way, or a run that waits on the person. One
+   * that asks with no run on (a card on the Board) has nothing to stop.
+   */
+  readonly stoppable?: true;
+  /**
    * The question the Mate waits on the person to answer, in its words: what a
    * needs-you row's third line says. The server relays it; absent while
    * nothing waits, or where it relays none (the row keeps its last words).
@@ -470,6 +475,14 @@ function isPersonsWords(text: string): boolean {
   );
 }
 
+/** What a Stop can do of a conversation: `stoppable` and `stopping`, from its shell or its row. */
+const stopFacts = (kind: ThreadStatusKind, runOn: boolean, stopping: boolean | undefined) => ({
+  ...(kind === "working" && stopping === true ? { stopping: true as const } : {}),
+  ...(mateMarkStateForThread(kind, false) === "working" || (asksPerson(kind) && runOn)
+    ? { stoppable: true as const }
+    : {}),
+});
+
 /**
  * What the Mate is up to in one chat: the same answer the environment's
  * entry gives for its main chat, for any chat — a conversation's header
@@ -499,7 +512,7 @@ export function threadAgentActivity(
       ? { hasWork: true as const }
       : {}),
     ...(thread.latestTurn === null ? {} : { turnId: thread.latestTurn.turnId }),
-    ...(resolved.kind === "working" && thread.stopping === true ? { stopping: true as const } : {}),
+    ...stopFacts(resolved.kind, thread.session?.status === "running", thread.stopping),
     snippet: agentActivitySnippet(thread),
     ...(agentActivityAwaitsWords(thread) ? { awaitingWords: true as const } : {}),
     unread: hasUnseenCompletion({ latestTurn: thread.latestTurn, ...visited }),
@@ -614,6 +627,7 @@ export function restingActivity(activity: ZeropsAgentActivity): ZeropsAgentActiv
     liveStep: _step,
     waitsOnHelpers: _helpers,
     backgroundWork: _work,
+    stoppable: _stoppable,
     errorLine: _error,
     runSince: _runSince,
     clockRunId: _clockRunId,
@@ -732,6 +746,11 @@ export function rowAgentActivity(
     // pressed on its row speaks for that turn alone, as one pressed in the open conversation does;
     // the engine follows a run joined or taken back.
     ...(turn === undefined ? {} : { turnId: TurnId.make(turn) }),
+    ...stopFacts(
+      kind,
+      row.activeRunId !== null,
+      state.kind === "working" ? state.stopping : undefined,
+    ),
     kind,
     status: threadStatusPill({ kind, toneId: toneIdForKind(kind) }),
     face: mateMarkStateForThread(kind, usageLimited),

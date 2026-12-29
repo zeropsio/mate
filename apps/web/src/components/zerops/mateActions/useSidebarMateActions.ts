@@ -142,9 +142,9 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
                   markThreadVisited(activity.threadKey, new Date().toISOString());
                 else markThreadUnread(activity.threadKey, finished);
               },
-        // The same stop command the composer sends: the turn and everything it started.
+        // The one Stop (`useStopConversation`), wherever a press of it has something to end.
         stop:
-          environmentId === undefined || activity?.face !== "working"
+          environmentId === undefined || activity?.stoppable !== true
             ? undefined
             : () => {
                 void stopConversation({
