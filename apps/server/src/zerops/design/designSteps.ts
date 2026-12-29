@@ -1658,8 +1658,10 @@ export const copyAsRecorded = (
  * change that is not in its copy keeps the page standing: another conversation's, here
  * (`conversation` named) or at another Mate (`seat` not this Mate's), made after the last put-in
  * brought the page there (the copy's `at`); nobody sits there to bring the page back. What was in
- * its copy when it took the page away goes, read or not. A person's step never keeps it, whenever
- * made: the page goes, she is told, and she can bring it back; nor does a hand outside any copy.
+ * its copy when it took the page away goes, read or not. A person's step never keeps a page taken
+ * away: the page goes, she is told, and she can bring it back; nor does a hand outside any copy. A
+ * page moved to another name (`moved`: what the copy held of it is that name's now) is no taking
+ * away for her: her step the move never saw keeps the page standing, her words in it.
  */
 export const takeAwayGoes = (
   file: string,
@@ -1672,13 +1674,17 @@ export const takeAwayGoes = (
   conversation: string,
   /** This Mate's seat. */
   seat: string,
+  moved = false,
 ): boolean =>
   !steps.some(
     ({ step, by, conversation: whose }) =>
       step.file === file &&
       step.clock > inCopy.at &&
-      by?.kind !== "person" &&
-      (whose === undefined ? step.seat.split(".")[0] !== seat : whose !== conversation),
+      (by?.kind === "person"
+        ? moved
+        : whose === undefined
+          ? step.seat.split(".")[0] !== seat
+          : whose !== conversation),
   );
 
 /**

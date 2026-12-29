@@ -2118,9 +2118,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             saysAnew(there, base, ops);
           // What it changed that another agent changed after its reading: its write stands, and it
           // is told whose, once at its next words (a person's the law holds).
-          const VALUES = ["class", "style", "attr", "text", "runs"];
+          const VALUES = new Set(["class", "style", "attr", "text", "runs"]);
           const valued = new Set(
-            ops.flatMap((op) => (VALUES.includes(op.op) && "id" in op ? [String(op.id)] : [])),
+            ops.flatMap((op) => (VALUES.has(op.op) && "id" in op ? [String(op.id)] : [])),
           );
           const over =
             was === undefined
@@ -2131,7 +2131,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   !("by" in one && one.by?.kind === "person") &&
                   !("conversation" in one && one.conversation === copy) &&
                   step.ops.some(
-                    (op) => VALUES.includes(op.op) && "id" in op && valued.has(String(op.id)),
+                    (op) => VALUES.has(op.op) && "id" in op && valued.has(String(op.id)),
                   )
                     ? [whoseStep({ step }, (mate) => matesCalled.get(mate) ?? "Another Mate")]
                     : [],
@@ -2154,13 +2154,22 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ...(overBy.length === 0 ? {} : { over: overBy }),
           };
           // Its taking a page away goes only where nobody else changed the page after the last
-          // put-in brought it to its copy: else the page stands, said once.
+          // put-in brought it to its copy: else the page stands, said once. Moved to another name
+          // (what its copy held of it is that name's now), a person's change keeps it too.
+          const moved =
+            copy !== undefined &&
+            now.text === null &&
+            page.id !== null &&
+            (yield* Effect.forEach(
+              [...new Set(files)].filter((one) => one !== file),
+              (one) => Effect.map(readNow(folder, one), (read) => read?.id === page.id),
+            )).some(Boolean);
           if (
             copy !== undefined &&
             was !== undefined &&
             now.text === null &&
             standing !== null &&
-            !takeAwayGoes(there, steps, was, copy, me)
+            !takeAwayGoes(there, steps, was, copy, me, moved)
           )
             return {
               end: "refused",
@@ -2171,7 +2180,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 { ...take, ops: [] },
                 null,
                 changedSince(there, was.at).filter(
-                  (one) => !takeAwayGoes(there, [one], was, copy, me),
+                  (one) => !takeAwayGoes(there, [one], was, copy, me, moved),
                 ),
               ),
             };

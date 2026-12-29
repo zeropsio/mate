@@ -299,3 +299,52 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   60_000,
 );
+
+// witness: apps/server/src/zerops/design/designSteps.ts |       (by?.kind === "person" →       (by?.kind === "person" && false
+it.live(
+  "DG-RENAMEDONTO: An agent whose copy was put in before Ana typed on home.html renames home.html onto other.html, a page that stood, never having seen her words: her words are no loss, home.html stands with them, the agent's page goes in under the new name, and the agent is told once; breaks: the rename removes home.html with her words in it and nobody tells her",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const dir = `${mate.ws}/app-designs/.drawing/cA/design/shop`;
+      const other = page(h1("Other"));
+      yield* mate.words("cA", "Work on app-designs/design/shop please");
+      yield* fs.writeFileString(`${dir}/other.html`, other);
+      yield* mate.call(
+        "cA",
+        "w1",
+        "Bash",
+        "command_execution",
+        { command: `cat > ${dir}/other.html` },
+        true,
+      );
+      yield* Effect.sleep("2 seconds");
+      yield* mate.words("cA", "Rename the home page please");
+      yield* mate.act((text) => text.replace(">Old<", ">Ana's words<"));
+      yield* mate.toldHome((text) => text.includes("Ana's words"));
+      yield* fs.rename(`${dir}/home.html`, `${dir}/other.html`);
+      yield* mate.call(
+        "cA",
+        "w2",
+        "Bash",
+        "command_execution",
+        { command: `mv ${dir}/home.html ${dir}/other.html` },
+        true,
+      );
+      yield* Effect.sleep("2 seconds");
+      const after = yield* mate.words("cA", "Thanks");
+      const home = `${mate.ws}/app-designs/design/shop/home.html`;
+      const homeNow = (yield* fs.exists(home)) ? yield* fs.readFileString(home) : null;
+      const otherNow = yield* fs.readFileString(`${mate.ws}/app-designs/design/shop/other.html`);
+      assert.deepStrictEqual(
+        [
+          homeNow?.includes("Ana's words") ?? false,
+          otherNow.includes(">Old<"),
+          after.includes("home.html"),
+        ],
+        [true, true, true],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);
