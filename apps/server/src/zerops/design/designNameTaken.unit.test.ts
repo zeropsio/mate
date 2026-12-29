@@ -91,6 +91,8 @@ interface Row {
   readonly ana: boolean;
   /** c2 reads the page a put-in brought it (whole), or only lists the folder. */
   readonly look: "none" | "read" | "list";
+  /** c2's copy is first made after c1's page came, not put in later. */
+  readonly late?: true;
 }
 
 /** One row: what stands at p0.html and at the free name, and what c2 hears at its next words. */
@@ -99,7 +101,7 @@ const play = (row: Row) =>
     const fs = yield* FileSystem.FileSystem;
     const mate = yield* juno;
     yield* mate.project.copyFor("c1", ["shop"], false);
-    yield* mate.project.copyFor("c2", ["shop"], false);
+    if (row.late !== true) yield* mate.project.copyFor("c2", ["shop"], false);
     if (row.by === "person")
       yield* mate.designs.write(
         {
@@ -220,4 +222,19 @@ it.live(
       ]);
     }).pipe(Effect.provide(layer)),
   120_000,
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |             was === undefined ? madeByAnotherAgent(file) : was.files[file] === undefined, →             was === undefined ? false : was.files[file] === undefined,
+it.live(
+  "DG-NAMETAKENMADE: A conversation whose copy is first made while another conversation's agent's new page stands unsaved there, and that writes a page at that name, makes a page of its own at a free name and is told it; the making is a look at what a save holds, not at another agent's unsaved page; breaks: an agent's `cat >` in a copy made a moment after another agent's page came takes that page away, and nobody is told",
+  () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* play({ by: "make", ana: false, look: "none", late: true }), {
+        first: ["p0.html"],
+        second: ["p0-2.html"],
+        ana: [],
+        told: ["p0.html → p0-2.html"],
+      });
+    }).pipe(Effect.provide(layer)),
+  60_000,
 );

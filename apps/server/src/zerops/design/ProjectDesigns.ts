@@ -2987,16 +2987,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const before = was?.at ?? -1;
       // What each page held as the copy was made: a look at those things for taking them away
       // (`wishOf`), an agent's or nobody's; for a person's (the law's) the making is no look.
-      // The pages a put-in brings after the copy was made, as they stand in it now.
-      const brings =
-        was === undefined
-          ? []
-          : [
-              ...new Set([
-                ...(was.given ?? []),
-                ...Object.keys(texts).filter((file) => was.files[file] === undefined),
-              ]),
-            ].filter((file) => texts[file] !== undefined);
+      // The pages a put-in brings after the copy was made, as they stand in it now. Its making is a
+      // look at what it holds, but not at a page only another's agent made, which no save holds yet.
+      const madeByAnotherAgent = (file: string) =>
+        [...record.mine, ...record.theirs].some(
+          ({ step, ...one }) =>
+            step.file === file &&
+            step.ops.some((op) => op.op === "make") &&
+            !("by" in one && one.by?.kind === "person") &&
+            !("conversation" in one && one.conversation === conversation),
+        );
+      const brings = [
+        ...new Set([
+          ...(was?.given ?? []),
+          ...Object.keys(texts).filter((file) =>
+            was === undefined ? madeByAnotherAgent(file) : was.files[file] === undefined,
+          ),
+        ]),
+      ].filter((file) => texts[file] !== undefined);
       const madeWith =
         was === undefined
           ? Object.fromEntries(Object.entries(texts).map(([file, { ids }]) => [file, ids]))
