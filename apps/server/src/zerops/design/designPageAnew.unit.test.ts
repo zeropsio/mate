@@ -2,6 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -87,10 +88,25 @@ const juno = Effect.gen(function* () {
   yield* project.ready;
   // What Ana's canvas is told of what did not stand of hers.
   const clashes: Array<DesignClash> = [];
+  // Each page as her canvas was last shown it.
+  const shown = new Map<
+    string,
+    { readonly text: string; readonly revision: string; readonly ids: ReadonlyArray<string> }
+  >();
   const heard: Array<() => void> = [];
   yield* Effect.forkScoped(
     Stream.runForEach(designs.subscribe(PATH), (event) =>
       Effect.sync(() => {
+        for (const file of (event as { readonly files?: ReadonlyArray<never> }).files ?? []) {
+          const one = file as {
+            readonly file: string;
+            readonly text?: string;
+            readonly revision: string;
+            readonly ids?: ReadonlyArray<string>;
+          };
+          if (one.text !== undefined)
+            shown.set(one.file, { text: one.text, revision: one.revision, ids: one.ids ?? [] });
+        }
         if (event._tag !== "changed" || event.clashes === undefined) return;
         clashes.push(...event.clashes);
         for (const done of heard.splice(0)) done();
@@ -146,7 +162,7 @@ const juno = Effect.gen(function* () {
     }),
   );
   yield* saved;
-  return { words, writes, toldOf, saved, clashes, ws };
+  return { words, writes, toldOf, saved, clashes, ws, designs, shown };
 });
 
 const PATH = "app-designs/design/shop";
@@ -231,6 +247,61 @@ it.live(
           folded?.ids.size,
         ],
         [["", false], [["make"]], true, 2],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |     stepWhole(step) →     true
+it.live(
+  "DG-STEPREFUSED: A step of Ana's that cannot be kept (an op that names no thing) is refused where it enters, her write answering that it was not taken, and her next step in the same write is taken and saved as ever; breaks: one bad step goes into the record, every later write of the design fails to be kept, and her Mate saves nothing more",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const p0 = mate.shown.get("p0.html")!;
+      const seat = "id-Juno.tab";
+      const answer = yield* Effect.exit(
+        mate.designs.write(
+          {
+            path: PATH,
+            edits: [
+              {
+                file: "p0.html",
+                base: p0.revision,
+                text: p0.text.replace("Her box", "Box two"),
+                steps: [
+                  { seat, clock: 1, ops: [{ op: "text", to: "Box one", from: "Her box" }] },
+                  {
+                    seat,
+                    clock: 2,
+                    ops: [{ op: "text", id: p0.ids[0], to: "Box two", from: "Her box" }],
+                  },
+                ],
+              },
+            ],
+          } as never,
+          ANA as never,
+        ),
+      );
+      assert.deepStrictEqual(
+        Exit.isSuccess(answer) && answer.value._tag === "written"
+          ? answer.value.took.map(({ clock }) => clock)
+          : "not kept",
+        [2],
+      );
+      yield* mate.saved;
+      const log = JSON.parse(
+        yield* fs.readFileString(`${mate.ws}/state/design-records/shop+log.json`),
+      ) as ReadonlyArray<{ readonly step: OpStep }>;
+      assert.deepStrictEqual(
+        [
+          log.flatMap(({ step }) => (step.seat === seat ? [step.clock] : [])),
+          (yield* fs.readFileString(`${mate.ws}/app-designs/design/shop/p0.html`)).includes(
+            "Box two",
+          ),
+        ],
+        [[2], true],
       );
     }).pipe(Effect.scoped, Effect.provide(layer)),
   60_000,

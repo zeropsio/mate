@@ -158,6 +158,7 @@ import {
   sameTextNamed,
   sameTextOtherIds,
   stepsKept,
+  stepWhole,
   type Theirs,
   toldNow,
   unfinishedWrite,
@@ -708,6 +709,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
 
   /** What the project's other Mates are called, as their saves say. */
   const matesCalled = new Map<string, string>();
+  /**
+   * The one door a step of this Mate's own enters its record by, whoever made it (an agent's take,
+   * a person's act or undo, a write set apart on a page of its own): one it could not write down
+   * (`stepWhole`) is refused here and logged once, and its maker told it was not taken; every other
+   * step goes on.
+   */
+  const admits = (name: string, step: OpStep) =>
+    stepWhole(step)
+      ? Effect.succeed(true)
+      : Effect.as(
+          Effect.logWarning("A step that cannot be kept was refused", {
+            design: name,
+            step: `${step.seat}:${String(step.clock)}`,
+            file: step.file,
+            ops: step.ops,
+          }),
+          false,
+        );
   /** A design's saves up to a commit, newest first, each with whose it was. */
   const savesOf = (commit: string, name: string, limit: number) =>
     Effect.map(git.history(commit, name, limit), (saves) =>
@@ -2359,6 +2378,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ...(saw === undefined ? {} : { saw }),
             ...(unread === undefined ? {} : { unread }),
           };
+          // A step it could not keep is not taken: its agent is told, the design's page stands.
+          if (!(yield* admits(name, step))) {
+            const key = copy === undefined ? null : (yield* keysNow).get(file);
+            if (key != null)
+              notIn[key] = {
+                ...(notIn[key] ?? { who: [], cut: false, removal: false }),
+                untaken: true,
+              };
+            return;
+          }
           made.push(step);
           if (copy !== undefined && file !== MANIFEST_FILE)
             draws.push({
@@ -6416,6 +6445,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // somebody changed inside what the undone step added (`keep`).
           const undone = yield* undoneHere(record, { seat: from, clock, file, ops }, made);
           const step = undone.step;
+          // Not taken: missing from what the write answers it took, so her canvas says so.
+          if (!(yield* admits(name, step))) {
+            const at = took.findIndex((one) => one.seat === from && one.clock === clock);
+            if (at >= 0) took.splice(at, 1);
+            continue;
+          }
           // Named by the step that changed it after her, as the canvas's undo found it.
           notes.push(
             ...undone.told.map(({ op, by: taker, gone, line }) => ({

@@ -34,6 +34,12 @@ const OpStepSchema = Schema.Struct({
 });
 
 /**
+ * Whether a step of this Mate's own can be written down as its record holds steps: the one check
+ * at the door its steps enter by (`admits`), so no reader of the record meets one that cannot.
+ */
+export const stepWhole: (step: unknown) => boolean = Schema.is(OpStepSchema);
+
+/**
  * A file as a text known here held it: its contents by git's name (null: none), its ids, and where
  * this Mate's fold put it down, the steps that text holds (`DesignFile.holds`).
  */
@@ -154,6 +160,8 @@ const DesignCopy = Schema.Struct({
         replaced: Schema.optionalKey(Schema.Array(Schema.String)),
         /** Its write changed what these agents changed after it read the page. */
         over: Schema.optionalKey(Schema.Array(Schema.String)),
+        /** Its write made a step that could not be kept: not taken, the design's page stands. */
+        untaken: Schema.optionalKey(Schema.Boolean),
         /** What of its own steps does not stand, and why (`AgentLoss`). */
         lost: Schema.optionalKey(
           Schema.Array(

@@ -1921,6 +1921,8 @@ export type KeptWord = {
   readonly over?: ReadonlyArray<string>;
   /** What of its own steps does not stand, and why (`agentLost`): one line for the page. */
   readonly lost?: ReadonlyArray<AgentLoss>;
+  /** Its write made a step the Mate could not keep (`stepWhole`): not taken, the design's stands. */
+  readonly untaken?: boolean;
 };
 
 /**
@@ -1951,6 +1953,7 @@ export const keptJoin = (
   ...(was?.replaced === undefined ? {} : { replaced: was.replaced }),
   ...(was?.over === undefined ? {} : { over: was.over }),
   ...(was?.lost === undefined ? {} : { lost: was.lost }),
+  ...(was?.untaken === true ? { untaken: true } : {}),
 });
 
 /**
@@ -2061,50 +2064,56 @@ export const keptLines = (
   kept: Readonly<Record<string, KeptWord>>,
   nameOf: (page: string) => string | null,
 ): ReadonlyArray<string> =>
-  Object.entries(kept).flatMap(([key, { who, cut, removal, emptied, replaced, over, lost }]) => {
-    const page = nameOf(key);
-    if (page === null) return [];
-    // A file that is no text (a picture, a font) has no page to read: what stands is the design's.
-    const text = ["screen", "part", "theme", "manifest"].includes(designFileKind(page));
-    if (!text && replaced !== undefined)
-      return [
-        `${replaced.length === 0 ? "Somebody" : upperFirst(replaced.join(" and "))} changed ${page} in the design after you did, and theirs stands; your copy holds it now. Look at it again before you say what it shows.`,
-      ];
-    if (cut && !text)
-      return [
-        `${page} did not go in: it changed in the design after it came into your copy, and the design's stands; your copy holds it now. Look at it again before you say what it shows.`,
-      ];
-    const names = who.join(" and ");
-    const read = "Read the page again before you say what it holds.";
-    const lines: Array<string> = [];
-    if (replaced !== undefined)
-      lines.push(
-        `${upperFirst(replaced.join(" and "))} wrote ${page} whole since you wrote it, and that page stands in place of yours. Read it, and do not write it whole again unless you are asked to.`,
-      );
-    if (over !== undefined)
-      lines.push(
-        `On ${page} your write changed what ${over.join(" and ")} changed after you read the page, and yours stands. If you meant to keep theirs, put it back.`,
-      );
-    if (emptied === true)
-      lines.push(
-        `${page} was left empty in your copy, so the design kept its page; your copy holds it again.`,
-      );
-    // A change nobody can be named for (no person's, from a Mate not known here) is said as such.
-    const changed = who.length === 0 ? "it was changed" : `${names} changed it`;
-    if (removal)
-      lines.push(`${page} was not deleted: ${changed} since it last came into your copy.`);
-    const gone = lost === undefined ? null : agentLostLine(page, lost);
-    if (gone !== null) lines.push(gone);
-    if (cut)
-      lines.push(
-        who.length === 0
-          ? `Part of what you wrote on ${page} did not go in: it would have set back what changed after you read the page. ${read}`
-          : who.includes(OWN_CONVERSATION)
-            ? `Part of what you wrote on ${page} did not go in: ${names} changed it there. ${read}`
-            : `Part of what you wrote on ${page} did not go in: ${names}'s changes there stand. ${read}`,
-      );
-    return lines;
-  });
+  Object.entries(kept).flatMap(
+    ([key, { who, cut, removal, emptied, replaced, over, lost, untaken }]) => {
+      const page = nameOf(key);
+      if (page === null) return [];
+      // A file that is no text (a picture, a font) has no page to read: what stands is the design's.
+      const text = ["screen", "part", "theme", "manifest"].includes(designFileKind(page));
+      if (!text && replaced !== undefined)
+        return [
+          `${replaced.length === 0 ? "Somebody" : upperFirst(replaced.join(" and "))} changed ${page} in the design after you did, and theirs stands; your copy holds it now. Look at it again before you say what it shows.`,
+        ];
+      if (cut && !text)
+        return [
+          `${page} did not go in: it changed in the design after it came into your copy, and the design's stands; your copy holds it now. Look at it again before you say what it shows.`,
+        ];
+      const names = who.join(" and ");
+      const read = "Read the page again before you say what it holds.";
+      const lines: Array<string> = [];
+      if (replaced !== undefined)
+        lines.push(
+          `${upperFirst(replaced.join(" and "))} wrote ${page} whole since you wrote it, and that page stands in place of yours. Read it, and do not write it whole again unless you are asked to.`,
+        );
+      if (over !== undefined)
+        lines.push(
+          `On ${page} your write changed what ${over.join(" and ")} changed after you read the page, and yours stands. If you meant to keep theirs, put it back.`,
+        );
+      if (emptied === true)
+        lines.push(
+          `${page} was left empty in your copy, so the design kept its page; your copy holds it again.`,
+        );
+      if (untaken === true)
+        lines.push(
+          `Your write of ${page} could not be taken into the design, so the design kept its page; your copy holds it again. Read it before you write it again.`,
+        );
+      // A change nobody can be named for (no person's, from a Mate not known here) is said as such.
+      const changed = who.length === 0 ? "it was changed" : `${names} changed it`;
+      if (removal)
+        lines.push(`${page} was not deleted: ${changed} since it last came into your copy.`);
+      const gone = lost === undefined ? null : agentLostLine(page, lost);
+      if (gone !== null) lines.push(gone);
+      if (cut)
+        lines.push(
+          who.length === 0
+            ? `Part of what you wrote on ${page} did not go in: it would have set back what changed after you read the page. ${read}`
+            : who.includes(OWN_CONVERSATION)
+              ? `Part of what you wrote on ${page} did not go in: ${names} changed it there. ${read}`
+              : `Part of what you wrote on ${page} did not go in: ${names}'s changes there stand. ${read}`,
+        );
+      return lines;
+    },
+  );
 
 /**
  * Whom a told clash names for a step that stands: a person's step the person; any other (a
