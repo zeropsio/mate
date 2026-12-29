@@ -475,6 +475,11 @@ export const DesignClash = Schema.Struct({
    * An older canvas reads past it.
    */
   gone: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * `unplaced`: what it was on was made by another Mate's step that Mate never saved, let go here
+   * after that Mate stopped; `who` made it, where known. An older canvas reads past it.
+   */
+  unsaved: Schema.optionalKey(Schema.Literal(true)),
   /** Whose stands, and whose does not. */
   who: Schema.Array(DesignBy),
   lost: Schema.Array(DesignBy),

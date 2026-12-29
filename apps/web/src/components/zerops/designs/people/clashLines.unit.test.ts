@@ -125,6 +125,27 @@ it("PPL-NOTBACKLINE: An undo of her look the Mate did not take back, Ben's typin
   ]);
 });
 
+// witness: apps/web/src/components/zerops/designs/people/clashLines.ts |   const unsaved = clashes.filter((clash) => clash.kind === "unplaced" && clash.unsaved === true); →   const unsaved = clashes.filter((clash) => clash.kind === "nothing");
+it("PPL-NOTSAVED: What a change of hers was on, made at a Mate that stopped before saving it, is said by its maker, never as something that could not be put in place, and that her change comes back if it does: one thing, several, its maker not known here; breaks: Ana reads that Ben's box could not be put in place, nobody named, and her change seems lost for good", () => {
+  const lost = (label: string, who: ReadonlyArray<Clash["who"][number]> = [BEN]): Clash => ({
+    ...clash("unplaced", label, who),
+    unsaved: true,
+  });
+  expect([
+    ...told(lost("Card")),
+    ...told(lost("Card"), lost("Hero"), lost("Logo"), lost("Menu")),
+    ...told(lost("Card", [])),
+    ...told(lost("Card", []), lost("Hero", [])),
+    ...told(lost("")),
+  ]).toEqual([
+    "Ben's “Card” was not saved: their Mate stopped. Your change comes back if it does.",
+    "Ben's 4 things were not saved: their Mate stopped. Your changes come back if they do.",
+    "“Card” was not saved: the Mate it was drawn at stopped. Your change comes back if it does.",
+    "“Card” and “Hero” were not saved: the Mate they were drawn at stopped. Your changes come back if they do.",
+    "Something of Ben's on Home was not saved: their Mate stopped. Your change comes back if it does.",
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/designs/people/clashLines.ts | const things = thingsOf(here).length; → const things = here.length;
 it('PPL-CLASHCOUNT: A thing whose two changes of mine both went is one thing in the note; things are named each, up to three, and only past three counted; breaks: one box I drew and recoloured is said as two things, or Ana reads "Fern deleted 2 things" and never which', () => {
   const fill = { ...clash("gone", "Card"), of: "look" as const };

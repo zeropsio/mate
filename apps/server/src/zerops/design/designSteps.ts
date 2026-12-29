@@ -634,6 +634,8 @@ export interface LostHere {
   readonly gone?: true;
   /** An undo not taken back because `by` changed the words of this line around its thing. */
   readonly line?: Id;
+  /** Its thing was made by another Mate's step let go here unsaved (`unsaved`), by `madeBy`'s hand. */
+  readonly unsaved?: { readonly madeBy?: DesignBy };
   /**
    * The thing told of where it is not the op's own: what a deletion took (its piece's first
    * element), or a thing her insert, page or restore brought in beside its own.
@@ -2485,7 +2487,11 @@ export const lostNotes = (
     const { mine, op, by } = one;
     // A step of this Mate's own seat with no hand is its agent's: named by the Mate.
     const who =
-      by === undefined ? undefined : (handOf(by) ?? (by.seat === mate.id ? mate : undefined));
+      one.unsaved !== undefined
+        ? one.unsaved.madeBy
+        : by === undefined
+          ? undefined
+          : (handOf(by) ?? (by.seat === mate.id ? mate : undefined));
     const name = nameOf(one);
     return {
       file: mine.step.file,
@@ -2519,6 +2525,7 @@ export const lostNotes = (
                 : "gone",
       ...(one.after === undefined ? {} : { after: true as const }),
       ...(one.gone === true ? { gone: true as const } : {}),
+      ...(one.unsaved === undefined ? {} : { unsaved: true as const }),
       who: who === undefined ? [] : [who],
       lost: [mine.by ?? handOf(mine.step) ?? mate],
       // The step that took it: what a canvas tells one write by, once.
@@ -2651,16 +2658,26 @@ export function putTogether(input: {
   const ready: Array<Mine> = [];
   const mine: Array<Mine> = [];
   const lost: Array<LostHere> = [];
+  // What a lost op of hers was on, made by another Mate's step let go here unsaved: by its hand.
+  const madeByDropped = (op: Op) => {
+    const id = "id" in op && typeof op.id === "string" ? op.id : null;
+    if (id === null || !id.startsWith("s:")) return undefined;
+    const maker = stampOf(id);
+    return dropped.find(({ step }) => step.seat === maker.seat && step.clock === maker.clock);
+  };
   for (const one of input.mine) {
     const key = stepFileKey(one.step);
-    for (const { op, by, kept, line } of lostBy.get(key) ?? [])
+    for (const { op, by, kept, line } of lostBy.get(key) ?? []) {
+      const gone = by === undefined ? madeByDropped(op) : undefined;
       lost.push({
         mine: one,
         op,
         ...(by === undefined ? {} : { by }),
         ...(kept === undefined ? {} : { kept }),
         ...(line === undefined ? {} : { line }),
+        ...(gone === undefined ? {} : { unsaved: { madeBy: gone.by } }),
       });
+    }
     // Lost is what the screen shows now, told; never a reason to forget a step: it leaves this
     // Mate's own only by a save that holds it (another's unsaved delete may still be taken back).
     mine.push(one);

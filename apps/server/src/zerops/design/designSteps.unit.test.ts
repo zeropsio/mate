@@ -134,6 +134,61 @@ describe("a design's steps and saves, as ops on element ids", () => {
     return put;
   };
 
+  // witness: apps/server/src/zerops/design/designSteps.ts |       const gone = by === undefined ? madeByDropped(op) : undefined; →       const gone = undefined;
+  it("DG-NOTSAVEDBY: Ana's recolour of a box Ben drew at another Mate, let go here unsaved after his Mate stopped, is told to her as not saved, by Ben's hand; breaks: she is told the box could not be put in place, nobody named", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const box = "s:mira.b:7:0";
+    const ben = { kind: "person" as const, id: "u-ben", name: "Ben" };
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
+    const drew = {
+      step: {
+        seat: "mira.b",
+        clock: 7,
+        file: HOME,
+        ops: [
+          { op: "insert" as const, id: box, html: "<div>Box</div>", parent: "body", after: null },
+        ],
+      },
+      at: 1_000,
+      from: "mira\nrun\nshop",
+      by: ben,
+    };
+    const recolour: Mine = {
+      step: {
+        seat: "juno.a",
+        clock: 8,
+        file: HOME,
+        ops: [{ op: "class", id: box, name: "rounded", to: true, from: false }],
+      },
+      by: ana,
+    };
+    const put = putTogether({
+      seat: "juno.a",
+      project: new Map([[HOME, { text, ids }]]),
+      mine: [recolour],
+      theirs: [drew],
+      log: [],
+      now: 100_000,
+      within: 45_000,
+    });
+    const notes = lostNotes(
+      put.lost,
+      () => undefined,
+      () => null,
+      () => false,
+      {
+        kind: "mate",
+        id: "juno",
+        name: "Juno",
+      },
+    );
+    assert.deepStrictEqual(
+      notes.map(({ kind, who, unsaved }) => [kind, who, unsaved]),
+      [["unplaced", [ben], true]],
+    );
+  });
+
   // witness: apps/server/src/zerops/design/designSteps.ts |       const live = [...input.mine, ...theirs].flatMap(({ step }) => → const live = [...input.mine, ...input.theirs].flatMap(({ step }) =>
   it("DG-HOLDSFOLDED: A page's text says it holds what the project's saves hold of it up to their counter and every live step folded into it, a waiting one and an undo too, and never another Mate's step let go past its while; breaks: a canvas folds a let-go step again over a text that never held it", () => {
     const put = heldPage();
@@ -1893,7 +1948,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       [[...notes, "0 twice"].join(", ")],
     );
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts |       by === undefined ? undefined : (handOf(by) ?? (by.seat === mate.id ? mate : undefined)); →       by === undefined ? undefined : handOf(by);
+  // witness: apps/server/src/zerops/design/designSteps.ts |           : (handOf(by) ?? (by.seat === mate.id ? mate : undefined)); →           : handOf(by);
   it("DG-LOSTAGENT: A change of Ana's that her Mate's agent deleted is told as the agent's doing, by its Mate's name, with the thing's id; breaks: Ana reads that someone deleted what she changed, and her canvas cannot find the thing", () => {
     const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
     const mate = { kind: "mate" as const, id: "juno", name: "Juno" };

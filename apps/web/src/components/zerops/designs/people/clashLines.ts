@@ -279,6 +279,36 @@ function notTakenBackLine(input: {
   return `Not taken back: ${whose} changed ${thing} after you.`;
 }
 
+/**
+ * Things made at a Mate that stopped before saving them, a change of hers on them: by their maker
+ * (one hand), by name up to `NAMED`, then counted; her change comes back with them if they do.
+ */
+function notSavedLine(
+  here: ReadonlyArray<Pick<DesignClash, "label" | "who">>,
+  page: string,
+): string {
+  const maker = here[0]?.who[0]?.name;
+  const labels = [
+    ...new Set(here.flatMap(({ label }) => (label === "" ? [] : [`“${short(label)}”`]))),
+  ];
+  const many = here.length > 1;
+  const things =
+    labels.length === 0
+      ? maker === undefined
+        ? `Something on ${page}`
+        : `Something of ${maker}'s on ${page}`
+      : labels.length > NAMED || (maker !== undefined && many)
+        ? `${maker === undefined ? "" : `${maker}'s `}${String(here.length)} things`
+        : `${maker === undefined ? "" : `${maker}'s `}${listWords(labels)}`;
+  const stopped =
+    maker === undefined
+      ? `the Mate ${many ? "they were" : "it was"} drawn at stopped`
+      : "their Mate stopped";
+  return many
+    ? `${things} were not saved: ${stopped}. Your changes come back if they do.`
+    : `${things} was not saved: ${stopped}. Your change comes back if it does.`;
+}
+
 /** Said over several of them at once. */
 export const sameThingsLine = (whos: ReadonlySet<string>): string => {
   const [only] = whos;
@@ -348,7 +378,15 @@ export function clashWords(
     one.kind === "person" && one.id === viewer;
   // What nobody took away but could not be put in place (into a piece that never came): told to
   // the one whose change it was, naming nobody, with nothing to bring back.
-  const unplaced = clashes.filter((clash) => clash.kind === "unplaced");
+  // What a change of hers was on, made at a Mate that stopped before saving it: said by its maker,
+  // her change coming back with it should that Mate come back.
+  const unsaved = clashes.filter((clash) => clash.kind === "unplaced" && clash.unsaved === true);
+  for (const file of new Set(unsaved.map(fileOf)))
+    for (const here of byHand(unsaved.filter((clash) => fileOf(clash) === file))) {
+      if (!here.some((clash) => clash.lost.some(self))) continue;
+      news.push(notSavedLine(here, placeOf(file, nameOf)));
+    }
+  const unplaced = clashes.filter((clash) => clash.kind === "unplaced" && clash.unsaved !== true);
   for (const file of new Set(unplaced.map(fileOf))) {
     const here = unplaced.filter((clash) => fileOf(clash) === file);
     if (!here.some((clash) => clash.lost.some(self))) continue;
