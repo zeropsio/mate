@@ -1108,7 +1108,34 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           if (unknown.has(name) || !goes(conversation, record.copies?.[conversation]?.named))
             return;
           if (record.copies?.[conversation] !== undefined) {
-            if (yield* fs.exists(folder)) yield* takeCopy(conversation, name, true);
+            if (yield* fs.exists(folder)) {
+              yield* takeCopy(conversation, name, true);
+              // Only a copy whose every file was taken goes: one that did not read, or that holds
+              // what its record does not say, stays until a later look takes it.
+              const left = (settledHere(name) ?? (yield* recordOf(name))).copies?.[conversation];
+              const held = yield* readFolder(folder);
+              // A page left with nothing in it holds nothing to lose (`unfinishedWrite`).
+              const untaken =
+                held === null || left === undefined
+                  ? []
+                  : yield* Effect.filter(
+                      [...new Set([...held.files.keys(), ...Object.keys(left.files)])].filter(
+                        (file) => (held.files.get(file) ?? null) !== (left.files[file]?.id ?? null),
+                      ),
+                      (file) =>
+                        !held.files.has(file) || !isDesignTextFile(file)
+                          ? Effect.succeed(true)
+                          : Effect.map(
+                              fs.readFileString(path.join(folder, file)),
+                              (text) => !unfinishedWrite(file, text, left.files[file]),
+                            ),
+                    );
+              if ((held?.unread.size ?? 0) > 0 || untaken.length > 0)
+                return yield* Effect.logWarning(
+                  "A left copy holds a write not taken yet: it stays until it is",
+                  { design: name, conversation },
+                );
+            }
             const now = settledHere(name) ?? (yield* recordOf(name));
             yield* keepRecord(name, {
               ...now,

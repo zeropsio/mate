@@ -171,3 +171,51 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   60_000,
 );
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |               if ((held?.unread.size ?? 0) > 0 || untaken.length > 0) →               if (false)
+it.live(
+  "DG-LEFTUNREAD: A left conversation's copy whose last write does not read when its copy goes stays until a later look takes that write into the design; breaks: the copy is deleted with the only text of the agent's last write",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+      const ws = `${root}/Juno`;
+      yield* fs.makeDirectory(ws, { recursive: true });
+      const inDesign = `${ws}/app-designs/design/summit/home.html`;
+      const inCopy = `${ws}/app-designs/.drawing/c1/design/summit/home.html`;
+      const { project, designs } = yield* juno(ws, root);
+      yield* designs.write(
+        {
+          path: PATH,
+          edits: [
+            {
+              file: "design.json",
+              base: null,
+              text: `${JSON.stringify({ name: "Summit", pages: [{ name: "Main", screens: ["home.html"] }] })}\n`,
+            },
+            { file: "home.html", base: null, text: page(line("Peaks")) },
+          ],
+        } as never,
+        ANA as never,
+      );
+      yield* Effect.sleep("2500 millis");
+      yield* project.copyFor("c1", ["summit"], false);
+      yield* project.turnEnded("c1");
+      // Its last write, as the copy goes, does not read.
+      yield* fs.writeFileString(inCopy, page(line("High peaks")));
+      yield* fs.chmod(inCopy, 0o000);
+      yield* project.conversationGone("c1");
+      const stays = yield* fs.exists(inCopy);
+      if (stays) yield* fs.chmod(inCopy, 0o644);
+      yield* project.conversationGone("c1");
+      assert.deepStrictEqual(
+        [
+          stays,
+          (yield* fs.readFileString(inDesign)).includes(">High peaks<"),
+          yield* fs.exists(inCopy),
+        ],
+        [true, true, false],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);
