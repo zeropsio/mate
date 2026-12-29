@@ -426,7 +426,7 @@ it("ZV-FORCE-WISH: Force on a ready Draft writes its Accept with the force wish,
 });
 
 // witness: packages/client-runtime/src/data/projections/hqChangeMetadata.ts | fault?.code === "unreadable" → fault?.code === "unread"
-it("ZV238B: A change whose own record this build cannot read stands as the project's list holds it, and one the list does not hold says why; breaks: a change the Board shows opens as Change unavailable", () => {
+it("ZV-UNREADOWN: A change whose own record this build cannot read stands as the project's list holds it, and one the list does not hold says why; breaks: a change the Board shows opens as Change unavailable", () => {
   const store = makeAccountStore(AtomRegistry.make());
   const orgId = "org";
   const owner = changeReadOwner({ link: change });

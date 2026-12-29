@@ -363,7 +363,7 @@ it("PJ188: HQ's work report keeps all its lines and their times when the separat
   }
 });
 
-// witness: packages/client-runtime/src/data/families/hqNavigation.ts | const Parts = navigationRecord(partsBesideWork); → const Parts = navigationRecord(HqMateParts.fields);
+// witness: packages/client-runtime/src/data/families/hqNavigation.ts | const Parts = navigationRecord({ ...partsBesideWork, waits: Waits }); → const Parts = navigationRecord({ ...HqMateParts.fields, waits: Waits });
 it("PJ200: A Mate's `mate:` record whose work inventory alone moved leaves its other parts as they were, and only its inventory moves; breaks: every surface that reads who signs a Mate in or what runs for it draws again on each save its crew makes", () => {
   const line = {
     repo: "app",

@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off -- the spend day has a fixed expected instant.
 import { processStatusOf } from "../zerops/platformStatus.ts";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 import { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange, HqNavigationStructure } from "@t3tools/shared/hqStream";
 import * as Option from "effect/Option";
@@ -955,14 +955,17 @@ it("ST-EACHENTRY: Every list a screen reads from HQ is read one entry at a time:
 
 // witness: packages/client-runtime/src/zerops/hq/lists.ts |   if (told.has(name)) return; →   if (!told.has(name)) return;
 it("ST-ENTRYTOLD: An entry left out of a list is logged once, by its list and id, however often HQ sends it; breaks: an entry nobody can see is missing with nothing to find it by, or fills the log on every delivery", () => {
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const lines: string[] = [];
+  const written = console.log;
+  console.log = (...line: ReadonlyArray<unknown>) => {
+    lines.push(line.map((part) => JSON.stringify(part)).join(" "));
+  };
   try {
     const sent = [{ ...sentOpen(41), repos: "" }, sentOpen(42)];
     for (let time = 0; time < 2; time += 1)
       hqAppChangesFamily.hq!.decode({ id: "shop", changes: sent }, "changes:shop");
-    const lines = log.mock.calls.map((line) => line.map((part) => JSON.stringify(part)).join(" "));
     expect(lines.filter((line) => line.includes("41") && line.includes("changes"))).toHaveLength(1);
   } finally {
-    log.mockRestore();
+    console.log = written;
   }
 });
