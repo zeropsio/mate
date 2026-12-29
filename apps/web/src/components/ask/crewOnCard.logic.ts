@@ -243,6 +243,13 @@ export interface CrewCardPress {
 
 type CrewCardCommand = Extract<CrewCardAct, { readonly kind: "command" }>["command"];
 
+/** The crew's press under way: its command, its working word, past a second the wait cue. */
+export interface CrewPressUnderWay {
+  readonly command: CrewCardCommand;
+  readonly word: string;
+  readonly cue: boolean;
+}
+
 /**
  * The card with the crew's press under way drawn on it (design-system §9): the press it is says
  * its working word, and every other command press holds while it is under way, one press of a crew
@@ -251,16 +258,11 @@ type CrewCardCommand = Extract<CrewCardAct, { readonly kind: "command" }>["comma
  */
 export function withCrewPress(
   crew: CrewOnCard,
-  pressing: {
-    readonly command: CrewCardCommand;
-    readonly word: string;
-    readonly cue: boolean;
-  } | null,
+  pressing: CrewPressUnderWay | null,
   keyOf: (command: CrewCardCommand) => string,
 ): CrewOnCard {
   if (pressing === null) return crew;
   const pressed = pressing.command;
-  const reply = crew.reply;
   return {
     ...crew,
     presses: crew.presses.map((press) => {
@@ -269,21 +271,28 @@ export function withCrewPress(
         ? { ...press, disabled: true, working: { word: pressing.word, cue: pressing.cue } }
         : { ...press, disabled: true };
     }),
-    reply:
-      reply === null
-        ? null
-        : {
-            ...reply,
-            held: true,
-            ...((pressed._tag === "answer" &&
-              reply.kind === "answer" &&
-              pressed.replyKey === reply.replyKey &&
-              pressed.handle === reply.handle &&
-              pressed.taskId === reply.taskId) ||
-            (pressed._tag === "tell" && reply.kind === "tell")
-              ? { working: { text: pressed.text, word: pressing.word, cue: pressing.cue } }
-              : {}),
-          },
+    reply: crew.reply === null ? null : replyUnderPress(crew.reply, pressing),
+  };
+}
+
+/** The reply with the crew's press under way on it: it holds, and one it is itself says so. */
+export function replyUnderPress(
+  reply: CrewCardReply,
+  pressing: CrewPressUnderWay | null,
+): CrewCardReply {
+  if (pressing === null) return reply;
+  const pressed = pressing.command;
+  return {
+    ...reply,
+    held: true,
+    ...((pressed._tag === "answer" &&
+      reply.kind === "answer" &&
+      pressed.replyKey === reply.replyKey &&
+      pressed.handle === reply.handle &&
+      pressed.taskId === reply.taskId) ||
+    (pressed._tag === "tell" && reply.kind === "tell")
+      ? { working: { text: pressed.text, word: pressing.word, cue: pressing.cue } }
+      : {}),
   };
 }
 

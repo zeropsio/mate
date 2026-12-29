@@ -41,7 +41,9 @@ import {
   type CrewCardActions,
   type CrewCardPress,
   type CrewCardReply,
+  type CrewPressUnderWay,
   replyFor,
+  replyUnderPress,
   type CrewOnCard,
   crewHoldsPieces,
 } from "./crewOnCard.logic";
@@ -984,6 +986,44 @@ export function CrewReplyField({
         )}
       </form>
     </div>
+  );
+}
+
+/** Words for the crew's lead in a field of their own, which is `onDone` once the Mate took them. */
+export function CrewTell({
+  lead,
+  name,
+  pressing,
+  onReply,
+  onDone,
+  draftState,
+}: {
+  /** The lead's handle; `name` is what the field calls it, the crew's own name without a lead. */
+  readonly lead: string;
+  readonly name: string;
+  readonly pressing: CrewPressUnderWay | null;
+  readonly onReply: CrewCardActions["onReply"];
+  readonly onDone: () => void;
+  readonly draftState: ReturnType<typeof useReplyDraft>;
+}) {
+  const reply: CrewCardReply = {
+    kind: "tell",
+    handle: lead,
+    taskId: null,
+    choices: [],
+    placeholder: CREW_TASK_WORDS.tellField(name),
+  };
+  return (
+    <CrewReplyField
+      draftState={draftState}
+      onReply={(sent, text, taken) =>
+        onReply(sent, text, () => {
+          taken?.();
+          onDone();
+        })
+      }
+      reply={replyUnderPress(reply, pressing)}
+    />
   );
 }
 

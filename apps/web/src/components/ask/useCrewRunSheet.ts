@@ -16,7 +16,7 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { crewCardActions } from "./CrewChangeCard";
 import { useCrewReportFaces } from "./CrewReport";
 import { useCrewRunNow } from "./CrewRunCard";
-import { crewOnCard, withCrewPress } from "./crewOnCard.logic";
+import { crewOnCard, type CrewPressUnderWay, withCrewPress } from "./crewOnCard.logic";
 import type { CrewTaskPanelRead } from "./crewTaskPanel";
 import { endedWhen } from "./EndedRunRow";
 import { useCrewTaskFrame } from "./useCrewTaskCard";
@@ -37,6 +37,8 @@ export function useCrewRunSheet(
   readonly read: CrewTaskPanelRead | null;
   /** The run dialog its presses open, mounted beside the sheet. */
   readonly dialog: ReactNode;
+  /** The crew's press under way, for a field of the sheet's own (`CrewTellField`). */
+  readonly pressing: CrewPressUnderWay | null;
 } {
   const environmentId = EnvironmentId.make(target.environmentId);
   const { crewId } = target;
@@ -125,5 +127,5 @@ export function useCrewRunSheet(
     title,
     upNext,
   ]);
-  return { read, dialog };
+  return { read, dialog, pressing };
 }
