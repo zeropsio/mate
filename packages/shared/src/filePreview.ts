@@ -63,6 +63,20 @@ export function isKeptPicturePath(path: string): boolean {
   );
 }
 
+/**
+ * Whether a picture's target names something only the Mate that wrote the words can read: a picture
+ * it keeps (`shot-3`), one of its assets (`mate-asset:…`), a file (`file:` or a path, relative or
+ * absolute). Another Mate's words are never read for such a picture here: whoever reads them has a
+ * Mate of its own, whose picture of that name is another. An address (`https:`, `data:`, `blob:`)
+ * is the same picture wherever it is read.
+ */
+export function namesWritersOwnPicture(target: string): boolean {
+  const source = target.trim().replace(/^<|>$/gu, "");
+  if (source === "") return false;
+  if (/^(?:file|mate-asset):/iu.test(source) || /^[a-z]:[\\/]/iu.test(source)) return true;
+  return !/^[a-z][a-z0-9+.-]*:/iu.test(source) && !source.startsWith("//");
+}
+
 export function isWorkspacePreviewEntryPath(path: string): boolean {
   return (
     isWorkspaceBrowserPreviewPath(path) ||

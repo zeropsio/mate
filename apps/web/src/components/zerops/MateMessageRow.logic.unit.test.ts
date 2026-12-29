@@ -1,3 +1,8 @@
+import { RegistryContext } from "@effect/atom-react";
+import { AtomRegistry } from "effect/reactivity";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ChatMarkdown, { WordsOfAnotherMateContext } from "../ChatMarkdown";
 import { mateMessageNoticeHeading } from "@t3tools/contracts";
 import { failedTryOnMain } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import { noticeStackLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -214,4 +219,36 @@ it("MN-NOTICEENDED: A notice of a change that merged or was dropped is not drawn
     movedOn: false,
     forcedMerge: false,
   });
+});
+
+// witness: apps/web/src/components/ChatMarkdown.tsx |     if (writer !== null && namesWritersOwnPicture(srcString)) →     if (false)
+it("MN-PICTUREELSEWHERE: In another Mate's words a picture of its own (a kept id, a file) is never asked for here: its caption stands on a line of its own, with where it is, and a picture by address stands as written; breaks: Juno's answer names its shot-75 and the reader is shown the reader's own shot-75, an old page of another design, as Juno's proof", () => {
+  const words = [
+    "The phone version is in photos-phone.html.",
+    "",
+    "![Add photos on a phone, light](shot-75)",
+    "![](screens/dark.png)",
+  ].join("\n");
+  const markup = renderToStaticMarkup(
+    createElement(
+      RegistryContext,
+      { value: AtomRegistry.make() },
+      createElement(
+        WordsOfAnotherMateContext,
+        { value: "Juno" },
+        createElement(ChatMarkdown, {
+          cwd: "/var/www",
+          text: words,
+          threadRef: { environmentId: "env-reader", threadId: "thread-reader" } as never,
+          variant: "answer",
+        }),
+      ),
+    ),
+  );
+  expect([
+    markup.includes("Add photos on a phone, light · in Juno&#x27;s conversation"),
+    markup.includes("A picture · in Juno&#x27;s conversation"),
+    markup.includes("<img"),
+    markup.includes('shot-75"'),
+  ]).toEqual([true, true, false, false]);
 });

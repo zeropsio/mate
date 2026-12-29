@@ -53,7 +53,7 @@ import { useHqAppDetail } from "../../zerops/useHqAppDetail";
 import { useLinkedChange } from "../../zerops/useLinkedChange";
 import { useMateLook } from "../../zerops/useMateLook";
 import { useOpenMate } from "../../zerops/useOpenMate";
-import ChatMarkdown from "../ChatMarkdown";
+import ChatMarkdown, { WordsOfAnotherMateContext } from "../ChatMarkdown";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import type { AwaitedMateAnswer, MessagesTimelineRow } from "../chat/timelineRows/row";
 import { TimelineRowCtx } from "../chat/timelineContext";
@@ -369,13 +369,16 @@ function PeerMessageRow({
       toggle={answered ? { open, onToggle: () => setOpen((shown) => !shown) } : undefined}
     >
       <FoldedWords folds={folds}>
-        <ChatMarkdown
-          cwd={markdownCwd}
-          skills={skills}
-          text={text}
-          threadRef={threadRef}
-          variant="answer"
-        />
+        {/* Its words are that Mate's: a picture they name of its own is not read here. */}
+        <WordsOfAnotherMateContext value={name}>
+          <ChatMarkdown
+            cwd={markdownCwd}
+            skills={skills}
+            text={text}
+            threadRef={threadRef}
+            variant="answer"
+          />
+        </WordsOfAnotherMateContext>
       </FoldedWords>
     </SpeakerTurn>
   );
@@ -560,13 +563,16 @@ export function PanelMessageRow({
       to={ctx.speaker.name}
       verb="to"
     >
-      <ChatMarkdown
-        cwd={ctx.markdownCwd}
-        skills={ctx.skills}
-        text={row.text}
-        threadRef={ctx.threadRef ?? undefined}
-        variant="answer"
-      />
+      {/* The request's words are the proposing Mate's: a picture of its own is not read here. */}
+      <WordsOfAnotherMateContext value={row.name ?? "another Mate"}>
+        <ChatMarkdown
+          cwd={ctx.markdownCwd}
+          skills={ctx.skills}
+          text={row.text}
+          threadRef={ctx.threadRef ?? undefined}
+          variant="answer"
+        />
+      </WordsOfAnotherMateContext>
     </SpeakerTurn>
   );
 }

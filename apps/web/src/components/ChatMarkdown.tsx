@@ -45,7 +45,7 @@ import {
   classifyMarkdownImageSource,
   toldOfPicture,
 } from "@t3tools/client-runtime/markdown-images";
-import { isWorkspaceFilmPreviewPath } from "@t3tools/shared/filePreview";
+import { isWorkspaceFilmPreviewPath, namesWritersOwnPicture } from "@t3tools/shared/filePreview";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import React, {
@@ -1532,6 +1532,23 @@ export interface MarkdownPicture {
 export const MarkdownPictureContext = React.createContext<
   ((picture: MarkdownPicture) => ReactNode) | null
 >(null);
+
+/**
+ * Words another Mate wrote, by its name as their row heads them; null for words of this Mate's
+ * own. A picture they name by a file or an id of that Mate's (`namesWritersOwnPicture`) is never
+ * looked up here, where a picture of that name is another: its caption stands, and where it is.
+ */
+export const WordsOfAnotherMateContext = React.createContext<string | null>(null);
+
+/** A picture of another Mate's own, in its words: what it shows, and in whose conversation. */
+function PictureElsewhere({ alt, writer }: { readonly alt: string; readonly writer: string }) {
+  return (
+    <Text className="flex min-w-0 items-start gap-1.5" render={<span />} variant="note">
+      <ImageIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+      <span className="min-w-0">{`${alt.trim() || "A picture"} · in ${writer}'s conversation`}</span>
+    </Text>
+  );
+}
 
 /**
  * The sizes of a text's pictures as its record tells them, by the target the text names: each holds
@@ -3030,8 +3047,11 @@ const CHAT_MARKDOWN_COMPONENTS = {
   img: function MarkdownImage({ node: _node, title: _title, src, alt, ...props }) {
     const { cwd, threadRef, ownOrigins } = use(ChatMarkdownRendererContext);
     const drawPicture = use(MarkdownPictureContext);
+    const writer = use(WordsOfAnotherMateContext);
     const srcString = typeof src === "string" ? normalizeMarkdownLinkDestination(src) : "";
     const altText = alt ?? "";
+    if (writer !== null && namesWritersOwnPicture(srcString))
+      return <PictureElsewhere alt={altText} writer={writer} />;
     const imageSource = classifyMarkdownImageSource(srcString, cwd, ownOrigins);
     if (imageSource._tag === "Remote" && drawPicture === null) {
       return (
