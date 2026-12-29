@@ -11,6 +11,8 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import { cameBy } from "@t3tools/shared/computerEntry";
+
 import type { EnteredWord } from "../wire.ts";
 
 interface Door {
@@ -48,13 +50,5 @@ export const doorOpen = async (root: string): Promise<void> => {
   }
 };
 
-const WAYS: Readonly<Record<string, string>> = {
-  ssh: "Somebody connected to its server over SSH",
-  service: "Somebody connected to its server from another service of the project",
-  web: "Somebody opened its server's terminal or files in Zerops",
-  "mate-terminal": "Somebody opened a terminal in Mate",
-  command: "An operator of Mate ran a command on its server",
-  vscode: "Somebody opened a terminal in VS Code",
-};
 export const whoCame = ({ way, now }: EnteredWord, clock: string): string =>
-  `${WAYS[way] ?? "Somebody was on its server"} at ${clock}${now === true ? " and is still there" : ""}.`;
+  `${cameBy(way)} at ${clock}${now === true ? " and is still there" : ""}.`;

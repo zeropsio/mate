@@ -487,6 +487,10 @@
       "types": "./src/listWords.ts",
       "import": "./src/listWords.ts"
     },
+    "./computerEntry": {
+      "types": "./src/computerEntry.ts",
+      "import": "./src/computerEntry.ts"
+    },
     "./macAccess": {
       "types": "./src/macAccess.ts",
       "import": "./src/macAccess.ts"

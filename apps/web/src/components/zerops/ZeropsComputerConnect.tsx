@@ -54,9 +54,9 @@ export interface Others {
   readonly access: ReactNode;
 }
 
-/** Whom Read only on the project keeps from a computer, and whom it does not. */
-export const READ_ONLY_KEEPS_OUT =
-  "Read only on the project keeps people out, but not Owners and Admins.";
+/** What a computer does by itself once somebody is in that terminal. */
+export const CLOSES =
+  "Once anybody opens it, your computer closes and stays closed until you let your Mate back in there.";
 
 /** Whoever else can work in the project could reach the computer from there; nobody, no row. */
 export function OthersRow({
@@ -81,7 +81,7 @@ export function OthersRow({
           <UsersIcon />
         </LogoTile>
       }
-      line={`Only you give ${mateName} work, but they could reach ${filesOnly ? "the files you exchange" : "your computer"} from the project's terminal. ${READ_ONLY_KEEPS_OUT}`}
+      line={`Only you give ${mateName} work, but they could reach ${filesOnly ? "the files you exchange" : "your computer"} from the project's terminal. ${CLOSES}`}
       lineWraps
       title={
         known
