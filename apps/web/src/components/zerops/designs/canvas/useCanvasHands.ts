@@ -129,7 +129,7 @@ import {
   holdStage,
   inRoomPopup,
   isTyping,
-  leavesField,
+  keysAfterField,
   ofRoom,
   designRoomOf,
   popupEntered,
@@ -4151,27 +4151,7 @@ export function useCanvasHands(
       // The focus a Tab moves leaves where it was in this press: `onFocusOut` reads it.
       walking = event.key === "Tab";
       if (walking) return;
-      const field = leavesField(event) ? event.target : null;
-      // Escape on a press of the inspector leaves it for the canvas, the selection as it was (⌥8
-      // came in): unless a list or popup of its own took that Escape first.
-      const press =
-        field === null && event.key === "Escape" && event.target instanceof Element
-          ? event.target.closest('[aria-label="Properties"]') === null
-            ? null
-            : event.target
-          : null;
-      setTimeout(() => {
-        const active = document.activeElement;
-        if (
-          !active ||
-          active === document.body ||
-          // A field whose value could not be read keeps the keys, to be put right.
-          (field !== null && active === field && active.getAttribute("aria-invalid") !== "true") ||
-          (press !== null && active === press && !event.defaultPrevented)
-        ) {
-          stage.focus({ preventScroll: true });
-        }
-      }, 0);
+      keysAfterField(event, stage);
     };
     const handleKey = (event: KeyboardEvent) => {
       const meta = event.metaKey || event.ctrlKey;

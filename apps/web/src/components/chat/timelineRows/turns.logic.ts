@@ -665,7 +665,7 @@ export function turnWriter({
       ...(answer?.message.mateAnswerTo === undefined
         ? {}
         : {
-            answerTo: mateMessageSenderName(answer.message.mateAnswerTo),
+            answerTo: mateMessageSenderName({ from: answer.message.mateAnswerTo }),
             ...(answer.message.mateFollowUp === true ? { followedUp: true as const } : {}),
           }),
     };

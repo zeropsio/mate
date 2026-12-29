@@ -16,6 +16,7 @@ import { workNeedPhrase, workNeedWord } from "@t3tools/client-runtime/zerops/wor
 import { mateTurnRefused } from "@t3tools/client-runtime/data/mateStatus";
 import { voiceAskWords, voiceKeyWords } from "~/zerops/voice/voiceStanding";
 import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
+import { askedMateNames } from "@t3tools/client-runtime/zerops/model";
 
 import type {
   WaitingChange,
@@ -51,6 +52,9 @@ function mateWorkWords({ name, reviewCounts }: WaitingMate): {
 /** A question its own person may not answer: "Orla waits for an Owner or Admin to bring in acme/shop". */
 const heldWords = (name: string, held: NonNullable<WaitingMate["held"]>): string =>
   `${name} waits for an Owner or Admin to ${held.on === "origin" ? `bring in ${held.name}` : `connect ${held.name} to GitHub`}`;
+
+/** Who asks: a question's words follow it, on its row after a colon, in a notice under it. */
+const asksWords = (name: string): string => `${name} asks`;
 
 /** What a Mate asks an Owner or Admin about a repository's GitHub. */
 function repoAskWords({ name, repo }: WaitingMate): string {
@@ -424,8 +428,8 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
             title:
               startQuestionOf(mate)?.title ??
               (mate.text === undefined
-                ? `${mate.name} asks you`
-                : `${mate.name} asks: ${mate.text}`),
+                ? `${asksWords(mate.name)} you`
+                : `${asksWords(mate.name)}: ${mate.text}`),
             word: NEED_WORDS.answer,
           }
         : { title: heldWords(mate.name, mate.held), word: NEED_WORDS.open },
@@ -607,6 +611,34 @@ export const waitingAct = (item: WaitingItem): NeedsYouAct => kindOf(item).act?.
 /** A Needs-you item as its row says it (`NeedsYouRow`). */
 export const needsYouRow = (item: WaitingItem): NeedsYouRow & { readonly word: string } =>
   kindOf(item).row(item);
+
+/** What a Mate's chat asks, told away from its list: who leads, what they ask stands under it. */
+export interface WaitNotice {
+  readonly title: string;
+  readonly body?: string | undefined;
+  /** Its press. */
+  readonly word: string;
+  /** Whether it holds what is asked; a question's words may come after the ask itself. */
+  readonly said: boolean;
+}
+
+/**
+ * A Mate's wait as a notice says it: its row's words in parts, the Mate by its own name alone.
+ * A wait that is not the viewer's to end (`yours` false, a colleague's Mate) only opens.
+ */
+export function waitingNotice(item: WaitingMateItem, yours: boolean): WaitNotice {
+  const names = askedMateNames({ mateName: item.mate.name });
+  const mate = { ...item.mate, name: names.mate || item.mate.name };
+  const { title, word } = needsYouRow({ ...item, mate });
+  const press = yours ? word : NEED_WORDS.open;
+  if (item.kind === "plan")
+    return { title: yours ? title : `${mate.name} has a plan`, word: press, said: true };
+  if (item.kind !== "question" || mate.held !== undefined || mate.startQuestion === true)
+    return { title, word: press, said: true };
+  if (mate.text === undefined)
+    return { title: yours ? title : asksWords(mate.name), word: press, said: false };
+  return { title: asksWords(mate.name), body: mate.text, word: press, said: true };
+}
 
 /** Its press named for a screen reader. */
 export function waitingLabel(item: WaitingItem): string {

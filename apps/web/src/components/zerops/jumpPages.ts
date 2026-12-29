@@ -8,6 +8,7 @@ import {
   searchSettings,
   SETTINGS_SECTION_LABELS,
   type SettingsPath,
+  type SettingsViewer,
 } from "../settings/settingsSearch";
 import { foldForSearch, wordStarts } from "~/lib/wordStart";
 import { SETTINGS_ROOMS } from "../settings/settingsRooms";
@@ -45,10 +46,7 @@ const APP_PAGES: ReadonlyArray<JumpPage> = [
  * setting titled as its section is the section, found by that setting's words too. `viewer`: the
  * pages offered to them, as the capsule's panel offers them.
  */
-export function findJumpPages(
-  text: string,
-  viewer: { readonly withOrganization: boolean; readonly administers: boolean },
-): ReadonlyArray<JumpPage> {
+export function findJumpPages(text: string, viewer: SettingsViewer): ReadonlyArray<JumpPage> {
   const query = text.trim();
   if (query.length === 0) return [];
   const offered = (to: SettingsPath) => settingsPageOffered(to, viewer);

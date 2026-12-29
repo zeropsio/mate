@@ -2647,6 +2647,29 @@ function frameRuntime(
       });
       return;
     }
+    // ⌘K: a link on what is chosen, its card under it, where the chosen words stand on the page.
+    if (
+      (event.metaKey || event.ctrlKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.code === "KeyK"
+    ) {
+      event.preventDefault();
+      if (event.isComposing || !editing) return;
+      sayTyped(null);
+      const range = window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0) : null;
+      const box = (range ?? document.createRange()).getBoundingClientRect();
+      const field = editing.element.getBoundingClientRect();
+      const [x, y, width, height] =
+        range === null || (box.width === 0 && box.height === 0)
+          ? [field.left, field.top, field.width, field.height]
+          : [box.left, box.top, box.width, box.height];
+      post({
+        kind: "link",
+        box: { x: x + window.scrollX, y: y + window.scrollY, width, height },
+      });
+      return;
+    }
     // The canvas's zoom keys zoom the canvas, never the page or the browser; after a look she
     // pressed, so do her ⌘Z and ⇧⌘Z: the look is the canvas's step.
     if (
@@ -2710,6 +2733,13 @@ function frameRuntime(
     queueMeasure();
   };
   const onEditBlur = () => sayTyped("left");
+  // The keys back from beside the field (its link card, the panel): its words have them again,
+  // what she chose chosen again where it was said last.
+  window.addEventListener("focus", () => {
+    if (!editing || document.activeElement === editing.element) return;
+    editing.element.focus({ preventScroll: true });
+    if (saidAt.caret !== undefined) caretTo(editing.element, saidAt.caret, saidAt.anchor);
+  });
   /** The field over a drawing's words stands where they stand now, as wide as they are. */
   const placeOverWords = (words: SVGTextElement, field: HTMLElement) => {
     const box = words.getBoundingClientRect();

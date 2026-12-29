@@ -7,6 +7,8 @@ import { agentUsageFamily } from "./agentUsage.ts";
 import { hqAutoUpdatePolicyFamily } from "./hqAutoUpdatePolicy.ts";
 import { hqBellFamily } from "./hqBell.ts";
 import { hqVoiceFamily } from "./hqVoice.ts";
+import { hqAssistantsFamily } from "./hqAssistants.ts";
+import { hqAssistantRequestFamily } from "./hqAssistantRequest.ts";
 import { hqVoiceUsageFamily } from "./hqVoiceUsage.ts";
 import { hqPersonaTemplatesFamily } from "./hqPersonaTemplates.ts";
 import { mateShellFamily } from "./mateConversation.ts";
@@ -196,6 +198,7 @@ export const FAMILIES = defineFamilies([
   hqTierTagsRequestFamily,
   hqBellDevicesFamily,
   hqVoiceUsageFamily,
+  hqAssistantRequestFamily,
   hqMutedOrganizationsFamily,
   hqOtherWaitsFamily,
   hqAppArtifactsFamily,
@@ -243,6 +246,7 @@ export const FAMILIES = defineFamilies([
   hqPersonaTemplatesFamily,
   hqBellFamily,
   hqVoiceFamily,
+  hqAssistantsFamily,
   mateSetupFamily,
   ...Object.values(MATE_FEED_FAMILIES),
   mateActionRequestFamily,

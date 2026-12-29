@@ -139,8 +139,8 @@ export interface EndFollow {
    */
   readonly place: (grew?: number) => void;
   /**
-   * Where the list stands now is its end, until the end grows: an answer held where its words
-   * were read never glides on to the few pixels of its foot under it.
+   * The person's own scroll reached the end's band and turned following on: the way left to the
+   * end is theirs, so the view moves with their scroll alone. Once the end grows, the rest glides.
    */
   readonly keep: () => void;
   /**
@@ -214,6 +214,7 @@ export function createEndFollow({
   let stoodWith: string | undefined;
   const stood = () => {
     stoodWith = tail();
+    wayLeft = false;
   };
   // The row at the view's top when the end was last followed, and where it stood in the list.
   let atTop: { readonly id: string; readonly top: number } | undefined;
@@ -228,20 +229,23 @@ export function createEndFollow({
   };
   // The list it glides, and said so on: a kept list swapped in since is not it.
   let gliding: HTMLElement | null = null;
-  // What `keep` holds back from the end, and the height it holds while the end has not grown.
-  let kept: {
-    readonly element: HTMLElement;
-    readonly short: number;
-    readonly height: number;
-  } | null = null;
-  const endOf = (element: HTMLElement) => {
+  // The list whose last way to the end is the person's (`keep`), and its height while it has not grown.
+  let kept: { readonly element: HTMLElement; readonly height: number } | null = null;
+  // The end grew under a way that was the person's: what is left of it glides, however short.
+  let wayLeft = false;
+  const listEnd = (element: HTMLElement) => {
     const whole = Math.max(0, element.scrollHeight - element.clientHeight - room());
     const limit = until();
-    const end = limit === undefined ? whole : Math.min(whole, limit);
+    return limit === undefined ? whole : Math.min(whole, limit);
+  };
+  const endOf = (element: HTMLElement) => {
+    const end = listEnd(element);
     if (kept !== null && (kept.element !== element || element.scrollHeight > kept.height + 0.5)) {
+      wayLeft = kept.element === element;
       kept = null;
     }
-    return kept === null ? end : Math.max(0, end - kept.short);
+    // Where the person's scroll stands is the end, wherever in the band they take it.
+    return kept === null ? end : Math.min(end, element.scrollTop);
   };
   const stopGlide = () => {
     cancelAnimationFrame(frame);
@@ -316,7 +320,7 @@ export function createEndFollow({
     step(last);
   };
   const observe = (element: HTMLElement) => {
-    const end = endOf(element);
+    const end = listEnd(element);
     // A measured range below our last position clamps the browser at its
     // new end. Attribute that observed correction before later measurements
     // grow the range and before its coalesced scroll event arrives. Dimensions
@@ -366,13 +370,10 @@ export function createEndFollow({
       const element = viewport();
       kept = null;
       if (element === null) return;
-      const short = endOf(element) - element.scrollTop;
-      // Only the few pixels of an answer's foot. Farther from the end, something else moved it
-      // while the answer was held — the composer's inset growing as the usage limit held a
-      // message — and keeping that held the end 202 px away for good.
-      if (short > 0.5 && short < GLIDE_FROM_PX) {
-        kept = { element, short, height: element.scrollHeight };
-      }
+      const way = endOf(element) - element.scrollTop;
+      // Farther than the band, it was a press or a send that turned following on: it glides.
+      if (frame === 0 && way > 0.5 && way <= GLIDE_FROM_PX)
+        kept = { element, height: element.scrollHeight };
     },
     gliding: () => frame !== 0,
     follow: (grew = 0) => {
@@ -419,7 +420,7 @@ export function createEndFollow({
       // Growth a glide's step short, or out of sight where nobody watches it glide: it stands
       // there at once.
       if (
-        endReach({ gap, tail: tail(), stoodWith }) === "at-once" ||
+        (!wayLeft && endReach({ gap, tail: tail(), stoodWith }) === "at-once") ||
         prefersReducedMotion() ||
         unwatched()
       ) {

@@ -24,6 +24,7 @@ import { useRoleOffers } from "~/zerops/usePlatformCapabilities";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CableIcon,
   Drama as PersonaIcon,
   FileSearchIcon,
   FolderIcon,
@@ -48,6 +49,7 @@ import { isMacPlatform } from "~/lib/utils";
 import { useApplicationsRead } from "~/zerops/nearApplications";
 import { useOrganizations } from "./useOrganizationSwitch";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { useHqAssistants } from "~/zerops/assistants";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 
 import { CommandPaletteContent } from "../CommandPaletteContent";
@@ -182,6 +184,7 @@ export function useJumpBoxModel(
   const organization = useZeropsSessionOptional()?.activeOrganization ?? null;
   const withOrganization = organization !== null;
   const administers = mayReadBilling(organization?.roleCode);
+  const connectsApps = useHqAssistants() !== null;
   const person = useOrganizations();
   const organizations = useMemo(
     () =>
@@ -201,7 +204,8 @@ export function useJumpBoxModel(
         ? jumpGroups(index, value, {
             readOnly,
             newProject,
-            findPages: (text) => findJumpPages(text, { withOrganization, administers }),
+            findPages: (text) =>
+              findJumpPages(text, { withOrganization, administers, connectsApps }),
             organizations,
             actions,
             here,
@@ -212,6 +216,7 @@ export function useJumpBoxModel(
     [
       actions,
       administers,
+      connectsApps,
       findDesigns,
       first,
       here,
@@ -763,6 +768,7 @@ const ACTION_ICON: Record<JumpActionId, Icon> = {
   tools: PlugIcon,
   persona: PersonaIcon,
   design: DesignIcon,
+  "connect-app": CableIcon,
 };
 
 /** What the box says when it finds nothing for what was typed. */

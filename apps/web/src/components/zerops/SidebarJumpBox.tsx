@@ -34,6 +34,8 @@ import { useMentionedDesigns } from "./designs/panel/designData";
 import { designMentions } from "./designs/panel/designMentions";
 import { useDesignReveal } from "./designs/panel/designReveal";
 import { useRightPanelStore } from "~/rightPanelStore";
+import { useHqAssistants } from "~/zerops/assistants";
+import { useConnectAppWindow } from "../assistants/connectApps";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { keepBoxWords } from "~/zerops/boxWords";
@@ -64,6 +66,7 @@ import {
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 
 import {
+  CONNECT_APP_ACTION,
   jumpActions,
   jumpChangesOf,
   jumpWritePlan,
@@ -285,9 +288,10 @@ function useJumpActions(
   const mates = useAtomValue(zeropsMatesAtom);
   const at = environmentId === null ? null : zeropsMateAt(mates, environmentId);
   const mate = at?.kind === "mate" ? at.mate : undefined;
+  const connectsApps = useHqAssistants() !== null;
   const actions = useMemo(
-    () =>
-      jumpActions(
+    () => [
+      ...jumpActions(
         mate === undefined
           ? undefined
           : {
@@ -298,7 +302,9 @@ function useJumpActions(
               design: panelDraws({ kind: "design" }, reach),
             },
       ),
-    [mate, reach],
+      ...(connectsApps ? [CONNECT_APP_ACTION] : []),
+    ],
+    [connectsApps, mate, reach],
   );
   const act = (id: JumpActionId) => {
     switch (id) {
@@ -319,6 +325,10 @@ function useJumpActions(
       case "design":
         close();
         if (threadRef !== null) useRightPanelStore.getState().open(threadRef, "design");
+        return;
+      case "connect-app":
+        close();
+        useConnectAppWindow.getState().open();
         return;
     }
   };

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupInput } from "~/components/ui/input-group";
 import { PanelBar } from "~/components/ui/panel-bar";
-import { Tab, TabStrip } from "~/components/ui/tab-strip";
+import { Tab, TabLabel, TabStrip } from "~/components/ui/tab-strip";
 import { Text } from "~/components/ui/text";
 
 import { defineKitSection } from "../kitSection";
@@ -92,10 +92,10 @@ export default defineKitSection({
               <PanelBar size="lg">
                 <TabStrip activeId="models" items={TABS} onSelect={() => {}}>
                   <Tab active tabId="models">
-                    Models
+                    <TabLabel>Models</TabLabel>
                   </Tab>
                   <Tab active={false} tabId="configuration">
-                    Configuration
+                    <TabLabel>Configuration</TabLabel>
                   </Tab>
                 </TabStrip>
               </PanelBar>

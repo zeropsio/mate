@@ -287,7 +287,7 @@ const fromKeys = (from: ItemFrom, mateNamesOf: MateNamesOf): Partial<EngineMessa
     case "mate":
       return {
         mateMessage:
-          from.message.kind === "notice"
+          from.message.kind === "notice" || "assistant" in from.message
             ? from.message
             : { ...from.message, from: namedAsMenu(from.message.from, mateNamesOf) },
       };
@@ -2697,15 +2697,18 @@ const rowWords = (
 > | null => {
   if (row.subject === null && row.snippet === null) return null;
   const createdAt = iso(rowRunAt(row));
-  // Whose words the subject is goes with it: a task's title, another Mate's message, HQ's notice.
+  // Whose words the subject is goes with it: a task's title, another Mate's message, HQ's notice,
+  // a connected assistant's ask.
   const from: ThreadMessagePreview["from"] =
     row.subjectTask === true
       ? "task"
       : row.subjectNotice === true
         ? "notice"
-        : row.subjectFrom === undefined
-          ? undefined
-          : "mate";
+        : row.subjectAssistant === true
+          ? "assistant"
+          : row.subjectFrom === undefined
+            ? undefined
+            : "mate";
   const asked =
     row.subject === null
       ? null

@@ -118,9 +118,18 @@ function newestFailedPart(answer: ExecutionEnvironmentUpdate) {
   if (entry === undefined) return undefined;
   const [component, part] = entry;
   const name = component === "zcp" ? "Zerops Control Plane" : "Mate";
-  return (
-    [name, versionOf(component, part)].filter(Boolean).join(" ") + (part.why ? `: ${part.why}` : "")
-  );
+  const head = [name, versionOf(component, part)].filter(Boolean).join(" ");
+  const why = part.why ?? "";
+  // The switch's exit, in the person's words: the loader's own line carries its transport error.
+  const stays = `; it still runs ${part.version ?? answer.installed}`;
+  if (/refused the exit/u.test(why)) {
+    // A loader that reads a broken line first says what it saw then: still serving, or no word.
+    if (/server answered \d+|serves on without exiting/u.test(why))
+      return `${head}: the Mate was not ready to switch${stays}`;
+    if (/still ran/u.test(why)) return `${head}: the Mate did not answer the switch${stays}`;
+    return `${head} stopped before it confirmed the switch${stays}`;
+  }
+  return head + (why ? `: ${why}` : "");
 }
 
 /** The loader's words for an organisation's hold (`waiting`, loader discover.go). */

@@ -1013,18 +1013,30 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (id === null) delete files[file];
         else files[file] = { id, ids: [] };
       }
+      // An aside taken and gone above is gone from the record too.
+      const stillAside = new Set(
+        [...asides.values()].flatMap((one) =>
+          one.conversation === conversation && one.name === name ? [one.file] : [],
+        ),
+      );
+      const { asides: wasAside, ...rest } = copy;
+      const leftAside = Object.fromEntries(
+        Object.entries(wasAside ?? {}).filter(([file]) => stillAside.has(file)),
+      );
+      const asideGone = Object.keys(leftAside).length !== Object.keys(wasAside ?? {}).length;
       const taken: DesignRecord =
-        !moved && !told
+        !moved && !told && !asideGone
           ? record
           : {
               ...record,
               copies: {
                 ...record.copies,
                 [conversation]: {
-                  ...copy,
+                  ...rest,
                   files,
                   ...(told ? { kept } : {}),
                   ...(Object.keys(took).length === 0 ? {} : { took }),
+                  ...(Object.keys(leftAside).length === 0 ? {} : { asides: leftAside }),
                 },
               },
             };
@@ -1096,7 +1108,34 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           if (unknown.has(name) || !goes(conversation, record.copies?.[conversation]?.named))
             return;
           if (record.copies?.[conversation] !== undefined) {
-            if (yield* fs.exists(folder)) yield* takeCopy(conversation, name, true);
+            if (yield* fs.exists(folder)) {
+              yield* takeCopy(conversation, name, true);
+              // Only a copy whose every file was taken goes: one that did not read, or that holds
+              // what its record does not say, stays until a later look takes it.
+              const left = (settledHere(name) ?? (yield* recordOf(name))).copies?.[conversation];
+              const held = yield* readFolder(folder);
+              // A page left with nothing in it holds nothing to lose (`unfinishedWrite`).
+              const untaken =
+                held === null || left === undefined
+                  ? []
+                  : yield* Effect.filter(
+                      [...new Set([...held.files.keys(), ...Object.keys(left.files)])].filter(
+                        (file) => (held.files.get(file) ?? null) !== (left.files[file]?.id ?? null),
+                      ),
+                      (file) =>
+                        !held.files.has(file) || !isDesignTextFile(file)
+                          ? Effect.succeed(true)
+                          : Effect.map(
+                              fs.readFileString(path.join(folder, file)),
+                              (text) => !unfinishedWrite(file, text, left.files[file]),
+                            ),
+                    );
+              if ((held?.unread.size ?? 0) > 0 || untaken.length > 0)
+                return yield* Effect.logWarning(
+                  "A left copy holds a write not taken yet: it stays until it is",
+                  { design: name, conversation },
+                );
+            }
             const now = settledHere(name) ?? (yield* recordOf(name));
             yield* keepRecord(name, {
               ...now,
@@ -2911,6 +2950,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ([file, id]) => !replaced.some(([one]) => one === file) && brought[file]?.id === id,
         ),
       );
+      /** Its pages moved aside for a writer that held them open, as each was: kept on record. */
+      const setAside: Record<string, Held> = { ...was?.asides };
       const copy = (
         files: Record<string, Held>,
         at: number,
@@ -2920,6 +2961,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       ) => ({
         files,
         ...(took === undefined || Object.keys(took).length === 0 ? {} : { took }),
+        ...(Object.keys(setAside).length === 0 ? {} : { asides: { ...setAside } }),
         read: was?.read ?? {},
         readAt: was?.readAt ?? {},
         ...(was?.pages === undefined ? {} : { pages: was.pages }),
@@ -2955,9 +2997,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // What the copy held, moved aside, waits for a writer of its conversation that held it
         // open, while a turn of it runs; with none running, nobody writes there: it goes now.
         if (put.aside !== null)
-          if (atWork.has(conversation) && expected !== null && on !== undefined)
+          if (atWork.has(conversation) && expected !== null && on !== undefined) {
             asides.set(put.aside, { conversation, name, file, on, id: expected });
-          else yield* fs.remove(put.aside).pipe(Effect.ignore);
+            setAside[file] = on;
+          } else yield* fs.remove(put.aside).pipe(Effect.ignore);
         if (put._tag === "written") {
           yield* stopped;
           return false;
@@ -5597,12 +5640,40 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     if (name === undefined || !isDesignName(name) || file === "") return undefined;
     return ["screen", "part"].includes(designFileKind(file)) ? { name, file } : undefined;
   };
-  // A put-in a stop cut short leaves no copy's file aside: before any copy is looked at.
-  yield* copyPut
+  // A put-in a stop cut short leaves no copy's page missing: before any copy is looked at. A page
+  // moved aside beside the one put in is judged by its copy's record: as it was moved, it goes;
+  // written since, it is its writer's write, taken at its conversation's next take with the
+  // rest. One its record cannot tell stays where it is, said.
+  const standing = yield* copyPut
     .putBack(path.join(options.home, COPIES_FOLDER))
     .pipe(
       Effect.catchCause((cause) =>
-        Effect.logWarning("A put-in a stop cut short could not be put back", { cause }),
+        Effect.as(
+          Effect.logWarning("A put-in a stop cut short could not be put back", { cause }),
+          [],
+        ),
+      ),
+    );
+  for (const { aside: at, target } of standing)
+    yield* Effect.gen(function* () {
+      const found = designPathOf(target);
+      if (found?.conversation === undefined) return;
+      const { conversation, name, file } = found;
+      const copy = (yield* recordOf(name)).copies?.[conversation];
+      // Its record says how it was moved, or a put-in still coming says it was as the copy held it.
+      const held =
+        copy?.asides?.[file] ?? (copy?.coming === undefined ? undefined : copy.files[file]);
+      if (held?.id == null)
+        return yield* Effect.logWarning("A page moved aside that no record names stays aside", {
+          design: name,
+          file,
+        });
+      const id = contentId(yield* fs.readFile(at));
+      if (id === held.id) yield* fs.remove(at);
+      else asides.set(at, { conversation, name, file, on: held, id: held.id });
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("A page moved aside could not be judged", { cause }),
       ),
     );
   // Each design the watch saw change is taken in turn; one seen again during its take, once more.
@@ -5628,6 +5699,30 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     ),
     Effect.forever,
     Effect.forkScoped,
+  );
+  // Every copy is taken once at a start: what its agent wrote while the Mate was stopped goes in,
+  // and its folder is watched again, a turn that goes on across the start included.
+  yield* Effect.gen(function* () {
+    const copies = path.join(options.home, COPIES_FOLDER);
+    const listed = (folder: string) =>
+      fs.readDirectory(folder).pipe(
+        Effect.catchTags({
+          PlatformError: (error) =>
+            isNotFound(error) ? Effect.succeed<ReadonlyArray<string>>([]) : Effect.fail(error),
+        }),
+      );
+    for (const folder of yield* listed(copies)) {
+      const found = designPathOf(path.join(copies, folder, DESIGNS_FOLDER, "-"));
+      if (found?.conversation === undefined) continue;
+      for (const name of (yield* listed(path.join(copies, folder, DESIGNS_FOLDER))).filter(
+        isDesignName,
+      ))
+        takeAgain(`${found.conversation}${COPY_KEY}${name}`);
+    }
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning("The conversations' copies could not be taken at the start", { cause }),
+    ),
   );
 
   return {

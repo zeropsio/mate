@@ -51,6 +51,10 @@ export const SETTINGS_ROOMS: Readonly<Record<SettingsRoomId, ReadonlyArray<Setti
     { to: "/settings/providers", label: SETTINGS_SECTION_LABELS["/settings/providers"] },
     { to: "/settings/your-voice", label: SETTINGS_SECTION_LABELS["/settings/your-voice"] },
     {
+      to: "/settings/connected-apps",
+      label: SETTINGS_SECTION_LABELS["/settings/connected-apps"],
+    },
+    {
       to: "/settings/keybindings",
       label: SETTINGS_SECTION_LABELS["/settings/keybindings"],
       keys: true,

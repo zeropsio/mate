@@ -38,7 +38,7 @@ import { Switch } from "../ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { DriverOption } from "./providerDriverMeta";
-import { Tab, TabStrip } from "../ui/tab-strip";
+import { Tab, TabLabel, TabStrip } from "../ui/tab-strip";
 import { ProviderSettingsForm } from "./ProviderSettingsForm";
 import { ProviderModelsSection } from "./ProviderModelsSection";
 import { ProviderInstanceIcon, providerInstanceInitials } from "../chat/ProviderInstanceIcon";
@@ -637,7 +637,7 @@ export function ProviderInstanceCard({
               render={<button type="button" />}
               tabId="models"
             >
-              Models
+              <TabLabel>Models</TabLabel>
             </Tab>
           ) : null}
           <Tab
@@ -647,7 +647,7 @@ export function ProviderInstanceCard({
             render={<button type="button" />}
             tabId="configuration"
           >
-            Configuration
+            <TabLabel>Configuration</TabLabel>
           </Tab>
         </TabStrip>
       </PanelBar>

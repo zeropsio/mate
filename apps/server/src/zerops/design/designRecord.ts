@@ -126,6 +126,11 @@ const DesignCopy = Schema.Struct({
    */
   took: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   /**
+   * Its pages a put-in moved aside for a writer of its conversation that held them open, each as
+   * it was then: what such an aside holds otherwise after a stop is that writer's write.
+   */
+  asides: Schema.optionalKey(Schema.Record(Schema.String, Held)),
+  /**
    * Pages where what it wrote did not go in, by the page (`pageKeyOf`), until its next words say
    * it (`keptLines`): whose stood, as it is told them, and whether a write or a removal was kept.
    */

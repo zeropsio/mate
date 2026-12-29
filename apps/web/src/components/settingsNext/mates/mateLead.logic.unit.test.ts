@@ -420,3 +420,63 @@ it("SNM-LOADERASK: Under the release loader the confirmation names every compone
   expect(mateUpdateQuestion("Otto", "0.99.37", false, {}).title).toBe("Update Otto to 0.99.37?");
   expect(mateUpdateQuestion("Otto", "0.99.37").description).toContain("within 10 minutes");
 });
+
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (/server answered \d+|serves on without exiting/u.test(why)) → if (/server answered \d+/u.test(why))
+it("SNM-EXITCUT: An update whose switch the Mate's exit cut (the loader read a broken line, no answer) says in plain words that the Mate stopped before it confirmed the switch and still runs its version, with Try again; one the Mate really refused, by its answer or by serving on after a broken line, says it was not ready to switch, and one that neither stopped nor answered says so; never the loader's transport error; breaks: Settings shows a person 'the serving Mate refused the exit: Post … connection reset by peer'", () => {
+  const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
+  const failed = (why: string) =>
+    mateVersionStanding({
+      ...idle,
+      answer: {
+        ...mateBehind,
+        loader: {
+          phase: "idle",
+          policy: "auto",
+          enabled: true,
+          waiting: {},
+          requests: [
+            {
+              id: "r-1",
+              kind: "update",
+              targets: ["mate"],
+              done: true,
+              resolved: { mate: "0.16.112" },
+              result: "failed",
+              outcome: { mate: { state: "failed", version: "0.16.111", why } },
+            },
+          ],
+        },
+      } as ExecutionEnvironmentUpdate,
+    });
+  expect(
+    failed(
+      'the serving Mate refused the exit: Post "http://127.0.0.1:3773/api/mate/update/exit": read tcp 127.0.0.1:51234->127.0.0.1:3773: read: connection reset by peer',
+    ),
+  ).toMatchObject({
+    line: "Update failed: Mate 0.16.112 stopped before it confirmed the switch; it still runs 0.16.111",
+    press: "retry-update",
+  });
+  expect(
+    failed(
+      'the serving Mate refused the exit: server answered 409: {"why":"no drain holds admission closed"}',
+    ),
+  ).toMatchObject({
+    line: "Update failed: Mate 0.16.112: the Mate was not ready to switch; it still runs 0.16.111",
+    press: "retry-update",
+  });
+  // A loader that reads a broken line before it calls it refused says what it saw then.
+  expect(
+    failed(
+      'the serving Mate refused the exit: Post "http://127.0.0.1:3773/api/mate/update/exit": EOF; the old server serves on without exiting',
+    ),
+  ).toMatchObject({
+    line: "Update failed: Mate 0.16.112: the Mate was not ready to switch; it still runs 0.16.111",
+  });
+  expect(
+    failed(
+      'the serving Mate refused the exit: Post "http://127.0.0.1:3773/api/mate/update/exit": EOF; no word from the old server since, and its pid 812 still ran after 10s',
+    ),
+  ).toMatchObject({
+    line: "Update failed: Mate 0.16.112: the Mate did not answer the switch; it still runs 0.16.111",
+  });
+});

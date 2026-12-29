@@ -300,13 +300,13 @@ const noticeLineOf = (notice: Extract<MateMessageItem, { kind: "notice" }>): str
 
 /**
  * An ask's line as whoever made it said it: the person's as they wrote it, another Mate's message
- * as "<Mate>: …", an answer that woke the asker as "<Mate> answered: …", and a follow-up to it as
- * "<Mate> followed up: …".
+ * as "<Mate>: …", a connected assistant's as "<assistant>: …", an answer that woke the asker as
+ * "<Mate> answered: …", and a follow-up to it as "<Mate> followed up: …".
  */
 export const attributedLine = (line: string, from: MateMessageItem | undefined): string => {
   if (from === undefined) return line;
   if (from.kind === "notice") return noticeLineOf(from);
-  const name = mateMessageSenderName(from.from);
+  const name = mateMessageSenderName(from);
   if (from.kind === "answer") return `${name} answered: ${line}`;
   return from.kind === "follow-up" ? `${name} followed up: ${line}` : `${name}: ${line}`;
 };
@@ -330,11 +330,13 @@ const saidLineOf = (said: NonNullable<ConversationView["latestAsk"]>): string | 
 
 /** The Mate whose message a row's subject is, by its project and its own name. */
 const saidByOf = (said: NonNullable<ConversationView["latestAsk"]>): MateRowRef | undefined =>
-  said.mateMessage === undefined || said.mateMessage.kind === "notice"
+  said.mateMessage === undefined ||
+  said.mateMessage.kind === "notice" ||
+  "assistant" in said.mateMessage
     ? undefined
     : {
         projectId: said.mateMessage.from.projectId,
-        mateName: mateMessageSenderName(said.mateMessage.from),
+        mateName: mateMessageSenderName(said.mateMessage),
       };
 
 /**
@@ -385,6 +387,9 @@ export const conversationRowOf = (
     ...(saidBy === undefined ? {} : { subjectFrom: saidBy }),
     ...(said !== null && taskTitleOf(said.task) !== null ? { subjectTask: true as const } : {}),
     ...(said?.mateMessage?.kind === "notice" ? { subjectNotice: true as const } : {}),
+    ...(said?.mateMessage !== undefined && "assistant" in said.mateMessage
+      ? { subjectAssistant: true as const }
+      : {}),
     // Mask while quoted credentials are intact. Remove destinations before the row limit.
     snippet: rowText(answer === null ? null : messageWords(maskSecrets(answer.text))),
     at: view.updatedAt,

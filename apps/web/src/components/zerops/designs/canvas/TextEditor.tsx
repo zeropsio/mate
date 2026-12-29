@@ -25,7 +25,9 @@ import type {
 } from "@t3tools/shared/design/model";
 import { textWhenEmpty } from "@t3tools/shared/design/naming";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
+import { designFileKind } from "@t3tools/shared/design/format";
 import {
+  linkAround,
   looksIn,
   markWords,
   ownLookOf,
@@ -51,6 +53,7 @@ import { toWorld } from "./geometry";
 import { leftEmpty, NEW_TEXT } from "./newText";
 import { twinsOf } from "./twins";
 import { innerElement, writeInnerWords } from "./instanceSets";
+import { LinkCard } from "./LinkCard";
 
 /** The text's own look where its words say nothing else, as the panel or the frame reads it. */
 type OwnLook = Readonly<Partial<Record<MarkedProperty, string>>>;
@@ -101,6 +104,15 @@ export function lookOnChoice(store: DesignSessionStore, mark: WordMark, base: Ow
   press(mark, base);
   return true;
 }
+
+/**
+ * Where the keys may go while a text stays open for writing: the link card, the panel. The frame
+ * says the field is left when its words lose the keys; there, they only went beside it, and the
+ * choice waits for them to come back. Anywhere else, it is left.
+ */
+const FIELD_HOLDER = "[data-keeps-field]";
+const heldBeside = (at: EventTarget | null) =>
+  at instanceof Element && at.closest(FIELD_HOLDER) !== null;
 
 export const TextEditor = memo(function TextEditor() {
   const editing = useDesignSession((s) => s.editingText);
@@ -169,10 +181,54 @@ const runsNamed = (runs: ReadonlyArray<WordRun>, named: Laid["named"]): Readonly
       : [{ node, runs: inside, ...(run.kept === true ? { kept: true as const } : {}) }];
   });
 
+/** What a reader reads of words: their letters, a line break as one. */
+const lettersOf = (runs: ReadonlyArray<WordRun>): string =>
+  runs
+    .map((run) => (typeof run === "string" ? run : "break" in run ? "\n" : lettersOf(run.runs)))
+    .join("");
+const escaped = (words: string) =>
+  words.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
+/** An element's start tag as the page writes it, from its tag and attributes. */
+const startTagOf = (tag: string, attributes: ReadonlyMap<string, string>) =>
+  `<${tag}${[...attributes]
+    .map(([name, value]) => ` ${name}="${escaped(value).replace(/"/gu, "&quot;")}"`)
+    .join("")}>`;
+
+/**
+ * Words without the elements she emptied: one that held words when the field was laid and holds
+ * none now (her bold word deleted, the browser leaving its element) goes with them. One that held
+ * none (an icon drawn by its class) stays.
+ */
+const withoutEmptied = (
+  runs: ReadonlyArray<WordRun>,
+  heldWords: ReadonlySet<NodeId>,
+): ReadonlyArray<WordRun> =>
+  runs.flatMap((run): ReadonlyArray<WordRun> => {
+    if (typeof run === "string" || "break" in run) return [run];
+    const inner = withoutEmptied(run.runs, heldWords);
+    if (inner.length === 0 && run.kept !== true && heldWords.has(run.node)) return [];
+    return [{ ...run, runs: inner }];
+  });
+
+/** The elements of a line that hold words, by their names in its text. */
+const holdingWords = (runs: ReadonlyArray<WordRun>): ReadonlyArray<NodeId> =>
+  runs.flatMap((run) =>
+    typeof run === "string" || "break" in run
+      ? []
+      : [...(lettersOf(run.runs) === "" ? [] : [run.node]), ...holdingWords(run.runs)],
+  );
+
 /** What the field holds, as a change of the text it was laid from. */
-const changeOf = ({ node, named, field }: Laid, element: HTMLElement): ScreenEdit =>
+const changeOf = ({ node, named, field, text }: Laid, element: HTMLElement): ScreenEdit =>
   field === null
-    ? { kind: "words", node, runs: runsNamed(runsOf(element), named) }
+    ? {
+        kind: "words",
+        node,
+        runs: withoutEmptied(
+          runsNamed(runsOf(element), named),
+          new Set(holdingWords(wordsInText(text, readScreen(text), node))),
+        ),
+      }
     : {
         kind: "attribute",
         nodes: [field.template],
@@ -194,19 +250,6 @@ const renamed = (
     const inside = renamed(run.runs, name);
     return node === undefined ? inside : [{ ...run, node, runs: inside }];
   });
-/** What a reader reads of words: their letters, a line break as one. */
-const lettersOf = (runs: ReadonlyArray<WordRun>): string =>
-  runs
-    .map((run) => (typeof run === "string" ? run : "break" in run ? "\n" : lettersOf(run.runs)))
-    .join("");
-const escaped = (words: string) =>
-  words.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
-/** An element's start tag as the page writes it, from its tag and attributes. */
-const startTagOf = (tag: string, attributes: ReadonlyMap<string, string>) =>
-  `<${tag}${[...attributes]
-    .map(([name, value]) => ` ${name}="${escaped(value).replace(/"/gu, "&quot;")}"`)
-    .join("")}>`;
-
 /**
  * The page's words now under a field, taken into what it holds (`layWords`: the page's change and
  * the person's typing both stand, the caret at its letter). `laid` is the field laid from the page
@@ -517,6 +560,14 @@ function Field({ editing }: { readonly editing: EditingText }) {
   } | null>(null);
   // Her last change here was a look: ⌘Z there takes it back as the canvas's undo.
   const pressed = useRef(false);
+  // Its keys went beside it (`FIELD_HOLDER`): left once they go anywhere else.
+  const beside = useRef(false);
+  // The card a link on the chosen words is written in (⌘K): their letters, box and link.
+  const [linking, setLinking] = useState<{
+    readonly range: readonly [number, number];
+    readonly box: Box;
+    readonly href: string | null;
+  } | null>(null);
 
   /** The page's words under the field changed: taken into it, the caret where it stood. */
   const takeIn = () => {
@@ -707,6 +758,31 @@ function Field({ editing }: { readonly editing: EditingText }) {
     session.changeDesign({ screen: { file: screen, edits: [edit] } });
   };
 
+  /**
+   * ⌘K: the card for a link on what she chose; at a caret in a link, on that link whole; at a
+   * caret elsewhere, on all the words, as a look with nothing chosen goes.
+   */
+  const askLink = (box: Box) => {
+    const element = holding.current;
+    const was = laid.current;
+    const range = chosen();
+    if (!element || !was || !range || was.field !== null || node.includes("/")) return;
+    const runs = runsNamed(runsOf(element), was.named);
+    const tree = readScreen(was.text);
+    const theme = store.getState().files.get(THEME_FILE)?.text ?? null;
+    const around = range[0] === range[1] ? linkAround(tree, runs, range[0]) : null;
+    const [from, to]: readonly [number, number] =
+      around !== null
+        ? [around.from, around.to]
+        : range[0] === range[1]
+          ? [0, lettersOf(runs).length]
+          : range;
+    const links = new Set(
+      looksIn({ tree, runs, from, to, theme }).map((look) => look.link ?? null),
+    );
+    setLinking({ range: [from, to], box, href: links.size === 1 ? [...links][0]! : null });
+  };
+
   /** What she chose, said to the panel as it changes. */
   const sayChoice = () => {
     const element = holding.current;
@@ -791,9 +867,9 @@ function Field({ editing }: { readonly editing: EditingText }) {
     if (session.editingText?.id === editing.id) session.setEditingText(null);
   };
 
-  const keeping = useRef({ saveSoFar, finish, takeIn, press, putLook, sayChoice });
+  const keeping = useRef({ saveSoFar, finish, takeIn, press, putLook, sayChoice, askLink });
   useEffect(() => {
-    keeping.current = { saveSoFar, finish, takeIn, press, putLook, sayChoice };
+    keeping.current = { saveSoFar, finish, takeIn, press, putLook, sayChoice, askLink };
   });
   // The panel's looks go on what she chose here while the field is open.
   useEffect(() => {
@@ -813,6 +889,10 @@ function Field({ editing }: { readonly editing: EditingText }) {
     const port = session.frame(screen);
     if (!port) return;
     const stop = port.typing((message) => {
+      if (message.kind === "link") {
+        if (!settled.current) keeping.current.askLink(message.box);
+        return;
+      }
       if (message.kind === "mark") {
         if (!settled.current) keeping.current.press({ toggle: message.toggle }, message.base);
         return;
@@ -897,6 +977,11 @@ function Field({ editing }: { readonly editing: EditingText }) {
         };
         opened.current = typedOf(element);
       } else if (typedOf(element) !== opened.current) wrote.current = true;
+      // Its keys gone beside it (the card, the panel): it stays open until they go elsewhere.
+      if (message.done === "left" && heldBeside(document.activeElement)) {
+        beside.current = true;
+        return;
+      }
       if (message.done !== undefined) {
         keeping.current.finish();
         // Left by a key, the canvas has the keys again: the next ⌘Z is its own.
@@ -958,6 +1043,23 @@ function Field({ editing }: { readonly editing: EditingText }) {
     });
   }, [store]);
 
+  // Kept open while its keys are beside it; a press or the keys anywhere else leave it, as there.
+  useEffect(() => {
+    const elsewhere = (event: Event) => {
+      if (!beside.current || heldBeside(event.target)) return;
+      beside.current = false;
+      // Back in its frame: the words have the keys again, nothing is left.
+      if (event.target instanceof HTMLIFrameElement) return;
+      keeping.current.finish();
+    };
+    document.addEventListener("focusin", elsewhere);
+    document.addEventListener("pointerdown", elsewhere, true);
+    return () => {
+      document.removeEventListener("focusin", elsewhere);
+      document.removeEventListener("pointerdown", elsewhere, true);
+    };
+  }, []);
+
   // The page going away keeps the words as leaving does.
   useEffect(() => {
     const leave = () => keeping.current.finish();
@@ -968,7 +1070,38 @@ function Field({ editing }: { readonly editing: EditingText }) {
     };
   }, []);
 
-  if (!stood) return null;
+  /** The card left: the keys go back to the words, what she chose still chosen there. */
+  const leaveLink = () => {
+    setLinking(null);
+    store.getState().frame(screen)?.focus();
+  };
+  const session = store.getState();
+  const pages =
+    linking === null
+      ? []
+      : session.screens
+          .filter((one) => designFileKind(one) === "screen")
+          .map((file) => ({ file, name: session.screenName(file) }));
+  const card =
+    linking === null ? null : (
+      <LinkCard
+        box={linking.box}
+        href={linking.href}
+        onLeave={leaveLink}
+        onPut={(href) => {
+          asked.current = {
+            mark: { property: "link", value: href },
+            base: {},
+            range: linking.range,
+          };
+          putLook();
+          leaveLink();
+        }}
+        pages={pages}
+        place={stood?.place ?? { x: 0, y: 0 }}
+      />
+    );
+  if (!stood) return card;
   const { place, box } = stood;
   /**
    * A press on the words, or its drag: the caret goes there in the frame, the keys stay there. The
@@ -989,29 +1122,33 @@ function Field({ editing }: { readonly editing: EditingText }) {
     });
   };
   return (
-    <div
-      className="absolute top-0 left-0 origin-top-left cursor-text ring-1 ring-info"
-      data-canvas-chrome="design"
-      onPointerDown={(event) => {
-        if (event.button !== 0) return;
-        // The frame keeps the keys: a press here moves its caret, never the focus.
-        event.preventDefault();
-        event.currentTarget.setPointerCapture(event.pointerId);
-        point("down", event);
-      }}
-      onPointerMove={(event) => {
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) point("move", event);
-      }}
-      // The press's own preventDefault holds back the mouse's down; its click still counts.
-      onClick={(event) => {
-        if (event.detail >= 2) point("down", event);
-      }}
-      style={{
-        transform: `translate(calc(var(--vx) * 1px + ${place.x + box.x}px * var(--vz)), calc(var(--vy) * 1px + ${place.y + box.y}px * var(--vz))) scale(var(--vz))`,
-        width: box.width,
-        height: box.height,
-      }}
-    />
+    <>
+      {card}
+      <div
+        className="absolute top-0 left-0 origin-top-left cursor-text ring-1 ring-info"
+        data-canvas-chrome="design"
+        data-keeps-field=""
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          // The frame keeps the keys: a press here moves its caret, never the focus.
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          point("down", event);
+        }}
+        onPointerMove={(event) => {
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) point("move", event);
+        }}
+        // The press's own preventDefault holds back the mouse's down; its click still counts.
+        onClick={(event) => {
+          if (event.detail >= 2) point("down", event);
+        }}
+        style={{
+          transform: `translate(calc(var(--vx) * 1px + ${place.x + box.x}px * var(--vz)), calc(var(--vy) * 1px + ${place.y + box.y}px * var(--vz))) scale(var(--vz))`,
+          width: box.width,
+          height: box.height,
+        }}
+      />
+    </>
   );
 }
 

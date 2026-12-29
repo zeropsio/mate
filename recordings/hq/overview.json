@@ -27,10 +27,10 @@
           "protocol": 1
         },
         "messages": {
-          "protocol": 8
+          "protocol": 9
         },
         "board": {
-          "protocol": 6
+          "protocol": 7
         },
         "previews": {
           "protocol": 7

@@ -3,7 +3,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ChatMarkdown, { WordsOfAnotherMateContext } from "../ChatMarkdown";
-import { mateMessageNoticeHeading } from "@t3tools/contracts";
+import { mateMessageNoticeHeading, mateMessageSenderName } from "@t3tools/contracts";
 import { failedTryOnMain } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import { noticeStackLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { expect, it } from "vite-plus/test";
@@ -14,6 +14,7 @@ import {
 } from "../../design/mate-notice.fixtures.ts";
 import {
   approvedByWords,
+  assistantForWords,
   conflictNoticeFiles,
   mateNoticeLook,
   noticePersonSentence,
@@ -149,6 +150,16 @@ it("MN-REFUSALHEAD: A refusal notice is drawn while its change stands at the hea
     pushed: true,
     conflict: false,
   });
+});
+
+// witness: packages/contracts/src/mateMessage.ts | return message.assistant.name.trim() || "An assistant"; → return "Another Mate";
+it('MN-ASSISTANT: A connected assistant\'s ask names the assistant by its own name ("An assistant" where it gave none), and says "for you" only to the person who connected it, names that person to a colleague, and no one where they are unknown; breaks: ChatGPT\'s ask reads as another Mate\'s', () => {
+  const ask = { id: "m-1", kind: "ask", assistant: { name: "ChatGPT" } } as const;
+  expect(mateMessageSenderName(ask)).toBe("ChatGPT");
+  expect(mateMessageSenderName({ ...ask, assistant: { name: " " } })).toBe("An assistant");
+  expect(assistantForWords("you")).toBe("for you");
+  expect(assistantForWords("Ada K.")).toBe("for Ada K.");
+  expect(assistantForWords(null)).toBeNull();
 });
 
 // witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | (settled === "merged" || settled === "closed" || settled === "not-asked"); → (settled === "merged" || settled === "closed");

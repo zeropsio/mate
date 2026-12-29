@@ -9,9 +9,11 @@
  * writes in it, before its file lands (the list's `writing`), a new one too; and a design that comes
  * into the list while the turn works, named by its calls, is one the turn made. It opens as a tab of its
  * own, at once, unless the person is in the middle of an edit by hand on the open design, or the
- * panel is closed: then the chat's row is the way in. It comes to the front only in the window whose
- * words the turn answers; another window of the person gets its tab behind the one open. Each design
- * is decided once while its turn works in it: a person who goes to another meanwhile stays there.
+ * panel is closed: then the chat's row is the way in. It opens only in the window whose words the
+ * turn answers (sent from there, a queued message or a press's words too): any other window with
+ * the conversation open, a second tab or somebody looking on, opens nothing and has it in the list
+ * and on the answer's links. Each design is decided once while its turn works in it: a person who
+ * goes to another meanwhile stays there.
  */
 export interface MadeHereInput {
   /**
@@ -51,8 +53,6 @@ export interface MadeHereInput {
 
 export function designMadeHere(input: MadeHereInput): {
   readonly open: string | null;
-  /** It comes to the front; else its tab stands behind the one open. */
-  readonly front: boolean;
   /** Every design decided now: those the turn still works in. */
   readonly decided: ReadonlyArray<string>;
   /** What stood, for the next answer: the list as it stands while no turn works. */
@@ -82,8 +82,7 @@ export function designMadeHere(input: MadeHereInput): {
     (a, b) => Number(a.isLibrary === true) - Number(b.isLibrary === true),
   );
   return {
-    open: input.shown && !input.handsOn ? (goes[0]?.path ?? null) : null,
-    front: input.turn.sentHere,
+    open: input.shown && !input.handsOn && input.turn.sentHere ? (goes[0]?.path ?? null) : null,
     decided: [...kept, ...fresh.map(({ path }) => path)],
     stood:
       input.turn.named.length === 0 && input.turn.wrote.length === 0

@@ -10,6 +10,7 @@ export type SettingsPath =
   | "/settings/automation"
   | "/settings/voice"
   | "/settings/your-voice"
+  | "/settings/connected-apps"
   | "/settings/team"
   | "/settings/billing"
   | "/settings/activity"
@@ -39,6 +40,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/automation": "Automation",
   "/settings/voice": "Voice",
   "/settings/your-voice": "Voice",
+  "/settings/connected-apps": "Connected apps",
   "/settings/mates": "How Mates work",
 };
 
@@ -53,6 +55,7 @@ const ORGANIZATION_PAGES: ReadonlySet<SettingsPath> = new Set([
   "/settings/mates",
   "/settings/voice",
   "/settings/your-voice",
+  "/settings/connected-apps",
 ]);
 
 /** Billing, activity and voice for everyone are its owners' and admins' alone: nobody else is offered them. */
@@ -62,12 +65,18 @@ const ADMIN_PAGES: ReadonlySet<SettingsPath> = new Set([
   "/settings/voice",
 ]);
 
+/** Who looks at the settings, as the pages they are offered depend on it. */
+export interface SettingsViewer {
+  readonly withOrganization: boolean;
+  readonly administers: boolean;
+  /** HQ says the person's connected apps: an HQ that does not offers no page for them. */
+  readonly connectsApps?: boolean | undefined;
+}
+
 /** Whether a settings page is offered to this viewer: in an organization, and as its admin. */
-export function settingsPageOffered(
-  to: SettingsPath,
-  viewer: { readonly withOrganization: boolean; readonly administers: boolean },
-): boolean {
+export function settingsPageOffered(to: SettingsPath, viewer: SettingsViewer): boolean {
   if (ORGANIZATION_PAGES.has(to) && !viewer.withOrganization) return false;
+  if (to === "/settings/connected-apps" && viewer.connectsApps !== true) return false;
   return !ADMIN_PAGES.has(to) || viewer.administers;
 }
 
@@ -382,6 +391,12 @@ const SETTINGS_SEARCH_ITEMS = [
     title: "Voice",
     to: "/settings/your-voice",
     searchTerms: ["openai key language you speak call talk microphone"],
+  },
+  {
+    id: "connected-apps",
+    title: "Connected apps",
+    to: "/settings/connected-apps",
+    searchTerms: ["mcp chatgpt claude grok codex connector assistant outside app"],
   },
   {
     id: "billing",

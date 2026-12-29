@@ -834,8 +834,10 @@ const TaskStopDown = Schema.Struct({
 export type TaskStopDown = typeof TaskStopDown.Type;
 
 /**
- * A message from another Mate of the same person (`MateMessage`): sent once when it is sent, and
- * again on each later link, after `state`, until the Mate says `message-taken`.
+ * A message from another Mate of the organisation, a connected assistant's ask for the Mate's owner,
+ * or HQ's notice (`MateMessage`): sent once when it is sent, and again on each later link, after
+ * `state`, until the Mate says `message-taken`. One this build cannot read is answered
+ * `message-refused`.
  */
 const MessageDown = Schema.Struct({ type: Schema.Literal("message"), message: MateMessage });
 

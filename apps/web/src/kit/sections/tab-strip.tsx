@@ -50,7 +50,7 @@ function ManyTabs() {
             render={<button type="button" />}
             tabId={page}
           >
-            {page}
+            <TabLabel>{page}</TabLabel>
           </Tab>
         ))}
       </TabStrip>

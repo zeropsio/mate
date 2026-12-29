@@ -12,6 +12,7 @@ import type { CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
 import { crewFarWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { Atom } from "effect/reactivity";
 import {
+  BlocksIcon,
   CalendarClockIcon,
   HashIcon,
   MessagesSquareIcon,
@@ -110,6 +111,8 @@ function SourceMark({ kind }: { readonly kind: BoardOrigin["kind"] }) {
       return <WebhookIcon aria-hidden="true" className={className} />;
     case "schedule":
       return <CalendarClockIcon aria-hidden="true" className={className} />;
+    case "assistant":
+      return <BlocksIcon aria-hidden="true" className={className} />;
     default:
       return <SquareKanbanIcon aria-hidden="true" className={className} />;
   }

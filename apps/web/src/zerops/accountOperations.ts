@@ -35,6 +35,7 @@ import {
   type makeZeropsExecutor,
 } from "@t3tools/client-runtime/data";
 import type { HqChatLink } from "@t3tools/shared/hqChatLinks";
+import type { HqAssistantConnected } from "@t3tools/shared/hqAssistants";
 import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
 import type { HqRemoteProbe } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
@@ -156,6 +157,18 @@ export interface AccountOperations {
     orgId: string,
     code: string,
   ) => Promise<{ readonly progress: OperationProgress; readonly link: HqChatLink | undefined }>;
+  /**
+   * Lets an app in from its approval page. Resolves once HQ has answered: where it stands, and
+   * where the page goes next where HQ took it.
+   */
+  readonly connectAssistant: (intent: {
+    readonly orgId: string;
+    readonly request: string;
+    readonly mayAsk: boolean;
+  }) => Promise<{
+    readonly progress: OperationProgress;
+    readonly connected: HqAssistantConnected | undefined;
+  }>;
   readonly readProgress: (requestId: string) => OperationProgress;
   /**
    * The environment HQ's navigation records for a project attached to `appId`, once it does:
@@ -495,6 +508,17 @@ export function accountOperations(
       return {
         progress: operationProgress.derive(readsOfState(state), requestId),
         link: operationResult(state.operations.get(requestId), "take-chat-link"),
+      };
+    },
+    connectAssistant: async (intent) => {
+      const requestId = randomUUID();
+      await Effect.runPromise(
+        operations.submit({ kind: "connect-assistant", ...intent }, requestId),
+      );
+      const state = store.state();
+      return {
+        progress: operationProgress.derive(readsOfState(state), requestId),
+        connected: operationResult(state.operations.get(requestId), "connect-assistant"),
       };
     },
     askAgain: (requestId) => Effect.runPromise(operations.retry(requestId)),

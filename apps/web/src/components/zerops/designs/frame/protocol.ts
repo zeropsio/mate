@@ -393,6 +393,11 @@ export type FromFrame =
       readonly toggle: "bold" | "italic" | "underline";
       readonly base: Readonly<Record<string, string>>;
     }
+  /**
+   * ⌘K pressed while writing, right after the holding and caret are said (`typed`): a link on what
+   * is chosen. `box`: where the chosen words stand on the page (the field's, with none chosen).
+   */
+  | { readonly kind: "link"; readonly box: Box }
   /** A key of the canvas's own pressed while writing (its zoom): the canvas does what it does. */
   | {
       readonly kind: "key";
@@ -463,6 +468,8 @@ export function readFrameMessage(data: unknown): FromFrame | null {
             ...(message.done === "key" || message.done === "left" ? { done: message.done } : {}),
           }
         : null;
+    case "link":
+      return isBox(message.box) ? { kind: "link", box: message.box } : null;
     case "mark":
       return message.toggle === "bold" ||
         message.toggle === "italic" ||

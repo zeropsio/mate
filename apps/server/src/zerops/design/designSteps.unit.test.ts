@@ -4765,3 +4765,209 @@ it("DG-HERWORDDROPPED: A thing a person changed unseen inside a section a write 
   assert.include(left, '<section data-name="Gallery">');
   assert.isAbove(taken.length, 0);
 });
+
+/**
+ * An agent's write from what it read (`read`: the steps its reading held), made on the page as its
+ * copy holds it now (`copy`, the page by default: a put-in since), judged by the law, folded.
+ */
+const fromMemory = (input: {
+  readonly file?: string;
+  readonly base: string;
+  readonly steps: ReadonlyArray<Mine>;
+  readonly read: ReadonlyArray<string>;
+  readonly write: (text: string) => string;
+  readonly copy?: ReadonlyArray<string>;
+}) => {
+  const file = input.file ?? "home.html";
+  const base = { text: input.base, ids: idsOf(input.base, "c0") };
+  const at = (keys: ReadonlyArray<string>) =>
+    fileNow(
+      file,
+      base,
+      input.steps.flatMap(({ step }) =>
+        keys.includes(`${step.seat}:${String(step.clock)}`) ? [step] : [],
+      ),
+    ).file!;
+  const all = input.steps.map(({ step }) => `${step.seat}:${String(step.clock)}`);
+  const reading = at(input.read);
+  const page = at(all);
+  const copy = input.copy === undefined ? page : at(input.copy);
+  const after = input.write(reading.text);
+  const stamp = { seat: "fern", clock: 99 };
+  const asked = wishOf(
+    fewestChanges(file, [copy], after, stamp).ops,
+    new Set(reading.ids.values()),
+    new Set(),
+  );
+  const saw = Math.max(0, ...input.read.map((key) => Number(key.split(":").at(-1))));
+  const ops = theirsStand({ file, page, steps: input.steps, after, said: asked.ops, saw });
+  return fileNow(file, page, [{ ...stamp, file, ops }]).file!.text;
+};
+
+// witness: apps/server/src/zerops/design/designSteps.ts |       now !== valueIn(file, free(), one) && →       false &&
+it("DG-UNDONESTAYS: What a person took back stays taken back when an agent writes the page from a reading older than her undo, words, a colour, a place, a thing deleted and brought back or a page's name, a colleague's change built on hers or not, before or after her undo, and with two people's undos; what the agent read as it is now and changed on purpose stands, so does her redo; breaks: Ana takes back her words, Ben had built on them, an agent writes the page from memory and her taken-back words are on the page for good", () => {
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const ben = { kind: "person" as const, id: "u-ben", name: "Ben", mate: "mira" };
+  const page = (body: string) =>
+    `<title>Home</title>\n<body>\n  <h1>Cabins</h1>\n  ${body}\n</body>\n`;
+  const T = "c:c0:1";
+  const her = (clock: number, ...ops: ReadonlyArray<Op>): Mine => ({
+    step: { seat: "juno.a", clock, file: "home.html", ops },
+    by: ana,
+  });
+  const his = (clock: number, ...ops: ReadonlyArray<Op>): Mine => ({
+    step: { seat: "mira.b", clock, file: "home.html", ops },
+    by: ben,
+  });
+  const runs = (from: string, to: string): Op => ({ op: "runs", id: T, to: [to], from: [from] });
+  const undo = (seat: string, clock: number): Op => ({ op: "undo", of: { seat, clock } });
+  const words = (text: string) => /<p>([^<]*)<\/p>/u.exec(text)?.[1];
+  const h1 = (text: string) => /<h1>([^<]*)<\/h1>/u.exec(text)?.[1];
+  const W = her(2, runs("Text", "Open at six"));
+  const U = her(4, undo("juno.a", 2));
+  const textPage = page("<p>Text</p>");
+  const h1Too = (text: string) => text.replace("<h1>Cabins</h1>", "<h1>Cabins up high</h1>");
+  const rows: Array<[string, string | undefined, string]> = [];
+  const row = (name: string, text: string, want: string) => rows.push([name, words(text), want]);
+  // 1. Her words taken back after Ben built on them; the agent read them with his.
+  const C = his(3, runs("Open at six", "Now Open at six"));
+  row(
+    "built on, before her undo",
+    fromMemory({ base: textPage, steps: [W, C, U], read: ["juno.a:2", "mira.b:3"], write: h1Too }),
+    "Now Text",
+  );
+  // 2. Without him, and with his change after her undo.
+  row(
+    "alone",
+    fromMemory({ base: textPage, steps: [W, U], read: ["juno.a:2"], write: h1Too }),
+    "Text",
+  );
+  const after = his(5, runs("Text", "Now Text"));
+  row(
+    "his after her undo",
+    fromMemory({ base: textPage, steps: [W, U, after], read: ["juno.a:2"], write: h1Too }),
+    "Now Text",
+  );
+  // 4. The agent read the page as it is now and changed that very text on purpose, or put the old words back having seen it.
+  const all = ["juno.a:2", "mira.b:3", "juno.a:4"];
+  row(
+    "read now, changed on purpose",
+    fromMemory({
+      base: textPage,
+      steps: [W, C, U],
+      read: all,
+      write: (text) => text.replace("Now Text", "Later Text"),
+    }),
+    "Later Text",
+  );
+  row(
+    "read now, the old words back",
+    fromMemory({
+      base: textPage,
+      steps: [W, C, U],
+      read: all,
+      write: (text) => text.replace("Now Text", "Now Open at six"),
+    }),
+    "Now Open at six",
+  );
+  // 5. Her redo: the words are hers again; the agent read them taken back.
+  const R = her(5, undo("juno.a", 4));
+  row(
+    "her redo",
+    fromMemory({ base: textPage, steps: [W, C, U, R], read: all, write: h1Too }),
+    "Now Open at six",
+  );
+  // 6. Two people's undos on one text.
+  const V = his(5, undo("mira.b", 3));
+  row(
+    "two undos",
+    fromMemory({
+      base: textPage,
+      steps: [W, C, U, V],
+      read: ["juno.a:2", "mira.b:3"],
+      write: h1Too,
+    }),
+    "Text",
+  );
+  // 3. A colour and a place, each taken back by her; a page's name.
+  const box = page('<div class="bg-white">Box</div>\n  <section><p>Text</p></section>');
+  const colour = fromMemory({
+    base: box,
+    steps: [
+      her(2, {
+        op: "style",
+        id: T,
+        prop: "background-color",
+        to: "#ff0000",
+        from: null,
+        add: ["bg-[#ff0000]"],
+        drop: ["bg-white"],
+      }),
+      her(4, undo("juno.a", 2)),
+    ],
+    read: ["juno.a:2"],
+    write: h1Too,
+  });
+  rows.push(["a colour", /<div class="([^"]*)"/u.exec(colour)?.[1], "bg-white"]);
+  const moved = fromMemory({
+    base: box,
+    steps: [
+      her(2, {
+        op: "move",
+        id: T,
+        parent: "c:c0:2",
+        after: null,
+        from: { parent: "body", after: "c:c0:0" },
+      }),
+      her(4, undo("juno.a", 2)),
+    ],
+    read: ["juno.a:2"],
+    write: h1Too,
+  });
+  rows.push(["a place", String(/<section><div/u.test(moved.replace(/\s+/gu, ""))), "false"]);
+  const kept = fromMemory({
+    base: box,
+    steps: [
+      her(2, {
+        op: "delete",
+        id: T,
+        ids: [T],
+        parent: "body",
+        after: "c:c0:0",
+        was: '<div class="bg-white">Box</div>',
+      }),
+      her(4, undo("juno.a", 2)),
+    ],
+    read: ["juno.a:2"],
+    write: h1Too,
+  });
+  rows.push(["a deleted thing brought back", String(kept.includes(">Box<")), "true"]);
+  const manifest = `${JSON.stringify({ name: "Shop", pages: [{ name: "Main", screens: ["home.html"] }] }, null, 2)}\n`;
+  const named = fromMemory({
+    file: MANIFEST_FILE,
+    base: manifest,
+    steps: [
+      {
+        step: {
+          seat: "juno.a",
+          clock: 2,
+          file: MANIFEST_FILE,
+          ops: [{ op: "entry", id: "/name", to: "Cabins", from: "Shop" }],
+        },
+        by: ana,
+      },
+      {
+        step: { seat: "juno.a", clock: 4, file: MANIFEST_FILE, ops: [undo("juno.a", 2)] },
+        by: ana,
+      },
+    ],
+    read: ["juno.a:2"],
+    write: (text) => text,
+  });
+  rows.push(["a page's name", JSON.parse(named).name, "Shop"]);
+  assert.deepStrictEqual(
+    rows.map(([name, got]) => [name, got]),
+    rows.map(([name, , want]) => [name, want]),
+  );
+  void h1;
+});

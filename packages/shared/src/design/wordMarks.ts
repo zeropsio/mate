@@ -23,7 +23,9 @@ export type MarkedProperty =
   | "font-style"
   | "text-decoration-line"
   | "color"
-  | "font-size";
+  | "font-size"
+  /** Where the words lead: a link's address (`href`). */
+  | "link";
 
 /**
  * A press on part of the words: a key's look, put on where a word in the range lacks it and taken
@@ -32,7 +34,7 @@ export type MarkedProperty =
 export type WordMark =
   | { readonly toggle: "bold" | "italic" | "underline" }
   | {
-      readonly property: "color" | "font-weight" | "font-size";
+      readonly property: "color" | "font-weight" | "font-size" | "link";
       readonly value: string | null;
     };
 
@@ -51,6 +53,8 @@ const TAG_LOOKS: Readonly<Record<string, Partial<Record<MarkedProperty, string>>
   u: { "text-decoration-line": "underline" },
   s: { "text-decoration-line": "line-through" },
 };
+/** A link's own attributes: its element without them is no link. */
+const LINK_ATTRIBUTES = new Set(["href", "target", "rel", "download"]);
 /** Elements that are a look and nothing else: with none left, they are not written. */
 const LOOK_TAGS = new Set(["strong", "b", "em", "i", "u", "s", "span"]);
 
@@ -91,9 +95,11 @@ const isPlainSpan = (ref: Ref) =>
 const escapeAttr = (value: string) => value.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;");
 const startTagOf = (ref: Ref) =>
   `<${ref.tag}${ref.attrs.map(([name, value]) => ` ${name}="${escapeAttr(value)}"`).join("")}>`;
+/** Tags that are one look under two names: `<b>` is a `<strong>`, `<i>` an `<em>`. */
+const SAME_LOOK: Readonly<Record<string, string>> = { b: "strong", i: "em" };
 const lookKey = (ref: Ref) =>
   [
-    ref.tag,
+    SAME_LOOK[ref.tag] ?? ref.tag,
     ...ref.attrs
       .map(([name, value]) =>
         name === "class"
@@ -170,14 +176,18 @@ function cutAt(leaves: ReadonlyArray<Leaf>, from: number, to: number) {
 function lookReader(theme: string | null) {
   const lengths = designLengths(theme);
   const tailwind = tailwindClasses(theme);
+  // A link is said by its element's address, never by a class.
   const tokens = (property: MarkedProperty, value: string) =>
-    utilitiesFor(property, value, lengths).join(" ");
+    property === "link" ? value : utilitiesFor(property, value, lengths).join(" ");
   const sets = (token: string, property: MarkedProperty) =>
+    property !== "link" &&
     !token.includes(":") &&
     probesFor(property).some(
       (probe) => tailwind.isReplacedBy(token, probe) || tailwind.isReplacedBy(probe, token),
     );
   const saysOf = (ref: Ref, property: MarkedProperty): string | null => {
+    if (property === "link")
+      return ref.tag === "a" ? (ref.attrs.find(([name]) => name === "href")?.[1] ?? null) : null;
     const own = classesOf(ref).filter((token) => sets(token, property));
     if (own.length > 0) return own.join(" ");
     const value = TAG_LOOKS[ref.tag]?.[property];
@@ -185,6 +195,7 @@ function lookReader(theme: string | null) {
   };
   /** The value a class says, as the panel writes it (`text-primary`: `var(--color-primary)`). */
   const valueOf = (property: MarkedProperty, token: string): string => {
+    if (property === "link") return token;
     const name = token.slice(token.indexOf("-") + 1);
     const candidates = [
       valueOfUtility(property, token, lengths),
@@ -209,6 +220,7 @@ export const MARKED_PROPERTIES: ReadonlyArray<MarkedProperty> = [
   "text-decoration-line",
   "color",
   "font-size",
+  "link",
 ];
 
 /** What an element of the page says itself of each look (`MARKED_PROPERTIES`), as the panel reads it. */
@@ -314,7 +326,8 @@ export function markWords(input: {
 
   const { leaves, spans, total } = leavesOf(tree, input.runs);
   const [from, to] = [Math.max(0, input.from), Math.min(total, input.to)];
-  if (from >= to || (from === 0 && to === total)) return null;
+  const isLink = property === "link";
+  if (from >= to || (from === 0 && to === total && !isLink)) return null;
   const within = (ref: Ref) => {
     const span = spans.get(ref.key);
     return span === undefined || (span.start >= from && span.end <= to);
@@ -344,16 +357,28 @@ export function markWords(input: {
           : baseOf;
   const satisfied = (said: string | null) =>
     toggle === null ? said === wanted : has(said) === turningOn;
+  // A new link shows as one: underlined, taken off by ⌘U as any underline.
   const written: Ref =
-    toggle !== null && turningOn
-      ? { key: `+${property}`, id: null, tag: toggle.tag, attrs: [], locked: false }
-      : {
-          key: `+${property}`,
+    isLink && wanted !== null
+      ? {
+          key: "+link",
           id: null,
-          tag: "span",
-          attrs: wanted === null ? [] : [["class", wanted]],
+          tag: "a",
+          attrs: [
+            ["href", wanted],
+            ["class", tokens("text-decoration-line", "underline")],
+          ],
           locked: false,
-        };
+        }
+      : toggle !== null && turningOn
+        ? { key: `+${property}`, id: null, tag: toggle.tag, attrs: [], locked: false }
+        : {
+            key: `+${property}`,
+            id: null,
+            tag: "span",
+            attrs: wanted === null ? [] : [["class", wanted]],
+            locked: false,
+          };
   const writtenLook = lookKey(written);
 
   const pathFor = (path: ReadonlyArray<Ref>): ReadonlyArray<Ref> => {
@@ -361,23 +386,37 @@ export function markWords(input: {
     // that look alone, or its class. One that says it as the press would write it stays.
     const out: Array<Ref> = [];
     for (const ref of path) {
-      if (saysOf(ref) === null || ref.locked || lookKey(ref) === writtenLook) {
+      // One holding other elements goes only whole: what it holds stands where it stood.
+      if (
+        saysOf(ref) === null ||
+        (ref.locked && !(isLink && within(ref))) ||
+        lookKey(ref) === writtenLook
+      ) {
         out.push(ref);
         continue;
       }
-      const tag = TAG_LOOKS[ref.tag]?.[property] !== undefined ? "span" : ref.tag;
+      const link = isLink && ref.tag === "a";
+      const tag = TAG_LOOKS[ref.tag]?.[property] !== undefined || link ? "span" : ref.tag;
       const rest = {
         ...ref,
         tag,
         attrs: withClasses(
-          ref,
-          classesOf(ref).filter((one) => !sets(one)),
+          { ...ref, attrs: ref.attrs.filter(([name]) => !link || !LINK_ATTRIBUTES.has(name)) },
+          classesOf(ref).filter(
+            (one) => !sets(one) && !(link && one === tokens("text-decoration-line", "underline")),
+          ),
         ),
       };
       if (LOOK_TAGS.has(tag) && rest.attrs.length === 0) continue;
       out.push({ ...rest, key: `${ref.key}-`, id: null });
     }
-    if (satisfied(valueAt(out)) || wanted === null) return out;
+    // Never a link in a link: words in one that stays keep it.
+    if (
+      satisfied(valueAt(out)) ||
+      wanted === null ||
+      (isLink && out.some((ref) => ref.tag === "a"))
+    )
+      return out;
     // It stands inside what reaches past the range, around the rest.
     const place = out.findIndex((ref) => ref.id === null || within(ref));
     const at = place < 0 ? out.length : place;
@@ -489,4 +528,29 @@ export function markWords(input: {
     return out;
   };
   return { runs: runsOfBuilt(laid), made };
+}
+
+/**
+ * The words of the link a place among the words stands in (letters `at`, as `markWords` counts
+ * them): where they start and end, and its address; null where it stands in none.
+ */
+export function linkAround(
+  tree: ScreenTree,
+  runs: ReadonlyArray<WordRun>,
+  at: number,
+): { readonly from: number; readonly to: number; readonly href: string } | null {
+  const { leaves, spans } = leavesOf(tree, runs);
+  let start = 0;
+  for (const leaf of leaves) {
+    const length = leaf.kind === "words" ? leaf.words.length : leaf.kind === "break" ? 1 : 0;
+    if (at >= start && at <= start + length)
+      for (const ref of leaf.path.toReversed()) {
+        const href = ref.tag === "a" ? ref.attrs.find(([name]) => name === "href")?.[1] : undefined;
+        const span = spans.get(ref.key);
+        if (href !== undefined && span !== undefined)
+          return { from: span.start, to: span.end, href };
+      }
+    start += length;
+  }
+  return null;
 }

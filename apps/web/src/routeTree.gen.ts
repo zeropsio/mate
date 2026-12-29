@@ -18,6 +18,7 @@ import { Route as PairRouteImport } from './routes/pair'
 import { Route as MacRouteImport } from './routes/mac'
 import { Route as KitRouteImport } from './routes/kit'
 import { Route as GitRouteImport } from './routes/git'
+import { Route as ConnectAssistantRouteImport } from './routes/connect-assistant'
 import { Route as ChatLinkRouteImport } from './routes/chat-link'
 import { Route as ChatRouteImport } from './routes/_chat'
 import { Route as ChatIndexRouteImport } from './routes/_chat.index'
@@ -31,6 +32,7 @@ import { Route as SettingsMatesRouteImport } from './routes/settings.mates'
 import { Route as SettingsKeybindingsRouteImport } from './routes/settings.keybindings'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as SettingsDiagnosticsRouteImport } from './routes/settings.diagnostics'
+import { Route as SettingsConnectedAppsRouteImport } from './routes/settings.connected-apps'
 import { Route as SettingsBillingRouteImport } from './routes/settings.billing'
 import { Route as SettingsAutomationRouteImport } from './routes/settings.automation'
 import { Route as SettingsArchivedRouteImport } from './routes/settings.archived'
@@ -103,6 +105,11 @@ const GitRoute = GitRouteImport.update({
   path: '/git',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConnectAssistantRoute = ConnectAssistantRouteImport.update({
+  id: '/connect-assistant',
+  path: '/connect-assistant',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChatLinkRoute = ChatLinkRouteImport.update({
   id: '/chat-link',
   path: '/chat-link',
@@ -165,6 +172,11 @@ const SettingsGeneralRoute = SettingsGeneralRouteImport.update({
 const SettingsDiagnosticsRoute = SettingsDiagnosticsRouteImport.update({
   id: '/diagnostics',
   path: '/diagnostics',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsConnectedAppsRoute = SettingsConnectedAppsRouteImport.update({
+  id: '/connected-apps',
+  path: '/connected-apps',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsBillingRoute = SettingsBillingRouteImport.update({
@@ -309,6 +321,7 @@ const OrgOrgIdMergeAskAppIdNumberRoute =
 export interface FileRoutesByFullPath {
   '/': typeof ChatIndexRoute
   '/chat-link': typeof ChatLinkRoute
+  '/connect-assistant': typeof ConnectAssistantRoute
   '/git': typeof GitRoute
   '/kit': typeof KitRoute
   '/mac': typeof MacRoute
@@ -326,6 +339,7 @@ export interface FileRoutesByFullPath {
   '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
+  '/settings/connected-apps': typeof SettingsConnectedAppsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
@@ -357,6 +371,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/chat-link': typeof ChatLinkRoute
+  '/connect-assistant': typeof ConnectAssistantRoute
   '/git': typeof GitRoute
   '/kit': typeof KitRoute
   '/mac': typeof MacRoute
@@ -374,6 +389,7 @@ export interface FileRoutesByTo {
   '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
+  '/settings/connected-apps': typeof SettingsConnectedAppsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
@@ -408,6 +424,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_chat': typeof ChatRouteWithChildren
   '/chat-link': typeof ChatLinkRoute
+  '/connect-assistant': typeof ConnectAssistantRoute
   '/git': typeof GitRoute
   '/kit': typeof KitRoute
   '/mac': typeof MacRoute
@@ -425,6 +442,7 @@ export interface FileRoutesById {
   '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
+  '/settings/connected-apps': typeof SettingsConnectedAppsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
@@ -460,6 +478,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/chat-link'
+    | '/connect-assistant'
     | '/git'
     | '/kit'
     | '/mac'
@@ -477,6 +496,7 @@ export interface FileRouteTypes {
     | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
+    | '/settings/connected-apps'
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
@@ -508,6 +528,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/chat-link'
+    | '/connect-assistant'
     | '/git'
     | '/kit'
     | '/mac'
@@ -525,6 +546,7 @@ export interface FileRouteTypes {
     | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
+    | '/settings/connected-apps'
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
@@ -558,6 +580,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_chat'
     | '/chat-link'
+    | '/connect-assistant'
     | '/git'
     | '/kit'
     | '/mac'
@@ -575,6 +598,7 @@ export interface FileRouteTypes {
     | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
+    | '/settings/connected-apps'
     | '/settings/diagnostics'
     | '/settings/general'
     | '/settings/keybindings'
@@ -609,6 +633,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   ChatRoute: typeof ChatRouteWithChildren
   ChatLinkRoute: typeof ChatLinkRoute
+  ConnectAssistantRoute: typeof ConnectAssistantRoute
   GitRoute: typeof GitRoute
   KitRoute: typeof KitRoute
   MacRoute: typeof MacRoute
@@ -691,6 +716,13 @@ declare module '@tanstack/react-router' {
       path: '/git'
       fullPath: '/git'
       preLoaderRoute: typeof GitRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect-assistant': {
+      id: '/connect-assistant'
+      path: '/connect-assistant'
+      fullPath: '/connect-assistant'
+      preLoaderRoute: typeof ConnectAssistantRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chat-link': {
@@ -782,6 +814,13 @@ declare module '@tanstack/react-router' {
       path: '/diagnostics'
       fullPath: '/settings/diagnostics'
       preLoaderRoute: typeof SettingsDiagnosticsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/connected-apps': {
+      id: '/settings/connected-apps'
+      path: '/connected-apps'
+      fullPath: '/settings/connected-apps'
+      preLoaderRoute: typeof SettingsConnectedAppsRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/billing': {
@@ -1008,6 +1047,7 @@ interface SettingsRouteChildren {
   SettingsArchivedRoute: typeof SettingsArchivedRoute
   SettingsAutomationRoute: typeof SettingsAutomationRoute
   SettingsBillingRoute: typeof SettingsBillingRoute
+  SettingsConnectedAppsRoute: typeof SettingsConnectedAppsRoute
   SettingsDiagnosticsRoute: typeof SettingsDiagnosticsRoute
   SettingsGeneralRoute: typeof SettingsGeneralRoute
   SettingsKeybindingsRoute: typeof SettingsKeybindingsRoute
@@ -1028,6 +1068,7 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsArchivedRoute: SettingsArchivedRoute,
   SettingsAutomationRoute: SettingsAutomationRoute,
   SettingsBillingRoute: SettingsBillingRoute,
+  SettingsConnectedAppsRoute: SettingsConnectedAppsRoute,
   SettingsDiagnosticsRoute: SettingsDiagnosticsRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsKeybindingsRoute: SettingsKeybindingsRoute,
@@ -1048,6 +1089,7 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   ChatRoute: ChatRouteWithChildren,
   ChatLinkRoute: ChatLinkRoute,
+  ConnectAssistantRoute: ConnectAssistantRoute,
   GitRoute: GitRoute,
   KitRoute: KitRoute,
   MacRoute: MacRoute,

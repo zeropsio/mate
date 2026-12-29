@@ -18,9 +18,11 @@ import * as Schema from "effect/Schema";
  * a refusal notice, which HQ sends no link below it; 6 admits a handed-over Draft's own conflict
  * notice (`version` 0), which HQ keeps for no Mate below it; 7 reads what a forced Merge's checks did on
  * main (`mergedChecks`), which HQ sends no link below it; 8 reads a service the project was made with that did not
- * come up (`service`), which HQ sends no link below it.
+ * come up (`service`), which HQ sends no link below it; 9 reads an ask of a person's connected
+ * assistant (`assistant`): an older Mate refuses it (`message-refused`) and HQ sends it again after
+ * that Mate's update.
  */
-export const MATE_MESSAGES_PROTOCOL = 8;
+export const MATE_MESSAGES_PROTOCOL = 9;
 
 /** How long a conversation shows it waits for another Mate's answer at most. */
 export const MATE_ANSWER_WAIT_MS = 24 * 60 * 60_000;
@@ -55,6 +57,14 @@ export const MateMessageFrom = Schema.Struct({
   mateName: Schema.String,
 });
 export type MateMessageFrom = typeof MateMessageFrom.Type;
+
+/**
+ * The connected assistant an ask comes from (an AI app outside Mate its person let ask their
+ * Mates), by the name it gives itself: "ChatGPT", "Claude". It asks for the person who connected
+ * it (`fromOwner`).
+ */
+export const MateMessageAssistant = Schema.Struct({ name: Schema.String });
+export type MateMessageAssistant = typeof MateMessageAssistant.Type;
 
 /**
  * HQ's mark that a person approved sending an ask, named by its approval's id, and who approved it
@@ -170,6 +180,13 @@ const peerFields = {
   kind: Schema.Literals(["ask", "answer", "follow-up"]),
   from: MateMessageFrom,
 };
+/** An ask of a connected assistant: no sending Mate, the assistant and the person it asks for. */
+const assistantFields = {
+  kind: Schema.Literal("ask"),
+  assistant: MateMessageAssistant,
+  /** The Zerops user id of the person who connected the assistant; absent where HQ named none. */
+  fromOwner: Schema.optionalKey(Schema.String),
+};
 const noticeFields = {
   kind: Schema.Literal(NOTICE),
   about: MateMessageAbout,
@@ -194,16 +211,18 @@ const messageFields = {
 /** A message as HQ delivers it on the link (`message` frame). */
 export const MateMessage = Schema.Union([
   Schema.Struct({ ...messageFields, ...peerFields }),
+  Schema.Struct({ ...messageFields, ...assistantFields }),
   Schema.Struct({ ...messageFields, ...noticeFields }),
 ]);
 export type MateMessage = typeof MateMessage.Type;
 
 /**
  * What a message's conversation item carries (`ItemBody.person.from.message`): shown as
- * the sending Mate's row or HQ's notice, never as the person's words.
+ * the sending Mate's row, the connected assistant's or HQ's notice, never as the person's words.
  */
 export const MateMessageItem = Schema.Union([
   Schema.Struct({ ...itemFields, ...peerFields }),
+  Schema.Struct({ ...itemFields, ...assistantFields }),
   Schema.Struct({
     ...itemFields,
     ...noticeFields,
@@ -225,6 +244,13 @@ export type MateSettledNoticeItem = Extract<MateMessageItem, { kind: "notice" }>
  */
 export const mateMessageItemOf = (message: MateMessage): MateMessageItem => {
   if (message.kind === NOTICE) return { id: message.id, kind: message.kind, about: message.about };
+  if ("assistant" in message)
+    return {
+      id: message.id,
+      kind: message.kind,
+      assistant: { name: message.assistant.name },
+      ...(message.fromOwner === undefined ? {} : { fromOwner: message.fromOwner }),
+    };
   return {
     id: message.id,
     kind: message.kind,
@@ -259,9 +285,18 @@ export const mateMessageNamesOf = (
   return own === "" ? { mate, project } : { mate: own, project: mate.slice(0, cut).trim() };
 };
 
-/** How a message names its sender: its Mate's name, else its project's, else "Another Mate". */
-export const mateMessageSenderName = (from: MateMessageFrom): string => {
-  const { mate, project } = mateMessageNamesOf(from);
+/**
+ * How a message that is no notice names its sender: a connected assistant by the name it gives
+ * itself, "An assistant" where it gave none; a Mate by its name, else its project's, else "Another
+ * Mate".
+ */
+export const mateMessageSenderName = (
+  message:
+    | { readonly assistant: MateMessageAssistant }
+    | { readonly from: MateMessageFrom; readonly assistant?: undefined },
+): string => {
+  if (message.assistant !== undefined) return message.assistant.name.trim() || "An assistant";
+  const { mate, project } = mateMessageNamesOf(message.from);
   return mate || project || "Another Mate";
 };
 

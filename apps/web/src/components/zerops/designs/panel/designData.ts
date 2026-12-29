@@ -672,8 +672,9 @@ export function useDesignFilesOf(
 }
 
 /**
- * A design this conversation's own turn works in opens in the panel as a tab of its own, at once
- * (`designMadeHere`): one it makes new, or one that stands, asked for by name. Not while the person
+ * A design this conversation's own turn works in opens in the panel as a tab of its own, at once,
+ * in the window whose words the turn answers (`designMadeHere`): one it makes new, or one that
+ * stands, asked for by name. Not while the person
  * is typing in a field or dragging on the open design; those it worked in as the panel first read
  * the list are left to the chat's row.
  */
@@ -715,7 +716,6 @@ export function useOpenMadeHere(
     decided.current = new Set(answer.decided);
     stood.current = answer.stood;
     if (!first && answer.open !== null)
-      if (answer.front) useRightPanelStore.getState().openDesign(threadRef, answer.open);
-      else useRightPanelStore.getState().openDesignBehind(threadRef, answer.open);
+      useRightPanelStore.getState().openDesign(threadRef, answer.open);
   }, [list, open, session, shown, threadRef, turn]);
 }

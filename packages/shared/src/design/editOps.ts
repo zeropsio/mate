@@ -188,13 +188,14 @@ export function editOps(
     const [from, to] = tree.nodes.get(node)!.range;
     return page.text.slice(from, to);
   };
-  const deleteOf = (node: NodeId): Op => {
+  /** A deletion of a node with all it holds; `alone`: of it alone, what it holds left standing. */
+  const deleteOf = (node: NodeId, alone = false): Op => {
     const at = order.indexOf(node);
     return {
       op: "delete",
       id: idOf(node),
       was: source(node),
-      ids: order.slice(at, at + sizeOf(tree, node)).map(idOf),
+      ids: alone ? [idOf(node)] : order.slice(at, at + sizeOf(tree, node)).map(idOf),
       ...placeOf(node),
     };
   };
@@ -429,9 +430,14 @@ export function editOps(
         const pieceOf = (node: NodeId) =>
           order.slice(order.indexOf(node), order.indexOf(node) + sizeOf(tree, node));
         return [
-          ...outOf(from)
-            .filter((node) => pieceOf(node).every((one) => !kept.has(one)))
-            .map(deleteOf),
+          // One whose elements the words keep elsewhere (a link taken off what it held) goes
+          // alone, dissolved: what it held stands where the words put it.
+          ...outOf(from).map((node) =>
+            deleteOf(
+              node,
+              pieceOf(node).some((one) => kept.has(one)),
+            ),
+          ),
           ...placed(edit.runs, edit.node, false),
           { op: "runs", id: idOf(edit.node), to: named(edit.runs), from: named(from) },
         ];
@@ -450,7 +456,7 @@ export function editOps(
         });
       }
       case "remove":
-        return picked(edit.nodes).map(deleteOf);
+        return picked(edit.nodes).map((node) => deleteOf(node));
       case "move":
         return movesInto(
           picked(edit.nodes),

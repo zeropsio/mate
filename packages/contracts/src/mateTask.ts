@@ -112,6 +112,18 @@ export const BoardSource = Schema.Struct({
 });
 export type BoardSource = typeof BoardSource.Type;
 
+/**
+ * A task a person's connected assistant (ChatGPT, Claude…) added: the name the assistant gives
+ * itself and the title it wrote; its brief is the task's body. It is handed out only once an Owner
+ * or Admin approved it, and has no way back.
+ */
+export const AssistantSource = Schema.Struct({
+  kind: Schema.Literal("assistant"),
+  name: TrimmedNonEmptyString,
+  title: SourceTitle,
+});
+export type AssistantSource = typeof AssistantSource.Type;
+
 /** Where a task came from, as its card draws it. */
 export const MateTaskSource = Schema.Union([
   GithubIssueSource,
@@ -121,6 +133,7 @@ export const MateTaskSource = Schema.Union([
   ScheduleSource,
   ConversationSource,
   BoardSource,
+  AssistantSource,
 ]);
 export type MateTaskSource = typeof MateTaskSource.Type;
 
@@ -131,17 +144,18 @@ export type MateTaskSource = typeof MateTaskSource.Type;
  * agent (`HqTaskStartedRequest`); 4, it also shows its agent the pictures a brief names;
  * 5, it receives the briefs of tasks a person takes on it directly from HQ and acknowledges
  * their stops; 6, it starts the crew a person's Take names on the task itself
- * (`HqTakeTaskRequest.crew`, handed back in the taken task's frame).
+ * (`HqTakeTaskRequest.crew`, handed back in the taken task's frame); 7, it takes a task a connected
+ * assistant added (`AssistantSource`).
  */
-export const MATE_BOARD_PROTOCOL = 6;
+export const MATE_BOARD_PROTOCOL = 7;
 
 /**
  * The least Board protocol a Mate reads a task's source at (`MATE_BOARD_PROTOCOL`): 2 for one put
- * on the Board directly, 1 for every other. A Mate below it cannot take the task, by HQ's hand-out
+ * on the Board directly, 7 for a connected assistant's, 1 for every other. A Mate below it cannot take the task, by HQ's hand-out
  * or a person's Take.
  */
 export function mateBoardProtocolOf(source: MateTaskSource): number {
-  return source.kind === "board" ? 2 : 1;
+  return source.kind === "assistant" ? 7 : source.kind === "board" ? 2 : 1;
 }
 
 /**
@@ -265,8 +279,8 @@ export type MateTaskMessage = typeof MateTaskMessage.Type;
 
 /**
  * Where a task came from, in people's words: "acme/tea-shop#12", "#support on Slack", "#dev on
- * Discord", "the Sentry webhook", "the Weekly upkeep schedule", "a conversation", "the Board" (who put
- * it and whose Mate it was are names the reader's client knows, never the source).
+ * Discord", "the Sentry webhook", "the Weekly upkeep schedule", "ChatGPT", "a conversation", "the
+ * Board" (who put it and whose Mate it was are names the reader's client knows, never the source).
  */
 export function mateTaskSourceLabel(source: MateTaskSource): string {
   switch (source.kind) {
@@ -280,6 +294,8 @@ export function mateTaskSourceLabel(source: MateTaskSource): string {
       return `the ${source.name} webhook`;
     case "schedule":
       return `the ${source.name} schedule`;
+    case "assistant":
+      return source.name;
     case "conversation":
       return "a conversation";
     case "board":
@@ -290,7 +306,7 @@ export function mateTaskSourceLabel(source: MateTaskSource): string {
 /**
  * The way out to where a task came from, and the words on it; none for a schedule's, nor for a
  * conversation's (its way back is a route in Mate, open only to people with access to its Mate),
- * nor for one put on the Board directly: it came from nowhere else.
+ * nor for one put on the Board directly or added by a connected assistant: it came from nowhere else.
  */
 export function mateTaskSourceLink(
   source: MateTaskSource,
@@ -307,6 +323,7 @@ export function mateTaskSourceLink(
     case "schedule":
     case "conversation":
     case "board":
+    case "assistant":
       return null;
   }
 }
@@ -317,9 +334,7 @@ export function mateTaskSourceLink(
  * client names.
  */
 export function mateTaskSourceAuthor(source: MateTaskSource): string | null {
-  return source.kind === "schedule" || source.kind === "conversation" || source.kind === "board"
-    ? null
-    : source.author;
+  return "author" in source ? source.author : null;
 }
 
 /**
