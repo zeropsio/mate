@@ -182,6 +182,30 @@ const keptChanged = (
  * readers saw, a base whose changes would take away anything else is taken only where no other is:
  * nothing a reader never saw goes with a whole-page write.
  */
+/**
+ * Whether `it` is a base a write of `file` can be said on: a page's every element has its id. One
+ * short of ids (a page made empty and filled by ops that did not fold, read so, in a record from
+ * before) is none: a diff on it says changes on things it cannot name, ops with no id.
+ */
+const namesAll = (file: string, it: IdText): boolean =>
+  !isPage(file) || idsOf(it.text, "count").size === it.ids.size;
+
+/**
+ * The pages a write of `file` may be said on: each that names all its elements, and in place of one
+ * that does not, the page as the design holds it now (`standing`), with the design's ids, which a
+ * copy is given at its next put-in anyway.
+ */
+export const basesNamed = (
+  file: string,
+  bases: ReadonlyArray<IdText | null>,
+  standing: IdText | null,
+): ReadonlyArray<IdText | null> =>
+  bases.map((one) => (one === null || namesAll(file, one) ? one : standing));
+
+/** The page an agent last read, where it names all its elements: else none to judge by. */
+export const readNamed = (file: string, it: IdText | null): IdText | null =>
+  it !== null && namesAll(file, it) ? it : null;
+
 export function fewestChanges(
   file: string,
   texts: ReadonlyArray<IdText | null>,

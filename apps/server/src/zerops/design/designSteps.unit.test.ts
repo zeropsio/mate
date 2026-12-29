@@ -59,6 +59,7 @@ import {
   agentLost,
   agentLostLine,
   askersOf,
+  basesNamed,
   anewHeard,
   OWN_CONVERSATION,
 } from "./designSteps.ts";
@@ -428,6 +429,72 @@ describe("a design's steps and saves, as ops on element ids", () => {
     const next = { seat: "id-Juno", clock: 23 };
     const ids = idsAfter(P, broken, diffOps(broken, whole("Six"), next), whole("Six"), next);
     assert.deepStrictEqual([...ids.values()], ["s:id-Juno:23:0", "s:id-Juno:23:1"]);
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts |   bases.map((one) => (one === null || namesAll(file, one) ? one : standing)); →   bases;
+  it("DG-BASESHORT: An agent's whole write of a page whose last reading is short of ids (made empty and filled before, in a record from then) is said on the page as the design holds it: every op names its thing, each element of the write stands exactly once, and Ana's box, drawn after its reading, stands; breaks: the write's step holds ops with no id, it cannot be kept, and from then on its Mate saves nothing", () => {
+    const P = "n0.html";
+    const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "id-Juno" };
+    const html = (body: string) =>
+      `<!doctype html>\n<html>\n<head><title>N</title></head>\n<body class="relative">\n${body}</body>\n</html>\n`;
+    const two = (words: string) =>
+      `  <h1 class="absolute">New ${words}</h1>\n  <p class="absolute">Words ${words}</p>\n`;
+    const made = {
+      step: {
+        seat: "id-Mira",
+        clock: 28,
+        file: P,
+        ops: [{ op: "make" as const, file: P, text: html(two("Mira")) }],
+      },
+    };
+    const box = {
+      seat: "id-Juno.tab",
+      clock: 30,
+      file: P,
+      ops: [
+        {
+          op: "insert" as const,
+          id: "s:id-Juno.tab:30:0",
+          html: '<div class="absolute" data-name="Box">Ana box</div>',
+          parent: "body",
+          after: "s:id-Mira:28:1",
+        },
+      ],
+    };
+    const steps = [made, { step: box, by: ana }];
+    const standing = fileNow(
+      P,
+      null,
+      steps.map(({ step }) => step),
+    ).file!;
+    const reading = { text: html(two("Juno2")), ids: new Map<number, string>() };
+    const after = html(two("Juno12"));
+    const stamp = { seat: "id-Juno", clock: 60 };
+    const said = fewestChanges(P, basesNamed(P, [reading], standing), after, stamp).ops;
+    const ops = theirsStand({
+      file: P,
+      page: standing,
+      steps,
+      after,
+      said,
+      saw: 29,
+      during: new Map([[stepFileKey(box), true]]),
+    });
+    const page = fileNow(P, null, [
+      ...steps.map(({ step }) => step),
+      { ...stamp, file: P, ops },
+    ]).file!;
+    const once = (words: string) => page.text.split(words).length - 1;
+    assert.deepStrictEqual(
+      [
+        ops.every((op) => !("id" in op) || typeof op.id === "string"),
+        once("New Juno12"),
+        once("Words Juno12"),
+        once("Ana box"),
+        new Set(page.ids.values()).size === page.ids.size,
+      ],
+      [true, 1, 1, 1, true],
+    );
   });
 
   // witness: apps/server/src/zerops/design/designSteps.ts |       const live = [...input.mine, ...theirs].flatMap(({ step }) => → const live = [...input.mine, ...input.theirs].flatMap(({ step }) =>

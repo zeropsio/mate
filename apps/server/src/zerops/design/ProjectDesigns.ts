@@ -169,6 +169,8 @@ import {
   drawnOn,
   emptiedAgain,
   fewestChanges,
+  basesNamed,
+  readNamed,
   idsAfter,
   namedApart,
   type PageMoved,
@@ -2008,7 +2010,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               : writer!.conversation === undefined &&
                 step.seat === me &&
                 !("by" in one && one.by !== undefined);
-          const texts =
+          const bases =
             was === undefined && writer !== undefined && person === undefined && aside === undefined
               ? [
                   fileNow(
@@ -2032,6 +2034,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   (held) => idTextOf(file, held),
                 );
           const standing = yield* idTextOf(there, record.folder[there]);
+          // A base short of ids for its elements is none: the write is said on the page as the
+          // design holds it, with the design's ids (what its copy is given at its next put-in).
+          const texts = basesNamed(there, bases, standing);
           const first = fewestChanges(there, texts, now.text, stamp);
           // A write in the design's folder that changed nothing of what it was made on, while the
           // bytes are not what the steps hold: the difference against what the steps hold is the
@@ -2098,7 +2103,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 : writer.saw(there);
           // Judged by the steps known, and by what the page holds that its last reading did not,
           // where the log no longer reaches back to that reading (`judgedSteps`).
-          const seen = gone || reading === undefined ? null : yield* idTextOf(file, reading);
+          const seen = readNamed(
+            file,
+            gone || reading === undefined ? null : yield* idTextOf(file, reading),
+          );
           const law =
             was === undefined ? steps : judgedSteps(there, steps, seen && { saw, seen }, standing);
           const during = new Map(
