@@ -207,6 +207,7 @@ export const attach = async (
   const watcher = await watchEntries({
     everyMs: LOOK_FOR_ENTRIES_MS,
     computers: () => addressesKept(paths),
+    onlyComputers: (address) => isOwnKeyAddress(paths, address),
     entered: comes,
     // Nobody hears who comes: the computer dials again, and is heard by the next watcher.
     deaf: () => process.exit(1),
@@ -246,7 +247,7 @@ export const attach = async (
     return entered(
       paths,
       hello.id,
-      last ?? noteEntry(paths, { at: Date.now(), way: stands }),
+      { ...(last ?? noteEntry(paths, { at: Date.now(), way: stands })), way: stands },
       true,
     );
   }

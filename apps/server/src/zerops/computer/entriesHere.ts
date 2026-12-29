@@ -13,6 +13,7 @@ import * as NodeFS from "node:fs";
 import { ask, openLink } from "./client.ts";
 import {
   addressesKept,
+  isOwnKeyAddress,
   entriesKept,
   type Entry,
   type EntryWay,
@@ -51,6 +52,7 @@ export const startEntries = (paths: ComputerPaths): void => {
     watchEntries({
       everyMs: LOOK_MS,
       computers: () => addressesKept(paths),
+      onlyComputers: (address) => isOwnKeyAddress(paths, address),
       waitsForAny: true,
       entered: (entry) => {
         console.info("[entries]", JSON.stringify(entry));
