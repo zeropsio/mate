@@ -12,17 +12,19 @@ const LOGOS = [
 
 /**
  * A connected assistant (an AI app outside Mate) on its tile: its maker's logo, else its name's first
- * letter. The name is what the assistant says of itself, so where trust is decided the host it
- * returns to stands beside it.
+ * letter. The name is what the assistant says of itself: where its host does not back it
+ * (`assistantNamed`), `backed` is false and no maker's logo is drawn, whatever words it holds.
  */
 export function AssistantMark({
   name,
   size,
+  backed = true,
 }: {
   readonly name: string;
+  readonly backed?: boolean;
   readonly size?: React.ComponentProps<typeof LogoTile>["size"];
 }) {
-  const Logo = LOGOS.find(({ word }) => word.test(name))?.Logo;
+  const Logo = backed ? LOGOS.find(({ word }) => word.test(name))?.Logo : undefined;
   return (
     <LogoTile size={size}>
       {Logo === undefined ? (name.trim().charAt(0) || "?").toUpperCase() : <Logo />}

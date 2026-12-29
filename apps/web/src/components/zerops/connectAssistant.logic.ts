@@ -8,7 +8,7 @@
 /** The makers whose apps people connect, by the hosts their sign-ins return to (and their subdomains). */
 const MAKER_HOSTS = ["chatgpt.com", "openai.com", "claude.ai", "claude.com", "grok.com", "x.ai"];
 
-/** This computer: where a command-line tool's sign-in returns to. */
+/** The person's own computer: where a command-line tool's sign-in returns to. */
 function isLoopback(hostname: string): boolean {
   return (
     hostname === "localhost" || hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/u.test(hostname)
@@ -42,8 +42,8 @@ export interface AssistantNamed {
   readonly lead: string;
   /** The other of the two, under the question; `null` where there is nothing more to say. */
   readonly line: string | null;
-  /** What its mark is drawn from: a maker's logo only where the host is that maker's. */
-  readonly mark: string;
+  /** Whether the host backs the name: only then does its mark show a maker's logo. */
+  readonly backed: boolean;
 }
 
 /** How the page names the app that asks. */
@@ -54,10 +54,10 @@ export function assistantNamed(request: {
   const name = request.name.trim();
   const host = request.returnHost.trim();
   const hostname = hostnameOf(host);
-  const known =
-    hostname !== null &&
-    (isLoopback(hostname) ||
-      MAKER_HOSTS.some((maker) => hostname === maker || hostname.endsWith(`.${maker}`)));
-  if (known && name !== "") return { lead: name, line: host, mark: name };
-  return { lead: host, line: name === "" ? null : `Calls itself ${name}`, mark: host };
+  if (hostname !== null && name !== "") {
+    if (isLoopback(hostname)) return { lead: name, line: "On your computer", backed: true };
+    if (MAKER_HOSTS.some((maker) => hostname === maker || hostname.endsWith(`.${maker}`)))
+      return { lead: name, line: host, backed: true };
+  }
+  return { lead: host, line: name === "" ? null : `Calls itself ${name}`, backed: false };
 }

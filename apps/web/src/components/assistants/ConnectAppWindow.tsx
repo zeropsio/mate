@@ -20,6 +20,7 @@ import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
+import { assistantNamed } from "../zerops/connectAssistant.logic";
 import { AssistantMark } from "./AssistantMark";
 import {
   CONNECT_APPS,
@@ -171,6 +172,7 @@ function AppSteps({
   readonly address: string;
   readonly connected: Pick<ConnectedApp, "name" | "returnHost"> | null;
 }) {
+  const named = connected === null ? null : assistantNamed(connected);
   return (
     <div className="flex flex-col gap-4">
       <FlowSurface>
@@ -204,7 +206,7 @@ function AppSteps({
           })}
         </ol>
       </FlowSurface>
-      {connected === null ? (
+      {named === null ? (
         <Row
           lead={<Spinner size="md" tone="muted" />}
           role="status"
@@ -217,11 +219,11 @@ function AppSteps({
         />
       ) : (
         <Row
-          lead={<AssistantMark name={connected.name} size="sm" />}
-          meta={connected.returnHost}
+          lead={<AssistantMark backed={named.backed} name={named.lead} size="sm" />}
+          meta={named.line}
           role="status"
           size="sm"
-          title={`${connected.name} is connected`}
+          title={`${named.lead} is connected`}
         />
       )}
     </div>

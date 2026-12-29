@@ -27,8 +27,13 @@ it("MN-ASSISTANT-HOST-LEADS: An app whose sign-in returns to a host none of the 
   expect(assistantNamed({ name: "ChatGPT", returnHost: "notchatgpt.com" })).toEqual({
     lead: "notchatgpt.com",
     line: "Calls itself ChatGPT",
-    mark: "notchatgpt.com",
+    backed: false,
   });
+  // The lookalike's mark is a letter: its host holds the maker's name, and draws no logo.
+  const mark = (state: string) =>
+    drawn(state).split('data-slot="logo-tile"')[1]?.split("</span>")[0];
+  expect(mark("ask")).toContain("<svg");
+  expect(mark("ask-unknown-host")).not.toContain("<svg");
 });
 
 // witness: apps/web/src/components/zerops/ConnectAssistantPage.tsx | {shown.request === null ? GENERIC_APP : assistantNamed(shown.request).lead}. → {GENERIC_APP}.

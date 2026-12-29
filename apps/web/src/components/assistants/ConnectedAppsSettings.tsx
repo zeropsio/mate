@@ -92,7 +92,7 @@ export function ConnectedAppsView({
       {assistants.mine.length === 0 ? (
         <SettingsLines>
           <EmptyState action={connect} size="section">
-            Look at your projects and ask your Mates from ChatGPT, Claude, Grok or your terminal.
+            See your projects and ask your Mates from ChatGPT, Claude, Grok or your terminal.
           </EmptyState>
         </SettingsLines>
       ) : (
@@ -130,7 +130,7 @@ function AppRow({
   const named = assistantNamed(assistant);
   const line = [
     named.line,
-    assistant.mayAsk ? "Looks and asks" : "Only looks",
+    assistant.mayAsk ? "Can ask your Mates" : "Only sees your projects",
     usedWords(assistant.usedOn, today),
   ]
     .filter((part) => part !== null)
@@ -159,7 +159,7 @@ function AppRow({
       description={
         removal.failure === null ? line : <Failure cause={removal.failure} size="line" />
       }
-      lead={<AssistantMark name={named.mark} />}
+      lead={<AssistantMark backed={named.backed} name={named.lead} />}
       title={named.lead}
     />
   );

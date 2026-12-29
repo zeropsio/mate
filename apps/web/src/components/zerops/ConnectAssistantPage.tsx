@@ -22,7 +22,7 @@ import { RadioCard, RadioGroup } from "../ui/radio-group";
 import { Spinner, SpinnerOver } from "../ui/spinner";
 import { StatusPage } from "../ui/status-page";
 import { Text } from "../ui/text";
-import { assistantNamed, followedAddress } from "./connectAssistant.logic";
+import { type AssistantNamed, assistantNamed, followedAddress } from "./connectAssistant.logic";
 
 /** What the page shows. */
 export type ConnectAssistantShown =
@@ -115,10 +115,10 @@ export function ConnectAssistantPage({ request }: { readonly request: string | n
 }
 
 /** The app's mark beside Mate's. */
-function Marks({ mark }: { readonly mark: string }) {
+function Marks({ named }: { readonly named: AssistantNamed }) {
   return (
     <span className="flex items-center gap-3">
-      <AssistantMark name={mark} size="xl" />
+      <AssistantMark backed={named.backed} name={named.lead} size="xl" />
       <LinkIcon aria-hidden="true" className="size-4 text-muted-foreground" />
       <LogoTile size="xl">
         <MateMark />
@@ -161,14 +161,14 @@ export function ConnectAssistantView({
         />
       );
     case "connected": {
-      const { lead, mark } = assistantNamed(shown.request);
+      const named = assistantNamed(shown.request);
       return (
         <StatusPage
           data-connect-assistant="connected"
-          mark={<Marks mark={mark} />}
-          title={`${lead} is connected`}
+          mark={<Marks named={named} />}
+          title={`${named.lead} is connected`}
         >
-          <p>Go back to {lead}.</p>
+          <p>Go back to {named.lead}.</p>
         </StatusPage>
       );
     }
@@ -229,7 +229,7 @@ function AskCard({
       }
       data-connect-assistant="ask"
       footer={failure === null ? null : <Failure cause={failure} size="line" />}
-      mark={<Marks mark={named.mark} />}
+      mark={<Marks named={named} />}
       title={`Let ${named.lead} use Mate${organization === null ? "" : ` in ${organization}`}?`}
     >
       {named.line === null ? null : <p>{named.line}</p>}
@@ -240,11 +240,11 @@ function AskCard({
           onValueChange={(value) => setMayAsk(value === "ask")}
           value={mayAsk ? "ask" : "look"}
         >
-          <RadioCard title="Look and ask my Mates" value="ask" />
-          <RadioCard title="Only look" value="look" />
+          <RadioCard title="See my projects and ask my Mates" value="ask" />
+          <RadioCard title="Only see my projects" value="look" />
         </RadioGroup>
       ) : (
-        <p>It asks only to look.</p>
+        <p>It only asks to see your projects.</p>
       )}
       <Text render={<p />} variant="remark">
         It can't accept, merge or release.
