@@ -182,12 +182,16 @@ const shownAfter = (state: ConversationState, run: RunRecord, ordinal: number): 
       ordinalOf(item.id) > ordinal,
   );
 
+/** A refusal returns the message to its sender. Only the person can send it again. */
+const canResendAutomatically = (run: RunRecord): boolean =>
+  run.personBody?.delivery.state !== "refused";
+
 /**
  * A live run whose own words the agent gave no sign of having read: still on their way, or their
  * turn began and nothing came of it, not even its taking a message sent into that turn since.
  */
 export const unheardRun = (state: ConversationState, run: RunRecord): boolean => {
-  if (!needsPrepare(run)) return false;
+  if (!needsPrepare(run) || !canResendAutomatically(run)) return false;
   if (run.state === "sending") return true;
   return (
     run.state === "running" &&
@@ -217,6 +221,7 @@ const unheardBefore = (state: ConversationState, run: RunRecord): RunRecord | un
   const before = run.joins === null ? undefined : state.runs[run.joins];
   if (!goesOn || before === undefined || before.maintenance || !needsPrepare(before))
     return undefined;
+  if (isLimitResume(run) && !canResendAutomatically(before)) return undefined;
   const lost =
     before.end?.kind === "crashed" ||
     before.end?.kind === "cut-by-restart" ||
@@ -297,7 +302,7 @@ export const resumesUnheard = (
 ): boolean => {
   const run = wake.joins === null ? undefined : state.runs[wake.joins];
   if (run?.end?.kind !== "usage-limit" || run.maintenance || shownIn(state, run)) return false;
-  return saysUnheard(state, run);
+  return canResendAutomatically(run) && saysUnheard(state, run);
 };
 
 /**

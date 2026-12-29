@@ -6,6 +6,7 @@ import { lastEndedRun } from "./state.ts";
 import {
   atWork,
   ended,
+  fired,
   opened,
   play,
   prepared,
@@ -16,6 +17,7 @@ import {
   settled,
   signal,
   stop,
+  T0,
   turnEnded,
   withdraw,
 } from "../testing/scene.ts";
@@ -244,6 +246,30 @@ it("ED-STEER-OWN: A message that went into the agent's own turn and was refused,
     expect(said.state.runs[r(2)]?.personBody?.delivery).toMatchObject({ state: "refused", why });
   }
   expect(play([...inOwnTurn, took, stop(), dropped]).events).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | run.personBody?.delivery.state !== "refused"; → true;
+it("ED-STEER-REFUSED-RESUME: If the agent refuses a message in its own silent turn, a restart or a usage reset continues the work without sending that message again", () => {
+  const refused = [
+    ...inOwnTurn,
+    settled(itemId(r(2), 1), "provider.steer", { kind: "failed", reason: "gone" }),
+  ];
+  expect(play([...refused, restart]).state.runs[r(2)]).toMatchObject({
+    end: { kind: "cut-by-restart" },
+    personBody: { delivery: { state: "refused" } },
+  });
+  const reset = T0 + 3_600_000;
+  const resumed = play([
+    ...refused,
+    signal({ kind: "usage-limit", resetsAt: reset, parks: true }),
+    settled("s1", "session.close", { kind: "ok" }),
+    fired("usage-resume", r(2), reset),
+    prepared(3),
+    opened(3, { session: "s2" }),
+  ]);
+  expect(resumed.effects).toMatchObject([
+    { kind: "provider.send", payload: { text: expect.not.stringContaining("next") } },
+  ]);
 });
 
 // witness: apps/server/src/engine/domain/evolve.ts | const unjoined = unsent → const unjoined = unsent && folded === null
