@@ -1221,8 +1221,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       reader: `${RUNTIME}/work/workStep.ts`,
       fields: [
         "HqChange.state",
-        "HqChange.adding",
-        "HqChange.mergeRoute",
+        "HqChangeRepo.mergeRoute",
         "HqChange.checksGivenUp",
         // Which of a work's builds failed: its step and its card's mark say whether it failed.
         "HqWorkRow.failed",
@@ -2123,7 +2122,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     restricted: ["releaseFailureWords"],
     inputs: {
       reader: `${RUNTIME}/releaseFacts.ts`,
-      fields: ["ProjectFlowRow.rollBack", "ReleaseRollout.leftOut"],
+      fields: ["FlowReleaseRow.rollBack", "ReleaseRollout.leftOut"],
     },
     wireTypes: [
       "CompareCommit",
@@ -2513,9 +2512,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "crew run standing",
     owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
-    answer: ["crewRunStanding", "crewRunActive", "crewWaitLine"],
+    answer: ["crewRunStanding", "crewRunActive", "crewWaitLine", "digestNeeds"],
     derive: [],
-    inputs: { reader: `${RUNTIME}/crew/crewRunStanding.ts`, fields: ["CrewDigest.needsYou"] },
+    inputs: {
+      reader: `${RUNTIME}/crew/crewRunStanding.ts`,
+      fields: ["CrewDigest.waits", "CrewDigest.attention", "CrewDigest.readyTasks"],
+    },
     wireTypes: ["CrewDigest"],
   },
   {
@@ -3218,7 +3220,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "workStageMark",
     ],
     derive: [],
-    inputs: { reader: `${PROJECTIONS}/stageStanding.ts`, fields: ["HqChange.stands"] },
+    inputs: { reader: `${PROJECTIONS}/stageStanding.ts`, fields: ["HqWorkVerdict.stands"] },
     wireTypes: ["HqDeployAnswer", "HqPreview", "HqPushNavigationJob", "StopBuildPin"],
   },
   {

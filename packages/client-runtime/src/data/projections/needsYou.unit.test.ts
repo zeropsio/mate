@@ -376,7 +376,7 @@ it("PJ-CREWATREST: A crew's ask is the bell's while its Mate's word is of now, t
   });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const ready = current ? overview.readyTasks : []; →   const ready = current && overview.personLands ? overview.readyTasks : [];
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const ready = asked.filter((need) => need.kind === "ready-to-land"); →   const ready = asked.filter((need) => need.kind === "ready-to-land" && overview?.personLands);
 it("PJ-READYEACH: Needs you lists each finished piece the Mate sends as waiting on the person, whatever the landing of the run of the crew it shows; breaks: a piece another crew's stopped run left, or one its lead did not take, waits on the person while Needs you and the bell say nothing", () => {
   const { store, read } = account();
   const mate: MateLiveView = {

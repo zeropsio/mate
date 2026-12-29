@@ -257,7 +257,7 @@ it("GA-TASKSTANDS: What HQ says of a task is drawn by any window, while where a 
 it("GA-MAPVIEW: The guard cache keys a file by the map's lines whose words stand in it, a joined name included; breaks: every landing that adds a line to the map has the whole client linted again", () => {
   const answer = ownerMapAnswer(webPath, releaseCode);
   expect(answer).toContain("releaseFailureOf");
-  expect(answer).toContain("ProjectFlowRow.rollBack");
+  expect(answer).toContain("FlowReleaseRow.rollBack");
   expect(answer).not.toContain("crewRunStanding");
   expect(ownerMapAnswer(webPath, `read.fact("hqApp" + "Detail", id);`)).toContain(
     "hqAppDetail/repos",

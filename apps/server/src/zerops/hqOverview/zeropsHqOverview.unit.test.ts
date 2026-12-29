@@ -710,8 +710,114 @@ it("HO5: A crewmate's chat is never listed among the person's chats; the crew di
       },
     ],
     readyTasks: [{ id: "task-1", owner: "backend", title: "task-1" }],
+    waits: [
+      {
+        id: "question:task-2",
+        crew: "main",
+        kind: "question",
+        handle: "backend",
+        since: "2026-10-02T09:00:00Z",
+        title: "task-2",
+      },
+      {
+        id: "ready-to-land:task-1",
+        crew: "main",
+        kind: "ready-to-land",
+        handle: "backend",
+        since: "2026-10-02T09:10:00Z",
+        task: "task-1",
+        title: "task-1",
+        login: "claudeAgent-work",
+      },
+      {
+        id: "lead",
+        crew: "main",
+        kind: "chat",
+        handle: "lead",
+        since: "2026-10-01T00:00:00Z",
+      },
+    ],
     personLands: true,
   });
+});
+
+/** What the digest of these crews says waits, the first of them the one it shows. */
+const crewDigestOf = (threads: ReadonlyArray<EngineChat>, crews: ReadonlyArray<CrewSnapshot>) => {
+  const { crew } = decodeOverview(
+    mateOverviewOf({
+      identity: IDENTITY,
+      threads,
+      conversations: [],
+      auth: NO_LOGINS,
+      crew: crews[0]!,
+      crews,
+    }),
+  );
+  if (crew.status !== "applied") throw new Error("The digest shows no crew.");
+  return crew;
+};
+
+/** A row of a stopped piece, as the crew's record raises it. */
+const stalledRow = (id: string, handle: string | null) => ({
+  id: `stalled:${id}`,
+  kind: "stalled" as const,
+  handle,
+  taskId: id,
+  text: null,
+  paths: [],
+  host: null,
+  at: "2026-10-02T09:30:00Z",
+});
+
+const crewOfTwo = (crewId: string, fields: object) =>
+  decodeCrew({ ...CREW_OFF_SNAPSHOT, crewId, status: "applied", crew: CREW.crew, ...fields });
+
+const SEAT_LOGIN = { id: "claudeAgent", agent: "claude-code" } as const;
+
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts |   return waits.slice(0, MATE_CREW_BOUNDS.waits); →   return waits.slice(0, MATE_CREW_BOUNDS.attention);
+it("HO-WAITSALL: A Mate's crew digest names every wait of every crew, its rows in the Mate's order and then the conversations of whichever crew's crewmate asks, each with its crew, while the list an older reader has keeps its eight; breaks: a Mate with nine stopped pieces hides the ninth, and a question in another crew's crewmate's conversation never reaches its person", () => {
+  const pieces = Array.from({ length: 9 }, (_, index) => `task-${String(index + 1)}`);
+  const digest = crewDigestOf(
+    [chat("theos-chat", { hasPendingUserInput: true }, QUESTION)],
+    [
+      crewOfTwo("main", {
+        crewmates: [crewmate("backend", "writer", null, SEAT_LOGIN)],
+        board: { tasks: pieces.map((id) => task(id, "backend", "working")) },
+        attention: pieces.map((id) => stalledRow(id, "backend")),
+      }),
+      crewOfTwo("crew2", { crewmates: [crewmate("theo", "writer", "theos-chat", SEAT_LOGIN)] }),
+    ],
+  );
+  expect(digest.waits?.map(({ id, crew, kind, title }) => [id, crew, kind, title])).toEqual([
+    ...pieces.map((id) => [`stalled:${id}`, "main", "stalled", id]),
+    ["theo", "crew2", "chat", undefined],
+  ]);
+  expect(digest.attention).toHaveLength(8);
+});
+
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts |       settled.add(handle); →
+it("HO-WAITSONCE: A crewmate's conversation waits once however many crews seat it, and not where a row names it, a row with nobody its crew seats naming the lead, or its turn runs; breaks: one question counts twice in Needs you, or a crewmate at work reads as waiting", () => {
+  const asking = ["theo", "mira", "lead", "ines"].map((handle) =>
+    chat(`${handle}-chat`, { hasPendingUserInput: true }, QUESTION),
+  );
+  const seat = (handle: string, kind: "lead" | "writer" = "writer") =>
+    crewmate(handle, kind, `${handle}-chat`, SEAT_LOGIN);
+  const digest = crewDigestOf(asking, [
+    crewOfTwo("main", {
+      crewmates: [seat("lead", "lead"), seat("theo"), seat("mira")],
+      board: { tasks: [task("task-1", "mira", "working"), task("task-2", "mira", "working")] },
+      attention: [stalledRow("task-1", "mira"), stalledRow("task-2", null)],
+    }),
+    crewOfTwo("crew2", {
+      crewmates: [seat("theo"), seat("mira"), seat("ines")],
+      pulse: { kind: "works", since: "2026-10-02T09:00:00Z", who: ["ines"] },
+    }),
+  ]);
+  expect(digest.waits?.map(({ id, crew }) => [id, crew])).toEqual([
+    ["stalled:task-1", "main"],
+    ["stalled:task-2", "main"],
+    ["theo", "main"],
+  ]);
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | if (!seated.has(mate.handle) && !others.has(mate.handle)) others.set(mate.handle, mate); → if (!others.has(mate.handle)) others.set(mate.handle, mate);

@@ -97,6 +97,36 @@ it("CA-ONELINE: A Mate with several crews has one line: the crew that needs its 
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |     const need = needs.find((each) => each.crew === crew); →     const need = needs.find((each) => each.crew === crew && each.kind !== "ready-to-land");
+it("CP-FIRSTWAIT: A crew's line says what the crew names first, a finished piece before a stopped one where the Mate's record has it first, and names another crew's crewmate whose conversation asks; breaks: the project's card says a builder needs you while the run's card asks to land what is done", () => {
+  const still = pulse("still");
+  const old = digest([row("main", still), row("side", still)], {
+    attention: [{ id: "stalled:t2", kind: "stalled", handle: "juno", crew: "main" }],
+    readyTasks: [{ id: "t1", owner: "theo", title: "Prices" }],
+  });
+  const read = {
+    ...old,
+    waits: [
+      {
+        id: "ready-to-land:t1",
+        crew: "main",
+        kind: "ready-to-land",
+        handle: "theo",
+        since: SINCE,
+        task: "t1",
+        title: "Prices",
+      },
+      { id: "stalled:t2", crew: "main", kind: "stalled", handle: "juno", since: SINCE },
+      { id: "bo", crew: "side", kind: "chat", handle: "bo", since: SINCE },
+    ],
+  };
+  expect(lines(read).map(({ crewId, words }) => [crewId, words])).toEqual([
+    ["main", "Theo's piece waits for your review"],
+    ["side", "Bo needs you"],
+  ]);
+  expect(lines(old).map(({ words }) => words)[0]).toBe("Juno needs you");
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewPieceTime.ts | return runs && !stands ? { since } : null; → return runs ? { since } : null;
 it("CA-HELDCLOCK: A piece whose builder a used-up plan holds counts no time, while one whose crewmate works on that plan does; breaks: a crew that stands at its limit reads as at work for days", () => {
   const fixture = crewSnapshotFixture();

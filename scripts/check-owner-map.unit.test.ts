@@ -8,6 +8,7 @@ import {
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { parseSync, type Expression, type TSType, type TSSignature } from "oxc-parser";
 import { expect, it } from "vite-plus/test";
 import {
   baselineOf,
@@ -163,7 +164,7 @@ it("GA29: A map row pointing to a missing owner path or export is refused", () =
   ]);
 });
 
-// witness: oxlint-plugin-t3code/ownerMap.ts |     inputs: { reader: `${RUNTIME}/crew/crewRunStanding.ts`, fields: ["CrewDigest.needsYou"] }, →
+// witness: oxlint-plugin-t3code/ownerMap.ts |       fields: ["CrewDigest.waits", "CrewDigest.attention", "CrewDigest.readyTasks"], →       fields: [],
 it("GA36: Every fact that was computed apart in several places names its raw inputs and their one reader; breaks: a duplicated fact loses its inputs and a copy under a new name passes the gate", () => {
   const facts = [
     "addresses and place names",
@@ -183,6 +184,147 @@ it("GA36: Every fact that was computed apart in several places names its raw inp
     ).map((row) => row.concept),
   );
   expect(facts.filter((fact) => !guarded.has(fact))).toEqual([]);
+});
+
+/** The fields each named type or schema of the client and its packages declares, by its name. */
+function declaredFields(names: ReadonlySet<string>) {
+  type Declared = { readonly type?: TSType; readonly members?: ReadonlyArray<TSSignature> } & {
+    readonly parents?: ReadonlyArray<string>;
+    readonly schema?: Expression;
+  };
+  const root = NodePath.resolve(import.meta.dirname, "..");
+  const files = ["packages/*/src/**/*.ts", "apps/web/src/**/*.ts"]
+    .flatMap((glob) => NodeFS.globSync(glob, { cwd: root }))
+    .filter((path) => !/\.(?:unit\.)?test\.ts$/u.test(path));
+  const sources = files.map((path) => [
+    path,
+    NodeFS.readFileSync(NodePath.join(root, path), "utf8"),
+  ]);
+  const read = new Map<string, ReadonlyArray<Declared>>();
+  const declarations = (name: string): ReadonlyArray<Declared> => {
+    const known = read.get(name);
+    if (known !== undefined) return known;
+    const declares = new RegExp(`(?:interface|type|const) ${name}\\b`, "u");
+    const found = sources.flatMap(([path, source]): ReadonlyArray<Declared> => {
+      if (!declares.test(source!)) return [];
+      return parseSync(path!, source!).program.body.flatMap(
+        (statement): ReadonlyArray<Declared> => {
+          const node =
+            statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
+          if (node?.type === "TSInterfaceDeclaration" && node.id.name === name)
+            return [
+              {
+                members: node.body.body,
+                parents: node.extends.flatMap(({ expression }) =>
+                  expression.type === "Identifier" ? [expression.name] : [],
+                ),
+              },
+            ];
+          if (node?.type === "TSTypeAliasDeclaration" && node.id.name === name)
+            return [{ type: node.typeAnnotation }];
+          if (node?.type !== "VariableDeclaration") return [];
+          return node.declarations.flatMap(({ id, init }) =>
+            id.type === "Identifier" && id.name === name && init !== null ? [{ schema: init }] : [],
+          );
+        },
+      );
+    });
+    read.set(name, found);
+    return found;
+  };
+  const membersOf = (members: ReadonlyArray<TSSignature>) =>
+    members.flatMap((member) =>
+      member.type === "TSPropertySignature" && member.key.type === "Identifier"
+        ? [member.key.name]
+        : [],
+    );
+  const seen = new Set<string>();
+  const fieldsOf = (name: string): ReadonlyArray<string> => {
+    if (seen.has(name)) return [];
+    seen.add(name);
+    return declarations(name).flatMap(({ members = [], parents = [], type, schema }) => [
+      ...membersOf(members),
+      ...parents.flatMap(fieldsOf),
+      ...(type === undefined ? [] : typeFields(type)),
+      ...(schema === undefined ? [] : schemaFields(schema)),
+    ]);
+  };
+  const typeFields = (type: TSType): ReadonlyArray<string> => {
+    switch (type.type) {
+      case "TSTypeLiteral":
+        return membersOf(type.members);
+      case "TSUnionType":
+      case "TSIntersectionType":
+        return type.types.flatMap(typeFields);
+      case "TSLiteralType":
+        return type.literal.type === "Literal" ? [String(type.literal.value)] : [];
+      case "TSTypeQuery": {
+        // `typeof HqChange.Type`: the schema of that name.
+        const name = /^\w+/u.exec(sourceOf(type))?.[0];
+        return name === undefined ? [] : fieldsOf(name);
+      }
+      case "TSTypeReference": {
+        const params = type.typeArguments?.params ?? [];
+        if (type.typeName.type !== "Identifier") return [];
+        // A picked field is named in the pick; what is left of a type keeps the type's own.
+        if (type.typeName.name === "Pick") return params.slice(1).flatMap(typeFields);
+        if (["Omit", "Readonly", "Partial"].includes(type.typeName.name))
+          return params.slice(0, 1).flatMap(typeFields);
+        return fieldsOf(type.typeName.name);
+      }
+      default:
+        return [];
+    }
+  };
+  const sourceOf = (type: Extract<TSType, { type: "TSTypeQuery" }>) => {
+    let name = type.exprName;
+    while (name.type === "TSQualifiedName") name = name.left;
+    return name.type === "Identifier" ? name.name : "";
+  };
+  const schemaFields = (node: Expression): ReadonlyArray<string> => {
+    switch (node.type) {
+      case "Identifier":
+        return fieldsOf(node.name);
+      case "MemberExpression":
+        return schemaFields(node.object);
+      case "ObjectExpression":
+        return node.properties.flatMap((property) =>
+          property.type === "SpreadElement"
+            ? schemaFields(property.argument)
+            : property.key.type === "Identifier"
+              ? [property.key.name]
+              : [],
+        );
+      case "CallExpression":
+        // `Schema.Struct({…})` by its fields, `HqChangeRecord.pipe(…)` by what it pipes.
+        return [node.callee, ...node.arguments.slice(0, 1)].flatMap((part) =>
+          part.type === "SpreadElement" ? [] : schemaFields(part),
+        );
+      default:
+        return [];
+    }
+  };
+  return new Map(
+    [...names].map((name) => {
+      seen.clear();
+      return [name, new Set(fieldsOf(name))];
+    }),
+  );
+}
+
+// witness: oxlint-plugin-t3code/ownerMap.ts |       fields: ["CrewDigest.waits", →       fields: ["CrewDigest.needsYou", "CrewDigest.waits",
+it("GA-FIELDEXISTS: Every raw field the map guards is a field its type has; breaks: a field renamed or never there leaves its fact unguarded while the map says it is", () => {
+  const guarded = OWNER_MAP.flatMap((row) => row.inputs?.fields ?? []).filter((field) =>
+    /^[A-Z]/u.test(field),
+  );
+  const typeOf = (field: string) => field.slice(0, field.indexOf("."));
+  const fields = declaredFields(new Set(guarded.map(typeOf)));
+  expect(guarded).toContain("CrewDigest.waits");
+  expect(
+    guarded.filter(
+      (field) => fields.get(typeOf(field))?.has(field.slice(field.indexOf(".") + 1)) !== true,
+    ),
+  ).toEqual([]);
 });
 
 const wire = [

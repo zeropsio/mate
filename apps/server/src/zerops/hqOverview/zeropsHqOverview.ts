@@ -16,6 +16,7 @@ import {
   crewNeedKind,
   ProviderDriverKind,
   type ConversationRow,
+  type CrewAttention,
   type CrewSnapshot,
   type Crewmate,
   type OrchestrationThreadShell,
@@ -27,6 +28,7 @@ import {
 } from "@t3tools/contracts";
 import { rowKind } from "@t3tools/shared/conversationKind";
 import {
+  type CrewDigestWait,
   MATE_CONNECTIONS_ROWS_MAX,
   MATE_CREW_BOUNDS,
   linkFrameBytes,
@@ -475,12 +477,90 @@ const newestSaid = (crews: ReadonlyArray<CrewSnapshot>) => {
   return newest === null ? {} : { said: newest };
 };
 
+/** A crew beside how its rows and pieces are keyed: another crew's than the one shown carry its id. */
+interface CrewWaiting {
+  readonly of: CrewSnapshot;
+  readonly key: (id: string) => string;
+}
+
+/** The work a row waits on, by its title: its piece, or for the lead's plan the crew's task. */
+const waitTitleOf = (of: CrewSnapshot, row: CrewAttention): string | null =>
+  textOf(
+    row.taskId !== null
+      ? of.board.tasks.find((task) => task.id === row.taskId)?.title
+      : row.kind === "plan"
+        ? of.crew?.briefTitle
+        : undefined,
+    MATE_TITLE_MAX,
+  );
+
+/** The conversations that ask their person: a stopped one speaks through its crew (`crewmateKindOf`). */
+const CHAT_ASKS: ReadonlySet<MateThreadKind> = new Set(["approval", "input", "planReady"]);
+
+/**
+ * Everything the Mate's crews wait on the person for: each crew's rows in its record's order, then
+ * its crewmates' conversations that ask. A crewmate is one across the crews that seat it, so its
+ * conversation waits once, and not where a row already names it or its turn runs. A finished piece
+ * names its builder's work, not a question of theirs, so it leaves their conversation listed.
+ */
+function crewWaitsOf(
+  waiting: ReadonlyArray<CrewWaiting>,
+  byId: ReadonlyMap<string, EngineChat>,
+): ReadonlyArray<CrewDigestWait> {
+  const settled = new Set(
+    waiting.flatMap(({ of }) => {
+      const { pulse, crewmates, attention } = of;
+      const lead = crewmates.find((mate) => mate.kind === "lead") ?? crewmates[0];
+      const named = attention
+        .filter((row) => row.kind !== "ready-to-land")
+        .map(({ handle }) =>
+          crewmates.some((mate) => mate.handle === handle) ? handle : lead?.handle,
+        );
+      return [...named, ...(pulse === undefined || pulse.kind === "unknown" ? [] : pulse.who)];
+    }),
+  );
+  const waits: Array<CrewDigestWait> = [];
+  for (const { of, key } of waiting) {
+    for (const row of of.attention) {
+      const title = waitTitleOf(of, row);
+      const piece = row.kind === "ready-to-land" ? row.taskId : null;
+      const builder = of.crewmates.find((mate) => mate.handle === row.handle);
+      const login = piece === null || builder === undefined ? null : loginKeyOf(builder.login);
+      waits.push({
+        id: key(row.id),
+        crew: of.crewId,
+        kind: crewNeedKind(row),
+        handle: row.handle,
+        since: row.at,
+        ...(piece === null ? {} : { task: key(piece) }),
+        ...(title === null ? {} : { title }),
+        ...(row.host === null ? {} : { host: row.host }),
+        ...(login === null ? {} : { login }),
+      });
+    }
+    for (const { handle, currentThreadId } of inSeatOrder(of.crewmates)) {
+      const chat = currentThreadId === null ? undefined : byId.get(currentThreadId);
+      if (chat === undefined || settled.has(handle) || !CHAT_ASKS.has(crewmateKindOf(chat)))
+        continue;
+      settled.add(handle);
+      waits.push({
+        id: handle,
+        crew: of.crewId,
+        kind: "chat",
+        handle,
+        since: chat.shell.updatedAt,
+      });
+    }
+  }
+  return waits.slice(0, MATE_CREW_BOUNDS.waits);
+}
+
 /**
  * The crew as the Mate's menu and its line read it: its status — crew mode off until the engine is
  * heard from — and, once a crew is applied, its digest as the sidebar draws it, with the Mate's
  * other crews' crewmates after it (`others`), so the menu draws every crew as the app bar does, and
- * what waits on the person in every crew (`attention`, `readyTasks`), so Needs you lists what each
- * crew's card says waits, the Drafts their runs still land in (`runs`), which ask nothing yet,
+ * what waits on the person in every crew (`waits`, and the first of it in `attention` and
+ * `readyTasks` for an older reader), so Needs you lists what each crew's card says waits, the Drafts their runs still land in (`runs`), which ask nothing yet,
  * whether each runs (`crews`) and what a crewmate of any said last (`said`).
  */
 function crewOf(
@@ -502,7 +582,7 @@ function crewOf(
   // Each crew's rows and pieces; ids repeat across crews, so another crew's carry its crew's id.
   const waiting = [crew, ...crews.filter((other) => other.crewId !== crew.crewId)]
     .filter((of) => of.status === "applied")
-    .map((of) => ({
+    .map((of): CrewWaiting => ({
       of,
       key: (id: string) => (of.crewId === crew.crewId ? id : `${of.crewId}/${id}`),
     }));
@@ -510,6 +590,7 @@ function crewOf(
   // Every crew in the order they were made; an engine without them has only the one it shows.
   const made = (crews.length === 0 ? [crew] : crews).filter((of) => of.status === "applied");
   const pulses = crewPulses(made);
+  const waits = crewWaitsOf(waiting, byId);
   return {
     status: "applied",
     crewmates: inSeatOrder(crew.crewmates)
@@ -533,15 +614,7 @@ function crewOf(
     attention: waiting
       .flatMap(({ of, key }) =>
         of.attention.map((row) => {
-          // The work it waits on: its piece, or for the lead's plan the crew's task.
-          const title = textOf(
-            row.taskId !== null
-              ? of.board.tasks.find((task) => task.id === row.taskId)?.title
-              : row.kind === "plan"
-                ? of.crew?.briefTitle
-                : undefined,
-            MATE_TITLE_MAX,
-          );
+          const title = waitTitleOf(of, row);
           return {
             id: key(row.id),
             kind: crewNeedKind(row),
@@ -565,6 +638,7 @@ function crewOf(
           }),
       )
       .slice(0, MATE_CREW_BOUNDS.readyTasks),
+    waits,
     personLands: personLands(crew.run),
     ...(runs.length === 0 ? {} : { runs }),
     ...(pulses.length === 0 ? {} : { crews: pulses }),

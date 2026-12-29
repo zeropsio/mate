@@ -50,7 +50,7 @@ interface RecordKind {
   readonly producers?: ReadonlySet<string>;
 }
 
-// State and adding are generic names. Restrict them to identifiable Change reads.
+// State is a generic name. Restrict it to identifiable Change reads.
 const CHANGE: RecordKind = {
   name: /^(?:change|pull|[\w$]+Change)$/u,
   collection: /^(?:changes|pulls|pullRequests|[\w$]+Changes)$/u,
@@ -87,16 +87,24 @@ const BIRTH: RecordKind = {
   collection: /^(?:births|[\w$]+Births)$/u,
   types: new Set(["HqBirth"]),
 };
+// Waits and attention are generic names: a crew's own snapshot, a run and a Mate have them too.
+// Restrict them to reads of a Mate's crew digest, whose lists only its one reader joins.
+const CREW_DIGEST: RecordKind = {
+  name: /^(?:digest|[\w$]+Digest)$/u,
+  collection: /^(?:digests|[\w$]+Digests)$/u,
+  types: new Set(["CrewDigest", "OverviewCrew"]),
+};
 // The generic names an input field may have, and the records a read of one must identify.
 const GENERIC_FIELDS: ReadonlyMap<string, ReadonlyArray<RecordKind>> = new Map([
   ["state", [CHANGE]],
-  ["adding", [CHANGE]],
   ["failed", [WORK]],
   // A release, a place and a crew run have a standing too: only a change's or a work's is HQ's.
   ["standing", [CHANGE, WORK]],
   // A task's stands is HQ's finished answer (`Says`), which every window draws as it came.
   ["stands", [CHANGE, WORK]],
   ["offers", [BIRTH]],
+  ["waits", [CREW_DIGEST]],
+  ["attention", [CREW_DIGEST]],
 ]);
 // Types that hold their first argument's fields: `Pick<HqWorkRow, "failed">` is a Work row.
 const RECORD_WRAPPERS = new Set(["Pick", "Omit", "Readonly", "Partial", "Required", "NonNullable"]);

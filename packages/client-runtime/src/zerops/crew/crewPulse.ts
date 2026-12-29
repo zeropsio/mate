@@ -18,7 +18,7 @@ import { crewPieceTime, type CrewPieceTime } from "./crewPieceTime.ts";
 import { handedPieceMoment } from "./builderWork.ts";
 import type { CrewClusterFace } from "./crewLineUp.ts";
 import { crewRunWorkOf, crewWaitsFor } from "./crewPieceStands.ts";
-import { crewFacesOf, crewPiecesCounted } from "./crewRunStanding.ts";
+import { crewFacesOf, crewOfRow, crewPiecesCounted, digestNeeds } from "./crewRunStanding.ts";
 import {
   CREW_PROCESS_WORDS,
   CREW_PULSE_WORDS,
@@ -199,10 +199,6 @@ export function mateCrewPulse(lines: ReadonlyArray<CrewPulseLine>): CrewPulseLin
   );
 }
 
-/** The crew of a digest's row or piece: another crew's carries its crew's id (`<crew>/<id>`). */
-const crewOfRow = (id: string, first: string | undefined) =>
-  id.includes("/") ? id.slice(0, id.indexOf("/")) : first;
-
 /**
  * Whether a crew of the Mate's moves now (`works`), as HQ's digest of it last said: any of them, or
  * the crew a row or piece of the digest is of (`of`, its id). The overview's *Working* and the
@@ -228,28 +224,23 @@ export function digestCrewPulses(input: {
   const crewmates = [...digest.crewmates, ...(digest.others ?? [])].map(lineCrewmate);
   const nameOf = (handle: string | null) =>
     crewmates.find((mate) => mate.handle === handle)?.name ?? "The crew";
+  const needs = owner === null ? digestNeeds(digest) : [];
   return crews.flatMap(({ crew, name, pulse, progress }) => {
-    const row = digest.attention.find(
-      ({ kind, crew: of }) => of === crew && kind !== "ready-to-land",
-    );
-    const ready = digest.readyTasks.find(({ id }) => crewOfRow(id, crews[0]?.crew) === crew);
+    // What it names first, as its run's card does.
+    const need = needs.find((each) => each.crew === crew);
+    const who = nameOf(need?.handle ?? null);
     const asks =
-      owner !== null
+      need === undefined
         ? null
-        : row !== undefined
-          ? {
-              handle: row.handle,
-              words:
-                row.kind === "question"
-                  ? crewLineAsksWord(nameOf(row.handle))
-                  : crewLineNeedsWord([nameOf(row.handle)]),
-            }
-          : ready === undefined
-            ? null
-            : {
-                handle: ready.owner,
-                words: crewLineReadyWord([nameOf(ready.owner)]),
-              };
+        : {
+            handle: need.handle,
+            words:
+              need.kind === "question"
+                ? crewLineAsksWord(who)
+                : need.kind === "ready-to-land"
+                  ? crewLineReadyWord([who])
+                  : crewLineNeedsWord([who]),
+          };
     const line = crewPulseLine({
       crewId: crew,
       name,
