@@ -35,6 +35,7 @@ export type PlaceWorkKey =
   | "releases-stage"
   | "deploy-failed"
   | "stage-running"
+  | "stage-failed"
   | "inside"
   | "many-parts"
   | "no-key"
@@ -324,6 +325,31 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     turnOn: none,
     tierStops: NO_TIER_STOPS,
     services: services(["worker"]),
+  },
+  "stage-failed": {
+    verdict: (
+      <Failure
+        action={
+          <>
+            <Button size="sm" variant="secondary">
+              Ask Lark to fix it
+            </Button>
+            <Button size="sm" variant="ghost">
+              Run again
+            </Button>
+          </>
+        }
+        cause="The deploy of 3f1c2a9 failed on app."
+        size="inline"
+      >
+        npm run build exited with code 1
+      </Failure>
+    ),
+    next: null,
+    history: null,
+    turnOn: none,
+    tierStops: NO_TIER_STOPS,
+    services: null,
   },
   inside: {
     verdict: null,

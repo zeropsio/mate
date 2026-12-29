@@ -948,7 +948,7 @@ export function ChangeReviewView({
         </Text>
       ))}
       {dropConfirmation !== undefined ? (
-        <Alert surface="tint" variant="warning">
+        <Alert layout="wrap" surface="tint" variant="warning">
           <AlertTitle>{dropConfirmation.question}</AlertTitle>
           <AlertDescription>
             <p>{dropConfirmation.consequences.join(" ")}</p>

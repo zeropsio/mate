@@ -185,6 +185,11 @@ export const placePageRecords = {
     services: services(service("app", "Node.js 22", "runtime", usage(0, 0.02, 0.01), 22)),
     vault: "No values yet",
   },
+  "p2red-stage": {
+    addresses: read([]),
+    services: services(service("app", "Node.js 22", "runtime", usage(0, 0.02, 0.01), 22)),
+    vault: "No values yet",
+  },
 } satisfies Readonly<Record<string, PlacePageRecord>>;
 
 export type PlacePageKey = keyof typeof placePageRecords;

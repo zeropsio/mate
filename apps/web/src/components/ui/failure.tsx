@@ -111,7 +111,8 @@ const given = (node: React.ReactNode) => node !== undefined && node !== null && 
  * it, and the source's own words folded under Details. Never a spinner beside it, never a status
  * code or a raw answer as its headline.
  *
- * - `inline` — stands in the place that failed (a card, a list, a panel): an error notice.
+ * - `inline` — stands in the place that failed (a card, a list, a panel): an error notice. Its
+ *   action stands beside the words, and under them where both don't fit side by side (a phone).
  * - `page` — a whole page that failed, in a fixed frame, marked with its subject.
  * - `line` — an action's refusal said where the action stands (under a form, beside its buttons,
  *   in a card's foot, in a person's row): the cause as one red line of body text that wraps, no
@@ -201,6 +202,7 @@ function Failure({
       controlAlignment="first-line"
       data-slot="failure"
       icon={<CircleAlertIcon aria-hidden="true" />}
+      layout="wrap"
       variant="error"
       {...props}
     >

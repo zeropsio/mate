@@ -130,10 +130,11 @@ function Alert({
           surface === "tint" || surface === "block" ? "flex gap-2.5" : "flex gap-2",
           layout === "centered" &&
             "flex-col items-center gap-3 text-center [&_[data-slot=alert-action]]:flex-wrap [&_[data-slot=alert-action]]:justify-center",
+          layout === "wrap" && firstLine && !band && "gap-y-3 max-sm:gap-y-5",
           layout === "wrap" &&
             "flex-wrap [&_[data-slot=alert-action]]:min-w-0 [&_[data-slot=alert-action]]:flex-wrap [&_[data-slot=alert-action]]:justify-end",
           layout !== "centered" && (firstLine ? "items-start" : "items-center"),
-          layout === "row" &&
+          layout !== "centered" &&
             firstLine &&
             !band &&
             action.length > 0 &&
@@ -174,7 +175,14 @@ function Alert({
               layout === "centered"
                 ? "w-full justify-center"
                 : firstLine
-                  ? "h-lh self-start"
+                  ? cn(
+                      "h-lh self-start",
+                      // On a phone a button is taller than its line: under the words it keeps its
+                      // whole height, beside them it still centres on the first line.
+                      layout === "wrap" &&
+                        !band &&
+                        "max-sm:-mt-[calc((2.25rem-1lh)/2)] max-sm:h-auto max-sm:min-h-9",
+                    )
                   : "self-center",
             )}
           >

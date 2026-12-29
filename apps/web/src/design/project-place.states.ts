@@ -41,6 +41,10 @@ export default {
       label: "p2-red Production: its deploy failed, the raw error under Details, its fixing verbs",
     },
     {
+      id: "p2red-place-stage",
+      label: "p2-red Stage: its deploy failed, why, and its two ways out",
+    },
+    {
       id: "teashop-place-no-key",
       label:
         "Tea shop Production: placed by a Put live that stopped at its deploy key; Renew the key",

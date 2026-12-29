@@ -315,6 +315,7 @@ function OpenMainNote({ main }: { readonly main: OpenMain }) {
       controlAlignment="first-line"
       data-zerops-merging-open-main=""
       icon={<TriangleAlertIcon aria-hidden="true" />}
+      layout="wrap"
       variant="warning"
     >
       <AlertTitle>{openMainLine([main])}</AlertTitle>
