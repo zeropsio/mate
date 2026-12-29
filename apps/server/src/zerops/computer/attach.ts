@@ -212,12 +212,6 @@ export const attach = async (
     // Nobody hears who comes: the computer dials again, and is heard by the next watcher.
     deaf: () => process.exit(1),
   });
-  // Since the computer's person last read who was here.
-  const { last } = entriesKept(paths);
-  if (last !== undefined && last.at !== hello.knows) {
-    watcher.stop();
-    return entered(paths, hello.id, last, false);
-  }
   // Exactly one connection is nobody else's: the one this link came by. From the connector's own key
   // there may be more, left standing by links that lost their network.
   const strangers = () => {
@@ -227,6 +221,15 @@ export const attach = async (
       ? { rest, own: undefined }
       : { rest: rest.slice(1), own: rest[0] };
   };
+  // Since the computer's person last read who was here.
+  const { last } = entriesKept(paths);
+  if (last !== undefined && last.at !== hello.knows) {
+    // The connector may leave this connection standing for minutes: it is nobody inside.
+    const { rest, own } = strangers();
+    if (own !== undefined && rest.length === 0) claimConnection(paths, own.key);
+    watcher.stop();
+    return entered(paths, hello.id, last, false);
+  }
   let { rest: others, own: own1 } = strangers();
   for (const since = Date.now(); others.length > 0 && Date.now() - since < STANDING_WAIT_MS;) {
     await pause(200);
