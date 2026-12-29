@@ -1946,26 +1946,26 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   stamp,
                 );
           const { on: base, ops: diffed } = again ?? chosen;
-          // A copy's write, asked again against its conversation's last reading: what only sets a
-          // thing back to how it read it is no wish. A page taken away whole is its, as it stood.
+          // A copy's write is its change on what was put in, values set back to older ones too;
+          // only another's thing it never saw stays (`wishOf`). What it made itself it has seen,
+          // wherever it made it. A page taken away whole is its, as it stood.
           const reading = known[file];
           const madeWith = new Set([...(was?.madeWith?.[file] ?? []), ...(again?.seen ?? [])]);
+          const ownStamps = new Set(
+            steps.flatMap(({ step, ...one }) =>
+              step.file === there && "conversation" in one && one.conversation === copy
+                ? [`s:${step.seat}:${String(step.clock)}:`]
+                : [],
+            ),
+          );
+          const seenHere = new Set([
+            ...(reading?.ids ?? []),
+            ...page.ids.filter((id) => ownStamps.has(id.slice(0, id.lastIndexOf(":") + 1))),
+          ]);
           const asked =
             was === undefined || now.text === null || gone
               ? { ops: diffed, unsaid: 0 }
-              : reading === undefined || reading.id === page.id
-                ? wishOf(
-                    diffed,
-                    diffed,
-                    new Set(reading === undefined ? [] : reading.ids),
-                    madeWith,
-                  )
-                : wishOf(
-                    diffed,
-                    fewestChanges(there, [yield* idTextOf(file, reading)], now.text, stamp).ops,
-                    new Set(reading.ids),
-                    madeWith,
-                  );
+              : wishOf(diffed, seenHere, madeWith);
           // A person's step after the page its conversation last knew whole (put in, then shown it
           // whole or written by it), or any where it never knew the page, it never saw: setting
           // words on her thing goes through only after a look since her change, and a put-in is

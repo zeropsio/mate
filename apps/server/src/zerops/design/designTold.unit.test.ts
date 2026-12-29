@@ -249,7 +249,7 @@ it.live(
   20_000,
 );
 
-// witness: apps/server/src/zerops/design/designSteps.ts |       return read.has(op.id) || madeWith.has(op.id) ? [op] : []; →       return read.has(op.id) ? [op] : [];
+// witness: apps/server/src/zerops/design/designSteps.ts |   const seen = (id: string) => read.has(id) || madeWith.has(id); →   const seen = (id: string) => read.has(id);
 it.live(
   "DG-INCOPY: A conversation's whole write takes away what was in its copy as the copy was made, read or not (a skeleton section, its other pages' too), and what it read since; what a later put-in brought (another conversation's section) and it never read stands; Ana's box keeps the law: unread it stands, read since her change it goes; breaks: a generator's page stands beside the skeleton it replaced, or another helper's new section goes without a word",
   () =>

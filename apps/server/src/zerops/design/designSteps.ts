@@ -1468,126 +1468,35 @@ const meetable = (input: JudgedWrite) => {
 };
 
 /**
- * A write asked twice: against the page its copy held (`onCopy`, whose ids are the true ones) and
- * against its writer's last reading of it (`onReading`, whose things are `read`). Of the first,
- * what only sets a thing back to how it was read is no wish, by thing and property:
- * - a property of a thing (its words, a class, a style, an attribute, its place) the writer never
- *   read is a wish; one it read is a wish where the second says something of that same property,
- *   else it stands as read. Where both the copy and the write changed it since the reading, the
- *   copy's stands (word runs that line up are merged run by run) and the write's goes unsaid;
- * - a thing taken away is a wish where it was read, by its id alone, or was in the copy as it was
- *   made (`madeWith`: the making is a look at those for taking them away); one a later put-in
- *   brought and it never read stays (a put-in is no look), and the words of the thing it stands
- *   in, written without it, go unsaid. A person's thing is the law's besides (`theirsStand`), for
- *   which the making is no look;
- * - a thing put in is matched by its html, as often as the second has it, never by its place.
- * `unsaid`: how many of its wishes went, to be said.
+ * What of a copy's write (`onCopy`, on the page its copy held) is its wish: all it changed, a value
+ * set back to an older one too, but taking away a thing it never saw: one it read (`read`, what it
+ * made itself among them) or that was in the copy as it was made (`madeWith`: the making is a look
+ * at those for taking them away) goes; one a later put-in brought and it never saw stays (a put-in
+ * is no look), and the words of the thing it stands in, written without it, go unsaid. A person's
+ * thing is the law's besides (`theirsStand`), for which the making is no look. `unsaid`: how many
+ * of its wishes went, to be said.
  */
 export const wishOf = (
   onCopy: ReadonlyArray<Op>,
-  onReading: ReadonlyArray<Op>,
   read: ReadonlySet<string>,
   madeWith: ReadonlySet<string>,
 ): { readonly ops: ReadonlyArray<Op>; readonly unsaid: number } => {
-  const propertyOf = (op: Op): string | null => {
-    switch (op.op) {
-      case "text":
-      case "runs":
-        return `words\n${op.id}`;
-      case "class":
-        return `class\n${op.id}\n${op.name}`;
-      case "style":
-        return `style\n${op.id}\n${op.prop}`;
-      case "attr":
-        return `attr\n${op.id}\n${op.name}`;
-      case "move":
-        return `place\n${op.id}`;
-      default:
-        return null;
-    }
-  };
-  const second = new Map<string, Op>();
-  const inserts = new Map<string, number>();
-  const rest: Array<string> = [];
-  const whole = (op: Op) => JSON.stringify({ ...op, from: undefined });
-  for (const op of onReading) {
-    const property = propertyOf(op);
-    if (property !== null) second.set(property, op);
-    else if (op.op === "insert") inserts.set(op.html, (inserts.get(op.html) ?? 0) + 1);
-    else if (op.op !== "delete" && op.op !== "restore") rest.push(whole(op));
-  }
-  const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
-  // Run by run where the three line up: as read, the copy's; else the write's. Null: they do not.
-  const merge = (
-    wrote: ReadonlyArray<WordRun>,
-    was: ReadonlyArray<WordRun>,
-    there: ReadonlyArray<WordRun>,
-  ): ReadonlyArray<WordRun> | null => {
-    if (wrote.length !== was.length || was.length !== there.length) return null;
-    const merged: Array<WordRun> = [];
-    for (const [at, run] of wrote.entries()) {
-      const [before, now] = [was[at]!, there[at]!];
-      if (same(run, before)) merged.push(now);
-      else if (same(now, before)) merged.push(run);
-      else if (
-        typeof run === "object" &&
-        "node" in run &&
-        typeof before === "object" &&
-        "node" in before &&
-        typeof now === "object" &&
-        "node" in now &&
-        run.node === before.node &&
-        before.node === now.node
-      ) {
-        const inner = merge(run.runs, before.runs, now.runs);
-        if (inner === null) return null;
-        merged.push({ ...run, runs: inner });
-      } else return null;
-    }
-    return merged;
-  };
-  // Things it never read, inside a thing: their parent's words, written without them, are no
-  // wish to take them away; that write of words cannot stand beside them.
+  const seen = (id: string) => read.has(id) || madeWith.has(id);
+  // Things it never saw, inside a thing: their parent's words, written without them, are no wish
+  // to take them away; that write of words cannot stand beside them.
   const holdUnread = new Set(
     onCopy.flatMap((op) =>
-      (op.op === "delete" || op.op === "restore") && !read.has(op.id) && !madeWith.has(op.id)
-        ? [op.parent]
-        : [],
+      (op.op === "delete" || op.op === "restore") && !seen(op.id) ? [op.parent] : [],
     ),
   );
   let unsaid = 0;
   const ops = onCopy.flatMap((op): ReadonlyArray<Op> => {
-    if (op.op === "insert") {
-      const left = inserts.get(op.html) ?? 0;
-      if (left === 0) return [];
-      inserts.set(op.html, left - 1);
-      return [op];
-    }
-    if (op.op === "delete" || op.op === "restore")
-      return read.has(op.id) || madeWith.has(op.id) ? [op] : [];
-    const property = propertyOf(op);
-    if (property === null) {
-      const at = rest.indexOf(whole(op));
-      if (at < 0) return [];
-      rest.splice(at, 1);
-      return [op];
-    }
-    const id = (op as Op & { readonly id: string }).id;
-    if (property.startsWith("words\n") && holdUnread.has(id)) {
+    if (op.op === "delete" || op.op === "restore") return seen(op.id) ? [op] : [];
+    if ((op.op === "text" || op.op === "runs") && holdUnread.has(op.id)) {
       unsaid++;
       return [];
     }
-    if (!read.has(id)) return [op];
-    const asked = second.get(property);
-    if (asked === undefined) return [];
-    // The copy stood as read there: the write's change is all of it.
-    if (same("from" in op ? op.from : null, "from" in asked ? asked.from : null)) return [op];
-    if (op.op === "runs" && asked.op === "runs") {
-      const to = merge(op.to, asked.from, op.from);
-      if (to !== null) return same(to, op.from) ? [] : [{ ...op, to }];
-    }
-    unsaid++;
-    return [];
+    return [op];
   });
   return { ops, unsaid };
 };
@@ -1805,8 +1714,8 @@ const UNSEEN_BY: DesignBy = { kind: "person", id: "unseen", name: "Someone" };
  * The steps a conversation's write of `file` is judged by (`theirsStand`): those known here, and,
  * where it last read the page whole (`seen`, at the counter `saw`) and no step known here on the
  * page but its making is at or before that look (the log no longer reaches back to it), what the
- * page as it stands holds that `seen` does not, as one step of a person nobody can name, right after the
- * look. Whose it was is forgotten; a person's change stands against the write all the same, and is
+ * page as it stands holds that `seen` with the steps known since does not, as one step of a person
+ * nobody can name, right after the look. Whose it was is forgotten; a person's change stands against the write all the same, and is
  * said without a name; another agent's stands too. A page never read whole: the steps known.
  */
 export function judgedSteps<T extends { readonly step: OpStep; readonly by?: DesignBy }>(
@@ -1825,8 +1734,15 @@ export function judgedSteps<T extends { readonly step: OpStep; readonly by?: Des
       step.ops.some((op) => op.op !== "make" && op.op !== "drop" && op.op !== "undo"),
   );
   if (reaches) return steps;
+  // What the steps known since the look explain (its own writes, another's heard live) is theirs:
+  // only what is left between that and the page is nobody's known.
+  const since = steps
+    .map(({ step }) => step)
+    .filter((step) => step.file === file && step.clock > look.saw);
+  const explained =
+    since.length === 0 ? look.seen : (fileNow(file, look.seen, since).file ?? look.seen);
   const stamp = { seat: UNSEEN_SEAT, clock: look.saw + 1 };
-  const ops = fileOps(file, look.seen, page.text, stamp);
+  const ops = fileOps(file, explained, page.text, stamp);
   return ops.length === 0
     ? steps
     : [{ step: { ...stamp, file, ops: [...ops] }, by: UNSEEN_BY }, ...steps];

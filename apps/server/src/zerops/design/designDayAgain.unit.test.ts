@@ -1,0 +1,170 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import type * as PlatformError from "effect/PlatformError";
+import * as Stream from "effect/Stream";
+
+import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
+import * as VcsProcess from "../../vcs/VcsProcess.ts";
+import { makeDesignDisk } from "./designDisk.ts";
+import * as Link from "./designLink.ts";
+import * as Designs from "./Designs.ts";
+import * as Project from "./ProjectDesigns.ts";
+
+const PATH = "app-designs/design/summit";
+const ANA = { kind: "person", id: "u-ana", name: "Ana" } as const;
+const page = (body: string) =>
+  `<!doctype html>\n<html>\n<head><title>Home</title></head>\n<body class="relative w-[1280px] h-[900px] bg-white">\n${body}</body>\n</html>\n`;
+const DAY = page(
+  '<div class="absolute left-[0px] top-[0px] w-[1280px] h-[300px] bg-[#88aacc]">Peaks</div>\n',
+);
+const EVENING = page(
+  '<div class="absolute left-[0px] top-[0px] w-[1280px] h-[300px] bg-[#334466]">Peaks</div>\n<div class="absolute left-[600px] top-[200px] w-[40px] h-[40px] bg-[#ffcc66]">Lamp</div>\n',
+);
+const colour = (text: string) => /bg-\[#([0-9a-f]{6})\]">Peaks/u.exec(text)?.[1];
+
+/** Juno, a Mate whose HQ does not answer, with Ana's day page of Summit. */
+const juno = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+  const ws = `${root}/Juno`;
+  yield* fs.makeDirectory(ws, { recursive: true });
+  const link = Context.get(yield* Layer.build(Link.layer), Link.DesignLink);
+  const disk = yield* makeDesignDisk;
+  const project = yield* Project.make({
+    home: `${ws}/app-designs`,
+    state: `${ws}/state`,
+    disk,
+    link,
+    agentDrew: () => Effect.void,
+    mate: Effect.succeed({ kind: "mate", id: "id-Juno", name: "Juno" } as const),
+    hq: {
+      changes: Effect.succeed({ drafts: [], landings: [] }),
+      standing: () => Effect.succeed(null),
+      open: () => Effect.succeed({ _tag: "silent" }),
+      close: () => Effect.void,
+      handOverAgain: () => Effect.void,
+    },
+    branchOf: () => Effect.succeed(null),
+    personAsked: () => Effect.succeed(true),
+    askOf: () => Effect.succeed({ by: "person" as const }),
+    remote: () =>
+      Effect.succeed({ _tag: "remote", remote: { url: `${root}/hq.git`, env: {} } } as const),
+  } as unknown as Parameters<typeof Project.make>[0]);
+  const designs = yield* Designs.make({
+    root: ws,
+    disk,
+    copies: Effect.succeed([]),
+    settled: Stream.never,
+    guide: Effect.succeed("x"),
+    project: { home: "app-designs", designs: project, link },
+  } as unknown as Parameters<typeof Designs.make>[0]);
+  yield* designs.write(
+    {
+      path: PATH,
+      edits: [
+        {
+          file: "design.json",
+          base: null,
+          text: `${JSON.stringify({ name: "Summit", pages: [{ name: "Main", screens: ["home.html"] }] })}\n`,
+        },
+        { file: "home.html", base: null, text: DAY },
+      ],
+    } as never,
+    ANA as never,
+  );
+  yield* Effect.forkScoped(Stream.runDrain(designs.subscribe(PATH)));
+  yield* Effect.sleep("2500 millis");
+  const inDesign = `${ws}/app-designs/design/summit/home.html`;
+  const inCopy = `${ws}/app-designs/.drawing/c1/design/summit/home.html`;
+  /** A turn of c1: its words, then what its commands write, then its end. */
+  const turn = (write: Effect.Effect<void, PlatformError.PlatformError>) =>
+    Effect.gen(function* () {
+      yield* project.copyFor("c1", ["summit"], false);
+      yield* write;
+      yield* Effect.sleep("1500 millis");
+      yield* project.turnEnded("c1");
+      yield* Effect.sleep("1000 millis");
+    });
+  const read = (file: string) => fs.readFileString(file);
+  return { project, turn, inDesign, inCopy, read };
+});
+
+const layer = Layer.mergeAll(
+  VcsProcess.layer.pipe(Layer.provideMerge(NodeServices.layer)),
+  Layer.succeed(AssetSigningKey, { get: Effect.succeed(new Uint8Array(32)) }),
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |             ...page.ids.filter((id) => ownStamps.has(id.slice(0, id.lastIndexOf(":") + 1))), →             ...[],
+it.live(
+  "DG-DAYAGAIN: An agent that read Summit by day, gave it the evening in the design's own folder and then, in its copy, brings the day back by a command (the mountains' colour, its lamp gone) leaves the design by day: what it made itself it has seen, and what it leaves in its copy is its change, even an older version; breaks: the canvas stays in the evening, the copy is put back to it and the agent says it is day",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      // It reads the day page whole in its copy.
+      yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* mate.project.callEnded(
+        "c1",
+        new Map([
+          [
+            "summit",
+            { named: [], whole: ["home.html"], wholeAny: false, part: [], partAny: false },
+          ],
+        ]),
+      );
+      // Its command, after a cd, writes the evening into the design's own folder.
+      yield* fs.writeFileString(mate.inDesign, EVENING);
+      yield* Effect.sleep("1500 millis");
+      yield* mate.project.turnEnded("c1");
+      yield* Effect.sleep("1000 millis");
+      const evening = yield* mate.read(mate.inDesign);
+      // A later turn: a command in its copy brings the day back.
+      yield* mate.turn(fs.writeFileString(mate.inCopy, DAY));
+      const day = yield* mate.read(mate.inDesign);
+      assert.deepStrictEqual(
+        [
+          colour(evening),
+          colour(day),
+          day.includes(">Lamp<"),
+          colour(yield* mate.read(mate.inCopy)),
+        ],
+        ["334466", "88aacc", false, "88aacc"],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  30_000,
+);
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     since.length === 0 ? look.seen : (fileNow(file, look.seen, since).file ?? look.seen); →     look.seen;
+it.live(
+  "DG-COLOURBACK: An agent that read Summit by day and set the mountains' colour twice in earlier turns, each by a command in the design's own folder, sets it back to its first value in a third turn by a command in its copy, and that value is the design's; breaks: the colour stays at its second change however often the agent sets it back",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const coloured = (hex: string) => DAY.replace("88aacc", hex);
+      yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* mate.project.callEnded(
+        "c1",
+        new Map([
+          [
+            "summit",
+            { named: [], whole: ["home.html"], wholeAny: false, part: [], partAny: false },
+          ],
+        ]),
+      );
+      yield* mate.project.turnEnded("c1");
+      const colours: Array<string | undefined> = [];
+      for (const hex of ["335577", "aa5533"]) {
+        yield* mate.turn(fs.writeFileString(mate.inDesign, coloured(hex)));
+        colours.push(colour(yield* mate.read(mate.inDesign)));
+      }
+      yield* mate.turn(fs.writeFileString(mate.inCopy, DAY));
+      colours.push(colour(yield* mate.read(mate.inDesign)));
+      assert.deepStrictEqual(colours, ["335577", "aa5533", "88aacc"]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  40_000,
+);
