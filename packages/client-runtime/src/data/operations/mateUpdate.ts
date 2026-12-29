@@ -5,6 +5,7 @@ import type { OperationKind, Settlement } from "./kind.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { OperationReceipt, OperationResults } from "../model.ts";
 import { mateOfEnvironment } from "../projections/mateLinks.ts";
+import { mateFeed } from "../projections/mateFeeds.ts";
 
 declare module "../model.ts" {
   interface OperationResults {
@@ -51,6 +52,7 @@ export interface UpdateServer {
 interface Pressed {
   /** The press's request id: under the release loader its receipt settles the press. */
   readonly requestId?: string | undefined;
+  readonly installed?: MateUpdateTargets | undefined;
   readonly from: string;
   readonly bootId?: string | undefined;
 }
@@ -127,21 +129,20 @@ export interface AskedUpdate {
 }
 
 /**
- * The Update the loader's record lists, whoever ordered it: the request named by `press`, else the
- * newest open one, else the newest. When nothing newer is offered, the loader answers a request with
- * the version that already runs, so only the versions installed at the press tell that end from an
- * installed one.
+ * Without a request id, every window follows the newest open Update before any that ended.
+ * The loader can resolve a request to the version that already ran when the person pressed Update.
  */
 export function askedUpdate(
   loader: ExecutionEnvironmentUpdate["loader"],
-  press?: { readonly id: string; readonly installed?: MateUpdateTargets | undefined },
+  requestId?: string,
+  installed?: MateUpdateTargets,
 ): AskedUpdate | undefined {
   if (loader === undefined) return undefined;
   const updates = loader.requests.filter((each) => each.kind === "update");
   const request =
-    press === undefined
+    requestId === undefined
       ? (updates.findLast((each) => !each.done) ?? updates.at(-1))
-      : updates.find((each) => each.id === press.id);
+      : updates.find((each) => each.id === requestId);
   if (request === undefined) return undefined;
   const { id, outcome, resolved } = request;
   if (!request.done)
@@ -173,7 +174,7 @@ export function askedUpdate(
           why: part.why,
         })),
     };
-  const before: Readonly<Record<string, string | undefined>> = { ...press?.installed };
+  const before: Readonly<Record<string, string | undefined>> = { ...installed };
   const parts = ended
     .map(([component]) => ({ component, version: resolved[component] }))
     .filter(({ component, version }) => version !== undefined && version !== before[component]);
@@ -303,6 +304,8 @@ export function updateVerdict(
   const loader = server.update?.loader;
   if (loader !== undefined && pressed.requestId !== undefined)
     return loaderReceiptVerdict(pressed.requestId, loader, watch);
+  // A new boot can answer before it has read the loader's receipt.
+  if (pressed.installed !== undefined && server.update == null) return null;
   if (server.serverVersion !== pressed.from) return { kind: "succeeded" };
   const baseline = answer?.bootId ?? pressed.bootId;
   if (baseline === undefined || server.bootId === undefined || server.bootId === baseline)
@@ -320,6 +323,13 @@ export function updateOutcome(
   return updateVerdict(pressed, server, answer);
 }
 export function updateServer(read: ProjectionReads, environmentId: string): UpdateServer | null {
+  const config = read.derived(mateFeed("mateServerConfig"), {
+    family: "mateServerConfig",
+    environmentId,
+    input: {},
+  });
+  if (config.state === "known" && config.freshness.kind === "live")
+    return config.value.config.environment;
   const link = read.derived(mateOfEnvironment, environmentId);
   const reading = link?.container.reading?.reading;
   if (link?.watched !== true || reading?.kind !== "ready") return null;

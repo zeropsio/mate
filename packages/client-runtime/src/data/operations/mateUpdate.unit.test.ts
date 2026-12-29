@@ -179,8 +179,12 @@ it("OP-ASKED: The Update somebody ordered is read from the loader's record alone
   // Neither the organisation's hold nor a pin holds an ordered Update.
   for (const mate of ["held by the organisation", "pinned: a test"])
     expect(askedUpdate(loader([open], { waiting: { mate } }))?.parts[0]?.why).toBeUndefined();
-  const press = { id: "r-1", installed: { mate: "0.16.1240", zcp: "9.4.0" } };
-  const end = (over: Partial<Request>) => askedUpdate(loader([ended(over)]), press);
+  const installed = { mate: "0.16.1240", zcp: "9.4.0" };
+  const together = loader([open, request({})]);
+  expect(askedUpdate(together)?.id).toBe("r-1");
+  expect(askedUpdate(together, "r-0")?.id).toBe("r-0");
+  const end = (over: Partial<Request>) =>
+    askedUpdate(loader([open, ended(over)]), "r-1", installed);
   expect(end({ resolved: { mate: "0.16.1242" } })).toMatchObject({
     is: "done",
     parts: [{ component: "mate", version: "0.16.1242" }],

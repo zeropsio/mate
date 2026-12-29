@@ -65,8 +65,10 @@ export function matePowerFailure(
  * own), and what an Update would install — nothing while one already runs.
  */
 function updateRead(answer: UpdateWord) {
+  const asked = askedUpdate(answer?.loader);
   const running = mateUpdateRunning(answer);
-  return { running, offer: running ? null : offerOf(answer) };
+  const open = asked?.is === "waits" || asked?.is === "switches" ? asked : undefined;
+  return { asked, open, running, offer: running || open ? null : offerOf(answer) };
 }
 
 /** What an Update would install, if anything; nothing while an update already runs. */
@@ -102,7 +104,11 @@ function orderedStanding(asked: AskedUpdate, answer: UpdateWord): MateVersionSta
   );
   const why = left.length > 0 ? (mate?.why ?? zcp?.why) : undefined;
   if (asked.is === "switches" || why === undefined)
-    return { line: name ? `Updating to ${name}…` : "Updating…", press: "update", busy: true };
+    return {
+      line: name ? `Updating to ${name}…` : "Updating…",
+      press: asked.is === "switches" ? undefined : "update",
+      busy: true,
+    };
   const held = heldByWork(why);
   if (held === undefined)
     return { line: `Update waits: ${why}`, tone: "muted", press: "update", busy: true };
@@ -138,31 +144,21 @@ function offerOf(answer: UpdateWord) {
   };
 }
 
-/**
- * The newest finished receipt's failed part in words, if it has one (`loader.requests`, newest
- * last), while the version it failed is still the one offered: a newer offer leaves it behind.
- */
-function newestFailedPart(answer: ExecutionEnvironmentUpdate) {
-  const receipt = answer.loader?.requests.findLast((request) => request.done);
+/** A newer offer replaces the failed version. */
+function newestFailedPart(answer: ExecutionEnvironmentUpdate, asked: AskedUpdate | undefined) {
+  if (asked?.is !== "failed") return undefined;
   const offered = (component: string) => (component === "zcp" ? answer.zcp?.latest : answer.latest);
-  // The version a part failed is the one it was going to (`resolved`); its `version` is the one it
-  // stayed on.
-  const versionOf = (component: string, part: { readonly version?: string | undefined }) =>
-    receipt?.resolved[component] ?? part.version;
-  const entry = Object.entries(receipt?.outcome ?? {}).find(([component, part]) => {
-    const version = versionOf(component, part);
-    return (
-      part.state === "failed" &&
-      (version === undefined || !offered(component) || version === offered(component))
-    );
-  });
-  if (entry === undefined) return undefined;
-  const [component, part] = entry;
-  const name = component === "zcp" ? "Zerops Control Plane" : "Mate";
-  const head = [name, versionOf(component, part)].filter(Boolean).join(" ");
+  const part = asked.parts.find(
+    ({ component, version }) =>
+      version === undefined || !offered(component) || version === offered(component),
+  );
+  if (part === undefined) return undefined;
+  const name = part.component === "zcp" ? "Zerops Control Plane" : "Mate";
+  const head = [name, part.version].filter(Boolean).join(" ");
   const why = part.why ?? "";
   // The switch's exit, in the person's words: the loader's own line carries its transport error.
-  const stays = `; it still runs ${part.version ?? answer.installed}`;
+  const runs = part.component === "zcp" ? answer.zcp?.installed : answer.installed;
+  const stays = runs === undefined ? "" : `; it still runs ${runs}`;
   if (/refused the exit/u.test(why)) {
     // A loader that reads a broken line first says what it saw then: still serving, or no word.
     if (/server answered \d+|serves on without exiting/u.test(why))
@@ -235,9 +231,8 @@ export function mateVersionStanding({
   /** This tab's Update ended while its page stayed open. */
   readonly justUpdated: boolean;
 }): MateVersionStanding {
-  const asked = askedUpdate(answer?.loader);
-  if (asked?.is === "waits" || asked?.is === "switches") return orderedStanding(asked, answer);
-  const { running, offer: reportedOffer } = updateRead(answer);
+  const { asked, open, running, offer: reportedOffer } = updateRead(answer);
+  if (open) return orderedStanding(open, answer);
   // The return of the new boot settles the receipt before the release reading can catch up.
   const tookReportedOffer =
     state.phase === "updated" &&
@@ -301,7 +296,7 @@ export function mateVersionStanding({
     const mark = standingMark(answer, offer);
     if (mark !== undefined) return { line: mark + holdWords, tone: "failed", dot: true };
     if (offer !== null) {
-      const failed = newestFailedPart(answer);
+      const failed = newestFailedPart(answer, asked);
       if (failed !== undefined)
         return {
           line: `Update failed: ${failed}`,
@@ -331,14 +326,15 @@ export function mateVersionStanding({
       busy: state.phase === "checking",
     };
   }
-  if (state.phase === "nothing-newer" && justUpdated && answer != null)
-    return {
-      line: `Nothing newer: it runs ${answer.installed}`,
-      press: answer.loader === undefined ? "check" : undefined,
-    };
+  const completedLine =
+    state.phase === "nothing-newer"
+      ? answer == null
+        ? "Nothing newer"
+        : `Nothing newer: it runs ${answer.installed}`
+      : "Up to date · just updated";
   return {
     line: justUpdated
-      ? "Up to date · just updated"
+      ? completedLine
       : state.phase === "already-current" ||
           state.phase === "nothing-newer" ||
           (answer != null && answer.latest !== "")
@@ -374,13 +370,17 @@ export function mateVersionRow({
   const title = version ? `Mate ${version}` : "Mate";
   if (recoveryReason !== undefined) return { title, line: recoveryReason, tone: "failed" };
   if (compact) return { title, compact };
-  const working = standing.busy === true && standing.press !== "check";
+  // A saved wait can name a turn that ended while the Mate was away.
+  const working =
+    standing.busy === true && standing.press !== "check" && standing.stops === undefined;
   const disabled = (link !== "ready" && !working) || failure !== undefined;
   // Away in the middle of a switch, a tab that pressed keeps the version the loader chose too.
   const switching = link !== "ready" && last?.busy === true && last.tone === undefined;
-  const visible = disabled
-    ? { line: last?.line, press: last?.press ?? "check" }
-    : { ...standing, ...(switching && { line: last.line }) };
+  const visible: MateVersionStanding = disabled
+    ? { line: last?.line, press: last === undefined ? "check" : last.press }
+    : switching
+      ? last
+      : standing;
   return {
     ...visible,
     title,

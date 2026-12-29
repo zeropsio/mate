@@ -16,6 +16,7 @@ export type MateUpdateState =
   | { readonly phase: "failed"; readonly action: "check" | "update"; readonly message: string };
 interface MateUpdateRead {
   readonly state: MateUpdateState;
+  readonly completedRequestId?: string;
   readonly checked: ExecutionEnvironmentUpdate | null | undefined;
   readonly notice?: string | undefined;
 }
@@ -37,7 +38,8 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
             checked,
             state: { phase: "failed", action: "update", message: record.receipt.acceptance.reason },
           };
-        if (progress.stage === "done") {
+        // The adapter records the versions from the same observation that ends the request.
+        if (progress.stage === "done" && record.receipt?.outcome.kind !== "pending") {
           if (progress.outcome === "failed")
             return {
               checked: undefined,
@@ -51,14 +53,15 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
                       "The update did not take."),
               },
             };
+          const completed = { checked: undefined, completedRequestId: record.requestId };
           const result = operationResult(record, "mate-update");
           if (result?.alreadyCurrent === true)
-            return { checked: undefined, state: { phase: "nothing-newer" } };
+            return { ...completed, state: { phase: "nothing-newer" } };
           // Under the loader: what it installed, else what the person confirmed.
           const installed = result?.installed ?? record.intent.targets;
           if (installed !== undefined)
             return {
-              checked: undefined,
+              ...completed,
               state: {
                 phase: "updated",
                 to: installed.mate ?? null,
@@ -66,7 +69,7 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
               },
             };
           return {
-            checked: undefined,
+            ...completed,
             state: {
               phase: "updated",
               to:

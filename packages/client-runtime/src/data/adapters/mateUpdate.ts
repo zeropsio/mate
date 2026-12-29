@@ -126,9 +126,10 @@ export function makeMateUpdates(options: {
       sequence: prior?.kind === "mate-link" ? prior.sequence + 1 : 1,
     };
   };
-  const observe = (environmentId: string, server: UpdateServer | null) => {
+  const observe = (environmentId: string, observed?: UpdateServer | null) => {
     if (!current()) return;
-    const ref = readsOfState(store.state()).fact("mateUpdateRequest", environmentId);
+    const reads = readsOfState(store.state());
+    const ref = reads.fact("mateUpdateRequest", environmentId);
     if (ref.kind !== "known" || ref.value.requestId === null) return;
     const record = store.state().operations.get(ref.value.requestId);
     if (
@@ -137,8 +138,9 @@ export function makeMateUpdates(options: {
       (record.receipt !== null && record.receipt.outcome.kind !== "pending")
     )
       return;
-    // What it saw of the loader since the press, from its first sight on (`watchLoader`).
-    const loader = server?.update?.loader;
+    const server = observed === undefined ? updateServer(reads, environmentId) : observed;
+    if (server === null) return;
+    const loader = server.update?.loader;
     const watch =
       loader === undefined
         ? loaderWatches.get(record.requestId)
@@ -160,11 +162,8 @@ export function makeMateUpdates(options: {
       watch,
     );
     if (verdict === null) return;
-    const asked = askedUpdate(loader, {
-      id: record.requestId,
-      installed: record.intent.installed,
-    });
-    settle(record.requestId, server!.serverVersion, verdict, asked);
+    const asked = askedUpdate(loader, record.requestId, record.intent.installed);
+    settle(record.requestId, server.serverVersion, verdict, asked);
   };
   const loaderWatches = new Map<string, LoaderWatch>();
   const settle = (
@@ -206,8 +205,7 @@ export function makeMateUpdates(options: {
   const demands = new Map<string, () => void>();
   const stop = store.subscribe(() => {
     const reads = readsOfState(store.state());
-    for (const environmentId of reads.index("mateUpdateRequests", "all"))
-      observe(environmentId, updateServer(reads, environmentId));
+    for (const environmentId of reads.index("mateUpdateRequests", "all")) observe(environmentId);
     for (const [requestId, release] of demands) {
       const record = store.state().operations.get(requestId);
       if (

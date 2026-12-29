@@ -187,7 +187,10 @@ person's, a deletion's, an effect's) is worded from that operation's kind and wh
   roster remains unconfirmed until the birth or the project's own read supplies a verdict.
 - The update offer is the release loader's: it publishes the newest version its policy allows
   (`zeropsio/zcp:docs/mate-contract.md`, The release loader), the Mate's descriptor carries it,
-  and `mateUpdate` draws Update from it. The descriptor's tooling read owns the version-floor answer. An older descriptor, a failed read
+  and `mateUpdate` draws Update from it. Every window follows the loader's newest open Update.
+  The tab that sent a request follows its receipt by id across restarts. It compares the resolved
+  versions with those running at the press because the loader can commit an unchanged version.
+  The descriptor's tooling read owns the version-floor answer. An older descriptor, a failed read
   or an unreadable update leaves Restart available to an operator.
   Older servers' reported update status still feeds update displays and operation settlement.
 - The Mate connection gate establishes RPC availability for observations. An unknown RPC is an

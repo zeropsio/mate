@@ -73,10 +73,7 @@ export function useMateLead({
               ? "away"
               : "waiting";
   const answer = mateUpdateAnswer(server, update.checked);
-  const completed =
-    update.state.phase === "updated" || update.state.phase === "nothing-newer"
-      ? JSON.stringify(update.state)
-      : undefined;
+  const completed = update.completedRequestId;
   const [opening, setOpening] = useState<{ readonly completed: string | undefined }>();
   if (opening === undefined && server != null) setOpening({ completed });
   const [justChecked, setJustChecked] = useState(false);
@@ -88,12 +85,11 @@ export function useMateLead({
       completed !== undefined && opening !== undefined && completed !== opening.completed,
   });
 
-  // The disabled row keeps the last standing seen on this page as the Mate goes away, an ordered
-  // Update's too: the Mate goes away to switch to it.
+  // The row keeps the loader's chosen version while the Mate disconnects to switch.
   const [last, setLast] = useState<MateVersionStanding>();
   if (
     link === "ready" &&
-    (!standing.busy || standing.press === "update") &&
+    (!standing.busy || standing.press !== "check") &&
     (standing.line !== last?.line || standing.press !== last?.press)
   ) {
     setLast(standing);
@@ -142,7 +138,7 @@ export function useMateLead({
 
   /** Stops the run the Mate's update waits on; the update goes once the Mate proves idle. */
   function stopHeld() {
-    if (standing.stops !== undefined) update.stop(standing.stops);
+    if (version.stops !== undefined) update.stop(version.stops);
   }
 
   const primary =

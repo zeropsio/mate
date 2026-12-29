@@ -32,6 +32,7 @@ export type MateServer = Pick<
 >;
 export interface MateUpdate {
   readonly state: MateUpdateState;
+  readonly completedRequestId?: string;
   readonly checked: ExecutionEnvironmentUpdate | null | undefined;
   readonly notice?: string | undefined;
   /** `targets`: under the release loader, the components the person confirmed. */

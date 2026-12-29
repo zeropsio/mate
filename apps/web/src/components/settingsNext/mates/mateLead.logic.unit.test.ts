@@ -341,7 +341,7 @@ it("SNM-LOADERCHECK: Under the release loader an up-to-date row offers no Check 
   expect(mateVersionStanding({ ...idle, answer: mateCurrent }).press).toBe("check");
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | (version === undefined || !offered(component) || version === offered(component)) → true
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | version === undefined || !offered(component) || version === offered(component) → true
 it("SNM-STALEFAIL: Under the release loader a failed receipt is named only while the version it failed is still the one offered; once a newer one is offered the row offers it; breaks: an old failure stays on the row after the loader moved past it", () => {
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
   const failedAt = (version: string) =>
@@ -424,11 +424,12 @@ it("SNM-LOADERASK: Under the release loader the confirmation names every compone
 // witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (/server answered \d+|serves on without exiting/u.test(why)) → if (/server answered \d+/u.test(why))
 it("SNM-EXITCUT: An update whose switch the Mate's exit cut (the loader read a broken line, no answer) says in plain words that the Mate stopped before it confirmed the switch and still runs its version, with Try again; one the Mate really refused, by its answer or by serving on after a broken line, says it was not ready to switch, and one that neither stopped nor answered says so; never the loader's transport error; breaks: Settings shows a person 'the serving Mate refused the exit: Post … connection reset by peer'", () => {
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
-  const failed = (why: string) =>
+  const failed = (why: string, component = "mate") =>
     mateVersionStanding({
       ...idle,
       answer: {
         ...mateBehind,
+        zcp: { installed: "9.4.0", latest: "0.16.112", behind: true },
         loader: {
           phase: "idle",
           policy: "auto",
@@ -438,11 +439,11 @@ it("SNM-EXITCUT: An update whose switch the Mate's exit cut (the loader read a b
             {
               id: "r-1",
               kind: "update",
-              targets: ["mate"],
+              targets: [component],
               done: true,
-              resolved: { mate: "0.16.112" },
+              resolved: { [component]: "0.16.112" },
               result: "failed",
-              outcome: { mate: { state: "failed", version: "0.16.111", why } },
+              outcome: { [component]: { state: "failed", version: "0.16.111", why } },
             },
           ],
         },
@@ -479,10 +480,18 @@ it("SNM-EXITCUT: An update whose switch the Mate's exit cut (the loader read a b
   ).toMatchObject({
     line: "Update failed: Mate 0.16.112: the Mate did not answer the switch; it still runs 0.16.111",
   });
+  // A failed Zerops Control Plane names its own version, not the Mate's.
+  const zcp = failed(
+    "the serving Mate refused the exit: EOF; its pid 812 still ran after 10s",
+    "zcp",
+  );
+  expect(zcp.line).toBe(
+    "Update failed: Zerops Control Plane 0.16.112: the Mate did not answer the switch; it still runs 9.4.0",
+  );
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (asked?.is === "waits" || asked?.is === "switches") return orderedStanding(asked, answer); → if (asked?.is === "waits") return orderedStanding(asked, answer);
-it("SNM-ORDERED: An Update ordered in another window, on the phone or before a reload reads as ordered: what it waits for, with Stop it where a turn holds it, or the version it is switching to, and Update stands grey; a restart's request is no Update, and a loader that switches with none ordered updates itself; breaks: the second window says Not updated and offers Update again as if nobody had pressed", () => {
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | asked?.is === "waits" || asked?.is === "switches" → asked?.is === "waits"
+it("SNM-ORDERED: Every window shows what an ordered Update waits for and which version takes over, with Stop it for a turn and no second offer. A restart leaves the Update alone; breaks: another window offers Update again or reports a restart as a failed Update", () => {
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
   type Loader = NonNullable<ExecutionEnvironmentUpdate["loader"]>;
   const ordered: Loader["requests"][number] = {
@@ -510,14 +519,30 @@ it("SNM-ORDERED: An Update ordered in another window, on the phone or before a r
       ...over,
     },
   });
-  const turn = { mate: "busy: dax-conversation: active run" };
-  const held = { tone: "update", press: "update", busy: true, stops: "dax-conversation" };
+  const turn = { mate: "busy: conversation-1: active run" };
+  const held = { tone: "update", press: "update", busy: true, stops: "conversation-1" };
   const lineOf = (over: Partial<Loader>, latest?: string) =>
     mateVersionStanding({ ...idle, answer: answer(over, latest) });
   expect(lineOf({ waiting: turn })).toEqual({
     ...held,
     line: "Update to 0.16.112 waits: a turn hasn't finished",
   });
+  const reader = mateVersionRow({
+    link: "ready",
+    standing: lineOf({ waiting: turn }),
+    mayUpdate: false,
+  });
+  expect(reader.stops).toBeUndefined();
+  expect(reader.press).toBeUndefined();
+  const waiting = lineOf({ waiting: turn });
+  const disconnected = mateVersionRow({
+    link: "away",
+    standing: waiting,
+    last: waiting,
+    mayUpdate: true,
+  });
+  expect(disconnected.line).toBe(waiting.line);
+  expect(disconnected.stops).toBeUndefined();
   const chose = { ...ordered, resolved: { mate: "0.16.113" } };
   expect(lineOf({ waiting: turn, requests: [chose] })).toEqual({
     ...held,
@@ -539,11 +564,15 @@ it("SNM-ORDERED: An Update ordered in another window, on the phone or before a r
     resolved: { mate: "0.16.113", zcp: "9.4.1" },
   };
   const later = { ...ordered, id: "r-2", done: true, result: "committed" as const };
-  expect(lineOf({ phase: "exiting", requests: [both, later] })).toEqual({
+  expect(mateUpdateOffer(answer({ waiting: turn }))).toBeNull();
+  const switching = lineOf({ phase: "exiting", requests: [both, later] });
+  expect(switching).toEqual({
     line: "Updating to 0.16.113 and Zerops Control Plane 9.4.1…",
-    press: "update",
     busy: true,
   });
+  const away = mateVersionRow({ link: "away", standing: {}, last: switching, mayUpdate: true });
+  expect(away.line).toBe(switching.line);
+  expect(away.press).toBeUndefined();
   expect(
     mateVersionStanding({
       ...idle,
@@ -569,14 +598,40 @@ it("SNM-ORDERED: An Update ordered in another window, on the phone or before a r
       requests: [{ ...kept, resolved: { mate: mateBehind.installed, zcp: "9.4.1" } }],
     }).line,
   ).toBe("Updating to Zerops Control Plane 9.4.1…");
-  const restart = { ...ordered, kind: "restart" };
+  const restart = { ...ordered, kind: "restart", id: "r-3" };
   expect(lineOf({ waiting: turn, requests: [restart] })).toMatchObject({
     line: "Not updated: a turn hasn't finished",
   });
   expect(lineOf({ phase: "exiting", requests: [] })).toMatchObject({ line: "Updating itself…" });
+  const failed = {
+    ...ordered,
+    done: true,
+    result: "failed" as const,
+    resolved: { mate: mateBehind.latest },
+    outcome: { mate: { state: "failed" as const, why: "switch refused" } },
+  };
+  expect(lineOf({ requests: [failed, { ...later, kind: "restart" }] }).line).toBe(
+    "Update failed: Mate 0.16.112: switch refused",
+  );
+  const failedRestart = {
+    ...restart,
+    done: true,
+    result: "failed" as const,
+    outcome: { mate: { state: "failed" as const, version: mateBehind.installed } },
+  };
+  expect(
+    mateVersionStanding({
+      ...idle,
+      answer: {
+        ...answer({ requests: [failedRestart] }, mateBehind.installed),
+        available: true,
+        zcp: { installed: "9.4.0", latest: "9.4.1", behind: true },
+      },
+    }).line,
+  ).toBe("Zerops Control Plane 9.4.1 available");
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (state.phase === "nothing-newer" && justUpdated && answer != null) → if (state.phase === "nothing-newer" && !justUpdated && answer != null)
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | ? completedLine → ? "Up to date · just updated"
 it("SNM-NOTHINGNEWER: An Update that found nothing newer says so with the version that runs, and one that installed a newer version than its question named leaves no older offer standing, while a newer one still shows; breaks: a press that installed nothing reads just updated, or the page offers the version the Mate already passed", () => {
   const loader = {
     phase: "idle",
@@ -593,6 +648,9 @@ it("SNM-NOTHINGNEWER: An Update that found nothing newer says so with the versio
       answer: { ...mateCurrent, loader },
     }),
   ).toEqual({ line: `Nothing newer: it runs ${mateCurrent.installed}`, press: undefined });
+  expect(
+    mateVersionStanding({ ...ended, state: { phase: "nothing-newer" }, answer: undefined }).line,
+  ).toBe("Nothing newer");
   const after = (offered: string) =>
     mateVersionStanding({
       ...ended,

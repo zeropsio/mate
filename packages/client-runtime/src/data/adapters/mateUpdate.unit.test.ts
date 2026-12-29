@@ -167,50 +167,59 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/projections/mateUpdate.ts | const installed = result?.installed ?? record.intent.targets; → const installed = record.intent.targets;
 it("AD-ENDVERSION: An Update that ended names the version the Mate's loader installed, also when a newer one came out after the question, and says when there was nothing newer; breaks: the page names a version the Mate does not run, or a press that installed nothing reads as an update", async () => {
-  const end = async (resolved: string) => {
-    const { host, read } = setup({
-      wire: {
-        update: () =>
-          Effect.succeed({ accepted: true as const, request: "request-1", serverVersion: "1" }),
-        check: () => Effect.succeed(available),
+  const before = "0.16.1240";
+  const { host, read } = setup({
+    wire: {
+      update: (_, request) =>
+        Effect.succeed({ accepted: true as const, request, serverVersion: before }),
+      check: () => Effect.succeed(available),
+    },
+  });
+  const at = (installed: string, latest: string, requests: Requests) => ({
+    serverVersion: installed,
+    bootId: installed === before ? "old" : "new",
+    update: {
+      installed,
+      latest,
+      available: latest !== installed,
+      checkedAt: "source",
+      loader: {
+        phase: "idle" as const,
+        policy: "auto" as const,
+        enabled: true,
+        waiting: {},
+        requests,
       },
-    });
-    const at = (requests: Requests) => ({
-      serverVersion: "1",
-      bootId: "old",
-      update: {
-        installed: "0.16.1240",
-        latest: "0.16.1241",
-        available: true,
-        checkedAt: "source",
-        loader: {
-          phase: "idle" as const,
-          policy: "auto" as const,
-          enabled: true,
-          waiting: {},
-          requests,
-        },
-      },
-    });
-    await host.update(env, at([]), "0.16.1241", { mate: "0.16.1241" });
+    },
+  });
+  const end = async (id: string, resolved?: string) => {
+    const installed = resolved ?? before;
+    await host.update(env, at(before, "0.16.1241", []), "0.16.1241", { mate: "0.16.1241" });
+    if (installed !== before) {
+      host.observe(env, null);
+      host.observe(env, { serverVersion: installed, bootId: "new" });
+      expect(read().state.phase).toBe("updating");
+    }
     host.observe(
       env,
-      at([
+      at(installed, installed, [
         {
-          id: "request-1",
+          id,
           kind: "update",
           targets: ["mate"],
           done: true,
-          outcome: { mate: { state: "committed" } },
-          resolved: { mate: resolved },
+          outcome: { mate: { state: "committed", version: installed } },
+          resolved: resolved === undefined ? {} : { mate: resolved },
           result: "committed",
         },
       ]),
     );
-    const { state } = read();
-    host.close();
+    const { state, completedRequestId } = read();
+    expect(completedRequestId).toBe(id);
     return state;
   };
-  expect(await end("0.16.1242")).toEqual({ phase: "updated", to: "0.16.1242" });
-  expect(await end("0.16.1240")).toEqual({ phase: "nothing-newer" });
+  expect(await end("request-1")).toEqual({ phase: "nothing-newer" });
+  expect(await end("request-2", before)).toEqual({ phase: "nothing-newer" });
+  expect(await end("request-3", "0.16.1242")).toEqual({ phase: "updated", to: "0.16.1242" });
+  host.close();
 });
