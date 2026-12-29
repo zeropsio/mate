@@ -51,7 +51,7 @@ it("SK2: The last mention of a known skill becomes the trailing slash command wi
   });
 });
 
-// witness: packages/shared/src/composerInlineTokens.ts | (?:[kK]|[mMbBtT]n?|[eE][0-9]+)? → (?:[eE][0-9]+)?
+// witness: packages/shared/src/composerInlineTokens.ts | (?:[kK]|[mMbBtT]n?|[eE]\p{Nd}+)? → (?:[eE]\p{Nd}+)?
 it("SK3: Any currency sign opens a mention as `$` does and a skill name may begin with a digit, while an amount after any currency sign (20, 20k, 100M, 1e6) is never a mention, even where a skill bears that name", () => {
   expect(planClaudeSkillDispatch("use $2spec for this", SKILLS)).toEqual({
     leadingText: "use /2spec for this",

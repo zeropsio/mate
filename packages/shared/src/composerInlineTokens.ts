@@ -20,9 +20,12 @@ export interface CollectComposerInlineTokensOptions {
 
 /**
  * An amount of money as prose writes it after a currency sign: `20`, `1,000`, `9.99`, `20k`,
- * `100M`, `1e6`, and news style's millions, billions and trillions (`40mn`, `1.2bn`, `3tn`).
+ * `100M`, `1e6`, and news style's millions, billions and trillions (`40mn`, `1.2bn`, `3tn`), in
+ * any script's digits and separators (`٥٠`, `١٬٠٠٠`). The lookahead stops a long run of
+ * separators from being retried at every length.
  */
-const AMOUNT = String.raw`[0-9][0-9,._]*(?:[kK]|[mMbBtT]n?|[eE][0-9]+)?`;
+const NUMBER = String.raw`\p{Nd}[\p{Nd},._٫٬]*(?![\p{Nd},._٫٬])`;
+const AMOUNT = String.raw`${NUMBER}(?:[kK]|[mMbBtT]n?|[eE]\p{Nd}+)?`;
 
 /**
  * A skill name may start with a digit and holds at least one letter, but an amount or a range of
@@ -38,15 +41,15 @@ const SKILL_TOKEN_REGEX = new RegExp(`${SKILL_MENTION_SOURCE}(?=\\s)`, "gu");
 export const SKILL_MENTION_PATTERN = new RegExp(`${SKILL_MENTION_SOURCE}(?=\\s|$)`, "gu");
 
 const CURRENCY_AMOUNT_QUERY = new RegExp(
-  String.raw`^\.?${AMOUNT}(?:[-–]\p{Sc}?(?:${AMOUNT})?)?(?:\+[A-Za-z]*|%)?(?:\/(?:[0-9]+(?:\.[0-9]+)?)?[A-Za-z]*)*[.,;:!?)*~"'«“‘‹’”»›…]*$`,
+  String.raw`^[.٫]?${AMOUNT}(?:[-–]\p{Sc}?(?:${AMOUNT})?)?(?:\+[\p{L}\p{M}]*|%)?(?:\/\p{Sc}?(?:${NUMBER})?[\p{L}\p{M}]*)*[.,;:!?\p{Pe}*~"'«“‘‹’”»›…]*$`,
   "u",
 );
 
 /**
  * Whether the word typed after a currency sign is money rather than a skill's name, so the skill
  * menu stays closed: `$5`, `€9.99`, `$10k`, prices as prose writes them (`$5-10`, `$5–$10`,
- * `$1,000+`, `$5+tax`, `$20/month`, `$3/1M`, `$8/user/month`) and the punctuation after
- * one (`$10k.`, `($5)`, `**$5**`). Partial forms (`$5-`, `$20/`) count so the menu doesn't flash.
+ * `$1,000+`, `$5+tax`, `$20/month`, `$3/1M`, `$3/$15`, `￥99/月`, `$8/user/month`) and the
+ * punctuation after one (`$10k.`, `($5)`, `[$5]`, `**$5**`). Partial forms (`$5-`, `$20/`) count so the menu doesn't flash.
  */
 export function isCurrencyAmountQuery(query: string): boolean {
   return CURRENCY_AMOUNT_QUERY.test(query);
