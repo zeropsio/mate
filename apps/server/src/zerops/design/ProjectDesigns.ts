@@ -5673,6 +5673,30 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.forever,
     Effect.forkScoped,
   );
+  // Every copy is taken once at a start: what its agent wrote while the Mate was stopped goes in,
+  // and its folder is watched again, a turn that goes on across the start included.
+  yield* Effect.gen(function* () {
+    const copies = path.join(options.home, COPIES_FOLDER);
+    const listed = (folder: string) =>
+      fs.readDirectory(folder).pipe(
+        Effect.catchTags({
+          PlatformError: (error) =>
+            isNotFound(error) ? Effect.succeed<ReadonlyArray<string>>([]) : Effect.fail(error),
+        }),
+      );
+    for (const folder of yield* listed(copies)) {
+      const found = designPathOf(path.join(copies, folder, DESIGNS_FOLDER, "-"));
+      if (found?.conversation === undefined) continue;
+      for (const name of (yield* listed(path.join(copies, folder, DESIGNS_FOLDER))).filter(
+        isDesignName,
+      ))
+        takeAgain(`${found.conversation}${COPY_KEY}${name}`);
+    }
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning("The conversations' copies could not be taken at the start", { cause }),
+    ),
+  );
 
   return {
     /**

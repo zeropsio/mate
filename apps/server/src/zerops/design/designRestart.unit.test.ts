@@ -130,3 +130,44 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   60_000,
 );
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         takeAgain(`${found.conversation}${COPY_KEY}${name}`); →         void name;
+it.live(
+  "DG-RESTARTWATCH: A Mate started again while its agent works on in its copy takes what the agent writes there as it writes it, before any words or turn's end; breaks: after a restart in the middle of a turn the canvas shows nothing of the agent's work until it speaks again",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+      const ws = `${root}/Juno`;
+      yield* fs.makeDirectory(ws, { recursive: true });
+      const inDesign = `${ws}/app-designs/design/summit/home.html`;
+      const inCopy = `${ws}/app-designs/.drawing/c1/design/summit/home.html`;
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const { project, designs } = yield* juno(ws, root);
+          yield* designs.write(
+            {
+              path: PATH,
+              edits: [
+                {
+                  file: "design.json",
+                  base: null,
+                  text: `${JSON.stringify({ name: "Summit", pages: [{ name: "Main", screens: ["home.html"] }] })}\n`,
+                },
+                { file: "home.html", base: null, text: page(line("Peaks")) },
+              ],
+            } as never,
+            ANA as never,
+          );
+          yield* Effect.sleep("2500 millis");
+          yield* project.copyFor("c1", ["summit"], false);
+        }),
+      );
+      yield* juno(ws, root);
+      yield* Effect.sleep("1500 millis");
+      yield* fs.writeFileString(inCopy, page(line("High peaks")));
+      yield* Effect.sleep("2000 millis");
+      assert.include(yield* fs.readFileString(inDesign), ">High peaks<");
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);
