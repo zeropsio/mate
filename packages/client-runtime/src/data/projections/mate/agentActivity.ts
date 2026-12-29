@@ -716,12 +716,14 @@ export function rowAgentActivity(
   };
   const question = state.kind === "waiting" && asksPerson(kind) ? state.words?.trim() : undefined;
   const errorLine = state.kind === "failed" ? firstLine(state.errorLine) : undefined;
+  const turn = row.activeRunId ?? row.latestRun?.id;
   return {
     threadId,
     interruption: rowInterruption(row),
-    // Its latest run names its turn: a Stop pressed on its row speaks for that turn alone, as
-    // one pressed in the open conversation does; the engine follows a run joined or taken back.
-    ...(row.latestRun === null ? {} : { turnId: TurnId.make(row.latestRun.id) }),
+    // The run at work names its turn, never one that waits behind it (the latest run may): a Stop
+    // pressed on its row speaks for that turn alone, as one pressed in the open conversation does;
+    // the engine follows a run joined or taken back.
+    ...(turn === undefined ? {} : { turnId: TurnId.make(turn) }),
     kind,
     status: threadStatusPill({ kind, toneId: toneIdForKind(kind) }),
     face: mateMarkStateForThread(kind, usageLimited),

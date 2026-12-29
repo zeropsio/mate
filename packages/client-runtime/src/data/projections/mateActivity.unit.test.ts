@@ -277,8 +277,8 @@ it("PJ-WAKE-RUN-ROW-FIRST: A followed conversation whose engine row names the wa
   expect(recordsAhead.latestTurn?.turnId).toBe("conversation/r/51");
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/agentActivity.ts | ...(row.latestRun === null ? {} : { turnId: TurnId.make(row.latestRun.id) }), → ...{},
-it("PJ-ROW-STOP-TURN: A conversation read from its engine row alone names its latest run as its turn, so the Stop on its menu row speaks for the turn its person saw; breaks: a Stop pressed in the sidebar while another device starts the next turn stops that turn and closes its helpers", () => {
+// witness: packages/client-runtime/src/data/projections/mate/agentActivity.ts | const turn = row.activeRunId ?? row.latestRun?.id; → const turn = row.latestRun?.id;
+it("PJ-ROW-STOP-TURN: A conversation read from its engine row alone names the run at work as its turn, never one that waits behind it, so the Stop on its menu row speaks for the turn its person saw; breaks: a Stop pressed in the sidebar while a message waits, or while another device starts the next turn, ends the wrong turn or none", () => {
   const working: ConversationRow = {
     ...engineRow,
     activeRunId: RunId.make("conversation/r/7"),
@@ -289,10 +289,17 @@ it("PJ-ROW-STOP-TURN: A conversation read from its engine row alone names its la
       turnState: "running",
     },
   };
-  expect([
-    rowAgentActivity(working, environmentId, undefined, input).turnId,
-    rowAgentActivity(engineRow, environmentId, undefined, input).turnId,
-  ]).toEqual(["conversation/r/7", undefined]);
+  const behind: ConversationRow = {
+    ...working,
+    latestRun: { ...working.latestRun!, id: RunId.make("conversation/r/8") },
+  };
+  const over: ConversationRow = { ...working, activeRunId: null, state: { kind: "idle" } };
+  const none: ConversationRow = { ...engineRow, activeRunId: null };
+  expect(
+    [working, behind, over, none].map(
+      (row) => rowAgentActivity(row, environmentId, undefined, input).turnId,
+    ),
+  ).toEqual(["conversation/r/7", "conversation/r/7", "conversation/r/7", undefined]);
 });
 
 // witness: packages/shared/src/hqMates.ts | agent: Schema.NullOr(Schema.Struct({ driver: ConversationAgent.fields.driver })), → agent: Schema.NullOr(ConversationAgent),
