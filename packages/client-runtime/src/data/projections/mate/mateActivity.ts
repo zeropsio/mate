@@ -178,9 +178,6 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
           : (thread?.latestTurn?.completedAt ?? null),
     visitedAt: input.visitedAt,
     unseen,
-    failed:
-      read.kind === "failed" ||
-      (question?.kind === "failed" && question.threadId === read.threadId),
   });
   // The sources carrying words have their own ordering. A live link alone does not establish that
   // its report came at or after this attention revision. The working verdict comes from attention.
@@ -348,16 +345,12 @@ function wordlessChat(
  * | its conversation is on screen             | any         | no               |
  * | marked unread here (`markThreadUnread`)   | any         | yes              |
  * | since the result ended                    | any         | no — ahead of HQ |
- * | before it, on a failed run                | —           | yes              |
  * | before it, or never                       | said        | HQ's count > 0   |
  * | before it                                 | not said    | yes              |
  * | never                                     | not said    | no               |
  *
- * HQ counts finished runs seen on any device. A failure waits on its
- * person as a question there, so this device's visit is the only word of it having been seen. A
- * chat never opened here while HQ says nothing — HQ not answered yet on a reload, or not counting
- * for this person — reads seen: a reload paints nothing it takes back, and a new browser does not
- * light every Mate it has never opened.
+ * HQ counts results seen on any device, including failures that still need attention.
+ * Until HQ answers, a new browser leaves chats it has never opened unmarked.
  */
 function mateUnread(input: {
   /** When its latest result ended; null while a run is on, or where none is known. */
@@ -365,14 +358,11 @@ function mateUnread(input: {
   readonly visitedAt: string | undefined;
   /** HQ's count of the Mate's results the person has not seen; null while HQ has not said. */
   readonly unseen: number | null;
-  /** That result is a failure, which HQ does not count. */
-  readonly failed: boolean;
 }): boolean {
   if (input.visitedAt === SEEN_ON_SCREEN) return false;
   const local = localSeen(input.endedAt, input.visitedAt);
   if (local === "marked") return true;
   if (local === "seen") return false;
-  if (input.failed) return local === "unseen";
   if (input.unseen !== null) return input.unseen > 0;
   return local === "unseen";
 }

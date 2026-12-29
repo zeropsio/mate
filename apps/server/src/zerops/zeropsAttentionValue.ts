@@ -112,7 +112,11 @@ export function mateAttentionOf(
         ...(ask === undefined ? {} : { id: ask }),
         at: Date.parse(thread.updatedAt),
       });
-    } else if (state.kind === "idle" && thread.latestTurn?.completedAt != null) {
+    }
+    if (
+      (state.kind === "idle" || state.kind === "failed") &&
+      thread.latestTurn?.completedAt != null
+    ) {
       results.push({
         threadId: thread.id,
         turnId: thread.latestTurn.turnId,

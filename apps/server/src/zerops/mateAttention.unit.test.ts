@@ -49,7 +49,7 @@ const chat = (
   }),
 });
 
-// witness: apps/server/src/zerops/zeropsAttentionValue.ts | state.kind === "idle" && thread.latestTurn?.completedAt != null → (state.kind === "idle" || state.kind === "paused") && thread.latestTurn?.completedAt != null
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | state.kind === "idle" || state.kind === "failed" → state.kind === "idle" || state.kind === "failed" || state.kind === "paused"
 it("RH10: Attention counts working, questions and results from engine rows, and a paused row counts as none; breaks: Needs you asks a person to act on a usage pause", () => {
   const attention = mateAttentionOf(
     [
@@ -92,6 +92,7 @@ it("RH10: Attention counts working, questions and results from engine rows, and 
   ]);
   assert.deepStrictEqual<unknown>(attention.results, [
     { threadId: "idle", turnId: "t-idle", completedAt: minute(8) },
+    { threadId: "failed", turnId: "t-failed", completedAt: minute(6) },
   ]);
 });
 

@@ -184,7 +184,7 @@ export const MateAttention = Schema.Struct({
   working: NonNegativeInt,
   /** The person's chats waiting on them: every one {@link MateAttention.questions} would list. */
   waiting: NonNegativeInt,
-  /** Finished turns of resting chats, the newest first. */
+  /** Finished turns of idle and failed chats, newest first. */
   results: Schema.Array(MateAttentionResult).check(atMostIds),
   /** Chats waiting on their person, the most recently moved first. */
   questions: Schema.Array(MateAttentionQuestion).check(atMostIds),

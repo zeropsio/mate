@@ -140,6 +140,33 @@ it("PJ203: A working Mate keeps its working face while its change waits for the 
   expect(mateFaceOf({ connected: true, activity, reviewWaits: true, mine: true })).toBe("working");
 });
 
+// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | unseen, → unseen: question?.kind === "failed" ? null : unseen,
+it("PJ-FAILED-SEEN: Reading a failure on another device clears the unread dot and keeps the failure visible; breaks: the dot stays blue until both devices open the chat", () => {
+  const completedAt = "2026-12-01T10:01:00.000Z";
+  const { turnId } = chat.latestTurn;
+  const failure: MateAttention = {
+    ...attention,
+    working: 0,
+    waiting: 1,
+    questions: [{ threadId, turnId, kind: "failed" }],
+    results: [{ threadId, turnId, completedAt }],
+  };
+  const read = (unseen: number) =>
+    projectMateActivity({
+      ...input,
+      visitedAt: startedAt,
+      nowMs: Date.parse(completedAt),
+      shell: {
+        ...shell,
+        updatedAt: completedAt,
+        latestTurn: { ...chat.latestTurn, state: "error", completedAt },
+      },
+      attention: { attention: failure, live: true, unseen },
+    });
+  expect(read(1)).toMatchObject({ kind: "failed", unread: true });
+  expect(read(0)).toMatchObject({ kind: "failed", unread: false });
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | interruption: rowInterruption(row), → interruption: null,
 it("PJ247: A Mate whose run a restart cut and left waiting for its person reads that restart and its error line alike from the engine row HQ relays and from the shell its socket follows; breaks: its card says its work stopped with no reason reported while HQ holds the restart (2026-12-08)", () => {
   const errorLine = "The Mate restarted. The run was cut and not continued.";

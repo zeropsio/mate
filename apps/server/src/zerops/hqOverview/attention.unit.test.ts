@@ -76,7 +76,7 @@ it("HO29: Archived conversations and crewmates' conversations count for nothing 
 });
 
 // witness: apps/server/src/zerops/zeropsAttentionValue.ts | .toSorted((left, right) => right.at - left.at) → .toSorted((left, right) => left.at - right.at)
-it("HO30: The attention lists what waits on the person and the finished turns of resting chats, each newest first", () => {
+it("HO30: Attention lists questions and results newest first. A failed turn appears in both lists.", () => {
   const attention = attentionOf([
     chat("older-done", {
       latestTurn: turn("t-1", "completed", "2026-10-01T00:01:00Z"),
@@ -115,6 +115,7 @@ it("HO30: The attention lists what waits on the person and the finished turns of
     { results: attention.results, questions: attention.questions },
     {
       results: [
+        { threadId: "failed", turnId: "t-5", completedAt: "2026-10-01T00:05:00Z" },
         { threadId: "newer-done", turnId: "t-2", completedAt: "2026-10-01T00:02:00Z" },
         { threadId: "older-done", turnId: "t-1", completedAt: "2026-10-01T00:01:00Z" },
       ],
