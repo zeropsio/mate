@@ -44,8 +44,11 @@ export function computerName(one: ComputerView, all: ReadonlyArray<ComputerView>
   return id === undefined ? one.computer.name : `${one.computer.name} (${id})`;
 }
 
-/** What a person lets a Mate do on a computer; each holds the ones before it. */
-export type ComputerLevel = "files" | "programs" | "apps";
+/**
+ * What a person lets a Mate do on a computer; each holds the ones before it. `lend` stands apart: the
+ * computer's power in a closed space, with nothing of the person's in it.
+ */
+export type ComputerLevel = "files" | "programs" | "apps" | "lend";
 
 /** The levels a system has: only a Mac lets a Mate see and use apps. */
 export const levelsOn = (system: ComputerSystem): ReadonlyArray<ComputerLevel> =>
@@ -60,7 +63,7 @@ export type ComputerMay = ComputerLevel | "before" | "unknown";
  */
 export function computerLevelOf({ level = "before", apps }: ComputerView["computer"]): ComputerMay {
   if (level === "programs") return apps === "none" || apps === "off" ? "programs" : "apps";
-  return level === "files" || level === "before" ? level : "unknown";
+  return level === "files" || level === "before" || level === "lend" ? level : "unknown";
 }
 
 /** Where the connecting line comes from and whose Mate it is for. */

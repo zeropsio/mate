@@ -63,11 +63,14 @@ export function OthersRow({
   mateName,
   others,
   filesOnly = false,
+  lent = false,
 }: {
   readonly mateName: string;
   readonly others: Others;
   /** Nothing runs on the computer: only the files exchanged with it can be reached. */
   readonly filesOnly?: boolean;
+  /** The computer's power is lent, in a closed space. */
+  readonly lent?: boolean;
 }) {
   const { names, access } = others;
   if (names === undefined || names.length === 0) return null;
@@ -81,7 +84,11 @@ export function OthersRow({
           <UsersIcon />
         </LogoTile>
       }
-      line={`Only you give ${mateName} work, but they could reach ${filesOnly ? "the files you exchange" : "your computer"} from the project's terminal. ${READ_ONLY_KEEPS_OUT}`}
+      line={
+        lent
+          ? `From the project's terminal they could use the closed space too, and see what ${mateName} makes there. Nothing else on your computer.`
+          : `Only you give ${mateName} work, but they could reach ${filesOnly ? "the files you exchange" : "your computer"} from the project's terminal. ${READ_ONLY_KEEPS_OUT}`
+      }
       lineWraps
       title={
         known
@@ -157,6 +164,8 @@ export function ConnectSteps({
     readonly may?: { readonly title: string; readonly rows: ReactNode } | undefined;
     /** Said under what the person chose. */
     readonly note?: ReactNode;
+    /** What the person chose leaves nothing more to choose: the line follows at once. */
+    readonly settled?: boolean;
   };
 }) {
   const line = lines?.[system];
@@ -169,7 +178,8 @@ export function ConnectSteps({
   const pasted = asking || letIn;
   const where = again ?? YOURS[system];
   const chosen = choice !== undefined;
-  const first = chosen ? 3 : 1;
+  const settled = choice?.settled === true;
+  const first = settled ? 2 : chosen ? 3 : 1;
   const systems =
     onSystem === undefined ? null : (
       <ToggleGroup
@@ -191,7 +201,11 @@ export function ConnectSteps({
   return (
     <ol className="m-0 flex list-none flex-col p-0" data-zerops-computer-steps={system}>
       {choice === undefined ? null : (
-        <Step n={1} state={choice.may === undefined ? "current" : "done"} title={choice.what.title}>
+        <Step
+          n={1}
+          state={choice.may === undefined && !settled ? "current" : "done"}
+          title={choice.what.title}
+        >
           <div className="-mx-2.5 flex flex-col">{choice.what.rows}</div>
           {choice.note}
         </Step>
@@ -202,11 +216,11 @@ export function ConnectSteps({
           <div className="-mx-2.5 flex flex-col">{choice.may.rows}</div>
         </Step>
       )}
-      {chosen && choice.may === undefined ? null : (
+      {chosen && choice.may === undefined && !settled ? null : (
         <>
           <Step
             n={first}
-            state={waits || pasted ? "done" : chosen ? "todo" : "current"}
+            state={waits || pasted ? "done" : chosen && !settled ? "todo" : "current"}
             title={
               onSystem === undefined || choice !== undefined
                 ? "Copy this line"

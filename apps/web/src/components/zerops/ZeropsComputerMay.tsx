@@ -36,13 +36,15 @@ export type LinesFor = (level?: ComputerLevel) => ComputerLines | undefined;
 
 /** The levels up to this one, in one line: "Exchange files · use your programs, files and accounts". */
 const allOf = (system: ComputerSystem, level: ComputerLevel): string =>
-  levelsOn(system)
-    .slice(0, levelsOn(system).indexOf(level) + 1)
-    .map((one, index) => {
-      const title = LEVEL_TITLE[one];
-      return index === 0 ? title : `${title.charAt(0).toLowerCase()}${title.slice(1)}`;
-    })
-    .join(" · ");
+  level === "lend"
+    ? "Its power, in a closed space"
+    : levelsOn(system)
+        .slice(0, levelsOn(system).indexOf(level) + 1)
+        .map((one, index) => {
+          const title = LEVEL_TITLE[one];
+          return index === 0 ? title : `${title.charAt(0).toLowerCase()}${title.slice(1)}`;
+        })
+        .join(" · ");
 
 /** What is not closed yet, or not for sure, on a computer that only exchanges files; empty where all is. */
 function closingWords(one: ComputerView, mateName: string): string {
@@ -55,6 +57,14 @@ function closingWords(one: ComputerView, mateName: string): string {
     ? "What it ran there before may have left something running, and what it changed stays."
     : "";
 }
+
+const gigabytes = (bytes: number): string => `${(bytes / 1e9).toFixed(1)} GB`;
+
+/** What the closed space holds, or that this computer can't close it. */
+const spaceWords = ({ confined, space }: ComputerView["computer"]): string =>
+  confined
+    ? `Nothing of yours is in it.${space === undefined || space.bytes === 0 ? "" : ` It takes ${gigabytes(space.bytes)} there, ${gigabytes(space.free)} are free.`}`
+    : "This Mac couldn't close the space, so nothing runs there.";
 
 const sentenceCase = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 
@@ -82,7 +92,10 @@ export function MayDo({
   const [raising, setRaising] = useState(opened?.raising);
   const [changing, setChanging] = useState(opened?.changing === true || raising !== undefined);
   // The computer now allows what was ticked: there is nothing left to allow there.
-  if (raising !== undefined && at >= levels.indexOf(raising)) {
+  if (
+    raising !== undefined &&
+    (raising === "lend" ? level === "lend" : level !== "lend" && at >= levels.indexOf(raising))
+  ) {
     setRaising(undefined);
     setChanging(false);
   }
@@ -187,9 +200,11 @@ export function MayDo({
                     ? open
                       ? undefined
                       : `Everything else stays closed. ${closing}`.trim()
-                    : allowed === undefined
-                      ? undefined
-                      : `Allowed on that computer on ${dayWords(allowed.at, "dayYear")} by ${allowed.by}.`
+                    : level === "lend"
+                      ? spaceWords(one.computer)
+                      : allowed === undefined
+                        ? undefined
+                        : `Allowed on that computer on ${dayWords(allowed.at, "dayYear")} by ${allowed.by}.`
               }
               lineWraps
               title={allOf(system, level)}
@@ -208,7 +223,30 @@ export function MayDo({
                 title="See and use apps"
               />
             ) : null}
-            <Fold show={open}>
+            <Fold show={open && level === "lend"}>
+              <div className="flex flex-wrap gap-2 ps-13 pe-2.5 pb-2">
+                <Button
+                  disabled={!here || busy}
+                  onClick={() => setRaising("programs")}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {`Let ${mateName} use my programs and files`}
+                </Button>
+                <Button
+                  aria-busy={busy || undefined}
+                  disabled={!here || busy}
+                  onClick={() => press({ kind: "files-only" })}
+                  size="sm"
+                  variant="ghost"
+                >
+                  <SpinnerOver waitsFor={busy ? "Closing everything else" : undefined}>
+                    Only exchange files
+                  </SpinnerOver>
+                </Button>
+              </div>
+            </Fold>
+            <Fold show={open && level !== "lend"}>
               <LevelRows
                 apps={wants ? { line: ask.line, control: ask.again } : undefined}
                 brought={level === "files" && raising === "apps"}
@@ -217,10 +255,17 @@ export function MayDo({
                 level={level}
                 mateName={mateName}
                 onLevel={pick}
-                raising={raising}
+                raising={raising === "lend" ? undefined : raising}
                 still={one.presence === "away" ? "You can change this once it's back." : undefined}
                 system={system}
               />
+              {system === "mac" && here ? (
+                <div className="ps-13 pe-2.5 pb-2">
+                  <Button onClick={() => setRaising("lend")} size="sm" variant="ghost">
+                    Lend only its power instead
+                  </Button>
+                </div>
+              ) : null}
             </Fold>
           </>
         )}
@@ -237,6 +282,7 @@ export function MayDo({
         </Fold>
         <OthersRow
           filesOnly={level === "files" && raising === undefined}
+          lent={raising === undefined ? level === "lend" : raising === "lend"}
           mateName={mateName}
           others={others}
         />

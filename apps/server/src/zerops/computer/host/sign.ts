@@ -93,6 +93,7 @@ export const signPart = ({
   const title = {
     before: `${who} can run programs on ${HERE[system]}, from its own folder`,
     files: `${who} can only exchange files with ${HERE[system]}`,
+    lend: `${who} can use ${HERE[system]}'s power, in a closed space`,
     programs: `${who} can use ${HERE[system]}'s programs, files and accounts`,
   }[level];
   return {

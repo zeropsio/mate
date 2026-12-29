@@ -31,6 +31,7 @@ const WORDS = {
     asking: "zjišťuje se, jestli se ozývá",
     may: {
       files: "smíš si s ním jen vyměňovat soubory",
+      lend: "půjčil ti jeho výkon v uzavřeném prostoru s vlastními programy; nic jeho v něm není a k ničemu jeho se odtamtud nedostaneš",
       programs: "smíš používat jeho programy, soubory a účty",
       before: "spouštíš tam programy; co tam smíš, ještě nevybral",
       unknown: "co tam smíš, se nedá přečíst",
@@ -62,6 +63,7 @@ const WORDS = {
     may: {
       files: "you may only exchange files with it",
       programs: "you may use its programs, files and accounts",
+      lend: "they lent you its power in a closed space with programs of your own; nothing of theirs is in it or can be reached",
       before: "you run programs there; what you may do they have not chosen yet",
       unknown: "what you may do there can't be read",
     },

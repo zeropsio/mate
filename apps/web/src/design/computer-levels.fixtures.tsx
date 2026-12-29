@@ -29,6 +29,8 @@ const page = (
 
 const allowed = { by: "sam", at: Date.UTC(2026, 10, 28, 9, 12) };
 const programs = { level: "programs", allowed, ran: true } as const;
+const lent = { level: "lend", allowed, confined: true, apps: "none" } as const;
+const SPACE = { bytes: 5_130_000_000, free: 312_000_000_000 };
 const files = { level: "files", apps: "none" } as const;
 const WORD = "Zk3vQ8mT1xYb6Rc9LpW2dA";
 const levels = (...computers: ReadonlyArray<ComputerView>): ComputersView => ({
@@ -73,6 +75,16 @@ const changing = { opened: { may: { changing: true } } } as const;
 export const computerLevelsFixtures: Record<(typeof states.states)[number]["id"], ComputersTried> =
   {
     new: page(levels()),
+    "new-lend": page(levels(), { opened: { purpose: "lend" } }),
+    "new-lend-shared": page(levels(), {
+      opened: { purpose: "lend" },
+      others: shared(["Petra N."]),
+    }),
+    "lend-runs": page(levels(mac({ ...lent, space: SPACE }, { runs: [LAMP], made: madeThere })), {
+      others: shared(["Petra N."]),
+    }),
+    "lend-change": page(levels(mac({ ...lent, space: SPACE })), changing),
+    "lend-not-held": page(levels(mac({ ...lent, confined: false }))),
     "new-files": page(levels(), { opened: { purpose: "files" } }),
     "new-mac": page(levels(), beside),
     "new-mac-apps": page(levels(), { opened: { purpose: "beside", level: "apps" } }),

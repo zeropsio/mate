@@ -771,11 +771,13 @@ function RightNow({
                 ? undefined
                 : level === "files"
                   ? `Ask ${mateName} for a file, or leave it one in the folder.`
-                  : level !== undefined
-                    ? `Ask ${mateName} to work with the programs you have there.`
-                    : one.computer.apps === "on"
-                      ? `Ask ${mateName} to render, build or open an app there.`
-                      : `Ask ${mateName} to render or build something there.`
+                  : level === "lend"
+                    ? `Ask ${mateName} to render or build something there.`
+                    : level !== undefined
+                      ? `Ask ${mateName} to work with the programs you have there.`
+                      : one.computer.apps === "on"
+                        ? `Ask ${mateName} to render, build or open an app there.`
+                        : `Ask ${mateName} to render or build something there.`
             }
             lineWraps
             title={level === "files" ? "Ready for files" : "Nothing running"}

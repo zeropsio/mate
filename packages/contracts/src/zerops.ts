@@ -1144,10 +1144,11 @@ export type ZeropsComputerApps = typeof ZeropsComputerApps.Type;
 /**
  * What the person lets the Mate do there, kept on the computer and asked there before each act: only
  * exchange files in its folder; or also what the person's own account can, programs, files and
- * sign-ins. `before`: connected before anyone was asked, so it goes on as it was. Seeing and using
- * apps comes on top (`apps`).
+ * sign-ins. `before`: connected before anyone was asked, so it goes on as it was. `lend`: programs
+ * of its own in a closed space there, with the computer's power and nothing of the person's. Seeing and
+ * using apps comes on top (`apps`).
  */
-export const ZeropsComputerLevel = Schema.Literals(["before", "files", "programs"]);
+export const ZeropsComputerLevel = Schema.Literals(["before", "files", "lend", "programs"]);
 export type ZeropsComputerLevel = typeof ZeropsComputerLevel.Type;
 
 export const ZeropsComputer = Schema.Struct({
@@ -1185,6 +1186,8 @@ export const ZeropsComputer = Schema.Struct({
   ran: Schema.optional(Schema.Boolean),
   /** The person stopped the Mate there, by the name of that Stop: nothing starts until they let it. */
   stopped: Schema.optional(Schema.Number),
+  /** With `lend`: what the space takes on the computer's disk and what is free; none where it can't be held. */
+  space: Schema.optional(Schema.Struct({ bytes: Schema.Number, free: Schema.Number })),
 });
 export type ZeropsComputer = typeof ZeropsComputer.Type;
 

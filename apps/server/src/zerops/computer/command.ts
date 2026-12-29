@@ -136,6 +136,20 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
   The person chose what you may do there, and computer status says it. Where they let you only
   exchange files, copy, get and list work and the rest is refused with 77: do not try again and do
   not work around it. If the work needs more, tell them what for; they allow it at that computer.
+  Where they lent you the computer's power, what you run is held in a closed space: the Mate's folder,
+  the processor and the graphics card, and the internet. The person's files, apps, windows, clipboard,
+  sign-ins, local ports and home network are not in it, and no command gets to them: say so when asked
+  for one, and do not try another way. The computer's own programs are not in it either. There:
+  - mate-get compiler (git, cc, make, python3; 2.6 GB), mate-get browser (chrome, without a window),
+    mate-get blender. node and npm are there. Other programs: download them into "$MATE_TOOLS" and
+    put a link or a script in "$MATE_TOOLS/bin", which is on the PATH; brew and sudo do not work.
+  - An app the person has: they copy it into the Mate's folder in Finder, which takes no more disk,
+    then mate-get app <path of the .app>.
+  - A server listens on 127.0.0.1 and one of the ports in $MATE_PORTS ($PORT is the first); others are refused.
+  - The internet goes through the proxy in http_proxy; a program that does not read it has none.
+  - Render in Blender with blender --background; look at a page with chrome --screenshot=<file> <address>.
+  - computer open, device and screenshot are not there. Bring results back with computer get.
+
   Where they let you use its programs, what you run runs as them, with their files and accounts. Work
   in the Mate's folder, leave their other files as they are, and ask before anything that sends, buys,
   publishes or deletes in their name. That folder is no lock on their other files: never promise that

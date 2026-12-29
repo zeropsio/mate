@@ -78,6 +78,7 @@ import {
   saidYes,
   takeChosen,
 } from "./level.ts";
+import { type Lent, openLent, removeSpace } from "./lend.ts";
 import { keepLink } from "./link.ts";
 import { RELEASE } from "./release.ts";
 import { anyRuns, makeRuns } from "./runs.ts";
@@ -136,6 +137,7 @@ const SYSTEM: ZeropsComputerSystem =
 /** How often it looks for what the person pressed on the computer itself. */
 const HERE_EVERY_MS = 1_000;
 const MADE_EVERY_MS = 4_000;
+const SIZE_EVERY_MS = 30_000;
 const IN_USE_EVERY_MS = 3_000;
 /** How often a new build of the app, or a new PATH, looks whether what it waits for has ended. */
 const WAITING_EVERY_MS = 60_000;
@@ -153,6 +155,8 @@ const STOPPED = 409;
 const REACH: Readonly<Record<ZeropsComputerLevel, Reach>> = {
   before: "held",
   files: "plain",
+  // The space's own hold keeps it in.
+  lend: "held",
   programs: "full",
 };
 /** The next version, until nothing runs that its start would end. */
@@ -168,6 +172,8 @@ const CUT_BY_A_START = new Set([
   "files-only",
   "way",
 ]);
+const NOT_HELD_WORDS =
+  "This Mac can't keep the space closed, so nothing runs in it. Only files can be exchanged.";
 const PROGRAM = NodePath.resolve(NodeProcess.argv[1] ?? "");
 
 const linkFile = (root: string) => NodePath.join(root, "link.json");
@@ -307,10 +313,30 @@ const run = async (root: string): Promise<void> => {
   /** The next version is here and waits for what runs to end; `handed` by the Mate, which knows its hour. */
   let next = false;
   let handed = false;
+  /** The closed space, where the person lent one. A Mac that cannot hold it has none, and nothing runs. */
+  const lent: Lent | undefined =
+    SYSTEM === "mac" && level.now() === "lend"
+      ? await openLent({
+          folder: place.workspace,
+          id: settings.id,
+          own: place.own,
+          reads: place.reads,
+          outside: settingsFile(root),
+          root,
+        })
+      : undefined;
+  let space: { readonly bytes: number; readonly free: number } | undefined;
+  const lends = () => level.now() === "lend";
   /** Under `programs` nothing is held: there the person lent the Mate their account. */
-  const hold = (command: Command): Command =>
-    confine(place, command, held && level.now() !== "programs");
-  const env = () => (level.now() === "programs" ? ownEnv(settings) : runEnv(settings, place));
+  const hold = (command: Command, stops = true): Command => {
+    if (!lends()) return confine(place, command, held && level.now() !== "programs");
+    if (lent === undefined) throw new Error(NOT_HELD_WORDS);
+    return lent.hold(command, stops);
+  };
+  const env = () => {
+    if (lends() && lent !== undefined) return lent.env();
+    return level.now() === "programs" ? ownEnv(settings) : runEnv(settings, place);
+  };
   const about = describe();
   const way = makeWay({ root, system: SYSTEM, from: settings.from });
   const stop = makeStop(root);
@@ -343,7 +369,10 @@ const run = async (root: string): Promise<void> => {
       file: NodeProcess.execPath,
       args: [NO_DEBUGGER, PROGRAM, "files", place.workspace, REACH[now]],
     };
-    const { file, args } = now === "programs" ? own : hold(own);
+    // Where the space is not held, only what needs no hold: files, through no link.
+    const loose = now === "lend" && lent === undefined;
+    if (loose) own.args[own.args.length - 1] = REACH.files;
+    const { file, args } = now === "programs" || loose ? own : hold(own, false);
     const child = NodeChildProcess.spawn(file, [...args], {
       cwd: place.workspace,
       env: env(),
@@ -398,8 +427,20 @@ const run = async (root: string): Promise<void> => {
     changed: () => {
       changed();
       if (watching.size > 0) void lookForMade();
+      // What left its run and went on by itself is in no list, so it goes with the last one.
+      if (lent !== undefined && runs.running().length === 0) lent.end();
+      void sizeUp();
     },
   });
+  const sizeUp = async () => {
+    if (lent === undefined || sizing) return;
+    sizing = true;
+    space = await lent.size();
+    sizing = false;
+    changed();
+  };
+  let sizing = false;
+  if (lent !== undefined) setInterval(() => void sizeUp(), SIZE_EVERY_MS).unref();
   const beside = makeBeside({
     system: SYSTEM,
     groups: runs.groups,
@@ -444,7 +485,8 @@ const run = async (root: string): Promise<void> => {
         ...about,
         ...(stopped === undefined ? {} : { stopped }),
         system: SYSTEM,
-        confined: held && level.now() !== "programs",
+        confined: lends() ? lent !== undefined : held && level.now() !== "programs",
+        ...(lends() && lent !== undefined ? { space: space ?? { bytes: 0, free: 0 } } : {}),
         apps: seen?.apps ?? "none",
         ...(seen?.settingUp ? { settingUp: true } : {}),
         missing: seen?.missing ?? [],
@@ -488,7 +530,8 @@ const run = async (root: string): Promise<void> => {
     const kept = stop.press();
     apps?.halt();
     changed();
-    return { left: await runs.stopEach(STOPPED_WORDS), kept };
+    const left = await runs.stopEach(STOPPED_WORDS);
+    return { left: lent === undefined || lent.end() ? left : left + 1, kept };
   };
   const goOn = (named: number): string | undefined => {
     const refused = stop.goOn(named);
@@ -503,6 +546,7 @@ const run = async (root: string): Promise<void> => {
     if (pressed.act === "end-runs") {
       apps?.halt();
       await runs.stopEach(ENDED_HERE_WORDS);
+      lent?.end();
       if (stop.held() === undefined) apps?.goOn();
     }
     changed();
@@ -538,6 +582,7 @@ const run = async (root: string): Promise<void> => {
 
   const leave = (code: number) => {
     runs.stopAll();
+    lent?.end();
     apps?.stop();
     allowed.settle();
     if (level.unkept()) level.settle();
@@ -633,6 +678,10 @@ const run = async (root: string): Promise<void> => {
   const forget = () => {
     runs.stopAll();
     apps?.stop();
+    if (lent !== undefined) {
+      endHand();
+      lent.end();
+    }
     // First: what the disk leaves of this folder may not hold a yes.
     allowed.set(false);
     level.lower();
@@ -642,6 +691,7 @@ const run = async (root: string): Promise<void> => {
     cutLink();
     // Before the rest of the folder: this computer's key into the project.
     tryWrite(way.forget);
+    tryWrite(() => removeSpace(place.workspace, settings.id));
     try {
       // The tunnel ends some seconds after its link, and Windows keeps a program that runs.
       NodeFS.rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
@@ -672,8 +722,21 @@ const run = async (root: string): Promise<void> => {
     const route = `${headers[":method"]} /${first}`;
     const goesOn = stop.admit();
     /** Whether the Mate may run or open something here, read from the disk each time it is asked. */
-    const may = () => goesOn() && level.now() !== "files";
-    const refuse = () => answer(stream, goesOn() ? FILES_ONLY_WORDS : STOPPED_WORDS, STOPPED);
+    const may = () => goesOn() && level.now() !== "files" && (!lends() || lent !== undefined);
+    const refuse = () =>
+      answer(
+        stream,
+        !goesOn()
+          ? STOPPED_WORDS
+          : !lends()
+            ? FILES_ONLY_WORDS
+            : lent === undefined
+              ? NOT_HELD_WORDS
+              : "Apps can't be opened or seen from the closed space. Run programs without a window there.",
+        STOPPED,
+      );
+    /** Apps are the person's own, so the closed space has none. */
+    const mayApps = () => may() && !lends();
     if (CUT_BY_A_START.has(first) || part === "input") {
       busy.add(stream);
       stream.on("close", () => {
@@ -747,6 +810,7 @@ const run = async (root: string): Promise<void> => {
       void apps?.setAllowed(false);
       changed();
       const left = await runs.stopEach(FILES_ONLY_WORDS);
+      lent?.end();
       changed();
       return answer(stream, { left, kept: !level.unkept() });
     }
@@ -780,7 +844,8 @@ const run = async (root: string): Promise<void> => {
     }
     if (route === "POST /apps") {
       const { on, mate } = await readJson<{ on: boolean; mate?: string }>(stream);
-      const more = level.now() === "files" || (level.now() === "programs" && !allowed.now());
+      const more =
+        level.now() === "files" || lends() || (level.now() === "programs" && !allowed.now());
       if (on && more) return answer(stream, MORE_THERE_WORDS, STOPPED);
       void apps?.setAllowed(on, mate);
       return answer(stream, apps !== undefined);
@@ -793,7 +858,7 @@ const run = async (root: string): Promise<void> => {
         pictures?: boolean;
         by?: string;
       }>(stream);
-      if (!may()) return refuse();
+      if (!mayApps()) return refuse();
       stream.respond({ ":status": 200 });
       if (apps === undefined) {
         stream.write(
@@ -816,7 +881,7 @@ const run = async (root: string): Promise<void> => {
     if (route === "POST /hands") {
       const asked = await readJson<HandsAsked>(stream);
       // Ended also while the Mate is stopped; nothing starts then.
-      if (asked.seconds > 0 && !may()) return refuse();
+      if (asked.seconds > 0 && !mayApps()) return refuse();
       // Nothing there clicks or types while apps are not allowed, so no word lets it.
       const held =
         (asked.seconds === 0 || apps?.state().apps === "on") && goAhead.asked(asked) === true;
@@ -828,13 +893,13 @@ const run = async (root: string): Promise<void> => {
     }
     if (route === "POST /press") {
       const press = await readJson<Press>(stream);
-      if (level.now() === "files") return answer(stream, { refused: FILES_ONLY_WORDS });
+      if (level.now() === "files" || lends()) return answer(stream, { refused: FILES_ONLY_WORDS });
       return answer(stream, apps === undefined ? {} : await apps.press(press, may));
     }
     if (route === "GET /window") {
       // The Mate's own look at it is work with it.
       const own = url.searchParams.has("own");
-      if (own && !may()) return refuse();
+      if (own && !mayApps()) return refuse();
       if (own) apps?.work();
       const no = own ? apps?.refused() : undefined;
       if (no !== undefined) return answer(stream, no, STOPPED);
@@ -1061,6 +1126,9 @@ const allowedNow = (root: string, workspace: string, chosen: Chosen | undefined)
   const level = levelIn(root);
   if (level === "files") {
     return `Your Mate can only exchange files with this computer, in ${workspace}. It can't run anything here.${ranIn(root) ? " What a Mate started here before may still go on." : ""}`;
+  }
+  if (level === "lend") {
+    return `Your Mate has a closed space on this Mac, ${workspace}, and can't reach anything outside it. Remove this computer in Mate, and the space goes with all that is in it.`;
   }
   return level === "programs"
     ? `Your Mate can use this computer's programs, files and accounts, and works in ${workspace}. Take that back any time in Your computers in Mate.`

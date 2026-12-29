@@ -6,7 +6,7 @@
  * view and an untick takes back what stood on it. No text here names a program the person must have.
  */
 import type { ComputerSystem } from "@t3tools/client-runtime/zerops/computers";
-import { FolderLockIcon } from "lucide-react";
+import { FolderLockIcon, HardDriveIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -20,7 +20,7 @@ import { type ComputerLevel, levelsOn } from "./computer.logic";
 import { YOURS } from "./ZeropsComputerConnect";
 
 /** What the person wants the computer for. */
-export type ComputerPurpose = "beside" | "own" | "files";
+export type ComputerPurpose = "lend" | "beside" | "own" | "files";
 
 /** A computer's levels as they stand, and what a tick asks for. */
 export interface LevelsShown {
@@ -43,7 +43,7 @@ export interface LevelsShown {
   readonly onLevel: (level: ComputerLevel) => void;
 }
 
-const PURPOSES: ReadonlyArray<ComputerPurpose> = ["beside", "own", "files"];
+const PURPOSES: ReadonlyArray<ComputerPurpose> = ["lend", "beside", "own", "files"];
 
 /** What for: nothing is chosen until the person presses. */
 export function PurposeChoice({
@@ -56,6 +56,10 @@ export function PurposeChoice({
   readonly onPurpose: (purpose: ComputerPurpose) => void;
 }) {
   const words: Record<ComputerPurpose, { readonly title: string; readonly line: string }> = {
+    lend: {
+      title: "Lend only its power",
+      line: `${mateName} works in a closed space there, with programs of its own. None of your files, apps or accounts are in it. On a Mac.`,
+    },
     beside: {
       title: "Use its programs while I work on it",
       line: "Whatever you have there, in the background.",
@@ -94,7 +98,38 @@ export function PurposeChoice({
   );
 }
 
+/** Under the first choice: what the space keeps out, and what it takes. There is nothing to tick. */
+export function LendRows({ mateName }: { readonly mateName: string }) {
+  return (
+    <div className="-mx-2.5 flex flex-col" data-zerops-computer-lend="">
+      <Row
+        lead={
+          <LogoTile>
+            <FolderLockIcon />
+          </LogoTile>
+        }
+        line={`Your files, apps, windows, clipboard, passwords and home network are out of reach, whoever gives ${mateName} work. Your Mac checks that itself; where it can't, nothing runs.`}
+        lineWraps
+        title="Nothing of yours is in there"
+        titleWraps
+      />
+      <Row
+        lead={
+          <LogoTile>
+            <HardDriveIcon />
+          </LogoTile>
+        }
+        line={`${mateName} downloads the programs it needs, a few GB, into one folder. When you forget this computer, that folder goes, with everything in it.`}
+        lineWraps
+        title="It takes some of your disk"
+        titleWraps
+      />
+    </div>
+  );
+}
+
 export const LEVEL_TITLE: Record<ComputerLevel, string> = {
+  lend: "Lend only its power",
   files: "Exchange files",
   programs: "Use your programs, files and accounts",
   apps: "See and use apps",
@@ -103,6 +138,8 @@ export const LEVEL_TITLE: Record<ComputerLevel, string> = {
 /** What each level gives, in the person's words. */
 function gives(level: ComputerLevel, { mateName, brought = false }: LevelsShown): string {
   switch (level) {
+    case "lend":
+      return "";
     case "files":
       return `One folder for the two of you, inside ZeropsMate in your home folder. Put files in it; what ${mateName} gives you arrives there too.`;
     case "programs":

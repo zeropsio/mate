@@ -56,7 +56,7 @@ import {
 } from "./computer.logic";
 import { type AskPresses, AskRows, ComingRows } from "./ZeropsComputerAsks";
 import { ConnectSteps, type Others, OthersRow } from "./ZeropsComputerConnect";
-import { type ComputerPurpose, LevelRows, PurposeChoice } from "./ZeropsComputerLevels";
+import { type ComputerPurpose, LendRows, LevelRows, PurposeChoice } from "./ZeropsComputerLevels";
 import { type LinesFor, MayDo } from "./ZeropsComputerMay";
 import {
   CanDo,
@@ -320,8 +320,11 @@ function Computers({
   const { computers, connect } = view;
   const [picked, setPicked] = useState(opened?.computer);
   const [connecting, setConnecting] = useState(opened?.connecting === true);
-  const [system, setSystem] = useState(firstSystem);
+  const [pickedSystem, setSystem] = useState(firstSystem);
   const [purpose, setPurpose] = useState(opened?.purpose);
+  const lends = purpose === "lend";
+  // Only a Mac can close the space so far.
+  const system = lends ? "mac" : pickedSystem;
   const [ticked, setTicked] = useState<ComputerLevel>(
     opened?.level ?? (opened?.purpose === "files" ? "files" : "programs"),
   );
@@ -353,7 +356,7 @@ function Computers({
   const linesFor: LinesFor = (allowed) =>
     levels ? connectLines(connect, { ...lineFrom, mateName }, allowed, entry?.word) : connect;
   // Apps ticked for a Mac are none on another system.
-  const level = levelsOn(system).includes(ticked) ? ticked : "programs";
+  const level = lends ? "lend" : levelsOn(system).includes(ticked) ? ticked : "programs";
   const asks = entry?.asks.filter((ask) => ask.in !== true) ?? [];
   const onTheirWay = entry?.asks.filter((ask) => ask.in === true) ?? [];
   const coming =
@@ -422,14 +425,21 @@ function Computers({
               />
             ),
           },
-          note:
-            purpose === "files" ? (
-              <Text render={<p />} variant="remark">
-                Or drop files into the chat: that needs no setup.
-              </Text>
-            ) : undefined,
+          settled: lends,
+          note: lends ? (
+            <>
+              <LendRows mateName={mateName} />
+              <div className="-mx-2.5 flex flex-col">
+                <OthersRow lent mateName={mateName} others={others} />
+              </div>
+            </>
+          ) : purpose === "files" ? (
+            <Text render={<p />} variant="remark">
+              Or drop files into the chat: that needs no setup.
+            </Text>
+          ) : undefined,
           may:
-            purpose === undefined
+            purpose === undefined || lends
               ? undefined
               : {
                   title: `Choose what ${mateName} may do`,
@@ -613,7 +623,13 @@ function Computers({
                   onAct={onAct}
                   unheard={`${mateName} did not answer, so it is still connected. Try again.`}
                   variant="outline"
-                  words={several ? "Forget" : "Forget this computer"}
+                  words={
+                    one.computer.level === "lend"
+                      ? "Forget and delete the space"
+                      : several
+                        ? "Forget"
+                        : "Forget this computer"
+                  }
                 />
               ) : null}
               {view.stops === true && one.presence === "here" ? (

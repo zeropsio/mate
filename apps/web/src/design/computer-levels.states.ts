@@ -3,6 +3,12 @@ export default {
   area: "Panels",
   states: [
     { id: "new", label: "What for: nothing chosen", group: "Connecting a new one" },
+    { id: "new-lend", label: "Lend only its power", group: "Connecting a new one" },
+    {
+      id: "new-lend-shared",
+      label: "Its power: another in the project",
+      group: "Connecting a new one",
+    },
     { id: "new-files", label: "Only exchange files", group: "Connecting a new one" },
     { id: "new-mac", label: "A Mac I work on", group: "Connecting a new one" },
     { id: "new-mac-apps", label: "A Mac: apps too", group: "Connecting a new one" },
@@ -19,6 +25,9 @@ export default {
     { id: "old-mate-away", label: "Away, on a Mate from before", group: "Letting one in" },
     { id: "moves", label: "It still uses the Zerops VPN", group: "Letting one in" },
     { id: "old-mate", label: "The Mate is from before the code", group: "Letting one in" },
+    { id: "lend-runs", label: "Its power: Blender runs", group: "Connected" },
+    { id: "lend-change", label: "Its power: what else it may be", group: "Connected" },
+    { id: "lend-not-held", label: "Its power: macOS can't close the space", group: "Connected" },
     { id: "mac", label: "A Mac: the iPhone simulator runs", group: "Connected" },
     { id: "mac-change", label: "A Mac: the boxes open", group: "Connected" },
     { id: "mac-raising", label: "A Mac: apps ticked, to allow there", group: "Connected" },

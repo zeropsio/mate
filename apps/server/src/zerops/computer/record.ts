@@ -182,6 +182,11 @@ export const describeComputer = (
     const ending = computer.levelEnding ? " What ran there before still ends." : "";
     return `${who} is connected, and the person lets you only exchange files with it: computer copy, computer get and computer list work, nothing can run or open there.${ending} If the work needs more, ask them: Your computers, in the side panel, shows how they allow it at that computer.`;
   }
+  if (computer.level === "lend") {
+    return computer.confined
+      ? `${who} is connected, and the person lent you its power: its processor, graphics card and disk, in a closed space with programs of its own. Nothing of the person's is in there and nothing of theirs can be reached: no file, app, clipboard, sign-in, local port or home network. The internet is open. What is refused stays refused: do not work around it, say it cannot be done there. \`computer help\` says how to get programs into it.`
+      : `${who} is connected and lent you its power, but it cannot close the space, so nothing runs there. Tell the person; they can connect it again from Your computers, in the side panel.`;
+  }
   const programs = computer.level === "programs";
   const apps = {
     none: "",

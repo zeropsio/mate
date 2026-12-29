@@ -21,14 +21,14 @@ export interface Connecting {
   readonly project: string;
   readonly host: string;
   /** `apps` is programs and apps; none leaves a computer that is connected already as it is. */
-  readonly choice: "files" | "programs" | "apps" | undefined;
+  readonly choice: "lend" | "files" | "programs" | "apps" | undefined;
   /** The Mate as the person knows it; none in a line that connects a computer again. */
   readonly who: string | undefined;
   /** Where the Mate is asked to let this computer in, and the line's word; none in a line from before them. */
   readonly asks?: { readonly mate: string; readonly word: string };
 }
 
-const CHOICES = ["files", "programs", "apps"] as const;
+const CHOICES = ["lend", "files", "programs", "apps"] as const;
 const WHO = /^[\p{L}\p{N}][\p{L}\p{N} ().,_-]{0,79}$/u;
 
 /** `<address>/<word>`, known by its shape: any place after the host may be left out before it. */
@@ -71,12 +71,12 @@ export const chosenBy = (
   waits: boolean,
 ): { readonly chosen?: Omit<Chosen, "yes">; readonly asks: boolean } => {
   if (choice === undefined && now !== undefined) return { asks: false };
-  const level = choice === "files" ? "files" : "programs";
+  const level = choice === "files" || choice === "lend" ? choice : "programs";
   const apps = choice === "apps";
   if (!waits && now?.level === level && now.apps === apps) return { asks: false };
   return {
     chosen: { level, apps },
-    asks: level === "programs" && (now?.level !== "programs" || (apps && !now.apps)),
+    asks: level !== "files" && (now?.level !== level || (apps && !now.apps)),
   };
 };
 
@@ -103,6 +103,7 @@ export const questionFor = (input: {
   const called = CALLED[input.system];
   const does = {
     files: `${who} will only exchange files with this ${called}, in ${workspace}. It can't run anything here.`,
+    lend: `${who} will get a closed space on this ${called} and the use of its processor, graphics card and internet connection, also while you're away. It can't open or see anything outside that space: not your files, apps, windows, clipboard, passwords or home network. The space is ${workspace}, and what is in that folder now is in it too.`,
     programs: `${who} will be able to use this ${called}'s programs, files and accounts as ${input.account}, also while you're away.`,
     before: `${who} will work here as before, in ${workspace}, with this ${called}'s programs as ${input.account}. That's where it works, not a lock on your other files.`,
   }[may.level];
