@@ -57,6 +57,7 @@ import {
   keptLines,
   agentLost,
   agentLostLine,
+  askedBy,
   OWN_CONVERSATION,
 } from "./designSteps.ts";
 
@@ -259,6 +260,24 @@ describe("a design's steps and saves, as ops on element ids", () => {
       ],
     );
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts | one?.kind === "person" && zeropsUserIdOf(SessionSubject.make(one.subject)) === person, → one?.kind === "person",
+  it("DG-ASKEDBY: Whether Ana asked a conversation's turn is whether one whose words it answers is her: her own words, or her steer into another's turn, are hers; another person's, a crew's, and a turn whose words are not known (begun before a start) are not; breaks: a page Ana asked to have written anew is told to her as taken, or one Ben asked for is never told to her", () => {
+    const her = { kind: "person" as const, subject: "zerops-user:u-ana" };
+    const ben = { kind: "person" as const, subject: "zerops-user:u-ben" };
+    const crew = { kind: "crew" as const, startedBy: "zerops-user:u-ana" };
+    assert.deepStrictEqual(
+      [
+        askedBy([her], "u-ana"),
+        askedBy([ben, her], "u-ana"),
+        askedBy([ben], "u-ana"),
+        askedBy([crew], "u-ana"),
+        askedBy([undefined], "u-ana"),
+        askedBy([], "u-ana"),
+      ],
+      [true, true, false, false, false, false],
+    );
+  });
+
   // witness: apps/server/src/zerops/design/designSteps.ts |       const live = [...input.mine, ...theirs].flatMap(({ step }) => → const live = [...input.mine, ...input.theirs].flatMap(({ step }) =>
   it("DG-HOLDSFOLDED: A page's text says it holds what the project's saves hold of it up to their counter and every live step folded into it, a waiting one and an undo too, and never another Mate's step let go past its while; breaks: a canvas folds a let-go step again over a text that never held it", () => {
     const put = heldPage();

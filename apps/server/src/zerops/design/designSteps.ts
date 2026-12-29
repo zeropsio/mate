@@ -4,7 +4,13 @@
  *
  * Pictures and fonts are no texts: their "text" here is the name git gives their contents.
  */
-import type { DesignBy, DesignClash } from "@t3tools/contracts";
+import {
+  type DesignBy,
+  type DesignClash,
+  type Principal,
+  SessionSubject,
+  zeropsUserIdOf,
+} from "@t3tools/contracts";
 import type { NodeId, WordRun } from "@t3tools/shared/design/model";
 import { kindOfTag } from "@t3tools/shared/design/thingKind";
 import { type HoldsSaid, holdsSaid } from "@t3tools/shared/design/holds";
@@ -1758,6 +1764,16 @@ export const takeAwayGoes = (
 export const backSaid = (
   dropped: { readonly by?: DesignBy; readonly conversation?: string } | undefined,
 ) => dropped !== undefined && dropped.by?.kind !== "person" && dropped.conversation !== undefined;
+
+/**
+ * Whether `person` asked a conversation's turn: one of the principals whose words it answers (the
+ * run's, and each who steered into it) is that person. A crew, a task, another Mate, the Mate
+ * itself, or a principal not known (a turn begun before a start) is not her.
+ */
+export const askedBy = (whose: ReadonlyArray<Principal | undefined>, person: string): boolean =>
+  whose.some(
+    (one) => one?.kind === "person" && zeropsUserIdOf(SessionSubject.make(one.subject)) === person,
+  );
 
 /** How a conversation's agent is told of another conversation of its own Mate: never by its Mate's name. */
 export const OWN_CONVERSATION = "another conversation of yours";

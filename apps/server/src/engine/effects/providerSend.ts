@@ -19,6 +19,7 @@ import * as Option from "effect/Option";
 import type {
   ChatAttachment,
   ModelSelection,
+  Principal,
   ProviderInteractionMode,
   TurnHandle,
 } from "@t3tools/contracts";
@@ -60,6 +61,8 @@ interface SendPayload {
   readonly serving?: string;
   /** The message served is another Mate's ask the turn answers; absent: not one. */
   readonly servingAsk?: true;
+  /** Whose words these are, the run's principal (absent from a payload a build before it wrote). */
+  readonly principal?: Principal;
 }
 
 /**
@@ -97,6 +100,8 @@ export const makeDeliver = Effect.gen(function* () {
        * absent: words steered into a turn, which keeps serving what its run serves.
        */
       readonly serving?: { readonly message: string; readonly asks: boolean };
+      /** Whose words they are, for the designs' copies; undefined where not known. */
+      readonly whose: Principal | undefined;
     },
   ) {
     const existing = yield* pump.existing(row.conversationId);
@@ -121,7 +126,12 @@ export const makeDeliver = Effect.gen(function* () {
     const text =
       answer === undefined
         ? input.text
-        : yield* answer.beforeWords(row.conversationId, input.text, input.mode === "steer");
+        : yield* answer.beforeWords(
+            row.conversationId,
+            input.text,
+            input.mode === "steer",
+            input.whose,
+          );
     const evidence = yield* host.beginSend(input.turn, input.mode);
     const trimmed = text.trim();
     const call = yield* host.forkInSession(
@@ -185,6 +195,7 @@ export const makeProviderSend = Effect.gen(function* () {
           modelSelection: payload.modelSelection,
           interactionMode: payload.interactionMode,
           serving: { message: payload.serving ?? "", asks: payload.servingAsk === true },
+          whose: payload.principal,
         });
         if (!sent.live) return failed(sent.words, { undelivered: true });
         const evidence = sent.evidence;

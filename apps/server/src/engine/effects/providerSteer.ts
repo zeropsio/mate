@@ -49,6 +49,7 @@ export const makeProviderSteer = Effect.gen(function* () {
           mode: "steer",
           text: payload.text,
           attachments: payload.attachments ?? [],
+          whose: payload.principal,
           // No serving: steered words join a turn that keeps serving its run's message, so the
           // rest of a Mate's ask turn still chains to that ask and draws no card.
         });

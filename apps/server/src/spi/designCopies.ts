@@ -4,6 +4,7 @@
  * own, since the engine hands words to the drivers and the designs read the drivers' events:
  * neither reaches the other. It imports nothing but packages.
  */
+import type { Principal } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -20,6 +21,8 @@ export interface DesignCopiesAnswer {
     conversation: string,
     words: string,
     steer: boolean,
+    /** Whose words they are: the run's principal, or who steers; undefined where not known. */
+    whose: Principal | undefined,
   ) => Effect.Effect<string>;
 }
 

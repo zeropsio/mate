@@ -25,6 +25,7 @@ import {
   type DesignSaved,
   type DesignMade,
   type DesignStamp,
+  type Principal,
 } from "@t3tools/contracts";
 import {
   COPIES_FOLDER,
@@ -819,6 +820,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     if (owed.theirsBy !== undefined) theirsDue = Math.min(theirsDue ?? Infinity, owed.theirsBy);
     Queue.offerUnsafe(woken, undefined);
   };
+  /** By conversation, whose words its current turn answers (`wordsBy`); none known after a start. */
+  const turnWhose = new Map<string, ReadonlyArray<Principal | undefined>>();
   /** Designs saved as they stand, though somebody still draws: a press, or a file read only from git. */
   const hurried = new Set<string>();
   /** By design, when its last save pass took up what was drawn (not put off for the drawing). */
@@ -6191,6 +6194,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      * A conversation's turn began, as its driver says: one without words before it (a wake, a turn
      * its agent starts itself) is at work from now; words that came first stand.
      */
+    /**
+     * Whose words reach a conversation's agent: its turn's principal (`steer`: one more who steers
+     * into the turn), undefined where not known. Kept for its current turn (`askedBy`).
+     */
+    wordsBy: (conversation: string, whose: Principal | undefined, steer: boolean) =>
+      Effect.sync(() => {
+        turnWhose.set(
+          conversation,
+          steer ? [...(turnWhose.get(conversation) ?? []), whose] : [whose],
+        );
+      }),
     turnBegan: (conversation: string) =>
       Effect.sync(() => {
         if (!atWork.has(conversation)) beginsWork(conversation);
@@ -6209,6 +6223,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             { discard: true },
           );
         atWork.delete(conversation);
+        turnWhose.delete(conversation);
         const now = yield* Clock.currentTimeMillis;
         yield* Effect.forEach(
           [...recorded].flatMap(([name, record]) =>

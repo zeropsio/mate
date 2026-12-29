@@ -2488,9 +2488,12 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   const copies = yield* Effect.serviceOption(DesignCopies);
   if (project !== undefined && Option.isSome(copies))
     yield* copies.value.answering({
-      beforeWords: (conversation, words, steer) =>
+      beforeWords: (conversation, words, steer, whose) =>
         Effect.flatMap(
-          project.designs.copyFor(conversation, designNamesIn(words), steer),
+          Effect.andThen(
+            project.designs.wordsBy(conversation, whose, steer),
+            project.designs.copyFor(conversation, designNamesIn(words), steer),
+          ),
           ({ copied: names, renamed, kept }) => {
             copied.set(conversation, names);
             return Effect.as(

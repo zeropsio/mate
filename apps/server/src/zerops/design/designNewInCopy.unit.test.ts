@@ -94,7 +94,9 @@ const juno = Effect.gen(function* () {
       },
     });
   const words = (conversation: string, text: string) =>
-    Effect.flatMap(copies.answer, (answer) => answer!.beforeWords(conversation, text, false));
+    Effect.flatMap(copies.answer, (answer) =>
+      answer!.beforeWords(conversation, text, false, undefined),
+    );
   const at = `${ws}/app-designs/design/shop/home.html`;
   // Ana's canvas: what it was told of the page, and her own act on it as a step.
   const told = new Map<string, { text: string; revision: string; ids: ReadonlyArray<string> }>();

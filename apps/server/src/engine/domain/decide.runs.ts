@@ -316,6 +316,9 @@ export const dispatch = (b: StepBuilder, run: RunRecord, kept = false): void => 
       attachments: files.filter(isSent),
       ...(selection === null ? {} : { modelSelection: selection }),
       ...(run.interactionMode === "default" ? {} : { interactionMode: run.interactionMode }),
+      // Whose words the turn answers: the designs tell a person what of hers a turn she did not ask
+      // for wrote anew.
+      principal: run.principal,
       // Which HQ Mate message the turn serves, for zcp to chain the agent's asks to other Mates,
       // and whether it answers that Mate's ask (an answer's or a notice's turn answers nobody).
       ...(run.principal.kind === "mate" ? { serving: run.principal.messageId } : {}),
