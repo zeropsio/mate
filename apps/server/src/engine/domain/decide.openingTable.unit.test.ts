@@ -162,7 +162,7 @@ it("ED-OPENFIT: A message goes only into a session opened as its person last cho
   expect(rows).toEqual(OPENING_TABLE);
 });
 
-// witness: apps/server/src/engine/domain/decide.effects.ts | opened.rotation?.fresh === rotation.fresh && → opened.rotation?.fresh !== rotation.fresh &&
+// witness: apps/server/src/engine/domain/decide.effects.ts | const owed = asked !== null && !servedRotation(b.state, asked, opened) ? asked : null; → const owed = asked;
 it("ED-OPENAGAIN: The session opened again after a change runs as last chosen and takes the message, so the change costs one opening and never a loop; breaks: a message waits while its session opens and closes for ever", () => {
   const rows = CHANGES.slice(1).map(([name, change]) => {
     const changed = [...opening, ...change];

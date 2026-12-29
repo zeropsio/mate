@@ -787,7 +787,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/engine/outbox/EffectWorker.ts | told.push(due.value.effectId); → if (told.length > 50) told.push(due.value.effectId);
+// witness: apps/server/src/engine/outbox/EffectWorker.ts | told.push(due.value.effectId); → told.push(told.length === 0 ? ("" as never) : due.value.effectId);
 it.effect(
   "EO-BOOTONCE: At boot each outcome waiting to be recorded is told once, and one that cannot be never keeps the others or the boot waiting; breaks: one conversation that cannot be written holds every chat of the Mate shut after a restart",
   () =>
