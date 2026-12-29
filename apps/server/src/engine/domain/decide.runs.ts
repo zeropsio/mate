@@ -27,6 +27,7 @@ import {
   type OpenItem,
   type RunRecord,
   helperStillCalls,
+  modeFor,
 } from "./state.ts";
 import {
   ENGINE,
@@ -207,6 +208,7 @@ const foldable = (state: ConversationState, run: RunRecord): boolean => {
 
 const sameTurn = (first: RunRecord, run: RunRecord): boolean =>
   first.interactionMode === run.interactionMode &&
+  first.modeAtMost === run.modeAtMost &&
   first.principal.kind === "person" &&
   run.principal.kind === "person" &&
   first.principal.subject === run.principal.subject;
@@ -270,7 +272,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, kept = false): void => 
       session === null ||
       b.state.closing !== null ||
       session.id !== joined?.sessionId ||
-      (misfit(b.state, session) ?? "tools") !== "tools"
+      (misfit(b.state, session, run) ?? "tools") !== "tools"
     ) {
       endRun(b, run, { kind: "stopped", by: ENGINE }, "inferred-from-effect");
       return admitNext(b);
@@ -290,7 +292,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, kept = false): void => 
   const held = b.state.sessionTask ?? null;
   if (task !== null && held !== null && held !== task) rotate(b, "task", true, null);
   const session = b.state.session;
-  const lacks = session === null ? null : misfit(b.state, session);
+  const lacks = session === null ? null : misfit(b.state, session, run);
   if (endsLiveWork(b.state, lacks)) return;
   // Old tools never end the agent's background work: the run goes on the session holding it. A
   // compaction needs no tools: it compacts the session it was judged on, which closes after it.
@@ -326,7 +328,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, kept = false): void => 
   }
   b.effect("session.open", run.id, run.sessionOpenAttempts + 1, run.id, {
     runId: run.id,
-    ...openWith(b.state),
+    ...openWith(b.state, run),
   });
 };
 
@@ -347,8 +349,9 @@ const waitsForItsSession = (state: ConversationState, run: RunId | null): boolea
   return owner !== undefined && owner.state !== "ended";
 };
 
-/** What a session opens with, as the conversation stands. */
-const openWith = (state: ConversationState) => {
+/** What a session opens with, as the conversation stands, for `run` in the mode it may have. */
+const openWith = (state: ConversationState, run?: RunRecord) => {
+  const mode = modeFor(state, run);
   // Read loosely: a record from before the rotation was kept carries none.
   const rotation = state.rotation ?? null;
   return {
@@ -356,7 +359,7 @@ const openWith = (state: ConversationState) => {
     driver: state.agent?.driver ?? null,
     model: state.model,
     options: state.agent?.options ?? null,
-    ...(state.runtimeMode === null ? {} : { runtimeMode: state.runtimeMode }),
+    ...(mode === null ? {} : { runtimeMode: mode }),
     // A fresh rotation resumes nothing: its session starts on a thread of its own.
     resume: rotation?.fresh === true ? null : state.lastNativeRef,
     rotateFrom: state.rotatingFrom,

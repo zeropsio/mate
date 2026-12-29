@@ -135,8 +135,8 @@ it("ED-WORKKEPT: Whatever a person changes on a conversation whose helper still 
   expect(rows).toEqual(WORK_TABLE);
 });
 
-// witness: apps/server/src/engine/domain/decide.settings.ts | ...(keepsThread ? { keepsThread: true } : carried ? { brief: true } : {}), }); refuseOverWork(b); redispatch(b); → ...(keepsThread ? { keepsThread: true } : carried ? { brief: true } : {}), }); refuseOverWork(b);
-it("ED-WORKWAITS: A message held for live background work goes once the work ends, or once its person picks the first agent back; breaks: it waits for a session nothing will open", () => {
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (endsLiveWork(b.state, lacks)) return; → if (lacks === "settings" && endsLiveWork(b.state, lacks)) return;
+it("ED-WORKWAITS: A message held for live background work goes once the work ends or rests, or once its person picks the first agent back; breaks: it waits for a session nothing will open", () => {
   const waits = [
     ...ran(MATE),
     send("next"),
@@ -149,11 +149,14 @@ it("ED-WORKWAITS: A message held for live background work goes once the work end
   expect(play([...waits, work("completed")]).effects).toMatchObject([
     { kind: "session.close", payload: { reason: "model" } },
   ]);
+  expect(play([...waits, work("idle")]).effects).toMatchObject([
+    { kind: "session.close", payload: { reason: "model" } },
+  ]);
   const back = play([...waits, { _tag: "ChooseAgent", ...claude, resumes: true } as Command]);
   expect(back.effects.map(({ kind }) => kind)).toEqual(["run.prepare"]);
 });
 
-// witness: apps/server/src/engine/domain/decide.ts | if (b.envelope.principal.kind === "person" && b.state.session !== null && workLives(b.state)) → if (b.state.session !== null && workLives(b.state))
+// witness: apps/server/src/engine/domain/decide.ts | !crewCarriesOn(b.state) && → crewCarriesOn(b.state) &&
 it("ED-CREWREPLACES: A crew gives its crewmate another agent and archives it whatever background work it left; breaks: a crew's change of a crewmate waits for a server the crewmate left running", () => {
   const crew = { kind: "engine" } as const;
   const crewmate = { kind: "crewmate", id: "max", name: "Max" };
@@ -162,7 +165,9 @@ it("ED-CREWREPLACES: A crew gives its crewmate another agent and archives it wha
   const assign = { command: { _tag: "AssignAgent", agent: other } as unknown as Command, by: crew };
   const next = play([...before, assign, { command: send("next"), by: ana }, prepared(2)]);
   expect(next.effects).toMatchObject([{ kind: "session.close", payload: { reason: "model" } }]);
-  expect(play([...before, { command: { _tag: "Archive" }, by: crew }]).state.archived).toBe(true);
+  // A person's press that removes the crewmate archives as that person.
+  for (const by of [crew, ana])
+    expect(play([...before, { command: { _tag: "Archive" }, by }]).state.archived).toBe(true);
 });
 
 const MINUTE = 60_000;

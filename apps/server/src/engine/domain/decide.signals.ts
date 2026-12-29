@@ -532,6 +532,8 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
           return redispatch(b);
         } else if (contentDigest(open.body) !== contentDigest(body)) {
           b.emit({ _tag: "ItemUpdated", runId: open.runId, itemId: open.id, body });
+          // A helper that rests holds nothing any more, as one that ended.
+          if (signal.status === "idle") redispatch(b);
         }
         return;
       }

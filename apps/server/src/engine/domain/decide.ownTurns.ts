@@ -105,9 +105,8 @@ export const steerOpened = (b: StepBuilder, turn: TurnHandle): RunId | undefined
 export const waitingMessage = (b: StepBuilder): RunRecord | undefined => {
   const session = b.state.session;
   if (session === null || !session.capabilities.steer || b.state.closing !== null) return;
-  if (misfit(b.state, session) !== null) return;
   const first = activeRun(b.state);
-  if (first?.state !== "admitted") return;
+  if (first?.state !== "admitted" || misfit(b.state, session, first) !== null) return;
   if (first.trigger.kind !== "person" || first.principal.kind !== "person") return;
   if (first.maintenance || first.interactionMode !== "default") return;
   // One that goes again may have reached the agent: only a send of its own says so to it.

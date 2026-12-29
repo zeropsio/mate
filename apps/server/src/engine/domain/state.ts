@@ -28,7 +28,6 @@ import type {
   RunId,
   RunState,
   RunTrigger,
-  RuntimeMode,
   SessionCapabilities,
   SessionCloseReason,
   SessionId,
@@ -38,7 +37,7 @@ import type {
   TurnHandle,
   WakeId,
 } from "@t3tools/contracts";
-import { isCardAsk, sameRunDraft, WORK_ALIVE } from "@t3tools/contracts";
+import { isCardAsk, RuntimeMode, sameRunDraft, WORK_ALIVE } from "@t3tools/contracts";
 
 import type { AwaitedAnswer } from "./mateAsks.ts";
 import type { Take } from "./takeTable.ts";
@@ -180,6 +179,12 @@ export interface RunRecord {
    * one's run ended folded into this one (`RunEnd` "folded").
    */
   readonly folded: ReadonlyArray<FoldedMessage>;
+  /**
+   * The widest mode it may run in: what the conversation had before another person changed it while
+   * this one's message waited or worked. Its own person's next choice of a mode lifts it. A run
+   * the engine queues to go on with it keeps it. Absent: the conversation's mode.
+   */
+  readonly modeAtMost?: RuntimeMode;
   /** The turn's interaction mode: `plan` asks the agent for a plan. */
   readonly interactionMode: ProviderInteractionMode;
   /**
@@ -690,6 +695,35 @@ export const lastEndedRun = (state: ConversationState): RunRecord | null =>
  */
 export const crewCarriesOn = (state: ConversationState): boolean =>
   state.agent?.profile.kind === "crewmate";
+
+const MODES = RuntimeMode.literals;
+
+/** The stricter of two modes: the literals stand from asking for everything to full access. */
+const stricter = (left: RuntimeMode, right: RuntimeMode): RuntimeMode =>
+  MODES.indexOf(left) < MODES.indexOf(right) ? left : right;
+
+/** How freely `run` works: as the conversation says, never wider than `RunRecord.modeAtMost`. */
+export const modeFor = (state: ConversationState, run?: RunRecord): RuntimeMode | null =>
+  state.runtimeMode === null || run?.modeAtMost === undefined
+    ? state.runtimeMode
+    : stricter(state.runtimeMode, run.modeAtMost);
+
+/** The run once `by` changed the mode: a person's choice widens nobody else's message. */
+export const afterModeSet = (
+  state: ConversationState,
+  run: RunRecord,
+  by: Principal,
+): RunRecord => {
+  if (by.kind !== "person" || run.principal.kind !== "person") return run;
+  if (by.subject === run.principal.subject) {
+    if (run.modeAtMost === undefined) return run;
+    const { modeAtMost: _, ...lifted } = run;
+    return lifted;
+  }
+  if (run.state === "ended" || run.modeAtMost !== undefined || state.runtimeMode === null)
+    return run;
+  return { ...run, modeAtMost: state.runtimeMode };
+};
 
 /** A person message sent after the run a wake continues: that message runs instead. */
 export const newerPersonMessage = (

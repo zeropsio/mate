@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 import type { Command } from "./command.ts";
 import {
   T0,
+  atWork,
   ended,
   fired,
   opened,
@@ -146,7 +147,7 @@ const OPENING_TABLE = [
   ["rotated afresh", "closes (closed)", "closes (closed)", "nothing; then closes (closed)"],
 ];
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | const lacks = session === null ? null : misfit(b.state, session); → const lacks = session === null || run.sessionOpenAttempts > 0 ? null : misfit(b.state, session);
+// witness: apps/server/src/engine/domain/decide.runs.ts | const lacks = session === null ? null : misfit(b.state, session, run); → const lacks = session === null || run.sessionOpenAttempts > 0 ? null : misfit(b.state, session, run);
 it("ED-OPENFIT: A message goes only into a session opened as its person last chose, whatever they changed while it opened; breaks: someone who switches from full access to asking as the session opens has their message run with full access, or a rotation asked meanwhile is lost", () => {
   const rows = CHANGES.map(([name, change]) => [
     name,
@@ -179,6 +180,80 @@ it("ED-OPENAGAIN: The session opened again after a change runs as last chosen an
     ["rotated", "opens (full-access)", "sends on s3"],
     ["rotated afresh", "opens (full-access)", "sends on s3"],
   ]);
+});
+
+const bo = { kind: "person", subject: "bo" } as const;
+const byBo = (command: Command) => ({ command, by: bo });
+const asking: Steps = [assigned, mode("approval-required")];
+const anaOpens: Steps = [...asking, send("one"), prepared(1)];
+const anaWorks: Steps = [...anaOpens, opens(anaOpens, "s1"), sent(1)];
+
+/** The mode the message runs in once every session it asks for has opened or closed. */
+const runsIn = (steps: Steps, session = 2): string => {
+  const { effects } = play(steps);
+  const asked = effects.find(({ kind }) => kind !== "run.prepare");
+  const next = `s${session}`;
+  if (asked === undefined || session > 5) return "waits";
+  if (asked.kind === "session.open") return runsIn([...steps, opens(steps, next)], session + 1);
+  if (asked.kind === "provider.send") return play(steps).state.session?.runtimeMode ?? "unknown";
+  const { sessionId } = asked.payload as { readonly sessionId: string };
+  const closed = settled(sessionId, "session.close", { kind: "ok" });
+  return runsIn([...steps, closed], session);
+};
+
+const ANA_WAITS: ReadonlyArray<readonly [string, (change: Steps) => Steps]> = [
+  [
+    "as its session opens",
+    (change) => {
+      const changed = [...anaOpens, ...change];
+      return [...changed, opens(changed, "s1")];
+    },
+  ],
+  ["before its admission", (change) => [...asking, send("one"), ...change, prepared(1)]],
+  [
+    "behind a running turn",
+    (change) => [...anaWorks, send("two"), ...change, ended(1), prepared(2)],
+  ],
+];
+const wider = mode("full-access");
+const stricter = mode("approval-required");
+const MODES_BY: ReadonlyArray<readonly [string, Steps]> = [
+  ["nobody", []],
+  ["Bo widens", [byBo(wider)]],
+  ["Bo's message widens", [byBo(send("Bo's", { settings: { runtimeMode: "full-access" } }))]],
+  ["Bo widens, then Ana chooses it too", [byBo(wider), stricter, wider]],
+  ["Ana widens", [wider]],
+  ["Ana widens, Bo narrows", [wider, byBo(stricter)]],
+  ["Ana widens, Bo narrows and widens", [wider, byBo(stricter), byBo(wider)]],
+];
+const [ASKS, FULL] = ["approval-required", "full-access"];
+const MODES_TABLE = [
+  ["nobody", ASKS, ASKS, ASKS],
+  ["Bo widens", ASKS, ASKS, ASKS],
+  ["Bo's message widens", ASKS, ASKS, ASKS],
+  ["Bo widens, then Ana chooses it too", FULL, FULL, FULL],
+  ["Ana widens", FULL, FULL, FULL],
+  ["Ana widens, Bo narrows", ASKS, ASKS, ASKS],
+  ["Ana widens, Bo narrows and widens", FULL, FULL, FULL],
+];
+
+// witness: apps/server/src/engine/domain/state.ts | : stricter(state.runtimeMode, run.modeAtMost); → : state.runtimeMode;
+it("ED-MODEOWN: A message waiting to run never gets a freer mode by another person's choice, and a stricter one always holds; breaks: Ana asked to be asked before each command, Bo writes with full access, and her waiting message runs with full access", () => {
+  const rows = MODES_BY.map(([name, change]) => [
+    name,
+    ...ANA_WAITS.map(([, waits]) => runsIn(waits(change))),
+  ]);
+  print(["who changes the mode", ...ANA_WAITS.map(([name]) => name)], rows);
+  expect(rows).toEqual(MODES_TABLE);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | : { modeAtMost: goesOnFrom.modeAtMost }), → : {}),
+it("ED-MODEKEPT: Work a restart cut goes on in the mode it was asked in, though another person has since chosen a freer one; breaks: a restart hands Ana's work the full access Bo chose for his own", () => {
+  const cut: Steps = [...anaWorks, atWork(), byBo(wider), restart];
+  expect(runsIn([...cut, fired("restart-continuation", r(1), T0), prepared(2)])).toBe(ASKS);
+  // One the agent had not read goes again as itself.
+  const unread: Steps = [...anaWorks, byBo(wider), restart];
+  expect(runsIn([...unread, settled(r(1), "run.prepare", { kind: "ok" }, 2)])).toBe(ASKS);
 });
 
 const idling: Steps = [...ran, fired("session-idle", "s1", T0 + 30 * 60_000)];

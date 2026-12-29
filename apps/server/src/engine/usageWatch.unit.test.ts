@@ -14,7 +14,7 @@ const report = (credentialFingerprint: string, checkedAt: number): InstanceUsage
 
 // witness: apps/server/src/engine/usageWatch.ts | if (!owed.has(report.instanceId)) → if (owed.size >= 0)
 it.effect(
-  "PUW-DRAIN: A conversation paused by a usage limit hears of the account's new sign-in once a cancelled update ends, also when the sign-in came while the update waited; breaks: the person signs in to an account with room and the work still waits for the old account's reset",
+  "BOOT-USAGEDRAIN: A conversation paused by a usage limit hears of the account's new sign-in once a cancelled update ends, also when the sign-in came while the update waited; breaks: the person signs in to an account with room and the work still waits for the old account's reset",
   () =>
     Effect.gen(function* () {
       const world = yield* makeEngineWorld({ driver: "codex" });

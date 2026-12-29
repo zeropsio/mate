@@ -13,7 +13,13 @@ import {
 } from "@t3tools/contracts";
 import { changedOptionIds } from "@t3tools/shared/modelOptions";
 
-import { type ConversationState, crewCarriesOn, type SessionRecord } from "./state.ts";
+import {
+  type ConversationState,
+  crewCarriesOn,
+  modeFor,
+  type RunRecord,
+  type SessionRecord,
+} from "./state.ts";
 import { ENGINE, type StepBuilder } from "./decide.step.ts";
 import { closeHelperCalls, LOST_HOW, noteLostWork, workLives } from "./decide.lostWork.ts";
 import { settleLateSteers } from "./decide.queue.ts";
@@ -157,10 +163,12 @@ export const agentOwes = (state: ConversationState): boolean =>
  * what the engine asked for when it opened it — the model, the instance and the driver, never the
  * driver's own spelling of the model — and by the conversation's settings: its runtime mode, and
  * every model option it does not take per turn (a session opened before the engine said fits any).
+ * `run`: the run it would take, whose own mode counts (`modeFor`).
  */
 export const misfit = (
   state: ConversationState,
   session: SessionRecord,
+  run?: RunRecord,
 ): "closed" | "model" | "settings" | "tools" | null => {
   // Read loosely: a record from before the rotation was kept carries none.
   if (state.rotation != null) return "closed";
@@ -173,11 +181,8 @@ export const misfit = (
   ) {
     return "model";
   }
-  if (
-    state.runtimeMode !== null &&
-    session.runtimeMode !== null &&
-    session.runtimeMode !== state.runtimeMode
-  ) {
+  const mode = modeFor(state, run);
+  if (mode !== null && session.runtimeMode !== null && session.runtimeMode !== mode) {
     return "settings";
   }
   if (session.options !== null) {

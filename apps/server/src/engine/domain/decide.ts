@@ -24,7 +24,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command, Decision, Envelope } from "./command.ts";
-import { type ConversationState, noticeOf } from "./state.ts";
+import { type ConversationState, crewCarriesOn, noticeOf } from "./state.ts";
 import { Rejected, StepBuilder } from "./decide.step.ts";
 import { endAsleep } from "./decide.asleep.ts";
 import { workLives } from "./decide.lostWork.ts";
@@ -195,8 +195,13 @@ const handle = (b: StepBuilder, command: Command): void => {
       if (b.state.archived) return;
       // Work at hand ends by a Stop first: an archive never leaves a run working out of sight.
       if (runAtWork(b.state)) throw new Rejected("working");
-      // So does background work, for a person; a crew archives its crewmate with what it left.
-      if (b.envelope.principal.kind === "person" && b.state.session !== null && workLives(b.state))
+      // So does background work, for a person; a crewmate goes with what it left, whoever removed it.
+      if (
+        b.envelope.principal.kind === "person" &&
+        !crewCarriesOn(b.state) &&
+        b.state.session !== null &&
+        workLives(b.state)
+      )
         throw new Rejected("working");
       b.emit({ _tag: "ConversationArchived", by: b.envelope.principal });
       return askLeaseRelease(b);

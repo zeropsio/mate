@@ -28,6 +28,7 @@ import { RUN_MOVES } from "./runTable.ts";
 import { takeBriefed, takeReleased } from "./takeTable.ts";
 import {
   KEPT_ENDED_RUNS,
+  afterModeSet,
   contentDigest,
   helperStillCalls,
   lastSaidOf,
@@ -196,6 +197,7 @@ const takeAbout = (
 const evolveKnown = (state: ConversationState, event: KnownEngineEvent): ConversationState => {
   switch (event._tag) {
     case "RunQueued": {
+      const goesOnFrom = event.joins === null ? undefined : state.runs[event.joins];
       const run: RunRecord = {
         id: event.runId,
         ordinal: event.ordinal,
@@ -246,6 +248,9 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         ...(event.locale === undefined ? {} : { locale: event.locale }),
         awaitsMessage: false,
         lastSaid: null,
+        ...(event.trigger.kind === "person" || goesOnFrom?.modeAtMost === undefined
+          ? {}
+          : { modeAtMost: goesOnFrom.modeAtMost }),
       };
       const next: ConversationState = {
         ...state,
@@ -925,7 +930,13 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               },
       };
     case "RuntimeModeSet":
-      return { ...state, runtimeMode: event.runtimeMode };
+      return {
+        ...state,
+        runtimeMode: event.runtimeMode,
+        runs: Object.fromEntries(
+          Object.entries(state.runs).map(([id, run]) => [id, afterModeSet(state, run, event.by)]),
+        ),
+      };
     case "ConversationArchived":
       return { ...state, archived: true };
     case "ConversationUnarchived":
