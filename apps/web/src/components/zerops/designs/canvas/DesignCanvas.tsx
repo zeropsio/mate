@@ -2472,8 +2472,10 @@ function useSelectionLooks(store: DesignSessionStore) {
       if (!changed) return;
       retries = 0;
       clearTimeout(timer);
-      // Boxes move each frame while something eases: the looks wait for it to settle.
-      timer = setTimeout(ask, state.selection !== previous.selection ? 0 : 120);
+      // Boxes move each frame while something eases: the looks wait for it to settle. A turn or a
+      // corner pulled by hand is read as it goes: the panel's Rotation and Radius count along.
+      const along = state.drag?.kind === "turn" || state.drag?.kind === "corner";
+      timer = setTimeout(ask, state.selection !== previous.selection || along ? 0 : 120);
     });
   }, [store]);
 }

@@ -14,6 +14,7 @@ import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import { pressEdits, pressOf } from "@t3tools/shared/design/io/play";
 import { partNameOf } from "@t3tools/shared/design/parts";
 import { readTokens } from "@t3tools/shared/design/tokens";
+import { cornerEdit, themeRadii, turnEdit } from "./handleEdits";
 import {
   carrierOf,
   DEFAULT_SCREEN_WIDTH,
@@ -86,6 +87,7 @@ import {
 import { copiedLook, lookArrives, LOOK_TYPE, readLook } from "./carriedLook";
 import { copiedHome, HOME_TYPE, homeEdits, readHome } from "./carriedHome";
 import {
+  cornerPull,
   drawnCorners,
   heldToAngle,
   heldToAxis,
@@ -110,8 +112,12 @@ import {
   shapePoints,
   snapBox,
   snapResize,
+  snappedRadius,
   toScreen,
   toWorld,
+  turnAngle,
+  type Corner,
+  type HeldRadius,
   type PathPoint,
   type ResizeHandle,
   withAlso,
@@ -392,6 +398,30 @@ type Gesture =
       /** A loose thing: its page takes the size as it goes (`looseFollow` on release). */
       loose: boolean;
     })
+  /** A corner's handle pulled: its box's own box and turn, the theme's radii, the radius last given. */
+  | {
+      kind: "corner";
+      from: Point;
+      screen: string;
+      nodes: ReadonlyArray<NodeId>;
+      corner: Corner;
+      start: Box;
+      angle: number;
+      radii: ReadonlyArray<{ readonly name: string; readonly px: number }>;
+      last: { readonly radius: HeldRadius; readonly alone: boolean } | null;
+    }
+  /** A turning handle pulled round the thing's middle, in the screen's pixels; the turn last given. */
+  | {
+      kind: "turn";
+      from: Point;
+      screen: string;
+      nodes: ReadonlyArray<NodeId>;
+      middle: Point;
+      /** Where the turning handle was taken, in the screen's pixels. */
+      aim: Point;
+      start: number;
+      last: number | null;
+    }
   /** Screens dragged; with ⌥ at the press, copies of them land where they are let go. */
   | { kind: "screens"; from: Point; screens: ReadonlyArray<string>; duplicate: boolean }
   | {
@@ -1249,7 +1279,13 @@ export function useCanvasHands(
       const held = gesture;
       gesture = null;
       if (!held) return;
-      if (held.kind === "move" || held.kind === "resize" || held.kind === "gap")
+      if (
+        held.kind === "move" ||
+        held.kind === "resize" ||
+        held.kind === "gap" ||
+        held.kind === "corner" ||
+        held.kind === "turn"
+      )
         s().preview(held.screen, null);
       if (held.kind === "move" || (held.kind === "gap" && held.property === "space")) {
         arrangedKey = "";
@@ -1780,6 +1816,47 @@ export function useCanvasHands(
           void spaceAmong(s(), picked.screen, picked.nodes).then((among) => {
             pulled.among = among;
           });
+        return;
+      }
+      // A corner's handle rounds, a turning one turns: one element, in its own space.
+      const cornerHandle = (event.target as Element)
+        .closest("[data-corner]")
+        ?.getAttribute("data-corner") as Corner | undefined;
+      const turning = (event.target as Element).closest("[data-turn]") !== null;
+      if (
+        (cornerHandle !== undefined || turning) &&
+        picked &&
+        picked.nodes.length === 1 &&
+        state.mayEdit &&
+        tool() === "move"
+      ) {
+        const seen = s().boxes.get(picked.screen)?.[picked.nodes[0]!];
+        if (!seen) return;
+        const own = ownOfSeen(seen);
+        const angle = seen.turned?.angle ?? 0;
+        if (cornerHandle !== undefined)
+          gesture = {
+            kind: "corner",
+            from: local,
+            screen: picked.screen,
+            nodes: picked.nodes,
+            corner: cornerHandle,
+            start: own,
+            angle,
+            radii: themeRadii(s().files.get(THEME_FILE)?.text ?? null),
+            last: null,
+          };
+        else
+          gesture = {
+            kind: "turn",
+            from: local,
+            screen: picked.screen,
+            nodes: picked.nodes,
+            middle: { x: own.x + own.width / 2, y: own.y + own.height / 2 },
+            aim: inScreen(picked.screen, worldOf(local)),
+            start: angle,
+            last: null,
+          };
         return;
       }
       const handle = (event.target as Element)
@@ -2457,6 +2534,57 @@ export function useCanvasHands(
           });
           return;
         }
+        case "corner": {
+          const world = worldOf(local);
+          const pulled = cornerPull(
+            gesture.start,
+            gesture.angle,
+            gesture.corner,
+            inScreen(gesture.screen, world),
+          );
+          // The theme's radii, none and full catch it; ⌘ holds it free.
+          const radius: HeldRadius = keys.metaKey
+            ? { kind: "length", px: Math.round(pulled) }
+            : snappedRadius(
+                pulled,
+                gesture.radii,
+                Math.min(gesture.start.width, gesture.start.height) / 2,
+                SNAP / zoom,
+              );
+          const alone = keys.altKey;
+          gesture.last = { radius, alone };
+          s().setDrag({
+            kind: "corner",
+            screen: gesture.screen,
+            node: gesture.nodes[0]!,
+            corner: gesture.corner,
+            radius,
+            alone,
+            at: world,
+          });
+          s().preview(gesture.screen, cornerEdit(gesture.nodes, gesture.corner, alone, radius));
+          return;
+        }
+        case "turn": {
+          const world = worldOf(local);
+          const angle = turnAngle(
+            gesture.middle,
+            gesture.aim,
+            inScreen(gesture.screen, world),
+            gesture.start,
+            keys.shiftKey,
+          );
+          gesture.last = angle;
+          s().setDrag({
+            kind: "turn",
+            screen: gesture.screen,
+            node: gesture.nodes[0]!,
+            angle,
+            at: world,
+          });
+          s().preview(gesture.screen, turnEdit(gesture.nodes, angle));
+          return;
+        }
         case "resize": {
           // A thing that keeps its proportion (its W and H kept together) keeps it here too.
           const keepRatio =
@@ -2679,6 +2807,19 @@ export function useCanvasHands(
         }
         case "link":
           finishLink(done, world);
+          return;
+        case "corner":
+          // One pull, one step: as the panel's corners write it.
+          s().preview(done.screen, null);
+          if (done.last !== null)
+            s().edit(done.screen, [
+              cornerEdit(done.nodes, done.corner, done.last.alone, done.last.radius),
+            ]);
+          return;
+        case "turn":
+          s().preview(done.screen, null);
+          if (done.last !== null && done.last !== done.start)
+            s().edit(done.screen, [turnEdit(done.nodes, done.last)]);
           return;
         case "resize":
           if (drag?.kind === "resize") {
@@ -4066,12 +4207,20 @@ export function useCanvasHands(
           gesture?.kind === "screens" ||
           gesture?.kind === "marquee" ||
           gesture?.kind === "gap" ||
+          gesture?.kind === "corner" ||
+          gesture?.kind === "turn" ||
           gesture?.kind === "height")
       ) {
         stop();
         const held = gesture;
         gesture = null;
-        if (held.kind === "move" || held.kind === "resize" || held.kind === "gap")
+        if (
+          held.kind === "move" ||
+          held.kind === "resize" ||
+          held.kind === "gap" ||
+          held.kind === "corner" ||
+          held.kind === "turn"
+        )
           s().preview(held.screen, null);
         if (held.kind === "move" || (held.kind === "gap" && held.property === "space")) {
           arrangedKey = "";

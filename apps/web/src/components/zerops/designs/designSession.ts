@@ -32,7 +32,7 @@ import type {
 import { toldAlready } from "@t3tools/shared/design/model";
 
 import type { CanvasCardSide } from "./canvas/cards";
-import type { ResizeHandle } from "./canvas/geometry";
+import type { Corner, HeldRadius, ResizeHandle } from "./canvas/geometry";
 
 import {
   canvasesNamed,
@@ -350,6 +350,27 @@ export type CanvasDrag =
       readonly loose?: true;
     }
   | { readonly kind: "screens"; readonly screens: ReadonlyArray<string>; readonly by: Point }
+  /**
+   * A corner's handle pulled: the radius it gives now, `alone` for that corner only (⌥), and the
+   * pointer, in the world's pixels: the value stands beside it.
+   */
+  | {
+      readonly kind: "corner";
+      readonly screen: string;
+      readonly node: NodeId;
+      readonly corner: Corner;
+      readonly radius: HeldRadius;
+      readonly alone: boolean;
+      readonly at: Point;
+    }
+  /** A thing turned by hand: its turn now, in degrees, and the pointer, in the world's pixels. */
+  | {
+      readonly kind: "turn";
+      readonly screen: string;
+      readonly node: NodeId;
+      readonly angle: number;
+      readonly at: Point;
+    }
   /** A row's, a column's or a grid's gap pulled on the canvas: its value now, by the pointer. */
   | {
       readonly kind: "gap";

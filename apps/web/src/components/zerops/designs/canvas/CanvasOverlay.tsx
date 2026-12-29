@@ -49,9 +49,15 @@ import {
   boxBetween,
   distances,
   gapsBetween,
+  BOX_CORNERS,
+  cornerHandleAt,
+  CORNERS_SHOWN_FROM,
   pathData,
   RESIZE_HANDLES,
+  roundable,
+  showsCorners,
   unionOf,
+  type Corner,
   type ResizeHandle,
 } from "./geometry";
 
@@ -499,12 +505,26 @@ function SelectionMark() {
               style={worldBox(own)}
             />
             {kind === "nodes" && mayEdit ? <Handles box={own} /> : null}
+            {kind === "nodes" && mayEdit && boxes.length === 1 ? <RoundAndTurn box={own} /> : null}
           </>
         )}
       </TurnedSpace>
       {kind === "nodes" && mayEdit && boxes.length === 1 && drag === null ? <GapHandles /> : null}
       {kind === "nodes" && mayEdit && boxes.length > 1 && drag === null ? <SpaceHandles /> : null}
       {drag?.kind === "gap" ? <GapLabel at={drag.at} value={drag.value} /> : null}
+      {drag?.kind === "corner" ? (
+        <PullLabel
+          at={drag.at}
+          text={
+            drag.radius.kind === "token"
+              ? drag.radius.name.slice("--radius-".length)
+              : drag.radius.kind === "full"
+                ? "Full"
+                : String(drag.radius.px)
+          }
+        />
+      ) : null}
+      {drag?.kind === "turn" ? <PullLabel at={drag.at} text={`${String(drag.angle)}°`} /> : null}
       {kind === "screens" && boxes.length === 1 && mayEdit && !screensBy ? (
         <HeightHandle box={shown} />
       ) : null}
@@ -577,8 +597,12 @@ function HeightHandle({ box }: { readonly box: Box }) {
   );
 }
 
-/** Below this many pixels on its shorter side, as seen, a selection's corners stand outside it. */
-const SMALL_SELECTION = 64;
+/**
+ * Below this many pixels on its shorter side, as seen, a selection's corners stand outside it; from
+ * it on, its corners' own handles show inside (`showsCorners`): one threshold, so the two never
+ * stand within a finger of each other.
+ */
+const SMALL_SELECTION = CORNERS_SHOWN_FROM;
 const CORNER_OUTSIDE: Readonly<Record<string, string>> = {
   nw: "-translate-x-full -translate-y-full",
   ne: "-translate-y-full",
@@ -625,6 +649,132 @@ function Handles({ box }: { readonly box: Box }) {
           />
         );
       })}
+    </>
+  );
+}
+
+/** A corner's radius or a turn while a hand pulls it, beside the pointer, as a gap's value is. */
+function PullLabel({ at, text }: { readonly at: Point; readonly text: string }) {
+  return (
+    <div className="absolute top-0 left-0" style={worldPoint(at.x, at.y)}>
+      <span className="block translate-x-3.5 translate-y-4.5 rounded-mark bg-info px-1.5 py-px text-2xs font-medium whitespace-nowrap text-stage-foreground tabular-nums">
+        {text}
+      </span>
+    </div>
+  );
+}
+
+/** The turning pointer: two arrows round a point, as drawing tools show it. */
+const TURN_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4"/><path d="M20 12a8 8 0 0 1-14 5.3"/><path d="M6 21v-4h4"/></svg>',
+)}") 12 12, alias`;
+/** How far outside a corner its turning zone stands, and how large it is, on screen. */
+const TURN_ZONE = 16;
+/** How near its corner a corner's handle stands at the least, on screen. */
+const CORNER_INSET = 12;
+
+/**
+ * One selected element's corners' handles, inside each corner where rounding it shows and it is
+ * large enough on screen, and its turning zones just outside each corner; in its own (turned)
+ * space, so they turn with it.
+ */
+function RoundAndTurn({ box }: { readonly box: Box }) {
+  const store = useDesignSessionStore();
+  const zoom = useDesignSession((s) => s.view.zoom);
+  const screen = useDesignSession((s) =>
+    s.selection.kind === "nodes" && s.selection.nodes.length === 1 ? s.selection.screen : null,
+  );
+  const node = useDesignSession((s) =>
+    s.selection.kind === "nodes" && s.selection.nodes.length === 1 ? s.selection.nodes[0]! : null,
+  );
+  const drag = useDesignSession((s) => s.drag);
+  const text = useDesignSession((s) => (screen === null ? null : s.files.get(screen)?.text));
+  // Whether it rounds, and each corner's radius as it stands: read again as its page changes.
+  const [look, setLook] = useState<{
+    readonly of: string;
+    readonly rounds: boolean;
+    readonly radii: Readonly<Record<Corner, number>>;
+  } | null>(null);
+  const key = screen === null || node === null ? null : `${screen}\u0000${node}`;
+  useEffect(() => {
+    if (screen === null || node === null || key === null || !text) return;
+    const state = store.getState();
+    const tag = state.tree(screen)?.nodes.get(node)?.tag ?? "";
+    const port = state.frame(screen);
+    if (!port) return;
+    let live = true;
+    void port.looks([node]).then(([own]) => {
+      if (!live || !own) return;
+      const px = (property: string) => Number.parseFloat(own.style[property] ?? "0") || 0;
+      setLook({
+        of: key,
+        rounds: roundable(tag, own.style),
+        radii: {
+          nw: px("border-top-left-radius"),
+          ne: px("border-top-right-radius"),
+          se: px("border-bottom-right-radius"),
+          sw: px("border-bottom-left-radius"),
+        },
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [store, screen, node, key, text]);
+  if (drag !== null && drag.kind !== "corner" && drag.kind !== "turn") return null;
+  const zone = TURN_ZONE / zoom;
+  const gap = 4 / zoom;
+  const out: Readonly<Record<Corner, readonly [number, number]>> = {
+    nw: [-1, -1],
+    ne: [1, -1],
+    se: [1, 1],
+    sw: [-1, 1],
+  };
+  const corners =
+    look !== null && look.of === key && look.rounds && showsCorners(box, zoom) ? look : null;
+  return (
+    <>
+      {BOX_CORNERS.map((corner) => {
+        const x = corner.includes("w") ? box.x : box.x + box.width;
+        const y = corner.includes("n") ? box.y : box.y + box.height;
+        const [ox, oy] = out[corner];
+        return (
+          <div
+            className="pointer-events-auto absolute top-0 left-0"
+            data-turn={corner}
+            key={`turn-${corner}`}
+            style={{
+              // Clear of the corner's resize handle, half of which stands outside the corner.
+              ...worldPoint(
+                x + ox * gap + (ox < 0 ? -zone : 0),
+                y + oy * gap + (oy < 0 ? -zone : 0),
+              ),
+              width: TURN_ZONE,
+              height: TURN_ZONE,
+              cursor: TURN_CURSOR,
+            }}
+          />
+        );
+      })}
+      {corners === null
+        ? null
+        : BOX_CORNERS.map((corner) => {
+            const pulled =
+              drag?.kind === "corner" && (drag.alone ? drag.corner === corner : true)
+                ? drag.radius.px
+                : corners.radii[corner];
+            const at = cornerHandleAt(box, corner, pulled, CORNER_INSET / zoom);
+            return (
+              <div
+                className="pointer-events-auto absolute top-0 left-0 flex -translate-x-1/2 -translate-y-1/2 cursor-default p-1"
+                data-corner={corner}
+                key={`corner-${corner}`}
+                style={worldPoint(at.x, at.y)}
+              >
+                <Dot hollow tone="info" />
+              </div>
+            );
+          })}
     </>
   );
 }
