@@ -219,3 +219,24 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   60_000,
 );
+
+// witness: apps/server/src/zerops/design/designDisk.ts |         if (path.basename(entry).startsWith(".") && entry.endsWith(STAGED)) →         if (false)
+it.effect(
+  "DG-DROPSTAGED: A Mate started after a stop in the middle of a write to a design's folder finds none of the files that write staged beside its pages, and every page as it stood; breaks: a staged design.json or page stays hidden in the folder after every such stop, more of them each time",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const designs = yield* fs.makeTempDirectoryScoped();
+      yield* fs.makeDirectory(`${designs}/summit/parts`, { recursive: true });
+      yield* fs.writeFileString(`${designs}/summit/home.html`, page(line("Peaks")));
+      yield* fs.writeFileString(`${designs}/summit/.home.html.mate-write`, page(line("Hal")));
+      yield* fs.writeFileString(`${designs}/summit/.design.json.mate-write`, "{");
+      yield* fs.writeFileString(`${designs}/summit/parts/.card.html.mate-write`, "<template>");
+      yield* (yield* makeDesignDisk).dropStaged(designs);
+      assert.deepStrictEqual((yield* fs.readDirectory(designs, { recursive: true })).toSorted(), [
+        "summit",
+        "summit/home.html",
+        "summit/parts",
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+);

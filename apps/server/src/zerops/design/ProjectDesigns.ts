@@ -5704,6 +5704,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     if (name === undefined || !isDesignName(name) || file === "") return undefined;
     return ["screen", "part"].includes(designFileKind(file)) ? { name, file } : undefined;
   };
+  // A write to a design's folder a stop cut short leaves nothing staged there.
+  yield* disk
+    .dropStaged(path.join(options.home, DESIGNS_FOLDER))
+    .pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("What a stopped write staged could not go", { cause }),
+      ),
+    );
   // A put-in a stop cut short leaves no copy's page missing: before any copy is looked at. A page
   // moved aside beside the one put in is judged by its copy's record: as it was moved, it goes;
   // written since, it is its writer's write, taken at its conversation's next take with the

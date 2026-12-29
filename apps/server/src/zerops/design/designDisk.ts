@@ -41,6 +41,9 @@ const failure = (failure: DesignError["failure"], message: string) =>
 
 const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
 
+/** What a write stages beside its file before renaming it into place. */
+const STAGED = ".mate-write";
+
 export const makeDesignDisk = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -107,8 +110,8 @@ export const makeDesignDisk = Effect.gen(function* () {
   const stage = (target: string, bytes: Uint8Array) =>
     Effect.gen(function* () {
       yield* fs.makeDirectory(path.dirname(target), { recursive: true });
-      // Hidden, so no read of the design takes it; one a crash left is written over.
-      const staged = path.join(path.dirname(target), `.${path.basename(target)}.mate-write`);
+      // Hidden, so no read of the design takes it; one a crash left goes at the next start.
+      const staged = path.join(path.dirname(target), `.${path.basename(target)}${STAGED}`);
       yield* fs.writeFile(staged, bytes, { mode: 0o644 });
       return staged;
     });
@@ -227,7 +230,24 @@ export const makeDesignDisk = Effect.gen(function* () {
   /** What a new screen is called since another person's took the name it was made under. */
   const nameNow = (folder: string, was: string) => renamed.get(path.join(folder, was));
 
-  return { lockOf, handOf, nameNow, originOf, write };
+  /**
+   * After a stop, before any design is looked at: the files a write staged under `folder` and
+   * never renamed into place go. What they held is no one's yet: the write was not done.
+   */
+  const dropStaged = (folder: string) =>
+    Effect.gen(function* () {
+      const found = yield* fs.readDirectory(folder, { recursive: true }).pipe(
+        Effect.catchTags({
+          PlatformError: (error) =>
+            isNotFound(error) ? Effect.succeed<ReadonlyArray<string>>([]) : Effect.fail(error),
+        }),
+      );
+      for (const entry of found)
+        if (path.basename(entry).startsWith(".") && entry.endsWith(STAGED))
+          yield* fs.remove(path.join(folder, entry)).pipe(Effect.ignore);
+    });
+
+  return { lockOf, handOf, nameNow, originOf, write, dropStaged };
 });
 
 export type DesignDisk = Effect.Success<typeof makeDesignDisk>;
