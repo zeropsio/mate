@@ -1164,12 +1164,36 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         },
         bells === null ? undefined : bells[candidate.project.id]?.rings === true,
       );
+      // Prototype: who trusts the Mate again is its own person alone.
+      const owner = projectPeople[candidate.project.id]?.owner;
+      const cleaning = (entry: MateMenuOffer): MateMenuOffer =>
+        entry.id !== "clean-server" || (owner != null && owner.userId === user?.id)
+          ? entry
+          : {
+              ...entry,
+              disabled: true,
+              why:
+                owner == null
+                  ? "Nobody owns this Mate. Assign it to a person first."
+                  : `Only ${owner.name} can do this, as this is their Mate.`,
+            };
       return {
         setupOnly,
-        entries: entries.map(bindMenuOffer),
+        entries: entries.map((entry) => bindMenuOffer(cleaning(entry))),
       };
     },
-    [activeOrganization?.id, bells, bindMenuOffer, births, busyKey, candidates, mateRows, stateOf],
+    [
+      activeOrganization?.id,
+      bells,
+      bindMenuOffer,
+      births,
+      busyKey,
+      candidates,
+      mateRows,
+      projectPeople,
+      stateOf,
+      user?.id,
+    ],
   );
 
   const close = useCallback(() => {
