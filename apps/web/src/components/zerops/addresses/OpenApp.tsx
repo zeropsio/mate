@@ -15,7 +15,6 @@ import {
   type ChangePlace,
 } from "@t3tools/client-runtime/zerops/changeSites";
 import {
-  ArrowUpRightIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   GlobeIcon,
@@ -23,7 +22,7 @@ import {
   PlayIcon,
   SignpostIcon,
 } from "lucide-react";
-import { useContext, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 
 import { PlacePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { Button } from "~/components/ui/button";
@@ -39,11 +38,12 @@ import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
+import type { AddressToOpen } from "~/zerops/openInMatePanel";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
 import { useCopyStart } from "../mateBrowser/usePreviewWake";
-import { ADDRESS_LINK_WORDS, NewTabTip, TipAddress, useAddressOpening } from "./AddressLink";
+import { AddressNewTab, AddressPress, TipAddress } from "./AddressLink";
 import {
   addressesOf,
   appGroups,
@@ -209,10 +209,6 @@ function Glyph({ part }: { readonly part: ChangePart }) {
   );
 }
 
-/** A plain press: a modified one is the browser's own (a new tab, a new window). */
-const plain = (event: MouseEvent): boolean =>
-  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-
 /** Open itself: the front door's first address, held while it has none. */
 function OpensPress({
   part,
@@ -257,7 +253,7 @@ function OpensPress({
               variant="secondary"
             />
           ) : (
-            <OpensLink
+            <AddressPress
               address={{ ...part.address, place }}
               className="min-w-0 flex-1"
               label={label}
@@ -272,31 +268,6 @@ function OpensPress({
       </TooltipTrigger>
       {tip}
     </Tooltip>
-  );
-}
-
-/** An address as a press: a link to it, which a plain press opens beside the chat where it can. */
-function OpensLink({
-  address,
-  label,
-  ...button
-}: {
-  readonly address: Parameters<typeof useAddressOpening>[0];
-  readonly label: string;
-} & Omit<React.ComponentProps<typeof Button>, "render" | "aria-label">) {
-  const beside = useAddressOpening(address);
-  return (
-    <Button
-      {...button}
-      aria-label={label}
-      onClick={(event) => {
-        button.onClick?.(event);
-        if (beside === null || !plain(event)) return;
-        event.preventDefault();
-        beside();
-      }}
-      render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
-    />
   );
 }
 
@@ -491,13 +462,12 @@ function AddressOfApp({
   first,
   leads,
 }: {
-  readonly address: Parameters<typeof useAddressOpening>[0];
+  readonly address: AddressToOpen;
   readonly host: string;
   readonly part: AppPart;
   readonly first: boolean;
   readonly leads: boolean;
 }) {
-  const beside = useAddressOpening(address);
   return (
     <Line
       end={
@@ -505,25 +475,7 @@ function AddressOfApp({
           {first && part.mark !== "running" ? <Standing part={part} /> : null}
           {/* They take their room under the pointer alone: at rest it is the address's. */}
           <span className="flex w-0 items-center overflow-hidden opacity-0 group-focus-within/app:w-auto group-focus-within/app:overflow-visible group-focus-within/app:opacity-100 group-hover/app:w-auto group-hover/app:overflow-visible group-hover/app:opacity-100 pointer-coarse:w-auto pointer-coarse:gap-3 pointer-coarse:overflow-visible pointer-coarse:opacity-100">
-            {beside === null ? null : (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label={`${ADDRESS_LINK_WORDS.window}: ${host}`}
-                      render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
-                      size="icon-xs"
-                      variant="ghost-muted"
-                    />
-                  }
-                >
-                  <ArrowUpRightIcon aria-hidden="true" />
-                </TooltipTrigger>
-                <TooltipPopup>
-                  <NewTabTip url={address.url} />
-                </TooltipPopup>
-              </Tooltip>
-            )}
+            <AddressNewTab address={address} host={host} />
             <CopyButton label={host} size="icon-xs" value={address.url} />
           </span>
         </>
@@ -531,10 +483,10 @@ function AddressOfApp({
       leads={leads}
       name={first ? part.name : undefined}
       press={
-        <OpensLink
+        <AddressPress
           address={address}
           className="absolute inset-0 size-full"
-          label={`${beside === null ? ADDRESS_LINK_WORDS.window : ADDRESS_LINK_WORDS.beside}: ${host}`}
+          host={host}
           size="sm"
           variant="ghost"
         />

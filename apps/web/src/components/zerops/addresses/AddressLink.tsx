@@ -1,7 +1,7 @@
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { CHANGE_CARD_WORDS } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { ArrowUpRightIcon } from "lucide-react";
-import { useContext } from "react";
+import { useContext, type ComponentProps, type MouseEvent } from "react";
 
 import { ServiceBrowserLinkContext } from "~/components/ServiceBrowserLink";
 import { Button, InlineButton } from "~/components/ui/button";
@@ -23,7 +23,7 @@ export const ADDRESS_LINK_WORDS = {
  * (`ServiceBrowserScope`'s one rule), in a new tab, its only outcome. Outside a conversation it
  * opens where `useOpenAddress` says.
  */
-export function useAddressOpening(address: AddressToOpen): (() => void) | null {
+function useAddressOpening(address: AddressToOpen): (() => void) | null {
   const conversation = useContext(ServiceBrowserLinkContext);
   const openBeside = useOpenAddress();
   const leave = useContext(LeaveDialogContext);
@@ -49,8 +49,80 @@ export function TipAddress({ url }: { readonly url: string }) {
   );
 }
 
+/** A plain press: a modified one is the browser's own (a new tab, a new window). */
+const plain = (event: MouseEvent): boolean =>
+  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+
+/**
+ * An address as a press of its own look: a link to it, which a plain press opens beside the chat
+ * where it can (`useAddressOpening`), so any other click still gives a tab. Named by `label`, or by
+ * what it does to its `host`.
+ */
+export function AddressPress({
+  address,
+  label,
+  host,
+  ...button
+}: {
+  readonly address: AddressToOpen;
+} & (
+  | { readonly label: string; readonly host?: never }
+  | { readonly host: string; readonly label?: never }
+) &
+  Omit<ComponentProps<typeof Button>, "render" | "aria-label">) {
+  const beside = useAddressOpening(address);
+  return (
+    <Button
+      {...button}
+      aria-label={
+        label ??
+        `${beside === null ? ADDRESS_LINK_WORDS.window : ADDRESS_LINK_WORDS.beside}: ${host}`
+      }
+      onClick={(event) => {
+        button.onClick?.(event);
+        if (beside === null || !plain(event)) return;
+        event.preventDefault();
+        beside();
+      }}
+      render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+    />
+  );
+}
+
+/** The new tab beside an address that opens beside the chat; nothing where opening it is one already. */
+export function AddressNewTab({
+  address,
+  host,
+  size = "icon-xs",
+}: {
+  readonly address: AddressToOpen;
+  readonly host: string;
+  readonly size?: "icon-xs" | "icon-2xs";
+}) {
+  if (useAddressOpening(address) === null) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label={`${ADDRESS_LINK_WORDS.window}: ${host}`}
+            render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+            size={size}
+            variant="ghost-muted"
+          />
+        }
+      >
+        <ArrowUpRightIcon aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipPopup>
+        <NewTabTip url={address.url} />
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
 /** A new tab's tip: what the press does, and the exact address it opens (`TipAddress`). */
-export function NewTabTip({ url }: { readonly url: string }) {
+function NewTabTip({ url }: { readonly url: string }) {
   return (
     <span className="grid gap-0.5">
       <span>{ADDRESS_LINK_WORDS.window}</span>
@@ -107,25 +179,7 @@ export function AddressLink({
           {beside === null ? ADDRESS_LINK_WORDS.window : ADDRESS_LINK_WORDS.beside}
         </TooltipPopup>
       </Tooltip>
-      {beside === null ? null : (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                aria-label={`${ADDRESS_LINK_WORDS.window}: ${host}`}
-                render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
-                size="icon-2xs"
-                variant="ghost-muted"
-              />
-            }
-          >
-            <ArrowUpRightIcon aria-hidden="true" />
-          </TooltipTrigger>
-          <TooltipPopup>
-            <NewTabTip url={address.url} />
-          </TooltipPopup>
-        </Tooltip>
-      )}
+      <AddressNewTab address={address} host={host} size="icon-2xs" />
     </span>
   );
 }
