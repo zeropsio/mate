@@ -40,7 +40,7 @@ import {
   awaitsLanding,
   endWait,
   keepAlong,
-  keepRode,
+  keepSteered,
   keepSaid,
   sendOnNewSession,
   sendTurn,
@@ -147,6 +147,34 @@ const mateReading = (event: KnownEngineEvent): MateReading | undefined => {
   }
 };
 
+/**
+ * What the conversation says of a message steered into a turn: it joined it, its agent took it, or
+ * it never got there. An item that closes was taken, as far as anything can say; one still open as
+ * its turn ends wasn't, and that end says what its words do (`runEnded`).
+ */
+const steerReading = (
+  event: Extract<KnownEngineEvent, { _tag: "ItemOpened" | "ItemUpdated" | "ItemClosed" }>,
+): CrewmateReading | undefined => {
+  const { runId, body } = event;
+  if (runId === null || body.kind !== "person") return undefined;
+  const effectId = deliveryOfCommand(body.sendId);
+  if (effectId === undefined) return undefined;
+  const { state, takenAt } = body.delivery;
+  const refused = state === "refused";
+  const taken = event._tag === "ItemClosed" || takenAt !== undefined || body.movedTo !== undefined;
+  const joined = event._tag === "ItemOpened" && state === "steered";
+  if (!refused && !taken && !joined) return undefined;
+  return (b, member) => {
+    const steer = b.state.deliveries[effectId];
+    // The turn's own message is the turn's: its end closes it.
+    if (steer === undefined || member.active?.runId !== runId) return;
+    if (member.active.delivery === effectId) return;
+    if (!refused && !taken) return b.emit({ _tag: "DeliveryLinked", effectId, runId });
+    b.emit({ _tag: "DeliveryClosed", effectId });
+    if (refused) keepSteered(b, member.handle, [steer], { back: true });
+  };
+};
+
 const crewmateReading = (event: KnownEngineEvent): CrewmateReading | undefined => {
   switch (event._tag) {
     case "RunQueued": {
@@ -220,8 +248,11 @@ const crewmateReading = (event: KnownEngineEvent): CrewmateReading | undefined =
         }
       };
     }
+    case "ItemUpdated":
+      return steerReading(event);
     case "ItemClosed": {
       const { runId, body } = event;
+      if (body.kind === "person") return steerReading(event);
       if (runId === null || body.kind !== "note" || body.card !== undefined) return undefined;
       const text = body.text;
       if (text.trim() === "") return undefined;
@@ -233,6 +264,7 @@ const crewmateReading = (event: KnownEngineEvent): CrewmateReading | undefined =
         });
     }
     case "ItemOpened":
+      if (event.body.kind === "person") return steerReading(event);
       if (event.body.kind !== "marker" || event.body.marker.kind !== "compacted") return undefined;
       return (b, member) =>
         b.emit({
@@ -562,7 +594,7 @@ const heldByLimit = (
         login: member.login,
         resetsAt,
         turn,
-        ...(stopped ? { stopped: true as const } : {}),
+        stopped,
       },
     },
   });
@@ -601,10 +633,13 @@ const runEnded = (
   event: Extract<KnownEngineEvent, { _tag: "RunEnded" }>,
 ): void => {
   const linked = deliveriesOfRun(b.state, event.runId);
-  const [sent, ...steered] = linked.map(([, each]) => each);
+  const active = member.active?.runId === event.runId ? member.active : null;
+  const own = active === null ? linked[0]?.[0] : active.delivery;
+  const sent = linked.find(([effectId]) => effectId === own)?.[1];
+  // Its agent took none of these (`steerReading`).
+  const steered = linked.flatMap(([effectId, each]) => (effectId === own ? [] : [each]));
   // What goes again, or waits as a whole, takes the messages steered into it.
   const delivery = sent === undefined ? undefined : withSteered(b, member.handle, sent, steered);
-  const active = member.active?.runId === event.runId ? member.active : null;
   if (active === null && delivery === undefined) return;
   const purpose = active?.purpose ?? delivery?.purpose ?? "self";
   const taskId = active?.taskId ?? delivery?.taskId ?? null;
@@ -625,7 +660,7 @@ const runEnded = (
 
   const orderEnded = active?.stopped === true || runOn(b.state) === undefined;
   if (event.detail === "refused") {
-    if (sent !== undefined) keepRode(b, member.handle, sent, steered, orderEnded);
+    if (sent !== undefined) keepAlong(b, member.handle, sent, orderEnded);
     const words = event.refusal ?? "admission refused the turn";
     const task = taskId === null ? undefined : b.state.tasks[taskId];
     const starting = purpose === "task" ? task?.starting : null;
@@ -696,7 +731,17 @@ const runEnded = (
     // One a restart cut goes again, below.
     (ending.kind !== "cut" || active === null)
   ) {
-    keepRode(b, member.handle, sent, steered, orderEnded);
+    keepAlong(b, member.handle, sent, orderEnded);
+  }
+  // A turn that completed leaves an unread message in its session, whose next turn takes it; one
+  // that goes again, or waits, as a whole has it with it.
+  if (
+    active?.reached === true &&
+    ending.kind !== "completed" &&
+    !(delivery !== undefined && (ending.kind === "usage-limit" || cutLeadMessage))
+  ) {
+    const back = ending.kind === "stopped" && !stopsUnread(b.state, member, active, ending);
+    keepSteered(b, member.handle, steered, { back, stopped: orderEnded });
   }
   if (ending.kind === "cut" && active?.stopped !== true && !cutLeadMessage) {
     if (b.state.run?.state === "paused") {

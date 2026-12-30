@@ -51,7 +51,7 @@ import {
   statsSet,
   laneEnvironmentOf,
 } from "./decide.step.ts";
-import { keepRode, sendTurn, steerRefused, tellLanded, wakeWaiters } from "./decide.turns.ts";
+import { keepAlong, sendTurn, steerRefused, tellLanded, wakeWaiters } from "./decide.turns.ts";
 import {
   seam,
   mergeIn,
@@ -891,7 +891,7 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
   const task = pending.taskId === null ? undefined : b.state.tasks[pending.taskId];
   if (pending.kind === "crew.deliver") b.emit({ _tag: "DeliveryClosed", effectId });
   if (delivery !== undefined && member !== undefined)
-    keepRode(b, member.handle, delivery, [], runOn(b.state) === undefined);
+    keepAlong(b, member.handle, delivery, runOn(b.state) === undefined);
   if (task?.starting != null) {
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { starting: null } });
   }

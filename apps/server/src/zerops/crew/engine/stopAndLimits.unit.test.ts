@@ -96,17 +96,42 @@ it("CD-STOPNOREPLAY: A turn the plan refused before the person stopped the run, 
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | const { stopped: _stopped, ...limit } = row.limit; → const limit = row.limit;
-it("CD-STOPPRESSED: The person who continues a refused crewmate on another login after their Stop has its turn go again; breaks: Continue on is a button that does nothing once the run is stopped", () => {
-  const w = atWork();
-  refused(w, "backend");
-  stop(w);
-  w.press(
-    { _tag: "continueOn", handle: "backend", login: "codex" },
-    PERSON,
-    home({ ...lead(), login: "codex" }, writer("backend", { login: "codex" })),
-  );
-  w.quiet();
-  expect(w.turns("backend").length).toEqual(2);
+it("CD-STOPPRESSED: The person who continues a refused crewmate on another login after their Stop has its turn go again, also when that plan refuses it too and renews after an update; breaks: Continue on is a button that does nothing once the run is stopped, or whose turn an update takes back", () => {
+  const after = (handle: "backend" | "lead") => {
+    const w = new CrewWorld();
+    w.apply(home(lead(), writer("backend")));
+    w.press({ ...START, goal: "Add credits" }, OTHER);
+    w.quiet();
+    if (handle === "backend") {
+      w.run("lead");
+      w.end("lead");
+      newTask(w, "backend", "Credits");
+      w.start("backend");
+    } else w.run("lead");
+    refused(w, handle);
+    stop(w);
+    w.press(
+      { _tag: "continueOn", handle, login: "codex" },
+      PERSON,
+      home(
+        handle === "lead" ? { ...lead(), login: "codex" } : lead(),
+        writer("backend", handle === "backend" ? { login: "codex" } : {}),
+      ),
+    );
+    w.quiet();
+    const continued = w.turns(handle).length;
+    // Refused again on that login: the turn is newer than the Stop, across an update too.
+    w.run(handle);
+    refused(w, handle);
+    w.tell({ _tag: "Recovered", bootId: BootId.make("boot-2") });
+    renews(w, "codex");
+    w.quiet();
+    return [continued, w.turns(handle).length];
+  };
+  expect([after("backend"), after("lead")]).toEqual([
+    [2, 3],
+    [2, 3],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | } else if (limit.turn !== null) { → } else if (limit.turn !== null && limit.stopped === true) {
@@ -790,7 +815,7 @@ const heardSince = (w: CrewWorld, handle: string, before: number, words: Readonl
     .map(({ each }) => each);
 };
 
-// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | const rode = [...(turn.along ?? []), ...steered → const rode = [...steered
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (sent !== undefined) keepAlong(b → if (sent === undefined) keepAlong(b
 it("CD-RODEALONG: A person's older words that went with a newer message wait for the crewmate's next turn when that one ends before its agent read it: refused at admission, failed to start, never delivered, or stopped by the person, which takes back only the stopped message; breaks: one message fails in the chat and an older one nobody was told of is gone with it", () => {
   const words = ["Make it red", "And blue border", "Go on"];
   const after = (ends: (w: CrewWorld) => void) => {
@@ -816,58 +841,60 @@ it("CD-RODEALONG: A person's older words that went with a newer message wait for
   ]).toEqual(Array.from({ length: 4 }, () => ["Make it red", "Go on"]));
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | const runs = member?.active?.runId === runId; → const runs = false;
-it("CD-STEERUNREAD: A person's message steered into a turn its agent hadn't read goes with the crewmate's next turn, after what it was written after, when a Stop, a pause or a restart ends that turn, and is taken back with it when the person stops that turn; breaks: the person adds a word to the work they just gave and nobody ever reads it", () => {
-  const words = ["Add credits", "Use the blue one", "Prices in CZK", "Go on"];
-  const goal = () => {
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | const taken = event._tag === "ItemClosed" || takenAt !== undefined → const taken = event._tag === "ItemClosed"
+it("CD-STEERUNREAD: A person's message steered into a turn whose agent didn't take it before that turn ended reaches the crewmate once, with the turn that goes again or the next one, and one its agent took isn't said again; what the person stopped or the chat says failed is theirs; breaks: the person adds a word to the work under way and nobody ever reads it, or it comes back in a later run", () => {
+  const TAKEN = { takenAt: 1 };
+  const after = (end: "stop" | "pause" | "restart" | "crash" | "limit" | "person", said = {}) => {
     const w = new CrewWorld();
     w.apply(home(lead(), writer("backend", { login: "codex" })));
     w.press({ ...START, goal: "Add credits" }, OTHER);
     w.quiet();
-    return w;
-  };
-  const spoken = () => {
-    const w = goal();
-    do {
-      w.run("lead");
-      w.end("lead");
-    } while (w.pending("crew.deliver", "lead") !== undefined);
-    toLead(w, "Use the blue one.");
-    return w;
-  };
-  const steered = (w: CrewWorld, how: "stop" | "pause" | "restart" | "person") => {
-    const runId = w.run("lead", false);
+    w.run("lead");
     toLead(w, "Prices in CZK.");
-    w.settle("crew.deliver", "lead", { runId });
+    w.joins("lead", said);
     const before = sends(w, "lead").length;
-    if (how === "stop" || how === "pause") w.press({ _tag: how, runId: w.state.run!.id }, OTHER);
+    if (end === "stop" || end === "pause") w.press({ _tag: end, runId: w.state.run!.id }, OTHER);
     w.end(
       "lead",
-      how === "restart"
-        ? { kind: "cut-by-restart", continuedBy: null }
-        : { kind: "stopped", by: how === "person" ? PERSON : OTHER },
+      {
+        stop: { kind: "stopped", by: OTHER } as const,
+        pause: { kind: "stopped", by: OTHER } as const,
+        restart: { kind: "cut-by-restart", continuedBy: null } as const,
+        crash: { kind: "crashed", reason: "gone" } as const,
+        limit: USED_UP,
+        person: { kind: "stopped", by: PERSON } as const,
+      }[end],
     );
     w.quiet();
-    if (how !== "restart") toLead(w, "Go on.");
-    return heardSince(w, "lead", before, words);
+    if (end === "limit") {
+      stop(w);
+      renews(w);
+      w.press({ ...START, goal: "Add invoices" }, OTHER);
+      w.quiet();
+    }
+    const cut = w.state.attention.find((row) => row.operation !== undefined);
+    if (cut !== undefined)
+      w.press({ _tag: "operationContinue", handle: "lead", operationId: cut.id });
+    toLead(w, "Go on.");
+    return heardSince(w, "lead", before, ["Prices in CZK", "Go on"]);
   };
+  const once = ["Prices in CZK", "Go on"];
   expect([
-    steered(goal(), "stop"),
-    steered(spoken(), "stop"),
-    steered(spoken(), "pause"),
-    steered(spoken(), "restart"),
-    steered(spoken(), "person"),
-  ]).toEqual([
-    ["Prices in CZK", "Go on"],
-    ["Use the blue one", "Prices in CZK", "Go on"],
-    ["Use the blue one", "Prices in CZK", "Go on"],
-    ["Use the blue one", "Prices in CZK"],
-    ["Go on"],
-  ]);
+    after("stop"),
+    after("pause"),
+    after("restart"),
+    after("crash"),
+    after("limit"),
+    after("person"),
+    after("stop", { state: "refused" }),
+    after("stop", TAKEN),
+    after("restart", TAKEN),
+    after("limit", TAKEN),
+  ]).toEqual([once, once, once, once, once, ["Go on"], ["Go on"], ["Go on"], ["Go on"], ["Go on"]]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | if (words.said !== "person" || about?.state === "discarded") return "dropped"; → return "dropped";
-it("CD-LANDEDWORDS: A person's words kept for a built piece reach its builder with the next turn once that piece landed, and end with it when the person dropped it; breaks: the person lands the piece and what they wrote just before is gone", () => {
+it("CD-LANDEDWORDS: A person's words kept for a built piece reach its builder with the next turn once that piece landed, before what they write then, and end with it when the person dropped it; breaks: the person lands the piece and what they wrote just before is gone, or is read as the newer wish", () => {
   const after = (then: "land" | "drop") => {
     const w = new CrewWorld();
     w.apply(home(writer("backend")));
@@ -894,15 +921,40 @@ it("CD-LANDEDWORDS: A person's words kept for a built piece reach its builder wi
     w.press({ _tag: "message", handle: "backend", text: "Now the footer.", attachments: [] });
     if (w.pending("crew.lane.reset", "backend") !== undefined)
       w.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
-    return [
-      w.task(1).state,
-      new Set(heardSince(w, "backend", before, ["Make the button blue", "Now the footer"])),
-    ];
+    const heard = heardSince(w, "backend", before, ["Make the button blue", "Now the footer"]);
+    return [w.task(1).state, [...new Set(heard)]];
   };
   expect([after("land"), after("drop")]).toEqual([
-    ["landed", new Set(["Now the footer", "Make the button blue"])],
-    ["discarded", new Set(["Now the footer"])],
+    ["landed", ["Make the button blue", "Now the footer"]],
+    ["discarded", ["Now the footer"]],
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | const persons = saysWords(turn) && turn.principal → const persons = turn.principal
+it("CD-LANDEDFILES: A picture a person gave with a piece ends with that piece once it landed; breaks: the builder gets an old icon with an unrelated ask and builds from it", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.press(START, OTHER);
+  w.quiet();
+  says(w, "backend", "Draw this icon.");
+  w.start("backend");
+  refused(w, "backend");
+  stop(w);
+  w.press({ _tag: "landNow", taskId: w.task(1).id });
+  w.checkpoint("backend");
+  w.mergeAndCheck("backend");
+  landIt(w, 1);
+  w.quiet();
+  renews(w);
+  w.quiet();
+  const footer = { ...PICTURE, id: "img-2" } as ChatImageAttachment;
+  w.press({ _tag: "message", handle: "backend", text: "Now the footer.", attachments: [footer] });
+  if (w.pending("crew.lane.reset", "backend") !== undefined)
+    w.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
+  const brought = sends(w, "backend")
+    .at(-1)
+    ?.attachments?.map(({ id }) => id);
+  expect([w.task(1).state, brought]).toEqual(["landed", ["img-2"]]);
 });
 
 /** The lead's usage-limit row as a Mate before the stopped mark and the kept words wrote it. */

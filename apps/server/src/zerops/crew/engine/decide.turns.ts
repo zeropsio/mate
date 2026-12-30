@@ -257,7 +257,8 @@ const ownWords = (
   const answers = turn.text.indexOf(HEARD);
   const heard = answers === -1 ? "" : turn.text.slice(answers);
   const text = saysWords(turn) || (goal && !stopped) ? turn.text : heard;
-  const said = goal ? "goal" : turn.principal.kind === "person" ? "person" : undefined;
+  const persons = saysWords(turn) && turn.principal.kind === "person";
+  const said = goal ? "goal" : persons ? "person" : undefined;
   const attachments = turn.attachments ?? [];
   if (text === "" && attachments.length === 0) return [];
   const own = taskId !== null && b.state.tasks[taskId]?.owner === handle;
@@ -329,21 +330,21 @@ export const withSteered = (
 };
 
 /**
- * A turn that ended before its agent read it and that nothing sends again (refused, failed, or
- * stopped by the person) ends with the person's words written into it, as the chat shows them. What
- * rode with those, and what the crew steered into it, waits.
+ * Messages steered into a turn that its agent didn't take wait for the next one. A person's that the
+ * chat gives `back` to them (their own stop of the turn, a steer that failed) ends there; what rode
+ * with it waits.
  */
-export const keepRode = (
+export const keepSteered = (
   b: Builder,
   handle: string,
-  turn: DeliveryRecord,
-  steered: ReadonlyArray<DeliveryRecord> = [],
-  stopped = false,
+  steered: ReadonlyArray<DeliveryRecord>,
+  { back, stopped = false }: { readonly back: boolean; readonly stopped?: boolean },
 ): void => {
-  const theirs = (steer: DeliveryRecord) =>
-    steer.principal.kind === "person" ? (steer.along ?? []) : steeredWords(b, handle, steer);
-  const rode = [...(turn.along ?? []), ...steered.flatMap(theirs)];
-  keepAlong(b, handle, { along: rode }, stopped);
+  const waits = (steer: DeliveryRecord) =>
+    back && steer.principal.kind === "person"
+      ? (steer.along ?? [])
+      : steeredWords(b, handle, steer);
+  keepAlong(b, handle, { along: steered.flatMap(waits) }, stopped);
 };
 
 /** The words of a turn the plan refused wait apart from it: a newer turn takes them first. */
@@ -462,9 +463,11 @@ export const sendTurn = (
   const own = { text: sent.text, attachments };
   // A person's kept words are older than the ones the turn brings; a card of the crew's, and what
   // the crew adds, keep their places.
-  const older = bringsWords({ card: sent.card, purpose })
-    ? along.filter((words) => words.said === "person" || words.said === "goal")
-    : [];
+  const theirs = purpose === "task" && b.state.tasks[taskId ?? ""]?.source === "message";
+  const older =
+    bringsWords({ card: sent.card, purpose }) || theirs
+      ? along.filter((words) => words.said === "person" || words.said === "goal")
+      : [];
   const told = inOne([...older, own, ...along.filter((words) => !older.includes(words))]);
   if (fresh.session.running === null || fresh.session.principal === null) {
     const applied = b.state.applied;

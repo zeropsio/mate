@@ -850,8 +850,11 @@ export interface LimitFacts {
   readonly login: string;
   readonly resetsAt: number | null;
   readonly turn: SentTurn | null;
-  /** The person stopped the run it belongs to: the turn goes again only when they continue it. */
-  readonly stopped?: true;
+  /**
+   * The person stopped the run it belongs to: the turn goes again only when they continue it.
+   * Absent on a row from before rows said so (`leaveOldRefused`).
+   */
+  readonly stopped?: boolean;
 }
 
 /** A turn the crew sent, with all that sending it again takes. */

@@ -839,7 +839,7 @@ export const leaveOldRefused = (b: Builder): void => {
   for (const member of membersInOrder(b.state)) {
     const row = limitHeld(b.state, member.handle);
     const turn = row?.limit?.turn;
-    if (row === undefined || turn == null || row.limit?.stopped === true) continue;
+    if (row === undefined || turn == null || row.limit?.stopped !== undefined) continue;
     const task = row.taskId === null ? undefined : b.state.tasks[row.taskId];
     const ofRun = task === undefined || task.runId === run.id;
     const crews = !saysWords(turn) && turn.principal.kind === "crew" && ofRun;

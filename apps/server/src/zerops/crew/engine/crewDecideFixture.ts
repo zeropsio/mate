@@ -420,6 +420,35 @@ export class CrewWorld {
     return runId;
   }
 
+  /**
+   * The message the crew steered into the crewmate's running turn joins it, and its conversation
+   * says what became of it there: nothing yet, taken by its agent, or never delivered.
+   */
+  joins(handle: string, delivery: object = {}): void {
+    const { conversationId, active } = this.state.members[handle]!;
+    const runId = active!.runId;
+    const { effectId } = this.pending("crew.deliver", handle)!;
+    const item = (_tag: string, said: object) => ({
+      _tag,
+      ...this.header(conversationId),
+      runId,
+      itemId: `${runId}/i/${effectId}`,
+      body: {
+        kind: "person",
+        text: "",
+        attachments: [],
+        sendId: deliveryCommandId(effectId),
+        from: { kind: "typed" },
+        delivery: { state: "steered", at: this.now, ...said },
+      },
+    });
+    this.observe(conversationId, [
+      item("ItemOpened", {}),
+      item("ItemUpdated", delivery),
+    ] as unknown as ReadonlyArray<KnownEngineEvent>);
+    this.settle("crew.deliver", handle, { runId });
+  }
+
   /** The next turn the crew sent this crewmate is refused by admission before it runs. */
   refuse(handle: string, words: string): void {
     const member = this.state.members[handle]!;
