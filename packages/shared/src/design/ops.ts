@@ -4259,10 +4259,10 @@ export function designOps(input: {
   };
   // The guarantee under the reasons above: a save never names a thing or a step that neither it
   // nor an earlier save holds, where it is known here unsaved (another seat's live step, or one of
-  // mine this save does not take): what an op changes, moves or puts something into, where a move
-  // takes it from, the step an undo names. A deletion rests only on where it takes its thing
-  // from: what it takes that stands nowhere goes anyway. A step let go is no longer known
-  // unsaved: none waits on it.
+  // mine this save does not take): what an op changes, moves or puts something into, the elements
+  // a typing's words go into, where a move takes it from, the step an undo names. A deletion rests
+  // only on where it takes its thing from: what it takes that stands nowhere goes anyway. A step
+  // let go is no longer known unsaved: none waits on it.
   const inSave = new Set<string>();
   const ownUnsaved = new Set(mine.map(stepKey));
   // Where a move or a deletion takes a thing from is where the last step that moved it put it:
@@ -4297,6 +4297,7 @@ export function designOps(input: {
               ...[...needsOf(op), ...(op.op === "move" ? [op.from.parent] : [])].map(stampOf),
               ...(op.op === "move" ? placersOf(step, op.id) : []),
               ...(op.op === "make" ? droppersOf(step) : []),
+              ...namedIn(op).map(stampOf),
             ]
       ).some((stamp) => {
         const key = stepKey(stamp);

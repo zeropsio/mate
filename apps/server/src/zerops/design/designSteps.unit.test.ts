@@ -4964,6 +4964,51 @@ describe("a save another Mate's live step waits on", () => {
       within: 45_000,
     });
 
+  // witness: packages/shared/src/design/ops.ts |               ...namedIn(op).map(stampOf), →               ...[],
+  it("DG-WORDSREST: Ben's typing at Mira inside Ana's bold, which her Mate has not saved, waits on her steps there; once her bold and its undo are saved it goes, and its save holds his word in her bold; breaks: Mira saves his typing before her bold, the save holds no byte, neither Mate's save holds his word, and it vanishes once her steps are let go", () => {
+    const text =
+      "<!doctype html>\n<html>\n<body>\n  <h1>Plants to swap near you</h1>\n</body>\n</html>\n";
+    const project = { text, ids: idsOf(text, K1) };
+    const [h1] = [...project.ids.values()];
+    const span = "s:juno.a:54:0";
+    const bold = at("juno.a", 54, [
+      {
+        op: "insert",
+        id: span,
+        html: '<span class="font-normal">you</span>',
+        parent: h1!,
+        after: null,
+        among: { chars: 16, spaceBefore: true, spaceAfter: false },
+      },
+      {
+        op: "runs",
+        id: h1!,
+        to: ["Plants to swap near ", { node: span, runs: ["you"] }],
+        from: ["Plants to swap near you"],
+      },
+    ]);
+    const typed = at("mira.b", 55, [
+      {
+        op: "runs",
+        id: h1!,
+        to: ["Plants to swap near ", { node: span, runs: ["you fern"] }],
+        from: ["Plants to swap near ", { node: span, runs: ["you"] }],
+      },
+    ]);
+    const back = undo("juno.a", 56, 54);
+    const heading = (page: IdText) => /<h1>(.*)<\/h1>/u.exec(page.text)?.[1];
+    const live = put("mira", project, [typed], [bold, back], []);
+    const saved = put("mira", project, [typed], [], [bold, back]);
+    assert.deepStrictEqual(
+      [
+        live.ready.length,
+        saved.ready.map(({ step }) => step.clock),
+        heading(saved.save.get(HOME)!),
+      ],
+      [0, [55], 'Plants to swap near <span class="font-normal">you fern</span>'],
+    );
+  });
+
   // witness: apps/server/src/zerops/design/designSteps.ts |       return [...now].some((key) => !once.has(key)); →       return false;
   it("DG-SAVECIRCLE: Fern at Hull moves k0 in its card, unseen by Ana's deletion of it (saved at Juno), and Ana takes her deletion back: Hull's move, which alone changes nothing, is what Juno's undo waits on, so Hull saves it and Juno's undo can go; breaks: Juno says saving for her undo and Hull for Fern's later style on k0, each waiting on the other until the let-go 45 s later", () => {
     const text = cardOf("h4", "k0");
