@@ -916,7 +916,30 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | take === undefined || held.take === take → true
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | held.take === undefined || held.take === take → held.take === take
+it.effect(
+  "RH-STOP-OLDER: HQ's numbered stop ends a take held from before HQ numbered them, and the next one starts; breaks: a task put back on the Board goes on in the conversation while HQ hears it stopped, and can never be taken there again",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive, starts, stop } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      yield* receive(task, noCrews);
+      yield* world.settle;
+      const ended = yield* stop({ ...stopFrame, take: 41 }, () => Effect.void, noCrewToLetGo);
+      yield* world.settle;
+      const held = yield* engine.taskTake(task.id);
+      const next = yield* receive({ ...task, take: 42 }, noCrews);
+      yield* world.settle;
+      expect([ended, held, next.heard, (yield* starts).map((start) => start.take)]).toEqual([
+        true,
+        undefined,
+        "sent",
+        [undefined, 42],
+      ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | take === undefined || held.take === undefined || held.take === take → true
 it.effect(
   "RH-OLD-OUTBOX: A delayed stop releases only its own hold and carries its original number to the crews",
   () =>

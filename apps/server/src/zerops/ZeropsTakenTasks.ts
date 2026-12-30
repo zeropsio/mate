@@ -530,7 +530,8 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       const held = yield* engine.taskTake(taskId);
       if (
         held !== undefined &&
-        (take === undefined || held.take === take) &&
+        // A hold with no number is older than any numbered one: the stop ends it too.
+        (take === undefined || held.take === undefined || held.take === take) &&
         !(yield* release(taskId, held))
       )
         return false;
