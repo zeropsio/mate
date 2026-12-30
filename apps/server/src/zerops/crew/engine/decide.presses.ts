@@ -105,6 +105,7 @@ import {
 import { reviewTask, landPress, landNow, mergeIn } from "./decide.land.ts";
 import {
   applyHome,
+  discardUnfinishedTasks,
   dropsUnlanded,
   portsAtStart,
   removeLane,
@@ -1311,9 +1312,7 @@ export const queueAfresh = (b: Builder, task: TaskRecord, as: Principal): void =
 
 /** `shown`: its copy as the question named it, its work let go. */
 const takeOffCrew = (b: Builder, member: MemberRecord, shown: CrewCopyShown | undefined): void => {
-  for (const task of tasksOf(b.state, member.handle)) {
-    if (!CREW_FINISHED_TASK_STATES.has(task.state)) step(b, task, { type: "discard" });
-  }
+  discardUnfinishedTasks(b, member.handle);
   if (member.kind === "writer") {
     // Its app goes with it: no crew's port is held by a crewmate that left.
     stopApp(b, member);

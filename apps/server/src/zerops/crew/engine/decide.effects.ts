@@ -84,7 +84,7 @@ import {
   copySettledWhileStarting,
 } from "./decide.run.ts";
 import { queueAfresh, tellGoal } from "./decide.presses.ts";
-import { copyAcquired } from "./decide.home.ts";
+import { copyAcquired, noteKeptCopy } from "./decide.home.ts";
 import { acquireCopy, copyBaseWords, setupFailedWords } from "./decide.copies.ts";
 
 const isConversationId = Schema.is(ConversationId);
@@ -736,23 +736,13 @@ const copyKept = (
         : `@${handle}'s copy${on} stays: ${leaseKeptWords(answer.unsaved)}`,
     about: "crew",
   });
-  b.emit({
-    _tag: "AttentionRaised",
-    row: {
-      id: copyKeptRowId(handle),
-      handle,
-      taskId: null,
-      at: b.now,
-      text: `${displayName}'s copy of the code is kept.`,
-      kept: {
-        displayName,
-        host: pending.host ?? payload.host ?? null,
-        ...(payload.lease === undefined ? {} : { leaseId: payload.lease.id }),
-        ...(payload.pool === undefined ? {} : { pool: payload.pool }),
-        files: files ?? null,
-        commits: commits ?? 0,
-      },
-    },
+  noteKeptCopy(b, handle, {
+    displayName,
+    host: pending.host ?? payload.host ?? null,
+    ...(payload.lease === undefined ? {} : { leaseId: payload.lease.id }),
+    ...(payload.pool === undefined ? {} : { pool: payload.pool }),
+    files: files ?? null,
+    commits: commits ?? 0,
   });
 };
 

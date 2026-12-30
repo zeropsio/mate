@@ -2378,6 +2378,42 @@ it("CD20: Apply that drops a writer whose copy is on a pool's lease removes the 
   expect(w.state.hosts["tinypool-1"]).toBeUndefined();
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts | copies.join(" ") → copies.at(-1)!
+it("CD-APPLYKEPT: Apply names each copy left on a service and lists only confirmed copies as kept", () => {
+  const w = new CrewWorld().apply(home(writer("backend"), writer("frontend")));
+  restarted(w);
+  w.settle("crew.sweep", "backend", { swept: false, copy: { _tag: "clean" } });
+  w.settle("crew.sweep", "frontend", COPY_UNMOUNTED);
+  w.apply(home());
+  expect(w.controls("backend")).toContain("Archive");
+  expect(w.pending("crew.lane.remove", "backend")).toBeUndefined();
+  expect(keptCopiesOf(w)).toMatchObject([{ handle: "backend", host: "appdev", files: null }]);
+  const notice = crewSnapshotOf(w.state, VIEW).lastError;
+  expect(notice).toContain("@backend's copy stays on appdev");
+  expect(notice).toContain("@frontend's copy may still be on appdev");
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts | discardUnfinishedTasks(b, handle); → if (old.pool != null) discardUnfinishedTasks(b, handle);
+it("CD-APPLYPLAN: Apply discards a departing builder's proposals and keeps the remaining builder's proposals", () => {
+  const w = new CrewWorld();
+  const remaining = { ...home(lead(), writer("frontend")), leadAsksFirst: true };
+  w.apply({ ...remaining, members: [...remaining.members, writer("backend")] });
+  w.press({ _tag: "start", ...OPTIONS });
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [
+      { owner: "backend", title: "Endpoint", brief: "Add the endpoint." },
+      { owner: "frontend", title: "Form", brief: "Add the form." },
+    ],
+  });
+  w.end("lead");
+  expect([w.task(1).state, w.task(2).state]).toEqual(["proposed", "proposed"]);
+  w.apply(remaining);
+  expect([w.task(1).state, w.task(2).state]).toEqual(["discarded", "proposed"]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts |     else requireBetweenTurns(b, old); →     else void old;
 it("CD-SAVEWORKING: A save that drops a crewmate whose turn is running is refused whole, on a dev service as on a pool, and nothing changes; breaks: the save applies and the crewmate's chat, still at work, is not archived", () => {
   const w = new CrewWorld().apply(home(writer("ada"), writer("bob")));
@@ -4830,6 +4866,38 @@ it("CD-COPYIDLE: A pool builder holds a copy only while its crew works: Apply as
     undefined,
     null,
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts | if (placed.session.principal !== null) { → if (member.host !== null && placed.session.principal !== null) {
+it("CD-COPYSESSION: A builder starts a fresh session before its first turn on a new pool lease", () => {
+  for (const outcome of ["removed", "lease-ended"] as const) {
+    const w = new CrewWorld().apply(home(comingWriter("backend")));
+    const startOn = (host: string) => {
+      w.press({ _tag: "start", ...OPTIONS });
+      w.settle("crew.copy.acquire", "backend", acquired(host));
+      w.quiet();
+      w.settle("crew.tree.start", "backend", { kind: "already-there" });
+      w.settle("crew.lane.create", "backend", { _tag: "ready" });
+    };
+    startOn("apppool-1");
+    newTask(w, "backend", "Build the endpoint");
+    w.start("backend");
+    expect(sessions(w, "backend")).toBe(0);
+    finish(w, "backend");
+    w.press({ _tag: "stop", runId: w.state.run!.id });
+    landIt(w, 1);
+    w.settle("crew.copy.release", "backend", { _tag: outcome });
+    w.advance(60_000);
+    startOn("apppool-2");
+    expect(w.state.members.backend?.host).toBe("apppool-2");
+    expect(sessions(w, "backend")).toBe(1);
+    expect(w.delivered.map(({ command }) => command)).toContainEqual(
+      expect.objectContaining({ _tag: "RotateSession", fresh: true }),
+    );
+    newTask(w, "backend", "Build the form");
+    w.start("backend");
+    expect(w.turns("backend")).toEqual(["task", "task"]);
+  }
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.copies.ts |     if (copyDenied(member) && copyNeeded(b.state, member)) acquireCopy(b, member); →     if (copyDenied(member) && !copyNeeded(b.state, member)) acquireCopy(b, member);

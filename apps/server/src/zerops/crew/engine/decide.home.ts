@@ -4,6 +4,7 @@
  * @module crew/engine/decide.home
  */
 import {
+  CREW_FINISHED_TASK_STATES,
   type CrewCommand,
   crewCommandReach,
   type CrewCommandReach,
@@ -19,6 +20,7 @@ import { CREW_ROTATE_AFTER_DEFAULT, type RotationReason } from "../rotationDecis
 import type { CrewEffectValues, HostRead } from "./command.ts";
 import {
   DEFAULT_CREW_LOGIN,
+  copyKeptRowId,
   crewmateConversationId,
   isFree,
   isWorking,
@@ -27,7 +29,9 @@ import {
   membersInOrder,
   openTaskOf,
   personStopped,
+  tasksOf,
   type CrewState,
+  type KeptCopy,
   type MemberRecord,
   type StartingRun,
 } from "./state.ts";
@@ -37,6 +41,7 @@ import {
   requireFreeCopy,
   wrongState,
   crewFor,
+  step,
   stopApp,
 } from "./decide.step.ts";
 import { deliver, rotateSession } from "./decide.turns.ts";
@@ -221,6 +226,9 @@ export const copyAcquired = (
     },
   });
   const placed = b.state.members[member.handle]!;
+  if (placed.session.principal !== null) {
+    rotateSession(b, placed, "start-fresh", b.envelope.principal);
+  }
   const begun = copySettledWhileStarting(b, placed);
   createLane(b, placed);
   return begun;
@@ -262,6 +270,26 @@ export const requireRemovable = (
   }
   requireBetweenTurns(b, member);
   requireFreeCopy(b, member.handle);
+};
+
+export const discardUnfinishedTasks = (b: Builder, handle: string): void => {
+  for (const task of tasksOf(b.state, handle)) {
+    if (!CREW_FINISHED_TASK_STATES.has(task.state)) step(b, task, { type: "discard" });
+  }
+};
+
+export const noteKeptCopy = (b: Builder, handle: string, kept: KeptCopy): void => {
+  b.emit({
+    _tag: "AttentionRaised",
+    row: {
+      id: copyKeptRowId(handle),
+      handle,
+      taskId: null,
+      at: b.now,
+      text: `${kept.displayName}'s copy of the code is kept.`,
+      kept,
+    },
+  });
 };
 
 /** `letGo`: the files its person let go by name (`crew.lane.remove`). */
@@ -406,11 +434,26 @@ export const applyHome = (
   const handles = new Set(members.map((member) => member.handle));
   const removed = b.state.order.filter((handle) => !handles.has(handle));
   const before = { ...b.state.members };
+  const copies: string[] = [];
   for (const handle of removed) {
     const old = before[handle]!;
     // A save takes only a pool's copy with the crewmate; every crewmate's chat is archived.
     if (old.pool != null) requireRemovable(b, old);
     else requireBetweenTurns(b, old);
+    discardUnfinishedTasks(b, handle);
+    if (old.pool != null || old.kind !== "writer" || old.host === null) continue;
+    if (old.lane?.state === "missing") continue;
+    if (old.lane?.state !== "ready" || isCopyUnread(b.state, handle)) {
+      copies.push(`@${handle}'s copy may still be on ${old.host}.`);
+      continue;
+    }
+    copies.push(`@${handle}'s copy stays on ${old.host}.`);
+    noteKeptCopy(b, handle, {
+      displayName: old.displayName,
+      host: old.host,
+      files: null,
+      commits: old.lane.stats?.ahead ?? 0,
+    });
   }
   b.emit({
     _tag: "CrewApplied",
@@ -471,6 +514,9 @@ export const applyHome = (
         },
       );
     }
+  }
+  if (copies.length > 0) {
+    b.emit({ _tag: "ErrorNoted", text: copies.join(" "), about: "crew" });
   }
   return save;
 };
