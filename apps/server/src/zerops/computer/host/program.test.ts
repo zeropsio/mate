@@ -1631,10 +1631,13 @@ it("YC-OLDLINK: A link made before the Mate's update, whose end there never foll
 it("YC-DOORGAVE: The sign says from which browser the Mate last got work, as its server told it; breaks: the person sees it work and not that it is them on the phone", async () => {
   const mac = computer("programs");
   void mac.start();
-  await askJson(await mac.link(), "POST", "/door/gave", { from: "Safari on iPhone" });
+  await askJson(await mac.link(), "POST", "/door/gave", {
+    from: "Safari on iPhone",
+    ago: 24 * 60 * 60_000,
+  });
   await vi.waitFor(() =>
     expect(NodeFS.readFileSync(NodePath.join(mac.root, "sign.json"), "utf8")).toContain(
-      "Last work from Safari on iPhone",
+      "Last work from Safari on iPhone, yesterday",
     ),
   );
 }, 60_000);

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -109,6 +109,22 @@ it("YS-GOONONE: In a terminal only the Mate that is named goes on; breaks: a per
   expect([pressed("P1"), pressed("P2")]).toEqual([false, true]);
   writePart(NodePath.join(folder, "P2"), signPart({ ...facts, who: "Juno" }));
   expect(await going).toBe(0);
+});
+
+// witness: apps/server/src/zerops/computer/host/sign.ts | now.presses.some((one) => JSON.stringify(one.pressed) === JSON.stringify(pressed)); → JSON.stringify(now.lines) === JSON.stringify(part.lines);
+it("YS-STOPSAID: Stop in a terminal answers with what stands once it is stopped, also when the Mate began other work meanwhile; breaks: the person who pressed Stop reads that the Mate can still use the computer", async () => {
+  const folder = folderOf({ P1: "" });
+  const root = NodePath.join(folder, "P1");
+  const working = { ...facts, who: "Juno" };
+  writePart(root, signPart(working));
+  const stopping = here(folder, ["stop"]);
+  writePart(root, signPart({ ...working, doing: [run] }));
+  let answered = false;
+  void stopping.then(() => (answered = true));
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  expect(answered).toBe(false);
+  writePart(root, signPart({ ...working, stopped: 5 }));
+  expect(await stopping).toBe(0);
 });
 
 // witness: apps/server/src/zerops/computer/host/service.ts | || continue` → || true`

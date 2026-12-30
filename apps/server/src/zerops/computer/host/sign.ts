@@ -363,8 +363,7 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
     for (
       const since = Date.now();
       pressed !== undefined &&
-      now.title === part.title &&
-      JSON.stringify(now.lines) === JSON.stringify(part.lines);
+      now.presses.some((one) => JSON.stringify(one.pressed) === JSON.stringify(pressed));
     ) {
       if (Date.now() - since > SAID_WAIT_MS) {
         left = 1;

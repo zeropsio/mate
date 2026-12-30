@@ -425,21 +425,23 @@ it.live(
 
 // witness: apps/server/src/zerops/ZeropsComputerDoors.ts | computerPerson(computer) === userId → computer
 it.live(
-  "YC-GAVEFROM: A computer hears from which browser its person last gave the Mate work, once a minute at most; breaks: it names a colleague's browser, or each call goes to it",
+  "YC-GAVEFROM: A computer hears from which browser its person last gave the Mate work and how long ago, once a minute at most; breaks: it names a colleague's browser, each call goes to it, or a computer linked again takes that moment for the work's",
   () =>
     Effect.gen(function* () {
       const { folder, paths, id, socket } = yield* connected;
       const record = keptComputer(paths, id);
       if (typeof record !== "object") throw new Error("no record");
       writeComputerRecord(paths, { ...record, person: "jana" });
-      const heard: unknown[] = [];
+      const heard: { from: string; ago: number }[] = [];
       let followed = false;
+      let leave = () => {};
       socket.on("stream", async (stream, headers) => {
         if (headers[":path"] !== "/door/gave") {
+          leave = () => stream.session?.destroy();
           followed = true;
           return publish(stream, counting);
         }
-        heard.push(JSON.parse((await readAll(stream)).toString()));
+        heard.push(JSON.parse((await readAll(stream)).toString()) as (typeof heard)[number]);
         stream.end("{}");
       });
       const doors = yield* make({
@@ -456,7 +458,17 @@ it.live(
       yield* doors.acts("a", { userId: "jana", from });
       yield* doors.acts("a", { userId: "jana", from: "Chrome on Mac" });
       yield* Effect.promise(async () => expect.poll(() => heard.length > 1).toBe(true));
-      expect(heard).toEqual([{ from: "Safari on iPhone" }, { from: "Chrome on Mac" }]);
+      expect(heard).toEqual([
+        { from: "Safari on iPhone", ago: 0 },
+        { from: "Chrome on Mac", ago: 0 },
+      ]);
+      yield* Effect.sleep("300 millis");
+      leave();
+      yield* Effect.promise(async () =>
+        expect.poll(() => heard.length > 2, { timeout: 15_000 }).toBe(true),
+      );
+      expect(heard[2]).toMatchObject({ from: "Chrome on Mac" });
+      expect(heard[2]!.ago).toBeGreaterThanOrEqual(300);
       expect(browserWords(new URLSearchParams("clientBrowser=Evil"))).toBe("a browser");
     }).pipe(Effect.scoped),
 );

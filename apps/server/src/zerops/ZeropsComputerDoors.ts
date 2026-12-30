@@ -152,8 +152,8 @@ export const make = ({
     const sessions = new Map<string, Session>();
     const gave = new Map<string, { readonly from: string; at: number }>();
     /** Its answer is not read: an older program has no such line, and the next work says it again. */
-    const tellGave = (session: Session, from: string) =>
-      Effect.tryPromise(() => askJson(session, "POST", "/door/gave", { from })).pipe(
+    const tellGave = (session: Session, from: string, ago = 0) =>
+      Effect.tryPromise(() => askJson(session, "POST", "/door/gave", { from, ago })).pipe(
         Effect.timeout("10 seconds"),
         Effect.ignore,
         Effect.forkIn(scope),
@@ -334,7 +334,8 @@ export const make = ({
           sessions.set(id, session);
           const kept = readKept().computers.find((computer) => computer.id === id);
           const known = gave.get((kept && computerPerson(kept)) ?? "");
-          if (known) yield* tellGave(session, known.from);
+          if (known)
+            yield* tellGave(session, known.from, (yield* Clock.currentTimeMillis) - known.at);
           let last: string | undefined;
           yield* Stream.fromAsyncIterable(doorStates(session, `/door?port=${port}`), (error) =>
             error instanceof ComputerAnswer && error.status === 404

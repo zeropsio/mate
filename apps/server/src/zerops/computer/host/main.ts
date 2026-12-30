@@ -943,7 +943,8 @@ const run = async (root: string): Promise<void> => {
       return answer(stream, door.here());
     }
     if (route === "POST /door" && id === "gave") {
-      lastWork = { from: String((await readJson<{ from: string }>(stream)).from), at: Date.now() };
+      const { from, ago } = await readJson<{ from: string; ago?: number }>(stream);
+      lastWork = { from: String(from), at: Date.now() - (Number(ago) || 0) };
       return answer(stream, {});
     }
     if (route === "POST /door" && id === "yes") {
