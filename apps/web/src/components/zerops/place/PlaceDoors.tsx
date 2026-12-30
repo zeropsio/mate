@@ -47,7 +47,7 @@ export const PLACE_DOOR_WORDS = {
 /** A door's word: there where the line is wide enough, always on a row. */
 const WORD: Record<Look, string> = {
   line: "hidden text-line @xl/place:inline",
-  row: "text-line",
+  row: "",
 };
 /** A door's icon: none on a phone's row, where the doors are words. */
 const ICON: Record<Look, string | undefined> = {

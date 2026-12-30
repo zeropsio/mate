@@ -217,18 +217,20 @@ export function DoorRow({
  * A card of rows whose facts stand in columns (`ColumnRow`), each column as wide as `columns` sets
  * it (the list's tracks as `grid-template-columns` says them, the last one for a row's sign), on every row alike. A
  * child that is not a `ColumnRow` (what is wrong, what comes next, a stand-in) spans every column,
- * a `PageRow` as it stands anywhere.
+ * a `PageRow` as it stands anywhere. `tight`, the tracks where the card itself is narrow: the menu
+ * beside it takes 435 px of whatever the window has.
  */
 export function PageColumns({
   columns,
+  tight = columns,
   children,
   ...data
-}: ComponentProps<typeof List> & { readonly columns: string }) {
+}: ComponentProps<typeof List> & { readonly columns: string; readonly tight?: string }) {
   return (
-    <Card>
+    <Card className="@container">
       <List
-        className="grid grid-cols-(--page-columns) *:col-span-full"
-        style={{ "--page-columns": columns } as CSSProperties}
+        className="grid grid-cols-(--page-columns-tight) *:col-span-full @min-[43rem]:grid-cols-(--page-columns)"
+        style={{ "--page-columns": columns, "--page-columns-tight": tight } as CSSProperties}
         {...data}
       >
         {children}
@@ -414,8 +416,9 @@ function DoorTile({ icon, title, what, link }: PageDoor) {
 
 /**
  * A page's doors, right under its top: on a wide screen tiles on one line, `columns` to the line
- * (every door the page can have), so a reader with fewer keeps each tile its size; on a phone a
- * card of `DoorRow`s. Nothing where there is none.
+ * (every door the page can have), so a reader with fewer keeps each tile its size; five go three to
+ * a line where the page is too narrow for their names; on a phone a card of `DoorRow`s. Nothing
+ * where there is none.
  */
 export function PageDoors({
   doors,
@@ -443,10 +446,12 @@ export function PageDoors({
       </PageRows>
     );
   return (
-    <div className={cn("grid gap-3", columns === 3 ? "grid-cols-3" : "grid-cols-5")} {...data}>
-      {doors.map((door) => (
-        <DoorTile key={door.id} {...door} />
-      ))}
+    <div className="@container" {...data}>
+      <div className={cn("grid grid-cols-3 gap-3", columns === 5 && "@min-[45rem]:grid-cols-5")}>
+        {doors.map((door) => (
+          <DoorTile key={door.id} {...door} />
+        ))}
+      </div>
     </div>
   );
 }

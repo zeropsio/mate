@@ -132,12 +132,16 @@ export function RunningNow({ lines }: { readonly lines: ReadonlyArray<Line> }) {
   return (
     <GrowsInPlace>
       {lines.length === 0 ? null : (
-        <section className="grid min-w-0 gap-2" data-zerops-surface="running-now">
+        <section className="grid min-w-0 gap-3" data-zerops-surface="running-now">
           <SectionHeader title="Running now" />
           <Card>
-            <ul className="m-0 flex list-none flex-col gap-1.5 px-3 py-2.5">
+            {/* Rows as tall as the page's other lists', their words on the same edge. */}
+            <ul className="m-0 list-none p-0">
               {lines.map((line) => (
-                <li className="min-w-0" key={line.id}>
+                <li
+                  className="grid min-h-14 min-w-0 items-center px-5 py-2 not-last:border-b not-last:border-rule"
+                  key={line.id}
+                >
                   <RunningLine line={line} />
                 </li>
               ))}

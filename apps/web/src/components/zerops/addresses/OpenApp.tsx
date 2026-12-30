@@ -79,7 +79,8 @@ const HEAD: Record<NonNullable<AppGroupHead>, string> = {
 const SIZE = {
   tight: { seat: "w-26", press: "xs", arrow: "icon-xs" },
   row: { seat: "w-27 pointer-coarse:w-31", press: "sm", arrow: "icon-sm" },
-  card: { seat: "w-28 pointer-coarse:w-33", press: "seat", arrow: "icon-md" },
+  // Under a finger its arrow is 36 px wide and 44 high: the press before it needs the rest.
+  card: { seat: "w-28 pointer-coarse:w-31", press: "seat", arrow: "icon-md" },
 } as const;
 export type OpenAppSize = keyof typeof SIZE;
 
@@ -166,6 +167,7 @@ export function OpenAppView({
             render={
               <Button
                 aria-label={OPEN_APP_WORDS.every}
+                className={size === "card" ? "pointer-coarse:w-9" : undefined}
                 size={SIZE[size].arrow}
                 variant="secondary"
               />
@@ -501,7 +503,8 @@ function AddressOfApp({
       end={
         <>
           {first && part.mark !== "running" ? <Standing part={part} /> : null}
-          <span className="flex items-center opacity-0 transition-opacity group-focus-within/app:opacity-100 group-hover/app:opacity-100 pointer-coarse:gap-3 pointer-coarse:opacity-100 motion-reduce:transition-none">
+          {/* They take their room under the pointer alone: at rest it is the address's. */}
+          <span className="flex w-0 items-center overflow-hidden opacity-0 group-focus-within/app:w-auto group-focus-within/app:overflow-visible group-focus-within/app:opacity-100 group-hover/app:w-auto group-hover/app:overflow-visible group-hover/app:opacity-100 pointer-coarse:w-auto pointer-coarse:gap-3 pointer-coarse:overflow-visible pointer-coarse:opacity-100">
             {beside === null ? null : (
               <Tooltip>
                 <TooltipTrigger

@@ -1477,7 +1477,8 @@ function HeadEnd({
           <TooltipPopup>{CHANGE_CARD_WORDS.minimise}</TooltipPopup>
         </Tooltip>
       </span>
-      <span className={cn("flex", bare && "@2xl:hidden")}>
+      {/* With nothing in it on a wide card its seat stays, so the fold keeps its place. */}
+      <span className={cn("flex", bare && "@2xl:invisible")}>
         <CardMenu
           {...menu}
           onOpenChange={(open) => {

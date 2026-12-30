@@ -135,9 +135,11 @@ function ServiceFigure({
               )}
             </span>
             {values === undefined ? (
-              <span aria-hidden="true" className="h-3.5 w-12" />
+              <span aria-hidden="true" className="hidden h-3.5 w-12 @min-[43rem]:block" />
             ) : (
-              <Sparkline values={values} />
+              <span className="hidden @min-[43rem]:flex">
+                <Sparkline values={values} />
+              </span>
             )}
           </>
         )}
@@ -239,6 +241,8 @@ function serviceBadges(row: BandServiceRow): ReactNode {
 
 /** The list's columns on a wide screen: its name, CPU, RAM, Disk, what it cost, its sign. */
 const SERVICE_COLUMNS = "minmax(0, 1fr) 7rem 9rem 9rem minmax(4.5rem, auto) 3.25rem";
+/** The same where the list is narrow: the figures without their lines, so the names keep their room. */
+const SERVICE_COLUMNS_TIGHT = "minmax(0, 1fr) 3.5rem 6rem 6rem minmax(4.5rem, auto) 3.25rem";
 
 /**
  * One service: its mark, its name with what tells it apart (`serviceBadges`), its CPU, RAM and
@@ -419,7 +423,7 @@ export function PlaceServiceList({
       {phone ? (
         <PageRows>{list ?? <Loading count={3} label="Reading services" shape="rows" />}</PageRows>
       ) : (
-        <PageColumns columns={SERVICE_COLUMNS}>
+        <PageColumns columns={SERVICE_COLUMNS} tight={SERVICE_COLUMNS_TIGHT}>
           <ColumnHead>
             <span>Name</span>
             {RESOURCE_METRICS.map(({ label }) => (

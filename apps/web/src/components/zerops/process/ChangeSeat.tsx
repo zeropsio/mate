@@ -48,14 +48,19 @@ import {
 /** What a surface says of the reader's press: why it cannot be sent, or what came of it. */
 export type PressSaid = { readonly line: string; readonly failed: boolean };
 
-/** What ends the row when it has room: the ▾, the ask. Its room opens and closes beside the press. */
+/**
+ * What ends the row when it has room: the ▾, the ask, Open. Its room opens and closes beside the
+ * press; `rests`, its room while it is closed, where the press beside it must keep its own width.
+ */
 function SeatEnd({
   open,
   width,
+  rests = "w-0",
   children,
 }: {
   readonly open: boolean;
   readonly width: string;
+  readonly rests?: string;
   readonly children: ReactNode;
 }) {
   return (
@@ -63,7 +68,7 @@ function SeatEnd({
       className={cn(
         // Cut past its own edges only: a dot on a press's corner stands over them.
         "flex shrink-0 justify-end overflow-clip [overflow-clip-margin:0.25rem] transition-[width,opacity] duration-260 ease-out-strong motion-reduce:transition-none",
-        open ? width : "w-0 opacity-0",
+        open ? width : cn("opacity-0", rests),
       )}
       inert={!open}
     >
@@ -131,6 +136,9 @@ function useRunAt(
   if (run !== undefined && at !== last) setLast(at);
   return run !== undefined ? at : passed ? 1 : last;
 }
+
+/** A label on a phone's card: whole on two lines where one is too short for it. */
+const TWO_LINES = "@max-md:pointer-coarse:text-balance @max-md:pointer-coarse:whitespace-normal";
 
 /** The first ask for its merge stands in Merge's place, and as loud; asked once, another is quieter. */
 const lookOf = (press: DrawnPress, { mergeAsking }: ChangeCardModel): "primary" | "secondary" =>
@@ -269,7 +277,11 @@ export function ChangeSeat({
                 // Its words come whole before its clock: with no room for both, the clock wraps out
                 // of the one line that shows.
                 run !== undefined &&
-                  "h-lh flex-1 flex-wrap content-start overflow-hidden text-line text-foreground tabular-nums",
+                  "h-lh flex-1 flex-wrap content-start overflow-hidden text-start text-line text-foreground tabular-nums",
+                // Three presses share a phone's line, each 44 px high: a long label takes two short
+                // lines there, and a check's clock the line under its words.
+                !docked && "@max-md:pointer-coarse:max-h-8 @max-md:pointer-coarse:leading-4",
+                !docked && run !== undefined && "@max-md:pointer-coarse:h-auto gap-y-0",
                 // What a Mate does starts where a check's words do.
                 works !== undefined && "@2xl:flex-1 @2xl:text-line",
               )}
@@ -277,12 +289,16 @@ export function ChangeSeat({
               {/* A count that moves on is the same words still: only its figure changes. */}
               <Swap className="flex min-w-0" value={works ?? said.replace(/\d+ of/u, "of")}>
                 {works === undefined ? (
-                  <span className="block truncate">{said}</span>
+                  <span className={cn("block truncate", !docked && TWO_LINES)}>{said}</span>
                 ) : (
                   <>
                     <span className="hidden truncate text-foreground @2xl:block">{works}</span>
                     {/* A narrow card says it beside its stop: here the press it waits for, held. */}
-                    <span className="block truncate text-muted-foreground @2xl:hidden">{said}</span>
+                    <span
+                      className={cn("block truncate text-muted-foreground @2xl:hidden", TWO_LINES)}
+                    >
+                      {said}
+                    </span>
                   </>
                 )}
               </Swap>
@@ -340,7 +356,7 @@ export function ChangeSeat({
         width={
           worded
             ? "w-28 pointer-coarse:w-32 phone:w-34"
-            : "w-28 pointer-coarse:w-32 @max-md:w-10 @max-md:pointer-coarse:w-13"
+            : "w-28 pointer-coarse:w-32 @max-md:w-10 @max-md:pointer-coarse:w-12"
         }
       >
         <PressTip does={ask?.does}>
@@ -350,14 +366,14 @@ export function ChangeSeat({
             className={
               worded
                 ? "w-26 shrink-0 pointer-coarse:w-30 phone:w-32"
-                : "w-26 shrink-0 pointer-coarse:w-30 @max-md:w-8 @max-md:pointer-coarse:w-11"
+                : "w-26 shrink-0 pointer-coarse:w-30 @max-md:w-8 @max-md:pointer-coarse:w-10"
             }
             disabled={!asks || (ask !== undefined && waitsPress(ask))}
             onClick={() => {
               if (ask !== undefined) onPress(ask);
             }}
             size="seat"
-            variant="soft"
+            variant="secondary"
           >
             {worded ? (
               CHANGE_CARD_WORDS.askToChange
@@ -372,7 +388,13 @@ export function ChangeSeat({
         </PressTip>
       </SeatEnd>
       <span className={cn("flex", !open && "-ms-2")}>
-        <SeatEnd open={opened} width="w-30 pointer-coarse:w-35">
+        {/* On a narrow card the lead press takes what room is left: with Open's kept from the first
+            request on, it is one width whether anything runs yet or not. */}
+        <SeatEnd
+          open={opened}
+          rests={docked || !open ? "w-0" : "w-30 pointer-coarse:w-33 @2xl:w-0"}
+          width="w-30 pointer-coarse:w-33"
+        >
           {opens}
         </SeatEnd>
       </span>
