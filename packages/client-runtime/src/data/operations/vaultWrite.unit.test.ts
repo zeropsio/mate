@@ -222,6 +222,36 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/operations/executors/vaultWrites.ts | if (intent.write.kind !== "add") await stillAsShown(platform, intent); → if (intent.write.kind === "update") await stillAsShown(platform, intent);
+it.effect(
+  "OP-VAULTROTATION: A secret rotated while Activity records a change survives both removal and update",
+  () =>
+    Effect.gen(function* () {
+      const held = { id: "v1", key: "TOKEN", from: "2026-12-24T10:00:00Z" };
+      for (const scope of [SHARED, APP]) {
+        for (const write of [
+          { kind: "remove", ...held },
+          { kind: "update", ...held, value: SECRET, sensitive: true },
+        ] as const) {
+          const store = account();
+          let current = held.from;
+          const { operations, calls, again } = operationsOf(
+            store,
+            async () => ({ processId: "proc" }),
+            async () => current,
+            async () => {
+              current = "2026-12-24T10:00:05Z";
+            },
+          );
+          yield* operations.submit(intent(scope, write));
+          expect(calls).toEqual([]);
+          expect(again).toHaveLength(1);
+          expect(progressOf(store).stage).toBe("refused");
+        }
+      }
+    }),
+);
+
 // witness: packages/client-runtime/src/data/operations/executors/vaultWrites.ts | await recorded(receipt, intent); → void recorded(receipt, intent).catch(() => undefined);
 it.effect(
   "OP-VAULTRECEIPT: HQ records whose change it is, naming the project alone, before Zerops is asked for it, and a change HQ did not record is not sent; breaks: a browser closed after the save leaves a changed value nobody can trace",

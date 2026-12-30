@@ -145,6 +145,7 @@ export function vaultWriteExecutor(platform: VaultPlatform, receipt: VaultReceip
     verb(async () => {
       await stillAsShown(platform, intent);
       await recorded(receipt, intent);
+      if (intent.write.kind !== "add") await stillAsShown(platform, intent);
       return sendOf(platform, intent)();
     }).pipe(
       Effect.mapError((fault) => withoutValue(fault, intent)),
