@@ -699,7 +699,7 @@ it("MN73: A Put live waiting on a lost answer can be ended by whoever HQ offers 
   expect(endOperationIntent(putLiveOf(waiting(["continue"])), "org-1", "app-1")).toBeUndefined();
 });
 
-// witness: apps/web/src/zerops/addStage.logic.ts | the Lightweight core adds no monthly fee.` → the Lightweight core is free.`
+// witness: apps/web/src/zerops/addStage.logic.ts | "the Lightweight core adds no monthly fee" → "the Lightweight core is free"
 it("MN-PLACE-COSTS: A new Stage's cost says what Zerops bills, its services by what they use and that the core adds no monthly fee, never free or paid; breaks: a Stage reads as free while its services cost by use (Karel 12-20 19:26)", () => {
   const costs = (...lines: ReadonlyArray<string>) =>
     stageSheet({ project: "Shop", recipe: "present", yaml: ["services:", ...lines].join("\n") })
