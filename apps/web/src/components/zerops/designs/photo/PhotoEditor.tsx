@@ -13,7 +13,11 @@ import {
   ImageUpIcon,
   LayersIcon,
   PlusIcon,
+  LassoIcon,
   Redo2Icon,
+  ScanFaceIcon,
+  SquareDashedIcon,
+  WandSparklesIcon,
   StampIcon,
   Undo2Icon,
 } from "lucide-react";
@@ -39,6 +43,7 @@ import {
 import { Separator } from "~/components/ui/separator";
 import { Slider } from "~/components/ui/slider";
 import { Spinner, SpinnerOver } from "~/components/ui/spinner";
+import { Switch } from "~/components/ui/switch";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -51,11 +56,17 @@ import {
   type ScreenLayer,
   type ScreenView,
 } from "./photoScreen";
-import { startPhotoWork, type PhotoWork } from "./photoWork";
+import type { SelectOp } from "./photoSelect.logic";
+import { modelSide, type SubjectModel } from "./photoSubject";
+import { startPhotoWork, type PhotoWork, type SelectMake } from "./photoWork";
 
 interface Layer extends ScreenLayer {
   readonly name: string;
 }
+
+/** How a new selection meets the one there is, by the keys held (as Photoshop's). */
+const opOf = (e: { shiftKey: boolean; altKey: boolean }): SelectOp =>
+  e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : "replace";
 
 interface Picture {
   readonly w: number;
@@ -67,12 +78,17 @@ interface Picture {
 type Step =
   | { readonly kind: "pixels"; readonly region: Region }
   | {
+      readonly kind: "selection";
+      readonly before: Uint8Array | null;
+      readonly after: Uint8Array | null;
+    }
+  | {
       readonly kind: "look";
       readonly before: ReadonlyArray<Layer>;
       readonly after: ReadonlyArray<Layer>;
     };
 
-type Tool = "hand" | "brush" | "clone" | "heal";
+type Tool = "hand" | "wand" | "lasso" | "brush" | "clone" | "heal";
 
 /** Undo keeps at most this much of what strokes covered, the oldest going first. */
 const KEPT_BYTES = 1024 * 1024 * 1024;
@@ -224,7 +240,7 @@ function LayerRow({
   readonly bottom: boolean;
   readonly onPick: () => void;
   readonly onLook: (
-    change: Partial<Pick<Layer, "visible" | "opacity" | "blend">>,
+    change: Partial<Pick<Layer, "visible" | "opacity" | "blend" | "mask">>,
     done: boolean,
   ) => void;
   readonly onMove: (by: 1 | -1) => void;
@@ -289,6 +305,15 @@ function LayerRow({
                     Move down
                   </Button>
                 </div>
+                {layer.mask === undefined ? null : (
+                  <Button
+                    onClick={() => onLook({ mask: undefined }, true)}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    Remove its mask
+                  </Button>
+                )}
               </div>
             </PopoverPopup>
           </Popover>
@@ -316,6 +341,7 @@ function LayerRow({
           )}
         </PictureFrame>
       }
+      controlStays
       onPress={onPick}
       picked={active}
       pressProps={active ? { "aria-current": "true" } : {}}
@@ -349,14 +375,29 @@ export function PhotoEditor() {
   const [healing, setHealing] = useState(false);
   const [thumbs, setThumbs] = useState<Readonly<Record<number, string>>>({});
   const work = useRef<PhotoWork | null>(null);
-  // Clone and heal take from where ⌥ was pressed; the first stroke after fixes the distance.
-  const source = useRef<{ x: number; y: number } | null>(null);
-  const offset = useRef<{ dx: number; dy: number } | null>(null);
+  // Clone and heal take from a source: clone's first press picks it, ⌥-click picks it again; heal
+  // finds its own unless one was ⌥-clicked. The first stroke after fixes the distance.
+  const sources = useRef<
+    Record<
+      "clone" | "heal",
+      { at: { x: number; y: number } | null; offset: { dx: number; dy: number } | null }
+    >
+  >({ clone: { at: null, offset: null }, heal: { at: null, offset: null } });
+  const [wandHands, setWandHands] = useState({ tolerance: 32, contiguous: true });
+  const wandRef = useRef(wandHands);
+  const [selected, setSelected] = useState(false);
+  const selection = useRef<Uint8Array | null>(null);
+  const [selecting, setSelecting] = useState<"wand" | "lasso" | "subject" | "selection" | null>(
+    null,
+  );
+  const [featherBy, setFeatherBy] = useState(8);
+  const nextMask = useRef(1);
   const [active, setActive] = useState(0);
   const activeRef = useRef(0);
   useEffect(() => {
     brushRef.current = brush;
     retouchRef.current = retouch;
+    wandRef.current = wandHands;
     activeRef.current = active;
   });
   const [steps, setSteps] = useState({ back: 0, forward: 0 });
@@ -482,6 +523,12 @@ export function PhotoEditor() {
         screen.current?.swap(step.region);
         thumbOf([step.region.key]);
         want();
+      } else if (step.kind === "selection") {
+        const mask = back ? step.before : step.after;
+        selection.current = mask;
+        setSelected(mask !== null);
+        screen.current?.putSelection(mask);
+        want();
       } else show({ ...p, layers: back ? step.before : step.after });
     },
     [show, thumbOf, want],
@@ -504,6 +551,97 @@ export function PhotoEditor() {
     },
     [pushStep, show],
   );
+
+  // ── Selections ──
+  // A new selection is made in the worker from what `make` reads now, met with the one there is.
+  const makeSelection = useCallback(
+    async (by: NonNullable<typeof selecting>, op: SelectOp, make: () => SelectMake | null) => {
+      const w = work.current;
+      const m = make();
+      if (!w || !m) return;
+      setSelecting(by);
+      try {
+        const before = selection.current;
+        const mask = await w.select(before?.slice() ?? null, op, m);
+        const after = mask.some((v) => v > 0) ? mask : null;
+        selection.current = after;
+        setSelected(after !== null);
+        screen.current?.putSelection(after);
+        pushStep({ kind: "selection", before, after });
+        want();
+      } finally {
+        setSelecting(null);
+      }
+    },
+    [pushStep, want],
+  );
+
+  const subjectModel = useRef<SubjectModel>("u2netp");
+  const selectSubject = useCallback(
+    async (op: SelectOp) => {
+      const p = picRef.current;
+      const s = screen.current;
+      const w = work.current;
+      const layer = p?.layers.find((l) => l.key === activeRef.current);
+      if (!p || !s || !w || !layer || selecting) return;
+      setSelecting("subject");
+      try {
+        const model = subjectModel.current;
+        const side = modelSide(model);
+        const small = s.squeeze(layer.key, side, side);
+        const read = s.readLayer(layer.key);
+        if (!small || !read) return;
+        const t0 = performance.now();
+        const got = await w.subject({
+          model,
+          small,
+          pixels: read.pixels,
+          w: read.w,
+          h: read.h,
+          ox: layer.x,
+          oy: layer.y,
+          size: { w: p.w, h: p.h },
+          base: import.meta.env.BASE_URL,
+        });
+        stats.log.push(
+          `subject ${model} on ${got.on}: model ${Math.round(got.modelMs)} ms, matte ${Math.round(got.matteMs)} ms, all ${Math.round(performance.now() - t0)} ms`,
+        );
+        const before = selection.current;
+        const mask = await w.select(before?.slice() ?? null, op, { kind: "mask", mask: got.mask });
+        selection.current = mask;
+        setSelected(true);
+        s.putSelection(mask);
+        pushStep({ kind: "selection", before, after: mask });
+        want();
+      } catch (error) {
+        setFailed(failureWords(error, "The subject could not be found"));
+        stats.log.push(`subject failed: ${String(error)}`);
+      } finally {
+        setSelecting(null);
+      }
+    },
+    [pushStep, selecting, want],
+  );
+
+  // The selection as the chosen layer's mask: it shows where the selection is in, hides the rest.
+  const maskLayer = useCallback(() => {
+    const p = picRef.current;
+    const s = screen.current;
+    const sel = selection.current;
+    const layer = p?.layers.find((l) => l.key === activeRef.current);
+    if (!p || !s || !sel || !layer) return;
+    const mask = new Uint8Array(layer.w * layer.h);
+    for (let y = 0; y < layer.h; y++)
+      for (let x = 0; x < layer.w; x++) {
+        const px = x + layer.x,
+          py = y + layer.y;
+        mask[y * layer.w + x] =
+          px >= 0 && py >= 0 && px < p.w && py < p.h ? sel[py * p.w + px]! : 0;
+      }
+    const id = nextMask.current++;
+    s.putMask(id, layer.w, layer.h, mask);
+    changeLook((ls) => ls.map((l) => (l.key === layer.key ? { ...l, mask: id } : l)), true);
+  }, [changeLook]);
 
   // ── Opening ──
   const open = useCallback(
@@ -593,6 +731,7 @@ export function PhotoEditor() {
   };
   const drag = useRef<
     | { kind: "pan"; x: number; y: number; vx: number; vy: number }
+    | { kind: "lasso"; points: Array<{ x: number; y: number }>; op: SelectOp }
     | {
         kind: "stroke";
         layer: Layer;
@@ -612,8 +751,44 @@ export function PhotoEditor() {
     g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     g.clearRect(0, 0, c.width, c.height);
     const p = pointer.current;
-    if (!p || tool === "hand" || spaceHeld.current) return;
     const v = view.current;
+    const d = drag.current;
+    if (d?.kind === "lasso" && d.points.length > 1) {
+      g.beginPath();
+      d.points.forEach((q, i) =>
+        i === 0
+          ? g.moveTo(q.x * v.scale + v.x, q.y * v.scale + v.y)
+          : g.lineTo(q.x * v.scale + v.x, q.y * v.scale + v.y),
+      );
+      g.lineWidth = 1;
+      g.setLineDash([4, 4]);
+      g.strokeStyle = "#000";
+      g.stroke();
+      g.lineDashOffset = 4;
+      g.strokeStyle = "#fff";
+      g.stroke();
+      g.setLineDash([]);
+      g.lineDashOffset = 0;
+    }
+    if (!p || tool === "hand" || tool === "wand" || tool === "lasso" || spaceHeld.current) return;
+    const cross = (x: number, y: number) => {
+      g.beginPath();
+      g.moveTo(x - 7, y);
+      g.lineTo(x + 7, y);
+      g.moveTo(x, y - 7);
+      g.lineTo(x, y + 7);
+      g.strokeStyle = "rgba(0,0,0,0.55)";
+      g.lineWidth = 2.5;
+      g.stroke();
+      g.strokeStyle = "rgba(255,255,255,0.9)";
+      g.lineWidth = 1;
+      g.stroke();
+    };
+    // Clone with nothing to take from yet: the press picks where from, so the pointer is a cross.
+    if (tool === "clone" && sources.current.clone.at === null) {
+      cross(p.x, p.y);
+      return;
+    }
     const size =
       tool === "brush"
         ? brushRef.current.size
@@ -621,24 +796,13 @@ export function PhotoEditor() {
           ? retouchRef.current.cloneSize
           : retouchRef.current.healSize;
     // Where clone and heal take from: under the cross.
-    const from = offset.current
-      ? { x: p.x + offset.current.dx * v.scale, y: p.y + offset.current.dy * v.scale }
-      : source.current && tool !== "brush"
-        ? { x: source.current.x * v.scale + v.x, y: source.current.y * v.scale + v.y }
+    const own = tool === "clone" || tool === "heal" ? sources.current[tool] : null;
+    const from = own?.offset
+      ? { x: p.x + own.offset.dx * v.scale, y: p.y + own.offset.dy * v.scale }
+      : own?.at
+        ? { x: own.at.x * v.scale + v.x, y: own.at.y * v.scale + v.y }
         : null;
-    if (from && tool !== "brush") {
-      g.beginPath();
-      g.moveTo(from.x - 7, from.y);
-      g.lineTo(from.x + 7, from.y);
-      g.moveTo(from.x, from.y - 7);
-      g.lineTo(from.x, from.y + 7);
-      g.strokeStyle = "rgba(0,0,0,0.55)";
-      g.lineWidth = 2.5;
-      g.stroke();
-      g.strokeStyle = "rgba(255,255,255,0.9)";
-      g.lineWidth = 1;
-      g.stroke();
-    }
+    if (from) cross(from.x, from.y);
     g.beginPath();
     g.arc(p.x, p.y, Math.max(2, (size * v.scale) / 2), 0, Math.PI * 2);
     g.strokeStyle = "rgba(0,0,0,0.55)";
@@ -695,21 +859,48 @@ export function PhotoEditor() {
       };
       return;
     }
-    const layer = p.layers.find((l) => l.key === activeRef.current);
-    if (!layer || !layer.visible || healing) return;
     const at = toPicture(e);
-    if ((tool === "clone" || tool === "heal") && e.altKey) {
-      source.current = at;
-      offset.current = null;
-      drawOver();
+    if (tool === "lasso") {
+      if (selecting) return;
+      drag.current = { kind: "lasso", points: [at], op: opOf(e) };
       return;
     }
-    if (tool === "clone" && !source.current) return;
-    if (source.current && !offset.current)
-      offset.current = {
-        dx: Math.round(source.current.x - at.x),
-        dy: Math.round(source.current.y - at.y),
-      };
+    const layer = p.layers.find((l) => l.key === activeRef.current);
+    if (!layer || !layer.visible || healing || selecting) return;
+    if (tool === "wand") {
+      void makeSelection("wand", opOf(e), () => {
+        const read = s.readLayer(layer.key);
+        return read
+          ? {
+              kind: "wand",
+              pixels: read.pixels,
+              layer: { w: read.w, h: read.h },
+              ox: layer.x,
+              oy: layer.y,
+              size: { w: p.w, h: p.h },
+              x: at.x - layer.x,
+              y: at.y - layer.y,
+              tolerance: wandRef.current.tolerance,
+              contiguous: wandRef.current.contiguous,
+            }
+          : null;
+      });
+      return;
+    }
+    if (tool === "clone" || tool === "heal") {
+      const own = sources.current[tool];
+      // ⌥-click picks where to take from; so does clone's first press, with nothing picked yet.
+      if (e.altKey || (tool === "clone" && own.at === null)) {
+        sources.current[tool] = { at, offset: null };
+        drawOver();
+        return;
+      }
+      if (own.at && !own.offset)
+        own.offset = { dx: Math.round(own.at.x - at.x), dy: Math.round(own.at.y - at.y) };
+    }
+    const offset = {
+      current: tool === "clone" || tool === "heal" ? sources.current[tool].offset : null,
+    };
     const b = brushRef.current;
     const r = retouchRef.current;
     const pen = e.pointerType === "pen";
@@ -722,7 +913,7 @@ export function PhotoEditor() {
             opacity: 1,
             color: [0, 0, 0],
             pen,
-            from: offset.current!,
+            from: offset.current ?? { dx: 0, dy: 0 },
           }
         : tool === "heal"
           ? {
@@ -761,7 +952,10 @@ export function PhotoEditor() {
     const r = stage.current!.getBoundingClientRect();
     pointer.current = { x: e.clientX - r.left, y: e.clientY - r.top };
     const d = drag.current;
-    if (d?.kind === "pan") {
+    if (d?.kind === "lasso") {
+      for (const ev of e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent])
+        d.points.push(toPicture(ev));
+    } else if (d?.kind === "pan") {
       placeView({ ...view.current, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y });
       waitingEvents.current.push(e.timeStamp);
     } else if (d?.kind === "stroke") {
@@ -786,15 +980,40 @@ export function PhotoEditor() {
   const onUp = () => {
     const d = drag.current;
     drag.current = null;
+    if (d?.kind === "lasso") {
+      const p = picRef.current;
+      drawOver();
+      if (!p) return;
+      const points = d.points;
+      void makeSelection("lasso", d.op, () => ({
+        kind: "lasso",
+        points,
+        size: { w: p.w, h: p.h },
+      }));
+      return;
+    }
     if (d?.kind === "stroke" && d.brush.marks) {
       // Heal: the marked place goes to the worker with the pixels round it, and comes back healed.
       const s = screen.current;
       const radius = Math.max(d.box.x1 - d.box.x0, d.box.y1 - d.box.y0) / 2 + d.brush.size / 2;
-      const from = offset.current;
+      const from = sources.current.heal.offset;
       const pad = Math.ceil(from ? Math.hypot(from.dx, from.dy) + d.brush.size : radius * 4.3 + 4);
       const taken = s?.strokeTake(pad);
       want();
       if (!s || !taken || !work.current) return;
+      // A selection limits healing too: outside it the place is not touched.
+      const sel = selection.current;
+      const pic = picRef.current;
+      if (sel && pic)
+        for (let y = 0; y < taken.h; y++)
+          for (let x = 0; x < taken.w; x++) {
+            const px = x + taken.x + d.layer.x,
+              py = y + taken.y + d.layer.y;
+            const inside =
+              px >= 0 && py >= 0 && px < pic.w && py < pic.h ? sel[py * pic.w + px]! : 0;
+            const i = y * taken.w + x;
+            taken.mask[i] = Math.round((taken.mask[i]! * inside) / 255);
+          }
       setHealing(true);
       void work.current
         .heal({
@@ -846,6 +1065,8 @@ export function PhotoEditor() {
       else if (!mod && e.key === "b") setTool("brush");
       else if (!mod && e.key === "s") setTool("clone");
       else if (!mod && e.key === "j") setTool("heal");
+      else if (!mod && e.key === "w") setTool("wand");
+      else if (!mod && e.key === "l") setTool("lasso");
       else if (!mod && (e.key === "[" || e.key === "]")) {
         // The tip of the hand in use, a step larger or smaller.
         const grow = (n: number) =>
@@ -880,6 +1101,11 @@ export function PhotoEditor() {
           steps: undoList.current.length,
         }),
         readPicture: () => screen.current?.readPicture(),
+        /** Which cut-out model Select subject runs, for comparing the two. */
+        useModel: (model: SubjectModel) => {
+          subjectModel.current = model;
+        },
+        selection: () => selection.current,
         /** Draws `n` whole frames, each waited for on the card: what a frame really costs (ms). */
         drawTimed: (n: number) => {
           const g = gl.current?.getContext("webgl2");
@@ -922,6 +1148,25 @@ export function PhotoEditor() {
         shown={`${Math.round(rt.cloneSoftness * 100)} %`}
         value={Math.round(rt.cloneSoftness * 100)}
       />
+    </>
+  );
+  const wandCard = (
+    <>
+      <Amount
+        max={255}
+        min={0}
+        name="Tolerance"
+        onValue={(v) => setWandHands({ ...wandHands, tolerance: v })}
+        shown={String(wandHands.tolerance)}
+        value={wandHands.tolerance}
+      />
+      <label className="flex items-center justify-between gap-3">
+        <Text variant="label">Touching only</Text>
+        <Switch
+          checked={wandHands.contiguous}
+          onCheckedChange={(contiguous) => setWandHands({ ...wandHands, contiguous })}
+        />
+      </label>
     </>
   );
   const healCard = (
@@ -1055,6 +1300,129 @@ export function PhotoEditor() {
             tool="hand"
           />
           <ToolPress
+            card={wandCard}
+            current={tool}
+            icon={
+              <SpinnerOver waitsFor={selecting === "wand" ? "Selecting" : undefined}>
+                <WandSparklesIcon />
+              </SpinnerOver>
+            }
+            name="Magic wand"
+            onTool={setTool}
+            tool="wand"
+          />
+          <ToolPress
+            current={tool}
+            icon={
+              <SpinnerOver waitsFor={selecting === "lasso" ? "Selecting" : undefined}>
+                <LassoIcon />
+              </SpinnerOver>
+            }
+            name="Lasso"
+            onTool={setTool}
+            tool="lasso"
+          />
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label="Select subject"
+                  disabled={!pic || selecting !== null}
+                  onClick={(e) => void selectSubject(opOf(e))}
+                  size="icon-sm"
+                  variant="ghost"
+                />
+              }
+            >
+              <SpinnerOver waitsFor={selecting === "subject" ? "Finding the subject" : undefined}>
+                <ScanFaceIcon />
+              </SpinnerOver>
+            </TooltipTrigger>
+            <TooltipPopup>Select subject</TooltipPopup>
+          </Tooltip>
+          <Popover>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        aria-label="Selection"
+                        disabled={!selected}
+                        size="icon-sm"
+                        variant="ghost"
+                      />
+                    }
+                  />
+                }
+              >
+                <SpinnerOver waitsFor={selecting === "selection" ? "Selecting" : undefined}>
+                  <SquareDashedIcon />
+                </SpinnerOver>
+              </TooltipTrigger>
+              <TooltipPopup>Selection</TooltipPopup>
+            </Tooltip>
+            <PopoverPopup align="start" sideOffset={8}>
+              <div className="flex w-64 flex-col gap-3">
+                <Amount
+                  max={200}
+                  min={1}
+                  name="Feather"
+                  onValue={setFeatherBy}
+                  shown={`${featherBy} px`}
+                  value={featherBy}
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    onClick={() =>
+                      pic &&
+                      void makeSelection("selection", "replace", () => ({
+                        kind: "feather",
+                        radius: featherBy,
+                        size: { w: pic.w, h: pic.h },
+                      }))
+                    }
+                    size="sm"
+                    variant="secondary"
+                  >
+                    Feather
+                  </Button>
+                  <Button
+                    onClick={() =>
+                      pic &&
+                      void makeSelection("selection", "replace", () => ({
+                        kind: "invert",
+                        size: { w: pic.w, h: pic.h },
+                      }))
+                    }
+                    size="sm"
+                    variant="secondary"
+                  >
+                    Invert
+                  </Button>
+                  <Button onClick={maskLayer} size="sm" variant="secondary">
+                    Mask the layer
+                  </Button>
+                  <Button
+                    onClick={() =>
+                      pic &&
+                      void makeSelection("selection", "replace", () => ({
+                        kind: "lasso",
+                        points: [],
+                        size: { w: pic.w, h: pic.h },
+                      }))
+                    }
+                    size="sm"
+                    variant="secondary"
+                  >
+                    Deselect
+                  </Button>
+                </div>
+              </div>
+            </PopoverPopup>
+          </Popover>
+          <Separator className="mx-1 h-4" orientation="vertical" />
+          <ToolPress
             card={brushCard}
             current={tool}
             icon={<BrushIcon />}
@@ -1067,7 +1435,7 @@ export function PhotoEditor() {
             current={tool}
             icon={<StampIcon />}
             name="Clone"
-            tip="Clone · ⌥ click where to take from"
+            tip="Clone · its first press picks where from, ⌥ click picks again"
             onTool={setTool}
             tool="clone"
           />
