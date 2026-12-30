@@ -1,4 +1,5 @@
 import type {
+  ConversationStands,
   EnvironmentId,
   OrchestrationProjectShell,
   OrchestrationThread,
@@ -9,7 +10,15 @@ export interface EnvironmentProject extends OrchestrationProjectShell {
   readonly environmentId: EnvironmentId;
 }
 
-export interface EnvironmentThreadShell extends OrchestrationThreadShell {
+/** What the engine's records add to a conversation's shell (`overlayEngineRow`). */
+export interface EngineShellWords {
+  /** Its owner's finished answer of where it stands. Absent from an older server. */
+  readonly stands?: ConversationStands | undefined;
+  /** When the usage limit pausing it resets, from the same record; null where none is known. */
+  readonly pausedUntil?: string | null | undefined;
+}
+
+export interface EnvironmentThreadShell extends OrchestrationThreadShell, EngineShellWords {
   readonly environmentId: EnvironmentId;
 }
 

@@ -1,7 +1,13 @@
 import { expect, it } from "vite-plus/test";
 import * as Option from "effect/Option";
 import { AtomRegistry } from "effect/reactivity";
-import type { ConversationRow, Item, Request, RunRecord } from "@t3tools/contracts";
+import type {
+  ConversationRow,
+  ConversationStands,
+  Item,
+  Request,
+  RunRecord,
+} from "@t3tools/contracts";
 import {
   engineConversationId,
   engineConversationScopes,
@@ -23,6 +29,7 @@ import {
   workItem,
 } from "../__fixtures__/mateEngine.ts";
 import {
+  engineHeldTurn,
   engineHeldTurns,
   engineRows,
   engineRunCards,
@@ -34,6 +41,9 @@ import {
   personStoryAt,
 } from "./mateEngine.ts";
 import { engineWordsBack } from "./mate/index.ts";
+import { threadAgentActivity } from "./mate/agentActivity.ts";
+import { NO_MATE_LIMIT } from "./mateLimit.ts";
+import type { EnvironmentThreadShell } from "../../state/models.ts";
 import { derivePendingRequests } from "../../pendingRequests.ts";
 import { engineCardPagingOfRecords } from "../__fixtures__/engineThread.ts";
 const ENV = "env-ada";
@@ -2138,4 +2148,75 @@ it("PJ-HELDAPART: A new turn in one held conversation leaves the turn of another
   stop();
   store.close();
   registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const stands = late ? held.stands : row.stands; → const stands = row.stands ?? held?.stands;
+it("W14.2: Where a conversation stands comes whole from the one record that names its newer turn: the open conversation's over a row still a turn behind, the row over records left from before a reconnect or a new epoch, and a Mate that says none keeps its row's state; breaks: the earlier run regains its control", () => {
+  const stand = (word: string, runId: string | null): ConversationStands => ({
+    says: { word, label: word, line: "", tone: "neutral", moving: true, since: null, seen: null },
+    by: null,
+    turn: "mate",
+    may: runId === null ? [] : [{ act: "stop", basis: runId }],
+    runsOn: runId === null ? null : { now: true, until: null },
+    about: [],
+  });
+  type At = readonly [ordinal: number, runs: boolean];
+  const rowAt = ([ordinal, runs]: At, says: boolean): ConversationRow => {
+    const run = engineRun(key.conversationId, ordinal);
+    return engineRow(ENV, key.conversationId, {
+      state: runs ? { kind: "working", since: 1, waitsOnHelpers: false } : { kind: "idle" },
+      activeRunId: runs ? run.id : null,
+      latestRun: {
+        id: run.id,
+        end: runs ? null : { kind: "completed" },
+        endedAt: runs ? null : 2,
+        turnState: runs ? "running" : "completed",
+      },
+      ...(says ? { stands: stand(runs ? "working" : "done", runs ? run.id : null) } : {}),
+    });
+  };
+  const read = (row: At, header: At, says = true) => {
+    const [ordinal, runs] = header;
+    const run = engineRun(
+      key.conversationId,
+      ordinal,
+      runs ? { state: "running", turnState: "running", end: null, endedAt: null } : {},
+    );
+    const stands = stand(runs ? "working" : "done", runs ? run.id : null);
+    const turn = engineHeldTurn.derive(
+      readsOfState(held({ runs: [run], header: says ? { stands } : {} })),
+      key,
+    )!;
+    const [thread] = threadsOf(
+      overlayEngineShell(shellOf([{}]), [rowAt(row, says)], { [key.conversationId]: turn }),
+    ) as ReadonlyArray<EnvironmentThreadShell>;
+    const activity = threadAgentActivity(
+      { ...thread!, environmentId: ENV as EnvironmentThreadShell["environmentId"] },
+      undefined,
+      {
+        nowMs: 3,
+        limit: NO_MATE_LIMIT,
+        liveStepWords: () => ({ text: "" }) as never,
+      },
+    );
+    return [activity?.kind, activity?.turnId, activity?.stoppable ?? false];
+  };
+  const r = (ordinal: number) => engineRun(key.conversationId, ordinal).id as string;
+  expect({
+    stopped: read([1, true], [1, false]),
+    wentOn: read([1, true], [2, true]),
+    reconnected: read([2, false], [1, true]),
+    epoch: read([2, false], [2, true]),
+    together: read([2, true], [2, true]),
+    old: read([2, true], [2, true], false),
+    oldOver: read([2, false], [1, true], false),
+  }).toEqual({
+    stopped: ["idle", r(1), false],
+    wentOn: ["working", r(2), true],
+    reconnected: ["idle", r(2), false],
+    epoch: ["idle", r(2), false],
+    together: ["working", r(2), true],
+    old: ["working", r(2), true],
+    oldOver: ["idle", r(2), false],
+  });
 });

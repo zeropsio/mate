@@ -1,6 +1,7 @@
 /** The activity of the Mates shown in one organization. */
 import type { EnvironmentId, MateAttention, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import type { MateLiveView, NavigationConversationRow } from "@t3tools/shared/hqMates";
+import { rowKind, standsKind } from "@t3tools/shared/conversationKind";
 import {
   asksPerson,
   mateMarkStateForThread,
@@ -130,8 +131,36 @@ export interface MateActivityInput extends AgentActivityReading {
 }
 
 /**
- * Attention decides what the Mate is doing. Words for its conversation come from the followed
- * shell, the engine row, the matching overview, or the held shell in that order.
+ * What the Mate is doing where its conversation's record carries the engine's own answer: that
+ * record says it of this conversation, and attention, which HQ may hold a beat behind, adds only
+ * its other conversations: what they ask, and that they work.
+ */
+function toldKind(
+  own: ThreadStatusKind,
+  threadId: ThreadId,
+  attention: MateAttention,
+  rows: MateLiveView["conversations"],
+  unread: boolean,
+): ThreadStatusKind {
+  if (asksPerson(own)) return own;
+  const others = attention.questions.filter((item) => item.threadId !== threadId);
+  const asked = others.find((item) => asksPerson(item.kind)) ?? others[0];
+  if (asked !== undefined && (own !== "failed" || asksPerson(asked.kind))) return asked.kind;
+  if (own === "failed" || underWay(own)) return own;
+  const othersWork =
+    attention.working > 0 &&
+    rows?.some(
+      (row) =>
+        String(row.conversationId) !== threadId &&
+        (standsKind(row.stands) ?? rowKind(row.state)) === "working",
+    ) === true;
+  return othersWork ? "working" : unread ? "done" : "idle";
+}
+
+/**
+ * Attention decides what the Mate is doing, except where its conversation's own record does
+ * (`toldKind`). Words for its conversation come from the followed shell, the engine row, the
+ * matching overview, or the held shell in that order.
  */
 export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivity | undefined {
   const { attention, live, unseen } = input.attention;
@@ -159,8 +188,11 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
         : threadAgentActivity(thread, input.visitedAt, input);
   if (read === undefined) return undefined;
 
+  // A shell this page no longer follows says where it stood then: attention decides over it.
+  const told = standsKind(shell === null ? row?.stands : input.followed ? shell.stands : undefined);
   const question = attention.questions.find(
     (item) =>
+      !(told !== null && item.threadId === read.threadId) &&
       !(
         item.kind === "failed" &&
         item.threadId === read.threadId &&
@@ -170,7 +202,7 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
   const unreadNow = mateUnread({
     endedAt:
       row !== undefined
-        ? row.state.kind === "working" || row.state.kind === "queued"
+        ? (told ?? rowKind(row.state)) === "working"
           ? null
           : (row.latestRun?.endedAt ?? null)
         : thread?.latestTurn?.state === "running"
@@ -185,7 +217,9 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
   const kind: ThreadStatusKind =
     (read.limit?.kind === "limited" || read.limit?.kind === "expired") && !underWay(read.kind)
       ? read.kind
-      : (question?.kind ?? (attention.working > 0 ? activityKind : unreadNow ? "done" : "idle"));
+      : told !== null
+        ? toldKind(told, read.threadId, attention, input.overview?.conversations, unreadNow)
+        : (question?.kind ?? (attention.working > 0 ? activityKind : unreadNow ? "done" : "idle"));
   const working = underWay(kind);
   const {
     liveStep,
@@ -197,14 +231,16 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
     stoppable,
     ...rest
   } = read;
-  const told = question?.interruption;
+  // Its own failure keeps its own restart, never another conversation's.
+  const restart = told === "failed" ? undefined : question?.interruption;
   const activity: ZeropsAgentActivity = {
     ...rest,
     subject: !working && underWay(read.kind) ? read.task : read.subject,
     // The restart attention names; else, while it stands stopped, the one its words' source names.
-    ...(told === undefined && kind === "failed" ? {} : { interruption: told }),
+    ...(restart === undefined && kind === "failed" ? {} : { interruption: restart }),
     kind,
-    status: threadStatusPill({ kind, toneId: toneIdForKind(kind) }),
+    status:
+      kind === read.kind ? read.status : threadStatusPill({ kind, toneId: toneIdForKind(kind) }),
     face: mateMarkStateForThread(
       kind,
       read.usageLimited === true || read.pausedUntil !== undefined,
@@ -215,7 +251,7 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
       ? { waitsOnHelpers, ...(backgroundWork === undefined ? {} : { backgroundWork }) }
       : {}),
     ...(working && stopping === true ? { stopping } : {}),
-    ...((working || asksPerson(kind)) && stoppable === true ? { stoppable } : {}),
+    ...((told !== null || working || asksPerson(kind)) && stoppable === true ? { stoppable } : {}),
     ...(asksPerson(kind) && asked !== undefined ? { question: asked } : {}),
     ...((kind === "failed" || read.usageLimited === true) && errorLine !== undefined
       ? { errorLine }
@@ -258,9 +294,8 @@ function runClockOf(
   const runningTurn = turn?.state === "running" ? turn : undefined;
   // The followed conversation's shell says the same as the row: its turn ended, its work went on
   // alone when that turn completed.
-  const rowOnItsOwn = row?.state.kind === "working" && row.state.waitsOnHelpers;
   const onItsOwn =
-    row === undefined ? activity.waitsOnHelpers === true && turn?.state !== "running" : rowOnItsOwn;
+    activity.waitsOnHelpers === true && (row !== undefined || turn?.state !== "running");
   const runId =
     row === undefined
       ? onItsOwn

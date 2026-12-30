@@ -1,5 +1,7 @@
 import { zoneWall } from "@t3tools/shared/dateWords";
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts";
+import { standsKind } from "@t3tools/shared/conversationKind";
+import { asksPerson } from "@t3tools/shared/threadStatus";
 import type { NavigationConversationRow } from "@t3tools/shared/hqMates";
 import type { OverviewMain } from "@t3tools/shared/mateLink";
 import * as DateTime from "effect/DateTime";
@@ -74,6 +76,9 @@ export interface MateLimitSource {
   readonly refusal?: OverviewMain["refusal"];
   /** The engine row supersedes retained V1 scheduling/session fields. */
   readonly engineRow?: NavigationConversationRow;
+  /** The engine's own answer of the conversation, over every V1 field (`EngineShellWords`). */
+  readonly stands?: NavigationConversationRow["stands"];
+  readonly pausedUntil?: string | null | undefined;
   readonly latestTurn: {
     readonly turnId: string;
     readonly state: string;
@@ -111,14 +116,20 @@ export const NO_MATE_LIMIT: MateLimit = { kind: "none" };
 export const limitOnRow = (limit: MateLimit): MateLimit =>
   limit.kind !== "none" && limit.underAsk === true ? NO_MATE_LIMIT : limit;
 
+/** Whether a usage limit holds it: one it is trying again after (its turn the Mate's) no longer does. */
+const pausedBy = (stands: NavigationConversationRow["stands"]): boolean =>
+  stands?.says.word === "paused" && stands.turn !== "mate";
+
 /** A refusal belongs to its attempt. A later admitted turn cannot inherit its scheduling pause. */
 export function projectMateLimit(source: MateLimitSource | null, nowMs: number): MateLimit {
   if (source === null) return NO_MATE_LIMIT;
   const row = source.engineRow;
   if (row !== undefined) {
-    const underAsk =
-      row.state.kind === "waiting" && row.activeRunId === null && row.pause !== undefined;
-    if (row.state.kind !== "paused" && !underAsk) return NO_MATE_LIMIT;
+    const said = standsKind(row.stands);
+    const asks = said === null ? row.state.kind === "waiting" : asksPerson(said);
+    const underAsk = asks && row.activeRunId === null && row.pause !== undefined;
+    const paused = said === null ? row.state.kind === "paused" : pausedBy(row.stands);
+    if (!paused && !underAsk) return NO_MATE_LIMIT;
     const reset = row.pause?.resetsAt ?? null;
     const resetsAt = reset === null ? null : DateTime.formatIso(DateTime.makeUnsafe(reset));
     return {
@@ -128,6 +139,18 @@ export function projectMateLimit(source: MateLimitSource | null, nowMs: number):
         usageLimitProvider("Coding agent usage limit reached", row.agent?.driver) ?? "coding agent",
       resetsAt,
       ...(underAsk ? { underAsk: true as const } : {}),
+    };
+  }
+  if (standsKind(source.stands) !== null) {
+    if (!pausedBy(source.stands)) return NO_MATE_LIMIT;
+    const resetsAt = source.pausedUntil ?? null;
+    return {
+      kind: resetsAt !== null && Date.parse(resetsAt) <= nowMs ? "expired" : "limited",
+      turnId: source.latestTurn?.turnId ?? null,
+      provider:
+        usageLimitProvider("Coding agent usage limit reached", source.session?.providerName) ??
+        "coding agent",
+      resetsAt,
     };
   }
   if (source.refusal !== undefined) {

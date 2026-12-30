@@ -21,6 +21,7 @@ import {
   WORK_ALIVE,
   type ChatAttachment,
   type ConversationRow,
+  type ConversationStands,
   type CrewCard,
   type MateMessageFrom,
   type NoteFilm,
@@ -93,6 +94,9 @@ import {
   workingOn,
   type TurnDraft,
 } from "../../zerops/work/turnSubject.ts";
+import { standsKind } from "@t3tools/shared/conversationKind";
+import { asksPerson } from "@t3tools/shared/threadStatus";
+import type { EngineShellWords } from "../../state/models.ts";
 import { rowInterruption } from "./mate/agentActivity.ts";
 import { placedMateName } from "./mate/mateName.ts";
 import { agentNameOf } from "@t3tools/shared/threadStatus";
@@ -1880,6 +1884,8 @@ interface HeldTurn {
   readonly runtimeMode?: RuntimeMode | null;
   /** Archived, as its header says: the menu's row never says so. */
   readonly archived?: boolean;
+  /** Where the conversation stands, as its header says it with these records. */
+  readonly stands?: ConversationStands;
 }
 
 /** The engine conversation, held or not, as the thread the view draws. */
@@ -2914,11 +2920,20 @@ const rowWords = (
  */
 const rowTurnNewer = (turn: OrchestrationLatestTurn, held: HeldTurn): boolean => {
   if (held.latestTurn === null) return true;
-  const ended = (each: OrchestrationLatestTurn) => (each.state === "running" ? 0 : 1);
   if (turn.turnId === held.latestRunId) return ended(turn) > ended(held.latestTurn);
-  const ordinal = (runId: string | null) =>
-    Number(/\/r\/(\d+)$/u.exec(runId ?? "")?.[1] ?? Number.NaN);
   return ordinal(turn.turnId) > ordinal(held.latestRunId);
+};
+
+const ended = (turn: OrchestrationLatestTurn) => (turn.state === "running" ? 0 : 1);
+const ordinal = (runId: string | null) =>
+  Number(/\/r\/(\d+)$/u.exec(runId ?? "")?.[1] ?? Number.NaN);
+
+/** The same the other way: the held records are of a later run, or a later step of the same run. */
+const heldTurnNewer = (turn: OrchestrationLatestTurn | null, held: HeldTurn): boolean => {
+  if (held.latestTurn === null) return false;
+  if (turn === null) return true;
+  if (turn.turnId === held.latestRunId) return ended(held.latestTurn) > ended(turn);
+  return ordinal(held.latestRunId) > ordinal(turn.turnId);
 };
 
 /**
@@ -2961,7 +2976,7 @@ export function overlayEngineRow(
   thread: OrchestrationThreadShell,
   row: ConversationRow,
   held?: HeldTurn,
-): OrchestrationThreadShell {
+): OrchestrationThreadShell & EngineShellWords {
   const latest = row.latestRun;
   const latestTurn: OrchestrationLatestTurn | null =
     latest === null || latest.turnState == null || latest.turnState === "unknown"
@@ -2987,6 +3002,14 @@ export function overlayEngineRow(
       ? { ...rowTurn, turnId: held.latestTurn.turnId }
       : rowTurn;
   const heldTurn = rowAhead ? aheadTurn : held?.latestTurn;
+  // Where it stands comes whole from the source that names the newer turn, never one's Stop with
+  // the other's run: a Stop drawn from the late one would name a run already over.
+  const late = held?.stands !== undefined && heldTurnNewer(rowTurn, held);
+  const stands = late ? held.stands : row.stands;
+  const said = standsKind(stands);
+  const helped = late
+    ? stands?.says.word === "helpers"
+    : row.state.kind === "working" && row.state.waitsOnHelpers;
   // The engine's record says the access (held, its header; else its row): V1's thread never hears
   // of a pick made on an engine conversation.
   const runtimeMode = held?.runtimeMode ?? known(row.runtimeMode) ?? thread.runtimeMode;
@@ -3014,13 +3037,21 @@ export function overlayEngineRow(
       ? {}
       : { archivedAt: archived ? (thread.archivedAt ?? thread.updatedAt) : null }),
     ...rowWords(row),
+    stands,
+    pausedUntil:
+      (late || row.pause?.resetsAt == null ? null : iso(row.pause.resetsAt)) ??
+      stands?.runsOn?.until ??
+      null,
     // Its turn over, its helpers work on: the row says so, never the V1 thread's liveness.
-    backgroundLiveness: row.state.kind === "working" && row.state.waitsOnHelpers ? "working" : null,
+    backgroundLiveness: helped ? "working" : null,
     // What that work is, by name, where the row names it.
     backgroundWork:
       row.state.kind === "working" && row.state.waitsOnHelpers ? row.state.work : undefined,
     // A person's Stop in force, whichever control or device sent it.
-    stopping: row.state.kind === "working" && row.state.stopping === true,
+    stopping:
+      said === null
+        ? row.state.kind === "working" && row.state.stopping === true
+        : stands?.says.word === "stopping",
     workedFrom: shownWorkedFrom(row, held, rowAhead),
     // A conversation the engine started never had a V1 session: the row is its session.
     session: {
@@ -3057,9 +3088,14 @@ export function overlayEngineRow(
       // Held, when its runs last moved (`HeldTurn.sessionAt`); the row's every change is no sign.
       updatedAt: held?.sessionAt ?? iso(row.at),
     },
-    hasPendingApprovals: row.state.kind === "waiting" && row.state.on === "approval",
+    hasPendingApprovals:
+      said === null
+        ? row.state.kind === "waiting" && row.state.on === "approval"
+        : said === "approval",
     hasPendingUserInput:
-      row.state.kind === "waiting" && (row.state.on === "question" || isCardAsk(row.state.on)),
+      said === null
+        ? row.state.kind === "waiting" && (row.state.on === "question" || isCardAsk(row.state.on))
+        : said === "input",
     pendingAsk:
       row.state.kind !== "waiting"
         ? null
@@ -3126,6 +3162,9 @@ export const engineHeldTurn: Projection<EngineConversationKey, HeldTurn | null> 
     return {
       ...cardsOf(read, conversationKey, conversation.value.header).turn,
       archived: conversation.value.header.archived === true,
+      ...(conversation.value.header.stands === undefined
+        ? {}
+        : { stands: conversation.value.header.stands }),
     };
   },
 };
@@ -3170,13 +3209,20 @@ export interface EngineConversationAtWork {
  * waiting out a pause, each its own entry.
  */
 export function conversationsAtWork(
-  rows: Iterable<Pick<ConversationRow, "conversationId" | "state" | "pause">>,
+  rows: Iterable<Pick<ConversationRow, "conversationId" | "state" | "pause" | "stands">>,
 ): ReadonlyArray<EngineConversationAtWork> {
   const atWork: Array<EngineConversationAtWork> = [];
-  for (const { conversationId, state, pause } of rows) {
-    if (conversationRunsOn(state) || state.kind === "waiting" || state.kind === "paused")
+  for (const { conversationId, state, pause, stands } of rows) {
+    const said = standsKind(stands);
+    if (stands !== undefined && said !== null) {
+      const runsOn = stands.runsOn?.now === true;
+      if (runsOn || asksPerson(said))
+        atWork.push({ conversationId, about: turnSubject(stands.about), runsOn });
+    } else if (conversationRunsOn(state) || state.kind === "waiting" || state.kind === "paused")
       atWork.push({ conversationId, about: workingOn(state), runsOn: conversationRunsOn(state) });
-    if (pause !== undefined)
+    // A pause nothing waits out holds nothing; under a Stop it still stands for what comes after.
+    const waitsOut = said === null || stands?.runsOn != null || stands?.says.word === "stopping";
+    if (pause !== undefined && waitsOut)
       atWork.push({
         conversationId,
         about: pausedOn(pause),

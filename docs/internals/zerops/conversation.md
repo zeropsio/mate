@@ -19,6 +19,12 @@ where a test sentence names that row, and updates the row in the same commit.
 
 ## Rules, newest first
 
+- Where a conversation stands is the engine's one answer, the same in the menu, the open conversation
+  and the Mate's own row: one kind, one label, one run, and Stop only where the engine offers it. It
+  is read whole from the record that names the newer turn; HQ's word of the same conversation never
+  overrides it, and HQ adds only the Mate's other conversations. A Mate too old to give it keeps the
+  older reading. _Why:_ after a Stop the menu went on offering one, for a run already over.
+  _Held by:_ W14.1, W14.2, W14.2-HQ, W14.3.
 - What a person drew on a picture goes with it: an upload belongs to the file it was made of, so a
   picture edited in another tab uploads again; one edited after Send, or back in the composer after
   a refusal, stays there; one left before its copy was made gets it from the next composer.

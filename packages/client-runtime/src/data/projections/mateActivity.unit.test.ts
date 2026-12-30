@@ -6,6 +6,7 @@ import {
   ThreadId,
   TurnId,
   type ConversationRow,
+  type ConversationStands,
   type MateAttention,
   type OrchestrationThreadShell,
 } from "@t3tools/contracts";
@@ -19,7 +20,7 @@ import {
   type AgentActivityThread,
 } from "./mate/agentActivity.ts";
 import { projectMateActivity, type MateActivityInput } from "./mate/mateActivity.ts";
-import { overlayEngineRow } from "./mateEngine.ts";
+import { conversationsAtWork, overlayEngineRow } from "./mateEngine.ts";
 import { projectMateLimit } from "./mateLimit.ts";
 
 const environmentId = EnvironmentId.make("environment");
@@ -511,4 +512,276 @@ it("PJ-STOP-AT-APPROVAL: a Mate waiting for an approval can be stopped from the 
   const read = [approval, card, rest].map(stopReadings);
   expect(read.map(({ menu }) => menu.stoppable)).toEqual([true, false, false]);
   expect(read.map(({ open }) => open.stoppable)).toEqual([true, false, false]);
+});
+
+/** What the engine says of a conversation, as its row carries it (`read/stands.ts`). */
+const stood = (
+  word: string,
+  label: string,
+  turn: ConversationStands["turn"],
+  now: boolean | null,
+  acts: ReadonlyArray<string> = [],
+): ConversationStands => ({
+  says: { word, label, line: "", tone: "neutral", moving: now === true, since: null, seen: null },
+  by: null,
+  turn,
+  may: acts.map((act) => ({ act, basis: "conversation/r/2" })),
+  runsOn: now === null ? null : { now, until: null },
+  about: [],
+});
+const later = since + 60_000;
+const onRun = {
+  activeRunId: RunId.make("conversation/r/2"),
+  runStatus: "running" as const,
+  latestRun: {
+    id: RunId.make("conversation/r/2"),
+    end: null,
+    endedAt: null,
+    turnState: "running" as const,
+  },
+};
+const overRun = (
+  end: NonNullable<ConversationRow["latestRun"]>["end"] = { kind: "completed" },
+) => ({
+  activeRunId: null,
+  runStatus: "ready" as const,
+  latestRun: {
+    id: RunId.make("conversation/r/2"),
+    end,
+    endedAt: since,
+    turnState: "completed" as const,
+  },
+});
+const works = { kind: "working" as const, since, waitsOnHelpers: false };
+
+// witness: packages/client-runtime/src/data/projections/mate/agentActivity.ts | const told = toldActivity(thread.stands, unread); → const told = toldActivity(undefined, unread);
+it("W14.1: every answer the engine gives of where a conversation stands reads the same from its row, from the shell its socket follows and in the Mate's own activity: one kind, one label, one turn, and a Stop exactly where the engine offers one; breaks: two labels, different turns or a hidden eligible Stop", () => {
+  const cut = {
+    kind: "cut-by-restart" as const,
+    continuedBy: null,
+    notContinued: "its limit of restarts",
+  };
+  const table: ReadonlyArray<
+    readonly [ConversationStands, Partial<ConversationRow>, ReadonlyArray<unknown>]
+  > = [
+    [
+      stood("approval", "Needs approval", "person", null, ["approve", "stop"]),
+      { ...onRun, state: { kind: "waiting", on: "approval", words: "Run date?" } },
+      ["approval", "Needs approval", "stop", null],
+    ],
+    [
+      stood("question", "Needs an answer", "person", null, ["answer"]),
+      { ...overRun(), state: { kind: "waiting", on: "question", words: "Which?" } },
+      ["input", "Needs an answer", null, null],
+    ],
+    [
+      stood("ask", "Needs a value", "person", false, ["card"]),
+      {
+        ...overRun(),
+        state: { kind: "waiting", on: "board", words: "Add a page" },
+        pause: { about: [], resetsAt: later },
+      },
+      ["input", "Needs a value", null, null],
+    ],
+    [
+      stood("stopping", "Stopping…", "nobody", null, ["stop-again"]),
+      { ...onRun, state: { ...works, stopping: true } },
+      ["working", "Stopping…", "stopping", null],
+    ],
+    [
+      stood("working", "Working", "mate", true, ["stop"]),
+      { ...onRun, state: works },
+      ["working", "Working", "stop", null],
+    ],
+    [
+      stood("silent", "No word for a while", "mate", true, ["stop"]),
+      { ...onRun, state: works },
+      ["working", "No word for a while", "stop", null],
+    ],
+    [
+      stood("paused", "Paused until 2026-12-01T10:01:00.000Z", "nobody", false, ["continue"]),
+      {
+        ...overRun({ kind: "usage-limit", resetsAt: later }),
+        state: { kind: "paused" },
+        pause: { about: [], resetsAt: later },
+      },
+      ["idle", undefined, null, "2026-12-01T10:01:00.000Z"],
+    ],
+    [
+      stood("paused", "Trying again", "mate", true),
+      { ...onRun, state: works, pause: { about: [], resetsAt: later } },
+      ["working", "Trying again", null, null],
+    ],
+    [
+      stood("starting", "Starting…", "mate", true, ["withdraw"]),
+      { ...onRun, state: { kind: "queued", since } },
+      ["working", "Starting…", null, null],
+    ],
+    [
+      stood("queued", "Queued", "mate", true, ["withdraw"]),
+      { ...overRun(), state: { kind: "queued", since } },
+      ["working", "Starting…", null, null],
+    ],
+    [
+      stood("taking-up", "Working", "mate", true, ["stop"]),
+      { ...overRun(), state: { ...works, waitsOnHelpers: true, turnDue: true } },
+      ["working", "Working", "stop", null],
+    ],
+    [
+      stood("helpers", "Working", "mate", true, ["stop"]),
+      { ...overRun(), state: { ...works, waitsOnHelpers: true } },
+      ["working", "Working", "stop", null],
+    ],
+    [
+      stood("resuming", "Going on", "mate", true, ["stop"]),
+      { ...overRun({ kind: "cut-by-restart", continuedBy: null }), state: works },
+      ["working", "Going on", "stop", null],
+    ],
+    [
+      stood("cut", "Work stopped", "person", null, ["continue"]),
+      { ...overRun(cut), state: { kind: "idle" } },
+      ["failed", "Work stopped", null, null],
+    ],
+    [
+      stood("signed-out", "Agent signed out", "person", null),
+      { ...overRun(), state: { kind: "failed", errorLine: "signed out" } },
+      ["failed", "Agent signed out", null, null],
+    ],
+    [
+      stood("stopped", "Stopped", "nobody", null),
+      {
+        ...overRun({ kind: "stopped", by: { kind: "person", subject: "someone" } }),
+        state: { kind: "idle" },
+      },
+      ["idle", undefined, null, null],
+    ],
+    [
+      stood("done", "Done", "nobody", null),
+      { ...overRun(), state: { kind: "idle" } },
+      ["idle", undefined, null, null],
+    ],
+  ] as never;
+  for (const [stands, patch, expected] of table) {
+    const row = { ...engineRow, ...patch, stands } as ConversationRow;
+    const open = {
+      ...overlayEngineRow(chat as unknown as OrchestrationThreadShell, row),
+      environmentId,
+    };
+    // HQ's attention is a beat behind in both directions: it decides neither.
+    const mates = [0, 1].flatMap((working) =>
+      [true, false].map((followed) =>
+        projectMateActivity({
+          ...input,
+          followed,
+          shell: open,
+          attention: { ...input.attention, attention: { ...attention, working } },
+          overview: { ...overview, conversations: [row] },
+          limit: { kind: "limited", turnId: "old", provider: "Codex", resetsAt: null },
+        }),
+      ),
+    );
+    const reads = [
+      rowAgentActivity(row, environmentId, undefined, input),
+      threadAgentActivity(open, undefined, input),
+      ...mates,
+    ];
+    for (const read of reads)
+      expect(
+        [
+          read?.kind,
+          read?.status?.label,
+          read?.stopping === true ? "stopping" : read?.stoppable === true ? "stop" : null,
+          read?.pausedUntil ?? null,
+          read?.turnId,
+        ],
+        stands.says.label,
+      ).toEqual([...expected, "conversation/r/2"]);
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | return othersWork ? "working" : unread ? "done" : "idle"; → return unread ? "done" : "idle";
+it("W14.3: a Mate whose own conversation is idle, one beside it running and an older one paused is at work, offers no Stop of the idle one, and only the pause that goes on holds its Draft; breaks: wrong jump destination or a false Accept hold", () => {
+  const draft = { appId: "app", number: 7 };
+  const idle = {
+    ...engineRow,
+    ...overRun(),
+    state: { kind: "idle" as const },
+    stands: stood("done", "Done", "nobody", null),
+    pause: { about: [draft], resetsAt: later },
+  } as ConversationRow;
+  const running = {
+    ...engineRow,
+    ...onRun,
+    conversationId: ConversationId.make("beside"),
+    stands: stood("working", "Working", "mate", true, ["stop"]),
+  } as ConversationRow;
+  const older = {
+    ...idle,
+    conversationId: ConversationId.make("older"),
+    state: { kind: "paused" as const },
+    stands: stood("paused", "Paused", "nobody", false),
+    pause: { about: [{ ...draft, number: 8 }], resetsAt: null },
+  } as ConversationRow;
+  const rows = [idle, running, older];
+  const read = (conversations: ReadonlyArray<ConversationRow>) => {
+    const activity = projectMateActivity({
+      ...input,
+      followed: false,
+      overview: { ...overview, conversations },
+    });
+    return [activity?.threadId, activity?.kind, activity?.stoppable, activity?.usageLimited];
+  };
+  expect(read(rows)).toEqual([threadId, "working", undefined, false]);
+  // Its own run over, attention still counting it: nothing beside it works.
+  expect(read([idle, older])).toEqual([threadId, "idle", undefined, false]);
+  expect(conversationsAtWork(rows)).toEqual([
+    { conversationId: "beside", about: [], runsOn: true },
+    { conversationId: "older", about: [{ ...draft, number: 8 }], runsOn: false, resumesAt: null },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | !(told !== null && item.threadId === read.threadId) && →
+it("W14.2-HQ: HQ's word of a conversation that lags its own record brings back neither the run a Stop ended nor the ask it settled, and once the page follows no more HQ's row is read whole; breaks: the earlier run regains its control", () => {
+  const done = {
+    ...engineRow,
+    ...overRun({ kind: "stopped", by: { kind: "person", subject: "someone" } }),
+    state: { kind: "idle" as const },
+    stands: stood("stopped", "Stopped", "nobody", null),
+  } as ConversationRow;
+  const late = {
+    ...engineRow,
+    ...onRun,
+    state: { kind: "waiting" as const, on: "approval" as const, words: "Run date?" },
+    stands: stood("approval", "Needs approval", "person", null, ["approve", "stop"]),
+  } as ConversationRow;
+  const open = {
+    ...overlayEngineRow(chat as unknown as OrchestrationThreadShell, done),
+    environmentId,
+  };
+  const asks = { threadId, kind: "approval", id: "a", text: "Run date?", at: "" };
+  const cut = { ...asks, kind: "failed", interruption: { restart: { at: "" } } };
+  const read = (followed: boolean, hq: ConversationRow, question: object = asks) => {
+    const activity = projectMateActivity({
+      ...input,
+      followed,
+      shell: open,
+      attention: {
+        ...input.attention,
+        attention: { ...attention, working: 1, questions: [question] } as never,
+      },
+      overview: { ...overview, conversations: [hq] },
+    });
+    return [activity?.kind, activity?.stoppable, activity?.interruption];
+  };
+  const over = ["idle", undefined, undefined];
+  expect([read(true, late), read(false, late), read(false, done), read(true, late, cut)]).toEqual([
+    over,
+    ["approval", true, undefined],
+    over,
+    over,
+  ]);
+  // The row still says it works, its Stop reached the page first.
+  expect(
+    read(true, { ...late, stands: stood("working", "Working", "mate", true, ["stop"]) }),
+  ).toEqual(over);
 });

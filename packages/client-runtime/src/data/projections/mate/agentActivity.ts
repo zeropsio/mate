@@ -5,6 +5,7 @@ import {
   ThreadId,
   TurnId,
   type BackgroundWork,
+  type ConversationStands,
   type EnvironmentId,
   type MateInterruption,
   type OrchestrationLatestTurn,
@@ -13,7 +14,7 @@ import {
   type ThreadMessagePreview,
 } from "@t3tools/contracts";
 import type { MateMarkState } from "@t3tools/shared/brand";
-import { rowKind } from "@t3tools/shared/conversationKind";
+import { rowKind, standsKind } from "@t3tools/shared/conversationKind";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import {
   maskSecrets,
@@ -89,12 +90,15 @@ export type AgentActivityThread = Pick<
   | "backgroundWork"
   | "stopping"
   | "workedFrom"
+  | "stands"
+  | "pausedUntil"
   | "latestUserMessageAt"
   | "pendingAsk"
   | "updatedAt"
 > & {
   readonly session: {
     readonly status: OrchestrationSession["status"];
+    readonly activeTurnId?: OrchestrationSession["activeTurnId"] | undefined;
     readonly interruption?: OrchestrationSession["interruption"];
     readonly lastError: string | null;
     readonly usageLimitResetAt?: string | null | undefined;
@@ -483,6 +487,38 @@ const stopFacts = (kind: ThreadStatusKind, runOn: boolean, stopping: boolean | u
     : {}),
 });
 
+/** Its turn is over and what it started works on, or what finished is being taken up. */
+const ON_ITS_OWN: ReadonlySet<string> = new Set(["helpers", "taking-up"]);
+
+/**
+ * What the engine's own answer (`ConversationStands`) says of a conversation: its kind, its label
+ * and what a Stop can do, whole from one record, so a shell and a row that carry the same answer
+ * read alike. Null where it gave none this version knows: the reader's own rule stands.
+ */
+function toldActivity(stands: ConversationStands | undefined, unread: boolean) {
+  const said = standsKind(stands);
+  if (stands === undefined || said === null) return null;
+  const { word, label } = stands.says;
+  const kind: ThreadStatusKind = said === "idle" && unread ? "done" : said;
+  const pill = threadStatusPill({ kind, toneId: toneIdForKind(kind) });
+  return {
+    kind,
+    status:
+      pill === null || said === "idle"
+        ? pill
+        : { ...pill, label: word === "queued" ? "Starting…" : label },
+    stop: {
+      ...(word === "stopping" ? { stopping: true as const } : {}),
+      ...(stands.may.some(
+        ({ act, not }) => (act === "stop" || act === "stop-again") && not === undefined,
+      )
+        ? { stoppable: true as const }
+        : {}),
+    },
+    onItsOwn: ON_ITS_OWN.has(word),
+  };
+}
+
 /**
  * What the Mate is up to in one chat: the same answer the environment's
  * entry gives for its main chat, for any chat — a conversation's header
@@ -491,31 +527,41 @@ const stopFacts = (kind: ThreadStatusKind, runOn: boolean, stopping: boolean | u
 export function threadAgentActivity(
   thread: AgentActivityThread,
   lastVisitedAt: string | undefined,
-  { nowMs, liveStepWords, limit: held = projectMateLimit(thread, nowMs) }: AgentActivityReading,
+  { nowMs, liveStepWords, limit: held }: AgentActivityReading,
 ): ZeropsAgentActivity {
-  const limit = limitOnRow(held);
   const standUp = isMateStandUpAsk(thread.latestUserMessagePreview?.text.trim() ?? "");
   // The stand-up's end is no reply the person has not seen: its turn is drawn out of their sight.
   const visitedAt = standUp ? (thread.latestTurn?.completedAt ?? lastVisitedAt) : lastVisitedAt;
   const visited = visitedAt == null ? {} : { lastVisitedAt: visitedAt };
+  const unread = hasUnseenCompletion({ latestTurn: thread.latestTurn, ...visited });
+  const told = toldActivity(thread.stands, unread);
+  // Its own answer says its limit too: one read elsewhere may be of another record.
+  const limit = limitOnRow(
+    told === null && held !== undefined ? held : projectMateLimit(thread, nowMs),
+  );
   const usageLimited = limit.kind === "limited";
-  const resolved = resolveThreadStatus({ ...thread, ...visited }, limit.kind);
+  const own = resolveThreadStatus({ ...thread, ...visited }, limit.kind);
+  const resolved = told ?? { kind: own.kind, status: threadStatusPill(own) };
+  const turnId =
+    (told === null ? undefined : thread.session?.activeTurnId) ?? thread.latestTurn?.turnId;
   return {
     threadId: thread.id,
     interruption: thread.session?.interruption ?? null,
     kind: resolved.kind,
-    status: threadStatusPill(resolved),
+    status: resolved.status,
     face: mateMarkStateForThread(resolved.kind, usageLimited),
     subject: agentActivitySubject(thread, resolved.kind),
     at: agentActivityAt(thread),
     ...(thread.latestTurn !== null || thread.latestUserMessageAt !== null
       ? { hasWork: true as const }
       : {}),
-    ...(thread.latestTurn === null ? {} : { turnId: thread.latestTurn.turnId }),
-    ...stopFacts(resolved.kind, thread.session?.status === "running", thread.stopping),
+    ...(turnId === undefined ? {} : { turnId }),
+    ...(told === null
+      ? stopFacts(resolved.kind, thread.session?.status === "running", thread.stopping)
+      : told.stop),
     snippet: agentActivitySnippet(thread),
     ...(agentActivityAwaitsWords(thread) ? { awaitingWords: true as const } : {}),
-    unread: hasUnseenCompletion({ latestTurn: thread.latestTurn, ...visited }),
+    unread,
     limit,
     pausedUntil: usageLimited ? (limit.resetsAt ?? undefined) : undefined,
     usageLimited,
@@ -534,7 +580,7 @@ export function threadAgentActivity(
       ? { askedByAssistant: true as const }
       : {}),
     ...agentActivityLiveStep(thread, resolved.kind, liveStepWords),
-    ...(agentActivityWaitsOnHelpers(thread, resolved.kind)
+    ...((told?.onItsOwn ?? agentActivityWaitsOnHelpers(thread, resolved.kind))
       ? {
           waitsOnHelpers: true as const,
           ...(thread.backgroundWork === undefined ? {} : { backgroundWork: thread.backgroundWork }),
@@ -707,15 +753,10 @@ export function rowAgentActivity(
   row: NavigationConversationRow,
   environmentId: EnvironmentId,
   lastVisitedAt: string | undefined,
-  {
-    nowMs,
-    liveStepWords,
-    limit: held = projectMateLimit({ engineRow: row, latestTurn: null, session: null }, nowMs),
-  }: AgentActivityReading,
+  { nowMs, liveStepWords, limit: held }: AgentActivityReading,
   main?: MateLiveView["main"],
 ): ZeropsAgentActivity {
   const { state } = row;
-  const limit = limitOnRow(held);
   const threadId = ThreadId.make(row.conversationId);
   const endedAt = row.latestRun?.endedAt ?? null;
   const standUp = row.subject !== null && isMateStandUpAsk(row.subject.trim());
@@ -726,8 +767,14 @@ export function rowAgentActivity(
       latestTurn: endedAt === null ? null : { completedAt: isoOf(endedAt) },
       lastVisitedAt,
     });
-  const told = rowKind(state);
-  const kind: ThreadStatusKind = told === "idle" && unread ? "done" : told;
+  const told = toldActivity(row.stands, unread);
+  const limit = limitOnRow(
+    told === null && held !== undefined
+      ? held
+      : projectMateLimit({ engineRow: row, latestTurn: null, session: null }, nowMs),
+  );
+  const of = rowKind(state);
+  const kind: ThreadStatusKind = told?.kind ?? (of === "idle" && unread ? "done" : of);
   const usageLimited = limit.kind === "limited";
   const asked = row.subject === null ? null : { text: row.subject };
   const words = {
@@ -746,13 +793,14 @@ export function rowAgentActivity(
     // pressed on its row speaks for that turn alone, as one pressed in the open conversation does;
     // the engine follows a run joined or taken back.
     ...(turn === undefined ? {} : { turnId: TurnId.make(turn) }),
-    ...stopFacts(
-      kind,
-      row.activeRunId !== null,
-      state.kind === "working" ? state.stopping : undefined,
-    ),
+    ...(told?.stop ??
+      stopFacts(
+        kind,
+        row.activeRunId !== null,
+        state.kind === "working" ? state.stopping : undefined,
+      )),
     kind,
-    status: threadStatusPill({ kind, toneId: toneIdForKind(kind) }),
+    status: told === null ? threadStatusPill({ kind, toneId: toneIdForKind(kind) }) : told.status,
     face: mateMarkStateForThread(kind, usageLimited),
     subject: agentActivitySubject(words, kind),
     // Its run's start while on it; while one waits, the question's or its last run's end,
@@ -790,10 +838,12 @@ export function rowAgentActivity(
     ...(row.subjectAssistant === true ? { askedByAssistant: true as const } : {}),
     // Engine rows own state and words; their matching overview still owns the live step.
     ...agentActivityLiveStep(main?.id === threadId ? main : {}, kind, liveStepWords),
-    ...(state.kind === "working" && state.waitsOnHelpers
+    ...((told?.onItsOwn ?? (state.kind === "working" && state.waitsOnHelpers))
       ? {
           waitsOnHelpers: true as const,
-          ...(state.work === undefined ? {} : { backgroundWork: state.work }),
+          ...(state.kind !== "working" || state.work === undefined
+            ? {}
+            : { backgroundWork: state.work }),
         }
       : {}),
     ...(question === undefined || question.length === 0 ? {} : { question }),

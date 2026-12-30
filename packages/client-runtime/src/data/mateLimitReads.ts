@@ -2,6 +2,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { mateEngineHostAtom } from "./engineHost.ts";
+import { engineRowsScope } from "./families/mateEngine.ts";
 import { engineRows } from "./projections/mateEngine.ts";
 import { accountReadsAtom } from "./reads.ts";
 import { hqMates } from "./projections/hqMates.ts";
@@ -47,17 +48,28 @@ const sourceAtom = Atom.family((key: string) =>
         : get(engine.store.data.project(engineRows, ref.environmentId)).find(
             (row) => String(row.conversationId) === ref.threadId,
           );
-    if (row !== undefined) return { engineRow: row, latestTurn: null, session: null };
+    const own: MateLimitSource | null =
+      row === undefined ? null : { engineRow: row, latestTurn: null, session: null };
+    // The Mate's own row while its link stands, else HQ's relay of it, as its activity reads them.
+    if (
+      own !== null &&
+      engine !== null &&
+      get(engine.store.data.stream(engineRowsScope(ref.environmentId))).phase === "live"
+    )
+      return own;
     const account = get(accountReadsAtom);
-    if (account?.orgId == null) return null;
+    if (account?.orgId == null) return own;
     const mates = get(account.data.project(hqMates, account.orgId));
-    for (const overview of Object.values(mates.mates))
-      if (
-        overview.identity?.environmentId === ref.environmentId &&
-        overview.main?.id === ref.threadId
-      )
-        return overview.main;
-    return null;
+    for (const overview of Object.values(mates.mates)) {
+      if (overview.identity?.environmentId !== ref.environmentId) continue;
+      const relayed = overview.conversations?.find(
+        (row) => String(row.conversationId) === ref.threadId,
+      );
+      if (relayed?.stands !== undefined)
+        return { engineRow: relayed, latestTurn: null, session: null };
+      if (own === null && overview.main?.id === ref.threadId) return overview.main;
+    }
+    return own;
   }).pipe(Atom.withEquality(sameValue)),
 );
 export const mateLimitAtom = createMateLimitAtoms(sourceAtom);
