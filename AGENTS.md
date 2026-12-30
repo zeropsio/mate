@@ -8,9 +8,9 @@ before the first edit: they bind every change. Claude Code loads them through `C
 - **Dev server:** `vp i`, then `vp run dev` for the web and the server. Before starting, seeding
   or stopping one by hand, read [Dev server](docs/internals/dev-server.md). Stop only a server
   you started, by its PID.
-- **While building:** `node scripts/gate-changed.ts --item` (the sentences, the touched files, the
-  owner map, typecheck of the touched packages, T1's cases of the units the diff reaches) until
-  green; one run names every red. The commit hook formats the staged files.
+- **While building:** run only the cases your change reaches, one file at a time from its package:
+  `cd apps/server && npx vp test run src/engine/domain/decide.test.ts`. The whole changed gate runs
+  once, at the landing, and names every red. The commit hook formats the staged files.
 - **The gate:** `node scripts/gate-changed.ts` runs the cheap checks scoped to the diff and
   typecheck of the touched packages. CI runs its stages, the runtime cycle ratchet, the data-path
   ledger, T1, typecheck and the builds on every pull request and every push to `main`;
