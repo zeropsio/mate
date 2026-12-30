@@ -2535,8 +2535,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           continue;
         // A conversation's name means the page it last saw or wrote under it (`nameNow`).
         const meant = was?.pages?.[file];
+        // A write into what a put-in set aside is on the page the copy held then; one that held no
+        // page there (a new page underway) makes its own, kept apart where another's stands now.
         const there =
-          was === undefined || aside !== undefined || !isPageFile(file)
+          was === undefined ||
+          !isPageFile(file) ||
+          (aside !== undefined && aside.on.id !== null && meant === undefined)
             ? file
             : yield* nameOf(file, meant, now.text !== null);
         // A page its name means that another conversation took away is made anew by its write;
@@ -2606,6 +2610,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const one = asides.get(aside.at);
           if (one !== undefined && held !== null && held.id !== null)
             asides.set(aside.at, { ...one, on: held, id: held.id });
+          // The page it made there is its own: its name in its copy means it, wherever it is kept.
+          if (end.end !== "same" && end.ops.some((op) => op.op === "make"))
+            pages[file] =
+              pageKeyOf(end.there, stamp, [{ ...stamp, file: end.there, ops: end.ops }]) ??
+              pages[file]!;
         } else if (held === null) {
           delete inCopy[file];
           delete known[file];
@@ -3166,6 +3175,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
       /** Its pages moved aside for a writer that held them open, as each was: kept on record. */
       const setAside: Record<string, Held> = { ...was?.asides };
+      /** Of those, new pages still being written: taken from the aside, never left unfinished. */
+      const asideNew = new Set<string>();
       const copy = (
         files: Record<string, Held>,
         at: number,
@@ -3208,13 +3219,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const put = yield* copyPut
           .put(target, bytes, expected)
           .pipe(Effect.tapError(() => stopped));
-        const on = was?.files[file];
+        // A new page it is still writing was no page of the copy's: what it writes is on none.
+        const on = was?.files[file] ?? { id: null, ids: [] };
         // What the copy held, moved aside, waits for a writer of its conversation that held it
         // open, while a turn of it runs; with none running, nobody writes there: it goes now.
         if (put.aside !== null)
-          if (atWork.has(conversation) && expected !== null && on !== undefined) {
+          if (atWork.has(conversation) && expected !== null) {
             asides.set(put.aside, { conversation, name, file, on, id: expected });
             setAside[file] = on;
+            if (on.id === null) asideNew.add(file);
           } else yield* fs.remove(put.aside).pipe(Effect.ignore);
         if (put._tag === "written") {
           yield* stopped;
@@ -3227,6 +3240,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // A page its conversation left empty or cut open, put in over: said once at its next words.
       const keys = emptied.size === 0 ? undefined : yield* keysOf(record);
       const kept = [...emptied].reduce<Record<string, KeptWord> | undefined>((all, file) => {
+        if (asideNew.has(file)) return all;
         const key = keys?.get(file);
         return key == null
           ? all

@@ -394,3 +394,58 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   40_000,
 );
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           if (atWork.has(conversation) && expected !== null) { →           if (atWork.has(conversation) && expected !== null && on.id !== null) {
+it.live(
+  "DG-ASIDENEW: A script an agent left running holds a new page open in its copy and has written half of it when the agent's next words bring another conversation's page of that name into the copy; the script writes the rest: both pages stand, the agent's under a free name it is told, and nothing says its page was left unfinished; breaks: the agent's page is gone without a word, or it is told its write was unfinished",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const copyOf = (c: string) => mate.inCopy.replace("/c1/", `/${c}/`).replace("/home.html", "");
+      const design = mate.inDesign.replace("/home.html", "");
+      const turnOf = (c: string, act: Effect.Effect<void, PlatformError.PlatformError>) =>
+        Effect.gen(function* () {
+          yield* mate.project.copyFor(c, ["summit"], false).pipe(Effect.tap(({ said }) => said));
+          yield* act;
+          yield* Effect.sleep("1500 millis");
+          yield* mate.project.turnEnded(c);
+          yield* Effect.sleep("1000 millis");
+        });
+      yield* turnOf("c1", Effect.void);
+      yield* turnOf("c2", fs.writeFileString(`${copyOf("c2")}/dawn.html`, EVENING));
+      const mine = DAY.replace(">Peaks<", ">Mine<");
+      const cut = mine.indexOf('class="absolute') + 5;
+      const file = yield* fs.open(`${copyOf("c1")}/dawn.html`, { flag: "w" });
+      yield* file.write(new TextEncoder().encode(mine.slice(0, cut)));
+      yield* file.sync;
+      yield* Effect.sleep("300 millis");
+      const words = yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* words.said;
+      yield* file.write(new TextEncoder().encode(mine.slice(cut)));
+      yield* Effect.sleep("2500 millis");
+      yield* mate.project.turnEnded("c1");
+      yield* Effect.sleep("1500 millis");
+      const next = yield* mate.project.copyFor("c1", ["summit"], false);
+      assert.deepStrictEqual(
+        [
+          (yield* fs.readDirectory(design)).toSorted(),
+          ...(yield* Effect.forEach(["dawn.html", "dawn-2.html"], (one) =>
+            mate.read(`${design}/${one}`).pipe(Effect.orElseSucceed(() => "")),
+          )).map((text) =>
+            text.includes("Lamp") ? "theirs" : text.includes(">Mine<") ? "mine" : "",
+          ),
+          words.kept,
+          next.renamed,
+        ],
+        [
+          ["dawn-2.html", "dawn.html", "design.json", "home.html"],
+          "theirs",
+          "mine",
+          [],
+          [{ design: "summit", from: "dawn.html", to: "dawn-2.html" }],
+        ],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  40_000,
+);

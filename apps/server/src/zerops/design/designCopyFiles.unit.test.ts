@@ -202,7 +202,7 @@ it.live(
   40_000,
 );
 
-// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           if (atWork.has(conversation) && expected !== null && on !== undefined) →           if (expected !== null && on !== undefined)
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           if (atWork.has(conversation) && expected !== null) →           if (expected !== null)
 it.live(
   "DG-NOASIDE: A conversation's turn that ends with another's change put into its copy leaves nothing of its own write set aside there: its write was taken, and no writer of it runs to want the old file; breaks: a hidden .home.html.mate-was stands in the copy for good, its words nowhere",
   () =>
