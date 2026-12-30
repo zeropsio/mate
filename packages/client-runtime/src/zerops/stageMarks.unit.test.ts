@@ -144,3 +144,18 @@ it("ZV-STAGE-UNKNOWN: An unresolved merge outweighs a build on another Stage ser
   expect(stage(building, unseen)).toEqual({ kind: "not-known", job: unseen });
   expect(stage(unseen, building, failed)).toMatchObject({ kind: "failed", job: failed });
 });
+
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | deploys.indexOf(live) < deploys.indexOf(state.job) → false
+it("ZV-UNKNOWN-SETTLED: A Stage deploy whose end nobody saw is not known until a newer deploy of its service goes live, and one that failed after it settles nothing; breaks: a change the Stage runs through a later merge still reads as not known", () => {
+  const unseen = { ...job, sha: merge, ref: null, state: "unresolved" } as const;
+  const later = { ...job, id: "later", ref: null } as const;
+  const kind = (...jobs: ReadonlyArray<HqJob>) =>
+    changeOnStage({ repos: [{ mergedSha: merge }] }, [{ tier: "stage", jobs }])?.kind;
+  expect([
+    kind(unseen),
+    kind({ ...later, state: "live" }, unseen),
+    kind({ ...later, state: "failed" }, unseen),
+    kind(unseen, { ...later, state: "live" }),
+    kind({ ...later, service: "api", state: "live" }, unseen),
+  ]).toEqual(["not-known", undefined, "not-known", "not-known", "not-known"]);
+});

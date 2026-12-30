@@ -1,10 +1,13 @@
+import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
+import { applicationLadder } from "../../zerops/applicationLadder.ts";
 import { changeWorkStatus, stageWorkStatus } from "../../zerops/changeStatus.ts";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import { stageLine } from "../../zerops/work/stageLine.ts";
+import { withWorkBuilds } from "../../zerops/work/workStep.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { appWorkRecordId, hqAppWorkFamily, hqAppWorkScope } from "../families/hqAppWork.ts";
@@ -13,6 +16,7 @@ import { changeReadId, changeReadOwner } from "../families/hqChangeRead.ts";
 import type { ScopeKey } from "../model.ts";
 import type { Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
+import { appEnvironments } from "./appEnvironments.ts";
 import { appWork, taskStageStanding } from "./appWork.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
 import { hqChangeMetadata, UNREAD_REVIEW } from "./hqChangeMetadata.ts";
@@ -22,11 +26,15 @@ import { stageStanding, workStageMark } from "./stageStanding.ts";
 import { KIT_CHANGE } from "./work/__fixtures__/changeSheet.ts";
 
 const key = { orgId: "org", appId: "shop" };
+const MERGED = "b".repeat(40);
 const revision = { kind: "hq", incarnation: "test", revision: 1 } as const;
 type Said = { readonly stage?: boolean; readonly busy?: ["stage"]; readonly failed?: ["stage"] };
 
-/** What each surface says of Stage for merged change 9, HQ's Work saying `said` of it. */
-function told(said: Said, hidden: boolean) {
+/**
+ * What each surface says of Stage for merged change 9, HQ's Work saying `said` of it; `seen` is how
+ * its deploy to a Stage the reader sees stands, where they see one.
+ */
+function told(said: Said, hidden: boolean, seen?: "live" | "failed" | "building") {
   const registry = AtomRegistry.make();
   const store = mountRoster(registry, "org", []);
   seedHqNavigation(store, "org", {
@@ -37,7 +45,41 @@ function told(said: Said, hidden: boolean) {
           id: "shop",
           name: "Shop",
           projects: [],
-          environments: [],
+          environments:
+            seen === undefined
+              ? []
+              : [
+                  {
+                    id: HqEnvironmentId.make("seen"),
+                    name: "Stage",
+                    tier: "stage" as const,
+                    target: { kind: "zerops" as const, projectId: ProjectId.make("seen") },
+                    sources: ["main"],
+                    order: 1,
+                    keyHeld: true,
+                    keyInvalid: false,
+                    release: null,
+                    birth: null,
+                    jobs: [
+                      {
+                        id: "1",
+                        kind: "deploy",
+                        service: "web",
+                        sha: MERGED,
+                        ref: "main",
+                        state: seen,
+                        cause: "merge",
+                        reason: seen === "failed" ? "port 3000 never opened" : null,
+                        appVersionId: null,
+                        processId: null,
+                        requestedBy: null,
+                        at: "2026-12-29T07:50:00Z",
+                        endedAt: seen === "building" ? null : "2026-12-29T08:00:00Z",
+                        supersededBy: null,
+                      },
+                    ],
+                  },
+                ],
           ...(hidden ? { hiddenEnvironments: [{ id: "stage", tier: "stage" }] } : {}),
         },
       ],
@@ -74,6 +116,7 @@ function told(said: Said, hidden: boolean) {
       appId: "shop",
       number,
       state: "merged",
+      repos: [{ ...KIT_CHANGE.repos[0]!, mergedSha: MERGED }],
       work: { ...verdict, key: `c:${number}`, stands: { ...verdict.stands, since: null } },
     }) as HqChange;
   commit(hqAppDetailScope("org", "shop"), [
@@ -131,9 +174,13 @@ function told(said: Said, hidden: boolean) {
   const opened = hqChangeMetadata.derive(read, { orgId: "org", owner });
   const own = opened.kind === "read" ? opened.detail.change : undefined;
   const standing = stageStanding(flow, work);
+  const { environments } = appEnvironments.derive(read, key);
   const shown = {
     release: workStageMark(work.rows.get("c:9")!, flow),
-    board: stageWorkStatus(listed, {})?.word,
+    board: stageWorkStatus(
+      { ...listed, work: withWorkBuilds(listed.work, work.rows.get("c:9")) },
+      { environments, ladder: applicationLadder({ environments }) },
+    )?.word,
     change: changeWorkStatus(own!).word,
     task: taskStageStanding(() => listed.work, { change: null, changes: [9] } as never),
     ask: listed.work?.ask?.kind,
@@ -155,10 +202,36 @@ it("PJ-STAGEHIDDEN: A reader who may not see a Stage reads nothing of what runs,
   expect(told({}, false).place).toBe("not added");
 });
 
-// witness: packages/client-runtime/src/data/projections/stageHidden.ts | filter((build) => build !== "stage"); → filter(() => false);
-it("PJ-STAGEHIDDEN-REST: A Work kept from saying Stage still says its release; breaks: a failed release goes unsaid to whoever may not see the Stage", () => {
+// witness: packages/client-runtime/src/data/projections/stageHidden.ts | (work.state === "merged" || work.failed?.includes("stage") === true); → work.failed?.length === 1;
+it("PJ-STAGEHIDDEN-REST: A Work kept from saying Stage still says its release; and asks no fix, which HQ asks of merged work for its Stage alone; breaks: a failed release goes unsaid to whoever may not see the Stage, or a fix is asked that tells the Stage failed", () => {
   const ask = { kind: "fix", since: "2026-12-29T08:00:00Z" } as const;
   expect(
-    withoutStage({ stands: null, busy: ["release"], failed: ["stage", "release"], ask }),
-  ).toEqual({ stands: null, busy: ["release"], failed: ["release"], ask });
+    withoutStage({
+      state: "merged",
+      stands: null,
+      busy: ["release"],
+      failed: ["stage", "release"],
+      ask,
+    }),
+  ).toEqual({ state: "merged", stands: null, busy: ["release"], failed: ["release"], ask: null });
+  // A record that names no failure still asks the fix for its Stage.
+  expect(withoutStage({ state: "merged", stands: null, ask }).ask).toBeNull();
+  expect(withoutStage({ state: "making", stands: null, failed: ["preview"], ask }).ask).toBe(ask);
+});
+
+// witness: packages/client-runtime/src/data/projections/stageHidden.ts | failed: now === "failed", → failed: false,
+it("PJ-STAGEHIDDEN-SEEN: Beside a hidden Stage, the Stage the reader sees still says its own deploy failed, with the reason and the fix HQ asks, and says nothing where its own did not; breaks: a failure they can see goes unsaid while its fix is asked", () => {
+  const failed = told({ failed: ["stage"] }, true, "failed");
+  expect(failed).toMatchObject({ release: "failed-on-stage", ask: "fix" });
+  expect(failed.board).toContain("port 3000 never opened");
+  expect(told({ failed: ["stage"] }, true, "live")).toMatchObject({
+    release: "none",
+    board: undefined,
+    ask: undefined,
+  });
+  expect(told({ busy: ["stage"] }, true, "building").release).toBe("deploying-on-stage");
+  expect(told({ stage: true }, true, "live")).toMatchObject({
+    release: "went-on-stage",
+    task: true,
+  });
 });

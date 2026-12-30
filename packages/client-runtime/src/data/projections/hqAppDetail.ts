@@ -164,7 +164,9 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
     }
     const changesRecord = records.get("changes");
     const listed = changesOf(changesRecord);
-    const changes = stageHidden(read, key.appId) ? listed?.map(changeWithoutStage) : listed;
+    const changes = stageHidden(read, key.appId)
+      ? listed?.map((change) => changeWithoutStage(read, key, change))
+      : listed;
     return {
       problems: problemsOf(records.get("problems")),
       delivery,

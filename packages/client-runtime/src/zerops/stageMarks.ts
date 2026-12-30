@@ -117,9 +117,18 @@ export function changeOnStage(
       shas.some((sha) => sameSha(job.sha ?? undefined, sha) || sameSha(job.ref ?? undefined, sha)),
     );
     const current = scope === "all" ? undefined : standingJobs({ jobs: deploys });
+    const services = jobsByService({ jobs: deploys });
     for (const [part, { latest }] of jobsByService({ jobs })) {
       const state = stageJobState(latest, part, deploys);
       if (state === undefined) continue;
+      // A newer deploy that went live answers for the service in place of an end nobody saw.
+      const live = services.get(part)?.live;
+      if (
+        state.kind === "not-known" &&
+        live != null &&
+        deploys.indexOf(live) < deploys.indexOf(state.job)
+      )
+        continue;
       if (current !== undefined && current.get(part)?.deploy?.latest.id !== state.job.id) continue;
       if (
         scope === "current-merge" &&

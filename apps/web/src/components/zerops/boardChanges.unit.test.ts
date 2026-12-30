@@ -217,9 +217,9 @@ it("MN322: The Board marks a failed Stage deploy on its own merged change with i
 
 /**
  * A merged change as HQ says it: its own record names no failure, and HQ's `app-work` row says
- * Stage and its release failed, with a fix asked of the reader.
+ * Stage and its release `failed`, with a fix asked of the reader.
  */
-function failedOnStage() {
+function failedOnStage(failed: ReadonlyArray<"stage" | "release"> = ["stage", "release"]) {
   const change = boardStageEvidence.changes.find(({ number }) => number === 34)!;
   const key = changeWorkKey(change.number);
   const ask = { kind: "fix", since: change.updatedAt } as const;
@@ -233,7 +233,7 @@ function failedOnStage() {
       ask,
     },
   };
-  const workRows: WorkRows = new Map([[key, { busy: [], failed: ["stage", "release"] }]]);
+  const workRows: WorkRows = new Map([[key, { busy: [], failed }]]);
   const sections = overviewSections({
     changes: [flowChange(merged, "https://hq.example")],
     workAsks: new Map([[key, ask]]),
@@ -264,6 +264,12 @@ it("MN533: A merged change whose Stage build HQ's Work row says failed stands on
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   if (need === "fix" && item.work === "merged") return "fix"; →   if (need === "fix" && item.work === "live") return "fix";
 it("MN534: A merged change whose failure HQ asks the reader to fix ends its Board row in the press that asks its Mate to fix it; breaks: the reader sees a failed merged change on the Board with no way to act on it", () => {
   expect(changeRowAsk(failedOnStage())).toBe("fix");
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | pull.merged && asked?.kind === "fix" && → false &&
+it("MN534-HIDDEN: A merged change whose row says no Stage failed asks no fix, though HQ does: the Stage that failed is one the reader may not see; breaks: the row's press writes the Mate a failure it does not name", () => {
+  for (const failed of [[], ["release"]] as const)
+    expect(changeRowAsk(failedOnStage(failed))).toBeNull();
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         ongoing ? null : change.next, →         change.next,

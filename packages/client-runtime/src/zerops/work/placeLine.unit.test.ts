@@ -234,7 +234,7 @@ it("WSA84: The Board and Settings show the same Stage facts, with actions tied t
     ],
     [
       { ...git, pushes: [{ ...push("none"), state: "refused" }] },
-      { place, tone: "failed", retryRepo: "issues" },
+      { place, tone: "failed" },
     ],
     [
       {

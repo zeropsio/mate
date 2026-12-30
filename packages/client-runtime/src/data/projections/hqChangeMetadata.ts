@@ -82,7 +82,12 @@ export const hqChangeMetadata: Projection<
       const hidden = request !== null && stageHidden(read, request.link.appId);
       return {
         kind: "read",
-        detail: { ...fact.value, change: hidden ? changeWithoutStage(change) : change },
+        detail: {
+          ...fact.value,
+          change: hidden
+            ? changeWithoutStage(read, { orgId, appId: request.link.appId }, change)
+            : change,
+        },
         generation,
         refreshing: asking,
         unavailable: fault !== null,

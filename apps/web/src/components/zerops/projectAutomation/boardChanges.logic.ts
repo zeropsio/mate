@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { inMatesHands } from "@t3tools/client-runtime/zerops/work/changeNow";
-import { withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
+import { withWorkBuilds, workBuildFailed } from "@t3tools/client-runtime/zerops/work/workStep";
 import {
   changeNextWords,
   changeWorkStatus,
@@ -244,7 +244,10 @@ export function overviewSections(input: {
       { ladder: input.ladder },
     );
     if (release === undefined && status.step.cell !== "C12") return [];
-    const ask = input.workAsks?.get(key);
+    const asked = input.workAsks?.get(key);
+    // HQ asks a fix of merged work for its Stage alone, and never says which Stage.
+    const ask =
+      pull.merged && asked?.kind === "fix" && !workBuildFailed(work, "stage") ? undefined : asked;
     const mateName = input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate";
     const row: BoardChangeRow = {
       pull,

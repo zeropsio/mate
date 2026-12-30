@@ -111,7 +111,6 @@ export type StageLine = {
   readonly place?: HqEnvironmentId;
   readonly branch?: string;
   readonly link?: "add" | "open" | "details" | undefined;
-  readonly retryRepo?: string;
   readonly checkFailed?: true;
   readonly check?: { readonly label: string; readonly url: string };
 };
@@ -147,7 +146,6 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
       tone: "failed",
       text: `The push to ${branch} was refused${reason ? `: ${reason}` : ""}.`,
       word: `merged · push to ${branch} refused`,
-      ...(reader.kind === "board" ? { retryRepo: refused.service } : {}),
     };
   }
   if (failed !== undefined) {
@@ -180,7 +178,6 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
       ...base,
       text: `It isn’t known whether ${branch} took the push.`,
       link: "details",
-      ...(reader.kind === "board" ? { retryRepo: unresolved.service } : {}),
     };
   if (pushing)
     return {
