@@ -74,6 +74,7 @@ it.effect(
         zeropsAgentAuth: { recheckNow: () => Effect.void },
         zeropsLogins: {
           recheckNow: () => Effect.void,
+          forgetUnused: () => Effect.void,
           resolve: (id) =>
             Effect.succeed({
               id,
@@ -270,6 +271,26 @@ it.effect(
       expect(yield* standing).toBeUndefined();
       expect(closed).toEqual(["agent-login:claude-code"]);
       expect(discarded).toEqual(["claude-code"]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentLogin.ts | if (session.startedBy !== person) return; → return;
+it.effect(
+  "ZS-CANCEL-OPENING: A sign-in its person cancels while its terminal still opens never starts; breaks: a dialog closed right after its press leaves the sign-in running, and the agent reads signing in for an hour",
+  () =>
+    Effect.gen(function* () {
+      const person = ZeropsUserId.make("u-ada");
+      const opening = yield* Deferred.make<void>();
+      const gate = yield* Deferred.make<void>();
+      const { login, start, standing } = yield* makeLogin(undefined, {
+        prepared: Effect.andThen(Deferred.succeed(opening, undefined), Deferred.await(gate)),
+      });
+      const started = yield* start(person).pipe(Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.await(opening);
+      yield* login.cancel("claude-code", zeropsSubjectOf(person));
+      yield* Deferred.succeed(gate, undefined);
+      expect(Exit.isFailure(yield* Fiber.await(started))).toBe(true);
+      expect(yield* standing).toBeUndefined();
     }).pipe(Effect.scoped),
 );
 

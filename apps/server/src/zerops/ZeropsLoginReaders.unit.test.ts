@@ -1,5 +1,10 @@
 import { expect, it } from "@effect/vitest";
-import { ProviderDriverKind, ZeropsUserId } from "@t3tools/contracts";
+import {
+  ProviderDriverKind,
+  type ProviderInstanceConfig,
+  ZeropsUserId,
+  zeropsSubjectOf,
+} from "@t3tools/contracts";
 import { turnRefusal } from "@t3tools/shared/zeropsAgentAuth";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -14,6 +19,7 @@ import { instanceProcessEnvironment } from "../spi/agentProjectToken.ts";
 import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentFlagError } from "./ZeropsAgentFlag.ts";
 import * as ZeropsLogins from "./ZeropsLogins.ts";
+import { memorySignInStore } from "./zeropsSignIns.ts";
 
 // witness: apps/server/src/zerops/ZeropsAgentAuthVerify.ts | status: "unknown", checkedAt, reason → status: "unauthenticated", checkedAt, reason
 it.effect(
@@ -143,6 +149,80 @@ it.effect(
       Effect.provideService(
         FileSystem.FileSystem,
         FileSystem.makeNoop({ exists: () => Effect.succeed(true) }),
+      ),
+    );
+  },
+);
+
+// witness: apps/server/src/zerops/ZeropsLogins.ts | if (signedAt[id] !== undefined || ( → if (signedAt[id] === undefined || (
+it.effect(
+  "RH-ADDED-CANCELLED: An account added for a sign-in its person cancelled goes from the Mate, also under the name of one removed before, and one that was ever signed in or holds a credential stays; breaks: every cancelled Add an account leaves an empty account in the model selector, or cancelling a second sign-in deletes the account a crewmate runs on",
+  () => {
+    const claude = (id: string): ProviderInstanceConfig => ({
+      driver: ProviderDriverKind.make("claudeAgent"),
+      config: { homePath: `/mate/.mate/logins/${id}` },
+    });
+    const [added, signedOut, held] = [
+      "claudeAgent-account",
+      "claudeAgent-signed-out",
+      "claudeAgent-held",
+    ] as const;
+    let instances: Readonly<Record<string, ProviderInstanceConfig>> = {
+      [added]: claude(added),
+      [signedOut]: claude(signedOut),
+      [held]: claude(held),
+    };
+    return Effect.gen(function* () {
+      const signIns = yield* memorySignInStore();
+      const by = ZeropsUserId.make("u-ada");
+      yield* signIns.save(signedOut, { by });
+      yield* signIns.clear(signedOut);
+      const logins = yield* ZeropsLogins.make({
+        isZeropsEnvironment: true,
+        homeDir: "/mate",
+        readInstances: Effect.sync(() => instances),
+        instanceChanges: Stream.empty,
+        editInstances: (decide) =>
+          Effect.map(decide(instances), ([edit, answer]) => {
+            const { [edit?.instanceId ?? ""]: _edited, ...others } = instances;
+            instances =
+              edit?.kind === "add" ? { ...others, [edit.instanceId]: edit.instance } : others;
+            return [instances, answer] as const;
+          }),
+        verify: () => Effect.succeed({ status: "authenticated", checkedAt: 1_000 }),
+        signIns,
+        watch: () => ({ dispose: () => {} }),
+      });
+      const cancelled = Effect.forEach([added, signedOut, held], logins.forgetUnused);
+      const left = Effect.map(logins.latest, (rows) => rows.map(({ id }) => id));
+      yield* cancelled;
+      expect(yield* left).toEqual([signedOut, held]);
+
+      const add = logins.add(
+        { agent: "claude-code", kind: "subscription", label: "" },
+        zeropsSubjectOf(by),
+      );
+      expect(yield* add).toEqual({ id: added });
+      yield* signIns.save(added, { by });
+      yield* signIns.clear(added);
+      yield* cancelled;
+      expect(yield* left).toEqual([signedOut, held, added]);
+      yield* logins.forget(added);
+      yield* add;
+      yield* cancelled;
+      expect(yield* left).toEqual([signedOut, held]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Path.layer),
+      Effect.provideService(
+        FileSystem.FileSystem,
+        FileSystem.makeNoop({
+          exists: (file) => Effect.succeed(file.includes(held)),
+          makeDirectory: () => Effect.void,
+          readFileString: () => Effect.succeed("{}"),
+          writeFileString: () => Effect.void,
+          remove: () => Effect.void,
+        }),
       ),
     );
   },

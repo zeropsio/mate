@@ -26,11 +26,10 @@ import {
 import {
   normalizeProviderAccentColor,
   resolveProviderInstanceDisplayName,
-  shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { agentModels } from "./components/chat/modelListState";
 
-export { normalizeProviderAccentColor, shouldShowInstanceBadge };
+export { normalizeProviderAccentColor };
 
 /**
  * Local-only placeholder used while a draft has no provider it can safely

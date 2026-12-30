@@ -81,19 +81,19 @@ export function useAgentPickerPanel({
     (entry: ProviderInstanceEntry, requestClosePicker: () => void) => {
       const panel = agentPanel(entry, availability?.get(entry.instanceId));
       if (panel === null) return null;
-      if (panel.kind === "sign-in")
+      if (panel.kind === "sign-in") {
+        const loginId = entry.isDefault ? undefined : entry.instanceId;
         return (
           <ZeropsAgentPickerPanel
             agentId={panel.agentId}
             availability={panel.availability}
             continues={continues?.(entry) ?? false}
-            onCancel={cancel}
-            onOpenDialog={(agentId) =>
-              onSignIn(agentId, entry.isDefault ? undefined : entry.instanceId)
-            }
+            onCancel={(agentId) => cancel(agentId, loginId)}
+            onOpenDialog={(agentId) => onSignIn(agentId, loginId)}
             requestClosePicker={requestClosePicker}
           />
         );
+      }
       return <ModelListPanel status={entry.snapshot} onRetry={() => retry(entry.instanceId)} />;
     },
     [availability, cancel, continues, onSignIn, retry],

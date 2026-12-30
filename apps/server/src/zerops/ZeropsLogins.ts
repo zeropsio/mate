@@ -530,6 +530,11 @@ export class ZeropsLogins extends Context.Service<
     ) => Effect.Effect<{ readonly id: string }, ZeropsAgentLoginError>;
     /** Drops the login's instance (and with it its key) and its home. Signing it out first is the caller's. */
     readonly forget: (id: string) => Effect.Effect<void, ZeropsAgentLoginError>;
+    /**
+     * Forgets an account nobody ever signed in: one added for a sign-in its person cancelled. One
+     * signed in once stays, its sign-in ended or not.
+     */
+    readonly forgetUnused: (id: string) => Effect.Effect<void, ZeropsAgentLoginError>;
   }
 >()("t3/zerops/ZeropsLogins") {}
 
@@ -658,6 +663,7 @@ export const unavailable = Effect.gen(function* () {
     }),
     add: () => Effect.fail(refused),
     forget: () => Effect.fail(refused),
+    forgetUnused: () => Effect.void,
   });
 });
 
@@ -1019,6 +1025,15 @@ export const make = (options: ZeropsLoginsOptions) =>
           );
       });
 
+    const forgetUnused: ZeropsLogins["Service"]["forgetUnused"] = (id) =>
+      Effect.gen(function* () {
+        const login = yield* resolve(id);
+        if (login === undefined || login.kind === "apiKey") return;
+        const signedAt = signIns === undefined ? {} : yield* signIns.signedAt;
+        if (signedAt[id] !== undefined || (yield* probeCredential(login)) !== false) return;
+        yield* forget(id);
+      });
+
     const latest = Ref.get(published);
 
     return ZeropsLogins.of({
@@ -1031,6 +1046,7 @@ export const make = (options: ZeropsLoginsOptions) =>
       check: checkLogin({ resolve, latest, recheckNow }),
       add,
       forget,
+      forgetUnused,
     });
   });
 

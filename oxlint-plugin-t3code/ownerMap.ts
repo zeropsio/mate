@@ -856,6 +856,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A closed dialog left its sign-in running for an hour, its account reading "Signing in…".
+    concept: "what leaving a coding agent's sign-in ends",
+    owner: [`${WEB}/zerops/useSignInLeave.ts`],
+    answer: ["useSignInLeave"],
+    derive: [],
+  },
+  {
     // The mode is each conversation's own; a Mate's settings say it where they agree and set it on all.
     concept: "what a Mate may do without asking, over its open conversations",
     owner: [`${WEB}/zerops/useMateRunsAs.ts`],

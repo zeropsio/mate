@@ -53,7 +53,8 @@ export interface SignInStore {
   readonly noteAccount: (key: string, account: ZeropsLoginAccount) => Effect.Effect<void>;
   /**
    * Runs `move`, which gives the login `key` a new credential, and records that `record.by`
-   * signed it in now, by this server's clock; without a record the login is nobody's.
+   * signed it in now, by this server's clock; without a record the login is nobody's, as if never
+   * signed in here.
    *
    * Another person's record is cleared on disk before `move`, so a restart never reads them as the
    * signer of the new credential. If that write fails, nothing moves and `save` fails. Once the
@@ -280,7 +281,9 @@ export const memorySignInStore = (
           );
           const at = DateTime.formatIso(yield* DateTime.now);
           const next =
-            record === undefined ? cleared : { ...cleared, [key]: { by: record.by, at } };
+            record === undefined
+              ? Object.fromEntries(Object.entries(cleared).filter(([kept]) => kept !== key))
+              : { ...cleared, [key]: { by: record.by, at } };
           yield* Ref.set(kept, next);
           if (onDisk !== next) yield* write(next);
           yield* told;

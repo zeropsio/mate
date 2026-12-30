@@ -7,7 +7,12 @@ import {
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 
-import { agentSignInStanding, returnsTo, type AgentSignInStanding } from "./agentLogin.ts";
+import {
+  agentSignInStanding,
+  leavingEnds,
+  returnsTo,
+  type AgentSignInStanding,
+} from "./agentLogin.ts";
 
 type Expected = Pick<AgentSignInStanding, "phase" | "action" | "tone">;
 
@@ -190,4 +195,21 @@ it("ZV-RETURN: A person coming back finds their own sign-in open where they left
   expect(returnsTo(claude("failed", me), me)).toBe("claude-code");
   expect(returnsTo(claude("failed", another), me)).toBeNull();
   expect(returnsTo(claude("cancelled", me), me)).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/agentLogin.ts | loginFor(login, viewer) === login && login?.phase !== "succeeded"; → login?.phase === "failed";
+it("ZV-LEAVE: A person who closes a sign-in ends it at any step, before the Mate tells of it too, but never one that is done or one another member runs; breaks: the account reads signing in for an hour after its dialog closed, or a sign-in just finished is undone", () => {
+  const [me, another] = [ZeropsUserId.make("u-me"), ZeropsUserId.make("u-another")];
+  const startedAt = DateTime.makeUnsafe("2026-12-30T20:00:00Z");
+  expect(leavingEnds(undefined, me)).toBe(true);
+  for (const [phase, mine, theirs] of [
+    ["starting", true, false],
+    ["awaiting-browser", true, false],
+    ["verifying-code", true, false],
+    ["failed", true, true],
+    ["succeeded", false, false],
+  ] as const) {
+    expect(leavingEnds({ phase, startedAt, startedBy: me }, me), phase).toBe(mine);
+    expect(leavingEnds({ phase, startedAt, startedBy: another }, me), phase).toBe(theirs);
+  }
 });

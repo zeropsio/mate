@@ -340,6 +340,15 @@ export function loginFor(
 }
 
 /**
+ * Whether a person leaving a sign-in ends it: always, before the Mate tells of it too, but for one
+ * that is done and one another member runs.
+ */
+export const leavingEnds = (
+  login: ZeropsAgentLoginState | undefined,
+  viewer: ZeropsUserId | undefined,
+): boolean => loginFor(login, viewer) === login && login?.phase !== "succeeded";
+
+/**
  * The agent whose sign-in the person comes back to, in another tab, on another device or after a
  * reload: one still running, else one of their own that failed and that nobody put away.
  */

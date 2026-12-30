@@ -332,7 +332,8 @@ export class ZeropsAgentLogin extends Context.Service<
     /**
      * Ends the sign-in running on the login. A person may end only one they started
      * (`loginActs.ts`); the server ends any, and offboarding only one its people started. Its
-     * starter's cancel of a failed one puts the failure away.
+     * starter's cancel of a failed one puts the failure away, and a person's cancel on an account
+     * that never signed in takes the account with it (`ZeropsLogins.forgetUnused`).
      */
     readonly cancel: (
       agentId: ZeropsAgentId,
@@ -364,10 +365,10 @@ export interface ZeropsAgentLoginOptions {
   >;
   readonly zeropsAgentAuth: Pick<ZeropsAgentAuth["Service"], "recheckNow">;
   /**
-   * Resolves a login beyond the defaults a sign-in starts for, and re-checks it once it signs in;
-   * absent, only default logins run.
+   * Resolves a login beyond the defaults a sign-in starts for, re-checks it once it signs in and
+   * forgets it where its only sign-in is cancelled; absent, only default logins run.
    */
-  readonly zeropsLogins?: Pick<ZeropsLogins["Service"], "recheckNow" | "resolve">;
+  readonly zeropsLogins?: Pick<ZeropsLogins["Service"], "recheckNow" | "resolve" | "forgetUnused">;
   readonly isZeropsEnvironment: boolean;
   /** Where each sign-in's CLI runs: a scratch home, so no attempt touches the credential in use. */
   readonly homes: LoginHomes;
@@ -410,7 +411,7 @@ interface ReservedSession {
   /** Only the start holding this may discard the scratch home, put the login back or let go. */
   readonly token: symbol;
   readonly startedBy: ZeropsUserId | undefined;
-  /** Its person left while it was opening: the start undoes itself instead of going live. */
+  /** Its person left or cancelled while it opened: the start undoes itself, never going live. */
   readonly ended?: true;
 }
 
@@ -1059,14 +1060,19 @@ export const make = (options: ZeropsAgentLoginOptions) =>
         if (refusal !== undefined) return yield* refusal;
         if (isOffboarder(asker) && starter !== undefined && !asker.ends(starter)) return;
         const session = sessions.get(key);
-        if (session?.status === "live") return yield* stop(key, session);
-        // A start still opening its terminal is its own to finish or undo.
-        if (session !== undefined || typeof asker !== "string") return;
+        if (session?.status === "live") yield* stop(key, session);
+        if (typeof asker !== "string") return;
+        const person = zeropsUserIdOf(asker);
+        if (session?.status === "reserved") {
+          if (session.startedBy !== person) return;
+          sessions.set(key, { ...session, ended: true });
+        }
         const login = (yield* Ref.get(state)).logins[key];
-        if (login?.phase === "failed" && login.startedBy === zeropsUserIdOf(asker)) {
+        if (session === undefined && login?.phase === "failed" && login.startedBy === person) {
           yield* attempts.putAway(key);
           yield* setLoginState(key, { ...login, phase: "cancelled" });
         }
+        if (loginId !== undefined) yield* zeropsLogins?.forgetUnused(loginId) ?? Effect.void;
       });
 
     const submitCode = (

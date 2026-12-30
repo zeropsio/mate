@@ -27,7 +27,7 @@ import {
   getTriggerDisplayModelLabel,
   getTriggerDisplayModelName,
 } from "./providerIconUtils";
-import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
+import type { ProviderInstanceEntry } from "../../providerInstances";
 import { hasRuntimeModelCatalog } from "../../providerModels";
 import {
   composerModelControlLabel,
@@ -145,8 +145,6 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     (selectedModel
       ? `${getTriggerDisplayModelLabel(selectedModel)}${selectedModel.isUnavailable ? " (Unavailable)" : ""}`
       : triggerTitle);
-  const showInstanceBadge =
-    activeEntry !== null && shouldShowInstanceBadge(activeEntry, props.instanceEntries);
   const composerLabel: ComposerModelControlLabel | null =
     props.composer === undefined || activeEntry === null
       ? null
@@ -292,20 +290,16 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           driverKind={look.driverKind}
           displayName={look.displayName}
           accentColor={look.accentColor}
-          showBadge={look === resolvedLook && showInstanceBadge}
           className="size-3.5"
           iconClassName={cn("size-3.5", props.activeProviderIconClassName)}
-          indicatorBackground="var(--contrast-input)"
         />
       ) : control.kind !== "unknown" && activeEntry ? (
         <ProviderInstanceIcon
           driverKind={activeEntry.driverKind}
           displayName={activeEntry.displayName}
           accentColor={activeEntry.accentColor}
-          showBadge={showInstanceBadge}
           className="size-3.5"
           iconClassName={cn("size-3.5", props.activeProviderIconClassName)}
-          indicatorBackground="var(--contrast-input)"
         />
       ) : null;
     return (
@@ -439,14 +433,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
               driverKind={activeEntry.driverKind}
               displayName={activeEntry.displayName}
               accentColor={activeEntry.accentColor}
-              showBadge={showInstanceBadge}
               className="size-4"
               iconClassName={cn("size-4", props.activeProviderIconClassName)}
-              indicatorBackground="var(--contrast-input)"
-              badgeClassName={cn(
-                "right-[-0.125rem] bottom-[-0.125rem] h-3 min-w-3",
-                "px-0.5 text-5xs",
-              )}
             />
           ) : null}
           <Tooltip>

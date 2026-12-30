@@ -77,6 +77,7 @@ import { useEnvironment } from "~/state/environments";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { useAgentLogin } from "~/zerops/useAgentLogin";
 import { useAgentLoginCancel } from "~/zerops/useAgentLoginCancel";
+import { useSignInLeave } from "~/zerops/useSignInLeave";
 import { useAgentLoginSubmitCode } from "~/zerops/useAgentLoginSubmitCode";
 import { useUsualAgent } from "~/zerops/useUsualAgent";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
@@ -1280,6 +1281,8 @@ const SIGNED_IN_CLOSE_MS = 900;
 /**
  * The sign-in where it is started outside the Mate's own view: the same module in a small dialog,
  * opened on the agent that was asked for, which closes itself a moment after the sign-in is done.
+ * Closed by the person before that, it ends the sign-in (`useSignInLeave`), so a press beside it,
+ * on the way back from the provider's page, does not close it.
  */
 export function ZeropsAgentSignInDialog({
   environmentId,
@@ -1307,6 +1310,11 @@ export function ZeropsAgentSignInDialog({
   const [opening, setOpening] = useState<SignInOpening | null>(null);
   if (known && opening === null) setOpening({ before: attempt });
   const signedIn = currentAttempt(attempt, opening)?.phase === "succeeded";
+  const leaveSignIn = useSignInLeave(environmentId);
+  const leave = () => {
+    if (shown !== null) leaveSignIn(shown, attempt, login?.id);
+    onClose();
+  };
   useEffect(() => {
     if (!signedIn) return;
     const timer = window.setTimeout(onClose, SIGNED_IN_CLOSE_MS);
@@ -1315,8 +1323,9 @@ export function ZeropsAgentSignInDialog({
   if (shown === null) return null;
   return (
     <Dialog
+      disablePointerDismissal
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) leave();
       }}
       open
     >
@@ -1325,7 +1334,7 @@ export function ZeropsAgentSignInDialog({
           agentId={login === null ? agentId : null}
           environmentId={environmentId}
           login={login}
-          onDismiss={onClose}
+          onDismiss={leave}
           onAddLogin={onAddLogin}
           mateName={mateName}
         />
