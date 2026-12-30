@@ -155,7 +155,7 @@ export type ProviderSignal =
       readonly scope: Extract<RequestAsk, { readonly kind: "vault" }>["scope"];
     }
   | {
-      /** The agent withdrew the ask of a value its person refused in the chat. */
+      /** The agent withdrew the ask of a value: its person refused it in the chat, or it was deleted. */
       readonly kind: "vault-withdrawn";
       readonly key: string;
       readonly scope: Extract<RequestAsk, { readonly kind: "vault" }>["scope"];

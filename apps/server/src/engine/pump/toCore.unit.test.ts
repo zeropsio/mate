@@ -328,6 +328,46 @@ it("PU9: An MCP tool call's record carries no words from its driver's title, whi
   ).toMatchObject([{ kind: "item-opened", body: { kind: "call", words: "Review the change" } }]);
 });
 
+// witness: apps/server/src/engine/pump/toCore.ts | for (const ask of vaultWithdrawnOfCall(body)) → for (const ask of vaultWithdrawnOfCall(body).slice(0, 1))
+it("PU-VAULTDELETED: One call that deletes several asked values settles each of their asks, and a call that stores a value empty settles none; breaks: a card stays open for a deleted value, or closes for one still empty", () => {
+  const core = makeToCore();
+  let seq = 0;
+  const settledBy = (answer: object) =>
+    core
+      .step(
+        {
+          session: SessionId.make("s1"),
+          seq: ++seq,
+          type: "item.upsert",
+          turn: "r1" as TurnHandle,
+          item: `r1.i${seq}` as ItemKey,
+          status: "completed",
+          body: {
+            kind: "tool",
+            toolKind: "mcp_tool_call",
+            title: "MCP tool call",
+            call: {
+              name: "zerops_env",
+              rawName: "mcp__zerops__zerops_env",
+              server: "zerops",
+            },
+            facts: { result: { toolName: "zerops_env", resultText: JSON.stringify(answer) } },
+          },
+        } as never,
+        0,
+      )
+      .signals.filter((each) => each.kind.startsWith("vault-"));
+  const shared = (key: string) => ({ key, scope: "shared" });
+  expect(settledBy({ withdrawnAsks: [shared("API_KEY"), shared("SMTP_USER")] })).toEqual([
+    { kind: "vault-withdrawn", key: "API_KEY", scope: { kind: "shared" } },
+    { kind: "vault-withdrawn", key: "SMTP_USER", scope: { kind: "shared" } },
+  ]);
+  expect(settledBy({ stored: [{ key: "API_KEY", empty: true }], scope: "shared" })).toEqual([]);
+  expect(settledBy({ stored: [{ key: "API_KEY" }], scope: "shared" })).toEqual([
+    { kind: "vault-stored", keys: ["API_KEY"], scope: { kind: "shared" } },
+  ]);
+});
+
 // witness: apps/server/src/engine/pump/toCore.ts | const woken = endedBetween.splice(0); → const woken: string[] = [];
 it("PU-WOKEN-BY: A turn the agent opens itself names the agent's own work that ended since the last turn closed, in the order it ended, once; work that ended while a turn ran, a helper's own work, and what a turn the engine sent took in are never named; breaks: a woken run cannot say what woke it, or names a task the run before it took in", () => {
   const session = SessionId.make("s1");

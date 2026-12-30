@@ -604,7 +604,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/engine/pump/vaultAsk.ts | return environment === null ? null : { key, scope, environment: environment.projectId }; → return { key, scope };
+// witness: apps/server/src/engine/pump/vaultAsk.ts | : [{ ...ask, environment: environment.projectId }]; → : [ask];
 it("ED-VAULTWITHDRAWNCALL: zcp's answer to a withdrawn value names its key and vault, and for a secret of stage or production that environment's project, without which it names no ask; breaks: a refused value's card stays open, or the Mate's own ask closes for one of production", () => {
   const withdrawn = (fields: Record<string, unknown>) => JSON.stringify({ withdrawn: fields });
   const secret = (fields: Record<string, unknown>) =>
@@ -613,13 +613,43 @@ it("ED-VAULTWITHDRAWNCALL: zcp's answer to a withdrawn value names its key and v
     });
   const api = { key: "SMTP_PASSWORD", scope: "service", serviceHostname: "api" };
   const named = { key: "SMTP_PASSWORD", scope: { kind: "service", hostname: "api" } };
-  expect(vaultWithdrawnOfCall(envCall(withdrawn(api)))).toEqual(named);
+  expect(vaultWithdrawnOfCall(envCall(withdrawn(api)))).toEqual([named]);
   expect(
     vaultWithdrawnOfCall(
       secret({ ...api, environment: { kind: "production", projectId: "p-prod", name: "Shop" } }),
     ),
-  ).toEqual({ ...named, environment: "p-prod" });
-  expect(vaultWithdrawnOfCall(secret(api))).toBeNull();
-  expect(vaultWithdrawnOfCall(envCall(withdrawn({ ...api, key: "A=b" })))).toBeNull();
-  expect(vaultWithdrawnOfCall(envCall(withdrawn(api), { state: "failed" }))).toBeNull();
+  ).toEqual([{ ...named, environment: "p-prod" }]);
+  expect(vaultWithdrawnOfCall(secret(api))).toEqual([]);
+  expect(vaultWithdrawnOfCall(envCall(withdrawn({ ...api, key: "A=b" })))).toEqual([]);
+  expect(vaultWithdrawnOfCall(envCall(withdrawn(api), { state: "failed" }))).toEqual([]);
+});
+
+// witness: apps/server/src/engine/pump/vaultAsk.ts | stored.empty !== true → true
+it("ED-VAULTEMPTY: A key zcp says it stored empty answers no ask, while the others of the same call do; breaks: a value left empty closes the card that asks for it, and the app runs without it", () => {
+  const stored = (...keys: ReadonlyArray<object>) =>
+    vaultStoredOfCall(envCall(envStored({ stored: keys, scope: "shared" })));
+  const empty = { key: "API_KEY", value: "", empty: true };
+  expect(stored(empty)).toBeNull();
+  expect(stored(empty, { key: "SMTP_USER", value: "mail" })).toEqual({
+    keys: ["SMTP_USER"],
+    scope: { kind: "shared" },
+  });
+});
+
+// witness: apps/server/src/engine/pump/vaultAsk.ts | return [own.withdrawn, ...deleted] → return [own.withdrawn]
+it("ED-VAULTDELETED: zcp's answer to a deletion names each ask it took back by its key and vault, a malformed one left out; breaks: a card keeps asking for a value its Mate deleted", () => {
+  const deleted = (withdrawnAsks: unknown) =>
+    vaultWithdrawnOfCall(envCall(JSON.stringify({ deleted: ["API_KEY"], withdrawnAsks })));
+  expect(
+    deleted([
+      { key: "API_KEY", scope: "shared" },
+      { key: "A=b", scope: "shared" },
+      { key: "SMTP_PASSWORD", scope: "service" },
+      { key: "SMTP_PASSWORD", scope: "service", serviceHostname: "api" },
+    ]),
+  ).toEqual([
+    { key: "API_KEY", scope: { kind: "shared" } },
+    { key: "SMTP_PASSWORD", scope: { kind: "service", hostname: "api" } },
+  ]);
+  expect([deleted(undefined), deleted("API_KEY")]).toEqual([[], []]);
 });

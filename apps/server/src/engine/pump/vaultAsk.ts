@@ -5,7 +5,8 @@
  * answers at once; the engine opens the ask on that call and the person answers it on a card,
  * their value going from their client to the vault — never through this answer, which holds none.
  * zcp's answer to `action=set` names the keys the agent stored and their vault: an open ask for
- * one of them has nothing left for the person to give.
+ * one of them has nothing left for the person to give, unless it stored that one empty (`empty`).
+ * Its answer to `action=delete` names the asks the deletion took back (`withdrawnAsks`).
  *
  * @module engine/pump/vaultAsk
  */
@@ -132,30 +133,43 @@ export function vaultAskOfCall(
 export const vaultRepeatOfCall = (body: ItemBody): boolean =>
   typeof zcpAnswerOfCall(body, VAULT_REQUEST_TOOL)?.alreadyAsked === "string";
 
-/**
- * The ask a closed call withdrew, its person having refused it in the chat, named as its request
- * named it: the key, the vault, and for a secret of stage or production that environment's project.
- * `null` for every other call, or a malformed answer.
- */
-export function vaultWithdrawnOfCall(
-  body: ItemBody,
-): { readonly key: string; readonly scope: VaultScope; readonly environment?: string } | null {
-  const own = zcpAnswerOfCall(body, VAULT_REQUEST_TOOL)?.withdrawn;
-  const elsewhere =
-    own === undefined ? zcpAnswerOfCall(body, ENVIRONMENT_SECRET_TOOL)?.withdrawn : undefined;
-  const withdrawn = own ?? elsewhere;
-  if (!isRecord(withdrawn)) return null;
-  const { key, serviceHostname } = withdrawn;
-  const scope = vaultOf(withdrawn.scope, serviceHostname);
-  if (typeof key !== "string" || !ENV_KEY.test(key) || scope === null) return null;
-  if (own !== undefined) return { key, scope };
-  // A secret's ask is one environment's: without it, no ask is named.
-  const environment = environmentOf(withdrawn.environment);
-  return environment === null ? null : { key, scope, environment: environment.projectId };
+/** The value's ask an answer names as its request named it: its key and vault; `null` for none. */
+function askNamed(value: unknown): { readonly key: string; readonly scope: VaultScope } | null {
+  if (!isRecord(value)) return null;
+  const { key } = value;
+  const scope = vaultOf(value.scope, value.serviceHostname);
+  return typeof key === "string" && ENV_KEY.test(key) && scope !== null ? { key, scope } : null;
 }
 
 /**
- * The keys a closed call stored and the vault they went to; `null` for every other call. An answer
+ * The asks a closed call withdrew: the one its person refused in the chat (`withdrawn`), for a
+ * secret of stage or production with that environment's project, and each a deletion of its value
+ * took back (`withdrawnAsks`). None for every other call; a malformed one is left out.
+ */
+export function vaultWithdrawnOfCall(body: ItemBody): ReadonlyArray<{
+  readonly key: string;
+  readonly scope: VaultScope;
+  readonly environment?: string;
+}> {
+  const own = zcpAnswerOfCall(body, VAULT_REQUEST_TOOL);
+  if (own !== null) {
+    const deleted: ReadonlyArray<unknown> = Array.isArray(own.withdrawnAsks)
+      ? own.withdrawnAsks
+      : [];
+    return [own.withdrawn, ...deleted].flatMap((each) => askNamed(each) ?? []);
+  }
+  const withdrawn = zcpAnswerOfCall(body, ENVIRONMENT_SECRET_TOOL)?.withdrawn;
+  const ask = askNamed(withdrawn);
+  // A secret's ask is one environment's: without it, no ask is named.
+  const environment = isRecord(withdrawn) ? environmentOf(withdrawn.environment) : null;
+  return ask === null || environment === null
+    ? []
+    : [{ ...ask, environment: environment.projectId }];
+}
+
+/**
+ * The keys a closed call stored and the vault they went to; `null` for every other call. A key
+ * stored empty still waits for its value, so it is not among them. An answer
  * that names no vault (a zcp before it did) stored nothing an ask can be matched to.
  */
 export function vaultStoredOfCall(
@@ -168,7 +182,10 @@ export function vaultStoredOfCall(
   const scope = vaultOf(answer.scope, answer.serviceHostname);
   // Only the keys: the answer's values (masked or not) never leave it.
   const keys = answer.stored.flatMap((stored: unknown) =>
-    isRecord(stored) && typeof stored.key === "string" && ENV_KEY.test(stored.key)
+    isRecord(stored) &&
+    typeof stored.key === "string" &&
+    ENV_KEY.test(stored.key) &&
+    stored.empty !== true
       ? [stored.key]
       : [],
   );
