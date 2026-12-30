@@ -42,6 +42,7 @@ import { composerAttachmentCount } from "~/lib/composerFiles";
 import {
   INLINE_PICTURE_PLACEHOLDER,
   fullPictureCrop,
+  pictureCopyFailure,
   insertInlinePicturePlaceholder,
   pictureNeedsNewCopy,
   picturesBlockReason,
@@ -117,8 +118,8 @@ export interface ComposerPictures {
    */
   readonly paste: (ids: ReadonlyArray<string>) => ReadonlyArray<string | null>;
   /**
-   * Why the message cannot go yet, or null: a picture of the draft on screen still preparing, or
-   * one added and still being read (or waiting for a word being composed), in the draft only then.
+   * Why the message cannot go yet, or null: a picture of the draft on screen that could not be made
+   * or is still preparing, or one added and still being read (or waiting for a word being composed), in the draft only then.
    */
   readonly blockReason: string | null;
   /** The open picture, rendered over everything. */
@@ -375,7 +376,9 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
         // Leaving the composer lets its bitmaps go: the next one on this draft makes the copy.
         if (tokens.current.get(id) !== token || !mounted.current) return;
         settleCopy(id);
-        latest.current.onError(`'${source.name}' could not be prepared, so it goes as it was.`);
+        // With a crop or marks its copy lacks it does not go, and says so itself.
+        if (imageOf(id)?.picture?.behind !== true)
+          latest.current.onError(`'${source.name}' could not be prepared, so it goes as it was.`);
         return;
       } finally {
         if (copying.current.get(id) === token) copying.current.delete(id);
@@ -386,6 +389,11 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
         !now?.picture ||
         pictureNeedsNewCopy(picture, now.picture)
       ) {
+        return;
+      }
+      // Its whole was small enough, so a crop or marks nothing could draw are no picture too large.
+      if (copy.kind === "too-large" && now.picture.behind === true) {
+        settleCopy(id);
         return;
       }
       if (copy.kind === "too-large") {
@@ -416,6 +424,7 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
           keepOriginal: copy.kind !== "as-pasted" && now.picture.keepOriginal,
           asPasted: copy.kind === "as-pasted",
           preparing: false,
+          behind: false,
         },
       });
     },
@@ -603,13 +612,29 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
       const remake = pictureNeedsNewCopy(image.picture, next);
       updateImage(targetOf(id), {
         ...image,
-        picture: { ...next, preparing: remake || image.picture.preparing },
+        picture: {
+          ...next,
+          preparing: remake || image.picture.preparing,
+          behind: remake || image.picture.behind === true,
+        },
       });
       if (!remake) return;
       drawThumbnail(id, next);
       scheduleCopy(id, REMAKE_DELAY_MS);
     },
     [drawThumbnail, imageOf, scheduleCopy, targetOf, updateImage],
+  );
+
+  /** A copy that could not be made is tried again, where its pasted file is still here. */
+  const remakeFailed = useCallback(
+    (id: string): boolean => {
+      const image = imageOf(id);
+      if (!image?.picture?.source || pictureCopyFailure(image.picture) === null) return false;
+      updateImage(targetOf(id), { ...image, picture: { ...image.picture, preparing: true } });
+      void makeCopy(id);
+      return true;
+    },
+    [imageOf, makeCopy, targetOf, updateImage],
   );
 
   const open = useCallback(
@@ -635,6 +660,8 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
     (id: string) => {
       setOpened(null);
       if (timers.current.has(id)) void makeCopy(id);
+      // The same crop once more changes nothing in it, so closing it makes a failed copy again.
+      else remakeFailed(id);
       const { draftTarget, promptRef, editorRef } = latest.current;
       const images = useComposerDraftStore.getState().getComposerDraft(draftTarget)?.images ?? [];
       const index = images.findIndex((image) => image.id === id);
@@ -651,7 +678,7 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
         }
       }
     },
-    [makeCopy],
+    [makeCopy, remakeFailed],
   );
 
   // A picture on screen belongs to the draft on screen.
@@ -817,11 +844,12 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
 
   const retry = useCallback(
     (id: string) => {
+      if (remakeFailed(id)) return;
       const { environmentId } = latest.current;
       const image = imageOf(id);
       if (image && environmentId !== null) retryAttachmentUpload({ environmentId, image });
     },
-    [imageOf],
+    [imageOf, remakeFailed],
   );
 
   const chips = useMemo(
@@ -833,6 +861,7 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
         const failure = [image.id, pictureOriginalUploadKey(image.id)]
           .map((key) => input.uploadsByImageId[key])
           .find((upload) => upload?.status === "failed");
+        const unmade = image.picture ? pictureCopyFailure(image.picture) : null;
         return {
           id: image.id,
           number: index + 1,
@@ -842,10 +871,14 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
           height: size.height,
           keepOriginal: Boolean(image.picture?.keepOriginal && image.picture.source),
           preparing: image.picture?.preparing ?? false,
+          ...(unmade === null
+            ? {}
+            : { again: image.picture?.source ? `Try picture ${index + 1} again` : null }),
           failure:
-            failure?.status !== "failed"
+            unmade ??
+            (failure?.status !== "failed"
               ? null
-              : `${failure.reason}. ${failure.lasting ? "Remove it to send." : "Send tries it again."}`,
+              : `${failure.reason}. ${failure.lasting ? "Remove it to send." : "Send tries it again."}`),
         };
       }),
     [input.images, input.uploadsByImageId, thumbnails],

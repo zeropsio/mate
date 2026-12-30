@@ -26,8 +26,10 @@ export interface ComposerPictureView {
   readonly keepOriginal: boolean;
   /** The copy is being made; the picture cannot go yet. */
   readonly preparing: boolean;
-  /** Why its upload failed and what to do, in a line under it, or null; its corner tries again. */
+  /** Why its upload or its copy failed and what to do, in a line under it, or null; its corner tries again. */
   readonly failure: string | null;
+  /** What its corner tries again (absent: its upload); null: nothing here can. */
+  readonly again?: string | null;
   /** This browser could not keep it for a reload. */
   readonly unsaved?: boolean;
 }
@@ -124,13 +126,13 @@ export function ComposerPicture({ id }: { readonly id: string }) {
             <CircleAlertIcon aria-hidden="true" />
           </span>
         ) : null}
-        {picture.failure !== null ? (
+        {picture.failure !== null && picture.again !== null ? (
           <span className="absolute right-1.5 bottom-1.5 flex">
             <Button
               variant="secondary"
               size="icon-2xs"
               shape="round"
-              aria-label={`Upload picture ${picture.number} again`}
+              aria-label={picture.again ?? `Upload picture ${picture.number} again`}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => onRetryPicture(id)}
             >

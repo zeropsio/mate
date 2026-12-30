@@ -44,7 +44,7 @@ import {
   queuedSendStays,
   turnSendAsk,
 } from "../ChatView.logic";
-import { picturesBlockReason } from "../../lib/composerPictures";
+import { pictureCopyGoes, picturesBlockReason, picturesFailed } from "../../lib/composerPictures";
 import { noticeDoor } from "../../lib/notices";
 import { newCommandId, newMessageId } from "../../lib/utils";
 import {
@@ -266,7 +266,8 @@ function LeftSendTo({
 
   useEffect(() => {
     for (const image of images ?? [])
-      if (!image.picture?.preparing) startAttachmentUpload({ environmentId, image });
+      if (!image.picture || pictureCopyGoes(image.picture))
+        startAttachmentUpload({ environmentId, image });
     for (const file of files ?? []) startFileUpload({ environmentId, file });
   }, [environmentId, files, images]);
 
@@ -279,6 +280,7 @@ function LeftSendTo({
   const readAt = useRef(held.at);
   const step = leftSendStep({
     readOnly,
+    pictureFailed: picturesFailed(images ?? []),
     uploadFailed: uploadIds.some((id) => {
       const upload = uploads[id];
       return upload?.status === "failed" && upload.environmentId === environmentId;

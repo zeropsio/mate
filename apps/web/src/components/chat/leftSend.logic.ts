@@ -131,6 +131,7 @@ export function leftSendComposer(
 export const LEFT_SEND_WHY = {
   "read-only": "Only the person who signed it in writes to it.",
   upload: "An attachment did not upload.",
+  picture: "A picture could not be prepared.",
   late: "Its conversation could not be read.",
   command: "The composer runs it as its own command.",
 } as const;
@@ -140,6 +141,8 @@ type LeftSendStep = "wait" | "go" | { readonly back: string };
 export function leftSendStep(input: {
   readonly readOnly: boolean;
   readonly uploadFailed: boolean;
+  /** A picture's crop or marks could not be made (`picturesFailed`). */
+  readonly pictureFailed: boolean;
   /** Its pictures and files are still read, prepared or uploaded. */
   readonly attachmentsWait: boolean;
   /** Where the composer would send it; null while its conversation, link or agents are not read. */
@@ -150,6 +153,7 @@ export function leftSendStep(input: {
   readonly unreadMs: number;
 }): LeftSendStep {
   if (input.readOnly) return { back: LEFT_SEND_WHY["read-only"] };
+  if (input.pictureFailed) return { back: LEFT_SEND_WHY.picture };
   if (input.uploadFailed) return { back: LEFT_SEND_WHY.upload };
   const { route } = input;
   if (route === null)

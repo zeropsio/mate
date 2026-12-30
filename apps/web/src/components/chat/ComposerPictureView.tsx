@@ -23,6 +23,8 @@ import type { ComposerImageAttachment } from "~/composerDraftStore";
 import {
   cropPictureMarks,
   fullPictureCrop,
+  pictureCopyFailure,
+  pictureCopyGoes,
   pictureMarkAt,
   type ComposerPicture,
   type PictureMark,
@@ -594,7 +596,8 @@ export function ComposerPictureView(props: ComposerPictureViewProps) {
 
   const cropping = mode === "crop";
   const shownCrop = cropping ? cropDraft : picture.crop;
-  const ready = !cropping && !picture.preparing;
+  const failure = pictureCopyFailure(picture);
+  const ready = !cropping && pictureCopyGoes(picture);
   const sends = ready
     ? { width: picture.width, height: picture.height }
     : pictureFitSize(shownCrop);
@@ -604,7 +607,9 @@ export function ComposerPictureView(props: ComposerPictureViewProps) {
       : ` · ${pictureTypeName(image.mimeType)}, ${formatPictureBytes(image.sizeBytes)}`
     : cropping
       ? ""
-      : " · preparing…";
+      : failure !== null
+        ? " · failed"
+        : " · preparing…";
   const source = picture.source;
 
   return (
@@ -813,7 +818,7 @@ export function ComposerPictureView(props: ComposerPictureViewProps) {
                 <span className="px-1.5 whitespace-nowrap text-line tabular-nums text-muted-foreground max-[47.5rem]:hidden">
                   {editable
                     ? "Click to pin a note, drag to box an area"
-                    : "Its marks and crop stay as they were before the reload"}
+                    : (failure ?? "Its marks and crop stay as they were before the reload")}
                 </span>
               )}
               <Separator className="mx-1 h-5" orientation="vertical" />

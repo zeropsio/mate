@@ -28,6 +28,7 @@ const route = (kind: Route["kind"], why = "") => ({ kind, why }) as unknown as R
 const READY: Facts = {
   readOnly: false,
   uploadFailed: false,
+  pictureFailed: false,
   attachmentsWait: false,
   route: route("turn"),
   question: false,
@@ -47,6 +48,7 @@ const CELLS: ReadonlyArray<readonly [state: string, facts: Partial<Facts>, end: 
   ],
   ["a picture is still uploading", { attachmentsWait: true }, "wait"],
   ["a picture did not upload", { uploadFailed: true }, LEFT_SEND_WHY.upload],
+  ["a picture's crop failed", { pictureFailed: true }, LEFT_SEND_WHY.picture],
   [
     "the Mate asks something",
     { route: route("refused", "Answer first."), question: true },

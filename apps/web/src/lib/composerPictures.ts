@@ -82,6 +82,38 @@ export interface ComposerPicture {
   readonly asPasted: boolean;
   /** Preparing: the copy is being made and cannot go yet. */
   readonly preparing: boolean;
+  /** Its last crop or mark is not in the copy: only a copy made since carries what is seen. */
+  readonly behind?: boolean;
+}
+
+/** Whether a picture's copy is what the person sees of it, so that it may go. */
+export function pictureCopyGoes(picture: Pick<ComposerPicture, "preparing" | "behind">): boolean {
+  return !picture.preparing && picture.behind !== true;
+}
+
+/** Whether a picture's crop or marks could not be made into its copy: nothing is making it now. */
+function pictureCopyFailed(picture: Pick<ComposerPicture, "preparing" | "behind">): boolean {
+  return !picture.preparing && picture.behind === true;
+}
+
+/** Whether one of a draft's pictures could not be made: no wait ends it, only the person does. */
+export function picturesFailed(
+  images: ReadonlyArray<{
+    readonly picture?: Pick<ComposerPicture, "preparing" | "behind"> | undefined;
+  }>,
+): boolean {
+  return images.some(({ picture }) => picture !== undefined && pictureCopyFailed(picture));
+}
+
+/** Why a picture's copy could not be made and what to do, or null. A reload leaves nothing to crop. */
+export function pictureCopyFailure(picture: ComposerPicture): string | null {
+  if (!pictureCopyFailed(picture)) return null;
+  const { crop } = picture;
+  const whole = crop.w === picture.sourceWidth && crop.h === picture.sourceHeight;
+  const what =
+    whole && picture.marks.length > 0 ? "Its notes could not be drawn." : "Its crop failed.";
+  if (picture.source === null) return `${what} Remove it to send.`;
+  return `${what} ${whole ? "Try" : "Crop it"} again or remove it.`;
 }
 
 function countInlinePicturePlaceholders(prompt: string): number {
@@ -220,12 +252,18 @@ export function restorePicturePlaces<A extends { readonly id: string }>(
   };
 }
 
-/** Why the message cannot go while pictures are still being made, or null. */
+/**
+ * Why a message or a task cannot go with its pictures as they are, or null: one could not be made
+ * as the person sees it, or is still being made.
+ */
 export function picturesBlockReason(
-  images: ReadonlyArray<{ readonly picture?: Pick<ComposerPicture, "preparing"> | undefined }>,
+  images: ReadonlyArray<{
+    readonly picture?: Pick<ComposerPicture, "preparing" | "behind"> | undefined;
+  }>,
   /** Pictures added and still being read, in no draft yet. */
   arriving = 0,
 ): string | null {
+  if (picturesFailed(images)) return "Picture could not be prepared";
   const preparing = images.filter((image) => image.picture?.preparing).length + arriving;
   if (preparing === 0) return null;
   return oneOrMany(preparing, "Picture still preparing", "Pictures still preparing");

@@ -165,7 +165,7 @@ import {
 } from "../../lib/attachmentUploadQueue";
 import { attachmentUploadBlockReason } from "../../lib/attachmentUploadState";
 import { draftOnOneLine } from "../../lib/draftOnOneLine";
-import { picturesBlockReason } from "../../lib/composerPictures";
+import { pictureCopyGoes, picturesBlockReason, picturesFailed } from "../../lib/composerPictures";
 import type { ComposerPictureView } from "./ComposerPicture";
 import { type ComposerPictureOptions, useComposerPictures } from "./useComposerPictures";
 import type { ComposerFileView } from "./ComposerFile";
@@ -760,6 +760,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const upload = uploadsByImageId[id];
     return upload?.status === "failed" && upload.environmentId === environmentId;
   });
+  // So does a picture that could not be made as it is seen, until it is made again or removed.
+  const pictureFailed = picturesFailed(composerImages);
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const addComposerDraftImages = useComposerDraftStore((store) => store.addImages);
   const insertComposerDraftTerminalContext = useComposerDraftStore(
@@ -787,8 +789,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   useEffect(() => {
     for (const image of composerImages) {
-      // A picture's copy uploads once it is made.
-      if (image.picture?.preparing) continue;
+      // A picture's copy uploads once it is made as it is seen.
+      if (image.picture && !pictureCopyGoes(image.picture)) continue;
       startAttachmentUpload({ environmentId, image });
     }
     // A file uploads as soon as it is added.
@@ -2693,6 +2695,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         const waitsOnUploads =
           (refusal === "waits" || !noProviderAvailable) &&
           attachmentBlockReason !== null &&
+          !pictureFailed &&
           (refusal === "waits" || sendDisabledReason === attachmentBlockReason) &&
           (!attachmentUploadFailed ||
             retryFailedAttachmentUploads({
@@ -2702,7 +2705,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             }));
         const waitsOnPictures = refusal === "compressing" || waitsOnUploads;
         if (refusal === "waits") {
-          const goes = hasSendableContent && (!attachmentUploadFailed || waitsOnUploads);
+          const goes =
+            hasSendableContent && !pictureFailed && (!attachmentUploadFailed || waitsOnUploads);
           if (activeThreadId !== null && goes)
             holdSend(composerDraftTarget, { intent, settingsKey: null });
         } else if (activeThreadId !== null && waitsOnPictures) {
@@ -2749,6 +2753,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       noProviderAvailable,
       onSend,
       onUsageLimitsCommand,
+      pictureFailed,
       pressSettings,
       pressWaits,
       promptRef,
@@ -2764,7 +2769,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       : heldSendStep({
           held: heldSend,
           answering: activePendingProgress !== null,
-          uploadFailed: attachmentUploadFailed,
+          uploadFailed: attachmentUploadFailed || pictureFailed,
           pressWaits,
           attachmentsWait: wordsComingBack || readingPictures || attachmentBlockReason !== null,
           settingsKey: sendSettingsKey,

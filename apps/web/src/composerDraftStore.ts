@@ -187,6 +187,8 @@ const PersistedComposerPicture = Schema.Struct({
   width: Schema.Number,
   height: Schema.Number,
   asPasted: Schema.Boolean,
+  /** The copy lacks the last crop or marks (`ComposerPicture.behind`): it does not go. */
+  behind: Schema.optionalKey(Schema.Boolean),
 });
 type PersistedComposerPicture = typeof PersistedComposerPicture.Type;
 const isPersistedComposerPicture = Schema.is(PersistedComposerPicture);
@@ -263,6 +265,7 @@ export function persistedPicture(picture: ComposerPicture): PersistedComposerPic
     width: picture.width,
     height: picture.height,
     asPasted: picture.asPasted,
+    ...(picture.behind === true ? { behind: true } : {}),
   };
 }
 
