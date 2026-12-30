@@ -917,7 +917,7 @@ it("CD-RODEALONG: A person's older words that went with a newer message wait for
   ]).toEqual(Array.from({ length: 4 }, () => ["Make it red", "Go on"]));
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | const taken = event._tag === "ItemClosed" || takenAt !== undefined → const taken = event._tag === "ItemClosed"
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | const taken = takenAt !== undefined || body.movedTo !== undefined; → const taken = body.movedTo !== undefined;
 it("CD-STEERUNREAD: A person's message steered into a turn whose agent didn't take it before that turn ended reaches the crewmate once, with the turn that goes again or the next one, and one its agent took isn't said again; what the person stopped or the chat says failed is theirs; breaks: the person adds a word to the work under way and nobody ever reads it, or it comes back in a later run", () => {
   const TAKEN = { takenAt: 1 };
   const after = (end: "stop" | "pause" | "restart" | "crash" | "limit" | "person", said = {}) => {
@@ -967,6 +967,30 @@ it("CD-STEERUNREAD: A person's message steered into a turn whose agent didn't ta
     after("restart", TAKEN),
     after("limit", TAKEN),
   ]).toEqual([once, once, once, once, once, ["Go on"], ["Go on"], ["Go on"], ["Go on"], ["Go on"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | const taken = takenAt !== undefined || → const taken = event._tag === "ItemClosed" || takenAt !== undefined ||
+it("CD-STEERCLOSED: When the crew stops a builder, it flags messages that closed without confirmed pickup and never resends them automatically; breaks: the builder can miss the last instruction without anyone knowing", () => {
+  for (const [delivery, warnings] of [
+    [{}, ["Use blue"]],
+    [{ takenAt: 1 }, []],
+    [{ state: "refused" }, []],
+  ] as const) {
+    const w = atWork();
+    says(w, "backend", "Use blue");
+    stop(w);
+    w.joins("backend", delivery, "ItemClosed");
+    w.end("backend", { kind: "stopped", by: OTHER });
+    w.checkpoint("backend", false);
+    const rows = crewNeedsYou(w.state, w.now).filter((row) => row.kind === "delivery-failed");
+    expect(rows.map((row) => row.text)).toEqual(
+      warnings.map((word) => expect.stringContaining(word)),
+    );
+    expect(rows.some((row) => row.retry)).toBe(false);
+    const before = sends(w, "backend").length;
+    says(w, "backend", "Go on");
+    expect(heardSince(w, "backend", before, ["Use blue", "Go on"])).toEqual(["Go on"]);
+  }
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | if (words.said !== "person" || about?.state === "discarded") return "dropped"; → return "dropped";

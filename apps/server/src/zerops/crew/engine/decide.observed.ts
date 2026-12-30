@@ -156,11 +156,6 @@ const mateReading = (event: KnownEngineEvent): MateReading | undefined => {
   }
 };
 
-/**
- * What the conversation says of a message steered into a turn: it joined it, its agent took it, or
- * it never got there. An item that closes was taken, as far as anything can say; one still open as
- * its turn ends wasn't, and that end says what its words do (`runEnded`).
- */
 const steerReading = (
   event: Extract<KnownEngineEvent, { _tag: "ItemOpened" | "ItemUpdated" | "ItemClosed" }>,
 ): CrewmateReading | undefined => {
@@ -170,17 +165,32 @@ const steerReading = (
   if (effectId === undefined) return undefined;
   const { state, takenAt } = body.delivery;
   const refused = state === "refused";
-  const taken = event._tag === "ItemClosed" || takenAt !== undefined || body.movedTo !== undefined;
+  const taken = takenAt !== undefined || body.movedTo !== undefined;
+  const settled = refused || taken || event._tag === "ItemClosed";
   const joined = event._tag === "ItemOpened" && state === "steered";
-  if (!refused && !taken && !joined) return undefined;
+  if (!settled && !joined) return undefined;
   return (b, member) => {
     const steer = b.state.deliveries[effectId];
     // The turn's own message is the turn's: its end closes it.
     if (steer === undefined || member.active?.runId !== runId) return;
     if (member.active.delivery === effectId) return;
-    if (!refused && !taken) return b.emit({ _tag: "DeliveryLinked", effectId, runId });
+    if (!settled) return b.emit({ _tag: "DeliveryLinked", effectId, runId });
     b.emit({ _tag: "DeliveryClosed", effectId });
-    if (refused) keepSteered(b, member.handle, [steer], { back: true });
+    if (refused) return keepSteered(b, member.handle, [steer], { back: true });
+    if (!taken && member.active.stopped === true) {
+      const words = firstLineWords(steer.text ?? "");
+      const message = words === null ? "the message" : `“${words}”`;
+      b.emit({
+        _tag: "AttentionRaised",
+        row: {
+          id: effectId,
+          handle: member.handle,
+          taskId: steer.taskId,
+          at: b.now,
+          text: `@${member.handle} may have stopped before reading ${message}. The crew won't send it again.`,
+        },
+      });
+    }
   };
 };
 
