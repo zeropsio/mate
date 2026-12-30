@@ -551,7 +551,7 @@ it("PPL-BACKASDELETED: Her undo of her deletion, waiting over a text that took h
   expect(elementOf(shown.text, shown.ids, p1)?.html).toBe(was);
 });
 
-// witness: apps/web/src/components/zerops/designs/ownSteps.ts |       const op = one.op === "style" ? { ...one, drop: backTo(step, one) } : one; →       const op = one;
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |       const op = one.op === "style" ? { ...one, drop } : one; →       const op = one;
 it("PPL-BACKPASTTAKEN: Her waiting undo of her look, over a text that holds it, a colleague's look before it and his undo of that, sets the value back to what stands without hers: from before both, never to his value taken back; breaks: Ben colours a box, Ana colours it over, Ben takes his back, Ana takes hers back while her Mate is late, and her canvas shows Ben's colour, which her next colour then builds on", () => {
   const P = `<title>Home</title>\n<body>\n  <div data-k="h4" class="bg-[#123123]">h4</div>\n</body>\n`;
   const page = { text: P, ids: idsOf(P, "c0") };
@@ -710,6 +710,8 @@ const alignsOf1510 = () => {
     heard: ReadonlyArray<OpStep>,
     mine: ReadonlyArray<OpStep>,
     known: ReadonlyArray<OpStep> = [],
+    /** Steps the canvas let go: the looks they set. */
+    forgotten: ReadonlyArray<OpStep> = [],
   ) => {
     const atHand = new Map([...own, ...heard, ...mine].map((one) => [stampKey(one), one] as const));
     const stepOf = (stamp: { seat: string; clock: number }) =>
@@ -729,6 +731,18 @@ const alignsOf1510 = () => {
         ),
       takesBack: (key: string) =>
         known.some((one) => one.ops.some((op) => op.op === "undo" && stampKey(op.of) === key)),
+      forgot: (file: string, id: string, prop: string, tokens: ReadonlyArray<string>) =>
+        forgotten.some(
+          (one) =>
+            one.file === file &&
+            one.ops.some(
+              (op) =>
+                op.op === "style" &&
+                op.id === id &&
+                op.prop === prop &&
+                op.add.join(" ") === tokens.join(" "),
+            ),
+        ),
     };
     const laid = overText(own, heard, holds, () => false, stepOf, text, mine, [], keeps);
     const out = foldFile(F, text, stepsToFold(F, laid, atHand))!;
@@ -744,6 +758,15 @@ it("PPL-KNOWNBACK: Ana's undo of her align, heard by her second tab over a text 
     shown([], [herAlign, herBack], [], [tabAlign, tabBack]),
     shown([], [herAlign, herBack], [tabAlign, tabBack]),
   ]).toEqual(["left-[40px]", "left-[40px]"]);
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts |         return stands || !known.forgot(step.file, op.id, op.prop, tokens) ? tokens : null; →         return tokens;
+it("PPL-FORGOTBACK: Ana's undo of her align, heard by her second tab over a text that holds her align, the tab's own earlier align to 717 and the tab's undo of it, after the tab let its own two steps go, shows the heading where the text has it (169.5) until its Mate holds her undo, and 40 once it is known; never 717; breaks: the tab shows 717, a value nobody's page holds, until its Mate's next page comes", () => {
+  const { tabAlign, herAlign, tabBack, herBack, shown } = alignsOf1510();
+  expect([
+    shown([], [herAlign, herBack], [], [], [tabAlign, tabBack]),
+    shown([], [herAlign, herBack], [], [tabAlign, tabBack], [tabAlign, tabBack]),
+  ]).toEqual(["left-169.5", "left-[40px]"]);
 });
 
 // witness: apps/web/src/components/zerops/designs/ownSteps.ts |           return [{ ...op, to: op.from, from: op.to, add: op.drop, drop: op.add }]; →           return [];

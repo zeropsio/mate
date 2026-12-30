@@ -220,9 +220,20 @@ export interface KnownSteps {
   ) => ReadonlyArray<OpStep>;
   /** Whether a known step takes back the step `key` (`stampKey`). */
   readonly takesBack: (key: string) => boolean;
+  /** Whether a step this canvas let go set that look to `tokens`: what stood before it is not known here. */
+  readonly forgot: (
+    file: string,
+    id: string,
+    prop: string,
+    tokens: ReadonlyArray<string>,
+  ) => boolean;
 }
 
-export const NO_KNOWN: KnownSteps = { settingOf: () => [], takesBack: () => false };
+export const NO_KNOWN: KnownSteps = {
+  settingOf: () => [],
+  takesBack: () => false,
+  forgot: () => false,
+};
 
 /**
  * Over a Mate's text T, what is laid: what T lacks, never again what T says. T is right about all
@@ -393,9 +404,11 @@ export function overText(
   };
   /**
    * What a look op set its value back from, as T leaves it without the step: where that was a
-   * step's value at hand that T holds as taken back, what that step set it from, and so on.
+   * step's value at hand that T holds as taken back, what that step set it from, and so on. Null
+   * where the value it ends on was set by a step this canvas let go and no step at hand that T
+   * holds still sets it: what stood before is not known here, and no older value is guessed.
    */
-  const backTo = (step: OpStep, op: Extract<Op, { op: "style" }>): ReadonlyArray<string> => {
+  const backTo = (step: OpStep, op: Extract<Op, { op: "style" }>): ReadonlyArray<string> | null => {
     let tokens = op.drop;
     const seen = new Set<string>([stampKey(step)]);
     const { atHand, takenBackInT } = following();
@@ -423,16 +436,24 @@ export function overText(
       const one =
         setter(atHand.filter((at) => sets(at) !== undefined)) ??
         setter(known.settingOf(step.file, op.id, op.prop, tokens));
-      if (one === undefined) break;
+      if (one === undefined) {
+        const stands = atHand.some(
+          (at) =>
+            sets(at) !== undefined && !takenBackInT.has(stampKey(at)) && heldOnce(stampKey(at), at),
+        );
+        return stands || !known.forgot(step.file, op.id, op.prop, tokens) ? tokens : null;
+      }
       seen.add(stampKey(one));
       tokens = sets(one)!.drop;
     }
-    return tokens;
   };
   /** A step T holds, the other way round: what its undo lays over T. */
   const reverse = (step: OpStep, keep: ReadonlyArray<number> = []): ReadonlyArray<Op> =>
     step.ops.flatMap((one, at): ReadonlyArray<Op> => {
-      const op = one.op === "style" ? { ...one, drop: backTo(step, one) } : one;
+      const drop = one.op === "style" ? backTo(step, one) : [];
+      // What the look stood on before is not known here: the text's value shows until the Mate holds the undo.
+      if (drop === null) return [];
+      const op = one.op === "style" ? { ...one, drop } : one;
       if (keep.includes(at) || !stillSet(op)) return [];
       switch (op.op) {
         case "style":

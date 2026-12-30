@@ -1814,11 +1814,21 @@ export function createDesignSession(
         else knownTaking.delete(stampKey(op.of));
       }
   };
+  /**
+   * The looks steps this canvas let go set (`settingKey`): an undo whose value ends on one of them
+   * cannot follow it back, so it lays nothing there and the Mate's text shows (`overText`'s `backTo`).
+   */
+  const forgotSetting = new Set<string>();
+  const forget = (step: OpStep) => {
+    for (const op of step.ops)
+      if (op.op === "style") forgotSetting.add(settingKey(step.file, op.id, op.prop, op.add));
+  };
   const knownSteps: KnownSteps = {
     settingOf: (file, id, prop, tokens) => [
       ...(knownSetting.get(settingKey(file, id, prop, tokens)) ?? []),
     ],
     takesBack: (key) => knownTaking.has(key),
+    forgot: (file, id, prop, tokens) => forgotSetting.has(settingKey(file, id, prop, tokens)),
   };
   /**
    * By file, the things the Mate's text let go as they stood in the last text that held them (the
@@ -2926,8 +2936,14 @@ export function createDesignSession(
         if (!named.has(key)) {
           kept.delete(key);
           if (asked(one)) toKnown(key, one);
+          else forget(one);
         }
-      for (const [key, one] of known) if (named.has(key) || !asked(one)) fromKnown(key);
+      for (const [key, one] of known)
+        if (named.has(key)) fromKnown(key);
+        else if (!asked(one)) {
+          fromKnown(key);
+          forget(one);
+        }
       keepLastHeld();
     };
 
