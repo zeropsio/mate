@@ -35,22 +35,17 @@ function draftModelSelection(
   return draft?.modelSelectionByProvider?.[instanceId] ?? null;
 }
 
-/**
- * What a tab writes to its thread after its draft changed: the draft's pick
- * when the person made one that differs from the thread's; nothing when the
- * thread changed under the tab (the thread wins) or the pick is the thread's.
- */
 export function selectionToWrite(input: {
   readonly threadChanged: boolean;
   readonly draft: DraftModelSelection | null | undefined;
   readonly threadSelection: ModelSelection;
   readonly capabilitiesFor?: ((selection: ModelSelection) => ModelCapabilities | null) | undefined;
-}): ModelSelection | null {
+}): ModelSelection | "clear" | null {
   if (input.threadChanged) return null;
   const drafted = draftModelSelection(input.draft, input.threadSelection);
   if (drafted === null) return null;
   const pick = withThreadOptions(drafted, input.threadSelection, input.capabilitiesFor);
-  return modelSelectionKey(pick) === modelSelectionKey(input.threadSelection) ? null : pick;
+  return modelSelectionKey(pick) === modelSelectionKey(input.threadSelection) ? "clear" : pick;
 }
 
 /**
@@ -92,8 +87,7 @@ export interface SeenThread {
   readonly refKey: string | null;
   /** The thread's selection; null until the thread is open here. */
   readonly threadKey: string | null;
-  /** This tab's pick as the thread was last asked to take it. */
-  readonly written: string | null;
+  readonly written: readonly { readonly key: string }[];
   /** The draft's picks when this thread opened, before it loaded. */
   readonly picksAtOpen: string | null;
 }
@@ -119,14 +113,15 @@ export function seeThread(
   const threadKey = now.open || openedBefore ? now.threadKey : null;
   const picksAtOpen = sameRef ? previous.picksAtOpen : now.picks;
   const moved = !sameRef || previous.threadKey !== threadKey;
-  const echo = moved && sameRef && threadKey === previous.written;
+  const confirmed =
+    moved && sameRef ? previous.written.findIndex((pick) => pick.key === threadKey) : -1;
   const loadedAfterPick =
     moved && sameRef && previous.threadKey === null && now.picks !== picksAtOpen;
-  const foreign = moved && !echo && !loadedAfterPick;
+  const foreign = moved && confirmed === -1 && !loadedAfterPick;
   return {
     refKey: now.refKey,
     threadKey,
-    written: foreign ? null : previous.written,
+    written: foreign ? [] : previous.written.slice(confirmed + 1),
     picksAtOpen,
     foreign,
   };

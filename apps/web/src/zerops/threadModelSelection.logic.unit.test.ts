@@ -41,12 +41,40 @@ const pickOf = (model: string) =>
 // witness: apps/web/src/zerops/threadModelSelection.logic.ts |     pick.model !== threadSelection.model → false
 it("CDS-MODELRESET: Picking another model starts it on its own default effort and window, and the same model keeps its picks; breaks: Extra High picked on Sonnet rides along to Haiku", () => {
   expect(pickOf("haiku")).toEqual({ instanceId: claude, model: "haiku" });
-  expect(pickOf("sonnet")).toBeNull();
+  expect(pickOf("sonnet")).toBe("clear");
+});
+
+// witness: apps/web/src/zerops/threadModelSelection.logic.ts | previous.written.slice(confirmed + 1) → previous.written
+it("CDS-PICKCONFIRMED: The composer drops a confirmed model pick and keeps a newer one; breaks: the first confirmation erases the second pick", () => {
+  const first = { key: "first" };
+  const second = { key: "second" };
+  for (const newer of [false, true]) {
+    const model = newer ? second.key : first.key;
+    const instanceId = ProviderInstanceId.make("provider");
+    const pick = { instanceId, model };
+    expect(
+      selectionToWrite({
+        threadChanged: false,
+        draft: { activeProvider: instanceId, modelSelectionByProvider: { [instanceId]: pick } },
+        threadSelection: { instanceId, model: first.key },
+      }),
+    ).toEqual(newer ? pick : "clear");
+    const seen = seeThread(
+      {
+        refKey: "t",
+        threadKey: "initial",
+        written: newer ? [first, second] : [first],
+        picksAtOpen: null,
+      },
+      { refKey: "t", threadKey: first.key, open: true, picks: model },
+    );
+    expect(seen).toMatchObject({ foreign: false, written: newer ? [second] : [] });
+  }
 });
 
 // witness: apps/web/src/zerops/threadModelSelection.logic.ts |   const threadKey = now.open || openedBefore ? now.threadKey : null; → const threadKey = now.threadKey;
 it("CDS-PICKBEFOREOPEN: A model picked while the conversation is still opening waits for it and then goes to it, and a change made elsewhere afterwards wins; breaks: the pick is refused by a conversation not open yet and the message goes to the old model", () => {
-  const nothing = { refKey: null, threadKey: null, written: null, picksAtOpen: null };
+  const nothing = { refKey: null, threadKey: null, written: [], picksAtOpen: null };
   const opening = seeThread(nothing, {
     refKey: "t",
     threadKey: "haiku",

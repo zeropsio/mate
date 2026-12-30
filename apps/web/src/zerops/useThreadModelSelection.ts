@@ -53,16 +53,17 @@ export function useThreadModelSelection(input: {
   const seen = useRef<SeenThread>({
     refKey: null,
     threadKey: null,
-    written: null,
+    written: [],
     picksAtOpen: null,
   });
   useEffect(() => {
     const refKey = threadRef ? scopedThreadKey(threadRef) : null;
+    const picks = draftPicksKey(draft);
     const { foreign, ...now } = seeThread(seen.current, {
       refKey,
       threadKey,
       open,
-      picks: draftPicksKey(draft),
+      picks,
     });
     seen.current = now;
     if (!threadRef || !threadSelection || now.threadKey === null) return;
@@ -77,14 +78,24 @@ export function useThreadModelSelection(input: {
       threadSelection,
       capabilitiesFor,
     });
+    if (next === null) return;
+    const stillCurrent = () =>
+      draftPicksKey(useComposerDraftStore.getState().getComposerDraft(threadRef)) === picks;
+    if (next === "clear") {
+      if (now.written.length === 0 && stillCurrent()) clearModelSelection(threadRef);
+      return;
+    }
     const nextKey = modelSelectionKey(next);
-    if (next === null || nextKey === seen.current.written) return;
-    seen.current = { ...seen.current, written: nextKey };
+    if (nextKey === null || nextKey === now.written.at(-1)?.key) return;
+    const pending = { key: nextKey };
+    seen.current = { ...now, written: [...now.written, pending] };
     void write(next).then((taken) => {
-      // A newer pick, or another conversation, is not this one's to drop.
-      if (taken || seen.current.refKey !== refKey || seen.current.written !== nextKey) return;
-      seen.current = { ...seen.current, written: null };
-      clearModelSelection(threadRef);
+      if (taken || seen.current.refKey !== refKey) return;
+      const { written } = seen.current;
+      const index = written.indexOf(pending);
+      if (index === -1) return;
+      seen.current = { ...seen.current, written: written.filter((pick) => pick !== pending) };
+      if (index === written.length - 1 && stillCurrent()) clearModelSelection(threadRef);
     });
   }, [
     capabilitiesFor,
