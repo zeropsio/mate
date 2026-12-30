@@ -555,7 +555,7 @@ const DesignStateId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u));
 
 /**
  * Whose hand took a file away, as a change says it: as `by` and `who` say it of a file it writes;
- * absent `by`: found gone on disk, so this Mate's own agent.
+ * absent `by`: this Mate's own agent, `who` naming this Mate where a conversation's copy took it.
  */
 export const DesignRemoval = Schema.Struct({
   file: DesignFileName,

@@ -213,7 +213,8 @@ it.live(
             for (const file of event.files)
               if (file.file.endsWith(".html") && !file.text.includes('data-k="k1"'))
                 changes.push({ by: file.by ?? "agent", gone: false });
-            for (const one of event.removedBy ?? []) changes.push({ by: one.by, gone: true });
+            for (const one of event.removedBy ?? [])
+              changes.push({ by: one.by ?? "agent", gone: true });
             for (const file of event.removed)
               if (!(event.removedBy ?? []).some((one) => one.file === file))
                 changes.push({ by: "agent", gone: true });
@@ -296,6 +297,58 @@ it.live(
       yield* Effect.sleep("1500 millis");
       assert.deepStrictEqual(told, [
         { by: undefined, who: [{ kind: "mate", id: "id-Juno", name: "Juno" }], conversation: "c1" },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  20_000,
+);
+
+// witness: apps/server/src/zerops/design/Designs.ts |           return hand === undefined || (hand.by === undefined && hand.who === undefined) →           return hand === undefined || hand.by === undefined
+it.live(
+  "DG-COPYGONENAMED: A conversation's removal of a page in its copy is told to the canvas as this Mate's, by its name, as its writes are: a canvas with no hand of that conversation in sight still says who took the page away; breaks: Ana reads that someone deleted her page, when it was her own Mate's agent",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { designs, project, ws } = yield* mate;
+      const told: Array<unknown> = [];
+      yield* designs.write(
+        {
+          path: PATH,
+          edits: [
+            {
+              file: "design.json",
+              base: null,
+              text: `${JSON.stringify({ name: "Kettle", pages: [{ name: "Main", screens: ["home.html", "cart.html"] }] })}\n`,
+            },
+            { file: "home.html", base: null, text: page("<p>Home</p>\n") },
+            { file: "cart.html", base: null, text: page("<p>Cart</p>\n") },
+          ],
+        } as never,
+        ANA as never,
+      );
+      yield* Effect.forkScoped(
+        Stream.runForEach(designs.subscribe(PATH), (event) =>
+          Effect.sync(() => {
+            if (event._tag === "changed" && event.removed.includes("cart.html"))
+              told.push(event.removedBy ?? []);
+          }),
+        ),
+      );
+      yield* Effect.sleep("2500 millis");
+      yield* project.copyFor("c1", ["kettle"], false);
+      yield* project.callEnded(
+        "c1",
+        new Map([
+          [
+            "kettle",
+            { named: [], whole: ["cart.html"], wholeAny: false, part: [], partAny: false },
+          ],
+        ]),
+      );
+      yield* fs.remove(`${ws}/app-designs/.drawing/c1/design/kettle/cart.html`);
+      yield* project.turnEnded("c1");
+      yield* Effect.sleep("1500 millis");
+      assert.deepStrictEqual(told, [
+        [{ file: "cart.html", who: [{ kind: "mate", id: "id-Juno", name: "Juno" }] }],
       ]);
     }).pipe(Effect.scoped, Effect.provide(layer)),
   20_000,

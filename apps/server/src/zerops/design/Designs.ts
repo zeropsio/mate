@@ -848,9 +848,17 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       const removalsOf = (folder: string, removed: ReadonlyArray<string>) => {
         const removedBy = removed.flatMap((file) => {
           const hand = disk.handOf(folder, file, null);
-          return hand?.by === undefined
+          // A conversation's removal through its copy has no `by` (this Mate's own agent), and
+          // says whose it is all the same (`who`).
+          return hand === undefined || (hand.by === undefined && hand.who === undefined)
             ? []
-            : [{ file, by: hand.by, ...(hand.who === undefined ? {} : { who: hand.who }) }];
+            : [
+                {
+                  file,
+                  ...(hand.by === undefined ? {} : { by: hand.by }),
+                  ...(hand.who === undefined ? {} : { who: hand.who }),
+                },
+              ];
         });
         return removedBy.length === 0 ? {} : { removedBy };
       };
@@ -1040,8 +1048,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           })),
           assets: assetsOf({ ...shown, assets: new Map(told.assets) }, address.prefix),
           removed: told.removed,
-          // Each removal's hand, as its files' (another Mate's save, live steps heard): absent for
-          // this Mate's own agent's, which disk alone knows of.
+          // Each removal's hand, as its files' (another Mate's save, live steps heard, this Mate's
+          // conversation through its copy): absent for one disk alone knows of.
           ...removalsOf(folder, told.removed),
         });
       });
