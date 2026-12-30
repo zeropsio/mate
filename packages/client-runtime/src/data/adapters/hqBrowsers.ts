@@ -14,6 +14,8 @@ export type BrowserPress = {
   readonly state: "confirming" | "ending" | "unknown" | "refused" | "confirmed" | "ended" | "gone";
   readonly name: string | undefined;
   readonly failure: string | null;
+  /** An earlier sign-out of it got no answer: the page keeps saying so while it asks again. */
+  readonly unsure?: true;
 };
 const signedOut = (cause: unknown): cause is HqError =>
   cause instanceof HqError &&
@@ -64,13 +66,19 @@ export function makeBrowsers({
   const refresh = () => reads.readAfterWrite(spec);
   const retryable = new WeakSet<BrowserPress>();
   const press = async (id: string, shown?: Shown, retry = false) => {
-    const active = presses.get(id)?.state;
+    const before = presses.get(id);
+    const active = before?.state;
     if (closed || active === "confirming" || active === "ending") return;
     const row = readsOfState(store.state())
       .derived(browserRead, orgId)
       .rows.find((row) => row.id === id);
     const act = shown ? "confirm" : "end";
-    const pressed = { act, name: row?.name ?? presses.get(id)?.name, failure: null } as const;
+    const pressed = {
+      act,
+      name: row?.name ?? before?.name,
+      failure: null,
+      ...(act === "end" && active === "unknown" ? { unsure: true as const } : {}),
+    } as const;
     publish(id, { ...pressed, state: shown ? "confirming" : "ending" });
     let result: BrowserPress = { ...pressed, state: shown ? "confirmed" : "ended" };
     try {

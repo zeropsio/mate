@@ -26,7 +26,7 @@ export function missingEnds({
   return [...presses].filter(
     ([id, press]) =>
       press.act === "end" &&
-      (press.state === "unknown" || press.state === "ending") &&
+      (press.state === "unknown" || (press.state === "ending" && press.unsure)) &&
       !questions.some((q) => q.id === id) &&
       !rows.some((row) => row.id === id && row.known),
   );

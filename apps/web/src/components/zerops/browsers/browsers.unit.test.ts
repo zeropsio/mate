@@ -39,6 +39,10 @@ it("BRUI-QUESTION: A question returns on remount until HQ drops it and appears o
   const presses = new Map([[question.id, pressed("unknown")]]);
   expect(missingEnds({ ...known, presses })).toHaveLength(0);
   expect(missingEnds({ ...only, presses }).map(([id]) => id)).toEqual([question.id]);
+  const ending = pressed("ending");
+  expect(missingEnds({ ...only, presses: new Map([[question.id, ending]]) })).toHaveLength(0);
+  const again = { ...ending, unsure: true as const };
+  expect(missingEnds({ ...only, presses: new Map([[question.id, again]]) })).toHaveLength(1);
   expect(browserNotices({ ...known, questions: [] }, false, null).questions).toEqual([]);
 });
 

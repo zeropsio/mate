@@ -243,7 +243,9 @@ it("AD-BROWSERLOSTEND: If a lost sign-out removes the row, one more DELETE needs
         p.host.again();
         await expect.poll(() => p.state.reads).toBeGreaterThan(2);
         expect(p.state.ends).toBe(2);
-        await p.host.end(phone.id);
+        const asked = p.host.end(phone.id);
+        expect(p.host.snapshot().get(phone.id)).toMatchObject({ state: "ending", unsure: true });
+        await asked;
         expect(p.state.ends).toBeGreaterThan(2);
       }
     } finally {
