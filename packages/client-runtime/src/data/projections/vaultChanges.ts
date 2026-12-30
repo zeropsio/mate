@@ -157,16 +157,14 @@ function afterRemoval(
  * own name, as the platform hands a Shared value to every service and a service's own to that
  * service, unless an entry, or the service's own value over Shared, of that name shadows it. A
  * removal restarts no reader that references it through an entry — it would start on the literal
- * `${KEY}` — unless its references state a default (and no other write of the batch leaves it on
- * literal text, `onText`) or its own value gives way to Shared's of that key. A write to the
- * Mate's own vault restarts nothing.
+ * `${KEY}` — unless its references state a default or its own value gives way to Shared's of that
+ * key. A write to the Mate's own vault restarts nothing.
  */
 function readersToRestart(
   view: VaultView,
   ref: VaultScopeRef,
   write: VaultWrite,
   byName: boolean,
-  onText: ReadonlySet<string> = new Set(),
 ): ReadonlyArray<ServiceName> {
   const scope = scopeIn(view, ref);
   const held =
@@ -179,11 +177,7 @@ function readersToRestart(
   }
   if (held === undefined) return [];
   const { shared, defaulted, absent } = afterRemoval(view, ref, held.key, held.readers);
-  return servicesOf([
-    ...shared,
-    ...defaulted.filter((reader) => !onText.has(reader.serviceId)),
-    ...(byName ? absent : []),
-  ]);
+  return servicesOf([...shared, ...defaulted, ...(byName ? absent : [])]);
 }
 
 const serviceRef = (serviceId: string): VaultScopeRef => ({ kind: "service", serviceId });
@@ -243,7 +237,9 @@ export function vaultRemoval(view: VaultView, ref: VaultScopeRef, valueId: strin
  * that reads a written value once, however many changed — a running one restarts; one that runs
  * nothing, or one the view does not know, is named instead; one whose deploy is under way starts
  * with it — plus the services a caller names (the Mate's own list for a stage or production
- * value), held to the same. `byName` false (the Mate's own project, where a restart stops the
+ * value), held to the same. A service that a removal among them leaves on literal text restarts
+ * for no other write and by no name: it runs the value it has until its reference is gone or the
+ * value is back. `byName` false (the Mate's own project, where a restart stops the
  * agent's dev servers) restarts only the services whose entries reference what changed.
  */
 export function vaultRestarts(
@@ -261,9 +257,9 @@ export function vaultRestarts(
     ),
   );
   const readers = servicesOf([
-    ...writes.flatMap(({ scope, write }) => readersToRestart(view, scope, write, byName, onText)),
+    ...writes.flatMap(({ scope, write }) => readersToRestart(view, scope, write, byName)),
     ...named,
-  ]);
+  ]).filter(({ serviceId }) => !onText.has(serviceId));
   const held = (service: ServiceName) => scopeIn(view, serviceRef(service.serviceId));
   return {
     restart: readers.filter(

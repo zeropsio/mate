@@ -747,7 +747,7 @@ it("PJ-VAULTDEFAULTED: An entry naming what nothing has waits as literal text on
   ).toEqual([["appdev", "GONE"]]);
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | ...defaulted.filter((reader) => !onText.has(reader.serviceId)), →
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | return servicesOf([...shared, ...defaulted, ...(byName ? absent : [])]); → return servicesOf([...shared, ...(byName ? absent : [])]);
 it("PJ-REMOVALDEFAULT: Removing a value restarts the app whose every reference to it states a default and never says it gets the literal text, and spares one with a reference that states none; breaks: an app runs on with a removed value, or starts on the text of its name", () => {
   const view = viewOf(
     base,
@@ -856,7 +856,7 @@ it("PJ-REMOVALTOSHARED: Removing a service's own value that Shared has too gives
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | ...defaulted.filter((reader) => !onText.has(reader.serviceId)), → ...defaulted,
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | ]).filter(({ serviceId }) => !onText.has(serviceId)); → ]);
 it("PJ-REMOVALBATCH: Of two values removed at once, one with a default and one without, the app that reads both is not restarted; breaks: it starts on the literal text of the other", () => {
   const view = viewOf(
     base,
@@ -879,6 +879,47 @@ it("PJ-REMOVALBATCH: Of two values removed at once, one with a default and one w
   };
   expect(restarted("OLD_FLAG")).toEqual(["appdev"]);
   expect(restarted("OLD_FLAG", "STRIPE_KEY")).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | onText.has(serviceId)) → onText.size === 0)
+it("PJ-REMOVALMIXED: An app a removal leaves on literal text restarts neither for another value saved with it nor because a caller names it, while every other reader does; breaks: a key deleted and another added in one save start the app on the text ${STRIPE_KEY}", () => {
+  const view = viewOf(
+    base,
+    sharedAnswer,
+    answered(SERVICES_SCOPE, "serviceVariable", [
+      ...SERVICE_ROWS,
+      entry("s-app", "PAY", "${STRIPE_KEY}"),
+    ]),
+  );
+  const shared = { kind: "shared" } as const;
+  const add = {
+    scope: shared,
+    write: { kind: "add", key: "ORIGIN_URL", value: "x", sensitive: false } as const,
+  };
+  const remove = {
+    scope: shared,
+    write: {
+      kind: "remove",
+      id: valueOf(view, "shared", "STRIPE_KEY").id,
+      key: "STRIPE_KEY",
+      from: null,
+    } as const,
+  };
+  const app = { serviceId: "s-app", hostname: "appdev" };
+  const restarted = (
+    writes: Parameters<typeof vaultRestarts>[1],
+    named: Array<typeof app> = [],
+  ) => {
+    const { restart, notRunning, deploying } = vaultRestarts(view, writes, named, { byName: true });
+    return [...restart, ...notRunning, ...deploying].map((each) => each.hostname);
+  };
+  const added = restarted([add]);
+  expect(added).toContain("appdev");
+  expect(added.length).toBeGreaterThan(1);
+  expect(restarted([add, remove]).toSorted()).toEqual(
+    added.filter((hostname) => hostname !== "appdev").toSorted(),
+  );
+  expect(restarted([remove], [app])).not.toContain("appdev");
 });
 
 // witness: packages/client-runtime/src/data/projections/vaultChanges.ts | else if (view.complete && reader.defaulted === true) after.defaulted.push(reader); → else if (reader.defaulted === true) after.defaulted.push(reader);
