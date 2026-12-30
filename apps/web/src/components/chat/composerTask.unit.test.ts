@@ -11,7 +11,9 @@ import {
   composerModeChip,
   composerModeEntries,
   manualTaskPut,
+  manualTaskResult,
   putAtItem,
+  taskModeExit,
   type BoardPutHere,
 } from "~/zerops/composerTask";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
@@ -70,6 +72,14 @@ it("CS46: The composer's mode menu offers Chat, a task its Mate writes and a tas
   });
 });
 
+// witness: apps/web/src/zerops/composerTask.ts | title: reason === "put" ? "" : title, → title: "",
+it("CS-KEEPTITLE: Choosing Chat or sending an automatic task keeps the manual title until its own task goes on the Board", () => {
+  const title = "Fix the cart";
+  expect(
+    (["chat", "auto", "put"] as const).map((reason) => taskModeExit(title, reason).title),
+  ).toEqual([title, title, ""]);
+});
+
 // witness: apps/web/src/zerops/composerTask.ts |       ...(input.choice.forMate === null ? {} : { forMate: input.choice.forMate }), →       ...(input.choice.forMate === null ? {} : {}),
 it("CS47: A task put as written goes from its conversation, or from none when the Board's New task puts it, with its title on one line and its text as the brief, naming the Mate chosen to take it and Urgent, and neither where Any Mate and normal stood; breaks: the For or Urgent choice is lost, or every task is put for one Mate", () => {
   expect(
@@ -105,6 +115,43 @@ it("CS47: A task put as written goes from its conversation, or from none when th
   expect(
     manualTaskPut({ title: "Fix", brief: "the cart", over: 0, choice: ANY_MATE_NORMAL }),
   ).toEqual({ kind: "ready", request: { title: "Fix", brief: "the cart" } });
+});
+
+// witness: apps/web/src/zerops/composerTask.ts | made.title !== request.title || made.brief !== (made.sentBrief ?? request.brief) → made.title !== request.title
+it("CS-PUTREVISIONS: A reply to a repeated put clears only the title, brief and pictures it confirms, keeping edits made before or during the retry", () => {
+  const request = { title: "Fix the cart", brief: "Show the total" };
+  const draft = { prompt: request.brief, images: [] };
+  const picture = { id: "1" };
+  const illustrated = { prompt: "Show the total\n[Picture 1]", images: [picture] };
+  const sentBrief = "Show the total\n![Picture 1](/new)";
+  const answer = { title: request.title, brief: sentBrief, sentBrief };
+  const withPicture = { ...request, brief: illustrated.prompt };
+  expect([
+    manualTaskResult(request, null, draft, draft),
+    manualTaskResult(request, request, draft, draft),
+    manualTaskResult(request, { ...request, title: "Fix" }, draft, draft),
+    manualTaskResult(request, { ...request, brief: "Show the tax" }, draft, draft),
+    manualTaskResult(request, { title: request.title }, draft, draft),
+    manualTaskResult(request, request, draft, { ...draft, prompt: "Show shipping" }),
+    manualTaskResult(withPicture, answer, illustrated, illustrated),
+    manualTaskResult(
+      withPicture,
+      { ...answer, brief: "Show the total\n![Picture 1](/old)" },
+      illustrated,
+      illustrated,
+    ),
+    manualTaskResult(withPicture, answer, illustrated, { ...illustrated, images: [{ id: "2" }] }),
+  ]).toEqual([
+    "pending",
+    "accepted",
+    "different",
+    "different",
+    "different",
+    "different",
+    "accepted",
+    "different",
+    "different",
+  ]);
 });
 
 // witness: apps/web/src/zerops/composerTask.ts |       ...(input.take === undefined ? {} : { take: input.take }), →

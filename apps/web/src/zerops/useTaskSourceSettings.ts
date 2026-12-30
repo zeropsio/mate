@@ -291,7 +291,7 @@ export interface BoardTaskWrites {
     card: string,
     request: HqPutTaskRequest,
     pictures?: ReadonlyArray<Blob>,
-  ) => Promise<HqAppTask | null>;
+  ) => Promise<(HqAppTask & { readonly sentBrief?: string }) | null>;
   /** Puts a plan on the Board from a conversation, pressed on `card`, all or nothing. */
   readonly plan: (
     card: string,

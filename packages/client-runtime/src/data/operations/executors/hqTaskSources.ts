@@ -162,7 +162,7 @@ export function makeTaskSourceExecutor(options: {
   /** HQ's install link for the organization's GitHub app, for the screen that asked for it alone. */
   readonly linked: (requestId: string, url: string) => void;
   /** The task as HQ answered a write to it (a put, take, release, done, drop), for its request. */
-  readonly answeredTask: (requestId: string, task: HqAppTask) => void;
+  readonly answeredTask: (requestId: string, task: HqAppTask, sentBrief?: string) => void;
   /** A plan's tasks as HQ put them, in its order, for its request. */
   readonly answeredPlan: (requestId: string, tasks: ReadonlyArray<HqAppTask>) => void;
   /** HQ's words while it is away from this organization (`hqAwayAnswer`); `null`: it is not. */
@@ -272,11 +272,10 @@ export function makeTaskSourceExecutor(options: {
                 }
                 return paths;
               };
-              return keep()
-                .then((paths) => put(briefWithPictures(write.request.brief, paths)))
-                .then((task) => {
-                  options.answeredTask(requestId, task);
-                });
+              return keep().then(async (paths) => {
+                const brief = briefWithPictures(write.request.brief, paths);
+                options.answeredTask(requestId, await put(brief), brief);
+              });
             }
             case "task-plan": {
               // All or nothing, one plan per card however often it is sent: HQ answers a repeat

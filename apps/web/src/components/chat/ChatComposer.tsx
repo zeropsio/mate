@@ -244,7 +244,9 @@ import {
 import { ComposerModeChip, ComposerModeRoom } from "./ComposerModeChip";
 import {
   ANY_MATE_NORMAL,
+  manualTaskResult,
   putAtItem,
+  taskModeExit,
   type ComposerMode,
   type ComposerTaskChoice,
 } from "~/zerops/composerTask";
@@ -1375,12 +1377,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       : taskPut.kind === "unresolved"
         ? "It may be on the board already. Put on board again: it makes no second task."
         : null);
-  const leaveTaskMode = useCallback(() => {
-    setComposerMode("chat");
-    setTaskChoice(ANY_MATE_NORMAL);
-    setTaskTitle("");
-    setTaskRefusal(null);
-  }, []);
+  const leaveTaskMode = useCallback(
+    (reason: "chat" | "auto" | "put") => {
+      const next = taskModeExit(taskTitle, reason);
+      setComposerMode(next.mode);
+      setTaskChoice(next.choice);
+      setTaskTitle(next.title);
+      setTaskRefusal(null);
+    },
+    [taskTitle],
+  );
   // A manual task's put: its title and the text as the brief, with the text's pictures, from this
   // conversation, and no Mate turn. Put, the composer is empty and back in Chat; its trace card
   // stands in the conversation from HQ's Board.
@@ -1413,13 +1419,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       put.request,
       images.map((image) => image.file),
     );
-    if (made === null) return;
+    const result = manualTaskResult(
+      put.request,
+      made,
+      { prompt: draft, images },
+      getComposerDraft(composerDraftTarget),
+    );
+    if (result === "pending") return;
+    setTaskCard(randomUUID());
+    if (result === "different") {
+      setTaskRefusal("The Board has a different version. Sending this draft creates another task.");
+      return;
+    }
     clearComposerDraftPromptAndImages(composerDraftTarget);
     promptRef.current = "";
     setComposerCursor(0);
     resetComposerTrigger(null);
-    setTaskCard(randomUUID());
-    leaveTaskMode();
+    leaveTaskMode("put");
   }, [
     activeThreadId,
     boardTask,
@@ -1429,6 +1445,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerImagesRef,
     composerReviewComments.length,
     composerTerminalContexts.length,
+    getComposerDraft,
     leaveTaskMode,
     picturesWait,
     promptHistoryMessages,
@@ -3363,7 +3380,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             expectedText: draft,
             focusEditorAfterReplace: false,
           });
-        leaveTaskMode();
+        leaveTaskMode("auto");
       }
       submitComposer(event, intent);
     },
@@ -4237,7 +4254,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           onChoice={setTaskChoice}
                           onMode={(mode) => {
                             setTaskRefusal(null);
-                            if (mode === "chat") leaveTaskMode();
+                            if (mode === "chat") leaveTaskMode("chat");
                             else setComposerMode(mode);
                           }}
                           takers={boardTask.takers}

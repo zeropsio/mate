@@ -290,13 +290,14 @@ export function makeTaskSourceSettings(options: {
   };
 
   // ── the writes ────────────────────────────────────────────────────────────────────────────
+  type TaskResult = HqAppTask & { readonly sentBrief?: string };
   const secrets = new Map<string, TypedSecrets>();
   /** HQ's manifest for the GitHub app, by the request that asked: taken by that request alone. */
   const manifests = new Map<string, HqGithubManifestView>();
   /** HQ's install link, by the request that asked: taken by that request alone. */
   const links = new Map<string, string>();
   /** The task as HQ answered a write to it, by the request that asked: taken by that request alone. */
-  const tasks = new Map<string, HqAppTask>();
+  const tasks = new Map<string, TaskResult>();
   /** A plan's tasks as HQ answered them, by the request that asked: taken by that request alone. */
   const plans = new Map<string, ReadonlyArray<HqAppTask>>();
   const operations = makeOperations({
@@ -326,9 +327,9 @@ export function makeTaskSourceSettings(options: {
         linked: (requestId, url) => {
           if (!closed) links.set(requestId, url);
         },
-        answeredTask: (requestId, task) => {
+        answeredTask: (requestId, task, sentBrief) => {
           if (closed) return;
-          tasks.set(requestId, task);
+          tasks.set(requestId, sentBrief === undefined ? task : { ...task, sentBrief });
           const intent = store.state().operations.get(requestId)?.intent;
           // A Take's row and an edit's words stand at once: the Board's read after it follows.
           if (
@@ -491,7 +492,7 @@ export function makeTaskSourceSettings(options: {
           | "task-edit";
       }
     >,
-  ): Promise<HqAppTask | null> => {
+  ): Promise<TaskResult | null> => {
     const requestId = await write(key, change);
     const task = tasks.get(requestId) ?? null;
     tasks.delete(requestId);

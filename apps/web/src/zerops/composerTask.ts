@@ -36,6 +36,35 @@ export interface ComposerTaskChoice {
 
 export const ANY_MATE_NORMAL: ComposerTaskChoice = { forMate: null, urgent: false };
 
+export function taskModeExit(title: string, reason: "chat" | "auto" | "put") {
+  return {
+    mode: "chat" as const,
+    title: reason === "put" ? "" : title,
+    choice: ANY_MATE_NORMAL,
+  };
+}
+
+interface TaskContent {
+  readonly prompt: string;
+  readonly images: ReadonlyArray<{ readonly id: string }>;
+}
+
+export function manualTaskResult(
+  request: HqPutTaskRequest,
+  made: { readonly title: string; readonly brief?: string; readonly sentBrief?: string } | null,
+  sent: TaskContent,
+  current: TaskContent | null,
+) {
+  if (made === null) return "pending";
+  if (made.title !== request.title || made.brief !== (made.sentBrief ?? request.brief))
+    return "different";
+  return current?.prompt === sent.prompt &&
+    current.images.length === sent.images.length &&
+    sent.images.every((image, index) => image === current.images[index])
+    ? "accepted"
+    : "different";
+}
+
 /** One Mate a manual task may be for: its project id and its face in the menu. */
 export interface ComposerTaskTaker {
   readonly projectId: string;
