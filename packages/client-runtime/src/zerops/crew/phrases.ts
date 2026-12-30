@@ -302,8 +302,6 @@ export const CREW_RUN_PRESS = {
   copyLine: "Asks for its copy of the code once more.",
   /** A builder's copy whose setup failed: it is set up again where it stands. */
   copyAgainLine: "Sets its copy of the code up again where it stands.",
-  resume: "Resume",
-  resumeLine: "The crew goes on where it was.",
   changes: "See the changes",
   changesLine: "Opens the change the run made.",
   retry: (who: string) => `Ask ${who} to try again`,

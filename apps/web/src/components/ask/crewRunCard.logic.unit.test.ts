@@ -393,6 +393,36 @@ it("AK-STOPMENU: A crew run card offers Stop wherever its run can be stopped: be
   });
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return line(words, ownRun.reason === "refused" ? "tryAgain" : "resume"); → return line(words, "resume");
+it("AK-REFUSEDSTOP: After a refused turn, the card's press says Try again as the crew's page does, with Stop beside it for readers who can stop the run; breaks: the card says Resume where the page says Try again", () => {
+  const crew = crewOn({
+    run: { ...RUN, state: "paused", reason: "refused" },
+    attention: [],
+    board: { tasks: [] },
+  });
+  for (const stops of [true, false]) {
+    const card = crewOnCard({
+      proposal: null,
+      pressed: false,
+      copies: null,
+      run: crewRunCard(input(crew, { stops, working: new Set() })),
+      short: null,
+      removed: false,
+      endedWhen: null,
+      mateName: "Crew",
+    });
+    const presses = card?.presses.map(({ label, act }) => [
+      label,
+      act.kind === "command" && act.command,
+    ]);
+    expect(presses).toEqual([
+      ["Try again", { _tag: "resume", runId: RUN.id }],
+      ...(stops ? [["Stop", { _tag: "stop", runId: RUN.id }]] : []),
+    ]);
+    expect(card?.menu).toEqual([]);
+  }
+});
+
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |       phase === "running" || phase === "planning" || phase === "paused" || phase === "finishing"; →       phase === "running" || phase === "planning" || phase === "paused";
 it("AK-FINISHSTOP: The card says Wrapping up once, at the end of the crew's line where its pieces stand and in the presses' seat where it has none, and adds no line of its own. Only Stop stays in the menu; breaks: a person sees no handover and cannot find Stop during a slow push", () => {
   const landed = FIXTURE.board.tasks.map((task) => ({ ...task, state: "landed" as const }));

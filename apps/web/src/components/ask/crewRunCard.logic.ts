@@ -856,11 +856,14 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                 kind: "command",
                 command: { _tag: "rebuildCopy", handle: waits.face },
               });
-        case "paused":
-          return press(CREW_RUN_PRESS.resume, CREW_RUN_PRESS.resumeLine, {
+        case "paused": {
+          const resume = standing.mode.press;
+          if (resume === null) return null;
+          return press(resume.label, resume.line, {
             kind: "command",
             command: { _tag: "resume", runId: on.id },
           });
+        }
         case "late":
           return null;
         // Its agent's plan is used up: the row's own press, its work on another agent.
