@@ -1,6 +1,6 @@
 import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 import { ConfirmDialog } from "~/components/ConfirmDialog";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BackgroundActivityProfile } from "@t3tools/contracts";
 import {
@@ -29,7 +29,14 @@ import {
   useTheme,
 } from "../../hooks/useTheme";
 import { getThemeColorsForAppearance, ZEROPS_THEME } from "@t3tools/shared/themePalettes";
-import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
+import {
+  usePrimarySettings,
+  useSettingsForTarget,
+  useUpdatePrimarySettings,
+} from "../../hooks/useSettings";
+import { useEnvironment, usePrimaryEnvironmentId } from "../../state/environments";
+import { useLastRouteEnvironmentId, useMateHeld } from "../../zerops/accountEnvironments";
+import { useMateReach } from "../../zerops/useMateReadOnly";
 import { expressClientId } from "../express/expressSdk";
 import { askConfirm } from "../../confirmDialog";
 import { cn, isMacPlatform } from "../../lib/utils";
@@ -72,6 +79,8 @@ import {
   backgroundActivityOverrideSettings,
   backgroundActivitySharedPolicySettings,
   durationToSeconds,
+  generalSettingsEnvironment,
+  generalSettingsTarget,
   getChangedTypographySettingLabels,
   normalizeIntervalSeconds,
   hasChangedBackgroundActivitySettings,
@@ -153,10 +162,17 @@ function backgroundActivityProfileSettings(profile: BackgroundActivityProfile) {
   };
 }
 
+function useGeneralSettings() {
+  const id = generalSettingsEnvironment(useLastRouteEnvironmentId(), usePrimaryEnvironmentId());
+  useMateHeld(id);
+  const environment = useEnvironment(id);
+  const target = generalSettingsTarget(environment, useMateReach(id).operate);
+  return { ...useSettingsForTarget(target), target };
+}
+
 export function useSettingsRestore(onRestored?: () => void) {
   const { appearanceMode, setAppearanceMode } = useTheme();
-  const settings = usePrimarySettings();
-  const updateSettings = useUpdatePrimarySettings();
+  const { settings, updateSettings } = useGeneralSettings();
 
   const isBackgroundActivityDirty = hasChangedBackgroundActivitySettings(settings);
 
@@ -277,14 +293,14 @@ export function useSettingsRestore(onRestored?: () => void) {
 }
 
 function BackgroundActivityAdvancedDialog({
+  settings,
+  updateSettings,
   open,
   onOpenChange,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-}) {
-  const settings = usePrimarySettings();
-  const updateSettings = useUpdatePrimarySettings();
+} & ReturnType<typeof useSettingsForTarget>) {
   const resolvedBackgroundActivity = resolveServerBackgroundActivitySettings(settings);
   const activeProfile = resolvedBackgroundActivity.profile;
   const automaticGitFetchIntervalSeconds = durationToSeconds(
@@ -297,7 +313,7 @@ function BackgroundActivityAdvancedDialog({
         <DialogHeader>
           <DialogTitle>Check in the background</DialogTitle>
           <DialogDescription>
-            How often your Mates refresh what they show while nothing asks them to.
+            How often the Mate you last opened refreshes what it shows.
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -1202,6 +1218,24 @@ function resetTo(changed: boolean, label: string, onReset: () => void): ReactNod
   return changed ? <SettingResetButton label={label} onClick={onReset} /> : null;
 }
 
+function ServerSettingsRow({
+  target,
+  ...row
+}: ComponentProps<typeof SettingsRow> & {
+  readonly target: ReturnType<typeof generalSettingsTarget>;
+}) {
+  return target === null ? (
+    <SettingsRow
+      {...row}
+      description="No Mate available to edit"
+      control={null}
+      resetAction={null}
+    />
+  ) : (
+    <SettingsRow {...row} />
+  );
+}
+
 /**
  * The person's own settings, grouped by when they meet them: writing to a Mate, reading its
  * answers, while they are away, the menu, Labs and the app itself. Every choice stands in sight.
@@ -1213,8 +1247,7 @@ export function GeneralSettingsPanel() {
     { value: "mod-enter-multiline", label: `${modifierLabel} Enter for many lines` },
     { value: "mod-enter", label: `${modifierLabel} Enter` },
   ] as const;
-  const settings = usePrimarySettings();
-  const updateSettings = useUpdatePrimarySettings();
+  const { settings, updateSettings, target } = useGeneralSettings();
   const matesBy = useMatesBy();
   const [backgroundActivityDialogOpen, setBackgroundActivityDialogOpen] = useState(false);
   const [tokenStreamingWarningOpen, setTokenStreamingWarningOpen] = useState(false);
@@ -1285,7 +1318,8 @@ export function GeneralSettingsPanel() {
       </SettingsGroup>
 
       <SettingsGroup title="Reading">
-        <SettingsRow
+        <ServerSettingsRow
+          target={target}
           {...searchableSetting("response-streaming")}
           resetAction={resetTo(
             settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
@@ -1361,7 +1395,8 @@ export function GeneralSettingsPanel() {
       </SettingsGroup>
 
       <SettingsGroup title="While you are away">
-        <SettingsRow
+        <ServerSettingsRow
+          target={target}
           {...searchableSetting("background-activity")}
           {...(setByHand ? { description: "Set by hand" } : {})}
           resetAction={resetTo(canResetBackgroundActivity, "check in the background", () =>
@@ -1391,13 +1426,16 @@ export function GeneralSettingsPanel() {
                 value={resolvedBackgroundActivity.profile}
               />
               <BackgroundActivityAdvancedDialog
+                settings={settings}
+                updateSettings={updateSettings}
                 open={backgroundActivityDialogOpen}
                 onOpenChange={setBackgroundActivityDialogOpen}
               />
             </>
           }
         />
-        <SettingsRow
+        <ServerSettingsRow
+          target={target}
           {...searchableSetting("provider-update-checks")}
           resetAction={resetTo(
             settings.enableProviderUpdateChecks !==

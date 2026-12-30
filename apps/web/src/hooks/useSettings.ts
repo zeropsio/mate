@@ -321,6 +321,17 @@ function useUpdateSettingsTarget(environmentId: EnvironmentId | null) {
   return updateSettings;
 }
 
+export function useSettingsForTarget(
+  target: { readonly environmentId: EnvironmentId; readonly settings: ServerSettings } | null,
+) {
+  const settings = useMergedSettings<UnifiedSettings>(
+    target?.settings ?? DEFAULT_SERVER_SETTINGS,
+    undefined,
+  );
+  const updateSettings = useUpdateSettingsTarget(target?.environmentId ?? null);
+  return { settings, updateSettings };
+}
+
 export function useUpdateEnvironmentSettings(environmentId: EnvironmentId) {
   return useUpdateSettingsTarget(environmentId);
 }

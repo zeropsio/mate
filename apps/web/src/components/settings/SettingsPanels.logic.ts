@@ -1,6 +1,8 @@
+import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type {
   BackgroundActivityProfile,
   BackgroundActivitySettings,
+  EnvironmentId,
   ServerSettings,
   UnifiedSettings,
 } from "@t3tools/contracts";
@@ -13,6 +15,31 @@ import {
 } from "@t3tools/shared/backgroundActivitySettings";
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
+
+export function generalSettingsEnvironment(
+  selected: EnvironmentId | null,
+  primary: EnvironmentId | null,
+) {
+  return selected ?? primary;
+}
+
+export function generalSettingsTarget(
+  environment: {
+    readonly environmentId: EnvironmentId;
+    readonly connection: { readonly phase: EnvironmentConnectionPhase };
+    readonly serverConfig: { readonly settings: ServerSettings } | null;
+  } | null,
+  operate: boolean,
+) {
+  if (
+    !operate ||
+    environment?.connection.phase !== "connected" ||
+    environment.serverConfig === null
+  ) {
+    return null;
+  }
+  return { environmentId: environment.environmentId, settings: environment.serverConfig.settings };
+}
 
 export function hasChangedBackgroundActivitySettings(
   settings: Pick<
