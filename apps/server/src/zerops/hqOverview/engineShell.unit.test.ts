@@ -617,7 +617,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/engineOverview.ts | if (conversationAtWork(state)) return undefined; →
+// witness: apps/server/src/zerops/engineOverview.ts | if (view.activeRun !== null || conversationAtWork(state)) return undefined; →
 it.effect(
   "HO-RELEASESTANDS: A chat's release is asked for once the run that asked is over, since that run's end, and stays asked through the runs after it; breaks: the phone rings for a card the chat does not show yet, and again after each later turn",
   () =>
