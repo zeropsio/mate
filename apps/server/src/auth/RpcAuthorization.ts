@@ -41,12 +41,12 @@ type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
  *   content), the server's config and its settings
  *   (secrets masked), lifecycle, health, attention, telemetry, the crew's feed and pages, the
  *   tools list, update checks and grant extension.
- * - `work`: what Zerops' Full access gives — the container's files, refs, diffs and data (in the
- *   project: `callerFolders`), its live browser view, commands and personal runs, a workflow's
- *   script, process diagnostics.
+ * - `work`: what whoever has Full access to the project reads — the project's files, refs, diffs
+ *   (`callerFolders`) and data, the live browser view, a workflow's script, process diagnostics.
  * - `administer`: deploying a new version of the Mate.
  * - `operate`: what acts for the operator or through their agents and sign-ins — the Mate's own
- *   terminal, every engine write, MCP, crew and VCS write, file saves, attachments, agent sign-in, settings, the Mac.
+ *   terminal, every engine write, MCP, crew and VCS write, file saves, attachments, agent sign-in,
+ *   settings, the Mac.
  */
 const RPC_ACCESS = {
   [ORCHESTRATION_WS_METHODS.getWorkflowScript]: { scope: AuthOrchestrationReadScope, door: "work" },
@@ -214,8 +214,7 @@ const RPC_ACCESS = {
   [WS_METHODS.vcsRefreshStatus]: { scope: AuthOrchestrationReadScope, door: "work" },
   [WS_METHODS.vcsPull]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.vcsListRefs]: { scope: AuthOrchestrationReadScope, door: "work" },
-  // The review reads the container's Git (its working tree, refs and history): Full access, as
-  // Zerops gives its files (mate-hq spec/sign-in.md, "Read only").
+  // The review reads the project's Git: its working tree, refs and history.
   [WS_METHODS.reviewGetDiffPreview]: { scope: AuthReviewWriteScope, door: "work" },
   [WS_METHODS.reviewGetDiffFileContents]: { scope: AuthReviewWriteScope, door: "work" },
   [WS_METHODS.terminalOpen]: { scope: AuthTerminalOperateScope, door: "operate" },
@@ -292,10 +291,10 @@ const rpcReadAlongError = (requiredScope: AuthEnvironmentScope) =>
     requiredScope,
   });
 
-/** Why a door stays shut for a project role, as Zerops shuts the same thing for it. */
+/** Why a door stays shut for a project role. */
 const ROLE_DOOR_MESSAGES: Record<Exclude<MateDoor, "operate">, string> = {
   read: "Your role on this Mate's project does not let you see it.",
-  work: "Zerops gives this with Basic user or above on this Mate's project; your role there is Read only.",
+  work: "This takes Basic user or above on this Mate's project; your role there is Read only.",
   administer:
     "Zerops deploys with Basic user or above on this Mate's project; your role there is Read only.",
 };

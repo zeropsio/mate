@@ -109,8 +109,9 @@ because a Mate's container cannot build it.
 - **The Mate's hands in an app are a program of our own** (`connector/app-hands.swift`): keys go to that app alone, behind
   the person's windows, and a text is read back before it counts as typed. A shortcut and a click at a point need the
   app in front for a moment; it gives the front back.
-- **Only the Mate's owner writes to it**, but others who work in the project reach the computer through the Mate's
-  terminal. Read only on the project keeps them from it, but not the organization's Owners and Admins.
+- **Only the Mate's owner writes to it and has its terminal**, but whoever enters its server through Zerops reaches the
+  computer from there. Read only on the project keeps people out of the server, but not the organization's Owners and
+  Admins. The page says both where a computer is connected.
 - **A connected computer is its person's.** The Mate's record of it names the owner who connected it. The pass that ends
   the personal sign-ins of an owner who left (`ZeropsOffboarding.ts`) forgets their computers too, on both sides; a
   computer that is away is let go when it comes back. A record that names nobody is not judged: that computer stays

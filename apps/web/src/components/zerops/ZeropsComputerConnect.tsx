@@ -58,7 +58,7 @@ export interface Others {
 export const READ_ONLY_KEEPS_OUT =
   "Read only on the project keeps people out, but not Owners and Admins.";
 
-/** Whoever else can work in the project could reach the computer from there; nobody, no row. */
+/** Whoever else can work in the project can enter the Mate's server through Zerops; nobody, no row. */
 export function OthersRow({
   mateName,
   others,
@@ -81,7 +81,7 @@ export function OthersRow({
           <UsersIcon />
         </LogoTile>
       }
-      line={`Only you give ${mateName} work, but they could reach ${filesOnly ? "the files you exchange" : "your computer"} from the project's terminal. ${READ_ONLY_KEEPS_OUT}`}
+      line={`Only you give ${mateName} work, but they can get into its server through Zerops and could reach ${filesOnly ? "the files you exchange" : "your computer"} from there. ${READ_ONLY_KEEPS_OUT}`}
       lineWraps
       title={
         known

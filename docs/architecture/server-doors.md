@@ -8,7 +8,9 @@ glossary of `docs/internals/zerops/primer.md`; the roles they read are HQ's cont
 ## Callers
 
 A Zerops connection is opened by an HQ ticket, which carries an `entry` (operates or watches) and
-the person's Zerops `role` on the Mate's project. The callers every check is held against:
+the person's Zerops `role` on the Mate's project. A Mate's web is its owner's way into its server:
+the role opens the project, never the server (`mateReach`, "reach" in the primer). The callers every
+check is held against:
 
 | Caller                  | Ticket                              | Doors                           |
 | ----------------------- | ----------------------------------- | ------------------------------- |
@@ -53,9 +55,9 @@ everybody. A new call that takes a path from its caller asks `callerFolders`.
 
 ### The terminal
 
-The Mate's terminal is its operator's: all nine calls stand behind the operate door. Zerops's own
-terminal and SSH stay every project member's with Full access; the Mate decides only its web's. A
-hand-over ends the former owner's view and what runs in the terminals they opened; a refused key
+The Mate's terminal is its operator's: all nine calls stand behind the operate door. Others with
+Full access to the project enter the server through Zerops's own terminal and SSH, which the Mate
+does not decide; whoever does can copy a sign-in kept there. A hand-over ends the former owner's view and what runs in the terminals they opened; a refused key
 ends the view alone (`AU-HANDOVER`, `AU-TERMINAL-HANDOVER`). A Mate nobody owns yet is operated by
 whoever may claim it, terminal included, until someone does.
 

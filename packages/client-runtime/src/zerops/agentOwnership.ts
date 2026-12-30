@@ -10,8 +10,8 @@ import type { ZeropsAgentLoginPhase, ZeropsUserId } from "@t3tools/contracts";
  * your own containers is like two of your own computers; a colleague using
  * your login, or a service that other people can reach standing on it, is not.
  *
- * A Zerops project, though, has members. Anyone who can open the Mate can take
- * a turn, and the turn spends whoever's identity happens to be signed in.
+ * A Mate, though, passes from one owner to another, and a turn spends whoever's
+ * identity happens to be signed in.
  *
  * ## It is a gate now, not a disclosure
  *

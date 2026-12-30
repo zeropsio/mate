@@ -65,12 +65,8 @@ export const AuthOrchestrationReadScope = "orchestration:read" as const;
 export const AuthOrchestrationOperateScope = "orchestration:operate" as const;
 export const AuthTerminalOperateScope = "terminal:operate" as const;
 /**
- * Run a command in the environment's container and read its output.
- *
- * Not part of the standard client set: a pairing token handed to a laptop
- * must not carry it. It is granted where the door already proves the caller
- * has that reach by other means - a member of the Zerops project this
- * container belongs to, who can already open a shell in it.
+ * Update the Mate (`zerops.mate.update`). Not part of the standard client set: a pairing token
+ * handed to a laptop must not carry it.
  */
 export const AuthExecOperateScope = "exec:operate" as const;
 export const AuthReviewWriteScope = "review:write" as const;
@@ -97,14 +93,12 @@ export const AuthStandardClientScopes = [
 ] as const;
 /**
  * What a Mate's own client asks for when it exchanges its bootstrap
- * credential: the standard set plus command execution.
+ * credential: the standard set plus the Mate's update.
  *
  * Not the same list as {@link AuthStandardClientScopes}, and deliberately so.
  * The standard set is what a pairing token handed to some other device
  * carries, and `exec:operate` must stay off that. A Mate client gets it
- * because its door already proved the caller is a member of the container's
- * Zerops project, who can open a shell in it through code-server and through
- * the agent anyway.
+ * where its ticket's role may deploy the Mate.
  *
  * It has to be exactly what the door grants (`ZeropsIdentityGate`): the token
  * exchange refuses a request for any scope the grant does not carry, so a

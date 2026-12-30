@@ -15,10 +15,8 @@
  *   explicitly as the command, which is then their choice and visible as such.
  * - it answers only inside a Zerops project. Elsewhere the environment reports
  *   that it does not offer command execution, so adding this capability changes
- *   nothing for an ordinary `t3 serve`. The scope that reaches it
- *   (`exec:operate`) is likewise granted only by the Zerops identity door,
- *   where the caller is a project member who can already open a shell in this
- *   container by other means.
+ *   nothing for an ordinary `t3 serve`. No RPC reaches it: a person's
+ *   commands go through the terminal, which is the Mate's owner's.
  *
  * @module zerops/ExecService
  */

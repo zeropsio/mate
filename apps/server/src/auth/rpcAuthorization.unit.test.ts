@@ -126,7 +126,7 @@ const admitted = (connections: Connections.ZeropsConnections["Service"], ticket:
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | admission.entry === "operates" && actingNow === "acts" ? "operates" : "reads"; → actingNow === "acts" ? "operates" : "reads";
 it.effect(
-  "AU22: A connection's RPC is admitted by its door from its ticket's role and the conversation's standing: Zerops' Read-only view from Read-only, the container's reads and runs from Basic user, the conversation's and the Mate's own verbs and its terminal only to whom HQ lets operate while they act; breaks: a Read-only colleague reads the container's files, a Basic-user colleague is refused the project's files, or a colleague sends in the owner's conversation or types in the owner's terminal",
+  "AU22: A connection's RPC is admitted by its door from its ticket's role and the conversation's standing: Zerops' Read-only view from Read-only, the project's reads from Basic user, the conversation's and the Mate's own verbs and its terminal only to whom HQ lets operate while they act; breaks: a Read-only colleague reads the project's files, a Basic-user colleague is refused them, or a colleague sends in the owner's conversation or types in the owner's terminal",
   () =>
     Effect.gen(function* () {
       const connections = yield* registry({

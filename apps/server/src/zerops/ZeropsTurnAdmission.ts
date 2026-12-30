@@ -13,9 +13,9 @@
  *
  * The record is what this server saw: the person whose session started the
  * sign-in that succeeded here, kept beside the logins' homes
- * (`zeropsSignIns`). A personal credential without a recorded signer counts as signed out. It is a
- * guardrail, not a lock — whoever can write in this container can rewrite it,
- * and already holds the login's credential (`ZeropsProjectSigners`).
+ * (`zeropsSignIns`). A personal credential without a recorded signer counts as signed out. Whoever
+ * enters the container through Zerops can rewrite the record, and can copy the login's credential
+ * as well (`ZeropsProjectSigners`).
  *
  * A press on the crew that runs or changes it without starting a turn at once
  * — a task queued, a run resumed, a job changed — is judged by

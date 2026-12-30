@@ -1119,7 +1119,7 @@ export function CanDo({
               <UsersIcon />
             </LogoTile>
           }
-          line={`Only you write to your Mate, but its terminal reaches your computer too. ${READ_ONLY_KEEPS_OUT}`}
+          line={`Only you write to your Mate, but they can get into its server through Zerops and could reach your computer from there. ${READ_ONLY_KEEPS_OUT}`}
           lineWraps
           title="Others in this project"
         />

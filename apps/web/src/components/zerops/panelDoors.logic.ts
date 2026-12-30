@@ -26,7 +26,7 @@ const PANEL_DOORS = {
   vault: "read",
   // What Zerops shows Read only of the Mate's own project: its services, their use and cost.
   services: "read",
-  // The container's own: what Zerops gives Full access (its file browser, SSH terminal, code).
+  // The project's own, for whoever has Full access to it.
   files: "work",
   file: "work",
   git: "work",

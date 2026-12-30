@@ -632,7 +632,7 @@ const NO_PROJECTS: AccessProjects = [];
 
 /**
  * Who else can work in a Mate's project, by name: they are not its owner, so they give it no work,
- * but its container is open to them. `undefined` while that is read.
+ * but Zerops opens its server to them. `undefined` while that is read.
  */
 export function useOthersAtWork(
   projectId: string | undefined,

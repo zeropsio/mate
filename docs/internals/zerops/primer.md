@@ -82,10 +82,16 @@
   could not sign out and tries again until they are (`ZeropsOffboarding`).
 - A person's **reach** in a Mate (`mateReach`) opens four **doors** from two answers of HQ's
   ticket: whether they operate its conversation, and their Zerops role on its project. **read** is
-  the conversation and what Zerops shows Read only; **work** is what Zerops' Full access gives,
-  the project's files, data and runs; **administer** deploys the Mate; **operate** is the
-  conversation's and the Mate's own verbs, its terminal and its files outside the project, for whom
-  HQ lets operate while they act.
+  the conversation and what Zerops shows Read only; **work** is the project's files, Git and data,
+  for whoever has Full access to the project; **administer** deploys the Mate, for the same people;
+  **operate** is the conversation's and the Mate's own verbs, its terminal and its files outside the
+  project, for whom HQ lets operate while they act.
+- A Mate's web is its owner's way into its server. Others with Full access to the project read its
+  conversation and the project's files there; its terminal and the rest of the server are its
+  owner's. Mate does not keep the project's people out of the server: they enter through Zerops,
+  which is theirs. That Zerops opens something is no reason for Mate to open it too: every way in
+  that Mate itself gives is decided by whose Mate it is. A Mate without an owner is operated by
+  whoever may claim it, until somebody does.
 - A **persona** is standing instructions for how a coding agent works and talks: a Mate's, in its
   chats outside a crew, or a crewmate's own, in that crewmate's conversation. It starts from a
   **persona template**, Zerops's own or one an organization keeps in HQ, or is written by hand. A

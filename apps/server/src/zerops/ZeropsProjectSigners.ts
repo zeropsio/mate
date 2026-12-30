@@ -5,9 +5,9 @@
  *
  * An agent CLI's credential is a *personal* one: under the vendors' consumer
  * terms a subscription login is yours to use on your own machines and nobody
- * else's. A Zerops project has members, though, and everyone who can open this
- * Mate reaches the same agent — so the product has to know whose identity a
- * turn is about to spend, and refuse the ones that are not theirs (D6).
+ * else's. A Zerops project has members, though, and a Mate passes from one owner
+ * to another — so the product has to know whose identity a turn is about to
+ * spend, and refuse the ones that are not theirs (D6).
  *
  * The record is what this server saw: the person whose door session started
  * the sign-in that succeeded here (`ZeropsAgentLogin`), kept in the server's
@@ -15,12 +15,10 @@
  * member writes it by API, and neither does the app. Forging it needs access to
  * this container, which already holds the login's credential.
  *
- * Said out loud, because it matters: this is a guardrail, not a lock. Everyone
- * who can open a Mate can also write in it and open a terminal as the agent's
- * user, so any of them could copy the credential file. What D6 buys is that an
- * org owner or admin does not run a colleague's agent by habit or by accident,
- * and that there is a record of who signed it in. It does not claim to stop
- * theft.
+ * Mate's web gives nobody but the Mate's owner its terminal or its files outside
+ * the project (`mateReach`). Whoever enters the container through Zerops can
+ * still copy the credential file, and this record does not stop that: it keeps
+ * a turn from spending somebody else's login, and says who signed it in.
  *
  * ## Who may still use it
  *
