@@ -34,6 +34,7 @@ export interface SettingsReadScope<Hosts> {
 }
 
 interface SettingsReadPorts {
+  readonly orgId: string;
   readonly store: AccountStore;
   readonly api: HqApi;
   readonly makeId: () => string;
@@ -59,7 +60,7 @@ export function makeSettingsReadHosts<Hosts extends Record<string, { readonly cl
         target,
         settingsReadHost: (api, kind) => {
           if (shown?.scope !== scope || api !== target.api) return null;
-          return (hosts[kind] ??= factories[kind]({ store, api, makeId }));
+          return (hosts[kind] ??= factories[kind]({ store, api, orgId: target.orgId, makeId }));
         },
       };
       let stop = () => {};

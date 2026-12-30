@@ -1,4 +1,5 @@
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
+import { publicKey } from "./hq/browserKey.ts";
 import { browserStanding, type BrowserStanding } from "./hq/browserStanding.ts";
 import { makeHqApi } from "./hq/client.ts";
 import type { StructureSocketHandlers } from "./hq/structureSocket.ts";
@@ -30,6 +31,7 @@ function page(initial: BrowserStanding | null = null, restored: Held | null = nu
   const doors: Array<[boolean, boolean]> = [];
   const used: boolean[] = [];
   const state = {
+    press: async (_init: RequestInit) => new Response(null, { status: 204 }),
     beforeRead: async () => {},
     now: 0,
     ended: 0,
@@ -66,6 +68,7 @@ function page(initial: BrowserStanding | null = null, restored: Held | null = nu
         return { send() {}, close() {} };
       },
       browser: {
+        userId: "person",
         prove: async () => ({ proof: true }),
         standing,
         ended: () => {
@@ -96,6 +99,9 @@ function page(initial: BrowserStanding | null = null, restored: Held | null = nu
           case "/api/me/browsers":
             state.lists++;
             return state.list(init!.signal!);
+          case "/api/me/browsers/phone/confirm":
+          case "/api/me/browsers/phone":
+            return state.press(init!);
           case "/api/session":
             if (init?.method === "DELETE" && bearer === "Bearer session-1") state.deleted++;
             return new Response(null, { status: 204 });
@@ -130,7 +136,7 @@ it("ZV-SESSIONMOVE: A renewal moves the waiting call, writes, tickets and socket
   expect(p.kept()?.expiresAtMs).toBe(2 * end);
 });
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | kept.proved !== true → kept.proved === true
+// witness: packages/client-runtime/src/zerops/hq/client.ts | needsProof = browser !== undefined && !named → needsProof = browser !== undefined && named
 it("ZV-RESTOREPROOF: HQ takes a kept session before one background proof and the next load skips that proof", async () => {
   const p = page(null, old);
   const answer = Promise.withResolvers<Response>();
@@ -235,7 +241,8 @@ it("ZV-RELOADDOUBT: A kept unnamed session of a doubted browser is checked befor
   const p = page(doubted, { ...old, proved: false });
   const api = p.load();
   await api.structure();
-  await vi.waitFor(() => expect(p.ended).toBe(1));
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(p.ended).toBe(1);
   expect(p.doors).toEqual([[true, false]]);
   await expect(api.structure()).rejects.toMatchObject({ code: "browser_signed_out" });
   expect(p.doors).toHaveLength(1);
@@ -319,4 +326,88 @@ it("ZV-BROWSERLIST: The browser list skips unreadable entries and keeps the rema
     JSON.stringify(result.browsers[0], Object.keys(row).sort()) ===
       JSON.stringify(row, Object.keys(row).sort()),
   ).toBe(true);
+});
+
+const shown = { id: "phone", key: "sample", number: "14", code: "019067" };
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | mate-browser-yes-v1 → mate-browser-door-v1
+it("ZV-BROWSERYES: Confirmation signs the person, both keys and the number with this browser's private key", async () => {
+  const p = page(known, { ...old, proved: true });
+  const own = (await publicKey())!;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    Buffer.from(own, "base64url"),
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["verify"],
+  );
+  let verified = false;
+  p.press = async (init) => {
+    const { signature } = JSON.parse(String(init.body));
+    verified =
+      init.method === "POST" &&
+      (await crypto.subtle.verify(
+        { name: "ECDSA", hash: "SHA-256" },
+        key,
+        Buffer.from(signature, "base64url"),
+        new TextEncoder().encode(`mate-browser-yes-v1|person|${own}|sample|14`),
+      ));
+    return new Response(null, { status: 204 });
+  };
+  await p.load().confirmBrowser(shown.id, shown);
+  expect(verified).toBe(true);
+});
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | expected !== code → expected === code
+it("ZV-BROWSERCOMPARE: A changed key, number or browser stops confirmation before signing or calling HQ", async () => {
+  const p = page(known);
+  const api = p.load();
+  const sign = crypto.subtle.sign;
+  let signed = 0;
+  crypto.subtle.sign = (...args) => {
+    signed++;
+    return sign.call(crypto.subtle, ...args);
+  };
+  try {
+    for (const changed of [{ key: "other" }, { number: "15" }, { id: "other" }]) {
+      const result = await api
+        .confirmBrowser(shown.id, { ...shown, ...changed })
+        .catch((cause: unknown) => cause);
+      expect(result).toMatchObject({
+        code: "browser_code_changed",
+        message: "The code changed. Compare it again.",
+      });
+    }
+    expect(signed).toBe(0);
+    expect(p.doors.length).toBe(0);
+  } finally {
+    crypto.subtle.sign = sign;
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | sessionPolicy === "browser" → sessionPolicy === "no-retry"
+it("ZV-BROWSERPROOF: Confirm and sign out renew an unproven session once and a second refusal asks for a reload", async () => {
+  for (const confirm of [true, false]) {
+    for (const again of [true, false]) {
+      const p = page(known, { ...old, proved: true });
+      const api = p.load();
+      const calls: boolean[] = [];
+      p.press = async (init) => {
+        calls.push(
+          init.method === (confirm ? "POST" : "DELETE") &&
+            new Headers(init.headers).get("Authorization") ===
+              (calls.length ? "Bearer session-1" : "Bearer old"),
+        );
+        return calls.length === 1 || again
+          ? Response.json({ code: "browser_unproven" }, { status: 403 })
+          : new Response(null, { status: 204 });
+      };
+      const result = confirm ? api.confirmBrowser(shown.id, shown) : api.endBrowser(shown.id);
+      if (again)
+        await expect(result).rejects.toMatchObject({ message: "Reload Mate here to confirm it" });
+      else await result;
+      expect(p.doors).toEqual([[true, true]]);
+      expect(calls).toEqual([true, true]);
+    }
+  }
 });

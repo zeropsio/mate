@@ -328,6 +328,12 @@ a denied scope purges that scope's facts; neither keeps them. The account keeps 
 For a new or doubted browser, the client opens an unnamed session and signs out only if HQ’s list omits the browser. A Mate's socket closed `4401` asks HQ for a new ticket at once, and only HQ's answer
 says what follows: a Mate's close code never signs anyone out.
 
+- The shown organization’s `other-waits` scope carries `waits-in:` counts (`hqOtherWaits`),
+  `muted-in:` choices (`hqMutedOrganizations`) and the person’s `new-browser:` records
+  (`hqNewBrowsers`). Browser notices hold that scope even with one organization and before the menu fills.
+  HQ’s account list (`hqBrowsers`) supplies the proved browser and the keys for confirmation.
+  A live withdrawal ends the question. Only the list can resolve a press whose answer was lost.
+
 ## Where a fact lives
 
 1. A **fact** is one answer to one question about one object (a project, a Mate, a place, a

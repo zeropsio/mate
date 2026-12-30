@@ -43,6 +43,7 @@ import { makeHqExecutor } from "../operations/executors/hq.ts";
 import { waitForOperationApplied } from "../operations/applied.ts";
 import { appWork } from "../projections/appWork.ts";
 import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
+import { browserRead, liveBrowsers } from "../projections/hqBrowsers.ts";
 import { otherWaits } from "../projections/hqOtherWaits.ts";
 import { hqAppDetail } from "../projections/hqAppDetail.ts";
 import { hqReleaseReview } from "../projections/hqReleaseReview.ts";
@@ -2822,7 +2823,8 @@ it.effect(
     Effect.gen(function* () {
       const scope = { kind: "other-waits" as const };
       const { store, fixture, link, fiber } = yield* opened("org");
-      link.demandDetail(otherWaitsDemand("org"));
+      for (const demand of browserRead.demand!(readsOfState(store.state()), "org"))
+        link.demandDetail(demand);
       const ready = (of: Parameters<typeof scopeReady>[0]) => {
         const said = scopeReady(of);
         return { ...said, core: { ...said.core, otherWaits: 1 } };
@@ -2836,11 +2838,18 @@ it.effect(
           { key: "waits-in:fox", value: { id: "fox", count: 2 } },
           { key: "waits-in:leaf", value: { id: "leaf" } },
           { key: "muted-in:leaf", value: { id: "leaf" } },
+          {
+            key: "new-browser:phone",
+            value: { id: "phone", code: "019067", firstUsedAt: "2026-01-01" },
+          },
         ],
         removals: [],
       });
       yield* fixture.send(ready(scope));
       yield* settle;
+      expect(liveBrowsers.derive(readsOfState(store.state()), "org")?.map((row) => row.id)).toEqual(
+        ["phone"],
+      );
       expect(otherWaits.derive(readsOfState(store.state()), "org")).toEqual({
         fox: { count: 2, muted: false },
         leaf: { count: "unknown", muted: true },

@@ -1000,6 +1000,14 @@ export type HqOtherWaits = typeof HqOtherWaits.Type;
 /** An organization the person muted, the shown one too: it says nothing while they are in another. */
 export const HqMutedOrganization = Schema.Struct({ id: Schema.String });
 export type HqMutedOrganization = typeof HqMutedOrganization.Type;
+
+export const HqNewBrowser = Schema.Struct({
+  id: Schema.NonEmptyString,
+  name: Schema.optionalKey(Schema.String),
+  code: Schema.NonEmptyString,
+  firstUsedAt: Schema.String,
+});
+export type HqNewBrowser = typeof HqNewBrowser.Type;
 export const HqNavigationChange = NavigationChangeRecord.pipe(
   Schema.decodeTo(
     Schema.toType(NavigationChangeRecord),

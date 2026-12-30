@@ -59,6 +59,7 @@ function client(bodies: Body[], refuseFirst = false) {
       throw new Error("Unexpected socket");
     },
     browser: {
+      userId: "user",
       prove: (token: string) => prove(token, name),
       standing: { read: () => null, keep() {}, forget() {}, doubt() {} },
       ended() {},
@@ -324,6 +325,7 @@ it("ZV-BOOTDOUBT: After a reload the boot door leaves a doubted browser unnamed 
     reloadRequired() {},
     accessToken: async () => ({ token: "access", expiresAt: "2099-01-01T00:00:00Z" }),
     browser: {
+      userId: "user",
       prove: async () => ({ proof: true }),
       standing: { read: () => standing, keep() {}, doubt() {}, forget() {} },
       ended: () => {

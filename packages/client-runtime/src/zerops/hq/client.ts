@@ -5,7 +5,7 @@ import {
   type BrowserStanding,
   type browserStanding,
 } from "./browserStanding.ts";
-import type { DoorBrowser } from "./browserKey.ts";
+import { browserCode, publicKey, signText, type DoorBrowser } from "./browserKey.ts";
 import { ObserveCredential } from "./observeCredential.ts";
 import type { ReadAccessOutcome } from "./readAccess.ts";
 import { type HqProblem, HqRefusal } from "@t3tools/shared/hqProblems";
@@ -959,6 +959,11 @@ export interface HqAppTasksRead {
 
 export interface HqApi {
   readonly browsers: (signal?: AbortSignal) => Promise<HqBrowsers>;
+  readonly confirmBrowser: (
+    id: string,
+    shown: Required<Pick<HqBrowser, "id" | "key" | "number" | "code">>,
+  ) => Promise<void>;
+  readonly endBrowser: (id: string) => Promise<void>;
   readonly thisBrowser: () => BrowserStanding | null;
   readonly gitTargetWrite: (
     requestId: string,
@@ -2333,6 +2338,7 @@ export function makeHqApi(input: {
   readonly address: string;
   readonly fetch: FetchImplementation;
   readonly browser?: {
+    readonly userId: string;
     readonly prove: (accessToken: string) => Promise<object>;
     readonly standing: ReturnType<typeof browserStanding>;
     readonly ended: () => void;
@@ -2571,8 +2577,8 @@ export function makeHqApi(input: {
         }
       })
       .catch((cause: unknown) => {
-        if (!(cause instanceof HqError) || cause.code !== "browser_signed_out") return;
-        if (session !== held) return;
+        if (session !== held || !(cause instanceof HqError) || cause.code !== "browser_signed_out")
+          return;
         input.kept?.forget(token);
         session = Promise.reject(cause);
         session.catch(() => undefined);
@@ -2602,7 +2608,7 @@ export function makeHqApi(input: {
     init: RequestInit = {},
     write = false,
     browse = false,
-    sessionPolicy: "normal" | "no-retry" | "existing-once" = "normal",
+    sessionPolicy: "normal" | "no-retry" | "existing-once" | "browser" = "normal",
   ): Promise<HqAnswer> => {
     let renewed = false;
     for (;;) {
@@ -2637,6 +2643,17 @@ export function makeHqApi(input: {
         return response;
       } catch (cause) {
         if (sessionPolicy === "existing-once") throw cause;
+        if (
+          sessionPolicy === "browser" &&
+          !renewed &&
+          cause instanceof HqError &&
+          cause.status === 403 &&
+          cause.code === "browser_unproven"
+        ) {
+          renewed = true;
+          if (session === held) await renew(held, token);
+          continue;
+        }
         if (!(cause instanceof HqError && accessEnded(cause) === "session-ended")) throw cause;
         drop(held, token);
         if (sessionPolicy === "no-retry" || renewed || unproven.has(held)) throw cause;
@@ -2796,6 +2813,45 @@ export function makeHqApi(input: {
         ...list,
         browsers: list.browsers.flatMap((row) => Option.toArray(readBrowser(row))),
       };
+    },
+    confirmBrowser: async (id, { id: drawn, key, number, code }) => {
+      const unproven = () =>
+        new HqError({
+          kind: "refused",
+          code: "browser_unproven",
+          message: hqRefusalWords({ code: "browser_unproven", reason: undefined }),
+        });
+      const expected = await browserCode(key, number).catch(() => {
+        throw unproven();
+      });
+      if (id !== drawn || expected !== code)
+        throw new HqError({
+          kind: "refused",
+          code: "browser_code_changed",
+          message: "The code changed. Compare it again.",
+        });
+      const own = await publicKey();
+      const signature =
+        browser &&
+        own &&
+        (await signText(`mate-browser-yes-v1|${browser.userId}|${own}|${key}|${number}`));
+      if (!signature) throw unproven();
+      await authorized(
+        `/api/me/browsers/${encodeURIComponent(id)}/confirm`,
+        { method: "POST", body: JSON.stringify({ signature }) },
+        true,
+        false,
+        "browser",
+      );
+    },
+    endBrowser: async (id) => {
+      await authorized(
+        `/api/me/browsers/${encodeURIComponent(id)}`,
+        { method: "DELETE" },
+        true,
+        false,
+        "browser",
+      );
     },
     structure: structureOf,
     mateTicket: async (projectId, signal, options) =>

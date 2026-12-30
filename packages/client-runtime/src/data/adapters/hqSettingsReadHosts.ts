@@ -1,5 +1,6 @@
 import type { AccountStore } from "../store.ts";
 import { makeActivity } from "./hqActivity.ts";
+import { makeBrowsers } from "./hqBrowsers.ts";
 import { makeBell } from "./hqBellDevices.ts";
 import { makeArtifacts } from "./hqArtifacts.ts";
 import { makeAutomationSettings } from "./hqAutomation.ts";
@@ -23,6 +24,7 @@ const factories = {
   artifacts: makeArtifacts,
   automation: makeAutomationSettings,
   bell: makeBell,
+  browsers: makeBrowsers,
   gitCredentials: makeGitCredentials,
   newProjectAccess: makeNewProjectAccess,
   observeCredential: makeObserveCredential,

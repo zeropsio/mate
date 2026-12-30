@@ -126,6 +126,7 @@ export function accountHqApi(
     isCurrent,
     accessToken,
     browser: {
+      userId: accountId,
       prove: (token) => prove(token, doorBrowserName()),
       standing: keptBrowserStanding(hq.address),
       ended: () => {

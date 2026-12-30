@@ -1152,6 +1152,7 @@ export function hqNavigationLink(options: {
                           core.appWork ?? null,
                           core.mateComputers ?? null,
                           core.waits ?? null,
+                          core.otherWaits ?? null,
                         ]),
                       ),
                     },

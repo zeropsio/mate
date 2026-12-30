@@ -26,6 +26,8 @@ import { mateArchiveFamily } from "./mateArchive.ts";
 import { mateVcsFamily } from "./mateVcs.ts";
 import { hqGitCredentialsFamily, hqGitCredentialRequestFamily } from "./hqGitCredentials.ts";
 import { hqAiKeyRequestFamily, hqAiKeysFamily, hqIntakeRevealFamily } from "./hqAutomation.ts";
+import { hqNewBrowsersFamily } from "./hqNewBrowsers.ts";
+import { hqBrowsersFamily } from "./hqBrowsers.ts";
 import { hqBellDevicesFamily } from "./hqBellDevices.ts";
 import { hqMutedOrganizationsFamily } from "./hqMutedOrganizations.ts";
 import { hqOtherWaitsFamily } from "./hqOtherWaits.ts";
@@ -197,6 +199,8 @@ export const FAMILIES = defineFamilies([
   hqTierTagsFamily,
   hqTierTagsRequestFamily,
   hqBellDevicesFamily,
+  hqBrowsersFamily,
+  hqNewBrowsersFamily,
   hqVoiceUsageFamily,
   hqAssistantRequestFamily,
   hqMutedOrganizationsFamily,

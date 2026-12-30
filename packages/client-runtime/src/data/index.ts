@@ -1017,3 +1017,5 @@ export {
 
 export { mateSignIn } from "./projections/mate/mateSignIn.ts";
 export { hqDetailTarget } from "./projections/hqDetailTarget.ts";
+export { browserRead, browserView } from "./projections/hqBrowsers.ts";
+export type { BrowserPress } from "./adapters/hqBrowsers.ts";
