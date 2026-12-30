@@ -41,7 +41,7 @@ function TakeOverRow({
   item,
   member,
   people,
-  grants,
+  grantRead,
   busy,
   replacing,
   onReplace,
@@ -49,12 +49,13 @@ function TakeOverRow({
   readonly item: HqTakeOverItem;
   readonly member: string;
   readonly people: ReadonlyArray<TakeOverPerson>;
-  readonly grants: ProjectGrantsRead["grants"];
+  readonly grantRead: ProjectGrantsRead | undefined;
   readonly busy: boolean;
   /** The operation this viewer's replace of it started, while the list still holds it. */
   readonly replacing: HqTakeOverStarted["kind"] | undefined;
   readonly onReplace: (ownerUserId?: string) => void;
 }) {
+  const grants = grantRead?.status === "ready" ? grantRead.grants : undefined;
   const byMember = grants && new Map(grants.map((grant) => [grant.clientUserId, grant]));
   const candidates = people
     .filter(({ userId }) => userId !== member)
@@ -178,7 +179,7 @@ export function MemberTakeOverView({
               {list.list.items.map((item) => (
                 <TakeOverRow
                   busy={working}
-                  grants={grants?.[item.projectId]?.grants}
+                  grantRead={grants?.[item.projectId]}
                   item={item}
                   key={item.tokenId}
                   member={member}

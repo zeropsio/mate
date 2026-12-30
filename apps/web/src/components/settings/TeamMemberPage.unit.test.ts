@@ -4,6 +4,7 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
+import type { ProjectGrantsRead } from "@t3tools/client-runtime/data";
 import { act, createElement, type ComponentProps } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it } from "vite-plus/test";
@@ -272,8 +273,7 @@ it("TI-TAKEOVER-PICK: A leaver's key on another person's Mate stays with them, o
   }
 });
 
-// witness: apps/web/src/components/settings/MemberTakeOver.tsx | cannotOpen(person.membership, byMember) → cannotOpen(person.membership, undefined)
-it("TI-TAKEOVER-ACCESS: A key cannot stay with or go to someone who can only read its project or has no access.", () => {
+function takeOverWithGrants() {
   const { takeOver } = teamMemberFixtures["member-take-over"].state.detail;
   const item = takeOver.read.list.list.items.find(
     (key) => key.kind === "mate-key" && key.ownerUserId !== takeOver.member,
@@ -284,13 +284,13 @@ it("TI-TAKEOVER-ACCESS: A key cannot stay with or go to someone who can only rea
   }));
   const owner = people.find((person) => person.userId === item.ownerUserId)!;
   const next = people.find((person) => person !== owner && person.userId !== takeOver.member)!;
-  const page = (roleCode: string) => {
+  const page = (roleCode: string, status: ProjectGrantsRead["status"] = "ready") => {
     const props = {
       ...takeOver,
       people,
       grants: {
         [item.projectId]: {
-          status: "ready" as const,
+          status,
           grants: [
             { clientUserId: owner.membership.id, roleCode: "READ_ONLY" },
             { clientUserId: next.membership.id, roleCode },
@@ -300,6 +300,34 @@ it("TI-TAKEOVER-ACCESS: A key cannot stay with or go to someone who can only rea
     };
     return createElement(MemberTakeOverView, props);
   };
+  return { item, next, page };
+}
+
+// witness: apps/web/src/components/settings/MemberTakeOver.tsx | grantRead?.status === "ready" ? grantRead.grants : undefined → grantRead?.grants
+it("TI-TAKEOVER-REFRESH: A retained read-only grant cannot block Replace while the refresh is pending or has failed.", () => {
+  const { item, page } = takeOverWithGrants();
+  let view!: ReactTestRenderer;
+  act(() => {
+    view = create(page("ADMIN"));
+  });
+  try {
+    for (const [status, disabled] of [
+      ["failed", false],
+      ["loading", false],
+      ["ready", true],
+    ] as const) {
+      act(() => view.update(page("ADMIN", status)));
+      const row = view.root.find((node) => node.props.item === item);
+      expect(row.findByType(Button).props.disabled).toBe(disabled);
+    }
+  } finally {
+    act(() => view.unmount());
+  }
+});
+
+// witness: apps/web/src/components/settings/MemberTakeOver.tsx | cannotOpen(person.membership, byMember) → cannotOpen(person.membership, undefined)
+it("TI-TAKEOVER-ACCESS: A key cannot stay with or go to someone who can only read its project or has no access.", () => {
+  const { item, next, page } = takeOverWithGrants();
   let view!: ReactTestRenderer;
   act(() => {
     view = create(page("ADMIN"));
