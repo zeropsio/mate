@@ -39,6 +39,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "rea
 import { prefersReducedMotion } from "../../lib/reducedMotion";
 import { useHourClock } from "../../hooks/useHourClock";
 import { cn } from "../../lib/utils";
+import type { DoorPresses } from "../../zerops/computerDoor";
 import { useSecondsNowMs } from "../../zerops/useNowMs";
 import { ExpandedImageDialog } from "../chat/ExpandedImageDialog";
 import type { ExpandedImagePreview } from "../chat/ExpandedImagePreview";
@@ -62,6 +63,7 @@ import {
   type ComputerMay,
   type WindowRefusal,
 } from "./computer.logic";
+import { DoorRow, letIn, useDoorStands } from "./ZeropsComputerDoor";
 import { LiveFrameViewer, type LiveFrameKey } from "./LiveFrameViewer";
 import { ConnectSteps, READ_ONLY_KEEPS_OUT, YOURS } from "./ZeropsComputerConnect";
 
@@ -432,25 +434,46 @@ const whyNot = ({ took, refused }: ComputerActed, unheard: string): string | und
 export function useComputerPress(onAct: ComputerAct, unheard: string) {
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | undefined>(undefined);
-  const press = (act: ComputerPress) => {
+  const run = (doing: () => Promise<ComputerActed>) => {
     setBusy(true);
     setRefused(undefined);
-    void onAct(act)
+    void doing()
       .then((acted) => setRefused(whyNot(acted, unheard)))
       .finally(() => setBusy(false));
   };
-  return { busy, refused, press };
+  return { busy, refused, run, press: (act: ComputerPress) => run(() => onAct(act)) };
 }
 
 /** A computer of a system, spoken of from elsewhere, and where the connector stands on it. */
-const THERE: Record<ComputerSystem, { readonly called: string; readonly sign: ReactNode }> = {
-  mac: { called: "that Mac", sign: "from the Zerops Mate Connector in its menu bar" },
-  windows: { called: "that PC", sign: "from the Zerops Mate Connector beside its clock" },
+export const THERE: Record<
+  ComputerSystem,
+  {
+    readonly called: string;
+    readonly sign: ReactNode;
+    /** Where the same sign lets a Mate in again. */
+    readonly letIn: ReactNode;
+  }
+> = {
+  mac: {
+    called: "that Mac",
+    sign: "from the Zerops Mate Connector in its menu bar",
+    letIn: "from the Zerops Mate Connector in its menu bar",
+  },
+  windows: {
+    called: "that PC",
+    sign: "from the Zerops Mate Connector beside its clock",
+    letIn: "from the Zerops Mate Connector beside its clock",
+  },
   linux: {
     called: "that computer",
     sign: (
       <>
         with <code className="whitespace-nowrap">mate-connector lend</code> in its terminal
+      </>
+    ),
+    letIn: (
+      <>
+        with <code className="whitespace-nowrap">mate-connector let-in</code> in its terminal
       </>
     ),
   },
@@ -505,6 +528,7 @@ function StoppedRow({
   system,
   mateName,
   onAct,
+  onLetIn,
 }: {
   /** The Stop, named by when it was pressed. */
   readonly stopped: number;
@@ -514,9 +538,11 @@ function StoppedRow({
   readonly system: ComputerSystem;
   readonly mateName: string;
   readonly onAct: ComputerAct;
+  /** Where the computer's door is in force this browser's signed yes ends a Stop; null: only the computer does. */
+  readonly onLetIn: (() => Promise<ComputerActed>) | null | undefined;
 }) {
   const clock = useHourClock();
-  const { busy, refused, press } = useComputerPress(
+  const { busy, refused, press, run } = useComputerPress(
     onAct,
     `${mateName} did not answer. Try again.`,
   );
@@ -526,17 +552,21 @@ function StoppedRow({
   return (
     <Row
       control={
-        <Button
-          aria-busy={busy || undefined}
-          disabled={busy}
-          onClick={() => press({ kind: "go-on", stopped })}
-          size="sm"
-          variant="secondary"
-        >
-          <SpinnerOver waitsFor={busy ? `Letting ${mateName} go on` : undefined}>
-            {`Let ${mateName} go on`}
-          </SpinnerOver>
-        </Button>
+        onLetIn === null ? undefined : (
+          <Button
+            aria-busy={busy || undefined}
+            disabled={busy}
+            onClick={() =>
+              onLetIn === undefined ? press({ kind: "go-on", stopped }) : run(onLetIn)
+            }
+            size="sm"
+            variant="secondary"
+          >
+            <SpinnerOver waitsFor={busy ? `Letting ${mateName} go on` : undefined}>
+              {`Let ${mateName} go on`}
+            </SpinnerOver>
+          </Button>
+        )
       }
       data-zerops-computer-stopped=""
       lead={
@@ -546,7 +576,7 @@ function StoppedRow({
       }
       line={
         refused ??
-        `Nothing new starts there until you let it go on, here or at ${THERE[system].called}. What it changed or sent stays.${STAYS[system]}`
+        `Nothing new starts there until you let it go on${onLetIn === null ? "" : ", here or"} at ${THERE[system].called}. What it changed or sent stays.${STAYS[system]}`
       }
       lineWraps
       title={`Stopped ${at}${there ? `, at ${THERE[system].called}` : ""}`}
@@ -702,6 +732,8 @@ function RightNow({
   lines,
   again: instead,
   level,
+  door,
+  entries,
   onAct,
 }: {
   readonly one: ComputerView;
@@ -709,6 +741,8 @@ function RightNow({
   readonly lines: ComputerLines | undefined;
   readonly again: ReactNode | undefined;
   readonly level: ComputerMay | undefined;
+  readonly door: DoorPresses | undefined;
+  readonly entries: ReactNode;
   readonly onAct: ComputerAct;
 }) {
   const now = useSecondsNowMs(one.runs.length > 0);
@@ -729,15 +763,37 @@ function RightNow({
   const over = loan?.over;
   const away = one.presence === "away";
   const here = one.presence === "here";
+  const stands = useDoorStands(one, door);
+  // A Stop with nothing else in its way keeps its own row; both have one yes, on the door's.
+  const shut =
+    here && stands.is !== "open" && (stands.is !== "closed" || stands.door.reasons.length > 0);
   // Back and away again, it offers the way to connect it anew, folded.
   if (!away && again) setAgain(false);
   return (
     <PanelGroup data-zerops-computer-now={one.presence} title="Right now">
       <PanelRows>
-        <Fold show={here && stopped !== undefined}>
+        <Fold show={shut}>
+          <DoorRow
+            door={door}
+            entries={entries}
+            mateName={mateName}
+            now={now}
+            onAct={onAct}
+            one={one}
+            stands={stands}
+          />
+        </Fold>
+        <Fold show={here && stopped !== undefined && !shut}>
           {stopped === undefined ? null : (
             <StoppedRow
               mateName={mateName}
+              onLetIn={
+                stands.is !== "closed"
+                  ? undefined
+                  : stands.asked === undefined
+                    ? null
+                    : letIn(door, one.id, stands.asked, onAct)
+              }
               now={now}
               onAct={onAct}
               stopped={stopped}
@@ -766,6 +822,7 @@ function RightNow({
         <Fold
           show={
             here &&
+            !shut &&
             stopped === undefined &&
             over === undefined &&
             one.app === undefined &&
@@ -847,6 +904,7 @@ function RightNow({
         <Fold
           show={
             here &&
+            !shut &&
             stopped === undefined &&
             over === undefined &&
             one.app === undefined &&
@@ -1154,6 +1212,8 @@ export function ComputerActivity({
   lines,
   again,
   level,
+  door,
+  entries,
   onAct,
   readPicture,
 }: {
@@ -1164,6 +1224,10 @@ export function ComputerActivity({
   readonly again?: ReactNode;
   /** What its person allows, where the page says so. */
   readonly level?: ComputerMay | undefined;
+  /** This browser's yes to a computer that closed. */
+  readonly door?: DoorPresses | undefined;
+  /** The way to who came into the Mate's server. */
+  readonly entries?: ReactNode;
   readonly onAct: ComputerAct;
   readonly readPicture: ReadPicture;
 }) {
@@ -1172,6 +1236,8 @@ export function ComputerActivity({
       <Part>
         <RightNow
           again={again}
+          door={door}
+          entries={entries}
           level={level}
           lines={lines}
           mateName={mateName}

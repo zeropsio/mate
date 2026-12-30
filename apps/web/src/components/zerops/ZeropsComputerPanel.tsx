@@ -24,9 +24,10 @@ import { appBasePath } from "../../basePath";
 import { isElectron } from "../../env";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { zeropsCommands } from "../../state/zeropsCommands";
+import { type DoorPresses, useComputerCloses, useComputerDoor } from "../../zerops/computerDoor";
 import { useComputerEntry } from "../../zerops/computerEntry";
 import { usePersonComputers } from "../../zerops/computersLinks";
-import { MateSettingsLink } from "../settingsNext/mates/MateSettingsLink";
+import { MateEntriesLink, MateSettingsLink } from "../settingsNext/mates/MateSettingsLink";
 import { PanelEmpty, PanelGroup, PanelPageBody, PanelRows } from "../sidePanel/PanelPageParts";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -45,6 +46,7 @@ import {
   appPlainName,
   browserSystem,
   computerName,
+  doorOf,
   shownComputer,
   type ComputerActed,
   type ComputerLevel,
@@ -79,6 +81,10 @@ export interface ComputersPageProps {
   readonly onAct: (computer: string, act: ComputerPress) => Promise<ComputerActed>;
   /** The person lets a computer that asks into the project. */
   readonly onLetIn: AskPresses["onLetIn"];
+  /** This browser's yes to a computer that closed. */
+  readonly door?: DoorPresses | undefined;
+  /** The way to who came into the Mate's server. */
+  readonly entries?: ReactNode;
   /** One picture made on a computer, large enough to look at. */
   readonly readPicture: (computer: string, path: string) => ReturnType<ReadPicture>;
   /** The way to the Mate's settings, where an older Mate is updated. */
@@ -92,6 +98,7 @@ export interface ComputersPageProps {
     readonly connecting?: boolean;
     readonly level?: ComputerLevel;
     readonly howLong?: HowLong;
+    readonly keepOpen?: boolean;
     readonly may?: {
       readonly changing?: boolean;
       readonly raising?: ComputerLevel;
@@ -129,8 +136,12 @@ function MatesComputers({
   const { names, access, projectId, projectName } = useOthersNearComputers(environmentId);
   const [firstSystem] = useState(() => browserSystem(navigator.platform));
   const { letIn: onLetIn, mateAddress } = useComputerEntry(environmentId, projectId);
+  const door = useComputerDoor(projectId);
+  const closes = useComputerCloses(projectId);
   return (
     <ComputersPage
+      door={door}
+      entries={<MateEntriesLink environmentId={environmentId} />}
       firstSystem={firstSystem}
       mateName={mateName}
       onLetIn={onLetIn}
@@ -158,6 +169,7 @@ function MatesComputers({
           : { kind: "failed" };
       }}
       lineFrom={{
+        closes,
         origin: PAGE_ORIGIN,
         projectId,
         projectName,
@@ -230,6 +242,9 @@ function Presence({ one }: { readonly one: ComputerView }) {
 function Glance({ one }: { readonly one: ComputerView }) {
   if (one.presence !== "here") return systemWords(one);
   const { apps, settingUp, stopped } = one.computer;
+  const stands = doorOf(one.computer, undefined);
+  if (stands.is === "closed" && stands.door.reasons.length > 0)
+    return <StateWord tone="warning">Closed</StateWord>;
   if (stopped !== undefined) return <StateWord tone="neutral">Stopped by you</StateWord>;
   if (apps === "asking" && settingUp === true) {
     return (
@@ -316,6 +331,8 @@ function Computers({
   firstSystem,
   onAct,
   onLetIn,
+  door,
+  entries,
   readPicture,
   others,
   lineFrom,
@@ -331,6 +348,7 @@ function Computers({
   const [system, setSystem] = useState(firstSystem);
   const [ticked, setTicked] = useState<ComputerLevel>(opened?.level ?? "files");
   const [howLong, setHowLong] = useState(opened?.howLong);
+  const [keepOpen, setKeepOpen] = useState(opened?.keepOpen === true);
   // Let in, and on its way here; another that asks then is one to decide about.
   const [letIn, setLetIn] = useState(false);
   const shown = shownComputer(computers, picked);
@@ -348,6 +366,7 @@ function Computers({
       // What was chosen was for this one: the next starts with nothing chosen.
       setTicked("files");
       setHowLong(undefined);
+      setKeepOpen(false);
     }
     if (arrived !== undefined && connecting) {
       setConnecting(false);
@@ -443,11 +462,20 @@ function Computers({
           },
           howLong: {
             title: "For how long?",
-            rows: <HowLongChoice howLong={howLong} mateName={mateName} onHowLong={setHowLong} />,
+            rows: (
+              <HowLongChoice
+                closes={lineFrom.closes}
+                howLong={howLong}
+                keepOpen={keepOpen}
+                mateName={mateName}
+                onHowLong={setHowLong}
+                onKeepOpen={setKeepOpen}
+              />
+            ),
           },
           made: howLong !== undefined,
         }}
-        lines={linesFor({ level, howLong })}
+        lines={linesFor({ level, howLong, keepOpen })}
         onSystem={setSystem}
         system={system}
       />
@@ -515,6 +543,8 @@ function Computers({
           <Fold show={shown !== undefined}>
             {shown === undefined ? null : (
               <ComputerActivity
+                door={door}
+                entries={entries}
                 key={shown.id}
                 level={levels ? computerLevelOf(shown.computer) : undefined}
                 again={
@@ -538,6 +568,7 @@ function Computers({
                   onAct={(act) => onAct(shown.id, act)}
                   one={shown}
                   opened={opened?.may}
+                  closes={lineFrom.closes}
                   others={others}
                 />
               ) : (

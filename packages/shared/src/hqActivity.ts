@@ -104,5 +104,7 @@ export const HqMateEntriesPage = Schema.Struct({
   changesUnreadSince: addedTime,
   nobodySince: addedTime,
   inNow: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  /** The owner's computers close when somebody comes into the Mate; absent where they don't yet. */
+  doorInForce: Schema.optionalKey(Schema.Boolean),
 });
 export type HqMateEntriesPage = typeof HqMateEntriesPage.Type;

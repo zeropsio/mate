@@ -371,6 +371,10 @@
       "types": "./src/orchestrationTiming.ts",
       "import": "./src/orchestrationTiming.ts"
     },
+    "./computerDoorWords": {
+      "types": "./src/computerDoorWords.ts",
+      "import": "./src/computerDoorWords.ts"
+    },
     "./dateWords": {
       "types": "./src/dateWords.ts",
       "import": "./src/dateWords.ts"

@@ -1,10 +1,13 @@
 import type { ComputerPress, ComputerView } from "@t3tools/client-runtime/zerops/computers";
+import type { HqMateEntriesPage } from "@t3tools/shared/hqActivity";
 import { expect, it } from "vite-plus/test";
 
 import {
   appPlainName,
   browserSystem,
   computerName,
+  type Allowing,
+  closesOf,
   connectLines,
   sameLine,
   computerLevelOf,
@@ -13,6 +16,7 @@ import {
   shownComputer,
   type ComputerActed,
   type WindowRefusal,
+  doorOf,
 } from "./computer.logic.ts";
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | if (/^win/iu.test(platform)) return "windows"; → if (/^windows/iu.test(platform)) return "windows";
@@ -227,7 +231,7 @@ it("MN-COMPUTERLINE: The word a new computer asks with stands in the line behind
   ).toBe(false);
 });
 
-// witness: apps/web/src/components/zerops/computer.logic.ts | if (howLong !== undefined) given.push(HOW_LONG_WORD[howLong]); → given.push(HOW_LONG_WORD[howLong ?? "always"]);
+// witness: apps/web/src/components/zerops/computer.logic.ts | if (howLong !== undefined) given.push(howLongWord(howLong, keepOpen, closes)); → given.push(howLongWord(howLong ?? "always", keepOpen, closes));
 it("MN-LINELENT: The line says for how long once the person chose it and says nothing of it before, its place last; breaks: a computer nobody chose a time for is lent always", () => {
   const at = { ...hosted, mateAddress: "https://juno.example.com/mate/" };
   const word = "Zk3vQ8mT1xYb6Rc9LpW2dA";
@@ -245,6 +249,34 @@ it("MN-LINELENT: The line says for how long once the person chose it and says no
   // Another time is another line: what was copied before is not the one shown.
   const always = connectLines(matesOwn, at, { level: "programs", howLong: "always" }, word);
   expect(sameLine(work?.mac ?? "", always?.mac ?? "")).toBe(false);
+});
+
+const entry = (at: string, rest: object) =>
+  ({ at, action: "mate_entered", way: null, ...rest }) as HqMateEntriesPage["entries"][number];
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | if (page?.doorInForce !== true) return undefined; → if (page === undefined) return undefined;
+it("MN-CLOSES: Where a person's computers close at an entry, the line says whether this one stays open and names at most the three who came last, and before that it says nothing of it; breaks: a computer stays open for good without its person's word, or they press Return without knowing who is in", () => {
+  const at = "2026-12-29T03:12:00.000Z";
+  const entries = [
+    entry(at, { way: "ssh" }),
+    entry(at, { action: "mate_deployed" }),
+    entry(at, { action: "operator_entry" }),
+    entry(at, { way: "x' ; date" }),
+    entry(at, { way: "code" }),
+  ];
+  expect(closesOf({ entries, next: null }, [])).toBeUndefined();
+  const closes = closesOf({ entries, next: null, doorInForce: true }, []);
+  const said = (allowing: Allowing) => connectLines(matesOwn, { ...hosted, closes }, allowing)?.mac;
+  const came = "came:1798513920.ssh:1798513920.other.team:1798513920.other:more";
+  expect(said({ howLong: "always" })).toContain(` for=always,asks,${came}`);
+  expect(said({ howLong: "always", keepOpen: true })).toContain(` for=always,open,${came}`);
+  expect(said({ howLong: "work", keepOpen: true })).toContain(` for=this-work,asks,${came}`);
+  const nobody = closesOf({ entries: [], next: null, doorInForce: true }, []);
+  const quiet = connectLines(matesOwn, { ...hosted, closes: nobody }, { howLong: "always" })?.mac;
+  expect(quiet).toMatch(/ for=always,asks$/u);
+  // Somebody who comes in while the line waits to be pasted doesn't make it another line.
+  expect(sameLine(quiet ?? "", said({ howLong: "always" }) ?? "")).toBe(true);
+  expect(sameLine(quiet ?? "", said({ howLong: "always", keepOpen: true }) ?? "")).toBe(false);
 });
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | .find((who) => WHO.test(who)) → .find((who) => who !== "")
@@ -279,4 +311,30 @@ it("MN-LOANWHEN: The end of a loan is said by its day: today by the time alone, 
   expect(whenWords(at(6), now, "24-hour")).toBe("tomorrow 16:40");
   expect(whenWords(at(4), now, "24-hour")).toBe("yesterday 16:40");
   expect(whenWords(at(9), now, "24-hour")).toBe("Dec 9, 16:40");
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | (key !== null && door.knows.includes(key)) → true
+it("MN-DOOR: A closed computer offers its press only to a browser it knows, and one that only counts looks open; breaks: a person presses where that computer can only refuse, or reads a warning two weeks early", () => {
+  const asked = {
+    random: "r",
+    numbers: [3],
+    reasons: [],
+    stopped: null,
+    rights: "work",
+    end: null,
+  };
+  const door = {
+    state: "closed" as const,
+    inForce: true,
+    knows: ["mine"],
+    reasons: [],
+    asked,
+  };
+  expect(doorOf({ door }, "mine")).toMatchObject({ is: "closed", asked, stranger: false });
+  expect(doorOf({ door }, "another")).toMatchObject({ is: "closed", stranger: true });
+  expect(doorOf({ door }, "another")).toHaveProperty("asked", undefined);
+  expect(doorOf({ door }, null)).toMatchObject({ stranger: true });
+  expect(doorOf({ door: { ...door, inForce: false } }, "mine")).toEqual({ is: "open" });
+  expect(doorOf({ door: { ...door, state: "asking" } }, "mine")).toEqual({ is: "checking" });
+  expect(doorOf({}, "mine")).toEqual({ is: "open" });
 });

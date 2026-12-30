@@ -14,6 +14,7 @@ import {
   macBook,
   one,
   computersPage as fixed,
+  fixtureCloses,
   renderBox,
   shared,
   studioPc,
@@ -74,6 +75,12 @@ const always = { kind: "always", by: "sam", at: allowed.at } as const;
 const over = { ...forWork, at: NOW - 9 * HOUR, until: NOW + 15 * HOUR, over: NOW - 2 * HOUR };
 
 const beside = { opened: { level: "programs", howLong: "work" } } as const;
+/** Where a computer closes when somebody comes into the Mate's server. */
+const closing = (shown: ComputersTried): ComputersTried => ({
+  ...shown,
+  lineFrom: { ...shown.lineFrom, closes: fixtureCloses },
+});
+const guarded = { state: "open", inForce: true, reasons: [], knows: [] } as const;
 const changing = { opened: { may: { changing: true } } } as const;
 
 export const computerLevelsFixtures: Record<(typeof states.states)[number]["id"], ComputersTried> =
@@ -84,6 +91,20 @@ export const computerLevelsFixtures: Record<(typeof states.states)[number]["id"]
     "new-mac": page(levels(), beside),
     "new-mac-apps": page(levels(), { opened: { level: "apps", howLong: "work" } }),
     "new-always": page(levels(), { opened: { level: "programs", howLong: "always" } }),
+    "new-closes": closing(page(levels(), { opened: { level: "programs", howLong: "always" } })),
+    "new-keeps-open": closing(
+      page(levels(), { opened: { level: "programs", howLong: "always", keepOpen: true } }),
+    ),
+    "lent-closes": closing(
+      page(levels(mac({ ...programs, loan: always, door: guarded })), {
+        opened: { may: { lending: "changing" } },
+      }),
+    ),
+    "lent-kept-open": closing(
+      page(levels(mac({ ...programs, loan: always, door: { ...guarded, keptOpen: true } })), {
+        opened: { may: { lending: "changing" } },
+      }),
+    ),
     "new-windows": page(levels(), { ...beside, firstSystem: "windows" }),
     "new-linux": page(levels(), { ...beside, firstSystem: "linux" }),
     "new-shared": page(levels(), { ...beside, others: shared(["Petra N."]) }),

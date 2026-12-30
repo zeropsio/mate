@@ -9,9 +9,11 @@ import type {
   ComputerSystem,
   ComputerView,
 } from "@t3tools/client-runtime/zerops/computers";
+import type { ZeropsComputerDoor } from "@t3tools/contracts";
 import { idWhereNamedAlike } from "@t3tools/shared/computerNames";
 import { clockWords, type HourClock, sameDay } from "@t3tools/shared/dateWords";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
+import type { HqMateEntriesPage } from "@t3tools/shared/hqActivity";
 
 /**
  * The system the line starts on: the one the person's browser runs on (`navigator.platform`),
@@ -64,14 +66,102 @@ export function computerLevelOf({ level = "before", apps }: ComputerView["comput
   return level === "files" || level === "before" ? level : "unknown";
 }
 
+/** How a computer's door stands on the page, by the browser the person holds. */
+export type DoorStands =
+  | { readonly is: "open" | "checking" }
+  /** It can't find out whether anybody came, in its own words. */
+  | { readonly is: "cannot"; readonly words: string | undefined }
+  | {
+      readonly is: "closed";
+      readonly door: ZeropsComputerDoor;
+      /** What a press here says yes to; none where only the computer itself takes it. */
+      readonly asked: ZeropsComputerDoor["asked"];
+      /** It takes a yes from a browser, but not from this one. */
+      readonly stranger: boolean;
+    };
+
+/** `key` is this browser's own: nothing while it is still read. */
+export function doorOf(
+  { door }: Pick<ComputerView["computer"], "door">,
+  key: string | null | undefined,
+): DoorStands {
+  if (door === undefined || !door.inForce || door.state === "open") return { is: "open" };
+  if (door.state === "judging" || door.state === "asking") return { is: "checking" };
+  if (door.state === "cannot") return { is: "cannot", words: door.words };
+  const known = key === undefined || (key !== null && door.knows.includes(key));
+  return {
+    is: "closed",
+    door,
+    asked: known ? door.asked : undefined,
+    stranger: !known && door.asked !== undefined,
+  };
+}
+
 /** For how long a person lends a computer: until the Mate's work there is over, or always. */
 export type HowLong = "work" | "always";
 const HOW_LONG_WORD: Record<HowLong, string> = { work: "for=this-work", always: "for=always" };
+
+/** Where a person's computers close when somebody comes into the Mate's server: who came before now. */
+export interface ComputerCloses {
+  /** The newest, newest first. */
+  readonly came: ReadonlyArray<{
+    readonly at: number;
+    readonly way: string;
+    /** Somebody from Mate's team. */
+    readonly team: boolean;
+  }>;
+  readonly more: boolean;
+  /** The person's other browsers, which can give the Mate work without a question. */
+  readonly browsers: ReadonlyArray<string>;
+}
+
+/** The most the line names: whoever reads it in a terminal is about to press Return. */
+const CAME = 3;
+const COMES_IN = new Set(["mate_entered", "operator_entry", "diagnostic_session"]);
+
+/** Nothing while the door is not in force there, or not known to be. */
+export function closesOf(
+  page: Pick<HqMateEntriesPage, "entries" | "next" | "doorInForce"> | undefined,
+  browsers: ReadonlyArray<string>,
+): ComputerCloses | undefined {
+  if (page?.doorInForce !== true) return undefined;
+  const came = page.entries.filter(({ action }) => COMES_IN.has(action));
+  return {
+    came: came.slice(0, CAME).map(({ at, way, action }) => ({
+      at: Date.parse(at),
+      way: way != null && /^[a-z]{1,12}$/u.test(way) ? way : "other",
+      team: action !== "mate_entered",
+    })),
+    more: came.length > CAME || page.next !== null,
+    browsers,
+  };
+}
+
+/** For how long, whether it stays open for whoever comes in, and who came in until now. */
+const howLongWord = (howLong: HowLong, keepOpen: boolean, closes: ComputerCloses | undefined) =>
+  [
+    HOW_LONG_WORD[howLong],
+    ...(closes === undefined ? [] : [keepOpen && howLong === "always" ? "open" : "asks"]),
+    ...(closes === undefined || closes.came.length === 0
+      ? []
+      : [
+          [
+            "came",
+            ...closes.came.map(
+              ({ at, way, team }) =>
+                `${String(Math.floor(at / 1000))}.${way}${team ? ".team" : ""}`,
+            ),
+            ...(closes.more ? ["more"] : []),
+          ].join(":"),
+        ]),
+  ].join(",");
 
 /** What a person allows, as the line says it to the computer. */
 export interface Allowing {
   readonly level?: ComputerLevel | undefined;
   readonly howLong?: HowLong | undefined;
+  /** With `always`: also when somebody comes into the Mate's server or changes it. */
+  readonly keepOpen?: boolean | undefined;
 }
 
 /** When a loan ends or ended: "14:20" today, "tomorrow 14:20", "yesterday 14:20", else with its date. */
@@ -94,6 +184,7 @@ export interface LineFrom {
   readonly projectName?: string | undefined;
   /** The Mate's own address, where a computer asks to be let in. */
   readonly mateAddress?: string | undefined;
+  readonly closes?: ComputerCloses | undefined;
 }
 
 /** A Mate's own line, of which only the project and the host are taken. */
@@ -113,8 +204,8 @@ const WHO = /^[\p{L}\p{N}][\p{L}\p{N} ().,_-]{0,79}$/u;
  */
 export function connectLines(
   mates: ComputerLines,
-  { origin, projectId, mateName, projectName, mateAddress = "" }: LineFrom,
-  { level, howLong }: Allowing = {},
+  { origin, projectId, mateName, projectName, mateAddress = "", closes }: LineFrom,
+  { level, howLong, keepOpen = false }: Allowing = {},
   word?: string,
 ): ComputerLines | undefined {
   const [, project, host = "zcp"] = MATES_LINE.exec(mates.mac) ?? [];
@@ -127,7 +218,7 @@ export function connectLines(
   if (word === undefined && howLong === undefined) while (given.at(-1) === "''") given.pop();
   if (word !== undefined) given.push(`'${mateAddress.replace(/\/+$/u, "")}/${word}'`);
   // Last: a setup script from before it leaves it out, and the computer then asks for how long.
-  if (howLong !== undefined) given.push(HOW_LONG_WORD[howLong]);
+  if (howLong !== undefined) given.push(howLongWord(howLong, keepOpen, closes));
   const allows = given.map((one) => ` ${one}`).join("");
   const elsewhere = origin !== DEFAULT_HOSTED_APP_URL;
   const unix = `curl -fsSL ${origin}/computer.sh | ${elsewhere ? `MATE_FROM=${origin} ` : ""}sh -s -- ${project} ${host}${allows}`;
@@ -139,9 +230,11 @@ export function connectLines(
   };
 }
 
-/** The word in a line changes by itself; the line a person copied is the same one with either. */
+/** The word in a line and who came in change by themselves; the line a person copied is the same one. */
 export const sameLine = (one: string, other: string): boolean => {
-  const [a, b] = [one, other].map((line) => line.replace(/ 'https?:\/\/[^ ']+\/[\w-]+'/u, ""));
+  const [a, b] = [one, other].map((line) =>
+    line.replace(/ 'https?:\/\/[^ ']+\/[\w-]+'/u, "").replace(/,came:[\w.:]*/u, ""),
+  );
   return a === b;
 };
 

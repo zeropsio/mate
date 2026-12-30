@@ -201,6 +201,8 @@ export const computersPage = (
   firstSystem: "mac",
   onAct: took,
   onLetIn: took,
+  door: fixtureDoor,
+  entries: fixtureEntries,
   readPicture,
   others: { names: [], access: null },
   lineFrom: {
@@ -218,6 +220,77 @@ export const computersPage = (
 });
 
 const render = { id: "run-1", label: "Render the turntable", startedAt: NOW - 130_000 };
+
+const HERE_KEY = "this-browser";
+type Door = NonNullable<PersonsComputer["door"]>;
+type Reason = Door["reasons"][number];
+
+const entered: Reason = {
+  number: 41,
+  kind: "mate_entered",
+  at: new Date(NOW - 40_500_000).toISOString(),
+  way: "ssh",
+  visits: [
+    {
+      id: "c:7",
+      address: null,
+      began: new Date(NOW - 40_500_000).toISOString(),
+      seen: new Date(NOW - 40_260_000).toISOString(),
+    },
+  ],
+};
+const newBrowser: Reason = {
+  number: 44,
+  kind: "browser",
+  at: new Date(NOW - 1_200_000).toISOString(),
+  browser: { standing: "new", name: "Safari on iPhone" },
+};
+
+/** The Mac's door in force: closed for `reasons`, and open to this browser's yes. */
+export const shutFor = (reasons: ReadonlyArray<Reason>, rest: Partial<Door> = {}): Door => ({
+  state: "closed",
+  inForce: true,
+  reasons,
+  asked: {
+    random: "r",
+    numbers: reasons.map(({ number }) => number),
+    reasons,
+    stopped: null,
+    rights: null,
+    end: null,
+  },
+  knows: [HERE_KEY],
+  ...rest,
+});
+const shutMac = (
+  door: Door,
+  rest: Parameters<typeof mac>[0] = {},
+  more: Partial<PersonsComputer> = {},
+) => one("mac", { ...macBook, apps: "on", ...more, door }, rest);
+const noYes = (door: Door): Door => {
+  const { asked: _, ...rest } = door;
+  return rest;
+};
+
+export const fixtureDoor: NonNullable<ComputersPageProps["door"]> = {
+  key: HERE_KEY,
+  sign: (_computer, { random }) =>
+    Promise.resolve({ kind: "open-door", random, key: HERE_KEY, signature: "s" }),
+};
+export const fixtureCloses: ComputersPageProps["lineFrom"]["closes"] = {
+  came: [
+    { at: NOW - 40_500_000, way: "ssh", team: false },
+    { at: NOW - 260_000_000, way: "zerops", team: false },
+  ],
+  more: false,
+  browsers: ["Safari on iPhone"],
+};
+export const fixtureEntries = (
+  <Button size="sm" variant="ghost">
+    See who came in
+  </Button>
+);
+export { entered, newBrowser, shutMac };
 
 export const yourComputerFixtures: Record<
   (typeof states.states)[number]["id"],
@@ -272,6 +345,44 @@ export const yourComputerFixtures: Record<
   "apps-off-unkept": computersPage(view(one("mac", { ...macBook, appsOffUnkept: true }))),
   "apps-on": computersPage(view(mac({}, "on"))),
   windows: computersPage(view(one("pc", studioPc))),
+  "door-closed": computersPage(view(shutMac(shutFor([entered]), { made: madeThere }))),
+  "door-several": computersPage(
+    view(
+      shutMac(
+        shutFor([
+          entered,
+          { ...entered, number: 42, at: new Date(NOW - 3_600_000).toISOString(), visits: [] },
+          { number: 43, kind: "mate_deployed", at: new Date(NOW - 1_800_000).toISOString() },
+          newBrowser,
+          { number: 45, kind: "mate_changing", at: new Date(NOW - 600_000).toISOString() },
+        ]),
+        { runs: [render] },
+      ),
+    ),
+  ),
+  "door-browser": computersPage(view(shutMac(shutFor([newBrowser])))),
+  "door-stranger": computersPage(view(shutMac(shutFor([entered], { knows: ["another"] })))),
+  "door-stopped": computersPage(
+    view(shutMac(shutFor([entered]), {}, { stopped: NOW - 7_200_000 })),
+  ),
+  "door-stop-only": computersPage(
+    view(shutMac(noYes(shutFor([])), {}, { stopped: NOW - 7_200_000, stoppedHere: true })),
+  ),
+  "door-checking": computersPage(view(shutMac(noYes(shutFor([], { state: "judging" }))))),
+  "door-cannot": computersPage(
+    view(
+      shutMac(
+        noYes(shutFor([], { state: "cannot", words: "We can't ask who came in. Trying again." })),
+      ),
+    ),
+  ),
+  "door-meanwhile": computersPage(view(shutMac(shutFor([entered]))), {
+    onAct: () => Promise.resolve({ took: true, refused: "Somebody else came in meanwhile." }),
+  }),
+  "door-two": computersPage(
+    view(mac({ runs: [render] }, "on"), one("pc", { ...studioPc, door: shutFor([entered]) })),
+    { opened: { computer: "mac" } },
+  ),
   "running-made": computersPage(view(mac({ runs: [render], made: madeThere }, "on"))),
   "update-waits": computersPage(
     view(

@@ -84,6 +84,45 @@ it("YC-LOANPAGE: The page makes a loan shorter with a press, and always is a lin
   expect(asked).toEqual([{ kind: "lend-less" }]);
 });
 
+// witness: apps/web/src/components/zerops/ZeropsComputerLoan.tsx | if (keepOpen || kind === "work") return setRaising({ keepOpen }); → if (kind === "work") return setRaising({ keepOpen });
+it("YC-KEEPOPEN: To keep a computer open for whoever comes into the Mate's server is a line for that computer, and to end it is a press; breaks: whoever has the page leaves the computer open for good, or its person can't close it from the page", async () => {
+  const asked: Array<ComputerPress> = [];
+  const row = (door: object | undefined) =>
+    draw(
+      <FixedNowContext value={3}>
+        <LoanRow
+          linesFor={(allowing) => ({ ...lines, mac: `kept ${String(allowing?.keepOpen)}` })}
+          mateName="Juno"
+          onAct={(act) => {
+            asked.push(act);
+            return Promise.resolve({ took: true });
+          }}
+          one={one("mac", {
+            ...macBook,
+            loan: { kind: "always" },
+            ...(door === undefined
+              ? {}
+              : { door: { state: "open", inForce: true, reasons: [], knows: [], ...door } }),
+          })}
+          opened="changing"
+        />
+      </FixedNowContext>,
+    );
+  const keep = (drawn: ReactTestRenderer, keepOpen: boolean) =>
+    act(async () => drawn.root.findByType(HowLongChoice).props.onKeepOpen(keepOpen));
+  for (const before of [undefined, { inForce: false }])
+    expect(said(row(before))).not.toContain("Keep it open");
+  const closes = row({});
+  expect(said(closes)).toContain("Closes and asks you when somebody comes into Juno");
+  await keep(closes, true);
+  expect(said(closes)).toContain("kept true");
+  expect(asked).toEqual([]);
+  const kept = row({ keptOpen: true });
+  expect(said(kept)).toContain("Stays open even when somebody comes into Juno");
+  await keep(kept, false);
+  expect(asked).toEqual([{ kind: "ask-on-entry" }]);
+});
+
 // witness: apps/web/src/components/zerops/ZeropsComputerDetail.tsx | <Fold show={here && over !== undefined}> → <Fold show={false}>
 it("YC-LOANOVERPAGE: A computer whose loan is over says so and where it is lent again, with no press for that, and what runs keeps its row; breaks: the page still offers the computer, or lends it itself", () => {
   const page = (runs: ReadonlyArray<object>) =>

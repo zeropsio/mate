@@ -11,6 +11,7 @@ import { zeropsMateAt, type ZeropsMateDirectory } from "../zerops/mateIdentities
 import type { WebMateVoice } from "../zerops/mateNoticeVoice";
 import { mateAwayLine } from "../zerops/mateRecovery.logic";
 import type { ComposerBannerStackItem } from "./chat/ComposerBannerStack";
+import { useComputerDoorBanner } from "./chat/ComputerDoorBanner";
 import { mateHealthBannerItem } from "./chat/MateHealthBanner";
 import { servicesNotBuiltBannerItem } from "./chat/ServicesNotBuiltBanner";
 import { useMateServicesNotBuilt } from "./zerops/MateServicesNotBuilt";
@@ -52,6 +53,11 @@ export function useSystemComposerBannerItems({
   const mateProjectId =
     recoveryMate.kind === "mate" ? (recoveryMate.mate.projectId ?? undefined) : undefined;
   const notBuilt = useMateServicesNotBuilt(mateProjectId);
+  const computerDoor = useComputerDoorBanner(
+    environmentId,
+    mateProjectId,
+    recoveryMate.kind === "mate" ? recoveryMate.mate.name : "",
+  );
   const routeServiceId = recoveryMate.kind === "mate" ? recoveryMate.mate.serviceId : undefined;
   // A container that failed is stopped and started; any other Mate is asked again, its exchange as
   // well as its link.
@@ -132,5 +138,10 @@ export function useSystemComposerBannerItems({
     handleReconnectActiveEnvironment,
     zeropsMates,
   ]);
-  return { items: systemComposerBannerItems, mateAway };
+  // What the Mate's turn stopped on stands over what only holds for the Mate.
+  const items =
+    computerDoor === null
+      ? systemComposerBannerItems
+      : [computerDoor, ...systemComposerBannerItems];
+  return { items, mateAway };
 }

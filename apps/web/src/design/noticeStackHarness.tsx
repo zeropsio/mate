@@ -30,6 +30,18 @@ import { MateMessageRow } from "~/components/zerops/MateMessageRow";
 import { makeNewVersionNotice } from "~/lib/newVersion";
 import { hqPeopleAtom } from "~/state/zerops";
 import { mateNoticeVoice } from "~/zerops/mateNoticeVoice";
+import { FixedNowContext } from "~/zerops/useNowMs";
+import { NOW } from "./time.fixtures";
+import { useWantedDoor } from "~/components/chat/ComputerDoorBanner";
+import {
+  entered,
+  fixtureDoor,
+  fixtureEntries,
+  newBrowser,
+  shutFor,
+  shutMac,
+  view,
+} from "./your-computer.fixtures";
 import "../index.css";
 
 const CPU: ComposerBannerStackItem = {
@@ -107,6 +119,26 @@ function MateLinkNotice({
     presses: { start: () => undefined, restart: () => undefined },
     projects: <span />,
     projectUrl: "https://app.example.test/project/wren",
+  });
+  return <Composer items={item === null ? [] : [item]} label={label} />;
+}
+
+/** The Mate asked for a computer that closed: the question over the conversation it asked in. */
+function ComputerDoorNotice({
+  label,
+  door,
+  runs = [],
+}: {
+  readonly label: string;
+  readonly door: Parameters<typeof shutMac>[0];
+  readonly runs?: NonNullable<Parameters<typeof shutMac>[1]>["runs"];
+}) {
+  const item = useWantedDoor({
+    view: view(shutMac({ ...door, wanted: true }, { runs })),
+    mateName: "Wren",
+    door: fixtureDoor,
+    entries: fixtureEntries,
+    onAct: () => new Promise(() => undefined),
   });
   return <Composer items={item === null ? [] : [item]} label={label} />;
 }
@@ -222,6 +254,24 @@ function shown(name: string | null) {
             <ServicesNotBuilt label="A cause nobody can read" services={[SEARCH]} />
             <ServicesNotBuilt label="Several" services={[WORKER, SEARCH]} />
             <ServicesNotBuilt behind={[CPU]} label="Over another notice" services={[WORKER]} />
+          </div>
+        </TooltipProvider>
+      );
+    case "N-computer-door":
+      return (
+        <TooltipProvider>
+          <div
+            className="flex min-h-screen flex-col items-center gap-10 bg-background p-4 text-foreground"
+            data-kit-state={`notice-stack/${name}`}
+          >
+            <FixedNowContext value={NOW}>
+              <ComputerDoorNotice door={shutFor([entered])} label="Somebody came in" />
+              <ComputerDoorNotice door={shutFor([newBrowser])} label="A new browser gave it work" />
+              <ComputerDoorNotice
+                door={shutFor([entered], { knows: ["another"] })}
+                label="The computer doesn't know this browser"
+              />
+            </FixedNowContext>
           </div>
         </TooltipProvider>
       );
