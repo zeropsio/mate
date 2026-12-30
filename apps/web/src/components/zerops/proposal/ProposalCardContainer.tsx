@@ -31,12 +31,12 @@ import {
   type ProposalOperation,
   organizationProjects,
   projectsGrants,
-  shownHqProjectPeopleAtom,
   type HqProjectPeople,
   type MembersRead,
   type ProjectGrantsRead,
 } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { orgMateOwners } from "@t3tools/client-runtime/data/projections/mate";
 import { placeKind, type PlaceKind } from "@t3tools/client-runtime/data/projections/place";
 import type { HqOperation, HqProposalEffect } from "@t3tools/client-runtime/zerops/hq";
 import type { ZeropsOperation, ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
@@ -115,6 +115,8 @@ const UNREAD_MEMBERS = Atom.make<MembersRead>({
 const UNREAD_PROJECTS = Atom.make(NOT_READ_PROJECTS);
 
 const UNREAD_GRANTS = Atom.make<Readonly<Record<string, ProjectGrantsRead>>>({});
+
+const NO_MATE_OWNERS = Atom.make<ReturnType<typeof orgMateOwners.derive>>({});
 
 type PlacementsRead = ReturnType<typeof inventoryPlacementStatus.derive>;
 
@@ -352,7 +354,7 @@ function Proposal({
       : { orgId: accessOrg.orgId, projectIds: accessProjectKey.split(",") },
     UNREAD_GRANTS,
   );
-  const projectPeople = useAtomValue(shownHqProjectPeopleAtom);
+  const owners = useProjection(orgMateOwners, accessOrg?.orgId ?? null, NO_MATE_OWNERS);
   const accessPlan = useMemo(
     () =>
       proposal.kind !== "access.set"
@@ -360,25 +362,13 @@ function Proposal({
         : accessProposalPlan({
             proposal,
             members: { known: members.fact.kind === "known", list: members.members },
-            owners: Object.fromEntries(
-              proposal.params.projects.map(({ id }) => {
-                const people = projectPeople[id];
-                return [
-                  id,
-                  !placements.complete
-                    ? undefined
-                    : people === undefined
-                      ? null
-                      : people.ownerUserId,
-                ];
-              }),
-            ),
+            owners: Object.fromEntries(proposal.params.projects.map(({ id }) => [id, owners[id]])),
             projects: roster.complete
               ? new Map(roster.projects.map(({ id, name }) => [id, name]))
               : undefined,
             grants,
           }),
-    [grants, members, placements.complete, projectPeople, proposal, roster],
+    [grants, members, owners, proposal, roster],
   );
   // Its lines come with what it reads of the organization: a conversation opening waits for them,
   // briefly, while its card offers it and the read it is held for is under way. A card decided

@@ -8,6 +8,7 @@ import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { hqProjectPeople } from "./hqProjectPeople.ts";
+import { orgMateOwners } from "./mate/index.ts";
 
 // witness: packages/client-runtime/src/data/projections/hqProjectPeople.ts | ownerOf(read, orgId, person?.ownerUserId) → ownerOf(read, orgId, undefined)
 it("PJ12: A Mate a person owns names that person as its owner, with their name and picture from the organization's people", () => {
@@ -49,6 +50,15 @@ it("PJ-OWNERID: HQ names a Mate’s owner even before the member list does and d
   expect(rows.waiting).toMatchObject({ owner: null, ownerUserId: undefined });
 });
 
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | mate || !complete ? people[projectId]?.ownerUserId : null, → people[projectId]?.ownerUserId,
+it("PJ-OWNERS: Once HQ's placements are read, a project that is no Mate has no owner, and a Mate whose owner HQ did not say stays unread; breaks: nobody's access to a Stage can be changed, or an unread owner's can", () => {
+  const { read, unread } = placements();
+  const owners = (state: AccountState) => orgMateOwners.derive(readsOfState(state), "org");
+  expect(owners(read)).toMatchObject({ ghost: "u-ghost", nobody: null, stage: null });
+  expect(owners(read).waiting).toBeUndefined();
+  expect(owners(unread).stage).toBeUndefined();
+});
+
 function placements() {
   const ORG = "org";
   const SCOPES: ReadonlyArray<ScopeKey> = [placementsScope(ORG)];
@@ -56,6 +66,7 @@ function placements() {
   const placement = (
     projectId: string,
     fields: { ownerUserId?: string | null; mine?: boolean },
+    kind: "mate" | "stage" = "mate",
   ): Row => ({
     family: "placement",
     id: projectId,
@@ -64,8 +75,8 @@ function placements() {
       projectId,
       appId: null,
       name: projectId,
-      kind: "mate",
-      mate: null,
+      kind,
+      mate: kind === "mate" ? { face: "" } : null,
       person: { mine: false, ...fields },
       everSignedIn: {},
     } as never,
@@ -88,8 +99,9 @@ function placements() {
     placement("nobody", { ownerUserId: null }),
     placement("waiting", {}),
     placement("ghost", { ownerUserId: "u-ghost" }),
+    placement("stage", {}, "stage"),
   ];
-  const read = apply(emptyAccount, [
+  const unread = apply(emptyAccount, [
     stream(linkKeys.hq(ORG), { kind: "demand", demanded: true }),
     ...SCOPES.flatMap((scope) => [
       stream(scope, { kind: "demand", demanded: true }),
@@ -99,6 +111,8 @@ function placements() {
     stream(linkKeys.hq(ORG), { kind: "handshake" }),
     stream(linkKeys.hq(ORG), { kind: "baseline-committed" }),
     { kind: "delivery", via: "hq-stream", scopes: generations, reset: true, rows, removals: [] },
+  ]);
+  const read = apply(unread, [
     { kind: "hq-ready", scopes: generations },
     ...SCOPES.map((scope) => stream(scope, { kind: "baseline-committed" })),
   ]);
@@ -118,5 +132,5 @@ function placements() {
       removals: [],
     },
   ]);
-  return { people, read, next };
+  return { people, unread, read, next };
 }

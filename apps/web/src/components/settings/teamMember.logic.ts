@@ -11,7 +11,7 @@
  * Pure: the member, the viewer's role and the projects arrive read.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import type { AccessOperationRow, HqProjectPeople } from "@t3tools/client-runtime/data";
+import type { AccessOperationRow } from "@t3tools/client-runtime/data";
 import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
 import { nameUnderApp, zeropsRoleWords } from "@t3tools/client-runtime/zerops";
@@ -283,8 +283,8 @@ export function accessProjects(input: {
   /** Every project the viewer can name: its Zerops name. */
   readonly roster: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly chiefs: ReadonlySet<string>;
-  readonly people: Readonly<Record<string, Pick<HqProjectPeople, "ownerUserId">>>;
-  readonly placementsComplete: boolean;
+  /** Whose each project's Mate is (`orgMateOwners`). */
+  readonly owners: Readonly<Record<string, string | null | undefined>>;
   /** Each project's Mate row (`orgMateRows`): whether HQ holds it as a Mate, and its name. */
   readonly mates: Readonly<Record<string, Pick<MateRowFacts, "mate" | "name">>>;
 }): ReadonlyArray<AccessProject> {
@@ -309,10 +309,7 @@ export function accessProjects(input: {
   return [...inGroups, ...outside]
     .map((project) => ({
       ...project,
-      ownerUserId:
-        !input.placementsComplete || input.mates[project.projectId]?.mate
-          ? input.people[project.projectId]?.ownerUserId
-          : null,
+      ownerUserId: input.owners[project.projectId],
     }))
     .toSorted((a, b) => a.label.localeCompare(b.label));
 }

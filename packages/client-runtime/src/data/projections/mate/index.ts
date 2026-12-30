@@ -44,7 +44,8 @@ import { mateLink, mateOfEnvironment } from "../mateLinks.ts";
 import { mateBackBeforeHq } from "../mateRestart.ts";
 import { mateSignersOf } from "./mateSignIn.ts";
 import { hqMateIdentities } from "../hqMateIdentity.ts";
-import { hqProjectPerson } from "../hqProjectPeople.ts";
+import { hqProjectPeople, hqProjectPerson } from "../hqProjectPeople.ts";
+import { inventoryPlacementStatus } from "../inventory.ts";
 import { menuTree, type MenuMate } from "../menuTree.ts";
 import { mateDeletionOf, mateGoing } from "../mateDeletion.ts";
 import { mateSignIn } from "./mateSignIn.ts";
@@ -444,6 +445,30 @@ export const orgMateRows: Projection<string, Readonly<Record<string, MateRowFact
     ]);
     return Object.fromEntries(
       [...ids].map((projectId) => [projectId, read.derived(mateRow, { orgId, projectId })]),
+    );
+  },
+  equals: sameValue,
+};
+
+/**
+ * Facts: `hqProjectPeople`, `mateRow` and the placements' coverage. Question: whose is each project's
+ * Mate, by project id: its owner's user id, `null` for a Mate without one and for a project that is
+ * no Mate, `undefined` until HQ said. Demand: navigation.
+ */
+export const orgMateOwners: Projection<
+  string,
+  Readonly<Record<string, string | null | undefined>>
+> = {
+  name: "orgMateOwners",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const people = read.derived(hqProjectPeople, orgId);
+    const { complete } = read.derived(inventoryPlacementStatus, orgId);
+    return Object.fromEntries(
+      Object.entries(read.derived(orgMateRows, orgId)).map(([projectId, { mate }]) => [
+        projectId,
+        mate || !complete ? people[projectId]?.ownerUserId : null,
+      ]),
     );
   },
   equals: sameValue,

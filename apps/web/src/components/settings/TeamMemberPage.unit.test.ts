@@ -285,14 +285,14 @@ it("TI-OWNERGRANT: Team protects a person’s own Mates in the menu, picker and 
       waiting: "OWNER",
     };
     const show = (owner: string, placementsComplete = true) => {
-      const people = {
-        former: { ownerUserId: "other" },
-        own: { ownerUserId: userId },
-        admin: { ownerUserId: owner },
-        waiting: { ownerUserId: undefined },
-        missing: { ownerUserId: userId },
+      const owners = {
+        former: "other",
+        own: userId,
+        admin: owner,
+        waiting: undefined,
+        missing: userId,
       };
-      const mates = Object.keys(people);
+      const mates = Object.keys(owners);
       read({
         grants,
         projects: accessProjects({
@@ -300,8 +300,7 @@ it("TI-OWNERGRANT: Team protects a person’s own Mates in the menu, picker and 
           roster: [...mates, "outside", "available"].map((id) => ({ id, name: id })),
           chiefs: new Set(),
           mates: Object.fromEntries(mates.map((name) => [name, { mate: true, name }])),
-          people,
-          placementsComplete,
+          owners: placementsComplete ? { ...owners, outside: null, available: null } : owners,
         }),
       });
     };
