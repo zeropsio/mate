@@ -1,7 +1,8 @@
 /**
  * The photo editor: pictures dropped on it become layers on the graphics card (`photoScreen.ts`);
- * move about and zoom, a soft brush, the layers (show, hide, order, opacity, blend), undo and redo.
- * Nothing is saved yet. Its page is the `photo` flow.
+ * move about and zoom, select, paint, heal, place, mask and colour them; the layers, undo and redo;
+ * Photoshop files in and out. Nothing is saved yet. Loaded only when opened (`photoEditorLazy.ts`);
+ * its page is the `photo` flow.
  */
 import {
   BrushIcon,
@@ -12,6 +13,7 @@ import {
   EyeIcon,
   EyeOffIcon,
   HandIcon,
+  ImageOffIcon,
   ImageUpIcon,
   LayersIcon,
   PlusIcon,
@@ -120,6 +122,7 @@ import {
   without,
 } from "./photoLayers.logic";
 import type { Note } from "./photoPsd.logic";
+import { NO_PHOTO_DRAWING, photoDraws } from "./photoDraws";
 import { startPhotoWork, type PhotoWork, type SelectMake } from "./photoWork";
 
 interface Layer extends ScreenLayer {
@@ -205,20 +208,6 @@ const blendName = (mode: string) => mode[0]!.toUpperCase() + mode.slice(1).repla
 const rgbOf = (paint: string): readonly [number, number, number] => {
   const c = parseColor(paint) ?? { r: 0, g: 0, b: 0, a: 1 };
   return [c.r, c.g, c.b];
-};
-
-// ── Measures the trial's driver reads, in development only ──────────────────────────────────
-
-const stats = {
-  /** Frame intervals while a hand is on the picture (ms). */
-  frames: [] as Array<number>,
-  /** From a pointer event to the frame that drew it (ms). */
-  answers: [] as Array<number>,
-  /** CPU time of each drawn frame (ms). */
-  draws: [] as Array<number>,
-  log: [] as Array<string>,
-  /** The cut-out model's own answer, before the matte step. */
-  matte: null as { side: number; values: Float32Array } | null,
 };
 
 function Amount({
@@ -1077,7 +1066,26 @@ function LayerRow({
   );
 }
 
+/** The editor where this browser draws layered photos; elsewhere it says it cannot, and offers nothing. */
 export function PhotoEditor() {
+  const [draws] = useState(photoDraws);
+  return draws ? (
+    <PhotoDesk />
+  ) : (
+    <div className="fixed inset-0 grid place-items-center bg-background text-foreground">
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <ImageOffIcon />
+          </EmptyMedia>
+          <EmptyTitle>{NO_PHOTO_DRAWING}</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
+    </div>
+  );
+}
+
+function PhotoDesk() {
   const stage = useRef<HTMLDivElement>(null);
   const gl = useRef<HTMLCanvasElement>(null);
   const over = useRef<HTMLCanvasElement>(null);
@@ -1214,13 +1222,10 @@ export function PhotoEditor() {
   const nextKey = useRef(1);
   const fileInput = useRef<HTMLInputElement>(null);
   const frameWanted = useRef(false);
-  const waitingEvents = useRef<Array<number>>([]);
 
-  const frame = useCallback((t: number) => {
+  const frame = useCallback(() => {
     frameWanted.current = false;
-    const ms = screen.current?.draw() ?? 0;
-    if (ms > 0) stats.draws.push(ms);
-    for (const at of waitingEvents.current.splice(0)) stats.answers.push(t - at);
+    screen.current?.draw();
   }, []);
   // The layers' small pictures, after their pixels changed.
   const thumbOf = useCallback((keys: ReadonlyArray<number>) => {
@@ -1302,7 +1307,8 @@ export function PhotoEditor() {
   useEffect(() => {
     // Once per canvas: a second context on it would be the first one.
     screen.current ??= createPhotoScreen(gl.current!, [0.93, 0.93, 0.94]);
-    if (!screen.current) setFailed("This browser draws no WebGL2");
+    // Asked for and refused all the same (the card's memory spent): said as where none is drawn.
+    if (!screen.current) setFailed(NO_PHOTO_DRAWING);
     const fit = () => {
       const r = stage.current!.getBoundingClientRect();
       screen.current?.resize(r.width, r.height, devicePixelRatio);
@@ -1353,14 +1359,9 @@ export function PhotoEditor() {
     const look = `${steps.back} ${steps.forward}`;
     if (under?.key === editing && under.look === look) return;
     let gone = false;
-    const t0 = performance.now();
     void screen.current?.under(editing, 640).then((small) => {
       if (gone || !small) return;
-      const t1 = performance.now();
       setUnder({ key: editing, look, histogram: histogramOf(small.pixels, small.weight), small });
-      stats.log.push(
-        `under ${small.w} × ${small.h}: read ${Math.round(t1 - t0)} ms, counted ${Math.round(performance.now() - t1)} ms`,
-      );
     });
     return () => {
       gone = true;
@@ -1562,9 +1563,8 @@ export function PhotoEditor() {
         size: { w: p.w, h: p.h },
         base: import.meta.env.BASE_URL,
       })
-      .then((got) => {
-        stats.log.push(`read on ${got.on}: ${Math.round(got.ms)} ms`);
-      })
+      // Read: the presses that wait on it go on.
+      .then(() => undefined)
       .catch((error: unknown) => {
         readFor.current = null;
         setFailed(failureWords(error, "The picture could not be read"));
@@ -1614,12 +1614,7 @@ export function PhotoEditor() {
         await readLayer();
         const next = pressesFor(at, e);
         if (!next) return;
-        const t0 = performance.now();
         const got = await w.pick(next.presses);
-        stats.matte = { side: Math.round(Math.sqrt(got.matte.length)), values: got.matte };
-        stats.log.push(
-          `object on ${got.on}: model ${Math.round(got.modelMs)} ms, matte ${Math.round(got.matteMs)} ms, all ${Math.round(performance.now() - t0)} ms`,
-        );
         const before = selection.current;
         // An object on a layer is at most what the layer paints: where it is empty (a cut-out's
         // surroundings, which the model sees as black) is never part of it.
@@ -1686,9 +1681,7 @@ export function PhotoEditor() {
           if (!s || !w || !layer || !ready || ready.key !== layer.key) return;
           const next = pressesFor(q, q);
           if (!next) return;
-          const t0 = performance.now();
           const got = await w.hover(next.presses);
-          stats.log.push(`hover ${Math.round(performance.now() - t0)} ms`);
           if (toolRef.current !== "pick" || !h.inside) {
             s.putHover(null);
           } else s.putHover(got.mask, got.side, readBox(layer));
@@ -1844,9 +1837,7 @@ export function PhotoEditor() {
       const s = screen.current;
       const w = work.current;
       if (!s || !w) return;
-      const t0 = performance.now();
       const opened = await w.openPsd(new Uint8Array(await file.arrayBuffer()));
-      const t1 = performance.now();
       s.setPicture(opened.w, opened.h);
       changed.current.clear();
       const layers: Array<Layer> = opened.layers.map((l) => {
@@ -1893,9 +1884,6 @@ export function PhotoEditor() {
       thumbOf(layers.filter((l) => !l.adjust).map((l) => l.key));
       fitView(next);
       sizeHealFor(next);
-      stats.log.push(
-        `opened ${file.name}: ${layers.length} layers, read ${Math.round(t1 - t0)} ms, on the card ${Math.round(performance.now() - t1)} ms`,
-      );
     },
     [fitView, show, sizeHealFor, thumbOf],
   );
@@ -1912,13 +1900,11 @@ export function PhotoEditor() {
           await openPhotoshop(psdFile);
           return;
         }
-        const t0 = performance.now();
         const bitmaps = await Promise.all(
           files.map((f) =>
             createImageBitmap(f, { premultiplyAlpha: "none", colorSpaceConversion: "none" }),
           ),
         );
-        const t1 = performance.now();
         const before = picRef.current;
         const fresh = before === null;
         const w = fresh ? bitmaps[0]!.width : before.w;
@@ -1962,9 +1948,6 @@ export function PhotoEditor() {
           fitView(next);
           sizeHealFor(next);
         }
-        stats.log.push(
-          `opened ${files.length} in ${Math.round(t1 - t0)} ms decode, ${Math.round(performance.now() - t1)} ms to the card`,
-        );
       } catch (error) {
         setFailed(failureWords(error, "These pictures could not be opened"));
       } finally {
@@ -2029,7 +2012,6 @@ export function PhotoEditor() {
         show({ ...now, notes: [...now.notes.filter((n) => !fresh.has(n.kind)), ...written.notes] });
         setNotesSeen(false);
       }
-      stats.log.push(`wrote ${written.bytes.length} bytes`);
     } catch (error) {
       setFailed(failureWords(error, "The Photoshop file could not be written"));
     } finally {
@@ -2234,20 +2216,6 @@ export function PhotoEditor() {
     g.lineWidth = 0.75;
     g.stroke();
   }, [tool]);
-
-  const watching = useRef(false);
-  const watchFrames = () => {
-    if (watching.current) return;
-    watching.current = true;
-    let last = performance.now();
-    const tick = (t: number) => {
-      stats.frames.push(t - last);
-      last = t;
-      if (drag.current) requestAnimationFrame(tick);
-      else watching.current = false;
-    };
-    requestAnimationFrame(tick);
-  };
 
   const penOf = (e: PointerEvent, layer: Layer): PenSample => {
     const q = ownPoint(layer, toPicture(e));
@@ -2481,12 +2449,10 @@ export function PhotoEditor() {
       name: cutName(layer.name, cut !== null),
       own: { x: src.ox + ax, y: src.oy + ay, w: aw, h: ah, pixels: ownPixels, mask: ownMask },
     };
-    void writeItemsToClipboard({ "image/png": png }, "picture")
-      .then(() => stats.log.push(`copied ${w} × ${h}`))
-      .catch((error: unknown) => {
-        lastCopy.current = null;
-        setFailed(failureWords(error, "The clipboard did not take the picture"));
-      });
+    void writeItemsToClipboard({ "image/png": png }, "picture").catch((error: unknown) => {
+      lastCopy.current = null;
+      setFailed(failureWords(error, "The clipboard did not take the picture"));
+    });
   }, [layerPixels]);
   const pasteFile = useCallback(
     async (file: File) => {
@@ -2729,7 +2695,6 @@ export function PhotoEditor() {
     )
       return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    watchFrames();
     settleLook();
     if (tool === "move" && !spaceHeld.current) {
       placeDown(e);
@@ -2860,7 +2825,6 @@ export function PhotoEditor() {
       walk,
       box: { x0: first.x, y0: first.y, x1: first.x, y1: first.y },
     };
-    waitingEvents.current.push(e.timeStamp);
     want();
   };
 
@@ -2877,7 +2841,6 @@ export function PhotoEditor() {
         d.points.push(toPicture(ev));
     } else if (d?.kind === "pan") {
       placeView({ ...view.current, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y });
-      waitingEvents.current.push(e.timeStamp);
     } else if (d?.kind === "stroke") {
       const evs = e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent];
       const pts = (evs.length > 0 ? evs : [e.nativeEvent]).map((ev) => penOf(ev, d.layer));
@@ -2891,7 +2854,6 @@ export function PhotoEditor() {
       const { walk, dabs } = walkOn(d.brush, d.walk, pts);
       d.walk = walk;
       screen.current?.strokeDabs(dabs);
-      waitingEvents.current.push(e.timeStamp);
       want();
     }
     drawOver();
@@ -3170,87 +3132,6 @@ export function PhotoEditor() {
     travel,
     zoomTo,
   ]);
-
-  // The trial's driver reads the measures and the picture as the card composed it.
-  useEffect(() => {
-    if (!import.meta.env.DEV) return;
-    Object.assign(window, {
-      __photo: {
-        stats,
-        state: () => ({
-          open: picRef.current !== null,
-          zoom: view.current.scale,
-          view: view.current,
-          layers: picRef.current?.layers.length ?? 0,
-          steps: undoList.current.length,
-        }),
-        readPicture: () => screen.current?.readPicture(),
-        /** The layers as they stand, bottom to top. */
-        layers: () =>
-          picRef.current?.layers.map((l) => ({
-            key: l.key,
-            name: l.name,
-            x: l.x,
-            y: l.y,
-            w: l.w,
-            h: l.h,
-            sx: l.sx ?? 1,
-            sy: l.sy ?? 1,
-            turn: l.turn ?? 0,
-            mask: l.mask !== undefined,
-            adjust: l.adjust !== undefined,
-            clip: l.clip === true,
-          })),
-        /** The picture with one layer alone (its mask used or not), as a PNG data URL. */
-        alone: (key: number, withMask = true) => {
-          const p = picRef.current;
-          const s = screen.current;
-          const l = p?.layers.find((x) => x.key === key);
-          if (!p || !s || !l) return null;
-          s.setLayers([withMask ? l : { ...l, mask: undefined }]);
-          const px = s.readPicture();
-          show(p);
-          const c = document.createElement("canvas");
-          c.width = p.w;
-          c.height = p.h;
-          c.getContext("2d")?.putImageData(
-            new ImageData(Uint8ClampedArray.from(px), p.w, p.h),
-            0,
-            0,
-          );
-          return c.toDataURL("image/png");
-        },
-        /** A layer's pixels as the picture has them, and where (what a written file holds). */
-        asPlaced: (key: number) => {
-          const l = picRef.current?.layers.find((x) => x.key === key);
-          return l ? layerPixels(l) : null;
-        },
-        selection: () => selection.current,
-        /** Select an object, as a press at (x, y) in picture pixels would. */
-        pickObject: (x: number, y: number, shiftKey = false, altKey = false) =>
-          pickObject({ x, y }, { shiftKey, altKey }),
-        readLayer,
-        /** Draws `n` whole frames, each waited for on the card: what a frame really costs (ms). */
-        drawTimed: (n: number) => {
-          const g = gl.current?.getContext("webgl2");
-          const px = new Uint8Array(4);
-          const out: Array<number> = [];
-          for (let i = 0; i < n; i++) {
-            screen.current?.setView(view.current);
-            const t = performance.now();
-            screen.current?.draw();
-            g?.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
-            out.push(performance.now() - t);
-          }
-          return out;
-        },
-        setLooks: (looks: ReadonlyArray<Partial<Layer>>) => {
-          const p = picRef.current;
-          if (p) show({ ...p, layers: p.layers.map((l, i) => ({ ...l, ...looks[i] })) });
-        },
-      },
-    });
-  });
 
   const b = brush;
   const rt = retouch;

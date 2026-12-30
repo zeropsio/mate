@@ -94,13 +94,8 @@ export type WorkReply =
       readonly mask: Uint8Array;
       /** The object's own colours along its border, in the layer's own place. */
       readonly colours: Cut["colours"];
-      readonly on: string;
-      /** The model's own answer, its side square, 0…1. */
-      readonly matte: Float32Array;
-      readonly modelMs: number;
-      readonly matteMs: number;
     }
-  | { readonly id: number; readonly kind: "read"; readonly on: string; readonly ms: number }
+  | { readonly id: number; readonly kind: "read" }
   /** The model's own answer, a byte a cell, `side` square over the layer. */
   | {
       readonly id: number;

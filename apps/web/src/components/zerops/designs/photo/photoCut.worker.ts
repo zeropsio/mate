@@ -12,7 +12,7 @@ serveWork(async (req) => {
   if (req.kind === "read") {
     const read = await readPicture(req.input.small, req.input.base);
     held = { read, layer: req.input };
-    return { reply: { id: req.id, kind: "read", on: read.on, ms: read.ms }, transfer: [] };
+    return { reply: { id: req.id, kind: "read" }, transfer: [] };
   }
   if (req.kind === "hover" || req.kind === "pick") {
     if (!held) throw new Error("Nothing has been read to pick from");
@@ -30,20 +30,14 @@ serveWork(async (req) => {
         transfer: [mask.buffer],
       };
     }
-    const t1 = performance.now();
     const made = matteInBox(pixels, w, h, got.matte);
     const mask = place(made.mask, { w, h }, ox, oy, size);
-    const t2 = performance.now();
     return {
       reply: {
         id: req.id,
         kind: "cut",
         mask,
         colours: made.colours,
-        on: read.on,
-        matte: got.matte,
-        modelMs: got.ms,
-        matteMs: t2 - t1,
       },
       transfer: buffersOf(mask, made.colours?.pixels),
     };
