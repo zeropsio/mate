@@ -74,7 +74,6 @@ type TaskSourceApi = TaskSourceWrites &
     | "appTask"
     | "github"
     | "githubReach"
-    | "snoozes"
   >;
 
 /** Where a write's request record is kept: a task's by its task, a put's by its card, else its setting's. */
@@ -154,8 +153,6 @@ export function makeTaskSourceSettings(options: {
         case "hqGithubReach":
           // One bounded GitHub read per app for this repository alone.
           return api.githubReach("repository" in key ? key.repository : "", signal);
-        case "hqSnoozes":
-          return api.snoozes();
         case "hqAppSlack":
           return api.appSlackChannel(appId).then((channel) => ({ channel }));
         case "hqAppDiscord":

@@ -272,6 +272,14 @@ it("SH1: A link frame from a newer HQ or Mate is read by the keys this build kno
     kind: "unknown",
     type: "later-frame",
   });
+  const request = { type: "auto-update-policy", requestId: "request" };
+  const policy = { orgId: "org", enabled: true, revision: 1 };
+  expect(readLinkUp(JSON.stringify(request))).toEqual({ kind: "unknown", type: request.type });
+  expect(decodeDown(JSON.stringify({ ...request, policy }))._tag).toBe("Failure");
+  expect(decodeDown(JSON.stringify({ type: "ping" }))).toMatchObject({
+    _tag: "Success",
+    value: { type: "ping" },
+  });
 
   // A known type whose body does not decode is refused, up and down.
   const long = { ...overview, main: { ...overview.main, title: "x".repeat(121) } };

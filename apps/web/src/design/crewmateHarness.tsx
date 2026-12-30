@@ -604,8 +604,6 @@ function Panel() {
       widthStorageKey="mate:design-crewmate:panel-width"
     >
       <CrewPanelBody
-        makesCrews
-        onUpdateMate={null}
         accessOf={() => OPEN_CREW}
         costOf={() => ({ meter: "plan", plan: "your Claude plan" })}
         crews={[{ crewId: "main", crew: CREW }]}

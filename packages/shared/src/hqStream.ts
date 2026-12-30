@@ -549,10 +549,7 @@ export const HqNavigationMateTask = Schema.Struct({
   label: Schema.optionalKey(Schema.String),
   /** It waits for a person's answer (`MateTaskReport.question`); absent: it works or rests. */
   waiting: Schema.optionalKey(Schema.Literal(true)),
-  /**
-   * When it last asked a person, while `waiting` (ISO): a new question is a new ask, so what a
-   * person set aside until it changes (`HqSnooze`) comes back. Absent from an HQ without the Board.
-   */
+  /** The latest question's ISO timestamp while `waiting`. HQ omits it without the Board. */
   askedAt: Schema.optionalKey(Schema.String),
   /**
    * Who put it on the Board, for a task a person put, from a conversation or directly

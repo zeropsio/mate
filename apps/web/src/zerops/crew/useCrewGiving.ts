@@ -1,10 +1,6 @@
 /**
- * *Give it a task* as every place that offers it draws and sends it (`TaskSlot`): the Crew tab's card
- * and the crews' card under the top bar. The Board's tasks the crew may be given and the press that
- * gives one (`useCrewGive`), held on its slot from the press until HQ or the crew answers; why a start
- * would be refused now, with the ask to the Mate that clears it; and the Board's New task, written for
- * this crew, whose put takes the task for it. What a Give came back with goes to `onFailure`, in
- * words; `null` as one starts.
+ * The Crew tab and the top bar use the same Give action. HQ takes the task for the crew.
+ * If a start would fail, both surfaces offer to ask the Mate to clear the refusal.
  */
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { crewStartOptions } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
@@ -16,11 +12,10 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewSnapshot, EnvironmentId } from "@t3tools/contracts";
 import type { HqPutTaskRequest } from "@t3tools/shared/hqIntake";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useState } from "react";
 
 import { useMateAppId } from "../useTaskSession";
 import { crewGiveRefusalWords } from "./crewGiveRefusal";
-import type { UseCrewCommand } from "./useCrewCommand";
 import { useCrewGive } from "./useCrewGive";
 
 /** What a crew may be given, and the presses that give it. */
@@ -30,10 +25,7 @@ export interface CrewGiving {
   /** A task on its way to the crew, by its title where the Board has one; `null` while none is. */
   readonly giving: { readonly title: string | null } | null;
   readonly onGive: (taskId: string) => void;
-  /**
-   * The Board's New task, written for this crew and given it once put; `null` where none may be
-   * put (`CrewGive.newTaskMate`).
-   */
+  /** A new task includes the crew in its put. */
   readonly onNewTask: (() => void) | null;
   /**
    * Why a start would be refused now, in the Mate's words (`snapshot.landing`), with the ask to
@@ -52,18 +44,16 @@ export interface CrewNewTask {
   readonly for: {
     readonly mateProjectId: string;
     readonly crewName: string;
-    readonly take: (() => NonNullable<HqPutTaskRequest["take"]>) | undefined;
+    readonly take: () => NonNullable<HqPutTaskRequest["take"]>;
   };
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  readonly onPut: (taskId: string | null) => void;
 }
 
 export function useCrewGiving({
   environmentId,
   crewId,
   crewName,
-  commands,
   meter,
   hasLead,
   mateName,
@@ -74,7 +64,6 @@ export function useCrewGiving({
   readonly environmentId: EnvironmentId;
   readonly crewId: string;
   readonly crewName: string;
-  readonly commands: UseCrewCommand;
   /** How its crewmates' logins are billed (`crewMetered`): where the run it starts stops. */
   readonly meter: CrewMeter;
   readonly hasLead: boolean;
@@ -84,9 +73,8 @@ export function useCrewGiving({
   readonly onAskMate: (draft: string) => Promise<string | null>;
   readonly onFailure: (words: string | null) => void;
 }): { readonly giving: CrewGiving; readonly newTask: CrewNewTask | null } {
-  const give = useCrewGive(environmentId, crewId, commands);
+  const give = useCrewGive(environmentId, crewId);
   const appId = useMateAppId(environmentId);
-  // On its way, through the crew's files, its start and HQ's take: the slot holds the task already.
   const [giving, setGiving] = useState<CrewGiving["giving"]>(null);
   const start = () => ({ _tag: "start" as const, ...crewStartOptions(meter, hasLead) });
   const giveTask = async (taskId: string) => {
@@ -94,26 +82,30 @@ export function useCrewGiving({
     setGiving({ title: give.tasks.find((task) => task.id === taskId)?.title ?? null });
     const given = await give.give(taskId, start());
     setGiving(null);
-    if (!given.given) onFailure(crewGiveRefusalWords(given.why, mateName));
+    if (!given.given) onFailure(crewGiveRefusalWords(given.why));
   };
-  // For a Mate that does not start a Take's crew itself, a New task is given once this host draws the
-  // Board read that holds it, so the Give reads it among the crew's tasks.
-  const { takeOnPut } = give;
+  const { newTaskMate, takeOnPut } = give;
   const [newTaskOpen, setNewTaskOpen] = useState(false);
-  const [putToGive, setPutToGive] = useState<string | null>(null);
-  const givePut = useEffectEvent((taskId: string) => void giveTask(taskId));
-  useEffect(() => {
-    if (putToGive === null) return;
-    setPutToGive(null);
-    givePut(putToGive);
-  }, [putToGive]);
+  const newTask: CrewNewTask | null =
+    appId === null || newTaskMate === null || takeOnPut === null
+      ? null
+      : {
+          appId,
+          for: {
+            mateProjectId: newTaskMate,
+            crewName,
+            take: () => takeOnPut(start()),
+          },
+          open: newTaskOpen,
+          onOpenChange: setNewTaskOpen,
+        };
   const refusal = landing?.refusal;
   return {
     giving: {
       tasks: give.tasks,
       giving,
       onGive: (taskId) => void giveTask(taskId),
-      onNewTask: appId === null || give.newTaskMate === null ? null : () => setNewTaskOpen(true),
+      onNewTask: newTask === null ? null : () => setNewTaskOpen(true),
       // Where a start would land in an open Draft, the Mate's own refusal, before the press.
       held:
         refusal == null
@@ -124,21 +116,6 @@ export function useCrewGiving({
               onAsk: () => void onAskMate(crewLandingAsk(refusal)).then(onFailure),
             },
     },
-    newTask:
-      appId === null || give.newTaskMate === null
-        ? null
-        : {
-            appId,
-            for: {
-              mateProjectId: give.newTaskMate,
-              crewName,
-              take: takeOnPut === null ? undefined : () => takeOnPut(start()),
-            },
-            open: newTaskOpen,
-            onOpenChange: setNewTaskOpen,
-            onPut: (taskId) => {
-              if (taskId !== null && takeOnPut === null) setPutToGive(taskId);
-            },
-          },
+    newTask,
   };
 }

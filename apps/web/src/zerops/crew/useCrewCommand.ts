@@ -38,7 +38,6 @@ import { useCallback, useRef, useState } from "react";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useMateCommand } from "~/zerops/accountEnvironments";
 import { crewCommands, crewFilesAtom } from "./crewCommands";
-import { useMateRunsCrewPresses } from "./useMateMakesCrews";
 
 const isCrewCommandError = Schema.is(CrewCommandError);
 
@@ -177,12 +176,6 @@ function crewCommandInput(
   return { ...withTint(command, mateTint), crewId };
 }
 
-/** Files to write, naming their crew. */
-const crewFilesInput = (written: CrewFilesWritten, crewId: string): CrewFiles => ({
-  crewId,
-  files: written.files,
-});
-
 /** A press the Mate never answered: a restart or a lost connection cut it. */
 const CREW_PRESS_CUT =
   "The Mate restarted or went away before it answered. Check the crew's line, then press again.";
@@ -197,53 +190,6 @@ export function crewPressFailedWords(failure: CrewFailureCause | null): string {
   return failure.reason === null
     ? (failure.detail ?? CREW_PRESS_CUT)
     : crewRefusalSentence(failure.reason, failure.detail);
-}
-
-/** One crew's requests, without the pending and shown failure a surface of that crew keeps. */
-export type CrewRequests = Pick<UseCrewCommand, "send" | "readFiles" | "lastFailure"> & {
-  readonly writeFiles: (files: CrewFilesWritten) => Promise<boolean>;
-};
-
-/**
- * Requests to any crew, named at the press rather than by the surface: where a press reaches
- * crews of several Mates (the Board's Take). Each crew's requests keep their own last failure.
- */
-export function useCrewRequests(): (environmentId: EnvironmentId, crewId: string) => CrewRequests {
-  const runCommand = useMateCommand(crewCommands.command, "zerops crew command");
-  const runFilesGet = useAtomCommand(crewCommands.filesGet, "zerops crew files get");
-  const runFilesPut = useMateCommand(crewCommands.filesPut, "zerops crew files put");
-  return useCallback(
-    (environmentId, crewId) => {
-      let last: CrewFailureCause | null = null;
-      const settle = <A>(result: AtomCommandResult<A, unknown>): A | null => {
-        if (result._tag === "Success") return result.value;
-        if (!isAtomCommandInterrupted(result)) {
-          last = crewFailureCauseOf(squashAtomCommandFailure(result));
-        }
-        return null;
-      };
-      return {
-        send: async (command) => {
-          last = null;
-          return settle(
-            await runCommand({ environmentId, input: crewCommandInput(command, crewId) }),
-          );
-        },
-        readFiles: async () => {
-          last = null;
-          return settle(await runFilesGet({ environmentId, crewId }));
-        },
-        writeFiles: async (files) => {
-          last = null;
-          const put = await runFilesPut({ environmentId, input: crewFilesInput(files, crewId) });
-          settle(put);
-          return put._tag === "Success";
-        },
-        lastFailure: () => last,
-      };
-    },
-    [runCommand, runFilesGet, runFilesPut],
-  );
 }
 
 /**
@@ -267,7 +213,6 @@ export function useCrewCommand(
   const runCommand = useMateCommand(crewCommands.command, "zerops crew command");
   const runFilesGet = useAtomCommand(crewCommands.filesGet, "zerops crew files get");
   const runFilesPut = useMateCommand(crewCommands.filesPut, "zerops crew files put");
-  const runsPresses = useMateRunsCrewPresses(environmentId);
 
   const track = useCallback(
     async <A>(
@@ -319,12 +264,6 @@ export function useCrewCommand(
     return outcome.ok ? outcome.value : null;
   }, [crewId, environmentId, runFilesGet, track]);
 
-  /**
-   * One put: `files` written to `named` (a new crew the Mate names where absent), then `then`
-   * pressed there by the Mate. A Mate from before it carried presses (`capabilities.crewCreate`)
-   * takes the files only, and each press follows from here, a new crew whose first was refused
-   * taken back. The crew's id; `null` where any of it was refused or never answered.
-   */
   const put = useCallback(
     async (
       named: string | undefined,
@@ -334,52 +273,26 @@ export function useCrewCommand(
     ): Promise<string | null> => {
       if (environmentId === null) return null;
       const presses = then.map((command) => withTint(command, mateTint));
-      const carried = runsPresses && presses.length > 0;
-      // Files a press then refused stay written: the editor reads them again, its refusal kept
-      // (no `track`), so its next save starts from what the Mate holds.
-      const reread = async () => {
-        if (named !== undefined && files.length > 0 && readsFiles)
-          await runFilesGet({ environmentId, crewId: named });
-        return null;
-      };
-      // Presses alone on a Mate that runs none in a put: no write goes first.
-      const skipsWrite = !carried && files.length === 0 && named !== undefined;
-      const written = skipsWrite
-        ? { ok: true as const, value: undefined }
-        : await track(
-            "filesPut",
-            () =>
-              runFilesPut({
-                environmentId,
-                input: {
-                  ...(named === undefined ? {} : { crewId: named }),
-                  files,
-                  ...(carried ? { presses } : {}),
-                },
-              }),
-            origin,
-          );
-      if (!written.ok) return carried ? reread() : null;
-      // A Mate that answers no crew made none: Create is offered only where it names one.
-      const crewId = named ?? written.value?.crewId;
-      if (crewId === undefined) return null;
-      if (carried) return crewId;
-      for (const [index, command] of presses.entries()) {
-        const pressed = await track(
-          command._tag,
-          () => runCommand({ environmentId, input: { ...command, crewId } }),
-          origin,
-        );
-        if (pressed.ok) continue;
-        // Only the crew's own refusal (a reason) says nothing was made.
-        if (named === undefined && index === 0 && lastCause.current?.reason != null) {
-          await runCommand({ environmentId, input: { _tag: "removeCrew", crewId } });
-        }
-        return reread();
-      }
-      return crewId;
+      const written = await track(
+        "filesPut",
+        () =>
+          runFilesPut({
+            environmentId,
+            input: {
+              ...(named === undefined ? {} : { crewId: named }),
+              files,
+              presses,
+            },
+          }),
+        origin,
+      );
+      if (written.ok) return named ?? written.value?.crewId ?? null;
+      // If a press fails after the write, refresh the editor and keep the refusal.
+      if (named !== undefined && files.length > 0 && presses.length > 0 && readsFiles)
+        await runFilesGet({ environmentId, crewId: named });
+      return null;
     },
-    [environmentId, mateTint, readsFiles, runCommand, runFilesGet, runFilesPut, runsPresses, track],
+    [environmentId, mateTint, readsFiles, runFilesGet, runFilesPut, track],
   );
 
   const writeFiles = useCallback(

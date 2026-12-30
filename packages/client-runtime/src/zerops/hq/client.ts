@@ -160,7 +160,6 @@ import {
   HqDiscordView,
   HqIntakeView,
   HqScheduleView,
-  HqSnoozesView,
   HqBellDeviceKept,
   type HqBellMate,
   HqBellMatesView,
@@ -171,7 +170,6 @@ import {
   type HqEditTaskRequest,
   type HqPlanTasksRequest,
   type HqPutTaskRequest,
-  type HqSnooze,
   type HqTakeTaskRequest,
   type HqTaskMessageRequest,
   HqSlackChannels,
@@ -1452,8 +1450,6 @@ export interface HqApi {
     taskId: string,
     request: HqTaskMessageRequest,
   ) => Promise<void>;
-  /** What the person set aside until it changes, on every device (`GET /api/me/snoozes`). */
-  readonly snoozes: () => Promise<ReadonlyArray<HqSnooze>>;
   /** HQ's push key and the devices it rings for the person (`GET /api/me/bell`). */
   readonly bell: () => Promise<HqBellView>;
   /** Has HQ ring this device, seen now; its id (`PUT /api/me/bell/devices`). */
@@ -2236,7 +2232,6 @@ const readAppTasks = decoded(
 const readTasks = entriesOf("tasks", HqAppTask);
 const readTaskAnswer = decoded(HqTaskAnswer, "a task");
 const readPlanAnswer = decoded(HqPlanAnswer, "a plan's tasks");
-const readSnoozes = decoded(HqSnoozesView, "what you set aside");
 const readBell = decoded(HqBellView, "your devices");
 const readBellDevice = decoded(HqBellDeviceKept, "this device");
 const readBellMates = decoded(HqBellMatesView, "the Mates that ring you");
@@ -3902,7 +3897,6 @@ export function makeHqApi(input: {
         "no-retry",
       );
     },
-    snoozes: async () => (await readSnoozes(await authorized("/api/me/snoozes"))).snoozes,
     bell: async () => readBell(await authorized("/api/me/bell")),
     keepBellDevice: async (request) =>
       (

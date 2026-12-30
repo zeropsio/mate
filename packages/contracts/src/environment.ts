@@ -60,17 +60,11 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       the Mate's own page tells the waiting client when it finished. Absent on
       older servers, where the client waits for its next read of the list. */
   mcpSignInAwait: Schema.optionalKey(Schema.Boolean),
-  /** Server names a new crew: `zerops.crew.files.put` without a `crewId` makes one under an id it
-      picks and answers it. Absent on older servers, which refuse such a put, so a client offers
-      New crew only where it works and asks for the Mate's update elsewhere. */
+  /** The server assigns a new crew its id and returns it from `zerops.crew.files.put`. */
   crewIds: Schema.optionalKey(Schema.Boolean),
-  /** Server runs the presses a `zerops.crew.files.put` carries (`presses`) after writing, taking a
-      new crew's home back when its first is refused. Absent on older servers, which ignore them,
-      so a client offers New crew only where the Mate makes it whole, the Mate's update elsewhere. */
+  /** The server runs the presses in a crew file put and removes a new home if the first press fails. */
   crewCreate: Schema.optionalKey(Schema.Boolean),
-  /** Server starts the crew a person's Take names on the taken task itself (Board protocol 6,
-      `HqTakeTaskRequest.crew`), so a client gives a crew a Board task in HQ's one Take. Absent on
-      older servers, where the client writes the brief, starts the run and takes the task itself. */
+  /** The server starts the crew that a Take names (`HqTakeTaskRequest.crew`, Board protocol 6). */
   crewTake: Schema.optionalKey(Schema.Boolean),
   /** Server's engine continue takes `on` (another agent or model) and goes on there in one step.
       Absent on older servers, which drop it and go on on the old agent, so a client switches

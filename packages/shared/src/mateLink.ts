@@ -88,7 +88,6 @@ import * as Schema from "effect/Schema";
 
 import { UsageLinkUp, UsageLinkDown } from "./agentUsage.ts";
 import { HqRun, MateChanges, RepoName, Sha } from "./hqChanges.ts";
-import { HqAutoUpdatePolicy } from "./mateAutoUpdatePolicy.ts";
 
 /** A down value's version: HQ's, starting at 0. */
 const DownVersion = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -387,11 +386,7 @@ export const CrewDigest = Schema.Struct({
       threadKind: Schema.NullOr(MateThreadKind),
       /** The login its turns spend, resolved by the Mate. */
       loginKey: Schema.NullOr(TrimmedNonEmptyString),
-      /**
-       * Its current chat's latest turn: a chat that asks again asks in a new turn, so it is the
-       * revision of what the chat asks (`snoozeOf`). Absent before its first turn, and from a Mate
-       * older than it.
-       */
+      /** The current chat's latest turn. Absent before the first turn and on older Mates. */
       turnId: Schema.optionalKey(OrchestrationLatestTurn.fields.turnId),
     }),
   ).check(atMost(MATE_CREW_BOUNDS.crewmates)),
@@ -681,7 +676,6 @@ export const SignInEnd = Schema.Literals([
 export type SignInEnd = typeof SignInEnd.Type;
 
 export const MateLinkUp = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("auto-update-policy"), requestId: Schema.String }),
   UsageLinkUp,
   Schema.Struct({ type: Schema.Literal("pong") }),
   ValuesUp,
@@ -709,13 +703,6 @@ export const MateLinkUp = Schema.Union([
   TaskStopAckUp,
 ]);
 export type MateLinkUp = typeof MateLinkUp.Type;
-
-/** HQ's answer to the Mate's `auto-update-policy` ask, by the ask's id. */
-const AutoUpdatePolicyDown = Schema.Struct({
-  type: Schema.Literal("auto-update-policy"),
-  requestId: Schema.String,
-  policy: HqAutoUpdatePolicy,
-});
 
 /** The link's usage sender, as HQ names it: the Mate whose usage the link carries. */
 export const LinkUsageSender = Schema.Struct({
@@ -896,7 +883,7 @@ const ProviderKeysDown = Schema.Struct({
  * HQ with nothing in the URL and proves itself with its project key in the first frame; HQ sends
  * its state. No ticket rides on it: the Mate redeems each ticket a browser presents at HQ's
  * Mate door ({@link TicketRedeemed}). It tells HQ nothing of the organisation's
- * members. The frames of tasks, usage and the update policy ride on it.
+ * members.
  */
 
 /**
@@ -1147,7 +1134,6 @@ export const TicketRedeemed = Schema.Union([
 export type TicketRedeemed = typeof TicketRedeemed.Type;
 
 export const KeyLinkDown = Schema.Union([
-  AutoUpdatePolicyDown,
   ...UsageLinkDown.members,
   Schema.Struct({ type: Schema.Literal("ping") }),
   /** HQ's first frame on each link: the admission of the key it presented, and what opens the link. */

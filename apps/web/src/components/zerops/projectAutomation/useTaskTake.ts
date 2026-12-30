@@ -65,7 +65,7 @@ export function useTaskTake(
       faceOf: (projectId) => faces.get(projectId),
       working,
       stopped: (projectId) => stopped[projectId] === true,
-      crewsOf: (projectId) => takeCrews.get(projectId)?.crews,
+      crewsOf: (projectId) => takeCrews.get(projectId),
     });
   return {
     takeMenuOf,
@@ -81,13 +81,8 @@ export function useTaskTake(
               .find((mate) => mate.projectId === mateProjectId)
               ?.crews.find((each) => each.crewId === crewId)
           : undefined;
-      const environmentId = takeCrews.get(mateProjectId)?.environmentId;
-      if (crew === undefined || environmentId === undefined) return;
-      crewGive.give(
-        taskId,
-        { environmentId, crewId, mateProjectId, mateName: mateName(mateProjectId) },
-        crew.start,
-      );
+      if (crew === undefined) return;
+      crewGive.give(taskId, { crewId, mateProjectId }, crew.start);
     },
     writeOf: (taskId) => takeWriteOf(crewGive.givingOf(taskId), stops[taskId]),
     takeable,

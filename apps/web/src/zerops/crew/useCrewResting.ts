@@ -13,7 +13,6 @@ import { useMateOfEnvironment } from "../accountEnvironments";
 import { useAskMate } from "../useAskMate";
 import { useCrewsOfMate } from "./useCrew";
 import { useCrewAccess } from "./useCrewAccess";
-import { useCrewCommand } from "./useCrewCommand";
 import { type CrewGiving, type CrewNewTask, useCrewGiving } from "./useCrewGiving";
 import { useCrewMeterOf } from "./useCrewMeter";
 
@@ -50,7 +49,6 @@ export function useCrewResting({
   const read = useCrewsOfMate(environmentId).find((row) => row.crewId === crew.id)?.crew;
   const snapshot = read?.snapshot ?? null;
   const access = useCrewAccess(environmentId, snapshot);
-  const commands = useCrewCommand(environmentId, undefined, crew.id);
   const { meter } = useCrewMeterOf(environmentId)(snapshot);
   const mateProjectId = useMateOfEnvironment(environmentId)?.projectId;
   const askMate = useAskMate();
@@ -59,7 +57,6 @@ export function useCrewResting({
     environmentId,
     crewId: crew.id,
     crewName: crew.name,
-    commands,
     meter,
     hasLead: crew.seats.some((seat) => seat.kind === "lead"),
     mateName,
@@ -90,8 +87,7 @@ export function useCrewResting({
       return {
         kind: "give",
         off: line.off !== null,
-        busy:
-          read?.current !== true || access.reading || commands.pending || giving.giving !== null,
+        busy: read?.current !== true || access.reading || giving.giving !== null,
         giving,
         failure,
         newTask,

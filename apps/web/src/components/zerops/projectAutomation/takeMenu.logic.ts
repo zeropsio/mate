@@ -131,5 +131,5 @@ export function takeWriteOf(
   if (giving === undefined) return write;
   return giving.kind === "working"
     ? { kind: "working", verb: "task-take" }
-    : { kind: "failed", words: crewGiveRefusalWords(giving.why, giving.mateName) };
+    : { kind: "failed", words: crewGiveRefusalWords(giving.why) };
 }

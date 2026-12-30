@@ -186,10 +186,7 @@ interface CrewSectionHostProps {
    * carry): this crew's own once it stands, a standing one for a new crew; `null` for none.
    */
   readonly crewmatesFrom: string | null;
-  /**
-   * No crew yet: the empty page's press (New crew, or the Mate's update where it cannot make one);
-   * `null` where it offers none.
-   */
+  /** New crew on the empty page, if the reader may create one. */
   readonly firstPress: ReactNode;
   /** The only thing on the page: the crew draws the page's body itself, or its empty state. */
   readonly alone: boolean;
@@ -572,7 +569,6 @@ export function CrewSectionHost({
     environmentId,
     crewId,
     crewName,
-    commands,
     meter,
     hasLead,
     mateName,

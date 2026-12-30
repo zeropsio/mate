@@ -1,46 +1,34 @@
-import { EnvironmentId, type CrewCommand } from "@t3tools/contracts";
+import type { TaskWriteAnswer } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
-import type { BoardTaskWrites } from "../useTaskSourceSettings";
-import { giveCrewTask, type CrewGiveTo } from "./useCrewGive";
+import { giveCrewTask } from "./useCrewGive";
 
 const start = {
   _tag: "start",
   stopAtUsagePercent: 80,
   landing: "lead",
   devGrant: true,
-} as Extract<CrewCommand, { readonly _tag: "start" }>;
+} as const;
 
-/** A Give onto a Mate that starts a Take's crew itself, HQ answering every take with `answer`. */
-const giveTo = (answer: Awaited<ReturnType<BoardTaskWrites["take"]>>) => {
+const giveTo = (answer: TaskWriteAnswer) => {
   const takes: Array<ReadonlyArray<unknown>> = [];
-  const crewRequests: Array<unknown> = [];
-  const record = (request: unknown) => {
-    crewRequests.push(request);
-    return Promise.resolve(true);
-  };
-  const to = {
-    environmentId: EnvironmentId.make("env-1"),
+  const to: Parameters<typeof giveCrewTask>[0] = {
     crewId: "crew2",
-    requests: { send: record, writeFiles: record, readFiles: record, lastFailure: () => null },
-    tasks: [{ id: "task-1", title: "Fix the footer", startedAt: null }],
+    tasks: [{ id: "task-1", title: "Fix the footer" }],
     writes: {
-      take: (...args: ReadonlyArray<unknown>) => {
+      take: (...args) => {
         takes.push(args);
         return Promise.resolve(answer);
       },
     },
     mateProjectId: "mate-project",
-    mateTakesCrew: true,
-    main: undefined,
-    readRun: () => Promise.reject(new Error("no run is read")),
-  } as unknown as CrewGiveTo;
-  return { to, takes, crewRequests };
+  };
+  return { to, takes };
 };
 
-// witness: apps/web/src/zerops/crew/useCrewGive.ts | if (to.mateTakesCrew) { → if (false) {
-it("CW-TAKE-CREW: A Give onto a Mate that starts a Take's crew itself is one HQ Take naming the crew and its start, and nothing to the crew from the tab; a refused Take shows HQ's words and one never answered says the crew starts once the Board shows it taken; breaks: a tab closed between the Take and the crew's start leaves the task taken with nobody on it", async () => {
-  const given = giveTo({ kind: "done" } as Awaited<ReturnType<BoardTaskWrites["take"]>>);
+// witness: apps/web/src/zerops/crew/useCrewGive.ts | const taken = await writes.take(taskId, mateProjectId, crewTakeOf(crewId, start)); → const taken = await writes.take(taskId, mateProjectId);
+it("CW-ONECALL: Giving a task sends one Take to HQ naming the crew and its start, without a write to the Mate", async () => {
+  const given = giveTo({ kind: "done" });
   expect(await giveCrewTask(given.to, "task-1", start)).toEqual({ given: true });
   expect(given.takes).toEqual([
     [
@@ -49,20 +37,19 @@ it("CW-TAKE-CREW: A Give onto a Mate that starts a Take's crew itself is one HQ 
       { crewId: "crew2", start: { stopAtUsagePercent: 80, landing: "lead", devGrant: true } },
     ],
   ]);
-  expect(given.crewRequests).toEqual([]);
-  const refused = giveTo({ kind: "refused", words: "Taken already." } as Awaited<
-    ReturnType<BoardTaskWrites["take"]>
-  >);
+});
+
+// witness: apps/web/src/zerops/crew/useCrewGive.ts | { kind: "take-unanswered" }, → { kind: "board", words: taken.words },
+it("CW-TAKE-CREW: A refused Take shows HQ's words and a lost answer leaves the crew's start unconfirmed", async () => {
+  const refused = giveTo({ kind: "refused", words: "Taken already." });
   expect(await giveCrewTask(refused.to, "task-1", start)).toEqual({
     given: false,
     why: { kind: "board", words: "Taken already." },
   });
-  const unanswered = giveTo({ kind: "unanswered" } as unknown as Awaited<
-    ReturnType<BoardTaskWrites["take"]>
-  >);
+  const unanswered = giveTo({ kind: "unknown", words: "No answer." });
   expect(await giveCrewTask(unanswered.to, "task-1", start)).toEqual({
     given: false,
     why: { kind: "take-unanswered" },
   });
-  expect([refused.crewRequests, unanswered.crewRequests]).toEqual([[], []]);
+  expect([refused.takes.length, unanswered.takes.length]).toEqual([1, 1]);
 });

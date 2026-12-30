@@ -133,19 +133,13 @@ export interface NewTaskFor {
   readonly mateProjectId: string;
   /** The crew's name, as its press says where the task goes. */
   readonly crewName: string;
-  /**
-   * The crew's take of it, HQ's in the put's own write, read at the press; absent for a Mate that
-   * does not start a Take's crew itself: whoever opened the dialog gives the task once put.
-   */
-  readonly take?: (() => NonNullable<ManualTaskDraft["take"]>) | undefined;
+  readonly take: () => NonNullable<ManualTaskDraft["take"]>;
 }
 
 /**
  * The New task dialog over application `appId`, open while `open`. Its draft lives while this is
  * drawn: Esc or a press beside it closes it and keeps the draft; Cancel drops it. Once the Board
- * read after HQ's answer holds the task, it closes, a new draft waits, and `onPut` is told the
- * task's id. Written `for` a crew, the task is its Mate's alone, its press says it goes to the
- * crew, and the put takes it for the crew (`NewTaskFor.take`).
+ * read after HQ's answer holds the task, the dialog closes and starts a fresh draft.
  */
 export function NewBoardTaskDialog({
   appId,
@@ -157,28 +151,23 @@ export function NewBoardTaskDialog({
   readonly appId: string;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  /** The task put and on the Board: its id, where HQ's answer named it. */
-  readonly onPut: (taskId: string | null) => void;
+  readonly onPut?: () => void;
   readonly for?: NewTaskFor | undefined;
 }) {
   const [draft, setDraft] = useState<Draft>(() => freshDraft());
-  // HQ's answer names the task before the Board read holds it: its id, for whoever opened it.
-  const [putTask, setPutTask] = useState<{ readonly draft: string; readonly id: string } | null>(
-    null,
-  );
   const manual = useManualTaskPut(appId, draft.id);
   const { put } = manual;
   // A draft's pictures go with it — put, dropped, or the dialog left: none waits in the store.
   useEffect(() => () => dropPictures(draft.id), [draft.id]);
-  const putDone = useEffectEvent((draftId: string) => {
+  const putDone = useEffectEvent(() => {
     setDraft(freshDraft());
     onOpenChange(false);
-    onPut(putTask?.draft === draftId ? putTask.id : null);
+    onPut?.();
   });
   // Put, and the Board read after HQ's answer holds it: the dialog closes, a new draft waits.
   useEffect(() => {
-    if (put.kind === "done") putDone(draft.id);
-  }, [draft.id, put.kind]);
+    if (put.kind === "done") putDone();
+  }, [put.kind]);
   const putting = put.kind === "working";
   // Esc or a press beside it: the draft waits for the next New task.
   const close = () => {
@@ -218,18 +207,13 @@ export function NewBoardTaskDialog({
                   choice,
                   waits: picturesBlockReason(images),
                   besidePictures: 0,
-                  ...(forCrew?.take === undefined ? {} : { take: forCrew.take() }),
+                  ...(forCrew === undefined ? {} : { take: forCrew.take() }),
                 });
                 if (checked.kind === "ready") {
-                  const sentFrom = draft.id;
-                  void manual
-                    .send(
-                      checked.request,
-                      images.map((image) => image.file),
-                    )
-                    .then((task) => {
-                      if (task !== null) setPutTask({ draft: sentFrom, id: task.id });
-                    });
+                  void manual.send(
+                    checked.request,
+                    images.map((image) => image.file),
+                  );
                 }
               }
             : undefined

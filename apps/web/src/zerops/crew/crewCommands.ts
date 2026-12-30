@@ -12,8 +12,6 @@ export const crewFilesAtom = Atom.family((environmentId: EnvironmentId) =>
   ),
 );
 
-/** A crew feed's input: `""` reads the crew the Mate shows (the one at work, else its first that stands). */
-const crewInputOf = (crewId: string): Record<string, string> => (crewId === "" ? {} : { crewId });
 function createCrewCommandAtoms<R, E>(runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>) {
   return {
     command: mateCommand(mateActionCommand(runtime, "crewCommand")),
@@ -30,19 +28,6 @@ function createCrewCommandAtoms<R, E>(runtime: Atom.AtomRuntime<EnvironmentRegis
         }),
     }),
     filesPut: mateCommand(mateActionCommand(runtime, "crewFilesPut")),
-    /** One crew's snapshot, read through its feed at a press: which Board task it holds, and how. */
-    snapshot: createRuntimeCommand(runtime, {
-      label: "mate:crew:snapshot",
-      execute: (
-        target: { readonly environmentId: EnvironmentId; readonly crewId: string },
-        registry,
-      ) =>
-        readMateFeed(registry, {
-          family: "mateCrew",
-          environmentId: target.environmentId,
-          input: crewInputOf(target.crewId),
-        }),
-    }),
     /** A crewmate's finished work past the engine crew's board, a page at a time. */
     taskPage: mateActionCommand(runtime, "crewTaskPage"),
   };

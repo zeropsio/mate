@@ -25,6 +25,7 @@ import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import type { CrewAccess, CrewLoginLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
+  CREW_WORDS,
   crewAskUnavailable,
   crewLockWords,
   crewRefusalSentence,
@@ -46,16 +47,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { PlusIcon, UsersIcon } from "lucide-react";
 
 import { PanelEmpty, PanelPageBody, PanelReading } from "~/components/sidePanel/PanelPageParts";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
-import { useMateMakesCrews } from "~/zerops/crew/useMateMakesCrews";
 import { useServerConfigs, useThreadShells } from "~/state/entities";
 import { buildThreadRouteParams } from "~/threadRoutes";
-import {
-  CREW_WORDS,
-  crewUpdateMatePress,
-  crewUpdateToMake,
-} from "@t3tools/client-runtime/zerops/crew/phrases";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { useState } from "react";
 
@@ -102,12 +95,6 @@ export function CrewPanel({
   const access = accessOf(crews[0]?.crew.snapshot ?? null);
   const whoLivesHere = useZeropsMate(environmentId);
   const navigate = useNavigate();
-  // The Mate names a new crew; an older one is updated first, where its update stands.
-  const makesCrews = useMateMakesCrews(environmentId);
-  const mateSettings = useMateSettingsLocation(
-    whoLivesHere.kind === "mate" ? whoLivesHere.mate.groupId : null,
-    whoLivesHere.kind === "mate" ? whoLivesHere.mate.projectId : null,
-  );
   const reader = useCrewReviewer(
     whoLivesHere.kind === "mate" ? whoLivesHere.mate.projectId : undefined,
   );
@@ -180,9 +167,7 @@ export function CrewPanel({
       costOf={costOf}
       crews={crews}
       environmentId={environmentId}
-      makesCrews={makesCrews}
       mate={mate}
-      onUpdateMate={mateSettings === null ? null : () => void navigate(mateSettings)}
       // Every draft for the Mate goes into the chat the tab is open beside
       // when it is a person chat, else the main one.
       onAskMate={askMate}
@@ -217,10 +202,6 @@ interface CrewPanelBodyProps {
   readonly onSignIn: (lock: CrewLoginLock) => void;
   /** What a crew's run costs, by its snapshot (`useCrewMeterOf`). */
   readonly costOf: (snapshot: CrewSnapshot | null) => CrewMeterRead;
-  /** The Mate names a new crew; an older one offers its update in New crew's place. */
-  readonly makesCrews: boolean;
-  /** Opens where the Mate is updated; `null` where that place is not known yet. */
-  readonly onUpdateMate: (() => void) | null;
   /** Each crew's run as the crews card lists it, by crew: its pieces under way on its card. */
   readonly runs?: Readonly<Record<string, CrewCardRun>> | undefined;
   /** The page as it opens: a crew edited or asked to be removed, a new crew held (a harness's states). */
@@ -259,8 +240,6 @@ export function CrewPanelBody({
   accessOf,
   onSignIn,
   costOf,
-  makesCrews,
-  onUpdateMate,
   opened,
   runs,
 }: CrewPanelBodyProps) {
@@ -321,17 +300,6 @@ export function CrewPanelBody({
           onCreated: (made: string) => setDraft({ id: made, definition: draft.definition }),
         }
       : null;
-  // A Mate's update, where it cannot name a new crew: its press, saying why.
-  const mateWord = mate?.name ?? MATE_WORD;
-  const updatePress =
-    onUpdateMate === null ? null : (
-      <Tooltip>
-        <TooltipTrigger render={<Button onClick={onUpdateMate} size="sm" variant="secondary" />}>
-          {crewUpdateMatePress(mateWord)}
-        </TooltipTrigger>
-        <TooltipPopup>{crewUpdateToMake(mateWord)}</TooltipPopup>
-      </Tooltip>
-    );
   const newCrewPress = (id: string) => (
     <Button onClick={() => setDraft({ id, definition: null })} size="sm" variant="secondary">
       <PlusIcon aria-hidden="true" />
@@ -373,13 +341,7 @@ export function CrewPanelBody({
       }}
       onMode={(mode) => setModed(mode === "shown" ? null : { crewId, mode })}
       firstPress={
-        !firstFree || draft !== null
-          ? null
-          : !makesCrews
-            ? updatePress
-            : accessOf(null).crew === null
-              ? newCrewPress(crewId)
-              : null
+        firstFree && draft === null && accessOf(null).crew === null ? newCrewPress(crewId) : null
       }
       onSignIn={onSignIn}
       providers={providers}
@@ -404,11 +366,8 @@ export function CrewPanelBody({
       </CrewPanelFrame>
     );
   }
-  // New crew stands under the crews, where the next one goes, for one who may change the crews, while no new one is held
-  // and some crew stands; a Mate that cannot name a new crew offers its update there instead.
   const offersNew = draft === null && !firstFree && accessOf(null).crew === null;
-  const next = !offersNew ? null : makesCrews ? newCrewPress(NEW_CREW) : updatePress;
-  const foot = next === null ? null : <div className="flex">{next}</div>;
+  const foot = offersNew ? <div className="flex">{newCrewPress(NEW_CREW)}</div> : null;
   return (
     <CrewPanelFrame status={first.crew.status}>
       {several ? (

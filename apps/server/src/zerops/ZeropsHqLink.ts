@@ -1413,9 +1413,6 @@ export const makeZeropsHqLink = (
         );
       const receive = (frame: KeyLinkDown): Effect.Effect<void> => {
         switch (frame.type) {
-          // The Mate asks no policy since the cut (design section 16): an answer is ignored.
-          case "auto-update-policy":
-            return Effect.void;
           case "ping":
             return send({ type: "pong" }).pipe(Effect.andThen(usage?.ping ?? Effect.void));
           case "welcome":

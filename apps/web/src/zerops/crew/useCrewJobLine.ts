@@ -9,7 +9,7 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { CrewFiles, CrewFilesPut, EnvironmentId } from "@t3tools/contracts";
 import type * as Cause from "effect/Cause";
 import { crewJobFile } from "@t3tools/shared/crewHome";
 import { useCallback } from "react";
@@ -19,7 +19,6 @@ import { useMateCommand } from "~/zerops/accountEnvironments";
 import { crewCommands } from "./crewCommands";
 import { crewJobWithLine } from "./crewHome";
 import { crewFailureSentence } from "./useCrewCommand";
-import { useMateRunsCrewPresses } from "./useMateMakesCrews";
 
 /** A save's outcome: `null` once saved, else why not (empty where it was interrupted). */
 export type CrewJobLineSave = (
@@ -34,37 +33,37 @@ const failureOf = (
 ): string =>
   isAtomCommandInterrupted(result) ? "" : crewFailureSentence(squashAtomCommandFailure(result));
 
+export function crewJobLinePut(
+  crewId: string,
+  files: CrewFiles["files"],
+  handle: string,
+  line: string,
+): CrewFilesPut {
+  const path = crewJobFile(handle);
+  const job = files.find((file) => file.path === path)?.content ?? "";
+  return {
+    crewId,
+    files: [{ path, content: crewJobWithLine(job, line) }],
+    presses: [{ _tag: "jobSave", handle, apply: "nextTurn" }],
+  };
+}
+
 export function useCrewJobLine(environmentId: EnvironmentId): CrewJobLineSave {
   const runFilesGet = useAtomCommand(crewCommands.filesGet, "zerops crew files get");
   const runFilesPut = useMateCommand(crewCommands.filesPut, "zerops crew files put");
-  const runCommand = useMateCommand(crewCommands.command, "zerops crew command");
-  const runsPresses = useMateRunsCrewPresses(environmentId);
   return useCallback(
     async (crewId, handle, line) => {
       const read = await runFilesGet({ environmentId, crewId });
       if (read._tag !== "Success") return failureOf(read);
-      const path = crewJobFile(handle);
-      const job = read.value.files.find((file) => file.path === path)?.content ?? "";
-      // The job written and saved, one job of the Mate's (a Mate before it pressed for a put:
-      // the save follows from here).
-      const save = { _tag: "jobSave", handle, apply: "nextTurn" } as const;
       const put = await runFilesPut({
         environmentId,
-        input: {
-          crewId,
-          files: [{ path, content: crewJobWithLine(job, line) }],
-          ...(runsPresses ? { presses: [save] } : {}),
-        },
+        input: crewJobLinePut(crewId, read.value.files, handle, line),
       });
       if (put._tag !== "Success") return failureOf(put);
-      if (!runsPresses) {
-        const applied = await runCommand({ environmentId, input: { ...save, crewId } });
-        if (applied._tag !== "Success") return failureOf(applied);
-      }
       // The Crew tab's editors read the crew home as it is now.
       void runFilesGet({ environmentId, crewId });
       return null;
     },
-    [environmentId, runCommand, runFilesGet, runFilesPut, runsPresses],
+    [environmentId, runFilesGet, runFilesPut],
   );
 }

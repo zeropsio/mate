@@ -841,27 +841,6 @@ export const HqTaskProgressRequest = Schema.Struct({
 export type HqTaskProgressRequest = typeof HqTaskProgressRequest.Type;
 
 /**
- * One thing a person set aside until it changes, theirs on every device (HQ keeps it per person):
- * `item` a key the client builds (`task:<id>`, `change:<appId>#<n>`, `ask:<…>`), `revision`
- * the item's own revision when it was snoozed. The client hides the item while its revision is
- * still that one.
- *
- * - `GET /api/me/snoozes` → {@link HqSnoozesView};
- * - `PUT /api/me/snoozes` {@link HqSnoozeRequest} → `204`;
- * - `DELETE /api/me/snoozes?item=…` → `204`.
- */
-export const HqSnooze = Schema.Struct({
-  item: Schema.String,
-  revision: Schema.String,
-  /** When it was snoozed (ISO). */
-  at: Schema.String,
-});
-export type HqSnooze = typeof HqSnooze.Type;
-
-export const HqSnoozesView = Schema.Struct({ snoozes: Schema.Array(HqSnooze) });
-export type HqSnoozesView = typeof HqSnoozesView.Type;
-
-/**
  * A device HQ rings for the person when a Mate waits for them (`spec/bell.md` in mate-hq), theirs in
  * every organization:
  *
@@ -929,13 +908,3 @@ export const HqBellDeviceRequest = Schema.Union([
   }),
 ]);
 export type HqBellDeviceRequest = typeof HqBellDeviceRequest.Type;
-
-/** The longest item key and revision HQ keeps for a snooze. */
-export const SNOOZE_ITEM_MAX = 300;
-export const SNOOZE_REVISION_MAX = 200;
-
-export const HqSnoozeRequest = Schema.Struct({
-  item: TrimmedNonEmptyString.check(Schema.isMaxLength(SNOOZE_ITEM_MAX)),
-  revision: TrimmedNonEmptyString.check(Schema.isMaxLength(SNOOZE_REVISION_MAX)),
-});
-export type HqSnoozeRequest = typeof HqSnoozeRequest.Type;

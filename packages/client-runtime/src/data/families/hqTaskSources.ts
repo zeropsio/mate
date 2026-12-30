@@ -12,7 +12,6 @@ import type {
   HqAppTask,
   HqChannelView,
   HqDiscordChannelView,
-  HqSnooze,
   HqDiscordView,
   HqScheduleView,
   HqSlackChannels,
@@ -34,11 +33,6 @@ declare module "../model.ts" {
     readonly hqSlackChannels: HqSlackChannels;
     readonly hqDiscord: HqDiscordView;
     readonly hqTaskLimits: HqTaskLimitsView;
-    /**
-     * What the person set aside until it changes (`HqSnooze`), theirs on every device: read while
-     * a surface that hides them is shown.
-     */
-    readonly hqSnoozes: ReadonlyArray<HqSnooze>;
     /** The organization's GitHub app: where it is installed, never its key. */
     readonly hqGithub: HqGithubView;
     /** Whether each of the organization's apps reaches one repository now, as GitHub answers. */
@@ -99,7 +93,6 @@ const ORG_SETTINGS = [
   "hqDiscord",
   "hqTaskLimits",
   "hqGithub",
-  "hqSnoozes",
 ] as const;
 const APP_SETTINGS = [
   "hqAppSlack",
@@ -128,7 +121,6 @@ const SUFFIX: Readonly<Record<TaskSourceSetting, string>> = {
   hqTaskLimits: "task-limits",
   hqGithub: "github",
   hqGithubReach: "github-reach",
-  hqSnoozes: "snoozes",
   hqAppSlack: "app-slack",
   hqAppDiscord: "app-discord",
   hqAppWebhooks: "app-webhooks",
@@ -218,7 +210,6 @@ export const hqGithubFamily = detail("hqGithub", SUFFIX.hqGithub, "kept");
  * it asks GitHub again (`checking`). Memory only, never a copy of GitHub kept past the page.
  */
 export const hqGithubReachFamily = detail("hqGithubReach", SUFFIX.hqGithubReach, "kept");
-export const hqSnoozesFamily = detail("hqSnoozes", SUFFIX.hqSnoozes);
 export const hqAppSlackFamily = detail("hqAppSlack", SUFFIX.hqAppSlack);
 export const hqAppDiscordFamily = detail("hqAppDiscord", SUFFIX.hqAppDiscord);
 export const hqAppWebhooksFamily = detail("hqAppWebhooks", SUFFIX.hqAppWebhooks);

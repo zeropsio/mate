@@ -56,7 +56,6 @@ import {
   hqTaskLimitsFamily,
   hqGithubFamily,
   hqGithubReachFamily,
-  hqSnoozesFamily,
   hqTaskSourceRequestFamily,
   hqWebhookRevealFamily,
 } from "./hqTaskSources.ts";
@@ -228,7 +227,6 @@ export const FAMILIES = defineFamilies([
   hqTaskLimitsFamily,
   hqGithubFamily,
   hqGithubReachFamily,
-  hqSnoozesFamily,
   hqAppSlackFamily,
   hqAppDiscordFamily,
   hqAppWebhooksFamily,
