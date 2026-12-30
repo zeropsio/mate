@@ -63,18 +63,22 @@ function servicesOf(
   return { services: services.sort(byName), ...freshness };
 }
 
+export function projectListingScope(read: ProjectionReads, { orgId, projectId }: ProjectKey) {
+  const own = projectServicesScope(orgId, projectId);
+  return read.coverage(own) === "complete"
+    ? own
+    : (read.covering(projectsServicesPrefix(orgId), projectId) ?? own);
+}
+
 /** Every service of one project: known once its own listing, or the route's read ahead, is whole. */
 export const projectServices: Projection<ProjectKey, ProjectServices> = {
   name: "projectServices",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, key) => {
-    const own = projectServicesScope(key.orgId, key.projectId);
-    // Read with other projects in one listing, that listing says how fresh it is.
-    const set =
-      read.coverage(own) === "complete"
-        ? null
-        : read.covering(projectsServicesPrefix(key.orgId), key.projectId);
-    const { complete: _complete, ...freshness } = scopeFreshness(read, set ?? own);
+    const { complete: _complete, ...freshness } = scopeFreshness(
+      read,
+      projectListingScope(read, key),
+    );
     return servicesOf(read, key, freshness);
   },
   equals: sameValue,

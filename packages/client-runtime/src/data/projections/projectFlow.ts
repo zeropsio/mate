@@ -2,7 +2,7 @@
 import { ProjectId } from "@t3tools/contracts";
 import { changePermission, madeByReader } from "@t3tools/shared/zeropsPermissions";
 import { canonicalGroupStopsOf } from "../../zerops/groupDeploys.ts";
-import { appRecipeOf, flowReleaseOf, liveRelease, releaseMoment } from "../../zerops/index.ts";
+import { appRecipeOf, liveRelease, releaseMoment } from "../../zerops/index.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
 import { applicationLadder, type ApplicationLadder } from "../../zerops/applicationLadder.ts";
 import { readyGitPreflight, lastReleaseFailure } from "../../zerops/release.ts";
@@ -31,6 +31,7 @@ import { linkKeys } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
 import { landedRelease } from "./appWork.ts";
+import { runningRuntimes } from "./project/projectRelease.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
 import { hqOperationOf } from "./hqOperation.ts";
 import { activeVersionOf, deployableServices, placedServicesGone } from "./placedServices.ts";
@@ -271,7 +272,17 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
         : hqOperationOf(placedProduction.operation, "production_removal").kind === "going"
           ? "Production is being removed."
           : undefined;
+    const target = placedProduction?.target;
+    const runningIds =
+      target?.kind === "zerops" &&
+      !structure?.hiddenEnvironments?.some(({ tier }) => tier === "production")
+        ? runningRuntimes(read, orgId, target.projectId)
+        : undefined;
     const flow = joinProjectFlows({
+      running:
+        target?.kind === "zerops" && runningIds !== undefined
+          ? new Map([[target.projectId, runningIds]])
+          : undefined,
       groups: [{ groupId: appId }],
       navigationOffers: {
         [appId]: withDetailTitles(releases?.releaseOffer, detail.releaseSummary),
@@ -378,7 +389,11 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       environmentInputs: stops?.environments ?? [],
       ...(outside === undefined ? {} : { outside }),
       environments: (stops?.environments ?? []).map((entry) =>
-        canonicalStopRow(entry, detail.releases?.map(flowReleaseOf), landedRelease(read, appId)),
+        canonicalStopRow(
+          entry,
+          detail.releases === undefined ? undefined : flow.releases,
+          landedRelease(read, appId),
+        ),
       ),
     };
     if (!unavailable) return canonical;

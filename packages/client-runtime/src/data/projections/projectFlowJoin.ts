@@ -46,6 +46,7 @@ import type {
   CanonicalGroupEnvironmentRowInput,
   CanonicalGroupStops,
 } from "../../zerops/groupDeploys.ts";
+import { runsRelease } from "../../zerops/releaseCompare.ts";
 import { compareReleaseTags, type HqReleaseTarget, type Release } from "@t3tools/shared/hqRelease";
 import {
   type GitReleaseReviewFacts,
@@ -306,6 +307,7 @@ const joinedFlows = new WeakMap<
  */
 export function joinProjectFlows(input: {
   readonly groups: ReadonlyArray<{ readonly groupId: string }>;
+  readonly running?: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   readonly review?: boolean | undefined;
   readonly navigationOffers?:
     | Readonly<
@@ -405,7 +407,10 @@ export function joinProjectFlows(input: {
         : input.releasesRefused?.has(group.groupId) === true
           ? "refused"
           : "unread";
+    const target = stops?.environments.find(({ tier }) => tier === "production")?.target;
+    const running = target?.kind === "zerops" ? input.running?.get(target.projectId) : undefined;
     const key = JSON.stringify([
+      running === undefined ? null : [...running],
       navigationOffer,
       releasesRead,
       input.review,
@@ -444,7 +449,7 @@ export function joinProjectFlows(input: {
     if (flow === undefined) {
       flow = projectFlow(
         group,
-        { stops, records, releasesRead, changes, changesFailure },
+        { stops, running, records, releasesRead, changes, changesFailure },
         {
           repos,
           recipe,
@@ -470,7 +475,7 @@ export function joinProjectFlows(input: {
  */
 export function canonicalStopRow(
   entry: CanonicalGroupEnvironmentRowInput,
-  releases: ReadonlyArray<FlowRelease> | undefined,
+  releases: ReadonlyArray<FlowReleaseRow> | undefined,
   /** The last release HQ says landed, which names the row until its releases are read. */
   landed?: string | undefined,
 ): CanonicalEnvironmentRow {
@@ -513,6 +518,7 @@ function projectFlow(
   group: { readonly groupId: string },
   halves: {
     readonly stops: CanonicalGroupStops | undefined;
+    readonly running: ReadonlySet<string> | undefined;
     /** Its releases as HQ records them, newest first; `undefined` until HQ answered. */
     readonly records: ReadonlyArray<Release> | undefined;
     readonly releasesRead: ReleasesRead;
@@ -565,9 +571,33 @@ function projectFlow(
     stops === undefined
       ? undefined
       : environmentInputs.some((entry) => entry.tier === "production");
+  const { running } = halves;
+  const destination = environmentInputs.find((entry) => entry.tier === "production");
+  const matches = (target: HqReleaseTarget | undefined) =>
+    target === undefined ||
+    (target.environmentId === destination?.id &&
+      target.target.kind === "zerops" &&
+      destination.target.kind === "zerops" &&
+      target.target.projectId === destination.target.projectId);
+  const current =
+    runs !== undefined &&
+    productionWithheld === undefined &&
+    destination !== undefined &&
+    matches(attachment) &&
+    matches(runs.releaseTarget) &&
+    runsRelease(
+      runs,
+      destination.services.filter(
+        (service) =>
+          service.serviceId !== undefined &&
+          running?.has(service.serviceId) === true &&
+          (offered.recipe === undefined ||
+            offered.recipe.productionRepositories.has(service.hostname)),
+      ),
+    );
   const releaseRows = releaseList.map((entry, at) => {
     const older = runs !== undefined && at > releaseList.indexOf(runs);
-    const row = releaseRow(entry, runs, { mixed, older });
+    const row = releaseRow(entry, runs, { mixed, older, current: entry === runs && current });
     return hasProduction === true && offered.rollbackBlocked === undefined
       ? row
       : { ...row, rollBack: false };
@@ -655,7 +685,7 @@ function projectFlow(
     groupId: group.groupId,
     declarations: stops?.declarations ?? [],
     declarationsRead: stops !== undefined,
-    environments: environmentInputs.map((entry) => canonicalStopRow(entry, releaseList)),
+    environments: environmentInputs.map((entry) => canonicalStopRow(entry, releaseRows)),
     environmentInputs,
     unreadEnvironments: stops?.unread ?? [],
     recipeTiers: recipe?.tiers ?? [],

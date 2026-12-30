@@ -1,3 +1,4 @@
+import { flowReleaseOf, releaseRow } from "./release.ts";
 import type { CompareResponse } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
@@ -8,6 +9,7 @@ import {
   compareReadKey,
   movedCommits,
   productionRuns,
+  runsRelease,
 } from "./releaseCompare.ts";
 import { productionCommit } from "./serviceRun.ts";
 
@@ -134,4 +136,54 @@ it("ZV-RUNS-ONECOMMIT: The release sheet and the offer name the same commit of a
   ]);
   expect([sheet("v0", "by hand"), offer("v0", "by hand")]).toEqual([{ kind: "untold" }, undefined]);
   expect(offer(undefined)).toBe(sha("a"));
+});
+
+// witness: packages/client-runtime/src/zerops/releaseCompare.ts | release.entries.every( → release.entries.some(
+it("ZV-WHOLE-RELEASE: One service at another version prevents a whole-release Live", () => {
+  const services = ["api", "web"].map((hostname) => {
+    const job = {
+      id: hostname,
+      service: hostname,
+      kind: "deploy",
+      state: "live",
+      cause: "release",
+      sha: sha("a"),
+      ref: "v1.0.0",
+      reason: null,
+      appVersionId: hostname,
+      processId: null,
+      requestedBy: null,
+      at: "2026-12-29T08:00:00Z",
+      endedAt: null,
+      supersededBy: null,
+    } as const satisfies HqJob;
+    return {
+      hostname,
+      serviceId: hostname,
+      repository: "code",
+      activeVersionId: hostname,
+      appVersionName: "v1.0.0 aaaaaaa",
+      deploy: { latest: job, live: job },
+    };
+  });
+  const made = flowReleaseOf({
+    tag: "v1.0.0",
+    sha: sha("1"),
+    state: "approved",
+    reason: null,
+    rollbackOf: null,
+    by: "u",
+    at: "2026-12-29T08:00:00Z",
+    effects: [],
+    standing: { word: "live", at: null, why: null, parts: [] },
+    entries: services.map(({ hostname }) => ({ service: hostname, sha: sha("a") })),
+    tags: [{ repo: "code", sha: sha("a"), github: null }],
+  });
+  const row = (production: typeof services) =>
+    releaseRow(made, made, { current: runsRelease(made, production) });
+  const [api, web] = [services[0]!, services[1]!];
+  expect(row([api, { ...web, activeVersionId: "hand" }]).word).toBe("Went live");
+  expect(row([api, { ...web, repository: "other" }]).word).toBe("Went live");
+  expect(row([api]).word).toBe("Went live");
+  expect(row(services)).toMatchObject({ word: "Live", line: "Production runs v1.0.0." });
 });

@@ -27,6 +27,7 @@
  *
  * @module hqRelease
  */
+import { Says } from "./says.ts";
 import { HqProblem } from "./hqProblems.ts";
 import * as Schema from "effect/Schema";
 
@@ -271,6 +272,7 @@ export type HqReleaseFailure = typeof HqReleaseFailure.Type;
  * and, for a rollback, the release it goes back to.
  */
 export const Release = Schema.Struct({
+  became: Schema.optionalKey(Says),
   failure: Schema.optionalKey(Schema.NullOr(HqReleaseFailure)),
   onItsWay: Schema.optionalKey(Schema.NullOr(Schema.Struct({ since: Schema.String }))),
   problems: Schema.optionalKey(Schema.Array(HqProblem)),

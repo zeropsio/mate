@@ -21,11 +21,32 @@ import {
 } from "@t3tools/shared/hqChanges";
 
 import type { ZeropsServiceDeployedVersion } from "./serviceVersion.ts";
+import type { EnvironmentServiceState } from "./groupRows.ts";
 import type { ServiceJobs } from "./hq/environments.ts";
 import type { Shown } from "./knowledge/known.ts";
 import type { FlowRelease, ReleaseEntry } from "./release.ts";
 import { productionCommit, runCommit, serviceRun } from "./serviceRun.ts";
 import { resolveCommit, sameCommit } from "./versionName.ts";
+
+/** Only running services from a current Production listing can confirm a release. */
+export function runsRelease(
+  release: Pick<FlowRelease, "entries" | "tags">,
+  production: ReadonlyArray<EnvironmentServiceState>,
+): boolean {
+  return (
+    release.entries.length > 0 &&
+    release.entries.every(({ service, commit }) => {
+      const state = production.find(({ hostname }) => hostname === service);
+      if (state?.serviceId === undefined || state.repository === undefined) return false;
+      const run = serviceRun(state);
+      if (run.kind !== "ours" || run.job.service !== service || run.job.sha !== commit)
+        return false;
+      return release.tags.some(
+        ({ repo, sha }) => repo === state.repository && (sha === null || sha === commit),
+      );
+    })
+  );
+}
 
 /** One comparison to ask HQ for, and the production services it answers for. */
 export interface CompareRead {

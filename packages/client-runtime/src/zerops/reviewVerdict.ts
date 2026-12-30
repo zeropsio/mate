@@ -17,6 +17,7 @@ import {
   type ReleaseGate,
   type GitReleaseReviewFacts,
   type GitReleaseRepository,
+  type FlowReleaseRow,
 } from "./release.ts";
 
 /**
@@ -186,8 +187,7 @@ export type ReleaseOutcome =
   | {
       readonly kind: "released";
       readonly at: string | undefined;
-      /** What it left on a version put there by hand (`FlowReleaseRow.leftByHand`). */
-      readonly leftByHand?: string | undefined;
+      readonly receipt?: FlowReleaseRow["receipt"];
     }
   /**
    * HQ ended its follow with some of it not live and no build failing: `error` is HQ's words for
@@ -356,6 +356,17 @@ export function gitRemoteExpiry(remote: HqRepoRemote, now: number): string | und
     : tokenExpiryLabel(expiry, now);
 }
 
+function receiptReview(
+  state: "released" | "rolled-back",
+  { label, line }: NonNullable<FlowReleaseRow["receipt"]>,
+) {
+  return {
+    verdict: { state, tone: "done", title: label, why: line, fix: undefined },
+    consequence: line,
+    primary: undefined,
+  } as const;
+}
+
 /** The Git review formats HQ facts and the existing standing; it proves no receiver outcome. */
 function gitReleaseReview(
   input: ReleaseReviewInput,
@@ -494,6 +505,7 @@ function releaseVerdictOf(input: ReleaseReviewInput, back: string | undefined): 
         primary: undefined,
       };
     case "released": {
+      if (outcome.receipt !== undefined) return receiptReview("released", outcome.receipt);
       const age =
         outcome.at === undefined ? undefined : reviewAge(outcome.at, input.now)?.toLowerCase();
       return {
@@ -695,7 +707,7 @@ function supersededModel(input: {
       state: input.state,
       tone: "quiet",
       title: `${by} was tagged after ${input.tag}`,
-      why: live === undefined ? "No release runs in full on production" : `Production runs ${live}`,
+      why: live === undefined ? "What Production runs now is unknown" : `Production runs ${live}`,
       fix: undefined,
     },
     consequence: `The project's line in the menu follows ${by}.`,
@@ -746,9 +758,7 @@ interface RollbackReviewModel extends ReviewModel {
 export function rollbackReview(input: RollbackReviewInput): RollbackReviewModel {
   const meta =
     input.live === undefined
-      ? input.outcome.kind === "released"
-        ? undefined
-        : "production runs a later release"
+      ? undefined
       : input.outcome.kind === "released"
         ? `replaces ${input.live}`
         : `production runs ${input.live}`;
@@ -801,6 +811,7 @@ function rollbackVerdictOf(input: RollbackReviewInput): ReviewModel {
     case "releasing":
       return onItsWay(outcome.clock ?? `Preparing ${nextTag}`);
     case "released": {
+      if (outcome.receipt !== undefined) return receiptReview("rolled-back", outcome.receipt);
       const age =
         outcome.at === undefined ? undefined : reviewAge(outcome.at, input.now)?.toLowerCase();
       return {

@@ -984,7 +984,7 @@ function ReleaseSheet(props: {
     if (press !== undefined) onPress(press);
   };
   const { outcome } = props;
-  const live = outcome.kind === "released";
+  const delivered = outcome.kind === "released";
   // On its way, it is said where it was slid, in that slide's room: nothing else of the card moves.
   const runs = outcome.kind === "releasing" && props.alone === undefined;
   const [stepsOpen, setStepsOpen] = useState(false);
@@ -1014,7 +1014,7 @@ function ReleaseSheet(props: {
     return () => onSent(undefined);
   }, [onSent, replaced, sent]);
   // Once it stopped, the steps lead with its way out, the changes under them past a rule.
-  const stepsShown = props.alone === undefined && !live && !slides && !runs;
+  const stepsShown = props.alone === undefined && !delivered && !slides && !runs;
   const steps = (
     <ProcessLine
       needs={stepsShown ? props.needs : undefined}
@@ -1045,11 +1045,11 @@ function ReleaseSheet(props: {
     <ReleaseCardFrame
       foot={
         (nothing && card.onAll !== undefined) ||
-        (live && (card.onAll !== undefined || props.goBack !== undefined)) ? (
+        (delivered && (card.onAll !== undefined || props.goBack !== undefined)) ? (
           <ReleaseCardAll
             onAll={card.onAll}
             onRollBack={
-              live && props.goBack !== undefined
+              delivered && props.goBack !== undefined
                 ? { label: RELEASE_SHEET_WORDS.rollBackPress, press: props.goBack }
                 : undefined
             }
@@ -1076,18 +1076,20 @@ function ReleaseSheet(props: {
           <ReleaseCardLineText line={card.line} />
         )
       }
-      live={live}
+      live={delivered && outcome.receipt === undefined}
       title={
         nothing
           ? title
           : props.rollback === true
             ? title
-            : outcome.kind === "offered" ||
-                outcome.kind === "releasing" ||
-                outcome.kind === "released" ||
-                outcome.kind === "failed"
-              ? RELEASE_CARD_WORDS.title[outcome.kind]
-              : title
+            : outcome.kind === "released" && outcome.receipt !== undefined
+              ? outcome.receipt.label
+              : outcome.kind === "offered" ||
+                  outcome.kind === "releasing" ||
+                  outcome.kind === "released" ||
+                  outcome.kind === "failed"
+                ? RELEASE_CARD_WORDS.title[outcome.kind]
+                : title
       }
       titleId={props.titleId}
     >
@@ -1110,7 +1112,7 @@ function ReleaseSheet(props: {
         {props.also == null ? null : (
           <div className="grid shrink-0 gap-1.5 empty:hidden">{props.also}</div>
         )}
-        {!live || props.alone !== undefined ? null : (
+        {!delivered || props.alone !== undefined ? null : (
           <div className="grid shrink-0 gap-2.5 empty:hidden">{foot}</div>
         )}
       </ReleaseCardBody>
@@ -1142,7 +1144,7 @@ function ReleaseSheet(props: {
         ) : null}
         {card.ask === undefined || props.alone !== undefined ? null : <ReleaseAsk ask={card.ask} />}
         {/* Under the slide: why it is held, once pressed. */}
-        {props.alone !== undefined || live || stepsShown ? null : foot}
+        {props.alone !== undefined || delivered || stepsShown ? null : foot}
       </ReleaseCardFoot>
     </ReleaseCardFrame>
   );
@@ -1391,8 +1393,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     reasonGone: renewal.kind === "renewed",
     environmentName: props.environmentName,
   });
-  // What the live release left on a version put there by hand, as HQ records it.
-  const left = outcome.kind === "released" ? outcome.leftByHand : undefined;
+  const receipt = outcome.kind === "released" ? outcome.receipt?.line : undefined;
   // The card lists every change, scrolling inside; where the reader's own go out beside the
   // team's, it can list only theirs.
   const yours = rows.filter((row) => row.mine === true).length;
@@ -1476,8 +1477,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           />
         )}
         {answerNote === undefined ? null : <SheetLine words={answerNote} />}
-        {left === undefined || answerNote?.includes(left) === true ? null : (
-          <SheetLine words={left} />
+        {receipt === undefined || answerNote?.includes(receipt) === true ? null : (
+          <SheetLine words={receipt} />
         )}
       </>
     );
@@ -1735,7 +1736,9 @@ function GitReleaseView(
               }
             />
           )}
-          {ready || releaser !== undefined || refused !== undefined || found ? null : (
+          {outcome.kind === "released" && outcome.receipt !== undefined ? (
+            <SheetLine words={outcome.receipt.line} />
+          ) : ready || releaser !== undefined || refused !== undefined || found ? null : (
             <SheetLine words={model.verdict.why} />
           )}
           <ReleaseTagLines lines={tagLines} tags={offered ? undefined : props.tags} />
@@ -2024,8 +2027,8 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       {outcome.kind === "released" ? (
         <SheetLine words={RELEASE_SHEET_WORDS.savedAs(props.nextTag, left)} />
       ) : null}
-      {outcome.kind === "released" && outcome.leftByHand !== undefined ? (
-        <SheetLine words={outcome.leftByHand} />
+      {outcome.kind === "released" && outcome.receipt !== undefined ? (
+        <SheetLine words={outcome.receipt.line} />
       ) : null}
       {pressed || outcome.kind !== "offered" ? (
         <ReleaseTagLines

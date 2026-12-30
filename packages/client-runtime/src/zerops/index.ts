@@ -223,6 +223,7 @@ export {
   effectsWithReasons,
   gitTagPushes,
   liveRelease,
+  recordedLive,
   nameStopByRelease,
   releaseEntries,
   offersMoreThan,

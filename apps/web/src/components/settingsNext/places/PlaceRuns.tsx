@@ -320,8 +320,8 @@ export interface ReleaseRunSummary {
 }
 
 /**
- * One release of Production's list: its version, *Live* on the one that runs; what it held (how
- * many changes), or a roll back's version and who asked, a refused release's reason or one that did
+ * One release of Production's list: its version, *Live* on the one that runs, *Went live* where
+ * only HQ's record says so, and why with exceptions; what it held (how many changes), or a roll back's version and who asked, a refused release's reason or one that did
  * not go live, in red while nothing live came after it; who made its changes and when. The row opens
  * the release's own sheet; an earlier one's way back stands over its time under the pointer or
  * focus, and while it runs (on a phone, in the sheet the row opens).
@@ -360,6 +360,7 @@ export function ReleaseRunRow({
   const moment = when(releaseMoment(release));
   const held =
     summary.count === undefined || summary.count === 0 ? undefined : changesWords(summary.count);
+  const receipt = release.receipt?.label;
   const what: ReactNode =
     release.verdict === "refused" && release.detail !== undefined ? (
       over ? (
@@ -369,13 +370,14 @@ export function ReleaseRunRow({
       )
     ) : release.rollbackOf !== undefined ? (
       [
+        receipt === undefined ? undefined : `${receipt} ·`,
         `${RELEASE_ROW_WORDS.rolledBack} ${release.rollbackOf}`,
         rolledBackBy === undefined ? undefined : RELEASE_ROW_WORDS.by(rolledBackBy),
       ]
         .filter((part) => part !== undefined)
         .join(" ")
     ) : live || tone === "ok" ? (
-      (release.leftByHand ?? held)
+      said([receipt, release.became?.tone === "warning" ? release.line : held])
     ) : over ? (
       failedWord.toLocaleLowerCase()
     ) : (

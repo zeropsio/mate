@@ -36,6 +36,8 @@ import {
   productionProjectOf,
   releaseFacts,
   releaseFollows,
+  recordedLive,
+  liveRelease,
   releaseOutcomeOf,
   releaseStarted,
   releaseStep,
@@ -1272,7 +1274,7 @@ export function useReleaseSheetData({
     // A live release may go back to the one before it: Roll back… opens that roll back's sheet.
     rollBackTo:
       outcome.kind === "released" &&
-      flow.releases.some((entry) => entry.tag === facts.tag && entry.standing === "live")
+      flow.releases.some((entry) => entry.tag === facts.tag && recordedLive(entry))
         ? rollBackTarget(flow.releases)
         : undefined,
     rows,
@@ -1551,7 +1553,7 @@ export function useRollbackSheetData({
     setFollowing(onItsWay);
   const followed = made ?? following;
   const orgId = useAccountOrgId();
-  const live = flow.releases.find((entry) => entry.standing === "live")?.tag;
+  const live = flow.releases.find(recordedLive)?.tag;
   const plan = useRollbackPlan(
     useMemo(
       () =>
@@ -1594,7 +1596,7 @@ export function useRollbackSheetData({
   });
   // What production ran as it was offered, held from the press: once it lands, production runs
   // the roll back's own tag.
-  const current = { tag, live };
+  const current = { tag, live, confirmed: liveRelease(flow.releases)?.tag };
   const [held, setHeld] = useState<typeof current | undefined>(undefined);
   const keep = holdReleaseFacts({ held, current, press, outcome });
   if (keep !== held) setHeld(keep);
@@ -1687,7 +1689,7 @@ export function useRollbackSheetData({
     fixer: fixer?.name,
     leaving: listOf("leaving"),
     effects: rollbackEffectsSaid(asked?.plan ?? plan),
-    live: (keep ?? current).live,
+    live: (keep ?? current).confirmed,
     permission: flow.release.rollback.permission,
     tags: followedTags,
     others: flow.release.rollback.others,

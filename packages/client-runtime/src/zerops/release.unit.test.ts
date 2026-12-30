@@ -14,6 +14,7 @@ import {
   type ReleaseStandingWord,
   liveVersions,
 } from "./release.ts";
+import { releaseReview } from "./reviewVerdict.ts";
 import { releaseOutcomeOf } from "./releaseFacts.ts";
 
 const API = "1a2b3c4d".repeat(5);
@@ -49,7 +50,7 @@ it("ZV-STANDING-WORD: A release stands where HQ's word says, and one HQ says not
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/release.ts |       return release.verdict === "refused" ? "Refused" : RELEASE_DIDNT_GO_LIVE; →       return "Refused";
+// witness: packages/client-runtime/src/zerops/release.ts | release.verdict === "refused" ? "Refused" : RELEASE_DIDNT_GO_LIVE → "Refused"
 it("ZV-RELEASE-ROW-WORD: A release's row says each of HQ's standings in one word, a roll back on its way as a roll back, and a release HQ refused to make apart from one whose deploys it refused; breaks: an approved release HQ could not deploy reads as one somebody refused", () => {
   const word = (standing: ReleaseStandingWord, over: Partial<FlowRelease> = {}) => {
     const failure =
@@ -84,8 +85,8 @@ it("ZV-RELEASE-ROW-WORD: A release's row says each of HQ's standings in one word
     "Releasing",
     "Releasing",
     "Rolling back",
-    "Live",
-    "Was live",
+    "Went live",
+    "Went live",
     "Deploy failed",
     "Didn't go live",
     "Refused",
@@ -337,40 +338,50 @@ it("ZV-OFFERS-MORE: A stopped release's press reviews the offer only where it ca
   });
 });
 
-// witness: packages/client-runtime/src/zerops/release.ts | release.standing === "live" ? leftByHandOf(release) : undefined → undefined
-it("ZV-RELEASE-LEFT: A live release says, in HQ's words, each service it lists that it left on a version put there by hand, in its row and its sheet's outcome; a part it never listed and a release no longer live say none; breaks: a release reads live whole while Production runs something else", () => {
-  const why = "web runs another version than Mate put there last, so it was left as it is";
-  const part = (service: string, word: string, said: string | null) => ({
-    service,
-    word,
-    why: said,
-    job: null,
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts | { receipt: tagged.receipt } → {}
+it("ZV-RELEASE-LEFT: The row and sheet keep the sentence HQ recorded for a hand version", () => {
+  const line = "Production left web on the version set by hand.";
+  const label = "Went live with exceptions";
+  const made = release("v0.1.1", [{ service: "web", commit: WEB }], {
+    became: { word: "live", label, line, since: null, seen: null, moving: false, tone: "warning" },
   });
-  const row = (standing: ReleaseStandingWord, ...parts: FlowRelease["parts"]) =>
-    releaseRow(
-      release(
-        "v0.1.1",
-        [
-          { service: "api", commit: API },
-          { service: "web", commit: WEB },
-        ],
-        { standing, parts },
-      ),
-      undefined,
-    );
-  const left = row("live", part("api", "live", null), part("web", "left_out", why));
-  expect(left.leftByHand).toBe(why);
+  const row = releaseRow(made, made);
+  expect(row).toMatchObject({ word: label, line });
   const outcome = releaseOutcomeOf({
-    tagged: left,
+    tagged: row,
     releasing: false,
     pressing: false,
-    tag: left.tag,
+    tag: row.tag,
     clockMs: 0,
   });
-  expect(outcome).toMatchObject({ kind: "released", leftByHand: why });
-  expect([
-    row("live", part("mail", "left_out", "mail could not be stopped")).leftByHand,
-    row("live", part("web", "left_out", null)).leftByHand,
-    row("was_live", part("web", "left_out", why)).leftByHand,
-  ]).toEqual([undefined, undefined, undefined]);
+  expect(outcome).toMatchObject({ kind: "released", receipt: { label, line } });
+  const review = releaseReview({
+    outcome,
+    tag: row.tag,
+    changes: undefined,
+    onStage: undefined,
+    gate: { allowed: true },
+    permission: undefined,
+    replaces: { kind: "first" },
+    services: ["web"],
+    now: 0,
+  });
+  expect(review.verdict).toMatchObject({ title: label, why: line });
+});
+
+// witness: packages/client-runtime/src/zerops/release.ts | current && → true &&
+it("ZV-RECEIPT: A receipt alone says Went live", () => {
+  const made = release("v0.1.1", [{ service: "api", commit: API }]);
+  const row = releaseRow(made, made);
+  expect(row.word).toBe("Went live");
+  expect(liveVersions([row], 0)[0]?.live).toBe(false);
+  expect(
+    rollBackTags([
+      row,
+      releaseRow(
+        release("v0.1.0", [{ service: "api", commit: OLD }], { standing: "was_live" }),
+        made,
+      ),
+    ]),
+  ).toEqual(["v0.1.0"]);
 });

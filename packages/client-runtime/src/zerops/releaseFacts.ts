@@ -21,6 +21,7 @@ import { creationReason } from "./groupDeploys.ts";
 import { formatRunClock } from "./runClock.ts";
 import {
   liveRelease,
+  recordedLive,
   releaseMoment,
   releaseMoving,
   type FlowReleaseRow,
@@ -157,7 +158,7 @@ export function releaseFollows(input: {
   const at = input.releases.findIndex((entry) => entry.tag === tag);
   // Only one that was live is followed by a newer one: any other says itself how it stands.
   const newer =
-    releasing && at > 0 && tagged?.standing === "was_live"
+    releasing && at > 0 && tagged?.standing === "was_live" && tagged.receipt === undefined
       ? input.releases.slice(0, at).find((entry) => entry.verdict !== "refused")
       : undefined;
   const superseded =
@@ -247,11 +248,11 @@ export function releaseOutcomeOf(input: {
 }): ReleaseOutcome {
   const { tagged } = input;
   const failure = tagged === undefined ? undefined : releaseFailure(tagged);
-  if (tagged?.standing === "live")
+  if (tagged !== undefined && recordedLive(tagged))
     return {
       kind: "released",
       at: releaseMoment(tagged),
-      ...(tagged.leftByHand === undefined ? {} : { leftByHand: tagged.leftByHand }),
+      ...(tagged.receipt === undefined ? {} : { receipt: tagged.receipt }),
     };
   if (tagged !== undefined && failure !== undefined && !endedUnlanded(failure)) {
     const { services } = failure;

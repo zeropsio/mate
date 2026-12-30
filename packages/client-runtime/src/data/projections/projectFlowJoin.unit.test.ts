@@ -17,6 +17,11 @@ import type {
 } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
 
+import { liveZerops, ORG } from "../__fixtures__/account.ts";
+import { emptyAccount, linkKeys } from "../model.ts";
+import { reduceAccount } from "../reducer.ts";
+import { readsOfState } from "../store.ts";
+import { runningRuntimes } from "./project/projectRelease.ts";
 import { gitDeliveryOf, type GitDelivery } from "../../zerops/gitDelivery.ts";
 import { releaseReview } from "../../zerops/reviewVerdict.ts";
 import { groupChangesOf, joinProjectFlows, type ReleaseLive } from "./projectFlowJoin.ts";
@@ -51,6 +56,7 @@ const GROUPS = [
 ];
 
 function join(input: {
+  readonly running?: ReadonlyMap<string, ReadonlySet<string>>;
   readonly navigationOffers?:
     | Readonly<Record<string, HqNavigationAppReleases["releaseOffer"] | undefined>>
     | undefined;
@@ -66,6 +72,7 @@ function join(input: {
 }) {
   return joinProjectFlows({
     groups: GROUPS,
+    running: input.running,
     navigationOffers: input.navigationOffers ?? {
       g1: {
         head: null,
@@ -523,7 +530,7 @@ it("PJ-GIT-PUSHED: A release that landed in a production kept as a Git repositor
     join({ navigationOffers: offers, releases: new Map([["g1", [release]]]) })
       .get("g1")
       ?.releases.map(({ word }) => word);
-  expect([words({ g1: GIT_OFFER }), words({})]).toEqual([["Pushed"], ["Live"]]);
+  expect([words({ g1: GIT_OFFER }), words({})]).toEqual([["Pushed"], ["Went live"]]);
 });
 
 // witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | .has(group.groupId) === true → .has(group.groupId) === false
@@ -572,8 +579,7 @@ it("PJ-KEPT-RELEASE: A kept record without failure gives no stale act", () => {
   expect(read(live)?.releases[0]).toMatchObject({
     failure: null,
     onItsWay: null,
-    word: "Live",
-    leftByHand: why,
+    word: "Went live",
   });
   const moving = {
     ...kept,
@@ -583,4 +589,121 @@ it("PJ-KEPT-RELEASE: A kept record without failure gives no stale act", () => {
   };
   expect(read(moving, live)?.release.inFlight).toBe(kept.tag);
   expect(read({ ...kept, standing: moving.standing }, live)?.release.inFlight).toBe(kept.tag);
+});
+
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | running?.has(service.serviceId) === true → true
+it("PJ-WHOLE-RELEASE: One service at another version prevents a whole-release Live", () => {
+  const services = ["api", "web"].map((hostname) => {
+    const job = {
+      id: hostname,
+      service: hostname,
+      kind: "deploy",
+      state: "live",
+      cause: "release",
+      sha: GIT_SHA,
+      ref: "v1.0.0",
+      reason: null,
+      appVersionId: hostname,
+      processId: null,
+      requestedBy: null,
+      at: GIT_AT,
+      endedAt: GIT_AT,
+      supersededBy: null,
+    } as const;
+    return {
+      hostname,
+      serviceId: hostname,
+      repository: "code",
+      activeVersionId: hostname,
+      appVersionName: "v1.0.0",
+      deploy: { latest: job, live: job },
+    };
+  });
+  const made = Schema.decodeUnknownSync(Release)({
+    tag: "v1.0.0",
+    sha: GIT_SHA,
+    state: "approved",
+    reason: null,
+    rollbackOf: null,
+    by: "u",
+    at: GIT_AT,
+    effects: [],
+    became: {
+      word: "live",
+      label: "Went live",
+      line: "v1.0.0 went live.",
+      since: GIT_AT,
+      seen: null,
+      moving: false,
+      tone: "success",
+    },
+    target: "zerops",
+    releaseTarget: {
+      environmentId: "prod",
+      createdAt: GIT_AT,
+      target: { kind: "zerops", projectId: "prod" },
+    },
+    entries: services.map(({ hostname }) => ({ service: hostname, sha: GIT_SHA })),
+    tags: [{ repo: "code", sha: GIT_SHA, github: null }],
+  });
+  const releases = new Map([["g1", [made]]]);
+  const stops = new Map([
+    [
+      "g1",
+      stopsOf([
+        {
+          projectId: "prod",
+          tier: "production",
+          environment: "production",
+          sources: "release",
+          name: "production",
+          keyHeld: true,
+          keyInvalid: false,
+          services,
+        },
+      ]),
+    ],
+  ]);
+  const inventory = (status: "ACTIVE" | "STOPPED") =>
+    liveZerops({
+      running: [],
+      projects: [{ id: "prod" }],
+      services: services.map(({ serviceId }) => ({
+        projectId: "prod",
+        id: serviceId,
+        status: serviceId === "api" ? "ACTIVE" : status,
+        serviceStackTypeInfo: { serviceStackTypeName: "Node.js", serviceStackTypeCategory: "USER" },
+      })),
+    }).reduce((state, event) => reduceAccount(state, event).state, emptyAccount);
+  const read = (state: typeof emptyAccount, record = made) => {
+    const ids = runningRuntimes(readsOfState(state), ORG, "prod");
+    return join({
+      releases: record === made ? releases : new Map([["g1", [record]]]),
+      stops,
+      running: new Map(ids === undefined ? [] : [["prod", ids]]),
+    }).get("g1")!.releases[0]!;
+  };
+  const full = inventory("ACTIVE");
+  const interrupted = reduceAccount(full, {
+    kind: "stream",
+    key: linkKeys.zerops(ORG),
+    now: 1,
+    event: { kind: "fault", fault: { outcome: "transient", message: "closed" }, jitter: 0 },
+  }).state;
+  expect(read(inventory("STOPPED")).word).toBe("Went live");
+  expect(read(full).word).toBe("Live");
+  expect(read(interrupted).word).toBe("Went live");
+  expect(read(interrupted).became?.since).toBe(GIT_AT);
+  expect(
+    read(full, {
+      ...made,
+      releaseTarget: { ...made.releaseTarget!, environmentId: HqEnvironmentId.make("old") },
+    }).word,
+  ).toBe("Went live");
+  expect(
+    read(full, {
+      ...made,
+      became: { ...made.became!, word: "future", label: "Checking", line: "Checking the release." },
+    }),
+  ).toMatchObject({ word: "Checking", line: "Checking the release." });
 });

@@ -19,7 +19,10 @@ import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { placeCreations, productionMoved, releasesNow, waitsForKey } from "../placeOperations.ts";
 import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
-import { projectServices } from "../services.ts";
+import { linkKeys } from "../../model.ts";
+import { serviceStands } from "../../../zerops/platformStatus.ts";
+import { isRuntimeService } from "../../../zerops/topology.ts";
+import { projectListingScope, projectServices } from "../services.ts";
 import {
   firstReleaseByOthers,
   firstReleaseEmpty,
@@ -140,6 +143,29 @@ const UNREAD: ProjectReleaseRead = {
   fromRoot: false,
   hidden: false,
 };
+
+/** A listing held through a reconnect can show the last versions but cannot confirm Live. */
+export function runningRuntimes(read: ProjectionReads, orgId: string, projectId: string) {
+  const key = { orgId, projectId };
+  const scope = projectListingScope(read, key);
+  const link = read.phase(linkKeys.zerops(orgId));
+  if (
+    (link !== "live" && link !== "baselining") ||
+    read.phase(scope) !== "live" ||
+    read.coverage(scope) !== "complete"
+  )
+    return undefined;
+  const { services } = read.derived(projectServices, key);
+  return services === undefined
+    ? undefined
+    : new Set(
+        services.flatMap((service) =>
+          isRuntimeService(service) && serviceStands(service.status) === "running"
+            ? [service.id]
+            : [],
+        ),
+      );
+}
 
 /** The application's Production in Zerops, by its project, with the services HQ's jobs brief says went live. */
 function zeropsProduction(read: ProjectionReads, appId: string) {

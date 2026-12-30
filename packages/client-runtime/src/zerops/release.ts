@@ -362,7 +362,9 @@ const STANDING_WORDS: ReadonlySet<string> = new Set<ReleaseStandingWord>([
 ]);
 
 /** HQ's word on where a release stands, as this build reads it. */
-export function standingWordOf(standing: HqReleaseStanding | undefined): ReleaseStandingWord {
+export function standingWordOf(
+  standing: Pick<HqReleaseStanding, "word"> | undefined,
+): ReleaseStandingWord {
   const word = standing?.word;
   return word !== undefined && STANDING_WORDS.has(word)
     ? (word as ReleaseStandingWord)
@@ -397,27 +399,6 @@ export const RELEASE_STATUS_UNKNOWN = "Deploy status unknown";
 export const releaseUnknownWords = (tag: string | undefined): string =>
   tag === undefined ? RELEASE_STATUS_UNKNOWN : `${RELEASE_STATUS_UNKNOWN} for ${tag}`;
 
-/** The one word of a release's row (R5). */
-function releaseWord(
-  release: Pick<FlowRelease, "standing" | "verdict" | "rollbackOf" | "pushed">,
-): string {
-  switch (release.standing) {
-    case "live":
-      return release.pushed === true ? "Pushed" : "Live";
-    case "was_live":
-      return "Was live";
-    case "waiting":
-    case "rolling":
-      return release.rollbackOf === undefined ? PLACE_STATE_WORDS.releasing : "Rolling back";
-    case "failed":
-      return "Deploy failed";
-    case "refused":
-      return release.verdict === "refused" ? "Refused" : RELEASE_DIDNT_GO_LIVE;
-    case "not_known":
-      return RELEASE_STATUS_UNKNOWN;
-  }
-}
-
 /** An effect with why its service runs one container, where its setup says so (`ServiceContainers`). */
 export type FlowReleaseEffect = ReleaseEffect & { readonly because?: string | undefined };
 
@@ -443,10 +424,20 @@ export function flowReleaseOf(release: Release): FlowRelease {
     tag: release.tag,
     verdict: release.state,
     detail: release.failure?.word === "refused" ? (release.failure.why ?? undefined) : undefined,
-    standing,
+    standing:
+      release.became === undefined
+        ? standing
+        : release.became.word === "pushed"
+          ? "live"
+          : release.became.word === "not_sent"
+            ? "refused"
+            : standingWordOf(release.became),
+    became: release.became,
+    releaseTarget: release.releaseTarget,
+    ...(release.target === "git" || release.became?.word === "pushed" ? { pushed: true } : {}),
     failure: release.failure,
     onItsWay: release.onItsWay,
-    ...(release.standing?.at == null ? {} : { standingAt: release.standing.at }),
+    standingAt: release.became?.since ?? release.standing?.at ?? undefined,
     parts: release.standing?.parts ?? NO_PARTS,
     line: entries.map((entry) => `${entry.service} ${shortCommit(entry.commit)}`).join(" · "),
     entries,
@@ -470,6 +461,8 @@ export interface FlowRelease {
    * ended.
    */
   readonly standingAt?: string | undefined;
+  readonly became?: Release["became"];
+  readonly releaseTarget?: Release["releaseTarget"];
   readonly failure?: Release["failure"];
   readonly onItsWay?: Release["onItsWay"];
   /** Where each service it lists, creates or leaves out stands; none where HQ delivered nothing. */
@@ -499,7 +492,7 @@ export interface FlowRelease {
 }
 
 export interface FlowReleaseRow extends FlowRelease {
-  /** The word beside the dot (`releaseWord`). */
+  /** The word beside the dot. */
   readonly word: string;
   /** Whether *Roll back to this* is offered. */
   readonly rollBack: boolean;
@@ -507,19 +500,12 @@ export interface FlowReleaseRow extends FlowRelease {
   readonly failedEntries: ReadonlyArray<ReleaseEntry>;
   /** Where not all of it went live, or HQ can't tell: each commit it lists that did. */
   readonly running?: ReadonlyArray<ReleaseEntry> | undefined;
-  /** Live: HQ's words for each service it left on the version somebody put there by hand. */
-  readonly leftByHand?: string | undefined;
+  /** HQ recorded this delivery, but the current inventory does not confirm it. */
+  readonly receipt?: { readonly label: string; readonly line: string };
 }
 
-/** The parts a live release lists and HQ left as they were; any other left out was never listed. */
-function leftByHandOf({ entries, parts }: Pick<FlowRelease, "entries" | "parts">) {
-  const left = parts.flatMap(({ service, word, why }) =>
-    word === "left_out" && why !== null && entries.some((entry) => entry.service === service)
-      ? [why.replace(/\.$/u, "")]
-      : [],
-  );
-  return left.length === 0 ? undefined : left.join("; ");
-}
+export const recordedLive = (row: Pick<FlowReleaseRow, "standing" | "receipt">) =>
+  row.standing === "live" || row.receipt !== undefined;
 
 const NO_ENTRIES: ReadonlyArray<ReleaseEntry> = [];
 
@@ -534,7 +520,7 @@ export function lastReleaseFailure(releases: ReadonlyArray<FlowReleaseRow>) {
   return releases.find(({ failure }) => failure?.last === true && !failure.over);
 }
 
-/** The release production runs, by HQ's word. */
+/** The latest recorded delivery before the join, or the confirmed release on joined rows. */
 export const liveRelease = <R extends Pick<FlowRelease, "standing">>(
   releases: ReadonlyArray<R>,
 ): R | undefined => releases.find((release) => release.standing === "live");
@@ -643,7 +629,7 @@ export function runsNewerParts(
 export function releaseRow(
   release: FlowRelease,
   live: Pick<FlowRelease, "entries"> | undefined,
-  { mixed = false, older = false } = {},
+  { mixed = false, older = false, current = false } = {},
 ): FlowReleaseRow {
   const unanswered =
     release.failure === undefined &&
@@ -652,13 +638,41 @@ export function releaseRow(
   const missed = release.standing === "failed" || release.standing === "refused";
   const running =
     missed || release.standing === "not_known" ? entriesAt(release, "live") : NO_ENTRIES;
-  const leftByHand = release.standing === "live" ? leftByHandOf(release) : undefined;
+  const recorded = release.standing === "live";
+  const pushed = release.pushed === true;
+  const confirmed = current && recorded && !pushed;
+  const standing = unanswered
+    ? "not_known"
+    : recorded && !confirmed
+      ? "was_live"
+      : release.standing;
+  const moving = release.rollbackOf === undefined ? PLACE_STATE_WORDS.releasing : "Rolling back";
+  const labels: Record<ReleaseStandingWord, string> = {
+    live: pushed ? "Pushed" : "Went live",
+    was_live: pushed ? "Pushed" : "Went live",
+    waiting: moving,
+    rolling: moving,
+    failed: "Deploy failed",
+    refused: release.verdict === "refused" ? "Refused" : RELEASE_DIDNT_GO_LIVE,
+    not_known: RELEASE_STATUS_UNKNOWN,
+  };
+  const word = confirmed
+    ? "Live"
+    : (release.became?.label ?? labels[unanswered ? "not_known" : release.standing]);
+  const line = confirmed
+    ? `Production runs ${release.tag}.`
+    : (release.became?.line ??
+      (pushed && releaseWentLive(standing)
+        ? "The repository's pipeline decides what happens next."
+        : recorded
+          ? `${release.tag} went live.`
+          : (release.detail ?? release.line)));
   return {
     ...release,
-    line:
-      release.verdict === "refused" && release.detail !== undefined ? release.detail : release.line,
-    standing: unanswered ? "not_known" : release.standing,
-    word: unanswered ? RELEASE_STATUS_UNKNOWN : releaseWord(release),
+    standing,
+    word,
+    line,
+    ...(recorded && !confirmed ? { receipt: { label: word, line } } : {}),
     rollBack:
       (release.standing === "live" && mixed) ||
       ((release.standing === "was_live" || (release.standing === "not_known" && older)) &&
@@ -667,7 +681,6 @@ export function releaseRow(
       release.failure?.failed.includes(service),
     ),
     ...(running.length === 0 ? {} : { running }),
-    ...(leftByHand === undefined ? {} : { leftByHand }),
   };
 }
 
@@ -676,7 +689,7 @@ export function releaseRow(
  * been live, else the newest. None while nothing says which release production runs.
  */
 export function rollBackTarget(
-  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "standing" | "rollBack">>,
+  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "standing" | "rollBack" | "receipt">>,
 ): string | undefined {
   const tags = rollBackTags(releases);
   const ran = tags.find((tag) =>
@@ -690,9 +703,9 @@ export function rollBackTarget(
  * it runs down that may be rolled back to. None while nothing says which release production runs.
  */
 export function rollBackTags(
-  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "standing" | "rollBack">>,
+  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "standing" | "rollBack" | "receipt">>,
 ): ReadonlyArray<string> {
-  const live = releases.findIndex((release) => release.standing === "live");
+  const live = releases.findIndex(recordedLive);
   if (live === -1) return [];
   return releases.slice(live).flatMap((release) => (release.rollBack ? [release.tag] : []));
 }

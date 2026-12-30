@@ -347,7 +347,7 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
 });
 
 // witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts |       : releaseList.find(releaseMoving)?.tag; →       : releaseList[0]?.tag;
-it("PJ-HQ-LIVE: A release HQ says went live is live at once, whatever production's own services are read to run; breaks: a fresh page says v0.1.1 goes live minutes after it went live", () => {
+it("PJ-HQ-LIVE: A recorded success ends the release even when Production has no matching service", () => {
   const f = fixture();
   const atom = f.store.data.project(projectFlow, key);
   const read = () => f.registry.get(atom)!;
@@ -441,7 +441,8 @@ it("PJ-HQ-LIVE: A release HQ says went live is live at once, whatever production
       },
     ],
   });
-  expect(read().releases[0]?.word).toBe("Live");
+  expect(read().releases[0]?.word).toBe("Went live");
+  expect(read().productionRelease).toBeUndefined();
   expect(read().release.inFlight).toBeUndefined();
   expect(read().productionRelease?.inFlight).toBeUndefined();
   f.registry.dispose();
