@@ -77,3 +77,21 @@ export const readCrewPictures = Effect.fn("readCrewPictures")(function* (
     { concurrency: 2 },
   );
 });
+
+/**
+ * The shots of `named` a browser call in these records took: its answer names the picture it kept
+ * (`"picture":"shot-3"`), as a string inside the record's JSON. Words that only mention one do not
+ * count: a crewmate reads another's shot number in a report.
+ */
+export const shotsInRecord = (
+  records: ReadonlyArray<{ readonly text: string; readonly words: boolean }>,
+  named: ReadonlyArray<string>,
+): ReadonlySet<string> =>
+  new Set(
+    named.filter((shot) =>
+      records.some(
+        ({ text, words }) =>
+          !words && new RegExp(`picture[\\\\"]+:\\s*[\\\\"]+${shot}[\\\\"]`, "u").test(text),
+      ),
+    ),
+  );

@@ -170,7 +170,7 @@ const readerRules = (
         MATE_GIVES_READER,
         "- When your piece reviews a crewmate's piece, give your verdict on that piece with crew_review before you report: the lead decides on it. It holds for the version you read; when the piece changes, you are asked again.",
         platformTools ? READER_LOOKS : READER_NO_BROWSER,
-        "- Pictures the builder shows come with your card: check what they leave open, not again what they prove. Show a fault you saw the same way, in your report's pictures.",
+        "- Pictures the builder shows come with your card: check what they leave open, not again what they prove. Show a fault you saw the same way, in your report's pictures, by the name your browser gave its shot, such as shot-12.",
         "- Read, search and list the code yourself, each with an absolute path. A writer's work not landed yet is only in its copy, whose path your piece's card names; the service's own tree holds landed work only.",
         "- You never build or test: a writer's check runs on its tree as it lands, and the repository's CI runs the tests on the Draft's pull request.",
       ]

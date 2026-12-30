@@ -56,6 +56,7 @@
  * @module CrewPolicy
  */
 import type { CrewMemberKind } from "@t3tools/contracts";
+import { KEPT_PICTURE_ID } from "@t3tools/shared/filePreview";
 import {
   COPIES_FOLDER,
   copyFolderName,
@@ -66,6 +67,7 @@ import {
 import { ZCP_CREW_READ_TOOLS } from "../../zcpReadOnlyTools.ts";
 import { isOwnAddress, ownAddressesOf } from "../frameCheck.logic.ts";
 import { shellQuote, zcpRunLine } from "../ZeropsWorkspaceAccess.ts";
+import { keptPictureFile } from "../zcpPictures.ts";
 import type { CrewLane } from "./CrewDefinition.ts";
 import {
   backToTreeCommand,
@@ -379,28 +381,38 @@ const inCopyPath = (
     : undefined;
 };
 
-/** A picture a crewmate's browser kept: its name holds that session's id, which nobody else is told. */
-const BROWSER_PICTURE = /^\/tmp\/crew-browser-[^/]+\.png$/u;
+/**
+ * A picture a crewmate's browser kept, where the gate had it kept or where Claude Code saves what a
+ * call showed: the path holds that session's id, which nobody else is told.
+ */
+const ownShot = (path: string): boolean =>
+  /^\/tmp\/crew-browser-[^/]+\.png$/u.test(path) || SAVED_OUTPUT.test(path);
 
 /**
  * The file a crewmate names to show with its words: one it may read itself, or a picture its own
- * browser kept. A builder names a file of its copy as its commands see it, from the copy's root or
+ * browser kept, also by the name the browser gave it (`shot-3`), where it is one of those its own
+ * calls took (`taken`): zcp keeps every chat's under such names. A builder names a file of its copy as its commands see it, from the copy's root or
  * by the path it has on the copy's service.
  */
 export const crewmateShows = (
   ctx: GateContext,
   named: string,
+  taken: ReadonlySet<string>,
 ): { readonly path: string } | { readonly refused: string } => {
   if (ctx.kind === "deny-all") return { refused: "This crew conversation is retired." };
+  if (KEPT_PICTURE_ID.test(named)) {
+    const shot = taken.has(named) ? keptPictureFile(ctx.codeRoot, named) : null;
+    return shot === null
+      ? { refused: `${named} is no picture your own browser took: name one that is, or a file.` }
+      : { path: shot };
+  }
   const { lane } = ctx.member;
   const paths = resolvePaths(
     ctx,
     lane === undefined || named === "" ? named : asMounted(lane, named),
   );
   if (paths === undefined) return { refused: "Give the picture's absolute path." };
-  if (BROWSER_PICTURE.test(paths.lexical) && BROWSER_PICTURE.test(paths.real)) {
-    return { path: paths.real };
-  }
+  if (ownShot(paths.lexical) && ownShot(paths.real)) return { path: paths.real };
   const closed = refusal(ctx, paths.lexical) ?? refusal(ctx, paths.real);
   return closed === undefined ? { path: paths.real } : { refused: closed };
 };

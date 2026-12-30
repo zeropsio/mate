@@ -49,10 +49,12 @@ import {
   type CrewTaskPageInput,
   type Principal,
   type RecordedCrewSeam,
+  ThreadId,
   type ZeropsLogin,
 } from "@t3tools/contracts";
 import { crewLacks } from "@t3tools/shared/agentCards";
 import type { MateTintId } from "@t3tools/shared/brand";
+import { KEPT_PICTURE_ID } from "@t3tools/shared/filePreview";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
 import {
   CREW_HOME_FILE,
@@ -134,7 +136,12 @@ import {
   crewOpenRunLines,
   crewPlanWords,
 } from "../crewMateVerbs.ts";
-import { CrewPictureUnread, readCrewPictures, type CrewPictureFile } from "../crewPictures.ts";
+import {
+  CrewPictureUnread,
+  readCrewPictures,
+  shotsInRecord,
+  type CrewPictureFile,
+} from "../crewPictures.ts";
 import {
   CrewMateHost,
   CrewThreadDirectory,
@@ -838,6 +845,23 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               ),
             ),
           );
+        /** The shots of these a call of the conversation took: its record holds the call's answer. */
+        const shotsTaken = (conversationId: ConversationId, named: ReadonlyArray<string>) =>
+          Effect.gen(function* () {
+            const shots = named.filter((name) => KEPT_PICTURE_ID.test(name));
+            if (shots.length === 0) return new Set<string>();
+            const context = yield* engine.assetContext(ThreadId.make(conversationId));
+            const records = context === undefined ? [] : yield* context.recordTexts(shots);
+            return shotsInRecord(records, shots);
+          }).pipe(
+            Effect.mapError(
+              () =>
+                new CrewPictureUnread({
+                  message:
+                    "your browser's pictures can't be read right now. Report again in a moment, or name a picture by its file.",
+                }),
+            ),
+          );
         /** A picture the Mate names: a shot zcp keeps for it, or any file of its machine's. */
         const matePicture = (name: string): CrewPictureFile => ({
           path: keptPictureFile(config.cwd, name) ?? path.resolve(config.cwd, name),
@@ -856,6 +880,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             memory,
             reads,
             keepPictures,
+            shotsTaken,
           });
 
         /* ------------------------------------------------------- the feed */
