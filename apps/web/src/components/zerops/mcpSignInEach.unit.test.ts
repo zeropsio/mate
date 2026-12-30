@@ -265,3 +265,33 @@ it("MN-SIGNINOLDMATE: A Mate that says no agent's own sign-in gets Tools and the
     ],
   });
 });
+
+// witness: apps/web/src/components/mcp/McpServers.logic.ts | remote && !oauth && → remote &&
+it("MN-SIGNINHEADERS: A server its config signs in with OAuth offers Sign in though it is sent headers too, and one sent a key alone offers Add key; breaks: Tools asks for a key the server never takes", () => {
+  const auths = [
+    { kind: "oauth" as const, scopes: [] },
+    { kind: "oauth-app" as const, clientId: "app", secret: true, scopes: [] },
+    undefined,
+  ];
+  const offered = auths.map((auth) => {
+    const list: McpServersList = {
+      agents: [CLAUDE],
+      servers: [
+        {
+          name: "search",
+          transport: { type: "http", url: "https://mcp.example.com/mcp" },
+          managed: false,
+          secretNames: ["X-Team"],
+          ...(auth === undefined ? {} : { auth }),
+          agents: [{ driver: CLAUDE, state: "needs-auth" }],
+        },
+      ],
+    };
+    return buildMcpRows(list, CLAUDE, true)[0]?.right;
+  });
+  expect(offered).toEqual([
+    { kind: "action", action: "signIn", label: "Sign in" },
+    { kind: "action", action: "signIn", label: "Sign in" },
+    { kind: "action", action: "addKey", label: "Add key" },
+  ]);
+});

@@ -15,7 +15,7 @@ export interface McpSignInServer {
   /** A URL server: only those sign in. */
   readonly remote: boolean;
   readonly auth: McpServerAuthView | undefined;
-  /** It sends headers: a key, unless an agent says it holds an OAuth sign-in. */
+  /** It sends headers: a key, unless its config or an agent says it signs in with OAuth. */
   readonly headers: boolean;
 }
 
@@ -30,12 +30,11 @@ export function mcpServerSignsIn(
 ): boolean {
   if (!server.remote || server.auth?.kind === "none") return false;
   const holds = reports.some((report) => report.signedIn === true);
-  if (server.headers && !holds) return false;
   return (
     server.auth?.kind === "oauth" ||
     server.auth?.kind === "oauth-app" ||
     holds ||
-    reports.some((report) => report.state === "needs-auth")
+    (!server.headers && reports.some((report) => report.state === "needs-auth"))
   );
 }
 

@@ -579,8 +579,10 @@ function buildRow(
   // Only the conversation's own agent signs in or out, and only one that can; an agent that
   // reaches the server by a token (`signedIn: false`) has no sign-in to renew or drop.
   const remote = entry.transport.type !== "stdio";
-  // Headers on a URL server are how it signs in, unless the agent says it holds an OAuth sign-in.
-  const byHeaders = remote && (entry.secretNames?.length ?? 0) > 0 && agent?.signedIn !== true;
+  // Headers on a URL server are how it signs in, unless its config or the agent says OAuth.
+  const oauth = entry.auth?.kind === "oauth" || entry.auth?.kind === "oauth-app";
+  const byHeaders =
+    remote && !oauth && (entry.secretNames?.length ?? 0) > 0 && agent?.signedIn !== true;
   // A person who only reads the Mate is shown each tool's state, never an action on it.
   const signing =
     writable &&

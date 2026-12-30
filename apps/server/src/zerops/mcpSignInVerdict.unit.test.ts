@@ -20,6 +20,11 @@ const oauth: McpSignInServer = {
 };
 const open: McpSignInServer = { remote: true, auth: undefined, headers: false };
 const keyed: McpSignInServer = { remote: true, auth: undefined, headers: true };
+const ownApp: McpSignInServer = {
+  remote: true,
+  auth: { kind: "oauth-app", clientId: "app", secret: true, scopes: [] },
+  headers: true,
+};
 const command: McpSignInServer = { remote: false, auth: undefined, headers: false };
 const noSignIn: McpSignInServer = { remote: true, auth: { kind: "none" }, headers: false };
 
@@ -64,7 +69,7 @@ it("RH-OPENCODESTATES: Each OpenCode server status reads as its Mate state, a se
 });
 
 // witness: apps/server/src/zerops/mcp/mcpSignIn.ts | server.auth?.kind === "oauth" || → server.auth?.kind !== "none" ||
-it("RH-NOSIGNIN: A server signs in only where its config says it does or a running session reports it asking for or holding a sign-in: a public address, one sent with a key, one told not to and a command read no sign-in, so they never offer Sign in or Sign out; breaks: a public server reads Signed in with a Sign out", () => {
+it("RH-NOSIGNIN: A server signs in only where its config says it does or a running session reports it asking for or holding a sign-in: a public address, one sent with a key, one told not to and a command read no sign-in, so they never offer Sign in or Sign out, while headers beside a configured OAuth sign-in leave it one; breaks: a public server reads Signed in with a Sign out, or an OAuth server sent a header can never be signed in to", () => {
   const rows: ReadonlyArray<
     readonly [string, McpSignInServer, ReadonlyArray<McpLiveServer>, boolean]
   > = [
@@ -74,6 +79,9 @@ it("RH-NOSIGNIN: A server signs in only where its config says it does or a runni
     ["asked for one", open, claude("needs-auth"), true],
     ["Codex holds one", open, codex("connected", "oAuth"), true],
     ["a key", keyed, codex("connected", "bearerToken"), false],
+    ["a key, asked for a sign-in", keyed, claude("needs-auth"), false],
+    ["OAuth by its config, headers beside it", { ...oauth, headers: true }, [], true],
+    ["its own OAuth app, headers beside it", ownApp, claude("needs-auth"), true],
     ["told not to", noSignIn, claude("needs-auth"), false],
     ["a command", command, claude("needs-auth"), false],
   ];
