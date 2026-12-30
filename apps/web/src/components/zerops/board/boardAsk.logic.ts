@@ -18,17 +18,22 @@ import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 import type { BoardAnswerState } from "./BoardTaskRow";
 
 /**
- * Where its putter's answer to a task stands, from this account's latest write to the task
- * (`appTaskWrites`): another write (a stop, a take) says nothing of the answer.
+ * Where its putter's answer to the question asked at `at` stands, from this account's latest write
+ * to the task (`appTaskWrites`): another write, or the answer to an earlier question, says nothing
+ * of it.
  */
-export function boardAnswerState(write: TaskWriteAction | undefined): BoardAnswerState {
-  if (write === undefined || write.kind === "idle") return { kind: "idle" };
-  if (write.kind === "working")
-    return write.verb === "task-message" ? { kind: "sending" } : { kind: "idle" };
-  if (write.kind === "done")
-    return write.verb === "task-message" ? { kind: "sent" } : { kind: "idle" };
+export function boardAnswerState(write: TaskWriteAction | undefined, at: string): BoardAnswerState {
+  if (write === undefined || write.kind === "idle" || write.askedAt !== at) return { kind: "idle" };
+  if (write.kind === "working") return { kind: "sending" };
+  if (write.kind === "done") return { kind: "sent" };
   return { kind: "refused", words: write.words };
 }
+
+/** Why words past their limit cannot go, `null` within it; `what` holds them: "an answer". */
+export const pastLimitWords = (length: number, max: number, what: string): string | null =>
+  length <= max
+    ? null
+    : `${(length - max).toLocaleString("en")} characters past the ${max.toLocaleString("en")} ${what} holds.`;
 
 /** Where a board ask stands in the timeline: the run card it was asked in, and the task it put. */
 export interface BoardAskPlace {

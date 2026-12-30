@@ -56,12 +56,16 @@ import {
   scheduleLine,
   scheduleNextLine,
 } from "../../settings/taskSourcesSettings.logic";
+import { emptied, useOwnWrite } from "../../settings/useOwnWrite";
 import { tasksWaitingWords } from "../SidebarMateRow.logic";
 import { slackChannelForm } from "./projectAutomation.logic";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 
 type Controls<F extends AppSetting> = TaskSourceControls<F>;
+
+/** HQ's own label on an issue whose task waits for a person's answer: no form takes tasks by it. */
+const BLOCKED_LABEL = "mate:blocked";
 
 // ── GitHub issues ───────────────────────────────────────────────────────────────────────────
 
@@ -112,8 +116,12 @@ export function AppIntakeView({
   const publicId = useId();
   const chosen = repo ?? choices[0] ?? null;
   const working = read.action.kind === "working";
-  const problem =
-    read.action.kind === "failed" || read.action.kind === "unresolved" ? read.action.words : null;
+  const reserved = label.trim().toLowerCase() === BLOCKED_LABEL;
+  const problem = reserved
+    ? `Mate puts ${BLOCKED_LABEL} on an issue that waits for an answer. Choose another label.`
+    : read.action.kind === "failed" || read.action.kind === "unresolved"
+      ? read.action.words
+      : null;
   return (
     <li className="grid gap-2" data-zerops-intake-app={appId}>
       <Text render={<p />} variant="heading">
@@ -168,7 +176,7 @@ export function AppIntakeView({
           onSubmit={(event) => {
             event.preventDefault();
             const typed = label.trim();
-            if (typed.length === 0) return;
+            if (typed.length === 0 || reserved) return;
             onSet(chosen, typed, takesPublic);
           }}
         >
@@ -196,6 +204,7 @@ export function AppIntakeView({
             <div className="grid w-32 gap-1.5">
               <Label htmlFor={labelId}>Label</Label>
               <Input
+                aria-invalid={reserved ? true : undefined}
                 id={labelId}
                 onChange={(event) => {
                   setLabel(event.target.value);
@@ -205,7 +214,11 @@ export function AppIntakeView({
                 value={label}
               />
             </div>
-            <Button disabled={working || label.trim().length === 0} size="sm" type="submit">
+            <Button
+              disabled={working || label.trim().length === 0 || reserved}
+              size="sm"
+              type="submit"
+            >
               Take tasks
             </Button>
           </div>
@@ -443,6 +456,7 @@ export function AppWebhooksView({
 }) {
   const { read, write, again } = controls;
   const [hookName, setHookName] = useState("");
+  const own = useOwnWrite(read.action);
   const setting = read.setting;
   const busy = working(read.action);
   return (
@@ -457,8 +471,8 @@ export function AppWebhooksView({
               event.preventDefault();
               const typed = hookName.trim();
               if (typed.length === 0) return;
+              own.send(() => setHookName(emptied(hookName)));
               write({ kind: "webhook-make", name: typed });
-              setHookName("");
             }}
           >
             <TextField
@@ -655,6 +669,7 @@ function ScheduleForm({
   const [at, setAt] = useState(initial?.rule.at ?? "09:00");
   const [timeZone, setTimeZone] = useState(() => initial?.rule.timeZone ?? hostTimeZone());
   const briefId = useId();
+  const own = useOwnWrite(action);
   const busy = working(action);
   const ready =
     title.trim().length > 0 &&
@@ -667,6 +682,10 @@ function ScheduleForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready) return;
+        own.send(() => {
+          if (initial === undefined) setTitle(emptied(title));
+          setBrief(emptied(brief));
+        });
         onMake({
           name: title.trim(),
           brief: brief.trim(),
@@ -677,8 +696,6 @@ function ScheduleForm({
             timeZone: timeZone.trim(),
           },
         });
-        if (initial === undefined) setTitle("");
-        setBrief("");
       }}
     >
       <div className="flex flex-wrap items-end gap-2">

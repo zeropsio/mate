@@ -54,6 +54,7 @@ import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
+import { pastLimitWords } from "../board/boardAsk.logic";
 import { BoardPersonMark, TaskOutcomeLine, useHolderMood, useTaskLife } from "../board/TaskLine";
 import { sheetFacts, taskAsker, taskSheetPath } from "../board/taskLife.logic";
 import { ChangeCardExpanded, WorkPath } from "../process/ChangeCard";
@@ -672,14 +673,9 @@ function useWordsDraft(row: BoardRow, open: boolean) {
   if (!open && draft !== null) setDraft(null);
   const title = (draft?.title ?? row.title).trim();
   const brief = (draft?.brief ?? row.brief ?? "").trim();
-  const past = (length: number, max: number, what: string) =>
-    `${(length - max).toLocaleString("en")} characters past the ${max.toLocaleString("en")} a ${what} holds.`;
   const over =
-    title.length > BOARD_TITLE_MAX
-      ? past(title.length, BOARD_TITLE_MAX, "title")
-      : brief.length > BOARD_BRIEF_MAX
-        ? past(brief.length, BOARD_BRIEF_MAX, "brief")
-        : null;
+    pastLimitWords(title.length, BOARD_TITLE_MAX, "a title") ??
+    pastLimitWords(brief.length, BOARD_BRIEF_MAX, "a brief");
   return {
     title: draft?.title ?? row.title,
     brief: draft?.brief ?? row.brief ?? "",

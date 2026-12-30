@@ -1,6 +1,6 @@
 import type { TaskAnswer } from "~/zerops/waiting.logic";
 import { useTaskAnswer } from "~/zerops/useTaskSourceSettings";
-import { boardAnswerState } from "./boardAsk.logic";
+import { boardAnswerState, pastLimitWords } from "./boardAsk.logic";
 /**
  * A task put on the Board from this conversation, as a plan's card holds it once it is there: its
  * title, which opens the task beside the conversation, its life drawn under it (`TaskLine`) and,
@@ -133,18 +133,19 @@ function TaskAnswer({
   readonly wait: TaskAnswer;
   readonly fieldRef?: Ref<HTMLTextAreaElement> | undefined;
 }) {
-  const { action, send } = useTaskAnswer(wait);
+  const { action, max, send } = useTaskAnswer(wait);
   if (send === null) return null;
   return (
     <AnswerField
       key={wait.at}
       fieldRef={fieldRef}
       label="Your answer"
+      max={max}
       onSend={send}
       placeholder={`Answer ${asker}…`}
       sendLabel="Send the answer"
       sent="Sent. It goes on from your answer."
-      state={boardAnswerState(action)}
+      state={boardAnswerState(action, wait.at)}
     />
   );
 }
@@ -153,12 +154,13 @@ function TaskAnswer({
  * the Mate as a message, so they are written like one. Text only: HQ carries them as words. Enter
  * sends, Shift+Enter starts a new line; then where they stand: sent, or refused in HQ's words.
  */
-function AnswerField({
+export function AnswerField({
   label,
   placeholder,
   sendLabel,
   sent,
   state,
+  max,
   onSend,
   fieldRef,
   autoFocus = false,
@@ -170,6 +172,8 @@ function AnswerField({
   /** What a sent message says under the box. */
   readonly sent: string;
   readonly state: BoardAnswerState;
+  /** The most characters HQ takes. */
+  readonly max: number;
   readonly onSend: (text: string) => void;
   readonly fieldRef?: Ref<HTMLTextAreaElement> | undefined;
   readonly autoFocus?: boolean;
@@ -177,12 +181,14 @@ function AnswerField({
   readonly onEscape?: (() => void) | undefined;
 }) {
   const [text, setText] = useState("");
-  const sending = state.kind === "sending";
-  const ready = !sending && text.trim() !== "";
+  // One question takes one answer: once HQ has it, the box is empty and closed.
+  const taken = state.kind === "sent";
+  const closed = taken || state.kind === "sending";
+  const over = taken ? null : pastLimitWords(text.trim().length, max, "an answer");
+  const ready = !closed && text.trim() !== "" && over === null;
   const send = () => {
     if (!ready) return;
     onSend(text.trim());
-    setText("");
   };
   return (
     <div className="grid min-w-0 gap-1.5">
@@ -191,7 +197,7 @@ function AnswerField({
           aria-label={label}
           autoFocus={autoFocus}
           className="flex-1"
-          disabled={sending}
+          disabled={closed}
           ref={fieldRef}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
@@ -211,7 +217,7 @@ function AnswerField({
           placeholder={placeholder}
           rows={1}
           size="line"
-          value={text}
+          value={taken ? "" : text}
         />
         <Button
           aria-label={sendLabel}
@@ -224,7 +230,11 @@ function AnswerField({
           <ArrowUpIcon aria-hidden="true" strokeWidth={2.2} />
         </Button>
       </ComposerFrame>
-      {state.kind === "sent" ? (
+      {over !== null ? (
+        <Text render={<p />} role="alert" variant="error">
+          {over}
+        </Text>
+      ) : taken ? (
         <Text render={<p />} variant="note">
           {sent}
         </Text>

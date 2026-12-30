@@ -1,0 +1,338 @@
+// @vitest-environment happy-dom
+
+import type { AutomationAction } from "@t3tools/client-runtime/data";
+import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
+import { BOARD_MESSAGE_MAX } from "@t3tools/shared/hqIntake";
+import { act, createElement, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it } from "vite-plus/test";
+
+import { AnswerField } from "../zerops/board/BoardTaskRow";
+import { boardAnswerState } from "../zerops/board/boardAsk.logic";
+import {
+  AppIntakeView,
+  AppSchedulesView,
+  AppWebhooksView,
+} from "../zerops/projectAutomation/sourceForms";
+import { OrganizationKeyView } from "./AutomatedMatesSettings";
+import { OpenCodeProviderKeyRow } from "./OpenCodeProviderKeys";
+import { DiscordSettingsView, SlackSettingsView } from "./TaskSourcesSettings";
+
+type Action = AutomationAction<never>;
+type Field = HTMLInputElement | HTMLTextAreaElement;
+
+async function inPage(
+  run: (host: HTMLElement, show: (page: ReactElement) => Promise<void>) => Promise<void>,
+) {
+  const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    configurable: true,
+    value: true,
+  });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await run(host, (page) => act(async () => root.render(page)));
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
+    else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  }
+}
+
+const fieldOf = (host: HTMLElement, name: string): Field | null => {
+  const label = [...host.querySelectorAll("label")].find((one) => one.textContent === name);
+  return label === undefined
+    ? host.querySelector<Field>(`[aria-label="${name}"]`)
+    : host.querySelector<Field>(`#${CSS.escape(label.htmlFor)}`);
+};
+
+async function type(field: Field, words: string) {
+  const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto.prototype, "value")?.set?.call(field, words);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+const controls = (held: unknown, action: Action, write: () => void = () => {}) =>
+  ({
+    read: { setting: { state: "known", held, checking: false }, action, revealed: null },
+    write,
+    again: () => {},
+  }) as never;
+
+const forms: ReadonlyArray<{
+  readonly form: string;
+  readonly page: (action: Action, write: () => void) => ReactElement;
+  readonly typed: Readonly<Record<string, string>>;
+}> = [
+  {
+    form: "a schedule",
+    page: (action, write) =>
+      createElement(AppSchedulesView, { name: "Shop", controls: controls([], action, write) }),
+    typed: { "Shop's new schedule": "Weekly", Brief: "Update the dependencies." },
+  },
+  {
+    form: "a webhook",
+    page: (action, write) =>
+      createElement(AppWebhooksView, { name: "Shop", controls: controls([], action, write) }),
+    typed: { "Shop's new webhook": "alerts" },
+  },
+  {
+    form: "Slack's keys",
+    page: (action, write) =>
+      createElement(SlackSettingsView, {
+        controls: controls({ connected: false, workspace: null, eventsUrl: "" }, action, write),
+        manifest: controls("", { kind: "idle" }),
+        defaultOpen: true,
+      }),
+    typed: {
+      "Bot token": "xoxb-1-2-abcdefghijklmnop",
+      "Signing secret": "0123456789abcdef0123456789abcdef",
+    },
+  },
+  {
+    form: "Discord's keys",
+    page: (action, write) =>
+      createElement(DiscordSettingsView, {
+        controls: controls(
+          { connected: false, interactionsUrl: "", inviteUrl: null },
+          action,
+          write,
+        ),
+        defaultOpen: true,
+      }),
+    typed: {
+      "Application ID": "123456789012345678",
+      "Public key": "ab".repeat(32),
+      "Bot token": `${"M".repeat(24)}.${"a".repeat(6)}.${"b".repeat(30)}`,
+    },
+  },
+  {
+    form: "the model key",
+    page: (action, write) =>
+      createElement(OrganizationKeyView, {
+        provider: OPENCODE_KEY_PROVIDERS[0]!,
+        read: { keys: { state: "known", keys: [], stale: false }, action },
+        onSet: write,
+        onRemove: () => {},
+        onAgain: () => {},
+      }),
+    typed: { [`${OPENCODE_KEY_PROVIDERS[0]!.name} API key`]: "sk-typed" },
+  },
+];
+
+const done = { kind: "done", verb: "x" } as unknown as Action;
+const working = { kind: "working", verb: "x" } as unknown as Action;
+const ends = [
+  ["refused", { kind: "failed", words: "HQ refused it." }, true],
+  ["never answered", { kind: "unresolved", words: "No answer." }, true],
+  ["accepted", { kind: "done", verb: "x" } as unknown as Action, false],
+] as const;
+
+// witness: apps/web/src/components/settings/useOwnWrite.ts | if (action.kind === "done") from.accepted?.(); → from.accepted?.();
+it("TI-KEPT-TYPED: Every form of tasks and automation keeps what a person typed while its write is under way and after it is refused or never answered, and empties once that very write is accepted, an earlier one's done still shown; breaks: a schedule's brief is gone because its time zone was misspelled, or a key has to be found again", async () => {
+  for (const { form, page, typed } of forms)
+    for (const [how, end, kept] of ends)
+      await inPage(async (host, show) => {
+        let sent = 0;
+        const write = () => {
+          sent += 1;
+        };
+        await show(page(done, write));
+        if (fieldOf(host, Object.keys(typed)[0]!) === null)
+          await act(async () => host.querySelector("button")?.click());
+        for (const [name, words] of Object.entries(typed)) await type(fieldOf(host, name)!, words);
+        await act(async () => host.querySelector("form")?.requestSubmit());
+        expect([form, sent]).toEqual([form, 1]);
+        const last = Object.keys(typed).at(-1)!;
+        const holds = () => fieldOf(host, last)?.value ?? "";
+        expect([form, "sent", holds()]).toEqual([form, "sent", typed[last]]);
+        await show(page(working, write));
+        expect([form, "under way", holds()]).toEqual([form, "under way", typed[last]]);
+        await show(page(end, write));
+        expect([form, how, holds()]).toEqual([form, how, kept ? typed[last] : ""]);
+      });
+});
+
+// witness: apps/web/src/components/settings/useOwnWrite.ts | (now === sent ? "" : now) → ""
+it("TI-KEPT-NEXT: What a person types while an earlier write is under way stays when that write is accepted; breaks: the next webhook's name is wiped under their hands", async () => {
+  const { page } = forms[1]!;
+  await inPage(async (host, show) => {
+    const name = () => fieldOf(host, "Shop's new webhook")!;
+    await show(page({ kind: "idle" }, () => {}));
+    await type(name(), "alerts");
+    await act(async () => host.querySelector("form")?.requestSubmit());
+    await show(page(working, () => {}));
+    await type(name(), "billing");
+    await show(page(done, () => {}));
+    expect(name().value).toBe("billing");
+  });
+});
+
+const ASKED = "2026-12-30T01:00:00Z";
+const answer = (action: Parameters<typeof boardAnswerState>[0], onSend: (text: string) => void) =>
+  createElement(AnswerField, {
+    label: "Your answer",
+    placeholder: "Answer Sol…",
+    sendLabel: "Send the answer",
+    sent: "Sent.",
+    state: boardAnswerState(action, ASKED),
+    max: BOARD_MESSAGE_MAX,
+    onSend,
+  });
+const press = (host: HTMLElement) =>
+  act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Send the answer"]')?.click());
+
+// witness: apps/web/src/components/zerops/board/BoardTaskRow.tsx | value={taken ? "" : text} → value={closed ? "" : text}
+it("TI-ANSWER-KEPT: An answer to a Mate's question stays in its box until HQ has it, then the box is empty and closed; breaks: a refused answer has to be written again, or a second one is typed into a box that sends it nowhere", async () => {
+  await inPage(async (host, show) => {
+    const sent: string[] = [];
+    const send = (text: string) => void sent.push(text);
+    const box = () => fieldOf(host, "Your answer")!;
+    await show(answer(undefined, send));
+    await type(box(), "Use the blue one.");
+    await press(host);
+    expect(sent).toEqual(["Use the blue one."]);
+    const verb = "task-message" as const;
+    const seen = [];
+    for (const action of [
+      { kind: "working", verb, askedAt: ASKED },
+      { kind: "failed", words: "No.", verb, askedAt: ASKED },
+      { kind: "done", verb, askedAt: ASKED },
+    ] as const) {
+      await show(answer(action, send));
+      seen.push([action.kind, box().value, box().disabled]);
+    }
+    expect(seen).toEqual([
+      ["working", "Use the blue one.", true],
+      ["failed", "Use the blue one.", false],
+      ["done", "", true],
+    ]);
+  });
+});
+
+// witness: apps/web/src/components/zerops/board/BoardTaskRow.tsx | && over === null; → ;
+it("TI-ANSWER-LIMIT: An answer past what HQ takes says by how much and is not sent; breaks: a long answer is sent, refused and read as broken", async () => {
+  await inPage(async (host, show) => {
+    let sent = 0;
+    await show(answer(undefined, () => void (sent += 1)));
+    await type(fieldOf(host, "Your answer")!, "a".repeat(8_002));
+    await press(host);
+    expect([sent, host.querySelector('[role="alert"]')?.textContent]).toEqual([
+      0,
+      "2 characters past the 8,000 an answer holds.",
+    ]);
+    await type(fieldOf(host, "Your answer")!, `${"a".repeat(8_000)} `);
+    await press(host);
+    expect([sent, host.querySelector('[role="alert"]')]).toEqual([1, null]);
+  });
+});
+
+// witness: apps/web/src/components/zerops/board/boardAsk.logic.ts | write.askedAt !== at → false
+it("TI-ANSWER-ITS-QUESTION: A Mate's next question opens with its own empty answer, whatever became of the last one or of another write; breaks: a new question reads as answered, or as refused for a stop that failed", () => {
+  const verb = "task-message" as const;
+  const earlier = "2026-12-30T00:30:00Z";
+  expect(boardAnswerState({ kind: "done", verb, askedAt: earlier }, ASKED)).toEqual({
+    kind: "idle",
+  });
+  expect(boardAnswerState({ kind: "failed", words: "No.", verb: "task-stop" }, ASKED)).toEqual({
+    kind: "idle",
+  });
+  expect(boardAnswerState({ kind: "failed", words: "No.", verb, askedAt: ASKED }, ASKED)).toEqual({
+    kind: "refused",
+    words: "No.",
+  });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/sourceForms.tsx | label.trim().toLowerCase() === BLOCKED_LABEL → label === BLOCKED_LABEL
+it("TI-LABEL-RESERVED: The label HQ itself puts on an issue that waits for an answer is no label to take tasks by: the form says so, keeps it and sends nothing; breaks: every question a Mate asks on an issue starts another task", async () => {
+  await inPage(async (host, show) => {
+    let sent = 0;
+    await show(
+      createElement(AppIntakeView, {
+        appId: "app",
+        name: "Shop",
+        choices: ["northwind/shop"],
+        reposRead: true,
+        read: { intake: null, action: { kind: "idle" }, answer: null },
+        down: null,
+        onSet: () => void (sent += 1),
+        onStop: () => {},
+        onReadAgain: undefined,
+      }),
+    );
+    const label = () => fieldOf(host, "Label")!;
+    await type(label(), " Mate:Blocked ");
+    await act(async () => host.querySelector("form")?.requestSubmit());
+    expect([sent, label().value, host.querySelector('[role="alert"]')?.textContent]).toEqual([
+      0,
+      " Mate:Blocked ",
+      "Mate puts mate:blocked on an issue that waits for an answer. Choose another label.",
+    ]);
+    await type(label(), "mate");
+    await act(async () => host.querySelector("form")?.requestSubmit());
+    expect(sent).toBe(1);
+  });
+});
+
+// witness: apps/web/src/components/settings/OpenCodeProviderKeys.tsx | if (want) setEditing(true); →
+it("TI-KEPT-OPENCODE: A model key the Mate's server refuses opens again in its field with the reason, and one it takes leaves no trace in the page; breaks: a key has to be found and pasted again because the Mate was briefly away", async () => {
+  await inPage(async (host, show) => {
+    const provider = OPENCODE_KEY_PROVIDERS[0]!;
+    const answers = ["The key could not be saved.", null];
+    const press = (words: string) =>
+      act(async () =>
+        [...host.querySelectorAll("button")].find((one) => one.textContent === words)?.click(),
+      );
+    await show(
+      createElement(OpenCodeProviderKeyRow, {
+        provider,
+        keySet: false,
+        readOnly: false,
+        onSave: async () => answers.shift() ?? null,
+        onRemove: async () => null,
+      }),
+    );
+    const field = () => fieldOf(host, `${provider.name} API key`);
+    await press("Add key");
+    await type(field()!, "sk-typed");
+    await act(async () => host.querySelector("form")?.requestSubmit());
+    expect([field()?.value, host.querySelector('[role="alert"]')?.textContent]).toEqual([
+      "sk-typed",
+      "The key could not be saved.",
+    ]);
+    await act(async () => host.querySelector("form")?.requestSubmit());
+    expect([field(), host.textContent?.includes("saving key…")]).toEqual([null, true]);
+  });
+});
+
+// witness: apps/web/src/components/settings/TaskSourcesSettings.tsx | Basic users and above in the project, once they link their Discord. → Anyone in this organization who linked their Discord.
+it("TI-DISCORD-WHO: Discord's settings say that a task takes a role in the project and that one held for approval is read by the channel, and promise a private answer of /mate link alone; breaks: somebody types a task they meant for nobody else, and its first line names a public thread", async () => {
+  await inPage(async (host, show) => {
+    const connected = {
+      connected: true,
+      connectedAt: "2026-12-30T00:00:00Z",
+      connectedBy: "u-1",
+      application: "Mate",
+      applicationId: "123456789012345678",
+      interactionsUrl: "https://hq.example.com/api/discord/interactions",
+      inviteUrl: "https://discord.example.com/invite",
+      guilds: [],
+    };
+    await show(
+      createElement(DiscordSettingsView, {
+        controls: controls(connected, { kind: "idle" }),
+        defaultOpen: true,
+      }),
+    );
+    const who = [...host.querySelectorAll("p")].find((one) =>
+      one.textContent.includes("/mate link"),
+    );
+    expect(who?.textContent).toBe(
+      "Basic users and above in the project, once they link their Discord. /mate link answers them alone with the link. Anyone else's task is refused, or waits for approval in the channel, where others can read it, as the project sets.",
+    );
+  });
+});

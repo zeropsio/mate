@@ -619,7 +619,7 @@ const AUTOMATION_WORDS = {
   // An intake (GitHub).
   repo_not_connected: "Connect this repository to the project first.",
   repo: "That is no GitHub repository. Name it as owner/name.",
-  label: "A label has 1 to 50 characters.",
+  label: "A label has 1 to 50 characters and isn't mate:blocked, which Mate uses itself.",
   repository_changed:
     "The repository on GitHub is no longer the one connected. Connect it again under Repositories.",
   // The organization's GitHub app (`mate-hq spec/protocol.md` § GitHub).
@@ -654,7 +654,7 @@ const AUTOMATION_WORDS = {
     "Discord refused Mate's /mate command. Check the bot token and the application, then connect again.",
   channel_id: "That is not a Discord channel ID. Copy it with Developer Mode on.",
   not_connected: "Connect Discord first.",
-  channel_kind: "Mate opens threads only in a text or forum channel. Choose one of those.",
+  channel_kind: "Mate opens threads only in a text or announcement channel. Choose one of those.",
   // Webhooks and schedules.
   name: "A name has at most 80 characters.",
   too_many: "A project holds at most 20 of these. Delete one first.",

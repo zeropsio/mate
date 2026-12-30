@@ -201,7 +201,7 @@ function OpenCodeFreeModelsRow({
   );
 }
 
-function OpenCodeProviderKeyRow({
+export function OpenCodeProviderKeyRow({
   provider,
   keySet,
   readOnly,
@@ -236,11 +236,14 @@ function OpenCodeProviderKeyRow({
     setExpected({ set: want, answered: false });
     void request().then((failure) => {
       if (failure === null) {
+        if (want) setKey("");
         setExpected((write) => (write === null ? null : { ...write, answered: true }));
         return;
       }
       setExpected(null);
       setError(failure);
+      // A key the server didn't take opens again in its field, to be fixed and not pasted anew.
+      if (want) setEditing(true);
     });
   };
 
@@ -287,7 +290,6 @@ function OpenCodeProviderKeyRow({
           if (key.trim().length === 0) return;
           const typed = key;
           setEditing(false);
-          setKey("");
           run(true, () => onSave(typed));
         }}
       >
@@ -303,11 +305,13 @@ function OpenCodeProviderKeyRow({
           type="password"
           value={key}
         />
+        {error === null ? null : <Failure cause={error} role="alert" size="line" />}
         <div className="flex flex-wrap justify-end gap-2">
           <Button
             onClick={() => {
               setEditing(false);
               setKey("");
+              setError(null);
             }}
             size="sm"
             type="button"

@@ -135,3 +135,10 @@ it("ZV-TOKENUNLISTED: A token HQ finds in no place of Mate's is said to be out o
     "Mate no longer uses this token.",
   );
 });
+
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | only in a text or announcement channel → only in a text or forum channel
+it("ZV-CHANNELKIND: A refused Discord channel names the kinds HQ opens threads in, text and announcement; breaks: a person picks a forum channel as told and is refused again", () => {
+  expect(hqRefusalWords({ code: "invalid", reason: "channel_kind" })).toBe(
+    "Mate opens threads only in a text or announcement channel. Choose one of those.",
+  );
+});

@@ -21,6 +21,7 @@ import { settingDay } from "./automationParts";
 import { type NameOf, NOBODY_NAMED } from "./automationSettings.logic";
 import { IntegrationAction, IntegrationRow } from "./IntegrationRow";
 import { AUTOMATION_ROWS } from "./settingsSearch";
+import { useOwnWrite } from "./useOwnWrite";
 import { AppIntakeView } from "../zerops/projectAutomation/sourceForms";
 import { Text } from "~/components/ui/text";
 
@@ -67,6 +68,7 @@ export function OrganizationKeyView({
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const keyId = useId();
+  const own = useOwnWrite(read.action);
   const view =
     read.keys.state === "known"
       ? read.keys.keys.find((key) => key.provider === provider.id)
@@ -142,8 +144,8 @@ export function OrganizationKeyView({
         onSubmit={(event) => {
           event.preventDefault();
           const typed = value.trim();
-          if (typed.length === 0) return;
-          close();
+          if (typed.length === 0 || working) return;
+          own.send(close);
           onSet(provider.id, typed);
         }}
       >
@@ -156,6 +158,7 @@ export function OrganizationKeyView({
           onChange={(event) => {
             setValue(event.target.value);
           }}
+          readOnly={working}
           size="sm"
           spellCheck={false}
           type="password"
@@ -167,7 +170,7 @@ export function OrganizationKeyView({
           spending limit at {provider.name}.
         </Text>
         <div className="flex items-center gap-2">
-          <Button disabled={value.trim().length === 0} size="sm" type="submit">
+          <Button disabled={working || value.trim().length === 0} size="sm" type="submit">
             Save key
           </Button>
           {set ? (

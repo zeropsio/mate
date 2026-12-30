@@ -74,6 +74,7 @@ import {
   taskSourceProblem,
   type TaskLimitField,
 } from "./taskSourcesSettings.logic";
+import { emptied, useOwnWrite } from "./useOwnWrite";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
 
@@ -351,32 +352,6 @@ function SlackChannelsField({ channels }: { readonly channels: Controls<"hqSlack
   );
 }
 
-/**
- * Keys typed for HQ, kept until HQ accepts them: a refused key stays in its field to be fixed,
- * never pasted again. `sent` marks a write; its keys clear once that write is done.
- */
-function useKeysUntilAccepted(action: Controls<"hqSlack">["read"]["action"]) {
-  const [botToken, setBotToken] = useState("");
-  const [signingSecret, setSigningSecret] = useState("");
-  // Where the last write stands: sent, then seen working; only its own end clears the keys.
-  const [write, setWrite] = useState<"none" | "sent" | "working">("none");
-  if (write === "sent" && action.kind === "working") setWrite("working");
-  if (write === "working" && action.kind !== "working") {
-    setWrite("none");
-    if (action.kind === "done") {
-      setBotToken("");
-      setSigningSecret("");
-    }
-  }
-  return {
-    botToken,
-    setBotToken,
-    signingSecret,
-    setSigningSecret,
-    sent: () => setWrite("sent"),
-  };
-}
-
 /** A connected Slack's keys replaced in place: either alone, the other kept. */
 function SlackReplaceKeys({
   controls,
@@ -386,9 +361,9 @@ function SlackReplaceKeys({
   /** The signing secret is what needs replacing: its field first, focused. */
   readonly secretFirst: boolean;
 }) {
-  const { botToken, setBotToken, signingSecret, setSigningSecret, sent } = useKeysUntilAccepted(
-    controls.read.action,
-  );
+  const [botToken, setBotToken] = useState("");
+  const [signingSecret, setSigningSecret] = useState("");
+  const own = useOwnWrite(controls.read.action);
   const ready = replaceKeysReady(botToken, signingSecret);
   const busy = working(controls.read.action);
   const secret = (
@@ -420,6 +395,10 @@ function SlackReplaceKeys({
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready || busy) return;
+        own.send(() => {
+          setBotToken(emptied(botToken));
+          setSigningSecret(emptied(signingSecret));
+        });
         controls.write(
           { kind: "slack-connect" },
           {
@@ -427,7 +406,6 @@ function SlackReplaceKeys({
             ...(signingSecret.trim() === "" ? {} : { signingSecret: signingSecret.trim() }),
           },
         );
-        sent();
       }}
     >
       {secretFirst ? [secret, token] : [token, secret]}
@@ -463,9 +441,9 @@ function SlackSteps({
   readonly view: HqSlackView;
   readonly onCancel: () => void;
 }) {
-  const { botToken, setBotToken, signingSecret, setSigningSecret, sent } = useKeysUntilAccepted(
-    controls.read.action,
-  );
+  const [botToken, setBotToken] = useState("");
+  const [signingSecret, setSigningSecret] = useState("");
+  const own = useOwnWrite(controls.read.action);
   const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "Slack manifest" });
   const read = manifest.read.setting;
   const text = read.state === "known" ? read.held : null;
@@ -480,11 +458,14 @@ function SlackSteps({
       note="Both keys are kept sealed and never shown again."
       onCancel={onCancel}
       onSubmit={() => {
+        own.send(() => {
+          setBotToken(emptied(botToken));
+          setSigningSecret(emptied(signingSecret));
+        });
         controls.write(
           { kind: "slack-connect" },
           { botToken: botToken.trim(), signingSecret: signingSecret.trim() },
         );
-        sent();
       }}
       ready={ready}
       submit={pressWords(controls.read.action, ["slack-connect"], "Connect")}
@@ -640,6 +621,7 @@ function DiscordSteps({
   const [applicationId, setApplicationId] = useState("");
   const [publicKey, setPublicKey] = useState("");
   const [botToken, setBotToken] = useState("");
+  const own = useOwnWrite(controls.read.action);
   const ready = connectKeysReady([
     ["discord-application-id", applicationId],
     ["discord-public-key", publicKey],
@@ -651,6 +633,7 @@ function DiscordSteps({
       note="The bot token is kept sealed and never shown again."
       onCancel={onCancel}
       onSubmit={() => {
+        own.send(() => setBotToken(emptied(botToken)));
         controls.write(
           {
             kind: "discord-connect",
@@ -659,7 +642,6 @@ function DiscordSteps({
           },
           { botToken: botToken.trim() },
         );
-        setBotToken("");
       }}
       ready={ready}
       submit={pressWords(controls.read.action, ["discord-connect"], "Connect")}
@@ -744,10 +726,10 @@ function DiscordConnected({ view }: { readonly view: HqDiscordView }) {
         <Text render={<p />} variant="heading">
           Who may start and steer tasks
         </Text>
-        {/* HQ's gate: only a Discord user who linked their account to their Zerops person asks. */}
         <Text render={<p />} variant="note">
-          Anyone in this organization who linked their Discord. Someone who has not gets a private
-          link the first time they type /mate task; /mate link sends one at any time.
+          Basic users and above in the project, once they link their Discord. /mate link answers
+          them alone with the link. Anyone else&apos;s task is refused, or waits for approval in the
+          channel, where others can read it, as the project sets.
         </Text>
       </div>
     </>
@@ -880,7 +862,7 @@ function TaskLimitSetting({
   const [refused, setRefused] = useState<
     Partial<Record<TaskLimitField, { value: string; words: string } | undefined>>
   >({});
-  const save = useOwnSave(read.action);
+  const save = useOwnWrite(read.action);
   if (pending !== null && save.settled !== null) {
     if (save.settled.refusal !== null) {
       setRefused({
@@ -1016,7 +998,7 @@ export function AutomatedModelView({
   // The model picked here, shown checked until HQ's read after it lands or HQ refuses it.
   const [picked, setPicked] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const save = useOwnSave(read.action);
+  const save = useOwnWrite(read.action);
   if (save.settled !== null) {
     setRefusal(save.settled.refusal);
     setPicked(null);
@@ -1114,28 +1096,4 @@ export function AutomatedModelView({
       </RadioGroup>
     </IntegrationRow>
   );
-}
-
-type LimitsAction = Controls<"hqTaskLimits">["read"]["action"];
-
-/**
- * A row's own save on the limits record the two rows share: sent from it until HQ answers the
- * write it made, and the answer once (`settled`, its refusal's words or none) — never the other
- * row's write, nor the answer to an earlier one still shown when this one is sent.
- */
-function useOwnSave(action: LimitsAction) {
-  // The action shown as this row's write was sent; `null` while it has none under way.
-  const [from, setFrom] = useState<{ readonly action: LimitsAction } | null>(null);
-  const answered =
-    from !== null &&
-    action !== from.action &&
-    (action.kind === "done" || action.kind === "failed" || action.kind === "unresolved");
-  if (answered) setFrom(null);
-  return {
-    sent: from !== null && !answered,
-    settled: answered ? { refusal: taskSourceProblem(action) } : null,
-    send: () => {
-      setFrom({ action });
-    },
-  };
 }

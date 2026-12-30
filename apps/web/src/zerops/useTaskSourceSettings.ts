@@ -38,6 +38,7 @@ import { useSettingsReadHost } from "./accountSettingsReads";
 import { letGoAfterHandOver } from "./useDetailHolds";
 import { useHqDetailTarget } from "./useHqDetailTarget";
 import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./accountData";
+import { BOARD_MESSAGE_MAX } from "@t3tools/shared/hqIntake";
 import type { TaskAnswer } from "./waiting.logic";
 
 const UNREAD = Atom.make<TaskSourceSettingRead<never>>({
@@ -380,7 +381,7 @@ export function useTaskAnswer(wait: TaskAnswer) {
             askedAt: wait.at,
             text,
           });
-  return { action, send };
+  return { action, max: BOARD_MESSAGE_MAX, send };
 }
 
 /** Where the Put on board pressed on `card` stands (`appTaskPut`): idle where none was pressed. */
