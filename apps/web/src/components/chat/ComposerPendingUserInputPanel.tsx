@@ -267,10 +267,17 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         // would fall to <body>.
         const options = optionsRef.current;
         if (!hadFocus || !options || options.contains(options.ownerDocument.activeElement)) return;
-        (
+        const next =
           options.querySelector<HTMLElement>('[aria-pressed="true"]') ??
-          options.querySelector<HTMLElement>("button")
-        )?.focus({ preventScroll: true });
+          options.querySelector<HTMLElement>("button");
+        const scroller = options.closest<HTMLElement>("[data-pending-question-scroller]");
+        // An answer below the text of a long question takes no press before it is seen: the keys
+        // scroll the question first.
+        const seen =
+          next === null ||
+          scroller === null ||
+          next.getBoundingClientRect().bottom <= scroller.getBoundingClientRect().bottom + 1;
+        (seen ? next : scroller)?.focus({ preventScroll: true });
       }, 200);
     },
     [activeQuestion, answer],

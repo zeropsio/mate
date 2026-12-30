@@ -1,7 +1,7 @@
 import { EnvironmentId, type RuntimeMode, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { accessConversations, sharedAccess } from "./mateRunsAs.logic";
+import { accessConversations, nextAccess, sharedAccess } from "./mateRunsAs.logic";
 
 const HERE = EnvironmentId.make("here");
 const conversation = (id: string, runtimeMode: RuntimeMode, over: object = {}) => ({
@@ -29,4 +29,12 @@ it("CDS-MATEACCESS-ONE: A Mate's access is said as one mode only where every con
   expect(sharedAccess([full, conversation("b", "full-access")])).toBe("full-access");
   expect(sharedAccess([full, conversation("b", "approval-required")])).toBeNull();
   expect(sharedAccess([])).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/mateRunsAs.logic.ts | held[at] ?? each.runtimeMode → each.runtimeMode
+it("CDS-MATEACCESS-NEXT: A Mate's access counts the mode picked in a chat for its next message; breaks: the settings read Supervised and the next message runs with full access", () => {
+  const chats = [conversation("a", "approval-required"), conversation("b", "approval-required")];
+  expect(sharedAccess(nextAccess(chats, [null, null]))).toBe("approval-required");
+  expect(sharedAccess(nextAccess(chats, ["full-access", null]))).toBeNull();
+  expect(sharedAccess(nextAccess(chats, ["full-access", "full-access"]))).toBe("full-access");
 });

@@ -108,7 +108,7 @@ export function MateFlowView({
             access={
               record.reached ? (
                 <MateAccessSelect
-                  access={{ mode: "full-access", pick: noop }}
+                  access={{ mode: "full-access", pick: noop, refusal: null }}
                   name={`${record.name}’s access`}
                 />
               ) : undefined

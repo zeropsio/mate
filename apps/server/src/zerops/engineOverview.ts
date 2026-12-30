@@ -481,20 +481,22 @@ export const chatsSource = (
 /**
  * The release `ask` once its card stands: a chat shows it when the run that asked, and what that
  * run started, is over (`asks.logic.ts`), and keeps it through the runs after. It stands since that
- * run's end.
+ * run's end. One `held` back waits for the chat's rest: a run woken by what it left goes on under
+ * the same answer, and a run that waits on a question goes on once it is answered.
  */
 const standingRelease = (
   ask: ReleaseAsk | undefined,
   stood: ReleaseAsk | undefined,
+  held: boolean,
   state: ConversationRowState,
   view: ConversationView,
 ): ReleaseAsk | undefined => {
   if (ask === undefined || ask.id === stood?.id) return ask && stood;
   const run = view.activeRun ?? view.lastEnded;
   const ofRun = run !== null && run.startedAt !== null && Date.parse(ask.since) >= run.startedAt;
-  if (!ofRun) return ask;
-  if (conversationAtWork(state)) return undefined;
-  return run.endedAt === null ? ask : { ...ask, since: iso(run.endedAt) };
+  if (!ofRun && !held) return ask;
+  if (view.activeRun !== null || conversationAtWork(state)) return undefined;
+  return run === null || run.endedAt === null ? ask : { ...ask, since: iso(run.endedAt) };
 };
 
 /**
@@ -514,7 +516,13 @@ export const engineAttentionReads = (engine: MateEngineService) => {
     const held = read.get(id) ?? { cards: [], upTo: 0 };
     return Effect.gen(function* () {
       const { cards, release = held.release, upTo } = yield* engine.sendCards(id, held.upTo);
-      const standing = standingRelease(release, stood.get(id), chat.state, view);
+      const standing = standingRelease(
+        release,
+        stood.get(id),
+        release !== undefined && withheld.has(release.id),
+        chat.state,
+        view,
+      );
       if (release !== undefined && standing === undefined) withheld.add(release.id);
       else if (standing !== undefined)
         stood.set(

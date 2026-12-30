@@ -595,6 +595,7 @@ function LiveMateHowItWorks({
       vault={vault}
       connected={connected || arriving}
       open={open}
+      accessRefusal={access?.refusal ?? null}
       access={
         access === null || !writable || !connected ? undefined : (
           <Suspense fallback={null}>

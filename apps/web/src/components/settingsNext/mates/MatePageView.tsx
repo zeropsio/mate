@@ -59,6 +59,8 @@ export interface MateHowItWorksAnswers {
   readonly open: (page: MateSubPage) => ReactElement;
   /** The control that picks what it asks before it does, for who may write to it; saved as picked. */
   readonly access?: ReactNode;
+  /** Why the last pick of it did not reach every chat, in words. */
+  readonly accessRefusal?: string | null;
   /** The control that picks its voice, for the person who can call it; saved as picked. */
   readonly voice?: ReactNode;
 }
@@ -270,6 +272,7 @@ export function MateHowItWorks({
   connected,
   open,
   access,
+  accessRefusal = null,
   voice,
 }: MateHowItWorksAnswers) {
   const rows: ReadonlyArray<{ readonly id: MateSubPage; readonly line: ReactNode }> = [
@@ -325,7 +328,14 @@ export function MateHowItWorks({
             <Row
               control={access}
               fieldUnder
-              line="What your Mate does without asking, in all chats."
+              line={
+                accessRefusal === null ? (
+                  "What your Mate does without asking, in all chats."
+                ) : (
+                  <Failure cause={accessRefusal} role="alert" size="line" />
+                )
+              }
+              lineWraps={accessRefusal !== null}
               size="sm"
               title="Access"
             />

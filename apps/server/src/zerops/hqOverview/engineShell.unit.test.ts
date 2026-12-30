@@ -655,3 +655,41 @@ it.effect(
       assert.strictEqual(Option.getOrUndefined(yield* again.thread(thread))?.release?.id, "r-1");
     }),
 );
+
+// witness: apps/server/src/zerops/engineOverview.ts | if (!ofRun && !held) return ask; → if (!ofRun) return ask;
+it.effect(
+  "HO-RELEASERESTS: A release asked for in a run that waits on a question, or whose background work wakes a further run, is asked for once the chat rests; breaks: the phone rings, and the press opens a chat whose card is hidden",
+  () =>
+    Effect.gen(function* () {
+      let now = view({ activeRun: run(1, { state: "waiting" }) });
+      const reads = engineAttentionReads({
+        ...liveEngine([]),
+        conversation: () => Effect.sync(() => now),
+        sendCards: () =>
+          Effect.succeed({
+            cards: [],
+            release: { id: "r-1", since: "2026-10-07T10:03:00.000Z" },
+            upTo: 5,
+          }),
+      });
+      const release = Effect.map(
+        reads.thread(thread),
+        (chat) => Option.getOrUndefined(chat)?.release,
+      );
+      assert.isUndefined(yield* release);
+      now = view({ lastEnded: ended(1, { kind: "completed" }), background: "working" });
+      assert.isUndefined(yield* release);
+      const woken = { startedAt: T("2026-10-07T10:06:00.000Z") };
+      now = view({ lastEnded: ended(1, { kind: "completed" }), activeRun: run(2, woken) });
+      assert.isUndefined(yield* release);
+      yield* TestClock.setTime(T("2026-10-07T10:07:01.000Z"));
+      now = view({
+        lastEnded: {
+          ...ended(2, { kind: "completed" }),
+          ...woken,
+          endedAt: T("2026-10-07T10:07:00.000Z"),
+        },
+      });
+      assert.deepStrictEqual(yield* release, { id: "r-1", since: "2026-10-07T10:07:01.000Z" });
+    }),
+);

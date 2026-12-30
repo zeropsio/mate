@@ -22,6 +22,17 @@ export function accessConversations<T extends ModeConversation>(
   );
 }
 
+/** Each conversation as its next message runs it: the mode `held` for it in its composer wins. */
+export function nextAccess<T extends ModeConversation>(
+  conversations: ReadonlyArray<T>,
+  held: ReadonlyArray<RuntimeMode | null>,
+): ReadonlyArray<T> {
+  return conversations.map((each, at) => ({
+    ...each,
+    runtimeMode: held[at] ?? each.runtimeMode,
+  }));
+}
+
 /** The one mode they agree on; `null` where they differ, undefined with none to set. */
 export function sharedAccess(
   conversations: ReadonlyArray<ModeConversation>,

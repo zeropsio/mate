@@ -3,7 +3,7 @@
  * question), the only asks that stand there.
  */
 import { ApprovalRequestId } from "@t3tools/contracts";
-import { type ReactNode, StrictMode } from "react";
+import { type ReactNode, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ComposerPendingApprovalActions } from "~/components/chat/ComposerPendingApprovalActions";
@@ -67,6 +67,26 @@ const LONG_QUESTION = {
     },
   ],
 };
+
+/** A short question, then the long one: what an answer by keyboard goes on to. */
+function TwoQuestions() {
+  const [questionIndex, setQuestionIndex] = useState(0);
+  return (
+    <ComposerPendingUserInputPanel
+      answers={{}}
+      face={FACE}
+      onAdvance={() => setQuestionIndex(1)}
+      onDismiss={() => undefined}
+      onToggleOption={() => undefined}
+      pendingUserInputs={[
+        { ...LONG_QUESTION, questions: [...QUESTION.questions, ...LONG_QUESTION.questions] },
+      ]}
+      questionIndex={questionIndex}
+      respondingRequestIds={[]}
+      who="Wren"
+    />
+  );
+}
 
 /** OpenCode's own answers to an ask, the second with what it reaches. */
 const OPENCODE_OPTIONS = [
@@ -159,6 +179,7 @@ const ASKS: ReadonlyArray<{ readonly name: string; readonly top: ReactNode }> = 
       />
     ),
   },
+  { name: "two-questions", top: <TwoQuestions /> },
   {
     name: "colleague",
     top: (
