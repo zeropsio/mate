@@ -204,18 +204,50 @@ it("CS-LEFTQUEUEDSTEP: A message that goes again by itself while its person is e
   );
 });
 
+const firstDraft = {
+  threadId: ThreadId.make("reserved"),
+  environmentId: EnvironmentId.make("env"),
+  projectId: ProjectId.make("app"),
+  logicalProjectKey: "app",
+  createdAt: "2026-12-30T10:00:00.000Z",
+  runtimeMode: "full-access" as const,
+  branch: "main",
+  worktreePath: null,
+};
+
+// witness: apps/web/src/components/chat/leftSend.logic.ts | press?.picked ?? input.fallback → press?.picked
+it("CS-LEFTHELD: A first send held while connecting opens its draft after the person leaves; breaks: the words wait for another press", () => {
+  const draft = firstDraft;
+  const fallback = settings("small", "approval-required");
+  const cells = [
+    [false, false, undefined, null],
+    [true, true, undefined, null],
+    [true, false, undefined, fallback],
+    [true, false, { picked: OPUS_FULL, shown: fallback }, OPUS_FULL],
+  ] as const;
+  const ids = { commandId: CommandId.make("send"), messageId: MessageId.make("first") };
+  for (const [listRead, listed, press, expected] of cells) {
+    const facts = { draft, press, fallback, listRead, listed };
+    const thread = newConversationHere(facts);
+    if (expected === null) {
+      expect(thread).toBeNull();
+      continue;
+    }
+    expect(thread).toMatchObject({ id: draft.threadId, ...expected });
+    if (thread === null) continue;
+    const { turn, sentAsk } = queuedTurn({ ids, thread, opens: thread });
+    expect(turn).toMatchObject({
+      commandId: ids.commandId,
+      threadId: draft.threadId,
+      bootstrap: { createThread: { projectId: draft.projectId, ...expected } },
+    });
+    expect(sentAsk).toMatchObject({ threadId: draft.threadId, messageId: ids.messageId });
+  }
+});
+
 // witness: apps/web/src/components/chat/leftSend.logic.ts | if (!input.listRead || input.listed || → if (input.listed ||
 it("CS-LEFTFIRST: The first message of a new conversation goes again from another chat and opens the conversation as its page would, with the model and mode of its press, once its Mate's list says it does not have it; breaks: it says it sends itself and waits for good", () => {
-  const draft = {
-    threadId: ThreadId.make("new"),
-    environmentId: EnvironmentId.make("env-ada"),
-    projectId: ProjectId.make("app"),
-    logicalProjectKey: "app",
-    createdAt: "2026-12-30T10:00:00.000Z",
-    runtimeMode: "full-access" as const,
-    branch: "main",
-    worktreePath: null,
-  };
+  const draft = firstDraft;
   const picked = settings("sonnet", "approval-required");
   const facts: Parameters<typeof newConversationHere>[0] = {
     draft,
@@ -241,7 +273,7 @@ it("CS-LEFTFIRST: The first message of a new conversation goes again from anothe
   if (thread === null) throw new Error("the new conversation does not open");
   const message = { settings: { picked, shown: OPUS_FULL } };
   const { turn } = queuedTurn({ message, thread, opens: thread });
-  expect(turn).toMatchObject({ threadId: "new", ...picked });
+  expect(turn).toMatchObject({ threadId: draft.threadId, ...picked });
   expect("changed" in turn).toBe(false);
   expect(turn.bootstrap?.createThread).toEqual({
     projectId: "app",

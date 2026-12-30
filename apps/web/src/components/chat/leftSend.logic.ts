@@ -66,19 +66,20 @@ export function leftSendSettings(
 }
 
 /**
- * The conversation a message that goes again would open, as its own page holds it: one this browser
- * drafted and its Mate's list, read, does not have. It stands with the model and mode of the press.
+ * If the press waited for the connection, the draft supplies the settings once the providers are known.
  */
 export function newConversationHere(input: {
   readonly draft: DraftThreadState | null;
   readonly press: PressSettings | undefined;
+  readonly fallback?: SendSettings | undefined;
   readonly listRead: boolean;
   readonly listed: boolean;
 }): Thread | null {
   const { draft, press } = input;
-  if (!input.listRead || input.listed || press === undefined) return null;
+  const picked = press?.picked ?? input.fallback;
+  if (!input.listRead || input.listed || picked === undefined) return null;
   if (draft === null || draft.promotedTo) return null;
-  const { modelSelection, runtimeMode } = press.picked;
+  const { modelSelection, runtimeMode } = picked;
   return buildLocalDraftThread(draft.threadId, { ...draft, runtimeMode }, modelSelection);
 }
 

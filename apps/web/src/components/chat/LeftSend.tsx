@@ -4,7 +4,16 @@
  * app's layout: the draft goes as the composer would have sent it (`sendRoute`, `savedSendOf`), and
  * a refusal puts the words back and says why (`settleFailedSend`). `leftSendStep` decides.
  */
-import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  isZeropsInstanceRunnable,
+  resolveZeropsProviderAvailability,
+} from "@t3tools/client-runtime/data";
+import {
+  parseScopedThreadKey,
+  scopedThreadKey,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -12,16 +21,20 @@ import {
 import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { createModelSelection } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef } from "react";
 
 import { DraftId } from "../../composerDraftId";
 import {
+  deriveEffectiveComposerModelState,
   markPromotedDraftThreadByRef,
   persistableImageAttachments,
   resolveComposerDraftKey,
   useComposerDraftStore,
   type ComposerSendIds,
+  type ComposerThreadDraftState,
+  type ComposerThreadTarget,
 } from "../../composerDraftStore";
 import { takeHeldSend, usePicturesBeingRead, type HeldSend } from "../../composerHeldSends";
 import { sentIn, useWordsBackReading } from "../../composerWordsBack";
@@ -42,7 +55,7 @@ import {
   queuedSendAwaitsServer,
   queuedSendOutcome,
   queuedSendStays,
-  turnSendAsk,
+  resolveComposerProviderSelection,
 } from "../ChatView.logic";
 import { pictureCopyGoes, picturesBlockReason, picturesFailed } from "../../lib/composerPictures";
 import { noticeDoor } from "../../lib/notices";
@@ -54,6 +67,11 @@ import {
   useQueuedMessageStore,
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
+import {
+  applyProviderInstanceSettings,
+  deriveProviderInstanceEntries,
+  sortProviderInstanceEntries,
+} from "../../providerInstances";
 import { derivePhase } from "../../session-logic";
 import { useProject, useServerConfigs, useThread } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
@@ -61,7 +79,7 @@ import { usePreparedConnection } from "../../state/session";
 import { environmentShell } from "../../state/shell";
 import { threadEnvironment } from "../../state/threads";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { DEFAULT_INTERACTION_MODE } from "../../types";
+import { automatedMateEntries } from "../../zerops/automatedMate.logic";
 import { useMateCommand, useWhileMateHeld } from "../../zerops/accountEnvironments";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { captureAccountLifetime } from "../../zerops/accountLifetime";
@@ -76,6 +94,8 @@ import { useMateReadOnly } from "../../zerops/useMateReadOnly";
 import { useMateWrite } from "../../zerops/useMateWrite";
 import { useSecondsNowMs } from "../../zerops/useNowMs";
 import { useZeropsMate } from "../../zerops/useZeropsMates";
+import { useZeropsAgentAuth } from "../../zerops/useZeropsFeeds";
+import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
 import { readComposerFileDataUrl } from "./ChatComposer";
 import {
   composerSendIds,
@@ -84,7 +104,6 @@ import {
   queuedSentBy,
   savedSendOf,
   sendRoute,
-  sendTitle,
   type SendRoute,
 } from "./conversationSend.logic";
 import {
@@ -95,7 +114,6 @@ import {
   leftSendSettings,
   leftSendStep,
   newConversationHere,
-  settingsChange,
   type PressSettings,
 } from "./leftSend.logic";
 import { landAim, letGoOfSent, settleFailedSend } from "./savedSendRecovery";
@@ -107,74 +125,125 @@ interface LeftSendProps {
 }
 
 export default function LeftSend({ draftKey, held }: LeftSendProps) {
-  const threadRef = parseScopedThreadKey(draftKey);
-  return threadRef === null ? (
-    <NewConversationStays draftKey={draftKey} />
-  ) : (
-    <LeftSendTo held={held} threadRef={threadRef} />
+  const target = parseScopedThreadKey(draftKey) ?? DraftId.make(draftKey);
+  const draft = useComposerDraftStore((store) =>
+    typeof target === "string" ? store.getDraftSession(target) : null,
   );
-}
-
-/** A conversation is made by its own page: its first words wait there. */
-function NewConversationStays({ draftKey }: Pick<LeftSendProps, "draftKey">) {
+  const threadRef =
+    typeof target === "string"
+      ? draft && scopeThreadRef(draft.environmentId, draft.threadId)
+      : target;
   const navigate = useNavigate();
   useEffect(() => {
-    const draftId = DraftId.make(draftKey);
-    if (takeHeldSend(draftId) === null) return;
+    if (typeof target !== "string" || draft !== null || takeHeldSend(target) === null) return;
     tellSendStayed({
       title: "Your message is not sent",
-      why: "A new conversation starts from its own page.",
-      open: () => void navigate({ to: "/draft/$draftId", params: { draftId } }),
+      why: LEFT_SEND_WHY.late,
+      open: () => void navigate({ to: "/draft/$draftId", params: { draftId: target } }),
     });
-  }, [draftKey, navigate]);
-  return null;
+  }, [draft, navigate, target]);
+  return threadRef === null ? null : (
+    <LeftSendTo held={held} threadRef={threadRef} target={target} />
+  );
 }
 
 /**
  * A conversation nobody looks at, read as its page reads it, so a message goes to it from here.
- * `press` is that of a message that goes again: it may be the one that opens its conversation.
  */
-function useLeftConversation(threadRef: ScopedThreadRef, press?: PressSettings | undefined) {
+function useLeftConversation(
+  threadRef: ScopedThreadRef,
+  press: PressSettings | undefined,
+  heldDraft?: ComposerThreadDraftState | null,
+) {
   const { environmentId, threadId } = threadRef;
   const mate = useZeropsMate(environmentId);
   const mateName = mate.kind === "mate" ? mate.mate.name : "the Mate";
   const write = useMateWrite(environmentId, threadId, mateName);
-  const { shell, live, requests, contextFor, told } = write;
+  const { shell, requests, contextFor, told } = write;
   const crew = shell?.crew ?? null;
   const name = crew === null ? mateName : (shell?.title ?? mateName);
   const config = useServerConfigs().get(environmentId);
   const settings = useEnvironmentSettings(environmentId);
   // Read while it is held here, as its page reads it: a Mate nobody looks at lists no projects.
-  const projectsRead =
-    useEnvironmentQuery(environmentShell.stateAtom(environmentId)).data?.snapshot._tag === "Some";
+  const environment = useEnvironmentQuery(environmentShell.stateAtom(environmentId)).data;
+  const projectsRead = environment?.snapshot._tag === "Some";
+  const threadsListed = useAtomValue(environmentShell.threadsListedAtom(environmentId));
+  const listRead = environment?.status === "live" && threadsListed;
   const draft = useComposerDraftStore((store) => store.getDraftSessionByRef(threadRef));
-  const opens = useMemo(
-    () =>
-      newConversationHere({
-        ...{ draft, press },
-        listRead: live && projectsRead,
-        listed: shell !== undefined,
-      }) ?? undefined,
-    [draft, live, press, projectsRead, shell],
-  );
-  // The conversation as its page reads it: its project stands in the Mate's list, not in its own copy.
   const stands = useThread(threadRef, { waitForShell: true });
-  const thread = stands ?? opens ?? null;
-  const project = useProject(
-    thread === null ? null : { environmentId, projectId: thread.projectId },
-  );
+  const projectId = stands?.projectId ?? draft?.projectId;
+  const project = useProject(projectId === undefined ? null : { environmentId, projectId });
   // Where its attachments upload to, kept read as its page keeps it: an upload reads it once.
   usePreparedConnection(environmentId);
   const readOnly = useMateReadOnly(environmentId);
   // A Mate named with `@` that works on this application is told as this Mate's colleague on it.
   const orgId = useAccountOrgId();
-  const ownAppId = useProjection(
+  const row = useProjection(
     mateRow,
     orgId === null || mate.kind !== "mate" || mate.mate.projectId === undefined
       ? null
       : { orgId, projectId: mate.mate.projectId },
     NO_MATE_ROW,
-  ).application?.id;
+  );
+  const ownAppId = row.application?.id;
+  const composer = draft && !shell && !press ? heldDraft : null;
+  const agentAuth = useZeropsAgentAuth(composer ? environmentId : null);
+  const defaultModel = project?.defaultModelSelection ?? settings.defaultModelSelection;
+  const fallback = useMemo(() => {
+    if (!composer || !draft || !config) return undefined;
+    const entries = automatedMateEntries(
+      sortProviderInstanceEntries(
+        applyProviderInstanceSettings(deriveProviderInstanceEntries(config.providers), settings),
+      ),
+      row.automated,
+    );
+    const availability = resolveZeropsProviderAvailability({ entries, agentAuth });
+    const { selectedProviderEntry: entry } = resolveComposerProviderSelection({
+      entries,
+      candidateInstanceIds: [composer.activeProvider, defaultModel?.instanceId],
+      threadDriver: null,
+      zerops: {
+        available: availability !== undefined,
+        isAgentRunnable: (id) => isZeropsInstanceRunnable(availability, id),
+      },
+    });
+    if (!entry) return undefined;
+    const { instanceId, driverKind } = entry;
+    const { selectedModel, modelOptions } = deriveEffectiveComposerModelState({
+      draft: composer,
+      providers: config.providers,
+      selectedProvider: driverKind,
+      selectedInstanceId: instanceId,
+      threadStarted: false,
+      threadModelSelection: defaultModel,
+      projectModelSelection: defaultModel,
+      settings,
+    });
+    const { modelOptionsForDispatch } = getComposerProviderState({
+      provider: driverKind,
+      model: selectedModel,
+      models: entry.models,
+      promptInjectionState: getComposerPromptInjectionState(composer.prompt),
+      modelOptions: modelOptions?.[instanceId],
+    });
+    return {
+      modelSelection: createModelSelection(instanceId, selectedModel, modelOptionsForDispatch),
+      runtimeMode: composer.runtimeMode ?? draft.runtimeMode,
+    };
+  }, [agentAuth, composer, config, defaultModel, draft, row.automated, settings]);
+  const opens = useMemo(
+    () =>
+      newConversationHere({
+        draft,
+        press,
+        fallback,
+        listRead,
+        listed: shell !== undefined,
+      }) ?? undefined,
+    [draft, fallback, listRead, press, shell],
+  );
+  const thread = stands ?? opens ?? null;
+  const live = opens !== undefined || write.live;
   const mentionable = useMentionableMates(
     mate.kind === "mate" ? mate.mate.projectId : undefined,
     crew === null,
@@ -249,19 +318,24 @@ function useLeftConversation(threadRef: ScopedThreadRef, press?: PressSettings |
 
 function LeftSendTo({
   held,
+  target,
   threadRef,
-}: Pick<LeftSendProps, "held"> & { readonly threadRef: ScopedThreadRef }) {
-  const { environmentId, threadId } = threadRef;
-  const conversation = useLeftConversation(threadRef);
+}: {
+  readonly held: HeldSend;
+  readonly target: ComposerThreadTarget;
+  readonly threadRef: ScopedThreadRef;
+}) {
+  const { environmentId } = threadRef;
+  const draft = useComposerDraftStore((store) => store.getComposerDraft(target));
+  const conversation = useLeftConversation(threadRef, held.settings, draft);
   const { contextFor, mentionNotes, nowMs, readOnly, receipts, requests } = conversation;
-  const { startTurn, stays, thread, whileHeld } = conversation;
+  const { opens, startTurn, stays, thread, whileHeld } = conversation;
   const sendBack = useSendBack();
-  const draft = useComposerDraftStore((store) => store.getComposerDraft(threadRef));
   const images = draft?.images;
   const files = draft?.files;
   const uploads = useAttachmentUploadStore((store) => store.uploadsByImageId);
-  const readingPictures = usePicturesBeingRead(threadRef);
-  const wordsComingBack = useWordsBackReading(threadRef);
+  const readingPictures = usePicturesBeingRead(target);
+  const wordsComingBack = useWordsBackReading(target);
   const sendToCrew = useMateCommand(crewCommands.command, { reportFailure: false });
 
   useEffect(() => {
@@ -322,15 +396,15 @@ function LeftSendTo({
     if (!accountStillOpen()) return;
     const { ids } = composerSendIds({
       given: undefined as ComposerSendIds | undefined,
-      aim: drafts.getComposerAim(threadRef),
+      aim: drafts.getComposerAim(target),
       mint: () => ({ commandId: newCommandId(), messageId: newMessageId() }),
     });
     const { about } = ids;
-    const sendsBack = drafts.getComposerAimBack(threadRef);
+    const sendsBack = drafts.getComposerAimBack(target);
     const { messageId } = ids;
     const createdAt = new Date().toISOString();
     drafts.clearComposerContent(
-      threadRef,
+      target,
       savedSendOf(message, messageId, savedPictures, { about, sendsBack }),
       draft,
     );
@@ -376,38 +450,32 @@ function LeftSendTo({
       return back(own(), why, unsure);
     }
 
-    const sentAsk = turnSendAsk({
-      trimmedPrompt: message.trimmedPrompt,
-      messageId,
-      threadId,
-      at: createdAt,
-    });
-    if (sentAsk !== null) receipts?.requested(environmentId, sentAsk);
-    const title = sendTitle(message);
     const context = contextFor(
       message.outgoingText,
       mentionNotes(message.outgoingText),
       message.forBoard,
     );
-    const changed = settingsChange(chosen, thread);
+    const settings = held.settings ?? { picked: chosen, shown: chosen };
+    const goes = leftQueuedTurn({
+      message: { settings },
+      ids,
+      going,
+      thread,
+      opens,
+      fresh: { agentNotes: context.notes, vaultChanges: context.vaultChanges },
+      createdAt,
+    });
+    if (goes.sentAsk !== null) receipts?.requested(environmentId, goes.sentAsk);
     const result = await startTurn({
       environmentId,
       input: {
-        commandId: ids.commandId,
-        threadId,
+        ...goes.turn,
         message: { messageId, role: "user", text: message.outgoingText, attachments },
-        ...chosen,
-        titleSeed: title,
-        ...(context.notes.length > 0 ? { agentNotes: context.notes } : {}),
-        ...(changed === undefined ? {} : { changed }),
-        interactionMode: DEFAULT_INTERACTION_MODE,
-        ...(message.forBoard ? { forBoard: true as const } : {}),
-        ...(about === undefined ? {} : { about }),
-        ...(going.kind === "queue" ? { queued: true as const } : {}),
-        createdAt,
       },
     });
     if (result._tag === "Success") {
+      if (!accountStillOpen()) return;
+      if (opens !== undefined) markPromotedDraftThreadByRef(threadRef);
       settleSent();
       // Cancelled or refused later, its words come back in the conversation's composer.
       sentIn(scopedThreadKey(threadRef)).add(messageId);
@@ -417,7 +485,7 @@ function LeftSendTo({
           messageId,
           (result.value as { sequence: number }).sequence,
         );
-      landAim(threadRef, { about, sendsBack }, sendBack);
+      landAim(target, { about, sendsBack }, sendBack);
       drafts.settleRuntimeMode(threadRef, chosen.runtimeMode);
       context.told();
       return;
@@ -436,7 +504,7 @@ function LeftSendTo({
       useQueuedMessageStore.getState().requeueAtFront(scopedThreadKey(threadRef), {
         ...kept,
         sendIds: ids,
-        settings: held.settings ?? { picked: chosen, shown: chosen },
+        settings,
       });
       return;
     }
@@ -445,7 +513,7 @@ function LeftSendTo({
 
   useEffect(() => {
     if (route !== null) readAt.current = Date.now();
-    if (step === "wait" || takeHeldSend(threadRef) === null) return;
+    if (step === "wait" || takeHeldSend(target) === null) return;
     if (step !== "go") stays(step.back);
     else if (route?.kind === "turn" || route?.kind === "queue" || route?.kind === "crew")
       void whileHeld(() => send(route));
