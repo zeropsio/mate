@@ -25,45 +25,17 @@ export const FOLLOW_TITLES: { readonly [S in HqFollowSettingName]: string } = {
   afterMerge: "After Merge",
 };
 
-/** HQ's own default for each setting, where no level sets one. */
-export const FOLLOW_DEFAULTS: { readonly [S in HqFollowSettingName]: HqFollowValue } = {
-  afterAccept: "build-once",
-  afterMerge: "every-push",
-};
-
 /** The fold that holds the two on a project's and a Mate's page. */
 export const FOLLOW_ADVANCED_TITLE = "Advanced";
 
 /** What a value does, in the one line its choice says; the choice's picture says the order. */
 const EFFECTS: { readonly [V in HqFollowValue]: string } = {
-  "build-once": "Only a clash with main checks it again.",
+  "build-once": "Only a clash with the merged code checks it again.",
   "follow-main": "Merge waits until it passes again.",
   "every-push": "Also a push on GitHub.",
   "own-merges": "Everything else waits for Update.",
   manual: "It says Out of date till then.",
 };
-
-/**
- * The line under a setting's title, at the level it is read at: what a change of After Accept does
- * to the work open now, and what After Merge brings up to date.
- */
-const LINES: {
-  readonly [S in HqFollowSettingName]: { readonly [L in FollowLevelName]: string };
-} = {
-  afterAccept: {
-    organisation: "Changing this rechecks every accepted change open now.",
-    application: "Changing this rechecks every accepted change open now.",
-    mate: "Changing this rechecks every accepted change of this Mate open now.",
-  },
-  afterMerge: {
-    organisation: "When a Mate's own copy of the merged app is brought up to date.",
-    application: "When a Mate's own copy of the merged app is brought up to date.",
-    mate: "When its own copy of the merged app is brought up to date.",
-  },
-};
-
-export const followLine = (setting: HqFollowSettingName, level: FollowLevelName): string =>
-  LINES[setting][level];
 
 /** The level above, as the source line names it. */
 const ABOVE = { application: "organization", mate: "project" } as const;
@@ -84,7 +56,7 @@ export const FOLLOW_NOT_WRITER: { readonly [L in FollowLevelName]: string } = {
 
 /**
  * Where the value in force comes from, said at the level it is read at: "Using the default",
- * "From the organization · set by Jana", "Set on this project by Karlos".
+ * "From the organization, set by Jana", "Set by Karlos".
  */
 export function followFromWords(
   level: FollowLevelName,
@@ -93,14 +65,10 @@ export function followFromWords(
 ): string {
   if (setting.from === "default") return "Using the default";
   const name = setting.setBy === null ? undefined : nameOf(setting.setBy);
-  const own = setting.from === level;
-  if (own) {
-    const where = level === "organisation" ? "Set" : `Set on ${HERE[level]}`;
-    return name === undefined ? where : `${where} by ${name}`;
-  }
+  if (setting.from === level) return name === undefined ? "Set here" : `Set by ${name}`;
   return name === undefined
     ? `From ${FROM[setting.from]}`
-    : `From ${FROM[setting.from]} · set by ${name}`;
+    : `From ${FROM[setting.from]}, set by ${name}`;
 }
 
 export interface FollowChoice {
@@ -108,8 +76,6 @@ export interface FollowChoice {
   readonly label: string;
   /** What choosing it does, in one line. */
   readonly effect: string;
-  /** HQ's own default, tagged Built-in. */
-  readonly builtIn: boolean;
   /** The value in force here. */
   readonly checked: boolean;
 }
@@ -124,8 +90,6 @@ export interface FollowSourcePress {
 export interface FollowRow {
   readonly setting: HqFollowSettingName;
   readonly title: string;
-  /** What it is about, or what changing it does to the work open now. */
-  readonly line: string;
   /** Where the value in force comes from. */
   readonly source: string;
   readonly press: FollowSourcePress | null;
@@ -172,7 +136,6 @@ export function followRows(
     return {
       setting,
       title: FOLLOW_TITLES[setting],
-      line: followLine(setting, level),
       source: followFromWords(level, held, nameOf),
       press: writer ? pressOf(level, held) : null,
       value: held.value,
@@ -180,7 +143,6 @@ export function followRows(
         value,
         label: FOLLOW_VALUE_WORDS[value],
         effect: EFFECTS[value],
-        builtIn: value === FOLLOW_DEFAULTS[setting],
         checked: held.value === value,
       })),
     };

@@ -8,11 +8,12 @@
  * itself. The same stop stands in the same place on every card of a rule; one that does not happen
  * is a gap. Beside its title where the value in force comes from and one press between this level
  * and the one above. A choice saves in place, its refusal under the title.
+ *
+ * `FollowSettings` is the two rules on a settings page: the organization's, a project's, a Mate's.
  */
 import { CheckIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Loading } from "~/components/ui/loading";
@@ -24,7 +25,6 @@ import { againWhileShown } from "~/zerops/againWhileShown";
 import {
   FOLLOW_ADVANCED_TITLE,
   FOLLOW_TITLES,
-  followLine,
   type FollowLevel,
   type FollowLevelName,
   type FollowRow,
@@ -37,13 +37,14 @@ import { SettingsGroup, SettingsRow } from "../settings/settingsLayout";
 import { RadioMark } from "../settings/settingsParts";
 import { searchableSetting } from "../settings/settingsSearch";
 
-type Stop = readonly ["yours" | "theirs" | "done", string] | null;
+/** One stop of a track: whose it is and its word; `null` where nothing happens at that place. */
+export type TrackStop = readonly ["yours" | "theirs" | "done", string] | null;
 
 /** The line's five places: a card's stops by place, the same place on every card of a rule. */
 const PLACES = ["first", "second", "third", "fourth", "fifth"] as const;
 
 /** Each choice as what happens, in order. */
-const STOPS: { readonly [V in FollowValue]: ReadonlyArray<Stop> } = {
+const STOPS: { readonly [V in FollowValue]: ReadonlyArray<TrackStop> } = {
   "build-once": [
     ["yours", "Accept"],
     ["done", "checked"],
@@ -85,8 +86,8 @@ const STOP_MARK = {
   ),
 } as const;
 
-/** A card's five stops on one line, a gap where one does not happen. */
-function Track({ stops }: { readonly stops: ReadonlyArray<Stop> }) {
+/** A card's five stops on one line, a gap where one does not happen: also a Stage's After Merge. */
+export function Track({ stops }: { readonly stops: ReadonlyArray<TrackStop> }) {
   return (
     <span aria-hidden="true" className="relative mt-3 grid grid-cols-5">
       <span className="absolute inset-x-[10%] top-2 h-0.5 -translate-y-1/2 bg-border" />
@@ -134,7 +135,6 @@ export function FollowRules({
             id={idOf(setting)}
             key={setting}
             level={heading}
-            line={followLine(setting, level)}
             title={FOLLOW_TITLES[setting]}
           >
             {rows.kind === "reading" ? (
@@ -224,19 +224,16 @@ function FollowRule({
               <span className="sr-only">Saving…</span>
             </span>
           ) : null}
-          {/* Nobody set it: the chosen card's own tag says it is built in. */}
-          {press === null ? null : (
-            <Text data-follow-source="" variant="note">
-              {row.source}
-            </Text>
-          )}
+          <Text data-follow-source="" variant="description">
+            {row.source}
+          </Text>
           {press === null ? null : (
             // Its words end on the cards' edge.
             <Button
-              className="-me-2"
+              className="-me-2.5"
               disabled={!editable}
               onClick={() => onPick(press.value)}
-              size="xs"
+              size="sm"
               variant="ghost"
             >
               {press.label}
@@ -247,12 +244,7 @@ function FollowRule({
       bare
       id={id}
       level={heading}
-      line={
-        <>
-          {row.line}
-          {said === null ? null : <> {said}</>}
-        </>
-      }
+      line={said === null ? undefined : said}
       title={row.title}
     >
       <RadioGroup
@@ -281,7 +273,6 @@ function FollowRule({
               <>
                 <RadioMark on={choice.checked} />
                 <span className="min-w-0 truncate">{choice.label}</span>
-                {choice.builtIn ? <Badge>Built-in</Badge> : null}
               </>
             }
             value={choice.value}
@@ -295,10 +286,15 @@ function FollowRule({
   );
 }
 
+/** A level's two rules on its settings page, each a section of the page. */
+export function FollowSettings({ level }: { readonly level: FollowLevel }) {
+  return <FollowRules level={level.level} {...useFollowSettings(level)} />;
+}
+
 /**
- * A project's or a Mate's rules on its page, folded shut under Advanced with `children` after them:
- * what else that page keeps out of sight (a project's own name and Delete), each section on the
- * page's 48 px rhythm.
+ * A project's or a Mate's rules on its page, folded shut under Advanced with `children` after them,
+ * each section on the page's 48 px rhythm. Goes once the project's page and the Mate's settings page
+ * no longer draw it: their settings pages draw `FollowSettings`.
  */
 export function FollowSettingsFold({
   level,

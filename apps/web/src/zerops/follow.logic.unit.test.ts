@@ -25,23 +25,23 @@ const known = (value: HqFollow, action: FollowRead["action"] = { kind: "idle" })
   action,
 });
 
-// witness: apps/web/src/zerops/follow.logic.ts |   const own = setting.from === level; →   const own = true;
+// witness: apps/web/src/zerops/follow.logic.ts |   if (setting.from === level) return name === undefined ? "Set here" : `Set by ${name}`; →   if (setting.from !== "default") return name === undefined ? "Set here" : `Set by ${name}`;
 it("CDS-FOLLOW-WORDS: Each level says where the value in force comes from, relative to itself, naming who set it", () => {
   const table = [
     ["organisation", { from: "default", setBy: null }, "Using the default"],
     ["organisation", { from: "organisation", setBy: "v1" }, "Set by Jana"],
-    ["application", { from: "organisation", setBy: "v1" }, "From the organization · set by Jana"],
-    ["application", { from: "application", setBy: "v1" }, "Set on this project by Jana"],
-    ["application", { from: "application", setBy: "v2" }, "Set on this project"],
+    ["application", { from: "organisation", setBy: "v1" }, "From the organization, set by Jana"],
+    ["application", { from: "application", setBy: "v1" }, "Set by Jana"],
+    ["application", { from: "application", setBy: "v2" }, "Set here"],
     ["mate", { from: "application", setBy: "v2" }, "From the project"],
     ["mate", { from: "default", setBy: null }, "Using the default"],
-    ["mate", { from: "mate", setBy: "v1" }, "Set on this Mate by Jana"],
+    ["mate", { from: "mate", setBy: "v1" }, "Set by Jana"],
   ] as const;
   for (const [level, held, words] of table) expect(followFromWords(level, held, names)).toBe(words);
 });
 
 // witness: apps/web/src/zerops/follow.logic.ts |         checked: held.value === value, →         checked: held.set === value,
-it("CDS-FOLLOW-CHOICES: Every level shows the setting's choices with their effects, the built-in one tagged and the value in force chosen, also when it comes from above", () => {
+it("CDS-FOLLOW-CHOICES: Every level shows the setting's choices with their effects and the value in force chosen, also when it comes from above", () => {
   const app = followRows(
     known(follow(setting({ value: "follow-main", from: "organisation", setBy: "v1" }))),
     "application",
@@ -49,21 +49,18 @@ it("CDS-FOLLOW-CHOICES: Every level shows the setting's choices with their effec
   );
   expect(app.kind === "shown" && app.rows[0]).toMatchObject({
     title: "After Accept",
-    source: "From the organization · set by Jana",
-    line: "Changing this rechecks every accepted change open now.",
+    source: "From the organization, set by Jana",
     choices: [
       {
         value: "build-once",
         label: "Check once",
-        effect: "Only a clash with main checks it again.",
-        builtIn: true,
+        effect: "Only a clash with the merged code checks it again.",
         checked: false,
       },
       {
         value: "follow-main",
         label: "Check after every merge",
         effect: "Merge waits until it passes again.",
-        builtIn: false,
         checked: true,
       },
     ],

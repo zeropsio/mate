@@ -15,7 +15,7 @@ const nothing = () => {};
 
 // As `followRows` says them at the organization's level.
 const EFFECTS = {
-  "build-once": "Only a clash with main checks it again.",
+  "build-once": "Only a clash with the merged code checks it again.",
   "follow-main": "Merge waits until it passes again.",
   "every-push": "Also a push on GitHub.",
   "own-merges": "Everything else waits for Update.",
@@ -41,10 +41,6 @@ function rule(
   return {
     setting,
     title: setting === "afterAccept" ? "After Accept" : "After Merge",
-    line:
-      setting === "afterAccept"
-        ? "Changing this rechecks every accepted change open now."
-        : "When a Mate's own copy of the merged app is brought up to date.",
     source: "Using the default",
     press: null,
     value,
@@ -52,7 +48,6 @@ function rule(
       value: one,
       label: LABELS[one],
       effect: EFFECTS[one],
-      builtIn: one === "build-once" || one === "every-push",
       checked: one === value,
     })),
     ...more,

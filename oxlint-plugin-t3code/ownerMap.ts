@@ -1824,7 +1824,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "followRows",
       "followFromWords",
       "FOLLOW_TITLES",
-      "followLine",
     ],
     derive: [],
     read: "a level's After Accept and After merge to main rows come from `useFollowSettings`",
