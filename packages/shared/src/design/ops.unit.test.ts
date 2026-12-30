@@ -799,6 +799,37 @@ describe("a page put together of ops on its elements' ids", () => {
     }
   };
 
+  // witness: packages/shared/src/design/ops.ts |     const saved = saveText(file, input.project.get(file) ?? null, input.known, ready, held); →     const saved = shown.file;
+  it("DSG-OPS-SAVEONEFOLD: Whatever steps three Mates took, whatever cut the saves hold and whatever a Mate heard, the text it saves is the one fold every Mate that takes the save in folds again, of the saved page, the saved steps and exactly the steps the save takes; breaks: a Mate writes what it sees, others' heard steps in it, and the save's steps do not give its text (211)", () => {
+    let checked = 0;
+    threeMates(600, ({ play, cut, known, unsaved, saved, rand }) => {
+      const seat = unsaved[0]?.seat;
+      if (seat === undefined) return;
+      const theirs = unsaved.filter((one) => one.seat !== seat && rand(2) > 0);
+      const put = designOps({
+        project: saved,
+        holds: cut,
+        known,
+        seat,
+        mine: unsaved.filter((one) => one.seat === seat),
+        theirs,
+      });
+      const held = (one: OpStep) =>
+        (cut.get(one.seat)?.get(one.file) ?? -Infinity) >= one.clock ||
+        known.some(
+          (each) => each.seat === one.seat && each.clock === one.clock && each.file === one.file,
+        );
+      for (const [file, page] of put.save) {
+        if (!file.endsWith(".html")) continue;
+        expect(page.text, `play ${String(play)} ${file}`).toBe(
+          saveText(file, saved.get(file) ?? null, known, put.ready, held)?.text,
+        );
+        checked++;
+      }
+    });
+    expect(checked).toBeGreaterThan(300);
+  });
+
   // witness: packages/shared/src/design/ops.ts |         later(step, their), →         true,
   it("DSG-OPS-EARLIESTGOES: Whatever steps three Mates took and whatever cut of them the saves hold, the earliest step in the order that no save holds never waits at its Mate, whatever else it heard: what a step waits on is always earlier, so no two Mates wait on each other; breaks: Ben makes a page, Ana drops it and her agent writes it anew, and both Mates say saving until the 45 s let-go", () => {
     let checked = 0;
