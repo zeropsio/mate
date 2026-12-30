@@ -31,7 +31,7 @@ import { cacheReactCompiler } from "./scripts/reactCompilerCache.ts";
 import { startupScriptPlugin } from "./scripts/startupScript.ts";
 
 import { normalizeBasePath } from "@t3tools/shared/basePath";
-import { CONNECTOR_RELEASES_HERE } from "@t3tools/shared/connectorReleases";
+import { CONNECTOR_RELEASES_HERE, PRODUCTION_HQ_ORIGIN } from "@t3tools/shared/connectorReleases";
 import { DEV_PROXIED_PATH_PREFIXES } from "@t3tools/shared/devProxy";
 
 import { checkReporters } from "../../scripts/lib/check-reporter.ts";
@@ -463,6 +463,24 @@ function appShellWorkerPlugin(mode: string): Plugin {
 
 const CONNECTOR_HERE = "0.0.0";
 
+function connectorHqPlugin(): Plugin {
+  const fileName = "computer/hq.json";
+  const source = JSON.stringify({ hq: process.env.VITE_HQ_ORIGIN?.trim().replace(/\/+$/, "") });
+  return {
+    name: "mate:connector-hq",
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName, source });
+    },
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.url !== `/${fileName}`) return next();
+        response.setHeader("Content-Type", "application/json");
+        response.end(source);
+      });
+    },
+  };
+}
+
 /**
  * The connector a person runs on their own computer, as get.zerops.io has a published one
  * (`packages/shared/src/connectorReleases.ts`), made of these sources for a try on this very computer:
@@ -640,11 +658,6 @@ const configuredAllowedHosts = (process.env.T3CODE_DEV_ALLOWED_HOSTS ?? "")
   .filter((entry) => entry.length > 0);
 const allowedHosts = configuredAllowedHosts;
 
-// The one HQ every organization shares: the client names it at build time, never reads it off an
-// organization (`zerops/accountHq.ts` `configuredHq`). A build without `VITE_HQ_ORIGIN` (the
-// desktop staging build, a local `vp build`) names production's, as `zerops.yml` does for `prod`;
-// `vite dev` names alfa's, so a dev server never writes to the shared production HQ.
-const PRODUCTION_HQ_ORIGIN = "https://mate-hq.zerops.io";
 /** The platform a build talks to when it names none (`DEFAULT_ZEROPS_API_BASE`, client-runtime). */
 const PRODUCTION_ZEROPS_API_ORIGIN = "https://api.app-prg1.zerops.io";
 const ALFA_HQ_ORIGIN = "https://hq-10-8080.prg1.zerops.app";
@@ -864,6 +877,7 @@ async function reportReactCompilerTime(compiler: ReturnType<typeof babel>) {
 }
 
 export default defineConfig(({ command, mode }) => {
+  // The web and the connector use the same HQ. A dev server defaults to alfa to keep test writes there.
   process.env.VITE_HQ_ORIGIN ||= command === "build" ? PRODUCTION_HQ_ORIGIN : ALFA_HQ_ORIGIN;
   const designHarness = command === "serve" ? "beside" : configuredDesignHarness;
   /** This build writes the harness's page alone: the harness setup, or a `beside` build's second pass. */
@@ -935,7 +949,7 @@ export default defineConfig(({ command, mode }) => {
       ["app-shell", "retire"].includes(configuredAppShellWorker)
         ? [appShellWorkerPlugin(configuredAppShellWorker), appShellFilesPlugin()]
         : []),
-      ...(base === "/" && !harnessBuild ? [connectorReleasesPlugin()] : []),
+      ...(base === "/" && !harnessBuild ? [connectorHqPlugin(), connectorReleasesPlugin()] : []),
       ...(base === "/" ? [bootEntryPlugin()] : []),
       ...(base === "/" && !harnessBuild ? [pageFilesPlugin(import.meta.dirname)] : []),
       // A design handed on carries the viewer: packed with the app, never with the harness alone.

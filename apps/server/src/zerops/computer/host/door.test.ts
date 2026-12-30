@@ -1,7 +1,13 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import * as NodeOS from "node:os";
+import { makeStop, type Stop } from "./stop.ts";
+import { clockBounds } from "./ownAddresses.ts";
 import * as NodeCrypto from "node:crypto";
 import { expect, it, vi } from "vite-plus/test";
-import { makeDoor, yesText, type DoorOptions } from "./door.ts";
+import { computerDoorYesText } from "@t3tools/shared/computerDoor";
+import { makeDoor, type DoorOptions } from "./door.ts";
 
 const hq = NodeCrypto.generateKeyPairSync("ed25519");
 const publicKey = hq.publicKey.export({ format: "jwk" }).x!;
@@ -64,6 +70,9 @@ const computer = (extra: Partial<DoorOptions> = {}) => {
       computer: "computer",
       now: () => time.now,
       keys: () => ({ keys: [{ kid: 1, publicKey }], refuseUnsigned: true }),
+      stopped: () => undefined,
+      stoppedHere: () => false,
+      goOn: () => undefined,
       rights: () => "files",
       end: () => null,
       read: () => disk.file,
@@ -305,7 +314,7 @@ it("DOOR-CHAIN: Only a live chain to an anchor can sign for a different browser.
   const press = (who: typeof a, id = "c") => ({
     random: ch.random,
     key: who.known.key,
-    signature: who.sign(yesText("p", id, ch)),
+    signature: who.sign(computerDoorYesText("p", id, ch)),
   });
   expect(t.door.yes(press(a))).toContain("doesn't know");
   expect(t.door.yes(press(b))).toBeTruthy();
@@ -611,4 +620,95 @@ it("DOOR-REFRESH: A failed refresh leaves an existing question answerable and a 
   await t.answer({ number: 2, reasons: [] });
   expect(t.door.open()).toBe(true);
   expect(t.door.yes(before)).toBeTruthy();
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | current.stopped !== stopped → false
+it("DOOR-STOP: One yes covers the latest Stop and the reasons, and only the computer lifts its own Stop.", async () => {
+  let stopped: number | undefined = 1;
+  let local = false;
+  const t = computer({
+    stopped: () => stopped,
+    stoppedHere: () => local,
+    goOn: (n) => {
+      expect(n).toBe(stopped);
+      stopped = undefined;
+      return undefined;
+    },
+  });
+  await t.answer();
+  const first = t.door.challenge();
+  expect(first?.stopped).toBe(1);
+  stopped = 2;
+  expect(t.door.challenge()?.random).not.toBe(first?.random);
+  await t.ask();
+  expect(t.door.here().closedFor).toEqual([2]);
+  const asked = t.door.said().asked!;
+  const yes = {
+    random: asked.random,
+    key: a.known.key,
+    signature: a.sign(computerDoorYesText("p", "c", asked)),
+  };
+  local = true;
+  expect(t.door.yes(yes)).toContain("Press it there");
+  local = false;
+  t.disk.full = true;
+  expect(t.door.yes(yes)).toContain("full");
+  expect(stopped).toBe(2);
+  expect(t.door.said().reasons).toEqual([change]);
+  t.disk.full = false;
+  await t.answer({ number: 2, reasons: [change] });
+  local = true;
+  expect(t.door.yes(t.here())).toBeUndefined();
+  expect(stopped).toBeUndefined();
+});
+
+// witness: apps/server/src/zerops/computer/host/ownAddresses.ts | date + 999 - t0 → date - t0
+it("DOOR-CLOCK: An address counts from the latest possible start to the earliest proof, on either side of the server clock.", () => {
+  expect(clockBounds(11000, 10100, 10300)).toEqual({ lower: 700, upper: 1899 });
+  expect(clockBounds(9000, 10100, 10300)).toEqual({ lower: -1300, upper: -101 });
+});
+
+// witness: apps/server/src/zerops/computer/host/stop.ts | here = pressedHere || (here && held !== undefined) → here = pressedHere
+it("DOOR-ADMIT: Work waits during judging, a cut ends both streams, and another Stop cannot move a local Stop to the web.", async () => {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "door-"));
+  try {
+    let stop: Stop;
+    const t = computer({
+      stopped: () => stop.held(),
+      stoppedHere: () => stop.here(),
+      goOn: (n) => stop.goOn(n),
+    });
+    stop = makeStop(root, undefined, undefined, t.door);
+    await t.answer();
+    const cuts: boolean[] = [];
+    for (const read of [true, false])
+      stop.lend({ close: () => cuts.push(read), on: () => {} }, read);
+    await t.door.closing({ ...closing, computer: true });
+    const waiting = stop.admit();
+    expect([waiting(), waiting(true), stop.look(), cuts]).toEqual([false, true, false, []]);
+    expect(stop.why()).toContain("minute");
+    await t.answer();
+    expect(waiting()).toBe(true);
+    await t.ask();
+    stop.look();
+    expect(cuts.sort()).toEqual([false, true]);
+    expect(waiting(true)).toBe(false);
+    stop.press();
+    const sign = () => {
+      const asked = t.door.said().asked!;
+      return {
+        random: asked.random,
+        key: a.known.key,
+        signature: a.sign(computerDoorYesText("p", "c", asked)),
+      };
+    };
+    expect(t.door.yes(sign())).toBeUndefined();
+    expect([waiting(), stop.admit()()]).toEqual([false, true]);
+    stop.press(true);
+    stop.press();
+    expect(t.door.yes(sign())).toContain("Press it there");
+    expect(makeStop(root).here()).toBe(true);
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
 });

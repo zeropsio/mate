@@ -50,7 +50,7 @@ it("YS-SIGNWORDS: The sign says what the Mate may do here, what it runs, and tha
   });
 });
 
-// witness: apps/server/src/zerops/computer/host/sign.ts | ...(over === undefined ? {} : { lends: true }) → ...{}
+// witness: apps/server/src/zerops/computer/host/sign.ts | over === undefined ? {} : { lends: true as const } → {}
 it("YS-SIGNLOAN: The sign says until when the Mate may use the computer, that it is no longer lent with one press to lend it again, and where it is stopped too, both with one press for both; breaks: the person lets it go on and nothing starts", () => {
   const today = new Date().setHours(16, 40, 0, 0);
   const now = today + 3_600_000;
@@ -114,11 +114,13 @@ it("YS-COMMANDKNOWS: The command on a Linux computer asks a program that knows i
   const folder = folderOf({
     A: 'if ("mate-connector go-on") process.exit(64);',
     B: 'console.log(["mate-connector lend", ...process.argv.slice(2)].join("|"));',
-    C: "process.exit(64);",
+    C: 'console.log(["mate-connector let-in", ...process.argv.slice(2)].join("|"));',
   });
   const file = NodePath.join(folder, "mate-connector");
   NodeFS.writeFileSync(file, commandWords(process.execPath, folder));
   const asks = () => NodeChildProcess.spawnSync("/bin/sh", [file, "stop"], { encoding: "utf8" });
+  expect(asks().stdout).toBe(`mate-connector let-in|here|${folder}|stop\n`);
+  NodeFS.rmSync(NodePath.join(folder, "C"), { recursive: true });
   expect(asks().stdout).toBe(`mate-connector lend|here|${folder}|stop\n`);
   // Where none knows the newest of it, one that knows less still stops.
   NodeFS.rmSync(NodePath.join(folder, "B"), { recursive: true });
@@ -147,4 +149,37 @@ it("YS-SIGNBACK: A program that starts again takes the sign its last one left, a
   expect(takeSign(folder)).toBe(true);
   NodeFS.writeFileSync(lock, `${process.ppid} ${Date.now()}`);
   expect(takeSign(folder)).toBe(false);
+});
+
+// witness: apps/server/src/zerops/computer/host/sign.ts | door.state !== "open" → door.state === "asking"
+it("YS-DOOR: The sign names the entry and offers one press for it, a Stop and an ended loan.", () => {
+  const asked = {
+    random: "one",
+    stopped: 5,
+    rights: {},
+    end: {},
+    numbers: [2],
+    reasons: [{ kind: "mate_entered", number: 2, at: new Date(run.startedAt).toISOString() }],
+  };
+  const door = { inForce: true, state: "closed", asked, reasons: asked.reasons, knows: [] };
+  const shown = {
+    ...facts,
+    system: "mac",
+    stopped: 5,
+    loan: { kind: "work", over: 4 },
+    door,
+  } as const;
+  const part = signPart(shown);
+  expect(part.title).toBe("Juno can't use this Mac");
+  expect(part.line).toContain("09:05");
+  expect(part.presses[0]).toEqual({
+    label: "Let Juno in",
+    pressed: { act: "let-in", random: "one", lends: true },
+  });
+  expect(
+    signPart({ ...shown, door: { ...door, state: "open", reasons: [] } }).presses[0]?.pressed.act,
+  ).toBe("let-in");
+  expect(signPart({ ...shown, door: { ...door, inForce: false } }).presses[0]?.pressed.act).toBe(
+    "go-on",
+  );
 });

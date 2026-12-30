@@ -505,7 +505,7 @@ export const placeCommand = (service: Service): void => {
 };
 
 /** What stands in a program that knows the command, the newest first: one not updated yet knows less of it. */
-const KNOWS_COMMAND = ["mate-connector lend", "mate-connector go-on"];
+const KNOWS_COMMAND = ["mate-connector let-in", "mate-connector lend", "mate-connector go-on"];
 export const commandWords = (node: string, folder: string): string => {
   const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
   return [

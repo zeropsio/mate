@@ -1,26 +1,17 @@
 // @effect-diagnostics globalDate:off globalTimers:off
 /** What this computer lets one Mate begin. Only HQ can settle a closing, and only the computer keeps the answer. */
+import type {
+  ZeropsComputerDoor,
+  ZeropsComputerDoorAsked as Challenge,
+  ZeropsComputerDoorReason as Reason,
+} from "@t3tools/contracts";
+import { computerDoorYesText } from "@t3tools/shared/computerDoor";
+import type { DoorClosing, DoorHere, DoorYes } from "../wire.ts";
 import type { TicketKeys } from "../../ticketSignature.ts";
 
 type Owner = { userId: string; since: string | null } | null;
-type Browser = {
-  key?: string;
-  standing: string;
-  number?: string;
-  yesKey?: string;
-  yesSignature?: string;
-};
-type Visit = { id: string; address: string | null; began: string; seen: string; newest?: number };
-type Reason = {
-  number: number;
-  kind: string;
-  at: string;
-  way?: string;
-  visits?: Visit[];
-  visitsMore?: boolean;
-  browser?: Browser;
-  undecided?: boolean;
-};
+type Browser = NonNullable<Reason["browser"]>;
+type Visit = NonNullable<Reason["visits"]>[number];
 type Word = {
   projectId: string;
   random: string;
@@ -34,17 +25,7 @@ type Word = {
   reasons: Reason[];
   browsers: Browser[];
 };
-type Closing = {
-  number: number;
-  kind: string;
-  at: number | string;
-  /** The watcher's container and number of it, which HQ's id of the visit starts with. */
-  visit?: string;
-  way?: string;
-  address?: string;
-  computer?: boolean;
-};
-type Press = { random: string } & ({ here: true } | { key: string; signature: string });
+type Press = DoorYes | { random: string; here: true };
 type Interval = { address: string; from: number; to: number };
 type Kept = {
   since: number | null;
@@ -70,6 +51,9 @@ export interface DoorOptions {
   keys: () => Pick<TicketKeys, "keys">;
   rights: () => unknown;
   end: () => unknown;
+  stopped: () => number | undefined;
+  stoppedHere: () => boolean;
+  goOn: (n: number) => string | undefined;
   keepOpen?: () => boolean;
   ownWay?: () => string | undefined;
   /** Asks the server from this address now. The server's time of the answer, in milliseconds. */
@@ -79,35 +63,12 @@ export interface DoorOptions {
   read?: (file: string) => string | undefined;
   put?: (file: string, text: string) => void;
 }
-type Challenge = {
-  random: string;
-  numbers: number[];
-  reasons: Reason[];
-  rights: unknown;
-  end: unknown;
-};
 const fixed = (value: unknown) =>
   JSON.stringify(value, (_, item: unknown) =>
     item && typeof item === "object" && !Array.isArray(item)
       ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
       : item,
   );
-
-export const yesText = (
-  projectId: string,
-  computerId: string,
-  { random, numbers, reasons, rights, end }: Challenge,
-) =>
-  [
-    "mate-door-yes-v1",
-    projectId,
-    computerId,
-    random,
-    fixed(numbers),
-    fixed(reasons),
-    fixed(rights),
-    fixed(end),
-  ].join("|");
 
 const cryptoOf = () => process.getBuiltinModule("node:crypto");
 const random = () => cryptoOf().randomBytes(32).toString("base64url");
@@ -266,7 +227,7 @@ const trust = (record: Kept, { owner, browsers, inForce }: Word) => {
   return [...trusted];
 };
 
-const canonical = (address: string) => {
+export const canonical = (address: string) => {
   const net = process.getBuiltinModule("node:net");
   if (net.isIPv4(address)) return address;
   if (net.isIPv6(address))
@@ -298,7 +259,7 @@ const writeFile = (file: string, text: string) => {
   fs.renameSync(file + ".new", file);
 };
 /** What a person is asked about: a visit that only went on is the same one. */
-const named = (reasons: Reason[]) =>
+const named = (reasons: readonly Reason[]) =>
   fixed(reasons.map(({ number, kind, undecided }) => [number, kind, undecided === true]));
 const later = "Somebody else came in meanwhile.";
 const away = "We can't ask who came in. Trying again.";
@@ -510,7 +471,7 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     save(record);
     notify();
   };
-  const closing = async (event: Closing) => {
+  const closing = async (event: DoorClosing) => {
     const start = now();
     if (event.kind !== "browser" && event.way === "ssh") {
       if (event.visit && record.visits.some((id) => ofVisit(id, event.visit!))) return;
@@ -657,15 +618,29 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     notify();
   };
   const challenge = (): Challenge | undefined => {
-    if (needed || disabled || problem || proofs || !record.inForce || !record.reasons.length)
+    const stopped = options.stopped() ?? null;
+    if (
+      needed ||
+      disabled ||
+      problem ||
+      proofs ||
+      !record.inForce ||
+      (!record.reasons.length && stopped === null)
+    )
       return;
     const rights = options.rights(),
       end = options.end();
-    if (!current || fixed(rights) !== fixed(current.rights) || fixed(end) !== fixed(current.end))
+    if (
+      !current ||
+      current.stopped !== stopped ||
+      fixed(rights) !== fixed(current.rights) ||
+      fixed(end) !== fixed(current.end)
+    )
       current = structuredClone({
         random: random(),
         numbers: record.reasons.map((r) => r.number),
         reasons: record.reasons,
+        stopped,
         rights,
         end,
       });
@@ -681,20 +656,29 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     );
     const next = { ...record };
     const here = "here" in press && press.here === true;
+    const { stopped } = current;
+    if (!here && stopped !== null && options.stoppedHere())
+      return "It was stopped at that " + computer + ". Press it there.";
     if (here) next.trusted = [...new Set([...record.trusted, ...browsers])];
     else if (
       !("key" in press) ||
       !record.trusted.includes(press.key) ||
       browsers.includes(press.key) ||
-      !signedBy(press.key, yesText(projectId, computerId, current), press.signature)
+      !signedBy(press.key, computerDoorYesText(projectId, computerId, current), press.signature)
     )
       return "That " + computer + " doesn't know this browser. Press it there.";
     settle(next);
-    if (!save(next)) return problem;
+    if (!save(next)) {
+      retry = 0;
+      notify();
+      return problem;
+    }
     current = pending = undefined;
     retry = 0;
     needed = record.more;
+    const refused = stopped === null ? undefined : options.goOn(stopped);
     notify();
+    return refused;
   };
   const why = () => {
     if (open()) return;
@@ -711,6 +695,8 @@ export const makeDoor = (root: string, options: DoorOptions) => {
     if (needed) return { state: "asking" as const, words: "Asking HQ who came in.", reasons };
     return { state: "closed" as const, words: mate + " can't use this " + computer + ".", reasons };
   };
+  const cuts = () => !open() && !judging();
+  const counted = () => ({ days: record.days, byKind: { ...record.byKind } });
   return {
     open,
     ready,
@@ -734,16 +720,35 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       pending = current = undefined;
       notify();
     },
-    cuts: () => !open() && !judging(),
-    said: () => {
+    cuts,
+    counted,
+    here: (): DoorHere => ({
+      inForce: record.inForce,
+      waits: record.inForce && !options.keepOpen?.(),
+      cuts: cuts(),
+      closedFor: record.inForce && !needed ? record.reasons.map((r) => r.number) : [],
+      ...(record.inForce ? {} : { counted: counted() }),
+      ...(pending && now() < pending.until
+        ? {
+            asks: {
+              random: pending.random,
+              ...(pending.since === null ? {} : { since: pending.since }),
+            },
+          }
+        : {}),
+    }),
+    said: (): ZeropsComputerDoor => {
       const reason = why();
       return {
         state: reason?.state ?? "open",
+        words: reason?.words,
         reasons: reason?.reasons ?? [],
-        challenge: challenge(),
+        asked: challenge(),
+        knows: [...record.trusted],
+        ...(options.keepOpen?.() ? { keptOpen: true } : {}),
         inForce: record.inForce,
       };
     },
-    counted: () => ({ days: record.days, byKind: { ...record.byKind } }),
   };
 };
+export type Door = ReturnType<typeof makeDoor>;

@@ -198,6 +198,10 @@ export const NOT_OWN_WORK_WORDS = "not this Mate's own work";
 
 /** How something the person stopped ends, whatever the program itself answered: never as a success. */
 export const STOPPED_CODE = 130;
+export const DOOR_WORDS =
+  "The computer has asked its person to let you in. Do not try again. Go on without this computer.";
+export const CHECKING_WORDS =
+  "The computer is checking who came into your Mate's server. Try once more in a minute.";
 export const STOPPED_WORDS =
   "The person stopped your work on this computer. Do not try again: they let you go on in Your computers, in the side panel.";
 

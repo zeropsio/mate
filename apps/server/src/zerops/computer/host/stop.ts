@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalConsole:off
 /**
- * The one answer to whether the Mate may do anything on this computer now: neither the person's Stop nor
- * the end of the loan (`loan.ts`) holds. Both cut what lives by the link; only Stop ends what runs. Stop holds in
+ * The one answer to whether the Mate may do anything on this computer now: the loan and the door must be open.
+ * Only Stop ends what runs. Stop holds in
  * memory first, so nothing new starts even where the disk takes no word of it, and is kept in a file
  * of its own at once: the line pasted again writes the settings and never this, so it holds over a
  * restart, an update and a repair. Only the person's "go on" for that very Stop ends it: a page that
@@ -13,7 +13,8 @@ import * as NodeFS from "node:fs";
 import * as NodeHttp2 from "node:http2";
 import * as NodePath from "node:path";
 
-import { OVER_WORDS, STOPPED_WORDS } from "../wire.ts";
+import type { Door } from "./door.ts";
+import { CHECKING_WORDS, DOOR_WORDS, OVER_WORDS, STOPPED_WORDS } from "../wire.ts";
 import type { LoanHere } from "./loan.ts";
 
 const STOPPED_AGAIN =
@@ -91,6 +92,7 @@ export const makeStop = (
   root: string,
   loan?: Pick<LoanHere, "open">,
   nextStart?: Pick<NextStart, "hold">,
+  door?: Door,
 ) => {
   let held = stoppedIn(root);
   /** Pressed at this computer itself. */
@@ -99,9 +101,9 @@ export const makeStop = (
   /** What was asked before a Stop never acts after it, also once the Mate was let go on. */
   let presses = 0;
   const lent = new Set<Lent>();
-  /** What only the end of the loan cuts: whoever reads a run's output hears from it that Stop ended it. */
+  /** The person can still read how Stop ended a run. */
   const read = new Set<Lent>();
-  const isLent = () => loan?.open() ?? true;
+  const isLent = () => (loan?.open() ?? true) && !door?.cuts();
   let wasLent = isLent();
   // Cut, not ended: whoever reads one must not take what came for all there was.
   const cut = (which: ReadonlySet<Lent>) => {
@@ -112,13 +114,19 @@ export const makeStop = (
     held: () => held,
     here: () => held !== undefined && here,
     /** Taken as a request comes in, asked again right where it would act. */
-    admit: (): (() => boolean) => {
-      const at = held === undefined && isLent() ? presses : undefined;
-      return () => held === undefined && at === presses && isLent();
+    admit: () => {
+      const at = held === undefined && (loan?.open() ?? true) ? presses : undefined;
+      return (begun = false) =>
+        held === undefined && at === presses && isLent() && (begun || !door || door.open());
     },
     /** What holds now, in words for the Mate; the person's Stop first. */
-    why: (): string | undefined =>
-      held === undefined ? (isLent() ? undefined : OVER_WORDS) : STOPPED_WORDS,
+    why: (): string | undefined => {
+      if (held !== undefined) return STOPPED_WORDS;
+      if (loan && !loan.open()) return OVER_WORDS;
+      const state = door?.why()?.state;
+      if (!state) return;
+      return state === "judging" || state === "asking" ? CHECKING_WORDS : DOOR_WORDS;
+    },
     /** This answer goes on only while the Mate may work: files on their way, a picture not made yet. */
     lend: (one: Lent, overStop = false) => {
       const kept = overStop ? read : lent;
@@ -136,7 +144,7 @@ export const makeStop = (
     },
     /** Something of the Mate's is on its way here. */
     lends: () => lent.size > 0,
-    /** Cuts what the end of the loan ends, once; says whether the Mate may work again since the last look. */
+    /** Cuts the streams once and says when work may resume. */
     look: (): boolean => {
       const before = wasLent;
       wasLent = isLent();
@@ -146,7 +154,7 @@ export const makeStop = (
     /** Stops, and says whether the next start knows it too. */
     press: (pressedHere = false): boolean => {
       presses += 1;
-      here = pressedHere;
+      here = pressedHere || (here && held !== undefined);
       // A clock set back still gives each Stop a name of its own.
       newest = held = Math.max(Date.now(), newest + 1);
       cut(lent);

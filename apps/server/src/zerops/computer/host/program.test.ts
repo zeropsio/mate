@@ -1,5 +1,9 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off globalFetch:off -- the real program runs.
 // The packed program itself, linked to a Mate's end of it on this machine, so it is the suite's.
+import * as NodeCrypto from "node:crypto";
+import { createInterface } from "node:readline";
+import { computerDoorYesText } from "@t3tools/shared/computerDoor";
+import type { DoorHere } from "../wire.ts";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
@@ -648,6 +652,7 @@ it("YC-LASTRETURN: Of two lines at their questions the later one asks again befo
   expect(saidIn(mac.root)?.yes?.at).toBeGreaterThan(1);
 }, 60_000);
 
+// witness: apps/server/src/zerops/computer/host/main.ts | "tunnel", "door.json", "stopped" → "tunnel", "stopped"
 // witness: apps/server/src/zerops/computer/host/way.ts | if (said.asks === true) anew(); →
 it("YC-ENDEDAWAY: A computer that is away and has to be let in again loses what an earlier Return allowed as soon as a new line on it hears so, says it, and keeps the key the line asks with; breaks: let in again by the same key, it gives the Mate its programs though its person's new line chose files and was closed unanswered", async () => {
   const there = await overVpn();
@@ -655,6 +660,8 @@ it("YC-ENDEDAWAY: A computer that is away and has to be let in again loses what 
   await goesAway(there);
   NodeFS.writeFileSync(kept, JSON.stringify(way.way));
   save(mac.root, { ...APPS, loan: always });
+  const record = NodePath.join(mac.root, "door.json");
+  const before = NodeFS.readFileSync(record, "utf8");
   const all = NodeFS.readdirSync(mac.root);
   // It only waits for Zerops: nothing is taken.
   const line = await mac.opens("files", "for=always", code);
@@ -666,7 +673,8 @@ it("YC-ENDEDAWAY: A computer that is away and has to be let in again loses what 
   for (let tries = 0; tries < 100 && NodeFS.existsSync(kept); tries += 1) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  expect(NodeFS.readdirSync(mac.root).toSorted()).toEqual(["tunnel", "way"]);
+  expect(NodeFS.readdirSync(mac.root).toSorted()).toEqual(["door.json", "tunnel", "way"]);
+  expect(NodeFS.readFileSync(record, "utf8")).toBe(before);
   expect(NodeFS.readdirSync(NodePath.join(mac.root, "way"))).toEqual(["key"]);
   await ended;
   // It goes on as on a new computer.
@@ -809,7 +817,10 @@ const address = (next: string, tunnel = "") => {
 };
 const answering = async (said: (url: string) => string | Buffer) => {
   const server = NodeHttp.createServer((asked, answer) => answer.end(said(asked.url ?? "")));
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
   ends.push(() => server.close());
   return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 };
@@ -1163,14 +1174,15 @@ it("YC-LESSNOW: Less said while its Mate works there holds for the very next wor
   expect((await stateOf(session)).computer).toMatchObject({ level: "files" });
 }, 60_000);
 
-// witness: apps/server/src/zerops/computer/host/main.ts | const mayName = () => loan.open(); → const mayName = () => true;
+// witness: apps/server/src/zerops/computer/host/main.ts | const mayName = () => loan.open() && door.open(); → const mayName = () => true;
 // witness: apps/server/src/zerops/computer/host/main.ts | nobody lent it.\n      if (watching.size > 0) void lookForMade(); → nobody lent it.
 it("YC-LOANNAMES: What appears in the Mate's folder after the end of a loan is not told until it is lent again; breaks: the Mate goes on learning what the person makes there", async () => {
   const mac = computer("programs");
-  lentFor(mac.root, 3_000);
+  // Long enough for a busy computer to start the program within it.
+  lentFor(mac.root, 10_000);
   void mac.start();
   const session = await mac.link();
-  const { id } = await runs(session, "sleep 5; echo x > made-after.png");
+  const { id } = await runs(session, "sleep 12; echo x > made-after.png");
   await isOver(session);
   await vi.waitFor(async () => expect((await stateOf(session)).runs).toEqual([]), 15_000);
   // Whoever looks at the page asks for the names.
@@ -1380,3 +1392,191 @@ it("YC-MACASKEDONCE: macOS is asked for apps at the first start after the yes an
   await mac.link();
   expect(allowedIn(mac.root)).toEqual({ ...APPS, asksMac: undefined, loan: always });
 }, 60_000);
+
+const withDoor = async () => {
+  const hq = NodeCrypto.generateKeyPairSync("ed25519");
+  const browser = NodeCrypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const { x, y } = browser.publicKey.export({ format: "jwk" });
+  const key = Buffer.concat([
+    Buffer.of(4),
+    Buffer.from(x!, "base64url"),
+    Buffer.from(y!, "base64url"),
+  ]).toString("base64url");
+  let kid = 1;
+  const from = await answering((path): string => {
+    if (path === "/computer/hq.json") return JSON.stringify({ hq: from });
+    if (path === "/api/mate/ticket-keys")
+      return JSON.stringify({
+        keys: [{ kid, publicKey: hq.publicKey.export({ format: "jwk" }).x }],
+        refuseUnsigned: true,
+      });
+    return "";
+  });
+  const mac = computer("programs", from);
+  void mac.start();
+  const session = await mac.link();
+  const follow = async (link: Session) => {
+    const stream = await ask(link, "GET", "/door?port=22");
+    const lines = createInterface({ input: stream })[Symbol.asyncIterator]();
+    return async () => {
+      for (;;) {
+        const { value } = await lines.next();
+        const here = JSON.parse(value!) as DoorHere;
+        if (here.asks) return here.asks;
+      }
+    };
+  };
+  const question = await follow(session);
+  const answer = async (fields = {}, link = session, asks = question) => {
+    const body = {
+      projectId: "P1",
+      since: null,
+      ...(await asks()),
+      number: 1,
+      inForce: true,
+      owner: { userId: "one", since: null },
+      reasons: [],
+      browsers: [{ key, standing: "known" }],
+      ...fields,
+    };
+    const payload = Buffer.concat([Buffer.of(kid, 0, 0, 0, 1), Buffer.from(JSON.stringify(body))]);
+    const signature = NodeCrypto.sign(
+      null,
+      Buffer.concat([Buffer.from("mate-word-v1|P1|"), payload]),
+      hq.privateKey,
+    );
+    const word = ["w1", payload.toString("base64url"), signature.toString("base64url")].join(".");
+    const response = await ask(link, "PUT", "/door/word", (stream) =>
+      stream.end(JSON.stringify({ word })),
+    );
+    return JSON.parse((await readAll(response)).toString()) as DoorHere;
+  };
+  const close = (computer = false) => {
+    const said = Buffer.from(
+      JSON.stringify({ kind: "mate_entered", number: 2, at: 1, computer }),
+    ).toString("base64url");
+    return askJson<DoorHere>(session, "POST", "/door/closing?said=" + said);
+  };
+  const yes = async () => {
+    const asked = (await stateOf(session)).computer.door!.asked!;
+    const signature = NodeCrypto.sign("sha256", Buffer.from(computerDoorYesText("P1", ID, asked)), {
+      key: browser.privateKey,
+      dsaEncoding: "ieee-p1363",
+    }).toString("base64url");
+    return askJson(session, "POST", "/door/yes", { random: asked.random, key, signature });
+  };
+  return { mac, session, answer, close, yes, follow, rotate: () => kid++ };
+};
+const changedThere = {
+  number: 2,
+  reasons: [{ kind: "mate_deployed", number: 2, at: "2026-01-01T10:00:00Z" }],
+};
+
+// witness: apps/server/src/zerops/computer/host/main.ts | await keys.before(text); →
+it("YC-DOORORDER: A closing holds the next run on its link until a fresh word, even after HQ changes keys.", async () => {
+  const t = await withDoor();
+  await t.answer();
+  const closing = t.close();
+  const run = refusal(runs(t.session, "true"));
+  expect((await closing).cuts).toBe(true);
+  expect(await Promise.race([run, stateOf(t.session).then(() => "waiting")])).toBe("waiting");
+  t.rotate();
+  expect((await t.answer(changedThere)).closedFor).toEqual([2]);
+  expect(await run).toMatchObject({
+    status: 409,
+    message: expect.stringContaining("Do not try again"),
+  });
+  await askJson(t.session, "POST", "/stop");
+  const stopped = (await stateOf(t.session)).computer.stopped;
+  expect(await askJson(t.session, "POST", "/go-on", { stopped })).toHaveProperty("refused");
+  expect(
+    await askJson(t.session, "POST", "/door/yes", {
+      here: true,
+      random: (await stateOf(t.session)).computer.door!.asked!.random,
+    }),
+  ).toHaveProperty("refused");
+  expect(await t.yes()).toEqual({});
+  expect((await stateOf(t.session)).computer.stopped).toBeUndefined();
+  press(t.mac.root, { act: "stop" });
+  await vi.waitFor(async () => expect((await stateOf(t.session)).computer.stoppedHere).toBe(true), {
+    timeout: 5000,
+  });
+  expect(await t.yes()).toHaveProperty("refused");
+});
+
+// witness: apps/server/src/zerops/computer/host/main.ts | if (!followers.size && door.here().inForce) → if (!followers.size && !door.here().inForce)
+it("YC-DOORCOUNT: Counting lets work through, but after enforcement a restart with an old Mate stays shut until a fresh question.", async () => {
+  const t = await withDoor();
+  await t.answer({ inForce: false });
+  await t.close();
+  expect(await t.answer({ ...changedThere, inForce: false })).toMatchObject({
+    waits: false,
+    counted: { byKind: { mate_deployed: 1 } },
+  });
+  expect((await stateOf(t.session)).computer.door?.inForce).toBe(false);
+  await runs(t.session, "true");
+  await t.close();
+  await t.answer({ number: 3 });
+  await t.mac.stop();
+  void t.mac.start();
+  const next = await t.mac.link();
+  expect((await stateOf(next)).computer.door?.state).toBe("asking");
+  await vi.waitFor(async () => expect((await stateOf(next)).computer.door?.state).toBe("cannot"), {
+    interval: 1000,
+    timeout: 65000,
+  });
+  expect(await refusal(runs(next, "true"))).toMatchObject({ status: 409 });
+  expect((await t.answer({ number: 3 }, next, await t.follow(next))).cuts).toBe(false);
+}, 80000);
+
+// witness: apps/server/src/zerops/computer/host/stop.ts | !door?.cuts() → true
+it("YC-DOORCUT: Judging lets a copy finish, a closing cuts the next copy and ask, and only Stop ends the run.", async () => {
+  const t = await withDoor();
+  const { mac, session } = t;
+  await t.answer();
+  await listed(session);
+  const { id } = await runs(session, "sleep 60");
+  const head = { to: "plan.txt", size: 4, mode: 0o644, at: 1 };
+  const path = NodePath.join(mac.workspace, "work/plan.txt");
+  for (const kind of ["judge", "close", "stop"]) {
+    let finish = () => {};
+    const sent = refusal(
+      ask(session, "PUT", "/copy/files?path=work", (stream) => {
+        stream.on("error", () => {});
+        stream.write(headLine(head));
+        stream.write(kind === "judge" ? "pl" : "xx");
+        finish = () => {
+          stream.write("an");
+          stream.end(headLine({ last: true, all: [head] }));
+        };
+      }),
+    );
+    let send = () => {};
+    const asked = refusal(
+      ask(session, "POST", "/runs", (stream) => {
+        stream.write("{");
+        send = () => stream.end('"line":"true"}');
+      }),
+    );
+    if (kind === "stop") await askJson(session, "POST", "/stop");
+    else await t.close(kind === "judge");
+    finish();
+    if (kind === "judge") {
+      expect(await sent).toBe("It was not refused.");
+      await t.answer();
+    } else {
+      if (kind === "close") await t.answer(changedThere);
+      expect(await sent).not.toBe("It was not refused.");
+    }
+    send();
+    if (kind === "judge") await asked;
+    else
+      expect(await asked).toMatchObject({
+        status: 409,
+        message: kind === "stop" ? STOPPED_WORDS : expect.stringContaining("Do not try again"),
+      });
+    expect(NodeFS.readFileSync(path, "utf8")).toBe("plan");
+    expect((await stateOf(session)).runs.some((one) => one.id === id)).toBe(kind !== "stop");
+    if (kind === "close") expect(await t.yes()).toEqual({});
+  }
+});

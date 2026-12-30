@@ -14,6 +14,7 @@ import * as NodePath from "node:path";
 import type * as NodeStream from "node:stream";
 
 import type {
+  ZeropsComputerDoor,
   ZeropsComputerLevel,
   ZeropsComputerLoan,
   ZeropsComputerSystem,
@@ -33,6 +34,7 @@ export type PressedHere =
   | { readonly act: "stop" }
   | { readonly act: "end-runs" }
   | { readonly act: "go-on"; readonly stopped: number; readonly lends?: true }
+  | { readonly act: "let-in"; readonly random: string; readonly lends?: true }
   | { readonly act: "lend" }
   | { readonly act: "heard" };
 
@@ -52,6 +54,7 @@ export interface SignFacts {
   readonly level: ZeropsComputerLevel;
   readonly apps: boolean;
   readonly stopped: number | undefined;
+  readonly door?: ZeropsComputerDoor;
   readonly loan: ZeropsComputerLoan;
   /** What goes on here, by its label and when it began, an app it uses among it. */
   readonly doing: ReadonlyArray<{ readonly label: string; readonly startedAt: number }>;
@@ -104,6 +107,7 @@ export const signPart = ({
   level,
   apps,
   stopped,
+  door,
   loan,
   doing,
   unlent = false,
@@ -124,6 +128,40 @@ export const signPart = ({
       ? []
       : [{ label: "Stop what runs now", pressed: { act: "end-runs" } as const }];
   const stop = { label: `Stop ${name} here`, pressed: { act: "stop" } } as const;
+  const lends = over === undefined ? {} : { lends: true as const };
+  const letIn =
+    door?.inForce && door.asked
+      ? ({ act: "let-in", random: door.asked.random, ...lends } as const)
+      : undefined;
+  if (door?.inForce && door.state !== "open") {
+    const computer = system === "mac" ? "Mac" : "computer";
+    const lines = door.reasons.map(({ kind, at }) => {
+      if (kind === "browser") return `A new browser started to give ${name} work.`;
+      if (kind !== "mate_entered" || !Number.isFinite(Date.parse(at)))
+        return `Something changed at ${name}'s server.`;
+      const when = whenOf(Date.parse(at), now).replace(/^(.* )?(\d\d:\d\d)$/, "$1at $2");
+      return `Somebody connected to its server ${when}.`;
+    });
+    if (!lines.length || door.state === "cannot")
+      lines.unshift(door.words ?? "Checking who came in.");
+    return {
+      who,
+      title: `${sentence(name)} can't use this ${computer}`,
+      line: lines[0]!,
+      lines: [
+        ...lines,
+        `Until then ${name} works without this ${computer}.`,
+        ...doingLines(doing, now),
+        ...(over === undefined ? [] : [`Also no longer lent${since}.`]),
+        ...failed,
+      ],
+      presses: [
+        ...(letIn ? [{ label: `Let ${name} in`, pressed: letIn }] : []),
+        ...endRuns,
+        ...(stopped === undefined ? [stop] : []),
+      ],
+    };
+  }
   if (stopped !== undefined) {
     const line =
       doing.length > 0
@@ -137,7 +175,7 @@ export const signPart = ({
       presses: [
         {
           label: `Let ${name} go on`,
-          pressed: { act: "go-on", stopped, ...(over === undefined ? {} : { lends: true }) },
+          pressed: letIn ?? { act: "go-on", stopped, ...lends },
         },
       ],
     };
@@ -199,9 +237,14 @@ export const press = (root: string, pressed: PressedHere): void => {
 };
 
 const isPressed = (value: unknown): value is PressedHere => {
-  const { act, stopped } = (value ?? {}) as { act?: unknown; stopped?: unknown };
+  const { act, stopped, random } = (value ?? {}) as {
+    act?: unknown;
+    stopped?: unknown;
+    random?: unknown;
+  };
   return (
     ["stop", "end-runs", "lend", "heard"].includes(String(act)) ||
+    (act === "let-in" && typeof random === "string") ||
     (act === "go-on" && typeof stopped === "number")
   );
 };
@@ -253,9 +296,10 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
     all.some((one) => one !== part && one.who.toLowerCase() === part.who.toLowerCase())
       ? id(part)
       : `'${part.who}'`;
-  if (!["", "stop", "go-on", "lend"].includes(act)) {
+  if (!["", "stop", "go-on", "let-in", "lend"].includes(act)) {
     console.error("mate-connector                shows what your Mate may do here and has running");
     console.error("mate-connector stop [Mate]    stops it here");
+    console.error("mate-connector let-in [Mate]  lets it in again");
     console.error("mate-connector go-on [Mate]   lets it go on");
     console.error("mate-connector lend [Mate]    lends it this computer again");
     return 64;
@@ -272,9 +316,11 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
     return 1;
   }
   // Stop takes from all; what gives back is said for one.
-  const gives = act === "go-on" || act === "lend";
+  const gives = act === "let-in" || act === "go-on" || act === "lend";
   const means = ({ pressed }: SignPart["presses"][number]) =>
-    pressed.act === act || (act === "lend" && pressed.act === "go-on" && pressed.lends === true);
+    pressed.act === act ||
+    (act === "go-on" && pressed.act === "let-in") ||
+    (act === "lend" && "lends" in pressed && pressed.lends === true);
   const waiting = gives ? meant.filter(({ presses }) => presses.some(means)) : [];
   if (waiting.length > 1) {
     console.error(
@@ -290,7 +336,12 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
     const pressed = part.presses.find(means)?.pressed;
     if (pressed !== undefined) press(part.root, pressed);
     let now: SignPart = part;
-    for (const since = Date.now(); pressed !== undefined && now.title === part.title;) {
+    for (
+      const since = Date.now();
+      pressed !== undefined &&
+      now.title === part.title &&
+      JSON.stringify(now.lines) === JSON.stringify(part.lines);
+    ) {
       if (Date.now() - since > SAID_WAIT_MS) {
         left = 1;
         break;
@@ -301,6 +352,7 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
     console.log([now.title, ...(now.lines ?? [now.line])].join("\n  "));
     const to = all.length > 1 ? ` ${named(part)}` : "";
     for (const { pressed } of now.presses) {
+      if (pressed.act === "let-in") console.log(`  To let it in: mate-connector let-in${to}`);
       if (pressed.act === "go-on") console.log(`  To let it go on: mate-connector go-on${to}`);
       if (pressed.act === "lend") console.log(`  To lend it again: mate-connector lend${to}`);
       // They read it now, and are told no second time.

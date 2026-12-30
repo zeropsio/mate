@@ -34,11 +34,12 @@ import { type Loan, loanOf, makeLoan } from "./loan.ts";
 import { makeNextStart, type NextStart } from "./stop.ts";
 
 export interface Allowed extends Rights {
+  readonly keepOpen?: boolean | undefined;
   /** Nothing where it cannot be read: over. `before`: always, for nobody was asked for how long yet. */
   readonly loan?: Loan | "before" | undefined;
 }
 /** Files alone, and not lent. */
-export const NOTHING: Allowed = { ...LEAST, loan: undefined };
+export const NOTHING: Allowed = { ...LEAST, loan: undefined, keepOpen: undefined };
 
 const fileOf = (root: string) => NodePath.join(root, "allowed.json");
 /** There, and empty, while `allowed.json` lacks the last change: whatever it still says does not hold. */
@@ -77,7 +78,7 @@ const olderSince = (root: string, at: number): boolean => {
 
 const saidIn = (words: string): (Allowed & { readonly at: number }) | undefined => {
   try {
-    const { level, apps, yes, loan, asksMac, at } = JSON.parse(words);
+    const { level, apps, yes, loan, asksMac, keepOpen, at } = JSON.parse(words);
     const said = yesOf(yes);
     if (typeof at !== "number") return undefined;
     if (level !== "files" && level !== "before" && (level !== "programs" || said === undefined)) {
@@ -88,6 +89,7 @@ const saidIn = (words: string): (Allowed & { readonly at: number }) | undefined 
       level,
       apps: level !== "files" && apps === true,
       yes: said,
+      keepOpen: keepOpen === true || undefined,
       asksMac: asksMac === true || undefined,
       loan: loan === "before" ? loan : loanOf(loan),
     };

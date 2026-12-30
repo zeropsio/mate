@@ -6,6 +6,7 @@
  * (`scripts/release-connector.ts`).
  */
 export const CONNECTOR_RELEASES = "https://get.zerops.io/mate-connector/releases";
+export const PRODUCTION_HQ_ORIGIN = "https://mate-hq.zerops.io";
 /** The same files on this very computer, below the dev server's own address. */
 export const CONNECTOR_RELEASES_HERE = "/computer/releases";
 

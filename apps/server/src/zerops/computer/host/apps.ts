@@ -935,6 +935,11 @@ export const makeApps = (options: AppsOptions) => {
       let failed: { readonly at: number; readonly code: number; readonly why: string } | undefined;
       for (const [at, one] of steps.entries()) {
         if (!wanted()) break;
+        const closed = options.closed();
+        if (closed) {
+          failed = { at, code: closedCode(), why: closed };
+          break;
+        }
         const done = await doStep(one.step, course);
         if (!may()) break;
         if (done.code !== 0) {
@@ -963,6 +968,7 @@ export const makeApps = (options: AppsOptions) => {
       finish(to, code, `${where}${why}`);
     },
     halt,
+    endWork,
     /** The person's word changed: answers once the hands go by it, or are gone. */
     heard: hands.say,
     /** Why it may not be used now, in words for the Mate. */

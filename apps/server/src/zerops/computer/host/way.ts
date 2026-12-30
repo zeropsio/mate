@@ -20,6 +20,7 @@ import type { ZeropsComputerSystem } from "@t3tools/contracts";
 import { computerKeyWord, isComputerKey } from "@t3tools/shared/computerKey";
 
 import type { Answer, Way } from "../entry.ts";
+import { canonical } from "./door.ts";
 import { APP_NAME } from "./macApp.ts";
 import { RELEASE } from "./release.ts";
 import { addressOf, digestOf, getWhole, releasesOf } from "./update.ts";
@@ -194,6 +195,18 @@ export const makeWay = ({ root, system, from, tunnel = ownTunnel() }: WayOptions
   return {
     ready,
     known,
+    tunnel: () => {
+      try {
+        const file = wayFile(root);
+        const { peer, mate } = JSON.parse(NodeFS.readFileSync(file, "utf8"));
+        const raw = peer.ipv4?.assignedIpAddress || peer.ipv6?.assignedIpAddress;
+        const address = canonical(raw.split("/")[0]);
+        if (address)
+          return { address, from: NodeFS.statSync(file).mtimeMs, mate: mateAddress(mate) };
+      } catch {
+        return undefined;
+      }
+    },
     /** The Mate's public address, asked when the project's network no longer lets this computer in. */
     mate: (): string | undefined => {
       try {

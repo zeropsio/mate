@@ -27,6 +27,8 @@ import { listedName } from "@t3tools/shared/macAccess";
 
 import type { Way } from "../entry.ts";
 import {
+  type DoorClosing,
+  type DoorYes,
   END,
   ERR,
   ENDED_HERE_WORDS,
@@ -81,6 +83,9 @@ import {
   readConnecting,
   typedAt,
 } from "./connect.ts";
+import { makeDoor, type Door } from "./door.ts";
+import { hqKeys } from "./hqKeys.ts";
+import { ownAddresses } from "./ownAddresses.ts";
 import { inside, type Reach, serveFiles } from "./files.ts";
 import { keep } from "./keeper.ts";
 import { type Line, lineWrites, takeLine } from "./line.ts";
@@ -301,6 +306,35 @@ const readAll = async (source: AsyncIterable<Uint8Array>): Promise<Buffer> => {
 const readJson = async <A>(source: AsyncIterable<Uint8Array>): Promise<A> =>
   JSON.parse((await readAll(source)).toString("utf8")) as A;
 
+const closingOf = (said: string | null): DoorClosing => {
+  if (said && /^[A-Za-z0-9_-]+$/.test(said)) {
+    try {
+      const bytes = Buffer.from(said, "base64url");
+      const event = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+      ) as DoorClosing;
+      if (
+        bytes.toString("base64url") === said &&
+        Number.isSafeInteger(event.number) &&
+        event.number >= 0 &&
+        typeof event.kind === "string" &&
+        event.kind &&
+        (typeof event.at === "number"
+          ? Number.isFinite(event.at)
+          : typeof event.at === "string" && Number.isFinite(Date.parse(event.at))) &&
+        [event.visit, event.way, event.address].every(
+          (v) => v === undefined || typeof v === "string",
+        ) &&
+        (event.computer === undefined || typeof event.computer === "boolean")
+      )
+        return event;
+    } catch {
+      // An unreadable closing still closes.
+    }
+  }
+  return { kind: "mate_unwatched", number: 0, at: Date.now() };
+};
+
 const run = async (root: string): Promise<void> => {
   if (NodePath.basename(root) === KEEPER) return keep(NodePath.dirname(root));
   if (!NodeFS.existsSync(settingsFile(root))) NodeProcess.exit(LEFT_FOR_GOOD);
@@ -345,7 +379,32 @@ const run = async (root: string): Promise<void> => {
     works: () => goes(),
     nextStart,
   });
-  const stop = makeStop(root, loan, nextStart);
+  trustSystem();
+  const keys = hqKeys(root, settings.from);
+  const door: Door = makeDoor(root, {
+    projectId: settings.project,
+    computerId: settings.id,
+    mate: (settings.who ?? "your Mate").replace(/ \(project .*\)$/u, ""),
+    computer: SYSTEM === "mac" ? "Mac" : "computer",
+    keys: keys.keys,
+    rights: () => {
+      const { level, apps, keepOpen } = allowed.now();
+      return { level, apps, keepOpen: keepOpen === true };
+    },
+    end: () => {
+      const { kind, until, over } = loan.now();
+      return { kind, until, over };
+    },
+    stopped: () => stop.held(),
+    stoppedHere: () => stop.here(),
+    goOn: (n) => goOn(n),
+    keepOpen: () => allowed.now().keepOpen === true,
+    ownWay: () => addresses.ownWay(),
+    prove: (address) => addresses.prove(address),
+    changed: () => tellDoor(true),
+  });
+  const addresses = ownAddresses(settings.host, door.held);
+  const stop = makeStop(root, loan, nextStart, door);
   const goAhead = makeGoAhead();
   const screen = screenOf(settings.project);
   let made: ReadonlyArray<HostMade> = [];
@@ -407,7 +466,7 @@ const run = async (root: string): Promise<void> => {
   };
 
   // Names are of the person's files too: none is read once the loan is over.
-  const mayName = () => loan.open();
+  const mayName = () => loan.open() && door.open();
   const lookForMade = () =>
     new Promise<void>((resolve) => {
       if (!mayName() || hand === undefined || hand.destroyed) return resolve();
@@ -485,6 +544,7 @@ const run = async (root: string): Promise<void> => {
         ...(stopped === undefined ? {} : { stopped }),
         ...(stop.here() ? { stoppedHere: true as const } : {}),
         loan: loan.now(),
+        door: door.said(),
         system: SYSTEM,
         confined: held && level() !== "programs",
         apps: seen?.apps ?? "none",
@@ -578,13 +638,36 @@ const run = async (root: string): Promise<void> => {
     if (loan.open()) unlent = false;
     changed();
   };
+  const followers = new Set<() => void>();
+  let missed: NodeJS.Timeout | undefined;
+  let cannotAsk = false;
+  let cut = door.cuts();
+  const tellDoor = (heard = false) => {
+    if (door.wants()) door.question();
+    const before = cut;
+    cut = door.cuts();
+    if (cut !== before) {
+      if (cut) apps?.endWork();
+      lookAtLoan();
+    }
+    for (const tell of followers) tell();
+    if (heard || cut !== before) changed();
+  };
+  let refusedHere: string | undefined;
   /** What the person pressed on this computer itself. */
   const pressedHere = async (pressed: PressedHere & { readonly at: number }): Promise<void> => {
     if (pressed.act === "stop") await stopAll(true);
-    if (pressed.act === "lend" || (pressed.act === "go-on" && pressed.lends))
+    refusedHere = undefined;
+    if (pressed.act === "let-in") {
+      refusedHere = door.yes({ here: true, random: pressed.random });
+      if (!refusedHere && pressed.lends) lendHere("work", pressed.at);
+    }
+    if (pressed.act === "go-on" && door.here().inForce) {
+      refusedHere = "Press again to let your Mate in.";
+    } else if (pressed.act === "lend" || (pressed.act === "go-on" && pressed.lends))
       lendHere("work", pressed.at);
     if (pressed.act === "heard" && loan.now().before) lendHere("always", pressed.at);
-    if (pressed.act === "go-on") goOn(pressed.stopped);
+    if (pressed.act === "go-on" && !refusedHere) goOn(pressed.stopped);
     lookAtLoan();
     if (pressed.act === "end-runs") {
       apps?.halt();
@@ -594,6 +677,7 @@ const run = async (root: string): Promise<void> => {
     changed();
   };
   let part = "";
+  let shown = "";
   let away: string | undefined;
   /** The app it uses, and since when. */
   let using: { readonly app: string; readonly startedAt: number } | undefined;
@@ -606,6 +690,7 @@ const run = async (root: string): Promise<void> => {
       level: level(),
       apps: allowed.now().apps,
       stopped: stop.held(),
+      door: door.said(),
       loan: loan.now(),
       doing: [
         ...(using === undefined
@@ -622,13 +707,20 @@ const run = async (root: string): Promise<void> => {
       now: Date.now(),
       away,
     });
-    if (JSON.stringify(now) === part) return;
-    writePart(root, now);
-    part = JSON.stringify(now);
+    const current = JSON.stringify(now);
+    if (current !== part) refusedHere = undefined;
+    part = current;
+    const next = refusedHere ? { ...now, lines: [...(now.lines ?? [now.line]), refusedHere] } : now;
+    const text = JSON.stringify(next);
+    if (shown === text) return;
+    writePart(root, next);
+    shown = text;
   };
   setInterval(() => {
     void follow().catch(console.error);
     lookAtLoan();
+    tryWrite(addresses.look);
+    tellDoor();
     tryWrite(tellSign);
     const pressed = takePressed(root);
     if (pressed !== undefined) void pressedHere(pressed).catch(console.error);
@@ -640,6 +732,7 @@ const run = async (root: string): Promise<void> => {
   }
 
   const leave = (code: number) => {
+    door.held.keep();
     runs.stopAll();
     apps?.stop();
     allowed.settle();
@@ -717,7 +810,6 @@ const run = async (root: string): Promise<void> => {
     changed();
   };
   const look = () => void getReady().then(lookForNext).catch(console.error);
-  trustSystem();
   look();
   setInterval(look, NEXT_EVERY_MS).unref();
   setInterval(() => {
@@ -770,10 +862,51 @@ const run = async (root: string): Promise<void> => {
     const url = new URL(headers[":path"] ?? "/", "http://computer");
     const [, first = "", id = "", part] = url.pathname.split("/");
     const route = `${headers[":method"]} /${first}`;
+    if (route === "POST /door" && id === "closing") {
+      void door.closing(closingOf(url.searchParams.get("said")));
+      return answer(stream, door.here());
+    }
+    if (route === "GET /door") {
+      addresses.follow(Number(url.searchParams.get("port")));
+      if (cannotAsk) {
+        cannotAsk = false;
+        door.sight();
+      }
+      stream.respond({ ":status": 200 });
+      let last = "";
+      const tell = () => {
+        const now = JSON.stringify(door.here());
+        if (now === last || stream.destroyed || stream.closed) return;
+        last = now;
+        stream.write(now + "\n");
+      };
+      followers.add(tell);
+      stream.on("close", () => followers.delete(tell));
+      return tellDoor();
+    }
+    if (route === "PUT /door" && id === "word") {
+      const { word: text } = await readJson<{ word: string }>(stream);
+      await keys.before(text);
+      const refused = await door.word(text);
+      if ((refused === "gone" || refused === "owner") && door.here().inForce) {
+        if (stream.closed) return forget();
+        stream.on("close", () => setTimeout(forget, LAST_WORD_MS));
+      }
+      return refused ? answer(stream, refused, STOPPED) : answer(stream, door.here());
+    }
+    if (route === "POST /door" && id === "failed") {
+      door.failed((await readJson<{ code: string }>(stream)).code);
+      return answer(stream, door.here());
+    }
+    if (route === "POST /door" && id === "yes") {
+      const { random, key, signature } = await readJson<DoorYes>(stream);
+      return answer(stream, { refused: door.yes({ random, key, signature }) });
+    }
     void follow().catch(console.error);
     const goesOn = stop.admit();
     /** Whether the Mate may run or open something here, asked anew right where it would. */
     const may = () => goesOn() && level() !== "files";
+    const continuing = () => goesOn(true) && level() !== "files";
     /** The same right where the Mate acts, which is work of its own: to ask alone is none. */
     const acts = (mayNow = may) => mayNow() && loan.works();
     const refuse = () =>
@@ -795,7 +928,22 @@ const run = async (root: string): Promise<void> => {
         setTimeout(takeWay, LAST_WORD_MS);
       });
     }
-    if (first === "copy" || first === "get" || first === "list") {
+    const ready = async () => (await door.ready(20_000)) && !stream.closed && door.open();
+    const files = first === "copy" || first === "get" || first === "list";
+    if (
+      (files ||
+        route === "POST /runs" ||
+        route === "GET /runs" ||
+        (route === "PUT /runs" && part === "input") ||
+        route === "POST /open" ||
+        route === "POST /device" ||
+        route === "POST /press" ||
+        route === "GET /window") &&
+      !door.open() &&
+      !(await ready())
+    )
+      return refuse();
+    if (files) {
       if (hand === undefined) return answer(stream, "Not ready.", 503);
       // The person's own page still shows them what was made after a Stop, and is no work of the Mate's.
       if (first === "get" && url.searchParams.has("shown")) {
@@ -868,7 +1016,10 @@ const run = async (root: string): Promise<void> => {
       return answer(stream, { kept });
     }
     if (route === "POST /go-on") {
-      const refused = goOn((await readJson<{ stopped: number }>(stream)).stopped);
+      const refusal = { refused: "Reload Mate and press again." };
+      if (door.here().inForce) return answer(stream, refusal);
+      const { stopped } = await readJson<{ stopped: number }>(stream);
+      const refused = door.here().inForce ? refusal.refused : goOn(stopped);
       return answer(stream, refused === undefined ? {} : { refused });
     }
     if (route === "POST /runs") {
@@ -902,8 +1053,10 @@ const run = async (root: string): Promise<void> => {
     }
     if (route === "POST /apps") {
       const { on, mate } = await readJson<{ on: boolean; mate?: string }>(stream);
+      if (on && !door.open() && !(await ready())) return refuse();
       const more = level() === "files" || (level() === "programs" && !allowed.now().apps);
       if (on && more) return answer(stream, MORE_THERE_WORDS, STOPPED);
+      if (on && !goesOn()) return refuse();
       void apps?.setAllowed(on, mate);
       return answer(stream, apps !== undefined);
     }
@@ -924,20 +1077,22 @@ const run = async (root: string): Promise<void> => {
         stream.end(piece(END, Buffer.from(JSON.stringify({ code: 69 }))));
         return;
       }
+      const work = () => acts(continuing);
       return first === "open"
-        ? apps.open(folderOf(asked.copy), asked.app ?? "", stream, acts, asked.by)
+        ? apps.open(folderOf(asked.copy), asked.app ?? "", stream, work, asked.by)
         : apps.device(
             asked.words ?? [],
             folderOf(asked.copy),
             asked.pictures === true,
             stream,
-            acts,
+            work,
             asked.by,
           );
     }
     if (route === "POST /hands") {
       const asked = await readJson<HandsAsked>(stream);
       // Ended also while the Mate is stopped; nothing starts then.
+      if (asked.seconds > 0 && !door.open() && !(await ready())) return refuse();
       if (asked.seconds > 0 && !may()) return refuse();
       // Nothing there clicks or types while apps are not allowed, so no word lets it.
       const held =
@@ -951,7 +1106,8 @@ const run = async (root: string): Promise<void> => {
     if (route === "POST /press") {
       const press = await readJson<Press>(stream);
       if (level() === "files") return answer(stream, { refused: FILES_ONLY_WORDS });
-      return answer(stream, apps === undefined ? {} : await apps.press(press, may));
+      if (!may()) return refuse();
+      return answer(stream, apps === undefined ? {} : await apps.press(press, continuing));
     }
     if (route === "GET /window") {
       // The Mate's own look at it is work with it.
@@ -1004,13 +1160,18 @@ const run = async (root: string): Promise<void> => {
   // The keeper is gone, and the next one starts a program of its own.
   process.on("disconnect", () => leave(0));
   let linked = "";
+  let tunnel: ReturnType<typeof way.tunnel>;
   await keepLink({
     host: settings.host,
     hello: () => ({ project: settings.project, id: settings.id, claim: settings.claim }),
     server,
     cwd: NodePath.dirname(root),
     through: settings.through,
-    proxy: way.proxy,
+    proxy: () => {
+      const proxy = way.proxy();
+      tunnel = proxy ? way.tunnel() : undefined;
+      return proxy;
+    },
     forgotten,
     cuts: (cut) => {
       cutLink = cut;
@@ -1019,7 +1180,18 @@ const run = async (root: string): Promise<void> => {
       if (settings.claim) change({ claim: false });
     },
     said: (link, words) => {
-      if (link !== "connected") {
+      clearTimeout(missed);
+      addresses.link(link === "connected" ? tunnel : undefined);
+      if (link === "connected") {
+        cannotAsk = false;
+        door.sight();
+        missed = setTimeout(() => {
+          if (!followers.size && door.here().inForce) {
+            cannotAsk = true;
+            door.cannotAsk();
+          }
+        }, 60000);
+      } else {
         goAhead.away();
         void apps?.heard();
       }
@@ -1266,7 +1438,7 @@ const takeOff = (root: string, project: string): boolean => {
       tryWrite(() => NodeFS.rmSync(NodePath.join(folder, name), options));
     }
   };
-  gone(root, ["way", "tunnel"]);
+  gone(root, ["way", "tunnel", "door.json", "stopped"]);
   gone(NodePath.join(root, "way"), ["key"]);
   return true;
 };
@@ -1456,6 +1628,7 @@ const connect = async (given: Connecting): Promise<void> => {
         : {
             level: may.level,
             apps: may.apps,
+            keepOpen: had.keepOpen,
             yes:
               may.level !== "programs"
                 ? undefined
@@ -1505,8 +1678,8 @@ switch (word) {
   case "setup": {
     // From a Mate that sends the program itself.
     const root = NodePath.dirname(PROGRAM);
-    const given = JSON.parse(Buffer.from(argument, "base64url").toString("utf8"));
-    await setUp(root, given, { stays: hasPlace(root, given.host) });
+    const { project, host } = JSON.parse(Buffer.from(argument, "base64url").toString("utf8"));
+    await setUp(root, { project, host }, { stays: hasPlace(root, host) });
     break;
   }
   case "connect": {
