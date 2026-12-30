@@ -392,7 +392,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | outcomes.set(run.id, { items: cards.items, requests: [], more: false }); → outcomes.set(run.id, { items: [], requests: [], more: false });
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | : { items: cards.items, requests: [], more: cards.more }; → : { items: [], requests: [], more: cards.more };
 it.effect(
   "AD-CARDS: A finished run's closed cards that come whole in its summary are drawn with the snapshot, its run never read",
   () =>
@@ -489,7 +489,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | deliver([spanRow(key, { ...span, failed: true })]) → deliver([spanRow(key, span)])
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | deliverPage(key, [spanRow(key, { ...now, failed: true })]) → deliverPage(key, [spanRow(key, now)])
 it.effect(
   "AD-PAGEFAILED: A page of a run that does not come says so until one is asked again; breaks: a page that came and drew nothing reads as work that didn't load, or a failed one is asked forever",
   () =>
