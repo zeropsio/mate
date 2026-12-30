@@ -25,7 +25,7 @@ import {
 } from "../domain/decide.questions.ts";
 import { admissible, runAtWork, isAutoCompaction } from "../domain/decide.runs.ts";
 import { continuable, lastAdmitted, stopOffer, withdrawal } from "../domain/decide.send.ts";
-import { unreadWords, returnedWords } from "../domain/decide.steer.ts";
+import { unreadWords } from "../domain/decide.steer.ts";
 import { goesOnIn } from "./goesOn.ts";
 import { refuseOverWork } from "../domain/decide.settings.ts";
 import { Rejected, paused } from "../domain/decide.step.ts";
@@ -34,6 +34,7 @@ import {
   activeRun,
   crewCarriesOn,
   noticeOf,
+  returnedWords,
   runAbout,
   takenBackRun,
   withAbout,

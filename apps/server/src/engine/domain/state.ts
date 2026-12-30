@@ -722,6 +722,10 @@ export const ownWords = (run: RunRecord): boolean =>
   !run.maintenance &&
   (run.personBody?.from.kind === "person" || run.personBody?.from.kind === "aimed");
 
+/** Whether a run's message came back to its author and no composer took it yet. */
+export const returnedWords = (run: RunRecord | undefined): boolean =>
+  run?.personBody?.back !== undefined && run.personBody.takenBack === undefined;
+
 /** Whether a run was stopped or taken back while it waited: nothing came of it. */
 export const neverLetStart = (run: RunRecord): boolean =>
   run.end?.kind === "stopped" && run.admittedAt === null;

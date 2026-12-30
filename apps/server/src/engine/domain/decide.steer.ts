@@ -13,7 +13,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import type { ConversationState, RunRecord, OpenItem } from "./state.ts";
+import { returnedWords, type ConversationState, type RunRecord, type OpenItem } from "./state.ts";
 import { againWith, calledWith, requeuedWith, steeredWith, toldWith } from "./told.ts";
 import { Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { isSteeredItem, queueSteered, waitsInTurn } from "./decide.queue.ts";
@@ -183,8 +183,6 @@ export const requeue = (b: StepBuilder, command: Extract<Command, { _tag: "Reque
   admitNext(b);
 };
 
-export const returnedWords = (run: RunRecord | undefined) =>
-  run?.personBody?.back !== undefined && run.personBody.takenBack === undefined;
 export const unreadWords = (item: OpenItem | undefined) =>
   item !== undefined &&
   item.runId !== null &&

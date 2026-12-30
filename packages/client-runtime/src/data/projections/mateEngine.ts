@@ -318,14 +318,24 @@ type NeverStarted = (runId: string | null) => boolean;
  * notice the engine sent back to wait for HQ's word. It draws no card and is never the latest turn.
  */
 const withdrawnRun = (run: RunRecord): boolean =>
+  stoppedUnstarted(run) &&
+  ((run.end.by.kind === "engine" && run.principal.kind === "mate") ||
+    ((run.end.by.kind === "person" || run.end.by.kind === "mate") && run.admittedAt === null));
+
+/** A person's or a sender's message whose run was stopped before it began. */
+const stoppedUnstarted = (
+  run: RunRecord,
+): run is RunRecord & { readonly end: Extract<RunRecord["end"], { kind: "stopped" }> } =>
   run.state === "ended" &&
   run.end?.kind === "stopped" &&
-  ((run.end.by.kind === "engine" && run.principal.kind === "mate") ||
-    ((run.end.by.kind === "person" || run.end.by.kind === "mate") && run.admittedAt === null)) &&
   run.trigger.kind === "person" &&
   run.startedAt === null;
 
 type PersonItem = Extract<Item, { kind: "person" }>;
+
+/** Whether a Stop or its author took the message back before any agent had it. */
+const stoppedBack = (item: PersonItem): boolean =>
+  item.back !== undefined && item.back.why !== "refused";
 
 /** Whether the run's end came from the person who sent the message. */
 const tookBack = (run: RunRecord, item: PersonItem): boolean =>
@@ -442,7 +452,7 @@ function messageOf(
       // words go back to its sender. One whose words are not read whole goes nowhere: it stays here.
       const wordsBack = item.cut?.part !== "text";
       // One stopped as it waited in the agent's own turn goes back too, though that turn ran (`back`).
-      const stopped = item.back !== undefined && item.back.why !== "refused";
+      const stopped = stoppedBack(item);
       const cameBack = stopped || wentBack(item.runId);
       if (wordsBack && item.delivery.state === "refused" && cameBack) return null;
       // Taken back after the Stop that left it unread: it never reached the agent. One refused in the
@@ -1471,11 +1481,16 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     return end?.kind === "folded" ? end.into : runId;
   };
   const hidden = engineHousekeeping;
+  /** Taken back while it waited, or stopped as it was let in and its message came back. */
+  const wentBack = (run: RunRecord): boolean =>
+    withdrawnRun(run) ||
+    (stoppedUnstarted(run) &&
+      valuesOf(read, "mateEngineItem", "engineItemsIn", conversationKey).some(
+        (item) => item.runId === run.id && item.kind === "person" && stoppedBack(item),
+      ));
   // A run folded into a later one's turn draws no card either: its message stands with that run's.
-  // Nor does one whose message was taken back (`withdrawnRun`).
-  const runs = every.filter(
-    (run) => !hidden(run) && run.end?.kind !== "folded" && !withdrawnRun(run),
-  );
+  // Nor does one whose message went back.
+  const runs = every.filter((run) => !hidden(run) && run.end?.kind !== "folded" && !wentBack(run));
   // The run whose card each run draws on, oldest first: the first of the runs it continues. A run
   // that goes on with a card's work — a turn the agent opened itself as a background job ended, a
   // note of work lost, a restart's or a usage limit's continuation — draws its own card once a run
@@ -1618,8 +1633,8 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   const newestRun = header?.latestRunId == null ? null : (byId.get(header.latestRunId) ?? null);
   // A message taken back never happened: the latest turn is the one before it.
   const latestRun =
-    newestRun !== null && withdrawnRun(newestRun)
-      ? (every.findLast((run) => run.ordinal < newestRun.ordinal && !withdrawnRun(run)) ?? null)
+    newestRun !== null && wentBack(newestRun)
+      ? (every.findLast((run) => run.ordinal < newestRun.ordinal && !wentBack(run)) ?? null)
       : newestRun;
   const compacting = activeRun !== null && hidden(activeRun);
   const active = compacting ? null : activeRun;
@@ -1657,8 +1672,9 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     turn: compacting ? { ...turn, status: "ready" as const } : turn,
     withdrawn: (runId: string): boolean => {
       const run = byId.get(runId);
-      return run !== undefined && withdrawnRun(run);
+      return run !== undefined && wentBack(run);
     },
+    holds: (runId: string): boolean => byId.has(runId),
   };
 }
 
@@ -1810,7 +1826,7 @@ function engineThreadOf(
   if (conversation.kind !== "known") return null;
   const { header } = conversation.value;
   const conversationKey = engineConversationId(key);
-  const { runs, rootOf, cardOf, messagePlace, turnRunOf, latest, turn, withdrawn } = cardsOf(
+  const { runs, rootOf, cardOf, messagePlace, turnRunOf, latest, turn, withdrawn, holds } = cardsOf(
     read,
     conversationKey,
     header,
@@ -1894,6 +1910,8 @@ function engineThreadOf(
   );
   for (const item of items) {
     if (item.runId !== null && refusedTries.has(item.runId)) continue;
+    // Words that came back in a turn older than the window: its author's to take, drawn nowhere.
+    if (item.kind === "person" && item.back !== undefined && !holds(item.runId ?? "")) continue;
     const itsRun = runById.get(turnRunOf(item.runId) ?? "");
     const again =
       item.kind === "person" &&
@@ -2351,13 +2369,19 @@ export function wordsBackOf(
       if (item.takenBack === true && item.back === undefined) return [entry(true)];
       if (item.delivery.state !== "refused") return [];
       const own = runs.get(item.runId);
+      // Its turn is older than the window: the message says itself who may have it.
+      if (own === undefined && item.back !== undefined)
+        return [
+          {
+            ...entry(stoppedBack(item)),
+            ...(item.back.why === "stopped" ? { byAnother: true as const } : {}),
+          },
+        ];
       // A message folded into a later run's turn went, or went back, with that run.
       const run = own?.end?.kind === "folded" ? runs.get(own.end.into) : own;
       if (run === undefined) return [];
-      // The engine's own word where its run began as the agent's turn, with its words still here.
-      const stoppedInTurn =
-        run.startedAt !== null && item.back !== undefined && item.back.why !== "refused";
-      const withdrawn = withdrawnRun(run) || stoppedInTurn;
+      // The engine's own word also where its run was let in, or began as the agent's turn.
+      const withdrawn = withdrawnRun(run) || stoppedBack(item);
       const refused = run.state === "ended" && run.startedAt === null && run.end?.kind === "failed";
       if (withdrawn && !tookBack(run, item)) return [{ ...entry(true), byAnother: true }];
       if (withdrawn) return [entry(true)];

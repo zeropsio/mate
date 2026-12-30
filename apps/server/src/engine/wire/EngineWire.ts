@@ -78,7 +78,7 @@ import { atHead } from "../read/atHead.ts";
 import { Conversations } from "../Conversations.ts";
 import type { Command } from "../domain/command.ts";
 import { agentOwes } from "../domain/decide.sessions.ts";
-import { type ConversationState, lastEndedRun, noticeOf } from "../domain/state.ts";
+import { type ConversationState, lastEndedRun, noticeOf, returnedWords } from "../domain/state.ts";
 import { LiveBus, type LiveFrame } from "../LiveBus.ts";
 import { conversationRowOf } from "../read/conversationRow.ts";
 import { runStatusOf } from "../read/runState.ts";
@@ -337,6 +337,12 @@ export const sendFrom = (
 };
 /** A header as text: a subscriber is sent it again only when this changes. */
 const headerJson = Schema.encodeSync(Schema.fromJsonString(ConversationHeader));
+
+/** The messages whose words wait for their author's composer, wherever their run is. */
+const returnedItems = (state: ConversationState): ReadonlyArray<ItemId> =>
+  Object.values(state.runs).flatMap((run) =>
+    run.trigger.kind === "person" && returnedWords(run) ? [run.trigger.itemId] : [],
+  );
 
 export const headerOf = (state: ConversationState, now?: number): ConversationHeader => {
   const activeRun = state.activeRunId === null ? null : (state.runs[state.activeRunId] ?? null);
@@ -742,7 +748,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                             Effect.provideService(SqlClient.SqlClient, client),
                           )
                         : sentRuns,
-                      yield* pinned,
+                      [...(yield* pinned), ...returnedItems(state)],
                       conversation,
                       top,
                       input.groups ?? ENGINE_WIRE_BUDGETS.windowGroups,

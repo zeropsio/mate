@@ -435,6 +435,37 @@ it("PJ-WORDSBACK-INTURN: A message stopped as it waited in the agent's own turn 
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | (stoppedUnstarted(run) && → (false &&
+it("PJ-WORDSBACK-ADMITTED: A message stopped as it was let in goes back to its author and leaves no card, and one whose turn is older than the window is offered too; breaks: the words stand nowhere, or an empty stopped card stands where they were", () => {
+  const by = { kind: "person" as const, subject: "user-ben" };
+  const returned = {
+    delivery: { state: "refused", at: null },
+    back: { why: "stopped", by, at: 1 },
+  } as never;
+  const run2 = "thread-ada/r/2";
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1),
+      engineRun("thread-ada", 2, {
+        admittedAt: 1,
+        startedAt: null,
+        end: { kind: "stopped", by } as never,
+      }),
+    ],
+    items: [
+      personItem("thread-ada/r/0", 1, "The oldest", { seq: 0, ...(returned as object) }),
+      personItem(run1, 1, "Fix the footer", { seq: 1 }),
+      personItem(run2, 1, "Also the header", { seq: 2, ...(returned as object) }),
+    ],
+  });
+  expect(engineWordsBack.derive(readsOfState(state), key)).toMatchObject([
+    { text: "The oldest", withdrawn: true, byAnother: true },
+    { text: "Also the header", withdrawn: true, byAnother: true },
+  ]);
+  expect(thread(state)?.messages.map(({ text }) => text)).toEqual(["Fix the footer"]);
+  expect(thread(state)?.latestTurn?.turnId).toBe(run1);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (wordsBack && item.takenBack !== undefined && item.back?.why !== "refused") return null; → if (wordsBack && item.takenBack !== undefined) return null;
 it("PJ-WORDSBACK-INTURN-REFUSED: A message refused in the agent's own turn goes back to its author while that turn runs on, and stays where it was sent with why, also once a composer took it; a Try again takes it up; breaks: the words stand in no composer, or nobody reads why they were not delivered", () => {
   const why = "Your sign-in has expired.";

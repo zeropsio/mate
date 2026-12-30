@@ -477,7 +477,7 @@ const refusedSignIn = (run: number) =>
   prepared(run, { kind: "failed", reason: "Your sign-in has expired.", refused: true } as never);
 const noSession = settled(r(1), "session.open", { kind: "failed", reason: "no agent" });
 
-// witness: apps/server/src/engine/domain/evolve.ts | if (run.personBody?.back !== undefined && run.personBody.takenBack === undefined) → if (run.personBody?.back === null)
+// witness: apps/server/src/engine/domain/evolve.ts | if (returnedWords(run)) needed.add(run.id); → if (run.id === "") needed.add(run.id);
 it("ED-WORDS-KEPT: A waiting message somebody else's Stop cancels stays its author's until a composer took it, once; breaks: Ben's words are gone when Ana stops the conversation and Ben comes back to it a day later", () => {
   const stopped = [...running, { command: send("and the menu"), by: ben }, stop(2)];
   const later = Array.from({ length: 20 }, (_, at) => {
@@ -563,7 +563,52 @@ const ENDS: ReadonlyArray<
     [...running, { command: send("also"), by: ben }, stop(2)],
     { [itemId(r(2), 1)]: "stopped" },
   ],
-  ["a Stop as it is let in", [send("go"), stop(1)], {}],
+  ["a Stop as it is let in", [send("go"), stop(1)], { [itemId(r(1), 1)]: "withdrawn" }],
+  [
+    "another person's Stop as its session opens",
+    [{ command: send("go"), by: ben }, prepared(1), stop(1)],
+    { [itemId(r(1), 1)]: "stopped" },
+  ],
+  [
+    "another person's Stop as two sent as one are let in",
+    [
+      ...running,
+      { command: send("also"), by: ben },
+      { command: send("and"), by: ben },
+      turnEnded,
+      stop(3),
+    ],
+    { [itemId(r(2), 1)]: "stopped", [itemId(r(3), 1)]: "stopped" },
+  ],
+  [
+    "a Stop as a Try again is let in",
+    [send("go"), refusedSignIn(1), send("Try again.", { continues: r(1) }), stop(2)],
+    { [itemId(r(1), 1)]: "refused" },
+  ],
+  [
+    "a Stop, and its send then proves it never arrived",
+    [
+      send("go"),
+      prepared(1),
+      opened(1),
+      stop(),
+      signal({ kind: "session-exited", reason: "exit 137" }),
+      settled(r(1), "provider.send", { kind: "failed", reason: "gone", undelivered: true }),
+    ],
+    { [itemId(r(1), 1)]: "withdrawn" },
+  ],
+  [
+    "a Stop, and its send may have arrived",
+    [
+      send("go"),
+      prepared(1),
+      opened(1),
+      stop(),
+      signal({ kind: "session-exited", reason: "exit 137" }),
+      settled(r(1), "provider.send", { kind: "failed", reason: "gone", undelivered: "unknown" }),
+    ],
+    {},
+  ],
   [
     "its author stops the agent's own turn it waits in",
     [...waitsInOwnTurn(ana), stop(2), prepared(2), theirTurnEnded],

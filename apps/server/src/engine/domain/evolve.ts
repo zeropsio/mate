@@ -44,6 +44,7 @@ import {
   messageAbout,
   neverLetStart,
   passedOnAbout,
+  returnedWords,
   runAbout,
   withAbout,
   type ConversationState,
@@ -569,8 +570,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       }
       // Words that came back stay their author's until a composer took them.
       for (const run of Object.values(ended.runs)) {
-        if (run.personBody?.back !== undefined && run.personBody.takenBack === undefined)
-          needed.add(run.id);
+        if (returnedWords(run)) needed.add(run.id);
       }
       // What still asks a person keeps its turn and Draft, and a carried answer can ask again.
       for (const request of Object.values(ended.requests)) needed.add(request.runId);

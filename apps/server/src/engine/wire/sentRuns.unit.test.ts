@@ -597,3 +597,36 @@ it.effect(
       expect(yield* cardsOf).toEqual([undefined, expect.objectContaining({ more: false })]);
     }),
 );
+
+// witness: apps/server/src/engine/wire/EngineWire.ts | [...(yield* pinned), ...returnedItems(state)], → yield* pinned,
+it.effect(
+  "EW-RETURNED: An opening carries a message whose words came back though its turn is older than the window, until a composer took it; breaks: the author's words are lost on another device once ten turns passed",
+  () =>
+    Effect.gen(function* () {
+      const { world, opens } = yield* inWorld;
+      const answers = world.agent((provider, thread) =>
+        Effect.andThen(provider.say(thread, "Done."), provider.finish(thread)),
+      );
+      const returned = () =>
+        Effect.map(opens, (frame) =>
+          (frame.items as ReadonlyArray<Record<string, unknown>>).filter(({ back }) => back),
+        );
+      yield* world.tell({ _tag: "Send", text: "Build the menu." });
+      yield* world.tell({ _tag: "Send", text: "And the footer." });
+      yield* world.tell({ _tag: "Withdraw", runId: RunId.make(`${mate}/r/2`) });
+      yield* answers;
+      for (let turn = 0; turn < ENGINE_WIRE_BUDGETS.windowGroups + 1; turn += 1) {
+        yield* world.tell({ _tag: "Send", text: `More ${turn}` });
+        yield* answers;
+      }
+      const opening = yield* opens;
+      expect(
+        (opening.runs as ReadonlyArray<{ readonly id: string }>).map(({ id }) => id),
+      ).not.toContain(`${mate}/r/2`);
+      expect(yield* returned()).toMatchObject([
+        { text: "And the footer.", back: { why: "withdrawn" } },
+      ]);
+      yield* world.tell({ _tag: "TakeBack", itemId: `${mate}/r/2/i/1` as never });
+      expect(yield* returned()).toEqual([]);
+    }),
+);
