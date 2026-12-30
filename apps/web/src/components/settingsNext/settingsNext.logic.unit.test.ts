@@ -36,8 +36,8 @@ it("SNP1: The project address defaults to Overview, keeps detail keys on their t
       { tab: "mates", mate: "theo" },
     ],
     [
-      { tab: "mates", mate: "theo", sub: "tools", intent: "add-domain" },
-      { tab: "mates", mate: "theo", sub: "tools" },
+      { tab: "mates", mate: "theo", sub: "agents", intent: "add-domain" },
+      { tab: "mates", mate: "theo", sub: "agents" },
     ],
     [
       { tab: "mates", mate: "theo", sub: "addresses", intent: "add-domain" },

@@ -1,13 +1,21 @@
 import { validateGitSearch, type GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
 
-const settingsTabs = ["overview", "places", "mates", "access", "code", "links"] as const;
+const settingsTabs = [
+  "overview",
+  "places",
+  "mates",
+  "access",
+  "code",
+  "links",
+  "settings",
+] as const;
 export type SettingsTab = (typeof settingsTabs)[number];
 
 /** A Mate's pages in the column below its own: each a list or one thing's page (rule A). */
-const mateSubPages = ["persona", "tools", "addresses", "vault", "entries"] as const;
+const mateSubPages = ["agents", "persona", "addresses", "vault", "entries", "settings"] as const;
 export type MateSubPage = (typeof mateSubPages)[number];
 /** A place's pages in the column below Places. */
-export const placeSubPages = ["addresses", "vault"] as const;
+export const placeSubPages = ["addresses", "vault", "settings"] as const;
 export type PlaceSubPageId = (typeof placeSubPages)[number];
 
 /** A repository's page in our Git, as the Code tab opens it in the column. */
@@ -103,7 +111,6 @@ export function placePageLocation(groupId: string, place: string) {
   } as const;
 }
 
-/** Places, whose Dev card holds each Mate's card with its cost. */
 /** The project's Code tab: its repositories and where each one's code is kept. */
 export function codeTabLocation(groupId: string) {
   return { to: "/group/$groupId/settings", params: { groupId }, search: { tab: "code" } } as const;

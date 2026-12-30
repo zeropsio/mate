@@ -2,9 +2,12 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import type { ReactNode } from "react";
+import { ChevronLeftIcon } from "lucide-react";
+import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
+
+import { Button } from "./button";
 
 interface PageHeaderProps extends Omit<useRender.ComponentProps<"header">, "title" | "children"> {
   /**
@@ -19,6 +22,11 @@ interface PageHeaderProps extends Omit<useRender.ComponentProps<"header">, "titl
   readonly placeholder?: boolean;
   /** Where the page sits, above its title: its breadcrumb, each step a way back. */
   readonly trail?: ReactNode;
+  /**
+   * The page above it, as a link element: a chevron in the gutter beside the title, on a phone
+   * before it. A title with a way back is read whole on a phone, on as many lines as it takes.
+   */
+  readonly back?: ReactElement | undefined;
   /** A mark before the title: the Mate's face, the person, the page's icon. */
   readonly lead?: ReactNode;
   /** How many things the page lists, right after its title. */
@@ -57,6 +65,7 @@ function PageHeader({
   title,
   placeholder = false,
   trail,
+  back,
   lead,
   count,
   tag,
@@ -79,7 +88,26 @@ function PageHeader({
     </span>
   ) : null;
   const head = (
-    <span className={cn("flex min-w-0 items-start gap-3", stacked && "max-sm:flex-wrap")}>
+    <span
+      className={cn(
+        "flex min-w-0 items-start gap-3",
+        stacked && "max-sm:flex-wrap",
+        back !== undefined && "relative max-sm:gap-1",
+      )}
+    >
+      {back === undefined ? null : (
+        <span className="flex h-8 items-center max-sm:-ms-2 sm:absolute sm:end-full">
+          <Button
+            aria-label="Back"
+            data-slot="page-header-back"
+            render={back}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <ChevronLeftIcon aria-hidden="true" />
+          </Button>
+        </span>
+      )}
       {given(lead) ? (
         <span className="flex shrink-0 items-center" data-slot="page-header-lead">
           {lead}
@@ -95,6 +123,7 @@ function PageHeader({
           <Title
             className={cn(
               "m-0 min-w-0 truncate",
+              back !== undefined && "max-sm:text-wrap",
               panel
                 ? "text-emphasis"
                 : size === "display"

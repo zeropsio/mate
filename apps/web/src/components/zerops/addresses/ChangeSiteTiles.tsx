@@ -540,6 +540,7 @@ export function ChangeSiteTiles({
   said,
   open,
   narrow = false,
+  most,
   oneLine = false,
 }: {
   readonly place: ChangePlace;
@@ -559,6 +560,8 @@ export function ChangeSiteTiles({
   readonly open?: "more" | "addresses" | undefined;
   /** The row stands in a pop, as narrow as a phone's whatever the window: two tiles before `+N`. */
   readonly narrow?: boolean;
+  /** Tiles before `+N`, where the row has room for fewer than its kind: a Mate's row holds one. */
+  readonly most?: number | undefined;
   /** The row stays one line, long names cut in their tiles: a card's, which never changes its height. */
   readonly oneLine?: boolean;
 }) {
@@ -568,7 +571,7 @@ export function ChangeSiteTiles({
   const { row, cap } = useTilesThatStand({
     on: oneLine,
     parts,
-    most: phone || narrow ? TILE_CAP.narrow : TILE_CAP.wide,
+    most: most ?? (phone || narrow ? TILE_CAP.narrow : TILE_CAP.wide),
     said: JSON.stringify(
       parts.map((part) => [
         part.key,

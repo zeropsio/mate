@@ -406,7 +406,7 @@ function ExistingMatePage({
             />
           </Suspense>
         )
-      ) : sub === "tools" ? (
+      ) : sub === "agents" ? (
         controlsEnvironment === undefined ? null : (
           <Suspense fallback={<Loading label="Reading tools" shape="rows" />}>
             <McpPanel

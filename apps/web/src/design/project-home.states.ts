@@ -49,9 +49,10 @@ export default {
     { id: "places-kettle", label: "Kettle · Places", shows: "places" },
     { id: "mates-kettle", label: "Kettle · Mates", shows: "mates" },
     { id: "mate-harbor", shows: "mates", label: "Harbor shop · Finch's settings" },
-    { id: "mate-harbor-tools", shows: "mates", label: "Harbor shop · Finch's Tools page" },
+    { id: "mate-harbor-tools", shows: "mates", label: "Harbor shop · Finch's agents" },
     { id: "access-kettle", label: "Kettle · Access", shows: "access" },
     { id: "code-kettle", label: "Kettle · Code", shows: "code" },
     { id: "links-kettle", label: "Kettle · Public links", shows: "links" },
+    { id: "settings-kettle", label: "Kettle · Project settings", shows: "settings" },
   ],
 } as const;

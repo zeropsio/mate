@@ -33,10 +33,11 @@ import type { MateFaceReading } from "./MatesView";
 /** A Mate's pages below its own, as their rows and trails name them. */
 export const MATE_SUB_PAGE_TITLES = {
   persona: "Persona",
-  tools: "Tools",
+  agents: "Agents",
   addresses: "Addresses",
   vault: "Vault",
   entries: "Who came in",
+  settings: "Settings",
 } as const satisfies Record<MateSubPage, string>;
 
 /** A press the page draws: its words, whether it can be pressed now, and what it runs. */
@@ -289,7 +290,7 @@ export function MateHowItWorks({
               ),
           },
           {
-            id: "tools" as const,
+            id: "agents" as const,
             line:
               tools === undefined ? (
                 <Loading label="Reading tools" shape="line" />

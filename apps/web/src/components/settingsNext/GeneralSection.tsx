@@ -2,14 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
-import { List } from "~/components/ui/list";
-import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
 import { PageBody } from "~/components/ui/page";
 import { ZeropsRenameProjectDialog } from "~/components/zerops/ZeropsRenameProjectDialog";
 import { FollowSettingsFold } from "~/components/zerops/FollowSettings";
+
+import { PageRow, PageRows } from "./pageRows";
 
 /**
  * The project's own settings, all folded shut under Advanced: How changes move, then the project
@@ -31,61 +30,53 @@ export function GeneralSection({
     <PageBody data-settings-general="">
       <FollowSettingsFold level={{ level: "application", appId: groupId }}>
         <Section level={3} title="Project">
-          <Card size="rows">
-            <List>
-              <Row
-                control={
-                  actions.includes("rename") ? (
-                    <Button
-                      disabled={name === undefined}
-                      onClick={() => setRenaming(true)}
-                      size="sm"
-                      variant="secondary"
-                    >
-                      Rename…
-                    </Button>
-                  ) : undefined
+          <PageRows>
+            <PageRow
+              end={
+                actions.includes("rename") ? (
+                  <Button
+                    disabled={name === undefined}
+                    onClick={() => setRenaming(true)}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    Rename…
+                  </Button>
+                ) : undefined
+              }
+              line={
+                actions.length === 0 ? "Only an Owner or Admin renames or deletes it" : undefined
+              }
+              title={
+                name === undefined ? (
+                  <Skeleton className="h-2.5 w-36 max-w-full" surface="card" />
+                ) : (
+                  name
+                )
+              }
+            />
+            {actions.includes("delete") ? (
+              <PageRow
+                end={
+                  <Button
+                    render={
+                      <Link
+                        params={{ projectKey: groupId }}
+                        search={{}}
+                        to="/projects/$projectKey/delete"
+                      />
+                    }
+                    size="sm"
+                    variant="destructive-ghost"
+                  >
+                    Delete project…
+                  </Button>
                 }
-                controlStays
-                line={
-                  actions.length === 0 ? "Only an Owner or Admin renames or deletes it" : undefined
-                }
-                lineWraps
-                size="sm"
-                title={
-                  name === undefined ? (
-                    <Skeleton className="h-2.5 w-36 max-w-full" surface="card" />
-                  ) : (
-                    name
-                  )
-                }
+                line="Its Mates go; you choose which places and code go too"
+                title="Delete"
               />
-              {actions.includes("delete") ? (
-                <Row
-                  control={
-                    <Button
-                      render={
-                        <Link
-                          params={{ projectKey: groupId }}
-                          search={{}}
-                          to="/projects/$projectKey/delete"
-                        />
-                      }
-                      size="sm"
-                      variant="destructive-ghost"
-                    >
-                      Delete project…
-                    </Button>
-                  }
-                  controlStays
-                  line="Its Mates go; you choose which places and code go too"
-                  lineWraps
-                  size="sm"
-                  title="Delete"
-                />
-              ) : null}
-            </List>
-          </Card>
+            ) : null}
+          </PageRows>
         </Section>
       </FollowSettingsFold>
       {renaming && name !== undefined ? (

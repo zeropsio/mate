@@ -40,7 +40,6 @@ export function PlacePageLink({
   return <Link {...anchor} {...placeLocation(groupId, place, sub, addresses)} />;
 }
 
-/** Places, whose Dev card holds the Mate's card. */
 /** A row's way to one of a Mate's pages; a row renders it as its anchor. */
 export function MatePageLink({
   groupId,

@@ -1731,7 +1731,7 @@ export const projectHomeFixtures = {
   "overview-harbor-deleting": stoppedOverview({}, "DELETING"),
   // Finch's settings in a project whose current Mate is otherwise Juno, the viewer's own.
   "mate-harbor": stoppedOverview({ tab: "mates", mate: "harbor-finch" }),
-  "mate-harbor-tools": stoppedOverview({ tab: "mates", mate: "harbor-finch", sub: "tools" }),
+  "mate-harbor-tools": stoppedOverview({ tab: "mates", mate: "harbor-finch", sub: "agents" }),
   // Its Stage's setup failed: the card stands under the step, with its Dismiss.
   "overview-setup": kettle({}, false, noOpenRelease, stageSetupFailed),
   "places-kettle": kettle({ tab: "places" }),
@@ -1739,6 +1739,7 @@ export const projectHomeFixtures = {
   "access-kettle": kettle({ tab: "access" }),
   "code-kettle": kettle({ tab: "code" }),
   "links-kettle": kettle({ tab: "links" }),
+  "settings-kettle": kettle({ tab: "settings" }),
 };
 
 /** Kettle's page as each read lands: all held at once, a cold load, a slow one. */

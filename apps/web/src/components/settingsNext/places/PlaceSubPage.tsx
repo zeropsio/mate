@@ -18,6 +18,7 @@ import type { placeSubPage } from "./places.logic";
 const TITLES = {
   addresses: CHANGE_SITES_WORDS.addressesHome,
   vault: "Vault",
+  settings: "Settings",
 } satisfies Record<PlaceSubPageId, string>;
 
 /** A place's Addresses or Vault as a page under Places, its trail leading back to the place. */
