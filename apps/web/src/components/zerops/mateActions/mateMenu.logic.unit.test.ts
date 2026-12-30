@@ -315,9 +315,9 @@ it("MMO-STAGE: A Mate's menu offers the stage presses its stage's state allows: 
     offered({ follows: false, may: ["follow", "update"], behind: true }),
   ]).toEqual([
     [],
-    ["Keep merged app as it is"],
-    ["Update merged app", "Keep merged app up to date"],
-    ["Update merged app (out of date)", "Keep merged app up to date"],
+    ["Keep its app as it is"],
+    ["Update its app", "Keep its app up to date"],
+    ["Update its app (out of date)", "Keep its app up to date"],
   ]);
 });
 

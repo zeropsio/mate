@@ -5,6 +5,7 @@ import { firstAddress } from "../addressFirst.ts";
 import type { AppAddress } from "../placeAddresses.ts";
 import { OUTSIDE_MATE, type GroupFlowProduction } from "../groupFlow.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
+import { MAIN_PREVIEW_WORDS } from "../mainPreview.ts";
 import { PHASE_WORDS, PLACE_STATE_WORDS, PLACE_WORDS, WORK_PLACE_WORDS } from "../phaseWords.ts";
 import { RELEASE_STATUS_UNKNOWN, releaseUnknownWords } from "../release.ts";
 import type { ReleaseFailure } from "../releaseFacts.ts";
@@ -324,9 +325,10 @@ export function placeStandingLine(
     : { ...line, tier: place.kind, title: environmentTitle("stage", place.name), address };
 }
 
-/** A line that opens on its place's stop word says the place's name there instead. */
-function placeNamedLine(line: ReadonlyArray<string>, place: AppAddress["place"]) {
-  return line[0] === PHASE_WORDS[place] ? [PLACE_WORDS[place], ...line.slice(1)] : line;
+/** A place by its own name: a Mate's main preview is "<Mate>’s app", or its stop's word unnamed. */
+function placeName({ place, mate }: Pick<AppAddress, "place" | "mate">): string {
+  if (place !== "main") return PLACE_WORDS[place];
+  return mate === undefined ? PHASE_WORDS.main : MAIN_PREVIEW_WORDS.title(mate.name);
 }
 
 /** Keep the place names at the address while using the version and URL reported by HQ. */
@@ -334,10 +336,12 @@ export function namedAddress(address: AppAddress): AppAddress {
   const { place, kind, tab, line } = address;
   if (kind === "crew") return address;
   const phase = PHASE_WORDS[place];
+  const name = placeName(address);
   return {
     ...address,
-    tab: tab.startsWith(phase) ? PLACE_WORDS[place] + tab.slice(phase.length) : tab,
-    line: placeNamedLine(line, place),
+    tab: tab.startsWith(phase) ? name + tab.slice(phase.length) : tab,
+    // A line that opens on its place's stop word says the place's name there instead.
+    line: line[0] === phase ? [name, ...line.slice(1)] : line,
   };
 }
 

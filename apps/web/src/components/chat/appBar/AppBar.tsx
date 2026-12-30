@@ -234,7 +234,7 @@ function PlaceMenu({
   readonly label: string;
   /** Its name gives way where the bar is short; else it keeps its width. */
   readonly shrinks?: boolean;
-  /** Its menu's last rows stand in one group with the pages' first (Merged app beside Browser). */
+  /** Its menu's last rows stand in one group with the pages' first (its app beside Browser). */
   readonly joins?: boolean;
   readonly look: (chevron: ReactNode) => ReactNode;
   readonly menu: ((close: () => void) => ReactNode) | null;
@@ -345,7 +345,7 @@ function MatePlaceMenu({
                   <MenuSub defaultOpen={openMain}>
                     <MenuSubTrigger density="roomy">
                       <GlobeIcon />
-                      {MAIN_PREVIEW_WORDS.section}
+                      {MAIN_PREVIEW_WORDS.title(mate.name)}
                     </MenuSubTrigger>
                     <MenuSubPopup aria-label={MAIN_PREVIEW_WORDS.title(mate.name)} width="fit">
                       <LeaveDialogContext value={close}>

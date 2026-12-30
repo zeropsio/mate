@@ -179,11 +179,6 @@ it("ZV-MAINBEHINDBY: A held main preview counts the changes merged after the one
   ]).toEqual([2, 2, undefined, undefined, undefined, undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/mainPreview.ts | code, in ${mate}'s workspace.` → code, in ${mate}'s project.`
-it("ZV-MAINIS: A Mate's main preview says what it runs and where, the app's merged code in the Mate's workspace, and never how it stands, which its badge says (#1214); breaks: the line claims every merged change next to N changes behind", () => {
-  expect(MAIN_PREVIEW_WORDS.is("Kit")).toBe("Your app's merged code, in Kit's workspace.");
-});
-
 // witness: packages/client-runtime/src/zerops/repoState.ts | mirror == null ? [] : [{ repo: name, branch: main.branch }] → mirror == null ? [] : [{ repo: name, branch: "main" }]
 it("ZV-FOLLOWS: Connecting GitHub names the default branch Mate's main follows for each repository HQ mirrors, as HQ names it, and says a push there counts as a merge; a repository kept on no GitHub names none and says the rule alone; breaks: a repository whose default branch is press reads as following a main GitHub never had", () => {
   const follows = mainBranchesOf([

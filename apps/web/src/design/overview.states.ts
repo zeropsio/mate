@@ -33,7 +33,7 @@ export default {
       label: "A busy day where Juno's merge is answered 4 s in",
       shows: "known",
     },
-    { id: "asks-service", label: "One service for the merged app", shows: "known" },
+    { id: "asks-service", label: "One service for a Mate’s app", shows: "known" },
     { id: "asks-services", label: "Two services from two changes", shows: "known" },
     { id: "asks-service-failed", label: "Zerops could not create the service", shows: "known" },
     { id: "asks-3", label: "Three asks in one project", shows: "known" },

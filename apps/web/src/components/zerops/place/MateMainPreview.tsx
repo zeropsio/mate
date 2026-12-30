@@ -1,14 +1,12 @@
 /**
- * A Mate's main preview (`mateMainPreviewOf`): its own running copy of everything merged, which it
- * builds each change on top of. Said where it appears: one plain line of what it is, how it stands
- * (Up to date, or Behind main with its Update), its tiles, or, its Mate stopped, that it is with the
- * Mate's Start for whoever its page offers it to, then one press to the Mate's work, the
- * panel its app bar's "<Mate>'s work" opens. A part that builds or did not
- * build says so on its tile; with nothing merged, or running with no address to open, one line
- * says so. Its card's door opens it as a pop (`form="pop"`), titled with the Mate's name; its own
- * page draws it as its section; the Mate's menu holds the pop as its second level (`form="menu"`),
- * titled without the name the menu says around it. A press that
- * leads elsewhere (a tile, its tasks) closes the pop or menu holding it (`LeaveDialogContext`).
+ * A Mate's main preview (`mateMainPreviewOf`), read as **<Mate>'s app**: its own running copy of
+ * everything merged, which it builds each change on top of. Its own page draws it as a row of its
+ * top card (`form="row"`): a dot for how it stands, one line (what it is while it runs all of it,
+ * how many changes it lacks with its Update, or what is wrong) and its app's buttons at the row's
+ * end. Its card's door opens it as a pop (`form="pop"`), and the Mate's menu holds the pop as its
+ * second level (`form="menu"`): the same answer with its tiles, then one press to the Mate's work.
+ * A press that leads elsewhere (a tile, its tasks) closes the pop or menu holding it
+ * (`LeaveDialogContext`).
  */
 import {
   mateMainPreviewOf,
@@ -19,20 +17,24 @@ import { mateStoppedWords } from "@t3tools/client-runtime/zerops/mateWord";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { ChevronRightIcon, SquareKanbanIcon } from "lucide-react";
 import { Atom } from "effect/reactivity";
-import { useContext, useMemo } from "react";
+import { countWords } from "@t3tools/shared/listWords";
+import { useContext, useMemo, type ReactNode } from "react";
 
 import { useServiceAnswers } from "../ServiceAnswers";
 import { Spinner } from "~/components/ui/spinner";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
-import { Section } from "~/components/ui/section";
 import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
-import { useMateOpenTaskCount } from "~/components/chat/appBar/projectTaskReads";
+import { useMateTaskCounts } from "~/components/chat/appBar/projectTaskReads";
+import { PageRow, RowOpens, RowSeat } from "~/components/settingsNext/pageRows";
+import { Dot } from "~/components/ui/dot";
+import { LogoTile } from "~/components/ui/logo-tile";
+import { Skeleton } from "~/components/ui/skeleton";
+import { useProjectName } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useOpenMateTasks } from "~/zerops/mateTasksAsk";
 import { useMainPreviewUpdate, type MainPreviewUpdate } from "~/zerops/useMainPreviewUpdate";
@@ -74,14 +76,6 @@ function MainPreviewState({
             <span className="whitespace-normal wrap-anywhere">{read.services.badge}</span>
           </Badge>
         )}
-      </Text>
-    );
-  if (read.standing === "current")
-    return (
-      <Text variant="meta">
-        <Badge dot tone="success">
-          {MAIN_PREVIEW_WORDS.current}
-        </Badge>
       </Text>
     );
   if (read.standing === "unknown")
@@ -175,13 +169,14 @@ function MainPreviewBody({
 }) {
   const openTasks = useOpenMateTasks();
   const leave = useContext(LeaveDialogContext);
-  const tasks = useMateOpenTaskCount(groupId, mateProjectId);
+  const tasks = useMateTaskCounts(groupId, mateProjectId).open;
+  const project = useProjectName(groupId);
   // Its words name the Mate: until its project's Mates are read, it holds its place.
   if (read.name === "" || read.standing === "reading")
     return (
       <Loading
         className="flex h-7 items-center"
-        label={MAIN_PREVIEW_WORDS.section}
+        label={MAIN_PREVIEW_WORDS.title(read.name)}
         quiet
         shape="line"
       />
@@ -191,9 +186,9 @@ function MainPreviewBody({
       {/* What runs is said only where it does: a Mate main does not run on yet says that alone. */}
       {read.standing === "needs" && read.services ? (
         <ServiceAsk projectId={mateProjectId} services={read.services} />
-      ) : read.unrun === undefined ? (
+      ) : read.standing === "current" && read.sites !== undefined ? (
         <Text render={<p />} variant="description">
-          {MAIN_PREVIEW_WORDS.is(read.name)}
+          {MAIN_PREVIEW_WORDS.is(project)}
         </Text>
       ) : null}
       {read.services || trouble === null ? null : <Failure cause={trouble} size="line" />}
@@ -243,8 +238,8 @@ function MainPreviewBody({
 }
 
 /**
- * A Mate's main preview: its card's pop (`pop`), the Mate's menu's second level (`menu`), or the
- * section of its own page (`page`).
+ * A Mate's main preview: its own page's row (`row`), its card's pop (`pop`), or the Mate's menu's
+ * second level (`menu`).
  */
 export function MateMainPreview({
   groupId,
@@ -253,7 +248,7 @@ export function MateMainPreview({
 }: {
   readonly groupId: string;
   readonly mateProjectId: string;
-  readonly form: "pop" | "menu" | "page";
+  readonly form: "pop" | "menu" | "row";
 }) {
   const orgId = useAccountOrgId();
   const key = useMemo(
@@ -262,32 +257,208 @@ export function MateMainPreview({
   );
   const read = useProjection(mateMainPreviewOf, key, READING);
   const update = useMainPreviewUpdate(mateProjectId);
-  const state = <MainPreviewState read={read} update={update} />;
-  const body = (
-    <MainPreviewBody
-      groupId={groupId}
-      mateProjectId={mateProjectId}
-      read={read}
-      trouble={update.trouble}
-    />
-  );
-  if (form === "page")
+  if (form === "row")
     return (
-      <Section action={state} title={MAIN_PREVIEW_WORDS.section}>
-        <Card size="md">{body}</Card>
-      </Section>
+      <MainPreviewRow groupId={groupId} mateProjectId={mateProjectId} read={read} update={update} />
     );
   return (
     <div className="grid w-96 max-w-full min-w-0 gap-3" data-zerops-surface="mate-main-preview">
       <div className="flex min-h-6 min-w-0 flex-wrap items-center justify-between gap-3">
         <Text render={<h3 />} truncate variant="heading">
-          {read.name === "" || form === "menu"
-            ? MAIN_PREVIEW_WORDS.section
-            : MAIN_PREVIEW_WORDS.title(read.name)}
+          {read.name === "" ? null : MAIN_PREVIEW_WORDS.title(read.name)}
         </Text>
-        {state}
+        <MainPreviewState read={read} update={update} />
       </div>
-      {body}
+      <MainPreviewBody
+        groupId={groupId}
+        mateProjectId={mateProjectId}
+        read={read}
+        trouble={update.trouble}
+      />
     </div>
   );
 }
+
+/** Its mark in the row's seat, by how it stands. */
+function standingMark(read: MainPreviewRead): ReactNode {
+  switch (read.standing) {
+    case "reading":
+      return null;
+    case "none":
+    case "stopped":
+      return <Dot hollow tone="neutral" />;
+    case "creating":
+    case "building":
+      return <Spinner size="xs" />;
+    case "needs":
+    case "behind":
+      return <Dot tone="warning" />;
+    case "failed":
+      return <Dot tone="danger" />;
+    case "unknown":
+      return <Dot tone="neutral" />;
+    case "current":
+      return <Dot tone="success" />;
+  }
+}
+
+/** Its one line: what it is while it runs all of it, else what it lacks or what is wrong. */
+function standingLine(read: MainPreviewRead, project: string | undefined): ReactNode {
+  switch (read.standing) {
+    case "reading":
+      return undefined;
+    case "none":
+      return read.unrun === undefined
+        ? MAIN_PREVIEW_WORDS.none
+        : read.unrun === "noPart"
+          ? MAIN_PREVIEW_WORDS.noPart
+          : MAIN_PREVIEW_WORDS.notYet(read.name);
+    case "stopped":
+      return `${mateStoppedWords(read.name)}.`;
+    case "needs":
+    case "creating":
+      return read.services?.badge;
+    case "behind":
+      return read.behindBy === undefined
+        ? MAIN_PREVIEW_WORDS.behind
+        : MAIN_PREVIEW_WORDS.behindBy(read.behindBy);
+    case "failed":
+      return <span className="text-status-failed-text">{MAIN_PREVIEW_WORDS.failed}</span>;
+    case "building":
+      return MAIN_PREVIEW_WORDS.updating;
+    case "unknown":
+      return MAIN_PREVIEW_WORDS.unknown;
+    case "current":
+      return read.sites === undefined
+        ? MAIN_PREVIEW_WORDS.noAddress
+        : MAIN_PREVIEW_WORDS.is(project);
+  }
+}
+
+/**
+ * "<Mate>’s app" on its page: always the top card's row after its work, whatever its state. Behind
+ * it offers Update, the dark press, beside its buttons; asked for services, what it asks stands
+ * under its words with its presses; an Update that failed says why in red in its line's place.
+ */
+function MainPreviewRow({
+  groupId,
+  mateProjectId,
+  read,
+  update,
+}: {
+  readonly groupId: string;
+  readonly mateProjectId: string;
+  readonly read: MainPreviewRead;
+  readonly update: MainPreviewUpdate;
+}) {
+  const project = useProjectName(groupId);
+  const behind = read.standing === "behind" && read.update !== "no";
+  const runs = read.standing !== "stopped" && read.standing !== "none" && read.sites !== undefined;
+  return (
+    <PageRow
+      aria-busy={read.standing === "reading" ? "true" : undefined}
+      below={
+        read.standing === "needs" && read.services ? (
+          <ServiceAsk projectId={mateProjectId} services={read.services} />
+        ) : undefined
+      }
+      end={
+        runs && read.sites !== undefined ? (
+          <ChangeSiteTiles most={1} oneLine parts={read.sites.changed} place={read.sites.place} />
+        ) : undefined
+      }
+      fix={
+        behind ? (
+          <Button
+            disabled={update.updating || read.update === "held"}
+            onClick={update.update}
+            size="sm"
+            variant="primary"
+          >
+            {update.updating ? MAIN_PREVIEW_WORDS.updating : MAIN_PREVIEW_WORDS.update}
+          </Button>
+        ) : undefined
+      }
+      lead={<RowSeat>{standingMark(read)}</RowSeat>}
+      line={
+        read.standing === "reading" ? (
+          <Loading className="flex h-5 items-center" label="Reading" quiet shape="line" />
+        ) : update.trouble !== null && !read.services ? (
+          <span className="text-status-failed-text">{update.trouble}</span>
+        ) : (
+          standingLine(read, project)
+        )
+      }
+      title={
+        read.name === "" ? (
+          <Skeleton className="h-2.5 w-24" surface="card" />
+        ) : (
+          MAIN_PREVIEW_WORDS.title(read.name)
+        )
+      }
+    />
+  );
+}
+
+/**
+ * "<Mate>’s work" on its page, the top card's row before its app: its Drafts and those in review
+ * ("2 Drafts, 1 in review"); it opens what its tasks button opens.
+ */
+export function MateWorkRow({
+  groupId,
+  mateProjectId,
+  name,
+}: {
+  readonly groupId: string;
+  readonly mateProjectId: string;
+  readonly name: string;
+}) {
+  const openTasks = useOpenMateTasks();
+  const { read, drafts, review } = useMateTaskCounts(groupId, mateProjectId);
+  const said = [
+    drafts === 0 ? null : countWords(drafts, "Draft"),
+    review === 0 ? null : `${String(review)} in review`,
+  ].filter((part) => part !== null);
+  return (
+    <MateWorkRowView
+      line={
+        !read ? (
+          <Loading className="flex h-5 items-center" label="Reading" quiet shape="line" />
+        ) : said.length === 0 ? (
+          MATE_WORK_WORDS.none
+        ) : (
+          said.join(", ")
+        )
+      }
+      name={name}
+      onPress={() => openTasks(mateProjectId)}
+    />
+  );
+}
+
+/** The work row as it is drawn: the Mate's name, what is open, and the press that opens it. */
+export function MateWorkRowView({
+  name,
+  line,
+  onPress,
+}: {
+  readonly name: string;
+  readonly line: ReactNode;
+  readonly onPress: () => void;
+}) {
+  return (
+    <PageRow
+      end={<RowOpens />}
+      lead={
+        <LogoTile>
+          <SquareKanbanIcon />
+        </LogoTile>
+      }
+      line={line}
+      onPress={onPress}
+      title={MATE_BAR_WORDS.work(name)}
+    />
+  );
+}
+
+const MATE_WORK_WORDS = { none: "Nothing open" } as const;

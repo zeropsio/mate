@@ -18,15 +18,23 @@ import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
+  AudioLinesIcon,
   Building2Icon,
   DramaIcon,
   EllipsisIcon,
   PenLineIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  use,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
-import { SettingsPanelPage } from "~/components/RightPanelPage";
 import {
   PanelFailure,
   PanelGroup,
@@ -37,11 +45,16 @@ import {
 } from "~/components/sidePanel/PanelPageParts";
 import { useEnvironment } from "~/state/environments";
 import { Failure } from "~/components/ui/failure";
+import { PageRow, PageRows } from "~/components/settingsNext/pageRows";
+import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { askConfirm } from "~/confirmDialog";
 import { cn } from "~/lib/utils";
 import { serverEnvironment } from "~/state/server";
 import { useOrgPersonaTemplates } from "~/zerops/usePersonaTemplates";
+import { useMateSound } from "~/zerops/voice/useVoicePages";
+import { VOICE_SOUNDS } from "~/zerops/voice/voice.logic";
+import { VoicePick } from "~/components/voice/voiceFields";
 
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
@@ -83,8 +96,6 @@ import {
 } from "./useWriteMatePersona";
 
 const PERSONA_PAGE_WORDS = {
-  title: "Persona",
-  line: (mate: MateName) => `How ${mate ?? "this Mate"} works with you, and what it focuses on.`,
   reading: "The persona",
   none: "No persona",
   noneLine: (mate: MateName) => `${mateLeads(mate)} works its own way.`,
@@ -136,6 +147,8 @@ const PERSONA_PAGE_WORDS = {
   writeFailed: "Couldn't save the persona:",
   deleteFailed: "Couldn't delete the persona:",
   unanswered: (mate: MateName) => `${mateLeads(mate)} is not answering.`,
+  voice: "Voice",
+  sounds: "How it sounds",
 } as const;
 
 /**
@@ -144,14 +157,57 @@ const PERSONA_PAGE_WORDS = {
  */
 export type PersonaPresentation = "panel" | "page";
 
+/** Drawn as a page under a Mate: its groups are the page's sections, 48 px apart. */
+const OnPage = createContext(false);
+
+/** A group of the page: the side panel's, or on a page, one of its sections. */
+function Group({
+  title,
+  action,
+  bare = false,
+  children,
+  ...data
+}: {
+  readonly title: ReactNode;
+  readonly action?: ReactNode;
+  /** On a page it stands first, under no heading: the persona in use. */
+  readonly bare?: boolean;
+  readonly children: ReactNode;
+} & { readonly [name: `data-${string}`]: string | undefined }) {
+  const page = use(OnPage);
+  if (page && bare) return children;
+  return page ? (
+    <Section action={action} title={title}>
+      {children}
+    </Section>
+  ) : (
+    <PanelGroup action={action} title={title} {...data}>
+      {children}
+    </PanelGroup>
+  );
+}
+
+/** The page's groups: the side panel's scrolling body, or on a page its sections' column. */
+function Body({ children }: { readonly children: ReactNode }) {
+  return use(OnPage) ? (
+    <div className="flex min-w-0 flex-col gap-12">{children}</div>
+  ) : (
+    <PanelPageBody>{children}</PanelPageBody>
+  );
+}
+
 export function PersonaPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly mate: MateName;
   /** Choosing and editing it are its operator's (`mateReach`): anyone else reads it. */
   readonly writable: boolean;
   readonly presentation: PersonaPresentation;
+  /** On a page, its line with the page's one press. */
+  readonly top?: ((press: ReactNode) => ReactNode) | undefined;
 }) {
   const { environmentId, mate } = props;
+  // On a page its voice stands last, for the person who can call it.
+  const sound = useMateSound(environmentId);
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const feeds = useAtomValue(mateFeedReadsAtom);
   const connection = useEnvironment(environmentId)?.connection.phase;
@@ -181,6 +237,17 @@ export function PersonaPanel(props: {
       onReadOrgAgain={org.retry}
       onReadMateAgain={() => feeds?.retry({ family: "mateServerConfig", environmentId, input: {} })}
       presentation={props.presentation}
+      top={props.top}
+      voice={
+        props.presentation === "page" && sound !== null ? (
+          <VoicePick
+            choices={VOICE_SOUNDS}
+            name={`${mate ?? "This Mate"}’s voice`}
+            onPick={sound.pick}
+            value={sound.sound}
+          />
+        ) : undefined
+      }
       unanswered={connection === "offline" || connection === "error"}
       onSaveAsOrg={templates.save}
       org={org}
@@ -234,9 +301,12 @@ export function PersonaPanelBody(
     readonly onReadMateAgain: () => void;
     readonly writable: boolean;
     readonly presentation: PersonaPresentation;
+    readonly top?: ((press: ReactNode) => ReactNode) | undefined;
+    readonly voice?: ReactNode;
   },
 ) {
   const { mate, reading, org } = props;
+  const onPage = props.presentation === "page";
   const persona = reading?.persona ?? null;
   const model = useMemo(
     () => personaPage({ mate, reading, premade: PREMADE_PERSONA_TEMPLATES, org }),
@@ -322,19 +392,37 @@ export function PersonaPanelBody(
       <FailureLine message={failure.message} onRetry={failure.retry} />
     ) : null;
 
-  /** The page's frame; in Settings, under the sub-page's trail (`MateSettingsPage`), with its title. */
-  const frame = (body: ReactNode, mark: string) => {
+  /**
+   * The page's frame; on a page under the Mate, its line with `press` first and its voice last,
+   * the groups its sections.
+   */
+  const frame = (body: ReactNode, mark: string, press: ReactNode = null) => {
     const page = (
       <div className="contents" data-persona-panel={mark}>
         {body}
       </div>
     );
-    return props.presentation === "panel" ? (
-      page
-    ) : (
-      <SettingsPanelPage line={PERSONA_PAGE_WORDS.line(mate)} title={PERSONA_PAGE_WORDS.title}>
+    if (props.presentation === "panel") return page;
+    return (
+      <OnPage value={true}>
+        {props.top?.(press)}
         {page}
-      </SettingsPanelPage>
+        {props.voice === undefined ? null : (
+          <Section title={PERSONA_PAGE_WORDS.voice}>
+            <PageRows>
+              <PageRow
+                end={props.voice}
+                lead={
+                  <LogoTile>
+                    <AudioLinesIcon aria-hidden="true" />
+                  </LogoTile>
+                }
+                title={PERSONA_PAGE_WORDS.sounds}
+              />
+            </PageRows>
+          </Section>
+        )}
+      </OnPage>
     );
   };
 
@@ -352,9 +440,9 @@ export function PersonaPanelBody(
 
   if (!props.writable) {
     return frame(
-      <PanelPageBody>
+      <Body>
         <ReadPersona mate={mate} persona={persona} summary={model.persona} />
-      </PanelPageBody>,
+      </Body>,
       "read",
     );
   }
@@ -362,7 +450,7 @@ export function PersonaPanelBody(
   const motion = moved ? "animate-rise-in motion-reduce:animate-run-fade" : undefined;
   if (view.kind === "editor") {
     return frame(
-      <PanelPageBody>
+      <Body>
         <div
           className={cn("flex flex-col gap-3", motion)}
           key={`editor:${String(view.session)}`}
@@ -408,7 +496,7 @@ export function PersonaPanelBody(
             </div>
           </PanelRows>
         </div>
-      </PanelPageBody>,
+      </Body>,
       "",
     );
   }
@@ -428,9 +516,18 @@ export function PersonaPanelBody(
       </Button>
     ) : null;
   return frame(
-    <PanelPageBody>
-      <div className={cn("flex flex-col gap-7", motion)} key="list" ref={rootRef}>
-        <PanelGroup action={writeOwn} data-persona-group="current" title={PERSONA_PAGE_WORDS.inUse}>
+    <Body>
+      <div
+        className={cn("flex flex-col", onPage ? "gap-12" : "gap-7", motion)}
+        key="list"
+        ref={rootRef}
+      >
+        <Group
+          action={onPage ? undefined : writeOwn}
+          bare
+          data-persona-group="current"
+          title={PERSONA_PAGE_WORDS.inUse}
+        >
           {model.persona === null || persona === null ? (
             <NoPersona mate={mate} />
           ) : (
@@ -448,9 +545,9 @@ export function PersonaPanelBody(
               summary={model.persona}
             />
           )}
-        </PanelGroup>
+        </Group>
         {model.kept === null ? null : (
-          <PanelGroup data-persona-group="written" title={PERSONA_WORDS.writtenFor(mate)}>
+          <Group data-persona-group="written" title={PERSONA_WORDS.writtenFor(mate)}>
             <PanelRows>
               <Row
                 aria-disabled={pending !== null || undefined}
@@ -466,10 +563,10 @@ export function PersonaPanelBody(
                 title={model.kept.name}
               />
             </PanelRows>
-          </PanelGroup>
+          </Group>
         )}
         {model.groups.map((group) => (
-          <PanelGroup
+          <Group
             action={
               group.source === "org" && org.mayWrite ? (
                 <Button onClick={props.onManageTemplates} size="sm" variant="ghost">
@@ -491,11 +588,12 @@ export function PersonaPanelBody(
               orgName={org.orgName}
               rows={group.rows}
             />
-          </PanelGroup>
+          </Group>
         ))}
       </div>
-    </PanelPageBody>,
+    </Body>,
     "",
+    writeOwn,
   );
 }
 
@@ -571,7 +669,7 @@ function ReadPersona(props: {
 }) {
   const { mate, persona, summary } = props;
   return (
-    <PanelGroup data-persona-group="current" title={PERSONA_PAGE_WORDS.inUse}>
+    <Group bare data-persona-group="current" title={PERSONA_PAGE_WORDS.inUse}>
       {summary === null || persona === null ? (
         <NoPersona mate={mate} />
       ) : (
@@ -579,7 +677,7 @@ function ReadPersona(props: {
           <PersonaHead origin={summary.origin} persona={persona} />
         </PanelRows>
       )}
-    </PanelGroup>
+    </Group>
   );
 }
 

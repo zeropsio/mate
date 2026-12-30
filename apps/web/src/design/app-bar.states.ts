@@ -252,11 +252,11 @@ export default {
     { id: "p83-panel-open", label: "The Mate's menu after a subagent has run, panel open" },
     {
       id: "app-on-main",
-      label: "The Mate's menu with its merged app open beside it, out of date with Update",
+      label: "The Mate's menu with its app open beside it, out of date with Update",
     },
     {
       id: "app-on-main-390",
-      label: "At 390, the Mate's sheet with its merged app under its settings",
+      label: "At 390, the Mate's sheet with its app under its settings",
     },
     { id: "p125-read-only-menu", label: "A Read-only colleague's Mate menu" },
     { id: "p126-basic-user-menu", label: "A Basic-user colleague's Mate menu" },

@@ -2,7 +2,7 @@
  * What a project's app bar lists its Mates' work from, as HQ holds them: the Board's tasks, the
  * application's open and landed Work, each open Draft's mark, and whether HQ sent changes this build could not
  * read. The bar reads them (`MateAppBar`), and so does a Mate's tasks button off its conversation
- * (`useMateOpenTaskCount`), so both count one list.
+ * (`useMateTaskCounts`), so both count one list.
  */
 import { appWorkActiveRows, appWorkIsReading, appWorkRows } from "@t3tools/client-runtime/data";
 import {
@@ -76,14 +76,18 @@ export function useProjectTaskReads(groupId: string | null) {
 }
 
 /**
- * How many open tasks a Mate's tasks button counts off its conversation: the rows its app bar
+ * A Mate's open work as its tasks button counts it off its conversation, its Drafts and those in
+ * review apart: the rows its app bar
  * lists from what HQ holds (`mateBar`, `tasksPanelView`). Its crews' own runs and pieces are read
  * from its conversation's server, so only its bar there adds those. The bar holds its rows until
  * every read it joins has answered; the count reads no release, so it counts that one read.
  */
-export function useMateOpenTaskCount(groupId: string, mateProjectId: string): number {
+export function useMateTaskCounts(
+  groupId: string,
+  mateProjectId: string,
+): Pick<ReturnType<typeof tasksPanelView>, "read" | "open" | "drafts" | "review"> {
   const reads = useProjectTaskReads(groupId);
-  return tasksPanelView(
+  const { read, open, drafts, review } = tasksPanelView(
     mateBar({
       mateProjectId,
       ...reads,
@@ -92,5 +96,6 @@ export function useMateOpenTaskCount(groupId: string, mateProjectId: string): nu
       live: null,
       release: NOTHING_TO_RELEASE,
     }),
-  ).open;
+  );
+  return { read, open, drafts, review };
 }

@@ -214,7 +214,7 @@ describe("what a call shows beside the conversation", () => {
       "2",
       now({ addresses: [main], follow: () => ({ kind: "runs", url: main.url }) }),
     );
-    expect(merged.answer).toMatchObject({ now: "Tmavý košík, the merged app" });
+    expect(merged.answer).toMatchObject({ now: "Tmavý košík, its app" });
   });
 
   // witness: apps/web/src/components/chat/call/callShow.ts | frontDoor === true || key === merged → frontDoor === true

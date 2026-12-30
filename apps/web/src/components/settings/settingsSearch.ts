@@ -364,7 +364,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "zerops-follow-merge",
     title: "After Merge",
     to: "/settings/mates",
-    searchTerms: ["every push only manually update stage merged app deploy merge"],
+    searchTerms: ["every push only manually update stage app merged code deploy merge"],
   },
   {
     id: "zerops-tier-tags",

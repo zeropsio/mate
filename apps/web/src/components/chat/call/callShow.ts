@@ -108,7 +108,7 @@ export const WHERE = {
   dev: "its Draft",
   crew: "its Draft",
   preview: "its Preview",
-  main: "the merged app",
+  main: "its app",
   stage: "Stage",
   production: "Production",
 } as const satisfies Record<AppAddress["kind"], string>;
@@ -306,7 +306,7 @@ function showVersion(now: ShowNow, which: string | null): ShowPlan {
   if (made.is === "change") return showChange(now, made.change, own);
   if (made.is === "begun")
     return refused(
-      "the work has only begun, and no version of it runs yet; the merged app or Stage opens when asked for",
+      "the work has only begun, and no version of it runs yet; its app or Stage opens when asked for",
     );
   const nothingMade = unread ? undefined : "nothing is being made in this conversation now";
   const first = firstAddress(

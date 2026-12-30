@@ -1,14 +1,15 @@
 /**
- * "Who can ask <Mate>" on a Mate's page: two cards, the one in force chosen; its owner picks, which
- * saves at once with its refusal under the title; another reader reads it. As `FollowRules`, which
+ * "Who can ask <Mate>" on a Mate's settings page: two cards, the one in force chosen; its owner
+ * picks, which saves at once with its refusal under the title; another reader reads it, who changes
+ * it said at the heading. As `FollowRules`, which
  * every choice of a rule is drawn as; its owner's alone.
  */
 import type { MateAsks } from "@t3tools/client-runtime/zerops/hq";
 import { useRef } from "react";
 
-import { SettingsGroup } from "~/components/settings/settingsLayout";
 import { RadioMark } from "~/components/settings/settingsParts";
 import { RadioCard, RadioGroup } from "~/components/ui/radio-group";
+import { Section } from "~/components/ui/section";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { pickIsChosen } from "~/zerops/follow.logic";
@@ -18,7 +19,6 @@ import { mateAsksWords } from "./mateAsks.logic";
 
 export interface MateAsksSettingViewProps {
   readonly name: string;
-  readonly project: string | undefined;
   readonly asks: MateAsks;
   readonly mine: boolean;
   readonly saving: boolean;
@@ -29,11 +29,11 @@ export interface MateAsksSettingViewProps {
 
 /** The section, pure, so the design flow draws it with fixtures. */
 export function MateAsksSettingView(props: MateAsksSettingViewProps) {
-  const words = mateAsksWords(props.name, props.project, props.mine);
+  const words = mateAsksWords(props.name, props.mine);
   // Set by the last pointer press or key; the arrow keys move the focus and save nothing.
   const chosen = useRef(false);
   return (
-    <SettingsGroup
+    <Section
       action={
         props.saving ? (
           <span className="flex" role="status">
@@ -41,20 +41,17 @@ export function MateAsksSettingView(props: MateAsksSettingViewProps) {
             <span className="sr-only">Saving…</span>
           </span>
         ) : words.note === null ? undefined : (
-          <Text variant="note">{words.note}</Text>
+          <Text render={<span />} variant="description">
+            {words.note}
+          </Text>
         )
       }
-      bare
       line={
-        <>
-          {words.line}
-          {props.trouble === null ? null : (
-            <Text role="alert" variant="error">
-              {" "}
-              {props.trouble}
-            </Text>
-          )}
-        </>
+        props.trouble === null ? undefined : (
+          <Text render={<span />} role="alert" variant="error">
+            {props.trouble}
+          </Text>
+        )
       }
       title={words.title}
     >
@@ -91,7 +88,7 @@ export function MateAsksSettingView(props: MateAsksSettingViewProps) {
           </RadioCard>
         ))}
       </RadioGroup>
-    </SettingsGroup>
+    </Section>
   );
 }
 
@@ -111,7 +108,6 @@ export function MateAsksSetting({
       mine={read.mine}
       name={name}
       onPick={read.pick}
-      project={read.project}
       saving={read.saving}
       trouble={read.trouble}
     />

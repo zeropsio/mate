@@ -102,13 +102,13 @@ export type MateMenuIntent =
     }
   | { readonly kind: "none" };
 
-/** The stage presses' labels (design-system.md §2: App on main, Behind main, Update). */
+/** The stage presses' labels (design-system.md §2: <Mate>’s app, Out of date, Update). */
 const STAGE_MENU_WORDS = {
-  hold: "Keep merged app as it is",
-  follow: "Keep merged app up to date",
-  update: "Update merged app",
-  updateBehind: "Update merged app (out of date)",
-  why: "The merged app stays as it is until you update it.",
+  hold: "Keep its app as it is",
+  follow: "Keep its app up to date",
+  update: "Update its app",
+  updateBehind: "Update its app (out of date)",
+  why: "Its app stays as it is until you update it.",
 } as const;
 
 /**

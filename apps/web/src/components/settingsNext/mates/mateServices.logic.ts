@@ -31,10 +31,8 @@ export interface MateServiceFacts {
 export const MATE_SERVICE_WORDS = {
   computer: (mate: string) => `${mate}'s computer`,
   pool: "Draft pool",
-  mainPreview: MAIN_PREVIEW_WORDS.section,
+  mainPreview: MAIN_PREVIEW_WORDS.title,
   preview: (change: number) => `${PLACE_WORDS.preview} of #${change}`,
-  /** The version its computer runs is the Mate's own, not its service's (zcp). */
-  version: (version: string) => `Mate ${version}`,
 } as const;
 
 /**
@@ -56,8 +54,8 @@ function serviceStanding(
 }
 
 /**
- * A Mate's services list (`bandServiceRows`) named by role: its computer (with "Mate <version>"
- * after its hostname), its Draft pools, its main's previews, its changes' own, then the rest as they were,
+ * A Mate's services list (`bandServiceRows`) named by role: its computer (with the Mate's version
+ * after it, its hostname where none is known), its Draft pools, its main's previews, its changes' own, then the rest as they were,
  * each with its hostname under the role. How each stands: a preview as its run says,
  * unless Zerops says a run told as running is stopped; a stopped
  * pool is asleep, since a Draft wakes it; any other stopped service is stopped; one that runs is
@@ -74,19 +72,13 @@ export function mateServiceLines(
     const mark = role?.mark ?? row.mark;
     const [rank, name, detail] =
       mark === "computer"
-        ? [
-            0,
-            MATE_SERVICE_WORDS.computer(facts.mate),
-            facts.version === undefined
-              ? row.name
-              : `${row.name} · ${MATE_SERVICE_WORDS.version(facts.version)}`,
-          ]
+        ? [0, MATE_SERVICE_WORDS.computer(facts.mate), facts.version ?? row.name]
         : mark === "pool"
           ? [1, MATE_SERVICE_WORDS.pool, row.name]
           : preview === undefined
             ? [4, row.name, undefined]
             : preview.change === undefined
-              ? [2, MATE_SERVICE_WORDS.mainPreview, row.name]
+              ? [2, MATE_SERVICE_WORDS.mainPreview(facts.mate), row.name]
               : [3, MATE_SERVICE_WORDS.preview(preview.change), row.name];
     // A stopped Mate reports no more: its last word on a run stands under Zerops' word.
     const told = preview?.mark === "running" && row.stopped ? undefined : preview;

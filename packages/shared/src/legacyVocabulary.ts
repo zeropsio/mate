@@ -57,8 +57,9 @@ export const LEGACY_VOCABULARY_PATTERNS = [
   { name: "accesses", pattern: /\baccesses\b/iu, say: "access, or what it opens: Choose projects" },
   { name: "Add your domain", pattern: /\bAdd your domain\b/u, say: "Put it on your domain" },
   { name: "surface", pattern: /\b(?:a|this|that) surface\b/iu, say: "page" },
-  { name: "main preview", pattern: /\bmain(?:['’]s)? previews?\b/iu, say: "Merged app" },
-  { name: "app on main", pattern: /\bapps? on main\b/iu, say: "Merged app" },
+  { name: "main preview", pattern: /\bmain(?:['’]s)? previews?\b/iu, say: "{Mate}'s app" },
+  { name: "app on main", pattern: /\bapps? on main\b/iu, say: "{Mate}'s app" },
+  { name: "merged app", pattern: /\bmerged app\b/iu, say: "{Mate}'s app, or the merged code" },
   {
     // Git's main as a place people's work goes. GitHub's own branch, named where a person sets up
     // its rules on GitHub, is said without these words ("GitHub's main", "a ruleset for main").

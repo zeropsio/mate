@@ -71,7 +71,7 @@ export default {
     { id: "checking-first", label: "Accepted, a first check: no usual time, no bar" },
     {
       id: "checking-waits-main",
-      label: "Accepted, its build queued behind its Mate's merged app: it waits for it to build",
+      label: "Accepted, its build queued behind its Mate's app: it waits for it to build",
     },
     {
       id: "checking-mate-offline",

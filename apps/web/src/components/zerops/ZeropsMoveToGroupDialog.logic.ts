@@ -245,7 +245,7 @@ export function moveReview(
     return {
       start,
       reading: required !== undefined && live.unavailableReason === undefined,
-      line: `If ${destination}'s merged app needs a service ${name}'s project doesn't have, ${name}'s owner will be asked.`,
+      line: `If ${destination}'s merged code needs a service ${name}'s project doesn't have, ${name}'s owner will be asked.`,
     };
   }
   const present = new Set(live.services.map((service) => service.name));
@@ -260,7 +260,7 @@ export function moveReview(
       services: allowed.map(({ hostname, definition }) => ({ hostname, definition })),
     },
     reading: false,
-    line: `${destination}'s merged app needs ${listWords(allowed.map(askedServiceName))}, which ${name}'s project doesn't have. Moving creates ${object} there, and Zerops bills for ${object}.`,
+    line: `${destination}'s merged code needs ${listWords(allowed.map(askedServiceName))}, which ${name}'s project doesn't have. Moving creates ${object} there, and Zerops bills for ${object}.`,
   };
 }
 

@@ -10,10 +10,10 @@ const review = (fixture: typeof one | typeof two | typeof unknown) =>
 // witness: apps/web/src/components/zerops/ZeropsMoveToGroupDialog.logic.ts | !present.has(hostname) → present.has(hostname)
 it("MN-MOVENEEDS: Move lists only services missing by hostname and says who bills for them", () => {
   expect(review(one).line).toBe(
-    "Shop's merged app needs cache (Valkey 7.2), which Lark's project doesn't have. Moving creates it there, and Zerops bills for it.",
+    "Shop's merged code needs cache (Valkey 7.2), which Lark's project doesn't have. Moving creates it there, and Zerops bills for it.",
   );
   expect(review(two).line).toBe(
-    "Shop's merged app needs cache (Valkey 7.2) and PostgreSQL 18, which Lark's project doesn't have. Moving creates them there, and Zerops bills for them.",
+    "Shop's merged code needs cache (Valkey 7.2) and PostgreSQL 18, which Lark's project doesn't have. Moving creates them there, and Zerops bills for them.",
   );
   expect(
     moveReview(group, "Shop", "Lark", { app: [one.offers.app[1]] }, one.live).line,
@@ -32,7 +32,7 @@ it("MN-MOVESTAYS: The project a Mate is in already is nothing to move to, anothe
 // witness: apps/web/src/components/zerops/ZeropsMoveToGroupDialog.logic.ts | !live.live → false
 it("MN-MOVEUNKNOWN: Move waits for a complete live listing and grants nothing for an unknown destination, new project, detach or Stage", () => {
   const line =
-    "If Shop's merged app needs a service Lark's project doesn't have, Lark's owner will be asked.";
+    "If Shop's merged code needs a service Lark's project doesn't have, Lark's owner will be asked.";
   const partial = moveReview(group, "Shop", "Lark", one.offers, { ...one.live, live: false });
   expect(partial).toMatchObject({ reading: true, line });
   expect(review(unknown)).toMatchObject({ reading: false, line });

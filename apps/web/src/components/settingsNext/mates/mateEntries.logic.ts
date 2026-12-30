@@ -12,18 +12,16 @@ import {
   type ActivityNames,
   type ActivityFace,
 } from "~/components/settings/activitySettings.logic";
-import { formatDayHeading } from "~/timestampFormat";
 
 type Entry = Extract<MateEntriesPageRead, { state: "known" }>["page"]["entries"][number];
 
-export function entriesAccess(mine: boolean | undefined, section: boolean) {
+export function entriesAccess(mine: boolean | undefined) {
   if (mine === true) return "read";
-  if (section) return "hidden";
   return mine === undefined ? "reading" : "withheld";
 }
 
-function date(at: string, short = false) {
-  return `${new Date(at).getDate()} ${dayWords(at, short ? "monthShort" : "month")}`;
+function date(at: string) {
+  return `${new Date(at).getDate()} ${dayWords(at, "month")}`;
 }
 
 function duration(at: string, end: string) {
@@ -76,8 +74,7 @@ function entryWords(
   const who = unknown ? "Somebody" : activityWho(actor, names);
   const face: ActivityFace =
     unknown || action === "mate_knocked" ? { kind: "somebody" } : activityFace(actor, names);
-  function row(title: string, line: string | null, outcome: string | null = null, here = false) {
-    const heading = formatDayHeading(at, now);
+  function row(title: string, line: string | null, outcome: string | null = null) {
     return {
       key: entry.id,
       at,
@@ -85,12 +82,10 @@ function entryWords(
       title,
       line,
       outcome,
-      here,
       nameless: unknown && action === "mate_entered",
       knock: action === "mate_knocked",
       gap: action === "mate_unwatched",
       time: time(at),
-      day: heading === "Today" || heading === "Yesterday" ? heading : date(at, true),
     };
   }
   switch (action) {
@@ -106,12 +101,7 @@ function entryWords(
           : sameDay(at, seen)
             ? `last seen ${time(seen)}`
             : `at least until ${date(seen)} ${time(seen)}`;
-      return row(
-        `${who} ${present ? "is in now" : "came in"}`,
-        `${sentence(way!)}, ${when}.`,
-        null,
-        present,
-      );
+      return row(`${who} ${present ? "is in now" : "came in"}`, `${sentence(way!)}, ${when}.`);
     }
     case "mate_knocked": {
       const source = entry.fromService
@@ -137,7 +127,7 @@ function entryWords(
     case "operator_entry": {
       if (action === "operator_entry" && !endedAt)
         return now - Date.parse(at) < 12 * 3_600_000
-          ? row("Mate's team may be in now", `Since ${since(at)}. ${reason(entry.why)}`, null, true)
+          ? row("Mate's team may be in now", `Since ${since(at)}. ${reason(entry.why)}`)
           : row("Mate's team may have come in", reason(entry.why));
 
       const details = [
@@ -175,10 +165,6 @@ function entryWords(
 }
 export type MateEntryLine = ReturnType<typeof entryWords>;
 
-/** The three lines a Mate's page shows: whoever may be in now comes before a newer visit that is over. */
-function latest(lines: readonly MateEntryLine[]) {
-  return [...lines.filter((line) => line.here), ...lines.filter((line) => !line.here)].slice(0, 3);
-}
 export interface EntriesPage {
   readonly before: string | null;
   readonly read: MateEntriesPageRead;
@@ -270,7 +256,6 @@ export function mateEntriesFeed(
     state: "known",
     notices,
     lines,
-    latest: latest(lines),
     // The notice that nobody came in names the same day.
     kept:
       watchedSince && nobodySince !== watchedSince

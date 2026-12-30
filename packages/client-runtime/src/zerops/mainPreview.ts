@@ -18,7 +18,7 @@ import {
 import type { RecipeTierRead } from "@t3tools/shared/hqRecipe";
 
 import { mateMainSites, type ChangeSites, type StageHold } from "./changeSites.ts";
-import { LINK_WORDS, PLACE_WORDS } from "./phaseWords.ts";
+import { LINK_WORDS } from "./phaseWords.ts";
 import { partName, recipeTierServices } from "./recipeTier.ts";
 
 /** The parts whose main preview did not build, each by the name people read it by. */
@@ -118,21 +118,16 @@ export function mainPreviewBehindBy(
 
 /**
  * A Mate's main preview in words, wherever it stands: its card's pop, its page, the Mate's menu,
- * its changes. People read it as **Merged app** (design-system.md §2): the merged code, running.
+ * its changes. People read it as **<Mate>'s app** (design-system.md §2): the merged code, running.
+ * How it stands is its dot's; a line says what is wrong, or, running all of it, what it is.
  */
 export const MAIN_PREVIEW_WORDS = {
-  /** The pop's title, where the Mate is not named around it. */
-  title: (mate: string) => `${mate}'s merged app`,
-  /** Its name where the Mate is named around it: its own page, the Mate's menu. */
-  section: PLACE_WORDS.main,
-  /**
-   * What it runs and where, the same whatever its standing: how it stands is its badge's alone, so
-   * a copy held behind main never claims every merged change beside it (#1214).
-   */
-  is: (mate: string) => `Your app's merged code, in ${mate}'s workspace.`,
-  current: "Up to date",
+  /** Its name, wherever it is read. */
+  title: (mate: string) => `${mate}’s app`,
+  /** What it is, said only while it runs everything merged (#1214). */
+  is: (project: string | undefined) => `${project ?? "Your app"} with everything merged so far`,
   behind: "Out of date",
-  /** A part of it is not known to run: never told as up to date. */
+  /** A part of it is not known to run: never told as running everything. */
   unknown: "Can't tell if it runs",
   /** Out of date, with the merged changes it lacks (`mainPreviewBehindBy`). */
   behindBy: (count: number) => `${countWords(count, "change")} behind`,
@@ -141,15 +136,17 @@ export const MAIN_PREVIEW_WORDS = {
   /** Nothing merged yet, so nothing of it runs. */
   none: LINK_WORDS.nothing,
   /**
-   * Nothing runs, though main holds code, and main's setup names no part to run
+   * Nothing runs, though the merged code holds code, and its setup names no part to run
    * (`mainPreviewUnrun`): a Draft adds one, and its merge starts it.
    */
   noPart:
-    "Main has code, with nothing set up to run it yet: the Draft that adds the setup starts it once it merges.",
-  /** Nothing runs, though main holds code and no setup is known to lack: only what is known. */
-  notYet: (mate: string) => `Main has code, and ${mate} doesn't run it yet.`,
-  /** It runs main, but no part of it has a public address to open (`MainPreviewReport.runs`). */
+    "The merged code has nothing set up to run it yet: the Draft that adds the setup starts it once it merges.",
+  /** Nothing runs, though there is merged code and no setup is known to lack: only what is known. */
+  notYet: (mate: string) => `${mate} doesn't run the merged code yet.`,
+  /** It runs, but no part of it has a public address to open (`MainPreviewReport.runs`). */
   noAddress: "It runs, with no address to open.",
+  /** A part of it did not build (`mainPreviewFailure`): its tile says which. */
+  failed: "The merged code didn't build",
 } as const;
 
 /**

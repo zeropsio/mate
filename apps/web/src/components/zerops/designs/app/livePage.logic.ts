@@ -3,6 +3,7 @@
  * A live page names a service and a path, never an address: the address is the one this
  * conversation's browser would open for that service now, its Draft's copy first.
  */
+import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
 import type { LiveScreen } from "@t3tools/shared/design/model";
 
@@ -21,7 +22,7 @@ const servesService = (address: AppAddress, service: string): boolean => {
 
 /**
  * The copies a conversation shows a service at, in the order it prefers them: its own Draft, its
- * Mate's preview, its Mate's dev copy, its Mate's merged app, then Stage.
+ * Mate's preview, its Mate's dev copy, its Mate's app, then Stage.
  */
 function preference(address: AppAddress, from: VersionsFrom): number {
   const own = from.kind === "conversation" && address.mate?.projectId === from.mateProjectId;
@@ -49,17 +50,22 @@ export type LiveAt =
 
 /**
  * Which copy of the app a live page shows, as the rest of the product names it: the conversation's
- * Draft (a Mate's dev copy stands at Draft too), a change's Preview, the Merged app, Stage,
- * Production. Never the address's own service name.
+ * Draft (a Mate's dev copy stands at Draft too), a change's Preview, "<Mate>’s app" (the merged code
+ * where no Mate is named), Stage, Production. Never the address's own service name.
  */
-export function liveCopyWords(address: Pick<AppAddress, "kind" | "place" | "change">): string {
+export function liveCopyWords(
+  address: Pick<AppAddress, "kind" | "place" | "change"> & Partial<Pick<AppAddress, "mate">>,
+): string {
   const number = address.change?.number;
   if (address.kind === "crew") return "A crewmate's copy";
   if (address.kind === "dev" || address.place === "draft")
     return number === undefined ? "Draft" : `Draft #${String(number)}`;
   if (address.place === "preview")
     return number === undefined ? "Preview" : `Preview #${String(number)}`;
-  if (address.place === "main") return "Merged app";
+  if (address.place === "main")
+    return address.mate === undefined
+      ? "The merged code"
+      : MAIN_PREVIEW_WORDS.title(address.mate.name);
   return address.place === "stage" ? "Stage" : "Production";
 }
 

@@ -1,6 +1,6 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
-import { ArrowUpRightIcon, ChevronRightIcon, EyeOffIcon } from "lucide-react";
+import { ArrowUpRightIcon, EyeOffIcon } from "lucide-react";
 import { useState } from "react";
 import { ActivityFaceMark } from "~/components/settings/ActivitySettings";
 import { activityDays, type ActivityNames } from "~/components/settings/activitySettings.logic";
@@ -20,10 +20,11 @@ import { useHourClock } from "~/hooks/useHourClock";
 import { formatDayHeading } from "~/timestampFormat";
 import { useActivityNames } from "~/zerops/useActivity";
 import { useMateEntries, useMateEntriesMine } from "~/zerops/useMateEntries";
-import { useMateRow } from "~/zerops/useMateRow";
 import { useNowMs } from "~/zerops/useNowMs";
-import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
-import { MATE_SUB_PAGE_TITLES } from "./MatePageView";
+import { PageBody } from "~/components/ui/page";
+
+import { PageTop } from "../PageTop";
+import { mateSubPageTitle } from "./MatePageView";
 import {
   entriesAccess,
   mateEntriesFeed,
@@ -36,16 +37,13 @@ interface Location {
   readonly projectId: string;
   readonly groupId: string;
   readonly mate: string;
-  readonly section: boolean;
 }
 
 function EntryRow({
   line,
-  section,
   projectId,
 }: {
   readonly line: MateEntryLine;
-  readonly section: boolean;
   readonly projectId: string;
 }) {
   return (
@@ -88,7 +86,6 @@ function EntryRow({
       lineWraps
       meta={
         <Text render={<time dateTime={line.at} />} variant="meta">
-          {section ? line.day + " " : null}
           {line.time}
         </Text>
       }
@@ -97,19 +94,14 @@ function EntryRow({
 }
 
 export function MateEntriesView({
-  section,
   projectId,
   groupId,
   mate,
-  name,
-  back,
   pages,
   names,
   again,
   onOlder,
 }: Location & {
-  readonly name: string;
-  readonly back: () => void;
   readonly pages: readonly EntriesPage[];
   readonly names: ActivityNames;
   readonly again: (before: string | null) => void;
@@ -118,7 +110,7 @@ export function MateEntriesView({
   const now = useNowMs();
   const clock = useHourClock();
   const feed = mateEntriesFeed(pages, names, now, clock);
-  const title = MATE_SUB_PAGE_TITLES.entries;
+  const title = mateSubPageTitle("entries", "");
   const failure = (before: string | null) => (
     <Failure
       cause="Couldn't load who came in"
@@ -135,9 +127,8 @@ export function MateEntriesView({
     </Text>
   );
   const entry = (line: MateEntryLine) => (
-    <EntryRow key={line.key} section={section} projectId={projectId} line={line} />
+    <EntryRow key={line.key} projectId={projectId} line={line} />
   );
-  const kept = feed.state === "known" ? feed.kept : undefined;
   const about = (feed.state === "known" ? [feed.kept, feed.who] : [])
     .filter((words) => words !== undefined)
     .map((words) => (
@@ -155,40 +146,10 @@ export function MateEntriesView({
     ) : feed.state === "notKept" ? (
       <EmptyState>Not kept yet</EmptyState>
     ) : null;
-  if (section) {
-    if (feed.state === "withheld") return null;
-    if (feed.state === "failed") return <Section title={title}>{status}</Section>;
-    return (
-      <Section title={title} line={kept}>
-        <Card size="rows">
-          <List>
-            {status}
-            {feed.state === "known" ? (
-              <>
-                {feed.notices.map(notice)}
-                {feed.latest.map(entry)}
-                {feed.foot ? notice(feed.foot) : null}
-              </>
-            ) : null}
-            {feed.state === "known" && feed.lines.length > 0 ? (
-              <Row
-                pressable
-                size="sm"
-                title="Everyone who came in"
-                meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
-                render={<MatePageLink groupId={groupId} mate={mate} sub="entries" />}
-              />
-            ) : null}
-          </List>
-        </Card>
-      </Section>
-    );
-  }
   return (
-    <SettingsSubPage
-      line={about.length ? about : undefined}
-      trail={[{ label: name, onClick: back }, { label: title }]}
-    >
+    <PageBody data-mate-page="entries">
+      <PageTop back={<Link {...mateSettingsLocation(groupId, mate)} />} name={title} />
+      {about.length ? <Text variant="description">{about}</Text> : null}
       {feed.state === "failed" ? (
         status
       ) : feed.state !== "known" ? (
@@ -226,23 +187,18 @@ export function MateEntriesView({
           {feed.foot ? <Text variant="description">{feed.foot}</Text> : null}
         </>
       )}
-    </SettingsSubPage>
+    </PageBody>
   );
 }
 
 export function MateEntries(props: Location) {
-  const access = entriesAccess(useMateEntriesMine(props.projectId), props.section);
+  const access = entriesAccess(useMateEntriesMine(props.projectId));
   const [count, setCount] = useState(1);
   const { pages, again } = useMateEntries(props.projectId, access === "read" ? count : 0);
-  const navigate = useNavigate();
-  const { name } = useMateRow(props.projectId);
   const names = useActivityNames();
-  if (access === "hidden") return null;
   return (
     <MateEntriesView
       {...props}
-      name={name}
-      back={() => void navigate(mateSettingsLocation(props.groupId, props.mate))}
       names={names}
       pages={access === "read" ? pages : [{ before: null, read: { state: access } }]}
       again={again}

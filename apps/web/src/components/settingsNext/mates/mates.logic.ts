@@ -2,11 +2,9 @@ import type { MenuGroup, MenuMate, MenuTree } from "@t3tools/client-runtime/data
 import { mateWhose, type MateCardState, type MateFix } from "@t3tools/client-runtime/data/mateCard";
 import type { MateReachReading } from "@t3tools/client-runtime/data/projections/mate";
 import type { MateChip, MateListLine } from "@t3tools/client-runtime/data/mateStatus";
-import type { McpServerEntry } from "@t3tools/contracts";
 
 import { mateOperationPresses } from "~/components/zerops/mateActions/mateMenu.logic";
 import type { ZeropsMenuEntry, ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
-import type { AddMateDoor } from "~/zerops/addMateDoor";
 
 import type { MateSubPage } from "../settingsNext.logic";
 
@@ -78,10 +76,6 @@ export function mateSettingsTarget(
 /** A Mate still being born: HQ holds its birth and no Mate stands in its project yet. */
 export function isComingMate(member: MenuMate): boolean {
   return member.birth !== null && member.placement?.mate == null;
-}
-
-export function mateTabOffers(addDoor: AddMateDoor["kind"]) {
-  return { addMate: addDoor === "offered" };
 }
 
 interface OfferedAction {
@@ -268,16 +262,4 @@ export function matePageFix(state: MateCardState): {
   if (cause === undefined || fix === undefined) return { press: undefined, fixedBy: undefined };
   if (!fix.offered) return { press: undefined, fixedBy: fix.who };
   return { press: fix.verb === "signIn" ? undefined : fix, fixedBy: undefined };
-}
-
-/** The Tools row names the tools the Mate's person added: not built in, not a repository's, not off. */
-export function enabledMateToolNames(servers: ReadonlyArray<McpServerEntry>): string[] {
-  return servers
-    .filter(
-      (server) =>
-        !server.managed &&
-        server.scope !== "project" &&
-        server.agents.some(({ state }) => state !== "disabled"),
-    )
-    .map(({ name }) => name);
 }

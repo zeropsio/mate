@@ -1383,6 +1383,39 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`usePlacePage` for a project's addresses by key, `usePlaceWrites` for the Addresses page, `usePlaceAddresses` for the account's project, from `zerops/usePlaceAddresses.ts`",
   },
   {
+    // A Mate's agents as its Agents page lists them: each account's address, plan and what is left
+    // of it from the window that runs out first with that same window's reset, the agents nobody
+    // signed in to, OpenCode's keys, and the share of the Mate's own account its page's door says.
+    // The model selector says an account with the same row (`AccountRow`).
+    concept: "a Mate's agents and their accounts",
+    owner: [
+      `${WEB}/components/zerops/ZeropsAgentSettings.tsx`,
+      `${WEB}/components/zerops/ZeropsAgentAuthCard.tsx`,
+      `${WEB}/components/zerops/AgentSettingsRow.tsx`,
+      `${WEB}/components/zerops/OpenCodeAgentKeys.tsx`,
+      `${WEB}/components/zerops/accounts/AccountRow.tsx`,
+    ],
+    answer: [
+      "ZeropsAgentSettings",
+      "useMateAgentLeft",
+      "ZeropsAgentAuthCard",
+      "AgentSettingsActions",
+      "AgentAccounts",
+      "OpenCodeRows",
+      "AgentSettingsRow",
+      "AgentTile",
+      "AgentLine",
+      "OpenCodeAgentKeys",
+      "useOpenCodeKeyed",
+      "AccountLeft",
+      "accountLeft",
+      "AccountWho",
+      "AccountQuota",
+    ],
+    derive: [],
+    read: "`ZeropsAgentSettings` and `useMateAgentLeft` from `components/zerops/ZeropsAgentSettings.tsx`; an account's row from `components/zerops/accounts/AccountRow.tsx`",
+  },
+  {
     // A Mate's own Zerops project's services with their use and cost: Mate settings › Services
     // and the Services tab beside its conversation draw this one list.
     concept: "a Mate's services",
@@ -1390,9 +1423,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/settingsNext/mates/MateServices.tsx`,
       `${WEB}/components/settingsNext/mates/mateServices.logic.ts`,
     ],
-    answer: ["useMateServices", "MateServiceList", "MateServicesPanel", "mateServiceLines"],
+    answer: ["useMateServices", "MateServicesSection", "MateServicesPanel", "mateServiceLines"],
     derive: [],
-    read: "`useMateServices` and `MateServiceList`, or `MateServicesPanel` beside a conversation, from `components/settingsNext/mates/MateServices.tsx`",
+    read: "`useMateServices` and `MateServicesSection`, or `MateServicesPanel` beside a conversation, from `components/settingsNext/mates/MateServices.tsx`",
   },
   {
     concept: "place rows",
@@ -1621,13 +1654,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "TasksPanelView",
       "tasksPanelView",
       "useProjectTaskReads",
-      "useMateOpenTaskCount",
+      "useMateTaskCounts",
       "NOTHING_TO_RELEASE",
       "useOpenMateTasks",
       "useMateTasksAsked",
     ],
     derive: [],
-    read: "the head's tasks button and panel read `tasksPanelView` of `mateBar`'s answer over `useProjectTaskReads`; off the conversation the count is `useMateOpenTaskCount` and the press `useOpenMateTasks`, which the head takes through `useMateTasksAsked`; a listed Draft's one act (`MateBarAct`, from `workAskPress`) is pressed through `useChangeAskPress`",
+    read: "the head's tasks button and panel read `tasksPanelView` of `mateBar`'s answer over `useProjectTaskReads`; off the conversation the counts are `useMateTaskCounts` and the press `useOpenMateTasks`, which the head takes through `useMateTasksAsked`; a listed Draft's one act (`MateBarAct`, from `workAskPress`) is pressed through `useChangeAskPress`",
   },
   {
     // The side panel beside a conversation: the tabs a person opened (one store, per conversation)

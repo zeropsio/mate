@@ -359,8 +359,8 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   keys: "The names this vault change writes can't be read. Reload the page and save again.",
   tell: "Which Mate this vault change tells, or what, can't be read. Reload the page and save again.",
   mate_cannot_hold_stage:
-    "This Mate's computer can't keep its merged app as it is yet: update the Mate, then try again.",
-  stage_follows: "The merged app already stays up to date, so there is nothing to update.",
+    "This Mate's computer can't keep its app as it is yet: update the Mate, then try again.",
+  stage_follows: "Its app already stays up to date, so there is nothing to update.",
   mode_not_allowed: "This project no longer offers that mode.",
   name_length: NAME_LENGTH,
   face_length: "A face has at most 64 characters.",

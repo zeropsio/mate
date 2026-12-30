@@ -1,7 +1,7 @@
 /**
  * A Mate's services: what its own Zerops project runs, what each holds and used over the last day,
- * and what each cost over the last 30 days. The same rows in two places, the Mate's page and the
- * Services tab beside its conversation, so the two never read apart.
+ * and what each cost over the last 30 days, read once (`useMateServices`) for the Mate's page, which
+ * lists them as a place does (`PlaceServiceList`), and the Services tab beside its conversation.
  */
 import type { EnvironmentId } from "@t3tools/contracts";
 import { ServerIcon } from "lucide-react";
@@ -10,9 +10,9 @@ import type { ReactNode } from "react";
 import { formatCents } from "@t3tools/shared/usageFormat";
 import { Card } from "~/components/ui/card";
 import { Sparkline } from "~/components/ui/chart";
-import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
+import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -41,7 +41,7 @@ import { useMateRow } from "~/zerops/useMateRow";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 
 import { usePlaceFacts } from "../places/PlacePage";
-import { ServiceMarkTile } from "../places/PlaceServiceList";
+import { PlaceServiceList, ServiceMarkTile } from "../places/PlaceServiceList";
 import { bandServiceRows, type BandServiceRow } from "../places/places.logic";
 import { RESOURCE_METRICS } from "../resources.logic";
 import { mateServiceLines } from "./mateServices.logic";
@@ -57,8 +57,6 @@ export interface MateServicesView {
   readonly cents: number | undefined;
   /** The Mate's name, as the list's head says whose project they live in. */
   readonly mate: string;
-  /** The Mate's project on Zerops, where these services live. */
-  readonly projectUrl: string;
 }
 
 /**
@@ -85,7 +83,6 @@ export function useMateServices(projectId: string | undefined): MateServicesView
         }),
         cents: facts.spend.kind === "read" ? facts.spend.totalCents : undefined,
         mate: name,
-        projectUrl: zeropsProjectUrl(projectId),
       };
 }
 
@@ -216,53 +213,37 @@ function MateServiceRow({ row }: { readonly row: BandServiceRow }) {
   );
 }
 
-/** The head over a Mate's services on its page: their cost over the last 30 days, and its project on Zerops. */
-function MateServicesHead({
-  cents,
-  projectUrl,
+/**
+ * A Mate's services on its page, as a place lists its own (`PlaceServiceList`): what they cost over
+ * the last 30 days at the heading. While they are read the card holds three rows' room.
+ */
+export function MateServicesSection({
+  services,
 }: {
-  readonly cents: number | undefined;
-  readonly projectUrl: string | undefined;
+  readonly services: Pick<MateServicesView, "rows" | "cents"> | undefined;
 }) {
   return (
-    <div
-      className="flex min-h-6 min-w-0 items-center justify-between gap-3 ps-1"
-      data-mate-services-head=""
+    <Section
+      action={
+        services?.cents === undefined ? undefined : (
+          <Text render={<span />} variant="description">
+            <span className="font-medium text-foreground tabular-nums">
+              {formatCents(services.cents)}
+            </span>{" "}
+            in 30 days
+          </Text>
+        )
+      }
+      title="Services"
     >
-      <Text className="min-w-0" render={<p />} variant="meta">
-        {cents === undefined ? null : (
-          <>
-            <span className="text-foreground tabular-nums">{formatCents(cents)}</span> in the last
-            30 days
-          </>
-        )}
-      </Text>
-      {projectUrl === undefined ? null : <PlatformLink href={projectUrl} marked />}
-    </div>
-  );
-}
-
-/**
- * A Mate's services on its page: a head with their cost over the last 30 days and the link to its
- * project on Zerops, then one row per service in its card, the same rows as its Services tab.
- * While they are read the head holds its line and the card three rows' room.
- */
-export function MateServiceList({ services }: { readonly services: MateServicesView | undefined }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2" data-mate-services="">
-      <MateServicesHead cents={services?.cents} projectUrl={services?.projectUrl} />
       <Card size="rows">
         {services === undefined ? (
           <Loading count={3} label="Reading services" shape="rows" />
         ) : (
-          <List>
-            {services.rows.map((row) => (
-              <MateServiceRow key={row.serviceId} row={row} />
-            ))}
-          </List>
+          <PlaceServiceList rows={services.rows} totalCents={undefined} />
         )}
       </Card>
-    </div>
+    </Section>
   );
 }
 

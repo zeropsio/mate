@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
+import { PageRows } from "~/components/settingsNext/pageRows";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import { ProjectMateRow } from "~/components/zerops/project/ProjectMateRow";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
@@ -49,7 +50,9 @@ function MateLinks() {
         </Card>
       </Surface>
       <Surface title="Its page">
-        <MateMainPreview form="page" groupId={groupId} mateProjectId={mateProjectId} />
+        <PageRows>
+          <MateMainPreview form="row" groupId={groupId} mateProjectId={mateProjectId} />
+        </PageRows>
       </Surface>
     </div>
   );

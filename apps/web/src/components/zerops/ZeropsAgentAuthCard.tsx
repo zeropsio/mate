@@ -4,20 +4,23 @@ import {
 } from "@t3tools/client-runtime/zerops/agentSignIn";
 import { agentSignInStanding, loginFor } from "@t3tools/client-runtime/zerops/agentLogin";
 import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
-import { crewRunsLine } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewRunsLine, type CrewRunsOn } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { mateLoginSignerLine, type MateLoginRow } from "@t3tools/client-runtime/zerops/logins";
-import type {
-  ZeropsAgentAuthSnapshot,
-  ZeropsAgentId,
-  ZeropsLoginAddInput,
-  ZeropsLoginKind,
-  ZeropsUserId,
+import {
+  agentIdForDriverKind,
+  type ServerProvider,
+  type ZeropsAgentAuthSnapshot,
+  type ZeropsAgentId,
+  type ZeropsLoginAddInput,
+  type ZeropsLoginKind,
+  type ZeropsUserId,
 } from "@t3tools/contracts";
-import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
-import { Fragment, useId, useState, type ReactNode } from "react";
+import { EllipsisIcon, PlusIcon } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 
+import { type AgentLimitClock, useAgentLimitClock } from "~/components/chat/agentUsageLimit";
+import { PageRow, PageRows } from "~/components/settingsNext/pageRows";
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import {
   Dialog,
   DialogClose,
@@ -30,11 +33,12 @@ import {
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
-import { Row } from "~/components/ui/row";
+import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { extraLoginSignsOut, type LoginActOf, type LoginActStatus } from "~/zerops/loginAct.logic";
-import { AgentSettingsRow } from "./AgentSettingsRow";
+import { AccountQuota, AccountWho, accountLeft } from "./accounts/AccountRow";
+import { AgentLine, AgentSettingsRow, AgentTile } from "./AgentSettingsRow";
 import type { OpenZeropsAgentSignIn } from "./useZeropsAgentSignInDialog";
 import {
   agentRowView,
@@ -45,6 +49,7 @@ import {
 } from "./ZeropsAgentAuthCard.logic";
 
 const NO_LOGINS: ReadonlyArray<MateLoginRow> = [];
+const NO_ACCOUNTS: AgentAccounts = { providers: [] };
 
 export interface AgentSettingsActions {
   readonly available: boolean;
@@ -60,6 +65,41 @@ export interface AgentSettingsActions {
   readonly loginStatus?: LoginActOf | undefined;
 }
 
+/** What a Mate's agents say of their accounts: each instance's address, plan and quota. */
+export interface AgentAccounts {
+  /** The Mate's providers (`serverConfig.providers`), one per login. */
+  readonly providers: ReadonlyArray<ServerProvider>;
+  /** The instance the Mate's own conversation runs on: its account wears the Mate's face. */
+  readonly working?: string | undefined;
+  readonly face?: ReactNode;
+}
+
+/** OpenCode's row, and whether a key is set on it: keyed, it is signed in. */
+export interface OpenCodeRows {
+  readonly rows: ReactNode;
+  readonly keyed: boolean;
+}
+
+/** The instance a login answers through: its own, or for an older Mate the agent's first. */
+function providerOf(
+  providers: ReadonlyArray<ServerProvider>,
+  agent: ZeropsAgentId,
+  loginId: string | undefined,
+): ServerProvider | undefined {
+  if (loginId !== undefined) {
+    const own = providers.find(({ instanceId }) => instanceId === loginId);
+    if (own !== undefined) return own;
+  }
+  return providers.find((provider) => agentIdForDriverKind(provider.driver) === agent);
+}
+
+/**
+ * A Mate's agents as its Agents page lists them: a section per agent signed in here, each account a
+ * row (its address and plan, what is left of it and when that is back, its presses behind More),
+ * the Mate's face on the one its conversation runs on; then every agent nobody signed in to, each
+ * with its press, under "Not signed in". `top` draws the page's line with its one press, Add an
+ * account.
+ */
 export function ZeropsAgentAuthCard({
   snapshot,
   logins = NO_LOGINS,
@@ -69,8 +109,9 @@ export function ZeropsAgentAuthCard({
   conversationAgentId,
   actions,
   usageLimit,
-  embedded = false,
-  children,
+  accounts = NO_ACCOUNTS,
+  openCode,
+  top,
 }: {
   readonly snapshot: ZeropsAgentAuthSnapshot;
   readonly logins?: ReadonlyArray<MateLoginRow>;
@@ -81,10 +122,13 @@ export function ZeropsAgentAuthCard({
   readonly actions?: AgentSettingsActions | undefined;
   /** Each agent at its usage limit, by agent: the line its row says it in. */
   readonly usageLimit?: Partial<Record<ZeropsAgentId, string>> | undefined;
-  readonly embedded?: boolean;
-  readonly children?: ReactNode;
+  readonly accounts?: AgentAccounts;
+  readonly openCode?: OpenCodeRows | undefined;
+  /** The page's line, with the press given to it; none draws none. */
+  readonly top?: ((press: ReactNode) => ReactNode) | undefined;
 }) {
   const [addingLogin, setAddingLogin] = useState<ZeropsAgentId | null>(null);
+  const clock = useAgentLimitClock();
   const rows = agentsInCatalogueOrder(snapshot.agents).map((agent) => {
     const id = agent.agentId;
     const defaults = logins.find((login) => login.default && login.agent === id);
@@ -99,95 +143,129 @@ export function ZeropsAgentAuthCard({
       signOutError: status?.error,
       usageLimit: usageLimit?.[id],
     };
+    // Its section names the agent: its first row is its default account's, never a count of them.
     return {
       id,
       defaults,
       extra,
       status,
-      view: agentRowView(agent, { ...options, loginCount: extra.length + 1 }),
-      defaultView:
-        extra.length > 0 ? agentRowView(agent, { ...options, loginCount: 1 }) : undefined,
+      view: agentRowView(agent, { ...options, loginCount: 1 }),
+      // A reader is offered no sign-in: an agent nobody signed in to is one with no credential.
+      bare: agent.authorizedBy === undefined && !agent.flagToken && !agent.credPresent,
     };
   });
   const primary = signInDemanded ? primaryAgentSignIn(rows, conversationAgentId) : undefined;
-  // The agents nobody signed in to wait behind one row, once another stands above them: a list of
-  // bare "Sign in" rows is no news, and the one the conversation needs stays in view.
-  const [othersShown, setOthersShown] = useState(false);
   const unsigned = rows.filter(
-    ({ id, view, extra }) => view.action === "sign-in" && extra.length === 0 && id !== primary,
+    ({ view, extra, bare }) =>
+      extra.length === 0 && (view.action === "sign-in" || (actions === undefined && bare)),
   );
-  const folded =
-    !othersShown && unsigned.length > 1 && unsigned.length < rows.length ? unsigned : [];
-  const content = (
+  const signed = rows.filter((row) => !unsigned.includes(row));
+  const opens = (agentId: ZeropsAgentId) =>
+    actions?.addLogin !== undefined && signed.some(({ id }) => id === agentId)
+      ? () => setAddingLogin(agentId)
+      : () => actions?.signIn(agentId);
+  const add =
+    actions === undefined ? null : (
+      <Menu>
+        <MenuTrigger
+          disabled={!actions.available}
+          render={<Button size="sm" variant="secondary" />}
+        >
+          <PlusIcon aria-hidden="true" />
+          Add an account
+        </MenuTrigger>
+        <MenuPopup align="end">
+          {rows.map(({ id }) => (
+            <MenuItem key={id} onClick={opens(id)}>
+              {ZEROPS_AGENT_NAMES[id]}
+            </MenuItem>
+          ))}
+        </MenuPopup>
+      </Menu>
+    );
+  return (
     <>
-      {rows
-        .filter((row) => !folded.includes(row))
-        .map(({ id, defaults, extra, status, view, defaultView }) => (
-          <Fragment key={id}>
-            <AgentSettingsRow
-              agentId={id}
-              line={view.action === "add-login" ? view.line : crewRunsLine(view.line, defaults)}
-              tone={view.tone}
-              control={
-                actions &&
-                view.action && (
-                  <AgentControl
-                    agentId={id}
-                    action={view.action}
-                    signOut={view.signOut === true}
-                    actions={actions}
-                    primary={id === primary}
-                    pending={status?.pending ?? false}
-                    onAddLogin={() => setAddingLogin(id)}
-                  />
-                )
-              }
-            />
-            {defaultView !== undefined && view.action === "add-login" && (
-              <Row
-                size="sm"
-                className="ms-11"
-                title={defaults?.title ?? "Default login"}
-                line={crewRunsLine(defaultView.line, defaults)}
-                lineWraps={status?.error !== undefined}
-                controlStays
-                control={
+      {top?.(add)}
+      {signed.map(({ id, defaults, extra, status, view }) => {
+        const provider = providerOf(accounts.providers, id, defaults?.id);
+        return (
+          <Section data-agent-id={id} key={id} title={ZEROPS_AGENT_NAMES[id]}>
+            <PageRows>
+              <AccountLine
+                agentId={id}
+                badges={
+                  provider !== undefined && provider.instanceId === accounts.working
+                    ? accounts.face
+                    : undefined
+                }
+                fix={view.tone !== undefined || FIXES.has(view.action)}
+                line={crewRunsLine(view.line, defaults)}
+                provider={provider}
+                runs={defaults}
+                title={defaults?.title ?? ZEROPS_AGENT_NAMES[id]}
+                tone={view.tone}
+                clock={clock}
+                end={
                   actions &&
-                  defaultView.action && (
+                  view.action && (
                     <AgentControl
                       agentId={id}
-                      action={defaultView.action}
-                      signOut={defaultView.signOut === true}
+                      action={view.action}
+                      signOut={view.signOut === true}
                       actions={actions}
+                      primary={id === primary}
                       pending={status?.pending ?? false}
                       onAddLogin={() => setAddingLogin(id)}
                     />
                   )
                 }
               />
-            )}
-            {extra.map((login) => (
-              <ExtraLoginRow
-                key={login.id}
-                login={login}
-                viewer={viewer}
-                nameOf={nameOf}
-                actions={actions}
+              {extra.map((login) => (
+                <ExtraLoginRow
+                  actions={actions}
+                  badges={login.id === accounts.working ? accounts.face : undefined}
+                  clock={clock}
+                  key={login.id}
+                  login={login}
+                  nameOf={nameOf}
+                  provider={providerOf(accounts.providers, id, login.id)}
+                  viewer={viewer}
+                />
+              ))}
+            </PageRows>
+          </Section>
+        );
+      })}
+      {openCode?.keyed === true ? (
+        <Section title="OpenCode">
+          <PageRows>{openCode.rows}</PageRows>
+        </Section>
+      ) : null}
+      {unsigned.length === 0 && openCode?.keyed !== false ? null : (
+        <Section title="Not signed in">
+          <PageRows>
+            {unsigned.map(({ id, status, view }) => (
+              <AgentSettingsRow
+                agentId={id}
+                control={
+                  actions &&
+                  view.action && (
+                    <AgentControl
+                      agentId={id}
+                      action={view.action}
+                      actions={actions}
+                      primary={id === primary}
+                      pending={status?.pending ?? false}
+                      onAddLogin={() => setAddingLogin(id)}
+                    />
+                  )
+                }
+                key={id}
               />
             ))}
-          </Fragment>
-        ))}
-      {children}
-      {/* The door to the agents not signed in goes last, after every agent row. */}
-      {folded.length === 0 ? null : (
-        <Row
-          meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
-          onClick={() => setOthersShown(true)}
-          pressable
-          render={<button type="button" />}
-          size="sm"
-          title={`Sign in another agent (${String(folded.length)})`}
-        />
+            {openCode?.keyed === false ? openCode.rows : null}
+          </PageRows>
+        </Section>
       )}
       {addingLogin !== null && actions?.addLogin !== undefined && (
         <AddLoginDialog
@@ -200,12 +278,178 @@ export function ZeropsAgentAuthCard({
       )}
     </>
   );
-  return embedded ? (
-    <div data-zerops-agent-auth-card>{content}</div>
-  ) : (
-    <Card size="rows" data-zerops-agent-auth-card>
-      {content}
-    </Card>
+}
+
+/** The verbs that mend what an account's line says is wrong: the line says it, not its quota. */
+const FIXES: ReadonlySet<AgentRowView["action"]> = new Set([
+  "sign-in-again",
+  "record-sign-in",
+  "use-my-account",
+  "continue",
+  "cancel",
+  "retry-sign-in",
+  "check-again",
+  "register-again",
+  "retry-sign-out",
+]);
+
+/**
+ * One account: its address and plan (its login's name where its agent names no address), then
+ * what is left of it, or where it asks something or is under way, what its standing says.
+ */
+function AccountLine({
+  agentId,
+  provider,
+  title,
+  line,
+  tone,
+  fix,
+  runs,
+  badges,
+  end,
+  clock,
+}: {
+  readonly agentId: ZeropsAgentId;
+  readonly provider: ServerProvider | undefined;
+  readonly title: string;
+  readonly line: string | undefined;
+  readonly tone?: "warning" | "danger" | undefined;
+  /** The standing's line goes before its quota. */
+  readonly fix: boolean;
+  readonly runs?: CrewRunsOn | undefined;
+  readonly badges?: ReactNode;
+  readonly end?: ReactNode;
+  readonly clock: AgentLimitClock;
+}) {
+  const left = fix ? null : accountLeft(provider?.usageLimits, clock);
+  const runsOn = runs === undefined ? undefined : crewRunsLine(undefined, runs);
+  const also = runsOn === undefined ? [] : [runsOn];
+  return (
+    <PageRow
+      badges={badges}
+      end={end}
+      lead={<AgentTile agentId={agentId} />}
+      line={
+        left === null ? (
+          <AgentLine line={line} tone={tone} />
+        ) : (
+          <AccountQuota also={also} left={left} />
+        )
+      }
+      title={<AccountWho address={provider?.auth.email ?? title} plan={provider?.auth.label} />}
+    />
+  );
+}
+
+/** A further login of an agent, its offers behind More, or its one press where it has one. */
+function ExtraLoginRow({
+  login,
+  viewer,
+  nameOf,
+  actions,
+  provider,
+  badges,
+  clock,
+}: {
+  readonly login: MateLoginRow;
+  readonly viewer: ZeropsUserId | undefined;
+  readonly nameOf: ((subject: string) => string | undefined) | undefined;
+  readonly actions: AgentSettingsActions | undefined;
+  readonly provider: ServerProvider | undefined;
+  readonly badges?: ReactNode;
+  readonly clock: AgentLimitClock;
+}) {
+  const standing = agentSignInStanding(login, loginFor(login.login, viewer));
+  const signer = mateLoginSignerLine(login, viewer, nameOf);
+  const status = actions?.loginStatus?.(login);
+  const failure = loginActFailure(status);
+  const disabled = actions?.available !== true || status?.pending === true;
+  const other = login.signedInBy !== undefined && login.signedInBy !== viewer;
+  const offers: ReadonlyArray<{ readonly label: string; readonly press: () => void }> = actions
+    ? [
+        ...(standing.action === "continue"
+          ? [
+              { label: "Continue sign-in", press: () => actions.signIn(login.agent, login.id) },
+              { label: "Cancel", press: () => actions.cancel(login.agent, login.id) },
+            ]
+          : []),
+        ...(standing.action === "check-again" && !other
+          ? [{ label: "Check again", press: () => actions.recheck(login.agent, login.id) }]
+          : []),
+        ...(standing.action === "sign-in" || standing.action === "review"
+          ? [
+              {
+                label: other ? AGENT_OWNERSHIP_RECOVERY_LABEL : "Sign in",
+                press: () => actions.signIn(login.agent, login.id),
+              },
+            ]
+          : []),
+        ...(standing.action === "none" &&
+        login.state === "authorized" &&
+        login.kind === "subscription"
+          ? [
+              {
+                label: other ? AGENT_OWNERSHIP_RECOVERY_LABEL : "Switch account…",
+                press: () => actions.signIn(login.agent, login.id),
+              },
+            ]
+          : []),
+        ...(extraLoginSignsOut(login, viewer, status) &&
+        standing.action !== "continue" &&
+        actions.signOutLogin
+          ? [{ label: "Sign out", press: () => actions.signOutLogin?.(login) }]
+          : []),
+        ...(!other && actions.removeLogin
+          ? [{ label: "Remove…", press: () => actions.removeLogin?.(login) }]
+          : []),
+      ]
+    : [];
+  const said = failure ?? (standing.phase === "none" ? undefined : standing.label);
+  const left = said === undefined ? accountLeft(provider?.usageLimits, clock) : null;
+  const runs = crewRunsLine(undefined, login);
+  return (
+    <PageRow
+      badges={badges}
+      end={
+        offers.length === 1 ? (
+          <Button disabled={disabled} onClick={offers[0]?.press} size="sm" variant="secondary">
+            {offers[0]?.label}
+          </Button>
+        ) : offers.length > 1 ? (
+          <Menu>
+            <MenuTrigger
+              disabled={disabled}
+              render={
+                <Button aria-label={`More for ${login.title}`} size="icon-sm" variant="ghost" />
+              }
+            >
+              <EllipsisIcon aria-hidden="true" />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              {offers.map(({ label, press }) => (
+                <MenuItem key={label} onClick={press}>
+                  {label}
+                </MenuItem>
+              ))}
+            </MenuPopup>
+          </Menu>
+        ) : undefined
+      }
+      lead={<AgentTile agentId={login.agent} />}
+      line={
+        left === null ? (
+          <AgentLine
+            line={crewRunsLine(said ?? signer, login)}
+            tone={failure === undefined ? undefined : "danger"}
+          />
+        ) : (
+          <AccountQuota also={runs === undefined ? [] : [runs]} left={left} />
+        )
+      }
+      title={
+        <AccountWho address={provider?.auth.email ?? login.title} plan={provider?.auth.label} />
+      }
+    />
   );
 }
 
@@ -297,7 +541,6 @@ function AgentControl({
   };
   const button = (
     <Button
-      className={signOut ? "min-w-0 flex-1" : "w-full"}
       data-agent-action={action}
       disabled={disabled}
       onClick={press}
@@ -309,7 +552,7 @@ function AgentControl({
   );
   if (!signOut) return button;
   return (
-    <span className="flex w-full items-center gap-1">
+    <span className="flex items-center gap-1">
       {button}
       <Menu>
         <MenuTrigger
@@ -323,101 +566,6 @@ function AgentControl({
         </MenuPopup>
       </Menu>
     </span>
-  );
-}
-
-function ExtraLoginRow({
-  login,
-  viewer,
-  nameOf,
-  actions,
-}: {
-  readonly login: MateLoginRow;
-  readonly viewer: ZeropsUserId | undefined;
-  readonly nameOf: ((subject: string) => string | undefined) | undefined;
-  readonly actions: AgentSettingsActions | undefined;
-}) {
-  const standing = agentSignInStanding(login, loginFor(login.login, viewer));
-  const signer = mateLoginSignerLine(login, viewer, nameOf);
-  const status = actions?.loginStatus?.(login);
-  const failure = loginActFailure(status);
-  const disabled = actions?.available !== true || status?.pending === true;
-  const other = login.signedInBy !== undefined && login.signedInBy !== viewer;
-  const offers: ReadonlyArray<{ readonly label: string; readonly press: () => void }> = actions
-    ? [
-        ...(standing.action === "continue"
-          ? [
-              { label: "Continue sign-in", press: () => actions.signIn(login.agent, login.id) },
-              { label: "Cancel", press: () => actions.cancel(login.agent, login.id) },
-            ]
-          : []),
-        ...(standing.action === "check-again" && !other
-          ? [{ label: "Check again", press: () => actions.recheck(login.agent, login.id) }]
-          : []),
-        ...(standing.action === "sign-in" || standing.action === "review"
-          ? [
-              {
-                label: other ? AGENT_OWNERSHIP_RECOVERY_LABEL : "Sign in",
-                press: () => actions.signIn(login.agent, login.id),
-              },
-            ]
-          : []),
-        ...(standing.action === "none" &&
-        login.state === "authorized" &&
-        login.kind === "subscription"
-          ? [
-              {
-                label: other ? AGENT_OWNERSHIP_RECOVERY_LABEL : "Switch account…",
-                press: () => actions.signIn(login.agent, login.id),
-              },
-            ]
-          : []),
-        ...(extraLoginSignsOut(login, viewer, status) &&
-        standing.action !== "continue" &&
-        actions.signOutLogin
-          ? [{ label: "Sign out", press: () => actions.signOutLogin?.(login) }]
-          : []),
-        ...(!other && actions.removeLogin
-          ? [{ label: "Remove…", press: () => actions.removeLogin?.(login) }]
-          : []),
-      ]
-    : [];
-  return (
-    <Row
-      className="ms-11"
-      controlStays
-      data-login-id={login.id}
-      data-zerops-login-row
-      size="sm"
-      title={login.title}
-      lineWraps={failure !== undefined}
-      line={crewRunsLine(failure ?? (standing.phase === "none" ? signer : standing.label), login)}
-      control={
-        offers.length === 1 ? (
-          <Button disabled={disabled} onClick={offers[0]?.press} size="sm" variant="ghost">
-            {offers[0]?.label}
-          </Button>
-        ) : offers.length > 1 ? (
-          <Menu>
-            <MenuTrigger
-              disabled={disabled}
-              render={
-                <Button aria-label={login.title + " actions"} size="icon-sm" variant="ghost" />
-              }
-            >
-              <EllipsisIcon aria-hidden="true" />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              {offers.map(({ label, press }) => (
-                <MenuItem key={label} onClick={press}>
-                  {label}
-                </MenuItem>
-              ))}
-            </MenuPopup>
-          </Menu>
-        ) : undefined
-      }
-    />
   );
 }
 

@@ -17,12 +17,7 @@ import {
   mateStatusOf,
   mateStatusWords,
 } from "@t3tools/client-runtime/data/mateStatus";
-import {
-  McpServerName,
-  ProviderDriverKind,
-  ThreadId,
-  type McpServerEntry,
-} from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts";
 import type { HqCurrentWork } from "@t3tools/shared/hqStream";
 import { projectReach } from "@t3tools/shared/zeropsRoles";
 import { expect, it } from "vite-plus/test";
@@ -37,7 +32,6 @@ import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
 import {
-  enabledMateToolNames,
   matePageFix,
   matePageMenu,
   matePageOffers,
@@ -45,7 +39,6 @@ import {
   matePageReach,
   mateSettingsOf,
   mateSettingsTarget,
-  mateTabOffers,
   settingsMateRowReading,
 } from "./mates.logic";
 
@@ -304,7 +297,6 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
       offer: canAdd ? allowed : refused,
       setUpOffered: false,
     });
-    const tab = mateTabOffers(add.kind);
     lives.forEach((life, lifeIndex) => {
       const stopped = life === "stopped";
       const candidate: ZeropsCandidatePresentation = {
@@ -346,7 +338,7 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
             ).entries.filter((entry) => "intent" in entry);
       const page = matePageOffers(entries);
       expect([
-        tab.addMate,
+        add.kind === "offered",
         !!page.restart,
         !!page.handOver,
         !!page.stop,
@@ -357,7 +349,6 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
       }
     });
   });
-  expect(mateTabOffers("off").addMate).toBe(false);
   expect(matePageOffers([{ id: "restart", disabled: true }]).restart?.disabled).toBe(true);
 });
 
@@ -684,29 +675,6 @@ it("SNM34: A Mates row says only whether its Mate can work: one on a change, ask
   ).toContain("out of credit");
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | !server.managed → server.managed
-it("SNM25: The Tools summary names enabled tools the Mate's person added, excluding built-in, repository and disabled tools.", () => {
-  const driver = ProviderDriverKind.make("codex");
-  const tool: McpServerEntry = {
-    name: McpServerName.make("github"),
-    transport: { type: "http", url: "https://example.test/mcp" },
-    managed: false,
-    agents: [{ driver, state: "configured" }],
-  };
-  expect(
-    enabledMateToolNames([
-      { ...tool, name: McpServerName.make("zerops"), managed: true },
-      tool,
-      { ...tool, name: McpServerName.make("repo"), scope: "project" },
-      {
-        ...tool,
-        name: McpServerName.make("off"),
-        agents: [{ driver, state: "disabled" }],
-      },
-    ]),
-  ).toEqual(["github"]);
-});
-
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (!fix.offered) return { press: undefined, fixedBy: fix.who }; → if (fix.verb === "topUp") return { press: undefined, fixedBy: fix.who };
 it("SNM37: A Mate's page presses beside its cause only a fix the reader may press, and otherwise says who may fix it with no press; breaks: a Reader is offered Restart on a Mate whose work stopped, or is not told who fixes it", () => {
   const cause = "Its computer stopped";
@@ -847,14 +815,14 @@ it("SNM-STAGEMENU: A Mate page's ⋯ offers its main preview's presses, in their
   const menu = matePageMenu(
     matePageOffers([
       { id: "assign", label: "Hand over" },
-      { id: "stage-update", label: "Update merged app (out of date)" },
-      { id: "stage-follow", label: "Keep merged app up to date" },
+      { id: "stage-update", label: "Update its app (out of date)" },
+      { id: "stage-follow", label: "Keep its app up to date" },
       { id: "delete", label: "Delete" },
     ]),
   );
   expect(menu.map((group) => group.map((one) => one.label))).toEqual([
     ["Hand over…"],
-    ["Update merged app (out of date)", "Keep merged app up to date"],
+    ["Update its app (out of date)", "Keep its app up to date"],
     ["Delete…"],
   ]);
 });

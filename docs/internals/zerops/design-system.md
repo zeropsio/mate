@@ -142,8 +142,9 @@ One word for each thing:
   Never "helpers".
 - **persona** — how a Mate works and talks in every chat: a name and instructions its coding agents follow.
   It starts from a template, **from Zerops** or **{organization}'s**, or is written by hand. Persona is a page of
-  the Mate's side panel (its dial), never a control in the composer; Mate Settings draws the same page.
-- **Dev** — the personal phase: each Mate's own project with its Drafts, its changes' previews and its merged app.
+  the Mate's side panel (its dial), never a control in the composer; its Mate's Persona page draws the same, its
+  voice last.
+- **Dev** — the personal phase: each Mate's own project with its Drafts, its changes' previews and its app.
   Phases read Dev → Stage → Production.
 - **Draft** — its author's working revision, running at its own address, which anyone with access may open; only its
   author writes in its conversation and accepts it. A successful Accept ends the Draft for that revision.
@@ -154,13 +155,13 @@ One word for each thing:
   **clashes with the merged code**, builds again **on today's merged code**, starts **from the merged code**, and its
   merge **Adds this change to the merged code**. "main" stays only where a person sets up GitHub's own branch there
   (its rules, its sync with Mate), which names it as GitHub does.
-- **Merged app** — a Mate's own running copy of the merged code (code: main preview): its parts' stage halves
-  (`appstage`), standing at Merged; HQ calls it the Mate's stage. Never "main preview" or "app on main", which people
-  did not understand, and never the next release, which only Stage runs. Where it appears (the
-  Mate's menu as a second level beside its settings, its page) it says in one plain line what it runs and where, the
-  same in every standing ("Your app's merged code, in Lark's workspace"): how it stands is its
-  badge's alone, **Up to date**, or **Out of date** (**N changes behind**) with **Update**. Then its tiles, and one
-  press to its Mate's tasks. A part whose newest deploy failed **didn't build** on its tile there. A change's card
+- **{Mate}'s app** — a Mate's own running copy of the merged code (code: main preview): its parts' stage halves
+  (`appstage`), standing at Merged; HQ calls it the Mate's stage. Never "Merged app", "main preview", "app on main"
+  or "Preview" (a change's own word), and never the next release, which only Stage runs; where the code is meant, "the
+  merged code". On its Mate's page it is always the top card's row after the Mate's work, never moved by its state: a
+  dot (green runs, amber behind, red didn't build, hollow stopped or nothing yet), one line (**{Project} with
+  everything merged so far** only while it runs all of it, **N changes behind** with **Update**, or what is wrong),
+  its tiles at the row's end. The Mate's menu says the same with its tiles and one press to its Mate's tasks. A part whose newest deploy failed **didn't build** on its tile there. A change's card
   carries only that change's own facts. From its merge until main runs it, its own copy keeps opening beside **Main is
   building** (or **Main didn't build**); then main's tiles take its place at the address that stays, whatever main does
   next. Live, it has none.
@@ -177,7 +178,7 @@ One word for each thing:
   row holds its front door, then the parts it changed, each with a dot on its corner; what runs beside them
   unchanged waits behind **+N**. A turn's parts that run its Mate's main stand after **Main**. A tile's tooltip says
   how its part stands and its address. Draft, Preview,
-  merged app and Stage are never a tile's word. On the project page a place's row spreads its tiles on one line
+  a Mate's app and Stage are never a tile's word. On the project page a place's row spreads its tiles on one line
   under its name, whole names, then **+N**, with **Manage domains** and **Vault** at its end; a Mate's row holds its
   front door alone. A place's own page has its tiles once, on one line under the row of what runs. On the overview
   card Production's and Stage's **Sites** is one door, the same quiet button beside **Vault**, whose pop holds the
@@ -329,7 +330,7 @@ Source words and the product words that replace them:
   an app's vault
 - environment variables, Plain / Sensitive → **vault values**; sensitive: **hidden**
 - control plane (product name) → **Zerops Mate**
-- stage half of a dev/stage pair, appstage → a Mate's **Merged app**, never the next release
+- stage half of a dev/stage pair, appstage, Merged app → **{Mate}'s app**, never the next release
 - Draft, Preview, Stage, Production as a link's word → the service's name on a change's tile; **Release
   ‹version›**; **Live**
 - Next release (as a name) → **Release ‹version›**; a merged change's **In ‹version›**
@@ -484,6 +485,10 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   (`Card size="md"`). A two-line `Row` with a 32 px mark keeps 12 px from mark to words and 2 px
   between its lines, its mark centred on the two; rows in one card are parted by a hairline
   (`List`) or by spacing, never both.
+- A Mate's page is its top card (what needs the person, each with its one fix, then **{Mate}'s work**, then
+  **{Mate}'s app**), its doors (Agents, Persona, Vault, Who came in, Settings last; a reader only those they may
+  open) and its services with their cost at the heading. Its ··· stays in the menu and the conversation; each of its
+  verbs is a row on the Mate's Settings page. An agent's accounts are one row each (`AccountRow`), the selector's too.
 - A section links to another page with `SectionLink` and shows a numeric count only when it is
   nonzero. On a phone, `actionWraps` keeps the action at the end of the title row and puts the
   description below it; where the title carries a `Badge` and the action is its full presses (the Git
@@ -705,7 +710,7 @@ shows the change the moment it lands.
   with several Drafts open, each says what it builds on.
 - **Every address has one home.** The project's Overview lists every open address once, by phase,
   seen from the Mates: under each Mate its open Drafts (number, title, where each stands, its
-  address), its changes' previews and its merged app, then each Stage and the Production with its state in
+  address), its changes' previews and its app, then each Stage and the Production with its state in
   words and its own addresses, or the one action that adds a missing one. Places manages addresses
   (domains, records, ports); its version row opens its version as every address opens
   (`AddressLink`'s two presses); a change opens its Draft's site, and its

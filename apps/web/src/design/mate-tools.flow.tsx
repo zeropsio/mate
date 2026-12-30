@@ -1,18 +1,23 @@
 import { McpPanelBody } from "~/components/mcp/McpPanel";
-import { SettingsSubPage } from "~/components/settingsNext/SettingsSubPage";
-import { Page } from "~/components/ui/page";
+import { PageTop } from "~/components/settingsNext/PageTop";
+import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
+import { Page, PageBody } from "~/components/ui/page";
 
 import states from "./mate-tools.states";
 import { mateToolsFixtures, type McpFixtureProps } from "./mcp.fixtures";
 import { defineFlow } from "./mount";
 
-/** The Tools page as Mate Settings draws it: under the Mate's trail, in the page's column. */
+/** The Tools section as a Mate's Agents page draws it, under its line. */
 function MateSettingsTools(props: McpFixtureProps) {
   return (
     <Page>
-      <SettingsSubPage trail={[{ label: props.mateName ?? "This Mate" }, { label: "Tools" }]}>
+      <PageBody>
+        <PageTop
+          back={<MatePageLink groupId="design-project" mate="mate" sub="settings" />}
+          name={`${props.mateName ?? "This Mate"}’s agents`}
+        />
         <McpPanelBody {...props} />
-      </SettingsSubPage>
+      </PageBody>
     </Page>
   );
 }

@@ -1,4 +1,6 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import type { CrewRunsOn } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   defaultOpenCodeInstance,
@@ -19,6 +21,7 @@ import {
 } from "~/components/ui/dialog";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { useEnvironment } from "~/state/environments";
+import { serverEnvironment } from "~/state/server";
 
 import { AgentSettingsRow } from "./AgentSettingsRow";
 import { openCodeRowLine } from "./ZeropsAgentAuthCard.logic";
@@ -74,7 +77,6 @@ function TryAgainButton({
         setTrying(true);
         void onRetry().finally(() => setTrying(false));
       }}
-      className="w-full"
       size="sm"
       variant="secondary"
     >
@@ -82,6 +84,18 @@ function TryAgainButton({
     </Button>
   );
 }
+
+/** Whether a key is set on the Mate's OpenCode: its row then stands with the agents signed in. */
+export function useOpenCodeKeyed(environmentId: EnvironmentId | null): boolean {
+  const settings = useAtomValue(
+    environmentId === null ? NO_SETTINGS : serverEnvironment.settingsValueAtom(environmentId),
+  );
+  if (settings === null) return false;
+  const instance = defaultOpenCodeInstance(settings);
+  return OPENCODE_KEY_PROVIDERS.some((provider) => openCodeKeyIsSet(instance, provider));
+}
+
+const NO_SETTINGS = Atom.make(null);
 
 export function OpenCodeAgentKeys({
   environmentId,
@@ -119,7 +133,6 @@ export function OpenCodeAgentKeys({
             <TryAgainButton disabled={disabled} onRetry={() => retryModelList(unreached)} />
           ) : (
             <Button
-              className="w-full"
               disabled={disabled}
               onClick={() => setManaging(true)}
               size="sm"

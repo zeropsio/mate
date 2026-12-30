@@ -33,7 +33,7 @@ import { useKnownMate } from "~/zerops/useZeropsMates";
 
 import { ConversationWatchContext } from "../chat/conversationWatch";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
-import { SettingsPanelPage } from "../RightPanelPage";
+import { PageRow, PageRows } from "../settingsNext/pageRows";
 import {
   PanelEmpty,
   PanelFailure,
@@ -51,6 +51,7 @@ import { Fact, Facts } from "../ui/facts";
 import { Input } from "../ui/input";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
+import { Section } from "../ui/section";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { Textarea } from "../ui/textarea";
@@ -100,13 +101,14 @@ const NO_LOGINS: McpLogins = [];
 
 const MCP_WORDS = {
   title: "Tools",
-  line: (mate: string) => `${mate}'s agents use these while they work.`,
   readFailed: "Couldn't read the tools.",
   tryAgain: "Try again",
   none: "No tools added",
   noneLine: (mate: string) =>
     `${mate} already has everything Mate comes with. Add Linear, Sentry or your own.`,
   addTool: "Add a tool",
+  pageNoneTitle: "No tools yet",
+  pageNone: "Linear, Sentry or your own",
   groups: {
     waiting: NEEDS_YOU_WORD,
     ready: "Ready",
@@ -534,17 +536,51 @@ export function McpPanelBody(props: {
       </PanelEmpty>
     ) : null;
 
-  const page = held ?? (
-    <div aria-busy={state.busy} className="contents" data-mcp-panel>
-      <PanelPageBody>{content}</PanelPageBody>
-    </div>
-  );
-  return presentation.kind === "page" ? (
-    <SettingsPanelPage line={MCP_WORDS.line(mate)} title={MCP_WORDS.title}>
-      {page}
-    </SettingsPanelPage>
-  ) : (
-    page
+  if (presentation.kind === "page") {
+    // On a Mate's Agents page: one section, nothing added yet one row with its press.
+    const empty = held !== null && state.list !== null;
+    return (
+      <Section title={MCP_WORDS.title}>
+        {empty ? (
+          <PageRows>
+            <PageRow
+              end={
+                writable ? (
+                  <Button
+                    disabled={unavailable}
+                    onClick={() => setAdding(true)}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    {MCP_WORDS.addTool}
+                  </Button>
+                ) : undefined
+              }
+              lead={
+                <LogoTile>
+                  <PlugIcon />
+                </LogoTile>
+              }
+              line={MCP_WORDS.pageNone}
+              title={<span className="text-muted-foreground">{MCP_WORDS.pageNoneTitle}</span>}
+            />
+          </PageRows>
+        ) : (
+          (held ?? (
+            <div aria-busy={state.busy} className="flex flex-col gap-7" data-mcp-panel>
+              {content}
+            </div>
+          ))
+        )}
+      </Section>
+    );
+  }
+  return (
+    held ?? (
+      <div aria-busy={state.busy} className="contents" data-mcp-panel>
+        <PanelPageBody>{content}</PanelPageBody>
+      </div>
+    )
   );
 }
 

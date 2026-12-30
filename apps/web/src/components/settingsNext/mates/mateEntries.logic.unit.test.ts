@@ -14,11 +14,9 @@ const feed = (key: keyof typeof mateEntriesFixtures) =>
 
 // witness: apps/web/src/components/settingsNext/mates/mateEntries.logic.ts | if (mine === true) → if (mine !== undefined)
 it("SNM-ENTRIES-ACCESS: Only the Mate's owner opens the read, even when they are an ordinary member.", () => {
-  expect(entriesAccess(false, true)).toBe("hidden");
-  expect(entriesAccess(false, false)).toBe("withheld");
-  expect(entriesAccess(undefined, false)).toBe("reading");
-  expect(entriesAccess(true, true)).toBe("read");
-  expect(entriesAccess(true, false)).toBe("read");
+  expect(entriesAccess(false)).toBe("withheld");
+  expect(entriesAccess(undefined)).toBe("reading");
+  expect(entriesAccess(true)).toBe("read");
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mateEntries.logic.ts | if (first.state === "failed") → if (first.state === "reading")
@@ -188,10 +186,7 @@ it("SNM-ENTRIES-NOW: Current visits lead, and a stale answer describes the prese
     Date.parse(at(15)),
     "24-hour",
   );
-  expect(read).toMatchObject({
-    kept: "Kept since 10:02.",
-    latest: [{ key: "11" }, { key: "14" }, { key: "13" }],
-  });
+  expect(read).toMatchObject({ kept: "Kept since 10:02." });
   for (const age of [5, 10, 11, null]) {
     const watchedUntil = age === null ? null : minutesAgo(age);
     const current = age !== null && age <= 10;
@@ -218,7 +213,6 @@ it("SNM-ENTRIES-NOW: Current visits lead, and a stale answer describes the prese
         {},
         current ? { title: "Somebody is in now" } : { line: expect.stringContaining("last seen") },
       ],
-      latest: [{ key: current ? open.id : "over" }, {}],
       notices: current ? [expect.stringContaining("from an earlier visit"), warning] : [warning],
     });
     const nobody = entriesPage([], { watchedUntil, nobodySince: minutesAgo(90) });

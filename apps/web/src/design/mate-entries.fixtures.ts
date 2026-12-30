@@ -69,8 +69,6 @@ function fixture(read: MateEntriesPageRead) {
     projectId: "wren",
     groupId: "design-project",
     mate: "mate",
-    name: "Wren",
-    back: () => {},
     names: entriesNames,
     pages: [{ before: null, read }],
     again: () => {},

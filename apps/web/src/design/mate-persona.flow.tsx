@@ -1,18 +1,28 @@
 import { PersonaPanelBody } from "~/components/persona/PersonaPanel";
-import { SettingsSubPage } from "~/components/settingsNext/SettingsSubPage";
-import { Page } from "~/components/ui/page";
+import { PageTop } from "~/components/settingsNext/PageTop";
+import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
+import { Page, PageBody } from "~/components/ui/page";
 
 import states from "./mate-persona.states";
 import { defineFlow } from "./mount";
 import { matePersonaFixtures, type PersonaPanelProps } from "./persona.fixtures";
 
-/** The Persona page as Mate Settings draws it: under the Mate's trail, in the page's column. */
+/** The Persona page as a Mate's page below its own draws it, under its line. */
 function MateSettingsPersona(props: PersonaPanelProps) {
   return (
     <Page>
-      <SettingsSubPage trail={[{ label: props.mate ?? "This Mate" }, { label: "Persona" }]}>
-        <PersonaPanelBody {...props} />
-      </SettingsSubPage>
+      <PageBody>
+        <PersonaPanelBody
+          {...props}
+          top={(press) => (
+            <PageTop
+              back={<MatePageLink groupId="design-project" mate="mate" sub="settings" />}
+              name={`${props.mate ?? "This Mate"}’s persona`}
+              press={press}
+            />
+          )}
+        />
+      </PageBody>
     </Page>
   );
 }

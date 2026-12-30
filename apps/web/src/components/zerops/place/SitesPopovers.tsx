@@ -28,14 +28,7 @@ export function MateMainPreviewPop({
 }) {
   return (
     <Suspense
-      fallback={
-        <Loading
-          className="flex h-6 items-center"
-          label={MAIN_PREVIEW_WORDS.section}
-          quiet
-          shape="line"
-        />
-      }
+      fallback={<Loading className="flex h-6 items-center" label="Reading" quiet shape="line" />}
     >
       <MateSitesOpen form={form} groupId={groupId} mateProjectId={mateProjectId} />
     </Suspense>

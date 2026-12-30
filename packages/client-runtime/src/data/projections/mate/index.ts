@@ -347,8 +347,6 @@ export const mateServicesNotBuilt: Projection<
 
 /** Who may ask a Mate, and whether the reader may change it. */
 export interface MateAsksFacts {
-  /** Its Zerops project's name, as HQ's navigation says it; none until it does. */
-  readonly project: string | undefined;
   readonly asks: MateAsks;
   /** The reader owns it: only its owner changes who may ask it. */
   readonly mine: boolean;
@@ -370,9 +368,7 @@ export const mateAsksSetting: Projection<MateProjectKey, MateAsksFacts | undefin
     if (placement.value.mate.automated === true) return undefined;
     // A person's Chief is asked by its owner's own Mates only (HQ lists it to no one else): no choice.
     if (placement.value.person?.chief !== undefined) return undefined;
-    const project = read.derived(hqMateIdentities, key.orgId)[key.projectId]?.project?.trim();
     return {
-      project: project === undefined || project === "" ? undefined : project,
       asks: placement.value.mate.asks === "people" ? "people" : "owner",
       mine: placement.value.person?.mine === true,
     };

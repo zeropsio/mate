@@ -1,15 +1,21 @@
 import type { ComponentProps, ReactNode } from "react";
 
-import { MateAccessSelect } from "~/components/chat/accessChoices";
-import { MateHowItWorks, MatePageView } from "~/components/settingsNext/mates/MatePageView";
 import { ObserveNoticeBody } from "~/components/settingsNext/mates/ObserveCredentialControl";
+import {
+  MateNeeds,
+  MatePageView,
+  MateVersion,
+  versionNeedsYou,
+  type MateDoorEntry,
+} from "~/components/settingsNext/mates/MatePageView";
+import { PageRow, PageRows, RowSeat } from "~/components/settingsNext/pageRows";
+import { backToProject, PageTop } from "~/components/settingsNext/PageTop";
+import { MateServicesSection } from "~/components/settingsNext/mates/MateServices";
 import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
-import { MateServiceList } from "~/components/settingsNext/mates/MateServices";
-import { MateEntriesView } from "~/components/settingsNext/mates/MateEntries";
-import { mateEntriesFixtures } from "./mate-entries.fixtures";
-import { MateAsksSettingView } from "~/components/settingsNext/mates/MateAsksSetting";
-import { Page } from "~/components/ui/page";
+import { Dot } from "~/components/ui/dot";
+import { Page, PageBody } from "~/components/ui/page";
 import { Section } from "~/components/ui/section";
+import { MateWorkRowView } from "~/components/zerops/place/MateMainPreview";
 import {
   ZeropsAgentAuthCard,
   type AgentSettingsActions,
@@ -21,27 +27,18 @@ import {
   projectMateFixtures,
   type MatePageRecord,
   type MatePageRecordKey,
-  type MenuVerb,
 } from "./project-mate.fixtures";
-import {
-  agentColleague,
-  agentViewer,
-  mateAgents,
-  signOutLeft,
-} from "./project-settings-mates.fixtures";
+import { agentColleague, agentViewer, signOutLeft } from "./project-settings-mates.fixtures";
 import states from "./project-mate.states";
 
 const noop = () => undefined;
 const GROUP = "design-project";
-const agentActions: AgentSettingsActions = {
+const signOutLeftActions: AgentSettingsActions = {
   available: true,
   signIn: noop,
   cancel: noop,
   recheck: noop,
   signOut: noop,
-};
-const signOutLeftActions: AgentSettingsActions = {
-  ...agentActions,
   signOutStatus: (agentId) =>
     agentId === "claude-code" ? signOutLeft.own : { pending: false, error: undefined },
   addLogin: () => Promise.resolve(true),
@@ -49,142 +46,124 @@ const signOutLeftActions: AgentSettingsActions = {
   removeLogin: noop,
   loginStatus: () => signOutLeft.further,
 };
-const LABELS = {
-  restart: "Restart…",
-  stop: "Stop…",
-  rename: "Rename…",
-  face: "Change face…",
-  handOver: "Hand over…",
-  delete: "Delete…",
-} as const satisfies Record<MenuVerb, string>;
-const GROUPS: ReadonlyArray<ReadonlyArray<MenuVerb>> = [
-  ["restart", "stop"],
-  ["rename", "face", "handOver"],
-  ["delete"],
-];
 
+/** A Mate's page as its answers draw it; its Agents page where its logins' sign-outs failed. */
 export function MateFlowView({
   record,
   voice,
 }: {
   readonly record: MatePageRecord;
+  /** Its voice, where it stands: on its Persona page. */
   readonly voice?: ReactNode;
 }) {
-  const { state } = record;
+  const { state, name } = record;
+  const back = <MatePageLink groupId={GROUP} mate="mate" sub="settings" />;
+  if (voice !== undefined)
+    return (
+      <Page>
+        <PageBody>
+          <PageTop back={back} name={`${name}’s persona`} />
+          <Section title="Voice">
+            <PageRows>
+              <PageRow end={voice} title="How it sounds" />
+            </PageRows>
+          </Section>
+        </PageBody>
+      </Page>
+    );
+  if (record.signOutLeft)
+    return (
+      <Page>
+        <PageBody>
+          <ZeropsAgentAuthCard
+            actions={signOutLeftActions}
+            logins={signOutLeft.logins}
+            nameOf={(id) => (id === agentColleague ? "Jonah" : undefined)}
+            snapshot={signOutLeft.snapshot}
+            top={(press) => <PageTop back={back} name={`${name}’s agents`} press={press} />}
+            viewer={agentViewer}
+          />
+        </PageBody>
+      </Page>
+    );
   const fix = state.fix?.offered === true && state.cause !== undefined ? state.fix : undefined;
+  const mine = record.whose === "Yours";
+  const doors: ReadonlyArray<MateDoorEntry> = [
+    ...(record.readsConversation ? [] : [{ id: "agents" as const, what: "38% left this week" }]),
+    ...(record.reached ? [{ id: "persona" as const, what: "Teacher" }] : []),
+    ...(record.reached ? [{ id: "vault" as const, what: "4" }] : []),
+    ...(mine ? [{ id: "entries" as const }] : []),
+    { id: "settings" as const },
+  ];
+  const version = (
+    <MateVersion
+      onCheck={noop}
+      onOpenHeld={noop}
+      onUpdate={noop}
+      primary={fix === undefined}
+      version={record.version}
+    />
+  );
   return (
     <Page>
       <MatePageView
-        agents={
-          <Section title="Agents">
-            <ZeropsAgentAuthCard
-              actions={
-                record.signOutLeft ? signOutLeftActions : record.reached ? agentActions : undefined
-              }
-              {...(record.signOutLeft ? { logins: signOutLeft.logins } : {})}
-              nameOf={(id) => (id === agentColleague ? "Jonah" : undefined)}
-              signInDemanded={false}
-              snapshot={record.signOutLeft ? signOutLeft.snapshot : mateAgents}
-              viewer={agentViewer}
-            />
-          </Section>
-        }
-        automated={record.automated}
-        face={{ ...record.face, state: "idle" }}
-        fix={fix === undefined ? undefined : { label: fix.label, onSelect: noop }}
-        fixedBy={state.fix?.offered === false ? state.fix.who : undefined}
-        access={
-          record.access === undefined ? undefined : (
-            <ObserveNoticeBody
-              name={record.name}
-              onAllow={noop}
-              ownerChanged={record.access.ownerChanged}
-              press={null}
-            />
-          )
-        }
-        howItWorks={
-          <MateHowItWorks
-            access={
-              record.reached ? (
-                <MateAccessSelect
-                  access={{ mode: "full-access", pick: noop, refusal: null }}
-                  name={`${record.name}’s access`}
-                />
-              ) : undefined
+        app={
+          <PageRow
+            lead={
+              <RowSeat>
+                <Dot tone="success" />
+              </RowSeat>
             }
-            connected={record.reached}
-            open={(page) => <MatePageLink groupId={GROUP} mate="mate" sub={page} />}
-            persona={record.reached ? "Teacher" : undefined}
-            tools={record.reached ? ["GitHub", "Linear", "Sentry"] : undefined}
-            vault={record.reached ? "4 values" : undefined}
-            voice={voice}
+            line="Kanboard with everything merged so far"
+            title={`${name}’s app`}
           />
         }
-        menu={GROUPS.map((group) =>
-          group
-            .filter((verb) => record.menu.includes(verb))
-            .map((verb) => ({
-              action: { id: verb, label: LABELS[verb], onSelect: noop },
-              label: LABELS[verb],
-              pressable: !record.held.includes(verb),
-              destructive: verb === "delete",
-            })),
-        ).filter((group) => group.length > 0)}
-        name={record.name}
-        operation={
-          record.operation === undefined
-            ? undefined
-            : {
-                cause: record.operation.cause,
-                presses: record.operation.presses.map((press) => ({
-                  ...press,
-                  label: press.word,
-                  onSelect: noop,
-                })),
-              }
+        back={backToProject(GROUP)}
+        doors={doors}
+        name={name}
+        needs={
+          <MateNeeds
+            access={
+              record.access === undefined ? undefined : (
+                <ObserveNoticeBody
+                  name={name}
+                  onAllow={noop}
+                  ownerChanged={record.access.ownerChanged}
+                  press={null}
+                />
+              )
+            }
+            fix={fix === undefined ? undefined : { label: fix.label, onSelect: noop }}
+            fixedBy={state.fix?.offered === false ? state.fix.who : undefined}
+            operation={
+              record.operation === undefined
+                ? undefined
+                : {
+                    cause: record.operation.cause,
+                    presses: record.operation.presses.map((press) => ({
+                      ...press,
+                      label: press.word,
+                      onSelect: noop,
+                    })),
+                  }
+            }
+            state={state}
+            version={versionNeedsYou(record.version) ? version : undefined}
+          />
         }
+        open={(page) => <MatePageLink groupId={GROUP} mate="mate" sub={page} />}
         openConversation={noop}
-        readsConversation={record.readsConversation}
-        state={state}
-        costAndVersion={{
-          costCents: record.costCents,
-          version: record.version,
-          primary: fix === undefined,
-          onCheck: noop,
-          onUpdate: noop,
-          onOpenHeld: noop,
-        }}
+        owner={
+          mine || record.whose === undefined || record.automated
+            ? undefined
+            : { name: record.whose.replace(/[’']s$/u, "") }
+        }
         services={
           record.services === undefined ? undefined : (
-            <MateServiceList
-              services={{
-                ...record.services,
-                mate: record.name,
-                projectUrl: "https://app.zerops.io/project/harness",
-              }}
-            />
+            <MateServicesSection services={record.services} />
           )
         }
-        whose={record.whose}
-        entries={
-          record.whose === "Yours" ? (
-            <MateEntriesView {...mateEntriesFixtures.full} section />
-          ) : undefined
-        }
-        asks={
-          !record.automated ? (
-            <MateAsksSettingView
-              asks={record.whose === "Yours" ? "people" : "owner"}
-              mine={record.whose === "Yours"}
-              name={record.name}
-              onPick={noop}
-              project={record.whose === "Yours" ? "Kanboard" : undefined}
-              saving={false}
-              trouble={null}
-            />
-          ) : undefined
-        }
+        work={<MateWorkRowView line="1 in review" name={name} onPress={noop} />}
       />
     </Page>
   );

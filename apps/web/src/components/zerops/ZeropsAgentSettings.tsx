@@ -11,8 +11,9 @@ import {
 import { mateSigners } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 
-import { Card } from "~/components/ui/card";
-import { Section } from "~/components/ui/section";
+import type { ReactNode } from "react";
+
+import { PageRows } from "~/components/settingsNext/pageRows";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { useThreadShell } from "~/state/entities";
@@ -30,32 +31,57 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
 import { useAgentLimitClock, agentUsageLimitLines } from "../chat/agentUsageLimit";
+import { accountLeft } from "./accounts/AccountRow";
 import { AgentSettingsRow } from "./AgentSettingsRow";
-import { OpenCodeAgentKeys } from "./OpenCodeAgentKeys";
+import { OpenCodeAgentKeys, useOpenCodeKeyed } from "./OpenCodeAgentKeys";
 import { ZeropsAgentAuthCard, type AgentSettingsActions } from "./ZeropsAgentAuthCard";
 import { recordedAgentRows } from "./ZeropsAgentAuthCard.logic";
 import { claimThenSignIn } from "./ZeropsAgentSignIn.logic";
 
 /**
- * Rows a Mate's Agents card holds while it is read. A reader who may sign it in gets the usual agent,
- * "Sign in another agent" and OpenCode's keys; any other reader gets each agent (Claude Code, Codex,
- * Antigravity, Grok, Cursor) and OpenCode.
+ * Rows a Mate's Agents page holds while it is read: an account, and the agents not signed in (Codex,
+ * Antigravity, Grok, OpenCode).
  */
-const ARRIVING_ROWS = { writable: 3, reading: 6 } as const;
+const ARRIVING_ROWS = 5;
 
 const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const EMPTY = Atom.make(() => undefined);
 
-/** Hooks are scoped to this Mate. An HQ digest can name a signer before its own feed answers. */
+/**
+ * What is left of the account the Mate's own conversation runs on ("38% left this week"): its
+ * Agents door says it. None while its conversation, its agent or its quota is not read.
+ */
+export function useMateAgentLeft(
+  environmentId: EnvironmentId | null,
+  projectId: string,
+): string | undefined {
+  const environment = useEnvironment(environmentId);
+  const mainId = useAtomValue(hqMateOverviewAtom(projectId), (answer) => answer?.main?.id);
+  const main = useThreadShell(
+    environmentId === null || mainId === undefined ? null : { environmentId, threadId: mainId },
+  );
+  const clock = useAgentLimitClock();
+  const instance = main?.modelSelection.instanceId;
+  const provider = environment?.serverConfig?.providers.find(
+    ({ instanceId }) => instanceId === instance,
+  );
+  return provider === undefined ? undefined : accountLeft(provider.usageLimits, clock)?.words;
+}
+
+/**
+ * A Mate's Agents page: its line with Add an account, its agents' accounts and the agents not signed
+ * in. Hooks are scoped to this Mate. An HQ digest can name a signer before its own feed answers.
+ */
 export function ZeropsAgentSettings({
   environmentId,
   mateName,
   projectId,
   orgId,
   writable,
-  section = false,
   signInDemanded = false,
   openAgentSignIn,
+  face,
+  top,
 }: {
   readonly environmentId: EnvironmentId | null;
   /** The Mate's name, which its agent rows name among who runs on each. */
@@ -63,9 +89,12 @@ export function ZeropsAgentSettings({
   readonly projectId?: string | undefined;
   readonly orgId?: string | undefined;
   readonly writable: boolean;
-  readonly section?: boolean;
   readonly signInDemanded?: boolean;
   readonly openAgentSignIn: AgentSettingsActions["signIn"];
+  /** The Mate's face, on the account its conversation runs on. */
+  readonly face?: ReactNode;
+  /** The page's line, with its press. */
+  readonly top: (press: ReactNode) => ReactNode;
 }) {
   const auth = useZeropsAgentAuth(environmentId);
   // Keep the raw credential evidence here. The send gate and sign-in dialog treat an unrecorded
@@ -178,15 +207,29 @@ export function ZeropsAgentSettings({
   const openCodeInstalled = environment?.serverConfig?.providers.some(
     (provider) => provider.driver === "opencode" && provider.installed,
   );
+  const keyed = useOpenCodeKeyed(environmentId);
   const openCode =
-    environmentId === null || openCodeInstalled !== true ? null : (
-      <OpenCodeAgentKeys runsOn={logins.runsOn} environmentId={environmentId} writable={writable} />
-    );
+    environmentId === null || openCodeInstalled !== true
+      ? undefined
+      : {
+          keyed,
+          rows: (
+            <OpenCodeAgentKeys
+              runsOn={logins.runsOn}
+              environmentId={environmentId}
+              writable={writable}
+            />
+          ),
+        };
 
-  let content;
-  if (snapshot !== null) {
-    content = (
+  if (snapshot !== null)
+    return (
       <ZeropsAgentAuthCard
+        accounts={{
+          providers: environment?.serverConfig?.providers ?? [],
+          working: mainInstance,
+          face,
+        }}
         snapshot={snapshot}
         logins={logins.rowsOf(snapshot)}
         viewer={viewer}
@@ -195,43 +238,39 @@ export function ZeropsAgentSettings({
         signInDemanded={signInDemanded}
         conversationAgentId={preferred}
         usageLimit={usageLimit}
-        embedded
-      >
-        {openCode}
-      </ZeropsAgentAuthCard>
+        openCode={openCode}
+        top={top}
+      />
     );
-  } else {
-    const recorded = recordedAgentRows(recordedAgentSignIns(digest, signers), viewer, nameOf);
-    const unknown = authView.unknown;
-    if (recorded.length === 0 && unknown === null && openCode === null) return null;
-    content = (
-      <>
-        {recorded.map(({ id, line }) => (
-          <AgentSettingsRow key={id} agentId={id} line={line} />
-        ))}
-        {recorded.length === 0 &&
-          unknown !== null &&
-          (auth?.state === "reading" || arriving ? (
-            <div role="status" aria-label={unknown.text}>
-              {Array.from(
-                { length: ARRIVING_ROWS[writable ? "writable" : "reading"] },
-                (_, index) => (
-                  <div aria-hidden="true" className="flex h-14 items-center gap-3 px-3" key={index}>
+  const recorded = recordedAgentRows(recordedAgentSignIns(digest, signers), viewer, nameOf);
+  const unknown = authView.unknown;
+  return (
+    <>
+      {top(null)}
+      {recorded.length === 0 && unknown === null && openCode === undefined ? null : (
+        <PageRows aria-busy={auth?.state === "reading" || arriving ? "true" : undefined}>
+          {recorded.map(({ id, line }) => (
+            <AgentSettingsRow key={id} agentId={id} line={line} />
+          ))}
+          {recorded.length === 0 &&
+            unknown !== null &&
+            (auth?.state === "reading" || arriving ? (
+              <div role="status" aria-label={unknown.text}>
+                {Array.from({ length: ARRIVING_ROWS }, (_, index) => (
+                  <div aria-hidden="true" className="flex h-14 items-center gap-3 px-5" key={index}>
                     <Skeleton className="size-8" />
                     <Skeleton className="h-4 w-24" />
                   </div>
-                ),
-              )}
-            </div>
-          ) : (
-            <Text className="px-3 py-2" render={<p />} variant="description">
-              {unknown.text}
-            </Text>
-          ))}
-        {openCode}
-      </>
-    );
-  }
-  const card = <Card size="rows">{content}</Card>;
-  return section ? <Section title="Agents">{card}</Section> : card;
+                ))}
+              </div>
+            ) : (
+              <Text className="px-5 py-2" render={<p />} variant="description">
+                {unknown.text}
+              </Text>
+            ))}
+          {openCode?.rows}
+        </PageRows>
+      )}
+    </>
+  );
 }

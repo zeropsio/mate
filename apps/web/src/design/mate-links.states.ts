@@ -1,10 +1,10 @@
 import type { FlowStates } from "./mount";
 
 export default {
-  title: "A Mate's merged app",
+  title: "A Mate’s app",
   area: "Projects",
   states: [
-    { id: "open", label: "The merged app needs a service" },
+    { id: "open", label: "Its app needs a service" },
     { id: "declined", label: "Create after Not now" },
     { id: "creating", label: "Zerops is creating the service" },
     { id: "viewer", label: "Only the owner can answer here" },

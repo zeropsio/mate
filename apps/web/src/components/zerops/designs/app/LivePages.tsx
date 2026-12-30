@@ -690,7 +690,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
               ? "Start it to see this page."
               : at?.kind === "unknown"
                 ? "Ask the Mate which part this page is of."
-                : "Neither this conversation's Draft nor the merged app runs it now."}
+                : "Neither this conversation's Draft nor its app with everything merged runs it now."}
           </EmptyState>
         )}
       </div>

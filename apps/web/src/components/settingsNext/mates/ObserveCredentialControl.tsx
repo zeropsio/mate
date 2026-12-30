@@ -1,19 +1,20 @@
 /**
  * A Mate reads Stage and Production with the access of its owner, which HQ keeps and renews by
- * itself. Its page says so only while the Mate has none and the reader may give it: that state and
+ * itself. Its page's top card says so, as a row, only while the Mate has none and the reader may give it: that state and
  * its one press. While it reads them, while HQ has not answered, or to a reader who cannot give
  * it, the page draws nothing.
  */
 import { observeMissing, projectOperator } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { TriangleAlertIcon } from "lucide-react";
 
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
-import { Text } from "~/components/ui/text";
+import { Dot } from "~/components/ui/dot";
+import { Failure } from "~/components/ui/failure";
 import { useAuthorizeObserve, type ObserveAuthorizePress } from "~/zerops/useObserveAuthorization";
 import { useObserveCredential } from "~/zerops/useObserveCredential";
 import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
+
+import { PageRow, RowSeat } from "../pageRows";
 
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
 
@@ -58,31 +59,23 @@ export function ObserveNoticeBody({
   readonly press: ObserveAuthorizePress | null;
 }) {
   return (
-    <Alert
-      data-observe-credential={ownerChanged ? "stopped" : "none"}
-      icon={<TriangleAlertIcon aria-hidden="true" />}
-      variant="warning"
-    >
-      <AlertTitle>
-        {name} can’t read Stage and Production{ownerChanged ? " since it changed owner" : ""}
-      </AlertTitle>
-      {press?.state === "refused" ? (
-        <AlertDescription>
-          <Text role="alert" variant="error">
-            {press.words}
-          </Text>
-        </AlertDescription>
-      ) : null}
-      <AlertAction>
-        <Button
-          disabled={press?.state === "working"}
-          onClick={onAllow}
-          size="sm"
-          variant="secondary"
-        >
+    <PageRow
+      fix={
+        <Button disabled={press?.state === "working"} onClick={onAllow} size="sm" variant="primary">
           Allow
         </Button>
-      </AlertAction>
-    </Alert>
+      }
+      lead={
+        <RowSeat>
+          <Dot tone="warning" />
+        </RowSeat>
+      }
+      line={
+        press?.state === "refused" ? (
+          <Failure cause={press.words} role="alert" size="line" />
+        ) : undefined
+      }
+      title={`${name} can’t read Stage and Production${ownerChanged ? " since it changed owner" : ""}`}
+    />
   );
 }

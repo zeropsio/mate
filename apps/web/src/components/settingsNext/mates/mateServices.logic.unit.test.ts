@@ -28,7 +28,7 @@ const OTHER: BandServiceRow = {
 };
 
 // witness: apps/web/src/components/settingsNext/mates/mateServices.logic.ts | ? { mark: "asleep" as const, words: CHANGE_SITES_WORDS.asleep } → ? { mark: "stopped" as const, words: CHANGE_SITES_WORDS.stopped }
-it("SNM-ROLES: A Mate's services say first what each is for the Mate, its computer with the Mate's version, its Draft pool and its main preview, the technical name second, and how each stands in the tiles' words, a stopped pool asleep; breaks: the list reads weatherpool, weatherstage, zcp, or a sleeping pool reads Stopped", () => {
+it("SNM-ROLES: A Mate's services say first what each is for the Mate, its computer with the Mate's version, its Draft pool and its app, the technical name second, and how each stands in the tiles' words, a stopped pool asleep; breaks: the list reads weatherpool, weatherstage, zcp, or a sleeping pool reads Stopped", () => {
   const lines = mateServiceLines(
     [
       row("weatherpool", "runtime", true),
@@ -49,9 +49,9 @@ it("SNM-ROLES: A Mate's services say first what each is for the Mate, its comput
   expect(
     lines.map(({ name, mark, detail, standing }) => [name, mark, detail, standing?.words]),
   ).toEqual([
-    ["Theo's computer", "computer", "zcp · Mate v0.9.1", "Running"],
+    ["Theo's computer", "computer", "v0.9.1", "Running"],
     ["Draft pool", "pool", "weatherpool", "Asleep"],
-    ["Merged app", "runtime", "weatherstage", "Running"],
+    ["Theo’s app", "runtime", "weatherstage", "Running"],
     ["Other", "storage", undefined, undefined],
   ]);
 });
