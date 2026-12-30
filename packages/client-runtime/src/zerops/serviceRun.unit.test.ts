@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import type { HqJob } from "./hq/environments.ts";
-import { runCommit, serviceRun } from "./serviceRun.ts";
+import { otherVersions, otherVersionWords, runCommit, serviceRun } from "./serviceRun.ts";
 
 const job = (over: Partial<HqJob>): HqJob => ({
   id: "1",
@@ -19,6 +19,25 @@ const job = (over: Partial<HqJob>): HqJob => ({
   endedAt: "2026-12-29T08:05:00Z",
   supersededBy: null,
   ...over,
+});
+
+// witness: packages/client-runtime/src/zerops/serviceRun.ts | if (run.kind !== "by-hand") return []; → if (run.kind !== "by-hand" || run.last.appVersionId === null) return [];
+it("ZV-VERIFIED: A version comparison names the last verified version without claiming who deployed it", () => {
+  const live = job({ appVersionId: null, verifiedVersionId: "v1" });
+  for (const [appVersionName, comparison] of [
+    ["main bbbbbbb", "web runs bbbbbbb, not aaaaaaa"],
+    [undefined, "web runs another version than aaaaaaa"],
+  ] as const) {
+    const service = {
+      hostname: "web",
+      activeVersionId: "v2",
+      appVersionName,
+      deploy: { latest: live, live },
+    };
+    expect(otherVersionWords(otherVersions([service]))).toBe(
+      `${comparison}, the last version recorded as live`,
+    );
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/serviceRun.ts | if (active === null) return { kind: "nothing", last: live }; → if (active === null) return { kind: "untold" };

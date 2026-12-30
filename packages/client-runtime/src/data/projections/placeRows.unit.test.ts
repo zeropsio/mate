@@ -404,7 +404,7 @@ it("PJ-STAGEBYHAND: A running Stage whose service runs a version put there by ha
     );
   };
   const said = row("stage")?.byHand;
-  expect(said).toBe("web runs v41, not v42, which Mate put there last");
+  expect(said).toBe("web runs v41, not v42, the last version recorded as live");
   expect(row("stage")?.why).toBe(said);
   expect(MATE_BAR_WORDS.way.stage("Stage", "main", undefined, said)).toBe(`${said ?? ""}.`);
   expect(row("production")?.byHand).toBeUndefined();

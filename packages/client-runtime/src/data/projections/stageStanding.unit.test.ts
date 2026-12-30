@@ -85,11 +85,11 @@ const said = (flow: Flow) => {
 };
 
 // witness: packages/client-runtime/src/data/projections/stageStanding.ts | run.map(([hostname, runs]) => [hostname, runCommit(runs)]) → environment.services.map((service) => [service.hostname, service.deploy?.live?.sha ?? undefined])
-it("PJ-STAGEHANDMADE: A Stage service whose version somebody changed in Zerops is said to run another version than Mate last put there, and no change reads on Stage there; breaks: the Stage reads as running the merged code while Zerops runs another", () => {
+it("PJ-STAGEHANDMADE: When a service runs a different version, Stage compares it with the last recorded version and leaves the merged change off Stage", () => {
   const byHand = flowOf([web({ activeVersionId: "v0", appVersionName: "main bbbbbbb" })]);
   expect(said(byHand)).toEqual([
-    "web runs bbbbbbb, not aaaaaaa, which Mate put there last",
-    "On Stage, web runs bbbbbbb, not aaaaaaa, which Mate put there last.",
+    "web runs bbbbbbb, not aaaaaaa, the last version recorded as live",
+    "On Stage, web runs bbbbbbb, not aaaaaaa, the last version recorded as live.",
   ]);
   expect(stageCoversRelease(byHand)).toBe(false);
   const marks = (services: ReadonlyArray<EnvironmentServiceState>) => [
@@ -114,7 +114,7 @@ it("PJ-STAGEBYHAND-BRANCH: A Stage that follows a branch says its by-hand versio
       board,
     );
   expect(line("deployed")?.text).toBe(
-    "web runs another version than aaaaaaa and api runs another version than aaaaaaa, which Mate put there last",
+    "web runs another version than aaaaaaa and api runs another version than aaaaaaa, the last version recorded as live",
   );
   expect(line("deploying")).toMatchObject({ tone: "busy", text: "building demo" });
 });
@@ -185,9 +185,11 @@ it("PJ-STAGEONEANSWER: The place, the project, the change and the release sheet 
   };
   const went = { change: '"Ship it" went on Stage', release: "It went on Stage" };
   const other = (words: string) => ({ place: words, project: words, ...went });
-  expect(answers(v41)).toEqual(other("web runs v0.0.41, not v0.0.42, which Mate put there last"));
+  expect(answers(v41)).toEqual(
+    other("web runs v0.0.41, not v0.0.42, the last version recorded as live"),
+  );
   expect(answers({ activeVersionId: "foreign", appVersionName: undefined })).toEqual(
-    other("web runs another version than v0.0.42, which Mate put there last"),
+    other("web runs another version than v0.0.42, the last version recorded as live"),
   );
   // Zerops not read yet: only HQ's record speaks. A reader who may not see the Stage: PJ-STAGEHIDDEN.
   expect(answers({ activeVersionId: undefined })).toEqual({

@@ -63,7 +63,7 @@ export function serviceRun(state: ServiceRunFacts): ServiceRun {
   return { kind: "by-hand", label, sha, last: live };
 }
 
-/** A service that runs another version than HQ last put live there, each by its name. */
+/** The running version and the last version recorded as live, each by name. */
 export interface OtherVersion {
   readonly service: string;
   /** What it runs, where its name reads as another than `last`. */
@@ -71,7 +71,7 @@ export interface OtherVersion {
   readonly last: string;
 }
 
-/** The services that run another version than HQ last put live there. */
+/** Services whose running version differs from the last one recorded as live. */
 export const otherVersions = (
   services: ReadonlyArray<ServiceRunFacts & Pick<EnvironmentServiceState, "hostname">>,
 ): ReadonlyArray<OtherVersion> =>
@@ -83,7 +83,7 @@ export const otherVersions = (
     return [{ service: service.hostname, runs: run.label === last ? undefined : run.label, last }];
   });
 
-/** Both versions as compared, never who put the running one there: Mate may have deployed it too. */
+/** The record shows which version ran, but may not say who deployed it. */
 export const otherVersionWords = (others: ReadonlyArray<OtherVersion>): string =>
   `${listWords(
     others.map(({ service, runs, last }) =>
@@ -91,7 +91,7 @@ export const otherVersionWords = (others: ReadonlyArray<OtherVersion>): string =
         ? `${service} runs another version than ${last}`
         : `${service} runs ${runs}, not ${last}`,
     ),
-  )}, which Mate put there last`;
+  )}, the last version recorded as live`;
 
 /**
  * Whether Zerops, read, runs what HQ last put live on each of these services: only then is HQ's
