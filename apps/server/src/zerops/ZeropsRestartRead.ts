@@ -132,12 +132,26 @@ export function restartCause(input: {
   const before = Date.parse(bootAt);
   const inWindow = (time: string | null): time is string =>
     time !== null && Date.parse(time) > after && Date.parse(time) < before;
+  /** When this container started, if it did while the build that ran from started to finished did. */
+  const broughtBy = (started: string | null, finished: string | null): string | null => {
+    const container = evidence?.containerStartedAt ?? null;
+    if (container === null || started === null) return null;
+    const at = Date.parse(container);
+    return at > Date.parse(started) && (finished === null || at < Date.parse(finished))
+      ? container
+      : null;
+  };
   const matched = evidence?.processes
     .flatMap((value) => {
       const process = record(value);
-      if (process === null || process["status"] !== "FINISHED") return [];
+      if (process === null) return [];
       const action = text(process["actionName"]);
+      // A build deploys at its end: Zerops still calls it running as the container it made starts.
+      const built = action === "stack.build";
+      if (process["status"] !== "FINISHED" && !(built && process["status"] === "RUNNING"))
+        return [];
       if (
+        !built &&
         action !== "stack.restart" &&
         action !== "stack.stop" &&
         action !== "stack.deploy" &&
@@ -156,7 +170,9 @@ export function restartCause(input: {
       )
         return [];
       // started is the action's time, not finished (the server may boot during the restart).
-      const at = text(process["started"]) ?? text(process["created"]);
+      const started = text(process["started"]) ?? text(process["created"]);
+      // A build's is the start of the container it brought: the Mate works on until then.
+      const at = built ? broughtBy(started, text(process["finished"])) : started;
       if (!inWindow(at)) return [];
       return [{ at, action }];
     })
@@ -165,7 +181,7 @@ export function restartCause(input: {
     const verb =
       matched.action === "stack.stop"
         ? "stopped"
-        : matched.action.startsWith("stack.deploy")
+        : matched.action === "stack.build" || matched.action.startsWith("stack.deploy")
           ? "redeployed"
           : "restarted";
     return { cause: verb, at: matched.at };
