@@ -42,6 +42,24 @@ self.addEventListener("message", (e: MessageEvent<WorkRequest>) => {
         const mask =
           make.kind === "feather" || make.kind === "invert" ? made : combine(was, made, op);
         post({ id: req.id, kind: "select", mask }, [mask.buffer]);
+      } else if (req.kind === "openPsd") {
+        // ag-psd loads with the first Photoshop file, not with the editor.
+        const { openPsd } = await import("./photoPsd.logic.ts");
+        const opened = openPsd(req.input);
+        const transfer = [
+          ...opened.layers.flatMap((l) => [l.pixels?.buffer, l.mask?.buffer]),
+          opened.composite?.buffer,
+        ].filter((b): b is ArrayBuffer => b instanceof ArrayBuffer);
+        post({ id: req.id, kind: "openPsd", opened }, [...new Set(transfer)]);
+      } else if (req.kind === "writePsd") {
+        const { writePsd } = await import("./photoPsd.logic.ts");
+        const { bytes, notes } = writePsd(
+          req.input.w,
+          req.input.h,
+          req.input.layers,
+          req.input.composite,
+        );
+        post({ id: req.id, kind: "writePsd", bytes, notes }, [bytes.buffer as ArrayBuffer]);
       } else {
         const { model, small, pixels, w, h, ox, oy, size, base } = req.input;
         const t0 = performance.now();
@@ -56,8 +74,16 @@ self.addEventListener("message", (e: MessageEvent<WorkRequest>) => {
         );
         const t2 = performance.now();
         post(
-          { id: req.id, kind: "subject", mask, on: cut.on, modelMs: t1 - t0, matteMs: t2 - t1 },
-          [mask.buffer],
+          {
+            id: req.id,
+            kind: "subject",
+            mask,
+            on: cut.on,
+            matte: cut.matte,
+            modelMs: t1 - t0,
+            matteMs: t2 - t1,
+          },
+          [mask.buffer, cut.matte.buffer as ArrayBuffer],
         );
       }
     } catch (error) {

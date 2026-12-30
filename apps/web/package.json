@@ -27,6 +27,7 @@
     "@tanstack/react-pacer": "^0.19.4",
     "@tanstack/react-router": "^1.160.2",
     "@zerops/session": "0.0.3",
+    "ag-psd": "34.4.1",
     "class-variance-authority": "^0.7.1",
     "dompurify": "^3.5.1",
     "effect": "catalog:",

@@ -1,5 +1,6 @@
 // The page's side of the editor's worker (`photo.worker.ts`).
 import type { HealInput, HealOutput } from "./photoHeal.logic.ts";
+import type { Opened, WriteLayer } from "./photoPsd.logic.ts";
 import type { SelectOp, Size } from "./photoSelect.logic.ts";
 import type { SubjectModel } from "./photoSubject.ts";
 
@@ -53,7 +54,18 @@ export type WorkRequest =
         readonly make: SelectMake;
       };
     }
-  | { readonly id: number; readonly kind: "subject"; readonly input: SubjectInput };
+  | { readonly id: number; readonly kind: "subject"; readonly input: SubjectInput }
+  | { readonly id: number; readonly kind: "openPsd"; readonly input: Uint8Array }
+  | {
+      readonly id: number;
+      readonly kind: "writePsd";
+      readonly input: {
+        readonly w: number;
+        readonly h: number;
+        readonly layers: ReadonlyArray<WriteLayer>;
+        readonly composite: Uint8Array;
+      };
+    };
 
 export type WorkReply =
   | { readonly id: number; readonly kind: "heal"; readonly out: HealOutput }
@@ -64,8 +76,17 @@ export type WorkReply =
       /** The subject, a byte a picture pixel. */
       readonly mask: Uint8Array;
       readonly on: string;
+      /** The model's own answer, its side square, 0…1. */
+      readonly matte: Float32Array;
       readonly modelMs: number;
       readonly matteMs: number;
+    }
+  | { readonly id: number; readonly kind: "openPsd"; readonly opened: Opened }
+  | {
+      readonly id: number;
+      readonly kind: "writePsd";
+      readonly bytes: Uint8Array;
+      readonly notes: ReadonlyArray<string>;
     }
   | { readonly id: number; readonly kind: "failed"; readonly error: string };
 
@@ -74,6 +95,11 @@ export interface PhotoWork {
   /** The new selection; `was` is handed over (its buffer goes to the worker). */
   select(was: Uint8Array | null, op: SelectOp, make: SelectMake): Promise<Uint8Array>;
   subject(input: SubjectInput): Promise<Extract<WorkReply, { kind: "subject" }>>;
+  /** A Photoshop file opened: its layers and what the editor leaves out. */
+  openPsd(bytes: Uint8Array): Promise<Opened>;
+  writePsd(
+    input: Extract<WorkRequest, { kind: "writePsd" }>["input"],
+  ): Promise<{ bytes: Uint8Array; notes: ReadonlyArray<string> }>;
   close(): void;
 }
 
@@ -118,6 +144,20 @@ export function startPhotoWork(): PhotoWork {
         WorkReply,
         { kind: "subject" }
       >,
+    openPsd: async (bytes) =>
+      (
+        (await ask({ kind: "openPsd", input: bytes }, buffers(bytes))) as Extract<
+          WorkReply,
+          { kind: "openPsd" }
+        >
+      ).opened,
+    writePsd: async (input) => {
+      const r = (await ask(
+        { kind: "writePsd", input },
+        buffers(input.composite, ...input.layers.flatMap((l) => [l.pixels, l.mask])),
+      )) as Extract<WorkReply, { kind: "writePsd" }>;
+      return { bytes: r.bytes, notes: r.notes };
+    },
     close: () => worker.terminate(),
   };
 }
