@@ -103,6 +103,7 @@ const inMate = Effect.gen(function* () {
   /** What a Mate in the middle of its start does not answer yet. */
   const starting = {
     settings: false,
+    offline: false,
     pictures: false,
     desk: false,
     startTimedOut: false,
@@ -134,8 +135,8 @@ const inMate = Effect.gen(function* () {
     started: (request) =>
       Ref.update(starts, (kept) => [...kept, request]).pipe(
         Effect.as(
-          starting.startTimedOut
-            ? { outcome: "unreachable" as const, why: "timed out" }
+          starting.startTimedOut || starting.offline
+            ? { outcome: "unreachable" as const, why: starting.offline ? "offline" : "timed out" }
             : starting.underWay === undefined || request.take === starting.underWay
               ? { outcome: "kept" as const }
               : hqConflict("not_taken_here"),
@@ -256,7 +257,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (standing.kind === "over") yield* Effect.uninterruptible(release(taskId, held)); →
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (standing.kind === "over") yield* Effect.uninterruptible(release(taskId, unbegun)); →
 it.effect(
   "RH-DONEBEFORE: A refused brief whose task ended at HQ before the Mate's update is let go when the updated Mate links, so Try again after it, or one its record already holds, works on no task; breaks: a task marked done becomes the conversation's current task again",
   () =>
@@ -444,7 +445,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (held !== undefined && !(yield* release(taskId, held))) return false; → if (stopId !== undefined) yield* sendAck({ type: "task-stop-ack", taskId, stopId }); if (held !== undefined && !(yield* release(taskId, held))) return false;
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | const held = yield* engine.taskTake(taskId); → if (stopId !== undefined) yield* sendAck({ type: "task-stop-ack", taskId, stopId }); const held = yield* engine.taskTake(taskId);
 it.effect(
   "RH18: A taken task stop is acknowledged by its ID after the hold is released, and a replay is acknowledged without another release",
   () =>
@@ -524,9 +525,9 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (told.outcome === "refused" && told.reason === "not_taken_here") → if (false)
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | task.take !== undefined && crewHold.take !== task.take → false
 it.effect(
-  "RH-CREWEARLIER: A crew's run still finishing an earlier take is told by that take's number, and the new take's brief is tried again and sent once the run ended; breaks: the Board says the new take started while nobody works on it",
+  "RH-CREWEARLIER: A crew's run still finishing an earlier take keeps its own number, and the new take's brief is tried again and sent once the run ended; breaks: the Board says the new take started while nobody works on it",
   () =>
     Effect.gen(function* () {
       const { world, engine, receive, starting, starts } = yield* inMate;
@@ -544,11 +545,7 @@ it.effect(
         "not-now",
         "not-now",
         "sent",
-        [
-          { taskId: task.id, conversationId: mate, take: 41 },
-          { taskId: task.id, conversationId: mate, take: 41 },
-          { taskId: task.id, conversationId: mate, take: 42 },
-        ],
+        [{ taskId: task.id, conversationId: mate, take: 42 }],
       ]);
     }),
 );
@@ -580,7 +577,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (!(yield* crewsLetGo(taskId))) return false; → if (false) return false;
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (!(yield* crewsLetGo(taskId, take))) return false; → if (false) return false;
 it.effect(
   "RH20: HQ's stop of a taken task releases the conversation's take and has the Mate's crews let go of it before it is acknowledged, and a stop a crew could not record is left unacknowledged for HQ to tell again; breaks: a crew goes on working a task stopped on the Board while HQ hears the Mate let go",
   () =>
@@ -641,7 +638,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | return (yield* engine.taskTake(task.id)) === undefined → return false
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | other === undefined || → false ||
 it.effect(
   "RH-UNHELD: If the conversation is archived during delivery, the refusal leaves the brief available for a retry",
   () =>
@@ -744,7 +741,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | task.taker.mateProjectId === environment.projectId → true
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | task.taker.mateProjectId !== environment.projectId → false
 it.effect(
   "RH-STILLTAKEN: HQ must confirm the task is still taken here before a retry can start it",
   () =>
@@ -766,6 +763,21 @@ it.effect(
         { status: 200, body: {} },
       ];
       const said: Array<TakenStanding["kind"]> = [];
+      for (const row of [
+        { state: "review", stored: "taken", take: 41 },
+        { state: "taken", take: 42 },
+        { state: "taken" },
+        { state: "taken", take: 0 },
+        { state: "review" },
+        { state: "unknown" },
+      ]) {
+        const { stillTaken } = yield* tasksAtHq(() =>
+          Response.json({
+            tasks: [{ id: task.id, taker: { mateProjectId: "this-mate" }, ...row }],
+          }),
+        );
+        said.push((yield* stillTaken(task.id, 41)).kind);
+      }
       for (const { status, body } of answers) {
         const { stillTaken } = yield* tasksAtHq((request) => {
           asked.push(`${request.method} ${request.url} ${request.headers.authorization}`);
@@ -774,7 +786,21 @@ it.effect(
         said.push((yield* stillTaken(task.id)).kind);
       }
       expect({ said, asked: new Set(asked) }).toEqual({
-        said: ["taken", "over", "over", "over", "unread", "unread", "unread"],
+        said: [
+          "taken",
+          "over",
+          "unread",
+          "unread",
+          "unread",
+          "unread",
+          "taken",
+          "over",
+          "over",
+          "over",
+          "unread",
+          "unread",
+          "unread",
+        ],
         asked: new Set(["GET https://hq.test/api/mate/tasks Project key"]),
       });
     }).pipe(
@@ -797,6 +823,26 @@ it.effect(
           told.push(JSON.parse(new TextDecoder().decode(request.body.body)));
         return new Response(null, { status: 204 });
       });
+      const claim = { conversationId: "tasks", take: 41 };
+      expect(yield* hq.claim("t", claim)).toBe("claimed");
+      expect(told.shift()).toEqual(claim);
+      for (const [status, body, expected] of [
+        [404, {}, "unknown"],
+        [200, {}, "unknown"],
+        [429, {}, "unknown"],
+        [503, {}, "unknown"],
+        [409, { code: "conflict", reason: "not_taken_here" }, "over"],
+        [404, { code: "not_found", reason: "task_not_found" }, "over"],
+      ] as const) {
+        const door = yield* tasksAtHq((request) => {
+          expect([request.method, request.url]).toEqual([
+            "POST",
+            "https://hq.test/api/mate/tasks/t/take",
+          ]);
+          return Response.json(body, { status });
+        });
+        expect(yield* door.claim("t", claim)).toBe(expected);
+      }
       const start = { conversationId: "chat" };
       const word = { seq: 3, state: "working", done: 0, total: 1 } as const;
       yield* hq.started({ taskId: "t", ...start, take: 41 });
@@ -811,4 +857,52 @@ it.effect(
         ),
       ),
     ),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (task.take !== undefined && task.take !== held.take) → if (false)
+it.effect(
+  "RH-TAKE-HOLD: A different giving waits for the original hold without repeating its start or borrowing a legacy hold",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive, starts, stop } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      for (const original of [task, { ...task, take: 41 }]) {
+        yield* receive(original, noCrews);
+        yield* world.settle;
+        const before = yield* starts;
+        const reply = yield* receive({ ...task, take: 42 }, noCrews);
+        expect([reply.heard, yield* starts]).toEqual(["not-now", before]);
+        yield* stop(stopFrame, () => Effect.void, noCrewToLetGo);
+        yield* world.settle;
+      }
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | take === undefined || held.take === take → true
+it.effect(
+  "RH-OLD-OUTBOX: A delayed stop releases only its own hold and carries its original number to the crews",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive, starting, starts, boot, deliveryOn } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      starting.offline = true;
+      yield* receive(task, noCrews);
+      yield* world.settle;
+      yield* world.kill;
+      starting.offline = false;
+      yield* boot;
+      const restarted = yield* world.engine;
+      const { stop, receive: again } = yield* deliveryOn(restarted);
+      yield* stop(stopFrame, () => Effect.void, noCrewToLetGo);
+      yield* again({ ...task, take: 42 }, noCrews);
+      yield* world.advance(1000);
+      expect((yield* starts).map((start) => start.take)).toEqual([undefined, 42]);
+      const stopped: Array<number | undefined> = [];
+      yield* stop(
+        { ...stopFrame, take: 41 },
+        () => Effect.void,
+        (_, take) => Effect.sync(() => stopped.push(take) > 0),
+      );
+      expect([(yield* restarted.taskTake(task.id))?.take, stopped]).toEqual([42, [41]]);
+    }),
 );

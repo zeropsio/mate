@@ -2541,14 +2541,26 @@ it.effect(
       Effect.gen(function* () {
         const worked: Array<string> = [];
         const tasks: TaskLink = {
-          receive: () => Effect.void,
+          receive: (_, take) =>
+            Effect.sync(() => {
+              worked.push(`claim ${take}`);
+              return worked.length === 2 ? ("retry" as const) : undefined;
+            }),
           letGoEnded: Effect.void,
           receiveTaken: () => Effect.succeed({ heard: "sent" }),
           message: () => Effect.succeed("recorded"),
           stop: (frame) => Effect.sync(() => worked.push(frame.taskId) > 0),
           run: Effect.never,
         };
-        const { sockets } = yield* rig({ tasks });
+        const { sockets } = yield* rig({
+          tasks,
+          automation: {
+            automated: Effect.succeed(true),
+            known: Effect.succeed(true),
+            heard: () => Effect.void,
+            keysHeard: () => Effect.void,
+          },
+        });
         const socket = yield* opened(sockets, 0);
         const delivery = deliveryIdOf(9);
         socket.hear({ type: "task-stop", taskId: "task-1", reason: "Stopped", delivery });
@@ -2562,6 +2574,30 @@ it.effect(
         assert.deepStrictEqual(
           { worked, acks: socket.sent.filter((frame) => frame.type === "delivery-ack") },
           { worked: ["task-1"], acks: [{ type: "delivery-ack", id: delivery }] },
+        );
+        const brief = { ...takenBriefOf("board-7").task, limits: { minutes: 60, costUsd: null } };
+        const next = deliveryIdOf(10);
+        socket.hear({ type: "task", task: brief, take: 42, delivery: next });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(acksOf(socket), [{ type: "delivery-ack", id: delivery }]);
+        yield* TestClock.adjust(Duration.seconds(5));
+        assert.deepStrictEqual(worked, ["task-1", "claim 42", "claim 42"]);
+        assert.deepStrictEqual(acksOf(socket).at(-1), { type: "delivery-ack", id: next });
+        for (const take of [0, 42]) socket.hear({ type: "task", task: { id: "board-7" }, take });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          socket.sent.filter((frame) => frame.type === "task-state"),
+          [
+            {
+              type: "task-state",
+              report: {
+                taskId: "board-7",
+                take: 42,
+                state: "failed",
+                detail: "This Mate could not read the task as it was sent.",
+              },
+            },
+          ],
         );
       }),
     ),

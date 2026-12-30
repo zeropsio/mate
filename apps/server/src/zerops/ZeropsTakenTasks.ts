@@ -6,8 +6,7 @@
  * `POST {hqOrigin}/api/mate/tasks/:taskId/started {conversationId}`, its brief reached the agent;
  * `POST {hqOrigin}/api/mate/tasks/:taskId/progress {seq, state, done, total}`, the progress of the
  * crew run for it.
- * HQ answers `204` once kept (a start it holds already included) and refuses a task not taken on
- * this Mate; a `404` is a refusal like any other.
+ * Only a 204 from the automated assignment's `take` route authorises work.
  *
  * @module ZeropsTakenTasks
  */
@@ -24,7 +23,12 @@ import {
   type TakenTaskBrief,
   type ZeropsUserId,
 } from "@t3tools/contracts";
-import type { HqTaskProgressRequest, HqTaskStartedRequest } from "@t3tools/shared/hqIntake";
+import {
+  HqAppTask,
+  type HqTaskClaimRequest,
+  type HqTaskProgressRequest,
+  type HqTaskStartedRequest,
+} from "@t3tools/shared/hqIntake";
 import type { TaskStopAckUp, TaskStopDown } from "@t3tools/shared/mateLink";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
 import { briefForAgent, briefPictures, type TaskPictureFetch } from "@t3tools/shared/taskPictures";
@@ -59,7 +63,9 @@ const decodeOpenTasks = Schema.decodeUnknownEffect(
     tasks: Schema.Array(
       Schema.Struct({
         id: Schema.String,
-        state: Schema.String,
+        state: HqAppTask.fields.state,
+        stored: Schema.optionalKey(HqAppTask.fields.state),
+        take: HqAppTask.fields.take,
         taker: Schema.optionalKey(Schema.NullOr(Schema.Struct({ mateProjectId: Schema.String }))),
       }),
     ),
@@ -104,7 +110,7 @@ export type TakenHeard =
   | { readonly heard: "not-now"; readonly why: string };
 
 /** A word's `take`, left out where the brief had none. */
-const takeNamed = (take: number | undefined) => (take === undefined ? {} : { take });
+export const takeNamed = (take: number | undefined) => (take === undefined ? {} : { take });
 
 const notNow = (why: string): TakenHeard => ({ heard: "not-now", why });
 
@@ -114,7 +120,7 @@ export const make = Effect.gen(function* () {
   const mateKey = yield* ZeropsMateKey;
   const httpClient = yield* HttpClient.HttpClient;
   /** `POST` of `body` to the task's `verb` on the Mate door, as HQ answered it. */
-  const tell = (taskId: string, verb: "started" | "progress", body: object) =>
+  const tell = (taskId: string, verb: "started" | "progress" | "take", body: object) =>
     Effect.gen(function* () {
       const environment = config.zerops;
       if (environment === undefined)
@@ -132,13 +138,27 @@ export const make = Effect.gen(function* () {
       );
       return yield* httpClient.execute(request).pipe(
         Effect.flatMap((response): Effect.Effect<TakenTaskAnswer, unknown> =>
-          response.status === 204 || response.status === 200
+          response.status === 204 || (verb !== "take" && response.status === 200)
             ? Effect.succeed({ outcome: "kept" })
-            : response.status >= 500
+            : response.status === 429 || response.status >= 500
               ? Effect.succeed({ outcome: "unreachable", why: `status ${response.status}` })
               : response.json.pipe(
                   Effect.orElseSucceed(() => null),
-                  Effect.map((body) => takenTaskRefused(response.status, body)),
+                  Effect.map((body): TakenTaskAnswer => {
+                    const status = response.status;
+                    if (verb !== "take") return takenTaskRefused(status, body);
+                    const reply = Option.getOrUndefined(decodeRefusal(body));
+                    if (
+                      (status === 409 &&
+                        reply?.code === "conflict" &&
+                        reply.reason === "not_taken_here") ||
+                      (status === 404 &&
+                        reply?.code === "not_found" &&
+                        reply.reason === "task_not_found")
+                    )
+                      return { outcome: "refused", status, reason: reply.reason };
+                    return { outcome: "unreachable", why: `status ${status}` };
+                  }),
                 ),
         ),
         Effect.orElseSucceed((): TakenTaskAnswer => ({
@@ -184,7 +204,7 @@ export const make = Effect.gen(function* () {
       }),
     );
   /** Whether the task is still taken on this Mate, as HQ lists it. */
-  const stillTaken = (taskId: string): Effect.Effect<TakenStanding> =>
+  const stillTaken = (taskId: string, take?: number): Effect.Effect<TakenStanding> =>
     Effect.gen(function* () {
       const environment = config.zerops;
       if (environment === undefined) return { kind: "unread" } as const;
@@ -201,11 +221,14 @@ export const make = Effect.gen(function* () {
       if (response.status !== 200) return { kind: "unread" } as const;
       const { tasks } = yield* decodeOpenTasks(yield* response.json);
       const task = tasks.find((row) => row.id === taskId);
-      if (task?.state !== "taken") return { kind: "over" } as const;
+      if (task === undefined) return { kind: "over" } as const;
+      if (task.stored === undefined && (task.state === "review" || task.state === "closed"))
+        return { kind: "unread" } as const;
+      if ((task.stored ?? task.state) !== "taken") return { kind: "over" } as const;
       if (task.taker == null) return { kind: "unread" } as const;
-      return {
-        kind: task.taker.mateProjectId === environment.projectId ? "taken" : "over",
-      } as const;
+      if (task.taker.mateProjectId !== environment.projectId) return { kind: "over" } as const;
+      if (take !== undefined && task.take === undefined) return { kind: "unread" } as const;
+      return { kind: take === undefined || task.take === take ? "taken" : "over" } as const;
     }).pipe(
       Effect.timeout(TELL_WAIT),
       Effect.match({
@@ -216,6 +239,16 @@ export const make = Effect.gen(function* () {
   return {
     picture,
     stillTaken,
+    claim: (taskId: string, request: HqTaskClaimRequest) =>
+      tell(taskId, "take", request).pipe(
+        Effect.map((answer) =>
+          answer.outcome === "kept"
+            ? ("claimed" as const)
+            : answer.outcome === "refused"
+              ? ("over" as const)
+              : ("unknown" as const),
+        ),
+      ),
     started: (input: {
       readonly taskId: string;
       readonly conversationId: string;
@@ -298,6 +331,8 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
     Effect.gen(function* () {
       const held = yield* engine.taskTake(task.id);
       if (held !== undefined) {
+        if (task.take !== undefined && task.take !== held.take)
+          return notNow("another take holds the conversation");
         if (held.started && hq !== undefined) {
           yield* hq.started({
             taskId: task.id,
@@ -313,7 +348,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       if (person == null) return notNow("the Mate's owner is not known");
       const ends = Effect.gen(function* () {
         if (!again) return;
-        const standing = hq === undefined ? undefined : yield* hq.stillTaken(task.id);
+        const standing = hq === undefined ? undefined : yield* hq.stillTaken(task.id, task.take);
         if (standing?.kind === "taken") return;
         if (standing?.kind === "over") return { heard: "over" } as const;
         return notNow("HQ did not say whether it is still taken");
@@ -326,15 +361,16 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       ).primary?.view;
       const crewHold = (yield* crewsHold).get(task.id);
       if (crewHold !== undefined) {
+        if (task.take !== undefined && crewHold.take !== task.take)
+          return notNow("a crew holds a different take");
         if (crewHold.hold === "works" && main !== undefined && hq !== undefined) {
           const told = yield* hq.started({
             taskId: task.id,
             conversationId: main.conversationId,
             ...takeNamed(crewHold.take),
           });
-          // The run is an earlier take's, still finishing: this take's brief waits for its end.
           if (told.outcome === "refused" && told.reason === "not_taken_here")
-            return notNow("a crew's run for an earlier take still holds it");
+            return { heard: "over" } as const;
         }
         if (task.take !== undefined && crewHold.take !== undefined && task.take !== crewHold.take)
           return notNow("a crew holds a different take of the task");
@@ -385,7 +421,8 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
           );
         if (receipt._tag === "Accepted") return { heard: "sent" } as const;
         // Refused because another Send took the task meanwhile: its run holds the brief.
-        return (yield* engine.taskTake(task.id)) === undefined
+        const other = yield* engine.taskTake(task.id);
+        return other === undefined || (task.take !== undefined && task.take !== other.take)
           ? notNow(`the conversation refused it: ${receipt.rejection.reason}`)
           : ({ heard: "held" } as const);
       }).pipe(Effect.uninterruptible);
@@ -425,10 +462,10 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   const letGoEnded: Effect.Effect<void> = Effect.gen(function* () {
     if (hq === undefined) return;
     for (const taskId of yield* engine.unbegunTakes) {
-      const standing = yield* hq.stillTaken(taskId);
-      const held = yield* engine.taskTake(taskId);
-      if (held === undefined) continue;
-      if (standing.kind === "over") yield* Effect.uninterruptible(release(taskId, held));
+      const unbegun = yield* engine.taskTake(taskId);
+      if (unbegun === undefined) continue;
+      const standing = yield* hq.stillTaken(taskId, unbegun.take);
+      if (standing.kind === "over") yield* Effect.uninterruptible(release(taskId, unbegun));
     }
   }).pipe(
     Effect.catchTags({
@@ -445,15 +482,20 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
    * again finds nothing more to end and is acknowledged again.
    */
   const stop = (
-    { taskId, stopId }: TaskStopDown,
+    { taskId, stopId, take }: TaskStopDown,
     sendAck: (ack: TaskStopAckUp) => Effect.Effect<void>,
-    crewsLetGo: (taskId: string) => Effect.Effect<boolean>,
+    crewsLetGo: (taskId: string, take?: number) => Effect.Effect<boolean>,
   ): Effect.Effect<boolean> =>
     Effect.gen(function* () {
       const held = yield* engine.taskTake(taskId);
-      if (held !== undefined && !(yield* release(taskId, held))) return false;
+      if (
+        held !== undefined &&
+        (take === undefined || held.take === take) &&
+        !(yield* release(taskId, held))
+      )
+        return false;
       // Unacknowledged, HQ tells the stop again on the next link.
-      if (!(yield* crewsLetGo(taskId))) return false;
+      if (!(yield* crewsLetGo(taskId, take))) return false;
       // HQ can repeat the stop if the link ended before it heard the acknowledgment.
       if (stopId !== undefined) yield* sendAck({ type: "task-stop-ack", taskId, stopId });
       return true;

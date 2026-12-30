@@ -37,7 +37,7 @@ import type {
   RuntimeMode,
 } from "@t3tools/contracts";
 
-import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
+import type { HqTaskClaimRequest, HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import type { TaskPictureFetch } from "@t3tools/shared/taskPictures";
 
 import type { ConversationState } from "./domain/state.ts";
@@ -381,7 +381,11 @@ export class TakenTasks extends Context.Service<
       readonly take?: number;
     }) => Effect.Effect<TakenTaskAnswer>;
     readonly picture: (id: string) => Effect.Effect<TaskPictureFetch>;
-    readonly stillTaken: (taskId: string) => Effect.Effect<TakenStanding>;
+    readonly claim?: (
+      taskId: string,
+      request: HqTaskClaimRequest,
+    ) => Effect.Effect<"claimed" | "over" | "unknown">;
+    readonly stillTaken: (taskId: string, take?: number) => Effect.Effect<TakenStanding>;
   }
 >()("t3/engine/ports/TakenTasks") {}
 

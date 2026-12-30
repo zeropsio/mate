@@ -180,7 +180,11 @@ export const Principal = forwardCompatibleUnion({
      * A task from outside an automated Mate took (`MateTask`, by HQ's id): nobody is at the
      * keyboard, and its runs go on the organization's key, never on a person's sign-in.
      */
-    Schema.Struct({ kind: Schema.Literal("task"), taskId: Schema.String }),
+    Schema.Struct({
+      kind: Schema.Literal("task"),
+      taskId: Schema.String,
+      take: Schema.optionalKey(TakeNumber),
+    }),
     /**
      * A message another Mate of the same person sent (`MateMessage`, by HQ's id): nobody is at the
      * keyboard, and its run spends the agent login only where that login's signer is

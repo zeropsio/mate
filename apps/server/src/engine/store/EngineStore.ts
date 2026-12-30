@@ -115,6 +115,7 @@ export interface EngineStoreShape {
   readonly commit: (input: CommitInput) => Effect.Effect<Committed, EngineStoreError>;
   readonly taskTake: (
     taskId: string,
+    conversationId?: ConversationId,
   ) => Effect.Effect<Effect.Success<ReturnType<typeof readTaskTake>>, EngineStoreError>;
   readonly unbegunTakes: Effect.Effect<ReadonlyArray<string>, EngineStoreError>;
   readonly events: (
@@ -558,7 +559,8 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
   return EngineStore.of({
     load: conversations.load,
     commit: (input) => conversations.commit(input) as Effect.Effect<Committed, EngineStoreError>,
-    taskTake: (taskId) => readTaskTake(sql, taskId).pipe(Effect.mapError(storeError("task take"))),
+    taskTake: (taskId, conversationId) =>
+      readTaskTake(sql, taskId, conversationId).pipe(Effect.mapError(storeError("task take"))),
     unbegunTakes: readUnbegunTakes(sql).pipe(Effect.mapError(storeError("unbegun takes"))),
     events: conversations.events,
     owner: (domain) => ownerStore(domain),

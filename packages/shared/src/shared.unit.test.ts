@@ -309,7 +309,9 @@ it("SH1: A link frame from a newer HQ or Mate is read by the keys this build kno
 it("SH44: A taken task stop preserves its stop ID on the link and its acknowledgment requires that ID", () => {
   const taskId = "board-7";
   const stopId = "f027ed8e-1ae9-4be6-accf-e49073987621";
-  const stop = { type: "task-stop", taskId, reason: "Released", requeued: true };
+  const stop = { type: "task-stop", taskId, reason: "Released", requeued: true, take: 41 };
+  for (const take of [null, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "41"])
+    expect(decodeDown(JSON.stringify({ ...stop, take }))._tag).toBe("Failure");
   expect(decodeDown(JSON.stringify({ ...stop, stopId }))).toMatchObject({
     _tag: "Success",
     value: { ...stop, stopId },

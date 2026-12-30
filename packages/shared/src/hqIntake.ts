@@ -457,6 +457,7 @@ export const HqAppTask = Schema.Struct({
    * `taken`. It decides presses and is never drawn. Absent: an HQ that does not say.
    */
   stored: Schema.optionalKey(Schema.String),
+  take: Schema.optionalKey(TakeNumber),
   /** Where HQ says it stands; read for a taken task that has not begun (`notBegunSays`). */
   stands: Schema.optionalKey(Says),
   /** The automated Mate on it or that had it: its project id and name. */
@@ -812,6 +813,12 @@ export const HqEditTaskRequest = Schema.Struct({
   wordsMark: Schema.optionalKey(Schema.String),
 });
 export type HqEditTaskRequest = typeof HqEditTaskRequest.Type;
+
+export const HqTaskClaimRequest = Schema.Struct({
+  conversationId: TrimmedNonEmptyString,
+  take: TakeNumber,
+});
+export type HqTaskClaimRequest = typeof HqTaskClaimRequest.Type;
 
 /**
  * `POST /api/mate/tasks/:taskId/started` `{conversationId, take?}` → `204` (the Mate's project key): the

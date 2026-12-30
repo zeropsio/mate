@@ -244,6 +244,7 @@ export const MateTaskStateKind = Schema.Literals([
 export type MateTaskStateKind = typeof MateTaskStateKind.Type;
 
 export const MateTaskReport = Schema.Struct({
+  take: Schema.optionalKey(TakeNumber),
   taskId: TrimmedNonEmptyString,
   state: MateTaskStateKind,
   /** The conversation the Mate works it in, once it has one. */

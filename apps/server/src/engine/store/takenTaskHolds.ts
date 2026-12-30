@@ -52,7 +52,11 @@ export const readUnbegunTakes = (sql: SqlClient.SqlClient) =>
  * A person's Try again can deliver a refused brief. An agent's own turn can join the
  * same run without ever receiving the brief.
  */
-export const readTaskTake = (sql: SqlClient.SqlClient, taskId: string) =>
+export const readTaskTake = (
+  sql: SqlClient.SqlClient,
+  taskId: string,
+  conversationId?: ConversationId,
+) =>
   sql<{
     readonly conversation_id: ConversationId;
     readonly run_id: RunId;
@@ -62,7 +66,7 @@ export const readTaskTake = (sql: SqlClient.SqlClient, taskId: string) =>
     WITH RECURSIVE brief (conversation_id, original, take, run_id, started_at) AS (
       SELECT held.conversation_id, held.run_id, held.take, run.run_id, run.started_at
       FROM engine_task_take AS held JOIN engine_run AS run ON run.run_id = held.run_id
-      WHERE held.task_id = ${taskId}
+      WHERE held.task_id = ${taskId} AND (${conversationId ?? null} IS NULL OR held.conversation_id = ${conversationId ?? null})
       UNION ALL
       SELECT brief.conversation_id, brief.original, brief.take, later.run_id, later.started_at
       FROM brief JOIN engine_run AS later

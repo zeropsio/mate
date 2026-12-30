@@ -208,6 +208,7 @@ import {
   MATE_BOARD_PROTOCOL,
   type TaskHeldByCrew,
   type MateTaskReport,
+  TakeNumber,
   type SessionSubject,
   TrimmedNonEmptyString,
   type ZeropsUserId,
@@ -413,7 +414,7 @@ interface ZeropsHqLinkOptions {
   /** The Board tasks the Mate's crews hold now, and how; none: the Mate has no crews. */
   readonly crewsHold?: Effect.Effect<ReadonlyMap<string, TaskHeldByCrew>>;
   /** The Mate's crews let go of a task HQ stopped; whether every crew recorded it. */
-  readonly crewsLetGo?: (taskId: string) => Effect.Effect<boolean>;
+  readonly crewsLetGo?: (taskId: string, take?: number) => Effect.Effect<boolean>;
   /** A person's Take onto a crew: the crew starts on it; none: the Mate takes every Take itself. */
   readonly crewTakes?: TakenCrewGive;
   /** The Mate's attention now, then each new revision (`ZeropsMateAttention.changes`). */
@@ -782,6 +783,8 @@ const decodeNamedTask = Schema.decodeUnknownOption(
     Schema.Struct({
       type: Schema.Literal("task"),
       task: Schema.Struct({ id: TrimmedNonEmptyString }),
+      taken: Schema.optionalKey(Schema.Never),
+      take: Schema.optionalKey(TakeNumber),
     }),
   ),
 );
@@ -1354,12 +1357,13 @@ export const makeZeropsHqLink = (
       const taskFrame = (heard: Effect.Effect<void>) =>
         Effect.asVoid(Effect.forkChild(inTaskLane(heard), { startImmediately: true }));
       // A stop or a newer brief invalidates even a retry that already waits in the lane.
-      const awaited = new Map<string, object>();
+      const awaited = new Map<string, { take: number | undefined }>();
       const takenFrame = (
         taskId: string,
+        take: number | undefined,
         receive: (again: boolean) => Effect.Effect<TakenHeard>,
       ) => {
-        const brief = {};
+        const brief = { take };
         const current = () => awaited.get(taskId) === brief;
         const tries = Effect.gen(function* () {
           for (let tried = 0; ; tried += 1) {
@@ -1628,7 +1632,7 @@ export const makeZeropsHqLink = (
             return tasks === undefined
               ? Effect.void
               : frame.taken === true
-                ? takenFrame(frame.task.id, (again) =>
+                ? takenFrame(frame.task.id, frame.take, (again) =>
                     tasks.receiveTaken(
                       takenBrief(frame),
                       options.crewsHold ?? NO_HELD_TASKS,
@@ -1638,15 +1642,27 @@ export const makeZeropsHqLink = (
                       again,
                     ),
                   )
-                : taskFrame(
-                    tasks.receive(frame.task).pipe(Effect.andThen(ackDelivery(frame.delivery))),
-                  );
+                : frame.take === undefined
+                  ? taskFrame(
+                      tasks.receive(frame.task).pipe(Effect.andThen(ackDelivery(frame.delivery))),
+                    )
+                  : takenFrame(frame.task.id, frame.take, () =>
+                      Effect.gen(function* () {
+                        if ((yield* tasks.receive(frame.task, frame.take)) === "retry")
+                          return {
+                            heard: "not-now",
+                            why: "the assignment is unconfirmed",
+                          } as const;
+                        yield* ackDelivery(frame.delivery);
+                        return { heard: "sent" } as const;
+                      }),
+                    );
           case "task-message":
             return tasks === undefined
               ? Effect.void
               : taskFrame(
                   tasks
-                    .message(frame.taskId, frame.message, frame.change)
+                    .message(frame.taskId, frame.message, frame.change, frame.take)
                     // One not recorded stays owed in HQ's mailbox and is told again on the next link.
                     .pipe(
                       Effect.flatMap((heard) =>
@@ -1655,7 +1671,8 @@ export const makeZeropsHqLink = (
                     ),
                 );
           case "task-stop":
-            awaited.delete(frame.taskId);
+            if (frame.take === undefined || awaited.get(frame.taskId)?.take === frame.take)
+              awaited.delete(frame.taskId);
             return tasks === undefined
               ? Effect.void
               : taskFrame(
@@ -1723,12 +1740,24 @@ export const makeZeropsHqLink = (
         }
         const named = decodeNamedTask(raw);
         if (Option.isNone(named)) return Effect.void;
-        const taskId = named.value.task.id;
+        const {
+          task: { id: taskId },
+          take,
+        } = named.value;
         return Effect.logWarning("zerops hq link: could not read a task HQ sent", {
           taskId,
           error: error.message,
         }).pipe(
-          Effect.andThen(onceStated(reportTask({ taskId, state: "failed", detail: UNREAD_TASK }))),
+          Effect.andThen(
+            onceStated(
+              reportTask({
+                taskId,
+                ...(take === undefined ? {} : { take }),
+                state: "failed",
+                detail: UNREAD_TASK,
+              }),
+            ),
+          ),
         );
       };
       const relay = Effect.gen(function* () {
@@ -2057,7 +2086,7 @@ export const layer = (
     /** The Board tasks the Mate's crews hold now, and how (`CrewEngine.heldTasks`). */
     readonly heldTasks?: Effect.Effect<ReadonlyMap<string, TaskHeldByCrew>>;
     /** The Mate's crews let go of a task HQ stopped (`CrewEngine.letGoOfTask`). */
-    readonly letGoOfTask?: (task: string) => Effect.Effect<boolean>;
+    readonly letGoOfTask?: (task: string, take?: number) => Effect.Effect<boolean>;
     /** A person's Take onto a crew starts that crew on it (`CrewEngine.giveTakenTask`). */
     readonly giveTakenTask?: TakenCrewGive;
   },

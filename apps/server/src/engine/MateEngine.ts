@@ -384,7 +384,10 @@ export interface MateEngineService {
     principal: Principal,
   ) => Effect.Effect<CommandResult, DeliveryUnrecorded>;
   /** The Board task's current take and whether its brief reached the agent. */
-  readonly taskTake: (taskId: string) => Effect.Effect<
+  readonly taskTake: (
+    taskId: string,
+    conversationId?: ConversationId,
+  ) => Effect.Effect<
     | {
         readonly conversationId: ConversationId;
         readonly runId: RunId;

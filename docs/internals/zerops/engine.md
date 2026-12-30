@@ -87,6 +87,13 @@ settle an outcome. Store the context given to the agent without storing vault se
 - The conversation row owns the current state from `rowStateOf`. The HQ overview, attention, and
   V1 shell read that state from one engine snapshot. The shell translates it to V1 fields while
   preserving historical fields such as the latest turn's error.
+- HQ decides whether an automated assignment may begin. An ineligible Mate declines before its first claim.
+  The Mate records the assignment number before asking HQ. After a lost answer it repeats the claim
+  because HQ may have accepted it. If HQ confirms and the Mate is ineligible, it reports failure.
+  The Mate waits for confirmation before changing its agent, commit author, working copies or session.
+  An unanswered claim leaves the delivery due. The command ID identifies the assignment across restarts.
+  The run's task principal supplies the number for reports and follow-ups even if a later ledger write fails.
+  An older run or effect keeps its original evidence because the same task can be assigned again.
 - The engine reserves one brief per Board take when it commits the Send. A release withdraws the
   waiting brief. Only a new take from HQ can open another hold. When HQ repeats a held brief,
   the engine checks the original run and the person's retries for a recorded start. An agent's

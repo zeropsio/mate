@@ -124,7 +124,8 @@ it.effect(
         signal({ kind: "turn-started", turn: turn(3), origin: "self", providerTurnId: "t3" }),
       ]);
       expect(state.runs[r(3)]).toMatchObject({ state: "running", joins: r(2) });
-      expect(yield* store.taskTake(taskId)).toEqual({
+      expect(yield* store.taskTake(taskId, ConversationId.make("elsewhere"))).toBeUndefined();
+      expect(yield* store.taskTake(taskId, conversation)).toEqual({
         conversationId: conversation,
         runId: r(2),
         started: false,

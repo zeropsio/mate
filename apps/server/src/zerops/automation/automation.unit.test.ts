@@ -504,6 +504,7 @@ it.effect("AM10: A task's stop, limits, spending and turns outlive the Mate's re
         const ledger = yield* ZeropsTaskLedger;
         yield* ledger.update("task-1", (entry) => ({
           ...entry,
+          take: 1798642800123456,
           limits: { minutes: 30, costUsd: 5 },
           runMs: { "task-task-1/r/1": 120_000 },
           costNano: "2500000000",
@@ -523,6 +524,7 @@ it.effect("AM10: A task's stop, limits, spending and turns outlive the Mate's re
       baseDir,
     );
     assert.deepStrictEqual(kept, {
+      take: 1798642800123456,
       limits: { minutes: 30, costUsd: 5 },
       runMs: { "task-task-1/r/1": 120_000 },
       costNano: "2500000000",

@@ -10,12 +10,8 @@
  *   the engine's receipt for the brief's command id holds the same line underneath. A task taken
  *   before a Mate worked them all in one keeps its own conversation (`taskConversationId`), read
  *   and steered there as history.
- * - **Declined** — handed back with why, never a try against it — on a Mate that is not
- *   automated, while no organization key is set for its agents, while its OpenCode is off or not
- *   ready, until its setup's wait for the stand-up ended (`ZeropsStandUpReceipt`), and while
- *   another conversation has a run on, waiting, due or held by a usage limit (its stand-up), or
- *   the tasks' conversation has work on for another task or a person: one task per Mate at a
- *   time, so a change it opens is the task's.
+ * - The automated Mate needs the organization's key, a ready OpenCode and a completed stand-up.
+ *   It works one task at a time so HQ can link each change to its task.
  * - **Taken:** the conversation has the automated agent (OpenCode on the organization's key and
  *   model, `ZeropsAutomation.modelSelection`, given once and again when the model changed) and gets the task's first message, for the task's
  *   principal: the brief the agent works from, its person item carrying the issue as `task`, so
@@ -23,8 +19,7 @@
  *   holds it (`ZeropsWorkingCopy`, what they held kept): each task delivers to a change of its own,
  *   several waiting for review at once, and none carries another's work. The pictures its brief
  *   names are read through the Mate door first and go with the brief as its pictures, each where
- *   it stood (`taskBriefPictures`); one HQ does not answer for declines the task for now. A
- *   working copy that could not be moved is said in the report (`detail`); the task goes on.
+ *   it stood (`taskBriefPictures`). The report names any working copy the Mate could not move.
  * - **Steered:** a follow-up (`task-message`) goes into the task's conversation as a person's
  *   message does, under its id (`task-message:<id>`), so one told twice is heard once: it joins
  *   the run on, or starts the next — more work on the same task, said `working` again. One on a
@@ -137,6 +132,7 @@ import { ZeropsStandUpReceipt } from "./ZeropsStandUpReceipt.ts";
 import { allMoved, startedClean, ZeropsTaskLedger, type TaskEntry } from "./ZeropsTaskLedger.ts";
 import {
   claimTaskBrief,
+  takeNamed,
   makeTakenTaskDelivery,
   readTaskBrief,
   type TakenHeard,
@@ -434,6 +430,13 @@ const questionAfter = (view: ConversationView, ended: ViewRun): string | undefin
   return words === undefined ? undefined : taskQuestionOf(words).question;
 };
 
+const takeOf = (principal: Principal) => (principal.kind === "task" ? principal.take : undefined);
+const givingId = (taskId: string, take?: number) =>
+  take === undefined ? taskId : `${taskId}:take:${take}`;
+
+const taskRunIn = (taskId: string, view: ConversationView) =>
+  [view.activeRun, ...view.queued, view.lastEnded].find((run) => isTasks(run, taskId));
+
 /**
  * How a task stands in its conversation's record: `stopped` once people stopped it, `failed` once
  * a limit stopped it; else `working` from its run's start until nothing of it is on or due, then
@@ -450,6 +453,7 @@ export const taskReportOf = (
   /** The task's own latest run, read when a later run of a person's is the view's. */
   own?: {
     readonly runId: ViewRun["id"];
+    readonly principal: Principal;
     readonly end: RunEnd | null;
     readonly stopAsked?: true;
   },
@@ -458,7 +462,12 @@ export const taskReportOf = (
   /** The task is the one a person's message in the tasks' conversation is more work on. */
   steered = false,
 ): MateTaskReport | undefined => {
-  const base = { taskId, conversationId: view.conversationId };
+  const run = taskRunIn(taskId, view) ?? own;
+  const base = {
+    taskId,
+    conversationId: view.conversationId,
+    ...takeNamed(run === undefined ? undefined : takeOf(run.principal)),
+  };
   const lastRun = isTasks(view.lastEnded, taskId) ? view.lastEnded.id : own?.runId;
   const left = entry?.undelivered?.run === lastRun ? entry?.undelivered : undefined;
   const leaving = (detail: string) =>
@@ -520,15 +529,8 @@ export const taskReportOf = (
 };
 
 /** Whether the view holds any of the task's runs: on, queued, or the last that ended. */
-const holdsTask = (taskId: string, view: ConversationView): boolean =>
-  isTasks(view.activeRun, taskId) ||
-  view.queued.some((queued) => isTasks(queued, taskId)) ||
-  isTasks(view.lastEnded, taskId);
+const holdsTask = (taskId: string, view: ConversationView) => taskRunIn(taskId, view) != null;
 
-/**
- * Whether the view holds none of the task's runs, though it holds runs: a person's, or in the
- * tasks' one conversation the next task's, came after.
- */
 const afterTheTask = (taskId: string, view: ConversationView): boolean =>
   hasRuns(view) && !holdsTask(taskId, view);
 
@@ -586,7 +588,7 @@ type TaskMessageHeard = "recorded" | "unrecorded";
 /** One link's side of the tasks: the frames it hears, and the reports it sends while it lives. */
 export interface TaskLink {
   /** HQ's `task` frame for an automated assignment. */
-  readonly receive: (task: MateTask) => Effect.Effect<void>;
+  readonly receive: (task: MateTask, take?: number) => Effect.Effect<void | "retry">;
   /**
    * HQ's `task` frame for a person's Take, with the Board tasks the Mate's crews hold now, and
    * where the Take names a crew, that crew's give (whether it holds the task now). One answered
@@ -612,6 +614,7 @@ export interface TaskLink {
     taskId: string,
     message: MateTaskMessage,
     change?: TaskChange,
+    take?: number,
   ) => Effect.Effect<TaskMessageHeard>;
   /**
    * HQ's `task-stop` frame releases a person's take, withdraws a queued brief and has the Mate's
@@ -621,7 +624,7 @@ export interface TaskLink {
    */
   readonly stop: (
     frame: TaskStopDown,
-    crewsLetGo: (taskId: string) => Effect.Effect<boolean>,
+    crewsLetGo: (taskId: string, take?: number) => Effect.Effect<boolean>,
   ) => Effect.Effect<boolean>;
   /** The latest task's report, then each report that moved, for as long as the link runs. */
   readonly run: Effect.Effect<void>;
@@ -786,7 +789,11 @@ export const make = Effect.gen(function* () {
         : { ...report, ...taskSpendOf(taskId, entry, view, inFlightOf(taskId, entry, "seen")) };
     });
 
-  const principalOf = (taskId: string): Principal => ({ kind: "task", taskId });
+  const principalOf = (taskId: string, take?: number): Principal => ({
+    kind: "task",
+    taskId,
+    ...takeNamed(take),
+  });
 
   /**
    * Counts the task's ended run, sees its run on live, and holds it to its limits and its stop:
@@ -843,7 +850,7 @@ export const make = Effect.gen(function* () {
                 view.conversationId,
                 { _tag: "Stop", runId: run.id },
                 CommandId.make(`task-stop:${taskId}:${run.id}`),
-                principalOf(taskId),
+                run.principal,
               )
               .pipe(
                 Effect.catchTags({
@@ -932,8 +939,8 @@ export const make = Effect.gen(function* () {
         .deliver(
           view.conversationId,
           { _tag: "Send", text: deliverWords(work), from: { kind: "task", taskId } },
-          CommandId.make(`task-deliver:${taskId}`),
-          principalOf(taskId),
+          CommandId.make(`task-deliver:${givingId(taskId, takeOf(ended.principal))}`),
+          ended.principal,
         )
         .pipe(
           Effect.catchTags({
@@ -1131,23 +1138,72 @@ export const make = Effect.gen(function* () {
       return whole ? { whole } : { whole, asItWas: asItWasDetail(held) };
     });
 
-  /**
-   * The report a frame is answered with; none when the Mate's views cannot be read now, so it
-   * cannot tell whether it holds the task: HQ's reservation lapse hands it out again.
-   */
-  const take = (task: MateTask) =>
+  const take = (task: MateTask, number?: number) =>
     Effect.gen(function* () {
       const { conversationId, held } = yield* placeOf(task.id);
-      // Put back in line since it was taken: taken again below, in the same conversation.
-      const dropped = yield* ledger.entry(task.id);
-      const again = held !== undefined && droppedIn(dropped) ? dropped?.requeued : undefined;
-      // Taken before: said again. One whose brief never went out is sent on below.
-      const told =
-        held === undefined || again !== undefined ? undefined : yield* reportFor(task.id, held);
-      if (told !== undefined) return Option.some(told);
-      // Stopped before it was taken: it stays stopped.
       const kept = yield* ledger.entry(task.id);
-      if (kept?.stopped !== undefined) {
+      const again = held !== undefined && droppedIn(kept) ? kept?.requeued : undefined;
+      const run = held && taskRunIn(task.id, held);
+      if (
+        held !== undefined &&
+        again === undefined &&
+        (number === undefined || run === undefined || takeOf(run.principal) === number)
+      ) {
+        const told = yield* reportFor(task.id, held);
+        if (told !== undefined && (number === undefined || told.take === number))
+          return Option.some(told);
+      }
+      const asked = number !== undefined && kept?.claims?.includes(number) === true;
+      const refused = (
+        detail: string,
+        state: "declined" | "failed" = number === undefined ? "declined" : "failed",
+      ) =>
+        Option.some<MateTaskReport>({
+          taskId: task.id,
+          state,
+          detail,
+        });
+      const eligibility = Effect.gen(function* () {
+        const ineligible = (detail: string) => refused(detail, asked ? "failed" : "declined");
+        if (!(yield* automation.automated)) return ineligible(REFUSALS.notAutomated);
+        if (!(yield* automation.keySet)) return ineligible(REFUSALS.noKey);
+        const openCode = (yield* instances.providers).find(
+          (provider) => provider.instanceId === AUTOMATED_MODEL_SELECTION.instanceId,
+        );
+        if (openCode === undefined || !openCode.enabled) return ineligible(REFUSALS.openCodeOff);
+        // Ready as its stand-up reads it: probed ready, models listed, the key read as a sign-in.
+        if (!isAgentWithoutSignInReady(openCode)) return ineligible(REFUSALS.openCodeNotReady);
+        if (!(yield* standUp.settled)) return ineligible(REFUSALS.settingUp);
+        // One desk: its stand-up, another task or anything else with work on or coming — in its
+        // conversation too, where only work of its own (a run its drop is stopping) is no other's.
+        const desk = yield* engine.conversations;
+        if (!desk.complete)
+          return number === undefined ? ineligible(REFUSALS.notNow) : Option.none<MateTaskReport>();
+        const busy =
+          desk.views.some((view) => view.conversationId !== conversationId && atWork(view)) ||
+          (held !== undefined &&
+            workOf(held).some(
+              (run) =>
+                !isTasks(run, task.id) ||
+                (number !== undefined && takeOf(run.principal) !== number),
+            ));
+        if (busy) return ineligible(REFUSALS.busy);
+        return undefined;
+      });
+      if (number !== undefined) {
+        if (!asked) {
+          const refusal = yield* eligibility;
+          if (refusal !== undefined) return refusal;
+        }
+        if (hq?.claim === undefined) return Option.none<MateTaskReport>();
+        if (!asked && !(yield* ledger.recordClaim(task.id, number)))
+          return Option.none<MateTaskReport>();
+        const claim = yield* hq.claim(task.id, { take: number, conversationId });
+        if (claim !== "claimed")
+          return claim === "over" ? ("over" as const) : Option.none<MateTaskReport>();
+      }
+      const principal = principalOf(task.id, number);
+      if (kept?.stopped !== undefined && (number === undefined || kept.take === number)) {
         return Option.some<MateTaskReport>({
           taskId: task.id,
           state: "stopped",
@@ -1184,31 +1240,15 @@ export const make = Effect.gen(function* () {
           });
         }
       }
-      const refused = (detail: string) =>
-        Option.some<MateTaskReport>({ taskId: task.id, state: "declined", detail });
-      if (!(yield* automation.automated)) return refused(REFUSALS.notAutomated);
-      if (!(yield* automation.keySet)) return refused(REFUSALS.noKey);
-      const openCode = (yield* instances.providers).find(
-        (provider) => provider.instanceId === AUTOMATED_MODEL_SELECTION.instanceId,
-      );
-      if (openCode === undefined || !openCode.enabled) return refused(REFUSALS.openCodeOff);
-      // Ready as its stand-up reads it: probed ready, models listed, the key read as a sign-in.
-      if (!isAgentWithoutSignInReady(openCode)) return refused(REFUSALS.openCodeNotReady);
-      if (!(yield* standUp.settled)) return refused(REFUSALS.settingUp);
-      // One desk: its stand-up, another task or anything else with work on or coming — in its
-      // conversation too, where only work of its own (a run its drop is stopping) is no other's.
-      // Nothing of this take is written yet: one the Mate cannot record now is declined, so HQ
-      // hands it out again at once, never left to its reservation's lapse.
-      const desk = yield* engine.conversations;
-      if (!desk.complete) return refused(REFUSALS.notNow);
-      const busy =
-        desk.views.some((view) => view.conversationId !== conversationId && atWork(view)) ||
-        (held !== undefined && workOf(held).some((run) => !isTasks(run, task.id)));
-      if (busy) return refused(REFUSALS.busy);
+      if (number === undefined || asked) {
+        const refusal = yield* eligibility;
+        if (refusal !== undefined) return refusal;
+      }
       // Its brief's pictures, each read through the Mate door before anything moves: one HQ does
       // not answer for leaves the task for later, never worked without it.
       const withPictures = yield* readTaskBrief(task.body, hq);
-      if (withPictures.kind === "not-now") return refused(REFUSALS.notNow);
+      if (withPictures.kind === "not-now")
+        return number === undefined ? refused(REFUSALS.notNow) : Option.none<MateTaskReport>();
 
       // On the organization's model as HQ last handed it: a run under way keeps the one it
       // started on, and the next task's starts on this.
@@ -1230,7 +1270,22 @@ export const make = Effect.gen(function* () {
       }
       // Its limits kept before its first run can start, so the run is held to them from the start.
       const { limits } = task;
-      yield* ledger.update(task.id, (kept) => ({ ...kept, limits }));
+      yield* ledger.update(task.id, (entry) => {
+        if (entry.take === number) return { ...entry, limits };
+        const {
+          take: _previous,
+          stopped: _stop,
+          nudgeRun: _nudge,
+          undelivered: _left,
+          ...spent
+        } = entry;
+        return {
+          ...spent,
+          limits,
+          ...takeNamed(number),
+          ...(number !== undefined && again !== undefined ? { retaken: again } : {}),
+        };
+      });
       // Its commits by the organization's app's bot, set before its run can commit; a working copy
       // that keeps its author never stops the task, and its report says where.
       const author = task.commitAuthor;
@@ -1252,7 +1307,12 @@ export const make = Effect.gen(function* () {
           : undefined;
       const detail = [authorUnset, asItWas].filter((words) => words !== undefined).join(" ");
       const ask = task.body.trim();
-      const take = again === undefined ? task.id : `${task.id}:${again}`;
+      const take =
+        number !== undefined
+          ? givingId(task.id, number)
+          : again === undefined
+            ? task.id
+            : `${task.id}:${again}`;
       // In the tasks' one conversation each task starts on a fresh agent session: no context or
       // cost carried from the task before, and nothing it assumed.
       if (conversationId === TASKS_CONVERSATION_ID) {
@@ -1260,8 +1320,10 @@ export const make = Effect.gen(function* () {
           conversationId,
           { _tag: "RotateSession", reason: "task", fresh: true, seed: null },
           CommandId.make(`task-session:${take}`),
-          principalOf(task.id),
+          principal,
         );
+        if (number !== undefined && unkeptRefusal(rotated) !== undefined)
+          return Option.none<MateTaskReport>();
         if (rotated._tag === "Rejected") return refused(REFUSALS.notNow);
       }
       // Its pictures stored as a message's are, just before the brief that carries them; a picture
@@ -1282,18 +1344,19 @@ export const make = Effect.gen(function* () {
           ...(claimed.attachments.length === 0 ? {} : { attachments: claimed.attachments }),
         },
         CommandId.make(`task:${take}`),
-        principalOf(task.id),
+        principal,
       );
-      // Refused now (an update draining it, say): another Mate, or this one later, takes it.
       if (result._tag === "Rejected") {
         yield* pictures.release(claimed.attachments);
+        if (number !== undefined && unkeptRefusal(result) !== undefined)
+          return Option.none<MateTaskReport>();
         return refused(REFUSALS.notNow);
       }
       if (conversationId === TASKS_CONVERSATION_ID) {
         current = task.id;
         yield* ledger.update(task.id, (kept) => ({ ...kept, brief }));
       }
-      if (again !== undefined)
+      if (number === undefined && again !== undefined)
         yield* ledger.update(task.id, (entry) => ({ ...entry, retaken: again }));
       yield* Effect.logInfo("zerops tasks: a task was taken", { conversationId });
       return Option.some<MateTaskReport>({
@@ -1313,11 +1376,13 @@ export const make = Effect.gen(function* () {
             reason: message,
           }).pipe(
             Effect.as(
-              Option.some<MateTaskReport>({
-                taskId: task.id,
-                state: "declined",
-                detail: REFUSALS.notNow,
-              }),
+              number !== undefined
+                ? Option.none<MateTaskReport>()
+                : Option.some<MateTaskReport>({
+                    taskId: task.id,
+                    state: "declined",
+                    detail: REFUSALS.notNow,
+                  }),
             ),
           ),
       }),
@@ -1348,20 +1413,28 @@ export const make = Effect.gen(function* () {
    * ended, then starts as its own run. A task people stopped, or past its limits, starts
    * nothing; how it stands is said.
    */
-  const hear = (taskId: string, message: MateTaskMessage, change?: TaskChange) =>
+  const hear = (taskId: string, message: MateTaskMessage, change?: TaskChange, number?: number) =>
     Effect.gen(function* () {
       for (;;) {
-        const heard = yield* hearNow(taskId, message, change);
+        const heard = yield* hearNow(taskId, message, change, number);
         if (heard !== "after another task") return heard;
         yield* anotherTaskEnded(taskId);
       }
     });
 
-  const hearNow = (taskId: string, message: MateTaskMessage, change?: TaskChange) =>
+  const hearNow = (
+    taskId: string,
+    message: MateTaskMessage,
+    change?: TaskChange,
+    number?: number,
+  ) =>
     Effect.gen(function* () {
       const { conversationId, held } = yield* placeOf(taskId);
       // Not a task this Mate took: nothing to steer.
-      if (held === undefined || !(yield* ranIn(taskId, held))) return Option.none<MateTaskReport>();
+      if (held === undefined) return Option.none<MateTaskReport>();
+      const run = taskRunIn(taskId, held) ?? (yield* engine.runOf({ conversationId, taskId }));
+      if (run === undefined || (number !== undefined && takeOf(run.principal) !== number))
+        return Option.none<MateTaskReport>();
       // Why its work went on where it was, where a working copy could not be put on its change.
       let asItWas: string | undefined;
       let onItsChange = false;
@@ -1432,7 +1505,7 @@ export const make = Effect.gen(function* () {
               from: { kind: "task-message", taskId, message, ...reply.from },
             },
             CommandId.make(`task-message:${message.id}`),
-            principalOf(taskId),
+            run.principal,
           );
           // An update draining the Mate kept nothing of it: HQ still owes it, told on the next link.
           const unkept = unkeptRefusal(result);
@@ -1461,40 +1534,47 @@ export const make = Effect.gen(function* () {
       taking.withPermit,
     );
 
-  /** People stopped the task: kept, so it takes no more messages; its runs stopped. */
-  const stopTask = (taskId: string, reason: string) =>
+  const endAssignment = ({ taskId, reason, requeued, take }: TaskStopDown) =>
     Effect.gen(function* () {
-      const entry = yield* ledger.update(taskId, (kept) =>
-        kept.stopped === undefined ? { ...kept, stopped: reason } : kept,
-      );
-      const { held } = yield* placeOf(taskId);
-      if (held === undefined || !(yield* ranIn(taskId, held))) {
-        return Option.some<MateTaskReport>({
+      const { held, conversationId } = yield* placeOf(taskId);
+      const run =
+        held === undefined
+          ? undefined
+          : (taskRunIn(taskId, held) ?? (yield* engine.runOf({ conversationId, taskId })));
+      if (take !== undefined && run !== undefined && takeOf(run.principal) !== take) return;
+      if (take !== undefined && run === undefined) {
+        if (requeued) return;
+        return { taskId, take, state: "stopped" as const, detail: reason };
+      }
+      const number = run === undefined ? undefined : takeOf(run.principal);
+      if (requeued) {
+        if (held === undefined || run === undefined) return;
+        const entry = yield* ledger.entry(taskId);
+        if (entry?.stopped !== undefined || droppedIn(entry)) return;
+        yield* ledger.update(taskId, (kept) => ({
+          ...kept,
+          ...takeNamed(number),
+          requeued: (kept.requeued ?? 0) + 1,
+        }));
+        yield* enforce(taskId, held);
+        return;
+      }
+      const entry = yield* ledger.update(taskId, (kept) => ({
+        ...kept,
+        ...takeNamed(number),
+        stopped: kept.stopped ?? reason,
+      }));
+      if (held === undefined || run === undefined)
+        return {
           taskId,
-          state: "stopped",
+          ...takeNamed(number),
+          state: "stopped" as const,
           detail: reason,
           ...taskSpendOf(taskId, entry, undefined),
-        });
-      }
+        };
       yield* enforce(taskId, held);
-      return Option.fromUndefinedOr(yield* reportFor(taskId, held));
-    }).pipe(
-      Effect.catchTags({ ViewUnreadable: () => Effect.succeed(Option.none<MateTaskReport>()) }),
-    );
-
-  /**
-   * HQ put the task back in line: its runs stopped, nothing said; one it never took leaves nothing
-   * to keep. One frame at a time with the takes, so a take told just before is dropped after it.
-   */
-  const dropTask = (taskId: string) =>
-    Effect.gen(function* () {
-      const { held } = yield* placeOf(taskId);
-      if (held === undefined || !(yield* ranIn(taskId, held))) return;
-      const entry = yield* ledger.entry(taskId);
-      if (entry?.stopped !== undefined || droppedIn(entry)) return;
-      yield* ledger.update(taskId, (kept) => ({ ...kept, requeued: (kept.requeued ?? 0) + 1 }));
-      yield* enforce(taskId, held);
-    }).pipe(taking.withPermit, Effect.catchTags({ ViewUnreadable: () => Effect.void }));
+      return yield* reportFor(taskId, held);
+    }).pipe(taking.withPermit);
 
   /**
    * The task worked last: the newest task run's in the tasks' one conversation, else, on a Mate
@@ -1550,11 +1630,17 @@ export const make = Effect.gen(function* () {
         ),
       );
       return {
-        receive: (task) => Effect.flatMap(take(task), answer),
+        receive: (task, number) =>
+          Effect.gen(function* () {
+            const result = yield* take(task, number);
+            if (result === "over") return;
+            if (Option.isNone(result)) return number === undefined ? undefined : ("retry" as const);
+            yield* tell({ ...result.value, ...takeNamed(number) }, true);
+          }),
         receiveTaken: taken.receive,
         letGoEnded: taken.letGoEnded,
-        message: (taskId, message, change) =>
-          hear(taskId, message, change).pipe(
+        message: (taskId, message, change, number) =>
+          hear(taskId, message, change, number).pipe(
             Effect.flatMap(answer),
             Effect.as<TaskMessageHeard>("recorded"),
             Effect.catchTags({
@@ -1565,23 +1651,15 @@ export const make = Effect.gen(function* () {
             }),
           ),
         stop: (frame, crewsLetGo) => {
-          const release = taken.stop(frame, sendStopAck, crewsLetGo);
-          const { taskId, reason, requeued, stopId } = frame;
-          if (stopId !== undefined) return release;
-          // Automated reports go out only on a move: HQ answers each report on a stopped
-          // task with a stop.
-          return release.pipe(
-            Effect.tap(() =>
-              requeued
-                ? dropTask(taskId)
-                : Effect.flatMap(
-                    stopTask(taskId, reason),
-                    Option.match({ onNone: () => Effect.void, onSome: (report) => tell(report) }),
-                  ),
-            ),
-          );
+          if (frame.stopId !== undefined) return taken.stop(frame, sendStopAck, crewsLetGo);
+          return Effect.gen(function* () {
+            if (frame.take === undefined && !(yield* taken.stop(frame, sendStopAck, crewsLetGo)))
+              return false;
+            yield* tell(yield* endAssignment(frame));
+            return true;
+          }).pipe(Effect.catchTags({ ViewUnreadable: () => Effect.succeed(false) }));
         },
-        // Following the reports first, so a move between the first read and them is heard.
+        // Subscribe first so a move during the initial read reaches this link.
         run: Effect.scoped(
           Effect.gen(function* () {
             const moves = yield* PubSub.subscribe(reports);

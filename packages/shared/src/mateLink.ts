@@ -802,6 +802,7 @@ export type DesignsMovedDown = typeof DesignsMovedDown.Type;
 
 /** A task for an automated Mate to work: told again until the Mate says it took it. */
 const TaskDown = Schema.Struct({
+  take: Schema.optionalKey(TakeNumber),
   type: Schema.Literal("task"),
   task: MateTask,
   taken: Schema.optionalKey(Schema.Never),
@@ -825,6 +826,7 @@ const TakenTaskDown = Schema.Struct({
 
 /** Something said about a task its Mate took (`MateTaskMessage`): heard in its conversation. */
 const TaskMessageDown = Schema.Struct({
+  take: Schema.optionalKey(TakeNumber),
   type: Schema.Literal("task-message"),
   taskId: TrimmedNonEmptyString,
   message: MateTaskMessage,
@@ -844,6 +846,7 @@ const TaskMessageDown = Schema.Struct({
 
 /** HQ ended a person's take or stopped an automated assignment. */
 const TaskStopDown = Schema.Struct({
+  take: Schema.optionalKey(TakeNumber),
   type: Schema.Literal("task-stop"),
   taskId: TrimmedNonEmptyString,
   reason: Schema.String,

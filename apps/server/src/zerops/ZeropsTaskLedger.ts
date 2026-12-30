@@ -4,12 +4,12 @@
  * how people or its limits ended it. Kept in the server's state directory (`automated-tasks.json`)
  * so a restart neither starts a stopped task again nor forgets what one spent.
  *
- * Each change replaces the file whole (a synced sibling renamed over it); a write that fails is
- * told and the entry kept in memory: the next change writes it again.
+ * Each change replaces the file atomically. If a write fails, spending and stops stay in memory.
+ * A claim needs a successful write before the Mate asks HQ.
  *
  * @module ZeropsTaskLedger
  */
-import { ConversationId, MateTaskLimits } from "@t3tools/contracts";
+import { ConversationId, MateTaskLimits, TakeNumber } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -27,6 +27,8 @@ import { readKeptLedger } from "./keptFile.ts";
 const KEPT_TASKS = 200;
 
 const TaskEntry = Schema.Struct({
+  take: Schema.optionalKey(TakeNumber),
+  claims: Schema.optionalKey(Schema.Array(TakeNumber)),
   limits: Schema.optionalKey(MateTaskLimits),
   /** People stopped it (`task-stop`), with HQ's reason: it takes no more messages. */
   stopped: Schema.optionalKey(Schema.String),
@@ -126,6 +128,7 @@ export class ZeropsTaskLedger extends Context.Service<
   {
     /** The task's entry; none for a task the ledger holds nothing of. */
     readonly entry: (taskId: string) => Effect.Effect<TaskEntry | undefined>;
+    readonly recordClaim: (taskId: string, take: number) => Effect.Effect<boolean>;
     /** Every kept task's comments still without a reply. */
     readonly repliesOwed: Effect.Effect<ReadonlyArray<ReplyOwed>>;
     /** The task the Mate's working copies were put on last; none before the first. */
@@ -141,26 +144,39 @@ export class ZeropsTaskLedger extends Context.Service<
 /** A ledger over `entries`, each change kept by `keep`. */
 const ledgerOver = (
   entries: Map<string, TaskEntry>,
-  keep: (entries: ReadonlyMap<string, TaskEntry>) => Effect.Effect<void>,
+  keep: (entries: ReadonlyMap<string, TaskEntry>) => Effect.Effect<boolean>,
 ) =>
   Effect.gen(function* () {
     const writing = yield* Semaphore.make(1);
+    const put = (target: Map<string, TaskEntry>, taskId: string, next: TaskEntry) => {
+      target.delete(taskId);
+      target.set(taskId, next);
+      for (const oldest of target.keys()) {
+        if (target.size <= KEPT_TASKS) break;
+        target.delete(oldest);
+      }
+    };
     const update: ZeropsTaskLedger["Service"]["update"] = (taskId, change) =>
       Effect.gen(function* () {
         const before = entries.get(taskId);
         const next = change(before ?? emptyTaskEntry);
         if (before !== undefined && encodeEntry(before) === encodeEntry(next)) return next;
-        entries.delete(taskId);
-        entries.set(taskId, next);
-        for (const oldest of entries.keys()) {
-          if (entries.size <= KEPT_TASKS) break;
-          entries.delete(oldest);
-        }
+        put(entries, taskId, next);
         yield* keep(entries);
         return next;
       }).pipe(writing.withPermit);
     return ZeropsTaskLedger.of({
       entry: (taskId) => Effect.sync(() => entries.get(taskId)),
+      recordClaim: (taskId, take) =>
+        Effect.gen(function* () {
+          const entry = entries.get(taskId) ?? emptyTaskEntry;
+          const next = { ...entry, claims: [...(entry.claims ?? []), take] };
+          const staged = new Map(entries);
+          put(staged, taskId, next);
+          if (!(yield* keep(staged))) return false;
+          entries = staged;
+          return true;
+        }).pipe(Effect.uninterruptible, writing.withPermit),
       repliesOwed: Effect.sync(() =>
         [...entries].flatMap(([taskId, entry]) =>
           Object.entries(entry.replies ?? {}).map(([commentId, owed]) => ({
@@ -188,7 +204,7 @@ export const make = Effect.gen(function* () {
   const { stateDir } = yield* ServerConfig.ServerConfig;
   const file = path.join(stateDir, "automated-tasks.json");
   const read = yield* Effect.result(readKeptLedger(file));
-  if (read._tag === "Failure") return yield* ledgerOver(new Map(), () => Effect.void);
+  if (read._tag === "Failure") return yield* ledgerOver(new Map(), () => Effect.succeed(false));
   const fileServices = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
   const kept = new Map<string, TaskEntry>();
   const unread = new Map<string, unknown>();
@@ -207,10 +223,11 @@ export const make = Effect.gen(function* () {
       replaceSymlink: true,
     }).pipe(
       Effect.provideContext(fileServices),
+      Effect.as(true),
       Effect.catch((error) =>
         Effect.logWarning("zerops tasks: the task ledger could not be kept", {
           reason: error.reason._tag,
-        }),
+        }).pipe(Effect.as(false)),
       ),
     ),
   );

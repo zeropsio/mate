@@ -4,6 +4,8 @@ import {
   type CommandResult,
   ConversationId,
   type MateTaskMessage,
+  type MateTaskReport,
+  type MateTask,
   type RejectionReason,
   runId,
 } from "@t3tools/contracts";
@@ -16,14 +18,15 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import * as ServerConfig from "../config.ts";
 import type { Command } from "../engine/domain/command.ts";
-import { MateEngine, type ConversationView } from "../engine/MateEngine.ts";
-import { MessagePictures } from "../engine/ports.ts";
+import { makeEngineWorld } from "../engine/testing/pump/engineWorld.ts";
+import { DeliveryUnrecorded, MateEngine, type ConversationView } from "../engine/MateEngine.ts";
+import { MessagePictures, TakenTasks } from "../engine/ports.ts";
 import { inertMateEngine } from "../engine/testing/inertEngine.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
-import { ZeropsAutomation } from "./ZeropsAutomation.ts";
+import { ZeropsAutomation, AUTOMATED_MODEL_SELECTION } from "./ZeropsAutomation.ts";
 import { ZeropsCommitAuthor } from "./ZeropsCommitAuthor.ts";
 import { ZeropsMateKey } from "./ZeropsMateKey.ts";
 import { ZeropsMateOwner } from "./ZeropsMateOwner.ts";
@@ -44,14 +47,23 @@ const comment = (id: string): MateTaskMessage => ({
 const change = { number: 3, branch: "mate/P_ROBOT/3" };
 
 /** The Mate's tasks, task-2 worked last; how the engine answers a Send and what a move reaches. */
-const tasks = (moves: WorkingCopiesHeld = { missed: [], unlisted: false }) =>
+const tasks = (
+  moves: WorkingCopiesHeld = { missed: [], unlisted: false },
+  live?: MateEngine["Service"],
+  restartFrom?: string,
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "zerops-tasks-" });
+    const baseDir = restartFrom ?? (yield* fs.makeTempDirectoryScoped({ prefix: "zerops-tasks-" }));
     const rig = {
       refuses: undefined as RejectionReason | undefined,
       sent: [] as Array<{ readonly id: string; readonly context: string }>,
       moved: 0,
+      assigned: 0,
+      settled: true,
+      claims: [] as number[],
+      claim: "unknown" as "claimed" | "over" | "unknown",
+      reports: [] as MateTaskReport[],
     };
     const view = {
       conversationId,
@@ -70,10 +82,19 @@ const tasks = (moves: WorkingCopiesHeld = { missed: [], unlisted: false }) =>
     } as unknown as ConversationView;
     const engine = Layer.succeed(MateEngine, {
       ...inertMateEngine,
+      assignAgent: () => Effect.sync(() => ++rig.assigned > 0),
       conversation: (id: ConversationId) =>
         Effect.succeed(id === conversationId ? view : undefined),
       conversations: Effect.succeed({ views: [view], unread: [], complete: true }),
-      runOf: () => Effect.succeed({ end: { kind: "completed" } } as never),
+      runOf: (find) =>
+        Effect.succeed(
+          "taskId" in find && find.taskId === "task-1"
+            ? ({
+                principal: { kind: "task", taskId: "task-1" },
+                end: { kind: "completed" },
+              } as never)
+            : undefined,
+        ),
       deliver: (_id: ConversationId, command: Command, id: string) =>
         Effect.sync((): CommandResult => {
           if (rig.refuses !== undefined)
@@ -82,12 +103,36 @@ const tasks = (moves: WorkingCopiesHeld = { missed: [], unlisted: false }) =>
             rig.sent.push({ id, context: (command.context ?? []).join("\n") });
           return { _tag: "Accepted", seq: 1 };
         }),
+      ...live,
     });
     const services = Layer.mergeAll(
       engine,
-      Layer.mock(ZeropsAutomation)({}),
-      Layer.mock(ProviderInstances)({}),
-      Layer.mock(ZeropsStandUpReceipt)({}),
+      Layer.mock(TakenTasks)({
+        claim: (_, { take }) =>
+          Effect.sync(() => {
+            rig.claims.push(take);
+            return rig.claim;
+          }),
+      }),
+      Layer.mock(ZeropsAutomation)({
+        automated: Effect.succeed(true),
+        keySet: Effect.succeed(true),
+        modelSelection: Effect.succeed(AUTOMATED_MODEL_SELECTION),
+      }),
+      Layer.mock(ProviderInstances)({
+        providers: Effect.succeed([
+          {
+            ...AUTOMATED_MODEL_SELECTION,
+            driver: "opencode",
+            enabled: true,
+            installed: true,
+            status: "ready",
+            models: [{}],
+            auth: { status: "authenticated" },
+          },
+        ] as never),
+      }),
+      Layer.mock(ZeropsStandUpReceipt)({ settled: Effect.sync(() => rig.settled) }),
       Layer.mock(ProviderRuntimeEventBus)({ version: "2.16", events: Stream.empty }),
       Layer.mock(ZeropsCommitAuthor)({}),
       Layer.mock(ZeropsWorkingCopy)({
@@ -107,7 +152,7 @@ const tasks = (moves: WorkingCopiesHeld = { missed: [], unlisted: false }) =>
       FetchHttpClient.layer,
       SecureRandom.layerWebCrypto,
       Layer.mock(ServerSettingsService)({}),
-      Layer.mock(MessagePictures)({}),
+      Layer.mock(MessagePictures)({ release: () => Effect.void }),
       ZeropsTaskLedger.layer,
     ).pipe(
       Layer.provideMerge(ServerConfig.layerTest(process.cwd(), baseDir)),
@@ -116,11 +161,19 @@ const tasks = (moves: WorkingCopiesHeld = { missed: [], unlisted: false }) =>
     const context = yield* Layer.build(services);
     const link = yield* Effect.flatMap(make, (made) =>
       made.open(
-        () => Effect.void,
+        (report) =>
+          Effect.sync(() => {
+            rig.reports.push(report);
+          }),
         () => Effect.void,
       ),
     ).pipe(Effect.provide(context));
-    return { rig, hear: (id: string) => link.message("task-1", comment(id), change) };
+    return {
+      baseDir,
+      rig,
+      link,
+      hear: (id: string) => link.message("task-1", comment(id), change),
+    };
   });
 
 // witness: apps/server/src/zerops/ZeropsTasks.ts | if (unkept !== undefined) → if (false)
@@ -167,3 +220,133 @@ it("RH-NEWFILES: New files count as a task's own on every dev service its work s
   assert.deepStrictEqual(on({ taskId: "task-1", left: { missed: [], unlisted: true } }), []);
   assert.deepStrictEqual(on({ taskId: "task-2", left }), []);
 });
+
+const assignment: MateTask = {
+  id: "task-3",
+  body: "Fit the menu.",
+  source: { kind: "board", putBy: "user-1", title: "Menu" },
+  limits: { minutes: 60, costUsd: null },
+};
+
+// witness: apps/server/src/zerops/ZeropsTasks.ts | refused(detail, asked ? "failed" : "declined") → refused(detail)
+it.effect(
+  "RH-CLAIM-BUSY: A Mate still setting up declines a fresh assignment but repeats a claim after restart before reporting failure",
+  () =>
+    Effect.gen(function* () {
+      const first = yield* tasks();
+      first.rig.settled = false;
+      first.rig.claim = "claimed";
+      yield* first.link.receive(assignment, 40);
+      assert.deepStrictEqual(
+        first.rig.reports.map(({ state, take }) => [state, take]),
+        [["declined", 40]],
+      );
+      assert.deepStrictEqual(first.rig.claims, []);
+      assert.deepStrictEqual([first.rig.assigned, first.rig.moved, first.rig.sent], [0, 0, []]);
+
+      first.rig.settled = true;
+      first.rig.claim = "unknown";
+      const fs = yield* FileSystem.FileSystem;
+      const file = first.baseDir + "/userdata/automated-tasks.json";
+      yield* fs.makeDirectory(file, { recursive: true });
+      assert.strictEqual(yield* first.link.receive(assignment, 41), "retry");
+      assert.deepStrictEqual(first.rig.claims, []);
+      yield* fs.remove(file, { recursive: true });
+      assert.strictEqual(yield* first.link.receive(assignment, 41), "retry");
+      assert.deepStrictEqual(first.rig.claims, [41]);
+      const { rig, link } = yield* tasks(undefined, undefined, first.baseDir);
+      rig.settled = false;
+      assert.strictEqual(yield* link.receive(assignment, 41), "retry");
+      assert.deepStrictEqual(rig.reports, []);
+      rig.claim = "claimed";
+      yield* link.receive(assignment, 41);
+      rig.claim = "over";
+      yield* link.receive(assignment, 41);
+      yield* link.receive(assignment, 42);
+      assert.deepStrictEqual(rig.claims, [41, 41, 41]);
+      assert.deepStrictEqual(
+        rig.reports.map(({ state, take }) => [state, take]),
+        [
+          ["failed", 41],
+          ["declined", 42],
+        ],
+      );
+      assert.deepStrictEqual([rig.assigned, rig.moved, rig.sent], [0, 0, []]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTasks.ts | if (claim !== "claimed") → if (claim === "over")
+it.effect(
+  "RH-CLAIM: An expired or unanswered assignment leaves the agent and working copies alone until HQ confirms the claim",
+  () =>
+    Effect.gen(function* () {
+      const { rig, link } = yield* tasks();
+      yield* link.receive(assignment, 41);
+      rig.claim = "over";
+      yield* link.receive(assignment, 41);
+      assert.deepStrictEqual([rig.assigned, rig.moved, rig.sent, rig.reports], [0, 0, [], []]);
+      rig.claim = "claimed";
+      rig.refuses = "unknown";
+      assert.strictEqual(yield* link.receive(assignment, 42), "retry");
+      rig.refuses = "archived";
+      yield* link.receive(assignment, 42);
+      assert.deepStrictEqual(
+        rig.reports.map(({ state, take }) => [state, take]),
+        [["failed", 42]],
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTasks.ts | const principal = principalOf(task.id, number); → const principal = principalOf(task.id);
+it.effect(
+  "RH-CLAIM-REPLAY: After restart the same assignment finds its one run and reports its original number without the ledger",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      const attempts: string[] = [];
+      for (const recorded of [false, true]) {
+        const engine = yield* world.engine;
+        const first = yield* tasks(undefined, {
+          ...engine,
+          deliver: (conversation, command, id, principal) =>
+            Effect.gen(function* () {
+              if (command._tag !== "Send")
+                return yield* engine.deliver(conversation, command, id, principal);
+              attempts.push(id);
+              if (recorded) yield* engine.deliver(conversation, command, id, principal);
+              return yield* new DeliveryUnrecorded({
+                conversationId: conversation,
+                message: "No receipt",
+              });
+            }),
+        });
+        first.rig.claim = "claimed";
+        assert.strictEqual(yield* first.link.receive(assignment, 41), "retry");
+        assert.deepStrictEqual(first.rig.reports, []);
+        yield* world.kill;
+        yield* world.boot;
+      }
+      assert.lengthOf(attempts, 2);
+      assert.strictEqual(attempts[0], attempts[1]);
+      const again = yield* tasks(undefined, yield* world.engine);
+      yield* again.link.stop(
+        { type: "task-stop", taskId: assignment.id, reason: "Released", take: 40 },
+        () => Effect.succeed(true),
+      );
+      yield* again.link.receive(assignment, 41);
+      assert.deepStrictEqual(
+        again.rig.reports.map((report) => report.take),
+        [41],
+      );
+      assert.lengthOf(yield* world.runs, 1);
+      yield* again.link.stop(
+        { type: "task-stop", taskId: assignment.id, reason: "Stopped", take: 41 },
+        () => Effect.succeed(true),
+      );
+      assert.deepStrictEqual(again.rig.reports.map(({ take, state }) => [take, state]).at(-1), [
+        41,
+        "stopped",
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
