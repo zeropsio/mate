@@ -152,6 +152,7 @@ const openCodeGateCalls = (
         {
           toolName: ask.action === "grep" ? "Grep" : "Glob",
           input: {
+            ...(ask.action === "glob" ? { pattern: input.pattern ?? metadata.pattern } : {}),
             path: absoluteIn(cwd, stringOf(input.path) ?? stringOf(metadata.root) ?? cwd),
           },
         },

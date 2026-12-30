@@ -417,6 +417,11 @@ it.effect(
       const rows: ReadonlyArray<OpenCodeRow> = [
         [ask({ action: "read", resources: ["/var/www/appdev/README.md"] }), undefined, "once"],
         [ask({ action: "glob" }), toolCall("glob", { path: "appdev/src" }), "once"],
+        [
+          ask({ action: "glob" }),
+          toolCall("glob", { path: "appdev", pattern: ".git/*" }),
+          "reject",
+        ],
         [ask({ action: "grep" }), toolCall("grep", { path: "/var/www/appdev" }), "once"],
         [ask({ action: "shell" }), toolCall("shell", { command: "ls appdev" }), "reject"],
         [

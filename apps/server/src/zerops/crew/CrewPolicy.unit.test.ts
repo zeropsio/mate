@@ -185,6 +185,21 @@ it("CM43: A crewmate reads and searches only inside the services' trees, the cre
   ]).toEqual(["allow", "deny", "deny", "deny", "deny", "deny", "deny"]);
 });
 
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | hasGitSegment(pattern) → pattern.startsWith(".git/")
+it("CM-GITGLOB: A reader cannot list Git internals through a glob under an allowed root, even after a wildcard or through a directory link", () => {
+  const path = "/var/www/appdev";
+  for (const [pattern, expected] of [
+    [".git/**", "deny"],
+    ["**/.git/refs/*", "deny"],
+    ["/var/www/appdev/*/.git/**", "deny"],
+    [".crew/main-backend/sneaky/*", "deny"],
+    ["**/.gitignore", "allow"],
+    [".github/**/*.yml", "allow"],
+  ] as const) {
+    expect(decision(reader, "Glob", { path, pattern }).kind, pattern).toBe(expected);
+  }
+});
+
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | !isWithin(paths.lexical, lane.mountDir) || !isWithin(paths.real, lane.mountDir) → !isWithin(paths.lexical, lane.mountDir)
 it("CM44: A writer changes code only inside its own copy, never in the Mate's tree, another crewmate's copy or migrations, its copy's .git, or through a symlink or .. out of it, and a reader and the lead change no file", () => {
   const inCopy = "/var/www/appdev/.crew/main-backend";

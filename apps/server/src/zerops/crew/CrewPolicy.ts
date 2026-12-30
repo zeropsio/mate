@@ -456,11 +456,14 @@ const decideGlob = (
   args: Record<string, unknown>,
   sessionId: string | undefined,
 ): GateDecision => {
-  const root = decideSearch(ctx, args.path, sessionId);
-  const { pattern } = args;
-  if (root.kind === "deny" || typeof pattern !== "string" || !pattern.startsWith("/")) return root;
+  const { path, pattern } = args;
+  const root = decideSearch(ctx, path, sessionId);
+  if (root.kind === "deny" || typeof pattern !== "string" || typeof path !== "string") return root;
+  if (hasGitSegment(pattern)) return deny("git's internals are the engine's.");
   const literal = /^[^*?[{\\]*/u.exec(pattern)![0];
-  return decideRead(ctx, literal.slice(0, literal.lastIndexOf("/") + 1), sessionId);
+  const prefix = literal === pattern ? literal : literal.slice(0, literal.lastIndexOf("/") + 1);
+  if (!prefix) return root;
+  return decideRead(ctx, prefix.startsWith("/") ? prefix : `${path}/${prefix}`, sessionId);
 };
 
 const globPattern = (glob: string): RegExp => {
