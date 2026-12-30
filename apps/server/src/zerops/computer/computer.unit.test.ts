@@ -52,6 +52,7 @@ import {
   landsAt,
   makeSilence,
   makePieceReader,
+  NOT_ALLOWED_EXIT,
   NOT_OWN_WORK,
   NOT_OWN_WORK_WORDS,
   OUT,
@@ -65,11 +66,14 @@ import {
   type ComputerRecord,
   describeComputer,
   keptComputers,
+  NONE_EXIT,
   renderComputerStatus,
   reported,
 } from "./record.ts";
+import { cgroupHere, isOwnWork } from "./ownWork.ts";
 import { openWhole, putWhereFree } from "./whole.ts";
 import type { WindowMessage } from "./windowWire.ts";
+import { runReportingFailure } from "../../cli/computer.ts";
 import { ServerConfig } from "../../config.ts";
 import { ZeropsComputerEntry } from "../ZeropsComputerEntry.ts";
 import {
@@ -1431,3 +1435,19 @@ it("YC-LANDSAT: A folder that comes keeps its layout, whatever system it comes f
     undefined,
   ]);
 });
+
+// witness: apps/server/src/cli/computer.ts | !FOR_ANYBODY.has(command._tag) && → command._tag === "forget" &&
+it.skipIf(isOwnWork(cgroupHere()))(
+  "YC-OWNCALL: The computer command refuses whoever is not the Mate's own service before it asks the computer, and tells anybody that none is connected; breaks: a computer linked before the Mate's update works for a command run to help, or VS Code cannot say how to connect one",
+  () =>
+    withFolder(async (folder) => {
+      const paths = computerPaths(folder);
+      expect(await runReportingFailure(["runs"], folder)).toBe(NONE_EXIT);
+      NodeFS.mkdirSync(paths.dir, { recursive: true });
+      NodeFS.writeFileSync(paths.record(kept.id), JSON.stringify(kept));
+      for (const args of [["status"], ["run", "true"], ["runs"], ["stop", "r1"], ["forget"]]) {
+        expect(await runReportingFailure(args, folder), args[0]).toBe(NOT_ALLOWED_EXIT);
+      }
+      expect(await runReportingFailure(["help"], folder)).toBe(0);
+    }),
+);

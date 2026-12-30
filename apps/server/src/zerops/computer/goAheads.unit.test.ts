@@ -75,7 +75,7 @@ describe("the person's word to click and type while they use their computer", ()
       ),
   );
 
-  // witness: apps/server/src/zerops/computer/goAheads.ts | yield* takeBack(one.given.computer, one.id).pipe(Effect.forkIn(scope)); →
+  // witness: apps/server/src/zerops/computer/goAheads.ts | yield* drop((other) => other === one); → held.delete(one.id);
   it.effect(
     "YC-LOSTYES: A yes whose answer was lost counts as heard there, so it is taken back; breaks: the page shows nothing, and the Mate types under their hands for a minute and a half",
     () =>
@@ -172,6 +172,29 @@ describe("the person's word to click and type while they use their computer", ()
           expect(new Set(told.map(({ id }) => id)).size).toBe(1);
           expect(told.every(({ seconds }) => seconds > 0)).toBe(true);
           expect(told[0]?.conversation).toBe("chat");
+        }),
+      ),
+  );
+
+  // witness: apps/server/src/zerops/computer/goAheads.ts | yield* drop((other) => other === one); → { held.delete(one.id); yield* takeBack(one.given.computer, one.id).pipe(Effect.forkIn(scope)); }
+  it.effect(
+    "YC-LOSTAGAIN: A yes said again whose answer was lost is not over until the computer heard its end; breaks: they press End, the page says it is over, and the Mate types on for a minute and a half",
+    () =>
+      run(
+        Effect.gen(function* () {
+          const { goAheads, mac, say } = yield* made;
+          yield* say();
+          yield* TestClock.adjust("1 second");
+          mac.answers = "away";
+          expect(yield* say()).toBe("away");
+          yield* TestClock.adjust("1 second");
+          expect(goAheads.shown("mac")).toBeDefined();
+          expect(yield* goAheads.end("mac")).toBe(false);
+          expect(yield* goAheads.endAll).toBe(false);
+          mac.answers = { held: true };
+          yield* TestClock.adjust("5 seconds");
+          expect(goAheads.shown("mac")).toBeUndefined();
+          expect(yield* goAheads.end("mac")).toBe(true);
         }),
       ),
   );

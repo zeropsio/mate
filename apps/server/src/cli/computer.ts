@@ -518,8 +518,10 @@ const FOR_ANYBODY: ReadonlySet<string> = new Set(["help", "usage", "setup", "att
 const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promise<number> => {
   const paths = computerPaths(baseDir);
   const { on, command } = parseComputerCall(args);
-  // A computer that is away has no socket to refuse at.
-  if (!FOR_ANYBODY.has(command._tag) && !isOwnWork(cgroupHere())) {
+  const kept = readComputerRecords(paths);
+  const reaches = kept.unreadable || kept.computers.length > 0;
+  // A computer that is away has no socket to refuse at; with none kept, anybody hears how to connect one.
+  if (reaches && !FOR_ANYBODY.has(command._tag) && !isOwnWork(cgroupHere())) {
     throw new ComputerFailure(NOT_OWN_WORK_WORDS, NOT_ALLOWED_EXIT);
   }
   const target = () => targetOf(paths, on);

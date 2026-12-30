@@ -175,10 +175,10 @@ export const makeGoAheads = (options: {
           const heard = yield* say(one);
           if (!holds(one)) return { held: false };
           if (typeof heard === "string" || !heard.held) {
-            held.delete(one.id);
-            // Its answer was lost, so it may hold there all the same.
-            if (heard === "away")
-              yield* takeBack(one.given.computer, one.id).pipe(Effect.forkIn(scope));
+            // Its answer was lost, so it may hold there all the same: it is ended as any other.
+            if (heard === "away") yield* drop((other) => other === one);
+            else held.delete(one.id);
+            yield* options.changed;
             return heard;
           }
           one.fiber = yield* Effect.forkIn(again(one), scope);
