@@ -4371,11 +4371,32 @@ export function createDesignSession(
             ? toldBefore
             : new Map([...toldBefore].filter(([file]) => !readBehind.has(file)));
         // A file read at an older state than one of our writes was answered with, by the same
-        // Mate: the answer's text is the newer (the read can come after the answer of a later
-        // write), and it stays until the read reaches that state. A Mate started again numbers
-        // its states anew: by another Mate, the read is taken as it comes.
+        // Mate's run: the answer's text is the newer (the read can come after the answer of a later
+        // write), and it stays until the read reaches that state. A Mate started again keeps its
+        // seat and numbers its states anew, which a file's number going down says (within a run it
+        // never does): by another run, the read is taken as it comes.
+        const anew = [...(next.versions ?? [])].some(
+          ([file, at]) => at < (latest.versions?.get(file) ?? -1),
+        );
         const sameMate =
-          latest.order != null && next.order != null && latest.order.seat === next.order.seat;
+          latest.order != null &&
+          next.order != null &&
+          latest.order.seat === next.order.seat &&
+          !anew;
+        // A word numbered anew may also be one built before the Mate took this canvas's last steps
+        // (read anew as it took them): what it took that the word does not hold stays laid over it
+        // until a text of the Mate's holds it (`tookUnshown`), so nothing of the person's flickers.
+        if (anew)
+          for (const [key, step] of kept) {
+            const holds = next.files.get(step.file)?.holds;
+            if (
+              heldSteps.has(key) &&
+              holds !== undefined &&
+              !holdsStep(holds, step.seat, step.clock) &&
+              !letGoStep(holds, step.seat, step.clock)
+            )
+              tookUnshown.set(key, step);
+          }
         const behind = new Map<string, number>();
         for (const [file, at] of answered) {
           const read = next.versions?.get(file);
