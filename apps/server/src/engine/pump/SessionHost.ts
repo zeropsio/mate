@@ -354,15 +354,22 @@ export const makeSessionHost = Effect.fnUntraced(function* (
         const step = toCore.step(signal, now, gates.get(signal.session)?.credentialFingerprint);
         if (step.signals.length > 0) {
           const batch = batches.get(signal.session) ?? [];
-          batch.push(
-            ...(data === undefined
-              ? step.signals
-              : step.signals.map((one) =>
-                  one.kind === "item-closed" && one.body.kind === "call"
-                    ? { ...one, data, ...(record === null ? {} : { record }) }
-                    : one,
-                )),
-          );
+          for (const one of step.signals) {
+            if (
+              one.kind === "turn-started" &&
+              next.kind === "event" &&
+              next.event.type === "turn.started"
+            ) {
+              const openedAt = Date.parse(next.event.createdAt);
+              batch.push({ ...one, openedAt: Number.isFinite(openedAt) ? openedAt : now });
+            } else if (
+              data !== undefined &&
+              one.kind === "item-closed" &&
+              one.body.kind === "call"
+            ) {
+              batch.push({ ...one, data, ...(record === null ? {} : { record }) });
+            } else batch.push(one);
+          }
           batches.set(signal.session, batch);
         }
         evidence.push(...step.evidence);

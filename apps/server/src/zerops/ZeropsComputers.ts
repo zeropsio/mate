@@ -64,7 +64,6 @@ import {
   stopComputer,
 } from "./computer/client.ts";
 import {
-  chooseComputer,
   computerPaths,
   type ComputerRecord,
   connectLines,
@@ -125,11 +124,10 @@ export class ZeropsComputers extends Context.Service<
     readonly act: (input: ZeropsComputerActInput) => Effect.Effect<ZeropsComputerActed>;
     readonly picture: (input: ZeropsComputerPictureInput) => Effect.Effect<ZeropsComputerPicture>;
     /**
-     * What the person said lets the Mate click and type while they use the computer `named`, or the
-     * only one; answered in words for the agent.
+     * What the person said lets the Mate click and type while they use the computer.
      */
     readonly goAhead: (
-      named: string | undefined,
+      meant: ComputerRecord,
       given: Omit<GoAheadGiven, "computer">,
     ) => Effect.Effect<{ readonly text: string; readonly isError: boolean }>;
     /** The person took their word back: clicking and typing waits for them again everywhere. */
@@ -498,18 +496,8 @@ export const make = (options: ZeropsComputersOptions) =>
           );
         }).pipe(Effect.map((acted) => (readsAnswer === true ? acted : undefined))),
       picture: options.picture,
-      goAhead: (named, given) =>
+      goAhead: (meant, given) =>
         Effect.gen(function* () {
-          const { computers } = yield* options.readKept;
-          const meant = chooseComputer(computers, named);
-          if ("refused" in meant) {
-            const names = computers.map(({ computer }) => `"${computer.name}"`).join(", ");
-            return {
-              text:
-                names === "" ? meant.refused : `Say which of their computers you mean: ${names}.`,
-              isError: true,
-            };
-          }
           const heard = yield* goAheads.give({ ...given, computer: meant.id });
           return goAheadWords(heard, meant.computer.name);
         }),

@@ -40,6 +40,7 @@ import type {
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import type { TaskPictureFetch } from "@t3tools/shared/taskPictures";
 
+import type { ConversationState } from "./domain/state.ts";
 import type { ProviderUsageReport } from "./domain/command.ts";
 
 /**
@@ -286,7 +287,14 @@ export class MateServing extends Context.Service<
       readonly thread: string;
       readonly message: string;
       readonly asks: boolean;
+      readonly askedBy: string | null;
     }) => Effect.Effect<boolean>;
+    readonly retain: (
+      id: ConversationId,
+      generation: number,
+      askedBy: string | null,
+      starting: boolean,
+    ) => Effect.Effect<void>;
   }
 >()("t3/engine/ports/MateServing") {}
 
@@ -405,3 +413,40 @@ export class WindowPins extends Context.Service<
     readonly itemsIn: (conversationId: ConversationId) => Effect.Effect<ReadonlyArray<string>>;
   }
 >()("t3/engine/ports/WindowPins") {}
+
+export class TurnsAsked extends Context.Service<
+  TurnsAsked,
+  {
+    readonly hasWokenHelper: (id: ConversationId) => boolean;
+    readonly send: <E>(
+      id: ConversationId,
+      run: string,
+      load: Effect.Effect<ConversationState, E>,
+      tell: (askedBy: string | null) => Effect.Effect<boolean>,
+    ) => Effect.Effect<boolean>;
+    readonly changed: (
+      id: ConversationId,
+      state: ConversationState,
+      now: number,
+      changes: {
+        openings: readonly { run: string; from: number; filed?: boolean; restricted?: boolean }[];
+        filedEnds: readonly string[];
+        /**
+         * What helpers reported and the words sent to them, in order. `by`: the helper that gave it;
+         * none: the Mate, in its `active` turn. `run`: the one its item is filed under; `woken`:
+         * that item had ended before.
+         */
+        helpers: readonly ({ by?: string; active: string | null } & (
+          | { work: string; alive: boolean; run: string | null; woken: boolean }
+          | { restricted: boolean }
+        ))[];
+        sessionClosed: boolean;
+      },
+      retain: (askedBy: string | null) => Effect.Effect<void>,
+    ) => Effect.Effect<void>;
+    readonly boot: <E>(
+      now: number,
+      load: (id: ConversationId) => Effect.Effect<ConversationState, E>,
+    ) => Effect.Effect<void>;
+  }
+>()("t3/engine/ports/TurnsAsked") {}

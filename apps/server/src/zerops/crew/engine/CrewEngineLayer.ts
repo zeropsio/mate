@@ -127,7 +127,13 @@ import { CrewReads } from "../CrewReads.ts";
 import { crewCardTool, type CrewStartReads } from "../crewCard.ts";
 import { changedCrew, type CrewMateChange } from "../crewMateChange.ts";
 import { makeRefusedStarts, startGivenIn } from "../crewRefusedStart.ts";
-import { crewMatePress, crewOpenRunLines, crewPlanWords } from "../crewMateVerbs.ts";
+import {
+  type CrewPressPrincipal,
+  crewPrincipal,
+  crewMatePress,
+  crewOpenRunLines,
+  crewPlanWords,
+} from "../crewMateVerbs.ts";
 import { CrewPictureUnread, readCrewPictures, type CrewPictureFile } from "../crewPictures.ts";
 import {
   CrewMateHost,
@@ -400,10 +406,6 @@ const copyRefused = (error: {
   error._tag === "CrewCommandError" && typeof error.detail === "string"
     ? { _tag: "failed", detail: error.detail }
     : { _tag: "failed", detail: "", reason: error.message };
-
-/** A press's principal on the engine. */
-const principalOf = (principal: TurnPrincipal): Principal =>
-  principal.kind === "session" ? { kind: "person", subject: principal.subject } : principal;
 
 /**
  * Each crewmate's tint at Apply (`crewTints`): its own, else the one it wore, else the first a
@@ -1592,7 +1594,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
         const runCommand = (
           press: CrewCommand,
-          principal: TurnPrincipal,
+          principal: CrewPressPrincipal,
           shown?: ReadonlyArray<ChatAttachment>,
         ) =>
           Effect.gen(function* () {
@@ -1742,7 +1744,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 ...(press._tag === "message" ? yield* mainConversation : {}),
                 ...(shown === undefined ? {} : { shown }),
               },
-              principalOf(principal),
+              crewPrincipal(principal),
               id,
             ).pipe(
               // A press the crew refused keeps nothing it claimed.
@@ -1791,7 +1793,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
         const runWithStartGate = (
           press: CrewCommand,
-          principal: TurnPrincipal,
+          principal: CrewPressPrincipal,
           shown?: ReadonlyArray<ChatAttachment>,
         ) => {
           const act = runCommand(press, principal, shown);
@@ -1801,7 +1803,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         /** `shown`: the pictures the Mate's own words go with, kept already (`keepPictures`). */
         const command = (
           press: CrewCommand,
-          principal: TurnPrincipal,
+          principal: CrewPressPrincipal,
           shown?: ReadonlyArray<ChatAttachment>,
         ) => {
           const act = runWithStartGate(press, principal, shown);
@@ -1821,7 +1823,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
          */
         const changeCrew = (
           change: CrewMateChange,
-          principal: TurnPrincipal,
+          principal: CrewPressPrincipal,
         ): Effect.Effect<CrewToolText> =>
           // A job of the Mate's own: a turn stopped between the files and Apply leaves no half.
           Semaphore.withPermits(
@@ -1880,9 +1882,10 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               conversationId === undefined ? undefined : yield* engine.conversation(conversationId);
             const run = view?.activeRun ?? null;
             const current = yield* state;
+            const by = run === null ? null : turnPrincipalOf(run.principal, run.trigger);
             const decided = crewMatePress(
               verb,
-              run === null ? null : turnPrincipalOf(run.principal, run.trigger),
+              by === null ? null : { ...by, askedBy: run?.askedBy ?? null },
               isAtWork(current) ? (current.starting?.run.id ?? current.run?.id ?? null) : null,
               mateAsksOf(current),
             );

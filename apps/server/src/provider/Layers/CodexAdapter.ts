@@ -723,7 +723,19 @@ function mapCollabAgentEvent(
       }
       // Reading a child's result also emits "interacted" after its turn is idle.
       // Only the child's turn or thread lifecycle can prove it resumed work.
-      return [];
+      if (activityKind !== "interacted") return [];
+      return [
+        {
+          ...base,
+          type: "task.updated",
+          payload: {
+            taskId,
+            handed: true,
+            ...linkage,
+            ...(typeof payload.byThreadId === "string" ? { agentId: payload.byThreadId } : {}),
+          },
+        },
+      ];
     }
     case "collabAgent/turnStarted":
       return [

@@ -488,6 +488,13 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         });
         break;
       }
+      case "work.handed":
+        signals.push({
+          kind: "work-handed",
+          ...(signal.turn === undefined ? {} : { turn: signal.turn }),
+          ...(signal.helper === undefined ? {} : { helper: signal.helper }),
+        });
+        break;
       case "request.opened":
         if (signal.item !== undefined && items.delete(signal.item)) {
           // The question takes the place of the message that asked it: its words are the ask's,

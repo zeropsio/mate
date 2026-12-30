@@ -56,6 +56,8 @@ export interface OwnerActor<S, C, E> {
   /** Committed events, in commit order. */
   readonly subscribe: Effect.Effect<PubSub.Subscription<E>, never, Scope.Scope>;
   readonly state: Effect.Effect<S>;
+  /** Waits until the newest step has settled, its hooks after the commit included. */
+  readonly afterCommit: Effect.Effect<void>;
   readonly mailboxSize: Effect.Effect<number>;
 }
 
@@ -80,7 +82,13 @@ export const makeOwnerActor = Effect.fn("makeOwnerActor")(function* <
    * What an owner's commit does beside its events: a conversation's watch lines, a crew's word
    * that its work in flight moved (`outboxChanged`: an effect asked or its outcome recorded).
    */
-  afterCommit?: (events: ReadonlyArray<E>, outboxChanged: boolean) => Effect.Effect<void>,
+  afterCommit?: (
+    events: ReadonlyArray<E>,
+    outboxChanged: boolean,
+    state: S,
+    command: C,
+    now: number,
+  ) => Effect.Effect<void>,
 ) {
   const initial = yield* store.load(conversationId);
   const state = yield* Ref.make(initial);
@@ -91,7 +99,10 @@ export const makeOwnerActor = Effect.fn("makeOwnerActor")(function* <
   // Only a conversation's commits move a view the grafts read.
   const publishesChanges = domain.kind === "conversation";
 
+  // An awake worker can claim the new row before this step rings the outbox.
+  let receipt = Effect.void;
   const step = Effect.fnUntraced(function* (mail: Mail<C>) {
+    receipt = Effect.asVoid(Effect.exit(Deferred.await(mail.reply)));
     const before = yield* Ref.get(state);
     const now = yield* Clock.currentTimeMillis;
     const decision = yield* Effect.try({
@@ -114,9 +125,15 @@ export const makeOwnerActor = Effect.fn("makeOwnerActor")(function* <
       if (publishesChanges) {
         yield* PubSub.publish(signals.commits, conversationId);
       }
-      if (afterCommit !== undefined) {
-        yield* afterCommit(committed.events, committed.outboxChanged);
-      }
+    }
+    if (afterCommit !== undefined) {
+      yield* afterCommit(
+        committed.events,
+        committed.outboxChanged,
+        committed.state,
+        mail.envelope.command,
+        now,
+      );
     }
     if (committed.outboxChanged) yield* signals.effects.ring;
     if (committed.wakesChanged) yield* signals.wakes.ring;
@@ -157,6 +174,7 @@ export const makeOwnerActor = Effect.fn("makeOwnerActor")(function* <
     tell: submit,
     subscribe: PubSub.subscribe(published),
     state: Ref.get(state),
+    afterCommit: Effect.suspend(() => receipt),
     mailboxSize: Queue.size(mailbox),
   } satisfies OwnerActor<S, C, E>;
 });

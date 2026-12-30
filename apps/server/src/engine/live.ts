@@ -68,7 +68,7 @@ import {
   readMateTurn,
   type ConversationList,
 } from "./read/conversationView.ts";
-import { closedByKey } from "./domain/state.ts";
+import { activeRun, closedByKey } from "./domain/state.ts";
 import { goesOnIn } from "./read/goesOn.ts";
 import * as EffectOutboxModule from "./outbox/EffectOutbox.ts";
 import * as TurnPumpModule from "./pump/TurnPump.ts";
@@ -868,14 +868,20 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
             ).pipe(Effect.as<ReadonlyArray<Item>>([])),
           ),
         ),
-      saidInRun: (id, run) =>
-        saidInRun(id, run).pipe(
+      activeWords: (id) =>
+        conversations.state(id).pipe(
+          Effect.map(activeRun),
+          Effect.flatMap((run) =>
+            run === undefined
+              ? Effect.succeed(undefined)
+              : saidInRun(id, run.id).pipe(Effect.map((said) => ({ run, said }))),
+          ),
           Effect.provideService(SqlClient.SqlClient, sql),
           Effect.catchCause((cause) =>
             Effect.logWarning(
               "Mate engine: what the person said into a run could not be read",
               cause,
-            ).pipe(Effect.as([])),
+            ).pipe(Effect.as("unreadable" as const)),
           ),
         ),
       inventoryChanges: conversations.inventoryChanges,

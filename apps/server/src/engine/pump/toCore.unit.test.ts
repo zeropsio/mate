@@ -885,3 +885,30 @@ it("PU-PLAN: A plan an agent proposes with its own tool is its message in the re
   // The chat follows a message's "text" while it is written, a plan's like any other.
   expect(new Set(written)).toEqual(new Set(["text"]));
 });
+
+// witness: apps/server/src/provider/Layers/CodexAdapter.ts | if (activityKind !== "interacted") return []; → if (activityKind !== "none") return [];
+it("PU-CODEXHANDED: Words sent to a Codex helper say who sent them. Breaks: other work reaches a person's computer through their helper.", () => {
+  const words = (byThreadId?: string) =>
+    mapToRuntimeEvents(
+      {
+        id: EventId.make(`words:${byThreadId}`),
+        kind: "notification",
+        provider: ProviderDriverKind.make("codex"),
+        threadId: hostThread,
+        createdAt: "2026-12-30T00:00:00.000Z",
+        method: "collabAgent/activity",
+        payload: {
+          agentThreadId: "child",
+          activityKind: "interacted",
+          ...(byThreadId === undefined ? {} : { byThreadId }),
+        },
+      },
+      hostThread,
+      undefined,
+    );
+  const says = questionBatch("codex");
+  expect(says(...words())).toMatchObject({ signals: [{ kind: "work-handed", turn: T(1) }] });
+  expect(says(...words("sender"))).toMatchObject({
+    signals: [{ kind: "work-handed", turn: T(1), helper: expect.any(String) }],
+  });
+});

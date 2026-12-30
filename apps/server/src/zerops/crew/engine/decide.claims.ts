@@ -198,7 +198,7 @@ export const claimTurn = (b: Builder, member: MemberRecord): boolean => {
     run !== undefined &&
     run.options.devGrant
   ) {
-    grantClaim(b, member.host, crewAs(run.startedBy));
+    grantClaim(b, member.host, crewAs(run));
     return true;
   }
   return false;

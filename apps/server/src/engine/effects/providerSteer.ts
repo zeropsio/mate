@@ -9,6 +9,7 @@
 import * as Effect from "effect/Effect";
 import type { ChatAttachment, Principal, TurnHandle } from "@t3tools/contracts";
 
+import { Conversations } from "../Conversations.ts";
 import type { EffectHandler } from "../outbox/EffectWorker.ts";
 import { makeAdmit } from "./admission.ts";
 import { makeDeliver } from "./providerSend.ts";
@@ -29,10 +30,12 @@ interface SteerPayload {
 export const makeProviderSteer = Effect.gen(function* () {
   const deliver = yield* makeDeliver;
   const admit = yield* makeAdmit;
+  const conversations = yield* Conversations;
   return {
     kind: "provider.steer",
     run: (row) =>
       Effect.gen(function* () {
+        yield* conversations.afterCommit(row.conversationId);
         const payload = row.payload as SteerPayload;
         // The person steering spends the agent's login as a send would: asked first (D6).
         if (payload.principal !== undefined) {

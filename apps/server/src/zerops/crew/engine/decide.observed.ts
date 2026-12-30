@@ -30,7 +30,15 @@ import {
   type TaskRecord,
   type TaskRefusedOn,
 } from "./state.ts";
-import { wrongState, type Builder, userOf, crewAs, step, probeApp } from "./decide.step.ts";
+import {
+  wrongState,
+  type Builder,
+  userOf,
+  dispatchPrincipal,
+  crewFor,
+  step,
+  probeApp,
+} from "./decide.step.ts";
 import {
   PLAN_AT_STOP,
   RUN_PAUSED,
@@ -787,7 +795,7 @@ const runEnded = (
         set: {
           carryOn: {
             why: RESTART_CUT,
-            as: active === null ? null : crewAs(userOf(active.principal)),
+            as: active === null ? null : crewFor(active.principal),
           },
         },
       });
@@ -880,7 +888,7 @@ export const turnEnded = (b: Builder, task: TaskRecord, ended: Ending): void => 
       );
       if (moved?.state !== "working") return;
       const member = b.member(moved.owner);
-      rotateSession(b, member, "context-overflow", crewAs(b.state.run?.startedBy ?? ""));
+      rotateSession(b, member, "context-overflow", dispatchPrincipal(b.state, moved));
       b.emit({
         _tag: "CrewmateUpdated",
         handle: member.handle,

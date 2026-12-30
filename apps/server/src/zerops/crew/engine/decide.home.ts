@@ -36,8 +36,7 @@ import {
   type Builder,
   requireFreeCopy,
   wrongState,
-  userOf,
-  crewAs,
+  crewFor,
   stopApp,
 } from "./decide.step.ts";
 import { deliver, rotateSession } from "./decide.turns.ts";
@@ -525,7 +524,7 @@ export const saveHome = (
           carryOn: {
             why: "Your job or the crew's goal changed, so a new session goes on with your piece now.",
             // Carried on by the crew for whoever saved it (V1's AS_CREW).
-            as: crewAs(userOf(as)),
+            as: crewFor(as),
           },
         },
       });

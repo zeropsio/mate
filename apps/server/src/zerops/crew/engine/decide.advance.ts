@@ -194,7 +194,15 @@ const takeIntoRun = (b: Builder): void => {
     const landed =
       task.runId !== run.id && task.landedAt !== null && task.landedAt >= run.startedAt;
     if (!planned && !landed) continue;
-    b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { runId: run.id } });
+    b.emit({
+      _tag: "TaskUpdated",
+      taskId: task.id,
+      set: {
+        runId: run.id,
+        // Whoever starts the plan asks for it; a piece begun before stays whose it was.
+        ...(planned ? { askedBy: run.askedBy ?? null } : {}),
+      },
+    });
   }
 };
 

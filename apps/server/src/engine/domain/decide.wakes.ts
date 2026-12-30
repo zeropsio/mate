@@ -263,6 +263,7 @@ const startFromWake = (
   cause: string,
   id: Extract<Command, { _tag: "WakeFired" }>["wakeId"],
   wake: {
+    readonly lostRuns?: ArmedWake["lostRuns"];
     readonly joins: RunId | null;
     readonly principal: Principal;
     readonly text: string | null;
@@ -275,6 +276,7 @@ const startFromWake = (
   const joined = wake.joins === null ? undefined : b.state.runs[wake.joins];
   const run = queueRun(b, {
     trigger: () => ({ kind: "wake", cause, wakeId: id }),
+    ...(wake.lostRuns === undefined ? {} : { lostRuns: wake.lostRuns }),
     joins: wake.joins,
     principal: wake.principal,
     maintenance: false,

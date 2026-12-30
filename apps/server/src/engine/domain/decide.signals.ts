@@ -184,7 +184,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       settleLateSteers(b, "own-turn");
       const active = activeRun(b.state);
       if (active?.state === "sending") {
-        return fileTurn(b, active, signal.turn, signal.providerTurnId, steered);
+        return fileTurn(b, active, signal.turn, signal.providerTurnId, steered, signal.wokenBy);
       }
       // No turn of its own while a run is running or waiting: Claude and Antigravity open one only
       // when no turn of theirs is open, and the end of that turn ended the run first.
@@ -192,7 +192,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       // A person's message waiting for its turn goes into this one, never after it.
       const waiting = steered === undefined ? waitingMessage(b) : undefined;
       if (waiting !== undefined) {
-        return joinOwnTurn(b, waiting, signal.turn, signal.providerTurnId);
+        return joinOwnTurn(b, waiting, signal.turn, signal.providerTurnId, signal.wokenBy);
       }
       const joined = selfJoins(b, steered);
       // Nobody to act for (no run before it): the turn is not the engine's to record as a run.
@@ -603,6 +603,9 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         b.emit({ _tag: "ItemClosed", runId: item.runId, itemId: item.id, body });
       return;
     }
+    // Only whose work a helper does moves with it (`TurnsAsked`).
+    case "work-handed":
+      return;
     case "agent-caught-up": {
       // One turn may take several results (Claude folds what finished into the turn that runs,
       // and hands a batch over at once): its word that nothing waits ends every one still due.

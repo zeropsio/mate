@@ -27,11 +27,13 @@ const thread = "conversation";
 /** Shells that echo what is typed, in a terminal manager over real history files. */
 const mate = Effect.gen(function* () {
   let pid = 100;
+  const openers: (string | undefined)[] = [];
   const pty = Layer.succeed(PtyAdapter.PtyAdapter, {
-    spawn: () =>
+    spawn: ({ env }) =>
       Effect.sync(() => {
         const data = new Set<(text: string) => void>();
         const exit = new Set<(event: PtyAdapter.PtyExitEvent) => void>();
+        openers.push(env?.MATE_OPENED_BY);
         pid += 1;
         return {
           pid,
@@ -90,6 +92,7 @@ const mate = Effect.gen(function* () {
     calls,
     cwd,
     opens,
+    openers,
     named: (next: MateOwner) => void (owner = next),
     /** HQ tells the running server whose the Mate is now. */
     tells: (next: MateOwner) =>
@@ -229,6 +232,24 @@ it.live(
         expect(yield* stored).toEqual(["unnamed", "unnamed", "unnamed"]);
         for (const terminalId of [DEFAULT_TERMINAL_ID, "second"])
           expect(yield* opens(BEN, terminalId)).toBe("");
+      }),
+    ),
+);
+
+// witness: apps/server/src/terminal/Manager.ts | terminalEnv.MATE_OPENED_BY = session.person; → terminalEnv.MATE_OPENED_BY = session.threadId;
+it.live(
+  "TM-OPENER: The shell carries the admitted person even when the opener supplies another mark",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const { calls, cwd, openers } = yield* mate;
+        yield* calls(ANNA)[WS_METHODS.terminalOpen]({
+          threadId: thread,
+          terminalId: "shell",
+          cwd,
+          env: { MATE_OPENED_BY: BEN },
+        });
+        expect(openers).toEqual([ANNA]);
       }),
     ),
 );

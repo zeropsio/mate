@@ -42,6 +42,7 @@ import {
   stepOrRefuse,
   requireFreeCopy,
   dispatchPrincipal,
+  mixAsker,
 } from "./decide.step.ts";
 import { checkpoint, continueTask, deliver } from "./decide.turns.ts";
 import { draftHold } from "./decide.run.ts";
@@ -350,7 +351,7 @@ export const settleReviews = (b: Builder): void => {
     const judge = builtReviewOf(b.state, task);
     if (judge !== "accept" && judge !== "reject") continue;
     const verdict = linkedVerdictsOf(b.state, task)[0]!;
-    reviewTask(b, task, verdict.verdict, verdict.note, verdict.by);
+    reviewTask(b, task, verdict.verdict, verdict.note, verdict.by, verdict.asker);
   }
 };
 
@@ -365,7 +366,10 @@ export const reviewTask = (
   verdict: "accept" | "reject",
   note: string,
   by: string | null,
+  /** Whose the note is: sent back with it, the piece goes on with their words. */
+  asker: string | null,
 ): TaskRecord => {
+  if (verdict === "reject") mixAsker(b, task, asker);
   const { version } = task;
   const review = {
     verdict,
@@ -398,7 +402,7 @@ export const landPress = (b: Builder, task: TaskRecord, as: Principal): void => 
       const by = reviewsUnderWay(b.state, task).map((review) => `@${review.owner}`);
       throw wrongState(`Piece ${task.number} waits for ${by.join(", ")}'s review`);
     }
-    const accepted = reviewTask(b, task, "accept", "", null);
+    const accepted = reviewTask(b, task, "accept", "", null, null);
     return land(b, accepted, as, "press");
   }
   if (task.state === "waiting-on-you") {

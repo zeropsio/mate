@@ -228,6 +228,8 @@ export const MateMessage = Schema.Union([
   Schema.Struct({
     ...messageFields,
     ...peerFields,
+    /** The Zerops user id of who asked for the work it came from; absent: nobody is known. */
+    askedBy: Schema.optionalKey(Schema.String),
     /** The pictures its words show that HQ carries with them; the words alone where none. */
     pictures: Schema.optionalKey(Schema.Array(MateMessagePicture)),
   }),

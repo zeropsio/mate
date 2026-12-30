@@ -91,10 +91,18 @@ export const fileTurn = (
   turn: TurnHandle,
   providerTurnId: string | null,
   steered: RunId | undefined,
+  wokenBy: ReadonlyArray<string> | undefined,
 ): void => {
   const own = steered === undefined;
   const under = filingRun(b, sending, steered);
-  b.emit({ _tag: "TurnFiled", runId: under.id, turn, providerTurnId, own });
+  b.emit({
+    _tag: "TurnFiled",
+    runId: under.id,
+    turn,
+    providerTurnId,
+    own,
+    ...(own && wokenBy?.length ? { fromWork: true as const } : {}),
+  });
   if (!own) return;
   takeResults(b, under.id);
   endTurnDue(b);
@@ -140,10 +148,18 @@ export const joinOwnTurn = (
   run: RunRecord,
   turn: TurnHandle,
   providerTurnId: string | null,
+  wokenBy: ReadonlyArray<string> | undefined,
 ): void => {
   const ready = run.prepare === "done" && preparedForAgent(b, run);
   if (ready) steerOwnMessage(b, run);
-  markStarted(b, b.run(run.id), providerTurnId, turn, ready ? "steered" : "in-turn", true);
+  markStarted(
+    b,
+    b.run(run.id),
+    providerTurnId,
+    turn,
+    ready ? "steered" : "in-turn",
+    wokenBy?.length ? "from-work" : true,
+  );
   takeResults(b, run.id);
   if (!ready && run.prepare !== "asked") askAdmission(b, b.run(run.id));
 };
@@ -208,6 +224,7 @@ export const selfStarted = (
       wakeId: null,
       ...(wokenBy === undefined ? {} : { wokenBy: [...wokenBy] }),
     }),
+    ...(steered === undefined ? {} : { steered }),
     joins: joined.joins,
     principal: joined.principal,
     maintenance: false,

@@ -5,6 +5,7 @@ import type * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 
 import { type GoAheadGiven, type HandsHeard, makeGoAheads } from "./goAheads.ts";
+import { otherOpen } from "./turnsAsked.ts";
 import { goAheadVerb } from "./goAheadVerb.ts";
 import type { HandsAsked } from "./wire.ts";
 
@@ -250,6 +251,21 @@ describe("the person's word to click and type while they use their computer", ()
   );
 });
 
+const studio = {
+  id: "mac",
+  person: "one",
+  computer: {
+    name: "Studio",
+    system: "linux",
+    version: "Linux",
+    confined: true,
+    apps: "none",
+    missing: [],
+  },
+} as const;
+const computers = Effect.succeed({ computers: [studio], unreadable: false });
+const own = { id: "r1", askedBy: "one", why: "person" } as const;
+
 // witness: apps/server/src/zerops/computer/goAheadVerb.ts | plain(text).includes(quote) → true
 it.effect(
   "YC-THEIRWORDS: Only words that stand in what the person said into this turn are taken, however they are quoted; breaks: the Mate lets itself type on their Mac by its own guess",
@@ -259,9 +275,10 @@ it.effect(
       let takenBack = 0;
       const verb = goAheadVerb({
         conversation: "chat",
+        computers,
         run: () =>
           Effect.succeed({
-            id: "r1",
+            ...own,
             said: [
               { text: "Otevři mi Poznámky.", at: 1 },
               { text: "Jo,  klidně klikej teď!", at: 2 },
@@ -293,7 +310,7 @@ it.effect(
       expect((yield* quote("„jo, klidně klikej teď“")).isError).toBe(false);
       expect(given).toEqual([
         {
-          computer: undefined,
+          computer: studio,
           at: 2,
           said: "Jo, klidně klikej teď!",
           in: { conversation: "chat", run: "r1" },
@@ -310,7 +327,8 @@ it.effect(
       const did: string[] = [];
       const verb = goAheadVerb({
         conversation: "chat",
-        run: () => Effect.succeed({ id: "r1", said: [{ text: "Go on now", at: 1 }] }),
+        computers,
+        run: () => Effect.succeed({ ...own, said: [{ text: "Go on now", at: 1 }] }),
         give: () =>
           Effect.sync(() => {
             did.push("given");
@@ -321,5 +339,173 @@ it.effect(
       });
       yield* verb.run({ words: "go on" });
       expect(did).toEqual(["given", "settled chat"]);
+    }),
+);
+
+// witness: apps/server/src/zerops/computer/goAheadVerb.ts | run.askedBy !== person → run.askedBy === person
+it.effect(
+  "YC-ASKFIRST: Another person's run can take back the word to click but cannot give it",
+  () =>
+    Effect.gen(function* () {
+      let unreadable = false;
+      let person: string | null = studio.person;
+      const verb = goAheadVerb({
+        conversation: "chat",
+        run: () =>
+          Effect.succeed({
+            id: "r",
+            askedBy: "two",
+            why: "person" as const,
+            said: [{ text: "Yes", at: 1 }],
+          }),
+        computers: Effect.sync(() => ({
+          computers: unreadable ? [] : [{ ...studio, person }],
+          unreadable,
+        })),
+        give: () => Effect.succeed({ text: "ok", isError: false }),
+        takeBack: Effect.succeed(true),
+        settle: () => Effect.void,
+      });
+      expect(yield* verb.run({ words: "Yes" })).toMatchObject({
+        isError: true,
+        text: expect.stringContaining("somebody else"),
+      });
+      expect((yield* verb.run({ take_back: true })).isError).toBe(false);
+      person = null;
+      const unnamed = yield* verb.run({ words: "Yes" });
+      expect(unnamed.text).toContain("it is not written down whose computer Studio is");
+      expect(unnamed.text).toContain(
+        "open Your computers, in the side panel, press Connect another there and paste the line it shows on Studio",
+      );
+      expect(unnamed.text).toContain(
+        "I cannot use Studio until it is connected again in Your computers.",
+      );
+      unreadable = true;
+      const answer = yield* verb.run({ words: "Yes", computer: "Studio" });
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toContain("could not be read just now");
+      expect(answer.text).not.toContain("connected again");
+    }),
+);
+
+// witness: apps/server/src/zerops/computer/goAheadVerb.ts | "refused" in meant ? reachable(computers) : [meant] → "refused" in meant ? computers : [meant]
+it.effect(
+  "YC-NOBODYBESIDE: A computer without a person leaves the word to click on the others",
+  () =>
+    Effect.gen(function* () {
+      const given: string[] = [];
+      const other = (id: string, person: string | null) => ({
+        id,
+        person,
+        computer: { ...studio.computer, name: id },
+      });
+      const verb = (computers: ReadonlyArray<typeof studio | ReturnType<typeof other>>) =>
+        goAheadVerb({
+          conversation: "chat",
+          computers: Effect.succeed({ computers, unreadable: false }),
+          run: () => Effect.succeed({ ...own, said: [{ text: "Yes", at: 1 }] }),
+          give: (record) =>
+            Effect.sync(() => {
+              given.push(record.id);
+              return { text: "ok", isError: false };
+            }),
+          takeBack: Effect.succeed(true),
+          settle: () => Effect.void,
+        });
+      expect((yield* verb([studio, other("Old", null)]).run({ words: "Yes" })).isError).toBe(false);
+      expect(given).toEqual(["mac"]);
+      const which = yield* verb([other("Old", null), studio, other("Desk", studio.person)]).run({
+        words: "Yes",
+      });
+      expect(which.text).toContain("Say which of their computers you mean");
+      expect(given).toEqual(["mac"]);
+    }),
+);
+
+// witness: apps/server/src/zerops/computer/goAheadVerb.ts | conversation && asked.take_back === true → conversation && asked.take_back === true && asked.computer === undefined
+it.effect(
+  "YC-TAKEBACK: A computer without a person leaves permission on the named computer revocable",
+  () =>
+    Effect.gen(function* () {
+      const did: string[] = [];
+      const verb = goAheadVerb({
+        conversation: "chat",
+        computers: Effect.succeed({
+          computers: [studio, { id: "other", computer: { ...studio.computer, name: "Other" } }],
+          unreadable: false,
+        }),
+        run: () => Effect.succeed({ ...own, said: [{ text: "Yes", at: 1 }] }),
+        give: (record) =>
+          Effect.sync(() => {
+            did.push(record.id);
+            return { text: "ok", isError: false };
+          }),
+        takeBack: Effect.sync(() => {
+          did.push("back");
+          return true;
+        }),
+        settle: () => Effect.void,
+      });
+      expect((yield* verb.run({ computer: "Studio", words: "Yes" })).isError).toBe(false);
+      expect((yield* verb.run({ computer: "Studio", take_back: true })).isError).toBe(false);
+      expect(did).toEqual(["mac", "back"]);
+    }),
+);
+
+// witness: apps/server/src/zerops/computer/goAheadVerb.ts | run === "unreadable" → run === undefined
+it.effect("YC-READWORDS: A failed read asks for another try and gives no permission", () =>
+  Effect.gen(function* () {
+    let given = false;
+    const verb = goAheadVerb({
+      conversation: "chat",
+      computers,
+      run: () => Effect.succeed("unreadable" as const),
+      give: () =>
+        Effect.sync(() => {
+          given = true;
+          return { text: "ok", isError: false };
+        }),
+      takeBack: Effect.succeed(true),
+      settle: () => Effect.void,
+    });
+    const answer = yield* verb.run({ words: "Yes" });
+    expect(answer.isError).toBe(true);
+    expect(answer.text).toContain("Try once more");
+    expect(given).toBe(false);
+  }),
+);
+
+// witness: apps/server/src/zerops/computer/goAheadVerb.ts | person === run.helperFor → false
+it.effect(
+  "YC-HELPER-WORD: Only the computer of the current asker explains how to stop a helper from another turn",
+  () =>
+    Effect.gen(function* () {
+      let person = "one";
+      const blocker = otherOpen(
+        [
+          { run: "schedule", from: 10, to: null, for: null, why: "schedule" },
+          { run: "r", from: 20, to: null, for: "one", why: "person" },
+        ],
+        "one",
+      )!;
+      const verb = goAheadVerb({
+        conversation: "chat",
+        computers: Effect.sync(() => ({ computers: [{ ...studio, person }], unreadable: false })),
+        run: () =>
+          Effect.succeed({
+            id: "r",
+            askedBy: null,
+            ...blocker,
+            said: [{ text: "Yes", at: 1 }],
+          }),
+        give: () => Effect.succeed({ text: "ok", isError: false }),
+        takeBack: Effect.succeed(true),
+        settle: () => Effect.void,
+      });
+      expect((yield* verb.run({ words: "Yes" })).text).toContain(
+        "press Stop after I finish this answer",
+      );
+      person = "two";
+      expect((yield* verb.run({ words: "Yes" })).text).toContain("a schedule woke you");
     }),
 );

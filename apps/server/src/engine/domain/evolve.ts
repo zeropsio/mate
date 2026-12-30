@@ -25,6 +25,7 @@ import {
 import type { Envelope, EventDraft } from "./command.ts";
 import type { RunPreparedValue, SessionOpenedValue } from "./decide.effects.ts";
 import { takesOnSend } from "./decide.taskChange.ts";
+import { afterWords, askedByReports } from "./askedBy.ts";
 import { joinsOrder } from "./itemFrom.ts";
 import { answerHeard, asksAfter, outlivedBy } from "./mateAsks.ts";
 import { RUN_MOVES } from "./runTable.ts";
@@ -271,6 +272,13 @@ const takeAbout = (
         takenAbout: withAbout(run.takenAbout, runAbout(from)),
       }));
 
+/** A turn the agent opened itself took one finished result, and a schedule that fired with it. */
+const ownTurnOpened = (state: ConversationState): ConversationState => ({
+  ...state,
+  reportsDue: state.reportsDue.slice(1),
+  firedWake: state.firedWake?.kind === "agent-schedule" ? null : state.firedWake,
+});
+
 const evolveKnown = (state: ConversationState, event: KnownEngineEvent): ConversationState => {
   switch (event._tag) {
     case "RunQueued": {
@@ -284,6 +292,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         ordinal: event.ordinal,
         seq: event.seq,
         sinceSeq: event.seq,
+        askedBy: event.askedBy ?? null,
         trigger: event.trigger,
         joins: event.joins,
         // An agent's own turn knows nothing of a brief that never reached it.
@@ -390,13 +399,20 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     }
     case "RunStarted": {
       // A turn the agent opened itself took one finished result.
-      const took = event.own === true ? { ...state, reportsDue: state.reportsDue.slice(1) } : state;
+      const took = event.own === true ? ownTurnOpened(state) : state;
       // A turn filed under a run that a message then went into is that message's run's alone; when
       // a steer into that run opened it, the message's run goes on with what that run was about.
       const filer = event.turn === null ? undefined : state.turns[event.turn];
       const filedRun = filer === undefined || filer === event.runId ? undefined : took.runs[filer];
       const into =
         filedRun?.filed?.some((filed) => filed.turn === event.turn && !filed.own) === true;
+      const restricted =
+        filer !== undefined &&
+        took.runs[filer]?.filed?.some((filed) => filed.turn === event.turn && filed.restricted);
+      const ownAsker =
+        event.own === true && state.runs[event.runId]?.trigger.kind === "person"
+          ? askedByReports(state, event.at, event.fromWork === true)
+          : filedRun?.askedBy;
       const given = withRun(took, filer ?? null, (run) =>
         run.filed === undefined
           ? run
@@ -406,6 +422,8 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       const turned = event.turn === null ? taken : withTurn(taken, event.turn, event.runId);
       const running = withRun(turned, event.runId, (run) => ({
         ...run,
+        askedBy:
+          restricted || (ownAsker !== undefined && ownAsker !== run.askedBy) ? null : run.askedBy,
         state: RUN_MOVES.RunStarted.to,
         startedAt: event.at,
         providerTurnId: event.providerTurnId,
@@ -420,11 +438,19 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         ...run,
         filed: [
           ...(run.filed ?? []),
-          { turn: event.turn, providerTurnId: event.providerTurnId, own: event.own },
+          {
+            turn: event.turn,
+            providerTurnId: event.providerTurnId,
+            own: event.own,
+            ...(event.own &&
+            askedByReports(state, event.at, event.fromWork === true) !== run.askedBy
+              ? { restricted: true as const }
+              : {}),
+          },
         ],
       }));
       // A turn the agent opened itself took one finished result.
-      return event.own ? { ...filed, reportsDue: filed.reportsDue.slice(1) } : filed;
+      return event.own ? ownTurnOpened(filed) : filed;
     }
     case "TaskTakeHeld": {
       const { take } = event;
@@ -658,6 +684,12 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             : undefined;
         return {
           ...run,
+          askedBy:
+            body.kind === "person" &&
+            body.delivery.state === "steered" &&
+            event.by.kind === "person"
+              ? afterWords(run.askedBy, event.by.principal)
+              : run.askedBy,
           nextItemOrdinal: run.nextItemOrdinal + 1,
           lastActivityAt: body.kind === "person" ? run.lastActivityAt : event.at,
           sinceSeq: own ? event.seq : run.sinceSeq,
@@ -751,7 +783,14 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           ...touched.closedItems,
           [runId]: {
             ...runClosed,
-            [closed[0]]: { ...closed[1], digest: contentDigest(event.body) },
+            [closed[0]]: {
+              ...closed[1],
+              digest: contentDigest(event.body),
+              // A helper its own background job wakes works again under its closed item.
+              ...(event.body.kind === "work" && event.body.workKind === "helper"
+                ? { helper: event.body.status }
+                : {}),
+            },
           },
         },
       };
@@ -886,7 +925,10 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       // Keyed by what carries the answer: its respond call, or the run of the message carrying it.
       const carrier = event.bySend ?? event.effectId;
       return {
-        ...state,
+        ...withRun(state, event.runId, (run) => ({
+          ...run,
+          askedBy: afterWords(run.askedBy, event.by),
+        })),
         requests: without(state.requests, event.requestId),
         answering:
           request === undefined || carrier === undefined
@@ -1190,6 +1232,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           ...state.wakes,
           [event.wakeId]: {
             id: event.wakeId,
+            ...(event.lostRuns === undefined ? {} : { lostRuns: event.lostRuns }),
             kind: event.kind,
             dueAt: event.dueAt,
             cron: event.cron,
@@ -1206,7 +1249,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return {
         ...state,
         wakes: without(state.wakes, event.wakeId),
-        firedWake: wake === undefined ? null : { id: wake.id, joins: wake.joins },
+        firedWake: wake === undefined ? null : { id: wake.id, joins: wake.joins, kind: wake.kind },
         usageLimit: isUsageWake(wake?.kind) ? null : state.usageLimit,
         pausedUntil: isUsageWake(wake?.kind) ? null : state.pausedUntil,
         // The agent's own turn never came for what it finished: nothing waits for it now.

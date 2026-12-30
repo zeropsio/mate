@@ -11,11 +11,14 @@ import {
   type CrewCopyShown,
   crewCommandReach,
   type Principal,
+  recordedPersonId,
   WakeId,
 } from "@t3tools/contracts";
+import { askerOf } from "../../../engine/MateEngine.ts";
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 import * as DateTime from "effect/DateTime";
 
+import { tasksOfRun } from "./runWork.ts";
 import { runTransition } from "../crewMachines.ts";
 import { implicitTaskTitle, routeCrewMessage } from "../crewRouting.ts";
 import { answerCard, fixCard, goalCard, resolveCard, type SentCard } from "./cards.ts";
@@ -63,6 +66,8 @@ import {
   wrongState,
   type Builder,
   userOf,
+  withAsker,
+  mixAsker,
   step,
   stepOrRefuse,
   createTask,
@@ -77,6 +82,7 @@ import {
   keepAlong,
   replaceGoal,
   sendTurn,
+  turnPrincipal,
   rotateSession,
   startTask,
   continueTask,
@@ -183,7 +189,15 @@ export const tellGoal = (
 ): void => {
   const sent = goalCard(goal.text);
   replaceGoal(b, goal.handle);
-  message(b, goal.handle, sent.text, as, [], undefined, sent.card);
+  message(
+    b,
+    goal.handle,
+    sent.text,
+    withAsker(as, b.state.run?.askedBy ?? null),
+    [],
+    undefined,
+    sent.card,
+  );
 };
 
 /**
@@ -200,7 +214,7 @@ const waitUpNext = (b: Builder, press: StartPress): void => {
   }
   b.emit({
     _tag: "UpNextUpdated",
-    upNext: { at: b.now, as: b.envelope.principal, press },
+    upNext: { at: b.now, as: b.envelope.principal, askedBy: askerOf(b.envelope.principal), press },
   });
 };
 
@@ -219,7 +233,7 @@ export const upNextGoes = (b: Builder): void => {
     if (!ownsTask(upNext.press) && plannedFor(b.state, upNext.press).length === 0) {
       throw wrongState("the work planned for it is gone");
     }
-    startPressed(b, upNext.press, upNext.as, true);
+    startPressed(b, upNext.press, withAsker(upNext.as, upNext.askedBy ?? null), true);
   } catch (error) {
     if (!(error instanceof Rejected)) throw error;
     // Only a crew no longer set up refuses a start without words of its own (`requireApplied`).
@@ -398,6 +412,7 @@ export const pressed = (
       ) {
         throw wrongState(`Piece ${task.number} is ${task.state}`);
       }
+      mixAsker(b, task, askerOf(as));
       editTask(b, task, press);
       if (press.dependsOn !== undefined && task.state === "queued") {
         pump(b, task.owner, { taskId: task.id, principal: as });
@@ -442,7 +457,7 @@ export const pressed = (
     case "review": {
       const task = asSeen(b, press);
       if (task.state !== "review") throw wrongState(`Piece ${task.number} is ${task.state}`);
-      reviewTask(b, task, press.verdict, press.note, null);
+      reviewTask(b, task, press.verdict, press.note, null, askerOf(as));
       return;
     }
     case "land":
@@ -609,7 +624,7 @@ export const pressed = (
       // A failed delivery's row: *Try again* sends it once more; *Not now* only lets it go.
       if (isDeliveryRow(b.state, row.id)) {
         if (press._tag === "operationContinue" && row.redeliver !== undefined) {
-          redeliver(b, row.redeliver);
+          redeliver(b, row.redeliver, row.taskId);
         }
         return;
       }
@@ -644,6 +659,43 @@ const leadHears = (b: Builder, handle: string): void => {
   countLeadWakesAfresh(b);
 };
 
+/** Whose work is after `asker`'s words: theirs where it was nobody's or was made for them. */
+const afterWords = (
+  current: string | null,
+  giver: string | null,
+  asker: string | null,
+): string | null =>
+  current === asker || current === null || asker === recordedPersonId(giver ?? "") ? asker : null;
+
+/** The words say whose work they join from then on: a crewmate's piece, or the run the lead leads. */
+const wordsFor = (b: Builder, handle: string, by: Principal): void => {
+  const asker = askerOf(by);
+  const member = b.member(handle);
+  if (member.kind !== "lead") {
+    const open = openTaskOf(b.state, handle);
+    const current = open?.askedBy ?? null;
+    if (open === undefined) return;
+    const next = afterWords(current, open.createdBy, asker);
+    if (next !== current) {
+      b.emit({ _tag: "TaskUpdated", taskId: open.id, set: { askedBy: next } });
+    }
+    return;
+  }
+  const run = runOn(b.state);
+  if (run === undefined) return;
+  const current = run.askedBy ?? null;
+  if (asker === current) return;
+  // Its running turn stays a mixture, so what it plans is nobody's until that turn is over.
+  const working = member.active !== null;
+  const next = working ? null : afterWords(current, run.startedBy, asker);
+  if (next !== current) b.emit({ _tag: "RunUpdated", set: { askedBy: next } });
+  if (current === null) return;
+  // It directs the whole run, so another asker's words to it reach every piece of it.
+  for (const task of tasksOfRun(b.state, run)) {
+    if (!CREW_FINISHED_TASK_STATES.has(task.state)) mixAsker(b, task, null);
+  }
+};
+
 /** A crewmate chat's send: it steers the running turn, goes to the lead, or works the open task. */
 export const message = (
   b: Builder,
@@ -657,6 +709,7 @@ export const message = (
   card: SentCard["card"] | null = null,
 ): void => {
   const member = b.member(handle);
+  if (card === null) wordsFor(b, handle, as);
   const sent = { text, card };
   // A person's own words, not a crew's card or the Mate's.
   const persons = as.kind === "person" && card === null;
@@ -823,6 +876,7 @@ const answer = (
   if (replyKey !== undefined && replyKey !== current) {
     throw wrongState("This answers an earlier question. Clear the field to write a new answer.");
   }
+  wordsFor(b, handle, as);
   if (task === null) {
     leadHears(b, handle);
     sendTurn(b, member, { text, card: null }, as, "lead-message", null);
@@ -853,8 +907,21 @@ const answer = (
  * A delivery that failed for good, sent once more as it went, under a new effect. A hold's release
  * is not sent while the crew holds that conversation again: its own release lifts it.
  */
-const redeliver = (b: Builder, payload: NonNullable<AttentionRecord["redeliver"]>): void => {
+const redeliver = (
+  b: Builder,
+  payload: NonNullable<AttentionRecord["redeliver"]>,
+  taskId: string | null,
+): void => {
   if (payload.command._tag === "Hold" && b.state.holding === payload.conversationId) return;
+  const member = payload.handle === null ? undefined : b.state.members[payload.handle];
+  if (payload.command._tag === "Send" && member !== undefined) {
+    const principal = turnPrincipal(b.state, member, payload.command.principal, taskId);
+    b.effect(
+      { ...payload, principal, command: { ...payload.command, principal } },
+      payload.conversationId,
+    );
+    return;
+  }
   b.effect(payload, payload.conversationId);
 };
 

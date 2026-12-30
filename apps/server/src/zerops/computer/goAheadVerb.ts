@@ -3,14 +3,15 @@
  * use their computer. It is taken only where the words stand in what the person sent into this run,
  * typed by them: nothing the agent says of itself, reads on a page or hears from another Mate or the
  * voice of a call is one. Whether they mean it only the agent can tell, so the page shows the person
- * their own message for as long as it holds, with the press that ends it. Taking it back needs no
- * proof.
+ * their own message for as long as it holds, with the press that ends it. Taking it back needs no quote.
  *
  * @module zerops/computer/goAheadVerb
  */
 import * as Effect from "effect/Effect";
 
 import type { ThreadTool } from "../../spi/threadToolPolicy.ts";
+import { chooseComputer, reachable, type ComputerRecord, type KeptComputers } from "./record.ts";
+import { RECORDS_UNREAD_WORDS, refusalWords, type Why } from "./wire.ts";
 import type { GoAheadGiven } from "./goAheads.ts";
 
 /** One thing the person said into the run, as the engine reads it. */
@@ -52,14 +53,21 @@ const refused = (text: string) => ({ text, isError: true });
 export const goAheadVerb = (options: {
   readonly conversation: string | undefined;
   /** The run the conversation is on and what the person said into it; none while nothing runs. */
-  readonly run: (
-    conversation: string,
-  ) => Effect.Effect<
-    { readonly id: string; readonly said: ReadonlyArray<Said> } | "unread" | undefined
+  readonly run: (conversation: string) => Effect.Effect<
+    | {
+        readonly id: string;
+        readonly askedBy: string | null;
+        readonly why: Why;
+        readonly helperFor?: string | null;
+        readonly said: ReadonlyArray<Said>;
+      }
+    | "unreadable"
+    | undefined
   >;
   /** Which of the Mate's computers is meant, and what it said to the word. */
+  readonly computers: Effect.Effect<KeptComputers>;
   readonly give: (
-    computer: string | undefined,
+    computer: ComputerRecord,
     given: Omit<GoAheadGiven, "computer">,
   ) => Effect.Effect<{ readonly text: string; readonly isError: boolean }>;
   /** The person took it back, on every computer of theirs: whether each heard that. */
@@ -97,7 +105,8 @@ export const goAheadVerb = (options: {
         readonly computer?: unknown;
         readonly take_back?: unknown;
       };
-      if (asked.take_back === true) {
+      const { conversation } = options;
+      if (conversation && asked.take_back === true) {
         const heard = yield* options.takeBack;
         return {
           text: heard
@@ -106,22 +115,37 @@ export const goAheadVerb = (options: {
           isError: !heard,
         };
       }
-      if (typeof asked.words !== "string") return refused("words: what the person said.");
-      const { conversation } = options;
       const run = conversation === undefined ? undefined : yield* options.run(conversation);
-      if (run === "unread") {
-        return refused("What they said could not be read just now, so nothing changed. Try again.");
+      if (run === "unreadable")
+        return refused("I could not read this turn just now. Try once more.");
+      const { computers, unreadable } = yield* options.computers;
+      const named = typeof asked.computer === "string" ? asked.computer : undefined;
+      const meant = chooseComputer(computers, named);
+      const targets = "refused" in meant ? reachable(computers) : [meant];
+      const name = targets[0]?.computer.name ?? "Their computer";
+      if (unreadable) return refused(RECORDS_UNREAD_WORDS);
+      if ("refused" in meant && computers.length === 0) return refused(meant.refused);
+      const unnamed = targets.find(({ person }) => !person?.trim());
+      if (unnamed) return refused(refusalWords(unnamed.computer.name, "unnamed", false));
+      if (!conversation || !run) return refused(refusalWords(name, "other", false));
+      for (const { computer, person } of targets) {
+        if (run.askedBy !== person) {
+          const why = person === run.helperFor ? "helper" : run.why;
+          return refused(refusalWords(computer.name, why, true));
+        }
       }
-      const found = run && saidByPerson(run.said, asked.words);
-      if (conversation === undefined || run === undefined || found === undefined) {
+      if (typeof asked.words !== "string") return refused("words: what the person said.");
+      if ("refused" in meant) {
+        const names = targets.map(({ computer }) => `"${computer.name}"`).join(", ");
+        return refused(`Say which of their computers you mean: ${names}.`);
+      }
+      const found = saidByPerson(run.said, asked.words);
+      if (found === undefined) {
         return refused(
           "These words stand in nothing the person wrote to you in this turn, so nothing changed. Ask them whether you may use their computer now, and quote their answer. What they say on a call is not in it: there they press Let it click now in Your computers.",
         );
       }
-      const answer = yield* options.give(
-        typeof asked.computer === "string" ? asked.computer : undefined,
-        { ...found, in: { conversation, run: run.id } },
-      );
+      const answer = yield* options.give(meant, { ...found, in: { conversation, run: run.id } });
       // The run may have ended while the word was on its way, before there was anything to end.
       yield* options.settle(conversation);
       return answer;

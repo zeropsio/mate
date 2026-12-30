@@ -53,6 +53,7 @@ const ASK_WINDOW = 20;
 
 /** A run as a view reads it. */
 export interface ViewRun {
+  readonly askedBy?: string | null;
   readonly id: RunId;
   readonly ordinal: number;
   readonly state: RunState | "unknown";
@@ -388,7 +389,14 @@ export const readConversationView = (conversationId: ConversationId) =>
     const runs = yield* Effect.forEach(notEnded, runOf);
     const on = runs.find((run) => ON.has(run.state));
     const waitedMs = on === undefined ? undefined : state.runs[on.id]?.waitedMs;
-    const activeRun = on === undefined ? null : waitedMs === undefined ? on : { ...on, waitedMs };
+    const activeRun =
+      on === undefined
+        ? null
+        : {
+            ...on,
+            askedBy: state.runs[on.id]?.askedBy ?? null,
+            ...(waitedMs === undefined ? {} : { waitedMs }),
+          };
     const requests = yield* sql<{
       readonly request_id: string;
       readonly run_id: string;
@@ -503,6 +511,16 @@ export const readConversationView = (conversationId: ConversationId) =>
       call === undefined || call.run_id !== activeRun?.id
         ? undefined
         : yield* decodeBody(call.body_json);
+    // A helper that ended and was woken by its own job works on under its closed item, for as long
+    // as the session it lives in: the row says so, and Stop ends it.
+    const session = state.session?.id;
+    const woken = Object.entries(state.closedItems).flatMap(([runId, closed]) =>
+      session === undefined || state.runs[runId]?.sessionId !== session
+        ? []
+        : Object.values(closed).flatMap(({ helper, itemId }) =>
+            helper !== undefined && WORK_ALIVE.has(helper) ? [itemId] : [],
+          ),
+    );
     const work = yield* sql<{
       readonly body_json: string;
       readonly run_id: string | null;
@@ -512,7 +530,8 @@ export const readConversationView = (conversationId: ConversationId) =>
     }>`
       SELECT body_json, run_id, json_extract(by_json, '$.kind') AS by_kind,
         json_extract(by_json, '$.helperId') AS helper_id, at FROM engine_item
-      WHERE conversation_id = ${conversationId} AND kind = 'work' AND state = 'open'
+      WHERE conversation_id = ${conversationId} AND kind = 'work'
+        AND (state = 'open' OR ${sql.in("item_id", woken)})
       ORDER BY opened_seq
     `;
     const alive = (yield* Effect.forEach(work, (row) =>

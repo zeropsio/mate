@@ -117,7 +117,7 @@ export const noteLostWork = (b: StepBuilder): void => {
   const text = hows
     .flatMap((how) => {
       const work = lost.filter((one) => one.how === how);
-      const cut = work.filter((one) => one.finished !== true).map((one) => one.title);
+      const cut = work.filter((one) => one.finishedRuns === undefined).map((one) => one.title);
       return [
         ...(cut.length === 0 ? [] : [lostWorkText(cut, how)]),
         ...(cut.length === work.length ? [] : [untakenText(how)]),
@@ -125,10 +125,13 @@ export const noteLostWork = (b: StepBuilder): void => {
     })
     .join(" ");
   const armed = b.state.wakes[lostWorkWakeId(b)];
+  const previous = armed === undefined ? [] : (armed.lostRuns ?? [null]);
+  const runs = lost.flatMap<LostWork["runId"]>((work) => work.finishedRuns ?? [work.runId]);
   const served = lost.findLast((work) => work.runId !== null)?.runId ?? null;
   b.emit({
     _tag: "WakeArmed",
     wakeId: lostWorkWakeId(b),
+    lostRuns: [...new Set([...previous, ...runs])],
     kind: "lost-work",
     dueAt: runPending(b.state) ? HELD_FOR_SEND : b.now,
     cron: null,
@@ -187,6 +190,7 @@ export const rearmLostWork = (
     principal: wake.principal,
     joins: wake.joins,
     text: wake.text,
+    ...(wake.lostRuns === undefined ? {} : { lostRuns: wake.lostRuns }),
   });
 };
 

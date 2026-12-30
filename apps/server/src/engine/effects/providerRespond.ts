@@ -17,6 +17,7 @@ import {
 
 import { ProviderService } from "../../provider/Services/ProviderService.ts";
 import type { RequestKey } from "../bridge/spi3.ts";
+import { Conversations } from "../Conversations.ts";
 import type { EffectHandler } from "../outbox/EffectWorker.ts";
 import { TurnPump } from "../pump/TurnPump.ts";
 import { bounded, failed, liveHost, metGoneSession, ok, recovering, timedOut } from "./shared.ts";
@@ -30,10 +31,12 @@ export const makeProviderRespond = Effect.gen(function* () {
   const provider = yield* ProviderService;
   const pump = yield* TurnPump;
 
+  const conversations = yield* Conversations;
   return {
     kind: "provider.respond",
     run: (row) =>
       Effect.gen(function* () {
+        yield* conversations.afterCommit(row.conversationId);
         const payload = row.payload as {
           readonly key: string;
           readonly sessionId: string | null;

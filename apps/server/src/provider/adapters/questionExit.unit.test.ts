@@ -20,7 +20,7 @@ import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 
-import { layerTest } from "../../config.ts";
+import { layerTest, ServerConfig } from "../../config.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { makeAntigravityAcpRuntime } from "../acp/AntigravityAcpSupport.ts";
 import { makeAntigravityAdapter } from "../Layers/AntigravityAdapter.ts";
@@ -105,8 +105,10 @@ const questionAtExit = (kind: "ask_question" | "permission" | "grok") =>
         }
       }),
     );
-    const spawner = ChildProcessSpawner.make(() =>
-      Effect.succeed(
+    let serving: unknown;
+    const spawner = ChildProcessSpawner.make((command) => {
+      if (command._tag === "StandardCommand") serving = command.options.env?.ZCP_SERVING_FILE;
+      return Effect.succeed(
         ChildProcessSpawner.makeHandle({
           pid: ChildProcessSpawner.ProcessId(1),
           exitCode,
@@ -121,8 +123,8 @@ const questionAtExit = (kind: "ask_question" | "permission" | "grok") =>
           getInputFd: () => Sink.drain,
           getOutputFd: () => Stream.empty,
         }),
-      ),
-    );
+      );
+    });
     const crypto = yield* SecureRandom.SecureRandom;
     const adapter =
       kind === "grok"
@@ -135,11 +137,12 @@ const questionAtExit = (kind: "ask_question" | "permission" | "grok") =>
               makeAntigravityAcpRuntime({
                 ...input,
                 childProcessSpawner: spawner,
-                spawn: { command: "agy", args: ["acp"] },
+                spawn: { command: "agy", args: ["acp"], env: input.environment },
               }).pipe(Effect.provideService(SecureRandom.SecureRandom, crypto)),
           });
     const threadId = ThreadId.make("question");
     yield* adapter.startSession({ threadId, cwd, runtimeMode: "approval-required" });
+    expect(serving).toBe(`${(yield* ServerConfig).stateDir}/mate-serving/question`);
     const asked = yield* Deferred.make<void>();
     const events = yield* adapter.streamEvents.pipe(
       Stream.tap((event) =>
@@ -172,12 +175,12 @@ const questionAtExit = (kind: "ask_question" | "permission" | "grok") =>
 
 // witness: apps/server/src/provider/Layers/AntigravityAdapter.ts | context.disconnected ? undefined : userInputResolution("cancelled") → userInputResolution("cancelled")
 it.effect(
-  "PA-AGYCRASH: If Antigravity exits while either kind of question waits, the question stays open for an answer by message",
+  "PA-AGYCRASH: Antigravity receives its thread's serving file and either question stays open for an answer by message on exit",
   () => Effect.andThen(questionAtExit("ask_question"), questionAtExit("permission")),
 );
 
 // witness: apps/server/src/provider/Layers/GrokAdapter.ts | ctx.pendingUserInputs, ctx.terminated → ctx.pendingUserInputs
 it.effect(
-  "PA-GROKCRASH: If Grok exits while a question waits, the question stays open for an answer by message",
+  "PA-GROKCRASH: Grok receives its thread's serving file and a question stays open for an answer by message if Grok exits",
   () => questionAtExit("grok"),
 );

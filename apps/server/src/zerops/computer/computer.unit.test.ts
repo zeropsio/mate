@@ -72,7 +72,8 @@ import {
   renderComputerStatus,
   reported,
 } from "./record.ts";
-import { cgroupHere, isOwnWork } from "./ownWork.ts";
+import { askedNow } from "./turnsAsked.ts";
+import { processWork } from "./ownWork.ts";
 import { openWhole, putWhereFree } from "./whole.ts";
 import type { WindowMessage } from "./windowWire.ts";
 import { runReportingFailure } from "../../cli/computer.ts";
@@ -743,6 +744,17 @@ it("YC-CHOSEN: With several computers a command runs only on the one it names; b
     [[kept, twin], twin.id, twin.id],
     [[], undefined, 69],
     [[kept, pc], undefined, 64],
+    // One that is nobody's makes no question of which is meant, and is still reached by its name.
+    [[{ ...kept, person: "one" }, pc], undefined, kept.id],
+    [[{ ...kept, person: "one" }, pc], "Desk", pc.id],
+    [
+      [
+        { ...kept, person: "one" },
+        { ...pc, person: "one" },
+      ],
+      undefined,
+      64,
+    ],
     [[kept, twin], "Studio", 64],
     [[kept], "Desk", 64],
   ] as const;
@@ -1573,17 +1585,274 @@ it("YC-LANDSAT: A folder that comes keeps its layout, whatever system it comes f
 });
 
 // witness: apps/server/src/cli/computer.ts | !FOR_ANYBODY.has(command._tag) && → command._tag === "forget" &&
-it.skipIf(isOwnWork(cgroupHere()))(
-  "YC-OWNCALL: The computer command refuses whoever is not the Mate's own service before it asks the computer, and tells anybody that none is connected; breaks: a computer linked before the Mate's update works for a command run to help, or VS Code cannot say how to connect one",
-  () =>
-    withFolder(async (folder) => {
-      const paths = computerPaths(folder);
-      expect(await runReportingFailure(["runs"], folder)).toBe(NONE_EXIT);
-      NodeFS.mkdirSync(paths.dir, { recursive: true });
-      NodeFS.writeFileSync(paths.record(kept.id), JSON.stringify(kept));
-      for (const args of [["status"], ["run", "true"], ["runs"], ["stop", "r1"], ["forget"]]) {
-        expect(await runReportingFailure(args, folder), args[0]).toBe(NOT_ALLOWED_EXIT);
+it("YC-OWNCALL: The computer command refuses whoever is not the Mate's own service before it asks the computer, and tells anybody that none is connected; breaks: a computer linked before the Mate's update works for a command run to help, or VS Code cannot say how to connect one", () =>
+  withFolder(async (folder) => {
+    const paths = computerPaths(folder);
+    expect(await runReportingFailure(["runs"], folder)).toBe(NONE_EXIT);
+    NodeFS.mkdirSync(paths.dir, { recursive: true });
+    NodeFS.writeFileSync(paths.record(kept.id), JSON.stringify(kept));
+    for (const args of [["status"], ["run", "true"], ["runs"], ["stop", "r1"], ["forget"]]) {
+      expect(
+        await runReportingFailure(args, folder, async () => ({ cgroup: "0::/user.slice" })),
+        args[0],
+      ).toBe(NOT_ALLOWED_EXIT);
+    }
+    expect(await runReportingFailure(["help"], folder)).toBe(0);
+  }));
+
+const unit = "0::/system.slice/zerops@mate.service";
+const terminal = (openedBy: string) => async () => ({ cgroup: unit, openedBy });
+
+// witness: apps/server/src/zerops/computer/ownWork.ts | position.ticks > child → position.ticks > ownTicks
+it("YC-PARENTS: A command belongs to its nearest thread up to the agent, and a missing or newer parent cannot supply a thread", () => {
+  const stat = (pid: number, parent: number, start: number) =>
+    `${pid} (a ) [b] c) S ${parent} ${"0 ".repeat(17)}${start}`;
+  const caller = { stat: stat(4, 3, 99), cgroup: unit };
+  const read = (parent?: number) =>
+    processWork(4, 2, 100, 1000, (pid) =>
+      pid === 4
+        ? caller
+        : pid === 3 && parent !== undefined
+          ? { stat: stat(3, 2, parent), cgroup: unit, thread: "chat/s/3" }
+          : undefined,
+    );
+  expect(processWork(4, 4, 100, 1000, () => caller)).toMatchObject({ server: true });
+  expect(
+    processWork(4, 2, 100, 1000, () => ({ ...caller, stat: stat(4, 2, 98), thread: "agent" })),
+  ).toMatchObject({ conversation: "agent", starts: [980] });
+  expect(
+    processWork(4, 2, 100, 1000, (pid) =>
+      pid === 4
+        ? { ...caller, thread: "nearest/s/2" }
+        : pid === 3
+          ? { stat: stat(3, 5, 95), cgroup: unit, thread: "outer" }
+          : { stat: stat(5, 2, 90), cgroup: unit, thread: "outer" },
+    ),
+  ).toMatchObject({ conversation: "nearest", starts: [990, 950] });
+  // OpenCode's helper starts in the first turn with a command and runs every later one.
+  const helped = (helper: string, parent: number) =>
+    processWork(4, 2, 100, 1000, (pid) =>
+      pid === 4
+        ? { ...caller, thread: "chat/s/3" }
+        : pid === 3
+          ? {
+              stat: stat(3, parent, 60).replace("(a ) [b] c)", `(${helper})`),
+              cgroup: unit,
+              thread: "chat/s/3",
+            }
+          : { stat: stat(pid, pid === 5 ? 2 : 5, 50), cgroup: unit, thread: "chat/s/3" },
+    )?.starts;
+  expect(helped("opencode-pty", 5)).toEqual([990]);
+  expect(helped("bash", 5)).toEqual([990, 600]);
+  expect(helped("opencode-pty", 6)).toEqual([990, 600, 500]);
+  expect(read(90)).toMatchObject({ conversation: "chat", starts: [990] });
+  expect(read()?.conversation).toBeUndefined();
+  expect(read(100)?.conversation).toBeUndefined();
+  expect(
+    processWork(4, 2, 100, 1000, () => ({ ...caller, stat: stat(4, 1, 98), thread: "alone" })),
+  ).toMatchObject({ conversation: "alone", starts: [980] });
+});
+
+const proc = (pid: number, parent: number, name: string, start: number) => ({
+  stat: `${pid} (${name}) S ${parent} ${"0 ".repeat(17)}${start}`,
+  cgroup: unit,
+});
+
+// witness: apps/server/src/zerops/computer/ownWork.ts | opencode-pty|zcp → opencode-pty
+it("YC-ZCP: Only the agent's session server leaves the command to its own turn", () => {
+  const starts = (start: number, parent = 5, caller = 4) =>
+    processWork(caller, 2, 100, 1000, (pid) => {
+      if (pid === 4) return proc(4, 3, "command", 99);
+      if (pid === 3) return proc(3, parent, "zcp", start);
+      if (pid === 6) return proc(6, 5, "bash", 10);
+      return { ...proc(5, 2, "agent", 5), thread: "chat" };
+    })?.starts ?? [];
+  const turns = [
+    { run: "a", from: 500, to: 700, for: "two", why: "person" },
+    { run: "b", from: 700, to: null, for: "one", why: "person" },
+  ] as const;
+  for (const start of [20, 60]) {
+    expect(askedNow(turns, starts(start), "one", 1000).theirs).toBe(true);
+    expect(askedNow(turns, starts(start), "two", 1000).theirs).toBe(false);
+  }
+  expect(starts(60, 6)).toEqual([990, 600, 100]);
+  expect(starts(60, 5, 3)).toEqual([600]);
+});
+
+// witness: apps/server/src/zerops/computer/ownWork.ts | conversation === undefined && opener !== undefined → opener !== undefined
+it("YC-OPENER: Only a terminal with no thread up to the server names its opener", () => {
+  const work = (thread?: string, parentThread?: string, missing = false) =>
+    processWork(4, 2, 100, 1000, (pid) =>
+      pid === 4
+        ? {
+            ...proc(4, 3, "command", 99),
+            openedBy: "one",
+            ...(thread === undefined ? {} : { thread }),
+          }
+        : missing
+          ? undefined
+          : {
+              ...proc(3, 2, "shell", 10),
+              ...(parentThread === undefined ? {} : { thread: parentThread }),
+            },
+    );
+  expect(work()).toEqual({ cgroup: unit, openedBy: "one" });
+  expect(work(undefined, "chat")).toMatchObject({ conversation: "chat", starts: [990] });
+  expect(work("chat")).toMatchObject({ conversation: "chat", starts: [990, 100] });
+  expect(work(undefined, "")).toEqual({ cgroup: unit });
+  expect(work(undefined, undefined, true)).toEqual({ cgroup: unit });
+});
+
+// witness: apps/server/src/cli/computer.ts | if (denied) { → if (denied && command._tag !== "forget") {
+it("YC-AWAYASK: Forget leaves an absent computer and its key alone when somebody else asks", () =>
+  withFolder(async (folder) => {
+    const paths = computerPaths(folder);
+    NodeFS.mkdirSync(paths.dir);
+    const record = JSON.stringify({
+      ...kept,
+      person: "one",
+      key: Buffer.alloc(32, 1).toString("base64"),
+    });
+    NodeFS.writeFileSync(paths.record(kept.id), record);
+    for (const args of [["status"], ["status", "--json"], ["forget"]]) {
+      expect(await runReportingFailure(args, folder, terminal("two"))).toBe(NOT_ALLOWED_EXIT);
+    }
+    expect(NodeFS.readdirSync(paths.dir)).toEqual([`${kept.id}.json`]);
+    expect(NodeFS.readFileSync(paths.record(kept.id), "utf8")).toBe(record);
+    expect(await runReportingFailure(["forget"], folder, terminal("one"))).toBe(0);
+    NodeFS.writeFileSync(paths.record(kept.id), "{");
+    await printed(async (_, err) => {
+      expect(await runReportingFailure(["forget"], folder, terminal("one"))).toBe(NOT_ALLOWED_EXIT);
+      expect(err.join()).toContain("could not be read just now");
+      expect(err.join()).not.toContain("connected again");
+    });
+  }));
+
+// witness: apps/server/src/zerops/computer/client.ts | const here = await askForget(paths, id); → const here = await askForget(paths, id).catch(() => false);
+it("YC-FORGETASK: A socket refusal leaves the connection and the computer's key intact", () =>
+  withFolder(async (folder) => {
+    const paths = computerPaths(folder);
+    NodeFS.mkdirSync(paths.dir);
+    const record = JSON.stringify({
+      ...kept,
+      person: "one",
+      key: Buffer.alloc(32, 1).toString("base64"),
+    });
+    NodeFS.writeFileSync(paths.record(kept.id), record);
+    const socket = NodeHttp2.createServer().on("stream", (stream) => {
+      stream.respond({ ":status": 403 });
+      stream.end(JSON.stringify(NOT_OWN_WORK_WORDS));
+    });
+    await new Promise<void>((resolve, reject) =>
+      socket.once("error", reject).listen(paths.socket(kept.id), resolve),
+    );
+    try {
+      expect(await runReportingFailure(["forget"], folder, terminal("one"))).toBe(77);
+      expect(NodeFS.readFileSync(paths.record(kept.id), "utf8")).toBe(record);
+      expect(NodeFS.existsSync(paths.ended(kept.id))).toBe(false);
+      expect(NodeFS.existsSync(paths.keys)).toBe(false);
+    } finally {
+      socket.close();
+    }
+  }));
+
+// witness: apps/server/src/cli/computer.ts | if (isRefused(error)) { → if (!isRefused(error)) {
+it("YC-FOLLOWASK: A refusal ends a wait even if the computer disappears with the reply", () =>
+  withFolder(async (folder) => {
+    const paths = computerPaths(folder);
+    NodeFS.mkdirSync(paths.dir);
+    NodeFS.writeFileSync(paths.record(kept.id), JSON.stringify({ ...kept, person: "one" }));
+    const socket = NodeHttp2.createServer().on("stream", (stream, headers) => {
+      if (headers[":path"] === "/state")
+        return stream.end(JSON.stringify({ computer: { ...computer, level: "files" }, runs: [] }));
+      NodeFS.rmSync(paths.record(kept.id));
+      stream.respond({ ":status": 403 });
+      stream.end(JSON.stringify(NOT_OWN_WORK_WORDS));
+    });
+    await new Promise<void>((resolve, reject) =>
+      socket.once("error", reject).listen(paths.socket(kept.id), resolve),
+    );
+    try {
+      expect(await runReportingFailure(["wait", "r1"], folder, terminal("one"))).toBe(77);
+      expect(NodeFS.existsSync(paths.record(kept.id))).toBe(false);
+    } finally {
+      socket.close();
+    }
+  }));
+
+/** What a command prints while `run` runs, by its two outputs. */
+const printed = async (run: (out: string[], err: string[]) => Promise<void>) => {
+  const { log, error } = console;
+  const out: string[] = [];
+  const err: string[] = [];
+  console.log = (line: string) => void out.push(line);
+  console.error = (line: string) => void err.push(line);
+  try {
+    await run(out, err);
+  } finally {
+    Object.assign(console, { log, error });
+  }
+};
+
+// witness: apps/server/src/cli/computer.ts | if (allowed.length === 0) → if (allowed.length !== records.length)
+it("YC-STATUS: Status lists only permitted computers and reports each refusal separately, even with JSON", () =>
+  withFolder(async (folder) => {
+    const paths = computerPaths(folder);
+    NodeFS.mkdirSync(paths.dir);
+    const other = { id: "abcdef0123456789", computer: { ...computer, name: "Laptop" } };
+    for (const record of [{ ...kept, person: "one" }, other])
+      NodeFS.writeFileSync(paths.record(record.id), JSON.stringify(record));
+    const project = process.env.T3CODE_ZEROPS_PROJECT_ID;
+    process.env.T3CODE_ZEROPS_PROJECT_ID = "P1";
+    try {
+      await printed(async (out, err) => {
+        const status = (args: string[], who: string) => {
+          out.length = err.length = 0;
+          return runReportingFailure(["status", ...args], folder, terminal(who));
+        };
+        expect(await status([], "one")).toBe(1);
+        expect(out.join()).toContain("Studio");
+        expect(err.join()).toContain("whose computer Laptop is");
+        expect(await status(["--json"], "one")).toBe(0);
+        expect(JSON.parse(out[0]!).computers).toMatchObject([{ id: kept.id }]);
+        expect(err.join()).toContain("whose computer Laptop is");
+        expect(await status([], "two")).toBe(77);
+        expect(out).toEqual([]);
+        expect(err.join()).toContain("Studio");
+        expect(err.join()).toContain("Laptop");
+      });
+    } finally {
+      if (project === undefined) delete process.env.T3CODE_ZEROPS_PROJECT_ID;
+      else process.env.T3CODE_ZEROPS_PROJECT_ID = project;
+    }
+  }));
+
+// witness: apps/server/src/cli/computer.ts | denied.why, denied.active → "other", denied.active
+it("YC-HELPER-CLI: Status and commands tell the owner how to stop a helper from another turn", () =>
+  withFolder(async (folder) => {
+    const paths = computerPaths(folder);
+    NodeFS.mkdirSync(paths.dir);
+    NodeFS.writeFileSync(paths.record(kept.id), JSON.stringify({ ...kept, person: "one" }));
+    NodeFS.mkdirSync(`${paths.stateDir}/turns-asked`, { recursive: true });
+    const who = async () => ({ cgroup: unit, conversation: "chat", starts: [2100], now: 2200 });
+    await printed(async (_, err) => {
+      const schedule = { run: "a", from: 1000, to: null, for: null, why: "schedule" };
+      const own = { run: "b", from: 2000, to: null, for: "one", why: "person" };
+      for (const [turns, words] of [
+        [[schedule], "a schedule woke you"],
+        [[{ ...own, for: null }], "nobody is known to have asked for it"],
+        [[schedule, { ...own, for: null }], "a schedule woke you"],
+        [
+          [schedule, own],
+          `You cannot use Studio yet: a helper from work its person did not ask for still runs in this conversation, and what you do now cannot be told from what it does. Do not try again in this turn. Go on without it, and say it in one sentence of your answer, in their language: "I can use Studio once the helper still working here from other work ends. To end it now, press Stop after I finish this answer."`,
+        ],
+      ] as const) {
+        NodeFS.writeFileSync(`${paths.stateDir}/turns-asked/chat.json`, JSON.stringify(turns));
+        for (const args of [["status"], ["forget"]]) {
+          err.length = 0;
+          expect(await runReportingFailure(args, folder, who)).toBe(NOT_ALLOWED_EXIT);
+          expect(err.join()).toContain(words);
+        }
       }
-      expect(await runReportingFailure(["help"], folder)).toBe(0);
-    }),
-);
+    });
+  }));

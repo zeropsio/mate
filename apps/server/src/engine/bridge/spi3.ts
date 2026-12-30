@@ -275,6 +275,8 @@ export type SignalBody =
       /** What it said as it ended, in a line. */
       readonly report?: string;
     }
+  /** Words sent to a helper, by the helper named, else by the Mate in `turn`. */
+  | { readonly type: "work.handed"; readonly turn?: TurnHandle; readonly helper?: WorkKey }
   // requests
   | {
       readonly type: "request.opened";

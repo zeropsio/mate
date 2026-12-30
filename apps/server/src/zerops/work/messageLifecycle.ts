@@ -25,6 +25,7 @@
 import * as Schema from "effect/Schema";
 import {
   CommandId,
+  ZeropsUserId,
   ConversationId,
   MateMessage,
   MateMessageEnd,
@@ -195,6 +196,14 @@ interface MessageHold {
   readonly generation: number | null;
 }
 
+/** Whom a message's run is for: the Mate's owner pays and answers for it, `askedBy` asked. */
+export const principalOf = (message: MateMessage, ownerUserId: string) => ({
+  kind: "mate" as const,
+  messageId: message.id,
+  ownerUserId: ZeropsUserId.make(ownerUserId),
+  ...("from" in message && message.askedBy ? { askedBy: message.askedBy } : {}),
+});
+
 interface MessageTakenFacts {
   readonly message: MateMessage;
   /** The owner HQ named as the Mate took it; none: nobody's to run. */
@@ -236,7 +245,7 @@ export interface FollowUpWatch {
    * owner the ask ran for.
    */
   readonly asker: MateMessageFrom | null;
-  readonly ownerUserId: string | null;
+  readonly principal: ReturnType<typeof principalOf> | null;
   readonly watch: { readonly dueAt: number; readonly armedSeq: number } | null;
   readonly said: ReadonlyArray<FollowUp>;
 }
@@ -676,10 +685,12 @@ export const evolveMessages = (previous: WorkState, event: WorkEvent): WorkState
   }
   if (event._tag === "MessagesDue") return state;
   if (event._tag === "FollowUpsWatched") {
+    const message = state.messages[event.askId]?.message;
     const watch: FollowUpWatch = {
       conversation: event.conversation,
       asker: event.asker,
-      ownerUserId: event.ownerUserId,
+      principal:
+        message && event.ownerUserId !== null ? principalOf(message, event.ownerUserId) : null,
       watch: null,
       said: [],
     };

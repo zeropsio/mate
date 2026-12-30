@@ -1819,7 +1819,10 @@ export const makeCodexSessionRuntime = (
             payload: {
               ...collabChildIdentity(state, metadata),
               ...(state.depth !== undefined ? { depth: state.depth } : {}),
-              ...(state.parentThreadId ? { parentThreadId: state.parentThreadId } : {}),
+              // The root is the Mate, not a helper that started one.
+              ...(state.parentThreadId && state.parentThreadId !== rootProviderThreadId
+                ? { parentThreadId: state.parentThreadId }
+                : {}),
             },
           });
           yield* startCollabChildMetadataLookup(thread.id);
@@ -1873,6 +1876,7 @@ export const makeCodexSessionRuntime = (
           });
           const registeredChild = (yield* Ref.get(collabChildAgentsRef)).get(item.agentThreadId);
           const metadata = (yield* Ref.get(collabChildMetadataRef)).get(item.agentThreadId);
+          const byThreadId = readNotificationThreadId(notification);
           yield* emitEvent({
             kind: "notification",
             threadId: options.threadId,
@@ -1883,6 +1887,7 @@ export const makeCodexSessionRuntime = (
                 ? collabChildIdentity(registeredChild, metadata)
                 : { agentThreadId: item.agentThreadId, agentPath: item.agentPath }),
               activityKind: item.kind,
+              ...(byThreadId && byThreadId !== rootProviderThreadId ? { byThreadId } : {}),
             },
           });
           if (item.kind === "started") {

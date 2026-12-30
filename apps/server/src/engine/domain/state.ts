@@ -84,6 +84,7 @@ export interface RunRecord {
   readonly seq: number;
   /** Sequence of its own person message, else of its `RunQueued`: a person message after it is newer. */
   readonly sinceSeq: number;
+  readonly askedBy: string | null;
   readonly trigger: RunTrigger;
   readonly joins: RunId | null;
   readonly taskId: string | null;
@@ -108,6 +109,7 @@ export interface RunRecord {
     readonly turn: TurnHandle;
     readonly providerTurnId: string | null;
     readonly own: boolean;
+    readonly restricted?: true;
   }>;
   readonly waitingOn: RequestId | null;
   /**
@@ -353,7 +355,7 @@ interface ClosedItem {
   readonly digest: string;
   /** Background work's end, as first recorded: a later word on it keeps that time. */
   readonly endedAt?: number;
-  /** How a helper of the agent's ended. */
+  /** How a helper of the agent's ended, or its status since it woke. */
   readonly helper?: string;
   /** The latest run that tells of the helper, where its own had ended (`HelpersTold`). */
   readonly toldIn?: RunId;
@@ -463,6 +465,7 @@ export type MirrorAsk = Extract<RequestAsk, { readonly kind: "mirror" }>;
 type BoardAsk = Extract<RequestAsk, { readonly kind: "board" }>;
 
 export interface ArmedWake {
+  readonly lostRuns?: ReadonlyArray<RunId | null>;
   readonly id: WakeId;
   readonly kind: string;
   readonly dueAt: number;
@@ -632,8 +635,11 @@ export interface ConversationState {
   /** Answered requests whose answer the provider has not taken yet, by the answer's effect. */
   readonly answering: Readonly<Record<string, OpenRequest>>;
   readonly wakes: Readonly<Record<string, ArmedWake>>;
-  /** The wake that fired last: the run it queues keeps the limit of the run that set it. */
-  readonly firedWake: Pick<ArmedWake, "id" | "joins"> | null;
+  /**
+   * The wake that fired last: the run it queues keeps the limit of the run that set it. A schedule
+   * (`kind`) may share the agent's next turn of its own, so that turn is nobody's ask.
+   */
+  readonly firedWake: Pick<ArmedWake, "id" | "joins" | "kind"> | null;
   /**
    * The Mate's background work that finished between its agent's turns and whose result the agent
    * has not taken yet (`ReportDue`), by the run whose turn started each, oldest first: an agent

@@ -158,7 +158,7 @@ export const addressesOf = (body: unknown, keys: ReadonlySet<string>): string[] 
 const LetIn = Schema.Struct({
   name: Schema.String,
   system: ZeropsComputerSystem,
-  /** Whose computer it is, as in its record: the Mate's owner at the press, `null` where HQ named none. */
+  /** Whose computer it is, as in its record: the Mate's owner at the press. `null` only in one from before: no press lets a computer in where HQ names no owner. */
   person: Schema.NullOr(Schema.String),
   at: Schema.Number,
 });

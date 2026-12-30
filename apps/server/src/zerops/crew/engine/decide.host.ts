@@ -31,8 +31,7 @@ import {
 } from "./state.ts";
 import {
   type Builder,
-  userOf,
-  crewAs,
+  crewFor,
   laneEnvironmentOf,
   dispatchPrincipal,
   step,
@@ -69,7 +68,7 @@ export const deploy = (b: Builder, host: string, phase: "started" | "returned"):
           _tag: "CrewmateUpdated",
           handle: member.handle,
           set: {
-            carryOn: { why: redeployWords(host), as: crewAs(userOf(member.active.principal)) },
+            carryOn: { why: redeployWords(host), as: crewFor(member.active.principal) },
           },
         });
       }

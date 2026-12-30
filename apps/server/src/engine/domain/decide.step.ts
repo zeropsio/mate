@@ -137,8 +137,8 @@ export interface LostWork {
   readonly title: string | null;
   readonly runId: RunId | null;
   readonly how: string | undefined;
-  /** It finished, and its agent had not taken the result up. */
-  readonly finished?: true;
+  /** The runs whose finished results the agent had yet to take up. */
+  readonly finishedRuns?: ReadonlyArray<RunId>;
 }
 
 export const isLive = (run: RunRecord) =>

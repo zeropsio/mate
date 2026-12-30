@@ -32,6 +32,7 @@ import {
   ana,
   conversation,
   drive,
+  envelope,
   ended,
   opened,
   prepared,
@@ -616,6 +617,51 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/engine/read/conversationView.ts | AND (state = 'open' OR ${sql.in("item_id", woken)}) → AND state = 'open'
+it.effect(
+  "RS-WOKENHELPER: A helper that ended and was woken by its own job keeps its Mate working, so Stop can end it, until it ends again or its session closes; breaks: a woken helper worked on under a Mate that read at rest, with no Stop to press",
+  () =>
+    Effect.gen(function* () {
+      const helper = (status: "running" | "completed") =>
+        signal({
+          kind: "work-upserted",
+          work: "helper-1",
+          origin: turn(1),
+          workKind: "helper",
+          status,
+          title: "Check the build",
+        });
+      // Each case on a store of its own.
+      const after = (...later: ReadonlyArray<Command>) =>
+        Effect.gen(function* () {
+          const begun = [send("Look"), prepared(1), opened(1), sent(1)];
+          const rested = [helper("running"), helper("completed"), ended(1)];
+          yield* drive(
+            yield* EngineStore,
+            initialState(conversation),
+            [...begun, ...rested, ...later],
+            T0,
+          );
+          const view = yield* readConversationView(conversation);
+          return [view?.background, view?.work?.map(({ title }) => title)];
+        }).pipe(Effect.provide(engine));
+      expect({
+        rests: yield* after(),
+        wakes: yield* after(helper("running")),
+        endsAgain: yield* after(helper("running"), helper("completed")),
+        gone: yield* after(
+          helper("running"),
+          signal({ kind: "session-exited", reason: "exit 137" }),
+        ),
+      }).toStrictEqual({
+        rests: [null, undefined],
+        wakes: ["working", ["Check the build"]],
+        endsAgain: [null, undefined],
+        gone: [null, undefined],
+      });
+    }),
+);
+
 // witness: apps/server/src/engine/read/conversationView.ts | AND state != 'ended' AND NOT (${sql.literal(HOUSEKEEPING)}) → AND state != 'ended'
 it.effect(
   "RS-HOUSEKEEPING: While the engine compacts a long context itself after a turn, the conversation has no run on and is about nothing: its row reads at rest and its Draft's Accept waits on nothing; breaks: a minute of compaction that showed nothing held Draft #110's Accept and read as its Mate working on it",
@@ -1075,4 +1121,22 @@ it.effect(
         yield* rowAfter([aimedAt(6, "Fix #6"), prepared(1), opened(1), sent(1), waiting]),
       ).toStrictEqual([{ kind: "waiting", about: [6] }]);
     }),
+);
+
+// witness: apps/server/src/engine/read/conversationView.ts | askedBy: state.runs[on.id]?.askedBy ?? null, → askedBy: on.principal.kind === "crew" ? on.principal.askedBy : null,
+it.effect(
+  "RS-CR-ASKED-9: The active run shows the asker after a steer even when its original principal still names one",
+  () =>
+    Effect.gen(function* () {
+      const conversations = yield* Conversations.Conversations;
+      const by = { kind: "crew", startedBy: "starter", askedBy: "asker" } as const;
+      yield* conversations.ask(envelope(send(), { by }));
+      for (const command of [prepared(1), openedOwnTurns, sent(1)]) {
+        yield* conversations.tell(envelope(command));
+      }
+      const before = yield* readConversationView(conversation);
+      yield* conversations.ask(envelope({ _tag: "Steer", runId: r(1), text: "Check again" }));
+      const after = yield* readConversationView(conversation);
+      expect([before?.activeRun?.askedBy, after?.activeRun?.askedBy]).toEqual(["asker", null]);
+    }).pipe(Effect.provide(engine)),
 );

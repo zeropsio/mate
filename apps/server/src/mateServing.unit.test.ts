@@ -6,6 +6,8 @@ import { expect, it } from "@effect/vitest";
 
 import {
   makeUnreadMessages,
+  retainServingAsker,
+  servingContents,
   servingFileOf,
   unreadFileOf,
   writeServing,
@@ -138,5 +140,43 @@ it.effect(
       unread.sent("send-2", "message-2");
       yield* unread.held("send-2");
       expect(yield* readUnread(state)).toBe("message-2");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/mateServing.ts | !askedBy || /[\r\n]/u.test(askedBy) → !askedBy
+it("AW-SERVING-ASKER: Only a known asker occupies line three, even when the turn serves no message; breaks: zcp attributes a new ask to the wrong person", () => {
+  const bytes = (message: string, asks: boolean, askedBy: string | null) =>
+    servingContents({ message, asks, askedBy });
+  expect(bytes("", false, null)).toBe("");
+  expect(bytes(id, true, null)).toBe(`${id}\nask`);
+  expect(bytes(id, false, "")).toBe(id);
+  expect(bytes("", false, "one")).toBe("\n\none");
+  expect(bytes(id, true, "one")).toBe(`${id}\nask\none`);
+  expect(bytes(id, false, "one")).toBe(`${id}\n\none`);
+  expect(bytes(id, true, "one\ntwo")).toBe(`${id}\nask`);
+  expect(bytes("", false, "one\r")).toBe("");
+  expect(bytes("bad\n\none", true, null)).toBe("");
+});
+
+// witness: apps/server/src/mateServing.ts | fs.remove(path, { force: true }) → fs.remove(path + ".new", { force: true })
+it.effect(
+  "AW-SERVING-REMOVE: If the rewrite fails the serving file disappears; breaks: another person's words keep the previous asker's name",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const state = yield* fs.makeTempDirectoryScoped();
+      const path = servingFileOf(state, thread);
+      yield* writeServing(state, thread, { message: id, asks: true, askedBy: "one" });
+      expect(yield* fs.readFileString(path)).toBe(`${id}\nask\none`);
+      yield* retainServingAsker(state, thread, null).pipe(
+        Effect.provideService(
+          FileSystem.FileSystem,
+          FileSystem.FileSystem.of({
+            ...fs,
+            rename: () => fs.rename(path + ".missing", path),
+          }),
+        ),
+      );
+      expect(yield* fs.exists(path)).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

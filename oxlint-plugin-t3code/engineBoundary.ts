@@ -52,6 +52,8 @@ const ENGINE_WIRING_FILES: ReadonlySet<string> = new Set([
   "apps/server/src/zerops/ZeropsCheckRelay.ts",
   "apps/server/src/zerops/ZeropsTakenTasks.ts",
   "apps/server/src/zerops/ZeropsTasks.ts",
+  // The engine's `TurnsAsked` port, as the computer's side keeps it.
+  "apps/server/src/zerops/computer/turnsAsked.ts",
   "apps/server/src/zerops/engineAdapters.ts",
   "apps/server/src/zerops/engineOverview.ts",
   "apps/server/src/zerops/zeropsFeedsLayer.ts",

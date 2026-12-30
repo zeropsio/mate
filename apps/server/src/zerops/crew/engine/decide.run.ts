@@ -24,6 +24,7 @@ import {
   type Principal,
   type RunId,
 } from "@t3tools/contracts";
+import { askerOf } from "../../../engine/MateEngine.ts";
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import {
   crewLeadMateAsk,
@@ -133,6 +134,9 @@ import {
   userOf,
   countLeadWakesAfresh,
   crewAs,
+  withAsker,
+  leadAsker,
+  mixAsker,
   dispatchPrincipal,
   step,
   stopApp,
@@ -469,6 +473,12 @@ function* dueWakes(state: CrewState, waitsOnPerson: boolean, now: number): Gener
 const bringsNew = (state: CrewState, { wake }: DueWake): boolean =>
   wake.kind !== "plan" && wake.kind !== "still" && state.lead.woken[wake.key] === undefined;
 
+/** Whose words of the run on `pieces` are: its asker's, or nobody's once one of them is not theirs. */
+const askerOver = (run: RunRecord, pieces: ReadonlyArray<TaskRecord>): string | null =>
+  run.askedBy != null && pieces.every((piece) => piece.askedBy === run.askedBy)
+    ? run.askedBy
+    : null;
+
 /**
  * Wakes a free lead for the next review, question or stopped piece, or once per moment its run's
  * planned work all landed (`allLanded`), or once per moment it stands with nothing planned or
@@ -490,7 +500,7 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
   if (next === undefined) return;
   const last = b.state.lead.lastWakeAt;
   if (fresh === undefined && last !== null && b.now < last + LEAD_WAKE_SPACING_MS) {
-    b.arm(LEAD_WAKE, run.id, last + LEAD_WAKE_SPACING_MS, crewAs(run.startedBy));
+    b.arm(LEAD_WAKE, run.id, last + LEAD_WAKE_SPACING_MS, crewAs(run));
     return;
   }
   b.emit({
@@ -502,11 +512,13 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
     },
   });
   b.emit({ _tag: "RunUpdated", set: { leadWakes: run.leadWakes + 1 } });
+  const about = b.state.tasks[next.wake.taskId ?? ""];
+  const as = withAsker(crewAs(run), askerOver(run, about === undefined ? [] : [about]));
   sendTurn(
     b,
     lead,
     next.card,
-    crewAs(run.startedBy),
+    as,
     "lead-wake",
     next.wake.taskId,
     picturesOfWake(b.state, next.wake),
@@ -607,6 +619,7 @@ export const settleLead = (
   if (note === null || note.runId !== runId || note.text.trim() === "") return;
   // The lead passed it to the Mate: the Mate's answer is the one that lets it go on.
   if (task === undefined || task.state !== "blocked" || task.report?.needs === "mate") return;
+  mixAsker(b, task, b.state.run?.askedBy ?? null);
   continueTask(
     b,
     task,
@@ -973,13 +986,15 @@ export const startRun = (
   const lands = decided.kind === "no-draft" ? landsOf(b) : [];
   clearDraftRows(b);
   const title = plannedTitle(plannedFor(b.state, { ...source, ask, from }));
+  const as = source.as ?? b.envelope.principal;
   const run: RunRecord = {
     id: runIdOf(b.envelope.commandId),
     ...(title === undefined ? {} : { title }),
     state: "running",
     reason: null,
     reasonDetail: null,
-    startedBy: userOf(source.as ?? b.envelope.principal),
+    startedBy: userOf(as),
+    askedBy: askerOf(as),
     startedAt: b.now,
     options,
     ...(definition.leadAsksFirst === true ? { leadAsksFirst: true } : {}),
@@ -1000,7 +1015,6 @@ export const startRun = (
           },
         }),
   };
-  const as = source.as ?? b.envelope.principal;
   if (decided.kind === "no-draft" && lands.length > 0) {
     b.emit({ _tag: "LeadUpdated", set: { landsOn: landsWords(lands) } });
   }
@@ -1535,7 +1549,7 @@ const holdForMate = (
         : laneDirectory({ crew: crewIdOfOwner(b.state.ownerId), handle: answer.copy }),
     work,
   });
-  tellMate(b, to, sent, crewAs(starting.run.startedBy));
+  tellMate(b, to, sent, crewAs(starting.run));
   return true;
 };
 
@@ -1691,7 +1705,7 @@ const askRunDraft = (
       pool,
       task: run.from?.task,
     }),
-    crewAs(run.startedBy),
+    crewAs(run),
   );
 };
 
@@ -2054,7 +2068,7 @@ const raiseCopyRow = (b: Builder, asked: CopyAsked, key: string, words: string):
   });
   if (run !== undefined && to !== undefined) {
     const behind = { branch: asked.branch, head: asked.head, words };
-    tellMate(b, to, crewMateCopyBehind(behind), crewAs(run.startedBy), run.draft?.number);
+    tellMate(b, to, crewMateCopyBehind(behind), crewAs(run), run.draft?.number);
   }
 };
 
@@ -2112,7 +2126,13 @@ export const resumeRun = (b: Builder, input: Extract<CrewCommand, { _tag: "resum
   };
   b.emit({
     _tag: "RunUpdated",
-    set: { state: "running", reason: null, reasonDetail: null, pausedAt: null, options },
+    set: {
+      state: "running",
+      reason: null,
+      reasonDetail: null,
+      pausedAt: null,
+      options,
+    },
   });
   takeUpWaiting(b);
 };
@@ -2864,7 +2884,7 @@ export const leadAsksMate = (
     lead: lead.displayName,
     question,
   });
-  tellMate(b, to, sent, crewAs(run.startedBy), undefined, shown);
+  tellMate(b, to, sent, withAsker(crewAs(run), leadAsker(b)), undefined, shown);
   return true;
 };
 
@@ -2934,7 +2954,7 @@ const reportRun = (
     landed,
     places,
   });
-  const principal = crewAs(run.startedBy);
+  const principal = withAsker(crewAs(run), askerOver(run, tasksOfRun(b.state, run)));
   // The Mate hands over what a run in a Draft landed there: its turn works on that Draft.
   tellMate(b, to, sent, principal, run.draft?.number);
 };

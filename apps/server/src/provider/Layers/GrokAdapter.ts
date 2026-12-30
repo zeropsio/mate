@@ -39,6 +39,7 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { ServerConfig } from "../../config.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
+import { servingFileOf } from "../../mateServing.ts";
 import { THREAD_VARIABLE } from "../../providerThread.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { isCompactTurn } from "../compactCommand.ts";
@@ -757,7 +758,11 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
 
           const acp = yield* makeGrokAcpRuntime({
             grokSettings,
-            environment: { ...options?.environment, [THREAD_VARIABLE]: input.threadId },
+            environment: {
+              ...options?.environment,
+              [THREAD_VARIABLE]: input.threadId,
+              ZCP_SERVING_FILE: servingFileOf(serverConfig.stateDir, input.threadId),
+            },
             childProcessSpawner,
             cwd,
             runtimeMode,

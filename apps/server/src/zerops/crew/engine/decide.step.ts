@@ -14,6 +14,7 @@ import {
   wakeId as deriveWakeId,
   type ChatAttachment,
 } from "@t3tools/contracts";
+import { askerOf } from "../../../engine/MateEngine.ts";
 import { TASK_START, taskTransition, type TaskEvent } from "../crewMachines.ts";
 import {
   CREW_EFFECT_KINDS,
@@ -36,6 +37,7 @@ import {
   type MemberRecord,
   type PendingEffect,
   type PendingExtras,
+  type RunRecord,
   type TaskRecord,
 } from "./state.ts";
 
@@ -176,20 +178,40 @@ export const userOf = (principal: Principal): string =>
       : "";
 
 /** The engine acting for a person outside their session: named by their user id, never a subject. */
-export const crewAs = (startedBy: string): Principal => ({
+export const crewAs = (run: Pick<RunRecord, "startedBy" | "askedBy">): Principal => ({
   kind: "crew",
-  startedBy: recordedPersonId(startedBy),
+  startedBy: recordedPersonId(run.startedBy),
+  askedBy: run.askedBy ?? null,
 });
+
+export const crewFor = (as: Principal): Principal =>
+  crewAs({ startedBy: userOf(as), askedBy: askerOf(as) });
+
+export const withAsker = (as: Principal, askedBy: string | null): Principal =>
+  (as.kind === "crew" || as.kind === "person") && askerOf(as) !== askedBy ? { ...as, askedBy } : as;
+
+/** The asker of what the lead does now: no person's while its run has none. */
+export const leadAsker = (b: Builder): string | null => {
+  const run = runOn(b.state);
+  return run !== undefined && run.askedBy == null ? null : askerOf(b.envelope.principal);
+};
+
+/** Words of another asker in a piece leave it to nobody; only its person's own words bring it back. */
+export const mixAsker = (b: Builder, task: TaskRecord, asker: string | null): void => {
+  if (task.askedBy == null || task.askedBy === asker) return;
+  b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { askedBy: null } });
+};
 
 /**
  * Whose a crew turn is that no press of this moment started: the running run's starter, or
- * without a run the task's creator.
+ * without a run the task's creator. Who asked for it is the piece's own, whatever run it is in.
  */
 export const dispatchPrincipal = (state: CrewState, task: TaskRecord): Principal => {
   const run = runningRun(state);
-  if (run !== undefined) return crewAs(run.startedBy);
-  if (task.createdBy !== null) return crewAs(task.createdBy);
-  return crewAs(state.run?.startedBy ?? "");
+  return crewAs({
+    startedBy: run?.startedBy ?? task.createdBy ?? state.run?.startedBy ?? "",
+    askedBy: (state.tasks[task.id] ?? task).askedBy ?? null,
+  });
 };
 
 /** `from`: what it waited on as it stopped; a conflict's paths stay with it, still to resolve. */
@@ -283,6 +305,7 @@ export const createTask = (
     readonly attachments?: ReadonlyArray<ChatAttachment>;
   },
 ): TaskRecord => {
+  const onRun = runOn(b.state);
   const number = b.state.nextTaskNumber;
   const task: TaskRecord = {
     id: `task-${number}`,
@@ -292,6 +315,7 @@ export const createTask = (
     state: input.state ?? "queued",
     source: input.source,
     createdBy: input.createdBy === "" ? null : input.createdBy,
+    askedBy: input.source === "lead" ? leadAsker(b) : askerOf(b.envelope.principal),
     createdAt: b.now,
     updatedAt: b.now,
     dependsOn: input.dependsOn,
@@ -314,7 +338,7 @@ export const createTask = (
     nudgedAttempt: null,
     landRetriedAttempt: null,
     checkpointing: false,
-    runId: runOn(b.state)?.id ?? null,
+    runId: onRun?.id ?? null,
     ...(input.handTo === undefined ? {} : { handTo: input.handTo }),
     ...(input.attachments === undefined || input.attachments.length === 0
       ? {}

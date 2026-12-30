@@ -240,7 +240,10 @@ const goneOnAs = (
 
 /** Whether the session works on with no turn running, or its agent's own turn is still to come. */
 const worksOn = (b: StepBuilder): boolean =>
-  b.state.session !== null && (workLives(b.state) || b.state.wakes[turnDueWakeId(b)] !== undefined);
+  b.state.session !== null &&
+  (b.envelope.wokenHelper === true ||
+    workLives(b.state) ||
+    b.state.wakes[turnDueWakeId(b)] !== undefined);
 
 /**
  * A Stop with no turn running stops what the Mate still does: the helpers and background work

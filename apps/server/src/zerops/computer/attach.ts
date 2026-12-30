@@ -16,7 +16,7 @@ import { isComputerKey } from "@t3tools/shared/computerKey";
 
 import { askJson, endComputer, sendAway } from "./client.ts";
 import { decidedKeys, decidedOn, endKey, endYesOf, isLetIn } from "./entry.ts";
-import { cgroupOfPeer, isOwnWork } from "./ownWork.ts";
+import { readWork, isOwnWork, refusedWork } from "./ownWork.ts";
 import {
   type ComputerPaths,
   type ComputerRecord,
@@ -31,6 +31,8 @@ import {
   forward,
   type Hello,
   type HostState,
+  NOT_THEIR_WORK,
+  refusalWords,
   NOT_OWN_WORK,
   NOT_OWN_WORK_WORDS,
   SESSION_WINDOW,
@@ -159,6 +161,11 @@ export const ownerKept = (stateDir: string): string | null | undefined => {
   }
 };
 
+export function computerPerson(record: KeptComputer) {
+  if (!record || record === "unreadable") return null;
+  return record.person ?? null;
+}
+
 /**
  * What to keep of a computer that is here now. With a key of its own it is `person`'s, who let that key
  * in. Over a VPN, claimed it is `person`'s, who owns the Mate; come back, still the one's it was.
@@ -190,7 +197,7 @@ export const linkOut = (): NodeStream.Writable => new NodeNet.Socket({ fd: 1, re
 /**
  * Serves the link until it ends; resolves with how to exit. A computer is the person's who let its key
  * in, and one over a VPN `owner`'s, as HQ named them when it was claimed. Once somebody else is named, it
- * leaves; so does one whose key nobody let in, or was taken back. `cgroupOf` says who opened a
+ * leaves; so does one whose key nobody let in, or was taken back. `who` says who opened a
  * connection to the socket.
  */
 export const attach = async (
@@ -199,7 +206,7 @@ export const attach = async (
   owner: () => string | null | undefined,
   input: NodeStream.Readable,
   output: NodeStream.Writable,
-  cgroupOf: (connection: NodeNet.Socket) => Promise<string | undefined> = cgroupOfPeer,
+  who = readWork,
 ): Promise<number> => {
   const claimedFor = hello.claim ? owner() : undefined;
   const link = await socketOf(input, output);
@@ -217,22 +224,32 @@ export const attach = async (
   const socket = paths.socket(hello.id);
 
   const server = NodeHttp2.createServer({ settings: { initialWindowSize: WINDOW } });
-  const ownWork = new WeakMap<object, Promise<boolean>>();
-  let asking = Promise.resolve(false);
-  // Before the server's own listener, which takes the connection and makes its session at once.
-  server.prependListener("connection", (connection: NodeNet.Socket) => {
-    asking = cgroupOf(connection).then(isOwnWork, () => false);
-  });
-  server.on("session", (from) => ownWork.set(from, asking));
   server.on("stream", (stream, headers) => {
     stream.on("error", () => {});
-    void Promise.resolve(stream.session && ownWork.get(stream.session)).then((own) => {
+    const refuse = (body: unknown) => {
       if (stream.closed || stream.destroyed) return;
-      if (own === true) return forward(session, stream, headers);
       stream.resume();
       stream.respond({ ":status": NOT_OWN_WORK });
-      stream.end(JSON.stringify(NOT_OWN_WORK_WORDS));
-    });
+      stream.end(JSON.stringify(body));
+    };
+    const connection = stream.session?.socket;
+    if (!connection) return refuse(NOT_OWN_WORK_WORDS);
+    void who(paths.stateDir, connection).then(
+      (work) => {
+        if (stream.closed || stream.destroyed) return;
+        if (!work || !isOwnWork(work.cgroup)) return refuse(NOT_OWN_WORK_WORDS);
+        const kept = readComputerRecord(paths.record(hello.id));
+        const denied = refusedWork(paths.stateDir, work, computerPerson(kept));
+        if (denied)
+          return refuse({
+            error: NOT_THEIR_WORK,
+            why: denied.why,
+            message: refusalWords(computer.name, denied.why, denied.active),
+          });
+        forward(session, stream, headers);
+      },
+      () => refuse(NOT_OWN_WORK_WORDS),
+    );
   });
   server.on("sessionError", () => {});
   // The newest link is the computer's: an older one that has not noticed its end yet loses its name.

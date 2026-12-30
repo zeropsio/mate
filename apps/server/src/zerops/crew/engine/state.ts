@@ -308,6 +308,7 @@ export interface TaskRecord {
   readonly source: CrewTaskSource;
   /** The Zerops user whose press or message created it; `null` for the lead's own. */
   readonly createdBy: string | null;
+  readonly askedBy?: string | null;
   readonly createdAt: number;
   /** Its last move of state. */
   readonly updatedAt: number;
@@ -491,6 +492,7 @@ export interface RunRecord {
   readonly reason: CrewRunReason | null;
   readonly reasonDetail: string | null;
   readonly startedBy: string;
+  readonly askedBy?: string | null;
   readonly startedAt: number;
   readonly options: CrewRunOptions;
   /**
@@ -631,6 +633,7 @@ export interface StartHeld {
 
 /** A start that waits for the Mate's other crews: who gave it, when, and what it starts with. */
 export interface UpNext {
+  readonly askedBy?: string | null;
   readonly at: number;
   readonly as: Principal;
   readonly press: Extract<CrewCommand, { readonly _tag: "start" }>;
@@ -1351,7 +1354,9 @@ export const linkedVerdictsOf = (state: CrewState, task: TaskRecord) =>
   reviewsOf(state, task)
     .flatMap((other) => {
       const given = verdictOn(other, task);
-      return given === undefined ? [] : [{ ...given, by: other.owner }];
+      return given === undefined
+        ? []
+        : [{ ...given, by: other.owner, asker: other.askedBy ?? null }];
     })
     .toSorted((a, b) => Number(a.verdict === "accept") - Number(b.verdict === "accept"));
 

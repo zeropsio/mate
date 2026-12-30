@@ -21,7 +21,7 @@ const causeAfter = (processes: ReadonlyArray<unknown>, containerStartedAt: strin
 const container = "2026-12-30T10:00:30.000Z";
 
 // witness: apps/server/src/zerops/ZeropsRestartRead.ts | const built = action === "stack.build"; → const built = false;
-it("RR-BUILD: A Mate whose container came up within its own service's build was redeployed, also while Zerops still calls that build running, as it does at the new container's start; a build that ended before or failed, another service's, or one no new container followed explains nothing; breaks: after a build the Mate tells its person it was replaced or restarted", () => {
+it("RH-BUILD: A Mate whose container came up within its own service's build was redeployed, also while Zerops still calls that build running, as it does at the new container's start; a build that ended before or failed, another service's, or one no new container followed explains nothing; breaks: after a build the Mate tells its person it was replaced or restarted", () => {
   const redeployed = { cause: "redeployed", at: container };
   expect(causeAfter([build({})], container)).toEqual(redeployed);
   expect(

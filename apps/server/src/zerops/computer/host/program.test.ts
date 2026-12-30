@@ -66,7 +66,7 @@ const MATE_END = (base: string) => `
   import { computerPaths } from ${JSON.stringify(new URL("../record.ts", import.meta.url).href)};
   import { decodeHello } from ${JSON.stringify(new URL("../wire.ts", import.meta.url).href)};
   const hello = decodeHello(process.argv.at(-1));
-  process.exit(await attach(hello, computerPaths(${JSON.stringify(base)}), () => undefined, process.stdin, linkOut(), async () => "0::/system.slice/zerops@mate.service"));
+  process.exit(await attach(hello, computerPaths(${JSON.stringify(base)}), () => undefined, process.stdin, linkOut(), async () => ({ cgroup: "0::/system.slice/zerops@mate.service", server: true })));
 `;
 
 /**

@@ -582,6 +582,16 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       if (turn === undefined) return;
       item = newItem(turn, itemBody(event));
       if (nativeId !== undefined) owner.items.set(nativeId, item);
+      if (handsWork(payload.data)) {
+        const by = helperIds.some((id) => id !== undefined)
+          ? workFor(owner, helperIds).key
+          : undefined;
+        emit(owner, {
+          type: "work.handed",
+          turn: turn.handle,
+          ...(by === undefined ? {} : { helper: by }),
+        });
+      }
     } else {
       item.body = itemBody(event, item.body);
     }
@@ -845,6 +855,16 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       case "task.updated":
       case "task.completed": {
         const payload = event.payload;
+        if ("handed" in payload && payload.handed === true) {
+          emit(owner, {
+            type: "work.handed",
+            ...(owner.open === undefined ? {} : { turn: owner.open.handle }),
+            ...(payload.agentId === undefined
+              ? {}
+              : { helper: workFor(owner, [payload.agentId]).key }),
+          });
+          return;
+        }
         const nativeIds = [String(payload.taskId), payload.toolUseId];
         // A resumed session's report that work ended which it never saw run: a session before it
         // ran it (a resumed agent re-reports the task a restart killed), and the engine closed that
@@ -1377,6 +1397,24 @@ function bodyForStream(stream: AppendStream): ItemBody {
       return { kind: "other" };
   }
 }
+
+/** Claude's and Codex's calls that give a helper words, or work again. */
+const HANDS_WORK = new Set([
+  "SendMessage",
+  "sendInput",
+  "sendMessage",
+  "followupTask",
+  "resumeAgent",
+]);
+
+const handsWork = (data: unknown): boolean => {
+  const { toolName, item } = (data ?? {}) as {
+    readonly toolName?: unknown;
+    readonly item?: { readonly tool?: unknown; readonly type?: unknown };
+  };
+  const tool = toolName ?? (item?.type === "collabAgentToolCall" ? item.tool : undefined);
+  return typeof tool === "string" && HANDS_WORK.has(tool);
+};
 
 function itemBody(
   event: Extract<

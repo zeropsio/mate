@@ -11,6 +11,7 @@ import {
   type Principal,
   type RunId,
 } from "@t3tools/contracts";
+import { askerOf } from "../../../engine/MateEngine.ts";
 import { joinedMessages } from "@t3tools/shared/composerPictures";
 import { stintReasonWords } from "../crewCards.ts";
 import { ZEROPS_WORKSPACE_ROOT } from "../../ZeropsRepositorySource.ts";
@@ -45,12 +46,14 @@ import {
   type SentTurn,
   type TaskRecord,
   asksAbout,
+  type CrewState,
 } from "./state.ts";
 import {
   NEVER_RESUMED,
   ROTATED_TOO_OFTEN,
   type Builder,
   userOf,
+  withAsker,
   dispatchPrincipal,
   step,
   park,
@@ -403,6 +406,25 @@ const goesWith = (
 const OWN_MACHINE: ReadonlySet<DeliveryPurpose> = new Set(["task", "claim-start", "claim-release"]);
 
 /**
+ * A new turn's sender with the asker of the work it goes on: a builder's is its piece's, whoever
+ * pressed and whatever was recorded with the words; the lead's is the run's only while the words
+ * are that same person's.
+ */
+export const turnPrincipal = (
+  state: CrewState,
+  member: Pick<MemberRecord, "handle" | "kind">,
+  by: Principal,
+  taskId: string | null,
+): Principal => {
+  if (member.kind === "lead") {
+    const run = runOn(state);
+    return run === undefined || run.askedBy === askerOf(by) ? by : withAsker(by, null);
+  }
+  const task = taskId === null ? openTaskOf(state, member.handle) : state.tasks[taskId];
+  return task === undefined ? by : withAsker(by, task.askedBy ?? null);
+};
+
+/**
  * A turn into the crewmate's conversation: a card, or the person's own words. A turn that opens a
  * run (no steer) first opens a new session when its brief, job or login changed, so every turn
  * runs on the current prompt: the lead's turns, which belong to no task of its own, included.
@@ -414,13 +436,16 @@ export const sendTurn = (
   b: Builder,
   member: MemberRecord,
   sent: { readonly text: string; readonly card: SentCard["card"] | null },
-  principal: Principal,
+  by: Principal,
   purpose: DeliveryPurpose,
   taskId: string | null,
   attachments: ReadonlyArray<ChatAttachment> = [],
   steer?: RunId,
 ): boolean => {
   const now = b.state.members[member.handle] ?? member;
+  // Words into a builder's running turn carry their own asker: that turn settles whose it stays.
+  const principal =
+    steer !== undefined && member.kind !== "lead" ? by : turnPrincipal(b.state, member, by, taskId);
   if (principal.kind === "crew" && !OWN_MACHINE.has(purpose) && crewHolds(b.state, now)) {
     keep(b, now, sent.text, taskId, principal, attachments);
     return true;

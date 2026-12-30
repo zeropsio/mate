@@ -44,6 +44,8 @@ import { liveEngineLayer } from "../../live.ts";
 import { LiveBus } from "../../LiveBus.ts";
 import { MateEngine } from "../../MateEngine.ts";
 import {
+  MateServing,
+  TurnsAsked,
   AgentWorkspace,
   MessagePictures,
   ProviderUsageFeed,
@@ -96,6 +98,8 @@ export interface WorldOptions {
   }) => unknown;
   /** The server's config, so a call's pictures and pages reach an asset store; none by default. */
   readonly assets?: boolean;
+  readonly serving?: (dir: string) => MateServing["Service"];
+  readonly turnsAsked?: (dir: string) => Effect.Effect<TurnsAsked["Service"]>;
 }
 
 let lives = 0;
@@ -219,6 +223,8 @@ export const makeEngineWorld = (options: WorldOptions) =>
             scriptedProviderLayer(scripted),
             ports,
             config,
+            options.serving ? Layer.succeed(MateServing, options.serving(dir)) : Layer.empty,
+            options.turnsAsked ? Layer.effect(TurnsAsked, options.turnsAsked(dir)) : Layer.empty,
             NodeSqliteClient.layer({ filename }),
           ),
         ),

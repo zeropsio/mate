@@ -163,13 +163,16 @@ export const crewIdOfOwner = (ownerId: string): string => ownerId.slice("crew/".
 
 // ── principals and actors ───────────────────────────────────────────────────────────────────
 
+/** A relay keeps its authority even when the calling run lost its asker. */
+const askedBy = Schema.optionalKey(Schema.NullOr(Schema.String));
+
 /** Whose authority a run or an answer carries (D6). */
 export const Principal = forwardCompatibleUnion({
   key: "kind",
   known: ["person", "crew", "standup", "task", "mate", "engine", "unknown"],
   members: [
-    Schema.Struct({ kind: Schema.Literal("person"), subject: Schema.String }),
-    Schema.Struct({ kind: Schema.Literal("crew"), startedBy: Schema.String }),
+    Schema.Struct({ kind: Schema.Literal("person"), subject: Schema.String, askedBy }),
+    Schema.Struct({ kind: Schema.Literal("crew"), startedBy: Schema.String, askedBy }),
     Schema.Struct({ kind: Schema.Literal("standup"), startedBy: Schema.String }),
     /**
      * A task from outside an automated Mate took (`MateTask`, by HQ's id): nobody is at the
@@ -185,6 +188,7 @@ export const Principal = forwardCompatibleUnion({
       kind: Schema.Literal("mate"),
       messageId: Schema.String,
       ownerUserId: Schema.String,
+      askedBy,
     }),
     Schema.Struct({ kind: Schema.Literal("engine") }),
   ],
@@ -1664,6 +1668,9 @@ export const RunQueued = event("RunQueued", {
   trigger: RunTrigger,
   joins: Schema.NullOr(RunId),
   principal: Principal,
+  /** The Zerops user id of the person who asked for this work.
+   * If absent, the asker is unknown and the work counts as nobody's. */
+  askedBy: Schema.optionalKey(Schema.String),
   maintenance: Schema.Boolean,
   /** What the run sends the agent when admitted. */
   text: Schema.String,
@@ -1695,6 +1702,8 @@ export const RunStarted = event("RunStarted", {
   turn: Schema.NullOr(TurnHandle),
   /** The agent opened the turn itself: it takes up one finished result still due. */
   own: Schema.optionalKey(Schema.Literal(true)),
+  /** Finished background work woke the turn that the message joined. */
+  fromWork: Schema.optionalKey(Schema.Literal(true)),
 });
 /**
  * A turn opened while a run's message was on its way to the agent (Claude and Antigravity end the
@@ -1710,6 +1719,8 @@ export const TurnFiled = event("TurnFiled", {
   providerTurnId: Schema.NullOr(Schema.String),
   /** The agent opened it itself: it took up one finished result. */
   own: Schema.Boolean,
+  /** Finished background work woke this turn. */
+  fromWork: Schema.optionalKey(Schema.Literal(true)),
 });
 export const TaskTakeHeld = event("TaskTakeHeld", {
   taskId: Schema.String,
@@ -2104,6 +2115,8 @@ export const EffectOutcomeRecorded = event("EffectOutcomeRecorded", {
   outcome: EffectOutcome,
 });
 export const WakeArmed = event("WakeArmed", {
+  /** The runs whose lost work the note covers, including any unknown run. */
+  lostRuns: Schema.optionalKey(Schema.Array(Schema.NullOr(RunId))),
   wakeId: WakeId,
   kind: Schema.String,
   dueAt: Millis,

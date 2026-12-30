@@ -33,6 +33,7 @@ import {
   CREW_FINISHED_TASK_STATES,
   type CrewAttention,
   type CrewCommand,
+  type Principal,
   type CrewLandingMode,
   type CrewLogin,
   type CrewSnapshot,
@@ -44,11 +45,19 @@ import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
 import { crewRefusedLines } from "./crewCards.ts";
 import type { CrewMateVerb } from "./crewSeams.ts";
 
+export type CrewPressPrincipal = TurnPrincipal & { readonly askedBy?: string | null };
+
+export const crewPrincipal = (principal: CrewPressPrincipal): Principal => {
+  if (principal.kind !== "session") return principal;
+  const { subject, askedBy } = principal;
+  return { kind: "person", subject, ...(askedBy === undefined ? {} : { askedBy }) };
+};
+
 export type CrewMatePress =
   | {
       readonly kind: "press";
       readonly press: CrewCommand;
-      readonly as: Extract<TurnPrincipal, { readonly kind: "session" | "crew" }>;
+      readonly as: Extract<CrewPressPrincipal, { readonly kind: "session" | "crew" }>;
       /** What the model reads back once the crew took the press. */
       readonly done: string;
     }
@@ -59,7 +68,7 @@ export type CrewMatePress =
   | {
       readonly kind: "change";
       readonly change: Extract<CrewMateVerb, { readonly verb: "change" }>;
-      readonly as: Extract<TurnPrincipal, { readonly kind: "session" }>;
+      readonly as: Extract<CrewPressPrincipal, { readonly kind: "session" }>;
     };
 
 const NOBODY_ASKED =
@@ -95,7 +104,7 @@ const relayed = (words: string): string =>
  */
 export const crewMatePress = (
   verb: CrewMateVerb,
-  asker: TurnPrincipal | null,
+  asker: CrewPressPrincipal | null,
   crewRun: string | null,
   asks: ReadonlyArray<CrewMateAsk>,
 ): CrewMatePress => {
@@ -154,7 +163,7 @@ export const crewMatePress = (
  * that person's press: they answer no question the lead has with the person. A task's or another
  * Mate's turn runs for nobody here, so it tells the crew nothing.
  */
-const mateTells = (words: string, asker: TurnPrincipal | null): CrewMatePress => {
+const mateTells = (words: string, asker: CrewPressPrincipal | null): CrewMatePress => {
   if (asker === null || asker.kind === "task" || asker.kind === "mate") {
     return { kind: "refused", text: NOBODY_ASKED };
   }
@@ -163,6 +172,7 @@ const mateTells = (words: string, asker: TurnPrincipal | null): CrewMatePress =>
     press: { _tag: "tell", text: ownFact(words), mentions: [] },
     as: {
       kind: "crew",
+      ...(asker.askedBy === undefined ? {} : { askedBy: asker.askedBy }),
       startedBy: asker.kind === "session" ? recordedPersonId(asker.subject) : asker.startedBy,
     },
     done: "The lead has it, as from you. Its answer reaches the crew's card and its report.",
@@ -176,7 +186,7 @@ const TELL_LEAD =
 /** The Mate's own answer to a piece that asked it, in the crew's turn or the person's. */
 const mateAnswer = (
   verb: Extract<CrewMateVerb, { readonly verb: "answer" }>,
-  asker: TurnPrincipal | null,
+  asker: CrewPressPrincipal | null,
   asks: ReadonlyArray<CrewMateAsk>,
 ): CrewMatePress => {
   const asked = asks.find((ask) => ask.number === verb.piece);

@@ -64,6 +64,7 @@ const LOOK_LATER = "1 hour";
 
 const NOT_ASKING = "It no longer asks. Paste a new line on that computer.";
 const NO_OWNER_YET = "The Mate doesn't know yet whose it is. Try again in a moment.";
+const NO_OWNER = "This Mate has no owner, so nobody's computer can be connected to it.";
 const NOT_KEPT = "The Mate could not write it down, so nothing changed. Try again.";
 
 const AddressFile = Schema.fromJsonString(
@@ -335,6 +336,8 @@ export const make = (options: EntryOptions) =>
             const owner = yield* options.owner;
             // Its computer is nobody's then, and no hand-over would ever end it.
             if (owner === undefined) return { refused: NO_OWNER_YET };
+            // Only what its person asked for may use a computer: nobody's, no work ever could.
+            if (owner === null) return { refused: NO_OWNER };
             const before = decidedOn(paths, key);
             // Taken back while this press waited: the later word holds.
             const end = endedAt(paths, key);

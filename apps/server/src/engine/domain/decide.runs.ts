@@ -215,6 +215,7 @@ const foldable = (state: ConversationState, run: RunRecord): boolean => {
 };
 
 const sameTurn = (first: RunRecord, run: RunRecord): boolean =>
+  first.askedBy === run.askedBy &&
   first.interactionMode === run.interactionMode &&
   first.modeAtMost === run.modeAtMost &&
   first.principal.kind === "person" &&
@@ -675,7 +676,7 @@ export const markStarted = (
   providerTurnId: string | null,
   turn: TurnHandle | null = run.turn,
   delivery: "delivered" | "steered" | "in-turn" = "delivered",
-  own = false,
+  own: boolean | "from-work" = false,
 ): void => {
   b.emit({
     _tag: "RunStarted",
@@ -683,6 +684,7 @@ export const markStarted = (
     providerTurnId,
     turn,
     ...(own ? { own: true as const } : {}),
+    ...(own === "from-work" ? { fromWork: true as const } : {}),
   });
   // The turn of a message the watchdog found stuck came after all.
   if (run.unresponsiveSince !== null) b.emit({ _tag: "RunResponsive", runId: run.id });

@@ -16,7 +16,6 @@ import {
   runId as deriveRunId,
   type ItemId,
   type PersonAttachment,
-  type Principal,
   type ProviderInteractionMode,
   type RunDraft,
   type RunId,
@@ -40,14 +39,13 @@ import {
 } from "./state.ts";
 import { type StepBuilder, isLive, needsPrepare } from "./decide.step.ts";
 import { isUsageWake } from "./evolve.ts";
+import { askedBy, type RunCause } from "./askedBy.ts";
 import { bringsNewWork } from "./itemFrom.ts";
 
 export const queueRun = (
   b: StepBuilder,
-  input: {
+  input: RunCause & {
     readonly trigger: (run: RunId) => RunTrigger;
-    readonly joins: RunId | null;
-    readonly principal: Principal;
     readonly maintenance: boolean;
     readonly text: string;
     readonly interactionMode?: ProviderInteractionMode;
@@ -62,11 +60,14 @@ export const queueRun = (
   lapseUnread(b);
   const ordinal = b.state.nextRunOrdinal;
   const id = deriveRunId(b.state.conversationId, ordinal);
+  const trigger = input.trigger(id);
+  const asker = askedBy(b.state, b.now, trigger, input);
   b.emit({
     _tag: "RunQueued",
     runId: id,
     ordinal,
-    trigger: input.trigger(id),
+    trigger,
+    ...(asker === null ? {} : { askedBy: asker }),
     joins: input.joins,
     principal: input.principal,
     maintenance: input.maintenance,

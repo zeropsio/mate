@@ -695,6 +695,8 @@ const TaskUpdatedPayload = Schema.Struct({
   error: Schema.optional(TrimmedNonEmptyStringSchema),
   endedAt: Schema.optional(IsoDateTime),
   isBackgrounded: Schema.optional(Schema.Boolean),
+  /** The agent, or the `agentId` named, sent this helper words: nothing of the task itself moved. */
+  handed: Schema.optional(Schema.Boolean),
   ...taskAgentLinkageFields,
 });
 export type TaskUpdatedPayload = typeof TaskUpdatedPayload.Type;

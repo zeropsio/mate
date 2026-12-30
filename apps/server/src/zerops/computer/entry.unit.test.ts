@@ -411,6 +411,12 @@ it.effect(
       // Nobody's yet: no hand-over would ever end what is let in now.
       world.owner = undefined;
       expect(yield* service.letIn(MINE)).toMatchObject({ refused: expect.any(String) });
+      // A Mate without an owner: it would be nobody's for good, and no work may use it.
+      world.owner = null;
+      expect(yield* service.letIn(MINE)).toMatchObject({
+        refused: expect.stringMatching(/no owner/),
+      });
+      expect(decidedOn(paths, MINE)).toBe(undefined);
       world.owner = EVA;
       // Where it cannot be written, it did not happen.
       NodeFS.writeFileSync(paths.keys, "");

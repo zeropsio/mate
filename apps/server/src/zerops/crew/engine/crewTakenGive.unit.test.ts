@@ -62,7 +62,7 @@ it.effect(
       expect(given).toBe(true);
       expect(puts).toHaveLength(1);
       const { put, principal } = puts[0]!;
-      expect(principal).toEqual({ kind: "crew", startedBy: owner });
+      expect(principal).toEqual({ kind: "crew", startedBy: owner, askedBy: owner });
       expect(put.crewId).toBe("crew2");
       expect(briefOf(put)).toContain("The footer overlaps on phones.");
       expect(put.presses).toEqual([

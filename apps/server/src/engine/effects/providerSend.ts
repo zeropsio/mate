@@ -29,7 +29,8 @@ import { DesignCopies } from "../../spi/designCopies.ts";
 import type { SendMode, SessionId } from "../bridge/spi3.ts";
 import type { EffectHandler } from "../outbox/EffectWorker.ts";
 import type { EffectRow } from "../outbox/EffectOutbox.ts";
-import { MateServing } from "../ports.ts";
+import { Conversations } from "../Conversations.ts";
+import { MateServing, TurnsAsked } from "../ports.ts";
 import { TurnPump } from "../pump/TurnPump.ts";
 import {
   failed,
@@ -45,7 +46,6 @@ import {
 const NO_LIVE_SESSION = "The session was not live; nothing was sent.";
 /** How long a send whose session closed waits for its call to say it found no session. */
 const CALL_ANSWER_BOUND = "5 seconds";
-const SERVING_UNWRITTEN = "The message the turn serves could not be told to zcp; nothing was sent.";
 
 interface SendPayload {
   readonly runId: string;
@@ -83,6 +83,8 @@ const foundNoSession = Effect.fnUntraced(function* (call: Fiber.Fiber<boolean>) 
 export const makeDeliver = Effect.gen(function* () {
   const provider = yield* ProviderService;
   const pump = yield* TurnPump;
+  const turns = yield* Effect.serviceOption(TurnsAsked);
+  const conversations = yield* Conversations;
   const serving = yield* Effect.serviceOption(MateServing);
   const copies = yield* Effect.serviceOption(DesignCopies);
   return Effect.fnUntraced(function* (
@@ -114,12 +116,6 @@ export const makeDeliver = Effect.gen(function* () {
     );
     const host = yield* liveHost(provider, existing, input.session);
     if (host === undefined) return yield* gone;
-    // Told before the words go: the turn they start or steer asks other Mates on their behalf.
-    // Unwritten, zcp would read an earlier turn's message: the words do not go, and may again.
-    if (serving._tag === "Some" && input.serving !== undefined) {
-      const told = yield* serving.value.tell({ thread: host.thread, ...input.serving });
-      if (!told) return { live: false as const, words: SERVING_UNWRITTEN };
-    }
     // Its copy of each design the words name stands before they go, and the words name the copy:
     // the agent draws there.
     const answer = copies._tag === "Some" ? yield* copies.value.answer : undefined;
@@ -132,6 +128,24 @@ export const makeDeliver = Effect.gen(function* () {
             input.mode === "steer",
             input.whose,
           );
+    if (input.mode === "new" && Option.isSome(turns)) {
+      const written =
+        row.runId !== null &&
+        (yield* turns.value.send(
+          row.conversationId,
+          row.runId,
+          conversations.state(row.conversationId),
+          (askedBy) =>
+            Option.isSome(serving) && input.serving !== undefined
+              ? serving.value.tell({ thread: host.thread, ...input.serving, askedBy })
+              : Effect.succeed(true),
+        ));
+      if (!written)
+        return {
+          live: false as const,
+          words: "The server could not record who asked for this turn. It sent nothing.",
+        };
+    }
     const evidence = yield* host.beginSend(input.turn, input.mode);
     const trimmed = text.trim();
     const call = yield* host.forkInSession(

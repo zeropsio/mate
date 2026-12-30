@@ -2995,7 +2995,7 @@ it('CD85: A reader\'s task the lead plans names what it reviews: one that names 
   expect([...refused, w.reply()?.isError, planned?.reviews]).toEqual([true, 1, false, undefined]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.step.ts | runId: runOn(b.state)?.id ?? null, → runId: runningRun(b.state)?.id ?? null,
+// witness: apps/server/src/zerops/crew/engine/state.ts | state.run?.state === "running" || state.run?.state === "paused" ? state.run : undefined; → state.run?.state === "running" ? state.run : undefined;
 it("CD-PAUSEDPLAN: A piece planned while the run is paused is the run's as one planned while it works; breaks: a lead replans in the pause, and the resumed run reads as all landed and asks the person to finish it with every new piece open", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
@@ -3185,7 +3185,7 @@ it("CD100: Starting a new crew from its card starts the lead on the saved goal w
   w.start("backend");
   expect([w.task(1).state, w.lastTurnAs("backend")]).toEqual([
     "working",
-    { kind: "crew", startedBy: "user-2" },
+    { kind: "crew", startedBy: "user-2", askedBy: "user-2" },
   ]);
 });
 
@@ -3234,17 +3234,17 @@ it("CD159: A crew set up by hand starts its first run from the conversation its 
   ).toBe(1);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const principal = crewAs(run.startedBy); → const principal = b.envelope.principal;
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const principal = withAsker(crewAs(run), askerOver(run, tasksOfRun(b.state, run))); → const principal = b.envelope.principal;
 it("CD95: A run a crew run card started tells the card's conversation once, when it is stopped or finished, which of its tasks landed and which did not, as the person who started it; a pause tells it nothing; breaks: the Mate never hears its crew is done, or hears it in the name of whoever pressed Stop", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
   w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } }, OTHER);
   const runId = w.state.run!.id;
-  newTask(w, "backend", "HUD");
+  newTask(w, "backend", "HUD", OTHER);
   w.start("backend");
   finish(w, "backend");
   landIt(w, 1);
-  newTask(w, "backend", "Score");
+  newTask(w, "backend", "Score", OTHER);
   const reports = () =>
     w.effects.flatMap((effect) =>
       effect.payload.kind === "crew.deliver" &&
@@ -3262,7 +3262,7 @@ it("CD95: A run a crew run card started tells the card's conversation once, when
     more.length,
     report?.as,
     ["HUD", "Score"].every((title) => report?.text.includes(title)),
-  ]).toEqual([0, 0, { kind: "crew", startedBy: "user-2" }, true]);
+  ]).toEqual([0, 0, { kind: "crew", startedBy: "user-2", askedBy: "user-2" }, true]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (checked.size !== commits.size || [...commits].some((commit) => !checked.has(commit))) { → if (checked.size === 0) {
@@ -7625,7 +7625,7 @@ it("CD-FIRSTWAITS: A new crew created and started from its card while another of
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |     startPressed(b, upNext.press, upNext.as, true); →     startPressed(b, upNext.press, upNext.as);
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |     startPressed(b, upNext.press, withAsker(upNext.as, upNext.askedBy ?? null), true); →     startPressed(b, upNext.press, upNext.as);
 it("CD-TURNWHILEMADE: A new crew's turn that comes while its builders' copies are still being made starts its task then, its lead planning meanwhile; breaks: the turn is missed and the person has to press the card again", () => {
   const w = new CrewWorld();
   createWhileOtherWorks(w);
@@ -7688,7 +7688,7 @@ it("CD-UPNEXTDRAFT: A start up next names, on the crew's frame, the Draft its ru
   expect(crewSnapshotOf(w.state, VIEW).upNext?.draft).toEqual({ number: 14 });
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | startPressed(b, upNext.press, upNext.as, true); → startPressed(b, upNext.press, b.envelope.principal, true);
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | startPressed(b, upNext.press, withAsker(upNext.as, upNext.askedBy ?? null), true); → startPressed(b, upNext.press, b.envelope.principal, true);
 it("CD164: A crew's turn coming starts its task up next as the person who gave it, and its lead is told to plan and run that task as the run begins", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));
@@ -8108,7 +8108,13 @@ it("CD167: Once such a piece landed with no run on, the Mate's main conversation
     told?.text.includes(COMMIT),
     told?.text.includes("appdev"),
     again.length,
-  ]).toEqual(["mate-main", { kind: "crew", startedBy: "user-1" }, true, true, 0]);
+  ]).toEqual([
+    "mate-main",
+    { kind: "crew", startedBy: "user-1", askedBy: "user-1" },
+    true,
+    true,
+    0,
+  ]);
   expect([handed(undefined, false).length, handed("mate-main", true).length]).toEqual([0, 0]);
 });
 
@@ -8828,7 +8834,7 @@ it("CD-REWRITTEN: A piece whose copy changed outside the crew and no longer hold
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.advance.ts |     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { runId: run.id } }); →     continue;
+// witness: apps/server/src/zerops/crew/engine/decide.advance.ts |     if (!planned && !landed) continue; →     continue;
 it("CD-PLANNEDRUN: A run started with no words of its own carries out what the lead planned while no run was on, and is not done while one of those pieces is still to build; breaks: the run counts none of them, so it is called finished with the plan half built", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));

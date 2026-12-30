@@ -8,7 +8,15 @@ import * as NodePath from "node:path";
 import { ZeropsUserId } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 
-import { attach, leaveWithPerson, readComputerRecords, writeComputerRecord } from "./attach.ts";
+import { refusedWork, type Work } from "./ownWork.ts";
+import {
+  arrived,
+  attach,
+  computerPerson,
+  leaveWithPerson,
+  readComputerRecords,
+  writeComputerRecord,
+} from "./attach.ts";
 import { askJson, endComputer, openCurrentLink, openLink, type Session } from "./client.ts";
 import { decidedOn, endKey, letKeyIn } from "./entry.ts";
 import { type ComputerRecord, computerPaths } from "./record.ts";
@@ -35,7 +43,7 @@ const comes = async (
   more: {
     readonly hello?: Partial<Hello>;
     readonly said?: () => void;
-    readonly cgroupOf?: () => Promise<string | undefined>;
+    readonly who?: () => Promise<Work | undefined>;
     readonly here?: () => Promise<void>;
   } = {},
 ): Promise<number | "stays"> => {
@@ -46,20 +54,25 @@ const comes = async (
     stream.end(JSON.stringify({ computer, entry: { key: MINE } }));
   });
   const listening = NodeNet.createServer((socket) => void host.emit("connection", socket));
-  await new Promise<void>((resolve) => listening.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve, reject) =>
+    listening.once("error", reject).listen(0, "127.0.0.1", resolve),
+  );
   const { port } = listening.address() as NodeNet.AddressInfo;
   const link = NodeNet.connect(port, "127.0.0.1");
   link.on("error", () => {});
   const hello = { project: "P1", id: RECORD.id, claim: true, ...more.hello };
-  const ended = attach(hello, paths, () => owner, link, link, more.cgroupOf);
+  const ended = attach(hello, paths, () => owner, link, link, more.who);
   const came = await Promise.race([
     ended,
     new Promise<"stays">((resolve) => setTimeout(() => resolve("stays"), 1_000)),
   ]);
-  await more.here?.();
-  link.destroy();
-  listening.close();
-  await ended.catch(() => {});
+  try {
+    await more.here?.();
+  } finally {
+    link.destroy();
+    listening.close();
+    await ended.catch(() => {});
+  }
   return came;
 };
 
@@ -105,15 +118,17 @@ it("YC-WHOSEYES: A computer with a key of its own is the person's who let that k
   }
 });
 
-// witness: apps/server/src/zerops/computer/attach.ts | if (own === true) return forward(session, stream, headers); → if (own !== undefined) return forward(session, stream, headers);
+// witness: apps/server/src/zerops/computer/attach.ts | !work || !isOwnWork(work.cgroup) → !work
 it("YC-OWNWORK: A computer's socket answers what runs in the Mate's own service, before a loader and with one, and refuses an operator's command, a shell over ssh, a program with a name like the Mate's and whoever the system does not name; breaks: a command run to help in a Mate works on its owner's computer, or the Mate's agent cannot", async () => {
   const dir = NodeFS.mkdtempSync(NodePath.join("/tmp", "yo-"));
   const paths = computerPaths(dir);
   const slot = "/system.slice/system-mate\\x2dserver.slice/mate-server@a.service";
   let cgroup: string | undefined;
   let reached = 0;
-  const cgroupOf = () =>
-    cgroup === "broken" ? Promise.reject(new Error()) : Promise.resolve(cgroup);
+  const who = () =>
+    cgroup === "broken"
+      ? Promise.reject(new Error())
+      : Promise.resolve(cgroup === undefined ? undefined : { cgroup, server: true as const });
   const answered = async (from: string | undefined) => {
     cgroup = from;
     const session = (await openLink(paths.socket(RECORD.id))) as Session;
@@ -154,7 +169,118 @@ it("YC-OWNWORK: A computer's socket answers what runs in the Mate's own service,
   };
   try {
     letKeyIn(paths, MINE, { name: "Studio", system: "linux", person: EVA, at: 0 });
-    expect(await comes(paths, EVA, { cgroupOf, here, said: () => (reached += 1) })).toBe("stays");
+    expect(await comes(paths, EVA, { who, here, said: () => (reached += 1) })).toBe("stays");
+  } finally {
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// witness: apps/server/src/zerops/computer/ownWork.ts | work.openedBy === person → work.openedBy !== person
+it("YC-ASKED: Each stream checks the server, terminal opener or conversation against this computer's person", async () => {
+  const dir = NodeFS.mkdtempSync("/tmp/asked-");
+  const paths = computerPaths(dir);
+  const cgroup = "0::/system.slice/zerops@mate.service";
+  const thread = { cgroup, conversation: "chat", starts: [1100], now: 2000 };
+  let work: Work = thread;
+  const here = async () => {
+    NodeFS.mkdirSync(`${dir}/userdata/turns-asked`, { recursive: true });
+    const turn = (why: string, person: string | null) =>
+      NodeFS.writeFileSync(
+        `${dir}/userdata/turns-asked/chat.json`,
+        JSON.stringify([{ run: "a", from: 1000, to: null, for: person, why }]),
+      );
+    const session = (await openLink(paths.socket(RECORD.id)))!;
+    const ask = () => askJson(session, "GET", "/state");
+    try {
+      turn("person", EVA);
+      await expect(ask()).resolves.toMatchObject({ computer });
+      NodeFS.writeFileSync(
+        `${dir}/userdata/turns-asked/chat.json`,
+        JSON.stringify([
+          { run: "a", from: 1000, to: 1500, for: EVA, why: "person" },
+          { run: "b", from: 1500, to: null, for: JAN, why: "person" },
+        ]),
+      );
+      await expect(ask()).rejects.toMatchObject({
+        status: 403,
+        message: expect.stringContaining("somebody else"),
+      });
+      for (const [why, reason] of [
+        ["notice", "a comment"],
+        ["schedule", "a schedule"],
+        ["task", "an automated task"],
+        ["person", "somebody else"],
+      ] as const) {
+        turn(why, why === "person" ? JAN : null);
+        await expect(ask()).rejects.toMatchObject({
+          status: 403,
+          message: expect.stringContaining(reason),
+        });
+      }
+      NodeFS.writeFileSync(
+        `${dir}/userdata/turns-asked/chat.json`,
+        JSON.stringify([
+          { run: "a", from: 1000, to: null, for: null, why: "schedule" },
+          { run: "b", from: 1500, to: null, for: EVA, why: "person" },
+        ]),
+      );
+      await expect(ask()).rejects.toMatchObject({
+        status: 403,
+        message: `You cannot use Studio yet: a helper from work its person did not ask for still runs in this conversation, and what you do now cannot be told from what it does. Do not try again in this turn. Go on without it, and say it in one sentence of your answer, in their language: "I can use Studio once the helper still working here from other work ends. To end it now, press Stop after I finish this answer."`,
+      });
+      work = { cgroup, openedBy: EVA };
+      await expect(ask()).resolves.toMatchObject({ computer });
+      work = { cgroup, openedBy: JAN };
+      await expect(ask()).rejects.toMatchObject({ status: 403 });
+      work = { cgroup, server: true };
+      await expect(ask()).resolves.toMatchObject({ computer });
+      work = { cgroup };
+      await expect(ask()).rejects.toMatchObject({ status: 403 });
+      work = thread;
+      turn("person", EVA);
+      writeComputerRecord(paths, { id: RECORD.id, computer });
+      await expect(ask()).rejects.toMatchObject({
+        status: 403,
+        message: expect.stringContaining("whose computer Studio is"),
+      });
+      writeComputerRecord(paths, { ...RECORD, person: null });
+      await expect(ask()).rejects.toMatchObject({ status: 403 });
+    } finally {
+      session.close();
+    }
+  };
+  try {
+    letKeyIn(paths, MINE, { name: "Studio", system: "linux", person: EVA, at: 0 });
+    expect(await comes(paths, EVA, { here, who: async () => work })).toBe("stays");
+  } finally {
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// witness: apps/server/src/zerops/computer/attach.ts | return record.person ?? null; → return null;
+it("YC-HANDOVER: The next owner's own turn cannot use an unnamed VPN computer until it is claimed again", () => {
+  const hello = { project: "P1", id: RECORD.id, claim: false };
+  const old = { id: RECORD.id, computer };
+  const back = arrived(hello, computer, old, EVA);
+  const person = computerPerson(back);
+  expect(person).toBeNull();
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "handover-"));
+  try {
+    NodeFS.mkdirSync(`${dir}/userdata/turns-asked`, { recursive: true });
+    NodeFS.writeFileSync(
+      `${dir}/userdata/turns-asked/chat.json`,
+      JSON.stringify([{ run: "a", from: 1000, to: null, for: JAN, why: "person" }]),
+    );
+    const work = {
+      cgroup: "0::/system.slice/zerops@mate.service",
+      conversation: "chat",
+      starts: [1100],
+      now: 2000,
+    };
+    const { stateDir } = computerPaths(dir);
+    expect(refusedWork(stateDir, work, person)?.why).toBe("unnamed");
+    const claimed = arrived({ ...hello, claim: true }, computer, back, JAN);
+    expect(refusedWork(stateDir, work, computerPerson(claimed))).toBeUndefined();
   } finally {
     NodeFS.rmSync(dir, { recursive: true, force: true });
   }

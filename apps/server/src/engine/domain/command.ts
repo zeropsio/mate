@@ -90,6 +90,7 @@ export type TurnOutcome =
 export type ProviderSignal =
   | {
       readonly kind: "turn-started";
+      readonly openedAt?: number;
       readonly turn: TurnHandle;
       /** `self`: the agent opened it with no message from the engine (Claude's background results). */
       readonly origin: "engine" | "self";
@@ -234,6 +235,11 @@ export type ProviderSignal =
        */
       readonly betweenTurns?: true;
     }
+  /**
+   * Words went to a helper: from the one named, else from the Mate in its turn. Who reads them is
+   * not said.
+   */
+  | { readonly kind: "work-handed"; readonly turn?: TurnHandle; readonly helper?: string }
   /** A limit whose reset was unknown learned its reset time (the driver's rate-limit report). */
   | { readonly kind: "usage-reset-known"; readonly resetsAt: number }
   | { readonly kind: "session-exited"; readonly reason: string }
@@ -618,6 +624,7 @@ export type Command =
 export type CommandTag = Command["_tag"];
 
 export interface Envelope {
+  readonly wokenHelper?: boolean;
   readonly commandId: CommandId;
   readonly conversationId: ConversationId;
   readonly principal: Principal;

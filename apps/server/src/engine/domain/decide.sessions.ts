@@ -243,7 +243,12 @@ export const sessionClosed = (
   }
   const untaken = b.state.session?.id === sessionId ? b.state.reportsDue[0] : undefined;
   if (reason === "login" && untaken !== undefined) {
-    b.lost.push({ title: null, runId: untaken, how: LOST_HOW[reason], finished: true });
+    b.lost.push({
+      title: null,
+      runId: untaken,
+      how: LOST_HOW[reason],
+      finishedRuns: b.state.reportsDue,
+    });
   }
   b.emit({ _tag: "SessionClosed", sessionId, reason });
   settleLateSteers(b, { sessionId, reason });

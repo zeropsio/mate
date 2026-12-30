@@ -1,14 +1,21 @@
+import * as Schema from "effect/Schema";
+import { KeyLinkDown } from "@t3tools/shared/mateLink";
+import { play, r, send as sendWords } from "../../engine/testing/scene.ts";
 import { describe, expect, it } from "@effect/vitest";
 import {
   BootId,
   CommandId,
   EffectId,
   type MateMessage,
+  mateMessageItemOf,
+  Principal,
   type ServerProvider,
   wakeId,
 } from "@t3tools/contracts";
 
 import {
+  principalOf,
+  WorkEvent,
   arrivedProviders,
   decideMessage,
   dueOf,
@@ -504,4 +511,64 @@ describe("the work owner's message lifecycle", () => {
       available: { absent: false, unavailable: false, available: false },
     });
   });
+});
+
+const decodeFrame = Schema.decodeUnknownSync(KeyLinkDown);
+const decodeWork = Schema.decodeUnknownSync(WorkEvent);
+const decodePrincipal = Schema.decodeUnknownSync(Principal);
+const peer = {
+  ...ask,
+  kind: "ask" as const,
+  from: { projectId: "p", projectName: "Project", mateName: "Peer" },
+};
+const delivered = (message: unknown) => {
+  const frame = decodeFrame({ type: "message", message });
+  if (frame.type !== "message") throw new Error("Expected a message frame.");
+  return frame.message;
+};
+
+// witness: packages/contracts/src/mateMessage.ts | askedBy: Schema.optionalKey(Schema.String), → fromPerson: Schema.optionalKey(Schema.String),
+it("WM-ASKER-FRAME: HQ names an asker only on peer messages; breaks: a notice or an assistant acts as a person", () => {
+  expect(delivered(peer)).not.toHaveProperty("askedBy");
+  expect(delivered({ ...peer, askedBy: "one" })).toHaveProperty("askedBy", "one");
+  const { from: _from, ...fields } = peer;
+  for (const extra of [
+    { assistant: { name: "Assistant" } },
+    { kind: "notice", about: { service: { name: "web", serviceId: "s", processId: "p" } } },
+  ]) {
+    expect(delivered({ ...fields, ...extra, askedBy: "one" })).not.toHaveProperty("askedBy");
+  }
+});
+
+// witness: apps/server/src/zerops/work/messageLifecycle.ts | message: event.message, → message: { ...event.message, askedBy: undefined },
+it("WM-ASKER-RESTART: After a restart a peer's ask, answer and follow-up run for the asker HQ named or nobody; breaks: a retry uses the receiving Mate's owner", () => {
+  for (const kind of ["ask", "answer", "follow-up"] as const) {
+    for (const askedBy of [undefined, "", "one"]) {
+      const message = { ...peer, kind, ...(askedBy === undefined ? {} : { askedBy }) };
+      const taken = decodeWork({
+        _tag: "MessageTaken",
+        v: 1,
+        conversationId: MATE_MESSAGES_OWNER,
+        seq: 1,
+        at: 1000,
+        commandId: "take",
+        message,
+        ownerUserId: "owner",
+      });
+      const restored = evolveMessages(initialWorkState(MATE_MESSAGES_OWNER), taken);
+      const record = tell(restored, inputs.Recovered).state.messages[message.id]!;
+      const by = decodePrincipal(principalOf(record.message, record.ownerUserId!));
+      const command = sendWords(message.words, {
+        from: { kind: "mate", message: mateMessageItemOf(record.message) },
+      });
+      expect(play([{ command, by }]).state.runs[r(1)]?.askedBy).toBe(askedBy || null);
+    }
+  }
+  const watched = after(
+    takeOf({ ...peer, askedBy: "one" }),
+    send("conv-a"),
+    endWatched,
+    inputs.Ack,
+  );
+  expect(watched.followUps[ask.id]?.principal?.askedBy).toBe("one");
 });

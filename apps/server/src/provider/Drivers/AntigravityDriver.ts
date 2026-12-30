@@ -3,7 +3,6 @@ import {
   ProviderDriverKind,
   ProviderSetupError,
   type RuntimeMode,
-  type ThreadId,
 } from "@t3tools/contracts";
 import { HostProcessPlatform } from "@t3tools/shared/hostProcess";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -17,7 +16,6 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import { ServerConfig } from "../../config.ts";
-import { THREAD_VARIABLE } from "../../providerThread.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import {
   antigravitySessionMeta,
@@ -111,15 +109,14 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
         );
 
       const makeRuntime = Effect.fn("AntigravityDriver.makeRuntime")(function* ({
-        threadId,
+        environment: sessionEnvironment,
         runtimeMode,
         geminiDirectory,
         temporaryDirectory,
         logFile,
         ...input
       }: Omit<AntigravityAcpRuntimeInput, "spawn" | "childProcessSpawner"> & {
-        /** Named to the agent's shell. */
-        readonly threadId?: ThreadId;
+        readonly environment?: NodeJS.ProcessEnv;
         readonly runtimeMode?: RuntimeMode;
         /** A Gemini folder of the caller's own; default: the user's. */
         readonly geminiDirectory?: string;
@@ -134,10 +131,7 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
           spawn: buildAntigravityAcpSpawnInput({
             binaryPath: settings.binaryPath,
             cwd: input.cwd,
-            environment:
-              threadId === undefined
-                ? processEnvironment
-                : { ...processEnvironment, [THREAD_VARIABLE]: threadId },
+            environment: { ...processEnvironment, ...sessionEnvironment },
             runtimeMode,
             geminiDirectory,
             temporaryDirectory,

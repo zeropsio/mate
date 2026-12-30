@@ -53,6 +53,8 @@ import {
   type Builder,
   busyWords,
   dispatchPrincipal,
+  leadAsker,
+  mixAsker,
   step,
   createTask,
   requireApplied,
@@ -97,7 +99,7 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
       const changed = changedSince(task, call.input.version);
       if (changed !== undefined) return readAgain(b, task, changed);
       const closing = closesUnread(b.state, task);
-      reviewTask(b, task, call.input.verdict, call.input.note, member.handle);
+      reviewTask(b, task, call.input.verdict, call.input.note, member.handle, leadAsker(b));
       if (call.input.verdict === "reject") {
         return replyText(b, `Piece ${task.number} goes back to @${task.owner} with your note.`);
       }
@@ -889,6 +891,7 @@ const edit = (b: Builder, input: CrewEditInput): void => {
   }
   const dependsOn = goFirst(b.state, task, input.dependsOn ?? []);
   if (typeof dependsOn === "string") return replyError(b, dependsOn);
+  mixAsker(b, task, leadAsker(b));
   editTask(b, task, {
     title: input.title,
     brief: input.brief,
@@ -916,6 +919,7 @@ const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput
     return replyError(b, `@${handle} has no open piece: give it one with crew_propose.`);
   }
   const sent = messageCard(piece, lead.handle, input.text);
+  mixAsker(b, piece, leadAsker(b));
   if (open === undefined || personStopped(open)) {
     b.emit({
       _tag: "CrewmateUpdated",

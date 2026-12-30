@@ -21,6 +21,7 @@ import { conversationIn } from "../providerThread.ts";
 import { resolveBaseDir } from "../os-jank.ts";
 import {
   admit,
+  computerPerson,
   attach,
   readComputerRecord,
   linkOut,
@@ -33,7 +34,8 @@ import {
   askJson,
   type Asked,
   ComputerAnswer,
-  forgetComputer,
+  forgetFromCommand,
+  isRefused,
   openCurrentLink,
   openLink,
   readAll,
@@ -72,11 +74,13 @@ import {
   parseEnd,
   PICTURE,
   readFiles,
+  RECORDS_UNREAD_WORDS,
+  refusalWords,
   type RunEnd,
   STOPPED_CODE,
   STOPPED_WORDS,
 } from "../zerops/computer/wire.ts";
-import { cgroupHere, isOwnWork } from "../zerops/computer/ownWork.ts";
+import { readWork, refusedWork, isOwnWork } from "../zerops/computer/ownWork.ts";
 import { copyName } from "../zerops/computer/copyName.ts";
 import { openWhole } from "../zerops/computer/whole.ts";
 import { makeWindowReader } from "../zerops/computer/windowWire.ts";
@@ -106,17 +110,13 @@ const hostname = (): string => env("hostname") ?? "zcp";
 
 const connectWords = () => connectLines(projectId(), hostname());
 
-/** Every computer this Mate has; a record that cannot be read is said, never left out. */
-const keptOf = (paths: ComputerPaths): ReadonlyArray<ComputerRecord> => {
-  const { computers, unreadable } = readComputerRecords(paths);
-  if (unreadable) throw new ComputerFailure(`A computer's record in ${paths.dir} cannot be read.`);
-  return computers;
-};
-
-const report = async (paths: ComputerPaths): Promise<ComputerStatusReport> => ({
+const report = async (
+  paths: ComputerPaths,
+  records: readonly ComputerRecord[],
+): Promise<ComputerStatusReport> => ({
   connect: connectWords(),
   computers: await Promise.all(
-    keptOf(paths).map(async ({ id, computer }) => {
+    records.map(async ({ id, computer }) => {
       const link = await openCurrentLink(paths.socket(id));
       link?.session.close();
       return reported({ id, computer: link?.state.computer ?? computer }, link !== undefined);
@@ -135,8 +135,12 @@ interface Target {
   readonly on: string;
 }
 
-const targetOf = (paths: ComputerPaths, on: string | undefined): Target => {
-  const record = chooseComputer(keptOf(paths), on);
+const targetOf = (
+  paths: ComputerPaths,
+  records: readonly ComputerRecord[],
+  on: string | undefined,
+): Target => {
+  const record = chooseComputer(records, on);
   if ("refused" in record) throw new ComputerFailure(record.refused, record.exitCode);
   return {
     record,
@@ -200,6 +204,10 @@ const follow = async (target: Target, first: Session, id: string): Promise<RunEn
     if (session !== undefined) {
       const asked = await ask(session, "GET", `/runs/${id}?from=${reader.read}`).catch(
         (error: unknown) => {
+          if (isRefused(error)) {
+            session?.close();
+            throw error;
+          }
           if (error instanceof ComputerAnswer && error.status === 404) {
             throw new ComputerFailure(
               `The computer has no output for run ${id}. Its result is unknown.`,
@@ -456,7 +464,7 @@ const get = async (target: Target, from: string, to: string | undefined): Promis
 
 const askWindow = (session: Parameters<typeof ask>[0]) =>
   ask(session, "GET", "/window?own").catch((error: unknown) => {
-    if (error instanceof ComputerAnswer && error.status === 409) throw error;
+    if (isRefused(error) || (error instanceof ComputerAnswer && error.status === 409)) throw error;
     throw new ComputerFailure(
       "No app is open there. Open one with computer open <app>; a render or a headless browser makes its own pictures (computer get).",
       66,
@@ -512,6 +520,7 @@ const unlessStopped = async (target: Target, coming: Promise<number>): Promise<n
   try {
     return await coming;
   } catch (error) {
+    if (isRefused(error)) throw error;
     const session = await openLink(target.socket);
     const state = session && askJson<HostState>(session, "GET", "/state");
     const computer = (await state?.catch(() => undefined))?.computer;
@@ -524,16 +533,39 @@ const unlessStopped = async (target: Target, coming: Promise<number>): Promise<n
 /** What touches no connected computer, or is the computer's own end of its link. */
 const FOR_ANYBODY: ReadonlySet<string> = new Set(["help", "usage", "setup", "attach"]);
 
-const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promise<number> => {
+const runComputer = async (
+  args: ReadonlyArray<string>,
+  baseDir: string,
+  who: typeof readWork,
+): Promise<number> => {
   const paths = computerPaths(baseDir);
   const { on, command } = parseComputerCall(args);
   const kept = readComputerRecords(paths);
+  const allowed: ComputerRecord[] = [];
   const reaches = kept.unreadable || kept.computers.length > 0;
   // A computer that is away has no socket to refuse at; with none kept, anybody hears how to connect one.
-  if (reaches && !FOR_ANYBODY.has(command._tag) && !isOwnWork(cgroupHere())) {
-    throw new ComputerFailure(NOT_OWN_WORK_WORDS, NOT_ALLOWED_EXIT);
+  const target = () => targetOf(paths, kept.computers, on);
+  if (!FOR_ANYBODY.has(command._tag) && reaches) {
+    const work = await who(paths.stateDir);
+    if (!work || !isOwnWork(work.cgroup))
+      throw new ComputerFailure(NOT_OWN_WORK_WORDS, NOT_ALLOWED_EXIT);
+    const refuse = (words: string) => {
+      if (command._tag !== "status") throw new ComputerFailure(words, NOT_ALLOWED_EXIT);
+      console.error(words);
+    };
+    if (kept.unreadable) refuse(RECORDS_UNREAD_WORDS);
+    const records = command._tag === "status" ? kept.computers : [target().record];
+    for (const record of records) {
+      const person = computerPerson(record);
+      const denied = refusedWork(paths.stateDir, work, person);
+      if (denied) {
+        refuse(refusalWords(record.computer.name, denied.why, denied.active));
+      } else {
+        allowed.push(record);
+      }
+    }
+    if (allowed.length === 0) return NOT_ALLOWED_EXIT;
   }
-  const target = () => targetOf(paths, on);
   switch (command._tag) {
     case "help":
       console.log(COMPUTER_HELP);
@@ -541,7 +573,7 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
     case "usage":
       throw new ComputerFailure(command.message, 64);
     case "status": {
-      const now = await report(paths);
+      const now = await report(paths, allowed);
       if (command.json) {
         console.log(JSON.stringify(now));
         return 0;
@@ -591,7 +623,7 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
     }
     case "forget": {
       const { record } = target();
-      const wasHere = await forgetComputer(paths, record.id);
+      const wasHere = await forgetFromCommand(paths, record.id);
       console.log(
         wasHere
           ? `${record.computer.name} is forgotten: this Mate's connection is removed from it.`
@@ -625,7 +657,7 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
         wasEnded(paths, hello.id),
       );
       return refused === 0
-        ? attach(hello, paths, () => ownerKept(`${baseDir}/userdata`), process.stdin, linkOut())
+        ? attach(hello, paths, () => ownerKept(paths.stateDir), process.stdin, linkOut())
         : refused;
     }
   }
@@ -635,9 +667,10 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
 export const runReportingFailure = async (
   args: ReadonlyArray<string>,
   baseDir: string,
+  who = readWork,
 ): Promise<number> => {
   try {
-    return await runComputer(args, baseDir);
+    return await runComputer(args, baseDir, who);
   } catch (cause) {
     if (cause instanceof FilesCut) {
       console.error(cause.message);

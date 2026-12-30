@@ -19,7 +19,10 @@ import * as Stream from "effect/Stream";
 import type { Principal, RunTrigger, ServerProvider } from "@t3tools/contracts";
 
 import { ServerConfig } from "../config.ts";
-import { writeServing } from "../mateServing.ts";
+import { makeTurnsAsked } from "./computer/turnsAsked.ts";
+import { providerThreadOf } from "../engine/MateEngine.ts";
+import { LoaderStateReader } from "./loaderState.ts";
+import { retainServingAsker, writeServing } from "../mateServing.ts";
 import * as ZeropsTakenTasks from "./ZeropsTakenTasks.ts";
 import {
   claimMessageAttachments,
@@ -32,6 +35,7 @@ import {
   LeaseRelease,
   LeaseTask,
   MateServing,
+  TurnsAsked,
   OriginAnswered,
   MessagePictures,
   PicturesRefused,
@@ -291,17 +295,34 @@ const zeropsAdapters = Layer.mergeAll(
   ),
 );
 
-/** Write the message and ask flag to the thread's serving file for zcp. */
+/** The thread's serving file for zcp; a zcp that reads one line alone is given that one (C-17). */
 const serverMateServing = Layer.effect(
   MateServing,
-  Effect.map(ServerConfig, (config) =>
-    MateServing.of({
-      tell: ({ thread, message, asks }) =>
-        writeServing(config.stateDir, thread, { message, asks }).pipe(
-          Effect.provide(NodeServices.layer),
-        ),
-    }),
-  ),
+  Effect.gen(function* () {
+    const { stateDir } = yield* ServerConfig;
+    const status = yield* LoaderStateReader;
+    const supportsAsker = Effect.map(
+      status.current,
+      (current) =>
+        current.kind === "read" &&
+        current.state.capabilities["zcp"]?.includes("serving-ask") === true,
+    );
+    return MateServing.of({
+      tell: ({ thread, message, asks, askedBy }) =>
+        Effect.flatMap(supportsAsker, (supported) =>
+          writeServing(
+            stateDir,
+            thread,
+            supported ? { message, asks, askedBy } : { message, asks: false },
+          ),
+        ).pipe(Effect.provide(NodeServices.layer)),
+      retain: (id, generation, askedBy, starting) =>
+        Effect.gen(function* () {
+          const restore = starting && askedBy !== null && (yield* supportsAsker);
+          yield* retainServingAsker(stateDir, providerThreadOf(id, generation), askedBy, restore);
+        }).pipe(Effect.provide(NodeServices.layer)),
+    });
+  }),
 );
 
 /** What this Mate's agents drew, from the designs' own record of it (`AgentDraws`). */
@@ -325,5 +346,9 @@ export const engineAdaptersLayer = Layer.mergeAll(
   serverThreadResume,
   serverProviderUsage,
   serverMateServing,
+  Layer.effect(
+    TurnsAsked,
+    Effect.flatMap(ServerConfig, (config) => makeTurnsAsked(config.stateDir)),
+  ).pipe(Layer.provide(NodeServices.layer)),
   serverDesignWrites,
 );

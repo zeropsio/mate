@@ -2330,6 +2330,9 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
               options.homeDir,
               session.runtimeEnv,
             );
+            delete terminalEnv.MATE_THREAD;
+            if (session.person === null) delete terminalEnv.MATE_OPENED_BY;
+            else terminalEnv.MATE_OPENED_BY = session.person;
             const spawnResult = yield* trySpawn(shellCandidates, terminalEnv, session);
             ptyProcess = spawnResult.process;
             startedShell = spawnResult.shellLabel;

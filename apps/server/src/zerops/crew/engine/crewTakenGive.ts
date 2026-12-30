@@ -72,7 +72,7 @@ export const makeCrewTakenGive = (doors: CrewTakenGiveDoors): CrewTakenGive => {
         yield* Effect.logWarning("crew: a take's crew could not be read", { taskId: task.id });
         return false;
       }
-      const principal: TurnPrincipal = { kind: "crew", startedBy };
+      const principal = { kind: "crew", startedBy, askedBy: startedBy } as const;
       const had = yield* doors.readFiles(take.crewId);
       const definition = parseCrewHome("crew", had.files).definition;
       if (definition === undefined) {

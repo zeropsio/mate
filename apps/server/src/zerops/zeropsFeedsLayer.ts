@@ -13,6 +13,7 @@
  * them, their sign-out cancels its sessions, and the turn gate reads them.
  */
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
@@ -38,6 +39,9 @@ import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
 import * as ZeropsAgentFlagModule from "./ZeropsAgentFlag.ts";
 import * as ZeropsAgentLoginModule from "./ZeropsAgentLogin.ts";
 import * as ZeropsAutomationModule from "./ZeropsAutomation.ts";
+import { readComputerRecords } from "./computer/attach.ts";
+import { computerPaths } from "./computer/record.ts";
+import { otherOpen, readTurnsAsked, reason } from "./computer/turnsAsked.ts";
 import { goAheadVerb } from "./computer/goAheadVerb.ts";
 import * as ZeropsBrowserStreamModule from "./ZeropsBrowserStream.ts";
 import * as ZeropsComputerEntryModule from "./ZeropsComputerEntry.ts";
@@ -401,6 +405,9 @@ const GoAheadVerbLive = Layer.effectDiscard(
     const engine = yield* MateEngine;
     const policies = yield* ThreadToolPolicyRegistry;
     const computers = yield* ZeropsComputersModule.ZeropsComputers;
+    const config = yield* ServerConfig;
+    const paths = computerPaths(config.baseDir);
+    const fs = yield* FileSystem.FileSystem;
     const runOf = (conversation: string) =>
       Effect.result(engine.conversation(ConversationId.make(conversation)));
     // Nobody knows what runs where it cannot be read, so the word said for the work is over too.
@@ -417,12 +424,21 @@ const GoAheadVerbLive = Layer.effectDiscard(
           conversation: conversationOfThread(threadId),
           run: (conversation) =>
             Effect.gen(function* () {
-              const view = yield* runOf(conversation);
-              if (Result.isFailure(view)) return "unread" as const;
-              const id = view.success?.activeRun?.id;
-              if (id === undefined || engine.saidInRun === undefined) return undefined;
-              return { id, said: yield* engine.saidInRun(ConversationId.make(conversation), id) };
+              if (!engine.activeWords) return "unreadable" as const;
+              const active = yield* engine.activeWords(ConversationId.make(conversation));
+              if (!active || active === "unreadable") return active;
+              const { run, said } = active;
+              const turns = yield* readTurnsAsked(config.stateDir, conversation).pipe(
+                Effect.provideService(FileSystem.FileSystem, fs),
+              );
+              if (turns === "unreadable") return turns;
+              const blocker = otherOpen(turns, run.askedBy);
+              if (blocker) return { id: run.id, askedBy: null, ...blocker, said };
+              if (!turns.some((turn) => turn.run === run.id && turn.to === null))
+                return "unreadable" as const;
+              return { id: run.id, askedBy: run.askedBy, why: reason(run), said };
             }),
+          computers: Effect.sync(() => readComputerRecords(paths)),
           give: computers.goAhead,
           takeBack: computers.takeBack,
           settle,

@@ -38,9 +38,10 @@ import {
   type OwnerActor,
   type StepFailure,
 } from "./ConversationActor.ts";
+import { MateServing, TurnsAsked } from "./ports.ts";
 import type { Envelope } from "./domain/command.ts";
 import { conversationDomain } from "./conversationDomain.ts";
-import type { ConversationState } from "./domain/state.ts";
+import { activeRun, closedByKey, runOfTurn, type ConversationState } from "./domain/state.ts";
 import {
   makeUpdateAdmission,
   makeUpdateHold,
@@ -83,6 +84,7 @@ export interface OwnerHandle<S, C, E> {
 }
 
 export interface ConversationsShape {
+  readonly afterCommit: (owner: ConversationId) => Effect.Effect<void, EngineStoreError>;
   readonly updateAdmission?: UpdateAdmission;
   readonly updateHold?: UpdateHold;
   readonly inventoryChanges: Stream.Stream<"writers" | "settled">;
@@ -180,8 +182,112 @@ const makeConversations = Effect.fn("makeConversations")(function* (
   const turnChanges = yield* PubSub.unbounded<void>();
   /** Whether a run or a crew's work works may have moved: the turn reads again. */
   const turnMoved = Effect.asVoid(PubSub.publish(turnChanges, undefined));
-  const watchConversation = (owner: ConversationId, events: ReadonlyArray<KnownEngineEvent>) =>
+  const turns = yield* Effect.serviceOption(TurnsAsked);
+  const serving = yield* Effect.serviceOption(MateServing);
+  const withHelpers: typeof conversationDomain = {
+    ...conversationDomain,
+    decide: (state, envelope, now) => {
+      const input: Envelope =
+        envelope.command._tag === "Stop" &&
+        Option.isSome(turns) &&
+        turns.value.hasWokenHelper(envelope.conversationId)
+          ? { ...envelope, wokenHelper: true }
+          : envelope;
+      return conversationDomain.decide(state, input, now);
+    },
+  };
+  const watchConversation = (
+    owner: ConversationId,
+    events: ReadonlyArray<KnownEngineEvent>,
+    state: ConversationState,
+    command: Envelope["command"],
+    now: number,
+  ) =>
     Effect.gen(function* () {
+      if (Option.isSome(turns)) {
+        const openings = [];
+        // A filed turn may end without ending the run that holds its items.
+        const filedEnds = [];
+        const helpers: Array<Parameters<TurnsAsked["Service"]["changed"]>[3]["helpers"][number]> =
+          [];
+        let sessionClosed = false;
+        if (command._tag === "ProviderSignals" && command.sessionId === state.session?.id) {
+          // The state is after the batch. A helper can wake just before its turn ends in that batch.
+          let active = state.activeRunId;
+          for (let i = command.signals.length - 1; i >= 0; i--) {
+            const signal = command.signals[i]!;
+            if (signal.kind === "work-upserted" && signal.workKind === "helper") {
+              const open = Object.values(state.items).find((item) => item.key === signal.work);
+              helpers.push({
+                work: signal.work,
+                alive: WORK_ALIVE.has(signal.status),
+                active,
+                run: open?.runId ?? closedByKey(state, signal.work)?.runId ?? null,
+                woken: open === undefined,
+                ...(signal.helper === undefined ? {} : { by: signal.helper }),
+              });
+            } else if (signal.kind === "work-handed") {
+              const run = signal.turn === undefined ? undefined : runOfTurn(state, signal.turn);
+              helpers.push({
+                active: run?.id ?? null,
+                restricted:
+                  run?.filed?.some((f) => f.turn === signal.turn && f.restricted) === true,
+                ...(signal.helper === undefined ? {} : { by: signal.helper }),
+              });
+            } else if (signal.kind === "turn-ended") {
+              const run = runOfTurn(state, signal.turn);
+              if (run?.filed?.some((f) => f.turn === signal.turn)) filedEnds.push(run.id);
+              else active = run?.id ?? null;
+            } else if (signal.kind === "turn-started") {
+              active = null;
+            }
+          }
+          helpers.reverse();
+        }
+        let changed = false;
+        for (const event of events) {
+          if (event._tag === "RunStarted" || event._tag === "TurnFiled") {
+            const signal =
+              command._tag === "ProviderSignals"
+                ? command.signals.find((s) => s.kind === "turn-started" && s.turn === event.turn)
+                : undefined;
+            openings.push({
+              run: event.runId,
+              from: signal?.kind === "turn-started" ? (signal.openedAt ?? event.at) : event.at,
+              filed: event._tag === "TurnFiled",
+              restricted:
+                event._tag === "TurnFiled" &&
+                state.runs[event.runId]?.filed?.some(
+                  (filed) => filed.turn === event.turn && filed.restricted,
+                ) === true,
+            });
+          } else if (event._tag === "SessionClosed") {
+            sessionClosed = true;
+          } else if (
+            event._tag === "RunEnded" ||
+            event._tag === "RunRequeued" ||
+            event._tag === "RequestAnswered" ||
+            (event._tag === "ItemOpened" &&
+              event.body.kind === "person" &&
+              event.body.delivery.state === "steered")
+          )
+            changed = true;
+        }
+        if (changed || openings.length || filedEnds.length || helpers.length || sessionClosed) {
+          const active = activeRun(state);
+          const starting = openings.some(({ run, filed }) => !filed && run === active?.id);
+          yield* turns.value.changed(
+            owner,
+            state,
+            now,
+            { openings, filedEnds, helpers, sessionClosed },
+            (askedBy) =>
+              Option.isSome(serving)
+                ? serving.value.retain(owner, state.threadGeneration, askedBy, starting)
+                : Effect.void,
+          );
+        }
+      }
       yield* watchCommit(sql, owner, events);
       for (const event of events) {
         if (event._tag === "RunEnded") yield* PubSub.publish(runEnds, owner);
@@ -223,13 +329,20 @@ const makeConversations = Effect.fn("makeConversations")(function* (
           });
         }
         return (yield* makeOwnerActor(
-          domain,
+          domain === conversationDomain ? withHelpers : domain,
           owner,
           storeOf(domain),
           signals,
           options.mailboxCapacity === undefined ? {} : { mailboxCapacity: options.mailboxCapacity },
           domain === conversationDomain
-            ? (events) => watchConversation(owner, events as ReadonlyArray<KnownEngineEvent>)
+            ? (events, _outbox, state, command, now) =>
+                watchConversation(
+                  owner,
+                  events as ReadonlyArray<KnownEngineEvent>,
+                  state,
+                  command,
+                  now,
+                )
             : domain.kind === "crew"
               ? (_events, outboxChanged) => (outboxChanged ? turnMoved : Effect.void)
               : undefined,
@@ -355,6 +468,7 @@ const makeConversations = Effect.fn("makeConversations")(function* (
               },
           ),
         ),
+    afterCommit: (owner) => withActor(owner, (held) => held.afterCommit),
     state: conversations.state,
     subscribe: conversations.subscribe,
     read: (owner) => {

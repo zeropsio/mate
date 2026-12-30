@@ -245,7 +245,7 @@ it("ED-TOOLSREPORTS: Tools replaced under a self-turning agent close its session
   expect(turnDue(state)).toHaveLength(1);
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | ? { ...state, reportsDue: state.reportsDue.slice(1) } → ? { ...state, reportsDue: [] }
+// witness: apps/server/src/engine/domain/evolve.ts | reportsDue: state.reportsDue.slice(1), → reportsDue: [],
 it("ED79: Each turn the agent opens itself takes one finished result and the rest stay due, unless the turn reports several at once", () => {
   const both = [
     ...selfTurning,
@@ -529,6 +529,7 @@ it("ED-OWNTURNSENDING: A turn the agent opens itself while a run's message is on
     expect(filedUnder(log)).toMatchObject({ "on it": r(2), answer: r(2) });
     expect(state.runs[r(2)]).toMatchObject({
       trigger: row.trigger,
+      askedBy: "ana",
       turn: T(2),
       providerTurnId: "t2",
       maintenance: false,
@@ -871,7 +872,7 @@ it("ED-DUESENDING: Work that finishes while a run's message is on its way is due
   expect(Object.keys(state.runs)).toEqual([r(1), r(2)]);
 });
 
-// witness: apps/server/src/engine/domain/decide.ownTurns.ts | markStarted(b, b.run(run.id), providerTurnId, turn, ready ? "steered" : "in-turn", true); → markStarted(b, b.run(run.id), providerTurnId, turn, ready ? "steered" : "in-turn");
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | wokenBy?.length ? "from-work" : true, → false,
 it("ED-JOINTAKES: A turn the agent opens itself on a finished result while a person's message waits takes that result, as any turn of its own does, and the message runs in it; breaks: the result the turn took stays due and the agent's next own turn is taken for Ana's run", () => {
   const { state } = play(
     [turnOver(T(1)), jobDone, { command: send("next"), by: bo }, ownTurn("x1", ["job"])],

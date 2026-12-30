@@ -3,7 +3,8 @@
  * The file zcp reads to know which HQ Mate message a provider thread's turn serves
  * (`ZCP_SERVING_FILE`): the bare message id on its first line, or empty for a turn serving none,
  * and `ask` on a second line when that message is another Mate's ask the turn answers (an answer's,
- * a follow-up's or a notice's turn chains to its message but answers nobody). One file per thread
+ * a follow-up's or a notice's turn chains to its message but answers nobody). Line three names the
+ * person who asked for the turn while that person is known. One file per thread
  * under the server's state directory, replaced whole by a rename so zcp never reads half.
  *
  * Beside it stands `<that file>.unread` for an agent whose running turn takes a person's message in:
@@ -30,19 +31,25 @@ import { readTomlServers } from "./zerops/mcp/mcpToml.ts";
 export const servingFileOf = (stateDir: string, thread: string): string =>
   `${stateDir}/mate-serving/${encodeURIComponent(thread)}`;
 
-/** What a serving file holds: the message id, and `ask` below it for an ask's turn. */
-export const servingContents = (served: { readonly message: string; readonly asks: boolean }) =>
-  served.asks && served.message !== "" ? `${served.message}\nask` : served.message;
+interface Served {
+  readonly message: string;
+  readonly asks: boolean;
+  readonly askedBy?: string | null;
+}
+
+/** What a serving file holds; a line is there only while what it says is known. */
+export const servingContents = ({ message, asks, askedBy }: Served) => {
+  if (/[\r\n]/u.test(message)) return "";
+  const ask = asks && message !== "";
+  if (!askedBy || /[\r\n]/u.test(askedBy)) return ask ? `${message}\nask` : message;
+  return `${message}\n${ask ? "ask" : ""}\n${askedBy}`;
+};
 
 /**
  * Writes the thread's serving file; `false`, logged, when it could not be written, so the turn
  * does not start on what zcp would read from an earlier one.
  */
-export const writeServing = (
-  stateDir: string,
-  thread: string,
-  served: { readonly message: string; readonly asks: boolean },
-) =>
+export const writeServing = (stateDir: string, thread: string, served: Served) =>
   writeFileStringAtomically({
     filePath: servingFileOf(stateDir, thread),
     contents: servingContents(served),
@@ -55,6 +62,28 @@ export const writeServing = (
       ),
     ),
   );
+
+/** Only a new turn may restore an asker after a mixed turn. */
+export const retainServingAsker = Effect.fnUntraced(function* (
+  stateDir: string,
+  thread: string,
+  askedBy: string | null,
+  starting = false,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = servingFileOf(stateDir, thread);
+  const contents = yield* fs
+    .readFileString(path)
+    .pipe(Effect.catch((error) => Effect.succeed(error.reason._tag === "NotFound" ? "" : null)));
+  if (contents !== null) {
+    const [message = "", flag, asker] = contents.split("\n");
+    const next = starting || asker === askedBy ? askedBy : null;
+    if ((asker || null) === next) return;
+    if (yield* writeServing(stateDir, thread, { message, asks: flag === "ask", askedBy: next }))
+      return;
+  }
+  yield* fs.remove(path, { force: true }).pipe(Effect.ignore({ log: true }));
+});
 
 /** Where zcp reads whether a person's message waits for the thread's agent. */
 export const unreadFileOf = (stateDir: string, thread: string): string =>

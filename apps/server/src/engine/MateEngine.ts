@@ -12,6 +12,7 @@ import type * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
 import type { RecordText } from "./read/recordTexts.ts";
+import type { RunRecord } from "./domain/state.ts";
 import type { SaidInRun } from "./read/saidInRun.ts";
 import type { ScheduleProposals } from "./read/scheduleAsks.ts";
 import type { SendCards } from "./read/sendCards.ts";
@@ -66,6 +67,7 @@ export {
   rowStateOf,
   waitedOn,
 } from "./read/conversationRow.ts";
+export { person as askerOf } from "./domain/askedBy.ts";
 export { turnStateOfEnd } from "./read/runState.ts";
 
 /** Session identity for the engine's provider wiring. */
@@ -242,8 +244,15 @@ export interface MateEngineService {
    * those of its runs at work; none when they cannot be read now.
    */
   readonly drawingItems?: (id: ConversationId) => Effect.Effect<ReadonlyArray<Item>>;
-  /** What the person said into a run in their own words; none when it cannot be read now. */
-  readonly saidInRun?: (id: ConversationId, run: RunId) => Effect.Effect<ReadonlyArray<SaidInRun>>;
+  /** What the person said into the active run, or undefined between runs. */
+  readonly activeWords?: (id: ConversationId) => Effect.Effect<
+    | {
+        run: Pick<RunRecord, "id" | "askedBy" | "trigger" | "principal" | "personBody">;
+        said: ReadonlyArray<SaidInRun>;
+      }
+    | "unreadable"
+    | undefined
+  >;
   /** A committed writer change, or the settle of a turn or a helper. */
   readonly inventoryChanges?: Stream.Stream<"writers" | "settled">;
   /** The conversation whose run ended, each time one does, a crewmate's included. */

@@ -13,7 +13,7 @@ import * as NodeNet from "node:net";
 import { endKey } from "./entry.ts";
 import { type ComputerPaths, decodeComputerRecord } from "./record.ts";
 import type { HostState } from "./wire.ts";
-import { NOT_OWN_WORK, WINDOW } from "./wire.ts";
+import { NOT_THEIR_WORK, NOT_OWN_WORK, WINDOW } from "./wire.ts";
 
 /** The program this release runs on the computer, packed beside the server's own bundle. */
 const PROGRAM = new URL("./computer-program.mjs", import.meta.url);
@@ -84,6 +84,15 @@ export const isRefused = (error: unknown): boolean =>
 export const saidWhy = (body: string): string => {
   try {
     const why: unknown = JSON.parse(body);
+    if (
+      typeof why === "object" &&
+      why !== null &&
+      "error" in why &&
+      why.error === NOT_THEIR_WORK &&
+      "message" in why &&
+      typeof why.message === "string"
+    )
+      return why.message;
     return typeof why === "string" ? why : body;
   } catch {
     return body;
@@ -184,18 +193,32 @@ const endKeysOf = (paths: ComputerPaths, id: string, at: number) => {
  */
 export const sendAway = async (paths: ComputerPaths, id: string): Promise<boolean> => {
   endComputer(paths, id);
+  return askForget(paths, id).catch(() => false);
+};
+
+const askForget = async (paths: ComputerPaths, id: string) => {
   const session = await openLink(paths.socket(id));
   if (session === undefined) return false;
   const late = setTimeout(() => session.destroy(), FORGET_WAIT_MS);
   try {
     await askJson(session, "POST", "/forget");
     return true;
-  } catch {
+  } catch (error) {
+    if (isRefused(error)) throw error;
     return false;
   } finally {
     clearTimeout(late);
     session.close();
   }
+};
+
+/** A command waits for the socket to refuse before it changes anything here. */
+export const forgetFromCommand = async (paths: ComputerPaths, id: string) => {
+  const at = Date.now();
+  const here = await askForget(paths, id);
+  endKeysOf(paths, id, at);
+  endComputer(paths, id);
+  return here;
 };
 
 /** The person forgets this computer, wherever they press it: its key ends with it. */
@@ -243,7 +266,14 @@ export const openCurrentLink = async (socket: string): Promise<CurrentLink | und
   const digest = digestOf(program);
   if (link.state.program === digest || updateWaits(link.state, digest)) return link;
   // It ends to start again as the new one, and may take the link with it before it answers.
-  await ask(link.session, "PUT", "/program", (stream) => stream.end(program)).catch(() => {});
+  await ask(link.session, "PUT", "/program", (stream) => stream.end(program)).catch(
+    (error: unknown) => {
+      if (isRefused(error)) {
+        link.session.close();
+        throw error;
+      }
+    },
+  );
   link.session.close();
   for (const since = Date.now(); Date.now() - since < UPDATE_WAIT_MS;) {
     await new Promise((resolve) => setTimeout(resolve, 500));

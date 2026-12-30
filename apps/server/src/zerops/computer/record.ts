@@ -56,6 +56,7 @@ export const computerPaths = (baseDir: string) => {
   const dir = `${baseDir}/computers`;
   return {
     dir,
+    stateDir: `${baseDir}/userdata`,
     record: (id: string) => `${dir}/${id}.json`,
     socket: (id: string) => `${dir}/${id}.sock`,
     /** Which directory of the Mate has which name on that computer. */
@@ -141,13 +142,19 @@ const listed = (kept: ReadonlyArray<ComputerRecord>): string =>
     )
     .join(", ");
 
+/** Those a command that names none may mean: a computer that is nobody's takes no work, so it leaves the others clear. */
+export const reachable = (kept: ReadonlyArray<ComputerRecord>): ReadonlyArray<ComputerRecord> => {
+  const known = kept.filter(({ person }) => person?.trim());
+  return known.length > 0 ? known : kept;
+};
+
 /** Which computer a command is for, or why that cannot be told; never a guess between two. */
 export const chooseComputer = (
   kept: ReadonlyArray<ComputerRecord>,
   on: string | undefined,
 ): ComputerRecord | { readonly refused: string; readonly exitCode: number } => {
   if (kept.length === 0) return { refused: NONE_TEXT, exitCode: NONE_EXIT };
-  const byName = on === undefined ? kept : kept.filter(named(on));
+  const byName = on === undefined ? reachable(kept) : kept.filter(named(on));
   const meant =
     on === undefined || byName.length > 0
       ? byName

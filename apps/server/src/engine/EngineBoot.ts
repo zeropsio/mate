@@ -50,7 +50,7 @@ import { RECOVERED_COMMAND_PREFIX } from "./domain/ids.ts";
 import { tailOf } from "./domain/state.ts";
 import { makeEffectWorker } from "./outbox/EffectWorker.ts";
 import { OwnerDomains } from "./owners.ts";
-import { RestartEvidence } from "./ports.ts";
+import { RestartEvidence, TurnsAsked } from "./ports.ts";
 import { bootFolds, type BootFolds, type FoldRead } from "./bootFolds.ts";
 import { EngineStoreError, dropOtherSnapshots } from "./store/EngineStore.ts";
 import { TurnPump } from "./pump/TurnPump.ts";
@@ -158,6 +158,8 @@ export const bootEngine = (bootId: BootId) =>
     );
     const reconcileAt = yield* Clock.currentTimeMillis;
     const { deferred, ...reconciled } = yield* worker.reconcileAtBoot(restartFor, lastWordsFor);
+    const turns = yield* Effect.serviceOption(TurnsAsked);
+    if (Option.isSome(turns)) yield* turns.value.boot(startedAt, conversations.state);
     yield* closeUnnamedStarts;
     const endedAt = yield* Clock.currentTimeMillis;
     const report = {
