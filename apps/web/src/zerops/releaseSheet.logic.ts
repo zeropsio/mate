@@ -45,7 +45,12 @@ import {
   type NamingWords,
   type SettingLine,
 } from "@t3tools/client-runtime/zerops/phaseWords";
-import { effectsWithReasons, flowVerbLabel, gitTagPushes } from "@t3tools/client-runtime/zerops";
+import {
+  RELEASE_CHECKING,
+  effectsWithReasons,
+  flowVerbLabel,
+  gitTagPushes,
+} from "@t3tools/client-runtime/zerops";
 import { vaultWrittenAt, type VaultView, type VaultWrite } from "@t3tools/client-runtime/data";
 import type { ValueGap } from "@t3tools/client-runtime/zerops/stageLacks";
 import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
@@ -96,8 +101,7 @@ export const servicePlanUnanswered = (failure: string | undefined): boolean =>
 
 /**
  * Why the review of the release failed, for the sheet; `undefined` while it may still answer. One
- * nobody answered is asked again by itself, so it fails only once the wait for it `expired`: a
- * release pressed meanwhile stays pressed.
+ * nobody answered is asked again by itself, so it fails only once the wait for it `expired`.
  */
 export function releasePlanFailure(
   view: ReturnType<typeof useReleaseServicePlan>["view"],
@@ -674,15 +678,9 @@ export function valuesHoldWords(lacking: ReadonlyArray<ReleaseValueStep>): strin
     : `Add ${listWords(keys)} first`;
 }
 
-/**
- * Whether the release can be pressed now: one answer for its slide and for the press itself.
- * Never dead: one made while what it releases is still read goes once it is read, if still
- * allowed; one held is drawn held and, pressed, says why; only a release on its way holds it.
- */
+/** The slide and the press both require the review on screen. */
 export type ReleasePressState =
   | { readonly kind: "ready" }
-  /** Its candidate's review, HQ's plan or production's vault is still read. */
-  | { readonly kind: "awaits-review" }
   /** A release of this review is on its way: no other is sent. */
   | { readonly kind: "on-its-way" }
   | { readonly kind: "held"; readonly why: string };
@@ -700,7 +698,7 @@ export function releasePressState(input: {
 }): ReleasePressState {
   if (input.running) return { kind: "on-its-way" };
   if (input.versionError !== undefined) return { kind: "held", why: input.versionError };
-  if (input.reading) return { kind: "awaits-review" };
+  if (input.reading) return { kind: "held", why: RELEASE_CHECKING };
   if (!input.gate.allowed) return { kind: "held", why: input.gate.reason };
   if (input.lacking.length > 0) return { kind: "held", why: valuesHoldWords(input.lacking) };
   return { kind: "ready" };

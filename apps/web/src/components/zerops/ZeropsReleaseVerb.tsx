@@ -1,4 +1,6 @@
+import { useInNearView } from "~/hooks/useInNearView";
 import { useProjectRelease } from "~/zerops/projectDoor";
+import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useCallback, useMemo } from "react";
 import { flowVerbKey, flowVerbLabel } from "@t3tools/client-runtime/zerops";
@@ -66,8 +68,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
 /**
  * The door to the next release's review where the projects page draws a project's next step:
  * the same review every other door opens (R1). `label` is the step's own words. The page draws it
- * only where navigation offers the release (`releaseOffers`), so it holds no application's Work:
- * the review it opens holds that.
+ * only where navigation offers the release (`releaseOffers`), and holds the review while the card is in view.
  */
 export function ZeropsReleaseVerb({
   groupId,
@@ -79,16 +80,21 @@ export function ZeropsReleaseVerb({
   const { pending } = useFlowVerbs();
   const openReview = useOpenReview();
   const releasing = pending.has(flowVerbKey({ kind: "release", groupId }));
+  const { ref, near } = useInNearView<HTMLButtonElement>();
   // A card's own solid button, as a change's *Review* is beside it: one look for what waits on you.
   return (
-    <Button
-      data-zerops-primary-action={REVIEW_RELEASE_LABEL}
-      onClick={(event) => {
-        openReview({ kind: "release", groupId }, { from: event.currentTarget });
-      }}
-    >
-      {releasing ? flowVerbLabel("release", true) : label}
-    </Button>
+    <>
+      {near ? <ReleaseAhead groupId={groupId} /> : null}
+      <Button
+        data-zerops-primary-action={REVIEW_RELEASE_LABEL}
+        ref={ref}
+        onClick={(event) => {
+          openReview({ kind: "release", groupId }, { from: event.currentTarget });
+        }}
+      >
+        {releasing ? flowVerbLabel("release", true) : label}
+      </Button>
+    </>
   );
 }
 

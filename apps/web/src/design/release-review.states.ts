@@ -54,10 +54,6 @@ export default {
       label: "Release · the plan read for 4 s: what HQ's review reads",
     },
     {
-      id: "release-reading-late",
-      label: "Release · the plan read for 20 s: later than usual, with Try again",
-    },
-    {
       id: "release-head-moved",
       label:
         "Release · main moved under the review: Mate checks what goes out again, the new head's changes",

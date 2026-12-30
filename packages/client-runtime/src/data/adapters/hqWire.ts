@@ -56,9 +56,12 @@ export function makeHqWire(
     ...(api.reviewRelease === undefined
       ? {}
       : {
-          releaseReview: (input: import("../families/hqReleaseReview.ts").ReleaseReviewRequest) =>
+          releaseReview: (
+            input: import("../families/hqReleaseReview.ts").ReleaseReviewRequest,
+            prepared: boolean,
+          ) =>
             Effect.tryPromise({
-              try: (signal) => api.reviewRelease!(input.appId, input.request, signal),
+              try: (signal) => api.reviewRelease!(input.appId, input.request, signal, prepared),
               catch: classifyHqCall,
             }),
         }),

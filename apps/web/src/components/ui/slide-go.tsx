@@ -2,7 +2,7 @@
 
 import { Slider as SliderPrimitive } from "@base-ui/react/slider";
 import { ChevronDownIcon, ChevronsRightIcon, GlobeIcon } from "lucide-react";
-import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useState, type CSSProperties, type KeyboardEvent } from "react";
 
 import { Swap } from "~/components/Swap";
 import { cn } from "~/lib/utils";
@@ -25,8 +25,6 @@ export interface SlideGoRun {
   readonly at?: number | undefined;
   /** The steps the line counts: it is cut into as many. */
   readonly parts?: number | undefined;
-  /** A press after its words, where it waits longer than it should. */
-  readonly action?: ReactNode;
   /** Its steps, shown or folded by a press on it. */
   readonly steps?: { readonly open: boolean; readonly onOpen: (open: boolean) => void } | undefined;
 }
@@ -37,7 +35,7 @@ export interface SlideGoRun {
  * slid again. `slid`: the dark track it was slid on, its handle at the globe, fades from over it.
  */
 function SlideRun({
-  run: { words, beside, at, parts, action, steps },
+  run: { words, beside, at, parts, steps },
   slid,
 }: {
   readonly run: SlideGoRun;
@@ -60,7 +58,6 @@ function SlideRun({
           <span className="block truncate">{words}</span>
         </Swap>
       </span>
-      {action}
       {beside === undefined ? null : (
         <span className="shrink-0 text-line text-muted-foreground tabular-nums">{beside}</span>
       )}
@@ -120,14 +117,13 @@ function SlideRun({
  * takes its room, as tall: nothing under or over it moves until it ends.
  */
 export function SlideGo({
-  label,
-  words,
   run,
-  held = false,
-  reading,
+  confirmation,
   onGo,
-  onHeld,
+  ...track
 }: {
+  /** A change to what the person confirms ends a slide in progress. */
+  readonly confirmation?: string | undefined;
   /** What it does, as a screen reader hears it. */
   readonly label: string;
   /** The words on the track. */
@@ -141,13 +137,33 @@ export function SlideGo({
   /** Held, a press, a drag or a key on the handle: the caller says why it does not go. */
   readonly onHeld?: (() => void) | undefined;
 }) {
-  const [position, setPosition] = useState(0);
   const [slid, setSlid] = useState(false);
+  if (run !== undefined) return <SlideRun run={run} slid={slid} />;
+  return (
+    <SlideTrack
+      {...track}
+      key={confirmation}
+      onGo={() => {
+        setSlid(true);
+        onGo();
+      }}
+    />
+  );
+}
+
+function SlideTrack({
+  label,
+  words,
+  held = false,
+  reading,
+  onGo,
+  onHeld,
+}: Parameters<typeof SlideGo>[0]) {
+  const [position, setPosition] = useState(0);
   // Its first place is no move: only a handle let go of glides back.
   const [moved, setMoved] = useState(false);
   const go = () => {
     setPosition(0);
-    setSlid(true);
     onGo();
   };
   const move = (event: Parameters<typeof slideConfirmNext>[1]) => {
@@ -156,7 +172,6 @@ export function SlideGo({
     if (next.confirmed) go();
     else setPosition(next.position);
   };
-  if (run !== undefined) return <SlideRun run={run} slid={slid} />;
   const onKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
     const acts = event.key === "Enter" || event.key === " ";
     if (!acts && !SLIDE_CONFIRM_KEYS.has(event.key)) return;

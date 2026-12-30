@@ -672,3 +672,42 @@ it.effect(
       expect(yield* read({ stage: {}, rollout: { jobs: "none" } })).toBeUndefined();
     }),
 );
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | prepared ? "?prepared=1" : "" → prepared ? "" : "?prepared=1"
+it.effect(
+  "AD-REVIEW-WIRE: Only the read ahead accepts a prepared plan and both reads keep the time Production was read",
+  () =>
+    Effect.gen(function* () {
+      const readAt = "2026-01-02T03:04:05Z";
+      const paths: string[] = [];
+      const api = hqAnswering(
+        200,
+        {
+          candidateKey: "candidate",
+          readAt,
+          hash: "a".repeat(64),
+          vault: { state: "known", gaps: [] },
+          operations: [],
+          tags: [],
+        },
+        (url) => paths.push(new URL(url).search),
+      );
+      const review = makeHqWire(api).releaseReview!;
+      for (const ahead of [true, false]) {
+        const plan = yield* review(
+          {
+            appId: "app",
+            request: {
+              candidateKey: "candidate",
+              tag: "v1.0.0",
+              groupHead: "a".repeat(40),
+              entries: [],
+            },
+          },
+          ahead,
+        );
+        expect(plan.readAt).toBe(readAt);
+      }
+      expect(paths).toEqual(["?prepared=1", ""]);
+    }),
+);

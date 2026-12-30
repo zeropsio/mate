@@ -119,6 +119,7 @@ import {
 import { CrewRestingTask } from "~/components/zerops/crew/CrewRestingTask";
 import { CrewsCard } from "./CrewsCard";
 import { useStandingGate, useProjectName } from "~/zerops/projectDoor";
+import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 import { ZeropsChangeReview } from "~/components/zerops/review/ZeropsChangeReview";
 import { MateMainPreviewPop } from "~/components/zerops/place/SitesPopovers";
 import { noticeDoor } from "~/lib/notices";
@@ -528,19 +529,22 @@ export function ProjectAppBar({
     release: parts.release,
   });
   return (
-    <AppBarView
-      bar={bar}
-      crewPopover={null}
-      here={here}
-      mate={null}
-      onBoard={parts.onBoard}
-      onProject={parts.onProject}
-      onReleaseSheet={parts.onReleaseSheet}
-      panelMenu={null}
-      project={projectName === null ? null : { name: projectName }}
-      releaseCard={parts.releaseCard}
-      tasks={NO_PANEL}
-    />
+    <>
+      <ReleaseAhead groupId={groupId} />
+      <AppBarView
+        bar={bar}
+        crewPopover={null}
+        here={here}
+        mate={null}
+        onBoard={parts.onBoard}
+        onProject={parts.onProject}
+        onReleaseSheet={parts.onReleaseSheet}
+        panelMenu={null}
+        project={projectName === null ? null : { name: projectName }}
+        releaseCard={parts.releaseCard}
+        tasks={NO_PANEL}
+      />
+    </>
   );
 }
 
@@ -832,6 +836,7 @@ export function MateAppBar({
   const barCrews = bar.crew?.crews;
   return (
     <>
+      {groupId === null ? null : <ReleaseAhead groupId={groupId} />}
       <AppBarView
         bar={bar}
         onTasksAskTaken={tasksAsk.take}

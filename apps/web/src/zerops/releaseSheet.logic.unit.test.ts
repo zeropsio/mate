@@ -24,13 +24,13 @@ const free = {
 const kindOf = (over: Partial<Parameters<typeof releasePressState>[0]>) =>
   releasePressState({ ...free, ...over }).kind;
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts |   if (input.reading) return { kind: "awaits-review" }; →   if (input.reading) return { kind: "held", why: "Checking what can be released…" };
-it("CDS-RELEASE-WAITS: A release pressed while its candidate's review or HQ's plan is still read waits for them and goes, and one the review refuses is held with HQ's reason; breaks: Release slid seconds after its sheet opened, held while the plan was read, and lost", () => {
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | if (input.reading) return { kind: "held", why: RELEASE_CHECKING }; → if (input.reading) return { kind: "ready" };
+it("CDS-RELEASE-WAITS: A slide while the plan is being read stays held and sends nothing when it arrives", () => {
   expect([
     kindOf({}),
     kindOf({ reading: true }),
     kindOf({ gate: { allowed: false, reason: "the review of the release blocks it." } }),
-  ]).toEqual(["ready", "awaits-review", "held"]);
+  ]).toEqual(["ready", "held", "held"]);
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | view.unanswered !== true || expired → true

@@ -7,6 +7,7 @@
  *
  * @module data/demand
  */
+import type { HqAppDetailFields } from "@t3tools/shared/hqStream";
 import { FAMILIES, familySpec } from "./families/index.ts";
 import {
   scopeOf,
@@ -37,6 +38,8 @@ export interface Registration {
 export interface DetailDemand {
   readonly family: Family;
   readonly listing?: string;
+  /** A release sheet opening or the marker that its page holds ahead of it. */
+  readonly review?: "open" | NonNullable<typeof HqAppDetailFields.releasePrepared.Type>;
   readonly ownerId: string;
 }
 

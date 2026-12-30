@@ -1457,8 +1457,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/zerops/useReleaseSheet.ts`,
       `${WEB}/zerops/releaseSheet.logic.ts`,
       `${WEB}/zerops/useReleaseAsk.ts`,
+      `${WEB}/zerops/useReleaseServicePlan.ts`,
     ],
     answer: [
+      "ReleaseAhead",
       "RELEASE_SHEET_WORDS",
       "RELEASE_ASK_WORDS",
       "ReleaseAskAct",
@@ -1513,7 +1515,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "wayOutStepPresses",
     ],
     derive: [],
-    read: "the web release and rollback surfaces read their application, flow, operations and prepared view through `useReleaseSheetRead`, `useReleaseSheetData` and `useRollbackSheetData`",
+    read: "the web release and rollback surfaces read their application, flow, operations and prepared view through `useReleaseSheetRead`, `useReleaseSheetData` and `useRollbackSheetData`; a place that opens the release sheet holds its review by `ReleaseAhead`",
   },
   {
     // Put live's two doors (production's row on the card and the page) and its one sheet read

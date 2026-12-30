@@ -1492,6 +1492,9 @@ export type HqMateParts = typeof HqMateParts.Type;
 /** Independent app-detail record values keyed by the fields below. */
 export const HqAppDetailFields = {
   problems: Schema.Array(HqProblem),
+  releasePrepared: Schema.NullOr(
+    Schema.Struct({ candidateKey: Schema.String, readAt: Schema.String }),
+  ),
   releases: Schema.Array(Release),
   repos: Schema.Array(RepoListEntry),
   /** The repositories started follows name, each by its newest start; absent for none. */

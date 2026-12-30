@@ -122,10 +122,12 @@ where a test sentence names that row, and updates the row in the same commit.
   point, "Claude compacts at" the point) and "Change when it compacts" opens the provider's settings. _Why:_ Reading a suggestion once is enough to clear its mark. You can
   decide to summarise later. _Held by:_ CS-CONTEXT-SEEN
 - A press is never dead. A change's Accept, Merge, Ask and Try again, on its card, its folded row,
-  its sheet and Needs you, and a release's slide, act on the one answer that draws them. Drawn while
-  what it acts on is still read (the change's HQ record, or that record lagging behind the Work that
-  draws the press; a release's candidate review or plan), the press stands enabled, shows on its way
-  at once and goes the moment that is read, if it is still offered; otherwise its outcome says why.
+  its sheet and Needs you act on the one answer that draws them. While the change's record is
+  still being read or lags behind Work, a press shows on its way at once. When the record arrives,
+  the press goes if still offered. Otherwise it says why.
+  A release needs a slide on the plan the person sees, since it can create paid services.
+  While the plan is being read, the slide stays held and remembers no press. If the request,
+  plan hash or missing vault values change, the handle returns to the start.
   While HQ compares the change with a main that just moved it offers no Accept or Merge: a press
   made then waits for that and goes, or says it is still being compared.
   Held for any other reason (HQ away, no account connection yet, not offered, the release's gate),
@@ -136,12 +138,10 @@ where a test sentence names that row, and updates the row in the same commit.
   outcome: on its way, done, refused with HQ's reason, unconfirmed, or why it did not go. A press
   never opens the sheet instead, and a request HQ accepted is never said as failed. _Why:_ Presses
   did nothing, or only opened the sheet, while the record was still read; Accept pressed twice right
-  after a hand-over and Release slid seconds after its sheet opened did nothing at all, on presses
-  drawn held while what they act on was read; a request that went through read "HQ could not
-  complete the request."; "Reconnecting to HQ…" flashed under the steps, pushing them down, each
-  time the record was read again. _Held by:_ WSA-PRESSREADY, WSA-PRESSONITSWAY, WSA-PRESSASKAGAIN,
+  after a hand-over did nothing at all. An accepted request read "HQ could not complete the request."
+  Each time the record was read again, "Reconnecting to HQ…" flashed under the steps, pushing them down. _Held by:_ WSA-PRESSREADY, WSA-PRESSONITSWAY, WSA-PRESSASKAGAIN,
   WSA-PRESSSETTLING, WSA-PRESSAWAITSRECORD, WSA-PRESSAWAITED, WSA-PRESSJUDGED, WSA-PRESSHELDSAYS,
-  WSA-PRESSHELDSTANDS, WSA-PRESSSAID, PJ-CHANGENEWER, CDS-RELEASE-WAITS, CDS-RELEASE-ONCE
+  WSA-PRESSHELDSTANDS, WSA-PRESSSAID, PJ-CHANGENEWER, CDS-RELEASE-WAITS, CDS-RELEASE-SLIDE, CDS-RELEASE-ONCE
 - Whether a release is on its way, on the change card, the Board, the project page and the release
   sheet, is HQ's word alone: its release offer's and Work's `inFlight` and its production rollout.
   The web keeps no copy of it from its own request's receipt, nor infers it from what production's

@@ -22,6 +22,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { SlideGo, type SlideGoRun } from "~/components/ui/slide-go";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
+import type { ReleaseSheetServicePlan } from "~/zerops/releaseSheet.logic";
 import type { ReleaseAskPress } from "~/zerops/useReleaseAsk";
 
 /** How a release is drawn: its sheet, or the card its button opens, with where its foot leads. */
@@ -125,7 +126,6 @@ export const RELEASE_CARD_WORDS = {
   rollBackSlideSaid: (tag: string) => `Slide to roll production back to ${tag}`,
   rollBackBusy: "Rolling back…",
   /** On the slid track while HQ still reads what goes out, past the time that takes. */
-  late: "Taking longer than usual",
   all: "Show all releases",
   /** The card's filter over what goes out: every change, or only the reader's own. */
   whose: "Whose changes",
@@ -413,8 +413,15 @@ export function ReleaseCardReading() {
   );
 }
 
+export interface ReleaseConfirmation {
+  readonly owner: string | null | undefined;
+  readonly hash: string;
+  readonly gaps: ReleaseSheetServicePlan["vault"]["gaps"];
+}
+
 /** The slide that releases, or rolls back to `tag`, then what it started, and under it what it waits on. */
 export function ReleaseSlide({
+  confirmation,
   tag,
   rollback = false,
   held,
@@ -426,6 +433,7 @@ export function ReleaseSlide({
 }: {
   readonly tag: string;
   readonly rollback?: boolean | undefined;
+  readonly confirmation?: ReleaseConfirmation | undefined;
   readonly held: boolean;
   /** Slid: what it does now, in the slide's place until it ends. */
   readonly run: SlideGoRun | undefined;
@@ -439,6 +447,7 @@ export function ReleaseSlide({
   return (
     <div className="grid gap-4">
       <SlideGo
+        confirmation={JSON.stringify(confirmation)}
         held={held}
         label={
           rollback ? RELEASE_CARD_WORDS.rollBackSlideSaid(tag) : RELEASE_CARD_WORDS.slideSaid(tag)

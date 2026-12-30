@@ -34,6 +34,7 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly preflight?: Readonly<Record<string, HqGitReleasePreflight>>;
   readonly probes?: Readonly<Record<string, HqRemoteProbe>>;
   readonly adoption?: Readonly<Record<string, HqGitAdoption>>;
+  readonly releasePrepared?: typeof HqAppDetailFields.releasePrepared.Type;
   readonly releases: ReadonlyArray<Release> | undefined;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
   /** Where each repository a started follow names stands; absent for none. */
@@ -162,6 +163,7 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       if (value.state === "present" || value.state === "absent") recipes[tier] = value;
       else recipesUnread[tier] = value.state;
     }
+    const prepared = records.get("releasePrepared");
     const changesRecord = records.get("changes");
     const changes = changesOf(changesRecord)?.map((change) => changeWithoutGone(read, key, change));
     return {
@@ -170,6 +172,7 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       preflight,
       probes,
       adoption,
+      releasePrepared: prepared?.kind === "releasePrepared" ? prepared.value : null,
       releases: releasesOf(records.get("releases")),
       repos: reposOf(records.get("repos")),
       follows: followsOf(records.get("follows")),

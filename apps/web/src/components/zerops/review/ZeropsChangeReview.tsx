@@ -98,6 +98,7 @@ import { githubConnectLocation, githubSettingsOf, repoPageLocation } from "../gi
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 import { readableRepos, reviewedRepo } from "@t3tools/client-runtime/zerops/work/changeRepos";
 import { changeHoldRepo, standsAtDraft } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { ReviewFrame } from "./ZeropsReview.logic";
@@ -913,6 +914,7 @@ export function ChangeReviewView({
   const extraPresses = verdict.footPresses;
   const nowFoot = (
     <>
+      {props.releaseGate?.g === "ready" ? <ReleaseAhead groupId={change.appId} /> : null}
       {moved ? (
         <div className="grid gap-2">
           <Text render={<p />} variant="description">

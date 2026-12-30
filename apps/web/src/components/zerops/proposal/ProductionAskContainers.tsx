@@ -38,6 +38,7 @@ import { releaseOfferProcess, releaseOfferView } from "./productionAsk.logic";
 import { ReleaseOfferAskCard } from "./ProductionAskCards";
 import { approveAuthority } from "./proposal.logic";
 import type { ProposalDecision } from "~/zerops/proposalRecord";
+import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 import type { ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
@@ -175,32 +176,37 @@ export function ReleaseOfferAsk({
   });
 
   return (
-    <ReleaseOfferAskCard
-      changes={
-        made !== undefined
-          ? (made.history?.changes.length ?? 0)
-          : view.state.kind === "waiting" || view.state.kind === "othersToAnswer"
-            ? Math.max(carried.length, offer?.summary?.changeCount ?? 0)
-            : 0
-      }
-      mate={ask.mate}
-      meter={releaseMeter(steps)}
-      process={process}
-      reader={readerAt(Date.parse(askedAt))}
-      site={site === undefined ? undefined : { host: site.host, url: site.url }}
-      onNotNow={() => void ask.decide({ state: "declined", at: new Date().toISOString() })}
-      onReview={() => {
-        if (groupId === undefined) return;
-        const pressed = document.activeElement;
-        // A release made from this ask opens its own sheet; one not made yet, the next release's.
-        openReview(
-          { kind: "release", groupId, tag: made?.tag },
-          { from: pressed instanceof HTMLElement ? pressed : null },
-        );
-      }}
-      proposal={proposal}
-      refusal={ask.refusal}
-      view={view}
-    />
+    <>
+      {offered && made === undefined && groupId !== undefined ? (
+        <ReleaseAhead groupId={groupId} />
+      ) : null}
+      <ReleaseOfferAskCard
+        changes={
+          made !== undefined
+            ? (made.history?.changes.length ?? 0)
+            : view.state.kind === "waiting" || view.state.kind === "othersToAnswer"
+              ? Math.max(carried.length, offer?.summary?.changeCount ?? 0)
+              : 0
+        }
+        mate={ask.mate}
+        meter={releaseMeter(steps)}
+        process={process}
+        reader={readerAt(Date.parse(askedAt))}
+        site={site === undefined ? undefined : { host: site.host, url: site.url }}
+        onNotNow={() => void ask.decide({ state: "declined", at: new Date().toISOString() })}
+        onReview={() => {
+          if (groupId === undefined) return;
+          const pressed = document.activeElement;
+          // A release made from this ask opens its own sheet; one not made yet, the next release's.
+          openReview(
+            { kind: "release", groupId, tag: made?.tag },
+            { from: pressed instanceof HTMLElement ? pressed : null },
+          );
+        }}
+        proposal={proposal}
+        refusal={ask.refusal}
+        view={view}
+      />
+    </>
   );
 }

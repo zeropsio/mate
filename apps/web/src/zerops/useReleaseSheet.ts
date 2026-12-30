@@ -130,6 +130,7 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 
+import { REVIEW_ROUND_WORDS } from "./releaseReviewRound.logic";
 import {
   pressedEffects,
   releasePlanFailure,
@@ -1006,30 +1007,12 @@ export function useReleaseSheetData({
       releasing.current = false;
     }
   };
-  // Pressed while what goes out is read, it goes once that is read, if still allowed; held, the
-  // press says why (`releaseSaid`) until it is no longer held.
-  const [queued, setQueued] = useState(false);
   const [askedWhy, setAskedWhy] = useState(false);
+  const [replaced, setReplaced] = useState(false);
   if (askedWhy && releasePress.kind !== "held") setAskedWhy(false);
-  useEffect(() => {
-    if (!queued || releasePress.kind === "awaits-review") return;
-    setQueued(false);
-    if (releasePress.kind === "ready") void release();
-    else if (releasePress.kind === "held") setAskedWhy(true);
-    // `release` is this render's; the queued press goes by the press's answer alone.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queued, releasePress.kind]);
   const onRelease = () => {
-    switch (releasePress.kind) {
-      case "ready":
-        return void release();
-      case "awaits-review":
-        return setQueued(true);
-      case "held":
-        return setAskedWhy(true);
-      case "on-its-way":
-        return;
-    }
+    if (releasePress.kind === "held") setAskedWhy(true);
+    else void release();
   };
 
   const releaseNow = async () => {
@@ -1043,6 +1026,7 @@ export function useReleaseSheetData({
     onMade?.(tag);
     setPressedAt(new Date().toISOString());
     setPress({ kind: "running" });
+    setReplaced(false);
     const answer = await verbs.release(flow, tag, reviewedPlan, candidate, plan.request);
     if (answer.ok) {
       setReceipt({
@@ -1051,12 +1035,22 @@ export function useReleaseSheetData({
       });
     } else {
       setSent(undefined);
-      setPress({
-        kind: "refused",
-        reason: answer.reason,
-        problems: answer.problems,
-        code: answer.code,
-      });
+      const reread = plan.refused(answer.code);
+      setReplaced(reread);
+      if (reread) {
+        setHeld(undefined);
+        setPressedAt(undefined);
+      }
+      setPress(
+        reread
+          ? { kind: "idle" }
+          : {
+              kind: "refused",
+              reason: answer.reason,
+              problems: answer.problems,
+              code: answer.code,
+            },
+      );
     }
     // The tag it made is the one the review follows from here.
     const taken = answer.ok ? (answer.tag ?? tag) : undefined;
@@ -1223,13 +1217,17 @@ export function useReleaseSheetData({
     },
     appId: flow.groupId,
     releasePress,
-    /** A release pressed while what goes out is read, waiting to go. */
-    releaseQueued: queued,
+    reviewOwner: plan.owner,
     onRelease,
     /** A held release pressed: it says why. */
     onReleaseHeld: () => setAskedWhy(true),
-    /** Why a held release did not go, once pressed. */
-    releaseSaid: askedWhy && releasePress.kind === "held" ? releasePress.why : undefined,
+    /** Why a pressed release did not go: it is held, or it does something else than was shown. */
+    releaseSaid:
+      askedWhy && releasePress.kind === "held"
+        ? releasePress.why
+        : replaced && releasePress.kind === "ready"
+          ? REVIEW_ROUND_WORDS.replaced
+          : undefined,
     outcome,
     // The next offer's are no fact of a release already sent, or of an earlier one.
     outside: outcome.kind === "offered" ? nextOutside : sent?.outside,

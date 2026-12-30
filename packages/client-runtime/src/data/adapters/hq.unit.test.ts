@@ -44,6 +44,7 @@ import { waitForOperationApplied } from "../operations/applied.ts";
 import { appWork } from "../projections/appWork.ts";
 import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
 import { otherWaits } from "../projections/hqOtherWaits.ts";
+import { hqAppDetail } from "../projections/hqAppDetail.ts";
 import { hqReleaseReview } from "../projections/hqReleaseReview.ts";
 import { scopeFreshness } from "../projections/freshness.ts";
 import { organizationRepositories } from "../projections/project/index.ts";
@@ -3078,6 +3079,194 @@ it.effect(
         appId: "app-1",
         design: "checkout",
       });
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+const reviewDemand = (tag = "v1.0.0") => ({
+  family: "hqReleaseReview" as const,
+  ownerId: releaseReviewOwner({
+    appId: APPLICATION_DETAIL.appId,
+    request: {
+      candidateKey: "candidate",
+      groupHead: HEAD,
+      tag,
+      entries: [{ service: "api", sha: HEAD }],
+    },
+  }),
+});
+const reviewed = (letter: string, readAt?: string): ReleaseServicePlan => ({
+  candidateKey: "candidate",
+  hash: letter.repeat(64),
+  vault: { state: "known", gaps: [] },
+  operations: [],
+  tags: [],
+  ...(readAt === undefined ? {} : { readAt }),
+});
+const marker = { candidateKey: "candidate", readAt: "1970-01-01T00:00:00Z" };
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | request?.request.candidateKey !== review.candidateKey → request === null
+it.effect(
+  "AD-REVIEW-MARKER: Only the offered candidate asks ahead, once per prepared read across every opener",
+  () =>
+    Effect.gen(function* () {
+      const calls: boolean[] = [];
+      const { fixture, link, fiber } = yield* opened("org", {
+        releaseReview: (_, prepared) => {
+          calls.push(prepared);
+          return Effect.succeed(reviewed("a", marker.readAt));
+        },
+      });
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* settle;
+      const demand = reviewDemand();
+      const wrong = link.demandDetail({
+        ...demand,
+        review: { ...marker, candidateKey: "another" },
+      });
+      yield* settle;
+      expect(calls).toEqual([]);
+      wrong();
+      const hold = (readAt: string) =>
+        link.demandDetail({ ...demand, review: { ...marker, readAt } });
+      const one = hold(marker.readAt);
+      yield* settle;
+      const two = hold(marker.readAt);
+      yield* settle;
+      expect(calls).toEqual([true]);
+      const moved = hold("1970-01-01T00:00:01Z");
+      yield* settle;
+      expect(calls).toEqual([true, true]);
+      one();
+      two();
+      moved();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | now - Date.parse(readAt) >= 30_000 → now - Date.parse(readAt) > 30_000
+it.effect(
+  "AD-REVIEW-OPEN: A sheet opens on the prepared plan and at thirty seconds rereads behind it, keeping it on silence and replacing it on answer or refusal",
+  () =>
+    Effect.gen(function* () {
+      const calls: boolean[] = [];
+      const pending = yield* Deferred.make<ReleaseServicePlan, StreamFault>();
+      let answer: Effect.Effect<ReleaseServicePlan, StreamFault> = Effect.succeed(
+        reviewed("a", marker.readAt),
+      );
+      const { fixture, link, store, fiber } = yield* opened("org", {
+        releaseReview: (_, prepared) => {
+          calls.push(prepared);
+          return answer;
+        },
+      });
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* settle;
+      const demand = reviewDemand();
+      const shown = (owner = demand.ownerId) =>
+        hqReleaseReview.derive(readsOfState(store.state()), { orgId: "org", owner });
+      const ahead = link.demandDetail({ ...demand, review: marker });
+      yield* settle;
+      const open = () => link.demandDetail({ ...demand, review: "open" });
+      const close = open();
+      expect(shown()).toMatchObject({
+        kind: "ready",
+        plan: { hash: "a".repeat(64), readAt: marker.readAt },
+      });
+      yield* settle;
+      expect(calls).toEqual([true]);
+      close();
+      yield* TestClock.adjust(30_000);
+      answer = Deferred.await(pending);
+      const again = open();
+      yield* settle;
+      expect(calls).toEqual([true, false]);
+      expect(shown()).toMatchObject({ kind: "ready", plan: { hash: "a".repeat(64) } });
+      yield* Deferred.fail(pending, { outcome: "transient", message: "Offline" });
+      yield* settle;
+      expect(shown()).toMatchObject({ kind: "ready", plan: { hash: "a".repeat(64) } });
+      again();
+      answer = Effect.succeed(reviewed("b", marker.readAt));
+      const reopen = open();
+      yield* settle;
+      expect(shown()).toMatchObject({ kind: "ready", plan: { hash: "b".repeat(64) } });
+      reopen();
+      answer = Effect.fail({ outcome: "definitive-refusal", message: "Blocked" });
+      const last = open();
+      yield* settle;
+      expect(shown()).toMatchObject({ kind: "failed", reason: "Blocked" });
+      expect(calls).toEqual([true, false, false, false]);
+      last();
+      ahead();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | readAt === undefined || now → readAt !== undefined && now
+it.effect(
+  "AD-REVIEW-OLDER: Without a marker the sheet waits for its own version and rereads an undated plan at reopening",
+  () =>
+    Effect.gen(function* () {
+      const tags: string[] = [];
+      const { fixture, link, store, fiber } = yield* opened("org", {
+        releaseReview: ({ request }) => {
+          tags.push(request.tag);
+          return Effect.succeed(reviewed("a"));
+        },
+      });
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* settle;
+      const open = (tag: string) => {
+        const demand = reviewDemand(tag);
+        const close = link.demandDetail({ ...demand, review: "open" });
+        const view = hqReleaseReview.derive(readsOfState(store.state()), {
+          orgId: "org",
+          owner: demand.ownerId,
+        });
+        return { close, view };
+      };
+      const first = open("v1.0.0");
+      expect(first.view.kind).toBe("pending");
+      yield* settle;
+      const edit = open("v1.0.1");
+      expect(edit.view.kind).toBe("pending");
+      yield* settle;
+      first.close();
+      edit.close();
+      yield* settle;
+      const again = open("v1.0.0");
+      yield* settle;
+      expect(tags).toEqual(["v1.0.0", "v1.0.1", "v1.0.0"]);
+      again.close();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/projections/hqAppDetail.ts | prepared?.kind === "releasePrepared" → prepared?.kind === "releaseSummary"
+it.effect(
+  "AD-REVIEW-DETAIL: An application names its prepared release until HQ clears the marker and an older answer has none",
+  () =>
+    Effect.gen(function* () {
+      const { fixture, link, store, fiber } = yield* opened("org");
+      yield* fixture.send(scopeReady(NAVIGATION));
+      const appId = APPLICATION_DETAIL.appId;
+      const close = link.demandDetail({ family: "hqAppDetail", ownerId: appId });
+      yield* settle;
+      const read = () =>
+        hqAppDetail.derive(readsOfState(store.state()), { orgId: "org", appId }).releasePrepared;
+      yield* fixture.send(draftFrame([]));
+      yield* settle;
+      expect(read()).toBeNull();
+      for (const value of [marker, null]) {
+        yield* fixture.send({ ...draftFrame([], 2), values: [{ key: "releasePrepared", value }] });
+        yield* settle;
+        expect(read()).toEqual(value);
+      }
+      close();
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),

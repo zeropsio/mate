@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import { Atom } from "effect/reactivity";
-import { useEffect, useRef, useState } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
 import {
   useAccountDataOptional,
   useAccountOrgId,
@@ -14,16 +14,99 @@ import {
   useProjection,
 } from "./ZeropsAccountData";
 import { useTabShown } from "./browserSignals";
-import type { ZeropsProjectFlow } from "./projectFlows";
+import { releaseVersionField } from "@t3tools/client-runtime/zerops";
+import { useHeldHqAppDetail } from "./useHqAppDetail";
+import { useAppWork } from "./useAppWork";
+import { useProjectRelease } from "./projectDoor";
+import { useCompactProjectFlows, type ZeropsProjectFlow } from "./projectFlows";
 import {
   REVIEW_SETTLED,
   reviewRound,
+  reviewAfterPress,
   roundAfterReads,
   type ReviewRound,
 } from "./releaseReviewRound.logic";
 import { useHeldForKey } from "./useHeldFor";
 
 const PENDING = Atom.make<HqReleaseReview>({ kind: "pending" });
+
+function reviewOwner(
+  flow: ZeropsProjectFlow | undefined,
+  tag: string | undefined,
+  candidate: string | null | undefined,
+  shape?: ProductionShape,
+) {
+  const offer = flow?.release;
+  return flow !== undefined &&
+    offer !== undefined &&
+    offer.git === undefined &&
+    offer.groupHead !== undefined &&
+    // A release lists one service at least: an offer naming none has nothing to review (its gate says so).
+    offer.entries.length > 0 &&
+    tag !== undefined &&
+    candidate != null
+    ? releaseReviewOwner({
+        appId: flow.groupId,
+        request: {
+          tag,
+          candidateKey: candidate,
+          groupHead: offer.groupHead,
+          entries: offer.entries
+            .map(({ service, commit }) => ({ service, sha: commit }))
+            .toSorted((a, b) => a.service.localeCompare(b.service)),
+          ...(shape === undefined ? {} : { productionShape: shape }),
+          ...(offer.releaseTarget === undefined
+            ? {}
+            : {
+                target: "zerops" as const,
+                releaseTarget: offer.releaseTarget,
+              }),
+        },
+      })
+    : null;
+}
+
+export function ReleaseAhead({ groupId }: { readonly groupId: string }) {
+  const shown = useTabShown();
+  const { offered, mayRelease } = useProjectRelease(groupId);
+  return shown && offered && mayRelease ? createElement(PreparedReview, { groupId }) : null;
+}
+
+function PreparedReview({ groupId }: { readonly groupId: string }) {
+  const { flows } = useCompactProjectFlows([groupId]);
+  const flow = flows.get(groupId);
+  const production = flow?.environmentInputs.some(
+    (entry) => entry.tier === "production" && entry.target.kind === "zerops",
+  );
+  const appId = production ? groupId : null;
+  useDetailDemand("hqAppDetail", undefined, appId);
+  const detail = useHeldHqAppDetail(appId);
+  const marker = detail.live ? detail.releasePrepared : null;
+  const work = useAppWork(marker == null ? null : appId);
+  const release = work.answer?.release;
+  const suggestion = release?.tag ?? flow?.release.suggestion;
+  const version =
+    flow === undefined || suggestion === undefined
+      ? undefined
+      : releaseVersionField(
+          suggestion.slice(1),
+          flow.releases.map((entry) => entry.tag),
+        );
+  const owner =
+    version?.error === undefined ? reviewOwner(flow, version?.tag, release?.candidate) : null;
+  const demand = useAccountDataOptional()?.demandDetail;
+  const candidateKey = marker?.candidateKey;
+  const readAt = marker?.readAt;
+  useEffect(() => {
+    if (owner === null || candidateKey === undefined || readAt === undefined) return;
+    return demand?.({
+      family: "hqReleaseReview",
+      ownerId: owner,
+      review: { candidateKey, readAt },
+    });
+  }, [candidateKey, demand, owner, readAt]);
+  return null;
+}
 
 /**
  * HQ's review of a release to a Zerops production: what it creates and deploys there. Only the
@@ -42,47 +125,29 @@ export function useReleaseServicePlan(
    * Who production is for, where the person answered it: HQ shapes what it creates by it. Absent,
    * HQ follows the answer it keeps on production.
    */
-  shape?: ProductionShape,
+  first?: { readonly shape: ProductionShape | undefined },
 ) {
   const account = useAccountDataOptional();
   const orgId = useAccountOrgId();
   const offer = flow?.release;
   const required = reviewing && offer !== undefined && offer.git === undefined;
-  const owner =
-    flow !== undefined &&
-    offer !== undefined &&
-    required &&
-    offer.groupHead !== undefined &&
-    // A release lists one service at least: an offer naming none has nothing to review (its gate says so).
-    offer.entries.length > 0 &&
-    tag !== undefined &&
-    candidate != null
-      ? releaseReviewOwner({
-          appId: flow.groupId,
-          request: {
-            tag,
-            candidateKey: candidate,
-            groupHead: offer.groupHead,
-            entries: offer.entries
-              .map(({ service, commit }) => ({ service, sha: commit }))
-              .toSorted((a, b) => a.service.localeCompare(b.service)),
-            ...(shape === undefined ? {} : { productionShape: shape }),
-            ...(offer.releaseTarget === undefined
-              ? {}
-              : {
-                  target: "zerops" as const,
-                  releaseTarget: offer.releaseTarget,
-                }),
-          },
-        })
-      : null;
-  useDetailDemand("hqReleaseReview", undefined, owner);
+  const owner = required ? reviewOwner(flow, tag, candidate, first?.shape) : null;
+  const demand = account?.demandDetail;
+  const [round, setRound] = useState<ReviewRound>(REVIEW_SETTLED);
+  const opening = first === undefined && round.kind !== "asked";
+  useEffect(() => {
+    if (owner === null) return;
+    return demand?.({
+      family: "hqReleaseReview",
+      ownerId: owner,
+      ...(opening ? { review: "open" as const } : {}),
+    });
+  }, [demand, opening, owner]);
   const view = useProjection(
     hqReleaseReview,
     orgId === null || owner === null ? null : { orgId, owner },
     PENDING,
   );
-  const [round, setRound] = useState<ReviewRound>(REVIEW_SETTLED);
   /** Each round that reads the group again, the sheet's own or the person's: its wait starts anew. */
   const [rounds, setRounds] = useState(0);
   const step = reviewRound({ owner, view, round });
@@ -122,7 +187,7 @@ export function useReleaseServicePlan(
     });
     return () => stop.abort();
   }, [account, round]);
-  // Read again once the sheet closes, not under it: a review on its way takes the steps away.
+  // Keep the steps that the person filled in until they close the sheet.
   const closing = useRef<(() => void) | null>(null);
   useEffect(() => {
     const reread = closing;
@@ -161,6 +226,12 @@ export function useReleaseServicePlan(
           { within: RELEASE_PLAN_WAIT_MS },
         );
     },
+    refused: (code: string | undefined) => {
+      const next = reviewAfterPress(owner, code);
+      if (next === undefined) return false;
+      setRound(next);
+      return true;
+    },
     again: () => {
       setRounds((before) => before + 1);
       setRound({ kind: "rereading", of: owner, pressed: true });
@@ -169,25 +240,22 @@ export function useReleaseServicePlan(
 }
 
 /** How long the review has waited for HQ's plan, as the person saw it wait. */
-export type ReleasePlanWait = "started" | "working" | "late";
+export type ReleasePlanWait = "started" | "working";
 
 /** After this the wait says what HQ's review reads. */
 const WORKING_MS = 4_000;
-/** The read's own deadline (`STREAM_POLICY.baselineTimeoutMs`): past it HQ is asked again. */
-const LATE_MS = 20_000;
 /** The review's own: past it the wait is over, whatever is still asked behind it. */
 const RELEASE_PLAN_WAIT_MS = 45_000;
 
 /**
- * The wait for HQ's plan, counted while the tab is shown: what it says after a while, past the
- * read's deadline, and where the review stops waiting. Another `key` (the plan's `waitKey`: a new
+ * The wait for HQ's plan, counted while the tab is shown: what it says after a while
+ * and where the review stops waiting. Another `key` (the plan's `waitKey`: a new
  * request, or a round that reads the group again) begins it anew.
  */
 export function useReleasePlanWait(waiting: boolean, key: string): ReleasePlanWait | "expired" {
   const shown = useTabShown();
   const stretch = waiting && shown ? `wait:${key}` : null;
   const working = useHeldForKey(stretch, WORKING_MS);
-  const late = useHeldForKey(stretch, LATE_MS);
   const expired = useHeldForKey(stretch, RELEASE_PLAN_WAIT_MS);
-  return expired ? "expired" : late ? "late" : working ? "working" : "started";
+  return expired ? "expired" : working ? "working" : "started";
 }

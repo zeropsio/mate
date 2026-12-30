@@ -713,7 +713,7 @@ function Release({
       : !gate.allowed
         ? { kind: "held", why: gate.reason }
         : over?.servicePlanPending === true
-          ? { kind: "awaits-review" }
+          ? { kind: "held", why: "Checking what can be released…" }
           : lacks
             ? { kind: "held", why: "Add its values first" }
             : { kind: "ready" };
@@ -1214,12 +1214,6 @@ const RELEASE_SHEETS = [
   {
     id: "release-reading-working",
     props: { over: { servicePlanPending: true, servicePlanWait: "working" } },
-  },
-  {
-    id: "release-reading-late",
-    props: {
-      over: { servicePlanPending: true, servicePlanWait: "late", onRetryServicePlan: noop },
-    },
   },
   {
     id: "release-reading-unanswered",

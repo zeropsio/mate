@@ -32,6 +32,16 @@ export const hqReleaseReview: Projection<
     const scope = releaseReviewScope(orgId, owner);
     const stream = read.stream(scope);
     const fact = read.fact("hqReleaseReview", releaseReviewId(orgId, owner));
+    const unanswered =
+      stream.fault !== null &&
+      stream.fault.outcome === "transient" &&
+      stream.fault.problems === undefined;
+    if (
+      fact.kind === "known" &&
+      (stream.phase === "live" ||
+        (fact.value.plan.hash !== "" && (stream.fault === null || unanswered)))
+    )
+      return { kind: "ready", ...fact.value };
     if (stream.fault !== null)
       return {
         kind: "failed",
@@ -39,11 +49,8 @@ export const hqReleaseReview: Projection<
         refusal: stream.fault.reason,
         problems: stream.fault.problems,
         ...(stream.phase === "refused" ? { refused: true as const } : {}),
-        ...(stream.fault.outcome === "transient" && stream.fault.problems === undefined
-          ? { unanswered: true as const }
-          : {}),
+        ...(unanswered ? { unanswered: true as const } : {}),
       };
-    if (fact.kind === "known" && stream.phase === "live") return { kind: "ready", ...fact.value };
     return { kind: "pending" };
   },
   equals: sameValue,

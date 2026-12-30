@@ -8,6 +8,7 @@
  * unchanged request waits for changed input or the press. A refusal HQ gave a group older than the
  * sheet's is never what the sheet says.
  *
+ * If approval finds a changed plan, the sheet asks for the same request again without another press.
  * Pure: the hook (`useReleaseServicePlan`) runs the reads each round asks for.
  */
 import type { HqReleaseReview, ReadAfresh } from "@t3tools/client-runtime/data";
@@ -44,6 +45,9 @@ export const REVIEW_ROUND_WORDS = {
   unread: "Mate couldn't check what goes out. Review again checks it again.",
   /** Checked again and reviewed again, and HQ still says it moved: main moves as it is reviewed. */
   moved: "What goes out changed again while it was checked.",
+  /** The press met another plan than the one shown: nothing went out, and the new one is shown. */
+  replaced:
+    "Production changed since this was shown. Nothing went out. Check it again, then slide.",
 } as const;
 
 const PENDING: HqReleaseReview = { kind: "pending" };
@@ -111,3 +115,12 @@ export function roundAfterReads(round: ReviewRound, reads: ReadonlyArray<ReadAfr
 
 const moved = (view: HqReleaseReview): boolean =>
   view.kind === "failed" && movedSinceRead(view.refusal);
+
+export function reviewAfterPress(
+  owner: string | null,
+  code: string | undefined,
+): ReviewRound | undefined {
+  return owner !== null && code === "release_plan_changed"
+    ? { kind: "asked", of: owner, answered: false }
+    : undefined;
+}

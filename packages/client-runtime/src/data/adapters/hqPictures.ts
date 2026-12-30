@@ -30,6 +30,7 @@ export const makeHqPictureReads = (options: {
   readonly read: (link: HqPictureLink) => Effect.Effect<Blob, StreamFault>;
   readonly releaseReview?: (
     request: ReleaseReviewRequest,
+    scope: ScopeKey,
   ) => Effect.Effect<ReleaseServicePlan, StreamFault>;
   readonly metadata?: (
     request: ChangeReadRequest,
@@ -149,7 +150,7 @@ export const makeHqPictureReads = (options: {
               message: "Live work can't be read yet.",
             }))
           : isReview
-            ? (options.releaseReview?.(link as ReleaseReviewRequest) ??
+            ? (options.releaseReview?.(link as ReleaseReviewRequest, scope) ??
               Effect.fail({
                 outcome: "definitive-refusal",
                 message: "Production operations can't be reviewed yet.",
@@ -244,6 +245,8 @@ export const makeHqPictureReads = (options: {
                 current.phase !== "baselining"
               )
                 return;
+              if (isReview && fault.outcome === "definitive-refusal")
+                store.dispatch({ kind: "forget", scopes: [scope] });
               const missingChange =
                 isChange &&
                 (fault.code === "change_not_found" ||

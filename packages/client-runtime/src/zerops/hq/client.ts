@@ -1711,6 +1711,7 @@ export interface HqApi {
     appId: string,
     request: CreateReleaseRequest,
     signal?: AbortSignal,
+    prepared?: boolean,
   ) => Promise<ReleaseServicePlan>;
   readonly release: (appId: string, request: CreateReleaseRequest) => Promise<Asked<Release>>;
   /**
@@ -4158,12 +4159,12 @@ export function makeHqApi(input: {
       }
       return new Blob(chunks, { type: heldType(response.headers.get("content-type")) });
     },
-    reviewRelease: async (appId, request, signal) =>
+    reviewRelease: async (appId, request, signal, prepared) =>
       decoded(
         ReleaseServicePlan,
         "a release's plan",
       )(
-        await authorized(`${releasesPath(appId)}/review`, {
+        await authorized(`${releasesPath(appId)}/review${prepared ? "?prepared=1" : ""}`, {
           ...(signal === undefined ? {} : { signal }),
           method: "POST",
           body: JSON.stringify(request),

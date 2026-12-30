@@ -56,6 +56,7 @@ import { useProjectName } from "~/zerops/projectDoor";
 import { useBoardHistory } from "~/zerops/useBoardHistory";
 import { placePageLocation } from "../../settingsNext/settingsNext.logic";
 import { useWayPlaces } from "../workWay/useWayPlaces";
+import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 import { useCloseBoard } from "./boardClose";
 import { boardMates, boardOfMate } from "./boardMate.logic";
 import { BoardWay, SourcesPress } from "./BoardWay";
@@ -248,6 +249,7 @@ export function BoardPage({
     );
   return (
     <ZeropsHostedFrame pill={pill} width="full">
+      {release.offered ? <ReleaseAhead groupId={groupId} /> : null}
       <BoardPageView
         board={view}
         wide={wide}

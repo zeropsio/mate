@@ -5,6 +5,7 @@ import {
   REVIEW_ROUND_WORDS,
   REVIEW_SETTLED,
   reviewRound,
+  reviewAfterPress,
   roundAfterReads,
   type ReviewRound,
 } from "./releaseReviewRound.logic";
@@ -145,4 +146,18 @@ it("CDS-REVIEW-UNANSWERED: Review again on an unchanged request that HQ leaves u
     of: OLD_HEAD,
     pressed: true,
   });
+});
+
+// witness: apps/web/src/zerops/releaseReviewRound.logic.ts | code === "release_plan_changed" → code === "candidate_moved"
+it("CDS-REVIEW-CHANGED: A changed plan at approval asks for a new review and shows its answer for a new slide", () => {
+  const round = reviewAfterPress(OLD_HEAD, "release_plan_changed");
+  expect(round).toEqual({ kind: "asked", of: OLD_HEAD, answered: false });
+  if (!round) return;
+  expect(reviewRound({ owner: OLD_HEAD, view: READY, round }).shown).toEqual(PENDING);
+  const updated = { ...READY, plan: { hash: "new" } } as HqReleaseReview;
+  expect(
+    reviewRound({ owner: OLD_HEAD, view: updated, round: roundAfterReads(round, ["answered"]) })
+      .shown,
+  ).toBe(updated);
+  expect(reviewAfterPress(OLD_HEAD, "candidate_moved")).toBeUndefined();
 });

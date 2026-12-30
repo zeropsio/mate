@@ -470,6 +470,7 @@ const SettingsOperation = Schema.Struct({
  * nothing: its `hash` is `""`, and its plan is never approved (S18a).
  */
 export const ReleaseServicePlan = Schema.Struct({
+  readAt: Schema.optionalKey(Schema.String),
   candidateKey: Schema.optionalKey(Schema.String),
   vault: ReleaseVault,
   hash: Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{64})?$/u)),

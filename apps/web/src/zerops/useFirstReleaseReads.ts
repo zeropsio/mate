@@ -126,7 +126,7 @@ export function useFirstReleaseReads(
     release?.suggestion,
     wanted,
     work.answer?.release?.candidate ?? undefined,
-    shape,
+    { shape },
   );
   return {
     entry,

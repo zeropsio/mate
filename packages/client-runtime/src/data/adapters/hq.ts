@@ -68,6 +68,7 @@ import {
   type ReadAfreshOptions,
 } from "../demand.ts";
 import { appWorkRecordId } from "../families/hqAppWork.ts";
+import { releaseReviewId, releaseReviewRequest } from "../families/hqReleaseReview.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { changeReadId, changeReadRequest } from "../families/hqChangeRead.ts";
 import {
@@ -178,6 +179,7 @@ export interface HqWire {
   ) => Effect.Effect<import("@t3tools/shared/hqChanges").ChangeCommitsResponse, StreamFault>;
   readonly releaseReview?: (
     request: import("../families/hqReleaseReview.ts").ReleaseReviewRequest,
+    prepared: boolean,
   ) => Effect.Effect<import("@t3tools/shared/hqRelease").ReleaseServicePlan, StreamFault>;
   readonly picture?: (link: HqPictureLink) => Effect.Effect<Blob, StreamFault>;
   /** A page of an application's live work or releases, at its family's path (`hqLiveWorkFamily`). */
@@ -455,6 +457,7 @@ export function hqNavigationLink(options: {
   });
   /** Scopes whose next read must start afresh. */
   const refresh = new Set<ScopeKey>();
+  const preparedReviews = new Map<ScopeKey, { readAt: string; pending: boolean }>();
   const demands = makeDetailDemands({
     // A demanded scope's riders are demanded with it: their records come on its wire.
     demanded: (scope, demanded) =>
@@ -701,6 +704,8 @@ export function hqNavigationLink(options: {
     retry: "manual-retry" | "input-changed",
     withdrawn = false,
   ) => {
+    const prepared = preparedReviews.get(scope);
+    if (prepared && retry === "manual-retry") prepared.pending = false;
     refresh.add(scope);
     const { phase } = streamOf(store.state(), scope);
     const reading =
@@ -1385,12 +1390,18 @@ export function hqNavigationLink(options: {
         });
       const pictures = yield* makeHqPictureReads({
         refresh,
-        releaseReview: (request) =>
-          wire.releaseReview?.(request) ??
-          Effect.fail({
-            outcome: "definitive-refusal",
-            message: "Production operations can't be reviewed yet.",
-          }),
+        releaseReview: (request, scope) => {
+          const prepared = preparedReviews.get(scope);
+          const ahead = prepared?.pending === true;
+          if (prepared) prepared.pending = false;
+          return (
+            wire.releaseReview?.(request, ahead) ??
+            Effect.fail({
+              outcome: "definitive-refusal",
+              message: "Production operations can't be reviewed yet.",
+            })
+          );
+        },
         metadata: (request) =>
           readChange(() =>
             Effect.andThen(
@@ -1711,7 +1722,33 @@ export function hqNavigationLink(options: {
     },
     demandDetail: (demand) => {
       if (stopped) return () => {};
-      const release = demands.hold(detailScopeOf(orgId, demand));
+      const scope = detailScopeOf(orgId, demand);
+      const { review, ownerId } = demand;
+      if (demand.family === "hqReleaseReview" && review !== undefined) {
+        const now = linkClock?.currentTimeMillisUnsafe() ?? Effect.runSync(Clock.currentTimeMillis);
+        if (review !== "open") {
+          const request = releaseReviewRequest(ownerId);
+          if (request?.request.candidateKey !== review.candidateKey) return () => {};
+          const release = demands.hold(scope);
+          if (preparedReviews.get(scope)?.readAt !== review.readAt) {
+            preparedReviews.set(scope, { readAt: review.readAt, pending: true });
+            refreshDetail(scope, now, "input-changed");
+          }
+          return release;
+        }
+        const held = readsOfState(store.state()).fact(
+          "hqReleaseReview",
+          releaseReviewId(orgId, ownerId),
+        );
+        const release = demands.hold(scope);
+        if (held.kind === "known" && streamOf(store.state(), scope).phase !== "baselining") {
+          const { readAt } = held.value.plan;
+          if (readAt === undefined || now - Date.parse(readAt) >= 30_000)
+            refreshDetail(scope, now, "manual-retry");
+        }
+        return release;
+      }
+      const release = demands.hold(scope);
       const change =
         demand.family === "hqChangeMetadata" ? changeReadRequest(demand.ownerId) : null;
       if (change === null) return release;

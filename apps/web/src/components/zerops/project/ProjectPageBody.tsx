@@ -74,6 +74,7 @@ import { Section } from "~/components/ui/section";
 import { useStagesBeingRemoved } from "../system/useStagesBeingRemoved";
 import { stageRemovingLine } from "../projects/projectCard.logic";
 import type { usePlaceFix } from "../projects/usePlaceFix";
+import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 
 /** What the page reads beyond the overview's group: the project's environments and its release. */
 export interface ProjectPageFacts {
@@ -654,6 +655,7 @@ function ProjectPlaces<T>({
       data-zerops-surface="project-places"
       title="Production and stage"
     >
+      {facts.release.offered ? <ReleaseAhead groupId={groupId} /> : null}
       {/* Put live opens on an answer: what it asks is read while its press stands here. */}
       {productionSlot.slot.kind === "offer" ? <FirstReleaseAhead groupId={groupId} /> : null}
       <Card>

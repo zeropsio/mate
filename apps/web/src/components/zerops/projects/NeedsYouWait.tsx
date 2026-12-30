@@ -49,6 +49,7 @@ import { Text } from "../../ui/text";
 import { githubHoldLocation } from "../gitMirror.logic";
 import { namesOriginReturn } from "../github/githubReturn";
 import { ActButton, ActSaid } from "../AskPeople";
+import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 import { CardWaitFace } from "./CardWaitFace";
 import { OpenConversation } from "./OpenConversation";
 import { WaitRow } from "./WaitRow";
@@ -211,7 +212,12 @@ function ReleaseAskedWait({
   readonly go: ReturnType<typeof useGoTo>;
 }) {
   const notNow = useReleaseNotNow(asked.groupId, asked.requests);
-  return <AskedWait entry={entry} go={go} notNow={notNow} />;
+  return (
+    <>
+      <ReleaseAhead groupId={asked.groupId} />
+      <AskedWait entry={entry} go={go} notNow={notNow} />
+    </>
+  );
 }
 
 type AskedEntry = Extract<NeedsYouEntry, { readonly kind: "one" }>;

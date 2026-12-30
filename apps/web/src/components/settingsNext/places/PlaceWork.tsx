@@ -143,6 +143,7 @@ import { useMakerFaces, useReleaseAsker } from "~/zerops/releaseMakers";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { stageDeploysOf } from "~/zerops/stage.logic";
 import { useStageRecord } from "~/zerops/useStageSettings";
+import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 
 import { PlaceServiceWork, zeropsAddressPress } from "./PlaceServiceWork";
 
@@ -766,6 +767,7 @@ function usePlaceWork({
 
   const next = !nextShown ? null : production ? (
     <div className="grid min-w-0 gap-2">
+      {release.offered ? <ReleaseAhead groupId={groupId} /> : null}
       <PlaceNextRelease
         count={summed.summary.kind === "waits" ? summed.summary.count : undefined}
         creates={releasingNow ? undefined : createsFirstLine(missing)}

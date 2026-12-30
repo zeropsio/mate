@@ -89,6 +89,7 @@ import {
   ReleaseRowsSkeleton,
   ReleasersWhere,
   ReleaseSlide,
+  type ReleaseConfirmation,
   ReleaseTrayContext,
   ReleaseVersionMenu,
   useReleaseLook,
@@ -397,9 +398,7 @@ export interface ReleaseReviewViewProps {
   readonly titleId?: string | undefined;
   /** Whether it may release now (`releasePressState`): its slide and its press read this one answer. */
   readonly releasePress: ReleasePressState;
-  /** A release pressed while what goes out is read, waiting to go. */
-  readonly releaseQueued?: boolean | undefined;
-  /** Release: sent where it may go now, waiting where what goes out is read, else it says why. */
+  readonly reviewOwner?: string | null | undefined;
   readonly onRelease: () => void;
   /** A held Release pressed: it says why (`releaseSaid`). */
   readonly onReleaseHeld?: (() => void) | undefined;
@@ -648,7 +647,6 @@ function ReleaseCommitRow({
 const WAIT_WORDS: Record<ReleaseSheetPlanWait, string> = {
   started: RELEASE_READING,
   working: RELEASE_READING_WORKING,
-  late: RELEASE_READING_WORKING,
 };
 /** Asks HQ now, where it has not answered; where it answered that it could not, it reviews again. */
 const TRY_AGAIN = "Try again";
@@ -908,17 +906,9 @@ function ReleaseSheet(props: {
   readonly writing: boolean;
   /** Its Release pressed and not yet answered. */
   readonly pressing?: boolean | undefined;
-  /**
-   * Its Release cannot go now (`releasePressState`): the slide is drawn held and still takes the
-   * press, which says why (`onReleaseHeld`). Absent, `writing` holds it.
-   */
-  readonly releaseHeld?: boolean | undefined;
   /** The held slide pressed. */
   readonly onReleaseHeld?: (() => void) | undefined;
-  /** Its Release pressed while what goes out is read: on its way, it goes once that is read. */
-  readonly releaseQueued?: boolean | undefined;
-  /** What goes out is read past the time that takes; `onAgain` asks HQ now. */
-  readonly late?: { readonly onAgain: (() => void) | undefined } | undefined;
+  readonly confirmation?: ReleaseConfirmation | undefined;
   readonly presses: (stopped: StoppedStep | undefined) => ReadonlyArray<ProcessPress>;
   readonly beside?: ReactNode;
   /** What is still read before the press can go (`WAIT_WORDS`): the press spins, nothing beside it. */
@@ -993,7 +983,6 @@ function ReleaseSheet(props: {
     const press = presses.find((candidate) => candidate.act === "release");
     if (press !== undefined) onPress(press);
   };
-  const slideHeld = props.releaseHeld ?? props.writing;
   const { outcome } = props;
   const live = outcome.kind === "released";
   // On its way, it is said where it was slid, in that slide's room: nothing else of the card moves.
@@ -1012,19 +1001,9 @@ function ReleaseSheet(props: {
         }),
         steps: { open: stepsOpen, onOpen: setStepsOpen },
       }
-    : props.pressing !== true && props.releaseQueued !== true
-      ? undefined
-      : props.late === undefined
-        ? { words: busy }
-        : {
-            words: RELEASE_CARD_WORDS.late,
-            action:
-              props.late.onAgain === undefined ? undefined : (
-                <InlineButton data-release-plan-again="" onClick={props.late.onAgain}>
-                  {TRY_AGAIN}
-                </InlineButton>
-              ),
-          };
+    : props.pressing === true
+      ? { words: busy }
+      : undefined;
   const replaced = props.replaces.kind === "release" ? props.replaces.tag : null;
   // Under a head of its own, that head says it runs from the press on, before HQ's gate does.
   const onSent = use(ReleaseTrayContext)?.onSent;
@@ -1150,7 +1129,8 @@ function ReleaseSheet(props: {
             </CollapsiblePanel>
             <ReleaseSlide
               beside={runs ? undefined : props.beside}
-              held={slideHeld}
+              confirmation={props.confirmation}
+              held={props.writing}
               onHeld={props.onReleaseHeld}
               onRelease={release}
               reading={props.reading}
@@ -1517,7 +1497,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           <ReleaseValueRows values={{ steps: values.steps, onSave: values.onSave }} />
         )
       }
-      late={planWait === "late" ? { onAgain: props.onRetryServicePlan } : undefined}
       beside={
         lacking.length > 0 ? (
           // What the held press waits on, beside it: the rows over it are where it is done.
@@ -1566,9 +1545,12 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         }
       }
       pressing={press.kind === "running"}
-      releaseHeld={offered && props.releasePress.kind === "held" && !asksMate}
       onReleaseHeld={props.onReleaseHeld}
-      releaseQueued={props.releaseQueued}
+      confirmation={
+        plan === undefined
+          ? undefined
+          : { owner: props.reviewOwner, hash: plan.hash, gaps: plan.vault.gaps }
+      }
       steps={steps}
       tag={tag}
       titleId={props.titleId}

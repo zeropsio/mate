@@ -24,6 +24,10 @@ const KEYS: ReadonlySet<string> = new Set(Object.keys(HqAppDetailFields));
 
 /** A record as it reads, told by the key HQ holds it under. */
 export type HqAppDetailValue =
+  | {
+      readonly kind: "releasePrepared";
+      readonly value: typeof HqAppDetailFields.releasePrepared.Type;
+    }
   | { readonly kind: "problems"; readonly value: typeof HqAppDetailFields.problems.Type }
   | { readonly kind: "releases"; readonly value: typeof HqAppDetailFields.releases.Type }
   | { readonly kind: "repos"; readonly value: typeof HqAppDetailFields.repos.Type }
@@ -73,6 +77,7 @@ const readChanges = (raw: unknown) =>
   );
 const readReleaseChanges = Schema.decodeUnknownOption(HqAppDetailFields.releaseChanges);
 const readReleaseOutside = Schema.decodeUnknownOption(HqAppDetailFields.releaseOutside);
+const readReleasePrepared = Schema.decodeUnknownOption(HqAppDetailFields.releasePrepared);
 const readReleaseSummary = Schema.decodeUnknownOption(HqAppDetailFields.releaseSummary);
 const readTier = Schema.decodeUnknownOption(HqAppDetailFields["recipe:stage"]);
 
@@ -118,6 +123,11 @@ function decodeDetail(raw: unknown, key: string): HqAppDetailValue | null {
     return Option.match(readReleaseChanges(raw), {
       onNone: () => null,
       onSome: (value) => ({ kind: "releaseChanges", value }),
+    });
+  if (key === "releasePrepared")
+    return Option.match(readReleasePrepared(raw), {
+      onNone: () => null,
+      onSome: (value) => ({ kind: "releasePrepared", value }),
     });
   if (key === "releaseSummary")
     return Option.match(readReleaseSummary(raw), {
