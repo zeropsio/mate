@@ -15,19 +15,21 @@ const pressed = () => {
   return { kinds, run };
 };
 
+const restartOperations: Parameters<typeof restartReadersAtHq>[1] = {
+  restartsListed: async () => new Set<string>(),
+  restartsWatched: () => () => false,
+  untilServiceRestarts: async (_org, _project, _id, services) => ({
+    restarted: services,
+    failed: null,
+    running: false,
+  }),
+};
+
 const panelSave = async (saved: VaultSaved) => {
   const { kinds, run } = pressed();
   const ended = await restartReadersAtHq(
     run,
-    {
-      restartsListed: async () => new Set<string>(),
-      restartsWatched: () => () => false,
-      untilServiceRestarts: async (_org, _project, _id, services) => ({
-        restarted: services,
-        failed: null,
-        running: false,
-      }),
-    },
+    restartOperations,
     { orgId: "o", projectId: "p" },
     { restart: [web], notRunning: [], deploying: [] } as never,
     { scope: shared, keys: ["K"] },
@@ -187,6 +189,48 @@ it("CDS-VAULT-LEFTEMPTY: A value left empty is told to HQ as left so with the st
   expect(await startOf(false)).toEqual([[["OPTIONAL_X"], [], undefined]]);
 });
 
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | followed: true, →
+it("CDS-ASKORDERED: The vault follows a value request's restart until it ends; breaks: the row offers Restart while the service waits its turn", async () => {
+  const ask = {
+    orgId: "o",
+    projectId: "p",
+    mateProjectId: "m",
+    conversationId: "c",
+    requestId: "r",
+    key: "K",
+    scope: shared,
+    restart: [web],
+  };
+  const expected = [{ ordered: true, services: [web], behind: true }];
+  for (const [write, result] of [
+    [null, expected],
+    [async () => null, expected],
+    [async () => ({ words: "No answer.", unsure: true }), expected],
+    [async () => ({ words: "Refused.", unsure: false }), []],
+  ] as const) {
+    let ordered: string | undefined;
+    const tracked: unknown[] = [];
+    await restartAskAtHq(
+      async (intent) => {
+        if (intent.kind === "start-vault-restarts" && intent.followed) ordered = intent.start.id;
+        return { ok: true };
+      },
+      ask,
+      write,
+      () => {},
+      {
+        ...restartOperations,
+        restartsWatched: () => () => true,
+        untilServiceRestarts: async (_org, _project, id, services, _before, behind) => {
+          tracked.push({ ordered: id === ordered, services, behind });
+          return { restarted: services, failed: null, running: false };
+        },
+      },
+    );
+    expect(tracked).toEqual(result);
+  }
+});
+
 // witness: apps/web/src/zerops/vaultRestartsAtHq.ts | if (!refused.unsure) void run( → void run(
 it("CDS-VAULTLOSTASK: A Mate's ask whose value got no answer leaves HQ to look for it; breaks: HQ tells the Mate the value was not saved while it stands", async () => {
   const askSave = async (unsure: boolean) => {
@@ -205,6 +249,7 @@ it("CDS-VAULTLOSTASK: A Mate's ask whose value got no answer leaves HQ to look f
       },
       async () => ({ words: "No answer.", unsure }),
       () => {},
+      restartOperations,
     );
     return [said, ...kinds.slice(1)];
   };
@@ -265,6 +310,7 @@ it("CDS-ASKUNSEEN: A Mate's ask whose value HQ saw too late says its services di
       },
       async () => null,
       () => written++,
+      restartOperations,
     );
     return [said, written];
   };

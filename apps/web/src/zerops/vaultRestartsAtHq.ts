@@ -34,6 +34,10 @@ import { useProjection } from "./ZeropsAccountData";
 
 type Service = VaultRestarts["restart"][number];
 type Project = { readonly orgId: string; readonly projectId: string };
+type RestartOperations = Pick<
+  AccountOperations,
+  "restartsListed" | "restartsWatched" | "untilServiceRestarts"
+>;
 
 /** What a save writes: where, and the names of its values. */
 export interface VaultSave {
@@ -140,6 +144,7 @@ export async function restartAskAtHq(
   },
   write: (() => Promise<VaultNotSaved | null>) | null,
   onWritten: () => void,
+  operations: RestartOperations,
 ): Promise<string | { readonly hostname: string; readonly reason: string } | null> {
   const { orgId, projectId } = ask;
   const id = randomUUID();
@@ -148,8 +153,11 @@ export async function restartAskAtHq(
     requestId: ask.requestId,
     names: Object.fromEntries(ask.restart.map((service) => [service.serviceId, service.hostname])),
   });
+  const listed = operations.restartsListed(orgId, projectId);
+  const watched = operations.restartsWatched(orgId, projectId, new Set([id]));
   const started = await run({
     kind: "start-vault-restarts",
+    followed: true,
     orgId,
     projectId,
     start: {
@@ -161,17 +169,20 @@ export async function restartAskAtHq(
       ...(tellAsk === null ? {} : { tell: { mateProjectId: ask.mateProjectId, ask: tellAsk } }),
     },
   });
+  const refused = started.ok && write !== null ? await write() : null;
+  const startsBehind = watched();
   if (!started.ok) return started.message ?? "The restarts didn't start.";
-  if (write === null) {
-    onWritten();
-    return null;
+  if (refused === null || refused.unsure) {
+    void listed.then((before) =>
+      operations.untilServiceRestarts(orgId, projectId, id, ask.restart, before, startsBehind),
+    );
   }
-  const refused = await write();
   if (refused !== null) {
     if (!refused.unsure) void run({ kind: "mark-restarts-unwritten", orgId, projectId, id });
     return refused.words;
   }
   onWritten();
+  if (write === null) return null;
   // Without the mark HQ reads Zerops for the write itself.
   const marked = await run({ kind: "mark-restarts-written", orgId, projectId, id });
   const failure = marked.operation?.failure;
@@ -198,10 +209,7 @@ export async function restartAskAtHq(
  */
 export async function restartReadersAtHq(
   run: VaultRestartsRun,
-  operations: Pick<
-    AccountOperations,
-    "restartsListed" | "restartsWatched" | "untilServiceRestarts"
-  >,
+  operations: RestartOperations,
   project: Project | undefined,
   plan: VaultRestarts | null,
   save: VaultSave,

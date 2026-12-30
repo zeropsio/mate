@@ -33,6 +33,7 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useMateCommand } from "~/zerops/accountEnvironments";
+import { useAccountOperations } from "~/zerops/accountOperations";
 import { useAnsweredAt } from "../../ask/answeredAt";
 import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
@@ -324,6 +325,7 @@ export function VaultAskHome({
   const viaHq = useVaultAskRestartsAtHq(environmentId, (ask.restart ?? []).length);
   const hqRestarting = useVaultRestartsOpen(project);
   const tellHq = useRestartReadersAtHq(run, project);
+  const operations = useAccountOperations();
   const restartAtHq = useCallback(
     async (
       scope: Parameters<typeof write>[0],
@@ -346,10 +348,22 @@ export function VaultAskHome({
         },
         writeValue,
         () => stepTo("restart"),
+        operations,
       );
       return ended === null || typeof ended === "string" ? ended : keepsOld(ended);
     },
-    [ask.key, ask.restart, home, keepsOld, project, requestId, run, stepTo, threadRef.threadId],
+    [
+      ask.key,
+      ask.restart,
+      home,
+      keepsOld,
+      operations,
+      project,
+      requestId,
+      run,
+      stepTo,
+      threadRef.threadId,
+    ],
   );
   /** The Mate hears saved once the value runs: restarted where it names readers. */
   const savedAndTold = useCallback(async (): Promise<string | null> => {
