@@ -773,6 +773,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    concept: "who entered a Mate's server and whether the reader owns it",
+    owner: [`${WEB}/zerops/useMateEntries.ts`],
+    answer: ["useMateEntries", "useMateEntriesMine"],
+    derive: [],
+  },
+  {
     // Settings › Coding agents lists the person's Mates: whose sign-in waits on them, the rest of
     // theirs and any the app is connected to, each on the agent HQ records and the page it signs in
     // on. The page renders this answer and reads no environment, sign-in or menu itself.
@@ -3262,6 +3268,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     wireTypes: [
       "HqActivityActor",
       "HqActivityEntry",
+      "HqMateEntry",
+      "HqMateEntriesPage",
       "HqAiKeyView",
       "HqChannelView",
       "HqDiscordChannelView",

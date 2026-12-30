@@ -239,6 +239,10 @@ const askedByASheet: ReadonlyMap<string, string> = new Map([
     "HQ computes a rollback's plan from what Zerops runs at that moment; only its sheet asks, while it offers the press (rollbackPlanAsked)",
   ],
   [
+    `${hqClient}client.ts GET /api/mates/{}/entries{}`,
+    "Only the owner asks for pages of visitors while reading this Mate's entries (useMateEntries)",
+  ],
+  [
     `${hqClient}client.ts GET /api/voice/usage`,
     "a month of an organization's calls, asked while Usage › Voice or Organization › Voice is open (useVoiceUsage)",
   ],

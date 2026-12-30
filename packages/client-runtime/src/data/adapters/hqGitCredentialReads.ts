@@ -25,7 +25,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
  * reads the organization's token list first) fails as itself: what Zerops refused (its session
  * already repaired once by the request) is the read's refusal, and only its transient faults retry.
  */
-export function credentialFailure(cause: unknown): StreamFault {
+export function credentialFailure(cause: unknown, scope?: "mateEntries"): StreamFault {
   const message = failureWords(cause, "This repository couldn't be read.");
   if (cause instanceof ZeropsApiError) {
     const fault = zeropsFault(cause);
@@ -38,7 +38,7 @@ export function credentialFailure(cause: unknown): StreamFault {
         };
   }
   if (cause instanceof HqError) {
-    if (accessEnded(cause) !== null)
+    if (accessEnded(cause, scope) !== null)
       return { outcome: "authoritative-denial", message, code: cause.code };
     if (cause.kind === "refused")
       return { outcome: "definitive-refusal", message, code: cause.code };

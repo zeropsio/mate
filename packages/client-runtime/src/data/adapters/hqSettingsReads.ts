@@ -12,6 +12,7 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
 import { HqError, type HqApi } from "../../zerops/hq/client.ts";
+import type { PlatformSignals } from "../../zerops/knowledge/signals.ts";
 import type { Family, FamilyValues, LinkKey, ScopeKey } from "../model.ts";
 import { sameValue } from "../projections/equal.ts";
 import { streamOf } from "../reducer.ts";
@@ -35,6 +36,7 @@ export interface SettingsReadScope<Hosts> {
 
 interface SettingsReadPorts {
   readonly orgId: string;
+  readonly signals: PlatformSignals;
   readonly store: AccountStore;
   readonly api: HqApi;
   readonly makeId: () => string;
@@ -44,6 +46,7 @@ interface SettingsReadPorts {
 export function makeSettingsReadHosts<Hosts extends Record<string, { readonly close: () => void }>>(
   store: AccountStore,
   makeId: () => string,
+  signals: PlatformSignals,
   factories: { readonly [Kind in keyof Hosts]: (ports: SettingsReadPorts) => Hosts[Kind] },
 ) {
   let shown: { readonly scope: SettingsReadScope<Hosts>; readonly close: () => void } | null = null;
@@ -60,7 +63,13 @@ export function makeSettingsReadHosts<Hosts extends Record<string, { readonly cl
         target,
         settingsReadHost: (api, kind) => {
           if (shown?.scope !== scope || api !== target.api) return null;
-          return (hosts[kind] ??= factories[kind]({ store, api, orgId: target.orgId, makeId }));
+          return (hosts[kind] ??= factories[kind]({
+            store,
+            api,
+            orgId: target.orgId,
+            makeId,
+            signals,
+          }));
         },
       };
       let stop = () => {};
@@ -107,7 +116,7 @@ interface Reading {
 /** A page takes a read over from its stand-in, answered or under way: one let go of ends only after this long. */
 const TAKE_OVER_MS = 100;
 
-export function makeSettingsReads(store: AccountStore) {
+export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntries") {
   let closed = false;
   const signal = (key: LinkKey | ScopeKey, event: StreamEvent) =>
     Effect.map(Clock.currentTimeMillis, (at) =>
@@ -174,7 +183,10 @@ export function makeSettingsReads(store: AccountStore) {
                       const number = ++made.started;
                       const version = spec.version?.() ?? null;
                       const answer = yield* Effect.result(
-                        Effect.tryPromise({ try: spec.read, catch: credentialFailure }),
+                        Effect.tryPromise({
+                          try: spec.read,
+                          catch: (cause) => credentialFailure(cause, accessScope),
+                        }),
                       ).pipe(
                         // A deadline that ends the attempt leaves the read unanswered.
                         Effect.onInterrupt(() =>

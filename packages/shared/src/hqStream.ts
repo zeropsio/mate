@@ -1512,6 +1512,7 @@ export const HqMateParts = Schema.Struct({
   runs: Schema.optionalKey(Schema.Struct({ at: Schema.String, runs: Schema.Array(HqRun) })),
   /** Who stopped it and when, from Zerops' history. Only its owner reads it, while it is stopped. */
   stoppedBy: Schema.optionalKey(Schema.Struct({ at: Schema.String, actor: HqActivityActor })),
+  visits: Schema.optionalKey(Schema.Number),
 });
 export type HqMateParts = typeof HqMateParts.Type;
 /** Independent app-detail record values keyed by the fields below. */

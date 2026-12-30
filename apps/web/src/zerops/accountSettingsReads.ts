@@ -7,13 +7,17 @@ import {
 import { createContext, useContext, useLayoutEffect, useMemo, useState } from "react";
 
 import { randomUUID } from "../lib/utils";
+import { browserPlatformSignals } from "./browserSignals";
 import { useOfficialHq } from "./accountHq";
 
 export const SettingsReadHostsContext = createContext<AccountSettingsReads | null>(null);
 
 export function useAccountSettingsReads(store: AccountStore) {
   const hq = useOfficialHq();
-  const { show } = useMemo(() => makeAccountSettingsReads(store, randomUUID), [store]);
+  const { show } = useMemo(
+    () => makeAccountSettingsReads(store, randomUUID, browserPlatformSignals),
+    [store],
+  );
   const [held, setHeld] = useState<{
     readonly store: AccountStore;
     readonly scope: AccountSettingsReads;

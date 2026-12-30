@@ -1,4 +1,6 @@
 import type { AccountStore } from "../store.ts";
+import type { PlatformSignals } from "../../zerops/knowledge/signals.ts";
+import { makeMateEntries } from "./hqMateEntries.ts";
 import { makeActivity } from "./hqActivity.ts";
 import { makeBrowsers } from "./hqBrowsers.ts";
 import { makeBell } from "./hqBellDevices.ts";
@@ -21,6 +23,7 @@ import { makeAssistantRequest } from "./hqAssistantRequest.ts";
 
 const factories = {
   activity: makeActivity,
+  mateEntries: makeMateEntries,
   artifacts: makeArtifacts,
   automation: makeAutomationSettings,
   bell: makeBell,
@@ -44,6 +47,10 @@ export type SettingsReadKind = keyof typeof factories;
 type SettingsReadHosts = { [Kind in SettingsReadKind]: ReturnType<(typeof factories)[Kind]> };
 export type AccountSettingsReads = SettingsReadScope<SettingsReadHosts>;
 
-export function makeAccountSettingsReads(store: AccountStore, makeId: () => string) {
-  return makeSettingsReadHosts<SettingsReadHosts>(store, makeId, factories);
+export function makeAccountSettingsReads(
+  store: AccountStore,
+  makeId: () => string,
+  signals: PlatformSignals,
+) {
+  return makeSettingsReadHosts<SettingsReadHosts>(store, makeId, signals, factories);
 }

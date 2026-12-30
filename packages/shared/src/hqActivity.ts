@@ -9,6 +9,7 @@
  *
  * @module hqActivity
  */
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 /** Who acted. */
@@ -77,3 +78,30 @@ export const HqActivityPage = Schema.Struct({
   next: Schema.NullOr(Schema.String),
 });
 export type HqActivityPage = typeof HqActivityPage.Type;
+
+export const HqMateEntry = Schema.Struct({
+  ...HqActivityEntry.fields,
+  outcome: Schema.String,
+  actor: Schema.Union([HqActivityActor, Schema.Struct({ kind: Schema.Literal("unknown") })]).pipe(
+    Schema.catchDecoding(() => Effect.succeedSome({ kind: "unknown" } as const)),
+  ),
+});
+export type HqMateEntry = typeof HqMateEntry.Type;
+
+const addedTime = Schema.NullOr(Schema.String).pipe(
+  Schema.withDecodingDefaultKey(Effect.succeed(null)),
+);
+export const HqMateEntriesPage = Schema.Struct({
+  entries: Schema.Array(HqMateEntry),
+  next: HqActivityPage.fields.next,
+  keptSince: Schema.NullOr(Schema.String),
+  watchedUntil: Schema.NullOr(Schema.String),
+  changesReadUntil: Schema.NullOr(Schema.String),
+  ownedFrom: addedTime,
+  watchedSince: addedTime,
+  unwatchedSince: addedTime,
+  changesUnreadSince: addedTime,
+  nobodySince: addedTime,
+  inNow: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+});
+export type HqMateEntriesPage = typeof HqMateEntriesPage.Type;

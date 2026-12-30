@@ -34,6 +34,7 @@ import { hqOtherWaitsFamily } from "./hqOtherWaits.ts";
 import { hqTierTagsFamily, hqTierTagsRequestFamily } from "./hqTierTags.ts";
 import { hqAppArtifactsFamily, hqArtifactRequestsFamily } from "./hqArtifacts.ts";
 import { hqFollowFamily, hqFollowRequestFamily } from "./hqFollow.ts";
+import { hqMateEntriesFamily } from "./hqMateEntries.ts";
 import { hqActivityFamily } from "./hqActivity.ts";
 import { hqRollbackPlanFamily } from "./hqRollbackPlan.ts";
 import { hqTakeOverFamily, hqTakeOverRequestFamily } from "./hqTakeOver.ts";
@@ -210,6 +211,7 @@ export const FAMILIES = defineFamilies([
   hqFollowFamily,
   hqFollowRequestFamily,
   hqActivityFamily,
+  hqMateEntriesFamily,
   hqRollbackPlanFamily,
   hqTakeOverFamily,
   hqTakeOverRequestFamily,

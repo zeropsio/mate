@@ -1,17 +1,22 @@
 import type { HqAppTasksRead } from "../../zerops/hq/client.ts";
-import { expect, it } from "@effect/vitest";
-import { AtomRegistry } from "effect/reactivity";
 import { makeHqApi, type HqApi } from "../../zerops/hq/client.ts";
+import type { PlatformSignals } from "../../zerops/knowledge/signals.ts";
+import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { recorded } from "../__fixtures__/recorded.ts";
 import { activityId, activityLink, activityScope } from "../families/hqActivity.ts";
+import { mateEntriesLink, mateEntriesScope } from "../families/hqMateEntries.ts";
 import { settingId, settingLink, settingScope } from "../families/hqTaskSources.ts";
 import type { LinkKey, ScopeKey } from "../model.ts";
+import { mateEntriesPage } from "../projections/hqMateEntries.ts";
 import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { makeActivity } from "./hqActivity.ts";
+import { makeMateEntries } from "./hqMateEntries.ts";
 import { makeAccountSettingsReads } from "./hqSettingsReadHosts.ts";
-import { makeTaskSourceSettings } from "./hqTaskSources.ts";
 import { makeSettingsReads } from "./hqSettingsReads.ts";
+import { makeTaskSourceSettings } from "./hqTaskSources.ts";
+import { expect, it } from "@effect/vitest";
+import { AtomRegistry } from "effect/reactivity";
 
 const hqAnswering = (status: number, body: unknown) =>
   makeHqApi({
@@ -266,7 +271,7 @@ it("AD-ACTIVITY-SHOW: What people did and everything are held apart, each read b
   }
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | try: spec.read, catch: credentialFailure → try: () => spec.read(new AbortController().signal), catch: credentialFailure
+// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | try: spec.read, → try: () => spec.read(new AbortController().signal),
 it("AD119: Releasing the last HQ detail demand cancels its outstanding read", async () => {
   const store = makeAccountStore(AtomRegistry.make());
   const started = Promise.withResolvers<AbortSignal>();
@@ -300,7 +305,7 @@ it("AD119: Releasing the last HQ detail demand cancels its outstanding read", as
 // witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | hosts[kind] ??= factories[kind] → hosts[kind] = factories[kind]
 it("AD132: Settings views of the same kind share one host and outstanding reads end when the organization changes or the account closes", async () => {
   const store = makeAccountStore(AtomRegistry.make());
-  const settings = makeAccountSettingsReads(store, () => "request");
+  const settings = makeAccountSettingsReads(store, () => "request", visible);
   const beforeRead = Promise.withResolvers<AbortSignal | undefined>();
   const afterRead = Promise.withResolvers<AbortSignal | undefined>();
   const api: HqApi = {
@@ -368,6 +373,236 @@ it("AD-GITHUB-LEAVES: The organization's GitHub apps are read with the page's ow
     expect(signal?.aborted).toBe(true);
   } finally {
     settings.close();
+    store.close();
+  }
+});
+
+const visible: PlatformSignals = {
+  hidden: () => false,
+  online: () => true,
+  listen: () => () => {},
+};
+const first = { orgId: "org", projectId: "p", before: null };
+const second = { ...first, before: "7" };
+const emptyPage = {
+  entries: [],
+  next: null,
+  keptSince: null,
+  watchedUntil: null,
+  changesReadUntil: null,
+  ownedFrom: null,
+  watchedSince: null,
+  unwatchedSince: null,
+  changesUnreadSince: null,
+  nobodySince: null,
+  inNow: [],
+};
+function navigation(store: AccountStore, visits: number, mine = true) {
+  seedHqNavigation(store, "org", {
+    structure: {
+      apps: [
+        {
+          id: "a",
+          name: "Shop",
+          births: [],
+          projects: [{ projectId: "p", name: "Shop", kind: "mate", mate: { face: "rose:seal" } }],
+        },
+      ],
+      ungrouped: [],
+    },
+    person: { mine, ownerUserId: mine ? "ana" : "lee", waitsOnViewer: false, unseen: null },
+    visits: mine ? { p: visits } : {},
+  });
+}
+
+const pageOf = (store: AccountStore) => mateEntriesPage.derive(readsOfState(store.state()), first);
+
+// witness: packages/client-runtime/src/data/adapters/hqMateEntries.ts | cause.code === "http_404" → cause.code === "mate_not_found"
+it("AD-ENTRIES-ACCESS: A missing route means HQ keeps no entries, while a missing Mate or a refusal withholds them", async () => {
+  for (const [status, body, state] of [
+    [404, {}, "notKept"],
+    [404, { code: "mate_not_found" }, "withheld"],
+    [403, { code: "not_owner" }, "withheld"],
+    [403, { code: "forbidden", reason: "not_owner" }, "withheld"],
+    [404, { code: "other" }, "failed"],
+  ] as const) {
+    const store = makeAccountStore(AtomRegistry.make());
+    navigation(store, 1);
+    const entries = makeMateEntries({ store, api: hqAnswering(status, body), signals: visible });
+    entries.demand(first);
+    try {
+      await settled(store, mateEntriesLink(first));
+      expect(pageOf(store).state, JSON.stringify(body)).toBe(state);
+    } finally {
+      entries.close();
+      store.close();
+    }
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/hqMateEntries.ts | stale: fault !== null → stale: false
+it("AD-ENTRIES-STALE: If HQ stops answering, the owner keeps the last page marked stale", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  navigation(store, 1);
+  let api = hqAnswering(200, emptyPage);
+  const entries = makeMateEntries({
+    store,
+    api: { mateEntries: (...args) => api.mateEntries(...args) },
+    signals: visible,
+  });
+  entries.demand(first);
+  try {
+    await settled(store, mateEntriesLink(first));
+    expect(pageOf(store)).toEqual({ state: "known", page: emptyPage, stale: false });
+    api = hqAnswering(503, {});
+    entries.again(first);
+    await new Promise<void>((resolve) => {
+      const stop = store.subscribe(() => {
+        if (streamOf(store.state(), mateEntriesScope(first)).phase !== "stale") return;
+        stop();
+        resolve();
+      });
+    });
+    expect(pageOf(store)).toEqual({ state: "known", page: emptyPage, stale: true });
+  } finally {
+    entries.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/hqMateEntries.ts | if (!mine.includes(key.projectId)) → if (!mine.includes(key.projectId) && mine.length > 0)
+it("AD-ENTRIES-HANDOVER: An answer that arrives after handover withholds the Mate's entries from the former owner", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const answer = Promise.withResolvers<typeof emptyPage>();
+  const started = Promise.withResolvers<void>();
+  const entries = makeMateEntries({
+    store,
+    api: {
+      mateEntries: () => {
+        started.resolve();
+        return answer.promise;
+      },
+    },
+    signals: visible,
+  });
+  expect(pageOf(store).state).toBe("unread");
+  navigation(store, 1);
+  entries.demand(first);
+  try {
+    await started.promise;
+    navigation(store, 1, false);
+    answer.resolve(emptyPage);
+    await settled(store, mateEntriesLink(first));
+    expect(pageOf(store)).toEqual({ state: "withheld" });
+  } finally {
+    entries.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqMateEntries.ts | if (next === seen) return; → if (next === seen || key.before !== null) return;
+it("AD-ENTRIES-VISITS: A change to visits refreshes even the second page and changes during that read cause one more read", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  navigation(store, 1);
+  const pending = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const asked: Array<string | null> = [];
+  const entries = makeMateEntries({
+    store,
+    signals: visible,
+    api: {
+      mateEntries: async (_, before) => {
+        asked.push(before);
+        if (asked.length === 2) {
+          started.resolve();
+          await pending.promise;
+        }
+        return emptyPage;
+      },
+    },
+  });
+  entries.demand(second);
+  try {
+    await settled(store, mateEntriesLink(second));
+    navigation(store, 2);
+    expect(streamOf(store.state(), mateEntriesScope(second)).phase).not.toBe("live");
+    await started.promise;
+    navigation(store, 3);
+    navigation(store, 4);
+    pending.resolve();
+    await settled(store, mateEntriesScope(second));
+    expect(asked).toEqual(["7", "7", "7"]);
+  } finally {
+    entries.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/families/hqMateEntries.ts | 5 * 60_000 → 6 * 60_000
+it("AD-ENTRIES-SEEN: A visible page checks for a silent watcher every five minutes and catches up on return from a hidden tab", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  navigation(store, 1);
+  let now = 0;
+  let hidden = false;
+  let show = (_hidden: boolean) => {};
+  let timer: { at: number; fire: () => void } | undefined;
+  const pass = (ms: number) => {
+    now += ms;
+    if (timer && timer.at <= now) timer.fire();
+  };
+  let asked = 0;
+  const entries = makeMateEntries({
+    store,
+    api: {
+      mateEntries: async () => {
+        asked++;
+        return emptyPage;
+      },
+    },
+    signals: {
+      ...visible,
+      hidden: () => hidden,
+      listen: (hear) => {
+        show = (value) => {
+          hidden = value;
+          hear({ type: "visibility", hidden });
+        };
+        return () => {};
+      },
+    },
+    clock: {
+      now: () => ({ wall: now, mono: now }),
+      setTimer: (ms, fire) => {
+        timer = { at: now + ms, fire };
+        return () => {
+          timer = undefined;
+        };
+      },
+    },
+  });
+  const release = entries.demand(first);
+  try {
+    const settle = () => settled(store, mateEntriesScope(first));
+    await settle();
+    pass(299_999);
+    await settle();
+    expect(asked).toBe(1);
+    pass(1);
+    await settle();
+    expect(asked).toBe(2);
+    show(true);
+    pass(310_000);
+    await settle();
+    expect(asked).toBe(2);
+    show(false);
+    await settle();
+    expect(asked).toBe(3);
+    release();
+    pass(300_000);
+    await settle();
+    expect(asked).toBe(3);
+  } finally {
+    entries.close();
     store.close();
   }
 });

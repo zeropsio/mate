@@ -16,7 +16,7 @@ type AccessEnded = "session-ended" | "scope-denied";
 
 /** What HQ answered, as each path holds it: a call's error, a scope's frame, a stream's fault. */
 type HqAnswer =
-  | Pick<HqError, "kind" | "code">
+  | (Pick<HqError, "kind" | "code"> & { readonly status?: number | undefined })
   | Pick<HqScopeFailure, "disposition" | "code">
   | { readonly outcome: StreamOutcome; readonly code?: string };
 
@@ -40,7 +40,7 @@ const refused = (answer: HqAnswer): boolean =>
  * application's own scope (`"app"`) HQ refuses an application the person may not read as though
  * it were absent, so `app_not_found` there denies the scope.
  */
-export function accessEnded(answer: HqAnswer, scope?: "app"): AccessEnded | null {
+export function accessEnded(answer: HqAnswer, scope?: "app" | "mateEntries"): AccessEnded | null {
   if (!refused(answer)) return null;
   switch (answer.code) {
     case "session_required":
@@ -48,6 +48,13 @@ export function accessEnded(answer: HqAnswer, scope?: "app"): AccessEnded | null
     case "forbidden":
     case "chief_owner_required":
       return "scope-denied";
+    case "mate_not_found":
+    case "not_owner":
+      return scope === "mateEntries" &&
+        "status" in answer &&
+        answer.status === (answer.code === "mate_not_found" ? 404 : 403)
+        ? "scope-denied"
+        : null;
     case "app_not_found":
       return scope === "app" ? "scope-denied" : null;
     default:

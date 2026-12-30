@@ -47,7 +47,7 @@ import {
 import { HqStage, HqStageFollow } from "@t3tools/shared/hqStage";
 import { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import { PersonaTemplate, type SavePersonaTemplate } from "@t3tools/shared/personaTemplates";
-import { HqActivityEntry, HqActivityPage } from "@t3tools/shared/hqActivity";
+import { HqActivityEntry, HqActivityPage, HqMateEntriesPage } from "@t3tools/shared/hqActivity";
 import {
   HqGithubInstallView,
   HqGithubManifestView,
@@ -1282,6 +1282,11 @@ export interface HqApi {
     show: "people" | "everything",
     before: string | null,
   ) => Promise<HqActivityPage>;
+  readonly mateEntries: (
+    projectId: string,
+    before: string | null,
+    signal?: AbortSignal,
+  ) => Promise<HqMateEntriesPage>;
   /** Keeps the organization's key for a provider, sealed (`PUT /api/org/ai-keys/:provider`). */
   readonly setAiKey: (provider: string, request: HqAiKeyRequest) => Promise<HqAiKeyView>;
   /** Forgets the organization's key set at `seen` for a provider (`DELETE /api/org/ai-keys/:provider`). */
@@ -2167,6 +2172,7 @@ const readBrowsers = decoded(
   "the browser list",
 );
 const readBrowser = Schema.decodeUnknownOption(HqBrowser);
+const readMateEntries = decoded(HqMateEntriesPage, "the Mate's entries");
 const readActivity = decoded(
   Schema.Struct({ ...HqActivityPage.fields, entries: eachOf("activity", HqActivityEntry) }),
   "the organization's activity",
@@ -3519,6 +3525,15 @@ export function makeHqApi(input: {
       return readStageUpdate(response).then(
         ({ rollout }) => rollout,
         () => undefined,
+      );
+    },
+    mateEntries: async (projectId, before, signal) => {
+      const query = before === null ? "" : `?before=${encodeURIComponent(before)}`;
+      return readMateEntries(
+        await authorized(
+          `/api/mates/${encodeURIComponent(projectId)}/entries${query}`,
+          detailReadInit(signal),
+        ),
       );
     },
     activity: async (show, before) => {

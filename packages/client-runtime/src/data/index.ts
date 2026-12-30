@@ -660,6 +660,11 @@ export {
   type AccountSettingsReads,
   type SettingsReadKind,
 } from "./adapters/hqSettingsReadHosts.ts";
+export {
+  mateEntriesPage,
+  mateEntriesChain,
+  type MateEntriesPageRead,
+} from "./projections/hqMateEntries.ts";
 export { activityPage, type ActivityPageRead } from "./projections/hqActivity.ts";
 export { rollbackPlan, type RollbackPlanRead } from "./projections/hqRollbackPlan.ts";
 export type { RollbackPlanKey } from "./families/hqRollbackPlan.ts";
