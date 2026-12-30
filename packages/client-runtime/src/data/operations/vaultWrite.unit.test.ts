@@ -324,8 +324,7 @@ const committed = (scope: ScopeKey, rows: ReadonlyArray<Row>): ReadonlyArray<Acc
   ];
 };
 
-/** The project's Shared values as Zerops lists them: these keys, each sensitive. */
-const sharedVault = (keys: ReadonlyArray<string>): Row => ({
+const sharedVault = (keys: ReadonlyArray<string>, value: string | null = null): Row => ({
   family: "projectVariables",
   id: "p1",
   revision: { kind: "zerops", version: null },
@@ -336,8 +335,8 @@ const sharedVault = (keys: ReadonlyArray<string>): Row => ({
       key,
       type: "USER",
       editable: true,
-      sensitive: true,
-      value: null,
+      sensitive: value === null,
+      value,
       created: null,
       lastUpdate: null,
     })),
@@ -345,13 +344,13 @@ const sharedVault = (keys: ReadonlyArray<string>): Row => ({
 });
 
 /** The vault's frame listing the project again. */
-const vaultFrame = (keys: ReadonlyArray<string>): AccountInput => ({
+const vaultFrame = (keys: ReadonlyArray<string>, value: string | null = null): AccountInput => ({
   kind: "rows",
   scope: projectVariablesScope(ORG, "p1"),
   generation: 1,
   method: "push",
   via: "zerops-realtime",
-  rows: [sharedVault(keys)],
+  rows: [sharedVault(keys, value)],
 });
 
 // witness: packages/client-runtime/src/data/projections/vault.ts | return row ?? (complete ? null : "unknown"); → return row ?? null;
@@ -363,7 +362,7 @@ it.effect(
       const services = serviceVariablesScope(ORG, "p1");
       const damaged = projectVariablesFamily.zeropsReads!.decode({
         id: "p1",
-        items: [{ id: "e-STRIPE_KEY", type: "USER", sensitive: true }],
+        items: [{ id: "e-LOG_LEVEL", type: "USER", sensitive: false, content: "debug" }],
       })!;
       const partial = committed(shared, [
         {
@@ -373,7 +372,8 @@ it.effect(
           value: damaged.value,
         },
       ]);
-      const old = committed(shared, [sharedVault(["STRIPE_KEY"])]);
+      const add = intent(SHARED, ADD_APP.write);
+      const old = committed(shared, [sharedVault(["LOG_LEVEL"], "debug")]);
       const app = committed(services, [
         {
           family: "serviceVariable",
@@ -385,7 +385,7 @@ it.effect(
             type: "USER",
             editable: true,
             sensitive: false,
-            value: "info",
+            value: "debug",
             created: null,
             lastUpdate: null,
           },
@@ -410,13 +410,13 @@ it.effect(
         return progressOf(store);
       });
       const unsure = { stage: "uncertain", next: "ask-owner-again" };
-      expect(yield* lost(ADD_SHARED, partial, old)).toEqual(unsure);
-      expect(yield* lost(ADD_SHARED, old, partial)).toEqual(unsure);
-      expect(yield* lost(ADD_SHARED, old, old)).toEqual(unsure);
-      expect(yield* lost(ADD_SHARED, [], old)).toEqual(unsure);
+      expect(yield* lost(add, partial, old)).toEqual(unsure);
+      expect(yield* lost(add, old, partial)).toEqual(unsure);
+      expect(yield* lost(add, old, old)).toEqual(unsure);
+      expect(yield* lost(add, [], old)).toEqual(unsure);
       expect(
         yield* lost(
-          ADD_SHARED,
+          add,
           [...old, { kind: "access", family: "projectVariables", id: "p1", access: "denied" }],
           old,
         ),
@@ -433,7 +433,7 @@ it.effect(
           app,
         ),
       ).toEqual(unsure);
-      expect(yield* lost(ADD_SHARED, committed(shared, [sharedVault([])]), old)).toMatchObject({
+      expect(yield* lost(add, committed(shared, [sharedVault([])]), old)).toMatchObject({
         stage: "done",
         outcome: "succeeded",
       });
@@ -441,6 +441,34 @@ it.effect(
         stage: "done",
         outcome: "succeeded",
       });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/vaultWrite.ts | (hidden || !shows) → !shows
+it.effect(
+  "OP-VAULTMATCH: After a lost answer, a new key confirms an add only when its visible value and sensitivity match",
+  () =>
+    Effect.gen(function* () {
+      for (const [value, sensitive, seen, stage] of [
+        ["debug", false, "info", "uncertain"],
+        ["debug", false, null, "uncertain"],
+        ["debug", true, "debug", "uncertain"],
+        ["debug", true, null, "uncertain"],
+        ["debug", false, "debug", "done"],
+        ["", true, "", "done"],
+      ] as const) {
+        const store = account();
+        committed(projectVariablesScope(ORG, "p1"), [sharedVault([])]).forEach(store.dispatch);
+        const { operations } = operationsOf(store, async () => {
+          throw new Error("Connection lost");
+        });
+        const id = yield* operations.submit(
+          intent(SHARED, { kind: "add", key: "LOG_LEVEL", value, sensitive }),
+        );
+        store.dispatch(vaultFrame(["LOG_LEVEL"], seen));
+        yield* operations.retry(id);
+        expect(progressOf(store).stage).toBe(stage);
+      }
     }),
 );
 

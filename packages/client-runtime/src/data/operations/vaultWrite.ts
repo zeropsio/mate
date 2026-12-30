@@ -44,15 +44,21 @@ export const hidesValue = (write: { readonly value: string; readonly sensitive: 
 const EFFECT = "vault:";
 
 /** Only a known absence gives an Add an empty baseline. */
-function effectsOf(read: ProjectionReads, intent: Intent): ReadonlyArray<string> | null {
+function effectsOf(
+  read: ProjectionReads,
+  intent: Intent,
+  phase: "baseline" | "adoption" | "reflection" = "reflection",
+): ReadonlyArray<string> | null {
   const { write } = intent;
   const row = vaultWriteRow(read, intent);
   if (row === "unknown") return null;
   if (write.kind === "remove")
     return row === null || row === "owner-deleted" ? [`${EFFECT}gone:${write.id}`] : [];
   if (row === null || row === "owner-deleted") return [];
-  if (write.kind === "add") return [`${EFFECT}${row.id}`];
-  const shows = hidesValue(write) ? row.sensitive : !row.sensitive && row.value === write.value;
+  const hidden = hidesValue(write);
+  const shows = hidden ? row.sensitive : !row.sensitive && row.value === write.value;
+  if (phase === "adoption" && (hidden || !shows)) return null;
+  if (write.kind === "add") return phase === "baseline" || shows ? [`${EFFECT}${row.id}`] : [];
   // Its write time tells a write since the send from the value it held already.
   return shows ? [`${EFFECT}${row.id}@${row.lastUpdate ?? ""}`] : [];
 }
@@ -112,5 +118,6 @@ export const vaultWrite: OperationKind<"vault-write"> = {
   observedIn: (intent, receipt) => historyHolding(intent.projectId, receipt),
   reflectedIn: (intent, receipt) =>
     historyHolding(intent.projectId, receipt) === null ? null : vaultDetail(intent),
-  effectHandles: effectsOf,
+  effectHandles: (read, intent, _since, before) =>
+    effectsOf(read, intent, before === undefined ? "baseline" : "adoption"),
 };
