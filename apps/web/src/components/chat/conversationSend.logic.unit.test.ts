@@ -18,6 +18,7 @@ import {
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
 import { callBoxOf } from "../../zerops/voice/call/callBox";
+import { carryTypedAnswerToDraft } from "./carryTypedAnswer";
 import {
   composerSendIds,
   conversationStillRead,
@@ -308,6 +309,26 @@ it("CS-CALLASPRESS: An order of a call, through the box or past unfinished words
   }
   // The store is one for every test file: nothing of this one stays in it.
   useQueuedMessageStore.setState({ queuesByThreadKey: {} });
+  drafts.clearComposerContent(target);
+});
+
+// witness: apps/web/src/components/chat/carryTypedAnswer.ts | typed.reduce<string> → typed.slice(0, 1).reduce<string>
+it("CS-DISMISSTYPED: Dismissing a question keeps every typed part after the conversation's existing draft", () => {
+  const target = { environmentId, threadId };
+  const drafts = useComposerDraftStore.getState();
+  for (const { prompt, typed, expected } of [
+    { prompt: "", typed: ["Later"], expected: "Later" },
+    { prompt: "Keep", typed: [undefined, "  "], expected: "Keep" },
+    {
+      prompt: "Keep",
+      typed: [undefined, "First", "  ", "Second"],
+      expected: "Keep\n\nFirst\n\nSecond",
+    },
+  ]) {
+    drafts.setPrompt(target, prompt);
+    carryTypedAnswerToDraft(target, ...typed);
+    expect(drafts.getComposerDraft(target)?.prompt).toBe(expected);
+  }
   drafts.clearComposerContent(target);
 });
 

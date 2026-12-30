@@ -5211,6 +5211,12 @@ function ConversationView(props: ChatViewProps) {
           dismissThreadUserInput({ environmentId, input: { threadId: activeThreadId, requestId } }),
       );
       if (result?._tag === "Success") {
+        if (activePendingUserInput?.requestId === requestId) {
+          carryTypedAnswerToDraft(
+            composerDraftTarget,
+            ...activePendingUserInput.questions.map(({ id }) => typedPendingAnswer(requestId, id)),
+          );
+        }
         questionAttachments.clear();
         forgetPendingUserInputDraft(requestId);
       }
@@ -5221,12 +5227,15 @@ function ConversationView(props: ChatViewProps) {
       return result;
     },
     [
+      activePendingUserInput,
       activeThreadId,
+      composerDraftTarget,
       dismissThreadUserInput,
       environmentId,
       setThreadError,
       questionAttachments,
       forgetPendingUserInputDraft,
+      typedPendingAnswer,
     ],
   );
 
