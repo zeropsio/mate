@@ -1200,11 +1200,22 @@ export function PhotoEditor() {
   }, [show, writing]);
 
   // An adjustment layer over the chosen one, the whole picture's size.
+  // An adjustment layer over the chosen one, the whole picture's size. With a selection standing it
+  // is the layer's mask (the change is on that part only) and the selection goes; the new layer is
+  // chosen with its card open. One step back undoes it all.
   const addAdjustment = useCallback(
     (adjust: Adjustment) => {
       const p = picRef.current;
-      if (!p) return;
+      const s = screen.current;
+      if (!p || !s) return;
       const key = nextKey.current++;
+      const sel = selection.current;
+      let mask: number | undefined;
+      if (sel) {
+        mask = nextMask.current++;
+        s.putMask(mask, p.w, p.h, sel);
+        maskBytes.current.set(mask, sel);
+      }
       const layer: Layer = {
         key,
         name: adjust.kind === "curves" ? "Curves" : "Levels",
@@ -1217,13 +1228,27 @@ export function PhotoEditor() {
         h: p.h,
         adjusts: true,
         adjust,
+        ...(mask === undefined ? {} : { mask }),
       };
-      changeLook((ls) => {
-        const at = ls.findIndex((l) => l.key === activeRef.current);
-        return at < 0 ? [...ls, layer] : [...ls.slice(0, at + 1), layer, ...ls.slice(at + 1)];
-      }, true);
+      const before = p.layers;
+      const at = before.findIndex((l) => l.key === activeRef.current);
+      const after =
+        at < 0 ? [...before, layer] : [...before.slice(0, at + 1), layer, ...before.slice(at + 1)];
+      show({ ...p, layers: after });
+      const steps: Array<Step> = [{ kind: "look", before, after }];
+      if (sel) {
+        selection.current = null;
+        cutColours.current = null;
+        setSelected(false);
+        s.putSelection(null);
+        steps.push({ kind: "selection", before: sel, after: null });
+      }
+      pushStep(steps.length === 1 ? steps[0]! : { kind: "together", steps });
+      setActive(key);
+      setEditing(key);
+      want();
     },
-    [changeLook],
+    [pushStep, show, want],
   );
 
   const newLayer = useCallback(() => {
@@ -2205,8 +2230,8 @@ export function PhotoEditor() {
           </Menu>
           <Popover
             onOpenChange={(open) => {
+              // Closed and opened again, the card stands as it was left.
               if (open) setNotesSeen(true);
-              else setEditing(null);
             }}
           >
             <Tooltip>
