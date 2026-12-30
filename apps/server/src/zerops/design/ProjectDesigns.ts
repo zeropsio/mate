@@ -2211,11 +2211,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             page.holds !== undefined &&
             saysAnew(there, base, ops);
           // What it changed that another agent changed after its reading: its write stands, and it
-          // is told whose, once at its next words (a person's the law holds).
+          // is told whose, once at its next words (a person's the law holds). A page another made
+          // anew after its reading (taken away and written again) is theirs as a whole: a value
+          // the write sets on a thing that make made changes what they made.
           const VALUES = new Set(["class", "style", "attr", "text", "runs"]);
           const valued = new Set(
             ops.flatMap((op) => (VALUES.has(op.op) && "id" in op ? [String(op.id)] : [])),
           );
+          const madeThere = (step: OpStep) =>
+            step.ops.some((op) => op.op === "make") &&
+            [...valued].some((id) => id.startsWith(`s:${step.seat}:${String(step.clock)}:`));
           const over =
             was === undefined
               ? []
@@ -2224,9 +2229,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   step.clock > saw &&
                   !("by" in one && one.by?.kind === "person") &&
                   !("conversation" in one && one.conversation === copy) &&
-                  step.ops.some(
-                    (op) => VALUES.has(op.op) && "id" in op && valued.has(String(op.id)),
-                  )
+                  (madeThere(step) ||
+                    step.ops.some(
+                      (op) => VALUES.has(op.op) && "id" in op && valued.has(String(op.id)),
+                    ))
                     ? [whoseStep({ step }, (mate) => matesCalled.get(mate) ?? "Another Mate")]
                     : [],
                 );

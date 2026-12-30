@@ -209,3 +209,49 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   40_000,
 );
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                   (madeThere(step) || →                   (false ||
+it.live(
+  "DG-OVERMADE: An agent that copied Summit's page aside and writes it whole from that copy after another conversation took the page away and made it anew keeps its write, and is told once at its next words that it changed what the other made after its reading; breaks: the other's new page goes under the old one and the writer is never told",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      // Its command copies the page aside, which the Mate sees as no read.
+      yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* mate.project.turnEnded("c1");
+      const other = mate.inCopy.replace("/c1/", "/c2/");
+      yield* mate.project.copyFor("c2", ["summit"], false);
+      yield* fs.remove(other);
+      yield* Effect.sleep("1500 millis");
+      yield* mate.project.turnEnded("c2");
+      yield* Effect.sleep("1000 millis");
+      yield* mate.project.copyFor("c2", ["summit"], false);
+      // Its new page has the old one's shape: the later write sets its values back.
+      yield* fs.writeFileString(other, DAY.replace(">Peaks<", ">Night<"));
+      yield* Effect.sleep("1500 millis");
+      yield* mate.project.turnEnded("c2");
+      yield* Effect.sleep("1000 millis");
+      const made = yield* mate.read(mate.inDesign);
+      yield* mate.turn(fs.writeFileString(mate.inCopy, DAY.replace(">Peaks<", ">Summit peaks<")));
+      const after = yield* mate.read(mate.inDesign);
+      const { kept } = yield* mate.project.copyFor("c1", ["summit"], false);
+      assert.deepStrictEqual(
+        [
+          made.includes(">Night<"),
+          after.includes(">Summit peaks<"),
+          after.includes(">Night<"),
+          kept,
+        ],
+        [
+          true,
+          true,
+          false,
+          [
+            "On home.html your write changed what another conversation of yours changed after you read the page, and yours stands. If you meant to keep theirs, put it back.",
+          ],
+        ],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  40_000,
+);
