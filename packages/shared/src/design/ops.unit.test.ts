@@ -4922,7 +4922,8 @@ const foldedInEveryCut = (
     const holds = (one: OpStep) => one.clock <= cut[seats.indexOf(one.seat)]!;
     const held = all.filter(holds);
     const fresh = all.filter((one) => !holds(one));
-    const saved = fileNow(FILE, start, held).file;
+    // Each save as a Mate makes it: its steps laid on the page it starts from.
+    const saved = fileNow(FILE, start, held, { holds: () => false }).file;
     const atSave = new Map(saved === null ? [] : [[FILE, saved] as const]);
     const got = fileNow(FILE, saved, [...knownFor(held, fresh, atSave), ...fresh], {
       holds,
@@ -6254,4 +6255,258 @@ it("DSG-OPS-WORDSUNMADE: Ben's word typed in Ana's bold stands in the heading wi
     "Plants to swap near you fern",
     'Plants to swap near <span class="font-normal">you fern</span>',
   ]);
+});
+
+describe("a line's words at rest: a saved typing is never laid again (A25, the letters table of 30 Dec)", () => {
+  const H = "c:p0:0";
+  const lineOf = (text: string | undefined) => /<h1>([\s\S]*?)<\/h1>/u.exec(text ?? "")?.[1];
+  type Act = {
+    seat: string;
+    clock: number;
+    from?: string;
+    to?: string;
+    undo?: number;
+    after?: number;
+  };
+  const stepOf = (act: Act): OpStep => ({
+    seat: act.seat,
+    clock: act.clock,
+    file: FILE,
+    ops:
+      act.undo !== undefined
+        ? [{ op: "undo", of: { seat: act.seat, clock: act.undo } }]
+        : [{ op: "runs", id: H, from: [act.from!], to: [act.to!] }],
+  });
+  const mate = (seat: string) => seat.split(".")[0]!;
+  /**
+   * Two Mates on one line: the steps arrive in `order`, each heard live at the other Mate, then saved by its own; the
+   * line at the end, and who was told (her seat ← whose step).
+   */
+  const played = (base: string, acts: ReadonlyArray<Act>, order: ReadonlyArray<number>) => {
+    const text = `<title>Home</title>\n<body>\n  <h1>${base}</h1>\n</body>\n`;
+    let project: ReadonlyMap<string, IdText> = new Map([[FILE, { text, ids: idsOf(text, "p0") }]]);
+    let known: ReadonlyArray<OpStep> = [];
+    const told = new Set<string>();
+    const all = acts.map(stepOf);
+    const made: Array<OpStep> = [];
+    const save = (seat: string) => {
+      const open = made.filter((one) => !known.includes(one));
+      const put = designOps({
+        project,
+        holds: new Map(),
+        known,
+        seat,
+        mine: open.filter((one) => mate(one.seat) === seat),
+        theirs: open.filter((one) => mate(one.seat) !== seat),
+      });
+      for (const one of put.lost) told.add(`${one.step.seat}←${one.by?.seat ?? "?"}`);
+      project = put.save;
+      known = [...known, ...put.ready];
+    };
+    for (const at of order) {
+      made.push(all[at]!);
+      save(mate(all[at]!.seat) === "juno" ? "mira" : "juno");
+      save(mate(all[at]!.seat));
+    }
+    for (const seat of ["juno", "mira", "juno"]) save(seat);
+    // The page folded again at each Mate later (something live on the page): what it tells then.
+    for (const seat of ["juno", "mira"]) {
+      const touch = step(`${seat}.zz`, 99, {
+        op: "class",
+        id: "body",
+        name: "zz",
+        to: true,
+        from: false,
+      });
+      for (const one of designOps({
+        project,
+        holds: new Map(),
+        known,
+        seat,
+        mine: [touch],
+        theirs: [],
+      }).lost)
+        if (one.op.op === "undo") told.add(`${one.step.seat}←${one.by?.seat ?? "?"}`);
+    }
+    return [lineOf(project.get(FILE)?.text), [...told].toSorted().join(" ")];
+  };
+  /** Every order that keeps each Mate's steps in its own order and a step after the one it names. */
+  const orders = (acts: ReadonlyArray<Act>): ReadonlyArray<ReadonlyArray<number>> => {
+    const out: Array<Array<number>> = [];
+    const go = (rest: ReadonlyArray<number>, done: ReadonlyArray<number>) => {
+      if (rest.length === 0) return void out.push([...done]);
+      for (const at of rest) {
+        const act = acts[at]!;
+        const waits = rest.some(
+          (other) =>
+            other !== at &&
+            ((mate(acts[other]!.seat) === mate(act.seat) && acts[other]!.clock < act.clock) ||
+              act.after === other),
+        );
+        if (!waits)
+          go(
+            rest.filter((one) => one !== at),
+            [...done, at],
+          );
+      }
+    };
+    go(
+      acts.map((_, at) => at),
+      [],
+    );
+    return out;
+  };
+  const everyOrder = (base: string, acts: ReadonlyArray<Act>) =>
+    [...new Set(orders(acts).map((order) => JSON.stringify(played(base, acts, order))))].map(
+      (one) => JSON.parse(one) as [string, string],
+    );
+  const [A, B] = ["juno.ana", "mira.ben"];
+  const pic = "By picture";
+  const us = "Plants to swap near us";
+
+  // witness: packages/shared/src/design/ops.ts |       if (saved !== undefined && (op.op === "runs" || op.op === "text")) { →       if (false) {
+  it("DSG-WORDS-ATREST: A line whose typings are all saved stands as its save holds it at every fold, whatever a rule says of them since: Ben's words over Ana's, her undo held, read the same at a touch; breaks: at the next touch the line reads “By Ben1 picture benheadline1”, laid again from its first words", () => {
+    const a0 = "Ana0 anaheadline0";
+    const acts: ReadonlyArray<OpStep> = [
+      stepOf({ seat: A, clock: 3, from: pic, to: a0 }),
+      stepOf({ seat: B, clock: 4, from: a0, to: "Ben1 benheadline1" }),
+      stepOf({ seat: A, clock: 5, undo: 3 }),
+    ];
+    const text = `<title>Home</title>\n<body>\n  <h1>Ben1 benheadline1</h1>\n</body>\n`;
+    const page = { text, ids: idsOf(text, "p0") };
+    const touch = step("zz.t", 9, { op: "class", id: "body", name: "zz", to: true, from: false });
+    const seen = designOps({
+      project: new Map([[FILE, page]]),
+      holds: new Map(),
+      known: acts,
+      seat: "zz",
+      mine: [touch],
+      theirs: [],
+    }).see.get(FILE)?.text;
+    expect(lineOf(seen)).toBe("Ben1 benheadline1");
+  });
+
+  // witness: packages/shared/src/design/ops.ts |     if (back.met.length === 0 && !inside) { →     if (true) {
+  it("DSG-WORDS-UNDOWHOLE: An undo of her typing on a line another wrote in since goes back whole or not at all: where his later change met a word of hers, all of hers stands with his and she is told; where it met none, all of hers goes; breaks: Ana's undo tears the line into “By Ben1 picture benheadline1”, or takes back her other word under his", () => {
+    const a0 = "Ana0 anaheadline0";
+    expect([
+      everyOrder(pic, [
+        { seat: A, clock: 3, from: pic, to: a0 },
+        { seat: B, clock: 4, from: a0, to: "Ben1 benheadline1", after: 0 },
+        { seat: A, clock: 5, undo: 3, after: 1 },
+      ]),
+      everyOrder(us, [
+        { seat: A, clock: 3, from: us, to: "Herbs to swap near me" },
+        {
+          seat: B,
+          clock: 4,
+          from: "Herbs to swap near me",
+          to: "Herbs to swap near you",
+          after: 0,
+        },
+        { seat: A, clock: 5, undo: 3, after: 1 },
+      ]),
+      everyOrder(pic, [
+        { seat: A, clock: 3, from: pic, to: "By nice picture" },
+        { seat: B, clock: 4, from: "By nice picture", to: "By nice photo", after: 0 },
+        { seat: A, clock: 5, undo: 3, after: 1 },
+      ]),
+    ]).toEqual([
+      [["Ben1 benheadline1", "juno.ana←mira.ben"]],
+      [["Herbs to swap near you", "juno.ana←mira.ben"]],
+      [["By photo", ""]],
+    ]);
+  });
+
+  // witness: packages/shared/src/design/words.ts |         const stood: "mine" | "theirs" = within(mineOnes, theirOnes) →         const stood: "mine" | "theirs" = within(theirOnes, mineOnes)
+  it("DSG-WORDS-OUTER: Of two typings that did not see each other, one strictly inside the words the other replaced gives way to it whichever came later, in every order of arrival, and its maker is told; breaks: Ben's “all” stays inside Ana's new “by you”, “by all you”", () => {
+    for (const [ana, ben] of [
+      [3, 4],
+      [4, 3],
+    ] as const)
+      expect(
+        everyOrder(us, [
+          { seat: A, clock: ana, from: us, to: "Plants to swap by you" },
+          { seat: B, clock: ben, from: us, to: "Plants to swap near all us" },
+        ]),
+      ).toEqual([["Plants to swap by you", "mira.ben←juno.ana"]]);
+  });
+
+  // witness: packages/shared/src/design/words.ts |             : theirsLater(meeting) →             : false
+  it("DSG-WORDS-LATER: Two typings that change the same word give the later's word in every order of arrival, and the earlier's maker is told; their other words stand; breaks: whoever saved last wins, so the two Mates end apart from the order", () => {
+    expect([
+      everyOrder(us, [
+        { seat: A, clock: 3, from: us, to: "Plants to swap near me" },
+        { seat: B, clock: 4, from: us, to: "Plants to swap near you" },
+      ]),
+      everyOrder(pic, [
+        { seat: A, clock: 4, from: pic, to: "By photo" },
+        { seat: B, clock: 3, from: pic, to: "By pictures" },
+      ]),
+      everyOrder(us, [
+        { seat: A, clock: 3, from: us, to: "Herbs to swap near me" },
+        { seat: B, clock: 4, from: us, to: "Plants to swap near you" },
+      ]),
+    ]).toEqual([
+      [["Plants to swap near you", "juno.ana←mira.ben"]],
+      [["By photo", "mira.ben←juno.ana"]],
+      [["Herbs to swap near you", "juno.ana←mira.ben"]],
+    ]);
+  });
+
+  // witness: packages/shared/src/design/words.ts |           emit(later ? others : ours); →           ;
+  it("DSG-WORDS-BESIDE: A new word beside another's change meets nothing and stands: two words put in at one place both stand, the earlier first, one blank each; a word added to a line another emptied stays; breaks: of “fern” and “moss” typed at the end at once, one is gone", () => {
+    expect([
+      everyOrder(us, [
+        { seat: A, clock: 3, from: us, to: `${us} fern` },
+        { seat: B, clock: 4, from: us, to: `${us} moss` },
+      ]),
+      everyOrder(us, [
+        { seat: A, clock: 3, from: us, to: "" },
+        { seat: B, clock: 4, from: us, to: `${us} fern` },
+      ]),
+    ]).toEqual([[[`${us} fern moss`, ""]], [["fern", ""]]]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |           takeBack(held, held.one.undoneBy, false); →           ;
+  it("DSG-WORDS-REOPEN: An undo that takes back the typing that held another's undo lets that undo take back its own: Ben writes over Ana's words, she undoes and is told, he undoes his, and the line is as before both; breaks: Ana's words come back for good though she took them back", () => {
+    const a0 = "Ana0 anaheadline0";
+    expect(
+      everyOrder(pic, [
+        { seat: A, clock: 3, from: pic, to: a0 },
+        { seat: B, clock: 4, from: a0, to: "Ben1 benheadline1", after: 0 },
+        { seat: A, clock: 5, undo: 3, after: 1 },
+        { seat: B, clock: 6, undo: 4, after: 2 },
+      ]),
+    ).toEqual([[pic, "juno.ana←mira.ben"]]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |       if (again.met.length === 0) now = again.runs; →       now = again.runs;
+  it("DSG-WORDS-REDOHELD: A redo of an undo that did not take changes nothing: Ana's undo held by Ben's words over hers, her redo leaves his words; breaks: her redo writes her words over his, his lost", () => {
+    const a0 = "Ana0 anaheadline0";
+    expect(
+      played(
+        pic,
+        [
+          { seat: A, clock: 3, from: pic, to: a0 },
+          { seat: B, clock: 4, from: a0, to: "Ben1 benheadline1" },
+          { seat: A, clock: 5, undo: 3 },
+          { seat: A, clock: 6, undo: 5 },
+        ],
+        [0, 1, 2, 3],
+      ),
+    ).toEqual(["Ben1 benheadline1", "juno.ana←mira.ben"]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |     if (by !== undefined && undo !== undefined) tell(undo, by); →     ;
+  it("DSG-WORDS-UNDOFIRST: Ana's undo saved before Ben's typing over her words, made before he heard it, comes: his words stand and she is told, as in the other order; breaks: the two Mates end on “By picture” at one order and “Ben1 benheadline1” at the other", () => {
+    const a0 = "Ana0 anaheadline0";
+    expect(
+      everyOrder(pic, [
+        { seat: A, clock: 3, from: pic, to: a0 },
+        { seat: A, clock: 4, undo: 3 },
+        { seat: B, clock: 5, from: a0, to: "Ben1 benheadline1", after: 0 },
+      ]),
+    ).toEqual([["Ben1 benheadline1", "juno.ana←mira.ben"]]);
+  });
 });

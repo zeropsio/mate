@@ -37,7 +37,7 @@ import {
   writesWords,
 } from "./tree.ts";
 import { probesFor, splitVariants, tailwindClasses, valueOfUtility } from "./utilities.ts";
-import { layWords, sameLetters, wordsIn } from "./words.ts";
+import { layOver, layWords, sameLetters, wordsIn } from "./words.ts";
 
 /**
  * `s:<seat>:<clock>:<n>`: the n-th thing a step made, in the order its ops make things.
@@ -1164,6 +1164,312 @@ function wordsBy(
   // Only where they change other words than the typings do: else the typings stand.
   const laid = layWords(was, cur, said);
   return laid.met ? cur : laid.runs;
+}
+
+/**
+ * A line's words on a page the saves hold (A25): the page's words stand, and only what is fresh
+ * changes them, each in the order as the change it is, laid on the words as they stand then
+ * (`layOver`): a typing; an undo of a saved typing; a redo of one. Saved typings are never laid
+ * again: they say whose words stand where, so where a fresh typing meets a later saved one, the
+ * saved one's words stand. An undo or a redo is all or nothing: where anybody's change since met a
+ * word of it, it changes nothing, and an undo is told not taken back. An undo that takes a typing
+ * back lets an earlier undo that typing held take back its own (decided again). `as it is`:
+ * nothing fresh on the line; null: a line this does not say (loose words beside things).
+ */
+function wordsLaid(
+  all: ReadonlyArray<Placed>,
+  page: ReadonlyArray<WordRun>,
+  saved: (step: OpStep) => boolean,
+  undosOf: (key: string) => ReadonlyArray<Placed>,
+  lose: (one: LostOp) => void,
+): ReadonlyArray<WordRun> | "as it is" | null {
+  if (all.some(({ op }) => op.op !== "runs" && op.op !== "text")) return null;
+  const isSaved = (stamp: Stamp, file: string) => saved({ ...stamp, file, ops: [] });
+  const typings = all.flatMap((one) => {
+    const [typing] = typingsOf([one]);
+    if (typing === undefined) return [];
+    const from = new Set(wordsIn(typing.op.from));
+    const to = new Set(wordsIn(typing.op.to));
+    // A thing its own step put in among these words, named by no id yet (an agent's write names
+    // it ""): the one that step put into this line.
+    const line = "id" in one.op ? one.op.id : "";
+    const own = one.step.ops.flatMap((op) =>
+      op.op === "insert" && op.parent === line ? [op.id] : [],
+    );
+    const named = (runs: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
+      own.length !== 1
+        ? runs
+        : runs.map((run) =>
+            typeof run === "object" && "node" in run && run.node === ""
+              ? { ...run, node: own[0]! }
+              : run,
+          );
+    return [
+      {
+        one,
+        from: named(typing.op.from),
+        to: named(typing.op.to),
+        added: new Set([...to].filter((word) => !from.has(word))),
+        removed: new Set([...from].filter((word) => !to.has(word))),
+        saved: saved(one.step),
+        whole: typing.whole,
+      },
+    ];
+  });
+  type Typed = (typeof typings)[number];
+  type Event = {
+    readonly at: Stamp;
+    readonly kind: "lay" | "undo" | "redo";
+    readonly typed: Typed;
+  };
+  const events: Array<Event> = [];
+  for (const typed of typings) {
+    const { one } = typed;
+    if (one.live && !typed.saved) events.push({ at: one.stamp, kind: "lay", typed });
+    else if (one.live) {
+      // Saved, its saved undo taken back afresh: a redo.
+      const redo = undosOf(stepKey(one.stamp)).find(
+        (undo) =>
+          isSaved(undo.stamp, undo.step.file) &&
+          undo.undoneBy !== undefined &&
+          !isSaved(undo.undoneBy, undo.step.file),
+      )?.undoneBy;
+      if (redo !== undefined) events.push({ at: redo, kind: "redo", typed });
+      // Saved taken back, now held by another's fresh work in it: it stands again (decided again).
+      else if (
+        undosOf(stepKey(one.stamp)).some(
+          (undo) =>
+            isSaved(undo.stamp, undo.step.file) &&
+            undo.heldBy !== undefined &&
+            !isSaved(undo.heldBy, undo.step.file),
+        )
+      )
+        events.push({ at: one.stamp, kind: "redo", typed });
+    } else if (typed.saved && one.undoneBy !== undefined && !isSaved(one.undoneBy, one.step.file))
+      events.push({ at: one.undoneBy, kind: "undo", typed });
+    else if (typed.saved && one.undoneBy !== undefined) {
+      // Its saved undo stands again: the redo that took that undo back is taken back afresh.
+      const again = undosOf(stepKey(one.undoneBy)).find(
+        (redo) =>
+          isSaved(redo.stamp, redo.step.file) &&
+          redo.undoneBy !== undefined &&
+          !isSaved(redo.undoneBy, redo.step.file),
+      )?.undoneBy;
+      if (again !== undefined) events.push({ at: again, kind: "undo", typed });
+    }
+  }
+  // A saved undo of a saved typing that another's later typing held (it wrote over, inside or
+  // amid her words): told not taken back, whatever is fresh here (the save decided it).
+  const tell = (undo: Placed, by: Typed) => {
+    if (by.one.step.seat === undo.step.seat) return;
+    lose({
+      step: undo.step,
+      op: undo.op,
+      by: { seat: by.one.stamp.seat, clock: by.one.stamp.clock },
+      kept: by.saved ? "saved" : "unsaved",
+    });
+  };
+  const holderOf = (typed: Typed) => {
+    const made = `s:${typed.one.stamp.seat}:${String(typed.one.stamp.clock)}:`;
+    return typings.find(
+      (other) =>
+        other !== typed &&
+        other.one.live &&
+        later(other.one.stamp, typed.one.stamp) &&
+        ([...typed.added].some((word) => other.removed.has(word)) ||
+          (other.one.op.op === "runs" &&
+            keptIn(other.one.op.to).some((id) => id.startsWith(made)))),
+    );
+  };
+  for (const typed of typings) {
+    const { one } = typed;
+    const undoneBy = one.undoneBy;
+    if (!typed.saved || one.live || undoneBy === undefined) continue;
+    if (!isSaved(undoneBy, one.step.file)) continue;
+    const by = holderOf(typed);
+    const undo = undosOf(stepKey(one.stamp)).find(
+      (each) => stepKey(each.stamp) === stepKey(undoneBy),
+    );
+    if (by !== undefined && undo !== undefined) tell(undo, by);
+  }
+
+  if (events.length === 0) return "as it is";
+  events.sort((a, b) => (later(a.at, b.at) ? 1 : later(b.at, a.at) ? -1 : 0));
+  // Whose words these are: a typing that took them out or brought them in.
+  const touches = (
+    other: Typed,
+    words: { before: ReadonlyArray<string>; theirs: ReadonlyArray<string> },
+  ) =>
+    words.before.some((word) => other.removed.has(word)) ||
+    words.theirs.some((word) => other.added.has(word));
+  const laid = new Set<Typed>();
+  // The words met and every word a typing made of them, through each change of them in the order:
+  // whose change of these words each typing is.
+  const lineage = (typed: Typed, words: { before: ReadonlyArray<string> }) => {
+    const of = new Set(words.before);
+    for (const other of typings.toSorted((a, b) => (later(a.one.stamp, b.one.stamp) ? 1 : -1))) {
+      if (other === typed) continue;
+      // A typing taken back gave back what it took: its words became the words before it again.
+      const [took, gave] = other.one.live
+        ? [other.removed, other.added]
+        : [other.added, other.removed];
+      if ([...took].some((word) => of.has(word))) for (const word of gave) of.add(word);
+    }
+    return of;
+  };
+  /** The typings on the line, standing and laid, that changed the words met (or what they became). */
+  const competing = (typed: Typed, words: { before: ReadonlyArray<string> }) => {
+    const of = lineage(typed, words);
+    return typings.filter(
+      (other) =>
+        other !== typed &&
+        other.one.live &&
+        (other.saved || laid.has(other)) &&
+        [...other.removed].some((word) => of.has(word)),
+    );
+  };
+  const standsBy = (typed: Typed, at: Stamp, words: Parameters<typeof touches>[1]) =>
+    typings.find(
+      (other) =>
+        other !== typed &&
+        other.one.live &&
+        (other.saved || laid.has(other)) &&
+        later(other.one.stamp, at) &&
+        touches(other, words),
+    );
+  let now: ReadonlyArray<WordRun> = own(page);
+  /** An undo of a typing, all or nothing: what of it changed nothing since takes it back. */
+  const takeBack = (typed: Typed, at: Stamp, told: boolean): boolean => {
+    const back = layOver(typed.to, typed.from, now, () => false);
+    // Another's later typing inside what this typing put in (a bold, a link) meets it too.
+    const made = `s:${typed.one.stamp.seat}:${String(typed.one.stamp.clock)}:`;
+    const inside = typings.some(
+      (other) =>
+        other !== typed &&
+        other.one.live &&
+        other.one.step.seat !== typed.one.step.seat &&
+        later(other.one.stamp, typed.one.stamp) &&
+        other.one.op.op === "runs" &&
+        keptIn(other.one.op.to).some((id) => id.startsWith(made)),
+    );
+    if (back.met.length === 0 && !inside) {
+      now = back.runs;
+      return true;
+    }
+    if (told) {
+      const undo = undosOf(stepKey(typed.one.stamp)).find(
+        (one) => stepKey(one.stamp) === stepKey(at),
+      );
+      const holder = holderOf(typed);
+      if (undo !== undefined && holder !== undefined) tell(undo, holder);
+    }
+    return false;
+  };
+  for (const { at, kind, typed } of events) {
+    if (kind === "lay") {
+      // A saved undo of an earlier typing this one works in (inside what it put in, or over its
+      // words) is held by it: that typing stands again, and her undo is told not taken back.
+      const inside = new Set(keptIn(typed.one.op.op === "runs" ? typed.one.op.to : []));
+      for (const held of typings) {
+        const undoneBy = held.one.undoneBy;
+        if (held === typed || held.one.live || !held.saved || undoneBy === undefined) continue;
+        if (!isSaved(undoneBy, held.one.step.file) || !later(at, held.one.stamp)) continue;
+        if (held.one.step.seat === typed.one.step.seat) continue;
+        const made = `s:${held.one.stamp.seat}:${String(held.one.stamp.clock)}:`;
+        const works =
+          [...inside].some((id) => id.startsWith(made)) ||
+          [...held.added].some((word) => typed.removed.has(word));
+        if (!works) continue;
+        const again = layOver(held.from, held.to, now, () => false);
+        if (again.met.length > 0) continue;
+        now = again.runs;
+        const undo = undosOf(stepKey(held.one.stamp)).find(
+          (each) => stepKey(each.stamp) === stepKey(undoneBy),
+        );
+        if (undo !== undefined) tell(undo, typed);
+      }
+      // Words set whole later than it (an agent's write of the line): it stands nowhere.
+      const whole = typings.find(
+        (other) =>
+          other.whole &&
+          other !== typed &&
+          other.one.live &&
+          (other.saved || laid.has(other)) &&
+          later(other.one.stamp, at),
+      );
+      if (whole !== undefined) {
+        lose({
+          step: typed.one.step,
+          op: typed.one.op,
+          by: { seat: whole.one.stamp.seat, clock: whole.one.stamp.clock },
+        });
+        continue;
+      }
+      // An element its words named that the line no longer holds (a look written nowhere while it
+      // held no word): this typing puts it in again where its words have it.
+      const standing = new Set(keptIn(now));
+      const from = typed.from.filter(
+        (run) => typeof run === "string" || "break" in run || standing.has(run.node),
+      );
+      const over = layOver(
+        from,
+        typed.to,
+        now,
+        (words) =>
+          words.before.length === 0
+            ? // Two puttings-in at one place: whose words theirs are.
+              typings.some(
+                (other) =>
+                  other !== typed &&
+                  other.one.live &&
+                  (other.saved || laid.has(other)) &&
+                  later(other.one.stamp, at) &&
+                  words.theirs.some((word) => other.added.has(word)),
+              )
+            : competing(typed, words).some((other) => later(other.one.stamp, at)),
+        (word, words) => !lineage(typed, words).has(word),
+      );
+      // Words set whole stand whole where nothing later stands on the line.
+      const after = typings.some(
+        (other) =>
+          other !== typed &&
+          other.one.live &&
+          (other.saved || laid.has(other)) &&
+          later(other.one.stamp, at),
+      );
+      now = typed.whole && !after ? typed.to : over.runs;
+      laid.add(typed);
+      for (const meeting of over.met) {
+        const other = standsBy(typed, NEVER, meeting);
+        if (meeting.stood === "theirs")
+          lose({
+            step: typed.one.step,
+            op: typed.one.op,
+            ...(other === undefined
+              ? {}
+              : { by: { seat: other.one.stamp.seat, clock: other.one.stamp.clock } }),
+          });
+        else if (other !== undefined)
+          lose({ step: other.one.step, op: other.one.op, by: { seat: at.seat, clock: at.clock } });
+      }
+    } else if (kind === "redo") {
+      const again = layOver(typed.from, typed.to, now, () => false);
+      if (again.met.length === 0) now = again.runs;
+    } else if (takeBack(typed, at, true))
+      // The typings this one held taken back: their own undos, saved, decided again.
+      for (const held of typings)
+        if (
+          held !== typed &&
+          held.saved &&
+          !held.one.live &&
+          held.one.undoneBy !== undefined &&
+          isSaved(held.one.undoneBy, held.one.step.file) &&
+          later(typed.one.stamp, held.one.stamp) &&
+          [...held.added].some((word) => typed.removed.has(word))
+        )
+          takeBack(held, held.one.undoneBy, false);
+  }
+  return now;
 }
 
 /** Words with each element among them as one thing, kept whole: what it holds is its own. */
@@ -2549,12 +2855,23 @@ function foldPage(
   wentBefore: ReadonlySet<string> | null = null,
   /** The steps' ops in the order (`placedOf`), where the caller has them already. */
   all: ReadonlyArray<Placed> = placedOf(file, steps),
+  /**
+   * Which steps the saves hold, where `base` is the saved page: their typings are never laid again
+   * (A25), only what is fresh is laid on the page's words as they stand (`wordsLaid`).
+   */
+  saved?: (step: OpStep) => boolean,
 ): {
   readonly text: string;
   readonly ids: IdMap;
   readonly lost: ReadonlyArray<LostOp>;
 } {
   const placed = wentBefore === null ? all : all.filter((one) => !wentBefore.has(placeKey(one)));
+  // The undos naming each step, by its key: whether a saved typing's undo is taken back afresh.
+  const undoing = Map.groupBy(
+    placed.filter(({ op }) => op.op === "undo"),
+    ({ op }) => (op.op === "undo" ? stepKey(op.of) : ""),
+  );
+  const undoingOf = (key: string): ReadonlyArray<Placed> => undoing.get(key) ?? [];
   const doc = docOf(base.text, base.ids);
   const lost: Array<LostOp> = [];
   // A page's body is never put in, taken away, brought back or moved (SAVES-OPS §1): an op that
@@ -3648,6 +3965,17 @@ function foldPage(
     } else if ("id" in op) {
       const el = elOf(doc, op.id);
       if (el === undefined) continue;
+      // Words of a page the saves hold: laid as their fresh typings change them (`wordsLaid`).
+      if (saved !== undefined && (op.op === "runs" || op.op === "text")) {
+        const page = baseWords(base, op.id);
+        const words =
+          page === null ? null : wordsLaid(all, page, saved, undoingOf, (one) => lost.push(one));
+        if (words === "as it is") continue;
+        if (words !== null) {
+          if (!writeWords(doc, el, words) && !back) refused.add(one);
+          continue;
+        }
+      }
       // Every op on it taken back: back to what stood before only where the page still holds one
       // of them, or what stood before them; else it holds what somebody else set, which stays.
       // Back, in the steps' own order: what an op took away is put back where an undo puts it, on
@@ -4063,8 +4391,29 @@ export function knownFor(
   };
   const meets = (a: ReturnType<typeof shape>, b: ReturnType<typeof shape>) =>
     [...a.things].some((id) => b.names.has(id)) || [...b.things].some((id) => a.names.has(id));
-  const before = [...fresh, ...known.filter((step) => whole.has(step))].flatMap((step) => {
+  // A fresh step a fresh undo takes back (and no fresh redo puts again) changes nothing: it orders
+  // nothing either.
+  const freshUndone = new Map<string, number>();
+  for (const step of fresh)
+    for (const op of step.ops)
+      if (op.op === "undo")
+        freshUndone.set(stepKey(op.of), (freshUndone.get(stepKey(op.of)) ?? 0) + 1);
+  const takenBackFresh = (step: OpStep) =>
+    (freshUndone.get(stepKey(step)) ?? 0) % 2 === 1 &&
+    !fresh.some(
+      (other) =>
+        other.ops.some((op) => op.op === "undo" && stepKey(op.of) === stepKey(step)) &&
+        freshUndone.has(stepKey(other)),
+    );
+  const before = [
+    ...fresh.filter((step) => !takenBackFresh(step)),
+    ...known.filter((step) => whole.has(step)),
+  ].flatMap((step) => {
     const it = shape(step);
+    // A fresh typing names its line too: a later saved deletion of that line is laid after it, so
+    // its maker is told who took the line.
+    for (const op of step.ops)
+      if ((op.op === "runs" || op.op === "text") && op.id !== "body") it.names.add(op.id);
     return it.names.size === 0 ? [] : [{ step, it }];
   });
   for (const step of known) {
@@ -4151,18 +4500,35 @@ export function knownFor(
     }
     return ids.has(id);
   };
+  const freshParts = new Set(
+    fresh.flatMap((step) =>
+      step.ops.flatMap((op) =>
+        op.op === "head"
+          ? [`${step.file}\nhead`]
+          : op.op === "outer"
+            ? [`${step.file}\n${op.part}`]
+            : [],
+      ),
+    ),
+  );
   // A fresh thing finds its place on the page as it stands (`foldPage`, by the stamps its things
   // carry).
   const onPage = (file: string) => !elsewhere.has(file) && project.has(file);
   return known.flatMap((step) => {
     const key = stepKey(step);
     if (whole.has(step) || deciding.has(key) || context.has(key)) return [step];
-    // A typing is read with what its words put in (a bold, a link) where the page holds it: its
-    // words name it. One gone since stands nowhere; its words are laid out of it (`foldPage`).
-    const inWords = new Set(step.ops.flatMap(namedIn).filter((id) => fromProject(step.file, id)));
     const ops = step.ops.filter(
       (op) =>
-        !(onPage(step.file) && STRUCTURE.has(op.op) && !("id" in op && inWords.has(op.id))) &&
+        !(onPage(step.file) && STRUCTURE.has(op.op)) &&
+        // The page's head and its parts outside the drawing (a style block, its end tags) as the
+        // saves left them: read again only where a fresh step sets the same.
+        !(onPage(step.file) && op.op === "head" && !freshParts.has(`${step.file}\nhead`)) &&
+        !(
+          onPage(step.file) &&
+          op.op === "outer" &&
+          !op.part.startsWith("in:") &&
+          !freshParts.has(`${step.file}\n${op.part}`)
+        ) &&
         !(onPage(step.file) && op.op === "undo" && settled.has(stepKey(op.of))) &&
         (!VALUES.has(op.op) ||
           ("id" in op && (!fromProject(step.file, op.id) || named.has(op.id)))),
@@ -4563,13 +4929,24 @@ export function designOps(input: {
       kept === undefined ? by === undefined || !later(by, step) : kept === "saved";
     // Whether a save's undo was kept is read of every step known, not only those this fold lays
     // again: a save decided it, and its maker is told when the work that keeps it comes in a save.
+    const kept = heldUndos(file, placedOf(file, [...input.known, ...mine, ...theirs]), held);
     const told = [
-      ...shown.lost.filter((one) => one.kept === undefined),
-      ...heldUndos(file, placedOf(file, [...input.known, ...mine, ...theirs]), held),
+      ...shown.lost.filter(
+        (one) =>
+          one.kept === undefined ||
+          !kept.some((other) => stepKey(other.step) === stepKey(one.step) && other.op === one.op),
+      ),
+      ...kept,
     ];
+    // A saved step of this Mate's that another's live step heard here overrules is told too: its
+    // Mate hears that step before it is saved.
+    const heard = new Set(theirs.map(stepKey));
     lost.push(
       ...told.filter((one) =>
-        one.op.op === "undo" ? own(one.step.seat) && notTaken(one) : ours.has(stepKey(one.step)),
+        one.op.op === "undo"
+          ? own(one.step.seat) && notTaken(one)
+          : ours.has(stepKey(one.step)) ||
+            (own(one.step.seat) && one.by !== undefined && heard.has(stepKey(one.by))),
       ),
     );
     // Nothing of another's and nothing waiting in this file: what is saved is what is seen.
@@ -5146,6 +5523,7 @@ export function fileNow(
       steps,
       from === undefined || drops.length === 0 ? null : wentWith(placed, drops, from),
       placed,
+      base === project ? options.holds : undefined,
     );
     return {
       file: { text: folded.text, ids: folded.ids },

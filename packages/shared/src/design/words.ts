@@ -511,6 +511,189 @@ export function layWords(
   return { runs: runsOfLine(keys, named), caret: letters, met };
 }
 
+/** Where two changes of one line met: the words of `before` there, each side's, and whose stood. */
+export interface Meeting {
+  readonly before: ReadonlyArray<string>;
+  readonly mine: ReadonlyArray<string>;
+  readonly theirs: ReadonlyArray<string>;
+  readonly stood: "mine" | "theirs";
+}
+
+/**
+ * A typing laid on a line as it stands (A25: saved typings are never laid again): `mine`, a change
+ * of `before`, laid on `theirs`, the line now, another change of `before`. Word by word, a word one
+ * hand's whole: where only one side changed, that side; a new word beside the other's change does
+ * not meet it. Where both changed: one that lies strictly inside the words the other replaced
+ * gives way to it, whichever came later (the outer change stands); where they changed the same
+ * words or overlap, the later stands (`theirsLater`, asked with the words met), the other's other
+ * changes stand. `met`: each meeting and whose stood.
+ */
+export function layOver(
+  before: ReadonlyArray<WordRun>,
+  mine: ReadonlyArray<WordRun>,
+  theirs: ReadonlyArray<WordRun>,
+  theirsLater: (meeting: Omit<Meeting, "stood">) => boolean,
+  /** A word of theirs that is no change of the words met (another's new word beside): it stands. */
+  besides: (word: string, meeting: Omit<Meeting, "stood">) => boolean = () => false,
+): { readonly runs: ReadonlyArray<WordRun>; readonly met: ReadonlyArray<Meeting> } {
+  const a = lineOf(before);
+  const m = lineOf(mine);
+  const t = lineOf(theirs);
+  const sameKeys = (p: Line, q: Line) => p.keys.join("\0") === q.keys.join("\0");
+  if (sameKeys(a, t)) return { runs: mine, met: [] };
+  if (sameKeys(a, m)) return { runs: theirs, met: [] };
+  // The words a change replaced, with the blanks between them: one span, never word by word.
+  const spans = (b: Line) => {
+    const out: Array<Hunk> = [];
+    for (const hunk of onEdges(a.keys, b.keys, hunksOf(a.keys, b.keys))) {
+      const last = out.at(-1);
+      if (
+        last !== undefined &&
+        last.x < last.y &&
+        hunk.x < hunk.y &&
+        a.keys.slice(last.y, hunk.x).every(isBlank) &&
+        b.keys.slice(last.v, hunk.u).every(isBlank)
+      ) {
+        last.y = hunk.y;
+        last.v = hunk.v;
+      } else out.push({ ...hunk });
+    }
+    return out;
+  };
+  const all = [
+    ...spans(t).map((hunk) => ({ hunk, side: t, mine: false })),
+    ...spans(m).map((hunk) => ({ hunk, side: m, mine: true })),
+  ].toSorted(
+    (p, q) =>
+      p.hunk.x - q.hunk.x ||
+      Number(p.hunk.x !== p.hunk.y) - Number(q.hunk.x !== q.hunk.y) ||
+      Number(p.mine) - Number(q.mine),
+  );
+  type One = (typeof all)[number];
+  // What overlaps is decided together: a range meeting a range, or a putting-in strictly inside one.
+  const clusters: Array<{ x: number; y: number; ones: Array<One> }> = [];
+  for (const one of all) {
+    const last = clusters.at(-1);
+    const { x, y } = one.hunk;
+    const meets =
+      last !== undefined &&
+      ((x < last.y && last.x < y) ||
+        (x === y && last.x < x && x < last.y) ||
+        (x === y && last.x === last.y && x === last.x) ||
+        (last.x === last.y && x < last.x && last.x < y));
+    if (meets) {
+      last.x = Math.min(last.x, x);
+      last.y = Math.max(last.y, y);
+      last.ones.push(one);
+    } else clusters.push({ x, y, ones: [one] });
+  }
+  const versionOf = (ones: ReadonlyArray<One>, x: number, y: number) => {
+    const out: Array<Key> = [...a.keys.slice(x, ones[0]!.hunk.x)];
+    ones.forEach((one, at) => {
+      out.push(...one.side.keys.slice(one.hunk.u, one.hunk.v));
+      out.push(...a.keys.slice(one.hunk.y, ones[at + 1]?.hunk.x ?? y));
+    });
+    return out;
+  };
+  const words = (keys: ReadonlyArray<Key>) => keys.filter(isWord);
+  const keys: Array<Key> = [];
+  const emit = (piece: ReadonlyArray<Key>) => {
+    // A changed piece's own blank before its first word, with nothing before it: none.
+    if (keys.length === 0 && at > 0 && piece[0] === " ") piece = piece.slice(1);
+    // Two words side by side come from two hands: one blank between them, never none.
+    if (isWord(piece[0]) && isWord(keys.at(-1))) keys.push(" ");
+    // Two blanks side by side from two hands: one.
+    if (isBlank(keys.at(-1)) && keys.at(-1) !== BREAK && piece[0] === " ") piece = piece.slice(1);
+    for (const key of piece) keys.push(key);
+  };
+  const met: Array<Meeting> = [];
+  let at = 0;
+  // A putting-in right beside the other side's change that already holds those words: the same
+  // change made twice (a typing laid on a page that holds it), it stands once.
+  const heldBeside = (index: number, mine: boolean, put: ReadonlyArray<string>) => {
+    const here = clusters[index]!;
+    if (here.x !== here.y || put.length === 0) return false;
+    const other = (cluster: (typeof clusters)[number] | undefined) => {
+      const ones = cluster?.ones.filter((one) => one.mine !== mine) ?? [];
+      return cluster === undefined || ones.length === 0
+        ? null
+        : words(versionOf(ones, cluster.x, cluster.y));
+    };
+    const said = put.join(" ");
+    const before = clusters[index - 1]?.y === here.x ? other(clusters[index - 1]) : null;
+    const after = clusters[index + 1]?.x === here.x ? other(clusters[index + 1]) : null;
+    const holds = (list: ReadonlyArray<string> | null) =>
+      list !== null && ` ${list.join(" ")} `.includes(` ${said} `);
+    return holds(before) || holds(after);
+  };
+  for (const [index, { x, y, ones }] of clusters.entries()) {
+    emit(a.keys.slice(at, x));
+    const mineOnes = ones.filter((one) => one.mine);
+    const theirOnes = ones.filter((one) => !one.mine);
+    const lone = theirOnes.length === 0 ? mineOnes : mineOnes.length === 0 ? theirOnes : null;
+    if (lone !== null) {
+      const piece = versionOf(lone, x, y);
+      if (!heldBeside(index, lone[0]!.mine, words(piece))) emit(piece);
+    } else {
+      const ours = versionOf(mineOnes, x, y);
+      const others = versionOf(theirOnes, x, y);
+      const range = (list: ReadonlyArray<One>) => ({
+        x: Math.min(...list.map(({ hunk }) => hunk.x)),
+        y: Math.max(...list.map(({ hunk }) => hunk.y)),
+      });
+      // Strictly inside the words the other replaced: within its range, and that range is more.
+      const within = (inner: ReadonlyArray<One>, outer: ReadonlyArray<One>) => {
+        const [i, o] = [range(inner), range(outer)];
+        return o.x < o.y && o.x <= i.x && i.y <= o.y && (o.x < i.x || i.y < o.y);
+      };
+      const meeting = {
+        before: words(a.keys.slice(x, y)),
+        mine: words(ours),
+        theirs: words(others),
+      };
+      const puttings = (list: ReadonlyArray<One>) => list.every(({ hunk }) => hunk.x === hunk.y);
+      if (ours.join("\0") === others.join("\0")) emit(ours);
+      else if (x === y && puttings(ones)) {
+        // Two new words at one place meet nothing: both stand, the earlier first. A blank put in
+        // beside the other's words that bring their own blank there is that blank: one, never two.
+        const blankOnly = (keys: ReadonlyArray<Key>) => keys.length > 0 && keys.every(isBlank);
+        const edged = (keys: ReadonlyArray<Key>) => isBlank(keys[0]) || isBlank(keys.at(-1));
+        if (blankOnly(ours) && edged(others)) emit(others);
+        else if (blankOnly(others) && edged(ours)) emit(ours);
+        else {
+          const later = theirsLater(meeting);
+          emit(later ? ours : others);
+          emit(later ? others : ours);
+        }
+      } else {
+        const inner = within(mineOnes, theirOnes) || within(theirOnes, mineOnes);
+        const stood: "mine" | "theirs" = within(mineOnes, theirOnes)
+          ? "theirs"
+          : within(theirOnes, mineOnes)
+            ? "mine"
+            : theirsLater(meeting)
+              ? "theirs"
+              : "mine";
+        if (stood === "theirs" || inner) emit(stood === "mine" ? ours : others);
+        else {
+          // Their new words beside the words met stand, on their side of mine.
+          const kept = others.filter((key) => isWord(key) && besides(key, meeting));
+          const first = others.findIndex((key) => isWord(key) && !besides(key, meeting));
+          const ahead = kept.filter((key) => first >= 0 && others.indexOf(key) < first);
+          for (const key of ahead) emit([key]);
+          emit(ours);
+          for (const key of kept.filter((one) => !ahead.includes(one))) emit([key]);
+        }
+        met.push({ ...meeting, stood });
+      }
+    }
+    at = y;
+  }
+  emit(a.keys.slice(at));
+  const named = (key: Key) => m.runs.get(key) ?? t.runs.get(key) ?? a.runs.get(key);
+  return { runs: runsOfLine(keys, named), met };
+}
+
 /** Whether `theirs`, a change of `before`, changes or takes out any of `before[from, to)` in letters. */
 export function changesWithin(
   before: ReadonlyArray<WordRun>,
