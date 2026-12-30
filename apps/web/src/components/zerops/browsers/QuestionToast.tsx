@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { BrowserCode } from "~/components/ui/browser-code";
 import { noticeDoor } from "~/lib/notices";
 import { BrowserActions } from "./BrowserActions";
-import { browserTitle, comparison, COMPARE_WORDS, type Reader } from "./browserDisplay";
+import { browserTitle, comparePresses, COMPARE_WORDS, type Reader } from "./browserDisplay";
 
 export function QuestionToast({
   question,
@@ -30,7 +30,7 @@ export function QuestionToast({
               <BrowserActions
                 name={browserTitle(question.name)}
                 press={press}
-                {...comparison(question, { confirm, end })}
+                {...comparePresses(question, { confirm, end })}
               />
             </span>
           </span>

@@ -119,7 +119,7 @@ export function ownWords(windowOnly: boolean) {
   );
 }
 
-export function comparison(
+export function comparePresses(
   question: Reader["questions"][number],
   { confirm, end }: Pick<Reader, "confirm" | "end">,
 ) {

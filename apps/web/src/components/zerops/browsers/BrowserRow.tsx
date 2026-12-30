@@ -7,7 +7,7 @@ import {
   askSignOut,
   browserTitle,
   COMPARE_WORDS,
-  comparison,
+  comparePresses,
   ownWords,
   type browserRows,
   type Reader,
@@ -67,7 +67,7 @@ export function BrowserRow({
         <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 pb-2">
           <BrowserCode code={row.code} />
           {row.question ? (
-            <BrowserActions name={name} press={press} {...comparison(row.question, reader)} />
+            <BrowserActions name={name} press={press} {...comparePresses(row.question, reader)} />
           ) : null}
         </div>
       ) : null}

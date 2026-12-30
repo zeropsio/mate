@@ -444,7 +444,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "browserNotices",
       "browserOutcome",
       "missingEnds",
-      "comparison",
+      "comparePresses",
       "askSignOut",
     ],
     derive: [],
