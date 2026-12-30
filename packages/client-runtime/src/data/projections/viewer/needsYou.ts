@@ -407,12 +407,13 @@ function orgItem(
   const base = { sourceKey: key, ...(since === undefined ? {} : { since }) };
   if (kind === "installation")
     return { ...base, kind, ...(name === undefined ? {} : { account: name }) };
-  if (kind === "voice-ask") {
-    const person = personOf(people, key);
-    return { ...base, kind, ...(person === undefined ? {} : { person }) };
+  // HQ's media waits (media.md): an ask for calls is keyed `calls:<userId>`, a key by its provider.
+  if (kind === "media-ask" && key.startsWith("calls:")) {
+    const person = personOf(people, key.slice("calls:".length));
+    return { ...base, kind: "voice-ask", ...(person === undefined ? {} : { person }) };
   }
-  if (kind === "voice-key" && (need === "replace" || need === "raise-limit"))
-    return { ...base, kind, need };
+  if (kind === "media-key" && key === "openai" && (need === "replace" || need === "raise-limit"))
+    return { ...base, kind: "voice-key", need };
   if (kind === "operation" && need !== undefined) {
     const placement = project === undefined ? undefined : read.fact("placement", project);
     const place =

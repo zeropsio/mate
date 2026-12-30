@@ -1764,15 +1764,15 @@ it("PJ-VOICEWAITS: Needs you lists who asks for voice, by name where the organiz
       revision: { ...revision, incarnation: "seed", revision: 200 },
       value: {
         rows: [
-          { kind: "voice-ask", key: "somebody-new", need: "add-key", since: at },
-          { kind: "voice-key", key: "openai", need: "raise-limit", since: at },
-          { kind: "voice-key", key: "openai", need: "later" },
+          { kind: "media-ask", key: "calls:somebody-new", need: "add-key", since: at },
+          { kind: "media-key", key: "openai", need: "raise-limit", since: at },
+          { kind: "media-key", key: "openai", need: "later" },
         ],
       },
     },
   ]);
   expect(read().items).toEqual([
-    { kind: "voice-ask", sourceKey: "somebody-new", since: at },
+    { kind: "voice-ask", sourceKey: "calls:somebody-new", since: at },
     { kind: "voice-key", sourceKey: "openai", need: "raise-limit", since: at },
   ]);
 });
