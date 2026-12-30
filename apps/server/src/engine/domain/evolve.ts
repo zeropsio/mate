@@ -128,6 +128,9 @@ const without = <V>(record: Readonly<Record<string, V>>, key: string): Record<st
   return rest;
 };
 
+const forgetSavedValue = (state: ConversationState, id: string) =>
+  state.savedValues[id] === undefined ? state.savedValues : without(state.savedValues, id);
+
 const withTurn = (state: ConversationState, turn: string, run: RunId): ConversationState =>
   state.turns[turn] === run ? state : { ...state, turns: { ...state.turns, [turn]: run } };
 
@@ -1045,12 +1048,28 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       const request = state.requests[event.requestId];
       // Keyed by what carries the answer: its respond call, or the run of the message carrying it.
       const carrier = event.bySend ?? event.effectId;
+      const ask = request?.secret ?? request?.vault;
+      const saved =
+        ask !== undefined &&
+        event.ended?.notRestarted === undefined &&
+        (event.ended === undefined ||
+          event.ended.how === "given" ||
+          event.ended.how === "was-there");
       return {
         ...withRun(state, event.runId, (run) => ({
           ...run,
           askedBy: afterWords(run.askedBy, event.by),
         })),
         requests: without(state.requests, event.requestId),
+        savedValues: saved
+          ? {
+              ...state.savedValues,
+              [event.requestId]: {
+                key: ask.key,
+                projectId: request?.secret?.environment.projectId ?? null,
+              },
+            }
+          : state.savedValues,
         answering:
           request === undefined || carrier === undefined
             ? state.answering
@@ -1060,10 +1079,13 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               },
       };
     }
+    case "VaultRestartFailed":
+      return { ...state, savedValues: forgetSavedValue(state, event.requestId) };
     case "RequestReopened": {
       const answered = Object.values(state.answering).find((open) => open.id === event.requestId);
       return {
         ...state,
+        savedValues: forgetSavedValue(state, event.requestId),
         requests: {
           ...state.requests,
           [event.requestId]: {
@@ -1099,6 +1121,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         : state;
       return {
         ...closed,
+        savedValues: forgetSavedValue(state, event.requestId),
         requests: without(state.requests, event.requestId),
         answering: Object.fromEntries(
           Object.entries(state.answering).filter(([, open]) => open.id !== event.requestId),

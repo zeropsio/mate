@@ -659,6 +659,10 @@ export interface ConversationState {
   /** Every request key the kept runs were asked, and its run: a request is asked once. */
   readonly askedKeys: Readonly<Record<string, RunId>>;
   readonly requests: Readonly<Record<string, OpenRequest>>;
+  /** HQ can report a failed restart after the value has already answered the request. */
+  readonly savedValues: Readonly<
+    Record<string, { readonly key: string; readonly projectId: string | null }>
+  >;
   /** Answered requests whose answer the provider has not taken yet, by the answer's effect. */
   readonly answering: Readonly<Record<string, OpenRequest>>;
   readonly wakes: Readonly<Record<string, ArmedWake>>;
@@ -718,6 +722,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   closedItems: {},
   askedKeys: {},
   requests: {},
+  savedValues: {},
   answering: {},
   wakes: {},
   firedWake: null,

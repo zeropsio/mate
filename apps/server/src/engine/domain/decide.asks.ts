@@ -6,6 +6,7 @@
 import * as Schema from "effect/Schema";
 import {
   type EffectOutcome,
+  type Request,
   type RequestId,
   ProviderUserInputAnswers,
   startAnswerChange,
@@ -506,6 +507,7 @@ const answerOnCard = (
   request: OpenRequest,
   ended: {
     readonly declined: boolean;
+    readonly valueEnding?: NonNullable<Request["answer"]>["ended"];
     readonly summary: string;
     /**
      * The wake that tells the agent how its ask ended, with its line: what it asked for lets it
@@ -530,6 +532,7 @@ const answerOnCard = (
     requestId: request.id,
     by: b.envelope.principal,
     summary: ended.summary,
+    ...(ended.valueEnding === undefined ? {} : { ended: ended.valueEnding }),
     ...(ended.taskId === undefined ? {} : { taskId: ended.taskId }),
     ...(ended.taskIds === undefined ? {} : { taskIds: ended.taskIds }),
   });
@@ -705,6 +708,12 @@ export const answerStart = (
   });
 };
 
+const valueEnding = (outcome: VaultOutcome, notRestarted?: string) =>
+  ({
+    how: outcome === "saved" ? "given" : outcome === "leftEmpty" ? "left-empty" : "declined",
+    ...(notRestarted === undefined ? {} : { notRestarted }),
+  }) as const;
+
 export const answerVault = (
   b: StepBuilder,
   request: OpenRequest,
@@ -725,6 +734,7 @@ export const answerVault = (
   const held = answerOnCard(b, request, {
     ...(declined ? { held: true as const } : {}),
     declined,
+    valueEnding: valueEnding(outcome, notRestarted?.hostname),
     summary:
       outcome === "saved"
         ? `Saved to ${vaultPlace(request.vault)}${notRestarted === undefined ? "" : `; ${notRestarted.hostname} didn't restart`}`
@@ -781,6 +791,7 @@ export const valueHeldTold = (
     if (request.secret === undefined) return;
     answerOnCard(b, request, {
       declined: true,
+      valueEnding: { how: "recipe" },
       summary: `${RECIPE_GIVES}${place}`,
       tell: { wake: VAULT_ANSWER_WAKE, text: `${recipeGivesWords(request.secret, place)}.` },
     });
@@ -788,6 +799,7 @@ export const valueHeldTold = (
   }
   answerOnCard(b, request, {
     declined: empty === true,
+    valueEnding: { how: empty === true ? "left-empty" : "was-there" },
     summary: empty === true ? `${LEFT_EMPTY}${place}` : `Already in ${place}`,
     tell: {
       wake: VAULT_ANSWER_WAKE,
@@ -818,6 +830,10 @@ export const answerSecret = (
   const held = answerOnCard(b, request, {
     ...(declined ? { held: true as const } : {}),
     declined: outcome.kind !== "saved",
+    valueEnding: valueEnding(
+      outcome.kind,
+      outcome.kind === "saved" ? outcome.notRestarted?.hostname : undefined,
+    ),
     summary:
       outcome.kind === "declined"
         ? "Declined"
@@ -1058,12 +1074,8 @@ const restartsEndWords = (code: string): string => {
 };
 
 /**
- * HQ's `vault-restarted` delivery answers the vault or secret ask it names as the person's save
- * would: saved, with the services restarted, those stopped, and the one the restarts stopped at
- * with the ones left. An ask answered already, none, another project's secret, keys that do not
- * hold the ask's, or restarts HQ ended finding nothing written (`not_written`: the person saved
- * nothing, so the ask stays open) are left as they are. An ask closed while they ran (zcp read the
- * value as there) has no card to say it, so the agent alone hears of a service that did not restart.
+ * HQ can finish the restarts after zcp has already seen the value. In that case a failure
+ * updates the original answer and wakes the agent without answering the request twice.
  */
 export const vaultRestartedTold = (
   b: StepBuilder,
@@ -1071,14 +1083,21 @@ export const vaultRestartedTold = (
 ): void => {
   const request = b.state.requests[told.requestId];
   if (told.failed?.code === "not_written") return;
+  const target = request === undefined ? b.state.savedValues[told.requestId] : undefined;
+  const key = request?.vault?.key ?? request?.secret?.key ?? target?.key;
+  const project = request?.secret?.environment.projectId ?? target?.projectId;
+  if (key === undefined || !told.keys.includes(key)) return;
+  if (project == null ? !told.ownProject : told.projectId !== project) return;
   const named = (id: string) => (told.names[id] ?? id).slice(0, HOSTNAME_MAX);
   const failed = told.failed;
+  const service = failed?.serviceId ?? failed?.left[0];
+  const hostname = service === undefined ? undefined : told.names[service]?.slice(0, HOSTNAME_MAX);
   const others = failed === null ? [] : failed.left.filter((id) => id !== failed.serviceId);
   const notRestarted =
     failed === null
       ? undefined
       : {
-          hostname: named(failed.serviceId ?? failed.left[0] ?? "a service"),
+          hostname: hostname ?? service?.slice(0, HOSTNAME_MAX) ?? "a service",
           reason:
             `${restartsEndWords(failed.code)}${others.length === 0 ? "" : `; ${others.map(named).join(", ")} not restarted either`}`.slice(
               0,
@@ -1087,6 +1106,11 @@ export const vaultRestartedTold = (
         };
   if (request === undefined) {
     if (notRestarted === undefined) return;
+    b.emit({
+      _tag: "VaultRestartFailed",
+      requestId: told.requestId,
+      ...(hostname === undefined ? {} : { notRestarted: hostname }),
+    });
     armHeldWake(b, {
       wakeId: deriveWakeId(b.state.conversationId, VAULT_RESTART_WAKE, told.requestId),
       kind: VAULT_RESTART_WAKE,
@@ -1096,14 +1120,6 @@ export const vaultRestartedTold = (
     });
     return;
   }
-  const ask = request.vault ?? request.secret;
-  if (ask === undefined || !told.keys.includes(ask.key)) return;
-  if (
-    request.secret === undefined
-      ? !told.ownProject
-      : told.projectId !== request.secret.environment.projectId
-  )
-    return;
   const restarts: SavedRestarts = {
     ...(told.restarted.length === 0
       ? {}
@@ -1117,6 +1133,7 @@ export const vaultRestartedTold = (
   if (request.secret !== undefined) {
     answerOnCard(b, request, {
       declined: false,
+      valueEnding: valueEnding("saved", hostname),
       summary: `Saved to ${secretPlace(request.secret)}${didNot}`,
       tell: {
         wake: VAULT_ANSWER_WAKE,
@@ -1128,6 +1145,7 @@ export const vaultRestartedTold = (
   if (request.vault === undefined) return;
   answerOnCard(b, request, {
     declined: false,
+    valueEnding: valueEnding("saved", hostname),
     summary: `Saved to ${vaultPlace(request.vault)}${didNot}`,
     tell: { wake: VAULT_ANSWER_WAKE, text: vaultAnswerWords(request.vault, "saved", restarts) },
   });

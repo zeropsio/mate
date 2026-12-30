@@ -14,6 +14,7 @@ import {
   ConversationId,
   effectId,
   itemId,
+  requestId,
   type MateMessage,
   type ThreadLease,
   mateMessageItemOf,
@@ -1514,5 +1515,90 @@ it.effect(
       expect(runs.map((run) => [run.id, run.about])).toEqual([
         [r(1), [{ appId: "app-a", number: 9 }]],
       ]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/store/conversationProjections.ts | ended: event.ended, → ended: undefined,
+it.effect(
+  "ES-VALUEENDING: A late restart failure stays on its own answer through replay and a reopened question loses its answer",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const records = yield* makeRecords;
+      const value = requestId(r(1), 1);
+      const question = requestId(r(1), 2);
+      const held = envelope({ _tag: "ValueHeldTold", requestId: value });
+      const { state } = yield* drive(store, initialState(conversation), [
+        send(),
+        prepared(1),
+        opened(1),
+        sent(1),
+        signal({
+          kind: "request-opened",
+          key: "secret",
+          ask: {
+            kind: "secret",
+            key: "TOKEN",
+            scope: { kind: "shared" },
+            reason: "Access",
+            environment: { kind: "stage", projectId: "stage", name: "Stage" },
+          },
+        }),
+        held,
+        signal({
+          kind: "request-opened",
+          key: "question",
+          ask: { kind: "question", questions: [], dismissible: false },
+        }),
+        {
+          _tag: "Answer",
+          requestId: question,
+          answer: { answers: { choice: "yes" } },
+          summary: "Answered",
+        },
+      ]);
+      const page = () => records.runPage(conversation, r(1), { limit: 20 });
+      const before = (yield* page()).requests;
+      expect(before[0]?.answer?.ended).toEqual({ how: "was-there" });
+      expect(before[1]?.answer).toBeDefined();
+      const report = {
+        _tag: "VaultRestartedTold",
+        requestId: value,
+        keys: ["TOKEN"],
+        projectId: "stage",
+        ownProject: false,
+        names: { service: "api" },
+        restarted: [],
+        stopped: [],
+        failed: { serviceId: "service", code: "token_expired", left: ["service"] },
+      } as const;
+      const replay = fold(initialState(conversation), yield* store.events(conversation, 0));
+      expect(replay).toEqual(state);
+      const { state: reopened } = yield* drive(store, replay, [
+        {
+          _tag: "EffectSettled",
+          effectId: effectId(question, "provider.respond", 1),
+          outcome: { kind: "failed", reason: "timeout" },
+        },
+        held,
+        { ...report, projectId: "elsewhere" },
+        { ...report, keys: ["OTHER"] },
+        { ...report, requestId: question },
+      ]);
+      const after = (yield* page()).requests;
+      expect(after[0]).toEqual(before[0]);
+      expect(after[1]?.state).toBe("open");
+      expect(after[1]?.answer).toBeUndefined();
+      const delivery = envelope(report);
+      yield* drive(store, reopened, [delivery, delivery]);
+      const window = yield* records.windowsOf(conversation, [r(1)]);
+      const shown = window([r(1)], { oldestOrdinal: 1, earlier: false });
+      expect(shown.requests).toEqual((yield* page()).requests);
+      expect(shown.requests[0]?.answer?.ended).toEqual({ how: "was-there", notRestarted: "api" });
+      expect(
+        (yield* store.events(conversation, 0)).filter(
+          (event) => event._tag === "WakeArmed" && event.kind === "vault-restart",
+        ),
+      ).toHaveLength(1);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );

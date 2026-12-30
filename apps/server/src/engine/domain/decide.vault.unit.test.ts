@@ -515,3 +515,35 @@ it("ED-VAULTWITHDRAWN: a value its person refused in the chat closes its open as
   expect(refused(production, { environment: "p-stage" })).toBe(false);
   expect(refused(stageSecret)).toBe(false);
 });
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | how: "recipe" → how: "declined"
+it("ED-VALUEENDING: A value card distinguishes a recipe, a refusal, an empty value and a save with a failed restart", () => {
+  const id = requestId(r(1), 1);
+  const ending = (command: Command, ask: RequestAsk = stageSecret) =>
+    of(play([...running, asked(ask), turnEnded(1), command]).log, "RequestAnswered").map(
+      (event) => event.ended,
+    );
+  const failed = { hostname: "api", reason: "stopped" };
+  const report = { serviceId: "s-api", code: "token_expired", left: ["s-api"] };
+  expect([
+    ending({ _tag: "ValueHeldTold", requestId: id, recipe: true }),
+    ending(answer({ outcome: "declined" })),
+    ending(answer({ outcome: "declined", empty: true }), stripe),
+    ending(
+      answer({ outcome: "saved", projectId: "p-stage", notRestarted: failed, value: VALUE }, VALUE),
+    ),
+    ending({ _tag: "ValueHeldTold", requestId: id }),
+    ending(stored([stripe.key]), stripe),
+    ending(restartedTold({ failed: report }), stripe),
+    ending(restartedTold({ failed: report, names: {} }), stripe),
+  ]).toEqual([
+    [{ how: "recipe" }],
+    [{ how: "declined" }],
+    [{ how: "left-empty" }],
+    [{ how: "given", notRestarted: "api" }],
+    [{ how: "was-there" }],
+    [{ how: "given" }],
+    [{ how: "given", notRestarted: "api" }],
+    [{ how: "given" }],
+  ]);
+});

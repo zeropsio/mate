@@ -1342,6 +1342,11 @@ export type RequestState = typeof RequestState.Type;
 /** A request's state as stored and sent: a newer build's state reads `unknown`. */
 const StoredRequestState = forwardCompatibleLiterals(REQUEST_STATES);
 
+const ValueEnding = Schema.Struct({
+  how: forwardCompatibleLiterals(["given", "was-there", "left-empty", "recipe", "declined"]),
+  notRestarted: Schema.optionalKey(Schema.String),
+});
+
 export const Request = Schema.Struct({
   id: RequestId,
   conversationId: ConversationId,
@@ -1358,6 +1363,7 @@ export const Request = Schema.Struct({
       by: Principal,
       at: Millis,
       summary: Schema.String,
+      ended: Schema.optionalKey(ValueEnding),
       /** A question's answer as the person gave it, by question id. Never a vault value. */
       answers: Schema.optionalKey(ProviderUserInputAnswers),
       /** The pictures attached to each question's answer, by reference. */
@@ -1934,11 +1940,17 @@ export const RequestOpened = event("RequestOpened", {
    */
   parks: Schema.optionalKey(TurnHandle),
 });
+const VaultRestartFailed = event("VaultRestartFailed", {
+  requestId: RequestId,
+  notRestarted: Schema.optionalKey(Schema.String),
+});
+
 export const RequestAnswered = event("RequestAnswered", {
   runId: RunId,
   requestId: RequestId,
   by: Principal,
   summary: Schema.String,
+  ended: Schema.optionalKey(ValueEnding),
   /** The respond call that takes the answer; absent when a message carries it (`bySend`). */
   effectId: Schema.optionalKey(EffectId),
   /**
@@ -2285,6 +2297,7 @@ const knownEvents = [
   ItemClosed,
   RequestOpened,
   RequestAnswered,
+  VaultRestartFailed,
   RequestReopened,
   RequestClosed,
   SessionOpened,

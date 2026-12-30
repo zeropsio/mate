@@ -425,6 +425,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
           runId: request.runId,
           requestId: request.id,
           by: b.envelope.principal,
+          ended: { how: "given" },
           summary: `Saved to ${vaultPlace(vault)}`,
         });
       }

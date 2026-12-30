@@ -80,6 +80,13 @@ settle an outcome. Store the context given to the agent without storing vault se
 - The overview carries `mainConversation` with its row, even when newer conversations fill the list.
   A null primary means none. If an extension is absent, use the existing row or shell fields.
   A changed section replaces its previous value. An absent section leaves the previous value in place.
+- For a vault or secret request, the engine records how the value was supplied in `RequestAnswered.ended`.
+  The card reads `answer.ended` and uses the summary only when the outcome is absent.
+  A decline can mean an explicit refusal, a value left empty or a value that the recipe supplies.
+  A failed restart adds only the service hostname to the matching answer. Reopening clears the answer.
+- The conversation row owns the current state from `rowStateOf`. The HQ overview, attention, and
+  V1 shell read that state from one engine snapshot. The shell translates it to V1 fields while
+  preserving historical fields such as the latest turn's error.
 - The engine reserves one brief per Board take when it commits the Send. A release withdraws the
   waiting brief. Only a new take from HQ can open another hold. When HQ repeats a held brief,
   the engine checks the original run and the person's retries for a recorded start. An agent's

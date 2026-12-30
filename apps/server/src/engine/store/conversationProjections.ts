@@ -201,6 +201,7 @@ const projectWith = (
             by: event.by,
             at: event.at,
             summary: event.summary,
+            ended: event.ended,
             // The run whose message carries it: where the asking run's work goes on (`goesOnIn`).
             ...(event.bySend === undefined ? {} : { bySend: event.bySend }),
             ...(event.call === undefined ? {} : { call: event.call }),
@@ -212,6 +213,16 @@ const projectWith = (
             ...(event.taskIds === undefined ? {} : { taskIds: event.taskIds }),
           })}
         WHERE request_id = ${event.requestId}
+      `.pipe(Effect.andThen(dropSentRunOfRequest(sql, event.requestId)), Effect.asVoid);
+    case "VaultRestartFailed":
+      if (event.notRestarted === undefined) return Effect.void;
+      return sql`
+        UPDATE engine_request SET rev = ${event.seq},
+          answer_json = json_set(
+            CASE WHEN json_type(answer_json, '$.ended') IS NULL THEN answer_json
+              ELSE json_set(answer_json, '$.ended.notRestarted', ${event.notRestarted}) END,
+            '$.summary', json_extract(answer_json, '$.summary') || ${`; ${event.notRestarted} didn't restart`})
+        WHERE request_id = ${event.requestId} AND state = 'answered'
       `.pipe(Effect.andThen(dropSentRunOfRequest(sql, event.requestId)), Effect.asVoid);
     case "RequestReopened":
       return sql`
