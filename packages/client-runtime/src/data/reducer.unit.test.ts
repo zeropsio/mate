@@ -335,6 +335,8 @@ it("ST7: A forgotten conversation's memberships, coverage and index entries are 
   expect(read.members(scopes.item).ids).toEqual([]);
   expect(read.coverage(scopes.item)).toBe("unknown");
   expect(indexOf(state, "engineItemsIn", engineFactId(ENV, "thread-ada")).size).toBe(0);
+  // Nor is an empty entry left for each: the index map is copied whole at every change.
+  expect([...state.indexes.values()].filter((ids) => ids.size === 0)).toEqual([]);
   expect(indexOf(state, "engineItemsIn", engineFactId(ENV, "thread-scout")).size).toBe(2);
   expect(read.members(scopes.item).excluded).toEqual([]);
 });

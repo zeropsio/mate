@@ -712,7 +712,10 @@ function reindex(before: AccountState, after: AccountState, changed: Set<ReadKey
   }
   if (drafts.size === 0) return after;
   const indexes = new Map(after.indexes);
-  for (const [key, draft] of drafts) indexes.set(key, draft);
+  // An index no fact counts in is no entry: what an account let go of leaves none behind.
+  for (const [key, draft] of drafts)
+    if (draft.size === 0) indexes.delete(key);
+    else indexes.set(key, draft);
   return { ...after, indexes };
 }
 

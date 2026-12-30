@@ -401,3 +401,19 @@ it("ST-CREDITARRIVES: Whatever shows that an organization needs its first top-up
     registry.dispose();
   }
 });
+
+// witness: packages/client-runtime/src/data/store.ts | () => valueOf(state, key), → ((seed) => () => seed)(valueOf(state, key)),
+it("ST-LETGO: What a reader read once is not kept once its scope is forgotten: read afresh, it answers as the store is now; breaks: a day of opened conversations stays in memory whole", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  liveZerops({ running: [], projects: [{ id: "p1", name: "Shop" }] }).forEach(store.dispatch);
+  const atom = store.data.fact("project", "p1");
+  expect(registry.get(atom)).toMatchObject({ kind: "known", value: { name: "Shop" } });
+  const scope = store.state().facts.get("project:p1")!.scope;
+  store.dispatch({ kind: "forget", scopes: [scope] });
+  expect(registry.get(atom).kind).toBe("unknown");
+  registry.refresh(atom);
+  expect(registry.get(atom).kind).toBe("unknown");
+  store.close();
+  registry.dispose();
+});

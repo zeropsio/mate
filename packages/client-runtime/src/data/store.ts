@@ -417,7 +417,13 @@ export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountSt
   const cell = <T>(key: ReadKey): Atom.Writable<T> => {
     let atom = cells.get(key);
     if (atom === undefined) {
-      atom = Atom.keepAlive(Atom.make(valueOf(state, key)));
+      // Read from the state as it is, never seeded: a seed would hold the first payload for good.
+      atom = Atom.keepAlive(
+        Atom.writable(
+          () => valueOf(state, key),
+          (self, value: unknown) => self.setSelf(value),
+        ),
+      );
       cells.set(key, atom);
       if (key.startsWith("covering:")) coveringCells.add(key);
       if (key.startsWith("unanswered:")) unansweredCells.add(key);
