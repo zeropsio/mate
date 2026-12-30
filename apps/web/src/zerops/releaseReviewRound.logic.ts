@@ -1,15 +1,7 @@
 /**
- * A release review asked again: by the person's Review again, or by the sheet itself where HQ
- * answers that what goes out moved under the review (`candidate_moved`, `group_moved`). Either
- * reads the release's group again first (the application's Work, which names the candidate, and
- * its detail, which names the heads). A group that now makes another request is reviewed by that
- * request's own read, begun after the press. One that makes the same request is asked again only
- * on the person's press; the sheet's own round shows HQ's answer as it stands, so a refusal of an
- * unchanged request waits for changed input or the press. A refusal HQ gave a group older than the
- * sheet's is never what the sheet says.
- *
- * If approval finds a changed plan, the sheet asks for the same request again without another press.
- * Pure: the hook (`useReleaseServicePlan`) runs the reads each round asks for.
+ * A moved candidate or main requires fresh Work and detail. If the request stays the same,
+ * Review again and a rejected slide also require a fresh review. A refusal during a read
+ * waits for new input or a press, so it cannot start a loop.
  */
 import type { HqReleaseReview, ReadAfresh } from "@t3tools/client-runtime/data";
 
@@ -45,9 +37,6 @@ export const REVIEW_ROUND_WORDS = {
   unread: "Mate couldn't check what goes out. Review again checks it again.",
   /** Checked again and reviewed again, and HQ still says it moved: main moves as it is reviewed. */
   moved: "What goes out changed again while it was checked.",
-  /** The press met another plan than the one shown: nothing went out, and the new one is shown. */
-  replaced:
-    "Production changed since this was shown. Nothing went out. Check it again, then slide.",
 } as const;
 
 const PENDING: HqReleaseReview = { kind: "pending" };
@@ -120,7 +109,10 @@ export function reviewAfterPress(
   owner: string | null,
   code: string | undefined,
 ): ReviewRound | undefined {
-  return owner !== null && code === "release_plan_changed"
+  if (owner === null) return undefined;
+  if (movedSinceRead(code) || code === "production_moved")
+    return { kind: "rereading", of: owner, pressed: true };
+  return code === "release_plan_changed" || code?.startsWith("release_plan_changed;")
     ? { kind: "asked", of: owner, answered: false }
     : undefined;
 }

@@ -508,6 +508,7 @@ export function productionSlotOf(input: {
 type PutLiveAt = "ready" | "running" | "review" | "waiting" | "failed" | "live";
 
 export interface PutLiveSheetView {
+  readonly lost?: string | undefined;
   readonly at: PutLiveAt;
   readonly title: string;
   /**
@@ -754,6 +755,7 @@ const SHEET_TITLE: { readonly [At in Exclude<PutLiveAt, "live">]: string } = {
  * (`offered`); it waits for who it is for where the setup files ask it (`shapes`), and for `hold`.
  */
 export function putLiveSheetOf(input: {
+  readonly retry?: "unsent" | "uncertain" | undefined;
   readonly standing: PutLiveStanding;
   /** Pressed here, and HQ has not answered yet. */
   readonly pressedHere: boolean;
@@ -844,7 +846,14 @@ export function putLiveSheetOf(input: {
         shapeOpen: true,
       };
     if (typeof firstRelease === "object") return ready(label, firstRelease.refused);
-    return ready(label);
+    const lost =
+      input.retry === "uncertain"
+        ? "Mate couldn't confirm whether Put live started."
+        : input.retry === "unsent"
+          ? "Mate couldn't start Put live."
+          : undefined;
+    if (lost === undefined) return ready(label);
+    return { ...ready("Try again"), lost, hold: standing.kind === "failed" ? lost : undefined };
   };
   const ready = (label: string, hold = input.hold): Partial<PutLiveSheetView> => ({
     press: {

@@ -159,5 +159,20 @@ it("CDS-REVIEW-CHANGED: A changed plan at approval asks for a new review and sho
     reviewRound({ owner: OLD_HEAD, view: updated, round: roundAfterReads(round, ["answered"]) })
       .shown,
   ).toBe(updated);
-  expect(reviewAfterPress(OLD_HEAD, "candidate_moved")).toBeUndefined();
+  expect(reviewAfterPress(OLD_HEAD, "release_running")).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/releaseReviewRound.logic.ts | return { kind: "rereading", of: owner, pressed: true }; → return { kind: "rereading", of: owner, pressed: false };
+it("CDS-R-NEW-READ: If HQ rejects a slide and the group still names the same request, only a fresh review allows another slide", () => {
+  for (const code of ["candidate_moved", "group_moved", "production_moved"]) {
+    const start = reviewAfterPress(OLD_HEAD, code);
+    expect(start?.kind).toBe("rereading");
+    if (!start) return;
+    const group = roundAfterReads(start, ["answered", "answered"]);
+    const next = reviewRound({ owner: OLD_HEAD, view: READY, round: group });
+    expect(next.shown).toEqual(PENDING);
+    expect(next.round).toEqual({ kind: "asked", of: OLD_HEAD, answered: false });
+    const read = roundAfterReads(next.round, ["answered"]);
+    expect(reviewRound({ owner: OLD_HEAD, view: READY, round: read }).shown).toBe(READY);
+  }
 });

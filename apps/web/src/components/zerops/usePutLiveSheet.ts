@@ -19,17 +19,12 @@ import { useMemo, useState } from "react";
 import { useGitEnvironmentFormInputs } from "./useGitEnvironmentFormInputs";
 import { proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
 import { outsideAddressOf } from "./project/outsideProduction.logic";
-import { randomUUID } from "~/lib/utils";
 
 import { useAccountOrgId } from "~/zerops/accountData";
 import { setupReread } from "~/zerops/addStage.logic";
 import { PUT_LIVE_WORDS } from "~/zerops/addPlace.logic";
 import { setupStepsAhead } from "~/zerops/firstMerge.logic";
-import {
-  HQ_UNFOLLOWED,
-  useAccountOperations,
-  type AccountOperations,
-} from "~/zerops/accountOperations";
+import { useAccountOperations, type AccountOperations } from "~/zerops/accountOperations";
 import { placeLineAtom } from "~/zerops/applicationFlow";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useFixMates } from "~/zerops/fixMates";
@@ -96,13 +91,12 @@ type PutLiveIntent = Extract<
  */
 type PutLivePress =
   | { readonly kind: "idle" }
-  | { readonly kind: "sending"; readonly intent: PutLiveIntent }
+  | { readonly kind: "sending" }
   /** `after`: when the stop it was pressed again over stopped; HQ shows that stop until it shows the run. */
   | { readonly kind: "taken"; readonly after: string | undefined }
   | {
-      readonly kind: "uncertain";
-      readonly intent: PutLiveIntent;
-      /** How HQ's run stood when its answer was lost: a run HQ shows since is the answer. */
+      readonly kind: "uncertain" | "unsent";
+      /** A new run supersedes the offer to try again. */
       readonly under: PutLiveStanding["kind"];
     }
   | {
@@ -140,10 +134,7 @@ export function usePutLiveSheet(groupId: string) {
   );
   const [pressed, setPress] = useState<PutLivePress>({ kind: "idle" });
   const press: PutLivePress =
-    (pressed.kind === "refused" || pressed.kind === "uncertain") &&
-    !startRefusalStands(pressed.under, standing)
-      ? { kind: "idle" }
-      : pressed;
+    "under" in pressed && !startRefusalStands(pressed.under, standing) ? { kind: "idle" } : pressed;
   // How production runs, as picked; until then Standard, the lower cost (Karel 12-20 19:24:
   // a press held for an unpicked answer reads as broken, never as a choice to make).
   const [picked, setShape] = useState<PutLiveShapeChoice["shape"] | undefined>(undefined);
@@ -301,6 +292,7 @@ export function usePutLiveSheet(groupId: string) {
     pressed: went,
   });
   const view = putLiveSheetOf({
+    retry: press.kind === "uncertain" || press.kind === "unsent" ? press.kind : undefined,
     standing,
     pressedHere,
     placed,
@@ -361,26 +353,23 @@ export function usePutLiveSheet(groupId: string) {
         approves,
       },
     });
-    const again = press.kind === "uncertain";
-    const intent = again ? press.intent : startOf(randomUUID());
-    if (!again) setShape(shape);
-    setPress({ kind: "sending", intent });
+    // The answer it goes with is the person's from here, picked or left as it stood.
+    setShape(shape);
+    setPress({ kind: "sending" });
     setWent({
       by: viewer,
       changes: offeredChanges,
       unreached: publicParts.unreached,
       at: Date.now(),
     });
-    const requestId = intent.start.id;
     try {
-      if (again) await operations.askAgain(requestId);
-      const { progress, evidence } = await operations.submit(intent, requestId);
+      const { progress, evidence } = await operations.press(startOf);
       const trouble = writeTrouble(progress, evidence);
       setPress(
         trouble === null
           ? { kind: "taken", after: standing.kind === "failed" ? standing.failure?.at : undefined }
-          : progress.stage === "uncertain"
-            ? { kind: "uncertain", intent, under: standing.kind }
+          : progress.stage === "uncertain" || progress.stage === "unsent"
+            ? { kind: progress.stage, under: standing.kind }
             : {
                 kind: "refused",
                 reason: trouble,
@@ -397,7 +386,7 @@ export function usePutLiveSheet(groupId: string) {
               },
       );
     } catch {
-      setPress({ kind: "uncertain", intent, under: standing.kind });
+      setPress({ kind: "uncertain", under: standing.kind });
     }
   };
   // HQ's put_live phases before its release are production's own set-up.
@@ -543,7 +532,7 @@ export function usePutLiveSheet(groupId: string) {
     changes,
     putLive,
     /** What the sheet says beside its free press where the start's answer was lost. */
-    lost: press.kind === "uncertain" ? HQ_UNFOLLOWED : undefined,
+    lost: view.lost,
     /** What HQ's review of the first release found, where it stops the release. */
     findings,
     /** HQ asked its review of the first release again: its request moved, or someone acted. */

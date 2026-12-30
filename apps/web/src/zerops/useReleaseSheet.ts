@@ -66,6 +66,7 @@ import {
   deployAnswerSaid,
   deployLogTarget,
   deployNoteSaid,
+  hqRefusalWords,
   type HqJob,
 } from "@t3tools/client-runtime/zerops/hq";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
@@ -135,7 +136,6 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 
-import { REVIEW_ROUND_WORDS } from "./releaseReviewRound.logic";
 import {
   pressedEffects,
   releasePlanFailure,
@@ -1050,7 +1050,7 @@ export function useReleaseSheetData({
     }
   };
   const [askedWhy, setAskedWhy] = useState(false);
-  const [replaced, setReplaced] = useState(false);
+  const [changed, setChanged] = useState<string>();
   if (askedWhy && releasePress.kind !== "held") setAskedWhy(false);
   const onRelease = () => {
     if (releasePress.kind === "held") setAskedWhy(true);
@@ -1068,7 +1068,7 @@ export function useReleaseSheetData({
     onMade?.(tag);
     setPressedAt(new Date().toISOString());
     setPress({ kind: "running" });
-    setReplaced(false);
+    setChanged(undefined);
     const answer = await verbs.release(flow, tag, reviewedPlan, candidate, plan.request);
     if (answer.ok) {
       setReceipt({
@@ -1078,7 +1078,7 @@ export function useReleaseSheetData({
     } else {
       setSent(undefined);
       const reread = plan.refused(answer.code);
-      setReplaced(reread);
+      setChanged(reread ? answer.reason : undefined);
       if (reread) {
         setHeld(undefined);
         setPressedAt(undefined);
@@ -1088,7 +1088,10 @@ export function useReleaseSheetData({
           ? { kind: "idle" }
           : {
               kind: "refused",
-              reason: answer.reason,
+              reason:
+                answer.code === "release_running" && flow.release.git !== undefined
+                  ? hqRefusalWords({ code: "conflict", reason: answer.code, gitRelease: true })
+                  : answer.reason,
               problems: answer.problems,
               code: answer.code,
             },
@@ -1259,7 +1262,7 @@ export function useReleaseSheetData({
     },
     appId: flow.groupId,
     releasePress,
-    reviewOwner: plan.owner,
+    reviewOwner: plan.waitKey,
     onRelease,
     /** A held release pressed: it says why. */
     onReleaseHeld: () => setAskedWhy(true),
@@ -1267,8 +1270,8 @@ export function useReleaseSheetData({
     releaseSaid:
       askedWhy && releasePress.kind === "held"
         ? releasePress.why
-        : replaced && releasePress.kind === "ready"
-          ? REVIEW_ROUND_WORDS.replaced
+        : releasePress.kind === "ready"
+          ? changed
           : undefined,
     outcome,
     // The next offer's are no fact of a release already sent, or of an earlier one.

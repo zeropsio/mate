@@ -173,9 +173,9 @@ const SETTINGS_UNKNOWN =
  * reviewing it again. A refusal left out does not compile.
  */
 const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
-  production_moved: "Production changed since the review. Open the review again.",
-  group_moved: "Other changes merged since you opened this. Review it again.",
-  candidate_moved: "What goes out changed since it was reviewed. Review it again.",
+  production_moved: "Production changed since you read this.",
+  group_moved: "What goes out changed. Read it again.",
+  candidate_moved: "What goes out changed. Read it again.",
   no_group_main: "The project's setup files aren't merged yet, so there is nothing to tag.",
   tag_taken: "A release of this version exists already. Choose a newer version.",
   tag_not_newer: "A newer release exists. Choose a version newer than every release.",
@@ -184,15 +184,14 @@ const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
   release_not_approved: "That release was refused, so production cannot go back to it.",
   git_release_blocked:
     "Mate couldn't confirm the production branch is ready for this release, so nothing was pushed. Review it again.",
-  release_running: "The previous release is still being pushed. Release again once it is pushed.",
+  release_running: "A release is on its way. Release once it ends.",
   production_preparing:
     "Production is still being set up. Its first release goes out with it; review again once it's ready.",
   release_review_blocked:
     "The review found something to correct before this release; its finding says what.",
   release_creation_review_required:
     "Production lacks a service this release needs. Review the release, with that service's settings and cost, then approve it.",
-  release_plan_changed:
-    "What this release would change in production is not what was reviewed. Review it again.",
+  release_plan_changed: "Production changed since you read this.",
   release_settings_review_required: SETTINGS_REVIEW,
   release_settings_unknown: SETTINGS_UNKNOWN,
   release_setup_missing:
@@ -883,6 +882,7 @@ type Said = {
   readonly reason: string | undefined;
   readonly remote?: HqRemoteRefusal;
   readonly gitSetup?: boolean;
+  readonly gitRelease?: boolean;
   /** Zerops' answer, where HQ carried one (`zerops_refused`). */
   readonly zerops?: HqZeropsAnswer | undefined;
   /** The release and the services HQ names beside `release_creation_unresolved`. */
@@ -979,6 +979,11 @@ function refusalWords(refusal: Said): string | undefined {
     if (isPermissionReason(reason)) return PERMISSION_WORDS[reason];
     if (isHandOverReason(reason)) return HAND_OVER_WORDS[reason];
     if (isMergeRefusal(reason)) return MERGE_WORDS[reason];
+    if (reason === "release_running") {
+      if (refusal.gitRelease)
+        return "The previous release is still being pushed. Release again once it is pushed.";
+      if (refusal.tag) return `${refusal.tag} is on its way. Release once it ends.`;
+    }
     if (isReleaseRefusal(reason)) return RELEASE_WORDS[reason];
     // A release refusal HQ says as its code and what to do ("release_plan_changed; review the release again").
     const lead = reason.split(";", 1)[0] ?? reason;

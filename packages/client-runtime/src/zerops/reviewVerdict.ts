@@ -283,7 +283,7 @@ export const RELEASE_TAKES = "Takes a minute or two";
  * What "What happens in production" says, at its label, while HQ has not said what the release
  * carries or what production lacks.
  */
-export const RELEASE_READING = "Reading what production needs…";
+export const RELEASE_READING = "Reading what goes out.";
 /** The same wait once it has lasted: what the review of the release reads. */
 export const RELEASE_READING_WORKING = "Reading each repository and production's services…";
 /** Past this, a release on its way says it takes longer than usual (`releaseOutcomeOf`). */

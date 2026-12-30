@@ -1367,9 +1367,38 @@ it("MN-STAGE-PRESS-STAYS: Pressed here, Add a Stage stands where it was, disable
   ).toBeUndefined();
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts | if (creates === undefined || creates.length === 0) return undefined; → if (creates?.length === 0) return undefined;
-it("MN-PJ-WAIT: A review cannot approve a service when the production setup is unread or empty", () => {
-  const plan = { operations: [{ kind: "create", service: "cache" }] };
-  expect(putLiveApproves(plan, undefined)).toBeUndefined();
-  expect(putLiveApproves(plan, [])).toBeUndefined();
+const retryStart = {
+  standing: { kind: "none" },
+  pressedHere: false,
+  placed: false,
+  version: undefined,
+  offered: true,
+  refusal: undefined,
+  shapes: 0,
+  shape: undefined,
+  hold: undefined,
+  elsewhereOffered: false,
+  readerId: undefined,
+  nameOf: () => undefined,
+  asker: undefined,
+  firstRelease: "clear",
+} as const;
+
+// witness: apps/web/src/zerops/putLive.logic.ts | input.retry === "uncertain" → input.retry === "unsent"
+it("MN-PL-HIDDEN-END: If navigation omits a run after a lost answer, Put live stays unconfirmed and shows Production once placed", () => {
+  const input = { ...retryStart, retry: "uncertain" } as const;
+  const sheet = putLiveSheetOf(input);
+  expect(sheet.lost).toContain("couldn't confirm");
+  expect(sheet.press).toEqual({ act: "put-live", label: "Try again", held: false });
+  const placed = putLiveSheetOf({ ...input, placed: true });
+  expect([placed.at, placed.press, placed.lost]).toEqual(["live", undefined, undefined]);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts | input.retry === "unsent" → false
+it("MN-PL-UNSENT: If HQ was busy or unavailable, the reader can try Put live again while the offer stands", () => {
+  const input = { ...retryStart, retry: "unsent" } as const;
+  const sheet = putLiveSheetOf(input);
+  expect(sheet.press).toEqual({ act: "put-live", label: "Try again", held: false });
+  expect(sheet.lost).toBeDefined();
+  expect(putLiveSheetOf({ ...input, offered: false }).press).toBeUndefined();
 });

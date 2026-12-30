@@ -236,6 +236,7 @@ export function useReleaseServicePlan(
     refused: (code: string | undefined) => {
       const next = reviewAfterPress(owner, code);
       if (next === undefined) return false;
+      setRounds((before) => before + 1);
       setRound(next);
       return true;
     },
