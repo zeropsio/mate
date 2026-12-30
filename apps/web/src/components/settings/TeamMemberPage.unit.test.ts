@@ -17,7 +17,7 @@ import { Button } from "../ui/button";
 import { Select } from "../ui/select";
 import { MemberProjectAccess } from "./MemberProjectAccess";
 import { MemberTakeOverView } from "./MemberTakeOver";
-import { accessProjects } from "./teamMember.logic";
+import { accessProjects, editedAccess, NO_EDITS, withChoice } from "./teamMember.logic";
 import { TeamMemberPageView } from "./TeamMemberPage";
 
 const { detail } = teamMemberFixtures.member.state;
@@ -272,7 +272,7 @@ it("TI-TAKEOVER-PICK: A leaver's key on another person's Mate stays with them, o
   }
 });
 
-// witness: apps/web/src/components/settings/teamMember.logic.ts | if (owned.has(projectId) || (now ?? null) === to) → if ((now ?? null) === to)
+// witness: apps/web/src/components/settings/teamMember.logic.ts | owned.has(projectId) || sameGrant(now, to) → sameGrant(now, to)
 it("TI-OWNERGRANT: Team protects a person’s own Mates in the menu, picker and save while a former owner can lose full access; breaks: a handover leaves the old owner in control", async () => {
   const { read, editor, save, writes, close } = openMember();
   try {
@@ -317,12 +317,11 @@ it("TI-OWNERGRANT: Team protects a person’s own Mates in the menu, picker and 
     expect(editor().chips).toMatchObject([
       { projectId: "admin", level: "owner", actions: [] },
       { projectId: "former", level: "full", actions: menu },
-      { projectId: "missing", level: "owner", actions: [] },
       { projectId: "outside", level: "full", actions: menu },
       { projectId: "own", level: "owner", actions: [] },
       { projectId: "waiting", level: "owner", actions: [] },
     ]);
-    expect(editor().candidates.map((p) => p.projectId)).toEqual(["available"]);
+    expect(editor().candidates.map((p) => p.projectId)).toEqual(["available", "missing"]);
     act(() => editor().onChoose("former", "read"));
     act(() => editor().onChoose("outside", "remove"));
     await act(async () => save().onClick());
@@ -330,6 +329,43 @@ it("TI-OWNERGRANT: Team protects a person’s own Mates in the menu, picker and 
       { projectId: "former", roleCode: "READ_ONLY", from: { roleCode: "OWNER" } },
       { projectId: "outside", roleCode: null, from: { roleCode: "OWNER" } },
     ]);
+  } finally {
+    close();
+  }
+});
+
+// witness: apps/web/src/components/settings/teamMember.logic.ts | sameGrant(from, to) → from === to
+it("TI-KEEPFULL: Choosing Read and then Full keeps a former owner's grant. Saving also leaves a new OWNER grant alone.", () => {
+  const saved = { mate: "OWNER" };
+  const lower = withChoice(NO_EDITS, saved, "mate", "read");
+  expect(withChoice(lower, saved, "mate", "full")).toEqual({});
+  const raise = withChoice(NO_EDITS, { mate: "READ_ONLY" }, "mate", "full");
+  expect(editedAccess(saved, raise, new Set())).toEqual([]);
+});
+
+// witness: apps/web/src/components/settings/teamMember.logic.ts | grants[projectId], memberRole → grants[projectId], "BASIC_USER"
+it("TI-OWNERREAD: Team can give Full to a Mate owner who inherits Read, while an owner who can work stays protected.", async () => {
+  const { read, editor, save, writes, close } = openMember();
+  try {
+    const { person } = detail;
+    const projects = [{ projectId: "mate", label: "Mate", ownerUserId: person.userId }];
+    const show = (roleCode: "READ_ONLY" | "BASIC_USER") =>
+      read({
+        projects,
+        grants: {},
+        person: { ...person, membership: { ...person.membership, roleCode } },
+      });
+    show("BASIC_USER");
+    expect(editor().chips).toMatchObject([{ level: "owner", actions: [] }]);
+    expect(editor().candidates).toEqual([]);
+    show("READ_ONLY");
+    expect(editor().chips).toMatchObject([{ level: "read", changed: false }]);
+    expect(editor().chips[0]?.actions.map((a) => a.choice)).toContain("full");
+    expect(editor().candidates).toEqual(projects);
+    expect(editor().levels).toContain("full");
+    act(() => editor().onAdd({ mate: "full" }));
+    await act(async () => save().onClick());
+    expect(writes[0]).toEqual([{ projectId: "mate", roleCode: "ADMIN", from: { roleCode: null } }]);
   } finally {
     close();
   }

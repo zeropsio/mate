@@ -147,3 +147,34 @@ it("MN-UNSEENWORDS: A value's approval whose end this tab did not see says it wa
     }),
   ).toEqual({ kind: "replaced", words: "Approved · Dana, 15:02" });
 });
+
+// witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | grantOf(id), member.roleCode → grantOf(id), "BASIC_USER"
+it("MN-KEEPFULL: A Full proposal keeps a former owner's grant and writes only the missing grant.", () => {
+  const plan = (names: string[], roleCode: string, owner: string) =>
+    accessProposalPlan({
+      proposal: access(names) as Extract<ZeropsProposal, { kind: "access.set" }>,
+      members: {
+        known: true,
+        list: [
+          { id: "cu", user: { id: "u", fullName: "Dana" }, roleCode, canCreateProjects: true },
+        ],
+      },
+      owners: { "p-0": "other", "p-1": owner },
+      projects: new Map([
+        ["p-0", "Shop"],
+        ["p-1", "Stage"],
+      ]),
+      grants: {
+        "p-0": { grants: [{ clientUserId: "cu", roleCode: "OWNER" }], status: "ready" },
+        "p-1": { grants: [], status: "ready" },
+      },
+    });
+  const expected = {
+    kind: "ready",
+    changes: [{ clientUserId: "cu", projectId: "p-1", roleCode: "ADMIN", was: null }],
+  };
+  expect(plan(["Shop", "Stage"], "NO_ACCESS", "other")).toMatchObject(expected);
+  expect(plan(["Shop", "Stage"], "READ_ONLY", "u")).toMatchObject(expected);
+  expect(plan(["Shop", "Stage"], "BASIC_USER", "u").kind).toBe("held");
+  expect(plan(["Shop"], "READ_ONLY", "other").kind).toBe("held");
+});

@@ -2,8 +2,7 @@
  * Who reaches a Zerops project, and how, as people chips: the organization's members joined with
  * its grants — a Mate on its own, or a project still being made (`accessDraft.logic.ts`). An app's
  * places side by side are a table (`accessTable.ts`). Given several projects, a chip holds
- * the most a person has on the places, or on the Mates where there is no place. A Mate is its
- * owner's: no change here touches it.
+ * the most a person has on the places, or on the Mates where there is no place.
  *
  * Zerops grants access per Zerops project: the organization role, unless a project names its own
  * grant for the member (`userRoles`), which wins in both directions (`effectiveProjectRole`).
@@ -377,20 +376,25 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
     const roleOn = (projectId: string) => effectiveRole(grantOf(projectId), role);
     const owns = (projectId: string) => userId !== undefined && input.owners[projectId] === userId;
     const owned = mates.flatMap(({ projectId }) =>
-      protectsMateGrant(input.owners[projectId], userId, grantOf(projectId)) ? [projectId] : [],
+      protectsMateGrant(input.owners[projectId], userId, grantOf(projectId), role)
+        ? [projectId]
+        : [],
     );
     const onPlaces = places.map((place) => ({
       place,
       access: accessOf(roleOn(place.projectId)),
     }));
     const onMates = mates.flatMap((mate) => {
-      const level = owns(mate.projectId) ? ("full" as const) : levelOf(roleOn(mate.projectId));
+      const level = owned.includes(mate.projectId)
+        ? ("full" as const)
+        : levelOf(roleOn(mate.projectId));
       return level === null ? [] : [{ ...mate, level }];
     });
     const pending = isPending(member);
     const face = memberFace(member, input.pictures);
     const access = accessWords(role, onPlaces);
-    if (access === null && onMates.length === 0) {
+    const mateCount = mateOwners.filter((owner) => owner === userId).length;
+    if (access === null && onMates.length === 0 && mateCount === 0) {
       candidates.push({ ...face, clientUserId: member.id, pending });
       return [];
     }
@@ -404,14 +408,13 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
     const judged: ReadonlyArray<ChipLevel | null> = placeLevels.some((level) => level !== null)
       ? placeLevels
       : reachesAll
-        ? mates.map(({ projectId }) => (owns(projectId) ? "full" : levelOn(projectId)))
+        ? mates.map(({ projectId }) => (owned.includes(projectId) ? "full" : levelOn(projectId)))
         : onMates.map(({ level }) => level);
     const level: ChipLevel =
       judged.slice().sort((a, b) => CHIP_RANK.indexOf(a) - CHIP_RANK.indexOf(b))[0] ??
       levelOf(role) ??
       "hidden";
 
-    const mateCount = mateOwners.filter((owner) => owner === userId).length;
     const said = access ?? mateWords(onMates.filter((one) => !owns(one.projectId)));
     const actions = appAccessActions({
       viewer: input.viewer,
@@ -710,8 +713,18 @@ export function protectsMateGrant(
   ownerUserId: string | null | undefined,
   userId: string | undefined,
   grant: string | undefined,
+  memberRole: string | undefined,
 ): boolean {
-  return ownerUserId === undefined ? grant === "OWNER" : ownerUserId === userId;
+  if (ownerUserId === undefined) return grant === "OWNER";
+  return ownerUserId === userId && accessOf(effectiveRole(grant, memberRole)) === "full";
+}
+
+/** Full keeps an OWNER grant because new Stages inherit ADMIN but skip OWNER. */
+export function sameGrant(
+  current: string | null | undefined,
+  wanted: ProjectAccessRole | null,
+): boolean {
+  return current === wanted || (current === "OWNER" && wanted === "ADMIN");
 }
 
 export function accessChanges(input: {
@@ -722,17 +735,17 @@ export function accessChanges(input: {
   /** Each project's own grants as shown. */
   readonly grants: Readonly<Record<string, Pick<PlaceGrantsRead, "grants"> | undefined>>;
 }): ReadonlyArray<ProjectAccessChange> {
-  const was = (projectId: string) => {
+  const grantOf = (projectId: string) => {
     const read = input.grants[projectId]?.grants;
     if (read === undefined) return undefined;
     return read.find(({ clientUserId }) => clientUserId === input.clientUserId)?.roleCode ?? null;
   };
   const roleCode = input.choice === "remove" ? null : GIVEN_ROLE[input.choice];
-  return input.projectIds.flatMap((projectId) =>
-    input.owned.includes(projectId)
-      ? []
-      : [{ clientUserId: input.clientUserId, projectId, roleCode, was: was(projectId) }],
-  );
+  return input.projectIds.flatMap((projectId) => {
+    const was = grantOf(projectId);
+    if (input.owned.includes(projectId) || sameGrant(was, roleCode)) return [];
+    return [{ clientUserId: input.clientUserId, projectId, roleCode, was }];
+  });
 }
 
 /** Why a press on people's grants changes nobody. */

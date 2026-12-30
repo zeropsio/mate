@@ -39,6 +39,7 @@ import {
 import {
   defaultAccessMenu,
   protectsMateGrant,
+  sameGrant,
   levelOf,
   mayHide,
   type DefaultAccessAction,
@@ -350,10 +351,11 @@ export function protectedMates(
   projects: ReadonlyArray<AccessProject>,
   userId: string | undefined,
   grants: AccessDraft,
+  memberRole: string | undefined,
 ) {
   return new Set(
     projects.flatMap(({ projectId, ownerUserId }) =>
-      protectsMateGrant(ownerUserId, userId, grants[projectId]) ? [projectId] : [],
+      protectsMateGrant(ownerUserId, userId, grants[projectId], memberRole) ? [projectId] : [],
     ),
   );
 }
@@ -361,6 +363,7 @@ export function protectedMates(
 /** Show their own Mates and the projects with a grant in the draft. */
 export function projectChips(input: {
   readonly owned: ReadonlySet<string>;
+  readonly userId: string | undefined;
   readonly draft: AccessDraft;
   readonly saved: AccessDraft;
   readonly projects: ReadonlyArray<AccessProject>;
@@ -372,11 +375,13 @@ export function projectChips(input: {
   readonly self: boolean;
 }): ReadonlyArray<ProjectChip> {
   const role = asOrgRole(input.memberRole);
-  return input.projects.flatMap(({ projectId, label }) => {
+  return input.projects.flatMap(({ projectId, label, ownerUserId }) => {
     const roleCode = input.draft[projectId];
     const owner = input.owned.has(projectId);
-    if (!owner && roleCode === undefined) return [];
-    const level = owner ? "owner" : chipLevel(roleCode);
+    const inherited =
+      ownerUserId !== undefined && ownerUserId === input.userId ? levelOf(role) : null;
+    if (!owner && roleCode === undefined && inherited === null) return [];
+    const level = owner ? "owner" : chipLevel(roleCode ?? role);
     return [
       {
         projectId,
@@ -454,7 +459,7 @@ export function withChoice(
   const { [projectId]: earlier, ...rest } = edits;
   const from = earlier === undefined ? (read[projectId] ?? null) : earlier.from;
   const to = choice === "remove" ? null : GIVEN[choice];
-  return to === from ? rest : { ...rest, [projectId]: { from, to } };
+  return sameGrant(from, to) ? rest : { ...rest, [projectId]: { from, to } };
 }
 
 /**
@@ -489,7 +494,7 @@ export function withPicks(
 /**
  * What saving writes: each project the person changed, its level now — `null` where their own level
  * there goes — and what it was when they changed it. Nothing where it already is so, nor on a
- * project the member owns.
+ * protected Mate.
  */
 export function editedAccess(
   read: AccessDraft,
@@ -497,8 +502,8 @@ export function editedAccess(
   owned: ReadonlySet<string>,
 ): Extract<HqAccessChange, { readonly kind: "projects" }>["set"] {
   return Object.entries(edits).flatMap(([projectId, { from, to }]) => {
-    const now = read[projectId];
-    if (owned.has(projectId) || (now ?? null) === to) return [];
+    const now = read[projectId] ?? null;
+    if (owned.has(projectId) || sameGrant(now, to)) return [];
     return [{ projectId, roleCode: to, from: { roleCode: from } }];
   });
 }

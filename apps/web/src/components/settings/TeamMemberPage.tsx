@@ -182,7 +182,7 @@ function TeamMemberView({
   const base = held?.draft ?? saved;
   const shownDraft = withAccessEdits(base, edits);
   const access = usePress();
-  const owned = protectedMates(projects, person.userId, base);
+  const owned = protectedMates(projects, person.userId, base, memberRole);
   const changes = editedAccess(base, edits, owned);
   const staysHidden = hiddenAsAdminLine({
     from: memberRole,
@@ -203,6 +203,7 @@ function TeamMemberView({
     projectAccess === undefined
       ? projectChips({
           owned,
+          userId: person.userId,
           draft: shownDraft,
           saved: base,
           projects,

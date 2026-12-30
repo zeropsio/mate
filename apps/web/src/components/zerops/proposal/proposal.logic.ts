@@ -35,7 +35,7 @@ import { asOrgRole, projectReach, type ProjectReach } from "@t3tools/shared/zero
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import { type AskState, type AskWhere, answeredWords, notNowWords } from "../../ask/ask.logic";
-import { accessChanges } from "@t3tools/client-runtime/zerops/projectPeople";
+import { accessChanges, protectsMateGrant } from "@t3tools/client-runtime/zerops/projectPeople";
 import { releaseOfferTitle } from "./productionAsk.logic";
 import { FAILED_WORDS, type ProposalDecision } from "~/zerops/proposalRecord";
 
@@ -623,7 +623,11 @@ export function accessProposalPlan(input: {
       };
     const member = found[0]!;
     const userId = member.user?.id ?? member.userId;
-    const owned = projectIds.filter((id) => userId !== undefined && input.owners[id] === userId);
+    const grantOf = (id: string) =>
+      input.grants[id]?.grants?.find((grant) => grant.clientUserId === member.id)?.roleCode;
+    const owned = projectIds.filter((id) =>
+      protectsMateGrant(input.owners[id], userId, grantOf(id), member.roleCode),
+    );
     const capped = level === "full" && isGuest(member);
     const given = capped ? "read" : level;
     changes.push(
@@ -642,9 +646,7 @@ export function accessProposalPlan(input: {
         lines.push(`${who} · ${project} stays as it is: their own Mate`);
         continue;
       }
-      const reachedNow = input.grants[projectId]?.grants?.find(
-        (grant) => grant.clientUserId === member.id,
-      )?.roleCode;
+      const reachedNow = grantOf(projectId);
       const today = reach(reachedNow ?? member.roleCode);
       const after = given === "remove" ? reach(member.roleCode) : LEVEL_REACH[given];
       lines.push(
@@ -656,6 +658,7 @@ export function accessProposalPlan(input: {
       );
     }
   }
+  if (changes.length === 0) return { kind: "held", words: [...lines, ...dropped].join(" ") };
   return { kind: "ready", changes, dropped, lines };
 }
 

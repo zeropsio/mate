@@ -102,19 +102,29 @@ it("ZV-OTHERSATWORK: Whoever can work in a Mate's project is named, an organizat
   expect(others?.toString().split(",").toSorted()).toEqual(["Adam A.", "Beth B.", "Olga O."]);
 });
 
-// witness: packages/client-runtime/src/zerops/projectPeople.ts | input.owned.includes(projectId) → input.owned.includes(projectId) || was(projectId) === "OWNER"
+// witness: packages/client-runtime/src/zerops/projectPeople.ts | input.owned.includes(projectId) → input.owned.includes(projectId) || was === "OWNER"
 it("ZV-OWNERGRANT: Only their own Mate stays out of an access change once HQ names each owner; breaks: a former owner keeps full access after a handover", () => {
   const grant = (roleCode: string) => ({
     status: "ready" as const,
     grants: [{ clientUserId: "dev", roleCode }],
   });
-  const read = (owners: Record<string, string | null | undefined>, role = "OWNER", mate = true) => {
+  const read = (
+    owners: Record<string, string | null | undefined>,
+    role: string | null = "OWNER",
+    mate = true,
+    roleCode = "NO_ACCESS",
+  ) => {
     const projects = Object.keys(owners).map((projectId) => ({
       projectId,
       kind: mate ? ("mate" as const) : ("stage" as const),
       mate,
     }));
-    const grants = Object.fromEntries(projects.map(({ projectId }) => [projectId, grant(role)]));
+    const grants = Object.fromEntries(
+      projects.map(({ projectId }) => [
+        projectId,
+        role === null ? { status: "ready" as const, grants: [] } : grant(role),
+      ]),
+    );
     const view = projectPeople({
       members: {
         known: true,
@@ -123,7 +133,7 @@ it("ZV-OWNERGRANT: Only their own Mate stays out of an access change once HQ nam
         list: [
           {
             id: "dev",
-            roleCode: "NO_ACCESS",
+            roleCode,
             canCreateProjects: true,
             status: "ACTIVE",
             user: { id: "user-dev", fullName: "Developer", email: "dev@example.com" },
@@ -145,25 +155,31 @@ it("ZV-OWNERGRANT: Only their own Mate stays out of an access change once HQ nam
         levels: ["full", "read"],
         end: "remove",
       });
-  for (const role of ["OWNER", "ADMIN", "READ_ONLY"])
+  for (const role of ["OWNER", "ADMIN", "BASIC_USER"])
     expect(read({ own: "user-dev" }, role)).toBeNull();
+  expect(read({ own: "user-dev" }, null, true, "BASIC_USER")).toBeNull();
+  expect(read({ own: "user-dev" }, null)).toMatchObject({ owned: [], levels: ["full", "read"] });
+  for (const [held, inherited] of [
+    [null, "READ_ONLY"],
+    ["READ_ONLY", "BASIC_USER"],
+  ] as const)
+    expect(read({ own: "user-dev" }, held, true, inherited)).toMatchObject({
+      level: "read",
+      owned: [],
+      actions: expect.arrayContaining([expect.objectContaining({ choice: "full" })]),
+    });
   expect(read({ waiting: undefined })).toBeNull();
   const change = read({ own: "user-dev", former: "other", waiting: undefined });
-  for (const choice of ["remove", "read"] as const)
-    expect(
-      accessChanges({
-        clientUserId: "dev",
-        projectIds: ["own", "former", "waiting"],
-        owned: change!.owned,
-        choice,
-        grants: { own: grant("OWNER"), former: grant("OWNER"), waiting: grant("OWNER") },
-      }),
-    ).toEqual([
-      {
-        clientUserId: "dev",
-        projectId: "former",
-        roleCode: choice === "remove" ? null : "READ_ONLY",
-        was: "OWNER",
-      },
-    ]);
+  const choose = (choice: "read" | "remove" | "full") =>
+    accessChanges({
+      clientUserId: "dev",
+      projectIds: ["own", "former", "waiting"],
+      owned: change!.owned,
+      choice,
+      grants: { own: grant("OWNER"), former: grant("OWNER"), waiting: grant("OWNER") },
+    });
+  const former = { clientUserId: "dev", projectId: "former", was: "OWNER" };
+  expect(choose("read")).toEqual([{ ...former, roleCode: "READ_ONLY" }]);
+  expect(choose("remove")).toEqual([{ ...former, roleCode: null }]);
+  expect(choose("full")).toEqual([]);
 });
