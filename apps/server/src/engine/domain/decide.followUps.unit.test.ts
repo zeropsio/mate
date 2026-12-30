@@ -13,6 +13,7 @@ import {
   signal,
   stop,
   turnEnded,
+  withdraw,
 } from "../testing/scene.ts";
 
 const HOUR = 60 * 60_000;
@@ -57,6 +58,26 @@ it("ED-FOLLOWUP-LIMIT: Work a usage limit cut goes on at the reset before the fo
     "Comment 3",
   ]);
   expect(order([...working, limited, send("Leave it."), lifted])).toEqual(["Leave it."]);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | const replaces = replacesWork(body, run); → const replaces = !joinsOrder(body.from);
+it("ED-COMPACT-PAUSE: A maintenance command during a usage pause keeps the work the agent already started, even after a later message is taken back", () => {
+  const resumed = `usage-resume of ${r(1)}`;
+  const compact = send("/compact");
+  for (const [steps, expected] of [
+    [[compact], ["/compact", resumed]],
+    [[send("/logout", { maintenance: true })], ["/logout", resumed]],
+    [
+      [compact, send("later"), withdraw(3)],
+      ["/compact", resumed],
+    ],
+    [
+      [compact, send("later")],
+      ["/compact", "later"],
+    ],
+  ] as const) {
+    expect(order([...working, limited, ...steps, lifted])).toEqual(expected);
+  }
 });
 
 // witness: apps/server/src/engine/domain/decide.queue.ts | continuationOff(state, wake) === null → continuationOff(state, wake) !== null

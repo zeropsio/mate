@@ -21,6 +21,7 @@ import {
   taskIdFrom,
   WORK_ALIVE,
 } from "@t3tools/contracts";
+import { isCompactCommandMessage } from "@t3tools/shared/userAsk";
 
 import type { Envelope, EventDraft } from "./command.ts";
 import type { RunPreparedValue, SessionOpenedValue } from "./decide.effects.ts";
@@ -45,6 +46,7 @@ import {
   type ConversationState,
   type HelperDrawn,
   type OpenItem,
+  type PersonBody,
   type RunRecord,
 } from "./state.ts";
 
@@ -220,6 +222,11 @@ const movedFrom = (state: ConversationState, to: ItemId): OpenItem | RunRecord |
   return run?.end?.kind === "folded" ? state.runs[run.end.into] : run;
 };
 
+const replacesWork = (body: PersonBody, run: RunRecord | undefined): boolean =>
+  !joinsOrder(body.from) &&
+  !run?.maintenance &&
+  !isCompactCommandMessage({ role: "user", text: body.text, attachments: body.attachments });
+
 /**
  * The latest message whose sender it replaces the work before for, once `gone` ended: one taken
  * back or stopped while it waited replaces nothing.
@@ -231,7 +238,7 @@ const lastPersonSeqAfter = (state: ConversationState, gone: RunRecord | undefine
     (run) =>
       run.trigger.kind === "person" &&
       run.personBody !== null &&
-      !joinsOrder(run.personBody.from) &&
+      replacesWork(run.personBody, run) &&
       !neverLetStart(run) &&
       movedFrom(state, run.trigger.itemId) === undefined,
   );
@@ -708,11 +715,12 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         };
       });
       if (body.kind === "person" && body.delivery.state !== "steered") {
+        const run = event.runId === null ? undefined : counted.runs[event.runId];
         // An answer to a message it sent takes that message off what it waits on.
         const answered = {
           ...counted,
           ...asksAfter(counted, body, event.itemId, {
-            ordinal: event.runId === null ? 0 : (counted.runs[event.runId]?.ordinal ?? 0),
+            ordinal: run?.ordinal ?? 0,
             at: event.at,
           }),
         };
@@ -721,7 +729,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         // was sent into (`queueSteered`) is no new one: none replaces the work before it.
         const taken = takenInto(answered, body, event.runId);
         const moved = movedFrom(state, event.itemId) !== undefined;
-        const replaces = !joinsOrder(body.from);
+        const replaces = replacesWork(body, run);
         return body.delivery.state === "queued" && replaces && !moved
           ? { ...taken, lastPersonSeq: event.seq }
           : taken;
