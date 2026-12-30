@@ -347,7 +347,7 @@ it("ZM-DEPLOYOLD: The card of a deploy from before zcp gave its end reads as it 
         ...classified("start", "phase:prepare"),
       }),
     ).reason,
-  ).toBe("Preparing its runtime failed, so the new version didn't go live.");
+  ).toBe("Preparing the app failed, so the new version didn't go live.");
   expect(
     card(
       deploy({
@@ -358,7 +358,7 @@ it("ZM-DEPLOYOLD: The card of a deploy from before zcp gave its end reads as it 
       }),
     ),
   ).toMatchObject({
-    reason: "Its start-up command failed, so the new version didn't go live.",
+    reason: "The new version failed to start, so it didn't go live.",
     log: ["start line"],
   });
   expect(card(deploy({ ...old, status: "CANCELED" }))).toMatchObject({

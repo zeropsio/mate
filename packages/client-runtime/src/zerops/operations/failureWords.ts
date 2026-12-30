@@ -16,7 +16,7 @@ const DEPLOY_FAILED = "The deploy failed.";
 
 const CATEGORY_WORDS: Readonly<Record<string, string>> = {
   build: "Its build failed, so nothing new was deployed.",
-  start: "Its start-up command failed, so the new version didn't go live.",
+  start: "The new version failed to start, so it didn't go live.",
   verify: "It deployed, but its checks didn't pass.",
   network: "The deploy couldn't connect, so it never ran.",
   config: "Its deploy settings were rejected, so it never ran.",
@@ -24,8 +24,8 @@ const CATEGORY_WORDS: Readonly<Record<string, string>> = {
   other: DEPLOY_FAILED,
 };
 
-/** A start that failed while its runtime was prepared, before any start-up command ran. */
-const PREPARE_WORDS = "Preparing its runtime failed, so the new version didn't go live.";
+/** A start that failed while its runtime was prepared, before the new version was started. */
+const PREPARE_WORDS = "Preparing the app failed, so the new version didn't go live.";
 
 /** Undefined where zcp classified nothing: the caller's own line stands. */
 export function deployFailureWords(
