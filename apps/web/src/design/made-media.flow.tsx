@@ -9,7 +9,7 @@ import states from "./made-media.states";
 import { defineFlow } from "./mount";
 
 const WORDS = "A fern on a sunlit windowsill, morning light, clay pot";
-const FILM_WORDS = "Leaves move a little in a breeze; the light warms";
+const VIDEO_WORDS = "Leaves move a little in a breeze; the light warms";
 
 export default defineFlow(states, {
   view: (props: DesignCanvasProps) => <DesignCanvas {...props} hand={canvasHand} />,
@@ -41,15 +41,15 @@ export default defineFlow(states, {
     }),
     wider: madeScene({ on: "photo", card: { kind: "picture", act: "wider" } }),
     cutout: madeScene({ on: "photo", card: { kind: "picture", act: "cutout" } }),
-    film: madeScene({ card: { kind: "film", act: "new", draft: { words: FILM_WORDS } } }),
-    "film-eight": madeScene({
-      card: { kind: "film", act: "new", draft: { words: FILM_WORDS, seconds: 8 } },
+    video: madeScene({ card: { kind: "video", act: "new", draft: { words: VIDEO_WORDS } } }),
+    "video-eight": madeScene({
+      card: { kind: "video", act: "new", draft: { words: VIDEO_WORDS, seconds: 8 } },
     }),
     alive: madeScene({
       on: "photo",
-      card: { kind: "film", act: "alive", draft: { words: FILM_WORDS } },
+      card: { kind: "video", act: "alive", draft: { words: VIDEO_WORDS } },
     }),
-    "film-never": madeScene({ offer: "films-never", card: { kind: "film", act: "new" } }),
+    "video-never": madeScene({ offer: "videos-never", card: { kind: "video", act: "new" } }),
     making: madeScene({ making: "several" }),
     failed: madeScene({ making: "failed" }),
     member: madeScene({ offer: "member", card: { kind: "picture", act: "new" } }),
@@ -108,7 +108,7 @@ export default defineFlow(states, {
     }),
     "limit-owner": madeScene({
       offer: "limit-owner",
-      card: { kind: "film", act: "new", draft: { words: FILM_WORDS } },
+      card: { kind: "video", act: "new", draft: { words: VIDEO_WORDS } },
     }),
     "refused-owner": madeScene({
       offer: "refused-owner",

@@ -2095,7 +2095,7 @@ function useFrameWatching(store: DesignSessionStore) {
       if (state.drag?.kind === "move" || state.drag?.kind === "resize") {
         for (const node of state.drag.nodes) add(state.drag.screen, node);
       }
-      // The boxes the Mate makes a picture or film into: the canvas draws over them.
+      // The boxes the Mate makes a picture or video into: the canvas draws over them.
       for (const making of state.making)
         add(making.screen, elementOfId(state, making.screen, making.element));
       // The elements the selection's prototype lines start from.

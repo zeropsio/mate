@@ -43,7 +43,7 @@ export default defineFlow(states, {
         openrouter: {
           giver: { ...ANA, me: true },
           on: "29 Dec",
-          pays: ["pictures", "films"],
+          pays: ["pictures", "videos"],
           month: { spentUsd: 0.36, limitUsd: 25 },
         },
       },

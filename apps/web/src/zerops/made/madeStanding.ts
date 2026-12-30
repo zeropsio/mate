@@ -1,5 +1,5 @@
 /**
- * Pictures and films a Mate makes on a key HQ spends: what HQ offers the person who presses (whose
+ * Pictures and videos a Mate makes on a key HQ spends: what HQ offers the person who presses (whose
  * key pays, its models and prices, what is left this month, what is wrong), and the words each
  * state is said in. HQ decides every answer (`zeropsio/mate-hq:spec/media.md`); nothing here
  * chooses a payer, a model or a price.
@@ -8,7 +8,7 @@ import { listSome } from "@t3tools/shared/listWords";
 
 import { OPENAI_BILLING_URL, OPENAI_KEYS_URL } from "~/zerops/voice/voice.logic";
 
-/** The providers a media key is on. Calls go to OpenAI only, films to OpenRouter only. */
+/** The providers a media key is on. Calls go to OpenAI only, videos to OpenRouter only. */
 export type MediaProvider = "openrouter" | "openai";
 
 export const PROVIDER_NAMES: Readonly<Record<MediaProvider, string>> = {
@@ -34,11 +34,11 @@ export const keyMakerOf = (provider: MediaProvider) => ({
   begins: provider === "openrouter" ? "sk-or-" : "sk-",
 });
 
-export type MadeKind = "picture" | "film";
+export type MadeKind = "picture" | "video";
 
 /**
  * What a make does: a new one from words, another take of a picture, a picture changed by words,
- * the same scene wider, its subject cut out, or a film over a picture (its first frame).
+ * the same scene wider, its subject cut out, or a video over a picture (its first frame).
  */
 export type MadeAct = "new" | "another" | "change" | "wider" | "cutout" | "alive";
 
@@ -52,8 +52,8 @@ export interface PictureModel {
   readonly aboutUsd: number;
 }
 
-/** A film model HQ offers, priced by the second, exactly. */
-export interface FilmModel {
+/** A video model HQ offers, priced by the second, exactly. */
+export interface VideoModel {
   readonly id: string;
   readonly name: string;
   readonly perSecondUsd: number;
@@ -104,14 +104,14 @@ export interface MadeOffer {
         readonly reason: "not-on";
         readonly provider: MediaProvider;
         readonly giver: KeyGiver;
-        /** The key cannot pay for it at all: an OpenAI key makes no films. */
+        /** The key cannot pay for it at all: an OpenAI key makes no videos. */
         readonly never?: true;
       }
     /** Somebody else's Mate: only the organisation's key pays here, and there is none. */
     | { readonly reason: "not-here"; readonly mateOf: string };
   readonly provider?: MediaProvider;
   readonly pictures: { readonly models: ReadonlyArray<PictureModel> } | null;
-  readonly films: { readonly models: ReadonlyArray<FilmModel> } | null;
+  readonly videos: { readonly models: ReadonlyArray<VideoModel> } | null;
   /** What may still be spent this month by the limit that binds first, and that limit. */
   readonly left?: { readonly usd: number; readonly of: number };
   readonly trouble?: MadeTrouble;
@@ -129,8 +129,8 @@ export const payerWords = (offer: MadeOffer): string =>
 export const usdWords = (usd: number): string =>
   Number.isInteger(usd) ? `$${usd}` : `$${usd.toFixed(2)}`;
 
-/** A film's price, exactly: what HQ will hold the make to. */
-export const filmPrice = (model: FilmModel, seconds: number): number =>
+/** A video's price, exactly: what HQ will hold the make to. */
+export const videoPrice = (model: VideoModel, seconds: number): number =>
   Math.round(model.perSecondUsd * seconds * 100) / 100;
 
 /** The kind's own word for the card's title, by act. */
@@ -144,11 +144,11 @@ export const MADE_TITLES: Readonly<Record<MadeAct, string>> = {
 };
 
 export const madeTitle = (kind: MadeKind, act: MadeAct): string =>
-  kind === "film" && act === "new" ? "Make a film" : MADE_TITLES[act];
+  kind === "video" && act === "new" ? "Make a video" : MADE_TITLES[act];
 
 /** What the words field asks for; null where the act takes none. */
 export const wordsAsked = (kind: MadeKind, act: MadeAct): string | null =>
-  kind === "film"
+  kind === "video"
     ? "What happens in it?"
     : act === "new"
       ? "What’s in it?"
@@ -193,7 +193,7 @@ export type MadeStep =
   /** No key pays: a member asks the organisation's Owners, or brings a key of their own. */
   | { readonly step: "ask" }
   /** A key to give: the organisation's (`who` asked unless it is fixed) or the person's own. */
-  | { readonly step: "key"; readonly who: "everyone" | "me" | "choose"; readonly films: boolean }
+  | { readonly step: "key"; readonly who: "everyone" | "me" | "choose"; readonly videos: boolean }
   /** A key is there that does not pay for this kind. */
   | {
       readonly step: "not-on";
@@ -203,13 +203,13 @@ export type MadeStep =
     };
 
 export function madeStep(offer: MadeOffer, kind: MadeKind, keyOpen: boolean): MadeStep {
-  const films = kind === "film";
-  if (offer.payer !== null && (kind === "picture" ? offer.pictures : offer.films) !== null) {
+  const videos = kind === "video";
+  if (offer.payer !== null && (kind === "picture" ? offer.pictures : offer.videos) !== null) {
     if (keyOpen && offer.trouble?.reason === "key-refused")
-      return { step: "key", who: offer.payer === "own" ? "me" : "everyone", films };
+      return { step: "key", who: offer.payer === "own" ? "me" : "everyone", videos };
     return { step: "make" };
   }
-  if (keyOpen) return { step: "key", who: offer.admin ? "everyone" : "me", films };
+  if (keyOpen) return { step: "key", who: offer.admin ? "everyone" : "me", videos };
   const missing = offer.missing ?? { reason: "no-key" as const };
   if (missing.reason === "not-on")
     return {
@@ -223,22 +223,22 @@ export function madeStep(offer: MadeOffer, kind: MadeKind, keyOpen: boolean): Ma
   return {
     step: "key",
     who: missing.reason === "not-here" ? "everyone" : "choose",
-    films,
+    videos,
   };
 }
 
 /** The line a card without a key says, beside its presses. */
 export function missingWords(offer: MadeOffer, kind: MadeKind): string {
-  const things = kind === "film" ? "Films" : "Pictures";
+  const things = kind === "video" ? "Videos" : "Pictures";
   const missing = offer.missing ?? { reason: "no-key" as const };
   const names = adminNamesOf(offer);
   if (missing.reason === "not-here") return `${things} here need ${offer.organization}’s key.`;
   if (missing.reason === "not-on")
     return missing.never
-      ? `${offer.organization}’s key is on ${PROVIDER_NAMES[missing.provider]}, which makes no films.`
+      ? `${offer.organization}’s key is on ${PROVIDER_NAMES[missing.provider]}, which makes no videos.`
       : missing.giver.me
         ? `${offer.organization}’s key pays for calls only.`
-        : `${missing.giver.name}, who gave ${offer.organization}’s key, can let it make ${kind === "film" ? "films" : "pictures"}.`;
+        : `${missing.giver.name}, who gave ${offer.organization}’s key, can let it make ${kind === "video" ? "videos" : "pictures"}.`;
   const ask = offer.ask ?? null;
   if (ask?.state === "asked") return `You asked ${names} ${ask.at}.`;
   if (ask?.state === "not-now") return `${ask.by} said not now on ${ask.on}.`;

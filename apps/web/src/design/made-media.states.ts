@@ -1,12 +1,12 @@
 const menu = "The Picture menu";
 const picture = "A picture";
-const film = "A film";
+const video = "A video";
 const making = "Being made";
 const nokey = "No key";
 const trouble = "The key in trouble";
 
 export default {
-  title: "Pictures and films on a key",
+  title: "Pictures and videos on a key",
   area: "Panels",
   states: [
     { id: "menu-box", group: menu, label: "A box selected: the key's rows" },
@@ -21,12 +21,12 @@ export default {
     { id: "change", group: picture, label: "Change it by words" },
     { id: "wider", group: picture, label: "Make it wider" },
     { id: "cutout", group: picture, label: "Remove background" },
-    { id: "film", group: film, label: "Make a film: its price on the press" },
-    { id: "film-eight", group: film, label: "Eight seconds" },
-    { id: "alive", group: film, label: "Bring a picture to life" },
-    { id: "film-never", group: film, label: "The key is on OpenAI: no films" },
-    { id: "making", group: making, label: "Four pictures and a film at once" },
-    { id: "failed", group: making, label: "A film and a picture failed" },
+    { id: "video", group: video, label: "Make a video: its price on the press" },
+    { id: "video-eight", group: video, label: "Eight seconds" },
+    { id: "alive", group: video, label: "Bring a picture to life" },
+    { id: "video-never", group: video, label: "The key is on OpenAI: no videos" },
+    { id: "making", group: making, label: "Four pictures and a video at once" },
+    { id: "failed", group: making, label: "A video and a picture failed" },
     { id: "member", group: nokey, label: "A member: ask, or bring her own" },
     { id: "member-asked", group: nokey, label: "A member who asked" },
     { id: "member-own", group: nokey, label: "A member brings her own key" },

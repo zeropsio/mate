@@ -4,7 +4,7 @@
  * another of the Mate's for one ask, or, with none that draws, the sign-in of one that does. Each
  * ask goes in the composer beside the canvas's chip; nothing is sent from here.
  *
- * Where the Mate makes pictures and films on a key itself (`made`), those rows stand in a group of
+ * Where the Mate makes pictures and videos on a key itself (`made`), those rows stand in a group of
  * their own, under the key that pays, and open the make card under this press: the key does what
  * this conversation's agent would be asked for, with no turn, so its rows give way to them.
  */
@@ -81,8 +81,8 @@ const MADE_ROWS: ReadonlyArray<{
   { kind: "picture", act: "change", onPicture: true },
   { kind: "picture", act: "wider", onPicture: true },
   { kind: "picture", act: "cutout", onPicture: true },
-  { kind: "film", act: "new", onPicture: false },
-  { kind: "film", act: "alive", onPicture: true },
+  { kind: "video", act: "new", onPicture: false },
+  { kind: "video", act: "alive", onPicture: true },
 ];
 
 /** A Mate's act the key makes in its place: all but the agent's own drawing. */

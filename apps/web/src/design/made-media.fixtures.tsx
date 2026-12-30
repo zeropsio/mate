@@ -1,5 +1,5 @@
 /**
- * Pictures and films made on a key, on the canvas: Juno is the Mate, Hearth & Hull the organisation,
+ * Pictures and videos made on a key, on the canvas: Juno is the Mate, Hearth & Hull the organisation,
  * Mira its Owner, Ana a member who presses on her own Mate and on Mira's. Every offer is invented,
  * its models' names and prices too: HQ's offer names them in the product.
  */
@@ -35,7 +35,7 @@ const PICTURES: MadeOffer["pictures"] = {
   ],
 };
 
-const FILMS: MadeOffer["films"] = {
+const VIDEOS: MadeOffer["videos"] = {
   models: [
     {
       id: "reel-fast",
@@ -57,7 +57,7 @@ const ORG_KEY: MadeOffer = {
   payer: "organization",
   provider: "openrouter",
   pictures: PICTURES,
-  films: FILMS,
+  videos: VIDEOS,
   left: { usd: 38, of: 50 },
 };
 
@@ -69,7 +69,7 @@ const NO_KEY_CLEAN: MadeOffer = {
   admin: false,
   payer: null,
   pictures: null,
-  films: null,
+  videos: null,
   missing: { reason: "no-key" },
   ask: null,
 };
@@ -96,10 +96,10 @@ export const MADE_OFFERS = {
     admin: true,
     missing: { reason: "not-on", provider: "openai", giver: { name: "Mira", me: true } },
   },
-  "films-never": {
+  "videos-never": {
     ...ORG_KEY,
     provider: "openai",
-    films: null,
+    videos: null,
     payer: null,
     missing: {
       reason: "not-on",
@@ -169,7 +169,7 @@ const ROOM = (node: ScreenNode) => node.attributes.get("class")?.includes("aspec
 const ANA = { kind: "person", id: "p-ana", name: "Ana", picture: null } as const;
 const MIRA = { kind: "person", id: "p-mira", name: "Mira", picture: null } as const;
 
-/** Juno makes four pictures at once and a film, for Ana, Mira and its own agent. */
+/** Juno makes four pictures at once and a video, for Ana, Mira and its own agent. */
 const SEVERAL = (idOf: IdOf): ReadonlyArray<DesignMaking> => {
   const now = NOW;
   const at = (pick: typeof HERO, nth: number, making: Omit<DesignMaking, "screen" | "element">) => {
@@ -177,10 +177,15 @@ const SEVERAL = (idOf: IdOf): ReadonlyArray<DesignMaking> => {
     return element === null ? [] : [{ ...making, screen: "home.html", element }];
   };
   return [
-    ...at(HERO, 0, { id: "m1", kind: "film", by: ANA, since: now - 72_000 }),
+    ...at(HERO, 0, { id: "m1", kind: "video", by: ANA, since: now - 72_000 }),
     ...at(ROOM, 0, { id: "m2", kind: "picture", by: ANA, since: now - 4_000 }),
     ...at(ROOM, 1, { id: "m3", kind: "picture", by: MIRA, since: now - 14_000 }),
-    ...at(ROOM, 2, { id: "m4", kind: "picture", by: { kind: "mate" }, since: now - 21_000 }),
+    ...at(ROOM, 2, {
+      id: "m4",
+      kind: "picture",
+      by: { kind: "mate", name: "Juno" },
+      since: now - 21_000,
+    }),
   ];
 };
 
@@ -195,10 +200,10 @@ const FAILED = (idOf: IdOf): ReadonlyArray<DesignMaking> => {
             id: "f1",
             screen: "home.html",
             element,
-            kind: "film" as const,
+            kind: "video" as const,
             by: ANA,
             since: NOW - 300_000,
-            failed: "OpenRouter could not make the film. Nothing was charged.",
+            failed: "OpenRouter could not make the video. Nothing was charged.",
           },
         ]),
     ...(room === null

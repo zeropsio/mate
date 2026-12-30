@@ -1,5 +1,5 @@
 /**
- * Settings › Voice and pictures and Usage › Pictures and films for Hearth & Hull, its keys given by
+ * Settings › Voice and pictures and Usage › Pictures and videos for Hearth & Hull, its keys given by
  * Mira; every figure is invented.
  */
 import { SettingsBarView } from "~/components/settings/SettingsBar";
@@ -24,7 +24,7 @@ export const KEYS = {
     openrouter: {
       giver: MIRA,
       on: "28 Dec",
-      pays: ["pictures", "films"],
+      pays: ["pictures", "videos"],
       month: { spentUsd: 12.4, limitUsd: 50 },
       personUsd: 10,
     },
@@ -69,10 +69,10 @@ const ROWS: ReadonlyArray<MadeUsageRow> = [
   row(3, { made: 12, usd: 0.48 }),
   row(4, { made: 8, usd: 0.32, person: "Mira", mate: "Wren" }),
   row(9, { made: 21, usd: 0.84, failed: 1 }),
-  row(12, { made: 2, kind: "film", model: "Reel Fast", seconds: 12, usd: 0.96 }),
+  row(12, { made: 2, kind: "video", model: "Reel Fast", seconds: 12, usd: 0.96 }),
   row(15, { made: 30, usd: 2.1, model: "Lumen 2", person: "Ben", project: "Atlas", mate: "Pike" }),
   row(18, { made: 14, usd: 0.56, person: null }),
-  row(22, { made: 3, kind: "film", model: "Reel Fast", seconds: 22, usd: 1.76, person: "Mira" }),
+  row(22, { made: 3, kind: "video", model: "Reel Fast", seconds: 22, usd: 1.76, person: "Mira" }),
   row(27, { made: 26, usd: 1.04 }),
   row(29, { made: 9, usd: 0.36, payer: "own" }),
 ];
@@ -115,7 +115,7 @@ export function KeysPage(props: KeysPageProps) {
                 { value: "cost", label: "Cost" },
                 { value: "tokens", label: "Tokens" },
                 { value: "voice", label: "Voice" },
-                { value: "made", label: "Pictures and films" },
+                { value: "made", label: "Pictures and videos" },
                 { value: "limits", label: "Limits" },
               ]}
             >

@@ -1,6 +1,6 @@
 const org = "Organization › Voice and pictures";
 const you = "You › Voice and pictures";
-const usage = "Usage › Pictures and films";
+const usage = "Usage › Pictures and videos";
 
 export default {
   title: "Voice and pictures: the keys",

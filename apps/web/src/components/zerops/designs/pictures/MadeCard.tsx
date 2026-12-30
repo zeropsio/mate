@@ -1,5 +1,5 @@
 /**
- * The card under the Picture press that makes a picture or a film on a key: the words, the few
+ * The card under the Picture press that makes a picture or a video on a key: the words, the few
  * choices the act has, and at its foot whose key pays, what is left this month and the press with
  * its price. Where no key pays it asks for one in the same card, as voice asks for its key
  * (`VoiceSetUp`): a member asks the Owners or brings their own, an Owner gives the organisation's.
@@ -25,7 +25,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import {
   adminNamesOf,
-  filmPrice,
+  videoPrice,
   keyMakerOf,
   madeStep,
   madeTitle,
@@ -37,7 +37,7 @@ import {
   usdWords,
   wordsAsked,
   wordsOptional,
-  type FilmModel,
+  type VideoModel,
   type MadeAct,
   type MadeKind,
   type MadeOffer,
@@ -61,7 +61,7 @@ export interface MakeRequest {
   readonly words: string;
   readonly ratio: string;
   readonly seconds?: number;
-  /** A film's price as the card showed it: HQ refuses another. */
+  /** A video's price as the card showed it: HQ refuses another. */
   readonly price?: number;
 }
 
@@ -112,8 +112,8 @@ const ratioValue = (ratio: string): number => {
 
 /** A make's model: the first HQ offers that takes the act. */
 const modelsFor = (offer: MadeOffer, kind: MadeKind, act: MadeAct) =>
-  kind === "film"
-    ? (offer.films?.models ?? [])
+  kind === "video"
+    ? (offer.videos?.models ?? [])
     : (offer.pictures?.models ?? []).filter((model) => model.acts.includes(act));
 
 export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: MadeCardProps) {
@@ -122,9 +122,9 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
   const models = modelsFor(offer, kind, act);
   const [modelId, setModelId] = useState(models[0]?.id ?? null);
   const model = models.find((each) => each.id === modelId) ?? models[0] ?? null;
-  const film = kind === "film" ? (model as FilmModel | null) : null;
+  const video = kind === "video" ? (model as VideoModel | null) : null;
   const picture = kind === "picture" ? (model as PictureModel | null) : null;
-  const [seconds, setSeconds] = useState(draft?.seconds ?? film?.seconds[1] ?? 6);
+  const [seconds, setSeconds] = useState(draft?.seconds ?? video?.seconds[1] ?? 6);
   // Wider is wider than the box: the shapes the model makes past the box's own.
   const wider = (picture?.ratios ?? []).filter((each) => ratioValue(each) > ratioValue(ratio));
   const [wide, setWide] = useState(wider[0] ?? ratio);
@@ -133,7 +133,7 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
   const step = madeStep(offer, kind, keyOpen);
   const asked = wordsAsked(kind, act);
   const wordsId = useId();
-  const price = film === null ? null : filmPrice(film, seconds);
+  const price = video === null ? null : videoPrice(video, seconds);
   const ready =
     step.step === "make" &&
     model !== null &&
@@ -152,7 +152,7 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
         model: model.id,
         words: words.trim(),
         ratio: act === "wider" ? wide : ratio,
-        ...(film === null ? {} : { seconds, price: price ?? 0 }),
+        ...(video === null ? {} : { seconds, price: price ?? 0 }),
       })
       .then((failure) => {
         setSending(false);
@@ -197,23 +197,25 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
           value={words}
         />
       ) : null}
-      {film === null ? null : (
+      {video === null ? null : (
         <div className="flex items-center justify-between gap-3">
           <ToggleGroup
             aria-label="Seconds"
             onValueChange={([value]) => {
               const next = Number(value);
-              if (film.seconds.includes(next)) setSeconds(next);
+              if (video.seconds.includes(next)) setSeconds(next);
             }}
             value={[String(seconds)]}
           >
-            {film.seconds.map((each) => (
+            {video.seconds.map((each) => (
               <Toggle key={each} value={String(each)}>
                 {`${each} s`}
               </Toggle>
             ))}
           </ToggleGroup>
-          <Text variant="meta">{film.sound ? film.resolution : `${film.resolution}, silent`}</Text>
+          <Text variant="meta">
+            {video.sound ? video.resolution : `${video.resolution}, silent`}
+          </Text>
         </div>
       )}
       {act === "wider" && picture !== null ? (
@@ -234,7 +236,7 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
       {step.step === "key" ? (
         <KeyStep
           draft={draft}
-          films={step.films}
+          videos={step.videos}
           onBack={keyOpen ? () => setKeyOpen(false) : undefined}
           onSaved={() => setKeyOpen(false)}
           organization={offer.organization}
@@ -265,7 +267,8 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
             ) : (
               <Text variant="meta">{model.name}</Text>
             )}
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            {/* One row: a trouble's own presses stand in Make it's place, since nothing makes then. */}
+            <div className="flex items-center justify-end gap-2">
               <FootPresses
                 kind={kind}
                 offer={offer}
@@ -273,9 +276,9 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
                 presses={presses}
                 step={step}
               />
-              {step.step === "make" ? (
+              {step.step === "make" && offer.trouble === undefined ? (
                 <>
-                  {picture === null || offer.trouble !== undefined ? null : (
+                  {picture === null ? null : (
                     <Text variant="meta">{`about ${usdWords(picture.aboutUsd)}`}</Text>
                   )}
                   <Button disabled={!ready} size="sm" type="submit" variant="primary">
@@ -416,14 +419,14 @@ function FootPresses({
     if (step.giver.me && !step.never)
       return (
         <Button onClick={presses.letIt} size="sm" type="button" variant="primary">
-          {kind === "film" ? "Let it make films" : "Let it make pictures"}
+          {kind === "video" ? "Let it make videos" : "Let it make pictures"}
         </Button>
       );
     return offer.admin ? (
       <Button onClick={onKey} size="sm" type="button" variant="secondary">
         {step.never
           ? "Add an OpenRouter key"
-          : `Add a key for ${kind === "film" ? "films" : "pictures"}`}
+          : `Add a key for ${kind === "video" ? "videos" : "pictures"}`}
       </Button>
     ) : (
       <>
@@ -476,7 +479,7 @@ function FootPresses({
 /** A key given in the card: which provider, the key, whose it is; saved, and the make goes on. */
 function KeyStep({
   who: fixed,
-  films,
+  videos,
   organization,
   presses,
   draft,
@@ -486,7 +489,7 @@ function KeyStep({
   /** Back to the card as it stood, where the key was asked for by a press. */
   readonly onBack?: (() => void) | undefined;
   readonly who: "everyone" | "me" | "choose";
-  readonly films: boolean;
+  readonly videos: boolean;
   readonly organization: string;
   readonly presses: MadePresses;
   readonly draft?: MadeDraft | undefined;
@@ -494,7 +497,7 @@ function KeyStep({
 }) {
   const key = useVoiceKeyDraft(draft?.key);
   const [provider, setProvider] = useState<MediaProvider>(
-    films ? "openrouter" : (draft?.provider ?? "openrouter"),
+    videos ? "openrouter" : (draft?.provider ?? "openrouter"),
   );
   const [chosen, setChosen] = useState<"everyone" | "me">("everyone");
   const who = fixed === "choose" ? chosen : fixed;
@@ -507,7 +510,7 @@ function KeyStep({
       });
   return (
     <div className="flex flex-col gap-4">
-      {films ? null : (
+      {videos ? null : (
         <ToggleGroup
           aria-label="Provider"
           disabled={key.checking}
@@ -543,7 +546,7 @@ function KeyStep({
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <Text variant="note">
-          {provider === "openai" ? "Pictures only: OpenAI makes no films." : null}
+          {provider === "openai" ? "Pictures only: OpenAI makes no videos." : null}
         </Text>
         <span className="flex gap-2">
           {onBack === undefined ? null : (

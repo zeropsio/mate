@@ -73,7 +73,7 @@ export interface DesignSource extends DesignRead {
 }
 
 /**
- * A picture or film the Mate makes on a key into one box (`designs.make`, or its agent's
+ * A picture or video the Mate makes on a key into one box (`designs.make`, or its agent's
  * `make_media`): from the Mate's acceptance until it places the file, or, failed, until somebody
  * reads why. The Mate owns it, so every canvas on the design shows the same.
  */
@@ -82,7 +82,7 @@ export interface DesignMaking {
   readonly screen: string;
   /** The box's lasting id in its screen (`DesignText.ids`). */
   readonly element: string;
-  readonly kind: "picture" | "film";
+  readonly kind: "picture" | "video";
   /** Who asked: a person's press, or the Mate's agent in a turn. */
   readonly by:
     | {
@@ -91,7 +91,8 @@ export interface DesignMaking {
         readonly name: string;
         readonly picture: string | null;
       }
-    | { readonly kind: "mate" };
+    /** Its agent, in a turn: the Mate's name and face (`ZeropsMateFaceTag`), as its hands wear it. */
+    | { readonly kind: "mate"; readonly name: string; readonly face?: string };
   /** When the Mate took it, ms since the epoch. */
   readonly since: number;
   /** Why it was not made, in the Mate's words; it cost nothing unless they say so. */

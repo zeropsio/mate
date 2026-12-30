@@ -1,5 +1,5 @@
 /**
- * Usage › Pictures and films: what the month's makes cost, day by day and split by project, Mate,
+ * Usage › Pictures and videos: what the month's makes cost, day by day and split by project, Mate,
  * person or model; a day pressed narrows the split to it. A member sees their own, and who paid.
  * A make that failed cost nothing and is counted apart.
  */
@@ -56,10 +56,10 @@ export function MadeUsage({
   const [day, setDay] = useState<string | null>(initialDay ?? null);
   const [split, setSplit] = useState<MadeSplit>(initialSplit);
   const whole = sumMade(rows);
-  if (whole.pictures + whole.films + whole.failed === 0)
+  if (whole.pictures + whole.videos + whole.failed === 0)
     return (
       <Card>
-        <EmptyState size="list">No pictures or films in {month} yet.</EmptyState>
+        <EmptyState size="list">No pictures or videos in {month} yet.</EmptyState>
       </Card>
     );
   const shown = day === null ? rows : rows.filter((row) => row.day === day);
@@ -94,7 +94,7 @@ export function MadeUsage({
               return {
                 day: each,
                 usd: part.usd,
-                some: part.pictures + part.films + part.failed > 0,
+                some: part.pictures + part.videos + part.failed > 0,
                 words: madeWords(part),
               };
             })}

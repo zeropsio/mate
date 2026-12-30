@@ -1,7 +1,7 @@
 /**
  * Settings › Voice and pictures, the keys' half: each provider's key, what it pays for and what it
  * may spend a month (on the organisation's key also each person's share). One key per provider:
- * calls go to OpenAI only, films to OpenRouter only. Only who gave a key widens what it pays for;
+ * calls go to OpenAI only, videos to OpenRouter only. Only who gave a key widens what it pays for;
  * anybody who may remove it may narrow it. Its press asks HQ, which tries a key before it keeps it.
  */
 import { type ReactNode, useState } from "react";
@@ -26,17 +26,17 @@ import type { VoiceWords } from "~/zerops/voice/voice.logic";
 import { useVoiceKeyDraft, type VoiceKeyDraft, VoiceKeyField } from "./voiceFields";
 
 /** What a key may pay for. */
-export type KeyUse = "calls" | "pictures" | "films";
+export type KeyUse = "calls" | "pictures" | "videos";
 
 const USES_BY_PROVIDER: Readonly<Record<MediaProvider, ReadonlyArray<KeyUse>>> = {
   openai: ["calls", "pictures"],
-  openrouter: ["pictures", "films"],
+  openrouter: ["pictures", "videos"],
 };
 
 const USE_WORDS: Readonly<Record<KeyUse, string>> = {
   calls: "Calls",
   pictures: "Pictures",
-  films: "Films",
+  videos: "Videos",
 };
 
 export interface MediaKey {
