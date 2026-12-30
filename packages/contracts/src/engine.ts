@@ -381,6 +381,12 @@ export type RunDraft = typeof RunDraft.Type;
 export const DRAFT_MERGED_WAKE = "draft-merged";
 
 /**
+ * The due time of a wake that waits for something else: the next message, the archive's end, a
+ * person's permission.
+ */
+export const HELD_FOR_SEND = Number.MAX_SAFE_INTEGER;
+
+/**
  * Whether two names of a Draft are the same Draft: its application and its number there. A name
  * without an application (a push's, which names none) is the same only as another without one.
  */

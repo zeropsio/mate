@@ -45,8 +45,7 @@ import type { Take } from "./takeTable.ts";
 /** How many ended runs the state keeps beyond those that open items, runs or wakes still need. */
 export const KEPT_ENDED_RUNS = 16;
 
-/** The due time of a wake that waits for something else, the next message or the archive's end. */
-export const HELD_FOR_SEND = Number.MAX_SAFE_INTEGER;
+export { HELD_FOR_SEND } from "@t3tools/contracts";
 
 /**
  * A word naming the latest change that folds the same events into another state while the state's

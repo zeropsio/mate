@@ -16,7 +16,6 @@
  *
  * @module draftMerged
  */
-import { HELD_FOR_SEND } from "../engine/domain/state.ts";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -27,6 +26,7 @@ import type { HqMateState } from "@t3tools/shared/mateLink";
 
 import {
   DRAFT_MERGED_WAKE,
+  HELD_FOR_SEND,
   type ConversationId,
   type Principal,
   type RunDraft,

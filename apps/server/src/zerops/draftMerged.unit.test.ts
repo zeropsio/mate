@@ -429,7 +429,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/draftMerged.ts | dueAt: yield* Clock.currentTimeMillis, → dueAt: MAIN_PREVIEW_BOUND_MS,
+// witness: apps/server/src/zerops/draftMerged.ts | const request = { ...about, text: note, dueAt: now }; → const request = { ...about, text: note, dueAt: MAIN_PREVIEW_BOUND_MS };
 it.effect(
   "RH-MERGEDSETTLE: A merged Draft's wake is armed due at its bound and moved to now, with its main's previews' word, once they run it; breaks: the Mate that promised to check the pages after the merge stays idle until the bound or the person asks",
   () =>
@@ -490,7 +490,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/draftMerged.ts | if (fresh === "not-known") continue; → if (fresh === "not-known") { for (const commit of verdict.unnamed) seen.add(commit); continue; }
+// witness: apps/server/src/zerops/draftMerged.ts | if (fresh === "not-known" || fresh === "unlisted") continue; → if (fresh === "not-known" || fresh === "unlisted") { for (const commit of verdict.unnamed) seen.add(commit); continue; }
 it.effect(
   "RH-MERGEDREFRESH: A repeated commit asks HQ again only if the previous read did not answer for that Draft",
   () =>
@@ -876,7 +876,6 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/draftMerged.ts | if (held) yield* bounded(entry.draft); → if (held) void bounded;
 // witness: apps/server/src/zerops/draftMerged.ts | if (held && !runs.some( → if (!held && !runs.some(
 it.effect(
   "RH-MERGEDASKANSWERED: Once the person allowed the service, the merge has its bound again, also after a restart that no longer finds the Draft in HQ; breaks: a merge whose permission ended waits for a word that never comes",

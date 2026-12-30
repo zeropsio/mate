@@ -7,8 +7,8 @@
  * would refuse is no choice.
  */
 
-import { serviceName } from "@t3tools/client-runtime/zerops/mateServiceAsks";
-import { listWords } from "@t3tools/shared/listWords";
+import { askedServiceName } from "@t3tools/client-runtime/zerops/mateServiceAsks";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type {
   ProjectNameCheck,
   ProjectNameProblem,
@@ -253,14 +253,14 @@ export function moveReview(
   if (!missing.length) return unchanged;
   // HQ takes 50 with a move; the rest are asked for after it.
   const allowed = missing.slice(0, 50);
-  const object = allowed.length === 1 ? "it" : "them";
+  const object = oneOrMany(allowed.length, "it", "them");
   return {
     start: {
       ...start,
       services: allowed.map(({ hostname, definition }) => ({ hostname, definition })),
     },
     reading: false,
-    line: `${destination}'s merged app needs ${listWords(allowed.map(serviceName))}, which ${name}'s project doesn't have. Moving creates ${object} there, and Zerops bills for ${object}.`,
+    line: `${destination}'s merged app needs ${listWords(allowed.map(askedServiceName))}, which ${name}'s project doesn't have. Moving creates ${object} there, and Zerops bills for ${object}.`,
   };
 }
 

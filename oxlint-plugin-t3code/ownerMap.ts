@@ -2440,6 +2440,31 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`mateOperationPresses(useMateActions(…).actionsFor(candidate).entries)`: the End and Continue HQ offers for a Mate's stopped operation, which every surface drawing its stopped line draws; `useOwnMateDelete(projectId)`: a Stage's own Mate, its name, its deletion and its press, for the Stage's Remove dialog whose press deletes that Mate",
   },
   {
+    // HQ keeps what the merged app needs and what its person answered; its words, cost and presses
+    // are said once, so Needs you, the merged app and a move never word or answer it apart.
+    concept: "a service a Mate's merged app needs",
+    owner: [`${RUNTIME}/mateServiceAsks.ts`, `${WEB}/components/zerops/ServiceAnswers.tsx`],
+    answer: [
+      "mateServiceAsks",
+      "MateServiceAsks",
+      "askedServiceName",
+      "SERVICE_ASK_WORDS",
+      "useServiceAnswers",
+    ],
+    derive: [],
+    read: "`useServiceAnswers(projectId, services)` from `components/zerops/ServiceAnswers.tsx`: Create and Not now with what each press said, and why the person is asked",
+  },
+  {
+    // A move is the permission for exactly the services it showed at the press.
+    concept: "what a Mate's move creates",
+    owner: [
+      `${WEB}/components/zerops/ZeropsMoveToGroupDialog.logic.ts`,
+      `${WEB}/components/zerops/ZeropsMoveToGroupDialog.tsx`,
+    ],
+    answer: ["moveReview", "MoveStart"],
+    derive: [],
+  },
+  {
     concept: "what a failed send says of its message",
     owner: [`${WEB}/zerops/sendRefusal.ts`],
     answer: ["continueTooLate", "sendUnanswered"],
