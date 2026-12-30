@@ -1169,20 +1169,21 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const look = useReleaseLook();
   const [onlyYours, setOnlyYours] = useState(false);
   const [logShown, setLogShown] = useState<string>();
+  const onStage =
+    props.hasStage && props.changesPending !== true
+      ? {
+          total: rows.length,
+          running: rows.filter((row) => row.stage === "on-stage").length,
+          went: rows.filter((row) => row.stage === "went-on-stage").length,
+        }
+      : undefined;
   const model = releaseReview({
     tag,
     git: undefined,
     gate: props.gate,
     permission: props.permission,
     changes: props.changesPending === true ? undefined : rows.length,
-    onStage:
-      props.hasStage && props.changesPending !== true
-        ? {
-            total: rows.length,
-            running: rows.filter((row) => row.stage === "on-stage").length,
-            went: rows.filter((row) => row.stage === "went-on-stage").length,
-          }
-        : undefined,
+    onStage,
     services: props.services,
     replaces: props.replaces,
     outcome,
@@ -1597,6 +1598,11 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           ) : rows.length === 0 ? null : (
             <ReleaseChangeRows appId={props.appId} onOpen={props.onOpenChange} rows={listed} />
           )}
+          {model.verdict.state === "release-ready" && onStage?.running === 0 && onStage.went > 0 ? (
+            <Text className="px-2.5 py-1.5" render={<p />} variant="description">
+              {model.verdict.why}
+            </Text>
+          ) : null}
           {props.outside === undefined ? null : (
             <OutsideCommitsList
               appId={props.appId}

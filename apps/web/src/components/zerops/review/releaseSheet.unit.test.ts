@@ -19,7 +19,7 @@ import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { stateElement } from "~/design/mount";
-import { MANY_ROWS } from "~/design/release-review.fixtures";
+import { MANY_ROWS, PLANT_ROWS } from "~/design/release-review.fixtures";
 import releaseReviewFlow from "~/design/release-review.flow";
 import { rollbackCommitFacts } from "../../../design/rollback.fixtures";
 import {
@@ -36,12 +36,47 @@ import {
   type ReleaseSheetServicePlan,
   valuesAdded,
 } from "~/zerops/releaseSheet.logic";
-import { ReleaseChangeRows, RollbackReviewView, WhatGoesOut } from "./ZeropsReleaseReview.tsx";
+import { ReleaseChangeRows, ReleaseReviewView, RollbackReviewView, WhatGoesOut } from "./ZeropsReleaseReview.tsx";
 
 const decodePlan = Schema.decodeUnknownSync(ReleaseServicePlan);
 
 /** What a reviewed plan's sheet says before its press. */
 const planSaid = (plan: ReleaseSheetServicePlan | undefined) => releaseEffectsSaid({ plan }).lines;
+
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | onStage.went > 0 → onStage.went > 1
+it("RV-STAGEHISTORY: A ready release lists how many changes went on Stage when only their past deployment is known; breaks: the sheet omits the Stage history of a single change", () => {
+  const noop = () => {};
+  for (const [marks, history] of [
+    [["went-on-stage"], ["It went on Stage"]],
+    [["went-on-stage", "none"], ["1 of 2 changes went on Stage"]],
+    [["none"], []],
+    [["on-stage"], []],
+  ] as const) {
+    const sheet = createElement(ReleaseReviewView, {
+      project: { name: undefined, board: 0, onProject: noop, onBoard: noop, onAccess: undefined },
+      reader: { person: { id: "you", name: "You" }, now: 0, clock: () => "" },
+      tag: "v0.4.2",
+      gate: { allowed: true },
+      permission: { allowed: true },
+      rows: marks.map((stage, index) => ({ ...PLANT_ROWS[index]!, stage })),
+      untold: [],
+      hasStage: true,
+      services: ["web"],
+      replaces: { kind: "release", tag: "v0.4.1" },
+      outcome: { kind: "offered" },
+      press: { kind: "idle" },
+      releasePress: { kind: "ready" },
+      fixer: undefined,
+      now: 0,
+      onRelease: noop,
+      onFix: noop,
+      onClose: noop,
+    });
+    expect(renderToStaticMarkup(sheet).match(/[^<>]*went on Stage/gu) ?? [], marks.join()).toEqual(
+      history,
+    );
+  }
+});
 
 /** The roll back's sheet as it is offered, its plan as `plan` stands. */
 function rollbackMarkup(plan: Parameters<typeof rollbackEffectsSaid>[0]): string {
