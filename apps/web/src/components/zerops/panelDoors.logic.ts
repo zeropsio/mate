@@ -31,6 +31,7 @@ const PANEL_DOORS = {
   file: "work",
   git: "work",
   data: "work",
+  // Its operator's shell; anyone else is told whose it is and how Zerops opens the server.
   terminal: "work",
   // Files in the container's code, drawn on a canvas.
   design: "work",
@@ -45,6 +46,9 @@ const PANEL_DOORS = {
 export function panelDraws(surface: PanelTarget, reach: MateReach): boolean {
   return reach[PANEL_DOORS[surface.kind]];
 }
+
+/** Whether a terminal of the Mate runs for this person: its operator's alone. */
+export const terminalRuns = (reach: MateReach): boolean => reach.operate;
 
 /**
  * The pages offered to open (the "+", the app bar's side panel press): a page the person's reach
@@ -88,7 +92,17 @@ export function conversationPanel(
 ): ConversationPanel {
   const draws: PanelDraws = (surface) => panelDraws(surface, reach);
   const launcher = panelLaunches(reach);
-  const surfaces = state.surfaces.filter(draws);
+  // Where no terminal runs, every terminal tab would say the same: one stands for them all.
+  const terminals = terminalRuns(reach)
+    ? []
+    : state.surfaces.filter((surface) => surface.kind === "terminal");
+  const oneTerminal =
+    terminals.find((surface) => surface.id === state.activeSurfaceId) ?? terminals[0];
+  const surfaces = state.surfaces.filter(
+    (surface) =>
+      draws(surface) &&
+      (oneTerminal === undefined || surface.kind !== "terminal" || surface === oneTerminal),
+  );
   if (surfaces.length === state.surfaces.length) {
     return { panel: state, toggle: launcher || surfaces.length > 0, launcher, draws };
   }

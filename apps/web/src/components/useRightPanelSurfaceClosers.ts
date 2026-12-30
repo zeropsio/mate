@@ -15,6 +15,7 @@ export function useRightPanelSurfaceClosers({
   activeThreadRef,
   rightPanelState,
   allDrawn,
+  terminalOpens,
   storeCloseTerminal,
   closeTerminalMutation,
   activeTerminalLabelsById,
@@ -24,6 +25,8 @@ export function useRightPanelSurfaceClosers({
   rightPanelState: ThreadRightPanelState;
   /** Whether every stored tab is drawn; closing many leaves an undrawn one stored. */
   allDrawn: boolean;
+  /** Whether a terminal tab holds a running terminal: without one it closes like any page. */
+  terminalOpens: boolean;
   storeCloseTerminal: (threadRef: ScopedThreadRef, terminalId: string) => void;
   closeTerminalMutation: (value: {
     readonly environmentId: EnvironmentId;
@@ -39,7 +42,7 @@ export function useRightPanelSurfaceClosers({
     (surfaces: readonly RightPanelSurface[]) => {
       if (!activeThreadRef) return;
       for (const surface of surfaces) {
-        if (surface.kind === "terminal") {
+        if (terminalOpens && surface.kind === "terminal") {
           for (const terminalId of surface.terminalIds) {
             storeCloseTerminal(activeThreadRef, terminalId);
             void closeTerminalMutation({
@@ -50,7 +53,7 @@ export function useRightPanelSurfaceClosers({
         }
       }
     },
-    [activeThreadRef, closeTerminalMutation, storeCloseTerminal],
+    [activeThreadRef, closeTerminalMutation, storeCloseTerminal, terminalOpens],
   );
   const closeEach = useCallback(
     (surfaces: readonly RightPanelSurface[]) => {
@@ -68,7 +71,7 @@ export function useRightPanelSurfaceClosers({
         cleanupRightPanelSurfaces([surface]);
         useRightPanelStore.getState().closeSurface(activeThreadRef, surface.id);
       };
-      if (surface.kind !== "terminal") {
+      if (!terminalOpens || surface.kind !== "terminal") {
         finishClose();
         return;
       }
@@ -84,7 +87,7 @@ export function useRightPanelSurfaceClosers({
         if (confirmed) finishClose();
       });
     },
-    [activeThreadRef, activeTerminalLabelsById, cleanupRightPanelSurfaces],
+    [activeThreadRef, activeTerminalLabelsById, cleanupRightPanelSurfaces, terminalOpens],
   );
   const closeOtherRightPanelSurfaces = useCallback(
     (surface: RightPanelSurface) => {

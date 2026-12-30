@@ -22,7 +22,7 @@ import { MateNotHere } from "~/zerops/designs/useMateAway";
 import { LazyDesignPanel, LazyDesignStandIn } from "../ConversationLazyPanels";
 import { RightPanelTabs } from "../RightPanelTabs";
 import { Loading } from "../ui/loading";
-import { conversationPanel, panelDraws } from "../zerops/panelDoors.logic";
+import { conversationPanel, terminalRuns } from "../zerops/panelDoors.logic";
 import { conversationPanelStandIn } from "./conversationPanelStandIn.logic";
 import { PanelLayoutControls, RightPanelMaximizeControl } from "./PanelLayoutControls";
 
@@ -100,7 +100,7 @@ export function useConversationPanelStandIn(
               rightPanelAvailable={toggle}
               rightPanelOpen
               rightPanelShortcutLabel={null}
-              terminalAvailable={panelDraws({ kind: "terminal" }, reach)}
+              terminalAvailable={terminalRuns(reach)}
               terminalOpen={false}
               terminalShortcutLabel={null}
             />

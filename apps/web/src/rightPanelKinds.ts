@@ -178,7 +178,7 @@ const RIGHT_PANEL_KIND_META = {
   terminal: {
     launcher: {
       label: "Terminal",
-      description: "Start a shell in this workspace.",
+      description: "A shell in this Mate's workspace.",
       shortcut: "T",
       unavailableHint: "Available when a project is open.",
     },

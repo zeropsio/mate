@@ -3,7 +3,12 @@ import { expect, it } from "vite-plus/test";
 import { mateDoors, OWN_MATE_REACH } from "@t3tools/client-runtime/zerops/mateAccess";
 import { launcherActions, resolveRightPanelAvailability } from "~/rightPanelKinds";
 import type { RightPanelSurface, ThreadRightPanelState } from "~/rightPanelStore";
-import { conversationPanel, panelAvailability, panelLaunches } from "./panelDoors.logic.ts";
+import {
+  conversationPanel,
+  panelAvailability,
+  panelLaunches,
+  terminalRuns,
+} from "./panelDoors.logic.ts";
 
 const READ_ONLY = mateDoors("watches", "READ_ONLY");
 const BASIC_USER = mateDoors("watches", "BASIC_USER");
@@ -79,11 +84,29 @@ it("MN515: The panel offers a colleague every page their project role opens and 
 });
 
 // witness: apps/web/src/components/zerops/panelDoors.logic.ts | surfaces[0] ?? null → null
-it("MN-UNDRAWN: Tabs a colleague's role does not open stay stored and undrawn: the panel shows the first tab their role opens, and a Basic-user colleague is shown the terminal; breaks: a Read-only colleague's panel opens on the container's terminal, or closing it loses the Mate's person's tabs", () => {
+it("MN-UNDRAWN: Tabs a colleague's role does not open stay stored and undrawn: the panel shows the first tab their role opens, and a Basic-user colleague is shown the Terminal page; breaks: a Read-only colleague's panel opens on the container's terminal, or closing it loses the Mate's person's tabs", () => {
   const stored = state([TERMINAL, FILE, CREW, VAULT], TERMINAL.id);
   expect(conversationPanel(stored, BASIC_USER).panel).toEqual(
     state([TERMINAL, FILE, CREW, VAULT], TERMINAL.id),
   );
   expect(conversationPanel(stored, READ_ONLY).panel).toEqual(state([CREW, VAULT], CREW.id));
   expect(stored.surfaces).toEqual([TERMINAL, FILE, CREW, VAULT]);
+});
+
+// witness: apps/web/src/components/zerops/panelDoors.logic.ts | => reach.operate; → => reach.work;
+it("MN-TERMINAL-OWNER: A terminal runs for the Mate's operator alone, a Mate nobody owns included, and a colleague's terminal tabs are one page; breaks: a colleague's panel starts a shell in the owner's Mate, or says the same in every terminal tab", () => {
+  expect(terminalRuns(OWN_MATE_REACH)).toBe(true);
+  expect(terminalRuns(mateDoors("operates", "BASIC_USER"))).toBe(true);
+  expect(terminalRuns(BASIC_USER)).toBe(false);
+
+  const second: RightPanelSurface = {
+    id: "terminal:t2",
+    kind: "terminal",
+    resourceId: "t2",
+    terminalIds: ["t2"],
+    activeTerminalId: "t2",
+  };
+  const stored = state([TERMINAL, second, CREW], second.id);
+  expect(conversationPanel(stored, BASIC_USER).panel).toEqual(state([second, CREW], second.id));
+  expect(conversationPanel(stored, OWN_MATE_REACH).panel).toEqual(stored);
 });

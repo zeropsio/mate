@@ -164,7 +164,13 @@ import {
   useRightPanelStore,
 } from "../rightPanelStore";
 import { useConversationToolsStore } from "../conversationToolsStore";
-import { conversationPanel, panelAvailability, panelDraws } from "./zerops/panelDoors.logic";
+import {
+  conversationPanel,
+  panelAvailability,
+  panelDraws,
+  terminalRuns,
+} from "./zerops/panelDoors.logic";
+import { TerminalOfItsOwner } from "./zerops/TerminalOfItsOwner";
 import { ConversationReachContext } from "./chat/conversationWatch";
 import { DesignBesideContext } from "./zerops/designs/app/designBeside";
 import { soleAppService } from "./zerops/designs/app/livePage.logic";
@@ -650,7 +656,7 @@ function ConversationView(props: ChatViewProps) {
   const conversationOffers = useMateConversationOffers(environmentId, admissionPeople?.entry);
   const watching = conversationOffers.read && !conversationOffers.write;
   const reach = useMateReach(environmentId);
-  const terminalOpens = panelDraws({ kind: "terminal" }, reach);
+  const terminalOpens = terminalRuns(reach);
   const draftId = routeKind === "draft" ? props.draftId : null;
   const threadSyncPhase = routeKind === "server" ? (props.threadSyncPhase ?? null) : null;
   const threadDetailLoading = threadSyncPhase === "loading";
@@ -1102,7 +1108,8 @@ function ConversationView(props: ChatViewProps) {
     drawerTerminals: terminalUiState.terminalIds.length,
     panelTerminals: panelHoldsTerminal,
   });
-  const terminalsEnvironmentId = terminalReads.list ? terminalThreadEnvironmentId : null;
+  const terminalsEnvironmentId =
+    terminalReads.list && terminalOpens ? terminalThreadEnvironmentId : null;
   const terminalsListed = useTerminalsListed(terminalsEnvironmentId);
   const runningTerminalIds = useThreadRunningTerminalIds({
     environmentId: terminalsEnvironmentId,
@@ -3174,6 +3181,13 @@ function ConversationView(props: ChatViewProps) {
   }, [closePreviewPanel, composerRef, rightPanelMaximized, shouldUseRightPanelSheet]);
   const addTerminalSurface = useCallback(() => {
     if (!activeThreadRef || !activeThreadId || !activeProject) return;
+    if (!terminalOpens) {
+      const panel = useRightPanelStore.getState();
+      const standing = rightPanelState.surfaces.find((surface) => surface.kind === "terminal");
+      if (standing) panel.activateSurface(activeThreadRef, standing.id);
+      else panel.openTerminal(activeThreadRef, nextTerminalId([]));
+      return;
+    }
     withTerminalCwd((cwd) => {
       const terminalId = nextTerminalId(allocatableTerminalIdsRef.current);
       useRightPanelStore.getState().openTerminal(activeThreadRef, terminalId);
@@ -3198,6 +3212,8 @@ function ConversationView(props: ChatViewProps) {
     activeThreadRef,
     activeThreadWorktreePath,
     allocatableActiveTerminalIds,
+    rightPanelState.surfaces,
+    terminalOpens,
     withTerminalCwd,
     openTerminal,
   ]);
@@ -3367,6 +3383,7 @@ function ConversationView(props: ChatViewProps) {
     activeThreadRef,
     rightPanelState,
     allDrawn: rightPanelState.surfaces.length === storedRightPanel.surfaces.length,
+    terminalOpens,
     storeCloseTerminal,
     closeTerminalMutation,
     activeTerminalLabelsById,
@@ -5782,7 +5799,14 @@ function ConversationView(props: ChatViewProps) {
           {(() => {
             switch (activeRightPanelSurface.kind) {
               case "terminal":
-                return (
+                return !terminalOpens ? (
+                  <TerminalOfItsOwner
+                    owner={admissionOwner?.isViewer === false ? admissionOwner.called : undefined}
+                    serviceId={
+                      admissionMate.kind === "mate" ? admissionMate.mate.serviceId : undefined
+                    }
+                  />
+                ) : (
                   <PersistentThreadTerminalPanel
                     visible={rightPanelOpen}
                     threadRef={threadRef}
