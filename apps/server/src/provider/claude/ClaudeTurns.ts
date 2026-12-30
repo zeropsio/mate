@@ -175,6 +175,7 @@ export const makeClaudeTurns = (
       context.inFlightTools.delete(index);
     }
 
+    if (status === "completed") yield* parts.assistantText.addNoticeForMissingReply(context);
     for (const block of turnState.assistantTextBlockOrder) {
       yield* completeAssistantTextBlock(context, block, {
         force: true,

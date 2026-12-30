@@ -14,6 +14,9 @@ import {
   extractAssistantThinkingBlocks,
 } from "./ClaudeSdkMessages.ts";
 
+const isPlaceholderBlock = (block: AssistantTextBlockState) =>
+  !block.emittedTextDelta && isClaudePlaceholder(block.heldText || block.fallbackText);
+
 /** The Mate's streamed reply and thinking, block by block. */
 export const makeClaudeAssistantText = (kit: ClaudeAdapterKit) => {
   const { randomUUIDv4, makeEventStamp, offerRuntimeEvent } = kit;
@@ -90,18 +93,14 @@ export const makeClaudeAssistantText = (kit: ClaudeAdapterKit) => {
       return;
     }
 
-    // What it held is its whole text: Claude Code's placeholder is no reply, so nothing of it goes
-    // out; any other words go as they were.
-    const held = block.heldText ?? "";
-    const whole = held.length > 0 ? held : block.fallbackText;
-    if (!block.emittedTextDelta && isClaudePlaceholder(whole)) {
+    if (isPlaceholderBlock(block)) {
       block.completionEmitted = true;
       if (turnState.assistantTextBlocks.get(block.blockIndex) === block) {
         turnState.assistantTextBlocks.delete(block.blockIndex);
       }
       return;
     }
-    if (!block.emittedTextDelta && held.length > 0) block.fallbackText = held;
+    if (!block.emittedTextDelta && block.heldText) block.fallbackText = block.heldText;
 
     if (!block.emittedTextDelta && block.fallbackText.length > 0) {
       const deltaStamp = yield* makeEventStamp();
@@ -161,6 +160,17 @@ export const makeClaudeAssistantText = (kit: ClaudeAdapterKit) => {
           }
         : {}),
     });
+  });
+
+  const addNoticeForMissingReply = Effect.fn("addNoticeForMissingReply")(function* (
+    context: ClaudeSessionContext,
+  ) {
+    const turn = context.turnState;
+    if (!turn || turn.summarised !== undefined || (turn.synthetic && !turn.messageTaken)) return;
+    const blocks = turn.assistantTextBlockOrder;
+    if (blocks.length > 0 && blocks.every(isPlaceholderBlock)) {
+      yield* createSyntheticAssistantTextBlock(context, "The agent finished without a reply.");
+    }
   });
 
   const backfillAssistantTextBlocksFromSnapshot = Effect.fn(
@@ -278,6 +288,7 @@ export const makeClaudeAssistantText = (kit: ClaudeAdapterKit) => {
   return {
     ensureAssistantTextBlock,
     completeAssistantTextBlock,
+    addNoticeForMissingReply,
     backfillAssistantTextBlocksFromSnapshot,
     emitReasoningSummaryDelta,
     backfillThinkingFromSnapshot,

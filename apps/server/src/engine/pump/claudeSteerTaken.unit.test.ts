@@ -472,6 +472,73 @@ const deployingWith = (configDir: string) =>
   });
 const deploying = deployingWith("/nowhere/claude");
 
+// witness: apps/server/src/provider/claude/ClaudeAssistantText.ts | blocks.every(isPlaceholderBlock) → blocks.some(isPlaceholderBlock)
+it.live(
+  "PU-PLACEHOLDER-REPLY: Only a person's completed turn with nothing but placeholder text gets one notice",
+  () =>
+    Effect.gen(function* () {
+      const feed = sdkFeed();
+      const adapter = yield* makeClaudeAdapter(yield* decodeClaudeSettings({}), {
+        environment: { CLAUDE_CONFIG_DIR: "/nowhere/claude" },
+        createQuery: fakeQuery(feed, []),
+      });
+      const threadId = ThreadId.make("placeholder");
+      const { events, tell } = yield* listening(adapter, feed);
+      yield* adapter.startSession({ threadId, runtimeMode: "full-access" });
+      const placeholder = "No response requested.";
+      const notice = "The agent finished without a reply.";
+      for (const [id, texts, expected] of [
+        ["snapshot", [placeholder], [notice]],
+        ["stream", [placeholder], [notice]],
+        ["wake", [placeholder], []],
+        ["mixed", [placeholder, "Ready."], ["Ready."]],
+        ["multiple", ["(no content)", placeholder], [notice]],
+        ["empty", [], []],
+      ] as const) {
+        if (id !== "wake") {
+          yield* adapter.sendTurn({ threadId, input: "Is it ready?", attachments: [] });
+        }
+        const start = events.length;
+        if (id === "stream") {
+          for (const text of ["No response ", "requested."]) {
+            feed.push({
+              type: "stream_event",
+              session_id: "native-1",
+              parent_tool_use_id: null,
+              event: {
+                type: "content_block_delta",
+                index: 0,
+                delta: { type: "text_delta", text },
+              },
+            } as unknown as SDKMessage);
+          }
+        }
+        yield* tell({
+          type: "assistant",
+          uuid: id,
+          session_id: "native-1",
+          parent_tool_use_id: null,
+          message: {
+            id,
+            role: "assistant",
+            content: texts.map((text) => ({ type: "text", text })),
+          },
+        } as unknown as SDKMessage);
+        const replies = () =>
+          events
+            .slice(start)
+            .flatMap((event) =>
+              event.type === "content.delta" && event.payload.streamKind === "assistant_text"
+                ? [event.payload.delta]
+                : [],
+            );
+        expect(replies(), id).toEqual(id === "mixed" ? ["Ready."] : []);
+        yield* tell({ ...turnResult, result: texts.at(-1) ?? "" } as SDKMessage);
+        expect(replies(), id).toEqual(expected);
+      }
+    }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
+);
+
 // witness: apps/server/src/provider/claude/ClaudeToolCalls.ts | if (context.stopped || turnId === undefined || !unread) return; → if (context.stopped || turnId === undefined) return;
 it.live(
   "PU-STEER-MOVES: While a message sent into Claude's running turn waits unread, the Mate's own shell its call waits on in the foreground is asked to move to the background, whether it runs as the message is sent or starts while it waits; one already in the background, or one that starts once the message was taken, is never asked; breaks: a message sent during a 40 s deploy sits unread until the command ends, or a long command is cut loose from its call though nobody wrote",
