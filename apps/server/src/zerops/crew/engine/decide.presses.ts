@@ -18,7 +18,7 @@ import { askerOf } from "../../../engine/MateEngine.ts";
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 import * as DateTime from "effect/DateTime";
 
-import { tasksOfRun } from "./runWork.ts";
+import { runWorkOf, tasksOfRun } from "./runWork.ts";
 import { runTransition } from "../crewMachines.ts";
 import { implicitTaskTitle, routeCrewMessage } from "../crewRouting.ts";
 import {
@@ -134,6 +134,26 @@ import { readCopyAgain, recover, runApp } from "./decide.host.ts";
 
 type StartPress = Extract<CrewCommand, { readonly _tag: "start" }>;
 
+const restartGoal = (b: Builder, press: StartPress) => {
+  const run = b.state.run;
+  if (run?.state !== "stopped" || run.ask !== press.ask || run.from?.task !== press.from?.task) {
+    return undefined;
+  }
+  const lead = leadOf(b.state);
+  if (lead === undefined) return undefined;
+  const left = runWorkOf(b.state, run)
+    .counted.map((id) => b.task(id))
+    .filter((task) => task.leftByStop === true);
+  if (left.length === 0) return undefined;
+  return {
+    handle: lead.handle,
+    text: [
+      "Finish the agreed pieces that the crew had yet to start.",
+      ...left.map((task) => `- ${task.title} — ${task.card.brief}`),
+    ].join("\n"),
+  };
+};
+
 /**
  * A run started for a press, as `as`: a press with a goal tells the crew's lead to plan and run it
  * as the run begins (a run that waits for its Draft's code tells it once it begins).
@@ -152,11 +172,12 @@ const startPressed = (
   if (press.goal !== undefined && lead === undefined) {
     throw new Rejected("invalid-definition", "a task for the crew needs a lead");
   }
-  const goal =
+  let goal =
     lead === undefined || press.goal === undefined
       ? undefined
       : { handle: lead.handle, text: press.goal, ...withShown(shown) };
   if (goal !== undefined || plannedFor(b.state, press).length > 0) leaveStoppedAsks(b);
+  else goal = restartGoal(b, press);
   startRun(
     b,
     {

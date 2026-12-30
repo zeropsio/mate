@@ -51,7 +51,7 @@ import {
   type PlaceDraftAnswer,
   type TreeHandBackAnswer,
 } from "../crewDraft.ts";
-import { runTransition } from "../crewMachines.ts";
+import { BUILT_STATES, runTransition } from "../crewMachines.ts";
 import { CREW_PICTURES_MAX } from "@t3tools/shared/agentCards";
 import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import { MAIN_BRANCH } from "../../ZeropsRepositorySource.ts";
@@ -154,6 +154,7 @@ import {
   endOrders,
   keepSaid,
   saysWords,
+  sentTurnOf,
   takesTurn,
   tellLanded,
 } from "./decide.turns.ts";
@@ -631,20 +632,29 @@ export const settleLead = (
   );
 };
 
-/** Stops the running turns of `members`, every crewmate's by default. */
-export const interruptCrew = (
-  b: Builder,
-  members: ReadonlyArray<MemberRecord> = membersInOrder(b.state),
-): void => {
+const stopTurn = (b: Builder, member: MemberRecord, runId: RunId): void => {
+  deliver(
+    b,
+    member,
+    { _tag: "Stop", runId },
+    { purpose: "stop", taskId: null, principal: b.envelope.principal, text: null },
+  );
+};
+
+export const interruptCrew = (b: Builder, members: ReadonlyArray<MemberRecord>): void => {
   for (const member of members) {
-    const active = member.active;
-    if (active === null) continue;
-    deliver(
-      b,
-      member,
-      { _tag: "Stop", runId: active.runId },
-      { purpose: "stop", taskId: null, principal: b.envelope.principal, text: null },
-    );
+    if (member.active !== null) stopTurn(b, member, member.active.runId);
+  }
+};
+
+const stopQueuedOrders = (b: Builder): void => {
+  for (const delivery of Object.values(b.state.deliveries)) {
+    const { handle, runId } = delivery;
+    if (handle === null || runId === null) continue;
+    const member = b.state.members[handle];
+    if (member === undefined || member.active?.runId === runId) continue;
+    const turn = sentTurnOf(delivery, delivery.purpose);
+    if (turn !== null && !saysWords(turn)) stopTurn(b, member, runId);
   }
 };
 
@@ -824,7 +834,9 @@ export const continueLimited = (
   if (turn === null) return;
   const task = taskId === null ? undefined : b.state.tasks[taskId];
   const waits = task !== undefined && (task.state === "blocked" || !takesTurn(task));
-  if (limit.stopped === true || turn.purpose === "lead-wake" || waits) {
+  const alreadyBuilt =
+    turn.card?.kind === "task" && task !== undefined && BUILT_STATES.has(task.state);
+  if (limit.stopped === true || turn.purpose === "lead-wake" || waits || alreadyBuilt) {
     return keepSaid(b, handle, taskId, turn, limit.stopped);
   }
   keepAlong(b, handle, turn);
@@ -2192,7 +2204,8 @@ export const stopRun = (b: Builder, runId: string, why?: RunStopWhy): void => {
     },
   });
   clearDraftRows(b);
-  interruptCrew(b);
+  stopQueuedOrders(b);
+  interruptCrew(b, membersInOrder(b.state));
   endCarryOns(b);
   leaveRefused(b);
   // A stopped crew holds no crew port: its builders' apps stop, those they ran themselves too.

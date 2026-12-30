@@ -1,4 +1,4 @@
-import { BootId, type ChatImageAttachment } from "@t3tools/contracts";
+import { BootId, RunId, type ChatImageAttachment } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -74,6 +74,26 @@ const stop = (w: CrewWorld) => {
   w.press({ _tag: "stop", runId: w.state.run!.id }, OTHER);
   w.quiet();
 };
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | turn !== null && !saysWords(turn) → turn !== null && saysWords(turn)
+it("CD-STOPQUEUED: Stop cancels a goal queued until the lead's usage limit resets and leaves the person's message queued", () => {
+  const w = new CrewWorld().apply(home(lead(), writer("backend")));
+  toLead(w, "Check the plan.");
+  w.run("lead");
+  refused(w, "lead");
+  w.press({ ...START, goal: "Add credits" }, OTHER);
+  w.quiet();
+  const goal = RunId.make("queued-goal");
+  w.settle("crew.deliver", "lead", { runId: goal });
+  toLead(w, "Which files changed?");
+  w.settle("crew.deliver", "lead", { runId: RunId.make("queued-message") });
+  stop(w);
+  const stopped = w.delivered.flatMap(({ command }) =>
+    command._tag === "Stop" ? [command.runId] : [],
+  );
+  renews(w);
+  expect([stopped, w.turns("lead")]).toEqual([[goal], ["message", "goal", "message"]]);
+});
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | limit.stopped === true || turn.purpose === "lead-wake" → turn.purpose === "lead-wake"
 it("CD-STOPNOREPLAY: A turn the plan refused before the person stopped the run, or as they stopped it, doesn't go again when the plan renews: its piece stands stopped as the run's others do, and goes on with the run they start next; breaks: a stopped crew starts working by itself days later", () => {
@@ -366,6 +386,26 @@ it("CD-RENEWSLATE: A renewal that came while the crew was away is taken by the f
   expect([first, w.turns("backend").length, w.armed("usage-renews")]).toEqual([2, 2, []]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | waits || alreadyBuilt → waits
+it("CD-BUILTRENEWAL: When a plan renews after a piece is built, the builder keeps unread words for its next turn and gets no second assignment", () => {
+  const w = atWork();
+  w.quiet();
+  w.press({ _tag: "message", handle: "backend", text: "Keep the footer.", attachments: [] });
+  w.joins("backend");
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  refused(w, "backend");
+  w.mergeAndCheck("backend");
+  renews(w);
+  const renewed = w.turns("backend");
+  w.press({ _tag: "message", handle: "backend", text: "Check it.", attachments: [] });
+  const next = sends(w, "backend").at(-1)!;
+  expect([w.task(1).state, renewed, next.text]).toEqual([
+    "ready",
+    ["task", "message"],
+    "Keep the footer.\n\nCheck it.",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts |   BUILT_STATES.has(task.state) || →   true ||
 it("CD-RENEWSBUSY: A plan that renews while its refused builder's piece merges or lands leaves the crew going: the piece finishes that step, every builder's news and the person's presses are taken, and what the turn said waits for the builder's next turn; breaks: every input of the crew is refused for good, also after a restart", () => {
   const busy = (step: "merging" | "landing", away: boolean) => {
@@ -489,6 +529,41 @@ it("CD-WAITSERVICES: A builder that named the piece it waits for goes on once th
     goesOn,
     goesOn,
     [["task"], ["task"], true],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | .filter((task) => task.leftByStop === true) → .filter((task) => task.state === "queued")
+it("CD-RESTARTBRIEF: Starting again tells the lead which agreed pieces never started, without reviving discarded work or adding it to a new goal", () => {
+  const again = (fresh: boolean) => {
+    const w = new CrewWorld().apply(home(lead(), writer("backend")));
+    w.press({ ...START, goal: "Update checkout" }, OTHER);
+    w.quiet();
+    w.run("lead");
+    w.tool("lead", {
+      tool: "propose",
+      plan: ["Prices", "Receipts", "Coupons"].map((title) => ({
+        owner: "backend",
+        title,
+        brief: `Update ${title}.`,
+      })),
+    });
+    w.end("lead");
+    w.press({ _tag: "discard", taskId: w.task(3).id });
+    stop(w);
+    w.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
+    const before = sends(w, "lead").length;
+    w.press(fresh ? { ...START, goal: "Add search" } : START, OTHER);
+    w.quiet();
+    return heardSince(w, "lead", before, [
+      "Update Prices",
+      "Update Receipts",
+      "Update Coupons",
+      "Add search",
+    ]);
+  };
+  expect([again(false), again(true)]).toEqual([
+    ["Update Prices", "Update Receipts"],
+    ["Add search"],
   ]);
 });
 
