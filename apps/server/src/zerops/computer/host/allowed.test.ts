@@ -115,39 +115,34 @@ it.each(["allowed.json.new", "allowed.json"])(
   },
 );
 
-// witness: apps/server/src/zerops/computer/host/allowed.ts | else if (unsaved) less({}); →
-it("YC-LOANHOLD: If saving still fails, Go on leaves the loan over across restarts; breaks: the next start restores Always", () => {
-  const root = said(all);
-  const restore = refuses(root, "allowed.json.new");
-  expect(makeAllowed(root).shorten(Date.now())).toBe(false);
-  const next = makeNextStart(root);
-  const allowed = makeAllowed(root, next);
-  allowed.begin();
-  const stop = makeStop(root, undefined, next);
-  expect(stop.goOn(stop.held()!)).toBeUndefined();
-  expect(stop.held()).toBeUndefined();
-  expect(makeAllowed(root).now().loan).toBeUndefined();
-  restore();
-  makeAllowed(root).begin();
-  expect(allowedIn(root).loan).toBeUndefined();
-});
-
-// witness: apps/server/src/zerops/computer/host/allowed.ts | >= (said?.at ?? 0) → >= 0
-it("YC-LOANCHOSEN: Only a choice saved after the unsaved mark stands at the next start; breaks: a restart forgets the loan made in the terminal", () => {
-  const root = before({ stopped: "1 unsaved" });
-  const first = makeAllowed(root);
-  expect(first.now().loan).toBeUndefined();
-  first.begin();
-  expect(allowedIn(root).loan).toBeUndefined();
-  save(root, all);
-  expect(makeAllowed(root).now()).toEqual(all);
-  const { at } = JSON.parse(NodeFS.readFileSync(NodePath.join(root, "allowed.json"), "utf8"));
-  NodeFS.writeFileSync(NodePath.join(root, "stopped"), `${at} unsaved`);
-  const same = makeAllowed(root);
-  expect(same.now()).toEqual({ ...all, loan: undefined });
-  same.begin();
-  expect(allowedIn(root).loan).toBeUndefined();
-});
+// witness: apps/server/src/zerops/computer/host/allowed.ts | unsay(fileOf(root)); →
+it.each(["alone", "stopped before", "stopped after", "a full disk"])(
+  "YC-LOANHOLD: Less that could not be saved leaves nothing lent at the next start, whatever else was pressed (%s); breaks: the person takes the programs back, and Go on from the page gives them to the Mate again",
+  (how) => {
+    for (const root of [said(all), before({}, { apps: true })]) {
+      const next = makeNextStart(root);
+      const allowed = makeAllowed(root, next);
+      const stop = makeStop(root, undefined, next);
+      const frees = refuses(root, "allowed.json.new");
+      if (how === "stopped before") stop.press();
+      expect(allowed.shorten(Date.now())).toBe(false);
+      if (how === "stopped after") stop.press();
+      // It takes the file and none of its words.
+      if (how === "a full disk") NodeFS.writeFileSync(NodePath.join(root, "stopped"), "");
+      const later = makeNextStart(root);
+      const started = makeAllowed(root, later);
+      started.begin();
+      const held = makeStop(root, undefined, later);
+      expect(held.held()).toBeDefined();
+      expect(held.goOn(held.held()!)).toBeUndefined();
+      expect(started.now()).toEqual(NOTHING);
+      frees();
+      // Lent again here, it is files only: programs take Return in the terminal.
+      expect(started.more({ loan: work() })).toBe(true);
+      expect(may(allowedIn(root))).toEqual(["files", false]);
+    }
+  },
+);
 
 // witness: apps/server/src/zerops/computer/host/allowed.ts | state = { ...state, ...change }; → void change;
 // witness: apps/server/src/zerops/computer/host/allowed.ts | nextStart.lacks("less", true);\n    return false; → return false;

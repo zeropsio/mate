@@ -1203,7 +1203,7 @@ it("YC-LOANUNNOTED: The first work of a loan the computer can't note is refused 
   expect((await output(session, id)).said).toBe("here");
 });
 
-// witness: apps/server/src/zerops/computer/host/allowed.ts | if (unsaved) state = { ...state, loan: undefined }; →
+// witness: apps/server/src/zerops/computer/host/allowed.ts | unsay(fileOf(root)); →
 it("YC-LOANUNSAVED: A restart after an unsaved change needs a new loan at the computer; breaks: Go on from the page restores the old loan", async () => {
   const mac = computer("programs");
   lend(mac.root, always);
@@ -1214,6 +1214,7 @@ it("YC-LOANUNSAVED: A restart after an unsaved change needs a new loan at the co
   const blocked = NodePath.join(mac.root, "allowed.json.new");
   NodeFS.mkdirSync(blocked);
   expect(await lendLess(mac.socket)).toEqual({ kept: false });
+  await askJson(session, "POST", "/stop", {});
   await mac.stop();
   void mac.start();
   const again = await mac.link();
@@ -1229,10 +1230,16 @@ it("YC-LOANUNSAVED: A restart after an unsaved change needs a new loan at the co
   const here = (await stateOf(last)).computer;
   expect(here.loan?.over).toBe(0);
   NodeFS.rmdirSync(blocked);
-  press(mac.root, { act: "go-on", stopped: here.stopped!, lends: true });
+  expect(here.stopped).toBeUndefined();
+  press(mac.root, { act: "lend" });
   await vi.waitFor(async () => {
     const now = (await stateOf(last)).computer;
-    expect([now.stopped, now.loan?.kind, now.loan?.over]).toEqual([undefined, "work", undefined]);
+    expect([now.stopped, now.level, now.loan?.kind, now.loan?.over]).toEqual([
+      undefined,
+      "files",
+      "work",
+      undefined,
+    ]);
   }, 10_000);
 }, 60_000);
 

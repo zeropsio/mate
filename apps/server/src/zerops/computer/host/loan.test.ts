@@ -69,16 +69,20 @@ it("YC-PRESSWHEN: The sign records when the person pressed, at most now; breaks:
   expect(taken?.at).toBeLessThanOrEqual(Date.now());
 });
 
-// witness: apps/server/src/zerops/computer/host/sign.ts | for the next look, a Stop too.\n    return undefined; → for the next look, a Stop too.\n    NodeFS.rmSync(file, { force: true }); return undefined;
-it("YC-PRESSHELD: A press that can't be read for a moment waits for the next look; breaks: another program holds the file and the person's Stop is lost", () => {
+// witness: apps/server/src/zerops/computer/host/sign.ts | // Held by another program for a moment: → NodeFS.rmSync(file, { force: true }); //
+// witness: apps/server/src/zerops/computer/host/sign.ts | if (pressed.act === "heard" && NodeFS.existsSync(pressedFile(root))) return; →
+it("YC-PRESSHELD: A Stop waits until the program read it: one that can't be read for a moment stays for the next look, and looking at the state here takes none away; breaks: a second terminal shows the state and the Stop from the first is lost", () => {
   const { root } = computer();
   const file = NodePath.join(root, "pressed.json");
   press(root, { act: "stop" });
   NodeFS.chmodSync(file, 0o000);
   expect(takePressed(root)).toBeUndefined();
   NodeFS.chmodSync(file, 0o600);
+  press(root, { act: "heard" });
   expect(takePressed(root)).toMatchObject({ act: "stop" });
   expect(takePressed(root)).toBeUndefined();
+  press(root, { act: "heard" });
+  expect(takePressed(root)).toMatchObject({ act: "heard" });
 });
 
 // witness: apps/server/src/zerops/computer/host/loan.ts | if (now >= ends) { → if (!works() && now >= ends) {
@@ -149,6 +153,7 @@ it.each(["garbled", "folder", "incomplete"])(
 
 // witness: apps/server/src/zerops/computer/host/loan.ts | if (!first || note(now)) return true; → note(now); return true;
 // witness: apps/server/src/zerops/computer/host/loan.ts | nextStart?.lacks("work", true); →
+// witness: apps/server/src/zerops/computer/host/loan.ts | unsay(usedFile(root)); →
 it("YC-LOANNOTED: The first work of a loan does not begin where the computer can't note it, and what goes on already has the next start begin stopped; breaks: a full disk and a restart make a whole day of two hours", () => {
   const mac = computer();
   mac.lends("work");
@@ -173,6 +178,14 @@ it("YC-LOANNOTED: The first work of a loan does not begin where the computer can
   mac.passes(1_000);
   expect(loan.open()).toBe(true);
   expect(stoppedIn(mac.root)).toBeUndefined();
+  // Never noted and let go on after a restart, it counts from the yes.
+  mac.lends("work");
+  NodeFS.mkdirSync(blocked);
+  expect(loan.open()).toBe(true);
+  mac.time.works = false;
+  const later = mac.starts();
+  mac.passes(LOAN_QUIET_MS);
+  expect(later.open()).toBe(false);
 });
 
 // witness: apps/server/src/zerops/computer/host/loan.ts | && used.of < loan.at → && used.of === loan.at

@@ -22,8 +22,8 @@ permissions:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository))
-    # The web release passes its event through. Only this repository's push to main or a manual run qualifies.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
+    # The web release passes its event through. Only green CI of this repository's main or a manual run qualifies.
     # One at a time: two would take the same version. The next run replaces one still pending, and may be an
     # older commit's, since CI ends out of order: the run that stays takes main's newest green commit.
     concurrency:

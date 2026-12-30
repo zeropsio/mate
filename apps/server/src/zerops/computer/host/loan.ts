@@ -13,7 +13,7 @@ import * as NodePath from "node:path";
 
 import type { ZeropsComputerLoan } from "@t3tools/contracts";
 
-import { wordsOf } from "./before.ts";
+import { unsay, wordsOf } from "./before.ts";
 import type { NextStart } from "./stop.ts";
 
 export const LOAN_QUIET_MS = 2 * 3_600_000;
@@ -179,6 +179,7 @@ export const makeLoan = (
       // It goes on already, so what cannot be noted is for the next start to know.
       if ((first || unnoted) && !note(now)) {
         unnoted = true;
+        unsay(usedFile(root));
         nextStart?.lacks("work", true);
       }
     }

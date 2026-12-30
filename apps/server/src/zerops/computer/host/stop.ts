@@ -35,8 +35,6 @@ export const stoppedIn = (root: string): number | undefined => {
   return words === undefined ? undefined : Number(words.split(" ")[0]) || 1;
 };
 const HERE = " here";
-/** Whether that Stop only stands for a change the disk did not take. */
-export const unsavedIn = (root: string): boolean => wordsIn(root)?.endsWith(UNSAVED) === true;
 
 /** What a Mate asked for, on its way. */
 interface Lent {

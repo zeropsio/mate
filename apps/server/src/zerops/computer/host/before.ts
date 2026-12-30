@@ -45,11 +45,23 @@ export const wordsOf = (file: string): string | undefined => {
     return (error as NodeJS.ErrnoException).code === "ENOENT" ? undefined : "";
   }
 };
+/**
+ * Leaves the file there with nothing in it, which a full disk takes too: what could not be written down is
+ * not known, and what is not known lends nothing.
+ */
+export const unsay = (file: string): void => {
+  if (wordsOf(file) === "") return;
+  try {
+    NodeFS.writeFileSync(file, "", { mode: 0o600, flush: true });
+  } catch (error) {
+    console.error(error);
+  }
+};
 export const yesOf = (said: unknown): Yes | undefined => {
   const { by, at } = (said ?? {}) as Partial<Yes>;
   return typeof by === "string" && typeof at === "number" ? { by, at } : undefined;
 };
-const parsed = (words: string | undefined): unknown => {
+export const parsed = (words: string | undefined): unknown => {
   try {
     return JSON.parse(words ?? "");
   } catch {

@@ -94,7 +94,8 @@ because a Mate's container cannot build it.
 - **What was said is the state: one file, `allowed.json`**, with the level, apps, the yes and the loan, replaced whole by
   one rename. **One writes it at a time.** The running program reads it at its start and from then on alone writes it,
   from what it holds in memory: less from the page or the sign holds there at once, and where the disk refuses it, the
-  program writes its Stop instead, so it starts again stopped.
+  program leaves the file empty, which a full disk takes too: the next start lends nothing, files only, until the person
+  lends it again there. It writes its Stop as well, so it starts again stopped.
 - **A line in the terminal writes only once the program has ended** (`host/line.ts`). Its question shows the whole state
   Return sets: what the Mate may do, apps, and for how long. After Return it holds `line.pid`, ends the program and reads
   once more: where something else holds now than it showed, or the last change could not be saved, it says so and asks

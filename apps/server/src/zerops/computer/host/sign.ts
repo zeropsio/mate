@@ -19,6 +19,7 @@ import type {
   ZeropsComputerSystem,
 } from "@t3tools/contracts";
 
+import { parsed, wordsOf } from "./before.ts";
 import { whenOf } from "./loan.ts";
 import { toolsIn } from "./macTools.ts";
 import { connectedIn, markIn, programRuns, runningPid } from "./service.ts";
@@ -188,16 +189,14 @@ const put = (file: string, value: unknown) => {
   NodeFS.writeFileSync(next, JSON.stringify(value), { mode: 0o600 });
   NodeFS.renameSync(next, file);
 };
-const read = <A>(file: string | number): A | undefined => {
-  try {
-    return JSON.parse(NodeFS.readFileSync(file, "utf8")) as A;
-  } catch {
-    return undefined;
-  }
-};
+const read = <A>(file: string): A | undefined => parsed(wordsOf(file)) as A | undefined;
 
 export const writePart = (root: string, part: SignPart): void => put(partFile(root), part);
-export const press = (root: string, pressed: PressedHere): void => put(pressedFile(root), pressed);
+export const press = (root: string, pressed: PressedHere): void => {
+  // That they were told is no press: it takes no place of one the program has not read yet.
+  if (pressed.act === "heard" && NodeFS.existsSync(pressedFile(root))) return;
+  put(pressedFile(root), pressed);
+};
 
 const isPressed = (value: unknown): value is PressedHere => {
   const { act, stopped } = (value ?? {}) as { act?: unknown; stopped?: unknown };
@@ -210,24 +209,20 @@ const isPressed = (value: unknown): value is PressedHere => {
 export const takePressed = (root: string): (PressedHere & { readonly at: number }) | undefined => {
   const file = pressedFile(root);
   if (!NodeFS.existsSync(file)) return undefined;
-  let opened: number;
+  let words: string;
+  let mtimeMs: number;
   try {
-    opened = NodeFS.openSync(file, "r");
+    ({ mtimeMs } = NodeFS.statSync(file));
+    words = NodeFS.readFileSync(file, "utf8");
   } catch {
     // Held by another program for a moment: it waits for the next look, a Stop too.
     return undefined;
   }
-  try {
-    const { mtimeMs } = NodeFS.fstatSync(opened);
-    const pressed = read(opened);
-    if (isPressed(pressed) && Number.isFinite(mtimeMs)) {
-      return { ...pressed, at: Math.min(Math.floor(mtimeMs), Date.now()) };
-    }
-    return undefined;
-  } finally {
-    NodeFS.closeSync(opened);
-    NodeFS.rmSync(file, { force: true });
-  }
+  NodeFS.rmSync(file, { force: true });
+  const pressed = parsed(words);
+  return isPressed(pressed)
+    ? { ...pressed, at: Math.min(Math.floor(mtimeMs), Date.now()) }
+    : undefined;
 };
 
 /** The Mates whose program runs on this computer now, by their folders. */

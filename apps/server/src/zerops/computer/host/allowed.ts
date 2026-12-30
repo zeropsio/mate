@@ -24,12 +24,13 @@ import {
   LEAST,
   type Rights,
   rightsBefore,
+  unsay,
   waitsFromBefore,
   wordsOf,
   yesOf,
 } from "./before.ts";
 import { type Loan, loanOf, makeLoan } from "./loan.ts";
-import { makeNextStart, type NextStart, stoppedIn, unsavedIn } from "./stop.ts";
+import { makeNextStart, type NextStart } from "./stop.ts";
 
 export interface Allowed extends Rights {
   /** Nothing where it cannot be read: over. `before`: always, for nobody was asked for how long yet. */
@@ -102,6 +103,8 @@ export const allowedIn = (root: string): Allowed => {
   const { at: _at, ...allowed } = said;
   return allowed;
 };
+/** Whether the last change here could not be saved, so that nobody knows it any more. */
+export const unsavedIn = (root: string): boolean => wordsOf(fileOf(root)) === "";
 /** For how long, as anyone but the program itself sees it. */
 export const loanIn = (root: string): ZeropsComputerLoan =>
   makeLoan(root, { said: () => allowedIn(root).loan, notes: false }).now();
@@ -151,8 +154,6 @@ export const makeAllowed = (
   let state = allowedIn(root);
   /** What the disk says; nothing where nobody knows that. */
   let kept = words === undefined || (said !== undefined && !older) ? state : undefined;
-  const unsaved = unsavedIn(root) && (stoppedIn(root) ?? 0) >= (said?.at ?? 0);
-  if (unsaved) state = { ...state, loan: undefined };
   /** Less than the disk took. */
   let lacks = false;
   const keep = (next: Allowed): boolean => {
@@ -169,6 +170,7 @@ export const makeAllowed = (
   };
   const settle = (): boolean => {
     if (!lacks || keep(state)) return true;
+    unsay(fileOf(root));
     nextStart.lacks("less", true);
     return false;
   };
@@ -191,7 +193,6 @@ export const makeAllowed = (
     /** What this start itself has to write, once it alone may. */
     begin: () => {
       if (older) less(NOTHING);
-      else if (unsaved) less({});
       if (words !== undefined) endBefore(root);
       else if (waitsFromBefore(root)) keep(state);
     },

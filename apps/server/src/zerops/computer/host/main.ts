@@ -55,6 +55,7 @@ import {
   NOTHING,
   ranIn,
   save,
+  unsavedIn,
 } from "./allowed.ts";
 import { type Apps, makeApps, somebodyAtIt } from "./apps.ts";
 import { LEAST } from "./before.ts";
@@ -119,7 +120,7 @@ import {
   takePressed,
   writePart,
 } from "./sign.ts";
-import { makeNextStart, makeStop, stoppedIn, unsavedIn } from "./stop.ts";
+import { makeNextStart, makeStop, stoppedIn } from "./stop.ts";
 import { type LoanKind, makeLoan } from "./loan.ts";
 import {
   addressOf,
