@@ -44,7 +44,8 @@ import { randomUUID } from "./lib/utils";
 import { onAccountLifetimeClose } from "./zerops/accountLifetime";
 
 /** A message going back: its words and what it carried. */
-export type WordsBackMessage = Pick<EngineWordsBack, "text" | "attachments" | "forBoard">;
+export type WordsBackMessage = Pick<EngineWordsBack, "text" | "attachments" | "forBoard"> &
+  Partial<Pick<EngineWordsBack, "messageId">>;
 
 /**
  * The draft's words with `/board` put back in front where a Board message comes back alone into an
@@ -58,7 +59,11 @@ export function withBoardBack(
 ): string {
   const alone = held.trim().length === 0 && messages.length === 1 && messages[0]?.forBoard === true;
   if (!alone || words.length === 0) return words;
-  return words.startsWith("[") ? `/board\n${words}` : `/board ${words}`;
+  return words.startsWith("[") ||
+    words.startsWith(INLINE_PICTURE_PLACEHOLDER) ||
+    words.startsWith(INLINE_FILE_PLACEHOLDER)
+    ? `/board\n${words}`
+    : `/board ${words}`;
 }
 
 /** Where a stored picture or file is read again from its Mate. */
@@ -110,60 +115,71 @@ function storedOf(attachment: {
 /**
  * The draft's words for messages going back, oldest first, and what they carried: each picture
  * and file stands as its label where the send wrote it, numbered after `after` (labels still
- * coming back in that draft), a file the message never placed on a line of its own after its
- * words; a picture's notes stay as words.
+ * coming back in that draft). Unplaced pictures precede the words and unplaced files follow them.
  */
 export function draftWordsBack(
   messages: ReadonlyArray<WordsBackMessage>,
   after: { readonly pictures: number; readonly files: number },
-): { readonly words: string; readonly attachments: ReadonlyArray<AttachmentBack> } {
+): {
+  readonly words: string;
+  readonly attachments: ReadonlyArray<AttachmentBack>;
+  readonly parts: ReadonlyArray<string>;
+} {
   let pictureN = after.pictures;
   let fileN = after.files;
   const attachments: AttachmentBack[] = [];
-  const words = messages
-    .map((message) => {
-      const known = message.attachments.flatMap((attachment) =>
-        attachment.type === "image" || attachment.type === "file" ? [attachment] : [],
-      );
-      const pictures = messagePictures(message.text, known);
-      const files = messageFiles(message.text, known);
-      const labelled = new Set<(typeof files)[number]>();
-      const fileBack = (file: (typeof files)[number]) => {
-        labelled.add(file);
-        fileN += 1;
-        attachments.push({ kind: "file", n: fileN, ...storedOf(file.file) });
-        return fileLabel(fileN);
-      };
-      const lines = splitPictureText(message.text, pictures.length).flatMap((segment) => {
-        const notes =
-          segment.kind === "picture"
-            ? segment.notes.filter((note) => note !== PICTURE_EMPTY_NOTE)
-            : [];
-        if (segment.kind === "picture") {
-          const picture = pictures[segment.n - 1];
-          if (picture === undefined) return notes;
-          pictureN += 1;
-          attachments.push({
-            kind: "picture",
-            n: pictureN,
-            ...storedOf(picture.image),
-            ...(picture.original === null ? {} : { original: storedOf(picture.original) }),
-          });
-          return [pictureLabel(pictureN), ...notes];
-        }
-        return segment.text.split("\n").map((line) => {
-          const file = files.find(
-            (entry) => entry.placed && !labelled.has(entry) && fileLabel(entry.n) === line,
-          );
-          return file === undefined ? line : fileBack(file);
-        });
+  const parts = messages.map((message) => {
+    const known = message.attachments.flatMap((attachment) =>
+      attachment.type === "image" || attachment.type === "file" ? [attachment] : [],
+    );
+    const pictures = messagePictures(message.text, known);
+    const pictureBack = (
+      image: (typeof known)[number],
+      original: (typeof known)[number] | null,
+    ) => {
+      pictureN += 1;
+      attachments.push({
+        kind: "picture",
+        n: pictureN,
+        ...storedOf(image),
+        ...(original === null ? {} : { original: storedOf(original) }),
       });
-      const unplaced = files.filter((file) => !labelled.has(file)).map(fileBack);
-      return [...lines, ...unplaced].join("\n").trim();
-    })
-    .filter((text) => text.length > 0)
-    .join("\n\n");
-  return { words, attachments };
+      return pictureLabel(pictureN);
+    };
+    const loose = known
+      .filter((attachment) => attachment.type === "image")
+      .slice(pictures.length)
+      .map((image) => pictureBack(image, null));
+    const files = messageFiles(message.text, known);
+    const labelled = new Set<(typeof files)[number]>();
+    const fileBack = (file: (typeof files)[number]) => {
+      labelled.add(file);
+      fileN += 1;
+      attachments.push({ kind: "file", n: fileN, ...storedOf(file.file) });
+      return fileLabel(fileN);
+    };
+    const lines = splitPictureText(message.text, pictures.length).flatMap((segment) => {
+      const notes =
+        segment.kind === "picture"
+          ? segment.notes.filter((note) => note !== PICTURE_EMPTY_NOTE)
+          : [];
+      if (segment.kind === "picture") {
+        const picture = pictures[segment.n - 1];
+        if (picture === undefined) return notes;
+        return [pictureBack(picture.image, picture.original), ...notes];
+      }
+      return segment.text.split("\n").map((line) => {
+        const file = files.find(
+          (entry) => entry.placed && !labelled.has(entry) && fileLabel(entry.n) === line,
+        );
+        return file === undefined ? line : fileBack(file);
+      });
+    });
+    const unplaced = files.filter((file) => !labelled.has(file)).map(fileBack);
+    return [...loose, ...lines, ...unplaced].join("\n").trim();
+  });
+  const words = parts.filter((text) => text.length > 0).join("\n\n");
+  return { words, attachments, parts };
 }
 
 /**
@@ -263,7 +279,12 @@ export const takenBackIn = messageMarks("mate:taken-back:v1");
  */
 export const sentIn = messageMarks("mate:sent-here:v2");
 
-onAccountLifetimeClose(() => useWordsBackReadStore.setState({ reads: [] }));
+const returnedBatches = new Map<string, ReadonlyArray<WordsBackMessage>>();
+
+onAccountLifetimeClose(() => {
+  returnedBatches.clear();
+  useWordsBackReadStore.setState({ reads: [] });
+});
 
 /**
  * Writes messages going back into `target`'s draft, after what it holds, and starts reading what
@@ -293,6 +314,9 @@ export function putWordsBack(input: {
   const prompt =
     words.length === 0 ? held : held.trim().length === 0 ? words : `${held.trimEnd()}\n\n${words}`;
   if (prompt !== held) drafts.setPrompt(target, prompt);
+  if (held.trim().length === 0 && input.messages.length > 1)
+    returnedBatches.set(targetKey, input.messages);
+  else returnedBatches.delete(targetKey);
   if (input.aim !== undefined) {
     if (input.aim?.appId !== undefined)
       drafts.aimComposer(target, { ...input.aim, appId: input.aim.appId });
@@ -394,19 +418,26 @@ function attachmentsAsBack(
   });
 }
 
-/**
- * Empties `target`'s draft, its aim with it, where it holds exactly the words of `messages` as
- * `putWordsBack` wrote them, and what they carried as it came back: a Try again says them. A draft
- * the person changed, in its words or in a picture, or aimed at another Draft stays. Returns whether it was emptied.
- */
+/** Try again removes only the messages it sends from an unchanged draft. */
 export function takeWordsOut(
   target: ComposerThreadTarget,
   messages: ReadonlyArray<WordsBackMessage & Pick<EngineWordsBack, "about">>,
 ): boolean {
   const drafts = useComposerDraftStore.getState();
   const draft = drafts.getComposerDraft(target);
-  const { words: drafted, attachments } = draftWordsBack(messages, { pictures: 0, files: 0 });
-  const words = withBoardBack("", messages, drafted);
+  const targetKey = composerTargetKey(target);
+  const batch = returnedBatches.get(targetKey);
+  const retried = (item: WordsBackMessage) =>
+    messages.some((message) =>
+      item.messageId === undefined ? item === message : item.messageId === message.messageId,
+    );
+  const returned = batch && batch.filter(retried).length === messages.length ? batch : messages;
+  const {
+    words: drafted,
+    attachments,
+    parts,
+  } = draftWordsBack(returned, { pictures: 0, files: 0 });
+  const words = withBoardBack("", returned, drafted);
   const aim = drafts.getComposerAim(target);
   const aimedElsewhere =
     aim !== undefined &&
@@ -421,11 +452,52 @@ export function takeWordsOut(
     draft.reviewComments.length > 0
   )
     return false;
-  drafts.clearComposerContent(target);
-  drafts.clearComposerAim(target);
-  const targetKey = composerTargetKey(target);
+  const remaining = returned.filter((item) => !retried(item));
+  const labels = new Set<string>();
+  if (remaining.length === 0) {
+    returnedBatches.delete(targetKey);
+    drafts.clearComposerContent(target);
+    drafts.clearComposerAim(target);
+  } else {
+    if (draft.prompt.trim() !== draft.prompt) return false;
+    const lines = draft.prompt.split("\n");
+    const images: string[] = [];
+    const files: string[] = [];
+    let line = 0;
+    let picture = 0;
+    let file = 0;
+    const kept: string[] = [];
+    for (const [index, item] of returned.entries()) {
+      const part = parts[index];
+      if (!part) continue;
+      const end = line + part.split("\n").length;
+      const block = lines.slice(line, end);
+      line = end + 1;
+      const keep = !retried(item);
+      if (keep) kept.push(block.join("\n"));
+      for (const mark of block) {
+        if (mark === INLINE_PICTURE_PLACEHOLDER) {
+          const image = draft.images[picture++];
+          if (keep && image) images.push(image.id);
+        } else if (mark === INLINE_FILE_PLACEHOLDER) {
+          const attached = draft.files[file++];
+          if (keep && attached) files.push(attached.id);
+        } else if (keep && ATTACHMENT_LINE.test(mark)) labels.add(mark);
+      }
+    }
+    if (picture !== draft.images.length || file !== draft.files.length) return false;
+    const prompt = withBoardBack("", remaining, kept.join("\n\n"));
+    returnedBatches.set(targetKey, remaining);
+    drafts.setPrompt(target, prompt);
+    drafts.syncImages(target, images);
+    drafts.syncFiles(target, files);
+  }
   useWordsBackReadStore.setState((state) => ({
-    reads: state.reads.filter((read) => read.targetKey !== targetKey),
+    reads: state.reads.filter(
+      (read) =>
+        read.targetKey !== targetKey ||
+        labels.has(read.kind === "picture" ? pictureLabel(read.n) : fileLabel(read.n)),
+    ),
   }));
   return true;
 }

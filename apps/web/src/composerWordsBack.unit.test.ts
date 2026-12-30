@@ -99,6 +99,20 @@ it("RP-WORDS-ATTACH: A message a Stop took back comes back into its conversation
   );
 });
 
+// witness: apps/web/src/composerWordsBack.ts | .slice(pictures.length) → .slice(known.length)
+it("RP-WORDS-LOOSE: Pictures without labels return in order before the message, even when another picture has a label", () => {
+  for (const [text, words, ids] of [
+    ["", "[Picture 3]", ["a"]],
+    ["Look", "[Picture 3]\n[Picture 4]\nLook", ["a", "b"]],
+    ["Look\n[Picture 1]", "[Picture 3]\n[Picture 4]\nLook\n[Picture 5]", ["b", "c", "a"]],
+  ] as const) {
+    const attachments = stored(...["a", "b", "c"].slice(0, ids.length).map((id) => image(id)));
+    const back = draftWordsBack([{ text, attachments }], { pictures: 2, files: 0 });
+    expect(back.words).toBe(words);
+    expect(back.attachments.map(({ resource }) => resource.attachmentId)).toEqual(ids);
+  }
+});
+
 // witness: apps/web/src/composerWordsBack.ts |       source: original, →       source: copy,
 it("RP-WORDS-ORIGINAL: A picture whose original was kept comes back with that original as its source, still kept; breaks: a restored picture silently becomes its fitted copy and sends without its original", async () => {
   Reflect.set(globalThis, "createImageBitmap", async (blob: Blob) => ({
@@ -286,6 +300,53 @@ it("RP-WORDS-MANY: A message sent from here stays this tab's after more of them 
     for (let n = 1; n <= 41; n += 1) sent.add(`m${String(n)}`);
     expect([sent.delete("m1"), sent.delete("m1"), sent.delete("m41")]).toEqual([true, false, true]);
   }));
+
+// witness: apps/web/src/composerWordsBack.ts | input.messages.length > 1 → input.messages.length > 2
+it("RP-WORDS-BATCH: Retrying one of two refusals leaves the other message and its attachments in the composer and preserves an edited draft", async () => {
+  const messages = ["first", "second"].map((id) => ({
+    messageId: id,
+    text: `Check\n\n${id}\n[Picture 1]\n[File 1]`,
+    attachments: stored(image(id, `${id}.png`, { sizeBytes: 3 }), {
+      type: "file",
+      id: `${id}-file`,
+      name: `${id}.txt`,
+      mimeType: "text/plain",
+      sizeBytes: 1,
+    }),
+  }));
+  for (const [retry, keep] of [
+    [0, 1],
+    [1, 0],
+  ] as const) {
+    const target = conversation();
+    putWordsBack({ target, environmentId, messages });
+    for (const [index, message] of messages.entries())
+      await landWordsBack(readOf(target, index + 1), pngOf(`${message.messageId}.png`), null);
+    const other = messages[keep]!;
+    expect(takeWordsOut(target, [messages[retry]!])).toBe(true);
+    expect(draftOf(target)?.prompt).toBe(`Check\n\n${other.messageId}\n${P}\n[File ${keep + 1}]`);
+    expect(draftOf(target)?.images.map(({ name }) => name)).toEqual([`${other.messageId}.png`]);
+    expect(readsOf(target).map(({ name }) => name)).toEqual([`${other.messageId}.txt`]);
+    await landWordsBack(
+      readOf(target, keep + 1, "file"),
+      new File(["x"], `${other.messageId}.txt`),
+      null,
+    );
+    expect(draftOf(target)?.prompt).toBe(`Check\n\n${other.messageId}\n${P}\n${F}`);
+    expect(takeWordsOut(target, [other])).toBe(true);
+  }
+  const same = conversation();
+  const pair = messages.map((message) => ({ ...message, text: "Look\n[Picture 1]" }));
+  putWordsBack({ target: same, environmentId, messages: pair });
+  expect(takeWordsOut(same, [{ ...pair[0]! }])).toBe(true);
+  expect(readsOf(same).map(({ name }) => name)).toEqual(["second.png", "second.txt"]);
+  const edited = conversation();
+  const prompt = putWordsBack({ target: edited, environmentId, messages }) + "\n\nMore";
+  useComposerDraftStore.getState().setPrompt(edited, prompt);
+  expect(takeWordsOut(edited, [messages[0]!])).toBe(false);
+  expect(draftOf(edited)?.prompt).toBe(prompt);
+  expect(readsOf(edited)).toHaveLength(4);
+});
 
 // witness: apps/web/src/composerWordsBack.ts | attachmentsMarked(draft.prompt) !== attachmentsMarked(words) || → false ||
 it("RP-WORDS-TAKENUP: Words that went back to a composer leave it, their pictures and aim with them, once a Try again says them; a draft the person changed since, or aimed at another Draft, stays whole; breaks: the message Try again sent still stands in the composer and is sent twice", async () => {
