@@ -153,12 +153,19 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
     return credentialFailure(cause, accessScope);
   };
   const deny = (spec: SettingRead<Family>) => {
-    const withhold = (id: string) =>
-      store.dispatch({ kind: "access", family: spec.family, id, access: "denied" });
-    if (spec.accessGroup === undefined) return withhold(spec.id);
+    const { family, id, accessGroup } = spec;
+    if (accessGroup === undefined)
+      return store.dispatch({ kind: "access", family, id, access: "denied" });
     const publish = store.gather();
     for (const { spec: page } of readings.values())
-      if (page.family === spec.family && page.accessGroup === spec.accessGroup) withhold(page.id);
+      if (page.family === family && page.accessGroup === accessGroup)
+        store.dispatch({
+          kind: "access",
+          family,
+          id: page.id,
+          scope: page.scope,
+          access: "denied",
+        });
     publish();
   };
 
@@ -202,6 +209,7 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
                     if (factOf(spec)?.content.kind !== "value" || made.again) {
                       made.again = false;
                       const number = ++made.started;
+                      const prior = factOf(spec);
                       const version = spec.version?.() ?? null;
                       const answer = yield* Effect.result(
                         Effect.tryPromise({
@@ -217,16 +225,24 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
                         ),
                       );
                       if (closed || readings.get(key) !== made) return yield* Effect.never;
-                      if (streamOf(store.state(), spec.scope).generation !== generation) {
+                      const superseded =
+                        streamOf(store.state(), spec.scope).generation !== generation;
+                      if (
+                        Result.isFailure(answer) &&
+                        answer.failure.outcome === "authoritative-denial" &&
+                        (!superseded || spec.accessGroup !== undefined)
+                      )
+                        deny(spec);
+                      if (superseded) {
                         yield* Queue.take(changes);
                         continue;
                       }
                       if (Result.isFailure(answer)) {
                         // The retry must read: the value held is from before this read.
                         if (answer.failure.outcome === "transient") made.again = true;
-                        if (answer.failure.outcome === "authoritative-denial") deny(spec);
                         return yield* Effect.fail(answer.failure);
                       }
+                      if (spec.accessGroup !== undefined && factOf(spec) !== prior) continue;
                       store.dispatch({ kind: "baseline-begin", scope: spec.scope, generation });
                       store.dispatch({
                         kind: "baseline-commit",

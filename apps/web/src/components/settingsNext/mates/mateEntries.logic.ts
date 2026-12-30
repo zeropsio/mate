@@ -67,7 +67,6 @@ function entryWords(
   entry: Entry,
   names: ActivityNames,
   inNow: readonly string[],
-  stale: boolean,
   now: number,
   time: (at: string) => string,
   since: (at: string) => string,
@@ -97,8 +96,7 @@ function entryWords(
   switch (action) {
     case "mate_entered": {
       const seen = seenAt ?? at;
-      const present =
-        !endedAt && inNow.includes(entry.id) && (!stale || now - Date.parse(seen) <= 30 * 60_000);
+      const present = !endedAt && inNow.includes(entry.id);
       const way =
         entry.way && Object.hasOwn(WAYS, entry.way) ? WAYS[entry.way] : "by a way we can't name";
       const when = endedAt
@@ -200,12 +198,20 @@ export function mateEntriesFeed(
   if (first.state !== "known") return { state: "notKept" } as const;
   const { watchedSince, ownedFrom, changesUnreadSince } = first.page;
   let unwatchedSince: string | null = null;
-  let nobodySince = first.page.nobodySince;
+  let newest = first;
+  let newestUntil = -Infinity;
   for (const { read } of pages) {
     if (read.state !== "known") continue;
     unwatchedSince ??= read.page.unwatchedSince;
-    if (unwatchedSince || !read.page.nobodySince) nobodySince = null;
+    const until = read.page.watchedUntil ? Date.parse(read.page.watchedUntil) : -Infinity;
+    if (until > newestUntil || (until === newestUntil && newest.stale && !read.stale)) {
+      newest = read;
+      newestUntil = until;
+    }
   }
+  const current = !unwatchedSince && (!newest.stale || now - newestUntil <= 10 * 60_000);
+  const nobodySince = current ? newest.page.nobodySince : null;
+  const inNow = current ? newest.page.inNow : [];
   const time = (at: string) => clockWords(at, "time", clock).replace(/^0/, "");
   const since = (at: string) => (sameDay(at, now) ? time(at) : `${date(at)} ${time(at)}`);
   const from = (at: string) => (sameDay(at, now) ? time(at) : date(at));
@@ -224,9 +230,8 @@ export function mateEntriesFeed(
   for (const { read } of pages) {
     if (read.state !== "known") break;
     stale ||= read.stale;
-    const inNow = unwatchedSince ? [] : read.page.inNow;
     for (const entry of read.page.entries)
-      lines.push(entryWords(entry, displayNames, inNow, read.stale, now, time, since));
+      lines.push(entryWords(entry, displayNames, inNow, now, time, since));
   }
   const changed = ownedFrom && watchedSince && Date.parse(ownedFrom) > Date.parse(watchedSince);
   if (watchedSince === null)
@@ -238,11 +243,7 @@ export function mateEntriesFeed(
         : "we began to keep this";
     notices.push(`Nobody came in since ${from(nobodySince)}, when ${start}.`);
   }
-  if (
-    !unwatchedSince &&
-    !first.stale &&
-    first.page.inNow.some((id) => !lines.some((line) => line.key === id))
-  )
+  if (inNow.some((id) => !lines.some((line) => line.key === id)))
     notices.push("Somebody is in now, from an earlier visit.");
   if (unwatchedSince) notices.push(`Nobody has watched since ${since(unwatchedSince)}.`);
   if (changesUnreadSince)

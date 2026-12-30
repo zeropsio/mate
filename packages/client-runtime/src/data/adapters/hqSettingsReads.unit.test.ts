@@ -448,13 +448,17 @@ it("AD-ENTRIES-REFUSED: A refusal on any page withholds the Mate's entries until
   const store = makeAccountStore(AtomRegistry.make());
   navigation(store, 1);
   let api = hqAnswering(200, emptyPage);
+  let wait: Promise<void> | undefined;
   const entries = makeMateEntries({
     store,
     api: {
-      mateEntries: (...args) => {
-        const answer = api.mateEntries(...args);
+      mateEntries: async (...args) => {
+        const answer = api;
         api = hqAnswering(503, {});
-        return answer;
+        const pending = wait;
+        wait = undefined;
+        await pending;
+        return answer.mateEntries(...args);
       },
     },
     signals: visible,
@@ -477,6 +481,27 @@ it("AD-ENTRIES-REFUSED: A refusal on any page withholds the Mate's entries until
     entries.again(first);
     await vi.advanceTimersByTimeAsync(1);
     expect(pageOf(store).state).toBe("known");
+
+    for (const status of [200, 403]) {
+      const delayed = Promise.withResolvers<void>();
+      wait = delayed.promise;
+      api = status === 200 ? hqAnswering(200, emptyPage) : hqAnswering(403, {});
+      entries.again(first);
+      await vi.advanceTimersByTimeAsync(1);
+      if (status === 200) {
+        api = hqAnswering(403, {});
+        entries.demand(second);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(pageOf(store).state).toBe("withheld");
+      } else entries.again(first);
+      delayed.resolve();
+      await vi.advanceTimersByTimeAsync(1);
+      expect.soft(pageOf(store).state, `Delayed ${status}`).toBe("withheld");
+      api = hqAnswering(200, emptyPage);
+      entries.again(first);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(pageOf(store).state).toBe("known");
+    }
   } finally {
     entries.close();
     store.close();

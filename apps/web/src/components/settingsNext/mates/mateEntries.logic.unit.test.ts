@@ -170,8 +170,8 @@ it("SNM-ENTRIES-WORDS: Visits distinguish a known end, presence and last sightin
   });
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mateEntries.logic.ts | !stale || now - Date.parse(seen) <= 30 * 60_000 → !stale || now - Date.parse(seen) <= 90 * 60_000
-it("SNM-ENTRIES-NOW: The Mate's page leads with current visits and stops counting stale sightings after 30 minutes.", () => {
+// witness: apps/web/src/components/settingsNext/mates/mateEntries.logic.ts | 10 * 60_000 → 30 * 60_000
+it("SNM-ENTRIES-NOW: Current visits lead, and a stale answer describes the present for ten minutes after the last watch.", () => {
   const at = (hour: number) => `2026-01-03T${hour}:02:00`;
   const page = entriesPage(
     [14, 13, 12, 11].map((hour) => ({
@@ -192,23 +192,40 @@ it("SNM-ENTRIES-NOW: The Mate's page leads with current visits and stops countin
     kept: "Kept since 10:02.",
     latest: [{ key: "11" }, { key: "14" }, { key: "13" }],
   });
-  for (const age of [60, 10, 30]) {
-    const open = { ...visitor, at: minutesAgo(90), endedAt: null, seenAt: minutesAgo(age) };
-    const stale = entriesPage([{ ...visitor, id: "over" }, open], { inNow: [open.id] });
-    const result = mateEntriesFeed(
-      [{ before: null, read: { state: "known", page: stale, stale: true } }],
-      entriesNames,
-      NOW,
-      "24-hour",
-    );
-    expect(result).toMatchObject({
+  for (const age of [5, 10, 11, null]) {
+    const watchedUntil = age === null ? null : minutesAgo(age);
+    const current = age !== null && age <= 10;
+    const stale = (page: ReturnType<typeof entriesPage>) =>
+      mateEntriesFeed(
+        [{ before: null, read: { state: "known", page, stale: true } }],
+        entriesNames,
+        NOW,
+        "24-hour",
+      );
+    const open = {
+      ...visitor,
+      at: minutesAgo(90),
+      endedAt: null,
+      seenAt: age === 10 ? minutesAgo(60) : watchedUntil,
+    };
+    const visits = entriesPage([{ ...visitor, id: "over" }, open], {
+      watchedUntil,
+      inNow: [open.id, "earlier"],
+    });
+    const warning = expect.stringContaining("Showing the last read");
+    expect.soft(stale(visits), String(age)).toMatchObject({
       lines: [
         {},
-        age === 60
-          ? { line: expect.stringContaining("last seen") }
-          : { title: "Somebody is in now" },
+        current ? { title: "Somebody is in now" } : { line: expect.stringContaining("last seen") },
       ],
-      latest: [{ key: age === 60 ? "over" : open.id }, {}],
+      latest: [{ key: current ? open.id : "over" }, {}],
+      notices: current ? [expect.stringContaining("from an earlier visit"), warning] : [warning],
+    });
+    const nobody = entriesPage([], { watchedUntil, nobodySince: minutesAgo(90) });
+    expect.soft(stale(nobody), String(age)).toMatchObject({
+      notices: current
+        ? [expect.stringContaining("Nobody came in"), warning]
+        : [warning, "Nothing is kept here yet."],
     });
   }
   const unseen = entriesPage([{ ...visitor, id: "over" }], { inNow: ["7"] });
@@ -229,10 +246,10 @@ it("SNM-ENTRIES-NOW: The Mate's page leads with current visits and stops countin
     });
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mateEntries.logic.ts | unwatchedSince || !read.page.nobodySince → unwatchedSince
-it("SNM-ENTRIES-WHOLE: Every page must agree that nobody came in, and each visit uses its own page's answer.", () => {
-  const read = (over: Parameters<typeof entriesPage>[1]): EntriesPage["read"] => ({
-    state: "known",
+// witness: apps/web/src/components/settingsNext/mates/mateEntries.logic.ts | until > newestUntil → until < newestUntil
+it("SNM-ENTRIES-WHOLE: The latest watch answers for every visit unless any page reports a gap.", () => {
+  const read = (over: Parameters<typeof entriesPage>[1]) => ({
+    state: "known" as const,
     page: entriesPage([visitor], over),
     stale: false,
   });
@@ -246,19 +263,36 @@ it("SNM-ENTRIES-WHOLE: Every page must agree that nobody came in, and each visit
     return result.state === "known" ? result.notices : result.state;
   };
   const at = "2026-01-03T10:02:00";
-  const empty = entriesPage([], { nobodySince: at, next: "7" });
-  const open = entriesPage([{ ...visitor, endedAt: null }], { inNow: [visitor.id] });
-  expect(
-    mateEntriesFeed(
-      [
-        { before: null, read: { state: "known", page: empty, stale: false } },
-        { before: "7", read: { state: "known", page: open, stale: false } },
-      ],
-      entriesNames,
-      NOW,
-      "24-hour",
-    ),
-  ).toMatchObject({ notices: [], lines: [{ title: "Somebody is in now" }] });
+  const open = { ...visitor, id: "7", endedAt: null };
+  for (const here of [false, true]) {
+    const first = entriesPage([], { watchedUntil: minutesAgo(2), inNow: here ? ["7"] : [] });
+    const second = entriesPage([open], { watchedUntil: minutesAgo(5), inNow: here ? [] : ["7"] });
+    expect
+      .soft(
+        mateEntriesFeed(
+          [
+            { before: null, read: { state: "known", page: first, stale: false } },
+            { before: "7", read: { state: "known", page: second, stale: true } },
+          ],
+          entriesNames,
+          NOW,
+          "24-hour",
+        ),
+      )
+      .toMatchObject({ lines: [{ here }] });
+  }
+  const nobody = read({ watchedUntil: minutesAgo(2), nobodySince: at });
+  const present = read({ watchedUntil: minutesAgo(2), inNow: ["7"] });
+  expect.soft(notices(nobody, present)).toEqual([expect.stringContaining("Nobody came in")]);
+  expect
+    .soft(notices(read({ watchedUntil: minutesAgo(5) }), present))
+    .toEqual([expect.stringContaining("from an earlier visit")]);
+  expect
+    .soft(notices({ ...present, stale: true }, nobody))
+    .toEqual([
+      expect.stringContaining("Nobody came in"),
+      expect.stringContaining("Showing the last read"),
+    ]);
   expect(notices(read({ nobodySince: at }), read({ unwatchedSince: at }))).toEqual([
     expect.stringContaining("Nobody has watched since"),
   ]);
