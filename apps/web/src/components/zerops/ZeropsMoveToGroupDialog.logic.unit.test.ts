@@ -10,20 +10,20 @@ const review = (fixture: typeof one | typeof two | typeof unknown) =>
 // witness: apps/web/src/components/zerops/ZeropsMoveToGroupDialog.logic.ts | !present.has(hostname) → present.has(hostname)
 it("MN-MOVENEEDS: Move lists only services missing by hostname and says who bills for them", () => {
   expect(review(one).line).toBe(
-    "Shop's merged app needs cache (Valkey 7.2), which Mate's project doesn't have. Moving creates it there, and Zerops bills for it.",
+    "Shop's merged app needs cache (Valkey 7.2), which Lark's project doesn't have. Moving creates it there, and Zerops bills for it.",
   );
   expect(review(two).line).toBe(
-    "Shop's merged app needs cache (Valkey 7.2) and PostgreSQL 18, which Mate's project doesn't have. Moving creates them there, and Zerops bills for them.",
+    "Shop's merged app needs cache (Valkey 7.2) and PostgreSQL 18, which Lark's project doesn't have. Moving creates them there, and Zerops bills for them.",
   );
   expect(
-    moveReview(group, "Shop", "Mate", { app: [one.offers.app[1]] }, one.live).line,
+    moveReview(group, "Shop", "Lark", { app: [one.offers.app[1]] }, one.live).line,
   ).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/ZeropsMoveToGroupDialog.logic.ts | !live.live → false
 it("MN-MOVEUNKNOWN: Move waits for a complete live listing and grants nothing for an unknown destination, new project, detach or Stage", () => {
-  const line = "If Shop's merged app needs a service Mate's project doesn't have, you'll be asked.";
-  const partial = moveReview(group, "Shop", "Mate", one.offers, { ...one.live, live: false });
+  const line = "If Shop's merged app needs a service Lark's project doesn't have, you'll be asked.";
+  const partial = moveReview(group, "Shop", "Lark", one.offers, { ...one.live, live: false });
   expect(partial).toMatchObject({ reading: true, line });
   expect(review(unknown)).toMatchObject({ reading: false, line });
   for (const other of [
@@ -31,18 +31,18 @@ it("MN-MOVEUNKNOWN: Move waits for a complete live listing and grants nothing fo
     { kind: "new", name: "New", role: "dev" },
     { ...group, role: "stage" },
   ] as const) {
-    const result = moveReview(other, "Shop", "Mate", one.offers, one.live);
+    const result = moveReview(other, "Shop", "Lark", one.offers, one.live);
     expect(result.line).toBeUndefined();
     expect(result.start).not.toHaveProperty("services");
   }
-  expect(moveReview(group, "Shop", "Mate", undefined, one.live).line).toBeUndefined();
-  const unread = moveReview(group, "Shop", "Mate", one.offers, {
+  expect(moveReview(group, "Shop", "Lark", undefined, one.live).line).toBeUndefined();
+  const unread = moveReview(group, "Shop", "Lark", one.offers, {
     ...one.live,
     services: undefined,
   });
   expect(unread).toMatchObject({ reading: true, line });
   expect(unread.start).not.toHaveProperty("services");
-  const refused = moveReview(group, "Shop", "Mate", one.offers, {
+  const refused = moveReview(group, "Shop", "Lark", one.offers, {
     ...one.live,
     services: undefined,
     unavailableReason: "forbidden",
