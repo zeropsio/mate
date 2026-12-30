@@ -3,6 +3,7 @@
 import { EnvironmentId, ThreadId, type UserInputQuestion } from "@t3tools/contracts";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -11,6 +12,7 @@ import {
 } from "../../lib/attachmentUploadQueue";
 import { closeAccountLifetime, openAccountLifetime } from "../../zerops/accountLifetime";
 import { readQuestionDraft, writeQuestionDraft } from "../../zerops/draftStorage";
+import { ComposerQuestionAttachments } from "./ComposerQuestionAttachments";
 import { askedKey, keptFilesFor, questionHead } from "./questionDraft.logic";
 import { useQuestionAttachments } from "./useQuestionAttachments";
 
@@ -42,6 +44,38 @@ it("CS-ANSWER-PHOTO-KEPT: A photo begun for a question is found again when the M
   expect(keptFilesFor(record, askedKey(asks("Which lock is it?")))).toEqual([]);
   expect(keptFilesFor(record, askedKey(asks("Which door is it?", "turn-2")))).toEqual([]);
   expect(keptFilesFor({ asked }, asked)).toEqual([]);
+});
+
+// witness: apps/web/src/components/chat/ComposerQuestionAttachments.tsx | <span style={{ overflowWrap: "anywhere" }}> → <span>
+it("CS-ANSWER-FILENAME: A long filename wraps so Remove stays visible on a phone", () => {
+  for (const type of ["image", "file"] as const) {
+    const name = `${"W".repeat(120)}.jpeg`;
+    const entries = [{ questionId: "0", attachment: { ...photo, type, name, file: null } }];
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(
+      createElement(ComposerQuestionAttachments, {
+        questionAttachments: {
+          current: entries,
+          entries,
+          pending: 0,
+          blocked: true,
+          uploads: {},
+          add: async () => {},
+          remove: () => {},
+          retry: () => {},
+          forResponse: () => null,
+          clear: () => {},
+        },
+      }),
+    );
+    const label = Array.from(host.querySelectorAll("span")).find(
+      (span) => span.textContent === name,
+    );
+    expect(label?.style.getPropertyValue("overflow-wrap")).toBe("anywhere");
+    expect(host.querySelector("button")?.getAttribute("aria-label")).toBe(
+      `Remove ${name} from this answer`,
+    );
+  }
 });
 
 function questionPage(environmentId: EnvironmentId, threadId: ThreadId, asked: string) {

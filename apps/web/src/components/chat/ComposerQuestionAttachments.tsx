@@ -10,7 +10,7 @@ export function ComposerQuestionAttachments(props: {
         const upload = props.questionAttachments?.uploads[attachment.id];
         return (
           <div key={attachment.id} className="flex items-center gap-2 px-3 pb-2">
-            <span>{attachment.name}</span>
+            <span style={{ overflowWrap: "anywhere" }}>{attachment.name}</span>
             <span>
               {upload?.status === "ready"
                 ? "Attached to this answer"
