@@ -254,6 +254,98 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(after.save.get(FILE)!.text).toContain("<p>Go</p>");
   });
 
+  // witness: packages/shared/src/design/ops.ts |     if (leavesNothing(step)) return false; →     if (false) return false;
+  it("DSG-OPS-GONEPAGE: My box put in after another Mate's thing my Mate has heard nothing of, on a page that stands nowhere, and my undo of it go: nothing of the box stands anywhere, and the save holds no byte of them; breaks: the two wait for good on a step nobody will ever send, and my Mate says saving to the end", () => {
+    const GONE = "rectangle.html";
+    const box = {
+      ...step("juno", 651, {
+        op: "insert",
+        id: "s:juno:651:0",
+        parent: "body",
+        after: "s:mira.ben:594:0",
+        html: '<div data-name="Rectangle">Box</div>',
+      }),
+      file: GONE,
+    };
+    const back = {
+      ...step("juno", 652, { op: "undo", of: { seat: "juno", clock: 651 } }),
+      file: GONE,
+    };
+    const now = designOps({
+      project: new Map([[FILE, start]]),
+      holds: new Map(),
+      known: [],
+      seat: "juno",
+      mine: [box, back],
+      theirs: [],
+    });
+    expect(now.waiting).toEqual([]);
+    expect(now.ready.map(({ clock }) => clock)).toEqual([651, 652]);
+    expect(now.save.has(GONE)).toBe(false);
+    expect([...now.save.values()].some(({ text }) => text.includes("Box"))).toBe(false);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |     if (leavesNothing(step)) return false; →     if (true) return false;
+  it("DSG-OPS-UNHEARDPAGE: Ben draws a box after Ana's box on the page she made a moment ago, which his Mate has not heard of yet (it came to his canvas over the room): his box waits, and once her page comes his box is laid after hers and saved; breaks: his box is saved at once with no byte of it, his save says it holds it, and when her page comes his box is never laid", () => {
+    const PAGE = "page.html";
+    const make: OpStep = {
+      seat: "juno.ana",
+      clock: 10,
+      file: PAGE,
+      ops: [{ op: "make", file: PAGE, text: "<title>Page</title>\n<body>\n</body>\n" }],
+    };
+    const hers: OpStep = {
+      seat: "juno.ana",
+      clock: 11,
+      file: PAGE,
+      ops: [
+        {
+          op: "insert",
+          id: "s:juno.ana:11:0",
+          parent: "body",
+          after: null,
+          html: "<div>Ana</div>",
+        },
+      ],
+    };
+    const his: OpStep = {
+      seat: "mira.ben",
+      clock: 12,
+      file: PAGE,
+      ops: [
+        {
+          op: "insert",
+          id: "s:mira.ben:12:0",
+          parent: "body",
+          after: "s:juno.ana:11:0",
+          html: "<div>Ben</div>",
+        },
+      ],
+    };
+    const before = designOps({
+      project: new Map(),
+      holds: new Map(),
+      known: [],
+      seat: "mira",
+      mine: [his],
+      theirs: [],
+    });
+    expect(before.waiting.map(({ clock }) => clock)).toEqual([12]);
+    expect(before.ready).toEqual([]);
+    // Juno's save of her page comes, without his box.
+    const saved = fileNow(PAGE, null, [make, hers]).file!;
+    const after = designOps({
+      project: new Map([[PAGE, { text: saved.text, ids: saved.ids }]]),
+      holds: new Map([["juno.ana", new Map([[PAGE, 11]])]]),
+      known: [make, hers],
+      seat: "mira",
+      mine: [his],
+      theirs: [],
+    });
+    expect(after.ready.map(({ clock }) => clock)).toEqual([12]);
+    expect(after.save.get(PAGE)!.text).toMatch(/Ana<\/div>\s*<div>Ben/u);
+  });
+
   // witness: packages/shared/src/design/ops.ts | if (one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(drop, one)) → if (one.live && !life(one.op) && one.op.op !== "undo" && beforeIn(one, drop))
   it("DSG-OPS-FILES: A page made, taken back, dropped against a change on it, a theme token and a place in design.json each go by the same order, the latest standing per value; breaks: a page deleted under a colleague's change comes back, or two people's places of two screens overwrite each other", () => {
     const S6 = "s6.html";

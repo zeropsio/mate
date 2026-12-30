@@ -4091,7 +4091,19 @@ export function designOps(input: {
   // for that, a deletion too: saved before, it would delete nothing, and its undo make the thing
   // from what the deletion saw, as mine.
   const madeHere = new Set([...all.keys(), ...(input.dropped ?? []).map(stepKey)]);
+  // A step of mine that only puts things in, all of it taken back by an undo of mine here, leaves
+  // nothing standing anywhere: it waits for nothing, and the two are saved without a byte. One never
+  // taken back waits: the page it is on may still come (its maker's Mate not heard yet).
+  const undoneHere = new Set(
+    input.mine.flatMap((one) =>
+      one.ops.flatMap((op) => (op.op === "undo" ? [stepKey(op.of)] : [])),
+    ),
+  );
+  const leavesNothing = (step: OpStep) =>
+    undoneHere.has(stepKey(step)) &&
+    step.ops.every((op, at) => op.op === "insert" && cancelled(step, at));
   const unheard = (step: OpStep, id: Id) => {
+    if (leavesNothing(step)) return false;
     const maker = stampOf(id);
     if (maker.seat === "" || maker.seat.split(".")[0] === step.seat.split(".")[0]) return false;
     if (madeHere.has(stepKey(maker))) return false;
