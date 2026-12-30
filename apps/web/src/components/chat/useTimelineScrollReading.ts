@@ -17,6 +17,7 @@ import type { useTimelinePersonInput } from "./useTimelinePersonInput";
 /** Each scroll of the list, read: whose it was, whether it left the end, where the person reads. */
 export function useTimelineScrollReading({
   listRef,
+  viewportHeight,
   motion,
   person,
   restoringReadingPosition,
@@ -25,6 +26,7 @@ export function useTimelineScrollReading({
   onIsAtEndChange,
 }: {
   listRef: RefObject<LegendListRef | null>;
+  viewportHeight: number | undefined;
   motion: ReturnType<typeof useTimelineMotion>;
   person: ReturnType<typeof useTimelinePersonInput>;
   restoringReadingPosition: boolean;
@@ -45,7 +47,7 @@ export function useTimelineScrollReading({
   const lastReadingRef = useRef<TimelineScrollReading | null>(null);
 
   const readList = useCallback(
-    (personScrolling: boolean) => {
+    (source: "scroll" | "layout") => {
       const node = listRef.current?.getScrollableNode();
       const own = node ? takeOwnScroll(node) : undefined;
       const reading = node
@@ -58,8 +60,9 @@ export function useTimelineScrollReading({
       // The browser carried a wheel gesture of a nested scroller on into the list: the reader
       // took the list, and the wheel's leave or return is told as theirs.
       const now = performance.now();
+      const personScrolling = source === "scroll" && personIsScrolling(personSessionRef.current, now);
       const handed =
-        own === undefined && reading
+        source === "scroll" && own === undefined && reading
           ? wheelHandedToList(wheelLatchRef.current, {
               at: now,
               ...classifyTimelineScroll({
@@ -102,16 +105,15 @@ export function useTimelineScrollReading({
   // A move the page made itself (`scrollOwn`: a glide, a fold) is never the
   // person's, however recently they touched the list.
   const handleScroll = useCallback(() => {
-    const own = readList(personIsScrolling(personSessionRef.current, performance.now()));
+    const own = readList("scroll");
     // A move of the page's own that left the end while it follows: back to the end; the list's
     // own before the frame paints.
     if (own && followingEndRef.current && listPlacedRef.current) followEnd(0, own);
   }, [followEnd, readList]);
 
-  // Rows changed under the list: where it stands now is none of the person's doing.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => readList(false));
+    const frame = requestAnimationFrame(() => readList("layout"));
     return () => cancelAnimationFrame(frame);
-  }, [readList, rows.length]);
+  }, [readList, rows.length, viewportHeight]);
   return handleScroll;
 }

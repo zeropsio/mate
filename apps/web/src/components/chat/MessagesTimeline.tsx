@@ -915,6 +915,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
 
   const handleScroll = useTimelineScrollReading({
     listRef,
+    viewportHeight: pauseViewportHeight,
     motion,
     person,
     restoringReadingPosition,
