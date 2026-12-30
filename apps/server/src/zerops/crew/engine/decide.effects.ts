@@ -148,7 +148,9 @@ export const settled = (
   const pending = b.state.effects[effectId];
   if (pending === undefined) return;
   b.emit({ _tag: "EffectOutcomeRecorded", effectId, kind: pending.kind, outcome });
-  if (outcome.kind !== "ok") return failedForGood(b, effectId, pending);
+  if (outcome.kind !== "ok") {
+    return failedForGood(b, effectId, pending, outcome.kind === "failed" ? outcome.reason : "");
+  }
   const value = outcome.value;
   const member = pending.handle === null ? undefined : b.state.members[pending.handle];
   const task = pending.taskId === null ? undefined : b.state.tasks[pending.taskId];
@@ -849,7 +851,12 @@ const FAILED_WORDS: Readonly<Partial<Record<string, string>>> = {
  * stays with the effect, in its row's outcome and the last error of each retry, for diagnosis: a
  * person reads none of it.
  */
-const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): void => {
+const failedForGood = (
+  b: Builder,
+  effectId: EffectId,
+  pending: PendingEffect,
+  reason: string,
+): void => {
   if (pending.kind === "crew.claim.read") return claimReadFailed(b, pending);
   // HQ never answered a word of progress: the next move tells it again; nothing waits on the person.
   if (pending.kind === "crew.taskProgress") return;
@@ -902,7 +909,7 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
   }
   // Nothing else moves a task on from the step of its way this effect was: it stops, and goes on
   // from that step once the person continues it.
-  const onItsWay = task === undefined ? undefined : stepOfItsWay(pending.kind, task);
+  const onItsWay = task === undefined ? undefined : stepOfItsWay(pending.kind, task, reason);
   if (task !== undefined && onItsWay !== undefined) {
     const { words, ...facts } = onItsWay;
     parkToGoOn(b, effectId, pending, b.task(task.id), words, facts);
@@ -988,6 +995,21 @@ const tookLanded = (b: Builder, task: TaskRecord, member: MemberRecord, why: str
   });
 };
 
+const landingFailureWords = (reason: string): string => {
+  const warning = /(?:^|: )warning: ignoring broken ref refs\/heads\/([\p{L}\p{N}._+/-]{1,255})$/mu;
+  const branch = warning.exec(reason)?.[1];
+  if (
+    !branch ||
+    branch.startsWith("-") ||
+    branch.endsWith(".") ||
+    branch.includes("..") ||
+    branch.split("/").some((part) => !part || part.startsWith(".") || part.endsWith(".lock"))
+  ) {
+    return "its landing failed";
+  }
+  return `its landing failed because the local branch ${branch} needs repair`;
+};
+
 /**
  * The step of a task's way (save, merge-in, check, landing) an effect is, while the task stands
  * waiting on it: its operation's facts and the words its stop says. `undefined`: no task waits on it.
@@ -995,6 +1017,7 @@ const tookLanded = (b: Builder, task: TaskRecord, member: MemberRecord, why: str
 const stepOfItsWay = (
   kind: PendingEffect["kind"],
   task: TaskRecord,
+  reason: string,
 ): (StepFacts & { readonly words: string }) | undefined => {
   switch (kind) {
     case "crew.checkpoint":
@@ -1031,7 +1054,7 @@ const stepOfItsWay = (
             kind: "landing",
             stage: "landing",
             confirmedStage: "checking",
-            words: "its landing failed",
+            words: landingFailureWords(reason),
           }
         : undefined;
     default:

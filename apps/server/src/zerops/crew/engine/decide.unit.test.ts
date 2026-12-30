@@ -8839,6 +8839,38 @@ it("CD-LANDFAILED: A landing that failed for good stops its piece with why, and 
   expect([...stopped, w.task(1).state]).toEqual(["parked", "its landing failed", "landed"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | words: landingFailureWords(reason), → words: landingFailureWords(""),
+it("CD-BROKENBRANCH: A stopped landing names the broken local branch and keeps other diagnostics private; breaks: the person cannot tell which branch needs repair", () => {
+  const stopped = (ref: string) => {
+    const w = new CrewWorld();
+    w.apply(home(writer("backend")));
+    w.tell(
+      {
+        _tag: "Press",
+        press: { _tag: "start", ...OPTIONS },
+        door: { refusal: null },
+        trees: { appdev: { branch: "main", settled: false } },
+      },
+      OTHER,
+    );
+    w.quiet();
+    newTask(w, "backend", "Menu");
+    w.start("backend");
+    finish(w, "backend");
+    w.press({ _tag: "land", taskId: w.task(1).id });
+    const reason = `Crew land on 'appdev' failed: warning: ignoring broken ref ${ref}`;
+    w.fail("crew.land", "backend", reason);
+    return crewNeedsYou(w.state, w.now).find((row) => row.kind === "parked")?.text;
+  };
+  const refs = ["refs/heads/main", "refs/tags/main", "refs/heads/../main", "refs/heads/main extra"];
+  expect(refs.map(stopped)).toEqual([
+    "its landing failed because the local branch main needs repair",
+    "its landing failed",
+    "its landing failed",
+    "its landing failed",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | return task.state === "merging" → return task.state === "checking"
 it("CD-MERGEFAILED: A merge-in that failed for good stops its piece with why, and Continue on its stopped row merges, checks and readies it; breaks: the piece stays merging for good and nothing moves it", () => {
   const w = new CrewWorld();
