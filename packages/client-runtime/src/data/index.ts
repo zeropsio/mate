@@ -208,7 +208,7 @@ export {
   type MateAddressSite,
 } from "./projections/place/appAddresses.ts";
 /** The control an Addresses page write holds busy: one write at a time per control. */
-export { addressControlOf } from "./operations/addressWrites.ts";
+export { addressControlOf, addressWriteMade } from "./operations/addressWrites.ts";
 export { type BillingTone, type OrganizationBilling } from "./projections/billing.ts";
 export { shareCents } from "./projections/shares.ts";
 export { type CreditForecast, type FreeTier } from "./projections/creditForecast.ts";

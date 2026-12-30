@@ -326,6 +326,7 @@ export function VaultAskHome({
   // HQ restarts the readers and tells the Mate how they ended (`vault-restarted`), so the answer
   // waits on no tab (Karel 12-21 #1579 R5); an older Mate is told by this card after its restarts.
   const viaHq = useVaultAskRestartsAtHq(environmentId, ask.restart?.length ?? 0, deploying.length);
+  const hqStep = ask.restart?.length ? "restart" : "tell";
   const hqRestarting = useVaultRestartsOpen(project);
   const tellHq = useRestartReadersAtHq(run, project);
   const askHq = useRestartAskAtHq(run);
@@ -350,7 +351,7 @@ export function VaultAskHome({
           deploying,
         },
         writeValue,
-        () => stepTo("restart"),
+        () => stepTo(hqStep),
       );
       return ended === null || typeof ended === "string" ? ended : keepsOld(ended);
     },
@@ -360,6 +361,7 @@ export function VaultAskHome({
       askHq,
       deploying,
       home,
+      hqStep,
       keepsOld,
       project,
       requestId,
@@ -488,7 +490,7 @@ export function VaultAskHome({
         pending:
           pending ??
           (viaHq && hqRestarting && vault.kind === "filled"
-            ? { pressed: "save", step: "restart" }
+            ? { pressed: "save", step: hqStep }
             : null),
         refusal,
         nameOf,

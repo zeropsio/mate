@@ -479,3 +479,10 @@ it("MN-ASK-REPEATED: A call that repeats an open ask draws no card of a later on
   const elsewhere = { requested, alreadyAsked: "2026-10-07T11:00:00Z" };
   expect(cardsOf([elsewhere], [0])).toEqual(["at-0"]);
 });
+
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | pending.step === "restart" && restarting !== null → pending.step === "restart"
+it("MN-ASKTELL: With no reader to restart now, the saved ask says it is telling the Mate", () => {
+  const pending = { pressed: "save", step: "restart" } as const;
+  const view = vaultAskView(source({ ...PRODUCTION, restart: [] }, pending, false));
+  expect(view.state).toMatchObject({ kind: "working", words: "Telling Wren…" });
+});

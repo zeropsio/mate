@@ -85,7 +85,7 @@ components never add independent fetch, polling or recovery loops. A value its f
 is read again on our own write, the person's again, or a pushed row that says it changed, never on
 a cadence in case it did.
 
-The one exception is a service's restart this tab pressed: its process is read by its id until it ends
+For a service restart or address switch, the account follows the process that Zerops names by id until it ends
 (`OperationKind.followsProcess`, `DetailListing.follow`).
 
 - HQ release comparisons are keyed by organization, application, repository and commit range.
@@ -556,6 +556,10 @@ Record an operation and its identity before sending. Acceptance, reflection in o
 completion are separate states. An accepted operation retains its observation demand after the
 originating surface closes. A write whose answer names the value as it stands after it commits
 that answer, ordered after every read begun before it, and reads nothing again. Operation predicates stay pure; adapters and executors own remote I/O.
+
+- Activity credits a direct address write only on its own accepted answer and, if Zerops names a
+  process, that process's success. A matching address can settle the display even when somebody
+  else made the change.
 
 - A write that names HQ commit positions is applied once the account store admits a delivery at
   or past each position in its organisation and logical scope. The Work scope covers either

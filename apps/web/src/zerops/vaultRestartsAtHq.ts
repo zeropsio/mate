@@ -104,7 +104,7 @@ export const writesOf = (scope: VaultScopeRef): HqVaultRestartsStart["writes"] =
 });
 
 /**
- * Only the first part tells the Mate, so it must hold every immediate reader.
+ * The part that tells the Mate must hold every immediate reader.
  */
 export function useVaultAskRestartsAtHq(
   environmentId: EnvironmentId,
@@ -153,6 +153,8 @@ export async function restartAskAtHq(
 ): Promise<string | { readonly hostname: string; readonly reason: string } | null> {
   const { orgId, projectId } = ask;
   const parts = readerParts(ask.restart, ask.deploying);
+  const [telling] = parts;
+  if (write === null) parts.reverse();
   const tellAsk = encodeVaultRestartAsk({
     conversationId: ask.conversationId,
     requestId: ask.requestId,
@@ -191,7 +193,7 @@ export async function restartAskAtHq(
         writes: writesOf(ask.scope),
         keys: [ask.key],
         ...(write === null ? { written: true } : {}),
-        ...(index === 0 && tellAsk !== null
+        ...(id === telling?.id && tellAsk !== null
           ? { tell: { mateProjectId: ask.mateProjectId, ask: tellAsk } }
           : {}),
       },

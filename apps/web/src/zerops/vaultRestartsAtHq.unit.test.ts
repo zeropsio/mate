@@ -426,3 +426,31 @@ it("CDS-ASKDEFERRED: An ask tells its Mate once with deploying readers", async (
   expect(writes).toBe(1);
   expect(said).toBeNull();
 });
+
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | if (write === null) parts.reverse(); → if (write !== null) parts.reverse();
+it("CDS-ASKLAST: If HQ refuses an extra part of a saved ask, the Mate gets no answer", async () => {
+  const starts: unknown[] = [];
+  const said = await restartAskAtHq(
+    async (intent) => {
+      if (intent.kind !== "start-vault-restarts") throw new Error(intent.kind);
+      const { deferred, tell } = intent.start;
+      starts.push([deferred, tell]);
+      return tell === undefined ? { ok: false, message: "Refused" } : { ok: true };
+    },
+    {
+      orgId: "o",
+      projectId: "p",
+      mateProjectId: "m",
+      conversationId: "c",
+      requestId: "r",
+      key: "K",
+      scope: shared,
+      restart: [web],
+      deploying,
+    },
+    null,
+    () => {},
+  );
+  expect(said).toBe("Refused");
+  expect(starts).toEqual([[["d20"], undefined]]);
+});

@@ -6,6 +6,7 @@ import {
   actState,
   shownHqNavigationAtom,
   isChangePress,
+  addressWriteMade,
   creationSteps,
   makeOperations,
   readsOfState,
@@ -254,16 +255,17 @@ export function accountOperations(
     options.requestId === undefined
       ? runStep(intent, options)
       : Effect.runPromise(operations.retry(options.requestId)).then(() => runStep(intent, options));
-  const untilEnd = (requestId: string, orgId: string) =>
-    new Promise<NonNullable<OperationEnd>>((resolve) => {
-      const atom = store.data.project(operationEnd, { requestId, orgId });
+  const untilKnown = <T>(atom: Atom.Atom<T | null>) =>
+    new Promise<T>((resolve) => {
       const end = registry.get(atom);
       if (end !== null) return resolve(end);
       const cancel = registry.subscribe(atom, (next) => {
         if (next === null) return;
         cancel();
+        detach();
         resolve(next);
       });
+      const detach = store.onClose(cancel);
     });
   const untilEnvironment: AccountOperations["untilEnvironment"] = (orgId, appId, projectId) =>
     new Promise((resolve, reject) => {
@@ -670,7 +672,8 @@ export function accountOperations(
     sendBaseRepair: hqExecutor.sendBaseRepair,
     readProgress: (requestId) => registry.get(store.data.project(operationProgress, requestId)),
     untilApplied: (requestId) => waitForOperationApplied(store, requestId),
-    untilEnd,
+    untilEnd: (requestId, orgId) =>
+      untilKnown(store.data.project(operationEnd, { requestId, orgId })),
     untilEnvironment,
     restartsListed,
     restartsWatched,
@@ -728,15 +731,14 @@ export function accountOperations(
       const requestId = await Effect.runPromise(operations.submit(intent, named));
       const answer = answerOf(requestId);
       if (
-        (intent.kind === "enable-subdomain-access" ||
-          intent.kind === "disable-subdomain-access" ||
-          intent.kind === "add-domain" ||
-          intent.kind === "remove-domain") &&
-        store.state().operations.get(requestId)?.receipt?.acceptance.kind === "accepted"
+        intent.kind === "enable-subdomain-access" ||
+        intent.kind === "disable-subdomain-access" ||
+        intent.kind === "add-domain" ||
+        intent.kind === "remove-domain"
       ) {
-        void untilEnd(requestId, intent.orgId).then((end) => {
-          if (end.stage === "done" && end.outcome === "succeeded")
-            return hqExecutor.reportAddressChange(requestId, intent);
+        const atom = store.data.project(addressWriteMade, { requestId, orgId: intent.orgId });
+        void untilKnown(atom).then((made) => {
+          if (made) return hqExecutor.reportAddressChange(requestId, intent);
         });
       }
       return answer;

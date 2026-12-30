@@ -172,7 +172,18 @@ export function holdStandingDemands(options: {
         record.shown !== true
       )
         shown.push(requestId);
-      if (stage === "done" || stage === "refused") continue;
+      if (stage === "refused") continue;
+      if (stage === "done") {
+        if (
+          (record.intent.kind === "enable-subdomain-access" ||
+            record.intent.kind === "disable-subdomain-access") &&
+          (receipt.outcome.kind === "pending" || held.has(requestId))
+        ) {
+          const { pending } = observationOf(read, kind, record.intent, receipt);
+          if (pending.length > 0) open.set(requestId, pending);
+        }
+        continue;
+      }
       const { observed, reflection, processesEnded, demands } = observationOf(
         read,
         kind,

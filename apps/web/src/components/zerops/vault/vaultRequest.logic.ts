@@ -434,8 +434,8 @@ function pressWorking(
       ? pending.pressed === "leaveEmpty"
         ? "Leaving it empty…"
         : saving
-      : pending.step === "restart"
-        ? `Restarting ${restarting ?? "it"}…`
+      : pending.step === "restart" && restarting !== null
+        ? `Restarting ${restarting}…`
         : `Telling ${mateName}…`;
   return { kind: "working", words, pressed: "main" };
 }

@@ -1,6 +1,7 @@
 import {
   makeAccountStore,
   makeHqExecutor,
+  runningScope,
   type OperationExecutor,
 } from "@t3tools/client-runtime/data";
 import { liveZerops, ORG, seedHqNavigation } from "@t3tools/client-runtime/data/fixtures";
@@ -576,7 +577,25 @@ const openAddress = { kind: "enable-subdomain-access", projectId: "p1", serviceI
 function addressAccount() {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
-  for (const input of liveZerops({ running: [] })) store.dispatch(input);
+  const service = { id: "s1", projectId: "p1", name: "web", status: "ACTIVE" } as const;
+  const live = liveZerops({ running: [], services: [{ ...service, subdomainAccess: false }] });
+  for (const input of live) store.dispatch(input);
+  const opened = () =>
+    store.dispatch({
+      kind: "rows",
+      scope: `zerops:${ORG}:project-services:p1`,
+      generation: 1,
+      method: "push",
+      via: "zerops-realtime",
+      rows: [
+        {
+          family: "service",
+          id: "s1",
+          revision: { kind: "zerops", version: 2 },
+          value: { ...service, subdomainAccess: true },
+        },
+      ],
+    });
   const writes: string[] = [];
   const reports: unknown[] = [];
   const expiresAt = "2026-12-22T11:00:00Z";
@@ -598,16 +617,6 @@ function addressAccount() {
       return new Response(null, { status: account.status });
     },
   });
-  const receipt = (requestId: string) =>
-    ({
-      requestId,
-      operationId: requestId,
-      executor: "zerops",
-      affected: [],
-      handles: [],
-      acceptance: { kind: "accepted" },
-      outcome: { kind: "succeeded", evidence: "Zerops changed the address." },
-    }) as const;
   const operations = accountOperations(store, registry, {
     hq: makeHqExecutor({
       apiOf: (org) => (org === ORG ? api : null),
@@ -615,13 +624,32 @@ function addressAccount() {
     }),
     zerops: {
       ...kitExecutors.zerops,
-      submit: (id) => {
+      submit: (id, intent) => {
         writes.push(id);
-        if (account.answer === "lost")
+        if (account.answer === "adopt") opened();
+        if (account.answer === "lost" || account.answer === "adopt")
           return Effect.fail({ outcome: "uncertain-acceptance", message: "No answer." });
-        return account.answer === "pending"
-          ? Effect.succeed({ ...receipt(id), outcome: { kind: "pending" } } as const)
-          : Effect.succeed(receipt(id));
+        const process = account.answer === "pending";
+        const domain = intent.kind === "add-domain" || intent.kind === "remove-domain";
+        const target = intent.kind === "remove-domain" ? intent.routingId : domain ? "p1" : "s1";
+        const operationId = process ? `process-${id}` : target;
+        return Effect.succeed({
+          requestId: id,
+          operationId,
+          executor: "zerops",
+          affected: [
+            {
+              family: process ? "process" : domain ? "publicRouting" : "service",
+              id: operationId,
+            },
+          ],
+          handles: domain ? [] : [operationId],
+          acceptance: { kind: "accepted" },
+          outcome:
+            process || domain
+              ? { kind: "pending" }
+              : { kind: "succeeded", evidence: "Zerops changed the address." },
+        } as const);
       },
     },
   });
@@ -629,7 +657,41 @@ function addressAccount() {
     account,
     operations,
     writes,
-    finish: (id: string) => store.dispatch({ kind: "operation-receipt", receipt: receipt(id) }),
+    opened,
+    pause: () =>
+      store.dispatch({
+        kind: "stream",
+        key: `zerops:${ORG}`,
+        now: 0,
+        event: { kind: "demand", demanded: false },
+      }),
+    resume: () => {
+      for (const input of live)
+        if (input.kind === "stream" && input.key === `zerops:${ORG}`) store.dispatch(input);
+    },
+    finish: (requestId: string, status: "FINISHED" | "FAILED" = "FINISHED") =>
+      store.dispatch({
+        kind: "rows",
+        scope: runningScope(ORG),
+        generation: 1,
+        method: "push",
+        via: "zerops-realtime",
+        rows: [
+          {
+            family: "process",
+            id: `process-${requestId}`,
+            revision: { kind: "zerops", version: 2 },
+            value: {
+              id: `process-${requestId}`,
+              status,
+              projectId: "p1",
+              serviceStackIds: ["s1"],
+              actionName: "stack.enableSubdomainAccess",
+              created: "2026-12-22T09:00:00Z",
+            },
+          },
+        ],
+      }),
     reports: async () => {
       for (let turn = 0; turn < 40; turn += 1) await Promise.resolve();
       return reports;
@@ -639,14 +701,18 @@ function addressAccount() {
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | domains: [intent.domainName] → domains: intent.keep
 it("CDS-ADDRESSES: Each successful address write tells HQ once", async () => {
-  const { account, operations, writes, finish, reports } = addressAccount();
+  const { account, operations, writes, pause, resume, opened, finish, reports } = addressAccount();
   account.answer = "pending";
   const first = await operations.submit(
     { ...openAddress, orgId: ORG },
     "00000000-0000-4000-8000-000000000001",
   );
   expect(await reports()).toEqual([]);
+  pause();
+  expect(await operations.untilEnd(first.requestId, ORG)).toEqual({ stage: "unobserved" });
+  resume();
   finish(first.requestId);
+  opened();
   account.answer = "done";
   await finishZeropsWrite(operations, ORG, openAddress);
   await operations.submit({ ...openAddress, orgId: ORG, kind: "disable-subdomain-access" });
@@ -714,6 +780,23 @@ it("CDS-ADDRESSRETRY: A lost Activity answer repeats only the report", async () 
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | attempt < 2 && ports.active?.() !== false → attempt < 2
 it("CDS-ADDRESSACCOUNT: An uncertain write and a changed account claim no address act", async () => {
+  const adopted = addressAccount();
+  adopted.account.answer = "adopt";
+  const matched = await adopted.operations.submit({ ...openAddress, orgId: ORG });
+  expect(matched.progress).toMatchObject({ stage: "done", outcome: "succeeded" });
+  expect(await adopted.reports()).toEqual([]);
+
+  const failed = addressAccount();
+  failed.account.answer = "pending";
+  const own = await failed.operations.submit({ ...openAddress, orgId: ORG });
+  failed.opened();
+  expect(failed.operations.readProgress(own.requestId)).toMatchObject({
+    stage: "done",
+    outcome: "succeeded",
+  });
+  failed.finish(own.requestId, "FAILED");
+  expect(await failed.reports()).toEqual([]);
+
   const { account, operations, finish, reports } = addressAccount();
   account.answer = "lost";
   const lost = await operations.submit({ ...openAddress, orgId: ORG });

@@ -5,13 +5,14 @@ import * as Effect from "effect/Effect";
 import { ZeropsApiError } from "../../zerops/errors.ts";
 import { liveZerops, ORG, processValue, zeropsVersion } from "../__fixtures__/account.ts";
 import { accountOf, progressOf, zeropsOperations } from "../__fixtures__/operations.ts";
-import { detailScopeOf } from "../demand.ts";
-import { runningScope } from "../families/process.ts";
+import { detailScopeOf, makeDetailDemands } from "../demand.ts";
+import { processScope, runningScope } from "../families/process.ts";
 import { projectServicesScope } from "../families/service.ts";
 import { operationEnd } from "../projections/operationEnd.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
 import { cancelBuildExecutor } from "./executors/pipelineWrites.ts";
 import { deleteServiceExecutor, enableSubdomainAccessExecutor } from "./executors/serviceWrites.ts";
+import { holdStandingDemands } from "./standing.ts";
 
 const lost = () => new ZeropsApiError("No answer.", "network");
 
@@ -169,8 +170,13 @@ it.effect(
   "OP-PROCESS-REFLECTION: Once the address process finishes, the wait depends on the service read that confirms the change",
   () =>
     Effect.gen(function* () {
-      for (const first of ["process", "refusal"] as const) {
-        const store = accountOf(liveZerops({ running: [] }));
+      for (const first of ["process", "refusal", "service"] as const) {
+        const store = accountOf(
+          liveZerops({
+            running: [],
+            services: [{ id: "s1", projectId: "p1", subdomainAccess: false }],
+          }),
+        );
         const operations = zeropsOperations(
           store,
           enableSubdomainAccessExecutor({
@@ -198,6 +204,21 @@ it.effect(
               jitter: 0,
             },
           });
+        if (first === "service") {
+          const demands = makeDetailDemands({ demanded: () => undefined });
+          const stop = holdStandingDemands({
+            store,
+            demandDetail: (demand) => demands.hold(detailScopeOf(ORG, demand)),
+            revalidate: () => {},
+          });
+          serviceRow(store, "s1", true, 2);
+          expect(end()).toMatchObject({ stage: "done", outcome: "succeeded" });
+          expect(demands.scopes()).toContain(processScope(ORG, "turn-on"));
+          finish();
+          expect(demands.scopes()).toEqual([]);
+          stop();
+          continue;
+        }
         if (first === "process") finish();
         else refuse();
         expect(end()).toBeNull();

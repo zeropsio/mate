@@ -20,9 +20,9 @@ import {
   type PublicPortRoutingValue,
 } from "../families/publicPortRouting.ts";
 import { PROJECT_ROUTINGS_LISTING } from "../families/publicRouting.ts";
-import type { OperationReceipt, ScopeKey } from "../model.ts";
+import { linkKeys, type OperationReceipt, type ScopeKey } from "../model.ts";
 import { drawnRouting, projectRoutings } from "../projections/place/applicationPlaces.ts";
-import type { ProjectionReads } from "../store.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
 import { historyHolding, settledByProcess } from "./processEnd.ts";
 
@@ -285,6 +285,21 @@ const ownRow = (kind: AddressKind, intent: object, projectId: string) => {
 /** Whether a process follows the write: its receipt is that process's. */
 const followsProcess = (receipt: OperationReceipt) =>
   receipt.affected.some(({ family }) => family === "process");
+
+/** A matching address can be another person's work. Only a direct answer names what the write affected. */
+export const addressWriteMade: Projection<{ requestId: string; orgId: string }, boolean | null> = {
+  name: "addressWriteMade",
+  keyOf: ({ requestId, orgId }) => `${orgId}:${requestId}`,
+  equals: Object.is,
+  derive: (read, { requestId, orgId }) => {
+    const receipt = read.operation(requestId)?.receipt;
+    if (receipt?.acceptance.kind !== "accepted" || receipt.affected.length === 0) return false;
+    if (read.phase(linkKeys.zerops(orgId)) === "paused") return null;
+    if (!followsProcess(receipt)) return true;
+    const end = settledByProcess(read, receipt, () => "");
+    return end === null ? null : end.kind === "succeeded";
+  },
+};
 
 /**
  * Whether Zerops changed every fact after the process the receipt follows ended, as its row
