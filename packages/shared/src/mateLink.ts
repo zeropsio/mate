@@ -1253,7 +1253,7 @@ export const KeyLinkDown = Schema.Union([
    * A delivery: the origin of the application's repository `repo` as HQ keeps it now, `null` for
    * none, replacing the one delivered before for that repository. `mode` is `github` (kept on
    * GitHub) or `follow` (kept in Mate, GitHub followed); `main` how GitHub's copy of main stands
-   * (`copying`, `copied`, `paused`, `refused`). Words a later HQ adds are read as none known.
+   * (`copying`, `copied`, `paused`, `refused`, `stopped`). Readers treat other values as unknown.
    * The Mate answers its open origin and mirror asks of `repo` from it (mate-link.md).
    */
   Schema.Struct({
