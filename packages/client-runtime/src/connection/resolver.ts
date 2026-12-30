@@ -166,6 +166,8 @@ const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")
       socketUrl: authorized.socketUrl,
       httpAuthorization: authorized.httpAuthorization,
       ...(authorized.mateEngine === undefined ? {} : { mateEngine: authorized.mateEngine }),
+      ...(authorized.sendInto === undefined ? {} : { sendInto: authorized.sendInto }),
+      ...(authorized.settle === undefined ? {} : { settle: authorized.settle }),
       target,
     } satisfies PreparedConnection;
   });

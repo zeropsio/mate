@@ -28,6 +28,7 @@ import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { AtomRegistry } from "effect/reactivity";
 
+import type { PreparedConnection } from "../connection/model.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import { EnvironmentRpcUnavailableError } from "../rpc/client.ts";
 import {
@@ -64,7 +65,10 @@ type Command<T extends ClientOrchestrationCommand["type"]> = Omit<
 export function viaEngine(
   registry: AtomRegistry.AtomRegistry,
   environmentId: string,
-  engine: (host: MateEngineHost) => Effect.Effect<EngineAcceptance, EngineOperationFailed>,
+  engine: (
+    host: MateEngineHost,
+    peer: Pick<PreparedConnection, "sendInto">,
+  ) => Effect.Effect<EngineAcceptance, EngineOperationFailed>,
 ): Effect.Effect<
   DispatchResult,
   OrchestrationDispatchCommandError | EnvironmentRpcUnavailableError | MateEngineUnsupported,
@@ -76,7 +80,7 @@ export function viaEngine(
     const route = Option.isSome(prepared)
       ? engineRouteOf(prepared.value)
       : { kind: "unknown" as const };
-    if (route.kind === "unknown")
+    if (Option.isNone(prepared) || route.kind === "unknown")
       return yield* Effect.fail(
         new EnvironmentRpcUnavailableError({
           environmentId: environmentId as never,
@@ -93,7 +97,7 @@ export function viaEngine(
           message: "This account is not ready to talk to the Mate yet.",
         }),
       );
-    const accepted = yield* engine(host).pipe(
+    const accepted = yield* engine(host, prepared.value).pipe(
       Effect.mapError((failure) =>
         failure.outcome === "unsent"
           ? new EnvironmentRpcUnavailableError({
@@ -204,7 +208,7 @@ export const engineStartTurn =
     },
     capabilitiesOf: (selection: ModelSelection) => ModelCapabilities | null = () => null,
   ) =>
-  (host: MateEngineHost) =>
+  (host: MateEngineHost, peer: Pick<PreparedConnection, "sendInto"> = {}) =>
     Effect.gen(function* () {
       const attachments = input.message.attachments.filter(isReferenced);
       if (attachments.length !== input.message.attachments.length)
@@ -221,6 +225,8 @@ export const engineStartTurn =
         .filter((line) => line.length > 0)
         .slice(0, ENGINE_SEND_CONTEXT_LIMITS.lines);
       const context = lines.length === 0 ? {} : { context: lines };
+      const asked = input.queued === true ? ("queue" as const) : ("auto" as const);
+      const into = peer.sendInto === true ? { into: asked } : {};
       const send = (commandId: string) =>
         host.operations.send({
           ...target,
@@ -235,9 +241,12 @@ export const engineStartTurn =
           ...(input.continues === undefined ? {} : { continues: RunId.make(input.continues) }),
           ...(input.taken === undefined ? {} : { taken: input.taken }),
           ...(settings === undefined ? {} : { settings }),
+          ...into,
           commandId,
         });
-      // Into the run that works, as V1 sends a message into its running turn, its pictures and files
+      // The Mate decides as it takes the message: a run that ends meanwhile costs it no second id.
+      if (peer.sendInto === true) return yield* send(input.message.messageId);
+      // A Mate from before that: into the run that works, as V1 sends a message into its running turn, its pictures and files
       // with it where the session's steer carries them; else, for a plan (the run keeps the mode it
       // began in) and for a message the person queued, as the next run: the conversation holds it
       // whatever becomes of the tab that queued it.

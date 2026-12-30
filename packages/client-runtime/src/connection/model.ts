@@ -172,6 +172,10 @@ export interface ConnectionGrant {
 export interface PreparedConnection {
   /** The engine conversation protocol reported by the Mate. */
   readonly mateEngine?: number;
+  /** The Mate's engine decides itself whether a message goes into the running work or after it. */
+  readonly sendInto?: true;
+  /** The Mate says what became of a message once and for good (`engine.settle`). */
+  readonly settle?: true;
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly httpBaseUrl: string;
@@ -184,12 +188,16 @@ export interface PreparedConnection {
   readonly target: ConnectionTarget;
 }
 
-/** The protocol reported at the HTTP door or in the admitted socket's config. */
+/** What the engine reports at the HTTP door or in the admitted socket's config. */
 export function engineProtocolEvidence(
   environment: ExecutionEnvironmentDescriptor,
-): Pick<PreparedConnection, "mateEngine"> {
-  const protocol = environment.capabilities.mateEngine?.protocol;
-  return protocol === undefined ? {} : { mateEngine: protocol };
+): Pick<PreparedConnection, "mateEngine" | "sendInto" | "settle"> {
+  const { mateEngine, sendInto, settle } = environment.capabilities;
+  return {
+    ...(mateEngine === undefined ? {} : { mateEngine: mateEngine.protocol }),
+    ...(sendInto === true ? { sendInto } : {}),
+    ...(settle === true ? { settle } : {}),
+  };
 }
 
 export type SupervisorConnectionPhase =

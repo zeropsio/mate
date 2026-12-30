@@ -104,6 +104,8 @@ export interface EngineCallWire {
           readonly continues?: RunId;
           /** The person's settings, set in the message's own step (`EngineSendInput.settings`). */
           readonly settings?: NonNullable<EngineSendInput["settings"]>;
+          /** Whether it may go into the work now running (`EngineSendInput.into`). */
+          readonly into?: NonNullable<EngineSendInput["into"]>;
         }
       | {
           readonly kind: "stop";
@@ -237,6 +239,7 @@ export function makeEngineCallWire(
               ...(command.about === undefined ? {} : { about: command.about }),
               ...(command.continues === undefined ? {} : { continues: command.continues }),
               ...(command.settings === undefined ? {} : { settings: command.settings }),
+              ...(command.into === undefined ? {} : { into: command.into }),
               ...(tag !== undefined && isPersonLocale(tag) ? { locale: tag } : {}),
             }),
           );
@@ -640,6 +643,8 @@ export function makeMateEngineOperations(options: {
         readonly continues?: RunId;
         /** The person's agent, model and mode, set in the message's own step. */
         readonly settings?: NonNullable<EngineSendInput["settings"]>;
+        /** Whether it may go into the work now running; only to a Mate that reads it. */
+        readonly into?: NonNullable<EngineSendInput["into"]>;
       },
     ) =>
       execute(
@@ -666,6 +671,7 @@ export function makeMateEngineOperations(options: {
           ...(target.about === undefined ? {} : { about: target.about }),
           ...(target.continues === undefined ? {} : { continues: target.continues }),
           ...(target.settings === undefined ? {} : { settings: target.settings }),
+          ...(target.into === undefined ? {} : { into: target.into }),
         }),
         target.commandId,
       ),

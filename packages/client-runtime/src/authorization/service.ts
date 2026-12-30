@@ -31,6 +31,8 @@ interface AuthorizedRemoteEnvironment {
   readonly httpAuthorization: PreparedHttpAuthorization;
   /** The engine conversation protocol reported by the Mate. */
   readonly mateEngine?: number;
+  readonly sendInto?: true;
+  readonly settle?: true;
 }
 
 export class RemoteEnvironmentAuthorization extends Context.Service<

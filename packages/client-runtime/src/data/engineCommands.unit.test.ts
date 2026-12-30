@@ -53,6 +53,8 @@ function rig(
   answer: (command: EngineCommand) => EngineCallResult = () => ACCEPTED,
   /** What it has answered so far, by command id. */
   answered: Readonly<Record<string, EngineCallResult>> = {},
+  /** What the Mate's engine can do beyond its protocol. */
+  can: { readonly sendInto?: true } = {},
 ) {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -77,7 +79,7 @@ function rig(
   const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {
       const prepared = yield* SubscriptionRef.make(
-        Option.some(mateEngine === undefined ? {} : { mateEngine }),
+        Option.some(mateEngine === undefined ? {} : { mateEngine, ...can }),
       );
       return yield* effect.pipe(
         Effect.provideService(EnvironmentSupervisor, {
@@ -427,6 +429,60 @@ it.effect(
         // The engine keeps the steer's refusal under the message's id: the send goes under its own.
         expect(r.calls[1]?.commandId).toBe("message-7#next");
       }
+    }),
+);
+
+// witness: packages/client-runtime/src/data/engineCommands.ts | if (peer.sendInto === true) return yield* send(input.message.messageId); → if (false) return yield* send(input.message.messageId);
+it.effect(
+  "E9-ONESEND: To a Mate that decides it, a message goes once under its own id, saying only whether it may go into the work, and a refusal starts no second send; breaks: the run ended before the steer came, and the message went again under another id",
+  () =>
+    Effect.gen(function* () {
+      const taken = { projectId: "p", taskId: "t" };
+      for (const [extra, attachments, into] of [
+        [{}, [], "auto"],
+        [{}, [picture], "auto"],
+        [{ interactionMode: "plan" }, [], "auto"],
+        [{ continues: "thread-ada/r/1" }, [], "auto"],
+        [{ taken }, [], "auto"],
+        [{ queued: true }, [], "queue"],
+      ] as const) {
+        for (const held of [SESSION(true, true), SESSION(false, false)]) {
+          const r = rig(1, () => ACCEPTED, {}, { sendInto: true });
+          r.runs([engineRun("thread-ada", 1), working("running")], held);
+          yield* r.run(
+            viaEngine(
+              r.registry,
+              ENV,
+              engineStartTurn(ENV, { ...turn(attachments), ...extra } as never),
+            ),
+          );
+          expect(r.calls).toMatchObject([
+            { kind: "send", commandId: "message-7", into, attachments },
+          ]);
+        }
+      }
+      const r = rig(
+        1,
+        () => ({ _tag: "Rejected", rejection: { reason: "run-not-running" } }) as EngineCallResult,
+        {},
+        { sendInto: true },
+      );
+      r.runs([working("running")], SESSION(true, true));
+      yield* Effect.flip(r.run(viaEngine(r.registry, ENV, engineStartTurn(ENV, turn()))));
+      expect(r.calls.map(({ commandId }) => commandId)).toEqual(["message-7"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/engineCommands.ts | const into = peer.sendInto === true ? → const into = true ?
+it.effect(
+  "E9-OLDMATE: A Mate that does not decide it is never told whether a message may go in",
+  () =>
+    Effect.gen(function* () {
+      const r = rig(1);
+      r.runs([engineRun("thread-ada", 1)], SESSION(true));
+      yield* r.run(viaEngine(r.registry, ENV, engineStartTurn(ENV, { ...turn(), queued: true })));
+      expect(r.calls).toHaveLength(1);
+      expect(r.calls[0]).not.toHaveProperty("into");
     }),
 );
 
