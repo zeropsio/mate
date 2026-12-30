@@ -105,6 +105,7 @@ const inMate = Effect.gen(function* () {
     settings: false,
     pictures: false,
     desk: false,
+    startTimedOut: false,
     standing: "unread" as TakenStanding["kind"],
     /** The take HQ has under way; it refuses a start that names another. */
     underWay: undefined as number | undefined,
@@ -133,9 +134,11 @@ const inMate = Effect.gen(function* () {
     started: (request) =>
       Ref.update(starts, (kept) => [...kept, request]).pipe(
         Effect.as(
-          starting.underWay === undefined || request.take === starting.underWay
-            ? { outcome: "kept" as const }
-            : hqConflict("not_taken_here"),
+          starting.startTimedOut
+            ? { outcome: "unreachable" as const, why: "timed out" }
+            : starting.underWay === undefined || request.take === starting.underWay
+              ? { outcome: "kept" as const }
+              : hqConflict("not_taken_here"),
         ),
       ),
     progress: () => Effect.succeed({ outcome: "kept" }),
@@ -533,17 +536,47 @@ it.effect(
       const finishing = Effect.succeed(
         new Map<string, TaskHeldByCrew>([[task.id, { hold: "works", take: 41 }]]),
       );
+      const unnumbered = yield* receive(task, finishing);
       const during = yield* receive({ ...task, take: 42 }, finishing);
       const after = yield* receive({ ...task, take: 42 }, noCrews, undefined, true);
       yield* world.settle;
-      expect([during.heard, after.heard, yield* starts]).toEqual([
+      expect([unnumbered.heard, during.heard, after.heard, yield* starts]).toEqual([
+        "not-now",
         "not-now",
         "sent",
         [
           { taskId: task.id, conversationId: mate, take: 41 },
+          { taskId: task.id, conversationId: mate, take: 41 },
           { taskId: task.id, conversationId: mate, take: 42 },
         ],
       ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | task.take !== crewHold.take → false
+it.effect(
+  "RH-CREWRETRY: A new brief waits while an earlier crew take is queued or its start report times out, then starts once the crew lets go",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive, starting } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      starting.underWay = 42;
+      starting.standing = "taken";
+      const next = { ...task, take: 42 };
+      starting.startTimedOut = true;
+      for (const { hold, take, heard } of [
+        { hold: "waits", take: 42, heard: "crew" },
+        { hold: "works", take: 42, heard: "crew" },
+        { hold: "waits", take: 41, heard: "not-now" },
+        { hold: "works", take: 41, heard: "not-now" },
+      ] as const) {
+        const held = Effect.succeed(new Map([[task.id, { hold, take }]]));
+        expect((yield* receive(next, held, undefined, true)).heard).toBe(heard);
+      }
+      starting.startTimedOut = false;
+      expect(yield* receive(next, noCrews, undefined, true)).toEqual({ heard: "sent" });
+      yield* world.settle;
+      expect(world.provider.sends).toHaveLength(1);
     }),
 );
 
