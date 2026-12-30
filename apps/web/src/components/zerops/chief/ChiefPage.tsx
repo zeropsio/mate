@@ -2,10 +2,10 @@
  * The Chief page (`/chief`), which the menu's top row opens while the person has no Chief to talk
  * to: the stage a Mate's empty conversation stands on (`MateEmptyStateView`) — the Chief's mark,
  * one headline, the sentence under it, one slot — saying what a Chief is over *Set up Chief*. The
- * press sends its Create to HQ (`chiefSetup.ts`): the button hands over to its step in place, a
- * Create HQ refused says why and offers *Try again* or *Start again*. HQ's birth stands here once it is listed
- * (`SharedBirthStage`), and once it is set up the page is the Chief's own view while its container
- * comes up (`ZeropsMateComingPage`), which hands over to its conversation.
+ * press sends its Create to HQ (`chiefSetup.ts`), and the stage becomes a coming Mate's, its one
+ * bar standing from there: here while its project is made, then in the Chief's own view
+ * (`ZeropsMateComingPage`), which hands over to its conversation. A Create HQ refused says why and
+ * offers *Try again* or *Start again*; a birth HQ stopped stands as every birth's (`SharedBirthStage`).
  */
 import {
   restartChiefSetup,
@@ -31,11 +31,6 @@ import {
   ZeropsMateComingPage,
 } from "../ZeropsMateComingPage";
 import { MateEmptyStateView, type MateEmptyComing } from "../ZeropsMateEmptyState";
-import {
-  CHIEF_SETUP_DOING,
-  CHIEF_SETUP_ESTIMATE_MS,
-  chiefSetupSteps,
-} from "~/zerops/chiefSetup.logic";
 import { ChiefLeads, type LedMate } from "./ChiefLeads";
 import { CHIEF_IS, chiefPageView, type ChiefPageView } from "./chiefTop.logic";
 import { Text } from "~/components/ui/text";
@@ -56,8 +51,14 @@ export function ChiefPage() {
   const { setup, startedAtMs } = useChiefSetup();
   const mates = useMyMateFaces();
   const create = useOrgOffers()("create_app");
-  const view = chiefPageView({ own, setup, mayCreate: create.kind !== "refused" });
-  if (birth !== undefined) return <SharedBirthStage birth={birth} />;
+  const view = chiefPageView({
+    own,
+    setup,
+    pressedAt: startedAtMs,
+    birth,
+    mayCreate: create.kind !== "refused",
+  });
+  if (view.kind === "birth") return <SharedBirthStage birth={view.birth} />;
   if (view.kind === "coming")
     return <ZeropsMateComingPage key={view.projectId} projectId={view.projectId} holdScreenLease />;
   return (
@@ -71,7 +72,6 @@ export function ChiefPage() {
             onAgain={tryChiefSetupAgain}
             onSetUp={startChiefSetup}
             onStartAgain={restartChiefSetup}
-            startedAtMs={startedAtMs}
             view={view}
           />
         )}
@@ -90,16 +90,13 @@ export function ChiefStage({
   onSetUp,
   onAgain,
   onStartAgain,
-  startedAtMs = null,
 }: {
-  readonly view: Exclude<ChiefPageView, { kind: "reading" | "coming" }>;
+  readonly view: Exclude<ChiefPageView, { kind: "reading" | "birth" | "coming" }>;
   /** The person's own Mates: whom the offer draws the Chief over. */
   readonly mates: ReadonlyArray<LedMate>;
   readonly onSetUp: () => void;
   readonly onAgain: () => void;
   readonly onStartAgain: (birthId: string) => void;
-  /** When this tab pressed *Set up Chief*: the row's clock; `null` when unknown. */
-  readonly startedAtMs?: number | null;
 }) {
   const coming = ((): MateEmptyComing => {
     switch (view.kind) {
@@ -128,55 +125,47 @@ export function ChiefStage({
             </ArrivalSwap>
           ),
         };
-      case "steps": {
-        const stopped = view.setup.phase === "failed";
-        const action = view.setup.phase === "failed" ? view.setup.action : null;
-        const again = action === "try-again";
-        const steps = chiefSetupSteps(view.setup);
-        const on = steps.findIndex((step) => step.state === "active" || step.state === "failed");
-        const at = on === -1 ? steps.length - 1 : on;
+      case "making":
         return {
-          kind: stopped ? "failed" : "coming",
-          face: stopped ? "needs" : "working",
-          headline: stopped ? "Setting up your Chief stopped." : "Setting up your Chief.",
-          sentence: stopped
-            ? again
-              ? "Try again asks for the same Chief. Only one is ever made."
-              : undefined
-            : "Chief comes up on its own, whether this tab stays open or not.",
+          kind: "coming",
+          step: "creating",
+          since: view.since ?? undefined,
+          pressed: true,
+          below: null,
+        };
+      case "refused": {
+        const { action, birthId, reason } = view.setup;
+        const again = action === "try-again";
+        return {
+          kind: "failed",
+          face: "needs",
+          headline: "Setting up your Chief stopped.",
+          sentence: again ? "Try again asks for the same Chief. Only one is ever made." : undefined,
           pressed: true,
           below: (
-            <ArrivalSwap id="steps" kind="slot">
+            <ArrivalSwap id="refused" kind="slot">
               <div className="w-full max-w-md text-start" data-zerops-surface="chief-setup">
                 <Progress
-                  at={at}
-                  estimateMs={CHIEF_SETUP_ESTIMATE_MS}
-                  identity={view.setup.birthId}
+                  at={0}
+                  identity={birthId}
                   label="Setting up your Chief"
-                  startedAtMs={startedAtMs}
-                  steps={CHIEF_SETUP_DOING}
-                  view={
-                    stopped
-                      ? {
-                          state: "failed",
-                          cause: `${CHIEF_SETUP_DOING[at]} stopped. ${steps[at]?.detail ?? ""}`,
-                          ...(action !== null
-                            ? {
-                                action: (
-                                  <Button
-                                    onClick={
-                                      again ? onAgain : () => onStartAgain(view.setup.birthId)
-                                    }
-                                    size="sm"
-                                  >
-                                    {again ? "Try again" : "Start again"}
-                                  </Button>
-                                ),
-                              }
-                            : {}),
-                        }
-                      : undefined
-                  }
+                  steps={["Making its workspace"]}
+                  view={{
+                    state: "failed",
+                    cause: `Making its workspace stopped. ${reason}`,
+                    ...(action === null
+                      ? {}
+                      : {
+                          action: (
+                            <Button
+                              onClick={again ? onAgain : () => onStartAgain(birthId)}
+                              size="sm"
+                            >
+                              {again ? "Try again" : "Start again"}
+                            </Button>
+                          ),
+                        }),
+                  }}
                 />
               </div>
             </ArrivalSwap>

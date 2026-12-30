@@ -8,7 +8,9 @@ import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 
 import {
+  acceptedSignInStopped,
   agentSignInStanding,
+  finishesSignIn,
   leavingEnds,
   returnsTo,
   type AgentSignInStanding,
@@ -175,7 +177,44 @@ it("ZV555: An agent's own standing answers each sign-in state its card row shows
   }
 });
 
-// witness: packages/client-runtime/src/zerops/agentLogin.ts | agent.login.startedBy === viewer && → true &&
+// witness: packages/client-runtime/src/zerops/agentLogin.ts | agent.credPresent === true && → true &&
+it("ZV-FINISHES: A sign-in its provider accepted is being finished for the person who made it until the Mate says its check or its registration stopped, its agent refused it, or it was signed out, and a stopped one opens for them again; breaks: a person who just signed in sees nothing happen for seconds, or waits for ever on a sign-in that stopped", () => {
+  const [me, another] = [ZeropsUserId.make("u-me"), ZeropsUserId.make("u-another")];
+  const accepted = {
+    agentId: "claude-code" as const,
+    credPresent: true,
+    providerAuth: "unknown" as const,
+    login: {
+      phase: "succeeded" as const,
+      startedAt: DateTime.makeUnsafe("2026-12-30T10:00:05Z"),
+      startedBy: me,
+    },
+  };
+  const checked = { status: "unknown", checkedAt: 1 } as const;
+  // What the Mate says of the login, whether it is being finished, and whether it opens again.
+  const rows = [
+    [accepted, true, null],
+    [{ ...accepted, verification: { status: "checking" } }, true, null],
+    [{ ...accepted, registration: { status: "accepted" } }, true, null],
+    [
+      { ...accepted, providerAuth: "unauthenticated", verification: { status: "checking" } },
+      true,
+      null,
+    ],
+    [{ ...accepted, providerAuth: "unauthenticated" }, false, null],
+    [{ ...accepted, credPresent: false }, false, null],
+    [{ ...accepted, login: { ...accepted.login, phase: "verifying-code" } }, false, "claude-code"],
+    [{ ...accepted, verification: checked }, false, "claude-code"],
+    [{ ...accepted, registration: { status: "failed" } }, false, "claude-code"],
+  ] as const;
+  expect(rows.map(([agent]) => [finishesSignIn([agent], me), returnsTo([agent], me)])).toEqual(
+    rows.map(([, finishes, opens]) => [finishes, opens]),
+  );
+  expect(finishesSignIn([accepted], another)).toBe(false);
+  expect(acceptedSignInStopped(accepted)).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/agentLogin.ts | agent.login?.startedBy === viewer && → true &&
 it("ZV-RETURN: A person coming back finds their own sign-in open where they left it, running or failed, until they put it away, and never another member's; breaks: a reload in the middle of a sign-in shows the first choice again without a word", () => {
   const [me, another] = [ZeropsUserId.make("u-me"), ZeropsUserId.make("u-another")];
   const claude = (phase: ZeropsAgentLoginState["phase"], startedBy?: ZeropsUserId) => [

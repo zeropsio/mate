@@ -94,6 +94,7 @@ export const matePageFixtures = {
     draft: null,
   }),
   "sign-in": signIn(),
+  "signed-in": { ...signIn(), props: { ...signIn().props, settles: true } },
   watcher: signIn(true),
   "waiting-for-operator": fixture({ kind: "waiting-for-operator", draft: null }),
   ready: fixture({ kind: "ready", conversation: draft, draft }),

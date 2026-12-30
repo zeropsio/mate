@@ -2,7 +2,7 @@ import { classifyZeropsAgentAuth } from "@t3tools/shared/zeropsAgentAuth";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { placementsScope, type MatePartsValue } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
-import { loginInFlight } from "../../../zerops/agentLogin.ts";
+import { finishesSignIn, loginInFlight } from "../../../zerops/agentLogin.ts";
 import {
   mateSignInStanding,
   UNKNOWN_MATE_SIGN_IN,
@@ -92,6 +92,7 @@ export const mateSignIn: Projection<
       identity: overview?.identity,
       logins: overview?.logins,
       signingIn,
+      finishes: finishesSignIn(snapshot?.agents ?? [], key.viewer),
     });
     const up = mateAwake(mateComputerOf(read, key), overview?.presence?.online === true);
     return asksViewerToSignIn(standing, up) ? { ...standing, asksViewer: true } : standing;

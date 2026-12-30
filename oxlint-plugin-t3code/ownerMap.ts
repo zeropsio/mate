@@ -2580,6 +2580,22 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useMateGroup` from `zerops/useMateGroup.ts`, `useMateWork` from `zerops/useMateWork.ts`",
   },
   {
+    // Seconds pass between the provider's yes and HQ's word: the Mate checks the login and
+    // registers it with Zerops, and either may stop.
+    concept: "what became of a sign-in its provider accepted",
+    owner: [`${RUNTIME}/agentLogin.ts`],
+    answer: ["finishesSignIn", "acceptedSignInStopped"],
+    derive: [],
+    read: "`finishes` of the Mate's sign-in verdict (`useMateSignIn`); `acceptedSignInStopped` on a sign-in's card",
+  },
+  {
+    // A running birth is a coming Mate's one bar, whatever HQ offers on it meanwhile.
+    concept: "what the Chief page shows, from its offer to its conversation",
+    owner: [`${WEB}/components/zerops/chief/chiefTop.logic.ts`],
+    answer: ["chiefPageView", "ChiefPageView"],
+    derive: [],
+  },
+  {
     concept: "an application's births as its deletion reads them",
     owner: [`${PROJECTIONS}/birthProgress.ts`, `${WEB}/zerops/sharedBirths.ts`],
     answer: ["appBirthsOf", "useAppBirths"],

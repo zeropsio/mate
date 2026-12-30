@@ -15,6 +15,7 @@ import {
 } from "../settings/teamMember.logic.ts";
 import { teamMemberChange } from "../settings/teamSettings.logic.ts";
 import { newProjectIntent, type NewProjectAsk } from "../../zerops/newProjectBirth.ts";
+import type { SharedBirth } from "@t3tools/client-runtime/data";
 import { chiefOverviewWay, chiefPageView } from "./chief/chiefTop.logic.ts";
 import { accessChanges, hqProjectsChanges } from "@t3tools/client-runtime/zerops/projectPeople";
 
@@ -138,11 +139,65 @@ it("MN55: Only a Chief's Create is placed as a Chief; breaks: Set up Chief makes
 // witness: apps/web/src/components/zerops/chief/chiefTop.logic.ts | if (own !== null) return { kind: "coming", projectId: own }; → if (own === "never") return { kind: "coming", projectId: own };
 it("MN56: The Chief page offers Set up Chief only to a person known to have none, shows one they have coming, and holds its frame while that is unknown; breaks: a person with a Chief is offered a second", () => {
   const view = (own: string | null | undefined) =>
-    chiefPageView({ own, setup: { phase: "idle" }, mayCreate: true });
+    chiefPageView({
+      own,
+      setup: { phase: "idle" },
+      pressedAt: null,
+      birth: undefined,
+      mayCreate: true,
+    });
   expect([view(null), view("p1"), view(undefined)]).toEqual([
     { kind: "offer", blocked: undefined },
     { kind: "coming", projectId: "p1" },
     { kind: "reading" },
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/chief/chiefTop.logic.ts | if (birth.projectId !== null) return → if (birth.projectId === "never") return
+it("MN-CHIEFBIRTH: A Chief being set up stands as one coming Mate from its press to its conversation: made here until its project is, then on the Chief's own page, and as its birth's stage only where HQ stopped it or takes it back; breaks: the page goes through several screens and a Delete comes and goes while nothing is asked", () => {
+  const startedAt = 1_000;
+  const birth = (change: Partial<SharedBirth>): SharedBirth => ({
+    id: "b1",
+    appId: "app",
+    appName: "Chief · Ada",
+    face: "slate:squircle",
+    chief: true,
+    projectId: null,
+    importProcessId: null,
+    intent: undefined,
+    startedAt,
+    progress: { phase: "creating-project", next: { kind: "wait", for: "hq" }, reason: null },
+    state: "running",
+    offers: [],
+    deletes: "birth",
+    ...change,
+  });
+  const view = (given: SharedBirth | undefined, pressedAt: number | null = null) =>
+    chiefPageView({
+      own: null,
+      setup: { phase: "running", birthId: "b1" },
+      pressedAt,
+      birth: given,
+      mayCreate: true,
+    });
+  const stopped = birth({ state: "failed" });
+  const takenBack = birth({
+    progress: { phase: "deleting-project", next: { kind: "wait", for: "hq" }, reason: null },
+  });
+  expect([
+    view(undefined, 900),
+    view(birth({}), 900),
+    view(birth({})),
+    view(birth({ projectId: "p1" }), 900),
+    view(stopped),
+    view(takenBack),
+  ]).toEqual([
+    { kind: "making", since: 900 },
+    { kind: "making", since: 900 },
+    { kind: "making", since: startedAt },
+    { kind: "coming", projectId: "p1" },
+    { kind: "birth", birth: stopped },
+    { kind: "birth", birth: takenBack },
   ]);
 });
 

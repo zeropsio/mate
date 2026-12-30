@@ -180,6 +180,8 @@ export function agentSignInSteps(input: {
    * its reason, or holds the attempt no longer (it restarted), without one.
    */
   readonly over?: { readonly why: string | undefined } | undefined;
+  /** Why the attempt, accepted, still signs nobody in (`acceptedSignInStopped`). */
+  readonly stopped?: string | undefined;
   /** The person pressed *Open* on this attempt. */
   readonly opened: boolean;
   /** The Mate takes a pasted code in a field (`agentLoginCode`). */
@@ -198,7 +200,10 @@ export function agentSignInSteps(input: {
     input.sent.attempt === DateTime.toEpochMillis(login.startedAt)
       ? input.sent.code
       : undefined;
-  if (login?.phase === "succeeded") return { kind: "signed-in" };
+  if (login?.phase === "succeeded")
+    return input.stopped === undefined
+      ? { kind: "signed-in" }
+      : { kind: "failed", why: sentence(input.stopped) };
   if (login?.phase === "cancelled") return { kind: "failed", why: SIGN_IN_STOPPED_LINE };
   if (login === undefined && input.over !== undefined) {
     const why = input.over.why?.trim() ?? "";

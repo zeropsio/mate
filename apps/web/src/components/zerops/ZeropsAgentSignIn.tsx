@@ -22,6 +22,7 @@ import { useProjection } from "~/zerops/accountData";
  */
 import { useAtomValue } from "@effect/atom-react";
 import {
+  acceptedSignInStopped,
   loginFor,
   returnsTo,
   zeropsAgentAuthView,
@@ -563,6 +564,7 @@ function OpenCard({
     agentId,
     login: attempt,
     over,
+    stopped: acceptedSignInStopped(agent),
     opened,
     codeField,
     sent: sentTo,

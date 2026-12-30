@@ -10,7 +10,6 @@
  * same birth id: only one is ever made.
  */
 import { birthStopped, type SharedBirth } from "@t3tools/client-runtime/data";
-import type { BirthLineStep } from "@t3tools/client-runtime/zerops/birthProgress";
 import { createRefusalWay, type NewProjectFailure } from "./newProjectBirth";
 
 export type ChiefSetup =
@@ -85,30 +84,6 @@ export function chiefSetupAfter(setup: ChiefSetup, event: ChiefSetupEvent): Chie
         : setup;
     case "start-again":
       return setup.phase === "failed" && setup.action === "start-again" ? CHIEF_SETUP_IDLE : setup;
-  }
-}
-
-/** The one step this tab shows: its Create, until HQ's birth states the rest. */
-const STEP = { id: "project", label: "Its workspace", doing: "Making its workspace" } as const;
-
-/** Each step's words while it runs, in order: the progress row's steps. */
-export const CHIEF_SETUP_DOING: ReadonlyArray<string> = [STEP.doing];
-
-/** The setup's own steps as measured (about two minutes): what its row promises. */
-export const CHIEF_SETUP_ESTIMATE_MS = 135_000;
-
-/** The dialog's steps, each waiting, active, done or failed with its reason. */
-export function chiefSetupSteps(setup: ChiefSetup): ReadonlyArray<BirthLineStep> {
-  const { id, label } = STEP;
-  switch (setup.phase) {
-    case "idle":
-      return [{ id, label, state: "waiting" }];
-    case "running":
-      return [{ id, label, state: "active", detail: STEP.doing }];
-    case "failed":
-      return [{ id, label, state: "failed", detail: setup.reason }];
-    case "done":
-      return [{ id, label, state: "done" }];
   }
 }
 

@@ -701,6 +701,8 @@ function ArrivalComposition({
           // Where a New project's Create carries its first Mate's face (`mate-birth`).
           data-mate-stage-face=""
           greets="detail"
+          // Said here: the opening's stage draws this face from the shell, outside its page.
+          mark={mate.chief === true ? true : undefined}
           onRestartCycle={onRestartCycle}
           cues={stoodUp === undefined ? undefined : [stoodUp]}
           paces={pacing && pace}

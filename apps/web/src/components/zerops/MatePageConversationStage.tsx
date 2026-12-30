@@ -20,11 +20,21 @@ export interface MatePageConversationStageProps {
   readonly focusOnArrival?: boolean;
   readonly refusal?: string | undefined;
   readonly arrivalView?: MateEmptyComing | null;
+  /** Its sign-in is in, and nothing is asked until its conversation takes the page. */
+  readonly settles?: boolean;
   /** The page holds the conversation already: nothing is waited for. */
   readonly held?: boolean;
   /** Nothing was asked yet: its question stands over its box, no conversation is outlined. */
   readonly nothingAsked?: boolean;
 }
+
+/** Signed in, at work on what is left before its conversation: a wait of its own, paced from here. */
+const SETTLING: NonNullable<MatePageConversationStageProps["arrivalView"]> = {
+  kind: "coming",
+  face: "working",
+  step: "opening",
+  below: null,
+};
 
 /** The Mate page's stage stays visible through every step of opening its conversation. */
 export function MatePageConversationStage({
@@ -36,7 +46,8 @@ export function MatePageConversationStage({
   onRetry,
   focusOnArrival,
   refusal,
-  arrivalView,
+  arrivalView = null,
+  settles = false,
   held = false,
   nothingAsked = false,
 }: MatePageConversationStageProps) {
@@ -77,7 +88,9 @@ export function MatePageConversationStage({
     );
   }
 
-  const signIn = opening.kind === "needs-sign-in";
+  const signIn = opening.kind === "needs-sign-in" && !settles;
+  const coming = arrivalView === null || arrivalView.kind === "coming";
+  const board = signIn ? null : settles && coming ? SETTLING : arrivalView;
   return (
     <ConversationOpeningStage
       name={name}
@@ -87,9 +100,9 @@ export function MatePageConversationStage({
       nothingAsked={nothingAsked}
       refusal={refusal}
     >
-      {signIn || arrivalView != null ? (
+      {signIn || board !== null ? (
         <MateEmptyStateView
-          coming={arrivalView ?? null}
+          coming={board}
           focusOnArrival={focusOnArrival ?? false}
           mate={mate}
           phase={signIn ? empty.phase : null}

@@ -9,6 +9,7 @@ export default {
       shows: "starting-first-conversation",
     },
     { id: "sign-in", label: "Connect a provider from an existing Mate", shows: "needs-sign-in" },
+    { id: "signed-in", label: "Signed in, its Mate finishing it", shows: "needs-sign-in" },
     { id: "watcher", label: "The operator needs to sign in", shows: "needs-sign-in" },
     {
       id: "waiting-for-operator",

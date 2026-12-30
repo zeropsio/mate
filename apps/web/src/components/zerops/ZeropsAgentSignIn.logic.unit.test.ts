@@ -56,6 +56,12 @@ it("MN-START-ENDS: A sign-in a card started ends in words and a way to try again
     why: "The sign-in didn't finish.",
   });
   expect(agentSignInSteps({ ...card, login: undefined }).kind).toBe("steps");
+  // Accepted by its provider, then not taken by Zerops.
+  const accepted = login("succeeded", "2026-11-20T10:00:05Z");
+  expect(agentSignInSteps({ ...card, login: accepted }).kind).toBe("signed-in");
+  expect(
+    agentSignInSteps({ ...card, login: accepted, stopped: "Signed in — registration failed" }),
+  ).toEqual({ kind: "failed", why: "Signed in — registration failed." });
 });
 
 // witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | opensByItself: flow !== "type" → opensByItself: flow !== "confirm"

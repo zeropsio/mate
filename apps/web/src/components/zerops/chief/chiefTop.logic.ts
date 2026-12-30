@@ -7,6 +7,7 @@
  * Chief at rest is its name alone. While it is set up, the line is its setup's; before that the
  * half offers it (`chiefTopShown`).
  */
+import { birthPresentation, type SharedBirth } from "@t3tools/client-runtime/data";
 import type { OwnChief } from "@t3tools/client-runtime/zerops/chief";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
@@ -87,9 +88,13 @@ export type ChiefPageView =
   | { readonly kind: "reading" }
   /** What a Chief is, and *Set up Chief* — held, saying why, where it cannot start. */
   | { readonly kind: "offer"; readonly blocked: string | undefined }
-  /** The setup's steps, running or stopped. */
-  | { readonly kind: "steps"; readonly setup: Exclude<ChiefSetup, { phase: "idle" | "done" }> }
-  /** Set up: its container comes up, and the page hands over to its conversation. */
+  /** Pressed: its project is being made, by this tab's Create and then by HQ's birth of it. */
+  | { readonly kind: "making"; readonly since: number | null }
+  /** Its Create stopped: why, and its way on. */
+  | { readonly kind: "refused"; readonly setup: Extract<ChiefSetup, { phase: "failed" }> }
+  /** HQ stopped its birth, or takes back what it made, before its project stood: the birth's stage. */
+  | { readonly kind: "birth"; readonly birth: SharedBirth }
+  /** Its project stands: the Chief comes up there as any Mate, up to its conversation. */
   | { readonly kind: "coming"; readonly projectId: string };
 
 const MAY_NOT_CREATE = "Only someone who may create projects in this organization can set one up.";
@@ -97,11 +102,22 @@ const MAY_NOT_CREATE = "Only someone who may create projects in this organizatio
 export function chiefPageView(input: {
   readonly own: OwnChief;
   readonly setup: ChiefSetup;
+  /** When this tab pressed *Set up Chief*; `null` when it did not. */
+  readonly pressedAt: number | null;
+  /** HQ's open birth of the person's Chief: once listed, it says where the setup stands. */
+  readonly birth: SharedBirth | undefined;
   /** The person may make the project a Chief lives in (HQ's `create_app`). */
   readonly mayCreate: boolean;
 }): ChiefPageView {
-  const { setup, own } = input;
-  if (setup.phase === "running" || setup.phase === "failed") return { kind: "steps", setup };
+  const { setup, own, birth, pressedAt } = input;
+  if (birth !== undefined) {
+    if (birth.projectId !== null) return { kind: "coming", projectId: birth.projectId };
+    return birthPresentation(birth).step === undefined
+      ? { kind: "birth", birth }
+      : { kind: "making", since: pressedAt ?? birth.startedAt };
+  }
+  if (setup.phase === "running") return { kind: "making", since: pressedAt };
+  if (setup.phase === "failed") return { kind: "refused", setup };
   if (setup.phase === "done") return { kind: "coming", projectId: setup.projectId };
   if (own === undefined) return { kind: "reading" };
   if (own !== null) return { kind: "coming", projectId: own };

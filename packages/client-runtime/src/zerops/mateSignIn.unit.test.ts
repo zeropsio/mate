@@ -20,6 +20,7 @@ const input = {
   automated: false,
   identity: needed,
   signingIn: false,
+  finishes: false,
 } as const;
 
 const signedOut = {

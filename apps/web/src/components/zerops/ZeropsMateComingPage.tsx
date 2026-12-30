@@ -383,30 +383,34 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
       />
     );
   return (
-    <MateComingFrame header={<MateComingHeader mate={{ ...mate, projectUrl: undefined }} />}>
-      <MateEmptyStateView
-        coming={{
-          kind: attention ? "failed" : "coming",
-          since: birth.startedAt,
-          // On its way, its step stands over its bar; stopped or being deleted, HQ's line says why.
-          ...(step === undefined
-            ? {
-                headline: presentation.headline ?? mate.name,
-                sentence: presentation.line,
-              }
-            : { step }),
-          severity: attention ? "attention" : "info",
-          below: birthBelow(false),
-        }}
-        focusOnArrival
-        mate={mate}
-        phase={null}
-        signIn={null}
-        signInStanding={null}
-        unknown={null}
-      />
-      {actions.dialogs}
-    </MateComingFrame>
+    // The person's Chief wears the product's mark at every stop of its setup.
+    <MateFaceAsMark.Provider value={birth.chief === true}>
+      <MateComingFrame header={<MateComingHeader mate={{ ...mate, projectUrl: undefined }} />}>
+        <MateEmptyStateView
+          coming={{
+            kind: attention ? "failed" : "coming",
+            since: birth.startedAt,
+            // On its way, its step stands over its bar; stopped or being deleted, HQ's line says why.
+            ...(step === undefined
+              ? {
+                  headline: presentation.headline ?? mate.name,
+                  sentence: presentation.line,
+                }
+              : { step }),
+            severity: attention ? "attention" : "info",
+            // On its way it asks nothing: its verbs come with a stop.
+            below: attention ? birthBelow(false) : null,
+          }}
+          focusOnArrival
+          mate={mate}
+          phase={null}
+          signIn={null}
+          signInStanding={null}
+          unknown={null}
+        />
+        {actions.dialogs}
+      </MateComingFrame>
+    </MateFaceAsMark.Provider>
   );
 }
 
@@ -499,10 +503,6 @@ function ExistingMateComingPage({
 }) {
   const openBirth = birth.kind === "open" ? birth.birth : undefined;
   const birthStartedAt = openBirth?.startedAt;
-  // The birth's start, kept while this page stands: HQ ends the birth at the Mate's hello, and the
-  // conversation still opens after it on the same clock.
-  const [setupClock, setSetupClock] = useState(birthStartedAt);
-  if (birthStartedAt !== undefined && birthStartedAt !== setupClock) setSetupClock(birthStartedAt);
   const navigate = useNavigate();
   const router = useRouter();
   const prepareDraft = useNewThreadHandler();
@@ -542,6 +542,11 @@ function ExistingMateComingPage({
     () => (birthReady ? undefined : madeOf(creations, projectId)),
     [birthReady, creations, projectId],
   );
+  // One clock while this page stands: from this tab's press, else its birth's start. HQ ends the
+  // birth at the Mate's hello, and its conversation still opens after it.
+  const [setupClock, setSetupClock] = useState<number>();
+  const beganAt = made?.startedAt ?? birthStartedAt;
+  if (setupClock === undefined && beganAt !== undefined) setSetupClock(beganAt);
   // The platform's verdict on its creation, read while it may still be refused (H20).
   const verdicts = useProjectCreations(arrivalCandidates);
   const deletion = candidate === undefined ? undefined : mateDeletionOfProject(candidate.project);
@@ -674,7 +679,8 @@ function ExistingMateComingPage({
   // Who its stage draws: nobody while nothing names it — the face's seat held empty, never a face
   // its name's arrival replaces.
   const shownMate = mate.name === "" ? null : mate;
-  const isChief = mate.chief === true || ownChief === projectId;
+  // Its birth says so before HQ's list of the person's Mates does.
+  const isChief = mate.chief === true || openBirth?.chief === true || ownChief === projectId;
 
   // Up: its main conversation, read live, and its agents' sign-in — what the conversation paints
   // first, painted here first. Its environment is the one its machine opens, or its row's once
@@ -717,10 +723,16 @@ function ExistingMateComingPage({
     threadRef: openingThread,
     projectId,
   });
+  const asksSignIn = opening.kind === "needs-sign-in";
+  const [askedSignIn, setAskedSignIn] = useState(false);
+  if (asksSignIn && !askedSignIn) setAskedSignIn(true);
+  // From its sign-in accepted to its conversation: the Mate checks and registers the login, HQ
+  // says so, and its conversation is made ready. Its bar stands through all of it.
+  const settles = asksSignIn ? "finishes" in signIn : askedSignIn;
   const detail = useThreadDetail(threadRef);
   const projects = useProjects();
   const conversationProject = projects.find((project) => project.environmentId === environmentId);
-  const fromBirth = setupClock !== undefined || made !== undefined;
+  const fromBirth = setupClock !== undefined;
   // The Mate on screen: its socket goes first, though this path names no environment.
   usePreferredConnection(showingDeletion ? null : environmentId);
   const listed = useAtomValue(
@@ -955,7 +967,7 @@ function ExistingMateComingPage({
                   headline: mate.name,
                 }
               : { kind: shown.kind, step: shown.kind === "coming" ? shown.step : undefined }),
-            ...(shown.kind === "coming" && shown.since !== undefined ? { since: shown.since } : {}),
+            since: setupClock ?? (shown.kind === "coming" ? shown.since : undefined),
             pressed: made !== undefined,
             sentence: arrivalWords.secondary,
             below: (
@@ -1106,6 +1118,7 @@ function ExistingMateComingPage({
       opening.kind === "starting-first-conversation" ||
       opening.kind === "ready") &&
     shown === undefined &&
+    !settles &&
     page?.kind !== "unreachable" &&
     page?.kind !== "no-container";
   // What the Mate is on, as its menu row says it: its conversation's own once its conversations
@@ -1401,7 +1414,9 @@ function ExistingMateComingPage({
           <MatePageConversationStage
             opening={opening}
             name={named.name}
-            mate={shownMate === null ? null : { ...shownMate, connected: stageAwake }}
+            mate={
+              shownMate === null ? null : { ...shownMate, connected: stageAwake, chief: isChief }
+            }
             refusal={linkVoice.surface === "none" ? undefined : linkVoice.refusal}
             empty={empty}
             offer={offer}
@@ -1412,7 +1427,11 @@ function ExistingMateComingPage({
                 mateFeeds?.retry({ family: "mateAgentAuth", environmentId, input: {} });
               changeOpening({ kind: "retry" });
             }}
-            arrivalView={opening.kind === "link" && !linkOnlyOpening ? view : null}
+            // Coming up, one bar stands through every step to its sign-in or its conversation.
+            arrivalView={
+              shown !== undefined || (opening.kind === "link" && !linkOnlyOpening) ? view : null
+            }
+            settles={settles}
             held={conversationHeld}
             nothingAsked={nothingAsked}
           />

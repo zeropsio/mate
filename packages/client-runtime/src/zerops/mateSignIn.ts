@@ -58,6 +58,8 @@ export type MateSignInStanding =
     | (SignInStandingBase & {
         readonly kind: "signing-in" | "needs-sign-in";
         readonly need: "first-sign-in" | "sign-in-again";
+        /** The reader's own sign-in was accepted and the Mate finishes it (`finishesSignIn`). */
+        readonly finishes?: true;
       })
   ) & {
     /**
@@ -83,6 +85,8 @@ export function mateSignInStanding(input: {
   readonly identity: Pick<OverviewIdentity, "signIn" | "runsWithoutSignIn"> | undefined;
   readonly logins: Readonly<Record<string, MateSignInLogin>> | undefined;
   readonly signingIn: boolean;
+  /** The reader's own sign-in was accepted and is being finished (`finishesSignIn`). */
+  readonly finishes: boolean;
 }): MateSignInStanding {
   const logins = Object.entries(input.logins ?? {});
   const recorded = recordedAgentSignIns(input.logins, input.signers);
@@ -123,6 +127,7 @@ export function mateSignInStanding(input: {
     canSignIn,
     waitsOnViewer,
     need,
+    ...(input.finishes ? { finishes: true as const } : {}),
   };
 }
 

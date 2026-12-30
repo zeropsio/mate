@@ -32,7 +32,15 @@ it("MN360: Start again returns a definitely refused Chief setup to its initial o
     });
     expect(chiefSetupAfter(refused, { type: "again" })).toBe(refused);
     const idle = chiefSetupAfter(refused, { type: "start-again" });
-    expect(chiefPageView({ own: null, setup: idle, mayCreate: true })).toEqual({
+    expect(
+      chiefPageView({
+        own: null,
+        setup: idle,
+        pressedAt: null,
+        birth: undefined,
+        mayCreate: true,
+      }),
+    ).toEqual({
       kind: "offer",
       blocked: undefined,
     });

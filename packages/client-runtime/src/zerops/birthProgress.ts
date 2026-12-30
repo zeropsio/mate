@@ -1,6 +1,5 @@
 /**
- * What a Mate's view reads of its birth: the runtimes its workspace brings, and the step a setup's
- * line draws (`chiefSetupSteps`).
+ * What a Mate's view reads of its birth: the runtimes its workspace brings.
  *
  * @module birthProgress
  */
@@ -17,17 +16,6 @@ export interface BirthRuntimeFact {
   readonly role: RecipeRuntimeRole;
   /** The service, once the project lists it. */
   readonly service?: { readonly id: string; readonly status: ServiceStatus };
-}
-
-export type BirthStepState = "waiting" | "active" | "done" | "failed";
-
-/** A step a setup's line draws. */
-export interface BirthLineStep {
-  readonly id: string;
-  readonly label: string;
-  readonly state: BirthStepState;
-  /** A person-readable sentence for the active or failed step. */
-  readonly detail?: string;
 }
 
 /**

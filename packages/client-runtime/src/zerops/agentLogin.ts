@@ -156,6 +156,12 @@ const CHECK_AGAIN = {
   action: "check-again",
   actionLabel: "Check again",
 } as const;
+const REGISTER_AGAIN = {
+  label: "Signed in — registration failed",
+  tone: "failed",
+  action: "register-again",
+  actionLabel: "Register again",
+} as const;
 
 /** An agent's own row: what the card lists for it. */
 function agentAuthPresentation(
@@ -172,13 +178,7 @@ function agentAuthPresentation(
     };
   if (agent.verification?.status === "unknown" && agent.verification.checkedAt !== undefined)
     return CHECK_AGAIN;
-  if (agent.registration?.status === "failed")
-    return {
-      label: "Signed in — registration failed",
-      tone: "failed",
-      action: "register-again",
-      actionLabel: "Register again",
-    };
+  if (agent.registration?.status === "failed") return REGISTER_AGAIN;
   if (state === "registering" && agent.registration?.status === "accepted")
     return { label: "Registration accepted", tone: "off", action: "registering" };
   if (state === "reconnect" || state === "needs-reauth")
@@ -348,21 +348,56 @@ export const leavingEnds = (
   viewer: ZeropsUserId | undefined,
 ): boolean => loginFor(login, viewer) === login && login?.phase !== "succeeded";
 
+/** A login the provider accepted, still to be checked, registered with Zerops and told to HQ. */
+type AcceptedLogin = Pick<ZeropsAgentAuth, "login"> &
+  Partial<Pick<ZeropsAgentAuth, "credPresent" | "verification" | "registration">>;
+
+/**
+ * Why a sign-in the provider accepted still signs nobody in: the Mate could not check it, or Zerops
+ * did not take its registration. Undefined while either is under way, and once both went through.
+ */
+export function acceptedSignInStopped(agent: AcceptedLogin): string | undefined {
+  if (agent.login?.phase !== "succeeded" || agent.verification?.status === "checking")
+    return undefined;
+  if (agent.verification?.status === "unknown" && agent.verification.checkedAt !== undefined)
+    return CHECK_AGAIN.label;
+  return agent.registration?.status === "failed" ? REGISTER_AGAIN.label : undefined;
+}
+
+/**
+ * Whether the person's own sign-in was accepted and their Mate is finishing it: seconds in which
+ * nothing is asked of them. A success whose login is gone since (signed out) finishes nothing, nor
+ * one the agent then refused.
+ */
+export function finishesSignIn(
+  agents: ReadonlyArray<AcceptedLogin & Partial<Pick<ZeropsAgentAuth, "providerAuth">>>,
+  viewer: string | undefined,
+): boolean {
+  return agents.some(
+    (agent) =>
+      agent.login?.phase === "succeeded" &&
+      viewer !== undefined &&
+      agent.login.startedBy === viewer &&
+      agent.credPresent === true &&
+      (agent.providerAuth !== "unauthenticated" || agent.verification?.status === "checking") &&
+      acceptedSignInStopped(agent) === undefined,
+  );
+}
+
 /**
  * The agent whose sign-in the person comes back to, in another tab, on another device or after a
- * reload: one still running, else one of their own that failed and that nobody put away.
+ * reload: one still running, else one of their own that failed, or stopped once accepted, and that
+ * nobody put away.
  */
 export function returnsTo(
-  agents: ReadonlyArray<
-    Pick<ZeropsAgentAuth, "agentId" | "login"> & Partial<Pick<ZeropsAgentAuth, "credPresent">>
-  >,
+  agents: ReadonlyArray<Pick<ZeropsAgentAuth, "agentId"> & AcceptedLogin>,
   viewer: ZeropsUserId | undefined,
 ): ZeropsAgentId | null {
   const left = (agent: (typeof agents)[number]) =>
-    agent.login?.phase === "failed" &&
     viewer !== undefined &&
-    agent.login.startedBy === viewer &&
-    agent.credPresent !== true;
+    agent.login?.startedBy === viewer &&
+    (acceptedSignInStopped(agent) !== undefined ||
+      (agent.login?.phase === "failed" && agent.credPresent !== true));
   const agent =
     agents.find(({ login }) => loginInFlight(loginFor(login, viewer)?.phase)) ?? agents.find(left);
   return agent?.agentId ?? null;

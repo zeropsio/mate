@@ -99,8 +99,11 @@ const TOPS: Readonly<Record<string, Partial<CapsuleChief> | null>> = {
   coming: { face: "waking", line: "Coming up · 0:42" },
 };
 
-function pageViewOf(setup: ChiefSetup): Exclude<ChiefPageView, { kind: "reading" | "coming" }> {
-  if (setup.phase === "running" || setup.phase === "failed") return { kind: "steps", setup };
+function pageViewOf(
+  setup: ChiefSetup,
+): Exclude<ChiefPageView, { kind: "reading" | "birth" | "coming" }> {
+  if (setup.phase === "running") return { kind: "making", since: null };
+  if (setup.phase === "failed") return { kind: "refused", setup };
   return {
     kind: "offer",
     blocked: PAGE === "blocked" ? "Connecting to your organization…" : undefined,
