@@ -123,9 +123,9 @@ export const makeDeliver = Effect.gen(function* () {
     // Its copy of each design the words name stands before they go, and the words name the copy:
     // the agent draws there.
     const answer = copies._tag === "Some" ? yield* copies.value.answer : undefined;
-    const text =
+    const { text, said } =
       answer === undefined
-        ? input.text
+        ? { text: input.text, said: Effect.void }
         : yield* answer.beforeWords(
             row.conversationId,
             input.text,
@@ -172,6 +172,9 @@ export const makeDeliver = Effect.gen(function* () {
         ),
     );
     const told = yield* evidence;
+    // What the designs kept to tell the agent is told once the driver took the words; refused or
+    // closed first, the next words carry it.
+    if (told._tag === "Accepted") yield* said;
     if (told._tag !== "Accepted" && (yield* foundNoSession(call))) return yield* gone;
     return { live: true as const, host, evidence: told };
   });

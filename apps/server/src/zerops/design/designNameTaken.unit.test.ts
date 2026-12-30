@@ -100,8 +100,9 @@ const play = (row: Row) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const mate = yield* juno;
-    yield* mate.project.copyFor("c1", ["shop"], false);
-    if (row.late !== true) yield* mate.project.copyFor("c2", ["shop"], false);
+    yield* mate.project.copyFor("c1", ["shop"], false).pipe(Effect.tap(({ said }) => said));
+    if (row.late !== true)
+      yield* mate.project.copyFor("c2", ["shop"], false).pipe(Effect.tap(({ said }) => said));
     if (row.by === "person")
       yield* mate.designs.write(
         {
@@ -149,7 +150,7 @@ const play = (row: Row) =>
       yield* Effect.sleep("800 millis");
     }
     // c2's next words bring c1's page into its copy.
-    yield* mate.project.copyFor("c2", ["shop"], false);
+    yield* mate.project.copyFor("c2", ["shop"], false).pipe(Effect.tap(({ said }) => said));
     if (row.look !== "none")
       yield* mate.project.callEnded(
         "c2",
@@ -182,7 +183,9 @@ const play = (row: Row) =>
         ),
         (found) => found.flat().toSorted(),
       );
-    const { renamed } = yield* mate.project.copyFor("c2", ["shop"], false);
+    const { renamed } = yield* mate.project
+      .copyFor("c2", ["shop"], false)
+      .pipe(Effect.tap(({ said }) => said));
     return {
       first: yield* holding(
         row.by === "make" ? "Cart one" : row.by === "rename" ? "Our plans" : "Her box",

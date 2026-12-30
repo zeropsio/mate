@@ -2521,12 +2521,12 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             project.designs.wordsBy(conversation, whose, steer),
             project.designs.copyFor(conversation, designNamesIn(words), steer),
           ),
-          ({ copied: names, renamed, kept }) => {
+          ({ copied: names, renamed, kept, said }) => {
             copied.set(conversation, names);
-            return Effect.as(
-              working.has(conversation) ? sayOpen : Effect.void,
-              inCopies(words, conversation, names, renamed, kept),
-            );
+            return Effect.as(working.has(conversation) ? sayOpen : Effect.void, {
+              text: inCopies(words, conversation, names, renamed, kept),
+              said,
+            });
           },
         ),
     });

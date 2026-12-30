@@ -125,7 +125,9 @@ const juno = Effect.gen(function* () {
   /** A conversation's words, by whom; its copies are made before them. */
   const words = (conversation: string, text: string, whose: Principal | undefined) =>
     Effect.flatMap(copies.answer, (answer) =>
-      answer!.beforeWords(conversation, text, false, whose),
+      answer!
+        .beforeWords(conversation, text, false, whose)
+        .pipe(Effect.flatMap(({ text, said }) => Effect.as(said, text))),
     );
   /** A conversation's agent writes `file` whole in its copy, then its turn ends. */
   const writes = (conversation: string, files: Readonly<Record<string, string>>) =>

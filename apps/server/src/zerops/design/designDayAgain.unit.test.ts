@@ -83,7 +83,7 @@ const juno = Effect.gen(function* () {
   /** A turn of c1: its words, then what its commands write, then its end. */
   const turn = (write: Effect.Effect<void, PlatformError.PlatformError>) =>
     Effect.gen(function* () {
-      yield* project.copyFor("c1", ["summit"], false);
+      yield* project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       yield* write;
       yield* Effect.sleep("1500 millis");
       yield* project.turnEnded("c1");
@@ -106,7 +106,7 @@ it.live(
       const fs = yield* FileSystem.FileSystem;
       const mate = yield* juno;
       // It reads the day page whole in its copy.
-      yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* mate.project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       yield* mate.project.callEnded(
         "c1",
         new Map([
@@ -146,7 +146,7 @@ it.live(
       const fs = yield* FileSystem.FileSystem;
       const mate = yield* juno;
       const coloured = (hex: string) => DAY.replace("88aacc", hex);
-      yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* mate.project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       yield* mate.project.callEnded(
         "c1",
         new Map([
@@ -179,9 +179,9 @@ it.live(
       const read = new Map([
         ["summit", { named: [], whole: ["home.html"], wholeAny: false, part: [], partAny: false }],
       ]);
-      yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* mate.project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       yield* mate.project.callEnded("c1", read);
-      yield* mate.project.copyFor("c2", ["summit"], false);
+      yield* mate.project.copyFor("c2", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       yield* fs.writeFileString(
         mate.inCopy.replace("/c1/", "/c2/"),
         DAY.replace("88aacc", "aa5533"),
@@ -192,8 +192,12 @@ it.live(
       const recoloured = colour(yield* mate.read(mate.inDesign));
       yield* mate.turn(fs.writeFileString(mate.inCopy, DAY.replace(">Peaks<", ">Summit peaks<")));
       const after = yield* mate.read(mate.inDesign);
-      const { kept } = yield* mate.project.copyFor("c1", ["summit"], false);
-      const { kept: again } = yield* mate.project.copyFor("c1", ["summit"], false);
+      const { kept } = yield* mate.project
+        .copyFor("c1", ["summit"], false)
+        .pipe(Effect.tap(({ said }) => said));
+      const { kept: again } = yield* mate.project
+        .copyFor("c1", ["summit"], false)
+        .pipe(Effect.tap(({ said }) => said));
       assert.deepStrictEqual(
         [recoloured, colour(after), after.includes(">Summit peaks<"), kept, again],
         [
@@ -210,6 +214,56 @@ it.live(
   40_000,
 );
 
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                 ([key, word]) => wasSaid[key] !== word, →                 () => false,
+it.live(
+  "DG-KEPTUNTILSAID: What an agent is to be told of its write stays kept until words carrying it went: words made for a send that never went are made with it again, and what its write lost while the words carrying the first loss were on their way is told at the words after; breaks: an agent whose words were refused, or whose second write set another's colour back while its words went, is never told",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const other = mate.inCopy.replace("/c1/", "/c2/");
+      const read = new Map([
+        ["summit", { named: [], whole: ["home.html"], wholeAny: false, part: [], partAny: false }],
+      ]);
+      /** c2 colours the mountains in a turn of its own. */
+      const recolours = (hex: string) =>
+        Effect.gen(function* () {
+          yield* mate.project.copyFor("c2", ["summit"], false).pipe(Effect.tap(({ said }) => said));
+          yield* fs.writeFileString(other, DAY.replace("88aacc", hex));
+          yield* Effect.sleep("1500 millis");
+          yield* mate.project.turnEnded("c2");
+          yield* Effect.sleep("1000 millis");
+        });
+      yield* mate.project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
+      yield* mate.project.callEnded("c1", read);
+      yield* recolours("aa5533");
+      yield* mate.turn(fs.writeFileString(mate.inCopy, DAY.replace(">Peaks<", ">Summit peaks<")));
+      // Words made for a send that is refused: never said.
+      const refused = yield* mate.project.copyFor("c1", ["summit"], false);
+      const next = yield* mate.project.copyFor("c1", ["summit"], false);
+      // While those go, the other colours again and its copy's page is written once more.
+      yield* recolours("2266aa");
+      yield* fs.writeFileString(mate.inCopy, DAY.replace(">Peaks<", ">Summit peaks, high<"));
+      yield* Effect.sleep("1500 millis");
+      yield* mate.project.turnEnded("c1");
+      yield* Effect.sleep("1000 millis");
+      yield* next.said;
+      const after = yield* mate.project
+        .copyFor("c1", ["summit"], false)
+        .pipe(Effect.tap(({ said }) => said));
+      const last = yield* mate.project
+        .copyFor("c1", ["summit"], false)
+        .pipe(Effect.tap(({ said }) => said));
+      const over =
+        "On home.html your write changed what another conversation of yours changed after you read the page, and yours stands. If you meant to keep theirs, put it back.";
+      assert.deepStrictEqual(
+        [refused.kept, next.kept, after.kept, last.kept],
+        [[over], [over], [over], []],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);
+
 // witness: apps/server/src/zerops/design/ProjectDesigns.ts |                   (madeThere(step) || →                   (false ||
 it.live(
   "DG-OVERMADE: An agent that copied Summit's page aside and writes it whole from that copy after another conversation took the page away and made it anew keeps its write, and is told once at its next words that it changed what the other made after its reading; breaks: the other's new page goes under the old one and the writer is never told",
@@ -218,15 +272,15 @@ it.live(
       const fs = yield* FileSystem.FileSystem;
       const mate = yield* juno;
       // Its command copies the page aside, which the Mate sees as no read.
-      yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* mate.project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       yield* mate.project.turnEnded("c1");
       const other = mate.inCopy.replace("/c1/", "/c2/");
-      yield* mate.project.copyFor("c2", ["summit"], false);
+      yield* mate.project.copyFor("c2", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       yield* fs.remove(other);
       yield* Effect.sleep("1500 millis");
       yield* mate.project.turnEnded("c2");
       yield* Effect.sleep("1000 millis");
-      yield* mate.project.copyFor("c2", ["summit"], false);
+      yield* mate.project.copyFor("c2", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       // Its new page has the old one's shape: the later write sets its values back.
       yield* fs.writeFileString(other, DAY.replace(">Peaks<", ">Night<"));
       yield* Effect.sleep("1500 millis");
@@ -235,7 +289,9 @@ it.live(
       const made = yield* mate.read(mate.inDesign);
       yield* mate.turn(fs.writeFileString(mate.inCopy, DAY.replace(">Peaks<", ">Summit peaks<")));
       const after = yield* mate.read(mate.inDesign);
-      const { kept } = yield* mate.project.copyFor("c1", ["summit"], false);
+      const { kept } = yield* mate.project
+        .copyFor("c1", ["summit"], false)
+        .pipe(Effect.tap(({ said }) => said));
       assert.deepStrictEqual(
         [
           made.includes(">Night<"),
@@ -267,7 +323,7 @@ it.live(
       const design = mate.inDesign.replace("/home.html", "");
       const turnOf = (c: string, act: Effect.Effect<void, PlatformError.PlatformError>) =>
         Effect.gen(function* () {
-          yield* mate.project.copyFor(c, ["summit"], false);
+          yield* mate.project.copyFor(c, ["summit"], false).pipe(Effect.tap(({ said }) => said));
           yield* act;
           yield* Effect.sleep("1500 millis");
           yield* mate.project.turnEnded(c);
@@ -284,7 +340,9 @@ it.live(
           yield* fs.rename(`${copyOf("c1")}/dawn.html`, `${copyOf("c1")}/dusk.html`);
         }),
       );
-      const { kept } = yield* mate.project.copyFor("c1", ["summit"], false);
+      const { kept } = yield* mate.project
+        .copyFor("c1", ["summit"], false)
+        .pipe(Effect.tap(({ said }) => said));
       assert.deepStrictEqual(
         [
           (yield* fs.readDirectory(design)).toSorted(),

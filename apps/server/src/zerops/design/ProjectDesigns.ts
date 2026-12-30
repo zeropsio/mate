@@ -6124,7 +6124,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
      * Before words reach the agent of `conversation`: its own copy of each design they name, made
      * where it has none; at a new turn (not `steer`), each copy it has takes what it wrote and is
      * given the design as it stands, so its agent sees people's changes at the message. Answers the
-     * designs whose copy stands. A copy not made is said; the words go all the same.
+     * designs whose copy stands, what to tell it, and `said`, run once the words went: until then
+     * what it is told stays in the record. A copy not made is said; the words go all the same.
      */
     copyFor: (conversation: string, names: ReadonlyArray<string>, steer: boolean) =>
       Effect.gen(function* () {
@@ -6174,23 +6175,66 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           record.copies?.[conversation] === undefined ? [] : [[name, record] as const],
         );
         // A page its conversation knows by a name the page has no more, which its copy holds under
-        // the new one: named to it once, and the new name means that page from now on. Until these
-        // words the old name means it (a write of a process left running after its turn); one its
-        // copy still holds under the old name (a steer in the turn that kept it apart) waits.
-        const renamed = yield* Effect.forEach(copied, ([name]) =>
+        // the new one: named to it, and the new name means that page once the words are said. Until
+        // then the old name means it (a write of a process left running after its turn); one its copy
+        // still holds under the old name (a steer in the turn that kept it apart) waits.
+        const renamed = yield* Effect.forEach(copied, ([name, record]) =>
+          Effect.gen(function* () {
+            const copy = record.copies?.[conversation];
+            if (copy?.pages === undefined) return [];
+            const keys = yield* keysOf(record);
+            return Object.entries(copy.pages).flatMap(([from, meant]) => {
+              const to = nameNow(from, meant, keys);
+              return to === null || to === from || copy.files[to] === undefined
+                ? []
+                : [{ design: name, from, to, meant }];
+            });
+          }),
+        ).pipe(
+          Effect.catchCause((cause) =>
+            Effect.as(Effect.logWarning("A copy's pages named apart were not told", { cause }), []),
+          ),
+        );
+        // What it wrote that did not go in: said at these words, and gone from the record once said.
+        const told = yield* Effect.forEach(copied, ([name, record]) =>
+          Effect.gen(function* () {
+            const kept = record.copies?.[conversation]?.kept;
+            if (kept === undefined) return { name, kept: {}, lines: [] };
+            const keys = [...(yield* keysOf(record))];
+            // A file that is no text has no page key: its word is kept under its name.
+            const lines = keptLines(
+              kept,
+              (key) =>
+                keys.find(([, one]) => one === key)?.[0] ??
+                (isDesignFileName(key) && !isDesignTextFile(key) ? key : null),
+            );
+            return { name, kept, lines };
+          }),
+        ).pipe(
+          Effect.catchCause((cause) =>
+            Effect.as(Effect.logWarning("What a copy's write lost was not told", { cause }), []),
+          ),
+        );
+        // The words went: under the design's lock, on the record as it stands then, each page named
+        // apart is meant by its new name (where its old name still means it), and each word said
+        // leaves the record (one kept or joined since stays for the next words).
+        const said = Effect.forEach(copied, ([name]) =>
           disk.lockOf(folderOf(name)).withPermits(1)(
             Effect.gen(function* () {
               const record = recorded.get(name);
               const copy = record?.copies?.[conversation];
-              if (record === undefined || copy?.pages === undefined) return [];
-              const keys = yield* keysOf(record);
-              const moved = Object.entries(copy.pages).flatMap(([from, meant]) => {
-                const to = nameNow(from, meant, keys);
-                return to === null || to === from || copy.files[to] === undefined
-                  ? []
-                  : [{ from, to, meant }];
-              });
-              if (moved.length === 0) return [];
+              if (record === undefined || copy === undefined) return;
+              const moved = renamed
+                .flat()
+                .filter(
+                  ({ design, from, meant }) => design === name && copy.pages?.[from] === meant,
+                );
+              const wasSaid = told.find((one) => one.name === name)?.kept ?? {};
+              const left = Object.entries(copy.kept ?? {}).filter(
+                ([key, word]) => wasSaid[key] !== word,
+              );
+              if (moved.length === 0 && left.length === Object.keys(copy.kept ?? {}).length) return;
+              const kept = left.length === 0 ? undefined : Object.fromEntries(left);
               // What it read under the old name it read of that page: it goes with the name.
               const pages = { ...copy.pages };
               const read = { ...copy.read };
@@ -6211,48 +6255,25 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 ...record,
                 copies: {
                   ...record.copies,
-                  [conversation]: copyWith(copy, { pages, read, readAt }),
+                  [conversation]: copyWith(
+                    copy,
+                    moved.length === 0 ? { kept } : { pages, read, readAt, kept },
+                  ),
                 },
               });
-              return moved.map(({ from, to }) => ({ design: name, from, to }));
             }),
           ),
         ).pipe(
+          Effect.asVoid,
           Effect.catchCause((cause) =>
-            Effect.as(Effect.logWarning("A copy's pages named apart were not told", { cause }), []),
-          ),
-        );
-        // What it wrote that did not go in: said once at these words, then gone from the record.
-        const told = yield* Effect.forEach(copied, ([name]) =>
-          disk.lockOf(folderOf(name)).withPermits(1)(
-            Effect.gen(function* () {
-              const record = recorded.get(name);
-              const copy = record?.copies?.[conversation];
-              if (record === undefined || copy?.kept === undefined) return [];
-              const { kept, ...rest } = copy;
-              yield* keepRecord(name, {
-                ...record,
-                copies: { ...record.copies, [conversation]: rest },
-              });
-              const keys = [...(yield* keysOf(record))];
-              // A file that is no text has no page key: its word is kept under its name.
-              return keptLines(
-                kept,
-                (key) =>
-                  keys.find(([, one]) => one === key)?.[0] ??
-                  (isDesignFileName(key) && !isDesignTextFile(key) ? key : null),
-              );
-            }),
-          ),
-        ).pipe(
-          Effect.catchCause((cause) =>
-            Effect.as(Effect.logWarning("What a copy's write lost was not told", { cause }), []),
+            Effect.logWarning("What a copy's words said was not marked said", { cause }),
           ),
         );
         return {
           copied: copied.map(([name]) => name),
-          renamed: renamed.flat(),
-          kept: [...notHere, ...told.flat()],
+          renamed: renamed.flat().map(({ design, from, to }) => ({ design, from, to })),
+          kept: [...notHere, ...told.flatMap(({ lines }) => lines)],
+          said,
         };
       }),
     /**

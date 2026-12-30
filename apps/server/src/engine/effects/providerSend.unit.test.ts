@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import { ItemId, ProviderInstanceId, runId, type ConversationAgent } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
+import { DesignCopies } from "../../spi/designCopies.ts";
 import { makeEngineWorld, mate } from "../testing/pump/engineWorld.ts";
 
 const agent: ConversationAgent = {
@@ -117,6 +118,57 @@ it.effect(
           ],
           runs: ["running"],
           sessions: ["open"],
+        },
+      );
+    }),
+);
+
+// witness: apps/server/src/engine/effects/providerSend.ts | if (told._tag === "Accepted") yield* said; → yield* said;
+it.effect(
+  "PSE-SAIDONCE: What the designs keep to tell an agent with its words is marked said only by a send its driver took: a message whose agent died before it went carries it again into the new session, and it is said once; breaks: the agent is never told that its page is called by a new name, because the send that died took the line with it",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      const engine = yield* world.engine;
+      yield* engine.assignAgent(mate, agent);
+      yield* world.tell({ _tag: "Send", text: "First." });
+      yield* world.agent((provider, thread) => provider.finish(thread));
+      // The designs' side of the seam: a line kept for the agent until a send says it.
+      const said: Array<string> = [];
+      let kept: string | undefined =
+        "In the design shop, your page p0.html is called p0-2.html now.";
+      yield* world.within(
+        Effect.gen(function* () {
+          const copies = yield* DesignCopies;
+          yield* copies.answering({
+            beforeWords: (_conversation, words) =>
+              Effect.succeed({
+                text: kept === undefined ? words : `${words}\n\n${kept}`,
+                said: Effect.sync(() => {
+                  said.push(words);
+                  kept = undefined;
+                }),
+              }),
+          });
+        }),
+      );
+      const before = world.provider.calls.length;
+      world.provider.options.diesBeforeNextSend = true;
+      yield* world.tell({ _tag: "Send", text: "Second." });
+      yield* world.agent((provider, thread) => provider.finish(thread));
+      assert.deepStrictEqual(
+        {
+          calls: world.provider.calls.slice(before).filter((call) => /^(start|send) /.test(call)),
+          said,
+        },
+        {
+          calls: [
+            `send ${world.thread}: Second.\n\nIn the design shop, your page p0.html is called p0-2.html now.`,
+            `start ${world.thread}`,
+            `send ${world.thread}: Second.\n\nIn the design shop, your page p0.html is called p0-2.html now.`,
+          ],
+          said: ["Second."],
         },
       );
     }),

@@ -81,7 +81,7 @@ const juno = Effect.gen(function* () {
   /** A turn of c1: its words, then what its commands write, then its end. */
   const turn = (write: Effect.Effect<void, PlatformError.PlatformError>) =>
     Effect.gen(function* () {
-      yield* project.copyFor("c1", ["summit"], false);
+      yield* project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       yield* write;
       yield* Effect.sleep("1500 millis");
       yield* project.turnEnded("c1");
@@ -112,7 +112,7 @@ it.live(
       yield* fs.writeFileString(`${mate.design}/assets/sky.svg`, svg("day"));
       yield* settle;
       // Its words: the day picture comes into its copy.
-      yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* mate.project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       const given = yield* sky(mate.copy);
       // Its command, after a cd, gives the design's own picture the evening, and a stove.
       yield* fs.writeFileString(`${mate.design}/assets/sky.svg`, svg("evening"));
@@ -121,7 +121,9 @@ it.live(
       yield* mate.project.turnEnded("c1");
       yield* settle;
       const afterTurn = yield* sky(mate.design);
-      const { kept: quiet } = yield* mate.project.copyFor("c1", ["summit"], false);
+      const { kept: quiet } = yield* mate.project
+        .copyFor("c1", ["summit"], false)
+        .pipe(Effect.tap(({ said }) => said));
       const brought = [yield* sky(mate.copy), yield* fs.exists(`${mate.copy}/assets/stove.svg`)];
       // Both change it: night in its copy, dawn in the design's folder.
       yield* fs.writeFileString(`${mate.copy}/assets/sky.svg`, svg("night"));
@@ -130,8 +132,12 @@ it.live(
       yield* mate.project.turnEnded("c1");
       yield* settle;
       const both = yield* sky(mate.design);
-      const { kept } = yield* mate.project.copyFor("c1", ["summit"], false);
-      const { kept: again } = yield* mate.project.copyFor("c1", ["summit"], false);
+      const { kept } = yield* mate.project
+        .copyFor("c1", ["summit"], false)
+        .pipe(Effect.tap(({ said }) => said));
+      const { kept: again } = yield* mate.project
+        .copyFor("c1", ["summit"], false)
+        .pipe(Effect.tap(({ said }) => said));
       assert.deepStrictEqual(
         [given, afterTurn, quiet, brought, both, yield* sky(mate.copy), kept, again],
         [
@@ -164,19 +170,23 @@ it.live(
       yield* fs.makeDirectory(`${mate.design}/assets`, { recursive: true });
       yield* fs.writeFileString(logo(mate.design), svg("first"));
       yield* settle;
-      yield* mate.project.copyFor("c1", ["summit"], false);
+      yield* mate.project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       yield* fs.writeFileString(logo(mate.copy), svg("juno"));
       yield* settle;
       yield* mate.project.turnEnded("c1");
       yield* settle;
-      yield* mate.project.copyFor("c2", ["summit"], false);
+      yield* mate.project.copyFor("c2", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       yield* fs.writeFileString(logo(copyOf("c2")), svg("mira"));
       yield* settle;
       yield* mate.project.turnEnded("c2");
       yield* settle;
       const stands = yield* fs.readFileString(logo(mate.design));
-      const { kept } = yield* mate.project.copyFor("c1", ["summit"], false);
-      const { kept: again } = yield* mate.project.copyFor("c1", ["summit"], false);
+      const { kept } = yield* mate.project
+        .copyFor("c1", ["summit"], false)
+        .pipe(Effect.tap(({ said }) => said));
+      const { kept: again } = yield* mate.project
+        .copyFor("c1", ["summit"], false)
+        .pipe(Effect.tap(({ said }) => said));
       assert.deepStrictEqual(
         [stands, yield* fs.readFileString(logo(mate.copy)), kept, again],
         [
@@ -201,8 +211,8 @@ it.live(
       const mate = yield* juno;
       const settle = Effect.sleep("1500 millis");
       const copyOf = (c: string) => mate.copy.replace("/c1/", `/${c}/`);
-      yield* mate.project.copyFor("c1", ["summit"], false);
-      yield* mate.project.copyFor("c2", ["summit"], false);
+      yield* mate.project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
+      yield* mate.project.copyFor("c2", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       yield* fs.writeFileString(
         `${copyOf("c2")}/home.html`,
         (yield* fs.readFileString(`${copyOf("c2")}/home.html`)).replace(">Peaks<", ">High peaks<"),

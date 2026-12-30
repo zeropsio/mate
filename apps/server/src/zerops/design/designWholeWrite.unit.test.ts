@@ -96,8 +96,8 @@ it.live(
       const fs = yield* FileSystem.FileSystem;
       const { project, ws } = yield* juno('<div class="h-16"></div>\n');
       const copyOf = (c: string) => `${ws}/app-designs/.drawing/${c}/design/cabin/photos.html`;
-      yield* project.copyFor("c1", ["cabin"], false);
-      yield* project.copyFor("c2", ["cabin"], false);
+      yield* project.copyFor("c1", ["cabin"], false).pipe(Effect.tap(({ said }) => said));
+      yield* project.copyFor("c2", ["cabin"], false).pipe(Effect.tap(({ said }) => said));
       for (const c of ["c1", "c2"]) yield* fs.writeFileString(copyOf(c), page(drawn(c)));
       yield* project.turnEnded("c1");
       yield* Effect.sleep("1000 millis");
@@ -107,8 +107,12 @@ it.live(
       // Which of the two came later is the take's: its watch may read either copy first. The other
       // one's next words bring the later page into its copy, and say once whose it is.
       const [later, earlier] = text.includes("<p>c2</p>") ? ["c2", "c1"] : ["c1", "c2"];
-      const { kept } = yield* project.copyFor(earlier, ["cabin"], false);
-      const again = yield* project.copyFor(earlier, ["cabin"], false);
+      const { kept } = yield* project
+        .copyFor(earlier, ["cabin"], false)
+        .pipe(Effect.tap(({ said }) => said));
+      const again = yield* project
+        .copyFor(earlier, ["cabin"], false)
+        .pipe(Effect.tap(({ said }) => said));
       assert.deepStrictEqual(
         [
           text.split("<h1>Add photos</h1>").length - 1,

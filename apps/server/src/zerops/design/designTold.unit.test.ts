@@ -157,7 +157,7 @@ it.live(
       );
       yield* Effect.forkScoped(Stream.runDrain(designs.subscribe(PATH)));
       yield* Effect.sleep("2500 millis");
-      yield* project.copyFor("c1", ["kettle"], false);
+      yield* project.copyFor("c1", ["kettle"], false).pipe(Effect.tap(({ said }) => said));
       yield* designs.write(
         { path: PATH, edits: [{ file: "cart.html", base: null, text: page(BOX) }] } as never,
         ANA as never,
@@ -222,7 +222,7 @@ it.live(
         ),
       );
       yield* Effect.sleep("2500 millis");
-      yield* project.copyFor("c1", ["kettle"], false);
+      yield* project.copyFor("c1", ["kettle"], false).pipe(Effect.tap(({ said }) => said));
       // Its agent reads the three pages whole first: what it then takes away of hers is lawful.
       yield* project.callEnded(
         "c1",
@@ -288,7 +288,7 @@ it.live(
         ),
       );
       yield* Effect.sleep("2500 millis");
-      yield* project.copyFor("c1", ["kettle"], false);
+      yield* project.copyFor("c1", ["kettle"], false).pipe(Effect.tap(({ said }) => said));
       yield* fs.writeFileString(
         `${ws}/app-designs/.drawing/c1/design/kettle/home.html`,
         page("<p>Home</p>\n<p>Memory</p>\n"),
@@ -334,7 +334,7 @@ it.live(
         ),
       );
       yield* Effect.sleep("2500 millis");
-      yield* project.copyFor("c1", ["kettle"], false);
+      yield* project.copyFor("c1", ["kettle"], false).pipe(Effect.tap(({ said }) => said));
       yield* project.callEnded(
         "c1",
         new Map([
@@ -408,8 +408,8 @@ it.live(
           new Map([["kettle", { named: [], whole, wholeAny: false, part: [], partAny: false }]]),
         );
       // Juno's copy is made; then Mira's conversation adds a section to b and c.
-      yield* project.copyFor("juno", ["kettle"], false);
-      yield* project.copyFor("mira", ["kettle"], false);
+      yield* project.copyFor("juno", ["kettle"], false).pipe(Effect.tap(({ said }) => said));
+      yield* project.copyFor("mira", ["kettle"], false).pipe(Effect.tap(({ said }) => said));
       for (const file of ["b.html", "c.html"]) {
         const at = `${copyOf("mira")}/${file}`;
         const text = yield* fs.readFileString(at);

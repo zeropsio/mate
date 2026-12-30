@@ -101,7 +101,7 @@ it.live(
       const fs = yield* FileSystem.FileSystem;
       const mate = yield* juno;
       const settle = Effect.sleep("1200 millis");
-      yield* mate.project.copyFor("c1", ["shop"], false);
+      yield* mate.project.copyFor("c1", ["shop"], false).pipe(Effect.tap(({ said }) => said));
       // A page a later put-in brings: Ana's new one.
       yield* mate.designs.write(
         {
@@ -111,7 +111,7 @@ it.live(
         ANA as never,
       );
       yield* settle;
-      yield* mate.project.copyFor("c1", ["shop"], false);
+      yield* mate.project.copyFor("c1", ["shop"], false).pipe(Effect.tap(({ said }) => said));
       // A picture it puts into the design.
       yield* fs.makeDirectory(`${mate.copyOf("c1")}/assets`, { recursive: true });
       yield* fs.writeFileString(`${mate.copyOf("c1")}/assets/a.svg`, "<svg/>\n");
@@ -119,7 +119,7 @@ it.live(
       yield* mate.project.turnEnded("c1");
       yield* settle;
       // A page set aside for its writer: Ana changes Home, and its next words put it in at work.
-      yield* mate.project.copyFor("c1", ["shop"], false);
+      yield* mate.project.copyFor("c1", ["shop"], false).pipe(Effect.tap(({ said }) => said));
       const home = yield* fs.readFileString(`${mate.design}/home.html`);
       yield* mate.designs.write(
         {
@@ -135,7 +135,7 @@ it.live(
         ANA as never,
       );
       yield* settle;
-      yield* mate.project.copyFor("c1", ["shop"], false);
+      yield* mate.project.copyFor("c1", ["shop"], false).pipe(Effect.tap(({ said }) => said));
       const made = yield* keysOf(mate.ws);
       // A take of its write, then a look of its agent.
       yield* fs.writeFileString(

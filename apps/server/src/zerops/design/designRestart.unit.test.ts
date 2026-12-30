@@ -94,7 +94,7 @@ it.live(
             ANA as never,
           );
           yield* Effect.sleep("2500 millis");
-          yield* project.copyFor("c1", ["summit"], false);
+          yield* project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
           // Ana adds a note; the agent's next words put it into its copy, its page moved aside.
           yield* designs.write(
             {
@@ -110,7 +110,7 @@ it.live(
             ANA as never,
           );
           yield* settle;
-          yield* project.copyFor("c1", ["summit"], false);
+          yield* project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
           yield* settle;
           // Its writer held the page open: it writes there, aside, and the Mate stops.
           const aside = (yield* fs.readDirectory(copy)).find((one) => one.endsWith(".mate-was"));
@@ -160,7 +160,7 @@ it.live(
             ANA as never,
           );
           yield* Effect.sleep("2500 millis");
-          yield* project.copyFor("c1", ["summit"], false);
+          yield* project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
         }),
       );
       yield* juno(ws, root);
@@ -199,7 +199,7 @@ it.live(
         ANA as never,
       );
       yield* Effect.sleep("2500 millis");
-      yield* project.copyFor("c1", ["summit"], false);
+      yield* project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
       yield* project.turnEnded("c1");
       // Its last write, as the copy goes, does not read.
       yield* fs.writeFileString(inCopy, page(line("High peaks")));

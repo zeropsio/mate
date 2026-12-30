@@ -15,7 +15,8 @@ export interface DesignCopiesAnswer {
   /**
    * Before `words` reach the agent of `conversation`, steered into its running turn or not: its
    * copy of each design they name stands; answers the words naming each copy where they named the
-   * design.
+   * design, with what the designs kept to tell it, and `said`, run once the agent took them: until
+   * then what they kept stays kept, for the next words.
    */
   readonly beforeWords: (
     conversation: string,
@@ -23,7 +24,7 @@ export interface DesignCopiesAnswer {
     steer: boolean,
     /** Whose words they are: the run's principal, or who steers; undefined where not known. */
     whose: Principal | undefined,
-  ) => Effect.Effect<string>;
+  ) => Effect.Effect<{ readonly text: string; readonly said: Effect.Effect<void> }>;
 }
 
 export class DesignCopies extends Context.Service<

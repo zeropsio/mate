@@ -55,6 +55,7 @@ import {
   type InstanceUsage,
 } from "../../ports.ts";
 import { providerThreadOf, TurnPump } from "../../pump/TurnPump.ts";
+import * as DesignCopiesModule from "../../../spi/designCopies.ts";
 import { principalUserId, turnPrincipalOf } from "../../../zerops/ZeropsTurnAdmission.ts";
 import { ZEROPS_SUBJECT_PREFIX } from "@t3tools/contracts";
 import {
@@ -192,6 +193,8 @@ export const makeEngineWorld = (options: WorldOptions) =>
             ),
         }),
       ),
+      // Asked by the engine before words go; a case answers it as the designs do.
+      DesignCopiesModule.layer,
       // Pictures pass as they came: the claim is the server's (`engineAdapters.ts`).
       Layer.succeed(
         MessagePictures,

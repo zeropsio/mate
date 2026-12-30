@@ -96,8 +96,8 @@ const story = (act: Act, when: "told" | "before") =>
     const fs = yield* FileSystem.FileSystem;
     const mate = yield* juno;
     const c2 = mate.copyOf("c2");
-    yield* mate.project.copyFor("c1", ["shop"], false);
-    yield* mate.project.copyFor("c2", ["shop"], false);
+    yield* mate.project.copyFor("c1", ["shop"], false).pipe(Effect.tap(({ said }) => said));
+    yield* mate.project.copyFor("c2", ["shop"], false).pipe(Effect.tap(({ said }) => said));
     yield* fs.writeFileString(`${mate.copyOf("c1")}/p0.html`, page("Cart", "<h1>Cart one</h1>\n"));
     yield* fs.writeFileString(
       `${mate.copyOf("c1")}/design.json`,
@@ -106,14 +106,16 @@ const story = (act: Act, when: "told" | "before") =>
     yield* Effect.sleep("500 millis");
     yield* mate.project.turnEnded("c1");
     yield* Effect.sleep("800 millis");
-    yield* mate.project.copyFor("c2", ["shop"], false);
+    yield* mate.project.copyFor("c2", ["shop"], false).pipe(Effect.tap(({ said }) => said));
     yield* fs.writeFileString(`${c2}/p0.html`, page("Cart", "<h1>Cart two</h1>\n"));
     yield* Effect.sleep("500 millis");
     yield* mate.project.turnEnded("c2");
     yield* Effect.sleep("1200 millis");
     const told: Array<ReadonlyArray<string>> = [];
     const words = Effect.gen(function* () {
-      const { renamed } = yield* mate.project.copyFor("c2", ["shop"], false);
+      const { renamed } = yield* mate.project
+        .copyFor("c2", ["shop"], false)
+        .pipe(Effect.tap(({ said }) => said));
       told.push(renamed.map(({ from, to }) => `${from} → ${to}`));
     });
     if (when === "told") yield* words;
@@ -151,7 +153,7 @@ const where = (design: string) =>
     };
   });
 
-// witness: apps/server/src/zerops/design/ProjectDesigns.ts |               if (moved.length === 0) return []; →               return moved.map(({ from, to }) => ({ design: name, from, to }));
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                   ({ design, from, meant }) => design === name && copy.pages?.[from] === meant, →                   () => false,
 it.live(
   "DG-NAMEFOLLOWS: A conversation told that its page is called by a new name now (kept apart where another's new page held its name) means by the old name the page its copy holds there now: its `rm` deletes that page and its `mv` moves it, and its own page stands; breaks: an agent told its page is p0-2.html deletes p0.html, and its own page goes while the other stays",
   () =>
@@ -205,28 +207,32 @@ const steered = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const mate = yield* juno;
   const c2 = mate.copyOf("c2");
-  yield* mate.project.copyFor("c1", ["shop"], false);
-  yield* mate.project.copyFor("c2", ["shop"], false);
+  yield* mate.project.copyFor("c1", ["shop"], false).pipe(Effect.tap(({ said }) => said));
+  yield* mate.project.copyFor("c2", ["shop"], false).pipe(Effect.tap(({ said }) => said));
   yield* fs.writeFileString(`${mate.copyOf("c1")}/p0.html`, page("Cart", "<h1>Cart one</h1>\n"));
   yield* Effect.sleep("500 millis");
   yield* mate.project.turnEnded("c1");
   yield* Effect.sleep("800 millis");
-  yield* mate.project.copyFor("c2", ["shop"], false);
+  yield* mate.project.copyFor("c2", ["shop"], false).pipe(Effect.tap(({ said }) => said));
   yield* fs.writeFileString(`${c2}/p0.html`, page("Cart", "<h1>Cart two</h1>\n"));
   yield* Effect.sleep("1500 millis");
-  const steer = yield* mate.project.copyFor("c2", ["shop"], true);
+  const steer = yield* mate.project
+    .copyFor("c2", ["shop"], true)
+    .pipe(Effect.tap(({ said }) => said));
   yield* fs.writeFileString(`${c2}/p0.html`, page("Cart", "<h1>Cart three</h1>\n"));
   yield* Effect.sleep("500 millis");
   yield* mate.project.turnEnded("c2");
   yield* Effect.sleep("1200 millis");
-  const next = yield* mate.project.copyFor("c2", ["shop"], false);
+  const next = yield* mate.project
+    .copyFor("c2", ["shop"], false)
+    .pipe(Effect.tap(({ said }) => said));
   return {
     ...(yield* where(mate.design)),
     told: [steer, next].map(({ renamed }) => renamed.map(({ from, to }) => `${from} → ${to}`)),
   };
 }).pipe(Effect.scoped);
 
-// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                 return to === null || to === from || copy.files[to] === undefined →                 return to === null || to === from
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |               return to === null || to === from || copy.files[to] === undefined →               return to === null || to === from
 it.live(
   "DG-NAMEBEFORE: Until its conversation is told the new name, the old one means its own page: a write or `rm` of a process left running after its turn, before its next words, is on its own page kept apart; a steer in the turn that kept it apart, its copy still holding it under the old name, tells nothing, its next write there is on its own page, and the words after the turn's put-in tell it; breaks: a write meant for its own page lands on the page that took its name",
   () =>

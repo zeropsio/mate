@@ -156,12 +156,14 @@ it.live(
       yield* Effect.sleep("8 seconds");
       const words = (conversation: string) =>
         Effect.flatMap(copies.answer, (answer) =>
-          answer!.beforeWords(
-            conversation,
-            "Work on /var/www/app-designs/design/shop/ please",
-            false,
-            undefined,
-          ),
+          answer!
+            .beforeWords(
+              conversation,
+              "Work on /var/www/app-designs/design/shop/ please",
+              false,
+              undefined,
+            )
+            .pipe(Effect.flatMap(({ text, said }) => Effect.as(said, text))),
         );
       yield* words("cA");
       yield* words("cB");
