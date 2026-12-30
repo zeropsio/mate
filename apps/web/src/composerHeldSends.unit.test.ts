@@ -1,4 +1,10 @@
-import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import {
+  CommandId,
+  EnvironmentId,
+  MessageId,
+  ProviderInstanceId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
@@ -324,6 +330,25 @@ it("RP-LEFTSENDCLOSED: The next page makes a fresh waiting send whose words stil
     ["another tab wrote other words", false],
     ["aimed at another Draft since", false],
   ]);
+});
+
+// witness: apps/web/src/composerHeldSends.ts | { settingsKey, settings, at, words }] as const] → { settingsKey, at, words }] as const]
+it("RP-LEFTSENDSETTINGS: A send left by a closing page goes on with the model and mode picked at the press; breaks: the next page sends it with the conversation's old model", () => {
+  const settings = (model: string, runtimeMode: "approval-required" | "full-access") => ({
+    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model },
+    runtimeMode,
+  });
+  const press = {
+    picked: settings("picked", "full-access"),
+    shown: settings("shown", "approval-required"),
+  };
+  const target = conversation();
+  drafts().setPrompt(target, "Fix the header");
+  holdSend(target, { intent: "foreground", settingsKey: "picked", settings: press });
+  leaveHeldSends();
+  expect(takeHeldSend(target)).toBeNull();
+  takeKeptSends();
+  expect(takeHeldSend(target)).toMatchObject({ settingsKey: "picked", settings: press });
 });
 
 // witness: apps/web/src/composerHeldSends.ts | ...persistedComposerFiles(draft?.files ?? []), → ...persistedComposerFiles([]),

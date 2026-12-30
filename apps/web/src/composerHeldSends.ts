@@ -14,6 +14,7 @@
  * @module composerHeldSends
  */
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import { ModelSelection, RuntimeMode } from "@t3tools/contracts";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { useEffect } from "react";
@@ -244,23 +245,20 @@ useComposerDraftStore.subscribe((state, previous) => {
 /** A send waits this long for its Mate's link and conversation; then its words are the person's again. */
 export const HELD_SEND_WAIT_MS = 60_000;
 
+const KeptSettings = Schema.Struct({ modelSelection: ModelSelection, runtimeMode: RuntimeMode });
+const KeptSend = Schema.Struct({
+  settingsKey: Schema.NullOr(Schema.String),
+  settings: Schema.optional(Schema.Struct({ picked: KeptSettings, shown: KeptSettings })),
+  at: Schema.Number,
+  words: Schema.Number,
+});
+
 /**
  * The marks a page that goes leaves for the next one, which finds the words in their drafts: never
  * the words, only a number that tells whether they still stand as pressed. One older than a send
  * waits is not made any more: the words stand in the composer, unsent as it says.
  */
-const keptSends = storedValue(
-  "mate:held-sends",
-  Schema.Record(
-    Schema.String,
-    Schema.Struct({
-      settingsKey: Schema.NullOr(Schema.String),
-      at: Schema.Number,
-      words: Schema.Number,
-    }),
-  ),
-  {},
-);
+const keptSends = storedValue("mate:held-sends", Schema.Record(Schema.String, KeptSend), {});
 
 function attachmentsStored(draft: ComposerThreadDraftState | undefined): boolean {
   if (!draft) return false;
@@ -311,13 +309,13 @@ export function heldSendsKept(
   nowMs: number,
 ): Readonly<Record<string, HeldSend>> {
   return Object.fromEntries(
-    Object.entries(kept).flatMap(([key, { settingsKey, at, words }]) =>
+    Object.entries(kept).flatMap(([key, { settingsKey, settings, at, words }]) =>
       nowMs - at <= HELD_SEND_WAIT_MS &&
       composerDraftHasUserContent(drafts[key]) &&
       attachmentsStored(drafts[key]) &&
       // Another tab may have written over them since: those words nobody sent.
       words === pressedWords(drafts[key], aims[key])
-        ? [[key, { intent: "foreground" as const, settingsKey, at }]]
+        ? [[key, { intent: "foreground" as const, settingsKey, settings, at }]]
         : [],
     ),
   );
@@ -335,7 +333,8 @@ export function leaveHeldSends(): void {
     const held = byDraft[key];
     if (held === undefined) return [];
     const words = pressedWords(draftsByThreadKey[key], aimsByThreadKey[key]);
-    return [[key, { settingsKey: held.settingsKey, at: held.at, words }] as const];
+    const { settingsKey, settings, at } = held;
+    return [[key, { settingsKey, settings, at, words }] as const];
   });
   keptSends.write({ ...keptSends.read(), ...Object.fromEntries(marks) });
   useHeldSends.setState({ byDraft: kept.reduce(without<HeldSend>, byDraft) });

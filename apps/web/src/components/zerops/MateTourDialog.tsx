@@ -106,7 +106,7 @@ function TourFrame({
         {phase === "slow" ? (
           <div className="absolute inset-0 grid place-items-center p-6">
             <Alert layout="wrap">
-              <AlertTitle>The tour is taking longer than usual to load.</AlertTitle>
+              <AlertTitle>The tour hasn’t loaded yet.</AlertTitle>
               <AlertAction>
                 <Button onClick={() => dispatch("retry")} size="sm" variant="secondary">
                   Try again
