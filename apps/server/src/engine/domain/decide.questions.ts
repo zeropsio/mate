@@ -5,6 +5,7 @@
  */
 import {
   runId as deriveRunId,
+  isCardAsk,
   type EffectOutcome,
   type ProviderUserInputAnswers,
   type RequestId,
@@ -140,10 +141,40 @@ export const lapseParked = (b: StepBuilder, turn: string): void => {
   }
 };
 
+export const hasCardChoice = (request: OpenRequest): boolean => {
+  switch (request.kind) {
+    case "start":
+      return request.start !== undefined && request.start.places?.length !== 0;
+    case "board-plan":
+      return request.boardPlan !== undefined;
+    case "board":
+    case "vault":
+    case "secret":
+    case "origin":
+    case "mirror":
+      return request[request.kind] !== undefined;
+    default:
+      return false;
+  }
+};
+
+export const answeringTurn = (state: ConversationState, request: OpenRequest) => {
+  const asking = state.runs[request.runId];
+  const session = state.session;
+  if (
+    asking !== undefined &&
+    (asking.state === "running" || asking.state === "waiting") &&
+    session !== null &&
+    session.id === asking.sessionId
+  )
+    return { asking, session };
+};
+
 export const answer = (b: StepBuilder, command: Extract<Command, { _tag: "Answer" }>): void => {
   const request = b.state.requests[command.requestId];
   if (request === undefined) throw new Rejected("unknown-request");
   if (!request.answerable) throw new Rejected("not-answerable");
+  if (isCardAsk(request.kind) && !hasCardChoice(request)) throw new Rejected("not-answerable");
   if (request.kind === "vault") return answerVault(b, request, command);
   if (request.kind === "secret") return answerSecret(b, request, command);
   if (request.kind === "origin") return answerOrigin(b, request, command);
@@ -184,7 +215,7 @@ export const answer = (b: StepBuilder, command: Extract<Command, { _tag: "Answer
  * What the record says of an answer. An approval whose agent offered its answers says the scope of
  * the one given, and takes no grant the agent did not offer.
  */
-const answerSaid = (
+export const answerSaid = (
   request: OpenRequest,
   command: Extract<Command, { _tag: "Answer" }>,
 ): string => {
@@ -246,14 +277,9 @@ const answerByMessage = (
     ...given,
     ...(command.call === true ? { call: true as const } : {}),
   } as const;
-  const asking = b.state.runs[request.runId];
-  const session = b.state.session;
-  if (
-    asking !== undefined &&
-    (asking.state === "running" || asking.state === "waiting") &&
-    session !== null &&
-    session.id === asking.sessionId
-  ) {
+  const intoTurn = answeringTurn(b.state, request);
+  if (intoTurn) {
+    const { asking, session } = intoTurn;
     // The agent waits inside the turn that asked (Codex sleeps until the input comes): the
     // answer goes into that turn, as V1's turn start does, measured on Codex 0.161.0.
     const effect = steerInto(b, asking, session.id, text, attachments, told, from);
@@ -299,11 +325,14 @@ const saidOf = (answer: unknown): string | null => {
  * (as V1's dismissal). The run it held resumes. A start card is one too, closed by its person's Not
  * now: its run has ended or goes on without it, so nothing waits on it, yet no message answers it.
  */
+export const dismissible = (request: OpenRequest) => {
+  if (request.dismissible !== true && request.kind !== "start") return false;
+  return true;
+};
 export const dismiss = (b: StepBuilder, id: RequestId): void => {
   const request = b.state.requests[id];
   if (request === undefined) throw new Rejected("unknown-request");
-  if (request.dismissible !== true && request.kind !== "start")
-    throw new Rejected("not-dismissible");
+  if (!dismissible(request)) throw new Rejected("not-dismissible");
   b.emit({ _tag: "RequestClosed", runId: request.runId, requestId: id, state: "dismissed" });
   b.result = { ...b.result, requestId: id, runId: request.runId };
   resumeIfAnswered(b, request.runId);

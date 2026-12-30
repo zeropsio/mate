@@ -41,6 +41,7 @@ export * from "./rpc.ts";
 export * from "./shellBridge.ts";
 export * from "./voice.ts";
 export * from "./agentUsage.ts";
+export * from "./says.ts";
 export * from "./engine.ts";
 export * from "./mateTask.ts";
 export * from "./mateMessage.ts";

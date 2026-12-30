@@ -553,6 +553,7 @@ export type MateOperator = typeof MateOperator.Type;
 export const MateOverview = Schema.Struct({
   identity: OverviewIdentity,
   main: Schema.NullOr(OverviewMain),
+  mainConversation: Schema.optionalKey(Schema.NullOr(Schema.String)),
   threads: OverviewThreads,
   logins: OverviewLogins,
   crew: OverviewCrew,
@@ -565,6 +566,7 @@ export type MateOverview = typeof MateOverview.Type;
 export const MateOverviewSections = Schema.Struct({
   identity: Schema.optionalKey(MateOverview.fields.identity),
   main: Schema.optionalKey(MateOverview.fields.main),
+  mainConversation: MateOverview.fields.mainConversation,
   threads: Schema.optionalKey(MateOverview.fields.threads),
   logins: Schema.optionalKey(MateOverview.fields.logins),
   crew: Schema.optionalKey(MateOverview.fields.crew),

@@ -52,9 +52,16 @@ clocks are for display.
 Only evidence ends work. A timer may schedule observation or mark unresponsiveness, but cannot
 settle an outcome. Store the context given to the agent without storing vault secrets.
 
-- The conversation row owns the current state from `rowStateOf`. The HQ overview, attention, and
-  V1 shell read that state from one engine snapshot. The shell translates it to V1 fields while
-  preserving historical fields such as the latest turn's error.
+- The engine answers who acts next, what can continue now or later, and which Drafts the work concerns.
+  The row and header carry this answer in `stands`. A question can wait while a helper works.
+  A restart counts as progress only while the continuation remains eligible. A shell alone holds no Draft.
+  Each offer names its target. The reader checks the viewer's authority and the command checks the record again.
+- The fold, window, header and completed cursor describe one committed sequence. If a read fails,
+  keep the last observation. Only a successful empty read establishes that no work has begun.
+  A disconnected reader shows when it heard the answer and withholds live actions.
+- The overview carries `mainConversation` with its row, even when newer conversations fill the list.
+  A null primary means none. If an extension is absent, use the existing row or shell fields.
+  A changed section replaces its previous value. An absent section leaves the previous value in place.
 - The engine reserves one brief per Board take when it commits the Send. A release withdraws the
   waiting brief. Only a new take from HQ can open another hold. When HQ repeats a held brief,
   the engine checks the original run and the person's retries for a recorded start. An agent's

@@ -345,17 +345,44 @@ function standUpOf(status: ZcpStatus | null): OverviewStandUp | null {
 }
 
 /** A row with every text it carries masked and cut: its wait's words, its error, its run's end. */
-function linkRowOf(row: ConversationRow): ConversationRow {
-  const { state } = row;
+function linkRowOf(row: ConversationRow, max = MATE_LINK_TEXT_MAX): ConversationRow {
+  const short = (value: string) => cut(rowText(value), max);
+  const { state, stands } = row;
   const end = row.latestRun?.end ?? null;
   return {
     ...row,
+    subject: textOf(row.subject, max),
+    snippet: textOf(row.snippet, max),
+    ...(stands
+      ? {
+          stands: {
+            ...stands,
+            says: {
+              ...stands.says,
+              label: rowText(stands.says.label),
+              line: short(stands.says.line),
+            },
+            may: stands.may.filter(({ act }) => act !== "withdraw" && act !== "take-back"),
+          },
+        }
+      : {}),
     state:
       state.kind === "failed"
-        ? { ...state, errorLine: rowText(state.errorLine) }
+        ? { ...state, errorLine: short(state.errorLine) }
         : state.kind === "waiting" && state.words !== null
-          ? { ...state, words: rowText(state.words) }
-          : state,
+          ? { ...state, words: short(state.words) }
+          : state.kind === "working" && state.work
+            ? {
+                ...state,
+                work: {
+                  ...state.work,
+                  items: state.work.items.map((item) => ({
+                    ...item,
+                    title: textOf(item.title, max),
+                  })),
+                },
+              }
+            : state,
     latestRun:
       row.latestRun === null || end === null
         ? row.latestRun
@@ -364,27 +391,48 @@ function linkRowOf(row: ConversationRow): ConversationRow {
             end: Object.fromEntries(
               Object.entries(end).map(([key, value]) => [
                 key,
-                key !== "kind" && typeof value === "string" ? rowText(value) : value,
+                key !== "kind" && typeof value === "string" ? short(value) : value,
               ]),
             ) as typeof end,
           },
   };
 }
 
-const restingRow = (row: ConversationRow) => row.state.kind === "idle";
+const waitingRow = (row: ConversationRow) =>
+  row.state.kind === "waiting" ||
+  row.stands?.says.word === "approval" ||
+  row.stands?.says.word === "question" ||
+  row.stands?.says.word === "ask";
+const restingRow = (row: ConversationRow) =>
+  row.state.kind === "idle" && !waitingRow(row) && !row.stands?.runsOn;
 
 /**
  * The rows an overview carries, as its chats: every one that is not idle, then the newest, up to
  * {@link MATE_OVERVIEW_CONVERSATIONS_MAX}.
  */
-function conversationsOf(rows: ReadonlyArray<ConversationRow>): OverviewConversations {
+function conversationsOf(
+  rows: ReadonlyArray<ConversationRow>,
+  primary: string | undefined,
+): OverviewConversations {
   const newest = (left: ConversationRow, right: ConversationRow) => right.at - left.at;
+  const ranked = [
+    ...rows.filter(waitingRow).toSorted(newest),
+    ...rows.filter((row) => !waitingRow(row) && !restingRow(row)).toSorted(newest),
+    ...rows.filter(restingRow).toSorted(newest),
+  ];
+  const selected = ranked.slice(0, MATE_OVERVIEW_CONVERSATIONS_MAX);
+  const main = rows.find((row) => row.conversationId === primary);
+  if (main && !selected.includes(main)) {
+    const index = selected.findLastIndex((row) => !waitingRow(row));
+    selected[index < 0 ? selected.length - 1 : index] = main;
+  }
+  const kept = new Set(selected);
   return [
     ...rows.filter((row) => !restingRow(row)).toSorted(newest),
     ...rows.filter(restingRow).toSorted(newest),
   ]
-    .slice(0, MATE_OVERVIEW_CONVERSATIONS_MAX)
-    .map(linkRowOf);
+    .filter((row) => kept.has(row))
+    .map((row) => linkRowOf(row));
 }
 
 /** The crew's own record asks the person to land this finished piece (`ready-to-land`). */
@@ -717,14 +765,19 @@ function loginsOf(
   return Object.fromEntries([...agents, ...others].slice(0, MATE_LOGINS_MAX));
 }
 
-/** The bytes the link sends `overview` in, whole: the bound counts UTF-8 bytes. */
-const wholeFrameBytes = (overview: MateOverview): number =>
-  linkFrameBytes(JSON.stringify({ type: "overview", full: true, overview }));
+/** A partial update with every section costs one more byte than a full frame. */
+export const wholeFrameBytes = (overview: MateOverview): number =>
+  linkFrameBytes(
+    JSON.stringify({
+      type: "values",
+      overview: { full: false, sections: overview, version: Number.MAX_SAFE_INTEGER },
+    }),
+  );
 
 /**
  * The overview within `maxBytes` sent whole: resting chats go, the oldest first, counted in
  * `omitted`; then resting conversation rows, the oldest first. The main chat and its row, the
- * chats and rows that are not idle, and the crew are never dropped.
+ * chats that are not idle and the crew stay.
  */
 function fitted(
   {
@@ -744,6 +797,7 @@ function fitted(
     conversations: rows,
   });
   const within = () => wholeFrameBytes(sized()) <= maxBytes;
+  if (!within()) rows = rows.map((row) => linkRowOf(row, 40));
   for (let oldest = list.findLastIndex(isResting); !within() && oldest >= 0;) {
     list = list.toSpliced(oldest, 1);
     omitted += 1;
@@ -754,6 +808,16 @@ function fitted(
   for (let oldest = rows.findLastIndex(droppable); !within() && oldest >= 0;) {
     rows = rows.toSpliced(oldest, 1);
     oldest = rows.findLastIndex(droppable);
+  }
+  if (!within()) rows = rows.map(({ stands: _, ...row }) => row);
+  if (!within()) rows = rows.map((row) => linkRowOf(row, 8));
+  // Keep the primary and waiting rows longest if even the legacy rows exceed the link limit.
+  while (wholeFrameBytes(sized()) > MATE_LINK_FRAME_MAX) {
+    const other = (row: ConversationRow) => String(row.conversationId) !== overview.main?.id;
+    let index = rows.findLastIndex((row) => other(row) && !waitingRow(row));
+    if (index < 0) index = rows.findLastIndex(other);
+    if (index < 0) break;
+    rows = rows.toSpliced(index, 1);
   }
   return sized();
 }
@@ -774,7 +838,12 @@ export function mateOverviewOf(
       threads: threadsOf(input.threads),
       logins: loginsOf(input.auth, input.lastSigners, input.signedAt),
       crew: crewOf(input.crew, input.crews ?? [], input.threads),
-      conversations: conversationsOf(input.conversations),
+      ...(primary === undefined
+        ? { mainConversation: null }
+        : input.conversations.some((row) => String(row.conversationId) === primary.shell.id)
+          ? { mainConversation: primary.shell.id }
+          : {}),
+      conversations: conversationsOf(input.conversations, primary?.shell.id),
     },
     maxBytes,
   );

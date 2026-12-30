@@ -34,6 +34,7 @@ import {
   ConversationAgent,
   ConversationId,
   ConversationRow,
+  ConversationStands,
   ConversationRunStatus,
   DrewHow,
   Item,
@@ -173,6 +174,7 @@ const TolerantInteractionMode = forwardCompatibleLiterals(ProviderInteractionMod
 
 /** The conversation's own facts: its agent, its session, what holds its queue. */
 export const ConversationHeader = Schema.Struct({
+  stands: Schema.optionalKey(ConversationStands),
   conversationId: ConversationId,
   agent: Schema.NullOr(ConversationAgent),
   archived: Schema.Boolean,

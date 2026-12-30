@@ -12,6 +12,7 @@
  *
  * @module engine/Conversations
  */
+import type { SqlError } from "effect/sql/SqlError";
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -84,6 +85,7 @@ export interface OwnerHandle<S, C, E> {
 }
 
 export interface ConversationsShape {
+  readonly reader: Effect.Effect<SqlClient.SqlClient, SqlError>;
   readonly afterCommit: (owner: ConversationId) => Effect.Effect<void, EngineStoreError>;
   readonly updateAdmission?: UpdateAdmission;
   readonly updateHold?: UpdateHold;
@@ -159,6 +161,20 @@ const makeConversations = Effect.fn("makeConversations")(function* (
   const store = yield* EngineStore;
   const sql = yield* SqlClient.SqlClient;
   const signals = yield* EngineSignals;
+  const scope = yield* Effect.scope;
+  const reader = yield* Effect.cachedWithTTL(
+    Effect.gen(function* () {
+      const [database] = yield* sql<{ file: string }>`PRAGMA database_list`;
+      if (!database?.file) return sql;
+      const sqlite = yield* Effect.promise(() => import("../persistence/NodeSqliteClient.ts"));
+      const services = yield* Layer.buildWithScope(
+        sqlite.layer({ filename: database.file, readonly: true }),
+        scope,
+      );
+      return Context.get(services, SqlClient.SqlClient);
+    }),
+    (exit) => (exit._tag === "Success" ? "Infinity" : 0),
+  );
   const registered = Option.getOrElse(yield* Effect.serviceOption(OwnerDomains), () => []);
 
   /** The kind that owns an id: a registered one first; the conversation takes the rest. */
@@ -468,6 +484,7 @@ const makeConversations = Effect.fn("makeConversations")(function* (
               },
           ),
         ),
+    reader,
     afterCommit: (owner) => withActor(owner, (held) => held.afterCommit),
     state: conversations.state,
     subscribe: conversations.subscribe,

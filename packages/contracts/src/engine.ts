@@ -8,6 +8,7 @@
  *
  * @module engine
  */
+import { Says, May } from "./says.ts";
 import { MateRestart } from "./zeropsAttention.ts";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -424,6 +425,16 @@ export const RunAbout = Schema.Array(Schema.Union([RunDraft, Schema.Number])).pi
   ),
 );
 export type RunAbout = typeof RunAbout.Type;
+
+export const ConversationStands = Schema.Struct({
+  says: Says,
+  by: Schema.NullOr(Principal),
+  turn: forwardCompatibleLiterals(["person", "mate", "nobody"]),
+  may: Schema.Array(May),
+  runsOn: Schema.NullOr(Schema.Struct({ now: Schema.Boolean, until: Schema.NullOr(IsoDateTime) })),
+  about: RunAbout,
+});
+export type ConversationStands = typeof ConversationStands.Type;
 
 /** A run as the engine projects it. */
 export const Run = Schema.Struct({
@@ -1469,6 +1480,7 @@ export type MateRowRef = typeof MateRowRef.Type;
 
 /** The menu row, the face, HQ's relayed row. */
 export const ConversationRow = Schema.Struct({
+  stands: Schema.optionalKey(ConversationStands),
   conversationId: ConversationId,
   /** Null until the conversation is given its agent. */
   agent: Schema.NullOr(ConversationAgent),

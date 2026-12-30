@@ -76,7 +76,7 @@ const waitIdle = (b: StepBuilder, session: SessionId, idleMs: number): void => {
  */
 export const AGENT_TURN_DUE_MS = 30_000;
 
-export const turnDueWakeId = (b: StepBuilder) =>
+export const turnDueWakeId = (b: Pick<StepBuilder, "state">) =>
   deriveWakeId(b.state.conversationId, "agent-turn-due", "next");
 
 /**

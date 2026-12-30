@@ -113,8 +113,24 @@ export function mateAttentionOf(
       (refused.get(refusedKey.provider)?.since ?? "") < refusedKey.since
     )
       refused.set(refusedKey.provider, refusedKey);
-    const kind = rowKind(state);
+    const stands = chat.stands;
+    const word = stands?.says.word;
+    const kind =
+      stands === undefined
+        ? rowKind(state)
+        : word === "approval"
+          ? "approval"
+          : word === "question" || word === "ask"
+            ? state.kind === "waiting" && state.on === "plan"
+              ? "planReady"
+              : "input"
+            : stands.turn === "person" && word !== "new"
+              ? "failed"
+              : stands.runsOn?.now
+                ? "working"
+                : "idle";
     if (kind === "working") working += 1;
+    else if (stands?.runsOn?.now) working += 1;
     if (isQuestionKind(kind)) {
       questions.push({
         threadId: thread.id,

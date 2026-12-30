@@ -153,7 +153,7 @@ export const send = (
  * `nothing-to-continue`. Whoever presses acts as themselves: the run it starts is theirs, and
  * joining carries only what the broken-off run worked on.
  */
-const continuable = (state: ConversationState, id: RunId): RunRecord => {
+export const continuable = (state: ConversationState, id: RunId): RunRecord => {
   const run = state.runs[id];
   const end = run?.end;
   if (run === undefined || run.state !== "ended" || end == null) {
@@ -248,9 +248,9 @@ const continuesTake = (
 };
 
 /** Whether the session works on with no turn running, or its agent's own turn is still to come. */
-const worksOn = (b: StepBuilder): boolean =>
+const worksOn = (b: Pick<StepBuilder, "state"> & Partial<Pick<StepBuilder, "envelope">>): boolean =>
   b.state.session !== null &&
-  (b.envelope.wokenHelper === true ||
+  (b.envelope?.wokenHelper === true ||
     workLives(b.state) ||
     b.state.wakes[turnDueWakeId(b)] !== undefined);
 
@@ -299,15 +299,24 @@ const withdrawRun = (b: StepBuilder, run: RunRecord): void => {
  * The person takes back their message while it still waits, or while its session opens: its run ends
  * before any agent has it. Once an agent has it, taking it back is no Stop of the agent's work: it is refused.
  */
+export const withdrawal = (run: RunRecord) => {
+  if (run.state === "admitted" && run.folded.length === 0 && ownWords(run)) {
+    return "requeue";
+  } else if (!waitingWords(run)) {
+    return null;
+  }
+  return "waiting";
+};
 export const withdraw = (b: StepBuilder, target: RunId): void => {
   const run = b.state.runs[target];
   if (run === undefined) throw new Rejected("unknown-run");
   refuseAnothers(b, run.principal);
-  if (run.state === "admitted" && run.folded.length === 0 && ownWords(run)) {
+  const eligible = withdrawal(run);
+  if (eligible === "requeue") {
     // Its session still opens or its sender is still let in: it waits again first, so it reads as
     // taken back, never as a turn that was stopped.
     b.emit({ _tag: "RunRequeued", runId: run.id, reason: "its person takes it back" });
-  } else if (!waitingWords(run)) {
+  } else if (eligible === null) {
     const sent = run.end?.kind === "folded" ? b.state.runs[run.end.into] : run;
     throw new Rejected(
       "run-not-running",
@@ -441,6 +450,21 @@ const staleStop = (state: ConversationState, seen: RunId, presser: Principal): b
   return stopped || !wordsOf(latest, presser) || latest.queuedAt > endedAt;
 };
 
+const unansweredStop = (state: ConversationState, run: RunRecord) =>
+  isLive(run) && state.session !== null && state.session.id === run.sessionId;
+/** A shared Stop names its turn and takes no unseen waiting words with it. */
+export const stopOffer = (state: ConversationState, expect: RunId) => {
+  if (state.closing !== null) return;
+  const cut = cutWork(state).some((run) => goesOnWith(state, run, isOf([expect])));
+  if (anothersTurn(state, expect, [])) return cut ? "stop" : undefined;
+  if (state.activeRunId === null) return cut || worksOn({ state }) ? "stop" : undefined;
+  const run = state.runs[state.activeRunId];
+  if (!run || run.state === "ended") return;
+  if (!run.stopAsked) return "stop";
+  if (!unansweredStop(state, run)) return;
+  return "stop-again";
+};
+
 /**
  * `expect` is the turn the person saw and `drawn` the waiting words their control showed. A Stop
  * acts on what its screen showed: with a list it takes back exactly those words that still wait,
@@ -495,10 +519,7 @@ export const stop = (
   if (run.state === "ended") throw new Rejected("run-ended");
   if (run.stopAsked !== null) {
     // A second Stop on a turn whose first was not confirmed closes its session.
-    const session = b.state.session;
-    if (!isLive(run) || session === null || session.id !== run.sessionId) {
-      throw new Rejected("stop-already-asked");
-    }
+    if (!unansweredStop(b.state, run)) throw new Rejected("stop-already-asked");
     if (b.state.closing !== null) throw new Rejected("stop-already-asked");
     b.result = { ...b.result, runId: run.id };
     return closeSession(b, "stop");

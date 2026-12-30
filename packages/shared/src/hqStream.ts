@@ -1612,6 +1612,7 @@ const HqMateSummaryWords = Schema.Struct({
 const HqMateSummarySections = {
   identity: MateSummaryIdentity,
   main: Schema.NullOr(OverviewMain),
+  mainConversation: Schema.NullOr(Schema.String),
   threads: Schema.NullOr(OverviewThreads),
   conversations: Schema.NullOr(NavigationConversations),
   crew: Schema.NullOr(OverviewCrew),
@@ -1663,6 +1664,7 @@ export function readHqMateSummary(raw: unknown): HqMateSummary | null {
   const sections: Partial<Record<HqMateSummarySection, unknown>> = {};
   const unread: HqMateSummarySection[] = [];
   for (const [section, read] of sectionReaders) {
+    if (section === "mainConversation" && !(section in sent)) continue;
     const value = read(sent[section]);
     if (Option.isSome(value)) sections[section] = value.value;
     else unread.push(section);

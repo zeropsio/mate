@@ -59,6 +59,7 @@ import {
   type SendCards,
   lastEndedSettled,
   turnStateOfEnd,
+  type ViewUnreadable,
   type ViewRun,
   waitedOn,
 } from "../engine/MateEngine.ts";
@@ -335,6 +336,7 @@ function shellOf(view: ConversationView, state: ConversationRowState): Orchestra
 export interface EngineChat {
   readonly shell: OrchestrationThreadShell;
   readonly state: ConversationRowState;
+  readonly stands?: NonNullable<ConversationRow["stands"]>;
   /** The open request a `waiting` state waits on the person for (`waitedOn`). */
   readonly ask?: string;
   /** Its questions to other Mates on cards a person sends, where the attention read them. */
@@ -384,6 +386,12 @@ const reposOf = (view: ConversationView): Pick<EngineChat, "repos"> => {
 };
 
 const askOf = (view: ConversationView): Pick<EngineChat, "ask"> => {
+  if (view.stands) {
+    const ask = view.stands.may.find((choice) =>
+      ["approve", "decline", "answer", "card", "dismiss"].includes(choice.act),
+    )?.basis;
+    return ask === undefined ? {} : { ask };
+  }
   const request = waitedOn(view)?.request;
   if (request === undefined) return {};
   // HQ rings once for an id: one opened again, its answer lost, asks its person anew.
@@ -392,9 +400,13 @@ const askOf = (view: ConversationView): Pick<EngineChat, "ask"> => {
 };
 
 /** One view supplies the row's state and the shell that carries it. */
-export function engineChatOf(view: ConversationView): EngineChat {
-  const state = rowStateOf(view);
-  return { shell: shellOf(view, state), state, ...askOf(view) };
+export function engineChatOf(view: ConversationView, state = rowStateOf(view)): EngineChat {
+  return {
+    shell: shellOf(view, state),
+    state,
+    ...(view.stands ? { stands: view.stands } : {}),
+    ...askOf(view),
+  };
 }
 
 export const engineShellOf = (view: ConversationView): OrchestrationThreadShell =>
@@ -442,6 +454,7 @@ export interface ChatsSource {
   readonly current: Effect.Effect<{
     readonly threads: ReadonlyArray<EngineChat>;
     readonly conversations: ReadonlyArray<ConversationRow>;
+    readonly incomplete?: true;
   }>;
   readonly domainEvents: Stream.Stream<unknown>;
   /** The engine the rows are of, by the protocol they speak. */
@@ -464,7 +477,7 @@ export const chatsSource = (
   // the crew, an archived one is gone.
   current: Effect.gen(function* () {
     const { environmentId, epoch } = yield* revision;
-    const { views } = yield* engine.conversations;
+    const { views, complete } = yield* engine.conversations;
     const threads: EngineChat[] = [];
     const conversations: ConversationRow[] = [];
     for (const view of views) {
@@ -474,9 +487,9 @@ export const chatsSource = (
       }
       const row = conversationRowOf(view, { environmentId, epoch });
       conversations.push(row);
-      threads.push({ shell: shellOf(view, row.state), state: row.state, ...askOf(view) });
+      threads.push(engineChatOf(view, row.state));
     }
-    return { threads, conversations };
+    return { threads, conversations, ...(complete === false ? { incomplete: true as const } : {}) };
   }),
   engine: { protocol: Math.max(...MATE_ENGINE_PROTOCOLS) },
 });
@@ -552,8 +565,12 @@ export const engineAttentionReads = (engine: MateEngineService) => {
   };
   return {
     project: Effect.succeed(Option.some(ENGINE_PROJECT_ID)),
-    threadsOf: () =>
-      Effect.flatMap(engine.conversations, (list) => Effect.forEach(list.views, chatOf)),
+    threadsOf: (): Effect.Effect<ReadonlyArray<EngineChat>, ViewUnreadable | string> =>
+      Effect.flatMap(engine.conversations, (list) =>
+        list.complete === false
+          ? Effect.fail("incomplete conversation list")
+          : Effect.forEach(list.views, chatOf),
+      ),
     thread: (id: ThreadId) =>
       Effect.flatMap(engine.conversation(ConversationId.make(id)), (view) =>
         view === undefined || view.archived

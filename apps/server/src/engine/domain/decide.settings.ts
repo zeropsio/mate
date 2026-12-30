@@ -39,7 +39,7 @@ export const rotateSession = (
  * the session, is refused: it would end that work (V1 refuses it the same way). So is a message
  * that would need such a session.
  */
-export const refuseOverWork = (b: StepBuilder): void => {
+export const refuseOverWork = (b: Pick<StepBuilder, "state">): void => {
   const session = b.state.session;
   if (session !== null && endsLiveWork(b.state, misfit(b.state, session))) {
     throw new Rejected("background-work", BACKGROUND_WORK_WORDS);

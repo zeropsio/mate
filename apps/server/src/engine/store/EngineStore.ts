@@ -564,3 +564,47 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
 });
 
 export const layer = Layer.effect(EngineStore, makeEngineStore());
+
+/** Replays only the tail visible to this reader. A reader never refreshes the store's snapshot. */
+export const foldAtHead = Effect.fnUntraced(function* (
+  sql: SqlClient.SqlClient,
+  owner: ConversationId,
+  head: number,
+  held: ConversationState | undefined,
+) {
+  let state = held;
+  if (state === undefined || state.headSeq > head) {
+    const [snapshot] = yield* sql<{ state_json: string; seq: number }>`
+      SELECT state_json, seq FROM engine_snapshot
+      WHERE owner_id = ${owner} AND key = ${snapshotKey(conversationDomain)} AND seq <= ${head}
+    `;
+    state =
+      snapshot === undefined
+        ? conversationDomain.initial(owner)
+        : ((yield* decodeJson(snapshot.state_json)) as ConversationState);
+    if (state.headSeq !== (snapshot?.seq ?? 0) || state.conversationId !== owner)
+      state = conversationDomain.initial(owner);
+  }
+  while (state.headSeq < head) {
+    const events = yield* sql<EventRow>`
+      SELECT conversation_id, seq, type, v, at, command_id, payload_json FROM engine_event
+      WHERE conversation_id = ${owner} AND seq > ${state.headSeq} AND seq <= ${head}
+      ORDER BY seq LIMIT ${DEFAULT_EVENTS_PAGE}
+    `;
+    if (
+      !events.length ||
+      events[0]?.seq !== state.headSeq + 1 ||
+      events.at(-1)?.seq !== state.headSeq + events.length
+    )
+      return yield* new EngineStoreError({
+        operation: "read conversation",
+        cause: "missing events",
+      });
+    for (const row of events)
+      state = conversationDomain.evolve(
+        state,
+        yield* Effect.flatMap(decodeRowFields(row), conversationDomain.decode),
+      );
+  }
+  return state;
+});

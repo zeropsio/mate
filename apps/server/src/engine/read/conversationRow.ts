@@ -454,6 +454,7 @@ export const conversationRowOf = (
     conversationId: view.conversationId,
     agent: view.agent,
     revision: { ...revision, seq: view.seq },
+    ...(view.stands === undefined ? {} : { stands: view.stands }),
     state,
     runStatus: runStatusOf({ ...view, settled }),
     activeRunId: view.activeRun?.id ?? null,

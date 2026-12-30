@@ -13,7 +13,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import type { ConversationState, RunRecord } from "./state.ts";
+import type { ConversationState, RunRecord, OpenItem } from "./state.ts";
 import { againWith, calledWith, requeuedWith, steeredWith, toldWith } from "./told.ts";
 import { Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { isSteeredItem, queueSteered, waitsInTurn } from "./decide.queue.ts";
@@ -174,6 +174,17 @@ export const requeue = (b: StepBuilder, command: Extract<Command, { _tag: "Reque
   admitNext(b);
 };
 
+export const returnedWords = (run: RunRecord | undefined) =>
+  run?.personBody?.back !== undefined && run.personBody.takenBack === undefined;
+export const unreadWords = (item: OpenItem | undefined) =>
+  item !== undefined &&
+  item.runId !== null &&
+  item.body.kind === "person" &&
+  item.body.delivery.unread === "waits" &&
+  item.body.takenBack === undefined
+    ? item
+    : undefined;
+
 /**
  * A composer took the words of its author's message, to change or send again as their own send:
  * one whose words came back (`back`), or one a Stop left unread (`delivery.unread` `waits`, the
@@ -186,7 +197,7 @@ export const takeBack = (b: StepBuilder, command: Extract<Command, { _tag: "Take
   const run = Object.values(b.state.runs).find(
     ({ trigger }) => trigger.kind === "person" && trigger.itemId === command.itemId,
   );
-  if (run?.personBody?.back !== undefined && run.personBody.takenBack === undefined) {
+  if (run?.personBody && returnedWords(run)) {
     refuseAnothers(b, run.principal);
     b.emit({
       _tag: "ItemUpdated",
@@ -197,14 +208,8 @@ export const takeBack = (b: StepBuilder, command: Extract<Command, { _tag: "Take
     b.result = { ...b.result, runId: run.id, itemId: command.itemId };
     return;
   }
-  const item = b.state.items[command.itemId];
-  if (
-    item === undefined ||
-    item.runId === null ||
-    item.body.kind !== "person" ||
-    item.body.delivery.unread !== "waits" ||
-    item.body.takenBack !== undefined
-  )
+  const item = unreadWords(b.state.items[command.itemId]);
+  if (!item || item.runId === null || item.body.kind !== "person")
     throw new Rejected("unknown-run", "No message that can be taken back has that id.");
   if (item.by.kind === "person") refuseAnothers(b, item.by.principal);
   b.emit({

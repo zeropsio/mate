@@ -23,6 +23,8 @@ import {
 } from "@t3tools/contracts";
 import { isCompactCommandMessage } from "@t3tools/shared/userAsk";
 
+import { askQuestion } from "@t3tools/shared/askWords";
+import { maskSecrets } from "@t3tools/shared/messagePreview";
 import type { Envelope, EventDraft } from "./command.ts";
 import type { RunPreparedValue, SessionOpenedValue } from "./decide.effects.ts";
 import { takesOnSend } from "./decide.taskChange.ts";
@@ -205,7 +207,7 @@ const helpersAtWork = (state: ConversationState): ReadonlyArray<string | null> =
   );
 
 export const evolve = (previous: ConversationState, event: EngineEvent): ConversationState => {
-  const state: ConversationState = { ...previous, headSeq: event.seq };
+  const state: ConversationState = { ...previous, headSeq: event.seq, observedAt: event.at };
   if (event._tag === "Unknown") return state;
   return evolveKnown(state, event);
 };
@@ -848,6 +850,14 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       const item = touched.items[event.itemId];
       return {
         ...touched,
+        ...(body.kind === "note" && item?.by.kind === "mate"
+          ? {
+              answerLine: {
+                runId: event.runId,
+                text: maskSecrets(body.text).trim().split("\n", 1)[0]?.slice(0, 280) ?? "",
+              },
+            }
+          : {}),
         // A message it sent another Mate: waited on until its answer comes.
         ...asksAfter(touched, event.body, event.itemId, {
           ordinal: event.runId === null ? 0 : (touched.runs[event.runId]?.ordinal ?? 0),
@@ -894,6 +904,11 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             runId: event.runId,
             key: event.key,
             answerable: event.answerable,
+            opened: {
+              seq: event.seq,
+              at: event.at,
+              words: maskSecrets(askQuestion(event.ask) ?? "").slice(0, 280),
+            },
             principal: event.principal,
             answers: 0,
             kind: event.ask.kind,
@@ -980,25 +995,14 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         requests: {
           ...state.requests,
           [event.requestId]: {
+            ...answered,
             id: event.requestId,
             runId: event.runId,
             key: event.key,
             answerable: true,
             principal: event.principal,
             answers: event.answers,
-            ...(answered?.kind === undefined ? {} : { kind: answered.kind }),
-            ...(answered?.dismissible === true ? { dismissible: true } : {}),
-            ...(answered?.byHelper === true ? { byHelper: true as const } : {}),
-            ...(answered?.parks === undefined ? {} : { parks: answered.parks }),
-            ...(answered?.questions === undefined ? {} : { questions: answered.questions }),
-            ...(answered?.asked === undefined ? {} : { asked: answered.asked }),
-            ...(answered?.vault === undefined ? {} : { vault: answered.vault }),
-            ...(answered?.secret === undefined ? {} : { secret: answered.secret }),
-            ...(answered?.origin === undefined ? {} : { origin: answered.origin }),
-            ...(answered?.mirror === undefined ? {} : { mirror: answered.mirror }),
-            ...(answered?.start === undefined ? {} : { start: answered.start }),
-            ...(answered?.board === undefined ? {} : { board: answered.board }),
-            ...(answered?.boardPlan === undefined ? {} : { boardPlan: answered.boardPlan }),
+            reopenedAt: event.seq,
           },
         },
         answering: Object.fromEntries(
@@ -1136,7 +1140,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         ),
       };
     case "ConversationArchived":
-      return { ...state, archived: true };
+      return { ...state, archived: true, archive: { by: event.by, at: event.at } };
     case "ConversationUnarchived":
       return {
         ...state,

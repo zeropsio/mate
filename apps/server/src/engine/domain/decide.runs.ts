@@ -149,10 +149,13 @@ export const takeUpCompaction = (
  * time, and the agent's own turn on finished work still due is waited for (a wait already armed
  * keeps its time).
  */
+export const admissible = (b: Pick<StepBuilder, "state">) => {
+  const held = paused(b.state) || b.state.heldBy !== null || b.state.archived;
+  return held ? undefined : nextQueued(b.state);
+};
 export const admitNext = (b: StepBuilder): void => {
   if (b.state.activeRunId !== null) return;
-  const held = paused(b.state) || b.state.heldBy !== null || b.state.archived;
-  const head = held ? undefined : nextQueued(b.state);
+  const head = admissible(b);
   if (head === undefined) {
     releaseLostWork(b);
     endStaleTools(b);

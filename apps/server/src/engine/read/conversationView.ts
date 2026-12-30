@@ -36,6 +36,8 @@ import {
 
 import { userAskOf } from "@t3tools/shared/userAsk";
 
+import { standsOf } from "./stands.ts";
+import { atHead } from "./atHead.ts";
 import { Conversations } from "../Conversations.ts";
 import { openValueAsks, originMayAnswer, type OpenValueAsk } from "../domain/decide.asks.ts";
 import { wasCut } from "../domain/decide.carried.ts";
@@ -43,7 +45,7 @@ import { isUsageWake } from "../domain/evolve.ts";
 import { usageWakeResumes } from "../domain/decide.queue.ts";
 import { isAutoCompaction } from "../domain/decide.runs.ts";
 import { taskActedFor } from "../domain/decide.taskChange.ts";
-import { type RunRecord, takenBackRun } from "../domain/state.ts";
+import { type ConversationState, type RunRecord, takenBackRun } from "../domain/state.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
 import { ENGINE_MIGRATIONS_TABLE } from "../store/migrations.ts";
 import { taskTitleOf } from "./conversationRow.ts";
@@ -99,6 +101,7 @@ interface ViewCall {
 const NO_RUN_WAKES: ReadonlySet<string> = new Set(["watchdog", "session-idle", "agent-turn-due"]);
 
 export interface ConversationView {
+  readonly stands?: ReturnType<typeof standsOf>;
   readonly conversationId: ConversationId;
   /** The conversation's sequence: its own revision. */
   readonly seq: number;
@@ -366,11 +369,18 @@ export const readConversationView = (conversationId: ConversationId) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const conversations = yield* Conversations;
-    const [head] = yield* sql<{ readonly head_seq: number; readonly updated_at: number }>`
-      SELECT head_seq, updated_at FROM engine_conversation WHERE conversation_id = ${conversationId}
-    `;
-    if (head === undefined) return undefined;
-    const state = yield* conversations.state(conversationId);
+    return yield* atHead(sql, conversations, conversationId, (client, state, head) =>
+      head === undefined ? Effect.succeed(undefined) : projectView(client, state, head),
+    );
+  });
+
+const projectView = (
+  sql: SqlClient.SqlClient,
+  state: ConversationState,
+  head: { readonly head_seq: number; readonly updated_at: number },
+) =>
+  Effect.gen(function* () {
+    const { conversationId } = state;
     const [first] = yield* sql<{ readonly at: number }>`
       SELECT at FROM engine_event WHERE conversation_id = ${conversationId} ORDER BY seq LIMIT 1
     `;
@@ -675,7 +685,8 @@ export const readConversationView = (conversationId: ConversationId) =>
         ? { stopping: true as const }
         : {}),
     };
-    return view;
+    const projected: ConversationView = { ...view, stands: standsOf(state, now, view) };
+    return projected;
   });
 
 /** Every conversation's view, and the conversations whose view could not be read. */

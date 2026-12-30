@@ -5,7 +5,12 @@ import type {
   ZeropsUserId,
 } from "@t3tools/contracts";
 import type { HqRun } from "@t3tools/shared/hqChanges";
-import type { MateOperator, MateOverview, OverviewIdentity } from "@t3tools/shared/mateLink";
+import {
+  MATE_LINK_FRAME_MAX,
+  type MateOperator,
+  type MateOverview,
+  type OverviewIdentity,
+} from "@t3tools/shared/mateLink";
 import {
   loginSeat,
   signInIdentity,
@@ -26,7 +31,7 @@ import type { ZeropsLogins } from "../ZeropsLogins.ts";
 import type { ZeropsMateUpdate } from "../ZeropsMateUpdate.ts";
 import { heldRuns } from "../zeropsSetupSteps.ts";
 import type { ZcpStatus } from "../ZeropsZcpStatus.ts";
-import { mateOperatorOf, mateOverviewOf } from "./zeropsHqOverview.ts";
+import { mateOperatorOf, mateOverviewOf, wholeFrameBytes } from "./zeropsHqOverview.ts";
 
 /** What one look at the Mate gives its link: each part goes up its own way. */
 export interface LinkReport {
@@ -152,6 +157,8 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           ],
         });
       }
+      const chats = yield* sources.chats;
+      if (chats.incomplete) return yield* Effect.fail("incomplete conversation list");
       const summary = mateOverviewOf({
         identity: {
           environmentId: sources.environmentId,
@@ -167,7 +174,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           ...signInAnswer,
           ...(answersMates === undefined ? {} : { answersMates }),
         },
-        ...(yield* sources.chats),
+        ...chats,
         auth: combineAgentAuth(snapshot, extras, logins),
         ...(sources.lastSigners === undefined ? {} : { lastSigners: yield* sources.lastSigners }),
         ...(sources.signedAt === undefined ? {} : { signedAt: yield* sources.signedAt }),
@@ -176,6 +183,17 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           ? {}
           : { crews: yield* sources.crew.inventory.snapshot }),
       });
+      if (wholeFrameBytes(summary) > MATE_LINK_FRAME_MAX) {
+        yield* Effect.logWarning(
+          "The overview exceeds the link limit even with only the primary conversation.",
+        );
+        return yield* Effect.fail("oversize overview");
+      }
+      if (
+        chats.conversations.some((row) => row.stands) &&
+        summary.conversations?.some((row) => !row.stands)
+      )
+        yield* Effect.logWarning("The overview omits conversation answers to fit the link limit.");
       const counted = yield* sources.computers?.counted ?? Effect.undefined;
       const operator = {
         ...mateOperatorOf({

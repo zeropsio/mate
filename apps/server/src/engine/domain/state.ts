@@ -389,6 +389,8 @@ export const closedByKey = (state: ConversationState, key: string): KeptClose | 
 };
 
 export interface OpenRequest {
+  readonly opened?: { readonly seq: number; readonly at: number; readonly words: string | null };
+  readonly reopenedAt?: number;
   readonly id: RequestId;
   readonly runId: RunId;
   readonly key: string;
@@ -528,6 +530,9 @@ export interface SessionRecord {
 export interface ConversationState {
   readonly conversationId: ConversationId;
   readonly headSeq: number;
+  readonly observedAt?: number;
+  readonly archive?: { readonly by: Principal; readonly at: number };
+  readonly answerLine?: { readonly runId: RunId | null; readonly text: string };
   readonly archived: boolean;
   /** The agent the conversation belongs to, once assigned. */
   readonly agent: ConversationAgent | null;

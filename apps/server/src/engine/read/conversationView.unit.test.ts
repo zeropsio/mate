@@ -1,5 +1,9 @@
 import { expect, it } from "@effect/vitest";
 import {
+  BootId,
+  ConversationId,
+  EnvironmentId,
+  type EngineCursor,
   CommandId,
   crewOwnerId,
   effectId,
@@ -45,7 +49,16 @@ import {
 } from "../testing/fixtures.ts";
 import { limitedAnswer } from "../../zerops/admission/admissionVerdict.ts";
 import { conversationRowOf } from "./conversationRow.ts";
-import { headerOf } from "../wire/EngineWire.ts";
+import { engineChatOf } from "../../zerops/engineOverview.ts";
+import { mateAttentionOf } from "../../zerops/zeropsAttentionValue.ts";
+import { mateOverviewOf } from "../../zerops/hqOverview/zeropsHqOverview.ts";
+import { emptySummaryOutbox, summaryFrameOf } from "../../zerops/hqOverview/summaryOutbox.ts";
+import { KeyLinkUp, linkFrameBytes, MATE_LINK_FRAME_MAX } from "@t3tools/shared/mateLink";
+import * as Schema from "effect/Schema";
+import * as LiveBus from "../LiveBus.ts";
+import { SentWindow } from "../wire/sentWindow.ts";
+import { atHead } from "./atHead.ts";
+import { headerOf, makeEngineWire } from "../wire/EngineWire.ts";
 import { readConversationView, readMateTurn } from "./conversationView.ts";
 
 const engine = Conversations.layer().pipe(
@@ -1139,4 +1152,428 @@ it.effect(
       const after = yield* readConversationView(conversation);
       expect([before?.activeRun?.askedBy, after?.activeRun?.askedBy]).toEqual(["asker", null]);
     }).pipe(Effect.provide(engine)),
+);
+
+const liveTurn = (n: number) =>
+  signal({
+    kind: "item-opened",
+    key: "step-" + n,
+    turn: turn(n),
+    by: { kind: "mate" },
+    body: { kind: "note", text: "Checking", streaming: true, answer: false },
+  });
+const boot = (n = 1): Command => ({
+  _tag: "Recovered",
+  bootId: BootId.make("boot-" + n),
+  cutEffects: [],
+});
+const resume = (n: number): Command => ({
+  _tag: "WakeFired",
+  wakeId: wakeId(conversation, "restart-continuation", r(n)),
+});
+const running = [send(), prepared(1), opened(1), sent(1)];
+const working = [...running, liveTurn(1)];
+const nowWorking = { now: true, until: null };
+const environmentId = EnvironmentId.make("env");
+const openTab = Effect.gen(function* () {
+  const wire = yield* makeEngineWire({ changesBytes: 300 });
+
+  return (epoch: number, after?: EngineCursor) =>
+    wire
+      .subscribe(
+        { protocol: 1, conversationId: conversation, ...(after ? { after } : {}) },
+        { epoch, environmentId, subject: "viewer" },
+      )
+      .pipe(
+        Stream.takeUntil((frame) => frame.type === "synchronized"),
+        Stream.runCollect,
+      );
+});
+const walk = (...stages: ReadonlyArray<ReadonlyArray<Command>>) =>
+  Effect.gen(function* () {
+    const store = yield* EngineStore;
+    let state = initialState(conversation);
+    const answers = [];
+    let epoch = 1;
+    const open = yield* openTab;
+    for (const commands of stages) {
+      for (const command of commands) {
+        const first = command._tag === "Recovered" ? (yield* open(epoch))[0] : undefined;
+        const now = command._tag === "WakeFired" ? state.wakes[command.wakeId]?.dueAt : undefined;
+        state = (yield* drive(store, state, [command], now ?? T0)).state;
+        if (first instanceof SentWindow) {
+          const after = { origin: first.sent.origin, epoch, seq: first.sent.head };
+          epoch++;
+          const resumed = yield* open(epoch, after);
+          const late = (yield* open(epoch))[0];
+          if (!(late instanceof SentWindow)) throw new Error("Missing window after restart");
+          expect(resumed.find((frame) => frame.type === "changes")?.header).toEqual(
+            late.sent.header,
+          );
+          expect(resumed.at(-1)).toMatchObject({
+            type: "synchronized",
+            epoch,
+            head: state.headSeq,
+          });
+          expect(late.sent.head).toBe(state.headSeq);
+        }
+      }
+      const view = yield* readConversationView(conversation);
+      const row = conversationRowOf(view!, { environmentId, epoch });
+      expect(row.revision.seq).toBe(state.headSeq);
+      const header = headerOf(state);
+      expect(header.stands).toEqual(row.stands);
+      answers.push({
+        word: row.stands?.says.word,
+        by: row.stands?.by,
+        runsOn: row.stands?.runsOn,
+        may: row.stands?.may.map((choice) => choice.act),
+        about: row.stands?.about,
+        active: state.activeRunId,
+        delivery: state.runs[r(1)]?.personBody?.delivery.state,
+      });
+    }
+    return answers;
+  }).pipe(Effect.provide(Layer.merge(engine, LiveBus.layer)));
+
+const readAcrossCommit = Effect.gen(function* () {
+  const store = yield* EngineStore;
+  const sql = yield* SqlClient.SqlClient;
+  const actors = yield* Conversations.Conversations;
+  const before = yield* drive(store, initialState(conversation), working);
+  const open = yield* openTab;
+  const first = (yield* open(1))[0];
+  if (!(first instanceof SentWindow)) throw new Error("Missing first window");
+  const found = yield* atHead(sql, actors, conversation, (client, state, _, snapshot) =>
+    Effect.gen(function* () {
+      if (state.headSeq === before.state.headSeq)
+        yield* drive(store, state, [approvalAsked, helperWorks(1)]);
+      const [row] = yield* client<{
+        head_seq: number;
+      }>`SELECT head_seq FROM engine_conversation WHERE conversation_id=${conversation}`;
+      return { state, head: row?.head_seq, snapshot };
+    }),
+  );
+  expect(found.state.headSeq).toBe(found.head);
+  expect(found.snapshot).toBe(true);
+  const inside = yield* sql.withTransaction(
+    atHead(sql, actors, conversation, (_, state) => Effect.succeed(headerOf(state))),
+  );
+  expect(inside).toEqual(headerOf(found.state));
+  const after = { origin: first.sent.origin, epoch: 1, seq: first.sent.head };
+  const resumed = yield* open(2, after);
+  expect((yield* open(1, { ...after, epoch: 2 }))[0]).toMatchObject({
+    type: "reset",
+    reason: "epoch",
+  });
+  const late = (yield* open(2))[0];
+  if (!(late instanceof SentWindow)) throw new Error("Missing second window");
+  const changes = resumed.filter((frame) => frame.type === "changes");
+  expect(changes[0]?.header).toEqual(late.sent.header);
+  expect(changes.slice(0, -1).every((frame) => frame.to === after.seq)).toBe(true);
+  expect(changes.at(-1)?.to).toBe(found.head);
+  expect(resumed.at(-1)).toMatchObject({ type: "synchronized", epoch: 2, head: late.sent.head });
+  expect(late.sent.header).toMatchObject({
+    stands: { says: { word: "approval" }, runsOn: nowWorking },
+  });
+  let current = found.state;
+  let attempts = 0;
+  const sustained = yield* atHead(
+    sql,
+    { ...actors, state: () => Effect.succeed(current) },
+    conversation,
+    (_, state, head, snapshot) =>
+      Effect.gen(function* () {
+        attempts++;
+        if (!snapshot) current = (yield* drive(store, state, [send("Next")])).state;
+        return [head?.head_seq, state.headSeq];
+      }),
+  );
+  expect(attempts).toBe(3);
+  expect(sustained).toEqual([current.headSeq, current.headSeq]);
+  const view = (yield* readConversationView(conversation))!;
+  const chat = engineChatOf(view);
+  expect(
+    mateAttentionOf([chat], undefined, { environmentId, epoch: 2, incarnation: "boot" }),
+  ).toMatchObject({ working: 1, waiting: 1 });
+  const row = conversationRowOf(view, { environmentId, epoch: 2 });
+  const secret = "sk-ant-api03-" + "x".repeat(40);
+  const rows = Array.from({ length: 44 }, (_, i) => ({
+    ...row,
+    conversationId: ConversationId.make("chat-" + i),
+    at: row.at + i + 1,
+    state: { kind: "idle" as const },
+    snippet: secret + "壱".repeat(300),
+  }));
+  const input = {
+    identity: { environmentId, serverVersion: "1.0.0" },
+    threads: [chat],
+    conversations: [{ ...row, state: { kind: "idle" as const } }, ...rows],
+    auth: { available: true, agents: [] },
+    crew: undefined,
+  };
+  const overview = mateOverviewOf(input);
+  const crowded = mateOverviewOf({
+    ...input,
+    conversations: [
+      row,
+      ...rows.map((each) => ({
+        ...each,
+        subject: each.snippet,
+        state: { kind: "waiting" as const, on: "approval" as const, words: each.snippet },
+      })),
+    ],
+  });
+  expect(crowded.conversations).toHaveLength(40);
+  expect(crowded.conversations?.some((each) => each.conversationId === conversation)).toBe(true);
+  expect(
+    linkFrameBytes(
+      JSON.stringify({
+        type: "values",
+        overview: { full: true, overview: crowded, version: Number.MAX_SAFE_INTEGER },
+      }),
+    ),
+  ).toBeLessThanOrEqual(MATE_LINK_FRAME_MAX);
+  expect(overview.mainConversation).toBe(conversation);
+  expect(overview.conversations?.length).toBeLessThanOrEqual(40);
+  expect(overview.conversations?.some((each) => each.conversationId === conversation)).toBe(true);
+  const encoded = yield* Schema.encodeEffect(Schema.fromJsonString(KeyLinkUp))({
+    type: "values",
+    overview: { full: true, overview, version: 1 },
+  });
+  expect(encoded).not.toContain(secret);
+  expect(linkFrameBytes(encoded)).toBeLessThanOrEqual(MATE_LINK_FRAME_MAX);
+  const outbox = emptySummaryOutbox();
+  summaryFrameOf(overview, outbox, undefined);
+  expect(summaryFrameOf({ ...overview, conversations: [row] }, outbox, 1)).toMatchObject({
+    full: false,
+    sections: { mainConversation: conversation, conversations: [row] },
+  });
+}).pipe(Effect.provide(Layer.merge(engine, LiveBus.layer)));
+
+// witness: apps/server/src/engine/read/stands.ts | helper || independent → independent
+it.effect(
+  "RS-INDEPENDENT: A question leaves only independent work running, even if a tab reads before the actor receives the commit",
+  () =>
+    Effect.gen(function* () {
+      yield* readAcrossCommit;
+      expect(yield* walk(working, [approvalAsked, send("Next")], [helperWorks(1)])).toMatchObject([
+        { word: "working", runsOn: nowWorking },
+        { word: "approval", runsOn: null, may: ["approve", "decline", "stop"] },
+        { word: "approval", runsOn: nowWorking },
+      ]);
+      expect(
+        yield* walk([
+          ...working,
+          signal({
+            kind: "request-opened",
+            key: "choice",
+            turn: turn(1),
+            ask: {
+              kind: "approval",
+              requestKind: "command",
+              detail: "Compile",
+              options: [{ decision: "acceptAlways", label: "Always" }],
+            },
+          }),
+        ]),
+      ).toMatchObject([{ word: "approval", may: ["decline", "always", "stop"] }]);
+      expect(
+        yield* walk([...working, { _tag: "Stop" }, { _tag: "Stop" }], [ended(), send("Next")]),
+      ).toMatchObject([
+        { word: "stopping", may: [] },
+        { word: "starting", may: ["withdraw"] },
+      ]);
+      expect(yield* walk([...working, helperWorks(1), ended()])).toMatchObject([
+        { word: "helpers", runsOn: nowWorking, may: ["stop"] },
+      ]);
+      expect(
+        yield* walk([...working, signal({ kind: "usage-limit", resetsAt: T0 + 60000 })]),
+      ).toMatchObject([
+        { word: "paused", runsOn: { now: false, until: "1970-01-12T13:47:40.000Z" } },
+      ]);
+      expect(
+        yield* walk([...working, signal({ kind: "usage-limit", resetsAt: null })]),
+      ).toMatchObject([{ word: "paused", runsOn: { now: false, until: null }, may: ["continue"] }]);
+      for (const reason of ["expired-login", "not-permitted"] as const) {
+        expect(
+          yield* walk([
+            send(),
+            {
+              _tag: "EffectSettled",
+              effectId: effectId(r(1), "run.prepare", 1),
+              outcome: {
+                kind: "failed",
+                reason,
+                refused: true,
+                admission: { loginId: "default", reason },
+              },
+            },
+          ]),
+        ).toMatchObject([
+          { word: reason === "expired-login" ? "signed-out" : "not-yours", runsOn: null },
+        ]);
+      }
+      expect(yield* walk(buildLeft, [buildDone], [ownTurn])).toMatchObject([
+        { word: "done", runsOn: null, about: [] },
+        { word: "taking-up", runsOn: nowWorking, about: [{ appId: APP, number: 6 }] },
+        { word: "working", runsOn: nowWorking },
+      ]);
+      expect(
+        yield* walk([
+          ...working,
+          helperWorks(1),
+          { _tag: "WakeFired", wakeId: wakeId(conversation, "watchdog", r(1)) },
+        ]),
+      ).toMatchObject([{ word: "silent", runsOn: nowWorking, may: ["stop"] }]);
+      expect(
+        yield* walk([
+          send(),
+          {
+            _tag: "EffectSettled",
+            effectId: effectId(r(1), "run.prepare", 1),
+            outcome: {
+              kind: "failed",
+              reason: "Payment Required: You have exhausted your budget",
+              refused: true,
+            },
+          },
+        ]),
+      ).toMatchObject([{ word: "out-of-credit", runsOn: null }]);
+      expect(yield* walk([...working, commandRuns(1), ended()])).toMatchObject([
+        { word: "done", runsOn: null },
+      ]);
+    }),
+);
+
+// witness: apps/server/src/engine/read/stands.ts | if (restart) → if (restart && active !== undefined)
+it.effect(
+  "RS-RESUMING: A restart keeps work on its Draft through admission until the agent starts",
+  () =>
+    Effect.gen(function* () {
+      expect(
+        yield* walk(
+          [aimedAt(8, "Check"), ...working.slice(1)],
+          [boot()],
+          [resume(1)],
+          [prepared(2), opened(2), sent(2), liveTurn(2)],
+        ),
+      ).toMatchObject(
+        ["working", "resuming", "resuming", "working"].map((word) => ({
+          word,
+          runsOn: nowWorking,
+          about: [{ appId: APP, number: 8 }],
+        })),
+      );
+    }),
+);
+
+// witness: apps/server/src/engine/read/stands.ts | continuationOff(state, wake) === null → !state.archived
+it.effect("RS-CUTSTOP: Archive or Stop suppresses a pending restart before its wake fires", () =>
+  Effect.gen(function* () {
+    const cut = [...working, boot()];
+    expect(yield* walk(cut, [{ _tag: "Archive" }])).toMatchObject([
+      {},
+      { word: "archived", runsOn: null, may: ["restore"] },
+    ]);
+    expect(yield* walk(cut, [{ _tag: "Stop", expectTurnId: r(1), waiting: [] }])).toMatchObject([
+      {},
+      { word: "cut", runsOn: null },
+    ]);
+  }),
+);
+
+// witness: apps/server/src/engine/read/stands.ts | end?.kind === "crashed" → false
+it.effect(
+  "RS-THIRDCUT: A third cut leaves work interrupted or delivery uncertain, and a question still waits for its answer",
+  () =>
+    Effect.gen(function* () {
+      const again = (n: number) => [
+        resume(n - 1),
+        prepared(n),
+        opened(n),
+        sent(n),
+        liveTurn(n),
+        boot(n),
+      ];
+      expect(yield* walk([...working, boot(), ...again(2), ...again(3)])).toMatchObject([
+        { word: "cut", runsOn: null, may: ["continue"] },
+      ]);
+      const retry = (n: number): Command[] =>
+        [prepared(1), opened(1), sent(1)].map((command, index) => {
+          if (command._tag !== "EffectSettled") throw new Error("Missing effect outcome");
+          return {
+            ...command,
+            effectId: effectId(r(1), ["run.prepare", "session.open", "provider.send"][index]!, n),
+          };
+        });
+      expect(
+        yield* walk([...running, boot(), ...retry(2), boot(2), ...retry(3), boot(3)]),
+      ).toMatchObject([{ word: "failed", delivery: "unknown", runsOn: null }]);
+      expect(
+        yield* walk([
+          ...working,
+          signal({
+            kind: "request-opened",
+            key: "q",
+            turn: turn(1),
+            ask: {
+              kind: "question",
+              questions: [{ id: "0", question: "Which?" }],
+              dismissible: false,
+            },
+            answerable: true,
+          }),
+          boot(),
+        ]),
+      ).toMatchObject([{ word: "question", may: ["answer", "dismiss"], runsOn: null }]);
+    }),
+);
+
+// witness: apps/server/src/engine/read/stands.ts | if (queued) → if (queued && !state.heldBy)
+it.effect(
+  "RS-SUPERSEDE: New words replace the pending continuation while unread words keep their place",
+  () =>
+    Effect.gen(function* () {
+      expect(
+        yield* walk(
+          [...working, boot(), { _tag: "HoldForCrew", held: true }, send("Next")],
+          [resume(1), { _tag: "HoldForCrew", held: false }],
+          [prepared(2), opened(2), sent(2), liveTurn(2)],
+        ),
+      ).toMatchObject([
+        { word: "queued", runsOn: null },
+        { word: "starting", runsOn: nowWorking },
+        { word: "working", runsOn: nowWorking },
+      ]);
+      expect(
+        yield* walk([
+          ...running.slice(0, 3),
+          {
+            _tag: "Recovered",
+            bootId: BootId.make("cold"),
+            cutEffects: [],
+            unstartedEffects: [effectId(r(1), "provider.send", 1)],
+          },
+        ]),
+      ).toMatchObject([{ word: "starting", runsOn: nowWorking }]);
+      expect(yield* walk([...running, send("Next"), boot()])).toMatchObject([
+        { active: r(1), word: "starting", runsOn: nowWorking },
+      ]);
+    }),
+);
+
+// witness: apps/server/src/engine/read/stands.ts | end.by → null
+it.effect(
+  "RS-STOPBOOT: A restart after a live Stop preserves who stopped work and offers no automatic continuation",
+  () =>
+    Effect.gen(function* () {
+      expect(
+        yield* walk(working, [{ _tag: "Stop", expectTurnId: r(1), waiting: [] }], [boot()]),
+      ).toMatchObject([
+        { word: "working" },
+        { word: "stopping", may: ["stop-again"], runsOn: null },
+        { word: "stopped", by: envelope({ _tag: "Stop" }).principal, may: [], runsOn: null },
+      ]);
+    }),
 );

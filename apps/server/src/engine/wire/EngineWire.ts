@@ -70,6 +70,8 @@ import {
 } from "@t3tools/contracts";
 
 import { ProviderService } from "../../provider/Services/ProviderService.ts";
+import { standsOf } from "../read/stands.ts";
+import { atHead } from "../read/atHead.ts";
 import { Conversations } from "../Conversations.ts";
 import type { Command } from "../domain/command.ts";
 import { agentOwes } from "../domain/decide.sessions.ts";
@@ -329,13 +331,14 @@ export const sendFrom = (
 /** A header as text: a subscriber is sent it again only when this changes. */
 const headerJson = Schema.encodeSync(Schema.fromJsonString(ConversationHeader));
 
-export const headerOf = (state: ConversationState): ConversationHeader => {
+export const headerOf = (state: ConversationState, now?: number): ConversationHeader => {
   const activeRun = state.activeRunId === null ? null : (state.runs[state.activeRunId] ?? null);
   const lastEnded = lastEndedRun(state);
   const by = lastEnded?.principal;
   const notice = by?.kind === "mate" ? noticeOf(state, by.messageId)?.item : undefined;
   return {
     conversationId: state.conversationId,
+    stands: standsOf(state, now),
     runStatus: runStatusOf({ activeRun, lastEnded, settled: notice?.settled !== undefined }),
     activeRunId: state.activeRunId,
     latestRunId: (activeRun ?? lastEnded)?.id ?? null,
@@ -511,6 +514,9 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
      * card's facts, as far as the window's own budget leaves room (`closedCards`).
      */
     const readWindow = (
+      records: Effect.Success<typeof makeRecords>,
+      sentRuns: Effect.Success<ReturnType<typeof makeSentRuns>>,
+      pinned: ReadonlyArray<string>,
       conversation: ConversationId,
       top: ConversationHeader,
       groupsAsked: number,
@@ -521,8 +527,6 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       Effect.gen(function* () {
         const all = yield* records.groups(conversation);
         let count = Math.min(Math.max(1, groupsAsked), ENGINE_WIRE_BUDGETS.earlierGroupsMax);
-        // A live crew run's card stays in view until its run ends, wherever its run is.
-        const pinned = Option.isSome(pins) ? yield* pins.value.itemsIn(conversation) : [];
         const widest = records.pickGroups(all, count);
         const { runs: finished, cardsOf } = yield* sentRuns.open(conversation, widest.groups);
         const narrow = yield* records.windowsOf(conversation, widest.runIds, pinned, [
@@ -675,54 +679,77 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
           ).pipe(Effect.forever, Effect.forkScoped);
 
           // Open: a resume from the cursor when it can, else a reset and a snapshot.
-          const origin = yield* records.origin;
-          const head = yield* records.head(conversation);
           const after = input.after;
-          const opening: Array<ServedConversationFrame> = [];
+          // A live crew run's card stays in view until its run ends, wherever its run is.
+          const pinned = yield* Effect.cached(
+            Option.isSome(pins) ? pins.value.itemsIn(conversation) : Effect.succeed([]),
+          );
+          const recordsOn = (client: SqlClient.SqlClient) =>
+            client === sql
+              ? Effect.succeed(records)
+              : makeRecords.pipe(Effect.provideService(SqlClient.SqlClient, client));
+          const { opening, state, changed, resetReason, head, top } = yield* atHead(
+            sql,
+            conversations,
+            conversation,
+            (client, state, _, snapshot) =>
+              Effect.gen(function* () {
+                const records = yield* recordsOn(client);
+                const origin = yield* records.origin;
+                const head = state.headSeq;
+                const opening: Array<ServedConversationFrame> = [];
+                const resetReason =
+                  after === undefined
+                    ? undefined
+                    : after.origin !== origin
+                      ? ("origin" as const)
+                      : after.epoch > epoch
+                        ? ("epoch" as const)
+                        : after.seq > head
+                          ? ("ahead" as const)
+                          : (yield* records.changedCount(conversation, after.seq)) > resumeRecords
+                            ? ("gap" as const)
+                            : undefined;
+                const changed =
+                  after !== undefined && resetReason === undefined
+                    ? yield* records.changesAtHead(conversation, after.seq)
+                    : null;
+
+                const top = headerOf(state, yield* Clock.currentTimeMillis);
+                if (after !== undefined && changed !== null) {
+                  opening.push(
+                    ...changesFrames(
+                      { epoch, from: after.seq, to: head, header: top },
+                      changed,
+                      changesBytes,
+                    ),
+                  );
+                } else {
+                  if (resetReason !== undefined)
+                    opening.push({ type: "reset", reason: resetReason });
+                  opening.push(
+                    yield* readWindow(
+                      records,
+                      snapshot
+                        ? yield* makeSentRuns(records, true).pipe(
+                            Effect.provideService(SqlClient.SqlClient, client),
+                          )
+                        : sentRuns,
+                      yield* pinned,
+                      conversation,
+                      top,
+                      input.groups ?? ENGINE_WIRE_BUDGETS.windowGroups,
+                      head,
+                      epoch,
+                      origin,
+                    ),
+                  );
+                }
+                return { opening, state, changed, resetReason, head, top };
+              }),
+          );
           let cursor = head;
-          let lastHeader = "";
-          const resetReason =
-            after === undefined
-              ? undefined
-              : after.origin !== origin
-                ? ("origin" as const)
-                : after.epoch > epoch
-                  ? ("epoch" as const)
-                  : after.seq > head
-                    ? ("ahead" as const)
-                    : (yield* records.changedCount(conversation, after.seq)) > resumeRecords
-                      ? ("gap" as const)
-                      : undefined;
-          const changed =
-            after !== undefined && resetReason === undefined
-              ? yield* records.changedSince(conversation, after.seq)
-              : null;
-          const state = yield* conversations.state(conversation);
-          const top = headerOf(state);
-          if (after !== undefined && changed !== null) {
-            lastHeader = headerJson(top);
-            cursor = Math.max(head, changed.to);
-            opening.push(
-              ...changesFrames(
-                { epoch, from: after.seq, to: cursor, header: top },
-                changed,
-                changesBytes,
-              ),
-            );
-          } else {
-            if (resetReason !== undefined) opening.push({ type: "reset", reason: resetReason });
-            opening.push(
-              yield* readWindow(
-                conversation,
-                top,
-                input.groups ?? ENGINE_WIRE_BUDGETS.windowGroups,
-                head,
-                epoch,
-                origin,
-              ),
-            );
-            lastHeader = headerJson(top);
-          }
+          let lastHeader = headerJson(top);
           // The held reading, or none: a reading the subscriber kept from before (another agent's,
           // from an earlier subscription) is dropped. A resume into a running turn leaves the
           // subscriber's reading to the live plane.
@@ -787,11 +814,19 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                 if (event._tag === "ItemClosed") closed.push(event.itemId);
               }
               if (events.length > 0) {
-                const changed = yield* records.changedSince(conversation, cursor);
-                const now = yield* conversations.state(conversation);
-                const top = headerOf(now);
+                const { changed, now } = yield* atHead(
+                  sql,
+                  conversations,
+                  conversation,
+                  (client, now) =>
+                    Effect.gen(function* () {
+                      const source = yield* recordsOn(client);
+                      return { changed: yield* source.changesAtHead(conversation, cursor), now };
+                    }),
+                );
+                const top = headerOf(now, yield* Clock.currentTimeMillis);
                 const topJson = headerJson(top);
-                const to = Math.max(cursor, changed.to, ...events.map((event) => event.seq));
+                const to = now.headSeq;
                 const any =
                   changed.runs.length + changed.items.length + changed.requests.length > 0;
                 if (any || topJson !== lastHeader) {

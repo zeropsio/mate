@@ -98,7 +98,7 @@ const written = (kept: FinishedRun | Cards): string => JSON.stringify(kept);
 const readRun = (json: string) => JSON.parse(json) as FinishedRun;
 const readKeptCards = (json: string) => JSON.parse(json) as Cards;
 
-export const makeSentRuns = (records: Records) =>
+export const makeSentRuns = (records: Records, snapshot = false) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
 
@@ -126,11 +126,11 @@ export const makeSentRuns = (records: Records) =>
                   sentRequest,
                 ),
               };
-              yield* keepSentRun(sql, run.id, SHAPE, written(finished));
+              if (!snapshot) yield* keepSentRun(sql, run.id, SHAPE, written(finished));
               return finished;
             }),
         );
-      }).pipe(sql.withTransaction);
+      }).pipe((effect) => (snapshot ? effect : sql.withTransaction(effect)));
 
     /**
      * What a finished run's closed card draws from, as `engine.readRun` reads it
@@ -237,9 +237,9 @@ export const makeSentRuns = (records: Records) =>
               cards = yield* Effect.gen(function* () {
                 const read = yield* readCards(conversation, run.id, failed);
                 const bytes = bytesOf({ items: read.items, more: read.more });
-                yield* keepSentCards(sql, run.id, SHAPE, written(read), bytes);
+                if (!snapshot) yield* keepSentCards(sql, run.id, SHAPE, written(read), bytes);
                 return read;
-              }).pipe(sql.withTransaction);
+              }).pipe((effect) => (snapshot ? effect : sql.withTransaction(effect)));
             const shown = { items: cards.items, more: cards.more };
             const bytes = bytesOf(shown);
             return bytes > room ? none : { cards: shown, bytes };
