@@ -95,6 +95,29 @@ it("CD-STOPQUEUED: Stop cancels a goal queued until the lead's usage limit reset
   expect([stopped, w.turns("lead")]).toEqual([[goal], ["message", "goal", "message"]]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (member !== undefined) stopTurn(b, member, runId); → if (member?.active?.runId === runId) stopTurn(b, member, runId);
+it("CD-STOPLINK: Stop cancels a pending goal once when either the receipt or the conversation first identifies its run", () => {
+  for (const first of ["receipt", "conversation"]) {
+    const w = new CrewWorld().apply(home(lead(), writer("backend")));
+    toLead(w, "Check the plan.");
+    w.run("lead");
+    refused(w, "lead");
+    w.press({ ...START, goal: "Add credits" }, OTHER);
+    w.quiet();
+    toLead(w, "Which files changed?");
+    stop(w);
+    if (first === "conversation") renews(w);
+    const goal = first === "receipt" ? RunId.make("queued-goal") : w.run("lead", false);
+    if (first === "receipt") w.settle("crew.deliver", "lead", { runId: goal });
+    w.settle("crew.deliver", "lead", { runId: RunId.make("queued-message") });
+    const stopped = w.delivered.flatMap(({ command }) =>
+      command._tag === "Stop" ? [command.runId] : [],
+    );
+    expect(stopped, first).toEqual([goal]);
+    if (first === "conversation") expect(w.state.members.lead!.active?.stopped).toBe(true);
+  }
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | limit.stopped === true || turn.purpose === "lead-wake" → turn.purpose === "lead-wake"
 it("CD-STOPNOREPLAY: A turn the plan refused before the person stopped the run, or as they stopped it, doesn't go again when the plan renews: its piece stands stopped as the run's others do, and goes on with the run they start next; breaks: a stopped crew starts working by itself days later", () => {
   const before = atWork();

@@ -61,10 +61,12 @@ import { answersMessage, mergeIn, unattended } from "./decide.land.ts";
 import {
   continueLimited,
   interruptCrew,
+  linkTurn,
   pauseRun,
   planGave,
   runDraftOpened,
   settleLead,
+  stoppedOrder,
 } from "./decide.run.ts";
 import { deploy } from "./decide.host.ts";
 import { readClaim } from "./decide.claims.ts";
@@ -200,13 +202,7 @@ const crewmateReading = (event: KnownEngineEvent): CrewmateReading | undefined =
       // A delivery's command id names its effect (`crew.deliver`'s receipt key).
       const effectId = deliveryOfCommand(event.commandId);
       if (effectId === undefined) return undefined;
-      const runId = event.runId;
-      return (b) => {
-        const delivery = b.state.deliveries[effectId];
-        if (delivery !== undefined && delivery.runId === null) {
-          b.emit({ _tag: "DeliveryLinked", effectId, runId });
-        }
-      };
+      return (b) => linkTurn(b, effectId, event.runId);
     }
     case "RunAdmitted": {
       const { runId, at } = event;
@@ -227,6 +223,7 @@ const crewmateReading = (event: KnownEngineEvent): CrewmateReading | undefined =
             delivery.purpose !== "seam"
               ? delivery.purpose
               : "self",
+          ...(delivery !== undefined && stoppedOrder(delivery) ? { stopped: true } : {}),
           admitted: true,
           reached: false,
           since: at,
@@ -236,6 +233,7 @@ const crewmateReading = (event: KnownEngineEvent): CrewmateReading | undefined =
           handle: member.handle,
           set: { active, lastEnd: null, lastNote: null },
         });
+        if (active.stopped) return;
         // Its piece was taken out while this turn was on its way.
         const piece = active.taskId === null ? undefined : b.state.tasks[active.taskId];
         if (piece?.leaving === true || piece?.state === "discarded")

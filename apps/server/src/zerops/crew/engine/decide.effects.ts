@@ -75,6 +75,7 @@ import {
 import {
   draftEffectFailed,
   isRunReport,
+  linkTurn,
   reportLateLanding,
   reportQueued,
   treeHandedBack,
@@ -190,8 +191,8 @@ export const settled = (
       ) {
         // It joined a run another delivery queued: that one carries the run.
         b.emit({ _tag: "DeliveryClosed", effectId });
-      } else if (runId !== undefined && delivery.runId === null) {
-        b.emit({ _tag: "DeliveryLinked", effectId, runId });
+      } else if (runId !== undefined) {
+        linkTurn(b, effectId, runId);
       }
       return;
     }

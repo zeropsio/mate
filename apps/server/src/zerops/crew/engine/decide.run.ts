@@ -82,6 +82,7 @@ import {
   isAtWork,
   isFree,
   isWorking,
+  isTurnPurpose,
   landWaitsOnMate,
   crewWorkTitle,
   plannedFor,
@@ -116,6 +117,7 @@ import {
   nextRenewal,
   fullestUsage,
   type CrewState,
+  type DeliveryRecord,
   type LeadWake,
   type MemberRecord,
   type PendingEffect,
@@ -648,13 +650,38 @@ export const interruptCrew = (b: Builder, members: ReadonlyArray<MemberRecord>):
 };
 
 const stopQueuedOrders = (b: Builder): void => {
-  for (const delivery of Object.values(b.state.deliveries)) {
+  for (const [id, delivery] of Object.entries(b.state.deliveries)) {
     const { handle, runId } = delivery;
-    if (handle === null || runId === null) continue;
+    if (handle === null) continue;
     const member = b.state.members[handle];
     if (member === undefined || member.active?.runId === runId) continue;
     const turn = sentTurnOf(delivery, delivery.purpose);
-    if (turn !== null && !saysWords(turn)) stopTurn(b, member, runId);
+    if (turn !== null && !saysWords(turn)) {
+      if (runId !== null) {
+        stopTurn(b, member, runId);
+        continue;
+      }
+      keepSaid(b, handle, delivery.taskId, turn, true);
+      b.emit({
+        _tag: "DeliveryRecorded",
+        effectId: EffectId.make(id),
+        delivery: { ...delivery, text: null, along: [] },
+      });
+    }
+  }
+};
+
+/** Stop leaves a pending turn with no words to repeat until its run ID arrives. */
+export const stoppedOrder = (delivery: DeliveryRecord): boolean =>
+  delivery.text === null && isTurnPurpose(delivery.purpose);
+
+export const linkTurn = (b: Builder, effectId: EffectId, runId: RunId): void => {
+  const delivery = b.state.deliveries[effectId];
+  if (delivery === undefined || delivery.runId !== null) return;
+  b.emit({ _tag: "DeliveryLinked", effectId, runId });
+  if (stoppedOrder(delivery) && delivery.handle !== null) {
+    const member = b.state.members[delivery.handle];
+    if (member !== undefined) stopTurn(b, member, runId);
   }
 };
 
