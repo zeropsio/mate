@@ -16,6 +16,7 @@ import type { ProjectId } from "@t3tools/contracts";
 import { hqNavigation } from "@t3tools/client-runtime/data";
 import {
   type FlowPullRequest,
+  flowStandingLine,
   flowVerbKey,
   flowVerbLabel,
   movedCount,
@@ -58,7 +59,11 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import { Atom } from "effect/reactivity";
 import { Fragment, useMemo, useState, type ReactElement, type ReactNode } from "react";
 
+import { oneOrMany } from "@t3tools/shared/listWords";
+
+import { GitHubIcon } from "~/components/Icons";
 import { Button } from "~/components/ui/button";
+import { LogoTile } from "~/components/ui/logo-tile";
 import { Failure } from "~/components/ui/failure";
 import { Spinner } from "~/components/ui/spinner";
 import { StopReadAgain } from "~/components/zerops/StopReadAgain";
@@ -118,6 +123,7 @@ import { useStageUpdate } from "~/zerops/useStageUpdate";
 import { ReleaseAhead } from "~/zerops/useReleaseServicePlan";
 
 import { PageRow } from "../pageRows";
+import { RepositoryPageLink } from "../SettingsSubPage";
 import { PlaceServiceWork } from "./PlaceServiceWork";
 import {
   ChangeRunRow,
@@ -715,7 +721,39 @@ function usePlaceWork({
     />
   );
 
-  const changeRows = nextChanges.map((pull) => (
+  // A Stage's changes GitHub holds (`step.github`) wait for it, not for the reader: one row per
+  // repository says so, its press reconnecting it; the rest stand as changes to review.
+  const githubHolds = (pull: FlowPullRequest) =>
+    !production && flowStandingLine(pull)?.step.github !== undefined;
+  const reviewed = nextChanges.filter((pull) => !githubHolds(pull));
+  const heldRepos = new Map<string, number>();
+  for (const pull of nextChanges) {
+    const repo = githubHolds(pull) ? pull.repos[0]?.repo : undefined;
+    if (repo !== undefined) heldRepos.set(repo, (heldRepos.get(repo) ?? 0) + 1);
+  }
+  // Several repositories GitHub holds are each named; one is the page's own.
+  const named = heldRepos.size > 1;
+  const githubRows = [...heldRepos].map(([repo, count]) => (
+    <PageRow
+      fix={
+        <Button
+          render={<RepositoryPageLink groupId={groupId} query={{ view: "changes" }} repo={repo} />}
+          size="sm"
+        >
+          Reconnect…
+        </Button>
+      }
+      key={`github:${repo}`}
+      lead={
+        <LogoTile>
+          <GitHubIcon />
+        </LogoTile>
+      }
+      line={oneOrMany(count, "1 change waits for it", `${String(count)} changes wait for it`)}
+      title={named ? `GitHub is disconnected from ${repo}` : "GitHub is disconnected"}
+    />
+  ));
+  const changeRows = reviewed.map((pull) => (
     <ChangeRunRow
       change={pull}
       face={mates.get(pull.mateProjectId)}
@@ -731,7 +769,7 @@ function usePlaceWork({
       release.releasing ||
       nextChanges.length > 0 ||
       (waitingCommits?.length ?? 0) > 0
-    : nextChanges.length > 0;
+    : reviewed.length > 0;
   // Production's next release; a Stage's changes that wait for the reader, each its own row once
   // the first unfolds. Production lists none: its sheet is their one list.
   const nextRow = !nextShown ? null : production ? (
@@ -748,7 +786,7 @@ function usePlaceWork({
     <PlaceChangesWait
       faces={[
         ...new Map(
-          nextChanges.flatMap((pull) => {
+          reviewed.flatMap((pull) => {
             const mate = mates.get(pull.mateProjectId);
             return mate === undefined ? [] : [[mate.mateProjectId, mate] as const];
           }),
@@ -756,11 +794,11 @@ function usePlaceWork({
       ]}
       key="next"
       onReview={(from) => {
-        const first = nextChanges[0];
+        const first = reviewed[0];
         if (first !== undefined)
           openReview({ kind: "change", groupId, number: first.number }, { from });
       }}
-      title={stageNextTitle(nextChanges, asked, placeName)}
+      title={stageNextTitle(reviewed, asked, placeName)}
     >
       {changeRows}
     </PlaceChangesWait>
@@ -1071,6 +1109,7 @@ function usePlaceWork({
         ? []
         : [
             ...(verdictRow === null ? [] : [verdictRow]),
+            ...(making ? [] : githubRows),
             ...(making || nextRow === null ? [] : [nextRow]),
             ...(making || behindRow === null ? [] : [behindRow]),
             ...(refused === null
