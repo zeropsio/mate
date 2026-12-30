@@ -13,7 +13,7 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { FlowReleaseRow } from "./release.ts";
 import { historyLine } from "./groupHistory.ts";
-import { shortCommit } from "./release.ts";
+import { shortCommit } from "./versionName.ts";
 import { movedCount, type Moved } from "./releaseCompare.ts";
 
 /** A release row's two lines: what it carried, over who wrote it and when. */

@@ -10,7 +10,7 @@ import type { HqDeployAnswer, HqDeployOutcome } from "@t3tools/shared/hqDeploys"
 import { listWords } from "@t3tools/shared/listWords";
 
 import { formatStorageBytes } from "../gitBrowse/home.ts";
-import { shortCommit } from "../release.ts";
+import { shortCommit } from "../versionName.ts";
 import { deployStand } from "./deployEnd.ts";
 import type { HqJob } from "./environments.ts";
 import { deployLogTarget, type DeployLogTarget } from "./deployLog.ts";

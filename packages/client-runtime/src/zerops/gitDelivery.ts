@@ -5,7 +5,7 @@ import type { HqEnvironmentIdentity, HqEnvironmentTarget } from "@t3tools/shared
 import type { HqGitReleasePreflight, Release, ReleaseRollout } from "@t3tools/shared/hqRelease";
 import type { HqNavigationEnvironment, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqJob } from "./hq/environments.ts";
-import { shortCommit } from "./release.ts";
+import { shortCommit } from "./versionName.ts";
 
 export interface GitDeliveryEnvironment extends HqEnvironmentIdentity {
   readonly tier: "stage" | "production";

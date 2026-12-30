@@ -10,7 +10,8 @@ import { listWords } from "@t3tools/shared/listWords";
 
 import { deployedCommit, deployedVersion, type EnvironmentServiceState } from "./groupRows.ts";
 import { type HqJob, jobInFlight } from "./hq/environments.ts";
-import { isReleaseTag, shortCommit } from "./release.ts";
+import { shortCommit } from "./versionName.ts";
+import { isReleaseTag } from "./release.ts";
 
 export type ServiceRun =
   /** The version HQ last put live, also while a newer deploy builds. */

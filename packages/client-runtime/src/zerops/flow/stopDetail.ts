@@ -41,10 +41,9 @@ import { otherVersions, otherVersionWords, serviceRun } from "../serviceRun.ts";
 import { stageLacksSentence, type StageLacks } from "../stageLacks.ts";
 import { serviceDashboardUrl } from "../gui.ts";
 import type { ZeropsPublicRoute, ZeropsRouteOffer } from "../publicRoutes.ts";
-import { sameCommit } from "../versionName.ts";
+import { sameCommit, shortCommit } from "../versionName.ts";
 import {
   releaseInFlightReason,
-  shortCommit,
   RELEASE_NOTHING_NEW_ON_MAIN,
   RELEASE_STATUS_UNKNOWN,
   type FlowReleaseRow,

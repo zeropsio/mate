@@ -28,8 +28,8 @@ import type { StageLacks } from "./stageLacks.ts";
 import type { GroupEnvironmentTier } from "./groupEnvironments.ts";
 import { DEPLOY_STAND_TONE, deployStand } from "./hq/deployEnd.ts";
 import type { HqJob, ServiceJobs } from "./hq/environments.ts";
-import { isReleaseTag, shortCommit } from "./release.ts";
-import { isWholeSha, parseVersionName, sameCommit } from "./versionName.ts";
+import { isReleaseTag } from "./release.ts";
+import { isWholeSha, parseVersionName, sameCommit, shortCommit } from "./versionName.ts";
 import type { GitDelivery } from "./gitDelivery.ts";
 
 /** What a row's dot says, for the four things a dot can honestly mean. */

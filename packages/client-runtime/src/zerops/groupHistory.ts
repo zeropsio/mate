@@ -24,8 +24,8 @@
 import { COMPARE_COUNT_MAX, type CompareCommit } from "@t3tools/shared/hqChanges";
 import { compareReleaseTags } from "@t3tools/shared/hqRelease";
 
-import { releaseWentLive, shortCommit, type FlowReleaseRow } from "./release.ts";
-import { resolveCommit } from "./versionName.ts";
+import { releaseWentLive, type FlowReleaseRow } from "./release.ts";
+import { resolveCommit, shortCommit } from "./versionName.ts";
 
 /** One commit on the branch, and what reached it. */
 export interface HistoryEntry {

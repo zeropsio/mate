@@ -84,8 +84,7 @@ import {
 } from "../groupRows.ts";
 import type { FailureReason, Freshness, Known, Shown, Stamp } from "../knowledge/known.ts";
 import { knownPresentation, type KnownSurface } from "../knowledge/presentation.ts";
-import { shortCommit } from "../release.ts";
-import { sameCommit } from "../versionName.ts";
+import { sameCommit, shortCommit } from "../versionName.ts";
 import type { StopBuild, StopWork } from "./stopWork.ts";
 import type { VersionSource } from "../serviceVersion.ts";
 

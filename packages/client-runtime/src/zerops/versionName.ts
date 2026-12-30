@@ -36,6 +36,11 @@ import { mateProjectOfBranch } from "./mateIdentity.ts";
 /** The fewest hex characters a sha is spelled with: what git and every row here show. */
 export const SHORT_SHA_LENGTH = 7;
 
+/** The seven characters a person reads a commit by. */
+export function shortCommit(sha: string): string {
+  return sha.slice(0, SHORT_SHA_LENGTH);
+}
+
 const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const SHA = /^[0-9a-f]{7,64}$/u;
 const SHORT_SHA = /^[0-9a-f]{7}$/u;

@@ -252,7 +252,6 @@ export {
   releaseOpen,
   releaseWentLive,
   type ReleaseStandingWord,
-  shortCommit,
   type FlowRelease,
   type FlowReleaseRow,
   rollBackTags,
@@ -532,7 +531,7 @@ export {
   productionProjectOf,
   zeropsProjectOf,
 } from "./groupRows.ts";
-export { sameCommit } from "./versionName.ts";
+export { sameCommit, shortCommit } from "./versionName.ts";
 
 export {
   gitCiLine,

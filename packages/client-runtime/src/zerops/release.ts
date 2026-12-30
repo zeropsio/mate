@@ -53,12 +53,7 @@ import type { GitDelivery } from "./gitDelivery.ts";
 import { RELEASE_GATE_WORDS } from "./hq/refusals.ts";
 import type { EnvironmentRow } from "./groupRows.ts";
 import { PLACE_STATE_WORDS } from "./phaseWords.ts";
-import { sameCommit } from "./versionName.ts";
-
-/** The seven characters a person reads a commit by. */
-export function shortCommit(sha: string): string {
-  return sha.slice(0, 7);
-}
+import { sameCommit, shortCommit } from "./versionName.ts";
 
 /** One service's commit in a release. */
 export interface ReleaseEntry {

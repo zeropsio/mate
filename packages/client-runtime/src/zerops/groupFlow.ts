@@ -60,7 +60,8 @@ import { UNREAD_ENVIRONMENT_LINE, type HqJob, type UnreadEnvironment } from "./h
 import type { Shown } from "./knowledge/known.ts";
 import type { StageLacks } from "./stageLacks.ts";
 import { byNewest, type FlowPullRequest } from "./projectFlow.ts";
-import { shortCommit, type ReleaseGate } from "./release.ts";
+import { shortCommit } from "./versionName.ts";
+import type { ReleaseGate } from "./release.ts";
 import {
   firstDeploy,
   stageBeingMade,
