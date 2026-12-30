@@ -211,6 +211,28 @@ it("CA-FINISHCLOCK: A piece still under way while its run wraps up counts its ti
   expect(read?.map((piece) => piece.time)).toEqual([{ since: begun.begunAt }]);
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts | UNDER_WAY.has(task.state) || CHECKING.has(task.state) → UNDER_WAY.has(task.state)
+it("CA-CHECKROW: While the crew checks a piece, the builder's row keeps its title without showing a turn or a wait", () => {
+  const fixture = crewSnapshotFixture();
+  const task = fixture.board.tasks[0]!;
+  for (const state of ["merging", "checking"] as const) {
+    const read = crewPulsePieces({
+      snapshot: withCrewWork({
+        ...fixture,
+        pulse: pulse("works", { step: "checking" }),
+        board: { tasks: [{ ...task, state }] },
+        attention: [],
+      }),
+      view: null,
+      current: true,
+      mateName: "Host",
+    });
+    expect(read, state).toMatchObject([
+      { handle: task.owner, title: task.title, moves: false, why: null },
+    ]);
+  }
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |       const moves = who.has(task.owner); →       const moves = UNDER_WAY.has(task.state);
 it("CA-PIECEROWS: The crews card lists a crew's pieces under way, a review among them, each moving only while its crewmate has a turn running, one that does not saying why as its builder's card does, and counts those still to start; built and finished pieces are no rows; breaks: the card says three builders work while one turn runs, or lists done work as under way", () => {
   const fixture = crewSnapshotFixture();

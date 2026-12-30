@@ -387,6 +387,7 @@ export interface CrewPulsePiece {
 
 /** A piece someone is on: given out and not yet built. */
 const UNDER_WAY: ReadonlySet<CrewTask["state"]> = new Set(["working", "rework", "blocked"]);
+const CHECKING: ReadonlySet<CrewTask["state"]> = new Set(["merging", "checking"]);
 
 /**
  * A crew's pieces under way in its plan's order, a review among them, each moving only while its
@@ -430,12 +431,12 @@ export function crewPulsePieces(input: {
     return reviewed === undefined ? name : CREW_PULSE_WORDS.review(name);
   };
   return tasks
-    .filter((task) => UNDER_WAY.has(task.state))
+    .filter((task) => UNDER_WAY.has(task.state) || CHECKING.has(task.state))
     .map((task): CrewPulsePiece => {
       const moves = who.has(task.owner);
       const crewmate = snapshot.crewmates.find((mate) => mate.handle === task.owner);
       const moment =
-        moves || !current
+        moves || !current || CHECKING.has(task.state)
           ? null
           : handedPieceMoment(task, {
               stopped: false,
