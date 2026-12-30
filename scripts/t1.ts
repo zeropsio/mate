@@ -23,6 +23,7 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import type {} from "vite-plus/test/config";
 import { admittedUnit, readUnits } from "./check-sentences.ts";
+import { comparisonBase } from "./gate-changed.ts";
 import { witnessOwners } from "./gate-input-scopes.ts";
 import { packageWorkerShares, testWorkerBudget } from "./lib/test-worker-budget.ts";
 import { openUnitMemory, type UnitRunEvidence, checkMemoryDirectory } from "./lib/unit-memory.ts";
@@ -322,7 +323,7 @@ if (import.meta.main) {
     await runPackage(root, args[1]!, args[2]!, Number(args[3]), args.slice(4));
   } else {
     if (args[0] === "replay" && args.length > 1) {
-      const base = args[1]!;
+      const base = args.length > 2 ? args[1]! : comparisonBase(root, args[1]!);
       const files = args.length > 2 ? args.slice(2) : changedUnitFiles(root, base);
       process.exit(replay(root, base, files));
     }

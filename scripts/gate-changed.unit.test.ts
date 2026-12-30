@@ -307,6 +307,27 @@ it("GA-RECORDINGS: A changed recording selects the units that read it through th
   }
 });
 
+// witness: scripts/gate-changed.ts | base === "0".repeat(40) ? "origin/main" : base → base
+it("GA-REPLAY-BASE: CI replays witnesses against main on a branch's first push and keeps a supplied commit for later pushes and pull requests", () => {
+  const { root } = stageFixture();
+  const previous = process.env.T1_BASE;
+  const commit = "0".repeat(39) + "1";
+  try {
+    for (const [before, expected] of [
+      ["0".repeat(40), "origin/main"],
+      [commit, commit],
+    ] as const) {
+      process.env.T1_BASE = before;
+      const [step] = ciStageSteps(root, "unit-witness-replay", []);
+      expect(step?.args).toEqual(["scripts/t1.ts", "replay", expected]);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.T1_BASE;
+    else process.env.T1_BASE = previous;
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // witness: scripts/gate-changed.ts | const deployedBuildSwitches = ["VITE_APP_SHELL_WORKER", "VITE_DESIGN_HARNESS"] as const; → const deployedBuildSwitches = ["VITE_APP_SHELL_WORKER"] as const;
 it("GA6: CI builds the web client with the prod setup's switches, the design harness beside it, as prod does", () => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-harness-"));

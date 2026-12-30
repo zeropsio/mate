@@ -1237,18 +1237,17 @@ const gateStageTable = {
       : [];
   },
   t1: ciOnly((): GateStage[] => [nodeCheck("t1", "scripts/t1.ts")]),
-  "unit-witness-replay": (c: StageContext): GateStage[] =>
-    c.ci
-      ? [nodeCheck("unit witness replay", "scripts/t1.ts", ["replay", process.env.T1_BASE ?? ""])]
-      : c.unitReplays.length
-        ? [
-            nodeCheck("unit witness replay", "scripts/t1.ts", [
-              "replay",
-              c.comparison!,
-              ...c.unitReplays,
-            ]),
-          ]
-        : [],
+  "unit-witness-replay": (c: StageContext): GateStage[] => {
+    if (!c.ci && !c.unitReplays.length) return [];
+    const base = c.ci ? (process.env.T1_BASE ?? "") : c.comparison!;
+    return [
+      nodeCheck("unit witness replay", "scripts/t1.ts", [
+        "replay",
+        base === "0".repeat(40) ? "origin/main" : base,
+        ...c.unitReplays,
+      ]),
+    ];
+  },
   files: (c: StageContext): GateStage[] =>
     c.existing.length
       ? [
