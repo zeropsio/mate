@@ -703,6 +703,16 @@ function frameRuntime(
         fromParent.insertBefore(added, cursor ?? (fromParent === document.body ? own : null));
         if (log) log.added.push(added as Element);
         morphChildren(added, next, null);
+        // The element of another kind it was before, passed by already as one to be moved (a blank
+        // came before what takes its place): it goes now, what it holds has moved in.
+        if (
+          same !== undefined &&
+          same !== cursor &&
+          same.parentNode !== null &&
+          !sameKind(same, next) &&
+          !same.contains(fromParent)
+        )
+          drop(same.parentNode, same, log);
         continue;
       }
       // The same element further on: what stands before it went away.
