@@ -86,14 +86,38 @@ const read = async (runs: ReturnType<typeof makeRuns>, id: string) => {
   await runs.follow(id, 0, said);
   const pieces = makePieceReader().push(Buffer.concat(await said.end().toArray()));
   const end = pieces.find(({ kind }) => kind === END);
-  return {
-    end: end && parseEnd(end.bytes),
-    words: pieces
-      .filter(({ kind }) => kind === ERR)
+  const textOf = (of: number) =>
+    pieces
+      .filter(({ kind }) => kind === of)
       .map(({ bytes }) => bytes.toString())
-      .join(""),
-  };
+      .join("");
+  return { end: end && parseEnd(end.bytes), said: textOf(OUT), words: textOf(ERR) };
 };
+
+// witness: apps/server/src/zerops/computer/host/runs.ts | runs.set(run.id, run); → void run;
+it("YC-LONGRUNKEPT: A run's result is kept by when it ended, also where many that began after it ended before it, and after the program starts again; breaks: a render of an hour ends and its result is deleted at once", async () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "yc-long-"));
+  const make = () =>
+    makeRuns({
+      system: "linux",
+      dir,
+      env: () => ({ PATH: "/usr/bin:/bin" }),
+      held: (command) => command,
+      changed: () => {},
+    });
+  const runs = make();
+  const render = runs.start({ line: "read go; echo $go; exit 4", cwd: dir });
+  for (let n = 0; n < 30; n += 1) await read(runs, runs.start({ line: "true", cwd: dir }));
+  await until(() => runs.running().length === 1);
+  runs.input(render)?.end("done\n");
+  await until(() => runs.running().length === 0);
+  const result = { end: { code: 4 }, said: "done\n" };
+  for (const kept of [runs, make()]) {
+    expect(kept.has(render)).toBe(true);
+    expect(await read(kept, render)).toMatchObject(result);
+  }
+  NodeFS.rmSync(dir, { recursive: true, force: true });
+});
 
 // witness: apps/server/src/zerops/computer/host/runs.ts | if (sameGroup(note.group, → if (!sameGroup(note.group,
 it("YC-LEFTGOING: A server a run left on is work for everybody who asks, its run's result is there at once, and it is found again after a crash; breaks: the line pasted again or a newer app ends it, or the page shows it after Stop ended it", async () => {

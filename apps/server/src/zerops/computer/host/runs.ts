@@ -280,6 +280,9 @@ export const makeRuns = (options: RunsOptions) => {
       else run.unsaved = true;
     }
     NodeFS.rmSync(noteOf(run.file), { force: true });
+    // Last of those kept: the oldest end goes first, however long its run was.
+    runs.delete(run.id);
+    runs.set(run.id, run);
     const over = [...runs.values()].filter((one) => one.over);
     for (const one of over.slice(0, Math.max(0, over.length - KEPT_RUNS))) {
       runs.delete(one.id);
