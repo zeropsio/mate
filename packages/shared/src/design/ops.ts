@@ -4835,6 +4835,35 @@ function lifeOf(
 }
 
 /**
+ * The undos whose things somebody's later work keeps (`heldBy`), each told to its maker once, by
+ * that work.
+ */
+function heldUndos(
+  file: string,
+  placed: ReadonlyArray<Placed>,
+  holds: ((step: OpStep) => boolean) | undefined,
+): ReadonlyArray<LostOp> {
+  const stepAt = (at: Stamp) =>
+    placed.find(({ step }) => step.seat === at.seat && step.clock === at.clock)?.step;
+  return placed.flatMap(({ heldBy, op, step }) => {
+    if (heldBy === undefined) return [];
+    const undone = op.op === "undo" ? stepAt(op.of) : undefined;
+    const holder = stepAt(heldBy);
+    const line =
+      undone === undefined || holder === undefined ? undefined : lineChangedBy(undone, holder);
+    return [
+      {
+        step,
+        op,
+        by: { seat: heldBy.seat, clock: heldBy.clock },
+        kept: holds?.({ ...heldBy, file, ops: [] }) === true ? "saved" : "unsaved",
+        ...(line === undefined ? {} : { line }),
+      },
+    ];
+  });
+}
+
+/**
  * Which make a file's page is as its steps put together leave it (`lifeOf`): the step that made it,
  * `before` where it stood before every step known, null where it stands nowhere. The same while
  * the page is written over or a drop of it is taken back.
@@ -4885,24 +4914,7 @@ export function fileNow(
     op: make.op,
     ...(by === "before" ? {} : { by: { seat: by.stamp.seat, clock: by.stamp.clock } }),
   }));
-  // An undo whose things somebody's later work keeps: told to its maker once, by that work.
-  for (const one of placed)
-    if (one.heldBy !== undefined) {
-      const { heldBy, op } = one;
-      const stepAt = (at: Stamp) =>
-        placed.find(({ step }) => step.seat === at.seat && step.clock === at.clock)?.step;
-      const undone = op.op === "undo" ? stepAt(op.of) : undefined;
-      const holder = stepAt(heldBy);
-      const line =
-        undone === undefined || holder === undefined ? undefined : lineChangedBy(undone, holder);
-      lost.push({
-        step: one.step,
-        op,
-        by: { seat: heldBy.seat, clock: heldBy.clock },
-        kept: options.holds?.({ ...heldBy, file, ops: [] }) === true ? "saved" : "unsaved",
-        ...(line === undefined ? {} : { line }),
-      });
-    }
+  lost.push(...heldUndos(file, placed, options.holds));
   let base: IdText | null = null;
   let from: Placed | undefined;
   if (standing === "before")
