@@ -126,7 +126,8 @@ it("AK-SCHEDULEEND: Only the schedule bound to this card supplies its edited rul
 });
 
 // witness: apps/web/src/components/ask/scheduleAsk.logic.ts | setting.sequence > after → setting.sequence >= after
-it("AK-CARDREMOVED: Only a complete list started after approval proves deletion, and an unbound schedule leaves it uncertain.", () => {
+// witness: apps/web/src/components/ask/scheduleAsk.logic.ts | schedule.card != null || nameKey(schedule.name) !== nameKey(request.name) → schedule.card != null
+it("AK-CARDREMOVED: Only a complete list started after approval proves deletion, and only an unbound schedule of the card's name leaves it uncertain.", () => {
   const word = (setting: Parameters<typeof scheduleAskStanding>[1]["setting"], lists = true) =>
     scheduleAskStanding(request, { setting, action: idle, revealed: null }, { ...approved, lists })
       .word;
@@ -134,9 +135,12 @@ it("AK-CARDREMOVED: Only a complete list started after approval proves deletion,
   expect(word({ ...empty, sequence: 1 })).toBe("created");
   expect(word(empty)).toBe("deleted");
   expect(word(known)).toBe("deleted");
-  expect(word({ ...known, held: [{ ...other, name: "Legacy", card: null }] })).toBe("created");
+  expect(
+    word({ ...known, held: [{ ...other, name: ` ${request.name.toUpperCase()}`, card: null }] }),
+  ).toBe("created");
+  expect(word({ ...known, held: [{ ...other, name: "By hand", card: null }] })).toBe("deleted");
   expect(word({ ...empty, stale: true })).toBe("created");
-  expect(word({ ...empty, checking: true })).toBe("created");
+  expect(word({ ...empty, checking: true })).toBe("deleted");
   expect(word({ ...empty, unread: 1 })).toBe("created");
   expect(word({ state: "failed", words: "Lost" })).toBe("created");
   expect(word({ state: "withheld" }, false)).toBe("created");

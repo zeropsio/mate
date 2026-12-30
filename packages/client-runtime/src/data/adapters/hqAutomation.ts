@@ -168,19 +168,19 @@ export function makeAutomationSettings(options: {
       publish(key, requestId, null);
       if ((views.get(id) ?? 0) > 0) {
         const before = store.state().facts.get(`hqAppBoard:${key.appId}`)?.revision;
+        // Until navigation has shown this intake, a board that moves says nothing of it: HQ may still be
+        // asking GitHub before it saves.
+        let shown = false;
         const stop = store.subscribe(() => {
           if (reveals.get(id)?.requestId !== requestId) return;
           const read = readsOfState(store.state());
           const board = read.fact("hqAppBoard", key.appId);
           if (board.kind !== "known" || sameValue(board.revision, before)) return;
           const intake = navigationIntake(read, key.orgId, key.appId);
-          if (
-            intake !== undefined &&
-            (intake === null ||
-              intake.repo.toLowerCase() !== repo.toLowerCase() ||
-              intake.label !== label)
-          )
-            publish(key, requestId, null);
+          if (intake === undefined) return;
+          if (intake?.repo.toLowerCase() === repo.toLowerCase() && intake.label === label)
+            shown = true;
+          else if (shown) publish(key, requestId, null);
         });
         reveals.set(id, { key, requestId, stop });
       }

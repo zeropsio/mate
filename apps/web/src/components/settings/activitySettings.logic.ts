@@ -355,6 +355,10 @@ const PEOPLE_ACTS: Readonly<
     what: "added a schedule",
     line: sourceSaid(entry, names, entry.subjectLabel),
   }),
+  schedule_adopted: (entry, names) => ({
+    what: "took over a schedule",
+    line: sourceSaid(entry, names, entry.subjectLabel),
+  }),
   schedule_removed: (entry, names) => ({
     what: "removed a schedule",
     line: sourceSaid(entry, names, entry.subjectLabel),

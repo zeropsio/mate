@@ -364,7 +364,7 @@ export type HqTaskNeed = typeof HqTaskNeed.Type;
  * held task's needs were met and it went in line; `edited`, its title or brief changed, at when HQ
  * kept it, `by` the Zerops user id of who changed it; `taken`, a person (`by`) took it onto one of
  * their Mates (`mateProjectId`); `released`, a person (`by`) put it back in line, or HQ did as
- * its Mate left the application: removed, moved to another or detached (no `by`).
+ * its Mate left the application (removed, moved to another or detached) or lost its data (no `by`).
  */
 export const HqTaskEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("asked"), at: Schema.String, question: Schema.String }),

@@ -64,6 +64,12 @@ function standing(
   return { word, made, press } as Standing;
 }
 
+const nameKey = (name: string) => name.trim().toLowerCase();
+
+/**
+ * How the card's schedule stands. A schedule HQ bound to no card may be this one's from before the
+ * binding, but only under the card's own name: the form then kept it.
+ */
 export function scheduleAskStanding(
   request: HqScheduleRequest,
   { setting, action }: TaskSourceSettingValue<"hqAppSchedules">,
@@ -84,9 +90,10 @@ export function scheduleAskStanding(
       setting.sequence !== undefined &&
       setting.sequence > after &&
       !setting.stale &&
-      !setting.checking &&
       !setting.unread &&
-      setting.held.every((schedule) => schedule.card != null)
+      setting.held.every(
+        (schedule) => schedule.card != null || nameKey(schedule.name) !== nameKey(request.name),
+      )
     )
       return standing("deleted", "deleted");
   }

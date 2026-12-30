@@ -96,7 +96,7 @@ it("AD64: An org API key's value, a Slack bot token or signing secret, and a Git
   hq.close();
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqAutomation.ts | held.epoch === (epochs.get(intakeId(held.key)) ?? 0) → held.epoch <= (epochs.get(intakeId(held.key)) ?? 0)
+// witness: packages/client-runtime/src/data/adapters/hqAutomation.ts | reveals.get(intakeId(key))?.requestId === requestId) → true)
 it("AD65: A webhook's or an intake's secret shows only while the screen that made it is open; one answering after it closed is never shown", async () => {
   const paste: HqIntakeView = {
     appId: APP.appId,
@@ -162,8 +162,9 @@ it("AD65: A webhook's or an intake's secret shows only while the screen that mad
   hq.close();
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqAutomation.ts | intake !== undefined && → intake != null &&
-it("AD-INTAKEREPLACED: A later removal in navigation retires the intake answer even when the save answers last.", async () => {
+// witness: packages/client-runtime/src/data/adapters/hqAutomation.ts | if (intake === undefined) return; → if (intake == null) return;
+// witness: packages/client-runtime/src/data/adapters/hqAutomation.ts | else if (shown) → else
+it("AD-INTAKEREPLACED: A later removal in navigation retires the intake answer even when the save answers last, another move of the board does not.", async () => {
   const saved = Promise.withResolvers<HqIntakeView>();
   const hq = account({ setIntake: () => saved.promise }, {});
   const release = hq.settings.holdIntake(APP);
@@ -208,10 +209,14 @@ it("AD-INTAKEREPLACED: A later removal in navigation retires the intake answer e
     });
     await setting;
     expect(hq.intake()).toBeNull();
-    await hq.settings.setIntake(APP, "owner/repo", "mate", null);
-    expect(hq.intake()?.repo).toBe("owner/repo");
     publish(5, false);
-    publish(6, true);
+    const again = hq.settings.setIntake(APP, "owner/repo", "mate", null);
+    publish(6, false);
+    await again;
+    expect(hq.intake()?.repo).toBe("owner/repo");
+    publish(7, true);
+    publish(8, false);
+    publish(9, true);
     expect(hq.intake()).toBeNull();
   } finally {
     release();

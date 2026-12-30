@@ -308,6 +308,7 @@ it("TI-ACTIVITY-SAID: Every act HQ records of a person has a sentence of its own
     issue_intake_set: "chose which GitHub issues become tasks",
     issue_intake_removed: "stopped GitHub issues from becoming tasks",
     schedule_added: "added a schedule",
+    schedule_adopted: "took over a schedule",
     schedule_removed: "removed a schedule",
     webhook_added: "added a webhook",
     webhook_removed: "removed a webhook",
