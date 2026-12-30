@@ -21,12 +21,13 @@ import {
   SunMoonIcon,
   Redo2Icon,
   MousePointerClickIcon,
+  MoveIcon,
   SquareDashedIcon,
   WandSparklesIcon,
   StampIcon,
   Undo2Icon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -75,7 +76,23 @@ import {
 import type { Keep, WriteLayer } from "./photoPsd.logic";
 import type { SelectOp } from "./photoSelect.logic";
 import { SAM_SIDE } from "./photoSam";
+import { writeItemsToClipboard } from "~/hooks/useCopyToClipboard";
 import { holdAppSize, isPinch, keepGesture, keepPinch } from "../canvas/wheelOwner";
+import { RESIZE_HANDLES, turnAngle, turnedResize, type ResizeHandle } from "../canvas/geometry";
+import {
+  boundsIn,
+  isPlain,
+  ownMove,
+  ownPoint,
+  ownScale,
+  picturePoint,
+  placeTo,
+  scaleWords,
+  seenPlace,
+  type OwnBox,
+  type Placed,
+  type SeenPlace,
+} from "./photoPlace.logic";
 import type { Cut } from "./photoMatte.logic";
 import type { Note } from "./photoPsd.logic";
 import { startPhotoWork, type PhotoWork, type SelectMake } from "./photoWork";
@@ -93,6 +110,13 @@ interface Layer extends ScreenLayer {
 /** How a new selection meets the one there is, by the keys held (as Photoshop's). */
 const opOf = (e: { shiftKey: boolean; altKey: boolean }): SelectOp =>
   e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : "replace";
+
+/** The picture pixels a layer's own pixels cover as it stands: where a read of it stands. */
+const readBox = (l: Placed) =>
+  isPlain(l) ? { x: l.x, y: l.y, w: l.w, h: l.h } : boundsIn(l, { x: 0, y: 0, w: l.w, h: l.h });
+
+/** A layer key no layer has: a placed layer's pixels put down for a moment, to be squeezed. */
+const SCRATCH = Number.MIN_SAFE_INTEGER;
 
 interface Picture {
   readonly w: number;
@@ -124,7 +148,7 @@ const HEAL_SHARE = 0.02;
 /** How much of the picture (screen pixels) stays in view on each side however it is moved. */
 const KEEP = 80;
 
-type Tool = "hand" | "wand" | "lasso" | "pick" | "brush" | "clone" | "heal" | "tone";
+type Tool = "hand" | "move" | "wand" | "lasso" | "pick" | "brush" | "clone" | "heal" | "tone";
 
 /** Undo keeps at most this much of what strokes covered, the oldest going first. */
 const KEPT_BYTES = 1024 * 1024 * 1024;
@@ -415,6 +439,120 @@ function LevelsEditor({
   );
 }
 
+// The design canvas's marks for a chosen thing (canvas/CanvasOverlay.tsx): the same looks, handle
+// places and pointers, here round a layer's painted box.
+const HANDLE_AT: Readonly<Record<ResizeHandle, readonly [number, number]>> = {
+  nw: [0, 0],
+  n: [0.5, 0],
+  ne: [1, 0],
+  e: [1, 0.5],
+  se: [1, 1],
+  s: [0.5, 1],
+  sw: [0, 1],
+  w: [0, 0.5],
+};
+const HANDLE_CURSOR: Readonly<Record<ResizeHandle, string>> = {
+  n: "cursor-ns-resize",
+  s: "cursor-ns-resize",
+  e: "cursor-ew-resize",
+  w: "cursor-ew-resize",
+  ne: "cursor-nesw-resize",
+  sw: "cursor-nesw-resize",
+  nw: "cursor-nwse-resize",
+  se: "cursor-nwse-resize",
+};
+/** Where a corner's turning zone stands: just outside it. */
+const TURN_AT: Readonly<Record<string, string>> = {
+  nw: "-translate-x-full -translate-y-full",
+  ne: "-translate-y-full",
+  sw: "-translate-x-full",
+  se: "",
+};
+const TURN_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4"/><path d="M20 12a8 8 0 0 1-14 5.3"/><path d="M6 21v-4h4"/></svg>',
+)}") 12 12, alias`;
+/** A length of the picture on the screen, through the view's variables. */
+const across = (n: number) => `calc(${n}px * var(--vz))`;
+
+/**
+ * A layer's painted box where the picture shows it, turned with it: the outline, and when it is in
+ * hand its four corners, its edges to pull and the zones outside its corners that turn it; a
+ * layer under the pointer gets the outline and its name.
+ */
+function PlaceBox({
+  seen,
+  handles = false,
+  name,
+}: {
+  readonly seen: SeenPlace;
+  readonly handles?: boolean;
+  readonly name?: string;
+}) {
+  return (
+    <div
+      className="absolute size-0"
+      style={{
+        left: `calc(var(--vx) * 1px + ${seen.cx}px * var(--vz))`,
+        top: `calc(var(--vy) * 1px + ${seen.cy}px * var(--vz))`,
+        rotate: `${seen.turn}deg`,
+      }}
+    >
+      <div
+        className="absolute ring-1 ring-info"
+        style={{
+          left: across(-seen.w / 2),
+          top: across(-seen.h / 2),
+          width: across(seen.w),
+          height: across(seen.h),
+        }}
+      />
+      {name === undefined ? null : (
+        <span
+          className="absolute block max-w-48 -translate-y-full truncate rounded-mark bg-info px-1.5 py-px text-2xs font-medium text-stage-foreground"
+          style={{ left: across(-seen.w / 2), top: `calc(${-seen.h / 2}px * var(--vz) - 2px)` }}
+        >
+          {name}
+        </span>
+      )}
+      {handles
+        ? RESIZE_HANDLES.map((handle) => {
+            const [fx, fy] = HANDLE_AT[handle];
+            const at = { left: across((fx - 0.5) * seen.w), top: across((fy - 0.5) * seen.h) };
+            if (handle.length === 2)
+              return (
+                <Fragment key={handle}>
+                  <div
+                    className={`pointer-events-auto absolute size-4 ${TURN_AT[handle]}`}
+                    data-turn={handle}
+                    style={{ ...at, cursor: TURN_CURSOR }}
+                  />
+                  <div
+                    className={`pointer-events-auto absolute size-2 -translate-x-1/2 -translate-y-1/2 border border-info bg-stage-foreground shadow-xs ${HANDLE_CURSOR[handle]}`}
+                    data-place={handle}
+                    style={at}
+                  />
+                </Fragment>
+              );
+            const along = handle === "n" || handle === "s";
+            return (
+              <div
+                className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 ${HANDLE_CURSOR[handle]}`}
+                data-place={handle}
+                key={handle}
+                style={{
+                  ...at,
+                  // Clear of the corners' own handles.
+                  width: along ? `max(0px, calc(${seen.w}px * var(--vz) - 12px))` : 8,
+                  height: along ? 8 : `max(0px, calc(${seen.h}px * var(--vz) - 12px))`,
+                }}
+              />
+            );
+          })
+        : null}
+    </div>
+  );
+}
+
 function LayerRow({
   layer,
   thumb,
@@ -614,6 +752,7 @@ export function PhotoEditor() {
   const stage = useRef<HTMLDivElement>(null);
   const gl = useRef<HTMLCanvasElement>(null);
   const over = useRef<HTMLCanvasElement>(null);
+  const marks = useRef<HTMLDivElement>(null);
   const screen = useRef<PhotoScreen | null>(null);
   const [pic, setPic] = useState<Picture | null>(null);
   const picRef = useRef<Picture | null>(null);
@@ -659,6 +798,8 @@ export function PhotoEditor() {
       { at: { x: number; y: number } | null; offset: { dx: number; dy: number } | null }
     >
   >({ clone: { at: null, offset: null }, heal: { at: null, offset: null } });
+  // The press's reach in the layer's own pixels (its offset, counted as the layer is placed).
+  const offsetOwn = useRef<{ dx: number; dy: number } | null>(null);
   const [wandHands, setWandHands] = useState({ tolerance: 32, contiguous: true });
   const [tone, setTone] = useState({
     size: 200,
@@ -683,6 +824,12 @@ export function PhotoEditor() {
   // What the file left out stands in the layers card; until it is opened, a dot on its press says so.
   const [notesSeen, setNotesSeen] = useState(true);
   const [active, setActive] = useState(0);
+  // The layer in hand and what it paints; and the one under the pointer, outlined before a press.
+  const [held, setHeld] = useState<{ key: number; box: OwnBox } | null>(null);
+  const heldRef = useRef(held);
+  const [hoverBox, setHoverBox] = useState<{ key: number; box: OwnBox; name: string } | null>(null);
+  // A scale or a turn said beside the pointer while a hand pulls it.
+  const [placeNote, setPlaceNote] = useState<{ x: number; y: number; text: string } | null>(null);
   const activeRef = useRef(0);
   useEffect(() => {
     brushRef.current = brush;
@@ -693,6 +840,7 @@ export function PhotoEditor() {
     toolRef.current = tool;
     onMaskRef.current = onMask;
     maskShowsRef.current = maskShows;
+    heldRef.current = held;
   });
   const [steps, setSteps] = useState({ back: 0, forward: 0 });
   const undoList = useRef<Array<Step>>([]);
@@ -714,8 +862,37 @@ export function PhotoEditor() {
   const thumbOf = useCallback((keys: ReadonlyArray<number>) => {
     const s = screen.current;
     if (!s) return;
+    // A layer's painted part, fitted: a pasted cut-out on a large layer is not lost in its emptiness.
+    const fitted = async (key: number) => {
+      const whole = await s.thumbnail(key, 104);
+      const l = picRef.current?.layers.find((x) => x.key === key);
+      if (!whole || !l) return whole;
+      let x0 = whole.w,
+        y0 = whole.h,
+        x1 = -1,
+        y1 = -1;
+      for (let y = 0; y < whole.h; y++)
+        for (let x = 0; x < whole.w; x++)
+          if (whole.pixels[(y * whole.w + x) * 4 + 3]! > 0) {
+            x0 = Math.min(x0, x);
+            x1 = Math.max(x1, x);
+            y0 = Math.min(y0, y);
+            y1 = Math.max(y1, y);
+          }
+      if (x1 < 0 || (x1 - x0 + 1 > whole.w * 0.8 && y1 - y0 + 1 > whole.h * 0.8)) return whole;
+      const kx = l.w / whole.w,
+        ky = l.h / whole.h;
+      const px = Math.max(0, Math.floor(x0 * kx)),
+        py = Math.max(0, Math.floor(y0 * ky));
+      return s.thumbnail(key, 104, {
+        x: px,
+        y: py,
+        w: Math.min(l.w, Math.ceil((x1 + 1) * kx)) - px,
+        h: Math.min(l.h, Math.ceil((y1 + 1) * ky)) - py,
+      });
+    };
     for (const key of keys)
-      void s.thumbnail(key, 104).then((t) => {
+      void fitted(key).then((t) => {
         if (!t) return;
         const c = document.createElement("canvas");
         c.width = t.w;
@@ -787,6 +964,13 @@ export function PhotoEditor() {
       }
       view.current = v;
       screen.current?.setView(v);
+      // The marks over the picture follow through variables: a pan renders nothing.
+      const m = marks.current;
+      if (m) {
+        m.style.setProperty("--vz", String(v.scale));
+        m.style.setProperty("--vx", String(v.x));
+        m.style.setProperty("--vy", String(v.y));
+      }
       setZoom(v.scale);
       want();
     },
@@ -907,8 +1091,22 @@ export function PhotoEditor() {
   >(null);
   // ── Select an object: Segment Anything reads the chosen layer once, then answers each press ──
   // The layer read last and how its pixels stood then: a stroke on it means reading it again.
-  const readFor = useRef<{ key: number; at: number; done: Promise<void> } | null>(null);
+  const readFor = useRef<{ key: number; at: number; place: string; done: Promise<void> } | null>(
+    null,
+  );
   const [reading, setReading] = useState(false);
+  // A layer's pixels as the picture has them, and where they stand: its own while it stands
+  // unscaled and unturned, else drawn as it is placed (the screen's arithmetic).
+  const layerPixels = useCallback((l: Layer) => {
+    const s = screen.current;
+    if (!s || l.adjust) return null;
+    if (isPlain(l)) {
+      const r = s.readLayer(l.key);
+      return r ? { ...r, ox: l.x, oy: l.y } : null;
+    }
+    const b = s.placed(l);
+    return b ? { pixels: b.pixels, w: b.w, h: b.h, ox: b.x, oy: b.y } : null;
+  }, []);
   const readLayer = useCallback(() => {
     const p = picRef.current;
     const s = screen.current;
@@ -916,11 +1114,19 @@ export function PhotoEditor() {
     const layer = p?.layers.find((l) => l.key === activeRef.current);
     if (!p || !s || !w || !layer || layer.adjust) return null;
     const at = pixelsAt.current.get(layer.key) ?? 0;
+    const place = `${layer.x} ${layer.y} ${layer.sx} ${layer.sy} ${layer.turn}`;
     const was = readFor.current;
-    if (was && was.key === layer.key && was.at === at) return was.done;
-    const small = s.squeeze(layer.key, SAM_SIDE, SAM_SIDE);
-    const read = s.readLayer(layer.key);
-    if (!small || !read) return null;
+    if (was && was.key === layer.key && was.at === at && was.place === place) return was.done;
+    const read = layerPixels(layer);
+    if (!read) return null;
+    let small: Uint8Array | null;
+    if (isPlain(layer)) small = s.squeeze(layer.key, SAM_SIDE, SAM_SIDE);
+    else {
+      s.putLayer(SCRATCH, read.w, read.h, read.pixels);
+      small = s.squeeze(SCRATCH, SAM_SIDE, SAM_SIDE);
+      s.dropLayer(SCRATCH);
+    }
+    if (!small) return null;
     setReading(true);
     const done = w
       .read({
@@ -928,8 +1134,8 @@ export function PhotoEditor() {
         pixels: read.pixels,
         w: read.w,
         h: read.h,
-        ox: layer.x,
-        oy: layer.y,
+        ox: read.ox,
+        oy: read.oy,
         size: { w: p.w, h: p.h },
         base: import.meta.env.BASE_URL,
       })
@@ -941,9 +1147,9 @@ export function PhotoEditor() {
         setFailed(failureWords(error, "The picture could not be read"));
       })
       .finally(() => setReading(false));
-    readFor.current = { key: layer.key, at, done };
+    readFor.current = { key: layer.key, at, place, done };
     return done;
-  }, []);
+  }, [layerPixels]);
   // The object being made: its presses, the selection it was made on and how it meets it, and the
   // selection it gave (another hand's selection ends it).
   const object = useRef<{
@@ -957,7 +1163,8 @@ export function PhotoEditor() {
     (at: { x: number; y: number }, e: { shiftKey: boolean; altKey: boolean }) => {
       const layer = picRef.current?.layers.find((l) => l.key === activeRef.current);
       if (!layer) return null;
-      const here = { x: at.x - layer.x, y: at.y - layer.y };
+      const stands = readBox(layer);
+      const here = { x: at.x - stands.x, y: at.y - stands.y };
       const o = object.current;
       const going = o && o.layer === layer.key && o.gave === selection.current;
       if (going && (e.shiftKey || e.altKey)) {
@@ -991,16 +1198,31 @@ export function PhotoEditor() {
           `object on ${got.on}: model ${Math.round(got.modelMs)} ms, matte ${Math.round(got.matteMs)} ms, all ${Math.round(performance.now() - t0)} ms`,
         );
         const before = selection.current;
-        const made = await w.select(next.base?.slice() ?? null, next.op, {
-          kind: "mask",
-          mask: got.mask,
-        });
+        // An object on a layer is at most what the layer paints: where it is empty (a cut-out's
+        // surroundings, which the model sees as black) is never part of it.
+        const pic = picRef.current;
+        const own = layerPixels(layer);
+        const mask = pic && own ? new Uint8Array(got.mask.length) : got.mask;
+        if (pic && own)
+          for (let y = 0; y < own.h; y++) {
+            const py = y + own.oy;
+            if (py < 0 || py >= pic.h) continue;
+            for (let x = 0; x < own.w; x++) {
+              const px = x + own.ox;
+              if (px < 0 || px >= pic.w) continue;
+              const i = py * pic.w + px;
+              mask[i] = Math.min(got.mask[i]!, own.pixels[(y * own.w + x) * 4 + 3]!);
+            }
+          }
+        const made = await w.select(next.base?.slice() ?? null, next.op, { kind: "mask", mask });
         const after = made.some((v) => v > 0) ? made : null;
         selection.current = after;
         object.current = { ...next, gave: after };
         // The object's own border colours go with this selection while it stands as it is.
         cutColours.current =
-          after && got.colours ? { layer: layer.key, selection: after, ...got.colours } : null;
+          after && got.colours && isPlain(layer)
+            ? { layer: layer.key, selection: after, ...got.colours }
+            : null;
         setSelected(after !== null);
         s.putHover(null);
         s.putSelection(after);
@@ -1012,7 +1234,7 @@ export function PhotoEditor() {
         setSelecting(null);
       }
     },
-    [pressesFor, pushStep, readLayer, selecting, want],
+    [layerPixels, pressesFor, pushStep, readLayer, selecting, want],
   );
   // The object a press would take, shown under the pointer: the model's own answer, one at a time.
   const hovering = useRef<{
@@ -1046,7 +1268,7 @@ export function PhotoEditor() {
           stats.log.push(`hover ${Math.round(performance.now() - t0)} ms`);
           if (toolRef.current !== "pick" || !h.inside) {
             s.putHover(null);
-          } else s.putHover(got.mask, got.side, { x: layer.x, y: layer.y, w: layer.w, h: layer.h });
+          } else s.putHover(got.mask, got.side, readBox(layer));
           want();
         }
       };
@@ -1106,10 +1328,14 @@ export function PhotoEditor() {
     const layer = p?.layers.find((l) => l.key === activeRef.current);
     if (!p || !s || !sel || !layer) return;
     const mask = new Uint8Array(layer.w * layer.h);
+    const plain = isPlain(layer);
     for (let y = 0; y < layer.h; y++)
       for (let x = 0; x < layer.w; x++) {
-        const px = x + layer.x,
-          py = y + layer.y;
+        const q = plain
+          ? { x: x + layer.x, y: y + layer.y }
+          : picturePoint(layer, { x: x + 0.5, y: y + 0.5 });
+        const px = Math.floor(q.x),
+          py = Math.floor(q.y);
         mask[y * layer.w + x] =
           px >= 0 && py >= 0 && px < p.w && py < p.h ? sel[py * p.w + px]! : 0;
       }
@@ -1273,22 +1499,30 @@ export function PhotoEditor() {
     setWriting(true);
     try {
       const layers: Array<WriteLayer> = p.layers.map((l) => {
-        const read = l.adjust ? null : s.readLayer(l.key);
+        // A layer placed larger, smaller or turned is resampled here, and only here: the file holds
+        // it as the screen draws it at 100 %, its mask with it.
+        const plain = isPlain(l);
+        const placedPixels = plain || l.adjust ? null : s.placed(l);
+        const placedMask =
+          plain || l.mask === undefined ? null : s.placed({ ...l, key: maskKey(l.mask) });
+        const read = l.adjust ? null : plain ? s.readLayer(l.key) : placedPixels;
         // A mask as it stands on the screen (painted since, softened), one byte a pixel.
-        const surface = l.mask === undefined ? null : s.readLayer(maskKey(l.mask));
+        const surface =
+          l.mask === undefined ? null : plain ? s.readLayer(maskKey(l.mask)) : placedMask;
         const mask = surface
           ? Uint8Array.from({ length: surface.w * surface.h }, (_, i) => surface.pixels[i * 4]!)
           : undefined;
+        const at = placedPixels ?? placedMask ?? l;
         return {
           name: l.name,
           visible: l.visible,
           opacity: l.opacity,
           blend: l.blend,
-          x: l.x,
-          y: l.y,
-          w: l.w,
-          h: l.h,
-          changed: changed.current.has(l.key),
+          x: at.x,
+          y: at.y,
+          w: at.w,
+          h: at.h,
+          changed: changed.current.has(l.key) || !plain,
           ...(read ? { pixels: read.pixels } : {}),
           ...(mask ? { mask: mask.slice() } : {}),
           ...(l.adjust ? { adjust: l.adjust } : {}),
@@ -1318,7 +1552,6 @@ export function PhotoEditor() {
     }
   }, [show, writing]);
 
-  // An adjustment layer over the chosen one, the whole picture's size.
   // An adjustment layer over the chosen one, the whole picture's size. With a selection standing it
   // is the layer's mask (the change is on that part only) and the selection goes; the new layer is
   // chosen with its card open. One step back undoes it all.
@@ -1408,6 +1641,21 @@ export function PhotoEditor() {
         walk: Walk;
         box: { x0: number; y0: number; x1: number; y1: number };
       }
+    | {
+        kind: "move" | "turn";
+        layer: Layer;
+        box: OwnBox;
+        seen: SeenPlace;
+        from: { x: number; y: number };
+      }
+    | {
+        kind: "scale";
+        layer: Layer;
+        box: OwnBox;
+        seen: SeenPlace;
+        from: { x: number; y: number };
+        handle: ResizeHandle;
+      }
     | null
   >(null);
   const spaceHeld = useRef(false);
@@ -1442,6 +1690,7 @@ export function PhotoEditor() {
     if (
       !p ||
       tool === "hand" ||
+      tool === "move" ||
       tool === "wand" ||
       tool === "lasso" ||
       tool === "pick" ||
@@ -1507,12 +1756,340 @@ export function PhotoEditor() {
   };
 
   const penOf = (e: PointerEvent, layer: Layer): PenSample => {
-    const q = toPicture(e);
+    const q = ownPoint(layer, toPicture(e));
     return {
-      x: q.x - layer.x,
-      y: q.y - layer.y,
+      x: q.x,
+      y: q.y,
       pressure: e.pointerType === "mouse" ? 1 : e.pressure,
     };
+  };
+
+  // ── Move a layer: the box round what it paints, as the design canvas draws a chosen thing ──
+  // What a layer paints, in its own pixels (where it shows and its mask lets it), kept per state
+  // of its pixels: read whole once when it is taken or first hovered.
+  const painted = useRef(new Map<string, OwnBox | null>());
+  const paintedBox = useCallback((l: Layer): OwnBox | null => {
+    const s = screen.current;
+    if (!s) return null;
+    const m = l.mask === undefined || l.maskOff ? null : maskKey(l.mask);
+    const tag = `${l.key} ${pixelsAt.current.get(l.key) ?? 0} ${m ?? ""} ${m === null ? "" : (pixelsAt.current.get(m) ?? 0)}`;
+    const known = painted.current.get(tag);
+    if (known !== undefined) return known;
+    const px = l.adjust ? null : s.readLayer(l.key);
+    const mk = m === null ? null : s.readLayer(m);
+    let box: OwnBox | null = null;
+    if (px || mk) {
+      let x0 = l.w,
+        y0 = l.h,
+        x1 = -1,
+        y1 = -1;
+      for (let y = 0; y < l.h; y++)
+        for (let x = 0; x < l.w; x++) {
+          const i = (y * l.w + x) * 4;
+          if ((px ? px.pixels[i + 3]! : 255) > 0 && (mk ? mk.pixels[i]! : 255) > 0) {
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+          }
+        }
+      box = x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+    }
+    painted.current.set(tag, box);
+    return box;
+  }, []);
+  // The layer a press on the picture takes: the topmost one showing a pixel there. The ground (the
+  // bottom layer) and layers of light are taken from the layers card only.
+  const layerAt = (at: { x: number; y: number }): Layer | null => {
+    const p = picRef.current;
+    const s = screen.current;
+    if (!p || !s) return null;
+    for (let i = p.layers.length - 1; i >= 1; i--) {
+      const l = p.layers[i]!;
+      if (!l.visible || l.opacity <= 0 || l.adjust) continue;
+      const u = ownPoint(l, at);
+      const ux = Math.floor(u.x),
+        uy = Math.floor(u.y);
+      if (ux < 0 || uy < 0 || ux >= l.w || uy >= l.h) continue;
+      const m =
+        l.mask === undefined || l.maskOff
+          ? 255
+          : (s.readRegion(maskKey(l.mask), ux, uy, 1, 1)?.[0] ?? 255);
+      if (m > 0 && (s.readRegion(l.key, ux, uy, 1, 1)?.[3] ?? 0) > 0) return l;
+    }
+    return null;
+  };
+  const choose = useCallback(
+    (l: Layer | null) => {
+      const box = l ? paintedBox(l) : null;
+      if (l) {
+        activeRef.current = l.key;
+        setActive(l.key);
+      }
+      setHeld(l && box ? { key: l.key, box } : null);
+      setHoverBox(null);
+    },
+    [paintedBox],
+  );
+  // A run of changes kept open (the arrow keys' nudges) closes as one step when anything else comes.
+  const settleLook = useCallback(() => {
+    if (lookFrom.current) changeLook((ls) => ls, true);
+  }, [changeLook]);
+  const placeLayer = (key: number, to: ReturnType<typeof placeTo>) =>
+    changeLook((ls) => ls.map((l) => (l.key === key ? { ...l, ...to } : l)), false);
+  const hoverWanted = useRef<{ x: number; y: number } | null>(null);
+  const hoverMove = (at: { x: number; y: number }) => {
+    const waiting = hoverWanted.current !== null;
+    hoverWanted.current = at;
+    if (waiting) return;
+    requestAnimationFrame(() => {
+      const q = hoverWanted.current;
+      hoverWanted.current = null;
+      if (!q || toolRef.current !== "move" || drag.current) return;
+      const l = layerAt(q);
+      const box = l && l.key !== heldRef.current?.key ? paintedBox(l) : null;
+      setHoverBox((was) =>
+        l && box
+          ? was?.key === l.key && was.box === box
+            ? was
+            : { key: l.key, box, name: l.name }
+          : null,
+      );
+    });
+  };
+
+  // ── Copy and paste: what the chosen layer shows inside the selection, through the system's
+  // clipboard, so a picture copied elsewhere pastes too; one copied here pastes back in place ──
+  const lastCopy = useRef<{ w: number; h: number; x: number; y: number; name: string } | null>(
+    null,
+  );
+  const copyNow = useCallback(() => {
+    const p = picRef.current;
+    const s = screen.current;
+    const layer = p?.layers.find((l) => l.key === activeRef.current);
+    if (!p || !s || !layer || layer.adjust) return;
+    const src = layerPixels(layer);
+    if (!src) return;
+    const m =
+      layer.mask === undefined || layer.maskOff
+        ? null
+        : isPlain(layer)
+          ? s.readLayer(maskKey(layer.mask))
+          : s.placed({ ...layer, key: maskKey(layer.mask) });
+    const sel = selection.current;
+    const out = new Uint8Array(src.pixels);
+    let x0 = src.w,
+      y0 = src.h,
+      x1 = -1,
+      y1 = -1;
+    for (let y = 0; y < src.h; y++)
+      for (let x = 0; x < src.w; x++) {
+        const i = y * src.w + x;
+        const px = x + src.ox,
+          py = y + src.oy;
+        const inPicture = px >= 0 && py >= 0 && px < p.w && py < p.h;
+        const k = sel ? (inPicture ? sel[py * p.w + px]! : 0) : 255;
+        const a = Math.round((out[i * 4 + 3]! * (m ? m.pixels[i * 4]! : 255) * k) / (255 * 255));
+        out[i * 4 + 3] = a;
+        if (a > 0) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    if (x1 < 0) return;
+    const w = x1 - x0 + 1,
+      h = y1 - y0 + 1;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const part = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++)
+      part.set(
+        out.subarray(((y0 + y) * src.w + x0) * 4, ((y0 + y) * src.w + x1 + 1) * 4),
+        y * w * 4,
+      );
+    c.getContext("2d")?.putImageData(new ImageData(part, w, h), 0, 0);
+    // Asked inside the press, given the bytes when they are made (as Safari needs).
+    const png = new Promise<Blob>((done, fail) =>
+      c.toBlob((b) => (b ? done(b) : fail(new Error("no picture made"))), "image/png"),
+    );
+    lastCopy.current = { w, h, x: src.ox + x0, y: src.oy + y0, name: layer.name };
+    void writeItemsToClipboard({ "image/png": png }, "picture")
+      .then(() => stats.log.push(`copied ${w} × ${h}`))
+      .catch((error: unknown) => {
+        lastCopy.current = null;
+        setFailed(failureWords(error, "The clipboard did not take the picture"));
+      });
+  }, [layerPixels]);
+  const pasteFile = useCallback(
+    async (file: File) => {
+      const p = picRef.current;
+      const s = screen.current;
+      if (!s) return;
+      // Nothing open: the pasted picture is the picture.
+      if (!p) {
+        await open([file]);
+        return;
+      }
+      const b = await createImageBitmap(file, {
+        premultiplyAlpha: "none",
+        colorSpaceConversion: "none",
+      });
+      const key = nextKey.current++;
+      s.putLayer(key, b.width, b.height, b);
+      const c = lastCopy.current;
+      const back = c !== null && c.w === b.width && c.h === b.height;
+      const r = stage.current!.getBoundingClientRect();
+      const v = view.current;
+      // Back where it was copied from; anything else in the middle of what is in view.
+      const x = back ? c.x : Math.round((r.width / 2 - v.x) / v.scale - b.width / 2);
+      const y = back ? c.y : Math.round((r.height / 2 - v.y) / v.scale - b.height / 2);
+      const layer: Layer = {
+        key,
+        name: back ? c.name : "Pasted",
+        visible: true,
+        opacity: 1,
+        blend: "normal",
+        x,
+        y,
+        w: b.width,
+        h: b.height,
+      };
+      settleLook();
+      // Over the chosen layer; the selection it may have come from goes, as one step back.
+      const at = p.layers.findIndex((l) => l.key === activeRef.current);
+      const before = p.layers;
+      const after = [...before.slice(0, at + 1), layer, ...before.slice(at + 1)];
+      show({ ...p, layers: after });
+      const sel = selection.current;
+      const steps: Array<Step> = [{ kind: "look", before, after }];
+      if (sel) {
+        selection.current = null;
+        setSelected(false);
+        s.putSelection(null);
+        steps.push({ kind: "selection", before: sel, after: null });
+      }
+      pushStep(steps.length === 1 ? steps[0]! : { kind: "together", steps });
+      changed.current.add(key);
+      thumbOf([key]);
+      activeRef.current = key;
+      setActive(key);
+      if (toolRef.current === "move") choose(layer);
+    },
+    [choose, open, pushStep, settleLook, show, thumbOf],
+  );
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if ((e.target as HTMLElement).closest("input,textarea")) return;
+      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+      if (!file) return;
+      e.preventDefault();
+      void pasteFile(file).catch((error: unknown) =>
+        setFailed(failureWords(error, "The picture could not be pasted")),
+      );
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [pasteFile]);
+  // The move hand chosen: the box stands round the chosen layer (not the ground's).
+  const toMove = useCallback(() => {
+    settleLook();
+    setTool("move");
+    const p = picRef.current;
+    const i = p?.layers.findIndex((l) => l.key === activeRef.current) ?? -1;
+    if (p && i > 0) choose(p.layers[i]!);
+  }, [choose, settleLook]);
+
+  // A press with the move hand: on a handle it scales, beside a corner it turns, inside the box it
+  // moves; elsewhere it takes the layer it lands on, or nothing.
+  const placeDown = (e: React.PointerEvent) => {
+    const p = picRef.current;
+    if (!p) return;
+    settleLook();
+    const at = toPicture(e);
+    const h = heldRef.current;
+    const layer = h ? p.layers.find((l) => l.key === h.key) : undefined;
+    const handle = (e.target as HTMLElement).closest<HTMLElement>("[data-place],[data-turn]");
+    if (handle && layer && h) {
+      const seen = seenPlace(layer, h.box);
+      drag.current = handle.dataset.turn
+        ? { kind: "turn", layer, box: h.box, seen, from: at }
+        : {
+            kind: "scale",
+            layer,
+            box: h.box,
+            seen,
+            from: at,
+            handle: handle.dataset.place as ResizeHandle,
+          };
+      return;
+    }
+    const own = layer ? ownPoint(layer, at) : null;
+    const inside =
+      layer &&
+      h &&
+      own &&
+      own.x >= h.box.x &&
+      own.y >= h.box.y &&
+      own.x <= h.box.x + h.box.w &&
+      own.y <= h.box.y + h.box.h;
+    const take = inside ? layer : layerAt(at);
+    if (!take) {
+      choose(null);
+      return;
+    }
+    if (take.key !== h?.key) choose(take);
+    const box = take.key === h?.key ? h.box : paintedBox(take);
+    if (!box) return;
+    drag.current = { kind: "move", layer: take, box, seen: seenPlace(take, box), from: at };
+  };
+  const placeMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || (d.kind !== "move" && d.kind !== "scale" && d.kind !== "turn")) return;
+    const at = toPicture(e);
+    const by = { x: at.x - d.from.x, y: at.y - d.from.y };
+    const r = stage.current!.getBoundingClientRect();
+    const note = { x: e.clientX - r.left, y: e.clientY - r.top };
+    if (d.kind === "move") {
+      placeLayer(
+        d.layer.key,
+        placeTo(d.layer, d.box, { ...d.seen, cx: d.seen.cx + by.x, cy: d.seen.cy + by.y }, true),
+      );
+    } else if (d.kind === "scale") {
+      // The shape is kept (a picture's), ⇧ frees it, ⌥ scales round the middle.
+      const keep = !e.shiftKey;
+      const start = {
+        x: d.seen.cx - d.seen.w / 2,
+        y: d.seen.cy - d.seen.h / 2,
+        width: d.seen.w,
+        height: d.seen.h,
+      };
+      const b = turnedResize(start, d.seen.turn, d.handle, by, keep, e.altKey);
+      const to = placeTo(
+        d.layer,
+        d.box,
+        {
+          cx: b.x + b.width / 2,
+          cy: b.y + b.height / 2,
+          w: b.width,
+          h: b.height,
+          turn: d.seen.turn,
+        },
+        keep,
+      );
+      placeLayer(d.layer.key, to);
+      setPlaceNote({
+        ...note,
+        text: `${Math.round(b.width)} × ${Math.round(b.height)} · ${scaleWords(to)}`,
+      });
+    } else {
+      const turn = turnAngle({ x: d.seen.cx, y: d.seen.cy }, d.from, at, d.seen.turn, e.shiftKey);
+      placeLayer(d.layer.key, placeTo(d.layer, d.box, { ...d.seen, turn }, true));
+      setPlaceNote({ ...note, text: `${turn}°` });
+    }
+    want();
   };
 
   const onDown = (e: React.PointerEvent) => {
@@ -1528,6 +2105,11 @@ export function PhotoEditor() {
       return;
     e.currentTarget.setPointerCapture(e.pointerId);
     watchFrames();
+    settleLook();
+    if (tool === "move" && !spaceHeld.current) {
+      placeDown(e);
+      return;
+    }
     if (tool === "hand" || spaceHeld.current) {
       drag.current = {
         kind: "pan",
@@ -1552,17 +2134,17 @@ export function PhotoEditor() {
     if (!layer || !layer.visible || selecting) return;
     if (tool === "wand") {
       void makeSelection("wand", opOf(e), () => {
-        const read = s.readLayer(layer.key);
+        const read = layerPixels(layer);
         return read
           ? {
               kind: "wand",
               pixels: read.pixels,
               layer: { w: read.w, h: read.h },
-              ox: layer.x,
-              oy: layer.y,
+              ox: read.ox,
+              oy: read.oy,
               size: { w: p.w, h: p.h },
-              x: at.x - layer.x,
-              y: at.y - layer.y,
+              x: at.x - read.ox,
+              y: at.y - read.oy,
               tolerance: wandRef.current.tolerance,
               contiguous: wandRef.current.contiguous,
             }
@@ -1580,17 +2162,24 @@ export function PhotoEditor() {
       }
       if (own.at && !own.offset)
         own.offset = { dx: Math.round(own.at.x - at.x), dy: Math.round(own.at.y - at.y) };
+      // The reach as the layer's own pixels count it, for a layer drawn larger, smaller or turned.
+      if (own.offset && !isPlain(layer)) {
+        const m = ownMove(layer, { x: own.offset.dx, y: own.offset.dy });
+        offsetOwn.current = { dx: Math.round(m.x), dy: Math.round(m.y) };
+      } else offsetOwn.current = own.offset;
     }
     const offset = {
-      current: tool === "clone" || tool === "heal" ? sources.current[tool].offset : null,
+      current: tool === "clone" || tool === "heal" ? offsetOwn.current : null,
     };
+    // A tip's size is seen on the picture: in the layer's own pixels it is that over its scale.
+    const k = 1 / ownScale(layer);
     const b = brushRef.current;
     const r = retouchRef.current;
     const pen = e.pointerType === "pen";
     const brushNow: Brush =
       tool === "clone"
         ? {
-            size: r.cloneSize,
+            size: r.cloneSize * k,
             hardness: 1 - r.cloneSoftness,
             flow: 1,
             opacity: 1,
@@ -1600,7 +2189,7 @@ export function PhotoEditor() {
           }
         : tool === "tone"
           ? {
-              size: toneRef.current.size,
+              size: toneRef.current.size * k,
               hardness: 1 - toneRef.current.softness,
               flow: 1,
               opacity: toneRef.current.exposure,
@@ -1611,7 +2200,7 @@ export function PhotoEditor() {
             }
           : tool === "heal"
             ? {
-                size: r.healSize,
+                size: r.healSize * k,
                 hardness: 0.75,
                 flow: 1,
                 opacity: 0.45,
@@ -1620,7 +2209,7 @@ export function PhotoEditor() {
                 marks: true,
               }
             : {
-                size: b.size,
+                size: b.size * k,
                 hardness: 1 - b.softness,
                 flow: b.flow,
                 opacity: b.opacity,
@@ -1656,6 +2245,8 @@ export function PhotoEditor() {
     const d = drag.current;
     if (tool === "pick" && !d && !selecting)
       hoverAt({ ...toPicture(e), shiftKey: e.shiftKey, altKey: e.altKey });
+    if (tool === "move" && !d) hoverMove(toPicture(e));
+    placeMove(e);
     if (d?.kind === "lasso") {
       for (const ev of e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent])
         d.points.push(toPicture(ev));
@@ -1684,6 +2275,12 @@ export function PhotoEditor() {
   const onUp = () => {
     const d = drag.current;
     drag.current = null;
+    if (d?.kind === "move" || d?.kind === "scale" || d?.kind === "turn") {
+      // Let go: one step back, however long the hand held it.
+      changeLook((ls) => ls, true);
+      setPlaceNote(null);
+      return;
+    }
     if (d?.kind === "lasso") {
       const p = picRef.current;
       drawOver();
@@ -1700,7 +2297,7 @@ export function PhotoEditor() {
       // Heal: the marked place goes to the worker with the pixels round it, and comes back healed.
       const s = screen.current;
       const radius = Math.max(d.box.x1 - d.box.x0, d.box.y1 - d.box.y0) / 2 + d.brush.size / 2;
-      const from = sources.current.heal.offset;
+      const from = offsetOwn.current;
       const pad = Math.ceil(from ? Math.hypot(from.dx, from.dy) + d.brush.size : radius * 4.3 + 4);
       const taken = s?.strokeTake(pad);
       want();
@@ -1711,8 +2308,9 @@ export function PhotoEditor() {
       if (sel && pic)
         for (let y = 0; y < taken.h; y++)
           for (let x = 0; x < taken.w; x++) {
-            const px = x + taken.x + d.layer.x,
-              py = y + taken.y + d.layer.y;
+            const q = picturePoint(d.layer, { x: x + taken.x + 0.5, y: y + taken.y + 0.5 });
+            const px = Math.floor(q.x),
+              py = Math.floor(q.y);
             const inside =
               px >= 0 && py >= 0 && px < pic.w && py < pic.h ? sel[py * pic.w + px]! : 0;
             const i = y * taken.w + x;
@@ -1836,6 +2434,61 @@ export function PhotoEditor() {
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input,textarea,[role=slider]")) return;
       const mod = e.metaKey || e.ctrlKey;
+      const d = drag.current;
+      if (e.key === "Escape") {
+        // Esc while a hand holds the layer puts it back as it was; else it lets the layer go.
+        if (d?.kind === "move" || d?.kind === "scale" || d?.kind === "turn") {
+          const p = picRef.current;
+          const before = lookFrom.current;
+          drag.current = null;
+          lookFrom.current = null;
+          if (p && before) show({ ...p, layers: before });
+          setPlaceNote(null);
+        } else if (
+          heldRef.current &&
+          !document.querySelector('[data-slot="popover-popup"],[data-slot="menu-popup"]')
+        ) {
+          settleLook();
+          choose(null);
+        }
+        return;
+      }
+      const arrow = (
+        { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as const
+      )[e.key as "ArrowLeft"];
+      const nudged = heldRef.current;
+      if (arrow && !mod && toolRef.current === "move" && nudged) {
+        // A pixel a press, ten with ⇧; a run of presses is one step back.
+        e.preventDefault();
+        const n = e.shiftKey ? 10 : 1;
+        changeLook(
+          (ls) =>
+            ls.map((l) =>
+              l.key === nudged.key ? { ...l, x: l.x + arrow[0] * n, y: l.y + arrow[1] * n } : l,
+            ),
+          false,
+        );
+        return;
+      }
+      settleLook();
+      if ((e.key === "Backspace" || e.key === "Delete") && !mod && toolRef.current === "move") {
+        const gone = heldRef.current;
+        const p = picRef.current;
+        if (gone && p && p.layers.length > 1) {
+          e.preventDefault();
+          const rest = p.layers.filter((l) => l.key !== gone.key);
+          changeLook(() => rest, true);
+          choose(null);
+          activeRef.current = rest.at(-1)!.key;
+          setActive(rest.at(-1)!.key);
+        }
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "c" && picRef.current) {
+        e.preventDefault();
+        copyNow();
+        return;
+      }
       if (mod && e.key.toLowerCase() === "z") {
         e.preventDefault();
         travel(!e.shiftKey);
@@ -1854,6 +2507,7 @@ export function PhotoEditor() {
         if (picRef.current) fitView(picRef.current);
       } else if (e.key === " ") spaceHeld.current = true;
       else if (!mod && e.key === "h") setTool("hand");
+      else if (!mod && e.key === "v") toMove();
       else if (!mod && e.key === "b") setTool("brush");
       else if (!mod && e.key === "s") setTool("clone");
       else if (!mod && e.key === "j") setTool("heal");
@@ -1878,7 +2532,7 @@ export function PhotoEditor() {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [fitView, tool, travel, zoomTo]);
+  }, [changeLook, choose, copyNow, fitView, settleLook, show, toMove, tool, travel, zoomTo]);
 
   // The trial's driver reads the measures and the picture as the card composed it.
   useEffect(() => {
@@ -1894,6 +2548,45 @@ export function PhotoEditor() {
           steps: undoList.current.length,
         }),
         readPicture: () => screen.current?.readPicture(),
+        /** The layers as they stand, bottom to top. */
+        layers: () =>
+          picRef.current?.layers.map((l) => ({
+            key: l.key,
+            name: l.name,
+            x: l.x,
+            y: l.y,
+            w: l.w,
+            h: l.h,
+            sx: l.sx ?? 1,
+            sy: l.sy ?? 1,
+            turn: l.turn ?? 0,
+            mask: l.mask !== undefined,
+            adjust: l.adjust !== undefined,
+          })),
+        /** The picture with one layer alone (its mask used or not), as a PNG data URL. */
+        alone: (key: number, withMask = true) => {
+          const p = picRef.current;
+          const s = screen.current;
+          const l = p?.layers.find((x) => x.key === key);
+          if (!p || !s || !l) return null;
+          s.setLayers([withMask ? l : { ...l, mask: undefined }]);
+          const px = s.readPicture();
+          show(p);
+          const c = document.createElement("canvas");
+          c.width = p.w;
+          c.height = p.h;
+          c.getContext("2d")?.putImageData(
+            new ImageData(Uint8ClampedArray.from(px), p.w, p.h),
+            0,
+            0,
+          );
+          return c.toDataURL("image/png");
+        },
+        /** A layer's pixels as the picture has them, and where (what a written file holds). */
+        asPlaced: (key: number) => {
+          const l = picRef.current?.layers.find((x) => x.key === key);
+          return l ? layerPixels(l) : null;
+        },
         selection: () => selection.current,
         /** Select an object, as a press at (x, y) in picture pixels would. */
         pickObject: (x: number, y: number, shiftKey = false, altKey = false) =>
@@ -2109,13 +2802,38 @@ export function PhotoEditor() {
             ? "default"
             : tool === "hand"
               ? "grab"
-              : tool === "wand" || tool === "lasso" || tool === "pick"
-                ? "crosshair"
-                : "none",
+              : tool === "move"
+                ? "default"
+                : tool === "wand" || tool === "lasso" || tool === "pick"
+                  ? "crosshair"
+                  : "none",
         }}
       >
         <canvas className="absolute inset-0 size-full" ref={gl} />
         <canvas className="pointer-events-none absolute inset-0 size-full" ref={over} />
+        <div className="pointer-events-none absolute inset-0" ref={marks}>
+          {hoverBox && pic && tool === "move"
+            ? (() => {
+                const l = pic.layers.find((x) => x.key === hoverBox.key);
+                return l ? (
+                  <PlaceBox name={hoverBox.name} seen={seenPlace(l, hoverBox.box)} />
+                ) : null;
+              })()
+            : null}
+          {held && pic && tool === "move"
+            ? (() => {
+                const l = pic.layers.find((x) => x.key === held.key);
+                return l ? <PlaceBox handles seen={seenPlace(l, held.box)} /> : null;
+              })()
+            : null}
+          {placeNote ? (
+            <div className="absolute" style={{ left: placeNote.x, top: placeNote.y }}>
+              <span className="block translate-x-3.5 translate-y-4.5 rounded-mark bg-info px-1.5 py-px text-2xs font-medium whitespace-nowrap text-stage-foreground tabular-nums">
+                {placeNote.text}
+              </span>
+            </div>
+          ) : null}
+        </div>
         {pic || opening ? null : (
           <div className="absolute inset-0 grid place-items-center">
             <Empty>
@@ -2159,6 +2877,13 @@ export function PhotoEditor() {
             name="Move about"
             onTool={setTool}
             tool="hand"
+          />
+          <ToolPress
+            current={tool}
+            icon={<MoveIcon />}
+            name="Move a layer"
+            onTool={toMove}
+            tool="move"
           />
           <ToolPress
             card={wandCard}
@@ -2475,6 +3200,7 @@ export function PhotoEditor() {
                           onPick={() => {
                             setActive(layer.key);
                             setOnMask(false);
+                            if (tool === "move") choose(layer);
                             if (layer.adjust) setEditing(layer.key);
                           }}
                           top={i === 0}
