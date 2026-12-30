@@ -103,8 +103,8 @@ it("MN-ACCESSOVER: Approve on an access change waits until what each project giv
   });
 });
 
-// witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | if (reachedNow === "OWNER") { → if (false) {
-it("MN-ACCESSOWNER: An access change says a project its person owns in Zerops stays as it is, and sends nothing for it; breaks: the card promises a level the approval cannot give", () => {
+// witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | reach(reachedNow ?? member.roleCode) → reach(member.roleCode)
+it("MN-ACCESSOWNER: A proposal counts an OWNER grant as full access today; breaks: a former owner’s downgrade reads as new access", () => {
   expect(
     accessProposalPlan({
       proposal: access(["Shop - stage"]) as Extract<ZeropsProposal, { kind: "access.set" }>,
@@ -120,8 +120,8 @@ it("MN-ACCESSOWNER: An access change says a project its person owns in Zerops st
     }),
   ).toMatchObject({
     kind: "ready",
-    changes: [],
-    lines: ["Dana · Shop - stage stays as it is: they own it in Zerops"],
+    changes: [{ clientUserId: "cu-1", projectId: "p-0", roleCode: "READ_ONLY", was: "OWNER" }],
+    lines: ["Dana · Read on Shop - stage · lowered · a guest only reads"],
   });
 });
 

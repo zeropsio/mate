@@ -571,14 +571,7 @@ function changeWord(today: number, after: number): string {
 const isGuest = (member: AccessMember) =>
   asOrgRole(member.roleCode) === "NO_ACCESS" && member.canCreateProjects !== true;
 
-/**
- * An access proposal against the organization: each person the Chief named found by their address
- * or name among its people, and their level written on every project the proposal names that the
- * organization holds — never the Headquarters project, never a Mate they own or a project they own in Zerops
- * (as an application's People write it), and a Guest at Read at most. Approve waits while the members, the projects,
- * whose each Mate is or what each project gives now are read — HQ writes only over what the card
- * showed — and for a name that finds nobody or several.
- */
+/** Approval waits for the current grants and owners. Guests can receive at most Read. */
 export function accessProposalPlan(input: {
   readonly proposal: AccessProposal;
   readonly members: { readonly known: boolean; readonly list: ReadonlyArray<AccessMember> };
@@ -652,10 +645,6 @@ export function accessProposalPlan(input: {
       const reachedNow = input.grants[projectId]?.grants?.find(
         (grant) => grant.clientUserId === member.id,
       )?.roleCode;
-      if (reachedNow === "OWNER") {
-        lines.push(`${who} · ${project} stays as it is: they own it in Zerops`);
-        continue;
-      }
       const today = reach(reachedNow ?? member.roleCode);
       const after = given === "remove" ? reach(member.roleCode) : LEVEL_REACH[given];
       lines.push(

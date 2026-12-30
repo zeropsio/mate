@@ -117,7 +117,7 @@ export interface PersonChange {
    * `withdraw` ends an invitation's access here. `null` where there is nothing of theirs to drop.
    */
   readonly end: "remove" | "withdraw" | null;
-  /** The Mates here they own, which no change touches. */
+  /** The Mates that a change must leave alone. */
   readonly owned: ReadonlyArray<string>;
 }
 
@@ -375,16 +375,16 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
       input.grants[projectId]?.grants?.find(({ clientUserId }) => clientUserId === member.id)
         ?.roleCode;
     const roleOn = (projectId: string) => effectiveRole(grantOf(projectId), role);
-    // Whose a Mate is, as HQ records it: being the project's owner in Zerops makes it nobody's.
-    const owned = input.projects.flatMap(({ projectId, mate }) =>
-      mate && userId !== undefined && input.owners[projectId] === userId ? [projectId] : [],
+    const owns = (projectId: string) => userId !== undefined && input.owners[projectId] === userId;
+    const owned = mates.flatMap(({ projectId }) =>
+      protectsMateGrant(input.owners[projectId], userId, grantOf(projectId)) ? [projectId] : [],
     );
     const onPlaces = places.map((place) => ({
       place,
       access: accessOf(roleOn(place.projectId)),
     }));
     const onMates = mates.flatMap((mate) => {
-      const level = levelOf(owned.includes(mate.projectId) ? "OWNER" : roleOn(mate.projectId));
+      const level = owns(mate.projectId) ? ("full" as const) : levelOf(roleOn(mate.projectId));
       return level === null ? [] : [{ ...mate, level }];
     });
     const pending = isPending(member);
@@ -404,7 +404,7 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
     const judged: ReadonlyArray<ChipLevel | null> = placeLevels.some((level) => level !== null)
       ? placeLevels
       : reachesAll
-        ? mates.map(({ projectId }) => (owned.includes(projectId) ? "full" : levelOn(projectId)))
+        ? mates.map(({ projectId }) => (owns(projectId) ? "full" : levelOn(projectId)))
         : onMates.map(({ level }) => level);
     const level: ChipLevel =
       judged.slice().sort((a, b) => CHIP_RANK.indexOf(a) - CHIP_RANK.indexOf(b))[0] ??
@@ -412,7 +412,7 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
       "hidden";
 
     const mateCount = mateOwners.filter((owner) => owner === userId).length;
-    const said = access ?? mateWords(onMates.filter((one) => !owned.includes(one.projectId)));
+    const said = access ?? mateWords(onMates.filter((one) => !owns(one.projectId)));
     const actions = appAccessActions({
       viewer: input.viewer,
       member: {
@@ -423,9 +423,7 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
     });
     // What a change of theirs here can reach (`accessChanges`), and their own grants among it,
     // which removing drops.
-    const changeable = input.projects.filter(
-      ({ projectId }) => !owned.includes(projectId) && grantOf(projectId) !== "OWNER",
-    );
+    const changeable = input.projects.filter(({ projectId }) => !owned.includes(projectId));
     const own = changeable.some(({ projectId }) => grantOf(projectId) !== undefined);
     const self = input.viewer !== undefined && member.id === input.viewer.membershipId;
     const defaults = reachesAll
@@ -707,11 +705,15 @@ function hiddenNote(levels: ReadonlyArray<ChipLevel | null>): string | null {
     : null;
 }
 
-/**
- * What one menu choice — or adding someone — writes: their grant on every project here but the
- * Mates they own and the projects whose owner in Zerops they are, which HQ changes for nobody; a
- * level or, removing, none of their own.
- */
+/** Until HQ answers, leave an OWNER grant on a Mate alone. */
+export function protectsMateGrant(
+  ownerUserId: string | null | undefined,
+  userId: string | undefined,
+  grant: string | undefined,
+): boolean {
+  return ownerUserId === undefined ? grant === "OWNER" : ownerUserId === userId;
+}
+
 export function accessChanges(input: {
   readonly clientUserId: string;
   readonly projectIds: ReadonlyArray<string>;
@@ -727,7 +729,7 @@ export function accessChanges(input: {
   };
   const roleCode = input.choice === "remove" ? null : GIVEN_ROLE[input.choice];
   return input.projectIds.flatMap((projectId) =>
-    input.owned.includes(projectId) || was(projectId) === "OWNER"
+    input.owned.includes(projectId)
       ? []
       : [{ clientUserId: input.clientUserId, projectId, roleCode, was: was(projectId) }],
   );

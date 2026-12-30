@@ -200,13 +200,15 @@ it("MN-ACCESSEDITS: Saving a person's project access sends only the projects cha
   // Meanwhile another owner took p1 and p2 away and gave p5.
   const now = { p3: "ADMIN", p5: "READ_ONLY" };
   expect(withAccessEdits(now, edits)).toEqual({ ...now, p2: "ADMIN", p4: "READ_ONLY" });
-  expect(editedAccess(now, edits)).toEqual([
+  expect(editedAccess(now, edits, new Set())).toEqual([
     { projectId: "p2", roleCode: "ADMIN", from: { roleCode: "READ_ONLY" } },
     { projectId: "p4", roleCode: "READ_ONLY", from: { roleCode: null } },
   ]);
   // A second choice keeps the first's; back at what it was, or somebody else's same choice, is no change.
   expect(withChoice(edits, now, "p2", "read")).toEqual({ p4: { from: null, to: "READ_ONLY" } });
-  expect(editedAccess({ ...now, p2: "ADMIN", p4: "OWNER" }, edits)).toEqual([]);
+  expect(editedAccess({ ...now, p2: "ADMIN", p4: "OWNER" }, edits, new Set())).toEqual([
+    { projectId: "p4", roleCode: "READ_ONLY", from: { roleCode: null } },
+  ]);
 });
 
 // witness: apps/web/src/components/settings/teamMember.logic.ts | && refused.every((id) => sent.refused.includes(id)) → && refused.length >= 0

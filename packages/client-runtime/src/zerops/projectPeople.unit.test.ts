@@ -102,10 +102,20 @@ it("ZV-OTHERSATWORK: Whoever can work in a Mate's project is named, an organizat
   expect(others?.toString().split(",").toSorted()).toEqual(["Adam A.", "Beth B.", "Olga O."]);
 });
 
-// witness: packages/client-runtime/src/zerops/projectPeople.ts | input.owned.includes(projectId) || was(projectId) === "OWNER" → input.owned.includes(projectId)
-it("ZV-OWNERGRANT: A project whose owner in Zerops the person is offers no change of their access, and no change of theirs carries it; breaks: an admin's press ends as a refusal, or takes a project from its owner", () => {
-  const read = (grants: Readonly<Record<string, string>>, projects = Object.keys(grants)) =>
-    projectPeople({
+// witness: packages/client-runtime/src/zerops/projectPeople.ts | input.owned.includes(projectId) → input.owned.includes(projectId) || was(projectId) === "OWNER"
+it("ZV-OWNERGRANT: Only their own Mate stays out of an access change once HQ names each owner; breaks: a former owner keeps full access after a handover", () => {
+  const grant = (roleCode: string) => ({
+    status: "ready" as const,
+    grants: [{ clientUserId: "dev", roleCode }],
+  });
+  const read = (owners: Record<string, string | null | undefined>, role = "OWNER", mate = true) => {
+    const projects = Object.keys(owners).map((projectId) => ({
+      projectId,
+      kind: mate ? ("mate" as const) : ("stage" as const),
+      mate,
+    }));
+    const grants = Object.fromEntries(projects.map(({ projectId }) => [projectId, grant(role)]));
+    const view = projectPeople({
       members: {
         known: true,
         status: "ready",
@@ -116,41 +126,44 @@ it("ZV-OWNERGRANT: A project whose owner in Zerops the person is offers no chang
             roleCode: "NO_ACCESS",
             canCreateProjects: true,
             status: "ACTIVE",
-            user: { id: "user-dev", fullName: "Dana Dell", email: "dana@example.com" },
+            user: { id: "user-dev", fullName: "Developer", email: "dev@example.com" },
           },
         ],
       },
-      projects: projects.map((projectId) => ({ projectId, kind: "stage" as const, mate: false })),
-      grants: Object.fromEntries(
-        projects.map((projectId) => [
-          projectId,
-          {
-            status: "ready" as const,
-            grants: [{ clientUserId: "dev", roleCode: grants[projectId]! }],
-          },
-        ]),
-      ),
-      owners: {},
+      projects,
+      grants,
+      owners,
       pictures: {},
       viewerUserId: "user-admin",
       viewer: { membershipId: "admin", roleCode: "ADMIN" },
     });
-  const change = (view: ReturnType<typeof projectPeople>) =>
-    view.kind === "people" ? view.people.map((person) => person.change?.end) : view.kind;
-
-  expect(change(read({ own: "OWNER" }))).toEqual([undefined]);
-  expect(change(read({ given: "ADMIN" }))).toEqual(["remove"]);
-  expect(change(read({ own: "OWNER", given: "ADMIN" }))).toEqual(["remove"]);
-
-  const grant = (roleCode: string) => ({ grants: [{ clientUserId: "dev", roleCode }] });
+    return view.kind === "people" ? view.people[0]?.change : undefined;
+  };
+  for (const owner of ["other", null])
+    for (const mate of [true, false])
+      expect(read({ former: owner }, "OWNER", mate)).toMatchObject({
+        levels: ["full", "read"],
+        end: "remove",
+      });
+  for (const role of ["OWNER", "ADMIN", "READ_ONLY"])
+    expect(read({ own: "user-dev" }, role)).toBeNull();
+  expect(read({ waiting: undefined })).toBeNull();
+  const change = read({ own: "user-dev", former: "other", waiting: undefined });
   for (const choice of ["remove", "read"] as const)
     expect(
       accessChanges({
         clientUserId: "dev",
-        projectIds: ["own", "given"],
-        owned: [],
+        projectIds: ["own", "former", "waiting"],
+        owned: change!.owned,
         choice,
-        grants: { own: grant("OWNER"), given: grant("ADMIN") },
-      }).map(({ projectId }) => projectId),
-    ).toEqual(["given"]);
+        grants: { own: grant("OWNER"), former: grant("OWNER"), waiting: grant("OWNER") },
+      }),
+    ).toEqual([
+      {
+        clientUserId: "dev",
+        projectId: "former",
+        roleCode: choice === "remove" ? null : "READ_ONLY",
+        was: "OWNER",
+      },
+    ]);
 });

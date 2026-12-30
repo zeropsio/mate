@@ -77,7 +77,7 @@ function candidateDetail(
 
 /** Whether the Mate on `projectId` is the reader's live Chief; nobody else reads another's Chief. */
 export const isLiveChief = (
-  people: Readonly<Record<string, HqProjectPeople>>,
+  people: Readonly<Record<string, Pick<HqProjectPeople, "chief">>>,
   projectId: string,
 ): boolean => people[projectId]?.chief?.projectId === projectId;
 
@@ -133,7 +133,7 @@ export function handOverCandidates(
  * Mate HQ does not say that of. An automated Mate has no owner to hand it to, so it is replaced.
  */
 export function mateKeyRefused(
-  people: HqProjectPeople | undefined,
+  people: Pick<HqProjectPeople, "keyRefused"> | undefined,
   name: string,
   handOver: boolean,
   automated: boolean,

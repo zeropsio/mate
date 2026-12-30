@@ -469,3 +469,16 @@ it("PJ-BUSY-NOTHING: A Mate's stop or start HQ refused before any write says not
   expect(words("busy_partway", "mate_stop")).toMatch(/^Some of its services stopped/u);
   expect(words("busy_partway", "mate_start")).toMatch(/^Some of its services started/u);
 });
+
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | Hand the Mate over to another person first → Ask an admin first
+it("PJ-OWNMATE: A refused change to a Mate owner's access explains how to hand it over; breaks: an admin tries to remove the Zerops grant again", () => {
+  expect(operationFailureWords(failure("hq", "project_owner_stays"), "projects")).toBe(
+    "One of these projects is their own Mate, so nothing was saved. Hand the Mate over to another person first, then change their access.",
+  );
+  expect(operationFailureWords(failure("hq", "grant_lost"), "projects")).toBe(
+    "Zerops still didn't show the change after it was made several times. Check their access and change it again.",
+  );
+  expect(operationFailureWords(failure("hq", "grant_lost"), "readAccess")).toContain(
+    "The request stays open",
+  );
+});

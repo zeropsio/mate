@@ -125,14 +125,12 @@ const PHASE_WORDS: { readonly [P in Operation["phase"]]: string | null } = {
   invite_requested: "Sending the invitation",
 };
 
-/** A read access grant HQ writes again because Zerops no longer shows the one it wrote. */
-const GRANT_LOST_RETRYING =
-  "Giving the read access again: Zerops didn't show it after it was given";
-
 const phaseWords = (kind: ChangeKind, operation: Operation | null): string => {
   if (operation === null) return KIND_WORDS[kind];
   if (operation.retrying === "grant_lost" && operation.failure === undefined)
-    return GRANT_LOST_RETRYING;
+    return kind === "projects"
+      ? "Changing their project access again: Zerops didn't show the change after it was made"
+      : "Giving the read access again: Zerops didn't show it after it was given";
   if (operation.phase === "removal_requested" && kind === "resend")
     return "Withdrawing the earlier invitation";
   return PHASE_WORDS[operation.phase] ?? KIND_WORDS[kind];
@@ -167,7 +165,7 @@ export function accessOperationRows(
       if (failure === undefined) return { ...base, state: "running", mine: false };
       const stopped = {
         ...base,
-        failure: operationFailureWords(failure, "access"),
+        failure: operationFailureWords(failure, change.kind),
         details: operationFailureDetails(failure),
         ...(change.kind === "resend" && operation.phase === "invite_requested"
           ? { invitationLost: true as const }
@@ -178,7 +176,6 @@ export function accessOperationRows(
           ...stopped,
           state: "waiting",
           continueBy,
-          failure: operationFailureWords(failure, "access"),
           press: waitingWords(failure.code).press,
           mine: continueBy === viewer,
           ...(viewer !== null && continueBy !== viewer ? { endable: true as const } : {}),

@@ -11,7 +11,7 @@
  * Pure: the member, the viewer's role and the projects arrive read.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import type { AccessOperationRow } from "@t3tools/client-runtime/data";
+import type { AccessOperationRow, HqProjectPeople } from "@t3tools/client-runtime/data";
 import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
 import { nameUnderApp, zeropsRoleWords } from "@t3tools/client-runtime/zerops";
@@ -38,6 +38,7 @@ import {
 
 import {
   defaultAccessMenu,
+  protectsMateGrant,
   levelOf,
   mayHide,
   type DefaultAccessAction,
@@ -133,11 +134,11 @@ export function hiddenAsAdminLine(input: {
   readonly to: OrgRoleCode;
   /** Their own level on each project, as saved. */
   readonly held: AccessDraft;
-  readonly projects: ReadonlyArray<AccessProject>;
+  readonly projects: ReadonlyArray<Pick<AccessProject, "projectId" | "label">>;
 }): string | null {
   if (projectReach(input.to) !== "administer" || projectReach(input.from) === "administer")
     return null;
-  const hidden = Object.keys(input.held).filter((id) => chipLevel(input.held[id]!) === "hidden");
+  const hidden = Object.keys(input.held).filter((id) => chipLevel(input.held[id]) === "hidden");
   if (hidden.length === 0) return null;
   const only = hidden.length === 1 ? input.projects.find((p) => p.projectId === hidden[0]) : null;
   const what = oneOrMany(hidden.length, only?.label ?? "One project", `${hidden.length} projects`);
@@ -255,6 +256,7 @@ export const membershipChanged = (saved: OrgMembership, draft: OrgMembership): b
 
 /** A project a person can be given, by Mate's name for it. */
 export interface AccessProject {
+  readonly ownerUserId: string | null | undefined;
   readonly projectId: string;
   /** "Snap · production", "Snap · Fen", or a project outside any Mate project by its own name. */
   readonly label: string;
@@ -280,6 +282,8 @@ export function accessProjects(input: {
   /** Every project the viewer can name: its Zerops name. */
   readonly roster: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly chiefs: ReadonlySet<string>;
+  readonly people: Readonly<Record<string, Pick<HqProjectPeople, "ownerUserId">>>;
+  readonly placementsComplete: boolean;
   /** Each project's Mate row (`orgMateRows`): whether HQ holds it as a Mate, and its name. */
   readonly mates: Readonly<Record<string, Pick<MateRowFacts, "mate" | "name">>>;
 }): ReadonlyArray<AccessProject> {
@@ -301,7 +305,15 @@ export function accessProjects(input: {
   const outside = input.roster.flatMap(({ id, name }) =>
     grouped.has(id) || input.chiefs.has(id) ? [] : [{ projectId: id, label: name }],
   );
-  return [...inGroups, ...outside].toSorted((a, b) => a.label.localeCompare(b.label));
+  return [...inGroups, ...outside]
+    .map((project) => ({
+      ...project,
+      ownerUserId:
+        !input.placementsComplete || input.mates[project.projectId]?.mate
+          ? input.people[project.projectId]?.ownerUserId
+          : null,
+    }))
+    .toSorted((a, b) => a.label.localeCompare(b.label));
 }
 
 /** A person's own level on each project, by project id: what *Project access* edits. */
@@ -332,16 +344,23 @@ export interface ProjectChip {
   readonly actions: ReadonlyArray<ProjectChipAction>;
 }
 
-const chipLevel = (roleCode: string): ProjectChipLevel =>
-  asOrgRole(roleCode) === "OWNER" ? "owner" : (levelOf(roleCode) ?? "hidden");
+const chipLevel = (roleCode: string | undefined) => levelOf(roleCode) ?? "hidden";
 
-/**
- * Their projects as chips, by name: each project whose own level the draft names. A project the
- * viewer can't name is kept as it is, unshown. A chip's menu is legacy's: someone with no
- * organization role is toggled between full and read only or removed; anyone whose role reaches
- * every project is offered what `defaultAccessMenu` offers.
- */
+export function protectedMates(
+  projects: ReadonlyArray<AccessProject>,
+  userId: string | undefined,
+  grants: AccessDraft,
+) {
+  return new Set(
+    projects.flatMap(({ projectId, ownerUserId }) =>
+      protectsMateGrant(ownerUserId, userId, grants[projectId]) ? [projectId] : [],
+    ),
+  );
+}
+
+/** Show their own Mates and the projects with a grant in the draft. */
 export function projectChips(input: {
+  readonly owned: ReadonlySet<string>;
   readonly draft: AccessDraft;
   readonly saved: AccessDraft;
   readonly projects: ReadonlyArray<AccessProject>;
@@ -355,14 +374,15 @@ export function projectChips(input: {
   const role = asOrgRole(input.memberRole);
   return input.projects.flatMap(({ projectId, label }) => {
     const roleCode = input.draft[projectId];
-    if (roleCode === undefined) return [];
-    const level = chipLevel(roleCode);
+    const owner = input.owned.has(projectId);
+    if (!owner && roleCode === undefined) return [];
+    const level = owner ? "owner" : chipLevel(roleCode);
     return [
       {
         projectId,
         label,
         level,
-        changed: input.saved[projectId] !== roleCode,
+        changed: !owner && input.saved[projectId] !== roleCode,
         actions:
           !input.editable || level === "owner"
             ? []
@@ -474,10 +494,11 @@ export function withPicks(
 export function editedAccess(
   read: AccessDraft,
   edits: AccessEdits,
+  owned: ReadonlySet<string>,
 ): Extract<HqAccessChange, { readonly kind: "projects" }>["set"] {
   return Object.entries(edits).flatMap(([projectId, { from, to }]) => {
     const now = read[projectId];
-    if ((now ?? null) === to || asOrgRole(now) === "OWNER") return [];
+    if (owned.has(projectId) || (now ?? null) === to) return [];
     return [{ projectId, roleCode: to, from: { roleCode: from } }];
   });
 }

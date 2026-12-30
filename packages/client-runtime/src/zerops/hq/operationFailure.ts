@@ -253,7 +253,7 @@ const HQ_STOPPED = new Map<string, string>([
   ],
   [
     "project_owner_stays",
-    "They own a project here in Zerops, so their access to it isn't changed from Mate. Nothing was saved.",
+    "One of these projects is their own Mate, so nothing was saved. Hand the Mate over to another person first, then change their access.",
   ],
   [
     "grant_lost",
@@ -310,6 +310,8 @@ export function operationFailureWords(failure: HqOperationFailure, kind: string)
   if (failure.origin === "zerops_process")
     return PROCESS_FAILED.get(failure.code) ?? `Zerops could not finish it: ${failure.code}`;
   if (failure.origin === "hq") {
+    if (failure.code === "grant_lost" && kind === "projects")
+      return "Zerops still didn't show the change after it was made several times. Check their access and change it again.";
     const busy = BUSY.get(kind)?.get(failure.code);
     if (busy !== undefined) return busy;
     const deployTokenWords = DEPLOY_TOKEN_STOPPED.get(failure.code);

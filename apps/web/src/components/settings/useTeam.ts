@@ -10,6 +10,7 @@ import {
   accessOperations,
   accountReadsAtom,
   initialStream,
+  inventoryPlacementStatus,
   membersProjectRoles,
   NO_ACCESS_OPERATIONS,
   organizationMembers,
@@ -58,6 +59,11 @@ const UNREAD_MEMBERS = Atom.make<MembersRead>({
   refused: false,
 });
 const NO_OPERATIONS = Atom.make(NO_ACCESS_OPERATIONS);
+const UNREAD_PLACEMENTS = Atom.make<ReturnType<typeof inventoryPlacementStatus.derive>>({
+  complete: false,
+  live: false,
+  reconnecting: false,
+});
 const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
 const UNREAD_GRANTS = Atom.make<
   Readonly<Record<string, SampledRead<ReadonlyArray<{ projectId: string; roleCode: string }>>>>
@@ -202,6 +208,11 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
     [clientId, grants, hqProjectPeople, members, places, viewer, viewerUserId],
   );
 
+  const { complete: placementsComplete } = useProjection(
+    inventoryPlacementStatus,
+    orgId,
+    UNREAD_PLACEMENTS,
+  );
   const mates = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
   const projects = useMemo(
     () =>
@@ -210,8 +221,10 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
         roster,
         chiefs: new Set(roster.filter((project) => isChief(project)).map(({ id }) => id)),
         mates,
+        people: hqProjectPeople,
+        placementsComplete,
       }),
-    [registry, roster, mates],
+    [registry, roster, mates, hqProjectPeople, placementsComplete],
   );
 
   // What an invitation gives: each Mate project whole, as its People section gives it.

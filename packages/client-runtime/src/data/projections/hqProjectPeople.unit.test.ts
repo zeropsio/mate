@@ -35,12 +35,27 @@ it("PJ12: A Mate a person owns names that person as its owner, with their name a
 
 // witness: packages/client-runtime/src/data/projections/hqProjectPeople.ts | mine: person?.mine, → mine: person?.ownerUserId != null,
 it("PJ42: A Mate is the reader's own only where HQ names them its person", () => {
+  const { people, read, next } = placements();
+  expect(people(next).ada?.mine).toBe(true);
+  expect(people(read).bob?.mine).toBe(false);
+});
+
+// witness: packages/client-runtime/src/data/projections/hqProjectPeople.ts | ownerUserId: person?.ownerUserId, → ownerUserId: person?.ownerUserId ?? null,
+it("PJ-OWNERID: HQ names a Mate’s owner even before the member list does and distinguishes no owner from an unread owner; breaks: the owner’s grant can be removed", () => {
+  const { people, read } = placements();
+  const rows = people(read);
+  expect(rows.ghost).toMatchObject({ owner: null, ownerUserId: "u-ghost" });
+  expect(rows.nobody).toMatchObject({ owner: null, ownerUserId: null });
+  expect(rows.waiting).toMatchObject({ owner: null, ownerUserId: undefined });
+});
+
+function placements() {
   const ORG = "org";
   const SCOPES: ReadonlyArray<ScopeKey> = [placementsScope(ORG)];
   const revision = { kind: "hq", incarnation: "i", revision: 1 } as const;
   const placement = (
     projectId: string,
-    fields: { ownerUserId: string | null; mine?: boolean },
+    fields: { ownerUserId?: string | null; mine?: boolean },
   ): Row => ({
     family: "placement",
     id: projectId,
@@ -71,6 +86,7 @@ it("PJ42: A Mate is the reader's own only where HQ names them its person", () =>
     placement("ada", { ownerUserId: "u-jan" }),
     placement("bob", { ownerUserId: "u-eva" }),
     placement("nobody", { ownerUserId: null }),
+    placement("waiting", {}),
     placement("ghost", { ownerUserId: "u-ghost" }),
   ];
   const read = apply(emptyAccount, [
@@ -102,6 +118,5 @@ it("PJ42: A Mate is the reader's own only where HQ names them its person", () =>
       removals: [],
     },
   ]);
-  expect(people(next).ada?.mine).toBe(true);
-  expect(people(read).bob?.mine).toBe(false);
-});
+  return { people, read, next };
+}

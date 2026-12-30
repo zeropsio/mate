@@ -38,6 +38,7 @@ import {
   NO_EDITS,
   pickerLevels,
   projectChips,
+  protectedMates,
   refusedAccess,
   showsSent,
   withChoice,
@@ -181,7 +182,8 @@ function TeamMemberView({
   const base = held?.draft ?? saved;
   const shownDraft = withAccessEdits(base, edits);
   const access = usePress();
-  const changes = editedAccess(base, edits);
+  const owned = protectedMates(projects, person.userId, base);
+  const changes = editedAccess(base, edits, owned);
   const staysHidden = hiddenAsAdminLine({
     from: memberRole,
     to: membership.roleCode,
@@ -200,6 +202,7 @@ function TeamMemberView({
   const chips =
     projectAccess === undefined
       ? projectChips({
+          owned,
           draft: shownDraft,
           saved: base,
           projects,
@@ -209,7 +212,9 @@ function TeamMemberView({
           self: person.you,
         })
       : [];
-  const candidates = projects.filter(({ projectId }) => shownDraft[projectId] === undefined);
+  const candidates = projects.filter(
+    ({ projectId }) => !owned.has(projectId) && shownDraft[projectId] === undefined,
+  );
   const lowersSelf =
     person.you &&
     changes.some(({ roleCode }) => roleCode === "READ_ONLY" || roleCode === "NO_ACCESS");

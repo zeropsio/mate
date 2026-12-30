@@ -163,7 +163,7 @@ function useAccessReads(projects: AccessProjects, grantsRead = projectsGrants) {
       },
       grants,
       owners: Object.fromEntries(
-        projects.map(({ projectId }) => [projectId, hqProjectPeople[projectId]?.owner?.userId]),
+        projects.map(({ projectId }) => [projectId, hqProjectPeople[projectId]?.ownerUserId]),
       ),
       // The pictures the menu's faces draw owners with, as HQ names them.
       pictures: Object.fromEntries(

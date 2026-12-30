@@ -367,9 +367,9 @@ function Proposal({
                   id,
                   !placements.complete
                     ? undefined
-                    : people?.owned === true
-                      ? people.owner?.userId
-                      : null,
+                    : people === undefined
+                      ? null
+                      : people.ownerUserId,
                 ];
               }),
             ),

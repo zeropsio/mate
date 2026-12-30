@@ -1379,7 +1379,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
               candidates.find(({ project }) => project.id === dialog.candidate.project.id) ??
               dialog.candidate
             ).project.userRoles,
-            ownerUserId: projectPeople[dialog.candidate.project.id]?.owner?.userId,
+            ownerUserId: projectPeople[dialog.candidate.project.id]?.ownerUserId ?? undefined,
             keyRefused: projectPeople[dialog.candidate.project.id]?.keyRefused,
             chief: isLiveChief(projectPeople, dialog.candidate.project.id),
           })}

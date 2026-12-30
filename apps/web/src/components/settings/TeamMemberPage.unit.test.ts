@@ -17,6 +17,7 @@ import { Button } from "../ui/button";
 import { Select } from "../ui/select";
 import { MemberProjectAccess } from "./MemberProjectAccess";
 import { MemberTakeOverView } from "./MemberTakeOver";
+import { accessProjects } from "./teamMember.logic";
 import { TeamMemberPageView } from "./TeamMemberPage";
 
 const { detail } = teamMemberFixtures.member.state;
@@ -268,5 +269,68 @@ it("TI-TAKEOVER-PICK: A leaver's key on another person's Mate stays with them, o
     ]);
   } finally {
     act(() => view.unmount());
+  }
+});
+
+// witness: apps/web/src/components/settings/teamMember.logic.ts | if (owned.has(projectId) || (now ?? null) === to) → if ((now ?? null) === to)
+it("TI-OWNERGRANT: Team protects a person’s own Mates in the menu, picker and save while a former owner can lose full access; breaks: a handover leaves the old owner in control", async () => {
+  const { read, editor, save, writes, close } = openMember();
+  try {
+    const userId = detail.person.userId!;
+    const grants = {
+      former: "OWNER",
+      outside: "OWNER",
+      own: "OWNER",
+      admin: "ADMIN",
+      waiting: "OWNER",
+    };
+    const show = (owner: string, placementsComplete = true) => {
+      const people = {
+        former: { ownerUserId: "other" },
+        own: { ownerUserId: userId },
+        admin: { ownerUserId: owner },
+        waiting: { ownerUserId: undefined },
+        missing: { ownerUserId: userId },
+      };
+      const mates = Object.keys(people);
+      read({
+        grants,
+        projects: accessProjects({
+          groups: [],
+          roster: [...mates, "outside", "available"].map((id) => ({ id, name: id })),
+          chiefs: new Set(),
+          mates: Object.fromEntries(mates.map((name) => [name, { mate: true, name }])),
+          people,
+          placementsComplete,
+        }),
+      });
+    };
+    show("other", false);
+    expect(editor().chips.find((chip) => chip.projectId === "outside")?.actions).toEqual([]);
+    show("other");
+    act(() => editor().onChoose("admin", "remove"));
+    show(userId);
+    const menu = [
+      { choice: "read", label: "Make read only" },
+      { choice: "remove", label: "Remove" },
+    ];
+    expect(editor().chips).toMatchObject([
+      { projectId: "admin", level: "owner", actions: [] },
+      { projectId: "former", level: "full", actions: menu },
+      { projectId: "missing", level: "owner", actions: [] },
+      { projectId: "outside", level: "full", actions: menu },
+      { projectId: "own", level: "owner", actions: [] },
+      { projectId: "waiting", level: "owner", actions: [] },
+    ]);
+    expect(editor().candidates.map((p) => p.projectId)).toEqual(["available"]);
+    act(() => editor().onChoose("former", "read"));
+    act(() => editor().onChoose("outside", "remove"));
+    await act(async () => save().onClick());
+    expect(writes[0]).toEqual([
+      { projectId: "former", roleCode: "READ_ONLY", from: { roleCode: "OWNER" } },
+      { projectId: "outside", roleCode: null, from: { roleCode: "OWNER" } },
+    ]);
+  } finally {
+    close();
   }
 });

@@ -38,7 +38,7 @@ export const HqAccessOperation = Schema.Struct({
         }),
       ),
       continueBy: Schema.optionalKey(Schema.String),
-      /** `grant_lost` while a running `readAccess` change writes again a grant Zerops no longer shows. */
+      /** HQ retries a `projects` or `readAccess` change when Zerops does not show it (`grant_lost`). */
       retrying: Schema.optionalKey(Schema.String),
     }),
   ),
