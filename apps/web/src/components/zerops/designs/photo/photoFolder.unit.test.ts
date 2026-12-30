@@ -6,6 +6,7 @@ import {
   photoPlaceOf,
   readState,
   stateIn,
+  withoutState,
   withState,
   type PhotoState,
 } from "./photoFolder.logic";
@@ -142,4 +143,14 @@ it("PHO-WHOLE: A state that is not whole (a layer of light of a kind the editor 
   const noSize = structuredClone(json);
   delete noSize.layers[0]!["w"];
   expect(readState(noSize)).toBeNull();
+});
+
+// witness: apps/web/src/components/zerops/designs/photo/photoFolder.logic.ts | let kept = chunks.filter((c) => c.name !== STATE_CHUNK); → let kept = chunks;
+it("PHO-OUT: A photo's flat picture leaves the design (a link, a folder, an export) without its state, byte for byte as its encoder wrote it, lossy or lossless, so every browser draws it as before; another picture leaves as it is; breaks: a public link carries a person's layer names and settings inside its pictures", () => {
+  for (const webp of [LOSSY, LOSSLESS]) {
+    const out = withoutState(withState(webp, STATE)!);
+    expect([...out]).toEqual([...webp]);
+    expect(stateIn(out)).toBeNull();
+    expect(withoutState(webp)).toBe(webp);
+  }
 });

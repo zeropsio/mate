@@ -12,6 +12,8 @@
  */
 import { INHERITED_LOOK, OWN_LOOK } from "@t3tools/shared/design/io/snapshotScript";
 
+import { withoutState } from "../photo/photoFolder.logic";
+
 /** Marks every message of this protocol, both ways. */
 export const EXPORT_PROTOCOL = "mate-design-export/1";
 
@@ -2537,7 +2539,11 @@ export async function designFileAsData(url: string): Promise<string | null> {
   try {
     const response = await fetch(url, { credentials: "omit" });
     if (!response.ok) return null;
-    const blob = await response.blob();
+    // A photo's flat picture leaves without its state (its layers' names are a person's words).
+    const read = await response.blob();
+    const blob = new Blob([withoutState(new Uint8Array(await read.arrayBuffer())) as BlobPart], {
+      type: read.type,
+    });
     return await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.addEventListener("load", () => resolve(String(reader.result)));

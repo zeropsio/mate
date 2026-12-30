@@ -216,6 +216,30 @@ export function withState(webp: Uint8Array, state: PhotoState): Uint8Array | nul
   return out;
 }
 
+/**
+ * A picture as it leaves the design (a link, a folder, an export): without a photo's state, whose
+ * layer names are a person's words. The extended head the state needed goes with it, so a flat
+ * picture leaves as the encoder wrote it. Any other file comes back as it is.
+ */
+export function withoutState(bytes: Uint8Array): Uint8Array {
+  const chunks = chunksOf(bytes);
+  if (!chunks?.some((c) => c.name === STATE_CHUNK)) return bytes;
+  let kept = chunks.filter((c) => c.name !== STATE_CHUNK);
+  // A head of no flags over one picture says nothing the picture does not.
+  if (kept.length === 2 && kept[0]!.name === "VP8X" && bytes[kept[0]!.at + 8] === 0)
+    kept = kept.slice(1);
+  const parts = kept.map((c) => bytes.subarray(c.at, c.at + 8 + c.size + (c.size & 1)));
+  const out = new Uint8Array(12 + parts.reduce((n, p) => n + p.length, 0));
+  out.set(bytes.subarray(0, 12));
+  putU32(out, 4, out.length - 8);
+  let at = 12;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
 /** The state a flat picture holds; null for a picture without one, or one that is not whole. */
 export function stateIn(webp: Uint8Array): PhotoState | null {
   const c = chunksOf(webp)?.find((one) => one.name === STATE_CHUNK);
