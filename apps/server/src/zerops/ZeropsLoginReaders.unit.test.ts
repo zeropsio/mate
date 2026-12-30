@@ -22,6 +22,7 @@ import { ZeropsAgentFlagError } from "./ZeropsAgentFlag.ts";
 import { holdTokens, leaveOutHeldTokens, tokensAreHeld } from "./heldTokens.ts";
 import * as ZeropsLogins from "./ZeropsLogins.ts";
 import { memorySignInStore } from "./zeropsSignIns.ts";
+import { extraLoginAgent, makeExtraLoginId } from "./zeropsLoginIds.ts";
 
 // witness: apps/server/src/zerops/ZeropsAgentAuthVerify.ts | status: "unknown", checkedAt, reason → status: "unauthenticated", checkedAt, reason
 it.effect(
@@ -105,6 +106,20 @@ it.effect(
     );
   },
 );
+
+// witness: apps/server/src/zerops/zeropsLoginIds.ts | id = `${base}-${crypto.randomUUID()}`; → id = base;
+it("RH-LOGINREPLACEMENT: Reusing a label gives the replacement login its own id and home so an old removal cannot reach it", () => {
+  for (const input of [
+    { agent: "codex", kind: "subscription", label: "work" },
+    { agent: "claude-code", kind: "subscription", label: "a long subscription label" },
+    { agent: "claude-code", kind: "apiKey", label: "" },
+  ] as const) {
+    const removed = makeExtraLoginId(input, new Set());
+    const replacement = makeExtraLoginId(input, new Set());
+    expect(replacement).not.toBe(removed);
+    expect(extraLoginAgent(replacement)).toBe(input.agent);
+  }
+});
 
 // witness: apps/server/src/zerops/ZeropsLogins.ts | if (listed) yield* requestCheck(id); → if (!listed) yield* requestCheck(id);
 it.effect(

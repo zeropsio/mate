@@ -1,5 +1,5 @@
 /**
- * How a login is named (crew mode's *Runs on*, PRD §2.3) — pure.
+ * How a login is named (crew mode's *Runs on*, PRD §2.3).
  *
  * A login is a provider instance. Each agent's default is its driver's default
  * instance (`claudeAgent`, `codex`, `antigravity`, `grok`), and its
@@ -39,8 +39,8 @@ export function extraLoginAgent(id: string): ExtraLoginAgent | undefined {
   return EXTRA_LOGIN_AGENTS.find((agent) => driverKindForAgent(agent) === driver);
 }
 
-/** Room for `<driver>-` and a `-NN` suffix inside {@link LOGIN_ID_MAX_LENGTH}. */
-const SLUG_MAX_LENGTH = 40;
+/** Room for the longest driver, two hyphens and a UUID inside {@link LOGIN_ID_MAX_LENGTH}. */
+const SLUG_MAX_LENGTH = 14;
 
 const slugOf = (label: string): string =>
   label
@@ -51,15 +51,15 @@ const slugOf = (label: string): string =>
     .slice(0, SLUG_MAX_LENGTH)
     .replace(/-+$/g, "");
 
-/** The id for a new login: its label as a slug, numbered past the ids already `taken`. */
 export function makeExtraLoginId(
   input: Pick<ZeropsLoginAddInput, "kind" | "label"> & { readonly agent: ExtraLoginAgent },
   taken: ReadonlySet<string>,
 ): string {
   const slug = slugOf(input.label) || (input.kind === "apiKey" ? "api-key" : "account");
   const base = `${driverKindForAgent(input.agent)}-${slug}`;
-  if (!taken.has(base)) return base;
-  let suffix = 2;
-  while (taken.has(`${base}-${suffix}`)) suffix += 1;
-  return `${base}-${suffix}`;
+  let id: string;
+  do {
+    id = `${base}-${crypto.randomUUID()}`;
+  } while (taken.has(id));
+  return id;
 }
