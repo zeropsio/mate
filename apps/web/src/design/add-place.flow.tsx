@@ -22,7 +22,7 @@ import { StageDraftForm, StageOwnMateField } from "~/components/zerops/stage/Sta
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import type { PutLiveWay } from "~/zerops/addPlace.logic";
 import type { PlanEdits, PlanService, ServiceLimits } from "~/zerops/productionPlan.logic";
-import { SETUP_MOVED, type StageSheetModel } from "~/zerops/addStage.logic";
+import type { StageSheetModel } from "~/zerops/addStage.logic";
 import type { StageDraft } from "~/zerops/stage.logic";
 
 import { HarnessAccess } from "./accessFixtures";
@@ -124,7 +124,7 @@ function stageModelOf(state: State): StageSheetModel {
           ],
           costs: "What its 3 running copies use; the Lightweight core adds no monthly fee.",
         },
-        refused: SETUP_MOVED,
+        refused: STAGE_HOLDS_SAID.moved,
       };
     case "stage-findings":
       return {

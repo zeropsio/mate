@@ -10,7 +10,6 @@ import type {
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
-import { SETUP_TOO_LARGE, SETUP_UNREADABLE } from "~/zerops/addStage.logic";
 import type { FirstMergeDoor } from "~/zerops/useFirstMerge";
 import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSurface";
 import type { ProductionSlot, PutLiveSheetView } from "~/zerops/putLive.logic";
@@ -165,8 +164,10 @@ export const STAGE_HOLDS_SAID = {
   otherStage: "Waits until Stage 2 is up.",
   otherSetup: "Waits for another change on this project to finish.",
   setupMissing: "The project has no setup files for a Stage yet: ask the Mate to add them.",
-  unreadable: SETUP_UNREADABLE,
-  tooLarge: SETUP_TOO_LARGE,
+  unreadable: "Mate can't read the setup files right now. It tries again by itself.",
+  tooLarge:
+    "The project's setup files are too large for Mate to read. Its Mate can make them smaller.",
+  moved: "The setup files changed. Here is what the Stage gets now.",
 } as const;
 
 /** Why the typed draft cannot be sent (`stageDraftProblem`), by state. */

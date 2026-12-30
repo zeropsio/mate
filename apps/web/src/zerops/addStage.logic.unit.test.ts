@@ -62,7 +62,7 @@ const shown = (
 };
 
 // witness: apps/web/src/zerops/addStage.logic.ts | (settled && recipeHead !== moved.over) → settled
-it("STAGE-MOVED: A Stage refused because its setup files moved draws the files HQ answered with and its next press sends their commit; breaks: the sheet keeps the old list and every press is refused, or a service nobody was shown is made", () => {
+it("CDS-STAGE-MOVED: A Stage refused because its setup files moved draws the files HQ answered with and its next press sends their commit; breaks: the sheet keeps the old list and every press is refused, or a service nobody was shown is made", () => {
   const old = read(present("old", "app"));
   expect(shown(old, undefined, MAIN)).toEqual({ services: ["app"], held: false, sends: "old" });
   expect(shown(old, stageMoved(answered, MAIN, old), MAIN)).toEqual({
@@ -73,7 +73,7 @@ it("STAGE-MOVED: A Stage refused because its setup files moved draws the files H
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts | file.kind === "branch" ? file.revision : undefined; → recipe.tier?.revision;
-it("STAGE-BRANCH-HEAD: A Stage from a branch sends the commit its branch's file was read at, main's where the setup repository has no such branch, and none while that file is not read; breaks: the first press is refused though nothing changed", () => {
+it("CDS-STAGE-BRANCH-HEAD: A Stage from a branch sends the commit its branch's file was read at, main's where the setup repository has no such branch, and none while that file is not read; breaks: the first press is refused though nothing changed", () => {
   const main = present("main", "app", "db");
   expect(shown(read(main, onBranch("release", "app")), undefined, BRANCH)).toEqual({
     services: ["app"],
@@ -86,7 +86,7 @@ it("STAGE-BRANCH-HEAD: A Stage from a branch sends the commit its branch's file 
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts |     : { kind: "branch", revision, yaml }; →     : { kind: "branch", revision: "main", yaml };
-it("STAGE-BRANCH-MOVED: A branch that moved up to main while the sheet was open is asked about again: the press sends the commit shown, and HQ's refusal draws the branch's new files until a newer read of it; breaks: a Stage other than the one priced is made", () => {
+it("CDS-STAGE-BRANCH-MOVED: A branch that moved up to main while the sheet was open is asked about again: the press sends the commit shown, and HQ's refusal draws the branch's new files until a newer read of it; breaks: a Stage other than the one priced is made", () => {
   const main = present("main", "app", "search");
   const priced = read(main, onBranch("release", "app"));
   expect(shown(priced, undefined, BRANCH).sends).toBe("release");
@@ -102,7 +102,7 @@ it("STAGE-BRANCH-MOVED: A branch that moved up to main while the sheet was open 
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts | moved.branch === stageBranch(draft); → true;
-it("STAGE-MOVED-SOURCE: The refusal's files hold only for the source they were read from: on main until its newer files arrive, on a branch for that branch alone, never for a Stage with its own Mate; breaks: a Stage from main is priced and sent with a branch's files", () => {
+it("CDS-STAGE-MOVED-SOURCE: The refusal's files hold only for the source they were read from: on main until its newer files arrive, on a branch for that branch alone, never for a Stage with its own Mate; breaks: a Stage from main is priced and sent with a branch's files", () => {
   const old = read(present("old", "app"));
   const ofMain = stageMoved(answered, MAIN, old);
   const ofBranch = stageMoved(answered, BRANCH, old);
@@ -115,7 +115,7 @@ it("STAGE-MOVED-SOURCE: The refusal's files hold only for the source they were r
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts | input.recipe === "too_large" → input.recipe === ("large" as never)
-it("STAGE-WHY-UNREAD: Add a Stage says whether the setup files are being read, cannot be read now or are too large, and waits in each; breaks: one sentence stands for all three and a person waits for a read that never ends", () => {
+it("CDS-STAGE-WHY-UNREAD: Add a Stage says whether the setup files are being read, cannot be read now or are too large, and waits in each; breaks: one sentence stands for all three and a person waits for a read that never ends", () => {
   const holds = (["loading", "unreadable", "too_large"] as const).map((recipe) => {
     const { hold, press } = stageSheet({ project: "Shop", recipe, yaml: undefined });
     return [hold, press?.held];

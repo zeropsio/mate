@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { groupRecipeAnswer } from "./useZeropsGroupRecipe";
 
 // witness: apps/web/src/zerops/useZeropsGroupRecipe.ts | return unread === "pending" || read.read → return read.read
-it("RECIPE-WHY-UNREAD: A recipe just merged is being read, not unreadable; one HQ cannot read or finds too large says which, and only a tier HQ said nothing of in a finished read is unreadable; breaks: New Mate says the setup files can't be read for seconds after every merge", () => {
+it("CDS-RECIPE-WHY-UNREAD: A recipe just merged is being read, not unreadable; one HQ cannot read or finds too large says which, and only a tier HQ said nothing of in a finished read is unreadable; breaks: New Mate says the setup files can't be read for seconds after every merge", () => {
   const answer = (unread?: "pending" | "unreadable" | "too_large") =>
     groupRecipeAnswer(
       {
