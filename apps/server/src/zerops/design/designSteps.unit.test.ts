@@ -4587,14 +4587,14 @@ it('DG-KEPTUNNAMED: Juno\'s removal kept by a change nobody can be named for (a 
 });
 
 // witness: apps/server/src/zerops/design/designSteps.ts |     if (emptied === true) →     if (false)
-it("DG-KEPTEMPTIED: Juno, whose script left home.html empty in his copy, is told once at his next words that the design kept its page and his copy holds it again; breaks: he goes on believing the page is empty, or that the design lost it", () => {
+it("DG-KEPTEMPTIED: Juno, whose script left home.html empty or cut off inside a tag in his copy, is told once at his next words that the design kept its page and his copy holds it again; breaks: he goes on believing the page is empty, or that the design lost it", () => {
   assert.deepStrictEqual(
     keptLines(
       { "opal:3": { who: [], cut: false, removal: false, emptied: true } },
       () => "home.html",
     ),
     [
-      "home.html was left empty in your copy, so the design kept its page; your copy holds it again.",
+      "home.html was left unfinished in your copy (empty, or cut off inside a tag: look for a missing quote or >), so the design kept its page; your copy holds it again.",
     ],
   );
 });

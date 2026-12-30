@@ -3188,7 +3188,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (now === undefined) delete placed[file];
         else placed[file] = now;
       }
-      // A page its conversation left empty, put in over: said once at its next words.
+      // A page its conversation left empty or cut open, put in over: said once at its next words.
       const keys = emptied.size === 0 ? undefined : yield* keysOf(record);
       const kept = [...emptied].reduce<Record<string, KeptWord> | undefined>((all, file) => {
         const key = keys?.get(file);

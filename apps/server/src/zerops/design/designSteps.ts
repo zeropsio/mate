@@ -2107,7 +2107,7 @@ export const keptLines = (
         );
       if (emptied === true)
         lines.push(
-          `${page} was left empty in your copy, so the design kept its page; your copy holds it again.`,
+          `${page} was left unfinished in your copy (empty, or cut off inside a tag: look for a missing quote or >), so the design kept its page; your copy holds it again.`,
         );
       if (untaken === true)
         lines.push(
