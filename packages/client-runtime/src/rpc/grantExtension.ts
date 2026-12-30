@@ -3,8 +3,10 @@
  * presents a fresh ticket on it (`zerops.grant.extend`). This schedule extends it at 40 % of the
  * last grant: HQ asked with `extend: true`, its ticket presented through the Mate's RPC, whose
  * answer is the next grant. A ticket HQ left the Mate unanswered about decided nothing, so a fresh
- * one is asked like after HQ's own transient failure. One extension at a time, nothing kept beyond
- * the connection's scope.
+ * one is asked like after HQ's own transient failure, past the grant's end too: the Mate may keep the
+ * connection while HQ is silent, and ends it itself. A person HQ refuses a ticket is refused where
+ * the Mate does not hear it, so there the connection ends itself at its grant's end. One extension at a time, nothing kept beyond the
+ * connection's scope.
  */
 import { type EnvironmentId, WS_METHODS } from "@t3tools/contracts";
 import type { HqMateAdmission } from "@t3tools/shared/hqStream";
@@ -22,6 +24,9 @@ import type { WsRpcProtocolClient } from "./protocol.ts";
  */
 const EXTEND_AT = 0.4;
 
+/** The least wait before the next ask, after an ask that itself took the ladder's step or longer. */
+const ASK_AGAIN_MIN_MS = 2_000;
+
 /** A grant in force: since when (ms) and for how many seconds. */
 interface GrantInForce {
   readonly since: number;
@@ -30,38 +35,49 @@ interface GrantInForce {
 
 /**
  * How long to wait (ms) before the next ask for an extension of `grant`, at `now`, after `failures`
- * transient failures since it began: 40 % into the grant, then the reconnect ladder's steps after
- * each failure. `null` once the next step would come after the grant ends: the connection is left
- * to the Mate.
+ * transient failures since it began: 40 % into the grant, then the reconnect ladder's steps, each
+ * counted from the start of the ask that failed (`askedAt`): one may hang longer than a step.
  */
-function nextExtensionWaitMs(grant: GrantInForce, failures: number, now: number): number | null {
-  if (failures === 0) return Math.max(0, grant.since + grant.seconds * 1000 * EXTEND_AT - now);
-  const wait = reconnectWaitMs(failures, true);
-  return now + wait < grant.since + grant.seconds * 1000 ? wait : null;
+function nextExtensionWaitMs(
+  grant: GrantInForce,
+  failures: number,
+  askedAt: number,
+  now: number,
+): number {
+  return failures === 0
+    ? Math.max(0, grant.since + grant.seconds * 1000 * EXTEND_AT - now)
+    : Math.max(ASK_AGAIN_MIN_MS, askedAt + reconnectWaitMs(failures, true) - now);
 }
 
 /**
- * Extends the connection's grant before each one runs out, until HQ or the Mate refuses or the
- * grant ends with HQ still unanswered. Runs in the connection's scope and ends with it.
+ * Extends the connection's grant before each one runs out, until HQ or the Mate refuses. Runs in the connection's scope and ends with it.
  */
 export const extendGrant = Effect.fnUntraced(function* (input: {
   readonly environmentId: EnvironmentId;
   readonly grant: ConnectionGrant;
   readonly client: WsRpcProtocolClient;
   readonly onAdmission?: (entry: HqMateAdmission) => Effect.Effect<void>;
+  /** Ends the connection: HQ refused its person a ticket and its grant is over. */
+  readonly end: Effect.Effect<unknown>;
 }) {
   let grant: GrantInForce = { since: yield* Clock.currentTimeMillis, seconds: input.grant.seconds };
   let failures = 0;
+  let askedAt = grant.since;
   for (;;) {
-    const wait = nextExtensionWaitMs(grant, failures, yield* Clock.currentTimeMillis);
-    if (wait === null) return;
-    yield* Effect.sleep(wait);
+    yield* Effect.sleep(
+      nextExtensionWaitMs(grant, failures, askedAt, yield* Clock.currentTimeMillis),
+    );
     // The Mate counts the new grant from when it asks HQ about the ticket, after this ask began:
     // this ask's start is the conservative beginning of it.
-    const askedAt = yield* Clock.currentTimeMillis;
+    askedAt = yield* Clock.currentTimeMillis;
     const asked = yield* Effect.result(input.grant.ask);
     if (Result.isFailure(asked)) {
-      if (asked.failure._tag === "ConnectionBlockedError") return;
+      if (asked.failure._tag === "ConnectionBlockedError") {
+        const left = grant.since + grant.seconds * 1000 - (yield* Clock.currentTimeMillis);
+        yield* Effect.sleep(Math.max(0, left));
+        yield* input.end;
+        return;
+      }
       failures += 1;
       continue;
     }

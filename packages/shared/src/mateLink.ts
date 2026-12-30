@@ -1119,6 +1119,8 @@ const RedeemedClaims = {
   sessionId: Schema.String,
   // How long a connection opened or extended with this ticket may stay open.
   grantSeconds: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
+  // How long the person's HQ session still lasts; absent from an HQ before the field.
+  sessionSeconds: Schema.optionalKey(Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0))),
 };
 
 /**

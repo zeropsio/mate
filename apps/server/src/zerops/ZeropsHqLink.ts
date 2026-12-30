@@ -395,8 +395,11 @@ interface ZeropsHqLinkOptions {
   readonly attention: Stream.Stream<MateAttention>;
   /** Ends a session HQ closed, or everyone's once the key is dead (`ZeropsConnections.end`). */
   readonly end?: (subject: ConnectionSubject) => Effect.Effect<void>;
-  /** Runs at each welcome of HQ's, never waiting on HQ: it may bring new ticket keys (`ZeropsTicketDoor.refreshKeys`). */
-  readonly welcomed?: Effect.Effect<unknown>;
+  /**
+   * Runs at each welcome of HQ's with the admission it names, never waiting on HQ: it may bring new
+   * ticket keys (`ZeropsTicketDoor.refreshKeys`) or another owner (`ZeropsConnections.welcomed`).
+   */
+  readonly welcomed?: (admission: string) => Effect.Effect<unknown>;
   /** Hands on whom HQ's `owner` value names, `null` for none (`ZeropsMateOwner.named`). */
   readonly owner?: (userId: ZeropsUserId | null) => Effect.Effect<void>;
   /** The down values the Mate holds, by HQ's version (`ZeropsLinkValues`); none: held in memory. */
@@ -1330,7 +1333,7 @@ export const makeZeropsHqLink = (
         }).pipe(
           Effect.flatMap((untold) => (untold ? send({ type: "key-refused" }) : Effect.void)),
           Effect.andThen(SubscriptionRef.set(up, true)),
-          Effect.andThen(options.welcomed ?? Effect.void),
+          Effect.andThen(options.welcomed?.(frame.admission) ?? Effect.void),
           Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)),
           Effect.andThen(Deferred.succeed(answered, undefined)),
           // HQ's standing is readable again: a change's notice that waited for it while the link
@@ -2095,6 +2098,7 @@ export const layer = (
           : { previews: Effect.map(update.observation, ({ previews }) => previews) }),
         changesProtocol: Effect.map(update.observation, ({ changesProtocol }) => changesProtocol),
       });
+      const ticketDoor = yield* ZeropsTicketDoor;
       return yield* makeZeropsHqLink({
         hqOrigin: zerops.hqOrigin,
         serviceId: zerops.serviceId ?? zerops.hostname ?? "",
@@ -2108,7 +2112,8 @@ export const layer = (
         connect: connectLinkSocket,
         toldToStop: (yield* ZeropsToldToStop).told,
         end: connections.end,
-        welcomed: (yield* ZeropsTicketDoor).refreshKeys,
+        welcomed: (admission) =>
+          Effect.andThen(connections.welcomed(admission), ticketDoor.refreshKeys),
         // HQ's `owner` value is where the Mate learns whose it is: the one source behind `ZeropsMateOwner`.
         owner: owner.named,
         values: linkValues,
