@@ -1520,7 +1520,7 @@ it.effect(
 
 // witness: apps/server/src/engine/store/conversationProjections.ts | ended: event.ended, → ended: undefined,
 it.effect(
-  "ES-VALUEENDING: A late restart failure stays on its own answer through replay and a reopened question loses its answer",
+  "ES-VALUEENDING: A late restart failure uses the requested hostname after replay and a reopened question loses its answer; breaks: a short report hides the failure",
   () =>
     Effect.gen(function* () {
       const store = yield* makeEngineStore();
@@ -1541,6 +1541,10 @@ it.effect(
             key: "TOKEN",
             scope: { kind: "shared" },
             reason: "Access",
+            restart: [
+              { serviceId: "other", hostname: "worker" },
+              { serviceId: "service", hostname: "api" },
+            ],
             environment: { kind: "stage", projectId: "stage", name: "Stage" },
           },
         }),
@@ -1567,7 +1571,7 @@ it.effect(
         keys: ["TOKEN"],
         projectId: "stage",
         ownProject: false,
-        names: { service: "api" },
+        names: {},
         restarted: [],
         stopped: [],
         failed: { serviceId: "service", code: "token_expired", left: ["service"] },

@@ -128,8 +128,10 @@ const without = <V>(record: Readonly<Record<string, V>>, key: string): Record<st
   return rest;
 };
 
-const forgetSavedValue = (state: ConversationState, id: string) =>
-  state.savedValues[id] === undefined ? state.savedValues : without(state.savedValues, id);
+const KEPT_RESTART_TARGETS = 32;
+
+const forgetRestartTarget = (state: ConversationState, id: string) =>
+  state.restartTargets.filter((target) => target.id !== id);
 
 const withTurn = (state: ConversationState, turn: string, run: RunId): ConversationState =>
   state.turns[turn] === run ? state : { ...state, turns: { ...state.turns, [turn]: run } };
@@ -1013,6 +1015,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
                     key: event.ask.key,
                     scope: event.ask.scope,
                     environment: event.ask.environment,
+                    ...(event.ask.restart === undefined ? {} : { restart: event.ask.restart }),
                     askedAt: event.at,
                   },
                 }
@@ -1048,28 +1051,22 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       const request = state.requests[event.requestId];
       // Keyed by what carries the answer: its respond call, or the run of the message carrying it.
       const carrier = event.bySend ?? event.effectId;
-      const ask = request?.secret ?? request?.vault;
-      const saved =
-        ask !== undefined &&
-        event.ended?.notRestarted === undefined &&
-        (event.ended === undefined ||
-          event.ended.how === "given" ||
-          event.ended.how === "was-there");
+      const target =
+        request?.secret !== undefined
+          ? { id: event.requestId, secret: request.secret }
+          : request?.vault !== undefined
+            ? { id: event.requestId, vault: request.vault }
+            : undefined;
       return {
         ...withRun(state, event.runId, (run) => ({
           ...run,
           askedBy: afterWords(run.askedBy, event.by),
         })),
         requests: without(state.requests, event.requestId),
-        savedValues: saved
-          ? {
-              ...state.savedValues,
-              [event.requestId]: {
-                key: ask.key,
-                projectId: request?.secret?.environment.projectId ?? null,
-              },
-            }
-          : state.savedValues,
+        restartTargets:
+          target === undefined || event.ended?.notRestarted !== undefined
+            ? state.restartTargets
+            : [...state.restartTargets, target].slice(-KEPT_RESTART_TARGETS),
         answering:
           request === undefined || carrier === undefined
             ? state.answering
@@ -1080,12 +1077,12 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       };
     }
     case "VaultRestartFailed":
-      return { ...state, savedValues: forgetSavedValue(state, event.requestId) };
+      return { ...state, restartTargets: forgetRestartTarget(state, event.requestId) };
     case "RequestReopened": {
       const answered = Object.values(state.answering).find((open) => open.id === event.requestId);
       return {
         ...state,
-        savedValues: forgetSavedValue(state, event.requestId),
+        restartTargets: forgetRestartTarget(state, event.requestId),
         requests: {
           ...state.requests,
           [event.requestId]: {
@@ -1121,7 +1118,6 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         : state;
       return {
         ...closed,
-        savedValues: forgetSavedValue(state, event.requestId),
         requests: without(state.requests, event.requestId),
         answering: Object.fromEntries(
           Object.entries(state.answering).filter(([, open]) => open.id !== event.requestId),

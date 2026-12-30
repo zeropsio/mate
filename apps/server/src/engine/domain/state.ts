@@ -432,7 +432,7 @@ export interface OpenRequest {
     readonly askedAt?: number;
   };
   /** A secret asked for stage or production: its key, vault and environment, to settle and word it. */
-  readonly secret?: Pick<SecretAsk, "key" | "scope" | "environment"> & {
+  readonly secret?: Pick<SecretAsk, "key" | "scope" | "environment" | "restart"> & {
     /** When its card opened, as for `vault`. */
     readonly askedAt?: number;
   };
@@ -659,10 +659,8 @@ export interface ConversationState {
   /** Every request key the kept runs were asked, and its run: a request is asked once. */
   readonly askedKeys: Readonly<Record<string, RunId>>;
   readonly requests: Readonly<Record<string, OpenRequest>>;
-  /** HQ can report a failed restart after the value has already answered the request. */
-  readonly savedValues: Readonly<
-    Record<string, { readonly key: string; readonly projectId: string | null }>
-  >;
+  /** A save can finish after another tab declined the request. */
+  readonly restartTargets: ReadonlyArray<Pick<OpenRequest, "id" | "vault" | "secret">>;
   /** Answered requests whose answer the provider has not taken yet, by the answer's effect. */
   readonly answering: Readonly<Record<string, OpenRequest>>;
   readonly wakes: Readonly<Record<string, ArmedWake>>;
@@ -722,7 +720,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   closedItems: {},
   askedKeys: {},
   requests: {},
-  savedValues: {},
+  restartTargets: [],
   answering: {},
   wakes: {},
   firedWake: null,

@@ -420,7 +420,7 @@ it("ED29: The agent storing the key it asked the person for, in the vault it ask
 });
 
 // witness: apps/server/src/engine/domain/decide.asks.ts | if (notRestarted === undefined) return; → return;
-it("ED-RESTARTAFTERHELD: a value zcp read as there while the save's restarts still ran closes its ask, and a service HQ then says did not restart is told to the agent, once; restarts that went well say nothing more; breaks: a person's save fails to restart the app and nobody hears it", () => {
+it("ED-RESTARTAFTERHELD: If a value check or a decline wins the race with a save, the agent hears a restart failure once; breaks: the service still runs without the value and nobody hears why", () => {
   const texts = (...steps: ReadonlyArray<Command>) =>
     of(
       play([...afterTurn, { _tag: "ValueHeldTold", requestId: requestId(r(1), 1) }, ...steps]).log,
@@ -435,6 +435,10 @@ it("ED-RESTARTAFTERHELD: a value zcp read as there while the save's restarts sti
   expect(texts(failed)[1]).toBe(
     "STRIPE_SECRET_KEY is saved, but api didn't restart: the person's Zerops sign-in ended before it.",
   );
+  const { log } = play([...afterTurn, answer({ outcome: "declined" }), failed, failed]);
+  expect(of(log, "RequestAnswered").map((event) => event.ended)).toEqual([{ how: "declined" }]);
+  expect(of(log, "RequestClosed").map((event) => event.state)).toEqual(["declined"]);
+  expect(of(log, "WakeArmed").filter((wake) => wake.kind === "vault-restart")).toHaveLength(1);
 });
 
 const restartedTold = (
@@ -517,7 +521,7 @@ it("ED-VAULTWITHDRAWN: a value its person refused in the chat closes its open as
 });
 
 // witness: apps/server/src/engine/domain/decide.asks.ts | how: "recipe" → how: "declined"
-it("ED-VALUEENDING: A value card distinguishes a recipe, a refusal, an empty value and a save with a failed restart", () => {
+it("ED-VALUEENDING: A value card distinguishes a recipe, a refusal, an empty value and a save with a failed restart; breaks: a report without names hides a failed restart", () => {
   const id = requestId(r(1), 1);
   const ending = (command: Command, ask: RequestAsk = stageSecret) =>
     of(play([...running, asked(ask), turnEnded(1), command]).log, "RequestAnswered").map(
@@ -536,6 +540,10 @@ it("ED-VALUEENDING: A value card distinguishes a recipe, a refusal, an empty val
     ending(stored([stripe.key]), stripe),
     ending(restartedTold({ failed: report }), stripe),
     ending(restartedTold({ failed: report, names: {} }), stripe),
+    ending(restartedTold({ failed: report, names: {}, projectId: "p-stage", ownProject: false }), {
+      ...stageSecret,
+      restart: [{ serviceId: "s-api", hostname: "api" }],
+    }),
   ]).toEqual([
     [{ how: "recipe" }],
     [{ how: "declined" }],
@@ -545,5 +553,6 @@ it("ED-VALUEENDING: A value card distinguishes a recipe, a refusal, an empty val
     [{ how: "given" }],
     [{ how: "given", notRestarted: "api" }],
     [{ how: "given" }],
+    [{ how: "given", notRestarted: "api" }],
   ]);
 });

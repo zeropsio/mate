@@ -1083,15 +1083,17 @@ export const vaultRestartedTold = (
 ): void => {
   const request = b.state.requests[told.requestId];
   if (told.failed?.code === "not_written") return;
-  const target = request === undefined ? b.state.savedValues[told.requestId] : undefined;
-  const key = request?.vault?.key ?? request?.secret?.key ?? target?.key;
-  const project = request?.secret?.environment.projectId ?? target?.projectId;
+  const target = request ?? b.state.restartTargets.find((each) => each.id === told.requestId);
+  const key = target?.vault?.key ?? target?.secret?.key;
+  const project = target?.secret?.environment.projectId;
   if (key === undefined || !told.keys.includes(key)) return;
   if (project == null ? !told.ownProject : told.projectId !== project) return;
-  const named = (id: string) => (told.names[id] ?? id).slice(0, HOSTNAME_MAX);
+  const serviceName = (id: string) =>
+    told.names[id] ?? target?.secret?.restart?.find((reader) => reader.serviceId === id)?.hostname;
+  const named = (id: string) => (serviceName(id) ?? id).slice(0, HOSTNAME_MAX);
   const failed = told.failed;
   const service = failed?.serviceId ?? failed?.left[0];
-  const hostname = service === undefined ? undefined : told.names[service]?.slice(0, HOSTNAME_MAX);
+  const hostname = service === undefined ? undefined : serviceName(service)?.slice(0, HOSTNAME_MAX);
   const others = failed === null ? [] : failed.left.filter((id) => id !== failed.serviceId);
   const notRestarted =
     failed === null
