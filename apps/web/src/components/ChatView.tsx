@@ -26,6 +26,7 @@ import { useThreadLeases } from "../zerops/useThreadLeases";
 import { terminalStartCwd } from "@t3tools/client-runtime/zerops/terminalCwd";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "../zerops/useZeropsMateOwners";
 import { useEngineRunCards } from "./chat/useEngineCardPaging";
+import { carryTypedAnswerToDraft } from "./chat/carryTypedAnswer";
 import { askedKey } from "./chat/questionDraft.logic";
 import { useQuestionAttachments } from "./chat/useQuestionAttachments";
 import { usePendingUserInputDraft } from "./chat/usePendingUserInputDraft";
@@ -140,7 +141,6 @@ import {
   type TimelineScrollMode,
 } from "./chat/timelineScrollAnchoring";
 import {
-  carryDisplacedCustomAnswerIntoPrompt,
   setPendingUserInputCustomAnswer,
   togglePendingUserInputOptionSelection,
 } from "../pendingUserInput";
@@ -819,7 +819,6 @@ function ConversationView(props: ChatViewProps) {
   const composerHasPrompt = useComposerDraftStore(
     (store) => (store.getComposerDraft(composerDraftTarget)?.prompt.trim() ?? "") !== "",
   );
-  const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   // The store's own reader, for a step that reads it once (zustand's getState is stable).
   const composerDrafts = useComposerDraftStore.getState;
   const { setModelSelection: setComposerDraftModelSelection } = composerDrafts();
@@ -5184,17 +5183,6 @@ function ConversationView(props: ChatViewProps) {
     ],
   );
 
-  // What was typed into a question that another answer took goes to the draft, never away.
-  const carryTypedAnswerToDraft = useCallback(
-    (typed: string | undefined) => {
-      const prompt =
-        useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ?? "";
-      const next = carryDisplacedCustomAnswerIntoPrompt(prompt, typed);
-      if (next !== prompt) setComposerDraftPrompt(composerDraftTarget, next);
-    },
-    [composerDraftTarget, setComposerDraftPrompt],
-  );
-
   // Said on a call, it answers as a press on the question does.
   const onAnswerFromCall = async (
     { id, questionId }: { readonly id: string; readonly questionId: string },
@@ -5205,7 +5193,7 @@ function ConversationView(props: ChatViewProps) {
     const result = await onRespondToUserInput(requestId, { [questionId]: value }, true);
     if (result?._tag !== "Success") return false;
     // Read now, with what was typed while the answer was on its way.
-    carryTypedAnswerToDraft(typedPendingAnswer(requestId, questionId));
+    carryTypedAnswerToDraft(composerDraftTarget, typedPendingAnswer(requestId, questionId));
     return true;
   };
 
@@ -5262,6 +5250,7 @@ function ConversationView(props: ChatViewProps) {
       // The option replaces the custom answer. Anything typed there is the
       // user's text, so it goes back to the thread draft instead of vanishing.
       carryTypedAnswerToDraft(
+        composerDraftTarget,
         pendingUserInputAnswersByRequestId[activePendingUserInput.requestId]?.[questionId]
           ?.customAnswer,
       );
@@ -5293,7 +5282,7 @@ function ConversationView(props: ChatViewProps) {
     [
       activePendingProgress?.activeQuestion,
       activePendingUserInput,
-      carryTypedAnswerToDraft,
+      composerDraftTarget,
       composerRef,
       pendingUserInputAnswersByRequestId,
     ],

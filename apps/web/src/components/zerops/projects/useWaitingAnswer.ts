@@ -26,6 +26,7 @@ import {
 } from "react";
 
 import { startAskPlaces, startAskPlacesKey } from "~/components/ask/startAsk.logic";
+import { carryTypedAnswerToDraft } from "~/components/chat/carryTypedAnswer";
 import { usePendingUserInputDraft } from "~/components/chat/usePendingUserInputDraft";
 import { useZeropsMateStanding } from "~/components/zerops/SidebarProjectReview.logic";
 import type { VaultAskHome } from "~/components/zerops/vault/VaultAskContainer";
@@ -170,10 +171,13 @@ export function useWaitingQuestion({
     type: (question: UserInputQuestion, words: string) =>
       put(question.id, setPendingUserInputCustomAnswer(answers[question.id], words)),
     pick: (question: UserInputQuestion, value: string) => {
+      if (held) return;
       const next = togglePendingUserInputOptionSelection(question, answers[question.id], value);
-      // A choice that goes at once leaves the typed words where they are.
+      // The choice takes the typed words' place now: an answer whose taking is never heard of
+      // would leave them in a question that is gone.
+      carryTypedAnswerToDraft(threadRef, draft.typedAnswer(requestId, question.id));
+      put(question.id, next);
       if (atOnce) send({ [question.id]: next }, `pick:${value}`);
-      else put(question.id, next);
     },
     submit: () => send(answers, "send"),
   };

@@ -795,8 +795,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [
       `${WEB}/components/chat/questionDraft.logic.ts`,
       `${WEB}/components/chat/useQuestionAttachments.ts`,
+      `${WEB}/components/chat/carryTypedAnswer.ts`,
     ],
-    answer: ["askedKey", "keptFilesFor", "useQuestionAttachments"],
+    answer: ["askedKey", "keptFilesFor", "useQuestionAttachments", "carryTypedAnswerToDraft"],
     derive: [],
   },
   {
