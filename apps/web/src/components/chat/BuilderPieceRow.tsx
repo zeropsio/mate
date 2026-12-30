@@ -48,7 +48,7 @@ import {
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { zeropsMateAt } from "../../zerops/mateIdentities";
 import { useZeropsMateDirectory } from "../../zerops/useZeropsMates";
-import { useCrew } from "../../zerops/crew/useCrew";
+import { useCrewAcceptWaits, useCrewValue } from "../../zerops/crew/useCrew";
 import { useBuilderTurn } from "../zerops/crew/crewPulseReads";
 import { type CrewPieceStopped, CrewStoppedPiece } from "../ask/CrewRunCard";
 import { useCrewAccess } from "../../zerops/crew/useCrewAccess";
@@ -116,7 +116,15 @@ export function BuilderPieceRow({
   const builder = crew?.crewmate.profile ?? null;
   // Work's time moves on by the second while the piece builds.
   const nowMs = useSecondsNowMs(task !== undefined && builderPieceBuilds(task));
-  const { snapshot, view, current } = useCrew(environmentId, crewId);
+  const held = useCrewValue(environmentId, crewId);
+  const { snapshot, view } = held;
+  const acceptWaits = useCrewAcceptWaits(
+    environmentId,
+    crewId,
+    held,
+    task,
+    mate?.name ?? MATE_FALLBACK,
+  );
   // Who of the crew has a turn running, as its pulse says: only they build anything now.
   const pulseWho = snapshot === null ? null : crewPulseWho(snapshot);
   const door = useCrewAccess(environmentId, snapshot);
@@ -203,19 +211,7 @@ export function BuilderPieceRow({
     const card = (stopped: CrewPieceStopped | null) => (
       <HandedPieceCard
         acts={acts}
-        acceptWaits={
-          view === null || snapshot === null
-            ? null
-            : crewAcceptWaits(
-                task,
-                snapshot,
-                new Set(
-                  view.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : [])),
-                ),
-                mate?.name ?? MATE_FALLBACK,
-                current,
-              )
-        }
+        acceptWaits={acceptWaits}
         onAccept={() => void commands.send(land)}
         // The piece's builder is this conversation's: the ask is written into its composer.
         onChange={() => {

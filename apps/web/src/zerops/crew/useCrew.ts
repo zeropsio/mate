@@ -24,6 +24,7 @@ import {
   type CrewRunEndReceipt,
   type CrewSnapshot,
   type CrewStatus,
+  type CrewTask,
   type Crewmate,
   EnvironmentId,
 } from "@t3tools/contracts";
@@ -54,6 +55,7 @@ import {
   type CrewTaskCardHold,
 } from "@t3tools/client-runtime/zerops/crew/crews";
 import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewAcceptWaits } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import { crewDefaultName } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { crewRelayedWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { hqProjectAtom, zeropsFeeds } from "../../state/zerops";
@@ -328,6 +330,27 @@ export function useCrew(environmentId: EnvironmentId | null, crewId = ""): CrewR
     environmentId === null ? NOT_RELAYED_ATOM : crewRelayedAtom(environmentId)(crewId),
   );
   return { ...value, current, relayed };
+}
+
+/**
+ * Why a built piece's Accept waits (`crewAcceptWaits`), for a card that holds the crew by
+ * `useCrewValue`: a crew whose frame is not current holds the press too.
+ */
+export function useCrewAcceptWaits(
+  environmentId: EnvironmentId | null,
+  crewId: string,
+  { snapshot, view }: Pick<CrewRead, "snapshot" | "view">,
+  task: CrewTask | undefined,
+  mateName: string,
+): ReturnType<typeof crewAcceptWaits> {
+  const current = useAtomValue(
+    environmentId === null ? NOT_CURRENT_ATOM : crewCurrentAtom(environmentId)(crewId),
+  );
+  if (task === undefined || snapshot === null || view === null) return null;
+  const working = new Set(
+    view.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : [])),
+  );
+  return crewAcceptWaits(task, snapshot, working, mateName, current);
 }
 
 /** One of the Mate's crews as the Crew tab stacks them. */

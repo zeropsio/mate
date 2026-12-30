@@ -78,7 +78,7 @@ import {
   CREW_PULSE_WORDS,
 } from "./phrases.ts";
 
-export type CrewRunPhase =
+export type CrewCardPhase =
   | "proposed"
   | "unavailable"
   | "elsewhere"
@@ -326,7 +326,7 @@ const PHASE_WORDS = {
   finishing: CREW_WRAPPING_UP,
   stopped: "Stopped",
   ended: "Finished",
-} as const satisfies Readonly<Record<CrewRunPhase, string | null>>;
+} as const satisfies Readonly<Record<CrewCardPhase, string | null>>;
 
 /** Where each standing draws its piece, and which row of the crew's says what it waits for. */
 function placePiece(
@@ -892,7 +892,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   const late = startNote(snapshot, ownStart?.ask);
   const refused = startNote(snapshot, card?.ask);
   const isReadying = ownRun?.state === "running" && !hasPieces && copyInProgress.length > 0;
-  let phase: CrewRunPhase | null = card?.proposes === true ? "proposed" : null;
+  let phase: CrewCardPhase | null = card?.proposes === true ? "proposed" : null;
   let say: string | null = null;
   if (reported) {
     const stopped = ownRun?.state === "stopped" || card?.report?.end.kind === "not-finished";

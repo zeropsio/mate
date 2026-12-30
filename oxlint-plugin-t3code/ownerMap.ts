@@ -3114,10 +3114,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "a built piece's Accept that waits",
-    owner: [`${RUNTIME}/crew/builderWork.ts`],
-    answer: ["crewAcceptWaits"],
+    owner: [`${RUNTIME}/crew/builderWork.ts`, `${WEB}/zerops/crew/useCrew.ts`],
+    answer: ["crewAcceptWaits", "useCrewAcceptWaits"],
     derive: [],
-    read: "`crewAcceptWaits` from `@t3tools/client-runtime/zerops/crew/builderWork`: the piece's sheet and its builder's card hold Accept by it",
+    read: "`crewAcceptWaits` from `@t3tools/client-runtime/zerops/crew/builderWork`: the piece's sheet and its builder's card hold Accept by it, the card through `useCrewAcceptWaits`",
   },
   {
     concept: "who judges a crew's built piece, and whether they are at it now",

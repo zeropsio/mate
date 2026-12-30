@@ -11,7 +11,7 @@ import {
   crewRunPieceWords,
   crewRunStanding,
   type CrewDetailedStanding,
-  type CrewRunPhase,
+  type CrewCardPhase,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   CREW_PROCESS_WORDS,
@@ -315,7 +315,7 @@ interface CrewRunReply {
 export interface CrewRunCard {
   readonly draftScope?: string | undefined;
   readonly questionAt?: string | undefined;
-  readonly phase: CrewRunPhase;
+  readonly phase: CrewCardPhase;
   /** Its frame is not current: the card says what it last said, and nothing on it works. */
   readonly unseen?: true | undefined;
   readonly phaseWords: string | null;

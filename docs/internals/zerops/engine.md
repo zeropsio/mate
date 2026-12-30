@@ -201,7 +201,8 @@ accepted piece round again. A builder with no check has versions all the same.
 
 The crew frame says whether Accept can take the piece at its current version and why it waits.
 The crew checks again on the press. Once only the shared Draft holds it, the crew remembers
-who pressed Accept and lands that version for them when it can. If another git step held the
+who pressed Accept and lands that version for them when it can. An accepted piece that came back
+from its landing, or waits for a reader again, is offered to accept anew. If another git step held the
 index, the crew waits for a fresh press even when the run would land the piece automatically.
 
 The crew wakes its lead, one turn at a time, for what is its to do. A finished piece, a question, a

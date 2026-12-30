@@ -90,7 +90,7 @@ const proposal = { ask: "next", proposes: true };
 const starting = { ask: proposal.ask, draft: { number: 3 }, waiting: 1 };
 const lateCopy = need("draft-refused", { ask: proposal.ask, text: "The builder's copy is late" });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | let phase: CrewRunPhase | null = card?.proposes === true ? "proposed" : null; → let phase: CrewRunPhase | null = card?.proposes === true ? "unavailable" : null;
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | let phase: CrewCardPhase | null = card?.proposes === true ? "proposed" : null; → let phase: CrewCardPhase | null = card?.proposes === true ? "unavailable" : null;
 it("CA12: A card can propose its run while the crew read is still arriving", () => {
   expect(crewRunStanding(detail(null, { card: proposal }), null).phase).toBe("proposed");
 });

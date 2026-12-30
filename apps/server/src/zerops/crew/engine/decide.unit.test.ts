@@ -10382,6 +10382,44 @@ it("CD-CHECKCHANGED: A builder's check changed while its run is on is the one it
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | if (task.state === "ready" && !locked && landsAs(task) !== null) → if (!locked && landsAs(task) !== null)
+it("CD-ACCEPTBACK: An accepted piece that came back from its landing, or waits for a reader once more, is offered to accept again; breaks: it reads Accepted, goes in by itself, while nothing puts it in", () => {
+  const answer = (w: CrewWorld) => crewSnapshotOf(w.state, VIEW).board.tasks[0]!.accept;
+
+  const clashed = new CrewWorld();
+  working(clashed);
+  run(clashed, "person");
+  finish(clashed, "backend");
+  clashed.press({ _tag: "stop", runId: clashed.state.run!.id });
+  clashed.press({ _tag: "land", taskId: clashed.task(1).id });
+  clashed.settle("crew.land", "backend", { _tag: "head-moved" });
+  clashed.settle("crew.mergeIn", "backend", {
+    _tag: "conflict",
+    head: "h".repeat(40),
+    paths: ["orders.ts"],
+  });
+  expect([clashed.task(1).state, clashed.task(1).pressedLand]).toMatchObject(["rework", {}]);
+  expect(answer(clashed)).toEqual({ act: "landNow", version: 1 });
+
+  const paused = new CrewWorld();
+  paused.apply(home(lead(), writer("backend")));
+  newTask(paused, "backend", "Orders controller");
+  paused.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  paused.quiet();
+  paused.start("backend");
+  paused.press({ _tag: "pause", runId: paused.state.run!.id });
+  paused.end("backend");
+  paused.checkpoint("backend");
+  paused.press({ _tag: "landNow", taskId: paused.task(1).id });
+  paused.checkpoint("backend", false);
+  paused.mergeAndCheck("backend");
+  paused.press({ _tag: "stop", runId: paused.state.run!.id });
+  expect([paused.task(1).state, paused.task(1).pressedLand]).toMatchObject(["review", {}]);
+  expect(answer(paused)).toEqual({ act: "land", version: paused.versionOf(1) });
+  paused.press({ _tag: "land", taskId: paused.task(1).id });
+  expect(paused.task(1).state).toBe("landing");
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | if (landWaitsOnMate(state, task)) → if (task.state === "review" && landWaitsOnMate(state, task))
 it("CD-ACCEPTWHY: The frame says why this Accept would wait", () => {
   const w = new CrewWorld();

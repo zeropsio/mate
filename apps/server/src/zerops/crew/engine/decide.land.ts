@@ -90,7 +90,8 @@ export const crewAccept = (state: CrewState, task: TaskRecord): CrewAccept | nul
     return null;
   const act = now ? "landNow" : "land";
   const locked = state.heldLandings[task.id] === INDEX_LOCK;
-  if (!locked && landsAs(task) !== null)
+  // Only a ready piece goes in on the press made before; one that came back waits for a new one.
+  if (task.state === "ready" && !locked && landsAs(task) !== null)
     return { act, not: "accepted", line: "Accepted, goes in by itself" };
   const hold = landHold(state, task);
   if (hold !== undefined) return { act, ...hold };
