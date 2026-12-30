@@ -65,7 +65,11 @@ export function mateEntriesChain(
         cursors.add(old.before);
         pages.push({ before: old.before, read: held });
       }
-      if (pages.length > pending) break;
+      if (pages.length > pending) {
+        // The page still being read stands last, so the list says it is not whole.
+        pages.push({ before, read });
+        break;
+      }
     }
     pages.push({ before, read });
     if (read.state !== "known" || read.page.next === null) break;

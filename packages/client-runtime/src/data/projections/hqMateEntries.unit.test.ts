@@ -33,7 +33,10 @@ it("PJ-ENTRIES-CHAIN: A new first row moves each following cursor and leaves the
     old.pages,
   );
   expect(pending.cursors).toContain("8");
-  expect(pending.pages.slice(1)).toEqual(old.pages.slice(1));
+  expect(pending.pages.slice(1)).toEqual([
+    ...old.pages.slice(1),
+    { before: "8", read: { state: "reading" } },
+  ]);
   const next = mateEntriesChain(
     3,
     (before) => known(before === null ? "8" : before === "8" ? "5" : null),

@@ -196,8 +196,13 @@ export function mateEntriesFeed(
     return { state: "reading" } as const;
   if (first.state === "failed") return { state: "failed" } as const;
   if (first.state !== "known") return { state: "notKept" } as const;
-  const { watchedSince, ownedFrom, nobodySince, unwatchedSince, changesUnreadSince, inNow } =
-    first.page;
+  const { watchedSince, ownedFrom, changesUnreadSince } = first.page;
+  // Each page is read at its own time: one that found nobody watching holds for the whole list.
+  let unwatchedSince: string | null = null;
+  for (const { read } of pages)
+    if (read.state === "known") unwatchedSince ??= read.page.unwatchedSince;
+  const nobodySince = unwatchedSince ? null : first.page.nobodySince;
+  const inNow = unwatchedSince ? [] : first.page.inNow;
   const time = (at: string) => clockWords(at, "time", clock).replace(/^0/, "");
   const since = (at: string) => (sameDay(at, now) ? time(at) : `${date(at)} ${time(at)}`);
   const from = (at: string) => (sameDay(at, now) ? time(at) : date(at));
@@ -220,7 +225,7 @@ export function mateEntriesFeed(
       lines.push(entryWords(entry, displayNames, inNow, now, time, since));
   }
   const changed = ownedFrom && watchedSince && Date.parse(ownedFrom) > Date.parse(watchedSince);
-  if (!watchedSince)
+  if (watchedSince === null)
     notices.push("Entries are not kept for this Mate yet. They will be after its next update.");
   else if (nobodySince) {
     const start =
@@ -229,11 +234,14 @@ export function mateEntriesFeed(
         : "we began to keep this";
     notices.push(`Nobody came in since ${from(nobodySince)}, when ${start}.`);
   }
+  if (inNow.some((id) => !lines.some((line) => line.key === id)))
+    notices.push("Somebody is in now, from an earlier visit.");
   if (unwatchedSince) notices.push(`Nobody has watched since ${since(unwatchedSince)}.`);
   if (changesUnreadSince)
     notices.push(`We couldn't read changes made at Zerops since ${since(changesUnreadSince)}.`);
   if (stale) notices.push("Couldn't read this again. Showing the last read.");
-  if (watchedSince && !lines.length && !nobodySince) notices.push("Nothing is kept here yet.");
+  if (watchedSince !== null && !lines.length && !nobodySince)
+    notices.push("Nothing is kept here yet.");
   const last = pages.at(-1)!;
   const tail =
     last.read.state === "known"

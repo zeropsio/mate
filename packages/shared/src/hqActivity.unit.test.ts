@@ -12,7 +12,6 @@ const earlier = {
 };
 const added = {
   ownedFrom: null,
-  watchedSince: null,
   unwatchedSince: null,
   changesUnreadSince: null,
   nobodySince: null,

@@ -36,12 +36,17 @@ export function makeMateEntries({
       } catch (cause) {
         if (cause instanceof HqError && cause.status === 404 && cause.code === "http_404")
           return "notKept";
+        // Whoever may not read an older page may not read the newest one either: it asks again and hears so.
+        if (cause instanceof HqError && (cause.status === 403 || cause.status === 404))
+          if (key.before !== null) reads.again(pageRead({ ...key, before: null }));
         throw cause;
       }
     },
   });
   const watch = (key: MateEntriesKey) => {
     const spec = pageRead(key);
+    // A page opened again may be its reader's by now.
+    if (readsOfState(store.state()).phase(spec.link) === "refused") reads.again(spec);
     const release = reads.demand(spec);
     const visits = () => {
       const parts = readsOfState(store.state()).fact("mateParts", key.projectId);

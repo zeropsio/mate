@@ -98,7 +98,8 @@ export const HqMateEntriesPage = Schema.Struct({
   watchedUntil: Schema.NullOr(Schema.String),
   changesReadUntil: Schema.NullOr(Schema.String),
   ownedFrom: addedTime,
-  watchedSince: addedTime,
+  /** `null` where nobody has watched yet; an earlier HQ does not say. */
+  watchedSince: Schema.optionalKey(Schema.NullOr(Schema.String)),
   unwatchedSince: addedTime,
   changesUnreadSince: addedTime,
   nobodySince: addedTime,

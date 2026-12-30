@@ -440,6 +440,36 @@ it("AD-ENTRIES-ACCESS: A missing route means HQ keeps no entries, while a missin
   }
 });
 
+// witness: packages/client-runtime/src/data/adapters/hqMateEntries.ts | reads.again(pageRead({ ...key, before: null })) → void 0
+it("AD-ENTRIES-REFUSED: A refused older page withholds the Mate's newest entries too, and a page opened again after a refusal asks again", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  navigation(store, 1);
+  let api = hqAnswering(200, emptyPage);
+  const entries = makeMateEntries({
+    store,
+    api: { mateEntries: (...args) => api.mateEntries(...args) },
+    signals: visible,
+  });
+  const release = entries.demand(first);
+  try {
+    await settled(store, mateEntriesLink(first));
+    expect(pageOf(store).state).toBe("known");
+    api = hqAnswering(403, { code: "forbidden", reason: "not_owner" });
+    entries.demand(second);
+    await settled(store, mateEntriesLink(second));
+    await settled(store, mateEntriesScope(first));
+    expect(pageOf(store).state).toBe("withheld");
+    release();
+    api = hqAnswering(200, emptyPage);
+    entries.demand(first);
+    await settled(store, mateEntriesScope(first));
+    expect(pageOf(store).state).toBe("known");
+  } finally {
+    entries.close();
+    store.close();
+  }
+});
+
 // witness: packages/client-runtime/src/data/projections/hqMateEntries.ts | stale: fault !== null → stale: false
 it("AD-ENTRIES-STALE: If HQ stops answering, the owner keeps the last page marked stale", async () => {
   const store = makeAccountStore(AtomRegistry.make());

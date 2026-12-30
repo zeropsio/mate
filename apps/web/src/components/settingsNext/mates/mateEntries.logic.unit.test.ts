@@ -195,6 +195,37 @@ it("SNM-ENTRIES-NOW: The Mate's page leads with whoever is in now, though newer 
   });
 });
 
+// witness: apps/web/src/components/settingsNext/mates/mateEntries.logic.ts | const nobodySince = unwatchedSince ? null : first.page.nobodySince; → const nobodySince = first.page.nobodySince;
+it("SNM-ENTRIES-WHOLE: Any page's word that nobody watches holds for the list, a visitor beyond the loaded lines is named, and an earlier HQ's silence on watching promises nothing.", () => {
+  const read = (over: Parameters<typeof entriesPage>[1]): EntriesPage["read"] => ({
+    state: "known",
+    page: entriesPage([visitor], over),
+    stale: false,
+  });
+  const notices = (...reads: EntriesPage["read"][]) => {
+    const result = mateEntriesFeed(
+      reads.map((one, i) => ({ before: i === 0 ? null : String(i), read: one })),
+      entriesNames,
+      NOW,
+      "24-hour",
+    );
+    return result.state === "known" ? result.notices : result.state;
+  };
+  const at = "2026-01-03T10:02:00";
+  expect(notices(read({ nobodySince: at }), read({ unwatchedSince: at }))).toEqual([
+    expect.stringContaining("Nobody has watched since"),
+  ]);
+  expect(notices(read({ inNow: ["further"] }))).toEqual([
+    "Somebody is in now, from an earlier visit.",
+  ]);
+  expect(notices(read({ inNow: [visitor.id] }))).toEqual([]);
+  const { watchedSince: _, ...earlier } = entriesPage([visitor]);
+  expect(notices({ state: "known", page: earlier, stale: false })).toEqual([]);
+  expect(notices(read({ watchedSince: null }))).toEqual([
+    expect.stringContaining("Entries are not kept for this Mate yet"),
+  ]);
+});
+
 // witness: apps/web/src/components/settingsNext/mates/mateEntries.logic.ts | before: last.before → before: pages[0]!.before
 it("SNM-ENTRIES-OLDER: A failed older page keeps the newest lines and retries its own cursor, while a refusal hides every page.", () => {
   const older = (read: EntriesPage["read"]) =>

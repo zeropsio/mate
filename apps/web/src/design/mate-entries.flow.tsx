@@ -1,10 +1,21 @@
+import type { ComponentProps } from "react";
+
 import { MateEntriesView } from "~/components/settingsNext/mates/MateEntries";
 import { mateEntriesFixtures } from "./mate-entries.fixtures";
 import states from "./mate-entries.states";
 import { defineFlow } from "./mount";
 
+/** The view in the settings page's column. */
+function InColumn(props: ComponentProps<typeof MateEntriesView>) {
+  return (
+    <div className="mx-auto w-full max-w-4xl p-6 max-sm:p-4">
+      <MateEntriesView {...props} />
+    </div>
+  );
+}
+
 export default defineFlow(states, {
-  view: MateEntriesView,
+  view: InColumn,
   frame: "page",
   states: {
     "visitor-ssh": { ...mateEntriesFixtures["visitor-ssh"], section: false },
