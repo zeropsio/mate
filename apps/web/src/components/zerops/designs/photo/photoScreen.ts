@@ -1,0 +1,686 @@
+/**
+ * A layered picture on the graphics card (WebGL2). Each layer is a texture of straight RGBA8;
+ * the screen is composed from them, layer over layer, at the screen's own size, whenever
+ * something changed. A brush stroke is drawn into a stroke mask of its layer as it goes, shown
+ * over the layer by the same arithmetic that puts it in when the stroke ends; what it covered is
+ * kept on the card for undo.
+ *
+ * Blend modes and the way a layer goes over what is under it follow the W3C's Compositing and
+ * Blending Level 1 (separable and non-separable modes, `co = cs·(1−αb) + cb·αb·(1−αs) + B·αs·αb`),
+ * rounded to 8 bits after each layer.
+ */
+import { dabsBox, type Brush, type Dab } from "./photoBrush.logic.ts";
+
+export interface ScreenLayer {
+  readonly key: number;
+  readonly visible: boolean;
+  readonly opacity: number;
+  readonly blend: string;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** Picture pixels to screen (CSS) pixels: `screen = picture × scale + (x, y)`. */
+export interface ScreenView {
+  readonly scale: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** A place a stroke changed, as it was: put back by `swap`, which keeps what it replaced. */
+export interface Region {
+  readonly key: number;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly bytes: number;
+}
+
+export interface PhotoScreen {
+  setPicture(width: number, height: number): void;
+  /** A layer's texture, with `pixels` in it or clear. */
+  putLayer(key: number, width: number, height: number, pixels?: ImageBitmap | Uint8Array): void;
+  dropLayer(key: number): void;
+  /** The layers bottom to top. */
+  setLayers(layers: ReadonlyArray<ScreenLayer>): void;
+  setView(view: ScreenView): void;
+  resize(cssWidth: number, cssHeight: number, pixelRatio: number): void;
+  strokeBegin(key: number, brush: Brush): void;
+  /** Dabs in the layer's pixels. */
+  strokeDabs(dabs: ReadonlyArray<Dab>): void;
+  /** Puts the stroke into its layer; answers what it covered, as it was (null: nothing). */
+  strokeEnd(): Region | null;
+  /** Puts `region` back; it then holds what it replaced (undo, then redo, with the same one). */
+  swap(region: Region): void;
+  forget(region: Region): void;
+  /** Draws if anything changed; answers the CPU time it took (ms), 0 when idle. */
+  draw(): number;
+  /** The whole picture at 100 % (straight RGBA, top row first). */
+  readPicture(): Uint8Array;
+  dispose(): void;
+}
+
+/** The blend modes it draws, by their CSS names; any other draws as normal. */
+export const SCREEN_BLENDS = [
+  "normal",
+  "darken",
+  "multiply",
+  "color-burn",
+  "linear-burn",
+  "darker-color",
+  "lighten",
+  "screen",
+  "color-dodge",
+  "linear-dodge",
+  "lighter-color",
+  "overlay",
+  "soft-light",
+  "hard-light",
+  "vivid-light",
+  "linear-light",
+  "pin-light",
+  "hard-mix",
+  "difference",
+  "exclusion",
+  "subtract",
+  "divide",
+  "hue",
+  "saturation",
+  "color",
+  "luminosity",
+] as const;
+
+const modeOf = (blend: string): number => {
+  const i = SCREEN_BLENDS.indexOf(blend as (typeof SCREEN_BLENDS)[number]);
+  return i < 0 ? 0 : i;
+};
+
+const FULL = `#version 300 es
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const BLEND_GLSL = `
+float q8(float x) { return floor(clamp(x, 0.0, 1.0) * 255.0 + 0.5) / 255.0; }
+float lumW(vec3 c) { return 0.30 * c.r + 0.59 * c.g + 0.11 * c.b; }
+float satW(vec3 c) { return max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b); }
+vec3 clipW(vec3 c) {
+  float l = lumW(c); float n = min(min(c.r, c.g), c.b); float x = max(max(c.r, c.g), c.b);
+  if (n < 0.0 && l > n) c = l + (c - l) * (l / (l - n));
+  if (x > 1.0 && x > l) c = l + (c - l) * ((1.0 - l) / (x - l));
+  return clamp(c, 0.0, 1.0);
+}
+vec3 setLumW(vec3 c, float l) { return clipW(c + (l - lumW(c))); }
+vec3 setSatW(vec3 c, float s) {
+  float mx = max(max(c.r, c.g), c.b), mn = min(min(c.r, c.g), c.b);
+  if (mx <= mn) return vec3(0.0);
+  return (c - mn) * (s / (mx - mn));
+}
+float burn1(float b, float s) { return b >= 1.0 ? 1.0 : (s <= 0.0 ? 0.0 : 1.0 - min(1.0, (1.0 - b) / s)); }
+float dodge1(float b, float s) { return b <= 0.0 ? 0.0 : (s >= 1.0 ? 1.0 : min(1.0, b / (1.0 - s))); }
+float hard1(float b, float s) { return s <= 0.5 ? 2.0 * b * s : 1.0 - 2.0 * (1.0 - b) * (1.0 - s); }
+float soft1(float b, float s) {
+  if (s <= 0.5) return b - (1.0 - 2.0 * s) * b * (1.0 - b);
+  float d = b <= 0.25 ? ((16.0 * b - 12.0) * b + 4.0) * b : sqrt(b);
+  return b + (2.0 * s - 1.0) * (d - b);
+}
+float sep(int m, float b, float s) {
+  if (m == 1) return min(b, s);
+  if (m == 2) return b * s;
+  if (m == 3) return burn1(b, s);
+  if (m == 4) return max(0.0, b + s - 1.0);
+  if (m == 6) return max(b, s);
+  if (m == 7) return b + s - b * s;
+  if (m == 8) return dodge1(b, s);
+  if (m == 9) return min(1.0, b + s);
+  if (m == 11) return hard1(s, b);
+  if (m == 12) return soft1(b, s);
+  if (m == 13) return hard1(b, s);
+  if (m == 14) return s <= 0.5 ? burn1(b, 2.0 * s) : dodge1(b, 2.0 * (s - 0.5));
+  if (m == 15) return clamp(b + 2.0 * s - 1.0, 0.0, 1.0);
+  if (m == 16) return s <= 0.5 ? min(b, 2.0 * s) : max(b, 2.0 * s - 1.0);
+  if (m == 17) return b + s < 1.0 ? 0.0 : 1.0;
+  if (m == 18) return abs(b - s);
+  if (m == 19) return b + s - 2.0 * b * s;
+  if (m == 20) return max(0.0, b - s);
+  if (m == 21) return b <= 0.0 ? 0.0 : (s <= 0.0 ? 1.0 : min(1.0, b / s));
+  return s;
+}
+vec3 blendRgb(int m, vec3 b, vec3 s) {
+  if (m == 0) return s;
+  if (m == 5) return lumW(s) < lumW(b) ? s : b;
+  if (m == 10) return lumW(s) > lumW(b) ? s : b;
+  if (m == 22) return setLumW(setSatW(s, satW(b)), lumW(b));
+  if (m == 23) return setLumW(setSatW(b, satW(s)), lumW(b));
+  if (m == 24) return setLumW(s, lumW(b));
+  if (m == 25) return setLumW(b, lumW(s));
+  return clamp(vec3(sep(m, b.r, s.r), sep(m, b.g, s.g), sep(m, b.b, s.b)), 0.0, 1.0);
+}
+// s over b, both straight alpha; s.a already carries the layer's opacity.
+vec4 over(int m, vec4 b, vec4 s) {
+  if (s.a <= 0.0) return b;
+  float ao = s.a + b.a * (1.0 - s.a);
+  if (ao <= 0.0) return vec4(0.0);
+  vec3 mx = b.a > 0.0 ? blendRgb(m, b.rgb, s.rgb) : s.rgb;
+  vec3 o = (s.rgb * s.a * (1.0 - b.a) + b.rgb * b.a * (1.0 - s.a) + mx * s.a * b.a) / ao;
+  return vec4(o, ao);
+}
+`;
+
+// A brush stroke over its layer's pixel: the stroke's colour at the mask's coverage (at most the opacity).
+const STROKE_GLSL = `
+uniform bool uStroke;
+uniform sampler2D uMask;
+uniform vec4 uBrush;
+vec4 stroked(vec4 p, float m) {
+  return over(0, p, vec4(uBrush.rgb, min(m, 1.0) * uBrush.a));
+}
+`;
+
+// A layer over the backdrop, both read at this screen pixel.
+const LAYER = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uBack;
+uniform sampler2D uSrc;
+uniform int uMode;
+uniform float uOpacity;
+uniform vec2 uTarget;
+uniform vec3 uView;
+uniform vec4 uRect;
+out vec4 frag;
+${BLEND_GLSL}
+${STROKE_GLSL}
+void main() {
+  vec4 d = texelFetch(uBack, ivec2(gl_FragCoord.xy), 0);
+  vec2 sp = vec2(gl_FragCoord.x, uTarget.y - gl_FragCoord.y);
+  vec2 lp = (sp - uView.yz) / uView.x - uRect.xy;
+  vec2 q = abs(lp - uRect.zw * 0.5) - uRect.zw * 0.5;
+  float cov = clamp(0.5 - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0)) * uView.x, 0.0, 1.0);
+  if (cov <= 0.0) { frag = d; return; }
+  vec2 uv = lp / uRect.zw;
+  vec4 s = texture(uSrc, uv);
+  if (uStroke) s = stroked(s, texture(uMask, uv).r);
+  s.a *= cov * uOpacity;
+  vec4 o = over(uMode, d, s);
+  frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
+}`;
+
+// The stroke put into its layer: the same arithmetic, pixel for pixel.
+const MERGE = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uSrc;
+uniform ivec2 uAt;
+out vec4 frag;
+${BLEND_GLSL}
+${STROKE_GLSL}
+void main() {
+  ivec2 p = uAt + ivec2(gl_FragCoord.xy);
+  vec4 o = stroked(texelFetch(uSrc, p, 0), texelFetch(uMask, p, 0).r);
+  frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
+}`;
+
+// One dab of the brush into the stroke mask: coverage adds as paint does, a over what is there.
+const DAB_VERTEX = `#version 300 es
+layout(location=0) in vec4 dab;
+uniform vec2 uSize;
+out vec2 vAt;
+out float vA;
+void main() {
+  vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;
+  vec2 p = dab.xy + corner * (dab.z + 1.0);
+  vAt = corner * (dab.z + 1.0) / dab.z;
+  vA = dab.w;
+  gl_Position = vec4(p / uSize * 2.0 - 1.0, 0.0, 1.0);
+}`;
+const DAB = `#version 300 es
+precision highp float;
+uniform float uHard;
+in vec2 vAt;
+in float vA;
+out vec4 frag;
+void main() {
+  float d = length(vAt);
+  float a = vA * (1.0 - smoothstep(uHard, 1.0, d));
+  frag = vec4(a, 0.0, 0.0, a);
+}`;
+
+const PRESENT = `#version 300 es
+precision highp float;
+uniform sampler2D uPic;
+uniform vec2 uTarget;
+uniform vec3 uView;
+uniform vec2 uSize;
+uniform vec3 uGround;
+out vec4 frag;
+void main() {
+  vec2 fc = gl_FragCoord.xy;
+  vec4 c = texelFetch(uPic, ivec2(fc), 0);
+  vec2 sp = vec2(fc.x, uTarget.y - fc.y);
+  vec2 p = (sp - uView.yz) / uView.x;
+  vec3 back = uGround;
+  if (p.x >= 0.0 && p.y >= 0.0 && p.x < uSize.x && p.y < uSize.y) {
+    float k = mod(floor(sp.x / 8.0) + floor(sp.y / 8.0), 2.0);
+    back = mix(vec3(1.0), vec3(0.86), k);
+  }
+  frag = vec4(mix(back, c.rgb, c.a), 1.0);
+}`;
+
+interface Target {
+  readonly fb: WebGLFramebuffer;
+  readonly tex: WebGLTexture;
+}
+
+interface LayerTex {
+  readonly tex: WebGLTexture;
+  readonly fb: WebGLFramebuffer;
+  readonly w: number;
+  readonly h: number;
+  /** Its smaller levels are behind its pixels. */
+  stale: boolean;
+}
+
+interface Kept extends Region {
+  tex: WebGLTexture;
+  fb: WebGLFramebuffer;
+}
+
+/** The picture's screen on `canvas`; null where the browser has no WebGL2. */
+export function createPhotoScreen(
+  canvas: HTMLCanvasElement,
+  ground: readonly [number, number, number],
+): PhotoScreen | null {
+  const gl = canvas.getContext("webgl2", {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    powerPreference: "high-performance",
+  });
+  if (!gl) return null;
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  const maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+  // A mask that adds dab over dab without banding wants 16 bits; 8 where the card cannot.
+  const halfFloat = gl.getExtension("EXT_color_buffer_float") !== null;
+
+  const program = (vertex: string, fragment: string) => {
+    const make = (type: number, src: string) => {
+      const sh = gl.createShader(type)!;
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS))
+        throw new Error(gl.getShaderInfoLog(sh) ?? "shader");
+      return sh;
+    };
+    const p = gl.createProgram();
+    gl.attachShader(p, make(gl.VERTEX_SHADER, vertex));
+    gl.attachShader(p, make(gl.FRAGMENT_SHADER, fragment));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+      throw new Error(gl.getProgramInfoLog(p) ?? "program");
+    const at = new Map<string, WebGLUniformLocation | null>();
+    const u = (name: string) => {
+      if (!at.has(name)) at.set(name, gl.getUniformLocation(p, name));
+      return at.get(name) ?? null;
+    };
+    return { p, u };
+  };
+  const layerProg = program(FULL, LAYER);
+  const mergeProg = program(FULL, MERGE);
+  const dabProg = program(DAB_VERTEX, DAB);
+  const presentProg = program(FULL, PRESENT);
+  const emptyVao = gl.createVertexArray();
+  const dabVao = gl.createVertexArray();
+  const dabBuf = gl.createBuffer();
+  gl.bindVertexArray(dabVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, dabBuf);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+  gl.vertexAttribDivisor(0, 1);
+  gl.bindVertexArray(null);
+
+  const texture = (w: number, h: number, format: number, levels = 1, nearest = false) => {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, levels, format, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
+    return tex;
+  };
+  const framebuffer = (tex: WebGLTexture) => {
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return fb;
+  };
+  const target = (w: number, h: number): Target => {
+    const tex = texture(w, h, gl.RGBA8, 1, true);
+    return { tex, fb: framebuffer(tex) };
+  };
+  const bind = (unit: number, tex: WebGLTexture | null) => {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+  };
+  // A rectangle from one framebuffer to another, as it is.
+  const copy = (
+    from: WebGLFramebuffer,
+    fx: number,
+    fy: number,
+    to: WebGLFramebuffer,
+    tx: number,
+    ty: number,
+    w: number,
+    h: number,
+  ) => {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to);
+    gl.blitFramebuffer(
+      fx,
+      fy,
+      fx + w,
+      fy + h,
+      tx,
+      ty,
+      tx + w,
+      ty + h,
+      gl.COLOR_BUFFER_BIT,
+      gl.NEAREST,
+    );
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  };
+
+  const layers = new Map<number, LayerTex>();
+  const kept = new Map<Region, Kept>();
+  let order: ReadonlyArray<ScreenLayer> = [];
+  let picture = { w: 1, h: 1 };
+  let view: ScreenView = { scale: 1, x: 0, y: 0 };
+  let ratio = 1;
+  let size = { w: 1, h: 1 };
+  let pair: [Target, Target] | null = null;
+  let pairSize = { w: 0, h: 0 };
+  let dirty = true;
+  let stroke: {
+    key: number;
+    brush: Brush;
+    mask: WebGLTexture;
+    maskFb: WebGLFramebuffer;
+    box: { x0: number; y0: number; x1: number; y1: number } | null;
+  } | null = null;
+
+  const targets = (w: number, h: number): [Target, Target] => {
+    if (!pair || pairSize.w !== w || pairSize.h !== h) {
+      for (const t of pair ?? []) {
+        gl.deleteFramebuffer(t.fb);
+        gl.deleteTexture(t.tex);
+      }
+      pair = [target(w, h), target(w, h)];
+      pairSize = { w, h };
+    }
+    return pair;
+  };
+
+  const brushUniforms = (u: (n: string) => WebGLUniformLocation | null, on: boolean) => {
+    gl.uniform1i(u("uStroke"), on ? 1 : 0);
+    gl.uniform1i(u("uMask"), 2);
+    if (on && stroke) {
+      const [r, g, b] = stroke.brush.color;
+      gl.uniform4f(u("uBrush"), r, g, b, stroke.brush.opacity);
+      bind(2, stroke.mask);
+    } else bind(2, null);
+  };
+
+  // Composes the layers into a target of w × h seen through `v`; only inside `clip` (the picture's place).
+  const compose = (w: number, h: number, v: ScreenView, clip: [number, number, number, number]) => {
+    let [cur, next] = targets(w, h);
+    gl.viewport(0, 0, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, cur.fb);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(clip[0], clip[1], clip[2], clip[3]);
+    gl.useProgram(layerProg.p);
+    const u = layerProg.u;
+    gl.uniform1i(u("uBack"), 0);
+    gl.uniform1i(u("uSrc"), 1);
+    gl.uniform2f(u("uTarget"), w, h);
+    gl.uniform3f(u("uView"), v.scale, v.x, v.y);
+    for (const l of order) {
+      if (!l.visible || l.opacity <= 0) continue;
+      const t = layers.get(l.key);
+      if (!t) continue;
+      if (t.stale && v.scale < 1) {
+        gl.bindTexture(gl.TEXTURE_2D, t.tex);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        t.stale = false;
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, next.fb);
+      bind(0, cur.tex);
+      bind(1, t.tex);
+      gl.texParameteri(
+        gl.TEXTURE_2D,
+        gl.TEXTURE_MIN_FILTER,
+        v.scale < 1 && !t.stale ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+      );
+      brushUniforms(u, stroke?.key === l.key);
+      gl.uniform1i(u("uMode"), modeOf(l.blend));
+      gl.uniform1f(u("uOpacity"), l.opacity);
+      gl.uniform4f(u("uRect"), l.x, l.y, l.w, l.h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      [cur, next] = [next, cur];
+    }
+    gl.disable(gl.SCISSOR_TEST);
+    return cur;
+  };
+
+  const clipOf = (w: number, h: number, v: ScreenView): [number, number, number, number] => {
+    const x0 = Math.max(0, Math.floor(v.x));
+    const x1 = Math.min(w, Math.ceil(v.x + picture.w * v.scale));
+    const y0 = Math.max(0, Math.floor(v.y));
+    const y1 = Math.min(h, Math.ceil(v.y + picture.h * v.scale));
+    // The scissor counts from the bottom.
+    return [x0, h - y1, Math.max(0, x1 - x0), Math.max(0, y1 - y0)];
+  };
+
+  const keep = (key: number, x: number, y: number, w: number, h: number): Kept | null => {
+    const t = layers.get(key);
+    if (!t || w <= 0 || h <= 0) return null;
+    const tex = texture(w, h, gl.RGBA8, 1, true);
+    const fb = framebuffer(tex);
+    copy(t.fb, x, y, fb, 0, 0, w, h);
+    const k: Kept = { key, x, y, w, h, bytes: w * h * 4, tex, fb };
+    kept.set(k, k);
+    return k;
+  };
+
+  return {
+    setPicture(w, h) {
+      if (w > maxSize || h > maxSize) throw new Error(`over ${maxSize} px a side`);
+      picture = { w, h };
+      dirty = true;
+    },
+    putLayer(key, w, h, pixels) {
+      if (w > maxSize || h > maxSize) throw new Error(`over ${maxSize} px a side`);
+      const old = layers.get(key);
+      if (old) {
+        gl.deleteTexture(old.tex);
+        gl.deleteFramebuffer(old.fb);
+      }
+      const levels = Math.floor(Math.log2(Math.max(w, h))) + 1;
+      const tex = texture(w, h, gl.RGBA8, levels);
+      if (pixels instanceof Uint8Array)
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      else if (pixels) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      layers.set(key, { tex, fb: framebuffer(tex), w, h, stale: true });
+      dirty = true;
+    },
+    dropLayer(key) {
+      const t = layers.get(key);
+      if (!t) return;
+      gl.deleteTexture(t.tex);
+      gl.deleteFramebuffer(t.fb);
+      layers.delete(key);
+      dirty = true;
+    },
+    setLayers(next) {
+      order = next;
+      dirty = true;
+    },
+    setView(next) {
+      view = next;
+      dirty = true;
+    },
+    resize(w, h, r) {
+      ratio = r;
+      size = { w: Math.max(1, Math.round(w * r)), h: Math.max(1, Math.round(h * r)) };
+      canvas.width = size.w;
+      canvas.height = size.h;
+      dirty = true;
+    },
+    strokeBegin(key, brush) {
+      const t = layers.get(key);
+      if (!t) return;
+      if (stroke && (stroke.key !== key || !stroke.mask)) this.strokeEnd();
+      const mask = texture(t.w, t.h, halfFloat ? gl.R16F : gl.R8, 1, false);
+      const maskFb = framebuffer(mask);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      stroke = { key, brush, mask, maskFb, box: null };
+    },
+    strokeDabs(dabs) {
+      const t = stroke && layers.get(stroke.key);
+      if (!stroke || !t || dabs.length === 0) return;
+      const data = new Float32Array(dabs.length * 4);
+      dabs.forEach((d, i) => data.set([d.x, d.y, d.r, d.a], i * 4));
+      gl.bindFramebuffer(gl.FRAMEBUFFER, stroke.maskFb);
+      gl.viewport(0, 0, t.w, t.h);
+      gl.useProgram(dabProg.p);
+      gl.uniform2f(dabProg.u("uSize"), t.w, t.h);
+      gl.uniform1f(dabProg.u("uHard"), Math.min(0.99, stroke.brush.hardness));
+      gl.bindVertexArray(dabVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, dabBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, dabs.length);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(null);
+      const b = dabsBox(dabs)!;
+      const s = stroke.box;
+      stroke.box = s
+        ? {
+            x0: Math.min(s.x0, b.x0),
+            y0: Math.min(s.y0, b.y0),
+            x1: Math.max(s.x1, b.x1),
+            y1: Math.max(s.y1, b.y1),
+          }
+        : b;
+      dirty = true;
+    },
+    strokeEnd() {
+      const s = stroke;
+      stroke = null;
+      if (!s) return null;
+      const t = layers.get(s.key);
+      let region: Region | null = null;
+      if (t && s.box) {
+        const x0 = Math.max(0, s.box.x0);
+        const y0 = Math.max(0, s.box.y0);
+        const w = Math.min(t.w, s.box.x1) - x0;
+        const h = Math.min(t.h, s.box.y1) - y0;
+        // In the layer's texture rows run from its top, as they were put in; the box too.
+        region = keep(s.key, x0, y0, w, h);
+        if (region) {
+          const scratch = target(w, h);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, scratch.fb);
+          gl.viewport(0, 0, w, h);
+          gl.useProgram(mergeProg.p);
+          gl.uniform1i(mergeProg.u("uSrc"), 1);
+          gl.uniform2i(mergeProg.u("uAt"), x0, y0);
+          bind(1, t.tex);
+          stroke = s;
+          brushUniforms(mergeProg.u, true);
+          stroke = null;
+          gl.bindVertexArray(emptyVao);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          copy(scratch.fb, 0, 0, t.fb, x0, y0, w, h);
+          gl.deleteFramebuffer(scratch.fb);
+          gl.deleteTexture(scratch.tex);
+          t.stale = true;
+        }
+      }
+      gl.deleteFramebuffer(s.maskFb);
+      gl.deleteTexture(s.mask);
+      dirty = true;
+      return region;
+    },
+    swap(region) {
+      const k = kept.get(region);
+      const t = layers.get(region.key);
+      if (!k || !t) return;
+      const now = target(k.w, k.h);
+      copy(t.fb, k.x, k.y, now.fb, 0, 0, k.w, k.h);
+      copy(k.fb, 0, 0, t.fb, k.x, k.y, k.w, k.h);
+      gl.deleteFramebuffer(k.fb);
+      gl.deleteTexture(k.tex);
+      k.tex = now.tex;
+      k.fb = now.fb;
+      t.stale = true;
+      dirty = true;
+    },
+    forget(region) {
+      const k = kept.get(region);
+      if (!k) return;
+      gl.deleteFramebuffer(k.fb);
+      gl.deleteTexture(k.tex);
+      kept.delete(region);
+    },
+    draw() {
+      if (!dirty) return 0;
+      dirty = false;
+      const t0 = performance.now();
+      const v = { scale: view.scale * ratio, x: view.x * ratio, y: view.y * ratio };
+      gl.bindVertexArray(emptyVao);
+      const pic = compose(size.w, size.h, v, clipOf(size.w, size.h, v));
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, size.w, size.h);
+      gl.useProgram(presentProg.p);
+      const u = presentProg.u;
+      gl.uniform1i(u("uPic"), 0);
+      gl.uniform2f(u("uTarget"), size.w, size.h);
+      gl.uniform3f(u("uView"), v.scale, v.x, v.y);
+      gl.uniform2f(u("uSize"), picture.w, picture.h);
+      gl.uniform3f(u("uGround"), ground[0], ground[1], ground[2]);
+      bind(0, pic.tex);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return performance.now() - t0;
+    },
+    readPicture() {
+      const { w, h } = picture;
+      gl.bindVertexArray(emptyVao);
+      const pic = compose(w, h, { scale: 1, x: 0, y: 0 }, [0, 0, w, h]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, pic.fb);
+      const raw = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, raw);
+      const out = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++)
+        out.set(raw.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+      dirty = true;
+      return out;
+    },
+    dispose() {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    },
+  };
+}
