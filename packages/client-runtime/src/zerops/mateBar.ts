@@ -25,7 +25,6 @@ import { LANE_WORDS, WORK_CARD_WORDS, type WorkStop } from "./phaseWords.ts";
 import { carriedWords, type ReleaseCommits } from "./carriedWords.ts";
 import { stageLacksSentence, type StageLacks } from "./stageLacks.ts";
 import type { MergedGateState, MergedGateView } from "./work/mergedGate.ts";
-import { taskNotStarted } from "./work/taskWork.ts";
 import type { WorkStanding } from "./work/workCard.ts";
 import {
   sameHold,
@@ -37,17 +36,21 @@ import {
 /** A step's ink names nobody: whether a task's row failed reads no name. */
 const STEP_READER = { mateName: "", userId: undefined, person: () => undefined };
 
-/**
- * The stop a Mate's own work stands at in its work list, as the Board's lanes file it: taken and
- * waiting its turn (0, Backlog), Draft (1), Pull request (2), main (3), Production (4). The pill
- * counts the two it works at, Drafts and Pull requests.
- */
 export type BarStop = WorkStop;
 
 /** A task of the application as the bar reads it. */
 export type MateBarTask = Pick<
   HqAppTask,
-  "id" | "title" | "state" | "startedAt" | "stands" | "taker" | "change" | "work" | "progress"
+  | "id"
+  | "title"
+  | "lane"
+  | "state"
+  | "startedAt"
+  | "stands"
+  | "taker"
+  | "change"
+  | "work"
+  | "progress"
 >;
 
 /**
@@ -296,11 +299,10 @@ export function mateBarRelease(
   }
 }
 
-/** The Board's count: the tasks its Backlog files (`taskNotStarted`); `null` until they are read. */
-export function boardCount(
-  tasks: ReadonlyArray<Parameters<typeof taskNotStarted>[0]> | null,
-): number | null {
-  return tasks === null ? null : tasks.filter((task) => taskNotStarted(task)).length;
+const inBacklog = (task: Pick<MateBarTask, "lane">) => task.lane === "notStarted";
+
+export function boardCount(tasks: ReadonlyArray<Pick<MateBarTask, "lane">> | null): number | null {
+  return tasks === null ? null : tasks.filter(inBacklog).length;
 }
 
 export interface MateBarInput {
@@ -442,15 +444,11 @@ export interface MateBarCrews {
 }
 
 export interface MateBar {
-  /** The tasks the Board's Backlog files (`taskNotStarted`); `null` until the tasks are read. */
+  /** The Board's Backlog count, or `null` until the tasks are read. */
   readonly board: number | null;
   /** The works at Draft, the crew's run first; `null` until every read they need is whole. */
   readonly inProgress: ReadonlyArray<MateBarRow> | null;
   readonly inReview: ReadonlyArray<MateBarRow> | null;
-  /**
-   * The Board's Backlog: the tasks taken into this Mate, in the order they start, then every other
-   * task nobody started yet.
-   */
   readonly backlog: ReadonlyArray<MateBarRow>;
   /**
    * Every other Mate's work under way (Drafts, Pull requests), as the Board's lanes hold it, each
@@ -492,7 +490,7 @@ const LANDED_STOP_OF: Partial<Record<MateBarHqWork["state"], BarStop>> = { merge
 
 /**
  * The tasks taken into a Mate and not started, in the order they were taken, the order they start:
- * the line under the Mate's work list and the chat's folded Up next rows.
+ * the chat's folded Up next rows.
  */
 export function upNextOnMate<
   Task extends Pick<HqAppTask, "state" | "startedAt" | "stands" | "taker" | "takenAt">,
@@ -663,18 +661,16 @@ export function mateBar(input: MateBarInput): MateBar {
           const its = holdOf(row);
           return its !== undefined && sameHold(its, hold) ? { ...row, held: true as const } : row;
         });
-  // HQ holds a task taken into the Mate as its Work in making before it starts; it waits its turn
-  // (`queued`), never as a row.
-  const upNext = tasks === null ? [] : upNextOnMate(tasks, mateProjectId);
-  const waitingTurn = new Set(upNext.map((task) => task.id));
-  // A started task HQ holds as the Mate's Work with no Draft yet is a row of its own, with HQ's ask
-  // of the reader and its failure: its crew builds it. One its Mate replied to says so, as its row
-  // on the Board does.
-  const started = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
+  const waitingTurn = new Map(
+    (tasks ?? [])
+      .filter(nextOnItsMate)
+      .map((task) => [task.id, task.stands?.label ?? WORK_CARD_WORDS.upNext] as const),
+  );
+  const taskRows = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
     const stop = STOP_OF[work.state];
     const taskId = work.task;
     if (stop === undefined || taskId === null || work.change !== null) return [];
-    if (work.mate !== mateProjectId || waitingTurn.has(taskId)) return [];
+    if (work.mate !== mateProjectId) return [];
     const step = workStep(work, STEP_READER);
     const failed = step.tone === "failed";
     // A task its Mate replied to without a change asks its taker to mark it done.
@@ -691,7 +687,9 @@ export function mateBar(input: MateBarInput): MateBar {
       return [
         {
           ...row,
-          word: ask?.kind === "mark-done" ? WORK_CARD_WORDS.replied : MATE_BAR_WORDS.noDraft,
+          word:
+            waitingTurn.get(taskId) ??
+            (ask?.kind === "mark-done" ? WORK_CARD_WORDS.replied : MATE_BAR_WORDS.noDraft),
           waits: asks,
           open: { kind: "task", taskId },
         },
@@ -701,7 +699,7 @@ export function mateBar(input: MateBarInput): MateBar {
   // The row the crew's run works: the Draft its work is in, else its task's own row.
   const runCarrier = runInDraft
     ? keyOf(runDraft)
-    : runTask !== undefined && started.some((row) => row.key === `task:${runTask.id}`)
+    : runTask !== undefined && taskRows.some((row) => row.key === `task:${runTask.id}`)
       ? `task:${runTask.id}`
       : null;
   // The crew's run for no work HQ holds of the Mate's, or one whose task is not read: a row of its own.
@@ -739,23 +737,15 @@ export function mateBar(input: MateBarInput): MateBar {
         ]
       : [],
   );
-  // The Board's Backlog, each task its own row: the Mate's taken ones first, in the order they
-  // start, then every other task nobody started.
-  const backlogRow = (task: MateBarTask, word?: string): MateBarRow => ({
+  const backlogRow = (task: MateBarTask): MateBarRow => ({
     key: `task:${task.id}`,
     title: task.title,
     stop: 0,
     waits: false,
     knownBy: "task",
-    ...(word === undefined ? {} : { word }),
     open: { kind: "task", taskId: task.id },
   });
-  const backlog = [
-    ...upNext.map((task) => backlogRow(task, task.stands?.label ?? WORK_CARD_WORDS.upNext)),
-    ...(tasks ?? [])
-      .filter((task) => !waitingTurn.has(task.id) && taskNotStarted(task))
-      .map((task) => backlogRow(task)),
-  ];
+  const backlog = (tasks ?? []).filter(inBacklog).map(backlogRow);
   // Every other Mate's work under way, each row naming its Mate: a Draft opens its review, a task
   // with no Draft yet its card on the Board.
   const others = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
@@ -781,7 +771,9 @@ export function mateBar(input: MateBarInput): MateBar {
       ];
     if (work.task === null) return [];
     const task = { ...row, key: `task:${work.task}`, knownBy: "task" } as const;
-    return [{ ...task, open: { kind: "task", taskId: work.task } }];
+    return [
+      { ...task, word: waitingTurn.get(work.task), open: { kind: "task", taskId: work.task } },
+    ];
   });
   // The project's landed changes, at the stop HQ's Work stands them: Merged, then Live.
   const landed = (input.landedWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
@@ -804,7 +796,7 @@ export function mateBar(input: MateBarInput): MateBar {
   // The row the crew's run works leads Drafts.
   const runKey = runAlone[0]?.key ?? runCarrier;
   const atStop1 = [
-    ...started.filter((row) => row.stop === 1),
+    ...taskRows.filter((row) => row.stop === 1),
     ...runAlone,
     ...pieces,
     ...drafted.filter((row) => row.stop === 1),
@@ -814,7 +806,7 @@ export function mateBar(input: MateBarInput): MateBar {
     ...atStop1.filter((row) => row.key !== runKey),
   ];
   const inReview = [
-    ...started.filter((row) => row.stop === 2),
+    ...taskRows.filter((row) => row.stop === 2),
     ...drafted.filter((row) => row.stop === 2),
   ];
   // Each crew with its task's row, the very row the list draws for it.
@@ -878,7 +870,7 @@ export const isUnderWayGroup = (group: Pick<MateTaskGroup, "id" | "others">): bo
 
 /**
  * The Mate's work as its work list files it, in the Board's lanes and words: what it has under way
- * (Drafts, Pull requests), then the Task Board (the Backlog, its taken tasks first, the other
+ * (Drafts, Pull requests), then the Task Board (the Backlog, the other
  * Mates' work under way, then what landed: Merged, Live).
  * Each row stands once, in the lane of the stop HQ's Work stands it at, whatever it waits on; in
  * each lane what waits on the reader leads. A lane with no row is left out.

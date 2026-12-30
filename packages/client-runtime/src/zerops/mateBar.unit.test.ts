@@ -36,7 +36,7 @@ const task = (id: string, extra: Partial<MateBarTask>): MateBarTask => ({
   startedAt: null,
   taker: null,
   change: null,
-  work: hqFiled(id, id, extra.state ?? "queued", extra.change ?? null).work,
+  ...hqFiled(id, id, extra.state ?? "queued", extra.change ?? null, extra.work),
   ...extra,
 });
 
@@ -92,8 +92,8 @@ const input = (extra: Partial<MateBarInput>): MateBarInput => ({
 });
 
 describe("mateBar", () => {
-  // witness: packages/client-runtime/src/zerops/mateBar.ts | filter((task) => taskNotStarted(task)).length; → filter((task) => task.state === "queued" || task.state === "held").length;
-  it("ZV524: A Mate's app bar counts on the Board exactly the tasks the Board's Backlog files, by HQ's verdict on a task's work where HQ gives one, else by its own record, so never a task taken into a Mate; breaks: the pill says Board 2 while the Backlog shows 1, counting a queued task whose work already went live, or counts a task already taken into a Mate", () => {
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | filter(inBacklog).length; → filter((task) => task.lane === "notStarted" || task.lane === "making").length;
+  it("ZV524: The app bar counts only tasks in the Board's Backlog, even when a queued task's change is live", () => {
     const bar = mateBar(
       input({
         tasks: [
@@ -115,7 +115,7 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     waits: waits || (runDoing !== null && runAsks), →     waits: waits,
-  it("ZV525: A task taken into a Mate and not started waits its turn under the Mate's work list, never as In progress, while a started one with no Draft yet counts In progress once and its crew's question inks that stop; breaks: a waiting task inflates In progress, or a crew's question stays quiet on the pill", () => {
+  it("ZV525: A crew's question marks its task in Drafts while tasks waiting their turn stay unmarked", () => {
     const bar = mateBar(
       input({
         tasks: [
@@ -152,8 +152,11 @@ describe("mateBar", () => {
         ],
       }),
     );
-    expect(bar.backlog.map(({ title }) => title)).toEqual(["pot", "address"]);
-    expect(bar.inProgress?.map(({ title, waits }) => [title, waits])).toEqual([["wrap", true]]);
+    expect(bar.inProgress?.map(({ title, waits }) => [title, waits])).toEqual([
+      ["wrap", true],
+      ["pot", false],
+      ["address", false],
+    ]);
     expect(bar.inReview?.map(({ title, waits }) => [title, waits])).toEqual([["tips", true]]);
   });
 
@@ -297,7 +300,7 @@ describe("mateBar", () => {
     expect(bar.inReview).toEqual([]);
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (work.mate !== mateProjectId || waitingTurn.has(taskId)) return []; →     if (work.mate === null || waitingTurn.has(taskId)) return [];
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (work.mate !== mateProjectId) return []; →     if (work.mate === null) return [];
   it("ZV575: A Mate's app bar lists at In progress only the work HQ holds as that Mate's: a task HQ holds in progress with no Draft yet stands waiting on the reader where HQ asks them, failed or not and whatever the task's own state, while another Mate's task stands nowhere; breaks: the pill drops a failed task HQ keeps in progress with a retry asked of the reader, or counts another Mate's work as its own", () => {
     const bar = mateBar(
       input({
@@ -836,8 +839,8 @@ it("ZV-TASKGROUPS: A Mate's work files each of its rows once, in the Board's lan
   ).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/mateBar.ts |       .filter((task) => !waitingTurn.has(task.id) && taskNotStarted(task)) →       .filter((task) => taskNotStarted(task))
-it("ZV-BACKLOG: A Mate's work lists the Board's whole Backlog, the tasks taken into it first, in the order they start and saying Up next, then each task nobody took, each once, and never a started task or one another Mate took; breaks: a task taken into the Mate stands twice in its Backlog, or another Mate's task stands in it", () => {
+// witness: packages/client-runtime/src/zerops/mateBar.ts | filter(inBacklog).map(backlogRow) → filter((task) => inBacklog(task) || nextOnItsMate(task)).map(backlogRow)
+it("ZV-BACKLOG: The work panel lists only tasks in the Board's Backlog, whoever took the other tasks", () => {
   const bar = mateBar(
     input({
       tasks: [
@@ -850,9 +853,35 @@ it("ZV-BACKLOG: A Mate's work lists the Board's whole Backlog, the tasks taken i
     }),
   );
   expect(bar.backlog.map(({ title, word, stop }) => [title, word, stop])).toEqual([
-    ["pot", WORK_CARD_WORDS.upNext, 0],
     ["idea", undefined, 0],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/mateBar.ts | word: waitingTurn.get(work.task) → word: undefined
+it("ZV-WAITINGLANE: A task waiting its turn appears once in its taker's Drafts with its waiting reason", () => {
+  for (const { mate, own, group } of [
+    { mate: LARK, own: 1, group: { id: "progress" } },
+    { mate: "other", own: 0, group: { id: "progress", others: true } },
+  ]) {
+    const bar = mateBar(
+      input({
+        tasks: [task("next", { state: "taken", taker: takenInto(mate) })],
+        openWork: [held("next", { mate })],
+      }),
+    );
+    expect([bar.board, bar.backlog, bar.inProgress?.length]).toEqual([0, [], own]);
+    expect(mateTaskGroups(bar)).toEqual([
+      {
+        ...group,
+        rows: [
+          expect.objectContaining({
+            word: WORK_CARD_WORDS.upNext,
+            open: { kind: "task", taskId: "next" },
+          }),
+        ],
+      },
+    ]);
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts | task.stands?.label ?? WORK_CARD_WORDS.upNext → WORK_CARD_WORDS.upNext
@@ -878,12 +907,12 @@ it("ZV-NOTBEGUN: A task its Mate could not begin has a row in the app bar that s
       openWork: [held("pot"), held("sort"), held("next")],
     }),
   );
-  expect(bar.backlog.map(({ title, word }) => [title, word])).toEqual([
+  expect(bar.inProgress?.map(({ title, word }) => [title, word])).toEqual([
     ["pot", "Not begun"],
     ["sort", "Not begun"],
     ["next", WORK_CARD_WORDS.upNext],
   ]);
-  expect(bar.inProgress).toEqual([]);
+  expect(bar.backlog).toEqual([]);
 });
 
 // witness: packages/shared/src/hqIntake.ts | || saysNotBegun(task.stands)); → || task.stands !== undefined);
@@ -904,7 +933,7 @@ it("ZV-BEGUNSTANDS: A started task HQ says another word of stays among the app b
     stands,
   });
   const bar = mateBar(input({ tasks: [wrap], openWork: [held("wrap")] }));
-  expect([bar.backlog, bar.inProgress?.map((row) => row.title)]).toEqual([[], ["wrap"]]);
+  expect(bar.inProgress?.map((row) => row.word)).toEqual([MATE_BAR_WORDS.noDraft]);
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || change === null) return []; →     if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
