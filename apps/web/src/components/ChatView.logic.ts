@@ -115,6 +115,8 @@ export function shouldReleaseTimelineAnchorForToolActivity(input: {
 export function resolveDraftHeroState(input: {
   isLocalDraftThread: boolean;
   hasTimelineEntries: boolean;
+  /** Its first message waits to go again: it stands in the conversation, not on the empty page. */
+  hasQueuedMessages: boolean;
   isWorking: boolean;
   draftHeroDockRequested: boolean;
   backgroundSubmissionPending: boolean;
@@ -125,6 +127,7 @@ export function resolveDraftHeroState(input: {
   return (
     input.isLocalDraftThread &&
     !input.hasTimelineEntries &&
+    !input.hasQueuedMessages &&
     !input.isWorking &&
     !input.draftHeroDockRequested
   );

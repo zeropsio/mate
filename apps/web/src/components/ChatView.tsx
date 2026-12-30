@@ -2101,11 +2101,13 @@ function ConversationView(props: ChatViewProps) {
     NO_MATES_SIGNING_IN,
   );
   const mateSignIn = timelineEntries.length === 0 && mateSignInNeeded(signInStanding);
+  const queuedMessages = useQueuedMessages(activeThreadKey ?? "");
   const isDraftHeroState =
     !mateSignIn &&
     resolveDraftHeroState({
       isLocalDraftThread,
       hasTimelineEntries: timelineEntries.length > 0,
+      hasQueuedMessages: queuedMessages.length > 0,
       isWorking,
       draftHeroDockRequested,
       backgroundSubmissionPending,
@@ -4852,7 +4854,6 @@ function ConversationView(props: ChatViewProps) {
     composerRef,
   ]);
 
-  const queuedMessages = useQueuedMessages(activeThreadKey ?? "");
   // Where the notices stand: the conversation's last rows, or just above the composer while there
   // is no conversation to hold them (`noticesHome`).
   const noticesOverComposer =
