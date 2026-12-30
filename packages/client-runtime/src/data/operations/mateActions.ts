@@ -32,10 +32,12 @@ export const MATE_ACTIONS = {
 export type MateAction = keyof typeof MATE_ACTIONS;
 /**
  * The actions that end by themselves on a link that stays up and never answers, and after how
- * long. A settings write is a file on the Mate, so a longer wait only holds back the next one.
+ * long. A settings write is a file on the Mate, so a longer wait only holds back the next one. A
+ * crew's files are written and applied in one answer, which outlives the asking.
  */
 export const MATE_ACTION_WAIT: Partial<Record<MateAction, Duration.Input>> = {
   updateSettings: "30 seconds",
+  crewFilesPut: "60 seconds",
 };
 export type MateActionInput<A extends MateAction> = EnvironmentRpcInput<(typeof MATE_ACTIONS)[A]>;
 export type MateActionResult<A extends MateAction> = EnvironmentRpcSuccess<

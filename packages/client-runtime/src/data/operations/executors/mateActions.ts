@@ -212,7 +212,9 @@ export function makeMateActions(options: {
               outcome: { kind: "pending" },
             },
           });
-        return yield* Effect.failCause(answer.cause);
+        return yield* Cause.hasInterruptsOnly(answer.cause)
+          ? Effect.fail(new Cause.TimeoutError("The connection to the Mate was lost before it answered."))
+          : Effect.failCause(answer.cause);
       }
       const value = answer.value;
       const handles =

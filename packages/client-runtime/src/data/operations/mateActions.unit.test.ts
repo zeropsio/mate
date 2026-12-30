@@ -4,6 +4,7 @@ import {
   ZeropsAgentLoginError,
   type ZeropsAgentLoginStartResult,
 } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -109,5 +110,31 @@ it.effect(
       yield* TestClock.adjust("31 seconds");
       expect(write.pollUnsafe()).toMatchObject({ _tag: "Success", value: { _tag: "Failure" } });
       r.close();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/mateActions.ts | return yield* Cause.hasInterruptsOnly(answer.cause) → return yield* !Cause.hasInterruptsOnly(answer.cause)
+it.effect(
+  "OP-ANSWERLOST: A crew's files whose answer is lost with the link, or never comes, end the press as a failure the person reads; breaks: Create stops waiting without a word, or waits for ever, and a second press makes a second crew",
+  () =>
+    Effect.gen(function* () {
+      for (const answer of [Effect.interrupt, Effect.never]) {
+        const r = rig(answer);
+        const put = yield* Effect.forkChild(
+          Effect.exit(
+            r.actions.execute("crewFilesPut", environmentId, {
+              files: [],
+              presses: [{ _tag: "apply" }],
+            }),
+          ),
+        );
+        yield* TestClock.adjust("61 seconds");
+        const ended = put.pollUnsafe();
+        const cause =
+          ended?._tag === "Success" && ended.value._tag === "Failure" ? ended.value.cause : null;
+        expect(cause && Cause.hasInterruptsOnly(cause)).toBe(false);
+        expect(r.read()).toMatchObject([{ pending: false, error: expect.any(String) }]);
+        r.close();
+      }
     }),
 );
