@@ -811,6 +811,39 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/engine/live.ts | session.instanceId ?? agent?.instanceId → agent?.instanceId ?? session.instanceId
+it.effect(
+  "ZS-REASSIGNED: After a conversation switches agents, only signing out the original agent closes its open session",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      const engine = yield* world.engine;
+      const original = ProviderInstanceId.make("codex");
+      const next = ProviderInstanceId.make("codex-other");
+      const agent = {
+        driver: "codex",
+        model: "test-model",
+        profile: { kind: "mate" },
+      } as const;
+      yield* engine.assignAgent(mate, { ...agent, instanceId: original });
+      yield* world.tell({ _tag: "Send", text: "Go." });
+      yield* world.agent((provider, thread) => provider.finish(thread));
+      assert.isTrue(yield* engine.assignAgent(mate, { ...agent, instanceId: next }));
+      for (const [target, expected] of [
+        [next, "open"],
+        [original, "closed"],
+      ] as const) {
+        yield* engine.stopSessionsOn([target], "sign-out", "9999-01-01T00:00:00.000Z");
+        yield* world.settle;
+        assert.deepStrictEqual(
+          (yield* world.sessionsOpen).map(({ state }) => state),
+          [expected],
+        );
+      }
+    }),
+);
+
 // witness: apps/server/src/zerops/ZeropsSignOut.ts | return sessionsBefore === undefined → return true
 it.effect(
   "ZS-SESSIONS-LEFT: Asked only for the sessions an earlier sign-out left, it stops those and touches no credential, also of a key forgotten since; breaks: the new owner's credential goes with the former owner's session",

@@ -3,9 +3,9 @@
  * outbox and its handlers, the live plane, the pump — and the `MateEngine` service over it.
  *
  * `start` boots it in the startup's reactor scope (`EngineBoot`), then watches what the providers
- * report of their accounts' usage (`usageWatch`) when the server feeds it. Sign-out closes the sessions of
- * every conversation whose agent runs on a signed-out instance (`CloseSession{signed-out}`); a
- * wake is the conversation's `ArmWake`, for the principal it names; a woken run's outcome is
+ * report of their accounts' usage (`usageWatch`) when the server feeds it. Sign-out closes sessions
+ * opened on a signed-out instance (`CloseSession{signed-out}`).
+ * A wake is the conversation's `ArmWake`, for the principal it names. A woken run's outcome is
  * read from the run the wake started. A conversation's view is read from its record and its
  * actor; its changes are its commits.
  *
@@ -26,7 +26,6 @@ import {
   BootId,
   type CallRecord,
   CommandId,
-  ConversationAgent,
   type ThreadId,
   ConversationId,
   type Item,
@@ -97,7 +96,6 @@ import { readSendCards } from "./read/sendCards.ts";
 
 const ENGINE = { kind: "engine" } as const;
 
-const decodeAgent = Schema.decodeUnknownEffect(Schema.fromJsonString(ConversationAgent));
 const decodeEnd = Schema.decodeUnknownEffect(Schema.fromJsonString(RunEnd));
 const decodeSource = Schema.decodeUnknownEffect(RunEndSource);
 const decodePrincipal = Schema.decodeUnknownEffect(Schema.fromJsonString(Principal));
@@ -192,39 +190,35 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         const now = yield* Clock.currentTimeMillis;
         const rows = yield* sql<{
           readonly conversation_id: string;
-          readonly agent_json: string;
-          readonly opened_at: number | null;
+          readonly session_id: string;
+          readonly opened_at: number;
         }>`
-          SELECT conversation_id, agent_json, (
-            SELECT MAX(opened_at) FROM engine_session
-            WHERE engine_session.conversation_id = engine_conversation.conversation_id
-              AND state = 'open'
-          ) AS opened_at
-          FROM engine_conversation WHERE agent_json IS NOT NULL
+          SELECT conversation_id, session_id, opened_at FROM engine_session WHERE state = 'open'
         `;
         for (const row of rows) {
           if (
             openedBefore !== undefined &&
-            (row.opened_at === null ||
-              DateTime.formatIso(DateTime.makeUnsafe(row.opened_at)) >= openedBefore)
+            DateTime.formatIso(DateTime.makeUnsafe(row.opened_at)) >= openedBefore
           )
             continue;
-          const agent = yield* decodeAgent(row.agent_json).pipe(Effect.option);
-          if (agent._tag === "None" || !instanceIds.includes(agent.value.instanceId)) continue;
           const conversation = ConversationId.make(row.conversation_id);
-          yield* conversations
-            .tell({
+          yield* Effect.gen(function* () {
+            const { session, agent } = yield* conversations.state(conversation);
+            if (session?.id !== row.session_id) return;
+            const instanceId = session.instanceId ?? agent?.instanceId;
+            if (instanceId === undefined || !instanceIds.includes(instanceId)) return;
+            yield* conversations.tell({
               commandId: CommandId.make(`sign-out:${conversation}:${now}`),
               conversationId: conversation,
               principal: ENGINE,
               command: { _tag: "CloseSession", reason: "signed-out" },
-            })
-            .pipe(
-              Effect.catchCause((cause) => {
-                failed = cause;
-                return Effect.void;
-              }),
-            );
+            });
+          }).pipe(
+            Effect.catchCause((cause) => {
+              failed = cause;
+              return Effect.void;
+            }),
+          );
         }
         if (failed !== undefined) return yield* new SessionsNotStopped({ cause: failed });
       }).pipe(
