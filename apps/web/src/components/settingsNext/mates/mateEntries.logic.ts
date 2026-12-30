@@ -210,7 +210,15 @@ export function mateEntriesFeed(
     }
   }
   const current = !unwatchedSince && (!newest.stale || now - newestUntil <= 10 * 60_000);
-  const nobodySince = current ? newest.page.nobodySince : null;
+  // An entry of ours changes the answer without a new word of the watcher.
+  const contradicted = pages.some(
+    ({ read }) =>
+      read.state === "known" &&
+      !read.page.nobodySince &&
+      (newest.stale || !read.stale) &&
+      read.page.watchedUntil === newest.page.watchedUntil,
+  );
+  const nobodySince = current && !contradicted ? newest.page.nobodySince : null;
   const inNow = current ? newest.page.inNow : [];
   const time = (at: string) => clockWords(at, "time", clock).replace(/^0/, "");
   const since = (at: string) => (sameDay(at, now) ? time(at) : `${date(at)} ${time(at)}`);

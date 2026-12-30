@@ -283,7 +283,8 @@ it("SNM-ENTRIES-WHOLE: The latest watch answers for every visit unless any page 
   }
   const nobody = read({ watchedUntil: minutesAgo(2), nobodySince: at });
   const present = read({ watchedUntil: minutesAgo(2), inNow: ["7"] });
-  expect.soft(notices(nobody, present)).toEqual([expect.stringContaining("Nobody came in")]);
+  const operator = read({ watchedUntil: minutesAgo(2), nobodySince: null });
+  expect.soft(notices(nobody, operator)).toEqual([]);
   expect
     .soft(notices(read({ watchedUntil: minutesAgo(5) }), present))
     .toEqual([expect.stringContaining("from an earlier visit")]);
