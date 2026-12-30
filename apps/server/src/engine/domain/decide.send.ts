@@ -182,15 +182,22 @@ export const releaseTaskTake = (
   command: Extract<Command, { _tag: "ReleaseTaskTake" }>,
 ): void => {
   const { taskId, runId } = command;
-  const run = goneOnAs(b.state, runId, taskId);
-  const cut = run !== undefined && cutWork(b.state).includes(run);
+  const held = cutWork(b.state);
+  const runs = Object.values(b.state.runs).filter(
+    (candidate) =>
+      candidate.stopAsked === null &&
+      (candidate.state !== "ended" || held.includes(candidate)) &&
+      continuesTake(b.state, candidate, runId, taskId),
+  );
   b.emit({ _tag: "TaskTakeReleased", taskId, runId });
   dropUntoldStarts(b, taskId);
   // The person took the task from its Mate: its run stops, queued, at work or waiting to go on, as
   // their Stop would.
-  if (run === undefined || run.stopAsked !== null) return;
-  if (cut) return stopCut(b, [run]);
-  if (run.state !== "ended") stop(b, run.id);
+  for (const run of runs) {
+    if (run.state !== "ended") stop(b, run.id);
+  }
+  const cut = runs.filter((run) => held.includes(run));
+  if (cut.length > 0) stopCut(b, cut);
 };
 
 /** A start HQ has not heard yet, sent later, would start the task's next take before its brief. */
@@ -219,23 +226,25 @@ const stopCut = (b: StepBuilder, held: ReadonlyArray<RunRecord>, answers = held[
   admitNext(b);
 };
 
-/**
- * The run a run's work is in now: the last that a restart or a usage limit went on with it by
- * itself, and for a task's work also the last its person's Try again or Continue went on with.
- */
-const goneOnAs = (
+/** Several turns can join the same run when its helpers finish separately. */
+const continuesTake = (
   state: ConversationState,
+  run: RunRecord,
   id: RunId,
-  taskId: string | null = null,
-): RunRecord | undefined => {
-  const next = Object.values(state.runs).find(
-    ({ joins, trigger, taskId: works }) =>
-      joins === id &&
-      ((trigger.kind === "person" && taskId !== null && works === taskId) ||
-        (trigger.kind === "wake" &&
-          (isUsageWake(trigger.cause) || trigger.cause === "restart-continuation"))),
-  );
-  return next === undefined ? state.runs[id] : goneOnAs(state, next.id, taskId);
+  taskId: string,
+): boolean => {
+  if (run.id === id) return true;
+  const { joins, trigger } = run;
+  if (joins === null) return false;
+  const follows =
+    (trigger.kind === "person" && run.taskId === taskId) ||
+    (trigger.kind === "wake" &&
+      (isUsageWake(trigger.cause) ||
+        trigger.cause === "restart-continuation" ||
+        (trigger.cause === "self" && run.taskId === taskId)));
+  if (!follows) return false;
+  const previous = state.runs[joins];
+  return joins === id || (previous !== undefined && continuesTake(state, previous, id, taskId));
 };
 
 /** Whether the session works on with no turn running, or its agent's own turn is still to come. */

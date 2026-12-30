@@ -715,7 +715,71 @@ it("ED-RELEASESTOPS: A taken task HQ stops or puts back while its Mate is at wor
   ).toEqual([runId(chat, 1)]);
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | return next === undefined ? state.runs[id] : goneOnAs(state, next.id, taskId); → return state.runs[id];
+const ownTurn: Command = {
+  _tag: "ProviderSignals",
+  sessionId: s1,
+  signals: [
+    { kind: "turn-started", turn: "own" as TurnHandle, origin: "self", providerTurnId: "own" },
+  ],
+};
+
+// witness: apps/server/src/engine/domain/decide.send.ts | trigger.cause === "self" && run.taskId === taskId → trigger.cause === "self" && run.taskId !== taskId
+it("ED-RELEASESELF: Putting a task back interrupts the agent's own turn only when it carries that take", () => {
+  const chat = ConversationId.make("chat");
+  const release: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 2) };
+  const brief = take("task-7");
+  const rows = [
+    { steps: [...started(chat, 2), turnEnded(chat, 2)], interrupts: [runId(chat, 3)] },
+    { steps: [loginRefused(chat, 2)], interrupts: [] },
+  ];
+  for (const { steps, interrupts } of rows) {
+    const { effects, state } = atWork(chat, { _tag: "Send", text: "Hello." }, [
+      turnEnded(chat, 1),
+      brief,
+      ...steps,
+      ownTurn,
+      release,
+    ]);
+    expect(state.runs[runId(chat, 3)]?.joins).toBe(runId(chat, 2));
+    expect(
+      effects.filter((effect) => effect.kind === "provider.interrupt").map(({ runId }) => runId),
+    ).toEqual(interrupts);
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | taskActedFor(b.state, b.run(joined.joins)) === null → taskActedFor(b.state, b.run(run)) === null
+it("ED-RETAKESELF: A late turn of the released take stops before the new brief starts", () => {
+  const chat = ConversationId.make("chat");
+  const steps: ReadonlyArray<Command> = [
+    turnEnded(chat, 1),
+    { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 1) },
+    { ...take("task-7"), takenFromHq: true, take: 2 },
+    ownTurn,
+  ];
+  const { state, effects } = atWork(chat, take("task-7"), steps);
+  expect(state.queue).toEqual([runId(chat, 2)]);
+  expect(effects.filter((effect) => effect.kind === "provider.interrupt")).toMatchObject([
+    { runId: runId(chat, 3) },
+  ]);
+  const resumed = atWork(chat, take("task-7"), [
+    ...steps,
+    {
+      _tag: "ProviderSignals",
+      sessionId: s1,
+      signals: [
+        {
+          kind: "turn-ended",
+          turn: "own" as TurnHandle,
+          outcome: { kind: "completed" },
+          source: "agent",
+        },
+      ],
+    },
+  ]);
+  expect(resumed.state.activeRunId).toBe(runId(chat, 2));
+});
+
+// witness: apps/server/src/engine/domain/decide.send.ts | isUsageWake(trigger.cause) → trigger.cause === "usage-resume"
 it("ED-RELEASEHELD: A taken task HQ stops or puts back while a usage limit holds its work, or once the limit's try goes on with it, starts no more; breaks: the Mate opens a Draft hours later for a task the person took from it", () => {
   const chat = ConversationId.make("ana-chat");
   const limited = (ordinal: number): Command => ({
@@ -752,7 +816,7 @@ it("ED-RELEASEHELD: A taken task HQ stops or puts back while a usage limit holds
   expect(heldAgain.state.runs[runId(chat, 3)]).toBeUndefined();
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | trigger.kind === "person" && taskId !== null && → trigger.kind === "person" && taskId === null &&
+// witness: apps/server/src/engine/domain/decide.send.ts | trigger.kind === "person" && run.taskId === taskId → trigger.kind === "person" && run.taskId !== taskId
 it("ED-RELEASERETRY: Putting a task back stops the Try again that works on its refused brief, queued, at work or gone on after a second refusal, and leaves a run of other words alone; breaks: the Mate works on a task the person took from it", () => {
   const chat = ConversationId.make("chat");
   const release: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 1) };

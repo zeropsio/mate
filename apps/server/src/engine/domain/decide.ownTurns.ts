@@ -26,7 +26,8 @@ import {
   wordsBack,
   wordsLeft,
 } from "./decide.runs.ts";
-import { chapterTask } from "./decide.taskChange.ts";
+import { stop } from "./decide.send.ts";
+import { chapterTask, taskActedFor } from "./decide.taskChange.ts";
 
 /**
  * The run a turn the agent opened itself joins, and that run's principal: the steered run when the
@@ -234,4 +235,11 @@ export const selfStarted = (
   // A steer's own turn carries the steered words, never a finished result.
   markStarted(b, b.run(run), providerTurnId, turn, "delivered", steered === undefined);
   if (steered === undefined) takeResults(b, run, wokenBy === undefined);
+  if (
+    joined.joins !== null &&
+    b.run(run).taskId !== null &&
+    taskActedFor(b.state, b.run(joined.joins)) === null
+  ) {
+    stop(b, run);
+  }
 };
