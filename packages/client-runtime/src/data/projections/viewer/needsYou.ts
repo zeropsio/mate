@@ -470,7 +470,7 @@ function orgItem(
   }
   if (kind === "operation" && need !== undefined) {
     const placement = project === undefined ? undefined : read.fact("placement", project);
-    const place =
+    const projectName =
       project === undefined
         ? undefined
         : placementName(
@@ -478,6 +478,7 @@ function orgItem(
             project,
             placement?.kind === "known" ? placement.value.name : undefined,
           );
+    const place = projectName ?? project;
     return {
       ...base,
       kind,

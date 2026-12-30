@@ -22,6 +22,7 @@ import { mateBar } from "../../zerops/mateBar.ts";
 import { currentWorkLine } from "../../zerops/mateLine.ts";
 import { changeWorkStep } from "../../zerops/work/workStep.ts";
 import { readHqMateSummary } from "@t3tools/shared/hqStream";
+import { liveProjects } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { seedMembers } from "../__fixtures__/hqProjectPeople.ts";
@@ -1861,7 +1862,6 @@ it("PJ-OPERATIONWAITS: Needs you lists the reader's operation that waits for the
             kind: "operation",
             key: "op-2",
             need: "zerops_not_answering",
-            project: "unseen",
             since: "2026-12-03T07:00:00Z",
           },
           { kind: "operation", key: "op-3" },
@@ -1885,6 +1885,34 @@ it("PJ-OPERATIONWAITS: Needs you lists the reader's operation that waits for the
       since: "2026-12-03T07:00:00Z",
     },
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const place = projectName ?? project; → const place = projectName;
+it("PJ-REMOVALPLACE: Needs you distinguishes waiting removals by project ID until the project names arrive", () => {
+  const { store, read } = account();
+  const projects = [
+    { id: "p-1", name: "First" },
+    { id: "p-2", name: "Second" },
+  ];
+  baseline(store, hqOrgWaitsScope(orgId), [
+    {
+      family: "hqOrgWaits",
+      id: orgId,
+      revision,
+      value: {
+        rows: projects.map(({ id }, index) => ({
+          kind: "operation",
+          key: `op-${index}`,
+          need: "token_expired",
+          name: "Removing a project",
+          project: id,
+        })),
+      },
+    },
+  ]);
+  expect(read().items).toMatchObject([{ place: "p-1" }, { place: "p-2" }]);
+  for (const input of liveProjects(orgId, projects)) store.dispatch(input);
+  expect(read().items).toMatchObject([{ place: "First" }, { place: "Second" }]);
 });
 
 // witness: packages/shared/src/hqStream.ts | asks: Schema.UndefinedOr(HqMateAsks), → asks: HqMateAsks,
