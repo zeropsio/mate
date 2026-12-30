@@ -41,7 +41,7 @@ export function mainPreviewFailure(
  * How a Mate's main preview stands: its runs report still on its way (`reading`); nothing merged,
  * so nothing of it runs (`none`); held on an older main than main's head (`behind`, HQ's stage
  * `behind`), which Update moves on; a part that did not build (`failed`) or one building main
- * (`building`), each said on its tile; one nobody can tell runs (`unknown`); else it runs main
+ * (`building`), each said on its part; one nobody can tell runs (`unknown`); else it runs main
  * (`current`).
  */
 export type MainPreviewStanding =
@@ -145,7 +145,7 @@ export const MAIN_PREVIEW_WORDS = {
   notYet: (mate: string) => `${mate} doesn't run the merged code yet.`,
   /** It runs, but no part of it has a public address to open (`MainPreviewReport.runs`). */
   noAddress: "It runs, with no address to open.",
-  /** A part of it did not build (`mainPreviewFailure`): its tile says which. */
+  /** A part of it did not build (`mainPreviewFailure`): its Open's list says which. */
   failed: "The merged code didn't build",
 } as const;
 
@@ -195,16 +195,16 @@ export function mainPreviewUnrun(
   return runtimes.length === 0 ? "noPart" : "notYet";
 }
 
-/** A Mate's main preview as its runs report says: its tiles, what did not build, whether it runs. */
+/** A Mate's main preview as its runs report says: its parts, what did not build, whether it runs. */
 export interface MainPreviewReport {
-  /** Its tiles (`mateMainSites`); none where no part has an address or is on its way to one. */
+  /** Its parts (`mateMainSites`); none where no part has an address or is on its way to one. */
   readonly sites: ChangeSites | undefined;
   /** The parts whose main's preview did not build (`mainPreviewFailure`). */
   readonly failure: MainPreviewFailure | undefined;
   /**
    * Its runs report names a main's preview, with or without a public address (zcp reports a main
    * run without one when its service has none, as R3's and R9's did on 2026-12-12): merged work
-   * runs there even where no tile opens it.
+   * runs there even where nothing opens it.
    */
   readonly runs: boolean;
 }
@@ -257,7 +257,7 @@ export function mainPreviewReport(
   /** Each repository's `main` head as HQ records it, by the repository's name. */
   mainHeads: ReadonlyMap<string, string>,
   place: { readonly groupId: string; readonly mateProjectId: string },
-  /** The parts another part calls (`calledParts`): each tile stands after its callers. */
+  /** The parts another part calls (`calledParts`): each stands after its callers. */
   called: ReadonlySet<string>,
   /** Its stage, where HQ names it (`mateMainSites`). */
   stage?: StageHold | undefined,

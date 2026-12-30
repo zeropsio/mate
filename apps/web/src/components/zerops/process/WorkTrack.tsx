@@ -3,6 +3,7 @@ import type { PathStop, PhaseTip } from "@t3tools/client-runtime/zerops/work/cha
 import { type CSSProperties, useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Dot } from "~/components/ui/dot";
 import { StopGlyph, type StopIndex } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -12,18 +13,19 @@ import { StopAtWork, type StopWorker } from "./StopAtWork";
 
 export const STOPS: ReadonlyArray<PathStop> = [0, 1, 2, 3];
 
-/** The card's own size, or its sheet's: glyphs at 16 or 20 px, names at 12 or 13. */
+/** The card's own size, or its sheet's: glyphs at 16 or 20 px, names at 13. */
 export type TrackSize = "card" | "sheet";
 
 /**
  * How much of the track each stop but the last takes, its mark, its name in the heaviest it gets and
  * its line together: the names are the four words of the path, so the lines between them come out
- * alike and the spot knows its way. `marks`: on a narrow card or sheet, where the marks stand alone.
+ * alike and the spot knows its way. `marks`: on a narrow sheet, where the marks stand alone; a
+ * narrow card draws the one stop the work stands at.
  */
 const SEAT_REM: Readonly<
   Record<TrackSize, { readonly named: ReadonlyArray<number>; readonly marks: number }>
 > = {
-  card: { named: [6.375, 8.6875, 6.375], marks: 1.625 },
+  card: { named: [7, 9.8125, 7.1875], marks: 0 },
   sheet: { named: [6.9375, 9.4375, 6.9375], marks: 2 },
 };
 
@@ -35,21 +37,24 @@ const NAMES = {
   beside: {
     spot: "@2xl:[translate:var(--named)_0]",
     seat: "@2xl:w-(--named)",
-    line: "@2xl:mx-2",
+    line: "@2xl:mx-3",
+    only: "hidden @2xl:flex",
     name: "@2xl:grid",
     goes: "@2xl:hidden",
   },
   card: {
-    spot: "@min-[29rem]:[translate:var(--named)_0]",
-    seat: "@min-[29rem]:w-(--named)",
-    line: "@min-[29rem]:mx-2",
-    name: "@min-[29rem]:grid",
-    goes: "@min-[29rem]:hidden",
+    spot: "@min-[34rem]:[translate:var(--named)_0]",
+    seat: "@min-[34rem]:w-(--named)",
+    line: "@min-[34rem]:mx-3",
+    only: "hidden @min-[34rem]:flex",
+    name: "@min-[34rem]:grid",
+    goes: "@min-[34rem]:hidden",
   },
   sheet: {
     spot: "@min-[30rem]:[translate:var(--named)_0]",
     seat: "@min-[30rem]:w-(--named)",
     line: "@min-[30rem]:mx-2",
+    only: "flex",
     name: "@min-[30rem]:grid",
     goes: "@min-[30rem]:hidden",
   },
@@ -59,8 +64,15 @@ export type TrackNames = keyof typeof NAMES;
 /** Beside a track that names no stop, the one the work stands at: gone where the track names them. */
 export const namesGo = (names: TrackNames): string => NAMES[names].goes;
 
+/**
+ * The room before a card's first name past the others': its mark stands in the middle of the card's
+ * lead column (`--path-lead`), its name on the title's edge.
+ */
+const lead = (size: TrackSize, stop: number): string =>
+  size === "card" && stop > 0 ? " + var(--path-lead, 0.25rem)" : "";
+
 const startOf = (size: TrackSize, stop: number) => ({
-  "--named": `${String(SEAT_REM[size].named.slice(0, stop).reduce((sum, seat) => sum + seat, 0))}rem`,
+  "--named": `calc(${String(SEAT_REM[size].named.slice(0, stop).reduce((sum, seat) => sum + seat, 0))}rem${lead(size, stop)})`,
   "--marks": `${String(SEAT_REM[size].marks * stop)}rem`,
 });
 
@@ -69,8 +81,8 @@ const FADES = "transition-opacity duration-150 motion-reduce:transition-none";
 /**
  * Draft · Pull request · main · Production, and where the work stands on it: a spot under the stop
  * it is at, which glides to the next as the work moves, the stop lighting as the spot reaches it. A
- * narrow card draws the marks alone, and what stands beside them names the stop; a wide one names
- * all four. `toward`, the stop a press takes it to, or would: the line fills up to it. Nothing on
+ * wide card names all four; a narrow one draws the stop it is at, what stands beside it names it,
+ * and four dots say how far along that is (`PathDots`). A narrow sheet draws the four marks. `toward`, the stop a press takes it to, or would: the line fills up to it. Nothing on
  * the track moves its neighbours.
  */
 export function WorkTrack({
@@ -147,12 +159,17 @@ export function WorkTrack({
         const tip = tips?.[stop];
         return (
           <span
-            className={cn("flex items-center", stop < last && cn("w-(--marks)", NAMES[names].seat))}
+            className={cn(
+              "items-center",
+              // A narrow card draws the stop the work stands at alone, its words beside it.
+              sheet || stop === spot ? "flex" : NAMES[names].only,
+              stop < last && cn(sheet && "w-(--marks)", NAMES[names].seat),
+            )}
             key={stop}
             style={
               stop < last
                 ? ({
-                    "--named": `${String(named[stop])}rem`,
+                    "--named": `calc(${String(named[stop])}rem${lead(size, stop + 1 === 1 ? 1 : 0)})`,
                     "--marks": `${String(marks)}rem`,
                   } as CSSProperties)
                 : undefined
@@ -186,6 +203,7 @@ export function WorkTrack({
                 aria-hidden="true"
                 className={cn(
                   "relative mx-0.5 h-[1.5px] min-w-0 flex-1 overflow-hidden rounded-full bg-foreground/25",
+                  !sheet && NAMES[names].only,
                   NAMES[names].line,
                 )}
               >
@@ -201,6 +219,25 @@ export function WorkTrack({
           </span>
         );
       })}
+    </span>
+  );
+}
+
+/** How far along its path the work is, after the one stop a narrow card names: a dot a stop. */
+export function PathDots({
+  at,
+  last = 3,
+  names,
+}: {
+  readonly at: PathStop | null;
+  readonly last?: PathStop | undefined;
+  readonly names: TrackNames;
+}) {
+  return (
+    <span aria-hidden="true" className={cn("flex shrink-0 items-center gap-2", namesGo(names))}>
+      {STOPS.slice(0, last + 1).map((stop) => (
+        <Dot hollow={at === null || stop > at} key={stop} size="sm" tone="neutral" />
+      ))}
     </span>
   );
 }
@@ -268,9 +305,13 @@ function Stop({
       </span>
       <span
         className={cn(
-          "ms-2 hidden whitespace-nowrap *:col-start-1 *:row-start-1",
+          "hidden text-line whitespace-nowrap *:col-start-1 *:row-start-1",
           named,
-          size === "sheet" ? "text-line" : "text-caption",
+          size === "sheet"
+            ? "ms-2"
+            : stop === 0
+              ? "ms-[calc(var(--path-lead,0.25rem)+0.5rem)]"
+              : "ms-3",
         )}
       >
         <span className={cn("text-muted-foreground", FADES, here && "opacity-0 delay-200")}>

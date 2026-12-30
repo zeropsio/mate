@@ -335,7 +335,7 @@ export interface WorkCardSheetProps {
   readonly trail?: ReactNode;
   /** In its title row, at its right before its ··· and ×: who asked for it, their face and name. */
   readonly by?: ReactNode;
-  /** Under its title, the running app it is of: a release's service links, a tile each. */
+  /** Under its title, the running app it is of: a release's place and its Open. */
   readonly sites?: ReactNode;
   /** Stepped into from another review (a release's change): the way back to it. */
   readonly back?: { readonly label: string; readonly onPress: () => void } | undefined;

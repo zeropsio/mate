@@ -55,7 +55,7 @@ const NEWER_DRAFT_STANDS: ReadonlySet<string> = new Set(["ready", "accepting"]);
 /**
  * Whether its Accept's or a Rebuild's Preview check is under way: HQ stands its Draft at accepting
  * (from the Accept's own answer on, before any build exists), or its build is queued or building.
- * The one answer the card's path and its tiles read.
+ * The one answer the card's path and its Open read.
  */
 export function previewCheckRuns(change: {
   readonly standing?:

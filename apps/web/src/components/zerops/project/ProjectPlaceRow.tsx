@@ -2,13 +2,14 @@
  * A place on the project page (`ProjectPlaceRow`): Production or a Stage as one of the page's rows.
  */
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUpRightIcon } from "lucide-react";
+import { ArrowUpRightIcon, FlaskConicalIcon, RocketIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { PageRow, RowOpens } from "~/components/settingsNext/pageRows";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 import { InlineButton } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
+import { LogoTile } from "~/components/ui/logo-tile";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 
@@ -17,20 +18,23 @@ import { PlaceClock } from "../system/PlaceLine";
 import { placeLineView } from "../system/PlaceLine.logic";
 import { RunMeter } from "../system/RunMeter";
 
+/** What stands before a place's name, so every row of the page starts its words on one edge. */
+export function PlaceTile({ kind }: { readonly kind: PlaceLineData["kind"] }) {
+  return <LogoTile>{kind === "production" ? <RocketIcon /> : <FlaskConicalIcon />}</LogoTile>;
+}
+
 /**
- * A place as one of the project page's rows (`PageRow`): its name at the card's edge, with no mark of
- * its own — that it runs is its app's buttons' to say, each with its dot — and beside the name what it runs and when (`says`, else its version and facts); what is not calm
- * stands on the line under the name: a failure's reason in red, what is behind or missing after an
- * amber dot, a run with its meter. A phone says
- * what it runs on that line where nothing else stands there. Its doors are what is reached from it
- * most (on a phone, words on its name's line), its fix stands before them (under its words on a
- * phone), and its app's tiles take a line of their own under its words.
+ * A place as one of the project page's rows (`PageRow`): its mark, its name, and one line under it.
+ * Calm, the line is what it runs and since when (`says`, else its version and facts); not calm, it
+ * is what is wrong or under way — a failure's reason in red, what is behind or missing after an
+ * amber dot, a run with its meter — and what it runs moves beside the name (a phone drops it). That
+ * it runs has no mark: its app's button says it by opening. At its end its fix where it needs one,
+ * then its doors with that button (`PlaceDoors`), which on a phone stand on a line under its words.
  */
 export function ProjectPlaceRow({
   line,
   groupId,
   tiles,
-  sites,
   sited = false,
   trailing,
   says,
@@ -42,13 +46,11 @@ export function ProjectPlaceRow({
   readonly groupId?: string | undefined;
   /** A fix where it is not well, or a release's progress: before its doors, under its words on a phone. */
   readonly tiles?: ReactNode;
-  /** Its app's tiles (`PlaceSitesLine`), on a line of their own under its words. */
-  readonly sites?: ReactNode;
-  /** Its sites are drawn elsewhere: the row prints no address. */
+  /** Its doors open its app: the row prints no address. */
   readonly sited?: boolean;
   /** Its doors (`PlaceDoors`, `look="row"`). */
   readonly trailing?: ReactNode;
-  /** What a calm place runs and when (`VersionSays`), in place of its version and facts. */
+  /** What a calm place runs and since when (`LiveSays`), in place of its version and facts. */
   readonly says?: ReactNode;
   /** A Stage behind what it builds from, in words, after an amber dot. */
   readonly behind?: string | undefined;
@@ -71,7 +73,7 @@ export function ProjectPlaceRow({
           void navigate(page);
         });
   const drawsTiles = tiles !== undefined && tiles !== null;
-  const address = drawsTiles || sited || sites !== undefined ? undefined : view.address;
+  const address = drawsTiles || sited ? undefined : view.address;
   // The branch of the merged code is no fact a person reads: its version and time are.
   const [versionWord, ...releaseFacts] = view.addressLine
     .slice(1)
@@ -131,13 +133,14 @@ export function ProjectPlaceRow({
   return (
     <div data-zerops-place={line.kind} data-zerops-place-line="row">
       <PageRow
-        badges={phone ? undefined : standing}
-        below={sites}
+        badges={phone || said === undefined ? undefined : standing}
+        below={phone ? (trailing ?? undefined) : undefined}
         end={press === undefined ? undefined : <RowOpens />}
         fix={drawsTiles ? tiles : undefined}
-        line={said ?? (phone ? standing : undefined)}
+        lead={<PlaceTile kind={line.kind} />}
+        line={said ?? standing}
         onPress={press}
-        reach={trailing ?? undefined}
+        reach={phone ? undefined : (trailing ?? undefined)}
         title={view.title}
       />
     </div>

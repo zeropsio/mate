@@ -10,6 +10,7 @@ import {
   type PlaceRunsRead,
 } from "~/components/settingsNext/places/PlaceRuns";
 import { Button } from "~/components/ui/button";
+import { OpenApp } from "~/components/zerops/addresses/OpenApp";
 import { PlaceChangesWait } from "~/components/zerops/place/PlaceNext";
 import { RunningNow } from "~/components/zerops/system/RunningLine";
 import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
@@ -226,7 +227,25 @@ const underWay = (line: Pick<PlaceLine, "words" | "run" | "clock">): PlaceWorkPa
 const RUN_SINCE = Date.now() - 64_000;
 
 /** Nothing of a place's work but what a state shows. */
+/** What runs there, opened from the page's top. */
+const OPENS = (
+  <OpenApp
+    parts={["app", "api", "admin", "docs", "worker"].map((name) => ({
+      key: `nursery-production-${name}`,
+      name,
+      mark: "running",
+      address: {
+        url: `https://${name}-616b-3000.prg1.zerops.app`,
+        host: `${name}-616b-3000.prg1.zerops.app`,
+        groupId: "nursery",
+      },
+    }))}
+    place="production"
+  />
+);
+
 const calm = (over: Partial<PlaceWorkParts>): PlaceWorkParts => ({
+  opens: OPENS,
   top: [],
   runs: undefined,
   notes: null,

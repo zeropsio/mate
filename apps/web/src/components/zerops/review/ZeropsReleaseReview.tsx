@@ -1822,7 +1822,7 @@ export function RollbackData({
   project,
   ...props
 }: RollbackSheetDataProps & { readonly project: ReleaseSheetProject }) {
-  // What runs is Production's, the roll back or not: its tiles under its name.
+  // What runs is Production's, the roll back or not: its Open beside its name.
   const seat = useReleaseSeat(props.flow.groupId, true, undefined);
   return <RollbackReviewView {...useRollbackSheetData(props)} project={project} seat={seat} />;
 }
@@ -1830,7 +1830,7 @@ export function RollbackData({
 export interface RollbackReviewViewProps {
   /** The project it is of: over its title, and its Board at its foot. */
   readonly project: ReleaseSheetProject;
-  /** Under its title, Production's tiles under its name (`ReleaseSeat`). */
+  /** Under its title, Production's Open beside its name (`ReleaseSeat`). */
   readonly seat?: ReleaseSeatView | undefined;
   /** The earlier release production goes back to. */
   readonly tag: string;

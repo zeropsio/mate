@@ -33,7 +33,7 @@ const NUMBER = 2;
 const you = { kind: "person", person: dana } as const;
 
 /**
- * A state's facts: its tiles read, none unless it gives them (`reading` draws them still read);
+ * A state's facts: its parts read, none unless it gives them (`reading` draws them still read);
  * HQ's release offer lets Dana release v0.2.1 unless the state says otherwise.
  */
 const facts = (extra: Partial<CardFacts> = {}): CardFacts => ({
@@ -349,7 +349,7 @@ function ChangeCardView({ opens = false, aimed = false, ...state }: CardState) {
         before={cardProps({ process: makingIt, making: REQUEST })}
       />
     );
-  // As its conversation stands it: its tiles' row offers its pages on the canvas.
+  // As its conversation stands it: its ··· offers its pages on the canvas.
   return (
     <>
       <ChangeCanvasHost addresses={[]} canvas={ReviewCanvas} />
@@ -701,7 +701,7 @@ export default defineFlow(states, {
       }),
     }),
     "try-draft-twelve": signedIn({ process: ready, facts: facts({ links: TWELVE_PARTS }) }),
-    // Its Mate's runs not read yet: its tiles' row keeps its room, so they open in place.
+    // Its Mate's runs not read yet: its presses stand without Open.
     "try-draft-reading": signedIn({ process: ready, facts: facts({ links: undefined }) }),
     "try-draft-long-title": signedIn({
       process: ready,
@@ -737,7 +737,7 @@ export default defineFlow(states, {
         links: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app", ASLEEP)),
       }),
     }),
-    // A worker-only Draft whose worker stopped: nothing to open wakes it, its tile starts it.
+    // A worker-only Draft whose worker stopped: nothing to open wakes it, its button starts it.
     "try-draft-stopped": signedIn({
       process: ready,
       facts: facts({
@@ -796,7 +796,7 @@ export default defineFlow(states, {
         checkFrom: at("16:39"),
         rebuilding: true,
       },
-      // Its Preview runs on until the new build is up: its tiles keep opening it.
+      // Its Preview runs on until the new build is up: its Open keeps opening it.
       facts: facts({
         checkUsualMs: 120_000,
         links: ofBuild("building", part("app", APP_PREVIEW), part("api", API_PREVIEW)),

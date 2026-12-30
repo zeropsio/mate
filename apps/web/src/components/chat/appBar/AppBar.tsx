@@ -300,7 +300,7 @@ function PlaceMenu({
 
 /**
  * The Mate's own place: its settings and its app on main, a second level of its menu, on a phone
- * whole under the settings. A press in the app on main that leads elsewhere (a tile, the tasks)
+ * whole under the settings. A press in the app on main that leads elsewhere (an address, the tasks)
  * closes the menu or sheet holding it.
  */
 function MatePlaceMenu({
@@ -521,7 +521,7 @@ function ReleasePart({
         sideOffset={8}
         width="xl"
       >
-        {/* A site opened beside the chat from its tiles closes it, so the panel shows. */}
+        {/* A site opened beside the chat from it closes it, so the panel shows. */}
         <LeaveDialogContext value={close}>
           {releaseCard({ tag: opens.tag, close })}
         </LeaveDialogContext>

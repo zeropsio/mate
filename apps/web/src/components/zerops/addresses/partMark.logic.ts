@@ -1,13 +1,12 @@
 import {
   CHANGE_SITES_WORDS,
-  type ChangePart,
   type ChangePartMark,
 } from "@t3tools/client-runtime/zerops/changeSites";
 
 import type { WakePress } from "../mateBrowser/mateBrowser.logic";
 
 /**
- * How a part's tile marks how it stands: a shape as well as a colour, so asleep and failed need
+ * How a part's mark says how it stands: a shape as well as a colour, so asleep and failed need
  * no key. A dot serves, a moon sleeps (opening wakes it), a breathing dot starts up, a cross did
  * not build; a stopped part (a press starts it) and one nothing reports rest on the quiet dot.
  */
@@ -27,28 +26,13 @@ export const PART_MARK: Readonly<Record<ChangePartMark, PartMarkLook>> = {
   unknown: { shape: "dot", tone: "neutral", breathes: false },
 };
 
-/**
- * What a part's tile says after its name: nothing while it opens and runs (its dot says so); how it
- * stands while it opens and does not run (Asleep, Waking); while it has nothing to open, what it
- * waits for or why (Building, Didn't build, Stopped), unless its surface says so already (`said`:
- * its build's line), save that it did not build: only its tile says that.
- */
-export function partTileWords(
-  part: Pick<ChangePart, "words" | "address" | "mark">,
-  said: boolean,
-): string | undefined {
-  if (part.address !== undefined) return part.mark === "running" ? undefined : part.words;
-  if (said && part.mark !== "failed") return undefined;
-  return part.words;
-}
-
 export const COPY_START_WORDS = {
   start: "Start",
   starting: "Starting",
   notStarted: "Didn't start",
 } as const;
 
-/** What a stopped part's tile shows of a person's start (`ChangePart.start`). */
+/** What is shown of a person's start of a stopped part (`ChangePart.start`). */
 export interface CopyStartView {
   readonly mark: ChangePartMark;
   readonly words: string;
@@ -59,9 +43,8 @@ export interface CopyStartView {
 }
 
 /**
- * A stopped part's tile by the person's start of it, sent as the change's wake: stopped with Start;
- * starting while the sent one has its time (the runs report then says it runs, and the tile is a
- * running part's); that it did not start, with Start again, once HQ refused it or it is still
+ * A stopped part by the person's start of it, sent as the change's wake: stopped with Start;
+ * starting while the sent one has its time (the runs report then says it runs); that it did not start, with Start again, once HQ refused it or it is still
  * stopped past the wait.
  */
 export function copyStartView(press: WakePress): CopyStartView {

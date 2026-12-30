@@ -72,6 +72,7 @@ import { ZeropsDeployAnswer } from "~/components/zerops/ZeropsDeployAnswer";
 import { DeployLogDetails } from "~/components/zerops/ZeropsDeployLog";
 import { HqProblems } from "~/components/zerops/review/HqProblems";
 import { PlaceChangesWait } from "~/components/zerops/place/PlaceNext";
+import { PlaceOpens } from "~/components/zerops/place/PlaceSites";
 import { makersOf } from "~/components/zerops/place/releaseSummary.logic";
 import { useReleaseMoment } from "~/hooks/useHourClock";
 import { useNextReleaseSummary } from "~/components/zerops/place/useNextReleaseSummary";
@@ -146,6 +147,8 @@ export interface PlaceWorkParts {
   readonly top: ReadonlyArray<ReactElement>;
   /** What ran, newest first; none while it is being made or removed. */
   readonly runs: PlaceRunsRead | undefined;
+  /** Its app, opened from the page's top (`PlaceOpens`); none while it is being made or removed. */
+  readonly opens?: ReactNode;
   /** Over its list: what runs now and what could not be read. */
   readonly notes: ReactNode;
   /** Under its services: what of them needs a person. */
@@ -1108,6 +1111,7 @@ function usePlaceWork({
                 ]),
           ],
     runs: production ? releaseRuns : making ? undefined : deployRuns,
+    opens: making ? undefined : <PlaceOpens environmentId={stop.id} groupId={groupId} />,
     notes: (
       <>
         {run === undefined ? <RunningNow lines={runningNow ?? NOTHING_RUNNING} /> : null}

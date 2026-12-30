@@ -55,10 +55,10 @@ const REVIEW_RELEASE = "Review release…";
 /** What the card's view says of its own, beside its status. */
 export const CHANGE_CARD_WORDS = {
   openBeside: "Opens beside the chat",
-  /** Before the tiles of a Mate's merged app, beside a turn's own. */
+  /** Over the parts of a Mate's merged app, after a turn's own in the list behind Open. */
   onMain: "Main",
   /**
-   * In a tile's tooltip, beside the address it is about, how long that address lasts: while the
+   * In Open's tooltip, beside the address it is about, how long that address lasts: while the
    * change is open, and once merged until main runs it. Main's own stays, and says nothing.
    */
   lasts: { open: "Temporary, until it’s merged", merged: "Temporary, until main runs it" },
@@ -68,9 +68,6 @@ export const CHANGE_CARD_WORDS = {
   /** Once pressed, before the reader's message goes: what it says, or what sending it takes back. */
   sayWhat: "Say below what to change",
   takesBack: "Sending takes its Accept back",
-  /** Beside the marks of a narrow card, which name no stop, while the step is the reader's. */
-  toAccept: "Ready to accept",
-  toMerge: "Ready to merge",
   /** Who can merge it, where the reader cannot and one person can. */
   canMerge: (name: string) => `${name} can merge`,
   /** In the ···, while its check runs and HQ lets the reader stop it. */
@@ -175,7 +172,7 @@ export interface ChangeCardModel {
   /** HQ offers the reader Stop on its open build: a row of its ···. */
   readonly mayStop: boolean;
   /** Where its own code runs, from its first copy until it is live: once merged, its Mate's main (`mergedCardLinks`). */
-  readonly links?: Exclude<ChangeCardLinks, { readonly kind: "none" }> | "reading" | undefined;
+  readonly links?: Exclude<ChangeCardLinks, { readonly kind: "none" }> | undefined;
 }
 
 export interface CardFacts {
@@ -328,7 +325,7 @@ const ROWS: {
     const several = parts.length > 1;
     const runs =
       several && !again ? `${lead} ${String(index + 1)} of ${String(parts.length)}` : lead;
-    // The parts by name only where no tile stands for them.
+    // The parts by name only where no Open lists them.
     const named = parts.every(
       (name) =>
         facts.links?.kind !== "none" &&
@@ -454,7 +451,6 @@ export function changeCard(
     facts,
     mate: work.mate,
   });
-  const open = work.at === "draft" || work.at === "checking" || work.at === "checked";
   const stop = stopOf(work);
   // HQ merges it by itself, now or once its check passes: its folded row, which holds no seat, says it.
   const mergesAfter =
@@ -486,9 +482,7 @@ export function changeCard(
     ...(work.at === "live" || facts.links?.kind === "none"
       ? {}
       : facts.links === undefined
-        ? open
-          ? { links: "reading" as const }
-          : {}
+        ? {}
         : { links: facts.links }),
   };
 }
@@ -918,7 +912,7 @@ const saysWrong = (trouble: ChangeTrouble | undefined, at: Reading): boolean =>
 
 /**
  * The reason whole, and its lead where the whole is too long for a folded row. A part that did not
- * build, with no more said of why, is its tile's to say: only the folded row, which has no tile, names it.
+ * build, with no more said of why, is named: its Open only marks that one did not.
  */
 function wrongWords(
   trouble: ChangeTrouble,
@@ -951,7 +945,10 @@ function wrongWords(
         links?.kind === "failed"
           ? links.parts.find(({ mark }) => mark === "failed")?.name
           : undefined;
-      if (trouble.why === undefined && part !== undefined) return { lead: `${part} didn’t build` };
+      if (trouble.why === undefined && part !== undefined) {
+        const whole = `${part} didn’t build`;
+        return { whole, lead: whole };
+      }
       const place =
         trouble.repo ?? (links?.kind === "failed" && links.parts.length > 1 ? part : undefined);
       const where = place === undefined ? "" : ` in ${place}`;

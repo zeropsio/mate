@@ -206,7 +206,8 @@ function StoppedStanding({ row }: { readonly row: BandServiceRow }) {
 /**
  * After a service's name: how it stands where it neither runs plainly nor is stopped, its own name
  * where the row's says what it is for (a Mate's computer: its version), and how many containers it
- * runs where more than one, or why it runs one, where its setup says.
+ * runs where more than one. Why it runs one, where its setup says, is a sentence: it stands under
+ * the row, so the name never gives way to it.
  */
 function serviceBadges(row: BandServiceRow): ReactNode {
   const containers =
@@ -217,16 +218,12 @@ function serviceBadges(row: BandServiceRow): ReactNode {
     row.stopped || row.standing === undefined || row.standing.mark === "running"
       ? undefined
       : row.standing;
-  const why = row.stopped ? undefined : row.why;
-  const many =
-    why === undefined && containers !== undefined && containers > 1 ? containers : undefined;
-  if (standing === undefined && row.detail === undefined && why === undefined && many === undefined)
-    return undefined;
+  const many = containers !== undefined && containers > 1 ? containers : undefined;
+  if (standing === undefined && row.detail === undefined && many === undefined) return undefined;
   return (
     <Text className="flex min-w-0 items-center gap-2" render={<span />} variant="meta">
       {standing === undefined ? null : <ServiceStanding standing={standing} />}
       {row.detail === undefined ? null : <span className="truncate">{row.detail}</span>}
-      {why === undefined ? null : <span className="truncate">{why}</span>}
       {many === undefined ? null : <span>{`×${String(many)}`}</span>}
     </Text>
   );
@@ -241,7 +238,8 @@ const SERVICE_COLUMNS = "minmax(0, 1fr) 7rem 9rem 9rem minmax(4.5rem, auto) 3.25
  * core, a storage, what no service holds), and what it cost over the last 30 days. On a wide screen
  * those stand in the list's columns, on a phone under its name in words. The row opens the service
  * in Platform, its ↗ at the end; the core and what no service holds open nothing. A row's own
- * press (`actionOf`) stands at the end of its figures, what it left unfinished on a line under it.
+ * press (`actionOf`) stands at the end of its figures. On a line under it, what that press left
+ * unfinished, else why it runs one container.
  */
 function ServiceRow({
   row,
@@ -278,8 +276,16 @@ function ServiceRow({
     );
   const own =
     action?.press === undefined ? null : <span className="relative z-2 flex">{action.press}</span>;
+  const why = row.stopped ? undefined : row.why;
   const below =
-    action?.trouble === undefined ? undefined : (
+    action?.trouble === undefined ? (
+      why === undefined ? undefined : (
+        // On the name's edge: past the mark in a wide row, where a phone's row stands it by itself.
+        <Text className={phone ? undefined : "ps-8.5"} render={<p />} variant="meta">
+          {why}
+        </Text>
+      )
+    ) : (
       <Text render={<p />} variant="error">
         {action.trouble}
       </Text>

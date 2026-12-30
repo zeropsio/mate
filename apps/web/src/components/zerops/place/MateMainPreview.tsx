@@ -2,10 +2,10 @@
  * A Mate's main preview (`mateMainPreviewOf`), read as **<Mate>'s app**: its own running copy of
  * everything merged, which it builds each change on top of. Its own page draws it as a row of its
  * top card (`form="row"`): a dot for how it stands, one line (what it is while it runs all of it,
- * how many changes it lacks with its Update, or what is wrong) and its app's buttons at the row's
- * end. The Mate's menu holds it as a pop at its second level (`form="pop"`): the same answer with its
- * tiles, then one press to the Mate's work.
- * A press that leads elsewhere (a tile, its tasks) closes the pop or menu holding it
+ * how many changes it lacks with its Update, or what is wrong) and its app's button at the row's
+ * end. The Mate's menu holds it as a pop at its second level (`form="pop"`): the same answer with
+ * that button, then one press to the Mate's work.
+ * A press that leads elsewhere (an address, its tasks) closes the pop or menu holding it
  * (`LeaveDialogContext`).
  */
 import {
@@ -39,7 +39,7 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useOpenMateTasks } from "~/zerops/mateTasksAsk";
 import { useMainPreviewUpdate, type MainPreviewUpdate } from "~/zerops/useMainPreviewUpdate";
 
-import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
+import { OpenApp } from "../addresses/OpenApp";
 import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
 import { MateStartPress } from "../MateLinkLine";
 
@@ -52,7 +52,7 @@ const READING = Atom.make<MainPreviewRead>({
 
 /**
  * How it stands beside its title, as quiet meta words with their dot, and its Update where it is
- * behind; nothing while a tile says it.
+ * behind.
  */
 function MainPreviewState({
   read,
@@ -111,7 +111,7 @@ function MainPreviewState({
 }
 
 /**
- * Its Mate stopped (`matesStopped`): nothing of it runs, so it says so in its tiles' place, with the
+ * Its Mate stopped (`matesStopped`): nothing of it runs, so it says so in its button's place, with the
  * Mate's Start where its page offers it (`MateStartPress`).
  */
 function MainPreviewStopped({
@@ -153,7 +153,7 @@ function ServiceAsk({
 }
 
 /**
- * What it is, an Update that failed, its tiles or that nothing is merged yet,
+ * What it is, an Update that failed, its button or that nothing is merged yet,
  * then its Mate's work.
  */
 function MainPreviewBody({
@@ -196,7 +196,7 @@ function MainPreviewBody({
         <MainPreviewStopped mateProjectId={mateProjectId} name={read.name} />
       ) : read.services && !read.sites ? null : read.standing === "none" ||
         read.sites === undefined ? (
-        // Nothing merged, or it runs with no part a tile could open.
+        // Nothing merged, or it runs with no part to open.
         <Text render={<p />} variant="remark">
           {read.standing !== "none"
             ? MAIN_PREVIEW_WORDS.noAddress
@@ -207,7 +207,9 @@ function MainPreviewBody({
                 : MAIN_PREVIEW_WORDS.notYet(read.name)}
         </Text>
       ) : (
-        <ChangeSiteTiles parts={read.sites.changed} place={read.sites.place} />
+        <span className="flex">
+          <OpenApp parts={read.sites.changed} place={read.sites.place} />
+        </span>
       )}
       <Separator />
       {/* The row's own ground reaches past the words above, as a pressable row's does. */}
@@ -372,7 +374,7 @@ function MainPreviewRow({
       }
       end={
         runs && read.sites !== undefined ? (
-          <ChangeSiteTiles most={1} oneLine parts={read.sites.changed} place={read.sites.place} />
+          <OpenApp parts={read.sites.changed} place={read.sites.place} />
         ) : undefined
       }
       fix={

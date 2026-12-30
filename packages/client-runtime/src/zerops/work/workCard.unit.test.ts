@@ -190,23 +190,6 @@ it("WSA-NONAME: Work no Draft holds yet is called by its Board task's title wher
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | ? { links: "reading" as const } → ? {}
-it("WSA-TILESROOM: An open change's card keeps its tiles' room while its Mate's runs are read, and keeps none once they are read or once it is merged; breaks: a Draft's card opens without its tiles and grows them under the reader, or a merged one holds an empty row", () => {
-  const facts = {};
-  const merged: WorkProcess = {
-    process: "work",
-    mate: lark,
-    owner: dana,
-    step: hq("merged"),
-    at: "merged",
-  };
-  expect(cardSeen(merged, reader(dana), facts).links).toBeUndefined();
-  expect(cardSeen(draft, reader(dana), facts).links).toBe("reading");
-  expect(
-    cardSeen(draft, reader(dana), { ...facts, links: { kind: "none" } }).links,
-  ).toBeUndefined();
-});
-
 // witness: packages/client-runtime/src/zerops/mateWork.ts | (line) => line.repo === copy.repo && line.host === copy.host && line.branch === copy.branch, → (line) => line.repo === copy.repo,
 it("WSA-DRAFTOFCOPY: The open side panel of work no Draft holds yet goes on as its Draft's once HQ attaches the work line of its copy to a change, the copy found by its repository, service and branch; breaks: the panel keeps saying its Mate is making it after the Draft opened, or follows the Draft of another copy in the same repository", () => {
   const copy = { repo: "web", host: "appdev", branch: "mate/footer" };
@@ -2054,8 +2037,8 @@ it("WSA-WORKINGOPEN: A Draft its Mate still works on, not handed over, keeps its
       links,
     });
     const accept = card.presses.some(({ act }) => act === "accept-draft" || act === "accept-merge");
-    const tile = card.links === "reading" ? undefined : card.links?.parts[0];
-    return `${tile?.address === undefined ? "no open" : "open"}, ${accept ? "accept" : "no accept"}`;
+    const app = card.links?.parts[0];
+    return `${app?.address === undefined ? "no open" : "open"}, ${accept ? "accept" : "no accept"}`;
   };
   const ready: Parameters<typeof navigationStandingLiteral>[2] = {
     ...standingLiterals.ready,
@@ -3122,8 +3105,8 @@ it("WSA-NOTHING-MOVED: A checked change main already holds whole says so with Dr
   expect(seen("clean").presses).toEqual(["update-preview"]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | return { lead: `${part} didn’t build` }; → return { whole: `${part} didn’t build` };
-it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did not build on its folded row, and leaves it to that part's tile on the open card, which would say it twice; breaks: a folded card hides which part failed, or the open one says it under the tile that says it", () => {
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |         return { whole, lead: whole }; →         return { lead: whole };
+it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did not build, on its open card and on its folded row alike; breaks: a card with several parts says only that something failed", () => {
   const build = {
     ...acceptingPreviewBuild,
     state: "failed",
@@ -3148,7 +3131,7 @@ it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did n
     { called: new Set() },
   );
   const { wrong, short } = cardFrom(standingLiterals.failed, "dana", links);
-  expect([wrong, short?.wrong]).toEqual([undefined, "api didn’t build"]);
+  expect([wrong, short?.wrong]).toEqual(["api didn’t build", "api didn’t build"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeNow.ts | if (work.mateAsks === true) return → if (work.at === "draft" && work.mateAsks === true) return

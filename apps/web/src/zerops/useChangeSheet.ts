@@ -103,12 +103,12 @@ export const UNREAD_CHANGE_SHEET: ChangeSheetSources = {
 };
 const UNREAD_SHEET = Atom.make<ChangeSheetSources>(UNREAD_CHANGE_SHEET);
 
-/** What a change's sheet stands in with while its record is read: its steps' rows, its tiles and its foot. */
+/** What a change's sheet stands in with while its record is read: its steps' rows, what opens it and its foot. */
 export interface ChangeReadingShape {
   /** Each step's row: a line, or the reader's step with its press. */
   readonly rows: ReadonlyArray<"line" | "press">;
-  /** Its card holds a row of tiles (where it runs), or their room while they are read. */
-  readonly tiles: boolean;
+  /** It runs somewhere: its Open stands at the foot, or with none under its path. */
+  readonly opens: boolean;
   /** Its card's press stands at its foot. */
   readonly foot: boolean;
   /** Who asked for it, beside its title, and its Mate (`AskedBy`). */
@@ -162,7 +162,7 @@ export function useChangeReadingShape(target: ChangeSheetTarget): ChangeReadingS
       // On its own page the reader's step draws its presses in its row (`LineStep`); another's
       // stands as a line, as the reader's does over a foot.
       rows: verdict.steps.map((item) => (item.kind === "person" ? "press" : "line")),
-      tiles: links === "reading" || (links !== undefined && links.parts.length > 0),
+      opens: links !== undefined && links.parts.length > 0,
       foot: press !== undefined && verdict.process.crew?.run === undefined,
       asker: verdict.asker,
       mate: sources.mate,

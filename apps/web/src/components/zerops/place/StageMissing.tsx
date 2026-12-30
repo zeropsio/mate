@@ -3,13 +3,12 @@ import type { ReactNode } from "react";
 
 import { PageRow } from "~/components/settingsNext/pageRows";
 import { Badge } from "~/components/ui/badge";
-import { useIsMobile } from "~/hooks/useMediaQuery";
 import { Button } from "~/components/ui/button";
 import { PROJECT_BEING_DELETED, STAGE_SETTING_UP } from "@t3tools/client-runtime/zerops";
 
 import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
 
-import { ProjectPlaceRow } from "../project/ProjectPlaceRow";
+import { PlaceTile, ProjectPlaceRow } from "../project/ProjectPlaceRow";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 export const STAGE_MISSING_WORDS = {
@@ -95,8 +94,7 @@ export function StageMissing({
 }
 
 /**
- * The project page's row for a Stage it has none of: a hollow dot, Stage, that it is optional
- * (on a phone under the name), and *Add a Stage* at the row's end; then, from the confirm's press
+ * The project page's row for a Stage it has none of: Stage, under it that it is optional, and *Add a Stage* at the row's end; then, from the confirm's press
  * until HQ holds it, its setting-up row in the same place, which opens its steps.
  */
 export function FirstStageSeat({
@@ -113,7 +111,6 @@ export function FirstStageSeat({
   /** Its seat's name, as the setting-up row says it. */
   readonly name: string;
 } & Omit<Parameters<typeof StageMissing>[0], "adding">) {
-  const phone = useIsMobile();
   if (adding)
     return (
       <ProjectPlaceRow
@@ -139,7 +136,6 @@ export function FirstStageSeat({
   return (
     <div data-zerops-missing-place="">
       <PageRow
-        badges={phone ? undefined : words}
         end={
           onAdd === undefined || blocked !== undefined ? undefined : (
             <Tooltip>
@@ -151,7 +147,8 @@ export function FirstStageSeat({
             </Tooltip>
           )
         }
-        line={phone ? words : undefined}
+        lead={<PlaceTile kind="stage" />}
+        line={words}
         title={STAGE_MISSING_WORDS.name}
       />
     </div>

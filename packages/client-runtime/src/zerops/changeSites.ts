@@ -4,10 +4,10 @@
  * none once it is merged or closed (a merged one's card opens those copies while they answer, then
  * main's previews, `mergedCardLinks`), with every
  * affected part of it in order, the change's entry part first. Its card and its sheet show every
- * one with an address as the same tiles (`changeCardLinks`); while its Accept builds, the copy
+ * one with an address behind the same button (`changeCardLinks`); while its Accept builds, the copy
  * that still runs beside the build, and where that failed, the part that did not build. A part
  * opens only where it runs the change's code now: one that builds or did not build offers nothing
- * to open, so no tile points at something not built yet. The runs come from its Mate's runs report (zcp
+ * to open, so nothing points at something not built yet. The runs come from its Mate's runs report (zcp
  * `docs/spec-mate.md` §2.8e): those the change changed, and its callers that run as on main beside
  * them. Each opens where every address opens, where opening an asleep one wakes it. A Mate's own
  * main's previews are judged against main's head (`mateMainSites`): with a Stage's doors
@@ -51,7 +51,7 @@ export interface PartBuild {
 /** One part a change runs on: its name, how it stands and where. */
 export interface ChangePart {
   readonly key: string;
-  /** The part as people read it (`partName`): what its tile reads. */
+  /** The part as people read it (`partName`): what its line reads. */
   readonly name: string;
   readonly mark: ChangePartMark;
   /** How it stands, in words beside its mark; none where nothing reports it. */
@@ -83,7 +83,7 @@ export interface ChangePart {
 
 /** Where a place's part answers, and the page that lists it (`ChangePart.addresses`). */
 export interface PartAddresses {
-  /** Its addresses, the one its tile opens first. */
+  /** Its addresses, the one opened first. */
   readonly all: ReadonlyArray<{ readonly url: string; readonly host: string }>;
   /** The Zerops project of its place, whose Addresses page lists them all. */
   readonly projectId: string;
@@ -91,7 +91,7 @@ export interface PartAddresses {
 
 /**
  * The place a part runs in: a Draft's dev copy, a change's preview, a Mate's main's preview, Stage
- * or Production. Infrastructure, never a tile's word: a tile names its service.
+ * or Production. Infrastructure, never a part's word: a part names its service.
  */
 export type ChangePlace = "draft" | "preview" | "main" | "stage" | "production";
 
@@ -140,7 +140,6 @@ export function stageBehindRepos(stage: StageHold | undefined): ReadonlyArray<st
 }
 
 export const CHANGE_SITES_WORDS = {
-  wakeAndOpen: "Wakes and opens beside the chat",
   building: "Building",
   running: "Running",
   /** A part that runs with no address of its own while its public address is on its way. */
@@ -160,12 +159,14 @@ export const CHANGE_SITES_WORDS = {
   stopped: "Stopped",
   /** A part stopped that wakes on use: opening it, or a Draft taking its pool. */
   asleep: "Asleep",
-  /** Over the parts a change changed that its row of tiles had no room for, behind its `+N`. */
-  alsoChanged: "Also changed",
-  /** Over the parts a change brings along unchanged, behind its row's `+N`. */
-  beside: "Unchanged, runs beside it",
-  /** A place's page that lists every address it answers at, where a pop of tiles leads. */
+  /** Over the parts a change changed, in the list behind its Open. */
+  changedHere: "Changed here",
+  /** Over the parts a change brings along unchanged, under them. */
+  beside: "Runs beside it",
+  /** A place's page that lists every address it answers at. */
   addressesHome: "Domains and addresses",
+  /** The way there, on a place's row and at the end of its apps' list. */
+  manage: "Manage domains",
 } as const;
 
 const MARK: Readonly<
@@ -209,7 +210,7 @@ export interface RunStanding {
 /**
  * How a run of a change's copy stands: as any run, except that one asleep with no address has
  * nothing a person opens to wake it (a worker-only copy, or a dev server stopped), so it reads
- * stopped and its tile starts it. zcp's runs say `asleep` for a stopped pool and for stopped
+ * stopped and a press starts it. zcp's runs say `asleep` for a stopped pool and for stopped
  * processes alike; the press that starts it does both, so the word holds for both.
  */
 function copyRunStanding(run: HqRun): RunStanding {
@@ -242,7 +243,7 @@ function servedStanding(run: HqRun): RunStanding {
  * How a main's preview stands against the commit asked of it (`stageHeads`): its activity is its
  * run's own state, never the gap (state synthesis 12-19, #1194). One that builds while a version it
  * ran before still serves keeps that version open and says so; one that runs another commit with
- * nothing building is behind main. The one verdict a Mate's main preview's tiles read.
+ * nothing building is behind main. The one verdict a Mate's main preview's parts read.
  */
 function mainRunStanding(run: HqRun, heads: ReadonlyMap<string, string>): RunStanding {
   const standing = runStanding(run);
@@ -287,7 +288,7 @@ export const runsAtDoors = (
  * every stage service with code in the Mate's project; one main no longer declares (a part a merged
  * change took out, its services waiting for the person's word to delete them) is none of main's
  * parts, and judged against main's head it would read as building main forever. The one answer of
- * which parts main's preview has, which its next release's tiles and its building mark read.
+ * which parts main's preview has, which its next release's parts and its building mark read.
  */
 export function mainPreviewRuns(
   runs: ReadonlyArray<HqRun> | undefined,
@@ -330,13 +331,13 @@ export function mainPreviewBuilds(runs: ReadonlyArray<HqRun> | undefined): boole
 }
 
 /**
- * One run as its tile draws it, opening only while it serves what is asked of it (`RunStanding`).
- * One that runs with no address of its own keeps its tile: a change's part never leaves its card
+ * One run as its part is drawn, opening only while it serves what is asked of it (`RunStanding`).
+ * One that runs with no address of its own keeps its part: a change's part never leaves its card
  * for having nothing to open. It says it has no public address yet only while its service's
  * public address is on its way (`awaitsAddress`); a worker or an internal API serves none by
- * design, and says it runs. One zcp cannot tell of (`unknown`) keeps its tile,
+ * design, and says it runs. One zcp cannot tell of (`unknown`) keeps its part,
  * quiet, and opens only where it has an address: zcp reports every run so while one of its own
- * reads fails, and a row whose tiles all left for that gap would empty and fill again with each
+ * reads fails, and a list whose parts all left for that gap would empty and fill again with each
  * report.
  */
 function runPart(
@@ -420,7 +421,7 @@ const copyPlace = (
 };
 
 /**
- * A stopped Mate's tiles (`matesStopped`): its runs report is what it last told HQ before it
+ * A stopped Mate's parts (`matesStopped`): its runs report is what it last told HQ before it
  * stopped, so none of its parts runs, opens or wakes until the Mate starts, and each says it is
  * stopped. A part that did not build keeps saying so: that is its build's record, not its run's.
  */
@@ -441,7 +442,7 @@ export interface CardPart extends ChangePart {
 
 /**
  * What a change's card and its sheet show of where it runs (HQ's protocol, Change standing:
- * `open`), as tiles, one per affected part in one order whatever its state (`inPartOrder`), each
+ * `open`), one per affected part in one order whatever its state (`inPartOrder`), each
  * changed or a caller:
  * every part of the copy HQ's `open` offers that has an address, or where none has one, each part
  * of the copy that runs, in its state, and of a Preview each part its build names besides
@@ -512,7 +513,7 @@ function callersFirst<Part>(
 }
 
 /**
- * What orders a change's tiles (`changeCardLinks`): the application's front door (HQ's
+ * What orders a change's parts (`changeCardLinks`): the application's front door (HQ's
  * `frontDoor`, a part's name), and the parts another part calls (`calledParts`).
  */
 export interface PartOrder {
@@ -521,7 +522,7 @@ export interface PartOrder {
 }
 
 /**
- * A tile of a change's row with the part it is of (`HqRun.part`, the hostname of the part's
+ * A part as a change's card lists it, with the part it is of (`HqRun.part`, the hostname of the part's
  * main's preview).
  */
 interface Seat {
@@ -530,7 +531,7 @@ interface Seat {
 }
 
 /**
- * A change's tiles in their one order, whatever its state: its copy's runs, its check's steps
+ * A change's parts in their one order, whatever its state: its copy's runs, its check's steps
  * and results, and its Preview's runs each come in their own order (HQ's report's, the order the
  * Mate built them in), so a row drawn in theirs reorders as its change moves. The order rests only
  * on what no state changes: the application's front door, then each part before the parts it
@@ -566,7 +567,7 @@ function partOrder(order: PartOrder): (left: string, right: string) => number {
  * those it builds as changed, as its Mate stated them (`selection`), else every part of each
  * repository it covers that its Mate runs a main's preview of; then the parts its results name (a
  * caller among them), then its steps'. A part its build names before its preview reports a run
- * keeps its tile from the build's start. Once its results name what it built, those are its parts:
+ * keeps its place from the build's start. Once its results name what it built, those are its parts:
  * a part of the same repository it did not touch has no preview of the change to open.
  */
 function buildParts(
@@ -591,9 +592,9 @@ function buildParts(
 }
 
 /**
- * The parts of a build, each once: the copy's tiles it keeps the seats of (`seats`), then each
+ * The parts of a build, each once: the copy's parts it keeps the seats of (`seats`), then each
  * part the build names (`buildParts`). While the build runs, a part whose copy still serves or
- * stopped keeps the copy's tile, which opens or starts it, and a part nothing says of yet builds;
+ * stopped keeps the copy's part, which opens or starts it, and a part nothing says of yet builds;
  * once it failed, every part but the one that did not build is off.
  */
 function buildTiles(
@@ -610,7 +611,7 @@ function buildTiles(
   };
   for (const seat of seats) place(seat.tile.name, seat.part, seat.tile.changed);
   // The copy that runs stays until the new Preview is up (zcp releases a Draft's dev copies only at
-  // the take): its tile keeps opening it, the card's step telling the build beside it.
+  // the take): its part keeps opening it, the card's step telling the build beside it.
   const kept = new Map(
     running
       ? seats.flatMap(({ tile }) =>
@@ -650,7 +651,7 @@ function buildTiles(
 const reportedName = (run: HqRun): string | undefined =>
   run.pages !== undefined && "pages" in run.pages ? run.pages.name : undefined;
 
-/** A run a change's card draws a tile of: whether the change changed it, or it stands beside its copy. */
+/** A run a change's card lists as a part: whether the change changed it, or it stands beside its copy. */
 interface CardService {
   readonly run: HqRun;
   readonly changed: boolean;
@@ -658,7 +659,7 @@ interface CardService {
 }
 
 /**
- * A change's tiles over the runs it stands on: one per offer (`linkOffers`), its name and page, each
+ * A change's parts over the runs it stands on: one per offer (`linkOffers`), its name and page, each
  * in its run's state (`standingOf`). What a press selects first is the revision's own Try (`tries`).
  */
 function offerSeats(
@@ -740,7 +741,7 @@ export function changeCardLinks(
   runs: ReadonlyArray<HqRun> | undefined,
   /** Which of its Mate's services have a public address on its way. */
   awaitsAddress: AwaitsAddress,
-  /** What orders its tiles, the same in every state (`inPartOrder`). */
+  /** What orders its parts, the same in every state (`inPartOrder`). */
   order: PartOrder,
 ): ChangeCardLinks {
   const build = change.previewBuild;
@@ -776,7 +777,7 @@ export function changeCardLinks(
       awaitsAddress,
       runs,
     );
-    // A Preview keeps a tile for each part its build names (`buildParts`) that its Mate's runs
+    // A Preview keeps a place for each part its build names (`buildParts`) that its Mate's runs
     // report holds no run of, quiet, with nothing to open: the row never drops a part it built.
     const seated = new Set(seats.map(({ part }) => partName(part)));
     const unreported =
@@ -953,7 +954,7 @@ export function copyFollow(input: {
   readonly part: string | undefined;
   /** Its Mate's main previews, once they run its merge (`mergedMainStanding` `includes`). */
   readonly mergedMain: ReadonlyArray<HqRun> | undefined;
-  /** What orders its card's tiles (`PartOrder`): a copy of no known part follows the first. */
+  /** What orders its card's parts (`PartOrder`): a copy of no known part follows the first. */
   readonly order: PartOrder;
 }): CopyFollow {
   const { change, runs, links, part } = input;
@@ -969,7 +970,7 @@ export function copyFollow(input: {
   }
   if (links.kind === "failed") return { kind: "failed" };
   if (links.kind === "none") return { kind: "gone" };
-  // The run of its part in the copy that runs now; a tile opens it only while it serves.
+  // The run of its part in the copy that runs now; it opens only while it serves.
   const hosts = new Set(
     (change.open == null ? [] : openCopyRuns(change.open, runs)).flatMap(({ run }) =>
       ofPart(run) && run.address !== undefined ? [hostOf(run.address)] : [],
@@ -981,7 +982,7 @@ export function copyFollow(input: {
 }
 
 /**
- * A Mate's main preview's tiles: one per part, each judged against main's head as a change's part
+ * A Mate's main preview's parts: one per part, each judged against main's head as a change's part
  * is against its copy, so it opens only while it runs main, the entry part before the parts it
  * calls (`calledParts`), as a place's doors stand. Its Drafts' dev copies, its crewmates' copies
  * and its changes' previews are work in progress, each its change's card's to open. None where its
@@ -1012,8 +1013,8 @@ export function mateMainSites(
       place,
       AWAITS_NONE,
     );
-    // Its tiles are what it opens: one that runs with no address opens nothing, but one behind
-    // main or updating keeps its tile to say so.
+    // Its parts are what it opens: one that runs with no address opens nothing, but one behind
+    // main or updating keeps its part to say so.
     const held =
       part.words === CHANGE_SITES_WORDS.behindMain || part.words === CHANGE_SITES_WORDS.updating;
     if (part.address !== undefined || part.mark !== "running" || held) parts.push(part);
@@ -1075,7 +1076,7 @@ export function withBuilds(
  * for, where there is one. Each stands as the platform answers for its service: running where it
  * serves, quiet where the platform cannot tell (a service starting, one running a process of its
  * own). The front door leads, then the entry part before the parts it calls, as a change's build
- * tiles stand: never the order of the services' names. Each part carries every address its service
+ * parts stand: never the order of the services' names. Each part carries every address its service
  * answers at (`every`), its door's first.
  */
 export function placeSites(
@@ -1246,7 +1247,7 @@ export function turnParts(
   place: PartPlace | undefined,
   /** The services the conversation's change cards draw as their parts (`changeCardLinks`). */
   drawn: ReadonlySet<string>,
-  /** The Mate's main preview's tiles (`mateMainSites`); none while they are unread. */
+  /** The Mate's main preview's parts (`mateMainSites`); none while they are unread. */
   mains?: ReadonlyArray<ChangePart> | undefined,
 ): ReadonlyArray<TurnPart> {
   return services.flatMap((service): ReadonlyArray<TurnPart> => {

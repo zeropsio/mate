@@ -494,7 +494,7 @@ function ReleaseTray({
       {/* It opens to the height the card asks for: shut, the card would give its own up to it. */}
       <CollapsiblePanel className="flex min-h-0 flex-col data-starting-style:*:shrink-0 max-sm:flex-auto">
         <ReleaseTrayContext value={tray}>
-          {/* A site opened beside the chat from its tiles closes the panel, so it shows. */}
+          {/* A site opened beside the chat from it closes the panel, so it shows. */}
           <LeaveDialogContext value={onClose}>
             {card({ tag: opens.kind === "card" ? opens.tag : undefined, close: onClose, onChange })}
           </LeaveDialogContext>

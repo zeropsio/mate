@@ -1917,7 +1917,7 @@ function releaseStepViews(
         presses: release.failedReads ?? [],
       });
     }
-    // Its Live step only says where: the sheet's head draws production's tiles, the way in.
+    // Its Live step only says where: the sheet's head opens production, the way in.
     if (fact.name === "live")
       return fact.state === "done"
         ? step(fact.name, "done", act, { time })

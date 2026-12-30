@@ -1,7 +1,7 @@
 /**
  * The pages a change is reviewed by on the canvas: each page its card offers to open of a part it
  * changed (its front door where it changed none a person opens), as the change makes it and as it
- * is now. "As the change makes it" is the address its card's tile opens; "now" is the same path of
+ * is now. "As the change makes it" is the address its card's Open opens; "now" is the same path of
  * the same part where its Mate's merged app runs it, else on Stage (`liveAt`). Nothing is guessed:
  * a part nothing runs merged has no "now", and the canvas says so.
  */
@@ -34,9 +34,9 @@ export interface ReviewSide {
 
 export interface ReviewPage {
   readonly key: string;
-  /** What its tile reads on the change's card. */
+  /** Its part's name on the change's card. */
   readonly name: string;
-  /** Its path on its part, as the card's tile opens it. */
+  /** Its path on its part, as the card opens it. */
   readonly path: string;
   readonly now: ReviewSide;
   readonly change: ReviewSide;
@@ -65,7 +65,7 @@ export function reviewPages(input: {
   readonly mateProjectId: string | undefined;
 }): ReadonlyArray<ReviewPage> {
   const { links, addresses } = input;
-  // Merged, its tiles are main's own: there is no before and after left to stand beside each other.
+  // Merged, its parts are main's own: there is no before and after left to stand beside each other.
   if (links === undefined || links.kind !== "copy" || links.place === "main") return [];
   const opened = links.parts.flatMap((part) =>
     part.address === undefined ? [] : [{ ...part, address: part.address }],

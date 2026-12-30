@@ -1,7 +1,7 @@
 /**
  * The way from a change to its pages on the canvas (`ReviewCanvas`). Whoever draws the change's
- * card stands it in `ChangeOnCanvas` with what the card already knows, and the card's row of tiles
- * offers the one press beside them (`OnCanvasPress`). The canvas itself stands once, where the
+ * card stands it in `ChangeOnCanvas` with what the card already knows, and the card's ··· offers it
+ * (`useOnCanvas`). The canvas itself stands once, where the
  * conversation's view stands it (`ChangeCanvasHost`) with the application's addresses it already
  * reads; it takes the window over the conversation. Where no host stands (a change's page outside a
  * conversation), or the change runs no page a person opens, no press is offered: never a dead one.
@@ -19,10 +19,7 @@ import {
 } from "react";
 import { create } from "zustand";
 
-import { DesignIcon } from "~/components/Icons";
-import { Button } from "~/components/ui/button";
 import { Dialog, DialogPopup } from "~/components/ui/dialog";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import type { ReviewCanvasProps } from "./ReviewCanvas";
 import { reviewPages, reviewsOnCanvas } from "./reviewPages.logic";
@@ -67,16 +64,23 @@ const useCanvasStand = create<CanvasStandState>()((set) => ({
 
 const OnCanvasContext = createContext<(() => void) | undefined>(undefined);
 
-/** Round a change's card: its tiles' row offers the change's pages on the canvas. */
+/** Round a change's card: its ··· offers the change's pages on the canvas. */
 export function ChangeOnCanvas({
   children,
   ...change
 }: ChangeForCanvas & { readonly children: ReactNode }) {
-  const hosted = useCanvasStand((state) => state.hosts > 0);
-  const offered = hosted && reviewsOnCanvas(change.links);
-  const press = offered ? () => useCanvasStand.getState().show(change) : undefined;
-  return <OnCanvasContext value={press}>{children}</OnCanvasContext>;
+  const hosted = useCanvasHosted();
+  return (
+    <OnCanvasContext value={hosted ? showOnCanvas(change) : undefined}>{children}</OnCanvasContext>
+  );
 }
+
+/** Whether a conversation's view stands the canvas now: without one, no press to it is offered. */
+export const useCanvasHosted = (): boolean => useCanvasStand((state) => state.hosts > 0);
+
+/** Stands a change's pages on the canvas; none where it runs no page a person opens. */
+export const showOnCanvas = (change: ChangeForCanvas): (() => void) | undefined =>
+  reviewsOnCanvas(change.links) ? () => useCanvasStand.getState().show(change) : undefined;
 
 /**
  * Where the canvas stands: once per conversation view, which gives the application's addresses
@@ -146,21 +150,3 @@ export const ON_CANVAS_WORD = "On the canvas";
 
 /** Stands the change's pages on the canvas; nothing where no canvas can stand or nothing runs. */
 export const useOnCanvas = (): (() => void) | undefined => use(OnCanvasContext);
-
-/** The press beside a change's tiles; nothing where `useOnCanvas` offers nothing. */
-export function OnCanvasPress() {
-  const onCanvas = useOnCanvas();
-  if (onCanvas === undefined) return null;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button aria-label={ON_CANVAS_WORD} onClick={onCanvas} size="icon-xs" variant="ghost" />
-        }
-      >
-        <DesignIcon aria-hidden="true" />
-      </TooltipTrigger>
-      <TooltipPopup>{ON_CANVAS_WORD}</TooltipPopup>
-    </Tooltip>
-  );
-}

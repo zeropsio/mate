@@ -2,8 +2,11 @@
  * The change card's one seat: a single press, the same element from the first request until the work
  * is live, which says what happens on itself. It waits dimmed, turns once pressed, runs a check
  * with its steps, its clock and its line, becomes Merge, then the release, and nothing beside it
- * moves. After it the quiet ask to change it keeps its own place, and what else there is to know
- * stands beside them (`CardWords`), or on a narrow card beside the path's marks.
+ * moves. While its Mate works on it, a wide card's seat says so in the same box, flat, in place of
+ * a press nobody can make. After it the quiet ask to change it keeps its own place (its icon on a
+ * phone's card), then what opens the work itself (`opens`), so what can be done with it stands
+ * together; what else there is to know stands beside them (`CardWords`), or on a narrow card beside
+ * its stop.
  */
 import { PROCESS_PRESS_WORDS, STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
@@ -16,7 +19,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { ProcessAct } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { releaseLine } from "@t3tools/client-runtime/zerops/work/releaseSteps";
-import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, MessageCircleIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -58,7 +61,8 @@ function SeatEnd({
   return (
     <span
       className={cn(
-        "flex shrink-0 justify-end overflow-hidden transition-[width,opacity] duration-260 ease-out-strong motion-reduce:transition-none",
+        // Cut past its own edges only: a dot on a press's corner stands over them.
+        "flex shrink-0 justify-end overflow-clip [overflow-clip-margin:0.25rem] transition-[width,opacity] duration-260 ease-out-strong motion-reduce:transition-none",
         open ? width : "w-0 opacity-0",
       )}
       inert={!open}
@@ -134,9 +138,23 @@ const lookOf = (press: DrawnPress, { mergeAsking }: ChangeCardModel): "primary" 
     ? "primary"
     : "secondary";
 
+/**
+ * What its Mate does now, where the seat holds a press nobody can make: the seat says it, so the
+ * line beside it does not.
+ */
+export const seatSaysWork = (
+  { status, press }: ChangeCardModel,
+  presses: ReadonlyArray<CardPress>,
+): string | undefined =>
+  status?.who?.at === "work" && presses.length === 0 && press !== undefined && "held" in press
+    ? status.says
+    : undefined;
+
 export function ChangeSeat({
   model,
   open,
+  opens,
+  opened = false,
   mate,
   presses,
   ask,
@@ -151,6 +169,10 @@ export function ChangeSeat({
   readonly model: ChangeCardModel;
   /** The card holds a press: gone with the last step, the seat keeps its words as its room folds. */
   readonly open: boolean;
+  /** What opens the work where it runs (`OpenApp`), the last of its presses. */
+  readonly opens?: ReactNode;
+  /** It runs somewhere now; gone, its press stands while its room folds. */
+  readonly opened?: boolean;
   /** Who is asked to change it. */
   readonly mate: string;
   /** The reader's presses at this stop, the one the seat takes first. */
@@ -185,6 +207,9 @@ export function ChangeSeat({
     (press !== undefined && "runs" in press ? press.runs : undefined) ??
     lead?.label ??
     (press !== undefined && "held" in press ? press.held : undefined);
+  const works = docked ? undefined : seatSaysWork(model, presses);
+  // A sheet's foot with nothing to open has the room for the ask's word at every width.
+  const worded = docked && !opened;
   const [said, setSaid] = useState(says ?? "");
   if (says !== undefined && says !== said) setSaid(says);
   // Counted steps are the line's own parts: figures beside them would say them twice.
@@ -203,9 +228,14 @@ export function ChangeSeat({
     <div className="flex min-w-0 items-center" data-change-seat="">
       <span
         className={cn(
-          "flex min-w-0 flex-1 items-center",
-          docked ? "@md:w-52 @md:flex-none" : "@2xl:w-52 @2xl:flex-none",
+          "flex min-w-0 items-center",
+          !open
+            ? "w-0 overflow-hidden opacity-0"
+            : docked
+              ? "flex-1 @md:w-52 @md:flex-none"
+              : "flex-1 @2xl:w-52 @2xl:flex-none",
         )}
+        inert={!open}
       >
         <PressTip does={turning === undefined && run === undefined ? lead?.does : undefined}>
           <Button
@@ -218,7 +248,7 @@ export function ChangeSeat({
             variant={
               turning !== undefined
                 ? "primary"
-                : run !== undefined
+                : run !== undefined || works !== undefined
                   ? "run"
                   : lead === undefined
                     ? "secondary"
@@ -240,11 +270,21 @@ export function ChangeSeat({
                 // of the one line that shows.
                 run !== undefined &&
                   "h-lh flex-1 flex-wrap content-start overflow-hidden text-line text-foreground tabular-nums",
+                // What a Mate does starts where a check's words do.
+                works !== undefined && "@2xl:flex-1 @2xl:text-line",
               )}
             >
               {/* A count that moves on is the same words still: only its figure changes. */}
-              <Swap className="flex min-w-0" value={said.replace(/\d+ of/u, "of")}>
-                <span className="block truncate">{said}</span>
+              <Swap className="flex min-w-0" value={works ?? said.replace(/\d+ of/u, "of")}>
+                {works === undefined ? (
+                  <span className="block truncate">{said}</span>
+                ) : (
+                  <>
+                    <span className="hidden truncate text-foreground @2xl:block">{works}</span>
+                    {/* A narrow card says it beside its stop: here the press it waits for, held. */}
+                    <span className="block truncate text-muted-foreground @2xl:hidden">{said}</span>
+                  </>
+                )}
               </Swap>
               {total === undefined ? null : (
                 <span className="sr-only">{`${String(done)} of ${String(total)}`}</span>
@@ -295,12 +335,23 @@ export function ChangeSeat({
           </Menu>
         </SeatEnd>
       </span>
-      <SeatEnd open={open && model.reply !== undefined} width="w-28 pointer-coarse:w-32 phone:w-34">
+      <SeatEnd
+        open={open && model.reply !== undefined}
+        width={
+          worded
+            ? "w-28 pointer-coarse:w-32 phone:w-34"
+            : "w-28 pointer-coarse:w-32 @max-md:w-10 @max-md:pointer-coarse:w-13"
+        }
+      >
         <PressTip does={ask?.does}>
           <Button
             aria-disabled={(ask !== undefined && heldPress(ask)) || undefined}
             aria-label={PROCESS_PRESS_WORDS.askToChangeDraft(mate).label}
-            className="w-26 shrink-0 pointer-coarse:w-30 phone:w-32"
+            className={
+              worded
+                ? "w-26 shrink-0 pointer-coarse:w-30 phone:w-32"
+                : "w-26 shrink-0 pointer-coarse:w-30 @max-md:w-8 @max-md:pointer-coarse:w-11"
+            }
             disabled={!asks || (ask !== undefined && waitsPress(ask))}
             onClick={() => {
               if (ask !== undefined) onPress(ask);
@@ -308,26 +359,31 @@ export function ChangeSeat({
             size="seat"
             variant="soft"
           >
-            {CHANGE_CARD_WORDS.askToChange}
+            {worded ? (
+              CHANGE_CARD_WORDS.askToChange
+            ) : (
+              <>
+                <span className="@max-md:hidden">{CHANGE_CARD_WORDS.askToChange}</span>
+                {/* On a phone's card the three stand on one line: the ask by its icon. */}
+                <MessageCircleIcon aria-hidden="true" className="hidden @max-md:block" />
+              </>
+            )}
           </Button>
         </PressTip>
       </SeatEnd>
+      <span className={cn("flex", !open && "-ms-2")}>
+        <SeatEnd open={opened} width="w-30 pointer-coarse:w-35">
+          {opens}
+        </SeatEnd>
+      </span>
       <span className="hidden min-w-0 flex-1 ps-4 @2xl:flex">{open ? children : null}</span>
     </div>
   );
 }
 
-/** The name of where it stands, or on a move the way it goes, beside the marks of a narrow card. */
-function restWords(model: ChangeCardModel): { readonly words: string; readonly ready: boolean } {
-  const { press, stop, toward } = model;
-  if (toward !== undefined)
-    return { words: `${STOP_WORDS[stop]} → ${STOP_WORDS[toward]}`, ready: false };
-  if (press !== undefined && "offers" in press && stop < 2)
-    return {
-      words: stop === 0 ? CHANGE_CARD_WORDS.toAccept : CHANGE_CARD_WORDS.toMerge,
-      ready: true,
-    };
-  return { words: STOP_WORDS[stop], ready: false };
+/** The name of where it stands, or on a move the way it goes, beside the stop of a narrow card. */
+function restWords({ stop, toward }: ChangeCardModel): string {
+  return toward === undefined ? STOP_WORDS[stop] : `${STOP_WORDS[stop]} → ${STOP_WORDS[toward]}`;
 }
 
 /**
@@ -342,9 +398,12 @@ export function CardWords({
   said,
   aimed,
   beside,
+  seated = false,
   onRelated,
 }: {
   readonly model: ChangeCardModel;
+  /** The seat beside it says what its Mate does (`seatSaysWork`). */
+  readonly seated?: boolean;
   /** Why its presses cannot be sent. */
   readonly held: string | undefined;
   /** What came of the reader's last press. */
@@ -385,11 +444,12 @@ export function CardWords({
     );
   }
   const { wrong, says, who, drafts } = status ?? {};
+  if (seated && wrong === undefined) return null;
   if (wrong === undefined && says === undefined) {
     if (beside) return null;
-    const { words, ready } = restWords(model);
+    const words = restWords(model);
     return (
-      <Line id={words} strong={ready}>
+      <Line id={words} strong>
         {words}
       </Line>
     );
@@ -438,7 +498,11 @@ export function CardWords({
 
 /** The stop the work stands at, beside the marks of a narrow path that names none. */
 export function StopName({ stop }: { readonly stop: PathStop }) {
-  return <Line id={STOP_WORDS[stop]}>{STOP_WORDS[stop]}</Line>;
+  return (
+    <Line id={STOP_WORDS[stop]} strong>
+      {STOP_WORDS[stop]}
+    </Line>
+  );
 }
 
 /** The line itself: its words take the place of the last ones once the mark has moved. */

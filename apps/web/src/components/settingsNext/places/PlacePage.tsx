@@ -243,7 +243,10 @@ export function PlacePageView({
   /** What a Zerops place does (`usePlaceWork`); none on a Git Stage, or while its flow is read. */
   readonly work?: PlaceWorkParts | undefined;
 }) {
-  const top = row === undefined ? null : <PageTop back={backToProject(groupId)} name={row.name} />;
+  const top =
+    row === undefined ? null : (
+      <PageTop back={backToProject(groupId)} name={row.name} press={work?.opens} />
+    );
   if (row === undefined)
     return (
       <PageBody data-place-page="">

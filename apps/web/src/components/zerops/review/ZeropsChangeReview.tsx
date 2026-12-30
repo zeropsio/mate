@@ -1,5 +1,5 @@
 import { useHourClock } from "../../../hooks/useHourClock";
-import { ChangeOnCanvas } from "../designs/review/ChangeOnCanvas";
+import { ON_CANVAS_WORD, showOnCanvas, useCanvasHosted } from "../designs/review/ChangeOnCanvas";
 import { RECONNECT_GITHUB } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   changeSheetOf,
@@ -426,7 +426,7 @@ export interface ChangeReviewViewProps {
     | {
         readonly appId: string;
         readonly face: ChangeTokenFace;
-        /** Its steps and tiles as the sheet will draw them, where the page lists it. */
+        /** Its steps and what opens it as the sheet will draw them, where the page lists it. */
         readonly shape?: ChangeReadingShape | undefined;
       }
     | undefined;
@@ -580,6 +580,7 @@ export function ChangeReviewView({
   const sheetWide = useReviewWide();
   const wide = sheetWide?.wide === true && frame !== "page";
   const appName = useProjectName(detail?.change.appId ?? props.known?.appId);
+  const canvasHosted = useCanvasHosted();
   // What its card's path says of its application, as its card in the conversation says it.
   const cardFacts = useMemo(
     () => ({
@@ -663,7 +664,10 @@ export function ChangeReviewView({
               worker={undefined}
               waits={false}
             />
-            {props.known.shape?.tiles === true ? <div className="h-7 pointer-coarse:h-9" /> : null}
+            {/* At its foot it has the presses' own room (`ReadingSteps`). */}
+            {props.known.shape?.opens === true && (frame === "page" || !props.known.shape.foot) ? (
+              <div className="h-8 pointer-coarse:h-11" />
+            ) : null}
             <WorkSheetNow>
               <ReadingSteps
                 foot={props.known.shape?.foot === true}
@@ -1100,8 +1104,22 @@ export function ChangeReviewView({
       )}
     </>
   );
-  const menu =
-    offeredDrop === undefined
+  // Its pages on the canvas, as on its card in the conversation: offered where a conversation's
+  // view stands the canvas; its notes are asked from the card.
+  const onCanvas = !canvasHosted
+    ? undefined
+    : showOnCanvas({
+        appId: change.appId,
+        links: cardFacts.links,
+        mate: mateName,
+        mateProjectId: change.mateProjectId,
+        number: change.number,
+        onAsk: props.onAskChange && ((message) => props.onAskChange?.(message)),
+        title: change.title,
+      });
+  const menu = [
+    ...(onCanvas === undefined ? [] : [{ label: ON_CANVAS_WORD, onPress: onCanvas }]),
+    ...(offeredDrop === undefined
       ? []
       : [
           {
@@ -1110,7 +1128,8 @@ export function ChangeReviewView({
             destructive: true,
             onPress: () => setConfirmation(offeredDrop),
           },
-        ];
+        ]),
+  ];
   // Where it touches several repositories, its files and history are read one repository at a time.
   const repoChoice =
     props.repoChoice === undefined ? null : (
@@ -1345,41 +1364,29 @@ export function ChangeReviewView({
         {note}
       </>
     ) : (
-      // Its pages on the canvas, from its tiles' one press, as on its card in the conversation:
-      // offered where a conversation's view stands the canvas; its notes are asked from the card.
-      <ChangeOnCanvas
-        appId={change.appId}
-        links={cardFacts.links}
-        mate={mateName}
-        mateProjectId={change.mateProjectId}
+      <ChangeCardExpanded
+        asksMerge={props.asksMerge}
+        facts={cardFacts}
+        note={note}
         number={change.number}
-        onAsk={props.onAskChange && ((message) => props.onAskChange?.(message))}
-        title={change.title}
-      >
-        <ChangeCardExpanded
-          asksMerge={props.asksMerge}
-          facts={cardFacts}
-          note={note}
-          number={change.number}
-          onPress={onProcessPress}
-          pressing={writeDisabled}
-          standingOf={standingOf}
-          process={process}
-          reader={reader}
-          steps={(run, yours) => (
-            <ProcessLine
-              onPress={onProcessPress}
-              process={process}
-              reader={reader}
-              run={run}
-              under={crewBuilt}
-              writing={writeDisabled}
-              held={writeHeld}
-              yours={yours}
-            />
-          )}
-        />
-      </ChangeOnCanvas>
+        onPress={onProcessPress}
+        pressing={writeDisabled}
+        standingOf={standingOf}
+        process={process}
+        reader={reader}
+        steps={(run, yours) => (
+          <ProcessLine
+            onPress={onProcessPress}
+            process={process}
+            reader={reader}
+            run={run}
+            under={crewBuilt}
+            writing={writeDisabled}
+            held={writeHeld}
+            yours={yours}
+          />
+        )}
+      />
     );
   return (
     <WorkCardSheet {...sheet} card={cardBody}>

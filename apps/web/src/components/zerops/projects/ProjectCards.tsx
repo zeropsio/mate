@@ -1200,10 +1200,10 @@ function ProjectCardView<T>({
             {quiet === undefined ? null : <CardQuietLine words={quiet} />}
             <ProjectCreditLine projectIds={flowProjectIds(entry.flow)} />
           </header>
-          {/* Its places, a line each, hugging its name; a finger's lines stand 36 px apart, each name
-          and address a 36 px touch. */}
+          {/* Its places, a line each, 36 px apart so one's Open never touches the next's; under a finger
+          each name and address is a 36 px touch. */}
           <div
-            className="mt-2 grid gap-0.5 px-1.5 pointer-coarse:gap-4 pointer-coarse:[&_[data-zerops-place-address]]:relative pointer-coarse:[&_[data-zerops-place-address]]:after:absolute pointer-coarse:[&_[data-zerops-place-address]]:after:-inset-x-1 pointer-coarse:[&_[data-zerops-place-address]]:after:-inset-y-2 pointer-coarse:[&_[data-zerops-place-name]]:relative pointer-coarse:[&_[data-zerops-place-name]]:after:absolute pointer-coarse:[&_[data-zerops-place-name]]:after:-inset-x-1 pointer-coarse:[&_[data-zerops-place-name]]:after:-inset-y-2"
+            className="mt-2 grid gap-2.5 px-1.5 pointer-coarse:gap-4 pointer-coarse:[&_[data-zerops-place-address]]:relative pointer-coarse:[&_[data-zerops-place-address]]:after:absolute pointer-coarse:[&_[data-zerops-place-address]]:after:-inset-x-1 pointer-coarse:[&_[data-zerops-place-address]]:after:-inset-y-2 pointer-coarse:[&_[data-zerops-place-name]]:relative pointer-coarse:[&_[data-zerops-place-name]]:after:absolute pointer-coarse:[&_[data-zerops-place-name]]:after:-inset-x-1 pointer-coarse:[&_[data-zerops-place-name]]:after:-inset-y-2"
             data-zerops-surface="card-places"
           >
             {production !== undefined && productionRows.own ? (
@@ -1270,9 +1270,9 @@ function ProjectCardView<T>({
 }
 
 /**
- * A place's line on its card, then its doors (`PlaceDoors`): its **Sites**, whose pop holds every
- * part's tile, where its project answers, and its Vault where it has one (`placeVaultOf`). The
- * line prints no address where its Sites door opens them.
+ * A place's line on its card, then its doors (`PlaceDoors`): its Vault where it has one
+ * (`placeVaultOf`), and the button that opens its app where its project answers, whose list also
+ * leads to its domains. The line prints no address where that button opens them.
  */
 function CardPlace({
   line,
@@ -1301,18 +1301,15 @@ function CardPlace({
       <div className="min-w-0 flex-1">
         <PlaceLine density="compact" groupId={groupId} line={line} sited={sited} />
       </div>
-      {/* Its last door's mark ends on the card's edge, as the times under it do. */}
-      <span className="-me-1.5 flex shrink-0">
-        <PlaceDoors
-          name={placeLabel(line)}
-          place={place}
-          vault={
-            vault === undefined || onVault === undefined
-              ? undefined
-              : { onOpen: () => onVault(vault) }
-          }
-        />
-      </span>
+      <PlaceDoors
+        name={placeLabel(line)}
+        place={place}
+        vault={
+          vault === undefined || onVault === undefined
+            ? undefined
+            : { onOpen: () => onVault(vault) }
+        }
+      />
     </div>
   );
 }

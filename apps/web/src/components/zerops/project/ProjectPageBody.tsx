@@ -53,10 +53,9 @@ import { ProjectMateRow } from "./ProjectMateRow";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
-import { PlaceSitesLine } from "../place/PlaceSites";
 import { FirstStageSeat, STAGE_MISSING_WORDS } from "../place/StageMissing";
 import { linesProductionFirst, productionFirst } from "./projectPage.logic";
-import { LiveSays, VersionSays, type LiveRelease } from "./PlaceSays";
+import { LiveSays, StageSays, type LiveRelease } from "./PlaceSays";
 import { ProjectDesigns } from "./ProjectDesigns";
 import { STAGE_BEHIND_WORDS, StageUpdate } from "./StageFollow";
 import { stageRowOf, type StageRowFacts } from "~/zerops/stage.logic";
@@ -244,7 +243,7 @@ function ProjectPlaces<T>({
       return facts.live === undefined ? undefined : <LiveSays live={facts.live} />;
     const stage = stageOf(projectId);
     if (line.byHand !== undefined || stage === undefined) return undefined;
-    return <VersionSays when={moment(stageRowOf(stage)?.chosenAt)} />;
+    return <StageSays when={moment(stageRowOf(stage)?.chosenAt)} />;
   };
   /** A calm Stage whose source moved past what it runs: its amber dot and words. */
   const behindOf = (line: PlaceLineData, projectId: string | undefined) =>
@@ -362,8 +361,8 @@ function ProjectPlaces<T>({
   const sited = (line: PlaceLineData, environmentId: string | undefined) =>
     environmentId !== undefined && line.git === undefined && line.nothingDeployed !== true;
   /**
-   * A place row's doors at its end, by its HQ environment (`environmentId`): Manage domains where
-   * it has sites (`sited`), and its Vault, each its own page.
+   * A place row's doors at its end, by its HQ environment (`environmentId`): Manage domains and its
+   * app's button where it has sites (`sited`), and its Vault, each its own page.
    */
   const placeDoors = (line: PlaceLineData, environmentId: string | undefined) => {
     if (environmentId === undefined || placeVaultOf(line) === undefined) return undefined;
@@ -371,7 +370,15 @@ function ProjectPlaces<T>({
       <PlaceDoors
         look="row"
         name={placeLabel(line)}
-        place={sited(line, environmentId) ? { groupId, environmentId } : undefined}
+        place={
+          sited(line, environmentId)
+            ? {
+                groupId,
+                environmentId,
+                addressable: line.dot === "running" && line.addresses.length === 0,
+              }
+            : undefined
+        }
         vault={{ link: <PlacePageLink groupId={groupId} place={environmentId} sub="vault" /> }}
       />
     );
@@ -534,16 +541,6 @@ function ProjectPlaces<T>({
             line={{ ...line, projectId: environment.id }}
             says={placeSays(line, projectId)}
             sited={sited(line, environment.id)}
-            sites={
-              sited(line, environment.id) ? (
-                <PlaceSitesLine
-                  addressable={line.dot === "running" && line.addresses.length === 0}
-                  environmentId={environment.id}
-                  groupId={groupId}
-                  name={placeLabel(line)}
-                />
-              ) : undefined
-            }
             tiles={placeVerb(line, projectId)}
             trailing={placeDoors(line, environment.id)}
           />

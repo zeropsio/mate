@@ -1717,7 +1717,7 @@ export function useReleaseSeat(
   const viewer = useZeropsSession().activeOrganization ?? undefined;
   const doors = useProjection(
     productionSitesOf,
-    // Read before the press too: its tiles take Stage's place at once, never a moment later.
+    // Read before the press too: its parts take Stage's place at once, never a moment later.
     orgId === null ? null : { orgId, appId: groupId },
     NO_SITES,
   );

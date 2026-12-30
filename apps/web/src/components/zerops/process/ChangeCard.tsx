@@ -1,13 +1,14 @@
 /**
  * A change's card under its Mate's answer (`changeCard`), three groups, the same at every width. What
  * it is and where it stands: `#N` and its title, one press that opens its detail, minimise and ···,
- * and its path (`WorkTrack`), each stop's phase in a tooltip. Where it runs: its tiles, its front door
- * first, then the parts it changed, what runs beside it behind +N (`changeCardLinks`, `ChangeTiles`).
- * What happens next (`ChangeSeat`): one press that says on itself what happens, the quiet ask beside
- * it, then the card's one line (`CardWords`); a narrow card says that line beside its path's marks.
- * Its height never moves from its first Draft until it is live: the seat always holds a press and the
- * tiles keep their row: its own copy until main runs it, then main's address, each tile's tooltip
- * saying how long its address lasts. What a press does is its tooltip; hovering, focusing or, on a
+ * and its path (`WorkTrack`), each stop's phase in a tooltip. What can be done with it stands on one
+ * line (`ChangeSeat`): one press that says on itself what happens, the quiet ask, and Open, which opens
+ * where it runs (`changeCardLinks`, `ChangeOpens`); then the card's one line (`CardWords`), which a
+ * narrow card says beside its stop. Everything starts on one of two edges: the number, the stop's
+ * mark and the press on the card's, the title and the stop's name on the title's (`LEAD`). Its
+ * height never moves from its first Draft until it is live: the seat always holds a press and Open
+ * stands at the presses' end: its own copy until main runs it, then main's address, its tooltip
+ * saying how long the address lasts. What a press does is its tooltip; hovering, focusing or, on a
  * phone, long-pressing Accept or Merge fills the path's line to where the press takes it: a hover only
  * paints. No picture: one rarely stands for the work. Minimised, it is one row. What a press does is
  * the caller's.
@@ -67,6 +68,7 @@ import {
 import {
   createContext,
   use,
+  type CSSProperties,
   useCallback,
   useLayoutEffect,
   useMemo,
@@ -82,7 +84,6 @@ import { Chip } from "~/components/ui/chip";
 import { Dot } from "~/components/ui/dot";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
 import { Progress } from "~/components/ui/progress";
-import { Skeleton } from "~/components/ui/skeleton";
 import { Spinner } from "~/components/ui/spinner";
 import { StopGlyph, type StopIndex } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
@@ -93,8 +94,8 @@ import {
   CHANGE_SITES_WORDS,
   type ChangeCardLinks,
 } from "@t3tools/client-runtime/zerops/changeSites";
-import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
-import { ON_CANVAS_WORD, OnCanvasPress, useOnCanvas } from "../designs/review/ChangeOnCanvas";
+import { OpenApp } from "../addresses/OpenApp";
+import { ON_CANVAS_WORD, useOnCanvas } from "../designs/review/ChangeOnCanvas";
 import {
   type CrewCardAct,
   type CrewCardActions,
@@ -117,7 +118,7 @@ import {
 import { AskPeople, type AskPeopleWords } from "../AskPeople";
 import { MateFace, PersonAvatar } from "../primitives";
 import { useWorkSheetDock, WorkSheetDocked, WorkSheetNow } from "../review/workSheetDock";
-import { CardWords, ChangeSeat, type PressSaid, StopName } from "./ChangeSeat";
+import { CardWords, ChangeSeat, type PressSaid, seatSaysWork, StopName } from "./ChangeSeat";
 import {
   CardPresses,
   type DrawnPress,
@@ -128,7 +129,7 @@ import {
 } from "./PathPresses";
 import { QuotedRequest, type QuotedRequestPictures } from "./QuotedRequest";
 import { StopAtWork, type StopWorker } from "./StopAtWork";
-import { namesGo, type TrackSize, WorkTrack } from "./WorkTrack";
+import { namesGo, PathDots, type TrackSize, WorkTrack } from "./WorkTrack";
 
 export interface ChangeCardProps {
   /** The moment it stands at (`changeWorkProcess`), for whom, with what its application offers. */
@@ -658,7 +659,11 @@ function HeadPress({
           align === "start" ? "items-start" : "items-center",
         )}
       >
-        {align === "start" ? <span className="flex h-6 shrink-0 items-center">{seat}</span> : seat}
+        {align === "start" ? (
+          <span className="flex h-6 w-(--card-lead) shrink-0 items-center *:flex-1">{seat}</span>
+        ) : (
+          seat
+        )}
         {children}
       </span>
     </Button>
@@ -1086,7 +1091,7 @@ function RunLine({
 type DrawnLinks = Exclude<ChangeCardLinks, { readonly kind: "none" }>;
 
 const drawnLinks = ({ links }: ChangeCardModel): DrawnLinks | undefined =>
-  links === undefined || links === "reading" || links.parts.length === 0 ? undefined : links;
+  links === undefined || links.parts.length === 0 ? undefined : links;
 
 /**
  * Merged, its copies answer no more and main does not run it yet: where it last ran, its parts in
@@ -1096,11 +1101,7 @@ const builtOnMain = (
   { links }: ChangeCardModel,
   last: DrawnLinks | undefined,
 ): DrawnLinks | undefined =>
-  last === undefined ||
-  links === undefined ||
-  links === "reading" ||
-  links.main !== "building" ||
-  links.parts.length > 0
+  last === undefined || links === undefined || links.main !== "building" || links.parts.length > 0
     ? undefined
     : {
         ...links,
@@ -1129,46 +1130,39 @@ function useWhereItRuns(model: ChangeCardModel): {
   return { links, last: links ?? ran };
 }
 
-/**
- * Where a change runs, as its card and its sheet both draw it: its tiles, its front door first, then
- * the parts it changed, what it runs beside folded behind +N; at the row's end the one press that
- * stands the change's pages on the canvas (`OnCanvasPress`), where its host offers it.
- */
-function ChangeTiles({
-  links,
-  onCard = false,
-}: {
-  readonly links: DrawnLinks;
-  /** On a card, whose narrow form keeps only the tiles: its sheet says the rest. */
-  readonly onCard?: boolean;
-}) {
+/** Opens where a change runs, among the presses of its card and its sheet alike (`OpenApp`). */
+function ChangeOpens({ links }: { readonly links: DrawnLinks }) {
   return (
-    <ChangeSiteTiles
-      after={
-        <span
-          className={cn(
-            "min-w-0 flex-1 items-center justify-end",
-            onCard ? "hidden @2xl:flex" : "flex",
-          )}
-        >
-          <OnCanvasPress />
-        </span>
-      }
+    <OpenApp
       lasts={
         links.place === "main"
           ? undefined
           : CHANGE_CARD_WORDS.lasts[links.main === undefined ? "open" : "merged"]
       }
-      oneLine={onCard}
       parts={links.parts}
       place={links.place}
-      said={links.kind !== "copy"}
+      size="card"
     />
   );
 }
 
 /**
- * A row of the open card that comes and goes with a step: where it runs, its seat. It takes and
+ * The card's lead column, which its number and its stop's mark stand in: one width for every number
+ * a project counts to in its first thousand, so a title never moves as its Draft opens.
+ */
+const LEAD = { short: "2.5rem", long: "3rem" } as const;
+
+const leadOf = (number: number | undefined): CSSProperties => {
+  const width = number !== undefined && number > 999 ? LEAD.long : LEAD.short;
+  return {
+    "--card-lead": width,
+    "--card-words": `calc(${width} + 0.5rem)`,
+    "--path-lead": `calc((${width} - 1rem) / 2)`,
+  } as CSSProperties;
+};
+
+/**
+ * A row of the open card that comes and goes with a step: its presses. It takes and
  * gives its room at once, since one thing moves the card's height (`ChangeCardBox`): the rows after
  * it glide from where they stood as the card's foot does, and it fades in where it stands.
  */
@@ -1234,6 +1228,10 @@ function OpenCard({
   // While its crew leads, the crew's words, progress and presses stand where the change's would.
   const leads = crew?.leads === true;
   const presses = seatPresses(model, builder ?? mate, number, list.order !== null);
+  // Those that move it: the ask to change it stands in its own place.
+  const movePresses = presses.filter(
+    ({ act }) => act !== "ask-to-change" && act !== "take-back-ask",
+  );
   const piecesShown = crew !== undefined && (pieces ?? crew.unfolds);
   // What waits on the reader stands as their own part under the crew's line, before its pieces:
   // their move, their answer and its presses, and what their last press said.
@@ -1256,9 +1254,8 @@ function OpenCard({
       {said === undefined ? null : <PressAnswer said={said} />}
     </CrewTurn>
   );
-  // Where it last ran stands while its row leaves; while its tiles are read, their row's room.
+  // Where it last ran stands while its room leaves.
   const { links, last: place } = useWhereItRuns(model);
-  const reading = model.links === "reading";
   const seated = !leads && (model.press !== undefined || presses.length > 0);
   // Too long for the card's one line, an answer stands whole under its presses.
   const longAnswer = !leads && pressSaid !== undefined && pressSaid.line.length > LINE_HOLDS;
@@ -1279,10 +1276,11 @@ function OpenCard({
       model={model}
       onRelated={onRelated}
       said={longAnswer ? undefined : pressSaid}
+      seated={beside && seatSaysWork(model, movePresses) !== undefined}
     />
   );
   return (
-    <div className="flex min-w-0 flex-col p-3.5 @2xl:p-4">
+    <div className="flex min-w-0 flex-col p-4" style={leadOf(number)}>
       <div className="flex min-w-0 items-start gap-2">
         <Text className="flex min-w-0 flex-1" render={<h3 />} variant="headline">
           <HeadPress
@@ -1332,8 +1330,9 @@ function OpenCard({
           ]}
         />
       </div>
-      {/* Where it stands hugs the title; a narrow card says there what a wide one says beside its presses. */}
-      <div className="mt-1.5 flex min-w-0 items-center gap-3 @2xl:gap-6">
+      {/* Where it stands hugs the title, its mark under the number and its names under the title's
+          edge; a narrow card says there what a wide one says beside its presses. */}
+      <div className="mt-2 flex min-w-0 items-center gap-3 ps-(--path-lead)">
         <WorkTrack
           at={pathAt}
           failed={crew?.failed === true}
@@ -1347,17 +1346,19 @@ function OpenCard({
           waitsAfterRun={model.stop === 1}
           worker={workerOf(model, leads ? crew : undefined, pressing)}
         />
+        {/* Its words start on the title's edge, as the stops' names do on a wide card. */}
         <span
           className={cn(
-            "flex min-w-0 flex-1",
-            leads ? namesGo("card") : seated && namesGo("beside"),
+            "ms-[calc(var(--path-lead)-0.25rem)] flex min-w-0",
+            leads ? namesGo("card") : namesGo("beside"),
           )}
         >
           {!leads ? words(false) : pathAt === null ? null : <StopName stop={pathAt} />}
         </span>
+        <PathDots at={pathAt} last={model.last} names={leads ? "card" : "beside"} />
       </div>
       {leads || model.status?.reason === undefined ? null : (
-        <Text className="mt-1.5" render={<p />} variant="remark">
+        <Text className="mt-1.5 ps-(--card-words)" render={<p />} variant="remark">
           {model.status.reason}
         </Text>
       )}
@@ -1384,12 +1385,6 @@ function OpenCard({
       )}
       {/* With no line of the crew's to stand under, the reader's part follows who would do it. */}
       {turn && !lined ? <div className="mt-5 min-w-0">{yours}</div> : null}
-      {/* Where it runs. A changed tile's dot stands over its corner, inside the row's own room. */}
-      <CardRow open={links !== undefined || reading}>
-        <div className="min-w-0 pt-3.5 @2xl:pt-4" data-change-place={place?.kind}>
-          {place === undefined ? <TilePlaces /> : <ChangeTiles links={place} onCard />}
-        </div>
-      </CardRow>
       {!crewNext ? null : (
         <div className="grid min-w-0 content-start gap-2.5 pt-5">
           {saysFirst ? null : <CrewWords crew={crew} />}
@@ -1398,9 +1393,9 @@ function OpenCard({
           {turn || pressSaid === undefined ? null : <PressAnswer said={pressSaid} />}
         </div>
       )}
-      {/* What happens next: one press, its ask, and what else there is to know. */}
-      <CardRow open={seated}>
-        <div className="min-w-0 pt-3.5 @2xl:pt-4.5">
+      {/* What can be done with it: the next press, its ask, Open, and what else there is to know. */}
+      <CardRow open={seated || links !== undefined}>
+        <div className="min-w-0 pt-4">
           <ChangeSeat
             ask={askPress(builder ?? mate, model.stop, number)}
             mate={builder ?? mate}
@@ -1409,9 +1404,9 @@ function OpenCard({
             onHover={setHovered}
             onPress={list.press}
             open={seated}
-            presses={presses.filter(
-              ({ act }) => act !== "ask-to-change" && act !== "take-back-ask",
-            )}
+            opened={links !== undefined}
+            opens={place === undefined ? undefined : <ChangeOpens links={place} />}
+            presses={movePresses}
             pressing={pressing}
             standingOf={standingOf}
           >
@@ -1434,20 +1429,9 @@ function OpenCard({
   );
 }
 
-/** The places of its tiles while they are read: they fill them, nothing moves. */
-function TilePlaces() {
-  return (
-    <div aria-hidden="true" className="flex h-7 gap-2 pointer-coarse:h-9">
-      <Skeleton className="h-full w-20" surface="card" />
-      <Skeleton className="h-full w-16" surface="card" />
-    </div>
-  );
-}
-
 /**
- * What ends the open card's head: its fold and its ···. A narrow card has room for one, so there
- * the ··· folds it, and stands its pages on the canvas, whose own press left the tiles' row. Its
- * presses keep to the title's first line: they never make the head taller.
+ * What ends the open card's head: its fold and its ···, which stands its pages on the canvas where
+ * it has any. A narrow card has room for one, so there the ··· folds it too. Its presses keep to the title's first line: they never make the head taller.
  */
 function HeadEnd({
   onMinimise,
@@ -1456,7 +1440,7 @@ function HeadEnd({
   ...menu
 }: {
   readonly onMinimise: () => void;
-  /** Its tiles stand on the card. */
+  /** It runs somewhere, so it may have pages to look at. */
   readonly runs: boolean;
   readonly ways: ReadonlyArray<CardWay>;
   readonly onStop: (() => void) | undefined;
@@ -1466,13 +1450,16 @@ function HeadEnd({
   const foldRef = useRef<HTMLSpanElement>(null);
   const onCanvas = useOnCanvas();
   const [narrow, setNarrow] = useState(false);
+  const canvas =
+    runs && onCanvas !== undefined ? [{ label: ON_CANVAS_WORD, onPress: onCanvas }] : [];
   const bare =
     ways.length === 0 &&
+    canvas.length === 0 &&
     menu.onStop === undefined &&
     menu.onCopyLink === undefined &&
     menu.onDrop === undefined;
   return (
-    <div className="-me-1 flex h-6 shrink-0 items-center gap-0.5">
+    <div className="-me-1.5 flex h-6 shrink-0 items-center">
       <span className="hidden @2xl:flex" ref={foldRef}>
         <Tooltip>
           <TooltipTrigger
@@ -1498,9 +1485,7 @@ function HeadEnd({
           }}
           ways={[
             ...ways,
-            ...(narrow && runs && onCanvas !== undefined
-              ? [{ label: ON_CANVAS_WORD, onPress: onCanvas }]
-              : []),
+            ...canvas,
             ...(narrow || bare ? [{ label: CHANGE_CARD_WORDS.minimise, onPress: onMinimise }] : []),
           ]}
         />
@@ -1658,8 +1643,9 @@ export function WorkPath({
  * The card in its expanded mode, as its sheet draws it under the head: its path at the sheet's
  * scale, `note` under it, then its line grown
  * into `steps`, handed the check the card runs and the card's own presses (`null`: none), so the
- * reader's step offers what the card does. Where its card says it runs (`links`), the card's own
- * tiles under the path (`ChangeTiles`), the same in every sheet.
+ * reader's step offers what the card does. Where it runs is opened as on the card, by the button at
+ * the end of the presses at the sheet's foot; a sheet whose foot holds no press of the change's (its
+ * crew leads, or it has none) has it under the path.
  */
 export function ChangeCardExpanded({
   process,
@@ -1702,6 +1688,7 @@ export function ChangeCardExpanded({
   const offered = seatPresses(model, mate, number, listed);
   const dock = useWorkSheetDock();
   const crewLeads = leads || process.crew?.run !== undefined;
+  const footed = dock !== null && !crewLeads && model.press !== undefined;
   const presses =
     dock !== null || (offered.length === 0 && !listed) ? null : (
       <>
@@ -1739,23 +1726,23 @@ export function ChangeCardExpanded({
           waits={false}
           worker={workerOf(model, undefined, pressing)}
         />
-        {/* Gone live, it runs at no address of its own: their row closes in one ease, its gap with it. */}
+        {/* Gone live, it runs at no address of its own: its row closes in one ease, its gap with it. */}
         <AnimatedHeight>
           <div className="pt-4 empty:hidden">
-            {links !== undefined ? (
-              <ChangeTiles links={links} />
-            ) : model.links === "reading" ? (
-              // While its tiles are read, their places: they fill them, nothing moves.
-              <TilePlaces />
-            ) : null}
+            {links === undefined || footed ? null : (
+              <span className="flex">
+                <ChangeOpens links={links} />
+              </span>
+            )}
           </div>
         </AnimatedHeight>
       </div>
       {note}
       {/* Before its steps, which add to the foot what their step says of its press. */}
-      {dock === null || crewLeads || model.press === undefined ? null : (
+      {!footed ? null : (
         <WorkSheetDocked dock={dock}>
           <SheetSeat
+            links={links}
             list={list}
             mate={mate}
             model={model}
@@ -1781,6 +1768,7 @@ export function ChangeCardExpanded({
  * presses are held, and whom to ask for the merge.
  */
 function SheetSeat({
+  links,
   model,
   mate,
   number,
@@ -1790,6 +1778,8 @@ function SheetSeat({
   standingOf,
   onHover,
 }: {
+  /** Where it runs, opened at the presses' end. */
+  readonly links: DrawnLinks | undefined;
   readonly model: ChangeCardModel;
   readonly mate: string;
   readonly number: number | undefined;
@@ -1812,6 +1802,8 @@ function SheetSeat({
         onHover={onHover}
         onPress={list.press}
         open
+        opened={links !== undefined}
+        opens={links === undefined ? undefined : <ChangeOpens links={links} />}
         presses={presses.filter(({ act }) => act !== "ask-to-change" && act !== "take-back-ask")}
         pressing={pressing}
         standingOf={standingOf}

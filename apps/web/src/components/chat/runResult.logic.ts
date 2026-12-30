@@ -193,7 +193,7 @@ export interface ResultRow {
   readonly title: string;
   /**
    * The service it is about, by hostname, on a row about one it left running or created: its
-   * report draws it as a part tile, unless a change's card in the conversation draws it.
+   * report opens it, unless a change's card in the conversation draws it.
    */
   readonly service?: string;
   /** That service runs main since the run's setup stood it up (`OutcomeService.main`). */
@@ -465,7 +465,7 @@ function serviceRow(
     // A refused sign-in is the person's to fix, and stays broken; any other is the run's own step
     // that did not work, which its Mate saw: said plainly, never an alarm nor a press to ask it.
     const persons = service.failure?.forPerson === true;
-    // Left failing, never running: a line with its reason, never a part tile.
+    // Left failing, never running: a line with its reason, never a part it opens.
     return {
       key: base.key,
       title: base.title,
@@ -893,7 +893,7 @@ export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS)
     if (name.length === 0 || name === "the services" || running.has(name)) continue;
     running.add(name);
     if (later.services.includes(name) || gone(name)) continue;
-    // A service it created is a part like one it left running: its report draws it as a tile.
+    // A service it created is a part like one it left running: its report opens it.
     rows.push({
       key: `created:${name}`,
       group: "running",
@@ -1063,8 +1063,7 @@ export function changesUnread(
  * A run's report still reads a fact it draws from outside the run, so it is not drawn at its own
  * height yet: the services, where it lists one left running (a service since deleted goes); HQ's
  * changes, where the run recorded a change, until HQ's detail has read each of them
- * (`changesUnread`: its card comes with them, and keeps its tiles' room while their runs are read,
- * `tilesReading`); the Mate's runs report, where it draws part tiles (their states come with it).
+ * (`changesUnread`: its card comes with them); the Mate's runs report, where it opens parts (their states come with it).
  * Outside a Zerops project it reads nothing. HQ's open changes read before its detail drew a
  * merged change's card and its "#15" 130 ms after the conversation showed, 212 px under the reader
  * (Aya, 2026-12-21).
@@ -1078,7 +1077,7 @@ export function resultReading(
   },
   /** What it read outside the run, each `undefined` while unread (`ResultFacts`). */
   facts: ChangesUnreadFacts & { readonly mate?: unknown; readonly services?: unknown },
-  /** It draws part tiles, and the Mate's runs report is read. */
+  /** It opens parts, and the Mate's runs report is read. */
   parts: { readonly drawn: boolean; readonly read: boolean },
 ): boolean {
   if (facts.mate === undefined) return false;

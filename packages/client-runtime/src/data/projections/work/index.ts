@@ -390,7 +390,7 @@ function unaddressed(read: ProjectionReads, key: ChangeSitesKey): boolean {
  * What a change's card shows of where it runs (`changeCardLinks`): its record in the application's
  * detail says what it offers to open and how its build stands, its Mate's runs report which runs
  * those are; one the report gives no address opens at its service's own public address, and says it
- * has none yet only while that is on its way (`mateDoors`); its tiles in the order the application's front door and its
+ * has none yet only while that is on its way (`mateDoors`); its parts in the order the application's front door and its
  * Preview builds' calls give (`PartOrder`). Merged, its Mate's main once that runs it, its own copies
  * until then (`mergedCardLinks`). None until both are read. Holds the application's detail; while
  * the report gives one of its parts no address, or main is on its way to it, what its Mate's
@@ -539,7 +539,7 @@ export interface TurnPartsKey {
   readonly own: ReadonlyArray<number>;
 }
 
-/** A turn's part tiles, and whether everything they are drawn from is read. */
+/** A turn's parts, and whether everything they are drawn from is read. */
 export interface TurnPartsRead {
   readonly parts: ReadonlyArray<TurnPart>;
   /** The Mate's runs report has come, and the application's detail its cards' parts are read from. */
@@ -572,7 +572,7 @@ const turnRunsMain = (
 
 /**
  * `mate.parts` · the Mate's runs report, the application's detail and its project's builds · the
- * part tiles a turn's report draws (`turnParts`): the services it left running, without those a
+ * parts a turn's report opens (`turnParts`): the services it left running, without those a
  * change's card in the conversation draws (`changeCardLinksOf`), each in its run's state and, while it
  * builds, with its build, as those cards draw theirs. One that runs main is **Open app**'s own tile
  * (`mateMainRead`), and the one the turn's setup stood up on main stays under its answer whatever a
@@ -632,7 +632,7 @@ export const turnPartsOf: Projection<TurnPartsKey, TurnPartsRead> = {
       runs,
       changes: detail.changes,
     });
-    // A card's parts and main's come with the detail: a tile a card takes would leave under the reader.
+    // A card's parts and main's come with the detail: a part a card takes would leave under the reader.
     const cardsRead =
       (changes.length === 0 && !onMain) || detail.read === "read" || detail.failure !== null;
     return {
@@ -825,7 +825,7 @@ export interface MateMainPreviewRead {
   /** How it stands (`mainPreviewStanding`). */
   readonly standing: MainPreviewStanding;
   readonly services?: MateServiceAsks | undefined;
-  /** Its tiles (`mateMainSites`); none where no part has an address or is on its way to one. */
+  /** Its parts (`mateMainSites`); none where no part has an address or is on its way to one. */
   readonly sites: ChangeSites | undefined;
   /** Its Update, where its stage's state allows one (`stage.may`), as HQ offers the reader the Mate's record it writes. */
   readonly update: HqVerb;
@@ -837,7 +837,7 @@ export interface MateMainPreviewRead {
 
 /**
  * `mate.runs`, `mate.stage` · the Mate's runs report, its placement's stage and its application's
- * main heads · one Mate's main preview, Stage or no Stage: how it stands, its tiles, and whether
+ * main heads · one Mate's main preview, Stage or no Stage: how it stands, its parts, and whether
  * the reader may update it. Its card's pop and its own page read this one answer.
  */
 export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRead> = {
@@ -960,7 +960,7 @@ function placeOf(read: ProjectionReads, { orgId, appId, environmentId }: PlaceSi
 }
 
 /**
- * A place's tiles (`placeSites`): Production's or a Stage's doors, as the platform serves them
+ * A place's parts (`placeSites`): Production's or a Stage's doors, as the platform serves them
  * (`placePage`), where every address opens; none before its addresses are read, where nothing of
  * it answers, or for a place on Git. Keyed by HQ's environment, which every surface naming a place
  * holds, resolved to its Zerops project here. The project page's place rows, Places, a place's own

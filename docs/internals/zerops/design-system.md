@@ -53,7 +53,7 @@ A UI change that departs from a line of this guide edits that line in the same c
     and is never cut. The answer to a press is said where it was pressed and only after it, so a list never moves
     under a hand.
   - **What a tooltip may say:** an icon's name and its key; in one short sentence, where a press leads or what it does
-    (Accept, Merge), or what a path's stop is and which press leads there; a tile's address; a name cut or folded
+    (Accept, Merge), or what a path's stop is and which press leads there; the address Open opens; a name cut or folded
     away, whole (`TooltipWhole`, only while it is cut); the exact figure behind a drawing. Never the press's label
     again (`t3code/no-tooltip-repeat`): a press whose label says it all has none.
   - **Under a finger:** what shows only under the pointer is drawn from the start (`pointer-coarse:`), and what opens
@@ -78,12 +78,13 @@ A UI change that departs from a line of this guide edits that line in the same c
 - A change's card is one card at every width and keeps one height from its first Draft until it is live: no state
   adds a row. One press keeps one seat and says on itself what happens: dimmed while it is nobody's to press, turning
   once pressed, then its check or its release with the steps, the clock and the line on it, never on a row beside it.
-  What only runs stands flat in that seat's box, with no edge to press. **Ask to change** keeps its place beside it, quiet, held while it
-  cannot be pressed. Merged, a reader who cannot release has no press: the row folds once and never comes dimmed for
-  good. Beside a press stands only what is wrong or why it can't be pressed: how long an address lasts is its tile's
-  tooltip, main building is main's own ring turning (its tooltip says it). What else there is to know is one line: after the presses, or on a narrow card after its path's
-  marks, which stand there without their names. It is cut before it wraps; only somebody else's words for what is
-  wrong (GitHub's, a check's) and a title take a line more. A narrow card's fold and canvas are in its ···.
+  What only runs, and what its Mate does while nobody can press, stands flat in that seat's box, with no edge to press. **Ask to change** keeps its place beside it, quiet, held while it
+  cannot be pressed (on a phone its icon), then **Open**: what can be done with the work stands together, and its path's line only says where it is.
+  Two edges hold it: its number, its stop's mark and its press start on the card's; its title and its stops' names on the title's. Merged, a reader who cannot release has no press: the row folds once and never comes dimmed for
+  good. Beside a press stands only what is wrong or why it can't be pressed: how long an address lasts is Open's
+  tooltip, main building is main's own ring turning (its tooltip says it). What else there is to know is one line: after the presses, or on a narrow card beside the one
+  stop it draws, which it names where there is nothing else to say, with a dot a stop after it. It is cut before it wraps; only somebody else's words for what is
+  wrong (GitHub's, a check's) and a title take a line more. Its pages on the canvas are in its ··· at every width, a narrow card's fold too.
 - Drawn means literal and compact: a count is one meter, never a mark per item, and no area is
   spent on structure one line can say.
 - An optional next step is offered in one quiet line, visible and never taking half a screen: the
@@ -161,29 +162,30 @@ One word for each thing:
   merged code". On its Mate's page it is always the top card's row after the Mate's work, never moved by its state: a
   dot (green runs, amber behind, red didn't build, hollow stopped or nothing yet), one line (**{Project} with
   everything merged so far** only while it runs all of it, **N changes behind** with **Update**, or what is wrong),
-  its tiles at the row's end. The Mate's menu says the same with its tiles and one press to its Mate's tasks. A part whose newest deploy failed **didn't build** on its tile there. A change's card
+  its **Open** at the row's end. The Mate's menu says the same with that button and one press to its Mate's tasks. A part whose newest deploy failed **didn't build** in the list behind it. A change's card
   carries only that change's own facts. From its merge until main runs it, its own copy keeps opening beside **Main is
-  building** (or **Main didn't build**); then main's tiles take its place at the address that stays, whatever main does
+  building** (or **Main didn't build**); then main's app takes its place at the address that stays, whatever main does
   next. Live, it has none.
   Every surface reads one verdict, `mainPreviewStanding` and `mainPreviewFailure`, and one set of words,
   `MAIN_PREVIEW_WORDS`, in client-runtime's `zerops/mainPreview.ts`.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
-- **Release ‹version›**, **Live** — what a link to the running app opens, named by what it holds. Every set of a
-  running copy's parts is one row of tiles, the same component everywhere (`ChangeSiteTiles`): a tile is its
-  part's mark, its name and its ↗ on a secondary button. The tile opens the part beside the chat, its ↗ in a new
-  tab. Running, its mark says so alone; otherwise it says how it stands in a word (Asleep, Building with its meter and
-  clock, Stopped with Start, Didn't build). The front door leads, then at most three tiles (two at a phone's width or in a pop), then
-  **+N** counting parts, never **+1** (`foldTiles`). A part with several addresses has a caret: its name and "N
-  addresses", at most five, then "N more in **Domains and addresses**", the place's page that owns them. A change's
-  row holds its front door, then the parts it changed, each with a dot on its corner; what runs beside them
-  unchanged waits behind **+N**. A turn's parts that run its Mate's main stand after **Main**. A tile's tooltip says
-  how its part stands and its address. Draft, Preview,
-  a Mate's app and Stage are never a tile's word. On the project page a place's row spreads its tiles on one line
-  under its name, whole names, then **+N**, with **Manage domains** and **Vault** at its end; a Mate's row holds its
-  front door alone, and no press to its conversation, which the menu has. A place, a release and a Mate's app that run carry no dot of their own: their app's buttons have it;
-  a mark stands before a row's line only where that line says something is wrong or under way. On the overview
-  card Production's and Stage's **Sites** is one door, the same quiet button beside **Vault**, whose pop holds the
-  row of tiles and one row to its full home, the place's domains page.
+- **Release ‹version›**, **Live** — what a link to the running app opens, named by what it holds. A running copy
+  of an app is opened by one button, the same component everywhere (`OpenApp`): **Open**, one word and one width
+  whatever it opens, the globe before it. It opens the front door beside the chat, or in a new tab where it cannot be
+  framed there. Asleep, a moon takes the globe's place and opening wakes it; while it is built a ring turns there and the
+  button is held; stopped, the same button is **Start**. Its arrow always stands, and lists every app with every
+  address, one a line, each with its new tab and its copy, **opens first** on the one Open opens, searched by name from
+  nine apps up: never a row of links, never a **+N**. A change's list says what it **Changed here**, then what **Runs
+  beside it**; a turn's parts that run its Mate's main stand under **Main**. Where a part did not build the arrow has a red
+  dot, and the row or card it stands on says which in words. Its tooltip says how the app stands and its address. Draft,
+  Preview and Stage are never its word. The signpost is domains' (**Manage domains**), the globe never is.
+  On the project page a place's row has **Manage domains**, **Vault** and Open at its end, a Mate's row Vault and Open,
+  and no press to its conversation, which the menu has; both stand in straight columns, their room kept where one has
+  nothing to open, and on a phone on one line under the row's words. A place's row is its mark, its name and one line:
+  what it runs and since when, or what is wrong or under way. A place, a release and a Mate's app that run carry no dot
+  of their own; a mark stands before a row's line only where that line says something is wrong or under way. A place's
+  own page opens its app from the page's top, once. On the overview's card a place's line has its Vault's icon and Open,
+  whose list ends with **Manage domains**, as does any whose surface does not lead there itself.
   The next release is everything merged and not live, previewed on Stage alone. Stage is optional: with none, one
   quiet line no taller than Production's stands in its place (**Stage · Optional**, **Add a Stage…**,
   whose tooltip says what Stage is for), and no row of the project page's places stands for a release nothing runs: the
@@ -195,7 +197,7 @@ One word for each thing:
   **Not live yet**) only while that version is unread, never **Next release**. Production's page says its
   live release once, by a green **Live** after its version on its Releases row; a roll back says **Rolled back to** the version, and who. Once live, a
   change's rule **Merged #N · Live in** the version opens that release. One owner of the words:
-  `LINK_WORDS` in client-runtime's `zerops/phaseWords.ts`, the tiles' `CHANGE_SITES_WORDS` in `zerops/changeSites.ts`.
+  `LINK_WORDS` in client-runtime's `zerops/phaseWords.ts`, Open's `CHANGE_SITES_WORDS` in `zerops/changeSites.ts`.
 - **sign in**, **signed in**, **sign out** — never log in, logged in or log out.
 - **change** — a Draft becomes a change for review when its first version passes Accept. Name a change by its title.
   A change that reached the merged code is **merged**. Its merge says **Adds this change to the merged code**. Squash
@@ -250,8 +252,8 @@ One word for each thing:
   under it (`bg-recess`), what it shows, in cards on one left edge. What folds is one card's rows (`SectionHeader`
   `folds="row"`), each mark at its row's end. What somebody asks the reader is a card of its own over the first one
   (`WorkSheetAsk`), never a box in a card.
-- A change's sheet draws its card's own tiles under its path, the same component and the same fold: no box,
-  hostname or row per part of its own. Who asked stands in its title row, in the face its steps draw, only where it
+- A change's sheet opens its app as its card does, by the same button at the end of its presses in the dock; under its
+  path only where the dock holds none of its own (its crew leads, or it is done): no box, hostname or row per part. Who asked stands in its title row, in the face its steps draw, only where it
   is somebody other than the reader.
   What the reader may press (Accept, Merge) stands once, in the dock at the sheet's foot (`WorkSheetDock`),
   without their face, in sight however far the sheet is scrolled; only the change's own page keeps it on its step.

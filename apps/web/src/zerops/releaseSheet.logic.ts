@@ -1189,7 +1189,7 @@ export type ReleaseSeatView =
     };
 
 /**
- * The seat's one answer: Production's tiles once the release is pressed, where they are read;
+ * The seat's one answer: Production's parts once the release is pressed, where they are read;
  * before, Stage's, or the missing Stage once the application is known to have none. Nothing
  * while either is read: never the missing Stage for one not read yet.
  */
