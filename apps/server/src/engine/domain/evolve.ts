@@ -286,6 +286,21 @@ const ownTurnOpened = (state: ConversationState): ConversationState => ({
   firedWake: state.firedWake?.kind === "agent-schedule" ? null : state.firedWake,
 });
 
+/**
+ * The task a turn the agent opened itself works on when it joins `latest` only as the last that
+ * ran: none when that run never started, or when only schedules set by other work can have opened it.
+ */
+const ownTurnTask = (state: ConversationState, latest: RunRecord | undefined): string | null => {
+  if (latest === undefined || latest.startedAt === null) return null;
+  const { firedWake } = state;
+  const setters = Object.values(state.wakes)
+    .filter((wake) => wake.kind === "agent-schedule")
+    .map((wake) => wake.joins);
+  if (firedWake !== null && firedWake.seq > latest.seq) setters.push(firedWake.joins);
+  const tasks = setters.map((id) => (id === null ? null : (state.runs[id]?.taskId ?? null)));
+  return tasks.length > 0 && !tasks.includes(latest.taskId) ? null : latest.taskId;
+};
+
 const evolveKnown = (state: ConversationState, event: KnownEngineEvent): ConversationState => {
   switch (event._tag) {
     case "RunQueued": {
@@ -302,7 +317,10 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         askedBy: event.askedBy ?? null,
         trigger: event.trigger,
         joins: event.joins,
-        taskId: event.joinsLatest === true ? null : (previousRun?.taskId ?? null),
+        taskId:
+          event.joinsLatest === true
+            ? ownTurnTask(state, previousRun)
+            : (previousRun?.taskId ?? null),
         principal: event.principal,
         maintenance: event.maintenance,
         text: event.text,
@@ -1256,7 +1274,10 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return {
         ...state,
         wakes: without(state.wakes, event.wakeId),
-        firedWake: wake === undefined ? null : { id: wake.id, joins: wake.joins, kind: wake.kind },
+        firedWake:
+          wake === undefined
+            ? null
+            : { id: wake.id, joins: wake.joins, kind: wake.kind, seq: event.seq },
         usageLimit: isUsageWake(wake?.kind) ? null : state.usageLimit,
         pausedUntil: isUsageWake(wake?.kind) ? null : state.pausedUntil,
         // The agent's own turn never came for what it finished: nothing waits for it now.

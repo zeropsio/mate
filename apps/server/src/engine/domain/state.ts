@@ -639,7 +639,7 @@ export interface ConversationState {
    * The wake that fired last: the run it queues keeps the limit of the run that set it. A schedule
    * (`kind`) may share the agent's next turn of its own, so that turn is nobody's ask.
    */
-  readonly firedWake: Pick<ArmedWake, "id" | "joins" | "kind"> | null;
+  readonly firedWake: (Pick<ArmedWake, "id" | "joins" | "kind"> & { readonly seq: number }) | null;
   /**
    * The Mate's background work that finished between its agent's turns and whose result the agent
    * has not taken yet (`ReportDue`), by the run whose turn started each, oldest first: an agent

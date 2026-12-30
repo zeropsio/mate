@@ -765,33 +765,35 @@ it("ED-RELEASESELF: Putting a task back interrupts the agent's own turn only whe
   }
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | taskId: event.joinsLatest === true ? null : → taskId: event.joinsLatest === true && previousRun?.startedAt === null ? null :
+const scheduled = (chat: ConversationId, ordinal: number, recurring: boolean): Command => ({
+  _tag: "ProviderSignals",
+  sessionId: s1,
+  signals: [
+    {
+      kind: "item-closed",
+      turn: runId(chat, ordinal) as string as TurnHandle,
+      key: "cron",
+      body: {
+        kind: "call",
+        step: "tool",
+        tool: { name: "CronCreate" },
+        words: null,
+        state: "done",
+        endedAt: T0,
+      },
+      data: {
+        toolName: "CronCreate",
+        input: { cron: "0 * * * *", prompt: "Look again", recurring },
+        result: { content: `Scheduled ${recurring ? "recurring" : "one-shot"} task job1 (hourly)` },
+      },
+    },
+  ],
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | tasks.length > 0 && !tasks.includes(latest.taskId) → false
 it("ED-RELEASEREMINDER: Putting a task back leaves an earlier one-shot reminder running whether it starts before or after release", () => {
   const chat = ConversationId.make("chat");
-  const schedule: Command = {
-    _tag: "ProviderSignals",
-    sessionId: s1,
-    signals: [
-      {
-        kind: "item-closed",
-        turn: runId(chat, 1) as string as TurnHandle,
-        key: "cron",
-        body: {
-          kind: "call",
-          step: "tool",
-          tool: { name: "CronCreate" },
-          words: null,
-          state: "done",
-          endedAt: T0,
-        },
-        data: {
-          toolName: "CronCreate",
-          input: { cron: "0 * * * *", prompt: "Look again", recurring: false },
-          result: { content: "Scheduled one-shot task job1 (hourly)" },
-        },
-      },
-    ],
-  };
+  const schedule = scheduled(chat, 1, false);
   const fire: Command = { _tag: "WakeFired", wakeId: wakeId(chat, "agent-schedule", "job1") };
   const release: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 2) };
   const rows = [
@@ -812,6 +814,32 @@ it("ED-RELEASEREMINDER: Putting a task back leaves an earlier one-shot reminder 
     expect(effects.filter((effect) => effect.kind === "provider.interrupt")).toEqual([]);
     expect(state.activeRunId).toBe(runId(chat, 3));
     expect(state.runs[runId(chat, 3)]).toMatchObject({ joins: runId(chat, 2), taskId: null });
+  }
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | ? ownTurnTask(state, previousRun) → ? null
+it("ED-RELEASEOWNSCHEDULE: Putting a task back stops the turn a schedule of that task's own run opens", () => {
+  const chat = ConversationId.make("chat");
+  const fire: Command = { _tag: "WakeFired", wakeId: wakeId(chat, "agent-schedule", "job1") };
+  const release: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 2) };
+  for (const recurring of [false, true]) {
+    for (const steps of [
+      [release, ownTurn],
+      [release, fire, ownTurn],
+      [ownTurn, release],
+    ]) {
+      const { effects } = atWork(chat, { _tag: "Send", text: "Hello." }, [
+        turnEnded(chat, 1),
+        take("task-7"),
+        ...started(chat, 2),
+        scheduled(chat, 2, recurring),
+        turnEnded(chat, 2),
+        ...steps,
+      ]);
+      expect(
+        effects.filter((effect) => effect.kind === "provider.interrupt").map(({ runId }) => runId),
+      ).toEqual([runId(chat, 3)]);
+    }
   }
 });
 
