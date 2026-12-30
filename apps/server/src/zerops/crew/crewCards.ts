@@ -221,6 +221,13 @@ export const crewRefusedLines = (
 const PERSON_STOPPED =
   " The person stopped this run themselves: do what this report asks and nothing more, and never offer to pick its task up again or start it over.";
 
+/**
+ * Crews take turns, and a card nobody pressed starts nothing: said where the Mate tells the person
+ * what comes next, long after it drew the other crew's card.
+ */
+const NEXT_CREW =
+  " Another crew starts after this one only if the person has pressed its card (crew_read_plan says it is up next): never say that one starts by itself.";
+
 /** Why a run stopped without the person's Stop, as its report says it. */
 const STOP_WHY = {
   "plan-dropped": "the person dropped its plan",
@@ -333,7 +340,7 @@ export const crewRunReport = (
   return {
     text: `${CREW_REPORT_OPENER}\n${summary}${
       run.ended === "stopped" && run.why === undefined ? PERSON_STOPPED : ""
-    }${instruction}${said}${
+    }${instruction}${run.ended === "finished" ? NEXT_CREW : ""}${said}${
       run.ended === "finished" && run.task !== undefined && end.kind === "draft"
         ? boardTaskLine(run.task.id, run.goal)
         : ""

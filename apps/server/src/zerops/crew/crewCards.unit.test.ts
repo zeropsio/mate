@@ -214,6 +214,19 @@ it("CM-HANDOVERONCE: A finished run's report has the Mate hand its Draft over wi
   expect([report("finished"), report("stopped")]).toEqual([true, false]);
 });
 
+// witness: apps/server/src/zerops/crew/crewCards.ts | ${run.ended === "finished" ? NEXT_CREW : ""} → ${run.ended === "stopped" ? NEXT_CREW : ""}
+it("CM-NEXTCREW: A finished run's report tells its Mate that another crew starts only once the person has pressed its card; breaks: the Mate says the next crew starts by itself, and the person waits for work nobody began", () => {
+  const report = (ended: "finished" | "stopped") =>
+    crewRunReport({
+      run: "run-1",
+      crew: "main",
+      ended,
+      end: { kind: "no-draft" },
+      landed: ["Footer line"],
+    }).text.includes("only if the person has pressed its card");
+  expect([report("finished"), report("stopped")]).toEqual([true, false]);
+});
+
 // witness: apps/server/src/zerops/crew/crewCards.ts | const REVIEW_OPENING = 400; → const REVIEW_OPENING = 400_000;
 it("CM-REVIEWOPENING: A run's report carries every review by its opening, however long the review is; breaks: a long run's report reaches the Mate as a hundred thousand characters and fills its conversation", () => {
   const { text } = crewRunReport({
