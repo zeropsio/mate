@@ -53,6 +53,7 @@ const tasks = (
   moves: WorkingCopiesHeld = { missed: [], unlisted: false },
   live?: MateEngine["Service"],
   restartFrom?: string,
+  rigWork: ReadonlyArray<string> = [],
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -143,6 +144,7 @@ const tasks = (
             rig.moved += 1;
             return moves;
           }),
+        undelivered: () => Effect.succeed({ where: rigWork, unread: [] }),
       }),
       Layer.mock(ZeropsMateState)({
         current: Effect.succeed({ changes: [{ number: 3, repos: [{ repo: "appdev" }] }] } as never),
@@ -352,5 +354,177 @@ it.effect(
         41,
         "stopped",
       ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+/** The tasks' conversation at rest, task-1's giving `take` ended last, read at `seq`. */
+const endedView = (take: number | undefined, seq: number) =>
+  ({
+    conversationId,
+    seq,
+    activeRun: null,
+    queued: [],
+    openRequests: [],
+    lastEnded: {
+      id: runId(conversationId, 3),
+      principal: { kind: "task", taskId: "task-1", ...(take === undefined ? {} : { take }) },
+      end: { kind: "completed" },
+      startedAt: 0,
+      endedAt: 0,
+    },
+    pausedUntil: null,
+    lastAgent: null,
+  }) as unknown as ConversationView;
+
+/** An engine with only that conversation, which accepts every word but what `refuses` says. */
+const engineAt = (desk: {
+  view: ConversationView;
+  refuses?: RejectionReason;
+  readonly sent: string[];
+}) => ({
+  ...inertMateEngine,
+  assignAgent: () => Effect.succeed(true),
+  conversation: () => Effect.sync(() => desk.view),
+  conversations: Effect.sync(() => ({ views: [desk.view], unread: [], complete: true })),
+  deliver: (_: ConversationId, _command: Command, id: string) =>
+    Effect.sync((): CommandResult => {
+      desk.sent.push(id);
+      return desk.refuses === undefined
+        ? { _tag: "Accepted", seq: 5, runId: runId(conversationId, 4) }
+        : { _tag: "Rejected", rejection: { reason: desk.refuses } };
+    }),
+});
+const deskAt = (view: ConversationView) => ({
+  view,
+  sent: [] as string[],
+  refuses: undefined as unknown as RejectionReason,
+});
+
+// witness: apps/server/src/zerops/ZeropsTasks.ts | (heard.refused || (ended && (heard.seq ?? 0) <= seq)) → (heard.refused || ended)
+it.effect(
+  "RH-ANSWERED: A report names each numbered follow-up by its id: worked once the task ended after hearing it, refused as soon as the conversation turned it away, each told again after a restart without a second Send; breaks: HQ never learns that a person's message was refused, or takes one for worked before the agent read it",
+  () =>
+    Effect.gen(function* () {
+      const desk = deskAt(endedView(41, 4));
+      const first = yield* tasks(undefined, engineAt(desk));
+      const answers = (rig: typeof first.rig) => rig.reports.at(-1)?.messages;
+      assert.strictEqual(yield* first.hear("7"), "recorded");
+      const unread = answers(first.rig);
+      desk.view = endedView(41, 5);
+      yield* first.hear("7");
+      const worked = answers(first.rig);
+      desk.refuses = "archived";
+      assert.strictEqual(yield* first.hear("8"), "recorded");
+      desk.refuses = undefined as unknown as RejectionReason;
+      desk.sent.length = 0;
+      const again = yield* tasks(undefined, engineAt(desk), first.baseDir);
+      yield* again.hear("8");
+      assert.deepStrictEqual(
+        {
+          unread,
+          worked,
+          again: answers(again.rig),
+          sent: desk.sent.filter((id) => id.includes("comment")),
+        },
+        {
+          unread: undefined,
+          worked: [{ id: "comment:7", outcome: "worked" }],
+          again: [
+            { id: "comment:7", outcome: "worked" },
+            { id: "comment:8", outcome: "refused" },
+          ],
+          sent: [],
+        },
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTasks.ts | if (!recorded) → if (false)
+it.effect(
+  "RH-ANSWERKEPT: A follow-up whose answer the Mate could not keep on its disk is left owed, and is recorded when HQ tells it again; breaks: HQ drops a message whose answer the Mate forgets at its next restart",
+  () =>
+    Effect.gen(function* () {
+      const desk = deskAt(endedView(41, 5));
+      const { baseDir, hear, rig } = yield* tasks(undefined, engineAt(desk));
+      const fs = yield* FileSystem.FileSystem;
+      const kept = baseDir + "/userdata/automated-tasks.json";
+      yield* fs.makeDirectory(kept, { recursive: true });
+      const unkept = yield* hear("7");
+      yield* fs.remove(kept, { recursive: true });
+      assert.deepStrictEqual([unkept, yield* hear("7")], ["unrecorded", "recorded"]);
+      assert.deepStrictEqual(rig.reports.at(-1)?.messages, [
+        { id: "comment:7", outcome: "worked" },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTasks.ts | (own === undefined && entry?.claims?.includes(take) !== true) → false
+it.effect(
+  "RH-UNNUMBEREDRUN: A run started before HQ numbered its givings hears that giving's follow-up and stop; breaks: after the update a person can neither write to the task at work nor stop it",
+  () =>
+    Effect.gen(function* () {
+      const desk = deskAt(endedView(undefined, 5));
+      const { link, rig } = yield* tasks(undefined, engineAt(desk));
+      assert.strictEqual(yield* link.message("task-1", comment("7"), change, 41), "recorded");
+      assert.include(desk.sent, "task-message:comment:7");
+      yield* link.stop({ type: "task-stop", taskId: "task-1", reason: "Stopped", take: 41 }, () =>
+        Effect.succeed(true),
+      );
+      assert.strictEqual(rig.reports.at(-1)?.state, "stopped");
+      assert.isDefined(rig.reports.at(-1)?.conversationId);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTasks.ts | if (told === undefined || unkeptRefusal(told) !== undefined) { → if (told === undefined) {
+// witness: apps/server/src/zerops/ZeropsTasks.ts | ((ended.endedAt ?? 0) >= bootAt || ended.id === due) && → (ended.endedAt ?? 0) >= bootAt &&
+it.live(
+  "RH-DELIVER-AGAIN: The word to deliver a task's work, refused while the Mate drains for an update, is told again by the updated Mate, once; breaks: work an update interrupted at its end stays undelivered and nobody tells the agent",
+  () =>
+    Effect.gen(function* () {
+      const desk = deskAt(endedView(41, 5));
+      const told = () => desk.sent.filter((id) => id.startsWith("task-deliver:")).length;
+      const until = (done: Effect.Effect<boolean>) =>
+        Effect.gen(function* () {
+          for (let tried = 0; tried < 200; tried += 1) {
+            if (yield* done) return true;
+            yield* Effect.sleep(5);
+          }
+          return false;
+        });
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* Effect.gen(function* () {
+        const before = yield* tasks(undefined, engineAt(desk), yield* fs.makeTempDirectoryScoped());
+        yield* before.hear("7");
+        return before.baseDir;
+      });
+      const kept = fs
+        .readFileString(baseDir + "/userdata/automated-tasks.json")
+        .pipe(Effect.orElseSucceed(() => ""));
+      const now = yield* Effect.clockWith((clock) => clock.currentTimeMillis);
+      desk.view = {
+        ...desk.view,
+        lastEnded: { ...desk.view.lastEnded!, endedAt: now + 60_000 },
+      } as ConversationView;
+      desk.refuses = "unknown";
+      yield* tasks(undefined, engineAt(desk), baseDir, ["appdev"]).pipe(
+        Effect.andThen(until(Effect.map(kept, (text) => text.includes("deliverDue")))),
+        Effect.scoped,
+      );
+      const drained = told();
+      desk.view = {
+        ...desk.view,
+        lastEnded: { ...desk.view.lastEnded!, endedAt: 0 },
+      } as ConversationView;
+      desk.refuses = undefined as unknown as RejectionReason;
+      yield* tasks(undefined, engineAt(desk), baseDir, ["appdev"]).pipe(
+        Effect.andThen(until(Effect.map(kept, (text) => text.includes("nudgeRun")))),
+        Effect.scoped,
+      );
+      const updated = told();
+      yield* tasks(undefined, engineAt(desk), baseDir, ["appdev"]).pipe(
+        Effect.andThen(Effect.sleep(50)),
+        Effect.scoped,
+      );
+      assert.deepStrictEqual([drained, updated, told()], [1, 2, 2]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

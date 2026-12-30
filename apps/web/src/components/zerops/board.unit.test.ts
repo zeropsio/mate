@@ -438,6 +438,23 @@ it("MN339: A finished task's sheet says what its Mate said it did, in the Mate's
   expect(lanes.done[0]?.result).toBe(said);
 });
 
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | { messageRefusal: task.messageRefusal } → { result: task.messageRefusal }
+it("MN-MESSAGE-REFUSED: A task's sheet says that its Mate could not take the latest message, beside what the Mate did and never in its place; breaks: a person waits for an answer to words the Mate never read", () => {
+  const messageRefusal = "The Mate could not take your message.";
+  const of = (more: Partial<HqAppTask>) =>
+    boardOf(
+      [task({ id: "1", state: "done", mate: sol, source: put, result: "It works.", ...more })],
+      NOW,
+      { appId: "shop", viewerId: "u-rhea" },
+    ).lanes.done[0];
+  const [told, silent] = [of({ messageRefusal }), of({})];
+  expect([told?.result, told?.messageRefusal, silent?.messageRefusal]).toEqual([
+    "It works.",
+    messageRefusal,
+    undefined,
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   for (const event of task.history ?? []) { →   for (const event of []) {
 it("MN154: A task's history also says when its needs were met, each question its Mate asked with the question, and each time its putter answered, by who and never what, in order with the rest; breaks: the sheet shows an answer without the question it answered, or hides that a held task went in line", () => {
   const { lanes } = boardOf(

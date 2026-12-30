@@ -303,6 +303,11 @@ export function TaskSheet({
           </Text>
         </div>
       ) : null}
+      {row.messageRefusal === undefined ? null : (
+        <Text className="text-foreground" render={<p />} variant="description">
+          {row.messageRefusal}
+        </Text>
+      )}
       <div className="flex min-w-0 items-center gap-2.5">
         <TaskSheetFacts board={board} crew={crew} row={row} />
       </div>

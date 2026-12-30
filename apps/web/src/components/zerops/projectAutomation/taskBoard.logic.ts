@@ -346,6 +346,8 @@ export interface BoardRow {
   readonly wordsMark?: string | undefined;
   /** What its Mate said it did once it was done, for everyone; `null`: it said nothing, or not yet. */
   readonly result: string | null;
+  /** That its Mate refused the latest message sent it, as HQ says it; absent: it did not. */
+  readonly messageRefusal?: string | undefined;
   /** What happened to it so far, oldest first (`historyOf`). */
   readonly history: ReadonlyArray<BoardEvent>;
   /**
@@ -804,6 +806,7 @@ export function boardOf(
       brief: task.brief ?? null,
       ...(task.wordsMark === undefined ? {} : { wordsMark: task.wordsMark }),
       result: task.result ?? null,
+      ...(task.messageRefusal === undefined ? {} : { messageRefusal: task.messageRefusal }),
       history: historyOf(task, status, holder, holderName, nowMs, context),
       crew:
         holder?.kind === "person" && task.progress != null

@@ -532,6 +532,8 @@ export const HqAppTask = Schema.Struct({
    * person took.
    */
   result: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** That its Mate refused the latest message a person sent it, in HQ's words. Absent: it did not. */
+  messageRefusal: Schema.optionalKey(Schema.String),
   /**
    * Its Mate's latest word on the crew run for it (`HqTaskProgress`), kept while a person has it
    * taken and after it ended; `null` for a task nobody took or whose Mate told none.

@@ -395,7 +395,9 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       }
       // A Take onto a crew: the crew starts on it; one it cannot is the Mate's own, as any Take.
       if (crewTake !== undefined && main !== undefined) {
-        if (yield* crewTake(main.conversationId, person)) return { heard: "crew" } as const;
+        // Whole: one a stop interrupts could leave a crew at work that no one lets go.
+        if (yield* Effect.uninterruptible(crewTake(main.conversationId, person)))
+          return { heard: "crew" } as const;
       }
       const agent = main?.agent ?? (yield* agentFor(main, person));
       if (agent === undefined) return notNow("no agent is available");

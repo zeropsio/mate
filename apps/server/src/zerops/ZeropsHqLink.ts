@@ -1357,19 +1357,35 @@ export const makeZeropsHqLink = (
       const taskFrame = (heard: Effect.Effect<void>) =>
         Effect.asVoid(Effect.forkChild(inTaskLane(heard), { startImmediately: true }));
       // A stop or a newer brief invalidates even a retry that already waits in the lane.
-      const awaited = new Map<string, { take: number | undefined }>();
+      const awaited = new Map<
+        string,
+        { readonly take: number | undefined; readonly stopped: Deferred.Deferred<void> }
+      >();
       const takenFrame = (
         taskId: string,
         take: number | undefined,
         receive: (again: boolean) => Effect.Effect<TakenHeard>,
       ) => {
-        const brief = { take };
+        const brief = { take, stopped: Deferred.makeUnsafe<void>() };
         const current = () => awaited.get(taskId) === brief;
+        // A stop ends one at work too, wherever it may be interrupted, before the lane goes on.
+        const unlessStopped = (heard: Effect.Effect<TakenHeard>) =>
+          Effect.gen(function* () {
+            const working = yield* Effect.forkChild(heard, { startImmediately: true });
+            const exit = yield* Effect.raceFirst(
+              Fiber.await(working),
+              Deferred.await(brief.stopped).pipe(
+                Effect.andThen(Fiber.interrupt(working)),
+                Effect.as(undefined),
+              ),
+            );
+            return exit === undefined || !current() ? undefined : yield* exit;
+          });
         const tries = Effect.gen(function* () {
           for (let tried = 0; ; tried += 1) {
             const answer = yield* inTaskLane(
               Effect.suspend((): Effect.Effect<TakenHeard | undefined> =>
-                current() ? receive(tried > 0) : Effect.undefined,
+                current() ? unlessStopped(receive(tried > 0)) : Effect.undefined,
               ),
             );
             if (!current()) return;
@@ -1396,9 +1412,41 @@ export const makeZeropsHqLink = (
           }
         });
         return Effect.suspend(() => {
+          const older = awaited.get(taskId);
           awaited.set(taskId, brief);
+          if (older !== undefined && older.take !== take)
+            Deferred.doneUnsafe(older.stopped, Effect.void);
           return Effect.asVoid(Effect.forkChild(tries, { startImmediately: true }));
         });
+      };
+      /** Ends the brief a stop is for, before the stop's turn in the lane comes. */
+      const endAwaited = (taskId: string, take: number | undefined) =>
+        Effect.suspend(() => {
+          const brief = awaited.get(taskId);
+          if (brief === undefined || (take !== undefined && brief.take !== take))
+            return Effect.void;
+          awaited.delete(taskId);
+          return Effect.asVoid(Deferred.succeed(brief.stopped, undefined));
+        });
+      // A task's follow-ups enter the lane one after another, in socket order: one that waits for
+      // another task's run waits here, so no stop or brief waits behind it.
+      const followUps = new Map<string, Semaphore.Semaphore>();
+      const followUp = (
+        taskId: string,
+        message: ReturnType<NonNullable<typeof tasks>["message"]>,
+        delivery: Parameters<typeof ackDelivery>[0],
+      ) => {
+        const turn = followUps.get(taskId) ?? Semaphore.makeUnsafe(1);
+        followUps.set(taskId, turn);
+        return Effect.gen(function* () {
+          for (;;) {
+            const heard = yield* inTaskLane(message);
+            // One not recorded stays owed in HQ's mailbox and is told again on the next link.
+            if (heard === undefined || heard === "unrecorded") return;
+            if (heard === "recorded") return yield* ackDelivery(delivery);
+            yield* heard.after;
+          }
+        }).pipe(turn.withPermit, Effect.forkChild({ startImmediately: true }), Effect.asVoid);
       };
       // What HQ relays of the project's designs on this link: a welcome without either gets no
       // design frame.
@@ -1660,30 +1708,26 @@ export const makeZeropsHqLink = (
           case "task-message":
             return tasks === undefined
               ? Effect.void
-              : taskFrame(
-                  tasks
-                    .message(frame.taskId, frame.message, frame.change, frame.take)
-                    // One not recorded stays owed in HQ's mailbox and is told again on the next link.
-                    .pipe(
-                      Effect.flatMap((heard) =>
-                        heard === "recorded" ? ackDelivery(frame.delivery) : Effect.void,
-                      ),
-                    ),
+              : followUp(
+                  frame.taskId,
+                  tasks.message(frame.taskId, frame.message, frame.change, frame.take),
+                  frame.delivery,
                 );
           case "task-stop":
-            if (frame.take === undefined || awaited.get(frame.taskId)?.take === frame.take)
-              awaited.delete(frame.taskId);
             return tasks === undefined
               ? Effect.void
-              : taskFrame(
-                  tasks
-                    .stop(frame, options.crewsLetGo ?? NOTHING_TO_LET_GO)
-                    // One not ended stays owed in HQ's mailbox and is told again on the next link.
-                    .pipe(
-                      Effect.flatMap((ended) =>
-                        ended ? ackDelivery(frame.delivery) : Effect.void,
+              : Effect.andThen(
+                  endAwaited(frame.taskId, frame.take),
+                  taskFrame(
+                    tasks
+                      .stop(frame, options.crewsLetGo ?? NOTHING_TO_LET_GO)
+                      // One not ended stays owed in HQ's mailbox and is told again on the next link.
+                      .pipe(
+                        Effect.flatMap((ended) =>
+                          ended ? ackDelivery(frame.delivery) : Effect.void,
+                        ),
                       ),
-                    ),
+                  ),
                 );
           case "message":
             return messages === undefined

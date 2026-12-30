@@ -72,6 +72,7 @@
 import {
   CommandId,
   MATE_TASK_BODY_MAX,
+  MATE_TASK_MESSAGES_MAX,
   mateTaskSourceAuthor,
   mateTaskSourceLabel,
   mateTaskSourceLink,
@@ -273,6 +274,8 @@ const DEFAULT_TASK_LIMITS: MateTaskLimits = { minutes: 60, costUsd: null };
 const MINUTE_MS = 60_000;
 /** How often a task's run on is seen live, and so how much of it a restart may leave uncounted. */
 const LIVE_EVERY_MS = MINUTE_MS;
+/** When a word to deliver its work that could not be recorded is tried again. */
+const DELIVER_AGAIN = Duration.minutes(1);
 
 /** The limit a task reached, in the plain sentence its source shows. */
 const limitWords = (limit: "minutes" | "cost", limits: MateTaskLimits): string =>
@@ -436,6 +439,42 @@ const takeOf = (principal: Principal) => (principal.kind === "task" ? principal.
 const givingId = (taskId: string, take?: number) =>
   take === undefined ? taskId : `${taskId}:take:${take}`;
 
+/**
+ * Whether `run` is of the giving HQ numbers `take`. A run from before HQ numbered its givings names
+ * none: it is that giving's, unless this Mate asked HQ for the numbered one itself.
+ */
+const isGiving = (
+  run: { readonly principal: Principal },
+  entry: TaskEntry | undefined,
+  take: number | undefined,
+): boolean => {
+  const own = takeOf(run.principal);
+  return (
+    take === undefined ||
+    own === take ||
+    (own === undefined && entry?.claims?.includes(take) !== true)
+  );
+};
+
+/**
+ * The follow-ups the report answers for its giving: the refused ones, and once the task ended, each
+ * heard before the conversation was read (`seq`).
+ */
+const answersOf = (
+  { take, state }: MateTaskReport,
+  entry: TaskEntry | undefined,
+  seq: number,
+): Pick<MateTaskReport, "messages"> => {
+  const ended = state === "done" || state === "failed";
+  const messages = (entry?.messages ?? [])
+    .filter((heard) => heard.take === take && (heard.refused || (ended && (heard.seq ?? 0) <= seq)))
+    .map(({ id, refused }) => ({
+      id,
+      outcome: refused ? ("refused" as const) : ("worked" as const),
+    }));
+  return messages.length === 0 ? {} : { messages };
+};
+
 const taskRunIn = (taskId: string, view: ConversationView) =>
   [view.activeRun, ...view.queued, view.lastEnded].find((run) => isTasks(run, taskId));
 
@@ -585,7 +624,7 @@ interface TaskChange {
  * this Mate never took, or one stopped), or `unrecorded`, its view or its delivery not written
  * now, so it is told again and its receipt dedupes it.
  */
-type TaskMessageHeard = "recorded" | "unrecorded";
+type TaskMessageHeard = "recorded" | "unrecorded" | { readonly after: Effect.Effect<void> };
 
 /** One link's side of the tasks: the frames it hears, and the reports it sends while it lives. */
 export interface TaskLink {
@@ -796,7 +835,11 @@ export const make = Effect.gen(function* () {
       const report = taskReportOf(taskId, view, own, entry, shared && taskId === current);
       return report === undefined
         ? undefined
-        : { ...report, ...taskSpendOf(taskId, entry, view, inFlightOf(taskId, entry, "seen")) };
+        : {
+            ...report,
+            ...answersOf(report, entry, view.seq),
+            ...taskSpendOf(taskId, entry, view, inFlightOf(taskId, entry, "seen")),
+          };
     });
 
   const principalOf = (taskId: string, take?: number): Principal => ({
@@ -900,27 +943,26 @@ export const make = Effect.gen(function* () {
    */
   const deliveryOf = (taskId: string, seen: ConversationView) => {
     /** The run whose end is still to read, in `view`. */
-    const toRead = (view: ConversationView) => {
+    const toRead = (view: ConversationView, due: string | undefined) => {
       const ended = view.lastEnded;
       return view.conversationId === TASKS_CONVERSATION_ID &&
         isTasks(ended, taskId) &&
         (ended.end?.kind === "completed" ||
           ended.end?.kind === "stopped" ||
           ended.end?.kind === "usage-limit") &&
-        (ended.endedAt ?? 0) >= bootAt &&
+        ((ended.endedAt ?? 0) >= bootAt || ended.id === due) &&
         !readEnds.has(ended.id) &&
         !atWork(view)
         ? ended
         : undefined;
     };
-    if (toRead(seen) === undefined) return Effect.succeed(seen);
-    return Effect.gen(function* () {
+    const read = Effect.gen(function* () {
       // Read again once the takes let go: one may have moved the conversation on.
       const view = (yield* engine.conversation(seen.conversationId)) ?? seen;
-      const ended = toRead(view);
+      const entry = yield* ledger.entry(taskId);
+      const ended = toRead(view, entry?.deliverDue);
       if (ended === undefined) return view;
       readEnds.add(ended.id);
-      const entry = yield* ledger.entry(taskId);
       if (droppedIn(entry)) return view;
       const stopped =
         ended.end?.kind !== "completed" ||
@@ -935,10 +977,15 @@ export const make = Effect.gen(function* () {
       )
         return view;
       const holds = yield* ledger.workingCopyHolds;
+      // Told late: another task's work may be what the working copies hold since.
+      if (entry?.deliverDue === ended.id && (holds?.taskId ?? taskId) !== taskId) return view;
       const work = yield* workingCopy.undelivered(startedClean(holds, taskId));
       if (work.where.length === 0 && work.unread.length === 0) return view;
       const left = () =>
-        ledger.update(taskId, (kept) => ({ ...kept, undelivered: { run: ended.id, ...work } }));
+        ledger.update(taskId, ({ deliverDue: _due, ...kept }) => ({
+          ...kept,
+          undelivered: { run: ended.id, ...work },
+        }));
       // A working copy git can't read is only said: no word to the agent makes a service answer.
       if (stopped || work.where.length === 0 || entry?.nudgeRun !== undefined) {
         yield* left();
@@ -952,28 +999,32 @@ export const make = Effect.gen(function* () {
           CommandId.make(`task-deliver:${givingId(taskId, takeOf(ended.principal))}`),
           ended.principal,
         )
-        .pipe(
-          Effect.catchTags({
-            // The next move of the conversation reads this end again.
-            DeliveryUnrecorded: () =>
-              Effect.as(
-                Effect.sync(() => readEnds.delete(ended.id)),
-                undefined,
-              ),
-          }),
+        .pipe(Effect.catchTags({ DeliveryUnrecorded: () => Effect.succeed(undefined) }));
+      // Not recorded, or the Mate drains for an update: still due, this end is read again.
+      if (told === undefined || unkeptRefusal(told) !== undefined) {
+        yield* ledger.update(taskId, (kept) => ({ ...kept, deliverDue: ended.id }));
+        readEnds.delete(ended.id);
+        yield* FiberMap.run(
+          deadlines,
+          `deliver:${taskId}`,
+          Effect.sleep(DELIVER_AGAIN).pipe(Effect.andThen(Queue.offer(moved, view.conversationId))),
         );
-      if (told === undefined) return view;
+        return view;
+      }
       if (told._tag === "Rejected" || told.runId === undefined) {
         yield* left();
         return view;
       }
       const nudgeRun = told.runId;
-      yield* ledger.update(taskId, (kept) => ({ ...kept, nudgeRun }));
+      yield* ledger.update(taskId, ({ deliverDue: _due, ...kept }) => ({ ...kept, nudgeRun }));
       yield* Effect.logInfo("zerops tasks: a task's agent was told to deliver its work", work);
       return (yield* engine.conversation(view.conversationId)) ?? view;
     }).pipe(
       // One frame at a time with the takes: the working copies never read while one moves them.
       taking.withPermit,
+    );
+    return Effect.flatMap(ledger.entry(taskId), (entry) =>
+      toRead(seen, entry?.deliverDue) === undefined ? Effect.succeed(seen) : read,
     );
   };
 
@@ -1030,7 +1081,12 @@ export const make = Effect.gen(function* () {
     Effect.flatMap(engine.conversations, (list) =>
       Effect.forEach(
         [
-          ...list.views.flatMap((view) => (atWork(view) ? [view.conversationId] : [])),
+          // The tasks' own is read at rest too: a word to deliver its work may still be due.
+          ...list.views.flatMap((view) =>
+            atWork(view) || view.conversationId === TASKS_CONVERSATION_ID
+              ? [view.conversationId]
+              : [],
+          ),
           ...list.unread,
         ],
         (id) => (isTaskConversation(id) ? Queue.offer(moved, id) : Effect.void),
@@ -1148,6 +1204,11 @@ export const make = Effect.gen(function* () {
       return whole ? { whole } : { whole, asItWas: asItWasDetail(held) };
     });
 
+  /**
+   * Takes a task. The link may interrupt it, a stop having come: only while it waits, and last just
+   * before its brief is sent, so a task stopped by then starts nothing. A step on the working copies
+   * and the brief's Send with its record run whole.
+   */
   const take = (task: MateTask, number?: number) =>
     Effect.gen(function* () {
       const { conversationId, held } = yield* placeOf(task.id);
@@ -1302,7 +1363,7 @@ export const make = Effect.gen(function* () {
       const authorUnset =
         author === undefined
           ? undefined
-          : yield* commitAuthor.set(author).pipe(
+          : yield* Effect.uninterruptible(commitAuthor.set(author)).pipe(
               Effect.as(undefined),
               Effect.catchTags({
                 CommitAuthorUnset: (unset) =>
@@ -1313,7 +1374,7 @@ export const make = Effect.gen(function* () {
       // earlier task's change waiting for review) kept, never carried into this task's change.
       const asItWas =
         conversationId === TASKS_CONVERSATION_ID
-          ? (yield* holdFor(task.id, { kind: "main" }, held)).asItWas
+          ? (yield* Effect.uninterruptible(holdFor(task.id, { kind: "main" }, held))).asItWas
           : undefined;
       const detail = [authorUnset, asItWas].filter((words) => words !== undefined).join(" ");
       const ask = task.body.trim();
@@ -1336,46 +1397,48 @@ export const make = Effect.gen(function* () {
           return Option.none<MateTaskReport>();
         if (rotated._tag === "Rejected") return refused(REFUSALS.notNow);
       }
-      // Its pictures stored as a message's are, just before the brief that carries them; a picture
-      // the store refuses leaves every picture said unread, the brief still going.
-      const claimed = yield* claimTaskBrief(conversationId, task.body, withPictures, pictures);
-      const brief = taskBrief(task, claimed.body);
-      const result = yield* engine.deliver(
-        conversationId,
-        {
-          _tag: "Send",
-          text: brief,
-          from: {
-            kind: "task",
-            taskId: task.id,
-            source: task.source,
-            ...(ask === "" ? {} : { ask }),
+      return yield* Effect.gen(function* () {
+        // Its pictures stored as a message's are, just before the brief that carries them; a picture
+        // the store refuses leaves every picture said unread, the brief still going.
+        const claimed = yield* claimTaskBrief(conversationId, task.body, withPictures, pictures);
+        const brief = taskBrief(task, claimed.body);
+        const result = yield* engine.deliver(
+          conversationId,
+          {
+            _tag: "Send",
+            text: brief,
+            from: {
+              kind: "task",
+              taskId: task.id,
+              source: task.source,
+              ...(ask === "" ? {} : { ask }),
+            },
+            ...(claimed.attachments.length === 0 ? {} : { attachments: claimed.attachments }),
           },
-          ...(claimed.attachments.length === 0 ? {} : { attachments: claimed.attachments }),
-        },
-        CommandId.make(`task:${take}`),
-        principal,
-      );
-      if (result._tag === "Rejected") {
-        yield* pictures.release(claimed.attachments);
-        if (number !== undefined && unkeptRefusal(result) !== undefined)
-          return Option.none<MateTaskReport>();
-        return refused(REFUSALS.notNow);
-      }
-      if (conversationId === TASKS_CONVERSATION_ID) {
-        current = task.id;
-        yield* ledger.update(task.id, (kept) => ({ ...kept, brief }));
-      }
-      if (number === undefined && again !== undefined)
-        yield* ledger.update(task.id, (entry) => ({ ...entry, retaken: again }));
-      yield* Effect.logInfo("zerops tasks: a task was taken", { conversationId });
-      return Option.some<MateTaskReport>({
-        taskId: task.id,
-        state: "accepted",
-        conversationId,
-        ...(detail === "" ? {} : { detail }),
-        ...taskSpendOf(task.id, yield* ledger.entry(task.id), undefined),
-      });
+          CommandId.make(`task:${take}`),
+          principal,
+        );
+        if (result._tag === "Rejected") {
+          yield* pictures.release(claimed.attachments);
+          if (number !== undefined && unkeptRefusal(result) !== undefined)
+            return Option.none<MateTaskReport>();
+          return refused(REFUSALS.notNow);
+        }
+        if (conversationId === TASKS_CONVERSATION_ID) {
+          current = task.id;
+          yield* ledger.update(task.id, (kept) => ({ ...kept, brief }));
+        }
+        if (number === undefined && again !== undefined)
+          yield* ledger.update(task.id, (entry) => ({ ...entry, retaken: again }));
+        yield* Effect.logInfo("zerops tasks: a task was taken", { conversationId });
+        return Option.some<MateTaskReport>({
+          taskId: task.id,
+          state: "accepted",
+          conversationId,
+          ...(detail === "" ? {} : { detail }),
+          ...taskSpendOf(task.id, yield* ledger.entry(task.id), undefined),
+        });
+      }).pipe(Effect.uninterruptible);
     }).pipe(
       taking.withPermit,
       Effect.catchTags({
@@ -1419,46 +1482,69 @@ export const make = Effect.gen(function* () {
   /**
    * A follow-up heard in the task's conversation, under its id so one told twice is heard once:
    * as a person's message is, joining the run on or starting the next — more work on the same
-   * task. One told while another task's run is on or coming waits, outside the takes, until it
-   * ended, then starts as its own run. A task people stopped, or past its limits, starts
-   * nothing; how it stands is said.
+   * task. One told while another task's run is on or coming waits until it ended
+   * (`anotherTaskEnded`, the link's to await outside its lane, so no stop waits behind it), then
+   * starts as its own run. A task people stopped, or past its limits, starts nothing; how it stands
+   * is said. What became of it is kept by its id before the frame is answered (`answersOf`).
    */
   const hear = (taskId: string, message: MateTaskMessage, change?: TaskChange, number?: number) =>
-    Effect.gen(function* () {
-      for (;;) {
-        const heard = yield* hearNow(taskId, message, change, number);
-        if (heard !== "after another task") return heard;
-        yield* anotherTaskEnded(taskId);
-      }
-    });
-
-  const hearNow = (
-    taskId: string,
-    message: MateTaskMessage,
-    change?: TaskChange,
-    number?: number,
-  ) =>
     Effect.gen(function* () {
       const { conversationId, held } = yield* placeOf(taskId);
       // Not a task this Mate took: nothing to steer.
       if (held === undefined) return Option.none<MateTaskReport>();
       const run = taskRunIn(taskId, held) ?? (yield* engine.runOf({ conversationId, taskId }));
-      if (run === undefined || (number !== undefined && takeOf(run.principal) !== number))
+      const entry = yield* ledger.entry(taskId);
+      if (run === undefined || !isGiving(run, entry, number)) {
+        // Its giving's brief is still to start here: told again, it finds it.
+        if (
+          number !== undefined &&
+          entry?.claims?.includes(number) === true &&
+          (run === undefined || (takeOf(run.principal) ?? 0) < number)
+        )
+          return yield* new DeliveryUnrecorded({
+            conversationId,
+            message: "its assignment has not started",
+          });
         return Option.none<MateTaskReport>();
+      }
+      const take = takeOf(run.principal);
+      const known = entry?.messages?.some(
+        (heard) => heard.id === message.id && heard.take === take,
+      );
+      const became = (how: { readonly seq: number } | { readonly refused: true }) =>
+        Effect.gen(function* () {
+          if (take === undefined) return;
+          const recorded = yield* ledger.record(taskId, (kept) => ({
+            ...kept,
+            messages: [
+              ...(kept.messages ?? []).filter(
+                (heard) => heard.id !== message.id && heard.take === take,
+              ),
+              { id: message.id, take, ...how },
+            ].slice(-MATE_TASK_MESSAGES_MAX),
+          }));
+          if (!recorded)
+            return yield* new DeliveryUnrecorded({
+              conversationId,
+              message: "what became of it was not kept",
+            });
+        });
       // Why its work went on where it was, where a working copy could not be put on its change.
       let asItWas: string | undefined;
       let onItsChange = false;
-      const entry = yield* ledger.entry(taskId);
-      if (entry?.stopped === undefined && entry?.limitHit === undefined && !droppedIn(entry)) {
-        const { reached } = reachedLimit(
-          taskId,
-          entry,
-          held,
-          yield* Clock.currentTimeMillis,
-          inFlightOf(taskId, entry, "now"),
-        );
+      if (known !== true && entry?.stopped === undefined && !droppedIn(entry)) {
+        const reached =
+          entry?.limitHit ??
+          reachedLimit(
+            taskId,
+            entry,
+            held,
+            yield* Clock.currentTimeMillis,
+            inFlightOf(taskId, entry, "now"),
+          ).reached;
         if (reached !== undefined) {
           yield* ledger.update(taskId, (kept) => ({ ...kept, limitHit: reached }));
+          yield* became({ refused: true });
         } else if (anotherTaskAt(taskId, held)) {
           return "after another task" as const;
         } else {
@@ -1529,8 +1615,11 @@ export const make = Effect.gen(function* () {
               conversationId,
               reason: result.rejection.reason,
             });
-          } else if (comment !== undefined && change !== undefined) {
-            yield* replies.owe(taskId, comment, change.number, conversationId);
+            yield* became({ refused: true });
+          } else {
+            if (comment !== undefined && change !== undefined)
+              yield* replies.owe(taskId, comment, change.number, conversationId);
+            yield* became({ seq: result.seq });
           }
         }
       }
@@ -1551,8 +1640,10 @@ export const make = Effect.gen(function* () {
         held === undefined
           ? undefined
           : (taskRunIn(taskId, held) ?? (yield* engine.runOf({ conversationId, taskId })));
-      if (take !== undefined && run !== undefined && takeOf(run.principal) !== take) return;
-      if (take !== undefined && run === undefined) {
+      // An earlier giving's stop leaves its successor alone; a later one's brief never started here.
+      const its = run !== undefined && isGiving(run, yield* ledger.entry(taskId), take);
+      if (take !== undefined && !its) {
+        if (run !== undefined && (takeOf(run.principal) ?? 0) > take) return;
         if (requeued) return;
         return { taskId, take, state: "stopped" as const, detail: reason };
       }
@@ -1631,14 +1722,16 @@ export const make = Effect.gen(function* () {
         onNone: () => Effect.void,
         onSome: (report: MateTaskReport) => tell(report, true),
       });
-      const first = latest.pipe(
-        Effect.flatMap(
-          Option.match({
-            onNone: () => Effect.void,
-            onSome: ({ taskId, view }) => Effect.flatMap(reportFor(taskId, view), tell),
-          }),
-        ),
-      );
+      const first = Effect.gen(function* () {
+        const newest = Option.getOrUndefined(yield* latest);
+        if (newest !== undefined) yield* tell(yield* reportFor(newest.taskId, newest.view));
+        // An earlier task's follow-up may have been worked while HQ was away.
+        for (const taskId of yield* ledger.messaged) {
+          if (taskId === newest?.taskId) continue;
+          const { held } = yield* placeOf(taskId);
+          if (held !== undefined) yield* tell(yield* reportFor(taskId, held));
+        }
+      }).pipe(Effect.catchTags({ ViewUnreadable: () => Effect.void }));
       return {
         receive: (task, number) =>
           Effect.gen(function* () {
@@ -1651,8 +1744,16 @@ export const make = Effect.gen(function* () {
         letGoEnded: taken.letGoEnded,
         message: (taskId, message, change, number) =>
           hear(taskId, message, change, number).pipe(
-            Effect.flatMap(answer),
-            Effect.as<TaskMessageHeard>("recorded"),
+            Effect.flatMap((heard): Effect.Effect<TaskMessageHeard> =>
+              heard === "after another task"
+                ? Effect.succeed({
+                    after: anotherTaskEnded(taskId).pipe(
+                      // Heard again, it is left owed where its view cannot be read then either.
+                      Effect.catchTags({ ViewUnreadable: () => Effect.void }),
+                    ),
+                  })
+                : Effect.as(answer(heard), "recorded"),
+            ),
             Effect.catchTags({
               ViewUnreadable: ({ conversationId }) =>
                 unrecorded({ conversationId, reason: "its view was not read" }),

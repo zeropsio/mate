@@ -26,6 +26,9 @@ import { readKeptLedger } from "./keptFile.ts";
 /** How many tasks the ledger keeps: the oldest go first, long after HQ stopped asking of them. */
 const KEPT_TASKS = 200;
 
+/** How many tasks' answers a new link repeats: a follow-up worked while HQ was away is among them. */
+const MESSAGED_TASKS = 20;
+
 const TaskEntry = Schema.Struct({
   take: Schema.optionalKey(TakeNumber),
   claims: Schema.optionalKey(Schema.Array(TakeNumber)),
@@ -74,6 +77,23 @@ const TaskEntry = Schema.Struct({
       Schema.Struct({ number: Schema.Number, conversationId: ConversationId, at: Schema.Number }),
     ),
   ),
+  /**
+   * The follow-ups heard on its giving `take`, by HQ's id: worked once the conversation, read at
+   * `seq` or later, has the task ended; `refused`, turned away for good. Kept before HQ hears the
+   * frame was worked, so the answer can be said again after a restart.
+   */
+  messages: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        take: TakeNumber,
+        seq: Schema.optionalKey(Schema.Number),
+        refused: Schema.optionalKey(Schema.Literal(true)),
+      }),
+    ),
+  ),
+  /** The run whose undelivered work its agent is still to be told of: the word was not recorded. */
+  deliverDue: Schema.optionalKey(Schema.String),
   /** The limit that stopped it, or turned a follow-up away. */
   limitHit: Schema.optionalKey(Schema.Literals(["minutes", "cost"])),
   /** Each ended run of the task's, by its id: how long it ran. */
@@ -129,6 +149,13 @@ export class ZeropsTaskLedger extends Context.Service<
     /** The task's entry; none for a task the ledger holds nothing of. */
     readonly entry: (taskId: string) => Effect.Effect<TaskEntry | undefined>;
     readonly recordClaim: (taskId: string, take: number) => Effect.Effect<boolean>;
+    /** Changes the task's entry only where the file keeps it; whether it did. */
+    readonly record: (
+      taskId: string,
+      change: (entry: TaskEntry) => TaskEntry,
+    ) => Effect.Effect<boolean>;
+    /** The tasks with follow-ups answered or to answer, the latest moved first, at most 20. */
+    readonly messaged: Effect.Effect<ReadonlyArray<string>>;
     /** Every kept task's comments still without a reply. */
     readonly repliesOwed: Effect.Effect<ReadonlyArray<ReplyOwed>>;
     /** The task the Mate's working copies were put on last; none before the first. */
@@ -165,18 +192,25 @@ const ledgerOver = (
         yield* keep(entries);
         return next;
       }).pipe(writing.withPermit);
+    const record: ZeropsTaskLedger["Service"]["record"] = (taskId, change) =>
+      Effect.gen(function* () {
+        const staged = new Map(entries);
+        put(staged, taskId, change(entries.get(taskId) ?? emptyTaskEntry));
+        if (!(yield* keep(staged))) return false;
+        entries = staged;
+        return true;
+      }).pipe(Effect.uninterruptible, writing.withPermit);
     return ZeropsTaskLedger.of({
       entry: (taskId) => Effect.sync(() => entries.get(taskId)),
+      record,
       recordClaim: (taskId, take) =>
-        Effect.gen(function* () {
-          const entry = entries.get(taskId) ?? emptyTaskEntry;
-          const next = { ...entry, claims: [...(entry.claims ?? []), take] };
-          const staged = new Map(entries);
-          put(staged, taskId, next);
-          if (!(yield* keep(staged))) return false;
-          entries = staged;
-          return true;
-        }).pipe(Effect.uninterruptible, writing.withPermit),
+        record(taskId, (entry) => ({ ...entry, claims: [...(entry.claims ?? []), take] })),
+      messaged: Effect.sync(() =>
+        [...entries]
+          .flatMap(([taskId, entry]) => (entry.messages === undefined ? [] : [taskId]))
+          .slice(-MESSAGED_TASKS)
+          .reverse(),
+      ),
       repliesOwed: Effect.sync(() =>
         [...entries].flatMap(([taskId, entry]) =>
           Object.entries(entry.replies ?? {}).map(([commentId, owed]) => ({

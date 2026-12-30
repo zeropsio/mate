@@ -243,6 +243,9 @@ export const MateTaskStateKind = Schema.Literals([
 ]);
 export type MateTaskStateKind = typeof MateTaskStateKind.Type;
 
+/** How many follow-ups HQ keeps of one task, so the most a report names. */
+export const MATE_TASK_MESSAGES_MAX = 200;
+
 export const MateTaskReport = Schema.Struct({
   take: Schema.optionalKey(TakeNumber),
   taskId: TrimmedNonEmptyString,
@@ -261,6 +264,19 @@ export const MateTaskReport = Schema.Struct({
    * posted where the task came from. Absent where it said nothing then, and from an older Mate.
    */
   answer: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(MATE_TASK_BODY_MAX))),
+  /**
+   * The follow-ups of this numbered giving the Mate has answered, a Retry's among them: `worked`
+   * once a run that heard it ended, `refused` where the conversation or a limit turned it away for
+   * good. Repeated until HQ has them; absent where there is none.
+   */
+  messages: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        id: TrimmedNonEmptyString.check(Schema.isMaxLength(300)),
+        outcome: Schema.Literals(["worked", "refused"]),
+      }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(MATE_TASK_MESSAGES_MAX)),
+  ),
   /** What its model use cost so far, in US dollars, as the Mate's ledger counts it. */
   spentUsd: Schema.optionalKey(
     Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: TASK_SPENT_MAX })),

@@ -94,6 +94,12 @@ settle an outcome. Store the context given to the agent without storing vault se
   An unanswered claim leaves the delivery due. The command ID identifies the assignment across restarts.
   The run's task principal supplies the number for reports and follow-ups even if a later ledger write fails.
   An older run or effect keeps its original evidence because the same task can be assigned again.
+- A follow-up that waits for another task's run waits outside the link's lane for tasks. A stop
+  first ends the brief of its own assignment, wherever it waits, then takes its turn. The Mate
+  keeps what became of each numbered follow-up before it acknowledges it: `worked` once the task
+  ended after hearing it, `refused` when turned away for good. Reports repeat both by the message's
+  id, so HQ can settle it after either side restarts. The word to deliver a task's work is due
+  until the engine records it.
 - The engine reserves one brief per Board take when it commits the Send. A release withdraws the
   waiting brief. Only a new take from HQ can open another hold. When HQ repeats a held brief,
   the engine checks the original run and the person's retries for a recorded start. An agent's

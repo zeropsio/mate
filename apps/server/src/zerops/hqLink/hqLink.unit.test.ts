@@ -2660,7 +2660,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | heard === "recorded" ? ackDelivery(frame.delivery) : Effect.void, → ackDelivery(frame.delivery),
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (heard === undefined || heard === "unrecorded") return; → if (heard === undefined || heard === "unrecorded") return yield* ackDelivery(delivery);
 it.effect(
   "HL-FOLLOWUPOWED: A follow-up HQ sent as a delivery is answered delivery-ack only once the Mate recorded it, and one it could not record (its delivery unrecorded) is left owed and acknowledged when HQ tells it again on the next link; breaks: HQ deletes a person's follow-up the Mate never heard",
   () =>
@@ -2832,7 +2832,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | awaited.delete(frame.taskId); →
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | endAwaited(frame.taskId, frame.take), → Effect.void,
 it.effect(
   "HL-TAKESTOPPED: A stop or a closed link ends a brief's retries, and a new take has only one retry pending",
   () =>
@@ -2861,6 +2861,125 @@ it.effect(
             again: ["take board-7", "take board-7", "again board-7"],
           },
         );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | yield* heard.after; → yield* inTaskLane(heard.after);
+it.effect(
+  "RH-STOP-WAITER: A follow-up that waits for another task's run lets a stop be worked and acknowledged at once, and is itself heard and acknowledged once that run ended; breaks: a stop waits behind a message for as long as another task works",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const ended = yield* Deferred.make<void>();
+        const worked: Array<string> = [];
+        const { sockets } = yield* rig({
+          tasks: {
+            ...unreadyMate().tasks,
+            message: (_taskId, message) =>
+              Effect.gen(function* () {
+                if (!(yield* Deferred.isDone(ended))) return { after: Deferred.await(ended) };
+                worked.push(message.id);
+                return "recorded" as const;
+              }),
+            stop: ({ taskId }) => Effect.sync(() => worked.push(`stop ${taskId}`) > 0),
+          },
+        });
+        const socket = yield* linked(sockets, 0);
+        const [first, second, stopped] = [deliveryIdOf(1), deliveryIdOf(2), deliveryIdOf(3)];
+        for (const [id, delivery] of [
+          ["m-1", first],
+          ["m-2", second],
+        ])
+          socket.hear({
+            type: "task-message",
+            taskId: "task-1",
+            message: { id, from: "reply", author: "Jana", text: "Use the blue button" },
+            delivery,
+          });
+        socket.hear({
+          type: "task-stop",
+          taskId: "task-2",
+          reason: "Stopped",
+          delivery: stopped,
+        });
+        yield* TestClock.adjust(Duration.zero);
+        const waiting = { worked: [...worked], acks: acksOf(socket).map(({ id }) => id) };
+        yield* Deferred.succeed(ended, undefined);
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          { waiting, worked, acks: acksOf(socket).map(({ id }) => id) },
+          {
+            waiting: { worked: ["stop task-2"], acks: [stopped] },
+            worked: ["stop task-2", "m-1", "m-2"],
+            acks: [stopped, first, second],
+          },
+        );
+      }),
+    ),
+);
+
+/** A Mate whose first brief of each named giving stays at work until the link ends it. */
+const stuckMate = (stuck: ReadonlyArray<number>) => {
+  const worked: Array<string> = [];
+  const tasks: TaskLink = {
+    ...unreadyMate().tasks,
+    receiveTaken: ({ id, take }) =>
+      Effect.suspend(() => {
+        worked.push(`take ${id} ${take}`);
+        return stuck.includes(take ?? 0)
+          ? Effect.never.pipe(
+              Effect.onInterrupt(() => Effect.sync(() => worked.push(`ended ${id} ${take}`))),
+            )
+          : Effect.succeed({ heard: "sent" as const });
+      }),
+    stop: ({ taskId, take }) => Effect.sync(() => worked.push(`stop ${taskId} ${take}`) > 0),
+  };
+  return { worked, tasks };
+};
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.andThen(Fiber.interrupt(working)), → Effect.andThen(Effect.never),
+it.effect(
+  "RH-STOP-BRIEF: A stop, or a later giving of the same task, ends the brief at work before its own turn, and what follows is worked; breaks: a brief that waits for HQ or its pictures holds every later stop and task",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { worked, tasks } = stuckMate([1, 2]);
+        const { sockets } = yield* rig({ tasks });
+        const socket = yield* linked(sockets, 0);
+        socket.hear({ ...takenBriefOf("board-7"), take: 1 });
+        yield* TestClock.adjust(Duration.zero);
+        socket.hear({ ...takenBriefOf("board-7"), take: 2 });
+        yield* TestClock.adjust(Duration.zero);
+        socket.hear({ type: "task-stop", taskId: "board-7", reason: "Released", take: 2 });
+        socket.hear({ ...takenBriefOf("board-8"), take: 3 });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(worked, [
+          "take board-7 1",
+          "ended board-7 1",
+          "take board-7 2",
+          "ended board-7 2",
+          "stop board-7 2",
+          "take board-8 3",
+        ]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (brief === undefined || (take !== undefined && brief.take !== take)) → if (brief === undefined)
+it.effect(
+  "RH-STOP-LATE: A late stop of an earlier giving leaves the brief of the later one waiting for its next try; breaks: a task given again never starts",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { mate, tasks } = unreadyMate();
+        const { sockets } = yield* rig({ tasks });
+        const socket = yield* linked(sockets, 0);
+        socket.hear({ ...takenBriefOf("board-7"), take: 2 });
+        yield* TestClock.adjust(Duration.zero);
+        socket.hear({ type: "task-stop", taskId: "board-7", reason: "Released", take: 1 });
+        yield* TestClock.adjust(Duration.seconds(5));
+        assert.deepStrictEqual(mate.worked, ["take board-7", "stop board-7", "again board-7"]);
       }),
     ),
 );
