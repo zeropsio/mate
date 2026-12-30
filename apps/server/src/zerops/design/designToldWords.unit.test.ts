@@ -1,7 +1,7 @@
-import type { Op } from "@t3tools/shared/design/ops";
+import type { Op, OpStep } from "@t3tools/shared/design/ops";
 import { assert, it } from "@effect/vitest";
 
-import { agentCalled, keptLines, wroteWhole } from "./designSteps.ts";
+import { agentCalled, keptLines, remadeAfter, wroteWhole } from "./designSteps.ts";
 
 const PART = "parts/button.html";
 const BUTTON = "s:id-Juno:13:1";
@@ -63,6 +63,90 @@ it("DG-AGENTCALLED: Another's agent is named to an agent by its Mate's name wher
     ),
     [
       "On parts/button.html your write changed what another Mate's agent changed there, and yours stands. If you meant to keep theirs, put it back.",
+    ],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |               ? `${upperFirst(wroteGone.by)} took away ${wroteGone.page}; what you wrote stands as a new page.` →               ? `${wroteGone.page} was written.`
+it("DG-GONETOLD: An agent whose write met a page another had taken away hears what became of it: made anew where an agent took it away, made anew where it had been moved on, not gone in where a person took it away; the one who took a page away or moved it on hears that it was made again there; breaks: an agent's page made anew or refused is said to nobody, and the one who took it away believes it gone", () => {
+  const word = (one: object) => ({ k: { who: [], cut: false, removal: false, ...one } });
+  assert.deepStrictEqual(
+    [
+      keptLines(
+        word({ wroteGone: { by: "Mira's agent", page: "plans.html", stands: true } }),
+        () => null,
+      ),
+      keptLines(
+        word({
+          wroteGone: {
+            by: "another conversation of yours",
+            page: "home.html",
+            to: "pJuno7.html",
+            stands: true,
+          },
+        }),
+        () => null,
+      ),
+      keptLines(word({ wroteGone: { by: "Ana", page: "plans.html", stands: false } }), () => null),
+      keptLines(word({ remade: { by: "Juno's agent", page: "plans.html" } }), () => null),
+      keptLines(
+        word({
+          remade: { by: "another conversation of yours", page: "home.html", to: "pJuno7.html" },
+        }),
+        () => null,
+      ),
+    ],
+    [
+      ["Mira's agent took away plans.html; what you wrote stands as a new page."],
+      ["home.html had been moved to pJuno7.html; your write made it anew."],
+      ["Ana took away plans.html, and that stands; what you wrote there did not go in."],
+      ["Juno's agent made plans.html anew after you took it away."],
+      ["Another conversation of yours made home.html again after you moved it to pJuno7.html."],
+    ],
+  );
+});
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     if (drop === undefined || conversation === undefined || drop.by?.kind === "person") return []; →     if (drop === undefined) return [];
+it("DG-REMADE: A page a conversation here took away or moved on, made again at that name by another Mate's agent or another conversation, is told to the conversation that took it away, once, with where it moved it; never one a person took away, nor its own making; breaks: the agent that removed a page believes it gone while another's page stands under its name", () => {
+  const PAGE = "<!doctype html>\n<html><body><p>x</p></body></html>\n";
+  const drop = (seat: string, clock: number, file: string): OpStep => ({
+    seat,
+    clock,
+    file,
+    ops: [{ op: "drop", file, was: PAGE }],
+  });
+  const make = (seat: string, clock: number, file: string, text = PAGE): OpStep => ({
+    seat,
+    clock,
+    file,
+    ops: [{ op: "make", file, text }],
+  });
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };
+  const steps = [
+    { step: drop("id-Juno", 5, "plans.html"), conversation: "c2" },
+    { step: drop("id-Juno", 7, "home.html"), conversation: "c1" },
+    { step: make("id-Juno", 7, "pJuno7.html"), conversation: "c1" },
+    { step: drop("id-Juno", 8, "notes.html"), by: ana },
+    { step: make("id-Mira", 9, "plans.html", "<p>Mira</p>") },
+    { step: make("id-Juno", 10, "home.html", "<p>mem</p>"), conversation: "c3" },
+    { step: make("id-Mira", 11, "notes.html", "<p>n</p>") },
+  ];
+  const came = steps.slice(4).map((one) => ({ ...one, at: 0 }));
+  const told = new Set<string>();
+  const hand = ({ step }: { readonly step: OpStep }) =>
+    step.seat === "id-Juno" ? "another conversation of yours" : "Mira's agent";
+  const first = remadeAfter(came, steps, "id-Juno", hand, told, 0);
+  assert.deepStrictEqual(
+    [
+      first.map(({ conversation, word }) => [conversation, word]),
+      remadeAfter(came, steps, "id-Juno", hand, told, 0),
+    ],
+    [
+      [
+        ["c2", { by: "Mira's agent", page: "plans.html" }],
+        ["c1", { by: "another conversation of yours", page: "home.html", to: "pJuno7.html" }],
+      ],
+      [],
     ],
   );
 });

@@ -227,7 +227,7 @@ const play = (row: Row) =>
     };
   }).pipe(Effect.scoped);
 
-// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           const seen = meant !== undefined || !(was?.given ?? []).includes(file); →           const seen = true;
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           const seen = meant !== undefined || (!(was?.given ?? []).includes(file) && !madeSince); →           const seen = true;
 it.live(
   "DG-NAMETAKEN: A conversation that writes a page at a name whose page a put-in brought it and it never read (another conversation's new page or one it renamed there, with Ana's words in it or not, Ana's own new page, the folder only listed) makes a page of its own at a free name, told its name at its next words, and the page that stood keeps its name and every word; one that read that page writes it whole, as ever; breaks: an agent's `cat >` onto a page it never saw takes away another agent's page and nobody is told",
   () =>

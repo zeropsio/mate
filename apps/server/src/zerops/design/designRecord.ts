@@ -188,6 +188,23 @@ const DesignCopy = Schema.Struct({
             history: Schema.Boolean,
           }),
         ),
+        /** It wrote a page another had taken away since it came into its copy (`WroteGone`). */
+        wroteGone: Schema.optionalKey(
+          Schema.Struct({
+            by: Schema.String,
+            page: Schema.String,
+            to: Schema.optionalKey(Schema.String),
+            stands: Schema.Boolean,
+          }),
+        ),
+        /** A page it took away or moved, made again at that name by another (`Remade`). */
+        remade: Schema.optionalKey(
+          Schema.Struct({
+            by: Schema.String,
+            page: Schema.String,
+            to: Schema.optionalKey(Schema.String),
+          }),
+        ),
       }),
     ),
   ),

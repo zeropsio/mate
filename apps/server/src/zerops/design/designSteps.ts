@@ -1854,13 +1854,16 @@ export const takeAwayGoes = (
 
 /**
  * A write by a name whose page is gone makes the page anew. Where a person took it away (seen or
- * not), that is all; where a conversation did (`dropped`: the step that took it away, with whose
- * it was), the page stands again with the write, and that is said once: the conversation took
- * away what it had not seen changed.
+ * not), hers stands; where an agent did (`dropped`: the step that took it away, with whose it was:
+ * a conversation here, or another Mate's), the page stands again with the write, and that is said
+ * once: the agent took away what it had not seen changed.
  */
 export const backSaid = (
   dropped: { readonly by?: DesignBy; readonly conversation?: string } | undefined,
-) => dropped !== undefined && dropped.by?.kind !== "person" && dropped.conversation !== undefined;
+) =>
+  dropped !== undefined &&
+  dropped.by?.kind !== "person" &&
+  (dropped.conversation !== undefined || dropped.by?.kind === "mate");
 
 /**
  * Whose things a write of `file` took or set otherwise (`ops`): the hands of the steps that made
@@ -2039,7 +2042,26 @@ export type KeptWord = {
   readonly untaken?: boolean;
   /** A page it made that another deleted, renamed or wrote anew since (`madeGone`): the last. */
   readonly made?: MadeGone;
+  /** It wrote a page another had taken away since it came into its copy (`WroteGone`). */
+  readonly wroteGone?: WroteGone;
+  /** A page it took away or moved was made again at that name by another (`remadeAfter`). */
+  readonly remade?: Remade;
 };
+
+/**
+ * Its write of `page`, which `by` had taken away since the page came into its copy: made anew there
+ * (`stands`), or, where a person took it away or its write only changed the page gone, not gone in.
+ * `to`: where the page went, moved there.
+ */
+export type WroteGone = {
+  readonly by: string;
+  readonly page: string;
+  readonly to?: string;
+  readonly stands: boolean;
+};
+
+/** A page it took away (or moved `to`) that `by` made again at `page` afterwards. */
+export type Remade = { readonly by: string; readonly page: string; readonly to?: string };
 
 /**
  * What became of a page a conversation made, by another's hand: deleted, renamed (`to`) or
@@ -2175,6 +2197,79 @@ export const madeGone = (
 };
 
 /**
+ * Of the steps new here, each that makes a page at a name a conversation of this Mate (`mate`) had
+ * taken that name's page away from, or moved it on from, by another hand: told once each
+ * (`told`), by the new page's key, to that conversation, with where it moved it. A step taken in
+ * longer than its while before `now` tells nothing, as in `changedAfter`.
+ */
+export const remadeAfter = (
+  came: ReadonlyArray<CameStep & { readonly conversation?: string }>,
+  steps: ReadonlyArray<{
+    readonly step: OpStep;
+    readonly by?: DesignBy;
+    readonly conversation?: string;
+  }>,
+  mate: string,
+  hand: (one: {
+    readonly step: OpStep;
+    readonly by?: DesignBy;
+    readonly conversation?: string;
+  }) => string,
+  told: Set<string>,
+  now: number,
+): ReadonlyArray<{
+  readonly conversation: string;
+  readonly key: string;
+  readonly word: Remade;
+}> => {
+  const all = steps.map(({ step }) => step);
+  return came.flatMap((one) => {
+    const { step } = one;
+    if (!["screen", "part"].includes(designFileKind(step.file)) || now - one.at > AFTER_MS)
+      return [];
+    if (!step.ops.some((op) => op.op === "make")) return [];
+    // The last taking away of that name before it, by a conversation here.
+    const drop = steps
+      .filter(
+        (other) =>
+          other.step.file === step.file &&
+          other.step.clock < step.clock &&
+          other.step.ops.some((op) => op.op === "drop"),
+      )
+      .reduce<(typeof steps)[number] | undefined>(
+        (last, other) => (last === undefined || last.step.clock < other.step.clock ? other : last),
+        undefined,
+      );
+    const conversation = drop?.step.seat === mate ? drop.conversation : undefined;
+    if (drop === undefined || conversation === undefined || drop.by?.kind === "person") return [];
+    // Its own act, here, it knows of.
+    if (one.conversation === conversation && step.seat === mate) return [];
+    const was = drop.step.ops.find((op) => op.op === "drop");
+    const to =
+      was?.op !== "drop"
+        ? undefined
+        : all.find(
+            (other) =>
+              other.seat === drop.step.seat &&
+              other.clock === drop.step.clock &&
+              other.file !== step.file &&
+              other.ops.some((op) => op.op === "make" && op.text === was.was),
+          )?.file;
+    const key = pageKeyOf(step.file, step, all);
+    const once = `${stepFileKey(step)}\nremade\n${conversation}`;
+    if (key === null || told.has(once)) return [];
+    told.add(once);
+    return [
+      {
+        conversation,
+        key,
+        word: { by: hand(one), page: step.file, ...(to === undefined ? {} : { to }) },
+      },
+    ];
+  });
+};
+
+/**
  * One thing an agent wrote that does not stand: what took it (`how`, by `who`, null where the
  * hand is not known here; `place` for nothing took it, it found no place), what it was on (`kind`
  * as a person says it, `into` where its own new thing was to go in something), and its words.
@@ -2205,6 +2300,8 @@ export const keptJoin = (
   ...(was?.lost === undefined ? {} : { lost: was.lost }),
   ...(was?.untaken === true ? { untaken: true } : {}),
   ...(was?.made === undefined ? {} : { made: was.made }),
+  ...(was?.wroteGone === undefined ? {} : { wroteGone: was.wroteGone }),
+  ...(was?.remade === undefined ? {} : { remade: was.remade }),
 });
 
 /**
@@ -2318,7 +2415,20 @@ export const keptLines = (
   Object.entries(kept).flatMap(
     ([
       key,
-      { who, cut, removal, emptied, replaced, changed: changedBy, over, lost, untaken, made },
+      {
+        who,
+        cut,
+        removal,
+        emptied,
+        replaced,
+        changed: changedBy,
+        over,
+        lost,
+        untaken,
+        made,
+        wroteGone,
+        remade,
+      },
     ]) => {
       // A page it made, by the name it knows it by: said wherever the page is now, or gone.
       const maker =
@@ -2331,6 +2441,21 @@ export const keptLines = (
                   ? `${upperFirst(made.by)} deleted ${made.page}, which you made${made.history ? "; it is in History" : ""}.`
                   : `${upperFirst(made.by)} replaced ${made.page}, which you made${made.history ? "; yours is in History" : ""}.`,
             ];
+      // A page gone or made again, by the name it had: said wherever it is now, or gone.
+      if (wroteGone !== undefined)
+        maker.push(
+          wroteGone.stands
+            ? wroteGone.to === undefined
+              ? `${upperFirst(wroteGone.by)} took away ${wroteGone.page}; what you wrote stands as a new page.`
+              : `${wroteGone.page} had been moved to ${wroteGone.to}; your write made it anew.`
+            : `${upperFirst(wroteGone.by)} took away ${wroteGone.page}, and that stands; what you wrote there did not go in.`,
+        );
+      if (remade !== undefined)
+        maker.push(
+          remade.to === undefined
+            ? `${upperFirst(remade.by)} made ${remade.page} anew after you took it away.`
+            : `${upperFirst(remade.by)} made ${remade.page} again after you moved it to ${remade.to}.`,
+        );
       const page = nameOf(key);
       if (page === null) return maker;
       // A file that is no text (a picture, a font) has no page to read: what stands is the design's.

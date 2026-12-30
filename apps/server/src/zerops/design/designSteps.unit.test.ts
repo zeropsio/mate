@@ -4679,12 +4679,19 @@ it("DG-COPYASRECORDED: A put-in goes only where Juno's copy holds what its recor
   );
 });
 
-// witness: apps/server/src/zerops/design/designSteps.ts | ) => dropped !== undefined && dropped.by?.kind !== "person" && dropped.conversation !== undefined; → ) => false;
-it("DG-GONEANEW: Juno writing by a name whose page is gone makes the page anew; where Ana took it away that is all, seen or not; where Mira's conversation took it away the page stands again and that is said once; breaks: Juno's change of a page Mira's old copy took away is gone without a word, or Ana is told her deletion was undone", () => {
+// witness: apps/server/src/zerops/design/designSteps.ts |   (dropped.conversation !== undefined || dropped.by?.kind === "mate"); →   false;
+it("DG-GONEANEW: Juno writing by a name whose page is gone makes the page anew where an agent took it away (a conversation of its Mate, or Mira's agent at another Mate), and that is said once; where Ana took it away hers stands, seen or not; breaks: Juno's change of a page Mira's old copy took away is gone without a word, or Ana is told her deletion was undone", () => {
   const ana = { kind: "person" as const, id: "u-Ana", name: "Ana" };
+  const mira = { kind: "mate" as const, id: "id-Mira", name: "Mira" };
   assert.deepStrictEqual(
-    [backSaid({ by: ana }), backSaid({ conversation: "mira" }), backSaid(undefined), backSaid({})],
-    [false, true, false, false],
+    [
+      backSaid({ by: ana }),
+      backSaid({ conversation: "mira" }),
+      backSaid({ by: mira }),
+      backSaid(undefined),
+      backSaid({}),
+    ],
+    [false, true, true, false, false],
   );
 });
 
