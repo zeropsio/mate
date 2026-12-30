@@ -14,6 +14,7 @@ import * as Stream from "effect/Stream";
 
 import { writeFileStringAtomically } from "../atomicWrite.ts";
 import { ServerConfig } from "../config.ts";
+import { contentAssetsAt } from "./ContentAssets.ts";
 import { openMediaFile, streamMediaFile } from "./MediaFile.ts";
 
 /** Tests can distinguish disposable screenshots from workspace fixtures on the same temp volume. */
@@ -154,5 +155,18 @@ const removeUnfinishedCopies = Effect.gen(function* () {
   ),
 );
 
-/** Prepares the store of retained media at the server's start. */
-export const layer = Layer.effectDiscard(removeUnfinishedCopies);
+const removeUnfinishedContent = Effect.gen(function* () {
+  const { stateDir } = yield* ServerConfig;
+  yield* Effect.tryPromise(() => contentAssetsAt(stateDir).removeUnfinished());
+}).pipe(
+  Effect.catch((cause) =>
+    Effect.logWarning("Could not remove the unfinished files of kept pictures and pages.", {
+      cause,
+    }),
+  ),
+);
+
+/** Prepares both stores under `assets/` at the server's start. */
+export const layer = Layer.effectDiscard(
+  Effect.andThen(removeUnfinishedCopies, removeUnfinishedContent),
+);

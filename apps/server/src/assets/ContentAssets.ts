@@ -90,6 +90,17 @@ interface Content {
   readonly bytes?: Uint8Array;
   readonly writeTo: (staging: string) => Promise<void>;
 }
+/** The folders {@link ContentAssets} writes into, under its directory. */
+const WRITTEN_FOLDERS = [
+  "originals",
+  "occurrences",
+  "backfills",
+  "pages",
+  "pages/bindings",
+  "previews/objects",
+  "previews/recipes",
+];
+const PENDING_NAME = /\.pending-[0-9a-f-]{36}$/;
 const stores = new Map<string, ContentAssets>();
 export const contentAssetsAt = (stateDir: string) => {
   const directory = NodePath.join(stateDir, "assets");
@@ -110,6 +121,8 @@ export class ContentAssets {
   private readonly backfilling = new Map<string, Promise<ImageOccurrence>>();
   private readonly encoding = new Map<string, Promise<AssetRepresentation>>();
   private publishingPreview: string | undefined;
+  /** The staging files this process writes now. */
+  private readonly staged = new Set<string>();
   readonly directory: string;
   private readonly write: (file: string, bytes: Uint8Array) => Promise<void>;
   constructor(
@@ -139,6 +152,7 @@ export class ContentAssets {
     previewLocked = false,
   ): Promise<void> {
     const staging = `${file}.pending-${NodeCrypto.randomUUID()}`;
+    this.staged.add(staging);
     const attempt = async () => {
       await NodeFSP.mkdir(NodePath.dirname(file), { recursive: true });
       await (typeof bytes === "function" ? bytes(staging) : this.write(staging, bytes));
@@ -159,6 +173,23 @@ export class ContentAssets {
       throw new ContentAssetError(hasCode(error, "ENOSPC") ? "storage-full" : "persistence-failed");
     } finally {
       await NodeFSP.rm(staging, { force: true });
+      this.staged.delete(staging);
+    }
+  }
+
+  /** Removes the staging files of a server that was killed while it wrote them, never this process's own. */
+  async removeUnfinished(): Promise<void> {
+    for (const folder of WRITTEN_FOLDERS) {
+      const directory = NodePath.join(this.directory, folder);
+      const names = await NodeFSP.readdir(directory).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return [];
+        throw error;
+      });
+      for (const name of names) {
+        const file = NodePath.join(directory, name);
+        if (PENDING_NAME.test(name) && !this.staged.has(file))
+          await NodeFSP.rm(file, { force: true });
+      }
     }
   }
 

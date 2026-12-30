@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off - the store under test writes through node:fs.
+import * as NodeFSP from "node:fs/promises";
+
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -21,7 +24,7 @@ import { keepAnswerPictures } from "./AnswerPictures.ts";
 import { resolveAsset } from "./AssetAccess.ts";
 import { AssetSigningKey } from "./AssetSigningKey.ts";
 import { createAssetUrl } from "./assetUrl.ts";
-import { KEPT_FILE_MAX_BYTES } from "./ContentAssets.ts";
+import { ContentAssets, contentAssetsAt, KEPT_FILE_MAX_BYTES } from "./ContentAssets.ts";
 import * as RetainedMedia from "./RetainedMedia.ts";
 import { retainMedia, TemporaryMediaRoots } from "./RetainedMedia.ts";
 
@@ -405,6 +408,66 @@ it.effect(
         yield* Layer.build(RetainedMedia.layer);
         expect((yield* fs.readDirectory(assets)).toSorted()).toEqual(before);
         expect(yield* fs.readFileString(path.join(assets, kept ?? ""))).toBe(SVG);
+      }),
+    ),
+);
+
+const SHOWN = {
+  threadId: thread,
+  ownerId: "answer-1",
+  name: "shot.svg",
+  provenance: "capture",
+} as const;
+
+// witness: apps/server/src/assets/RetainedMedia.ts | Effect.andThen(removeUnfinishedCopies, removeUnfinishedContent), → removeUnfinishedCopies,
+it.effect(
+  "AS-CONTENT-UNFINISHED: A server's start removes what a killed server left half written beside the pictures, pages and records it keeps, and leaves every kept one; breaks: each kill in the middle of keeping a film holds its space on the Mate's disk for good",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const store = contentAssetsAt((yield* ServerConfig.ServerConfig).stateDir);
+        yield* Effect.promise(() => store.ingestBytes(Buffer.from(SVG), SHOWN));
+        const folders = [
+          "originals",
+          "occurrences",
+          "backfills",
+          "pages",
+          "pages/bindings",
+          "previews/objects",
+          "previews/recipes",
+        ].map((folder) => path.join(store.directory, folder));
+        for (const folder of folders) yield* fs.makeDirectory(folder, { recursive: true });
+        const files = fs
+          .readDirectory(store.directory, { recursive: true })
+          .pipe(Effect.map((names) => names.toSorted()));
+        const before = yield* files;
+        for (const folder of folders)
+          yield* fs.writeFileString(
+            path.join(folder, "one.pending-00000000-0000-4000-8000-000000000000"),
+            "half",
+          );
+        yield* Layer.build(RetainedMedia.layer);
+        expect(yield* files).toEqual(before);
+      }),
+    ),
+);
+
+// witness: apps/server/src/assets/ContentAssets.ts | if (PENDING_NAME.test(name) && !this.staged.has(file)) → if (PENDING_NAME.test(name))
+it.effect(
+  "AS-CONTENT-BEINGWRITTEN: A picture being kept while the start clears what a killed server left is kept whole; breaks: a picture an answer showed in the server's first moment is lost",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "content-assets-" });
+        const store: ContentAssets = new ContentAssets(directory, async (staging, bytes) => {
+          await NodeFSP.writeFile(staging, bytes);
+          await store.removeUnfinished();
+        });
+        const kept = yield* Effect.promise(() => store.ingestBytes(Buffer.from(SVG), SHOWN));
+        expect(kept.original.status).toBe("ready");
       }),
     ),
 );
