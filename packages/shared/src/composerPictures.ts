@@ -226,7 +226,7 @@ export interface MessagePicture<A> {
  * label, and an image-typed file right after a picture's image is that
  * picture's kept original (the composer sends it there).
  */
-export function messagePictures<A extends { readonly type: string; readonly mimeType: string }>(
+export function messagePictures<A extends { readonly type: string; readonly mimeType?: string }>(
   text: string,
   attachments: ReadonlyArray<A>,
 ): MessagePicture<A>[] {
@@ -239,7 +239,7 @@ export function messagePictures<A extends { readonly type: string; readonly mime
     if (attachment.type !== "image" || pictures.length >= labelled) return;
     const next = attachments[index + 1];
     const original =
-      next && next.type === "file" && next.mimeType.startsWith("image/") ? next : null;
+      next && next.type === "file" && next.mimeType?.startsWith("image/") ? next : null;
     pictures.push({ n: pictures.length + 1, image: attachment, original });
   });
   return pictures;
@@ -260,7 +260,7 @@ export interface MessageFile<A> {
 export function messageFiles<
   A extends {
     readonly type: string;
-    readonly mimeType: string;
+    readonly mimeType?: string;
     readonly source?: { readonly _tag: string } | undefined;
   },
 >(text: string, attachments: ReadonlyArray<A>): MessageFile<A>[] {
@@ -283,6 +283,68 @@ export function messageFiles<
         attachment.source?._tag !== "pasted-text",
     )
     .map((file, index) => ({ n: index + 1, file, placed: labels.has(index + 1) }));
+}
+
+/**
+ * Several messages said in one turn: each message's text with its pictures and files numbered after
+ * those of the messages before it, and the attachments in that order, so every label still names
+ * what its message was sent with. Beside another message's pictures, an image its own message placed
+ * nowhere gets its label in front of that message's words, where it goes alone too. One message is
+ * left as it is.
+ */
+export function joinedMessages<
+  A extends {
+    readonly type: string;
+    readonly mimeType?: string;
+    readonly source?: { readonly _tag: string } | undefined;
+  },
+>(
+  messages: ReadonlyArray<{ readonly text: string; readonly attachments: ReadonlyArray<A> }>,
+): { readonly texts: ReadonlyArray<string>; readonly attachments: ReadonlyArray<A> } {
+  const all = messages.flatMap(({ attachments }) => attachments);
+  if (messages.length < 2 || all.length === 0)
+    return { texts: messages.map(({ text }) => text), attachments: all };
+  const pictures: A[] = [];
+  // The pictures of one message alone keep the place they have in it.
+  const several =
+    messages.filter(({ attachments }) => attachments.some(({ type }) => type === "image")).length >
+    1;
+  let pictureCount = 0;
+  let fileCount = 0;
+  const texts = messages.map(({ text, attachments }) => {
+    const placed = messagePictures(text, attachments);
+    const images = attachments.filter(({ type }) => type === "image");
+    const loose = images.slice(placed.length);
+    const unplaced = several ? loose : [];
+    const files = messageFiles(text, attachments).length;
+    const before = pictureCount + unplaced.length;
+    let next = 1;
+    let heading: string | null = null;
+    const lines = text.split("\n").map((line) => {
+      const underLabel = heading;
+      heading = null;
+      if (line === pictureLabel(next) && next <= images.length) {
+        heading = notesHeading(next);
+        next += 1;
+        return pictureLabel(before + next - 1);
+      }
+      if (line === underLabel) return notesHeading(before + next - 1);
+      const file = Number(FILE_LABEL_PATTERN.exec(line)?.[1] ?? 0);
+      return file >= 1 && file <= files ? fileLabel(fileCount + file) : escapePictureWords(line);
+    });
+    const labels = unplaced.map((_, index) => pictureLabel(pictureCount + index + 1));
+    pictures.push(
+      ...unplaced,
+      ...placed.flatMap(({ image, original }) => (original === null ? [image] : [image, original])),
+      ...(several ? [] : loose),
+    );
+    pictureCount += images.length;
+    fileCount += files;
+    return [...labels, ...(text.trim() === "" ? [] : lines)].join("\n");
+  });
+  // Files go first: one right after an image would read as that picture's original.
+  const placedPictures = new Set(pictures);
+  return { texts, attachments: [...all.filter((one) => !placedPictures.has(one)), ...pictures] };
 }
 
 export type PictureContentPart =

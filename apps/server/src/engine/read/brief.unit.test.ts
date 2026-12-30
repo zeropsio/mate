@@ -1,4 +1,5 @@
 import { ItemBody } from "@t3tools/contracts";
+import { escapePictureWords } from "@t3tools/shared/composerPictures";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import { BRIEF_MAX, briefLine, briefOf } from "./brief.ts";
@@ -31,6 +32,13 @@ const linesOf = (bodies: ReadonlyArray<ItemBody>) =>
 it("RS-BRIEF-MOVED: A message that moved to a turn of its own is told once, by its copy; breaks: a new agent reads it in the brief and gets it again as a message, and does the work twice", () => {
   const moved = { ...person("and the logo"), movedTo: "mate/r/3/i/1" } as ItemBody;
   expect(linesOf([moved, person("now the footer")])).toEqual(["Person: now the footer"]);
+});
+
+// witness: apps/server/src/engine/read/brief.ts | cut(escapePictureWords(text.trim()), MESSAGE_MAX) → cut(text.trim(), MESSAGE_MAX)
+it("RS-BRIEF-PICTURES: A picture's label in a message the brief quotes names no picture of the message the brief goes before; breaks: a new agent sees the new screenshot inside an old message and the new message without it", () => {
+  const lines = linesOf([person("Header:\n[Picture 1]"), note("As in\n[Picture 1]\nabove")]);
+  for (const line of lines) expect(escapePictureWords(line)).toBe(line);
+  expect(lines[0]).toContain("[Picture 1]");
 });
 
 // witness: apps/server/src/engine/read/brief.ts | kept.reverse(); → kept.slice();

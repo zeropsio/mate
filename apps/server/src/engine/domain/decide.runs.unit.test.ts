@@ -12,6 +12,7 @@ import {
   requestOpened,
   running,
   send,
+  sent,
   settled,
   signal,
   stop,
@@ -20,7 +21,7 @@ import {
   turnEnded,
   waiting,
 } from "../testing/scene.ts";
-import type { ItemActor, ItemBody } from "@t3tools/contracts";
+import type { ChatImageAttachment, ItemActor, ItemBody } from "@t3tools/contracts";
 import type { ProviderSignal } from "./command.ts";
 import { localeLine } from "./told.ts";
 
@@ -604,6 +605,28 @@ it("ED40: A run's end says why it broke off: a prompt that outgrew the context r
   });
   const finished = play([...running, ended(1, { kind: "completed", reason: "end_turn" })]);
   expect(finished.events.find((e) => e._tag === "RunEnded")).not.toHaveProperty("detail");
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | if (run.folded.length === 0) return own; → if (run.folded.length >= 0) return own;
+it("ED-JOINED-PICTURES: Messages joined into one turn reach the agent with each picture named by its own message's words; breaks: a screenshot of the footer is read as the header's, and the wrong part is changed", () => {
+  const picture = (id: string) =>
+    ({
+      type: "image",
+      id,
+      name: `${id}.png`,
+      mimeType: "image/png",
+      sizeBytes: 9,
+    }) as unknown as ChatImageAttachment;
+  const header = send("Header:\n[Picture 1]", { attachments: [picture("a")] });
+  const footer = send("Footer:\n[Picture 1]", { attachments: [picture("b")] });
+  const sendOf = (scene: ReturnType<typeof play>) =>
+    scene.effects.find((effect) => effect.kind === "provider.send")?.payload;
+  const pictures = [{ id: "a" }, { id: "b" }];
+  const joined = play([...running, header, footer, turnEnded, prepared(3)]);
+  expect(sendOf(joined)).toMatchObject({
+    text: "Header:\n[Picture 1]\n\nFooter:\n[Picture 2]",
+    attachments: pictures,
+  });
 });
 
 // witness: apps/server/src/engine/domain/decide.queue.ts | return [...ended.slice(lastTold + 1), run].flatMap(({ refused }) => refused ?? []); → return [];

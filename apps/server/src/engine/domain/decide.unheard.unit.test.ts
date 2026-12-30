@@ -300,6 +300,26 @@ it("ED-PRESS-CARRIES: Try again on a message its agent may never have had says t
   expect(worked.effects).toMatchObject([{ payload: { text: "Try again.", attachments: [] } }]);
 });
 
+// witness: apps/server/src/engine/domain/decide.queue.ts | return { text: `${told.resentWith(before, after)}\n\n${latest}`, files: attachments }; → return { text: `${told.resentWith(lost.text, after)}\n\n${own.text}`, files: attachments };
+it("ED-PRESS-PICTURES: A message said again before a new one keeps its picture by its own words, and the new one's picture is numbered after it; breaks: the agent takes the new picture for the old one's, and changes the wrong part", () => {
+  const header = send("Header:\n[Picture 1]", { attachments: [picture] });
+  const footer = send("Footer:\n[Picture 1]", {
+    attachments: [{ ...picture, id: "picture-2" as typeof picture.id }],
+    continues: r(1),
+  });
+  const crashed = [header, prepared(1), opened(1), sent(1), exited];
+  expect(
+    play([...crashed, footer, prepared(2), opened(2, { session: "s2" })]).effects,
+  ).toMatchObject([
+    {
+      payload: {
+        text: expect.stringMatching(/\n\nHeader:\n\[Picture 1\]\n\nFooter:\n\[Picture 2\]$/u),
+        attachments: [{ id: picture.id }, { id: "picture-2" }],
+      },
+    },
+  ]);
+});
+
 const beforeWork = [send(), prepared(1), opened(1, { steer: true, steerTaken: true }), sent(1)];
 const claude = [...beforeWork, atWork()];
 const codex = [send(), prepared(1), opened(1, { steer: true }), sent(1), atWork()];

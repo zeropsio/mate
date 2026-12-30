@@ -15,6 +15,7 @@ import {
   type ItemFrom,
   mateMessageSenderName,
 } from "@t3tools/contracts";
+import { escapePictureWords } from "@t3tools/shared/composerPictures";
 
 /** The brief's whole size, in characters: about six thousand tokens. */
 export const BRIEF_MAX = 24_000;
@@ -27,6 +28,9 @@ const ITEMS_READ = 800;
 
 const HEAD =
   "You are taking this conversation over from another agent; nothing of its session carries over. Below are the person's messages, the previous agent's words and the names of tools it called, oldest first. The person's new message follows it.";
+
+/** Words of the record: a label in them names no picture of the message the brief goes before. */
+const wordsOf = (text: string): string => cut(escapePictureWords(text.trim()), MESSAGE_MAX);
 
 const cut = (text: string, max: number) =>
   text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
@@ -54,13 +58,12 @@ export const briefLine = (body: ItemBody): string | null => {
         body.movedTo !== undefined
       )
         return null;
-      const text = body.text.trim();
-      if (text === "") return null;
-      return `${speakerOf(body.from)}: ${cut(text, MESSAGE_MAX)}`;
+      const text = wordsOf(body.text);
+      return text === "" ? null : `${speakerOf(body.from)}: ${text}`;
     }
     case "note": {
-      const text = body.text.trim();
-      return text === "" ? null : `Agent: ${cut(text, MESSAGE_MAX)}`;
+      const text = wordsOf(body.text);
+      return text === "" ? null : `Agent: ${text}`;
     }
     case "call":
       return cut(`  · ${body.tool.name}`, CALL_MAX);

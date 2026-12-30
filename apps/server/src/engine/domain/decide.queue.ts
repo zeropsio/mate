@@ -25,18 +25,17 @@ import {
   type SessionId,
 } from "@t3tools/contracts";
 
+import { joinedMessages } from "@t3tools/shared/composerPictures";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 import * as told from "./told.ts";
 import {
   type ArmedWake,
-  attachmentsOf,
   crewCarriesOn,
   newerPersonMessage,
   type ConversationState,
   type OpenItem,
   type RunRecord,
-  toldOf,
 } from "./state.ts";
 import { type StepBuilder, isLive, needsPrepare } from "./decide.step.ts";
 import { isUsageWake } from "./evolve.ts";
@@ -244,12 +243,27 @@ interface Words {
   readonly files: ReadonlyArray<PersonAttachment>;
 }
 
+/** Several messages as one: the pictures and files of each stay by its words (`joinedMessages`). */
+const inOne = (said: ReadonlyArray<Words>): Words => {
+  const { texts, attachments } = joinedMessages(
+    said.map(({ text, files }) => ({ text, attachments: files })),
+  );
+  return { text: texts.filter((text) => text.trim() !== "").join("\n\n"), files: attachments };
+};
+
+/** What the agent is told in a run's turn: the messages folded into it, then its own, in order. */
+const ownOf = (run: RunRecord): Words => {
+  const own = { text: run.text, files: run.personBody?.attachments ?? [] };
+  if (run.folded.length === 0) return own;
+  return inOne([...run.folded.map(({ text, body }) => ({ text, files: body.attachments })), own]);
+};
+
 /** What a run says, and what of the runs it goes on with the agent may never have had (`lost`). */
 const saidIn = (
   state: ConversationState,
   run: RunRecord,
 ): { readonly own: Words; readonly lost?: Words & { readonly after: string } } => {
-  const own = { text: toldOf(run), files: attachmentsOf(run) };
+  const own = ownOf(run);
   const before = unheardBefore(state, run);
   if (before === undefined) return { own };
   const said = saidIn(state, before);
@@ -262,8 +276,7 @@ const saidIn = (
   return {
     own,
     lost: {
-      text: all.map(({ text }) => text).join("\n\n"),
-      files: all.flatMap(({ files }) => files),
+      ...inOne(all),
       after: before.end?.kind === "usage-limit" ? "a usage limit" : "your session ended",
     },
   };
@@ -303,9 +316,14 @@ export const wordsOf = (state: ConversationState, run: RunRecord): Words => {
     return run.resentAfter === undefined
       ? own
       : { ...own, text: told.resentWith(own.text, run.resentAfter) };
-  const again = told.resentWith(lost.text, run.resentAfter ?? lost.after);
-  if (isLimitResume(run)) return { text: again, files: lost.files };
-  return { text: `${again}\n\n${own.text}`, files: [...lost.files, ...own.files] };
+  const after = run.resentAfter ?? lost.after;
+  if (isLimitResume(run)) return { text: told.resentWith(lost.text, after), files: lost.files };
+  const { texts, attachments } = joinedMessages([
+    { text: lost.text, attachments: lost.files },
+    { text: own.text, attachments: own.files },
+  ]);
+  const [before = "", latest = ""] = texts;
+  return { text: `${told.resentWith(before, after)}\n\n${latest}`, files: attachments };
 };
 
 /** Whether a run began with its message still here, and ended so: the agent heard none of it. */

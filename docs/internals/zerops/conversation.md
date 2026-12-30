@@ -19,6 +19,10 @@ where a test sentence names that row, and updates the row in the same commit.
 
 ## Rules, newest first
 
+- Messages said in one turn keep each picture and file by its own words: joined, or said again before
+  a new one, they are numbered on through the turn (`joinedMessages`). A label in the words a brief
+  quotes names no picture of the message after it. _Why:_ every message counts its pictures from one.
+  _Held by:_ SH-JOIN-MESSAGES, ED-JOINED-PICTURES, ED-PRESS-PICTURES, RS-BRIEF-PICTURES.
 - A question whose answer the agent did not take before its session ended is asked again on its card,
   and the turn waits for it. _Why:_ The card read as answered while the agent went on without it.
   _Held by:_ ED-ANSWERCUT-ASKS

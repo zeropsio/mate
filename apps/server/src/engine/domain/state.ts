@@ -287,22 +287,6 @@ export const withAbout = (
   return added.length === 0 ? about : [...about, ...added];
 };
 
-/** What the agent is told in a run's turn: the messages folded into it, then its own, in order. */
-export const toldOf = (run: Pick<RunRecord, "folded" | "text">): string =>
-  run.folded.length === 0
-    ? run.text
-    : [...run.folded.map((message) => message.text), run.text]
-        .filter((text) => text.trim() !== "")
-        .join("\n\n");
-
-/** The files a run's turn carries: the folded messages' first, then its own. */
-export const attachmentsOf = (
-  run: Pick<RunRecord, "folded" | "personBody">,
-): ReadonlyArray<PersonAttachment> => [
-  ...run.folded.flatMap((message) => message.body.attachments),
-  ...(run.personBody?.attachments ?? []),
-];
-
 /** Where the agent's words stood: an answer up to its last words, or a thought before any answer. */
 export type LastSaid =
   | { readonly kind: "answer"; readonly tail: string }
