@@ -87,6 +87,8 @@ import { appOpenChanges, openChangesListed } from "../appOpenChanges.ts";
 import { appWork } from "../appWork.ts";
 import { boardOffers } from "../boardOffers.ts";
 import { inventoryPlacementStatus } from "../inventory.ts";
+import { serviceAsksOf } from "../mate/serviceAsks.ts";
+import type { MateServiceAsks } from "../../../zerops/mateServiceAsks.ts";
 import { mateBoardPutOf } from "../mateBoardPut.ts";
 import { gateOfMerged } from "../project/mergedGate.ts";
 import { sameValue } from "../equal.ts";
@@ -444,7 +446,7 @@ function mergedMainRead(
   return {
     runs: main.runs,
     lines,
-    standing: mergedMainStanding(merges, main.runs, lines, main.stage),
+    standing: mergedMainStanding(merges, main.runs, lines, main.stage, main.services?.standing),
   };
 }
 
@@ -747,19 +749,26 @@ function mateMainRead(
   appId: string,
   projectId: string,
 ):
-  | { readonly kind: "unread"; readonly reading: boolean }
+  | {
+      readonly kind: "unread";
+      readonly reading: boolean;
+      readonly services: MateServiceAsks | undefined;
+    }
   | {
       readonly kind: "read";
+      readonly services: MateServiceAsks | undefined;
       readonly part: MainPreviewReport;
       /** Its main runs the Mate tier on main declares (`mainPreviewRuns`). */
       readonly runs: ReadonlyArray<HqRun>;
       readonly heads: ReadonlyMap<string, string>;
       readonly stage: StageHold | undefined;
     } {
+  const services = serviceAsksOf(read, projectId);
   const parts = mateRunsRead(read, projectId, { orgId, appId });
   if (!parts.known)
     return {
       kind: "unread",
+      services,
       reading: !(
         read.fact("mateParts", projectId).kind === "unknown" &&
         read.coverage(matePartsScope(orgId)) === "complete"
@@ -776,6 +785,7 @@ function mateMainRead(
     { groupId: appId, mateProjectId: projectId },
     appCalledParts(read, orgId, appId),
     stage,
+    services?.standing,
   );
   const sites = sitesWithBuilds(read, part.sites, {
     orgId,
@@ -785,6 +795,7 @@ function mateMainRead(
   });
   return {
     kind: "read",
+    services,
     part: {
       ...part,
       sites:
@@ -815,6 +826,7 @@ export interface MateMainPreviewRead {
   readonly name: string;
   /** How it stands (`mainPreviewStanding`). */
   readonly standing: MainPreviewStanding;
+  readonly services?: MateServiceAsks | undefined;
   /** Its tiles (`mateMainSites`); none where no part has an address or is on its way to one. */
   readonly sites: ChangeSites | undefined;
   /** Its Update, where its stage's state allows one (`stage.may`), as HQ offers the reader the Mate's record it writes. */
@@ -841,35 +853,28 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
     const placement = read.fact("placement", mateProjectId);
     const structure = read.derived(hqNavigationStructure, orgId);
     const offers = structure === null ? undefined : hqMateOffers(structure, mateProjectId);
+    const main = mateMainRead(read, orgId, appId, mateProjectId);
+    const { services } = main;
     const update =
+      services === undefined &&
       placement.kind === "known" &&
       placement.value.mate?.stage?.may.includes("update") === true &&
       offers?.held === true
         ? hqVerb(offers.edit)
         : "no";
-    const main = mateMainRead(read, orgId, appId, mateProjectId);
-    if (main.kind === "unread") {
-      if (main.reading) return { name, standing: "reading", sites: undefined, update };
-      const { repos, changes, recipes } = read.derived(hqAppDetail, { orgId, appId });
-      const unrun = mainPreviewUnrun(repos, changes, recipes.mate);
-      return {
-        name,
-        standing: "none",
-        sites: undefined,
-        update,
-        ...(unrun === undefined ? {} : { unrun }),
-      };
-    }
-    const behindRepos = stageBehindRepos(main.stage);
+    const report = main.kind === "read" ? main : undefined;
+    const behindRepos = stageBehindRepos(report?.stage);
     const detail = read.derived(hqAppDetail, { orgId, appId });
     const standing = mainPreviewStanding({
+      services: services?.standing,
       stopped: mateStopped(read, orgId, mateProjectId),
-      reading: false,
-      runs: main.part.runs,
+      reading: main.kind === "unread" && main.reading && !services,
+      runs: report?.part.runs ?? false,
       behind: behindRepos.length > 0,
-      failure: main.part.failure,
-      builds: mainPreviewBuilds(main.runs),
-      told: main.runs.every(({ slot, state }) => slot !== "main" || state !== "unknown"),
+      failure: report?.part.failure,
+      builds: mainPreviewBuilds(report?.runs),
+      told:
+        report?.runs.every(({ slot, state }) => slot !== "main" || state !== "unknown") ?? false,
     });
     const unrun =
       standing === "none"
@@ -878,11 +883,12 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
     return {
       name,
       standing,
-      sites: main.part.sites,
+      services,
+      sites: report?.part.sites,
       update,
       behindBy:
         standing === "behind"
-          ? mainPreviewBehindBy(behindRepos, main.runs, detail.changes)
+          ? mainPreviewBehindBy(behindRepos, report?.runs, detail.changes)
           : undefined,
       ...(unrun === undefined ? {} : { unrun }),
     };

@@ -228,6 +228,8 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(mate.stage === undefined ? {} : { stage: mate.stage }),
     ...(mate.keyRefused === true ? { keyRefused: true as const } : {}),
+    ...(mate.serviceAsks === undefined ? {} : { serviceAsks: mate.serviceAsks }),
+    ...(mate.answersServices === true ? { answersServices: true as const } : {}),
     ...(mate.failedServices === undefined ? {} : { failedServices: mate.failedServices }),
   });
   const { waitsOnViewer, unseen, ...person } = seed.person ?? PERSON;

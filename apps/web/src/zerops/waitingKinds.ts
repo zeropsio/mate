@@ -529,6 +529,12 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     phrase: ({ mate }) => `Review ${crewPossessive(mate.name)} schedule`,
     row: ({ mate }) => ({ title: scheduleAskWords(mate), word: NEED_WORDS.review }),
   },
+  services: {
+    ...ofMate,
+    soon: () => SOON.stuck,
+    phrase: ({ services }) => services.phrase,
+    row: ({ services }) => ({ title: services.title, word: services.label }),
+  },
   "mate-key": {
     ...ofMate,
     soon: () => SOON.keys,

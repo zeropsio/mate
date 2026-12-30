@@ -7,6 +7,7 @@
  * runs value*: a `main` run is `failed` while its newest deploy failed). A merged change's card
  * says only whether main runs that change yet (`mergedCardLinks`).
  */
+import type { MateServiceAsks } from "./mateServiceAsks.ts";
 import { countWords } from "@t3tools/shared/listWords";
 import {
   mainMergesOf,
@@ -47,6 +48,7 @@ export type MainPreviewStanding =
   | "reading"
   | "none"
   | "stopped"
+  | MateServiceAsks["standing"]
   | "behind"
   | "failed"
   | "building"
@@ -55,6 +57,7 @@ export type MainPreviewStanding =
 
 /** What the verdict reads, each from its one owner. */
 export interface MainPreviewFacts {
+  readonly services?: MateServiceAsks["standing"] | undefined;
   readonly reading: boolean;
   /** Its runs report names a main run. */
   readonly runs: boolean;
@@ -76,8 +79,10 @@ export interface MainPreviewFacts {
  */
 export function mainPreviewStanding(facts: MainPreviewFacts): MainPreviewStanding {
   if (facts.reading) return "reading";
-  if (!facts.runs) return "none";
+  if (!facts.runs && !facts.services) return "none";
   if (facts.stopped) return "stopped";
+  if (facts.services === "needs") return "needs";
+  if (facts.services === "creating") return facts.builds ? "building" : "creating";
   if (facts.behind) return "behind";
   if (facts.failure !== undefined) return "failed";
   if (facts.builds) return "building";
@@ -227,14 +232,16 @@ export function mergedMainStanding(
   /** Each repository's `main` as known, oldest first and its head last (`mainLineOf`), by name. */
   mainLines: ReadonlyMap<string, ReadonlyArray<string>>,
   stage?: StageHold | undefined,
+  services?: MateServiceAsks["standing"],
 ): MergedMainStanding | undefined {
   const mains = (runs ?? []).filter((run) => run.slot === "main" && merges.has(run.repo));
-  if (mains.length === 0) return undefined;
+  if (mains.length === 0) return services === "needs" ? "held" : undefined;
   const since = (run: HqRun) =>
     runsMainSince(run, merges.get(run.repo), mainLines.get(run.repo) ?? []);
   const includes = (run: HqRun) =>
     (run.state === "running" || run.state === "asleep") && since(run) === true;
   if (mains.every(includes)) return "includes";
+  if (services === "needs") return "held";
   if (mains.some((run) => run.state === "failed" && run.failedCommit === merges.get(run.repo)))
     return "failed";
   if (mains.some((run) => run.state === "building")) return "updating";
@@ -259,9 +266,10 @@ export function mainPreviewReport(
   called: ReadonlySet<string>,
   /** Its stage, where HQ names it (`mateMainSites`). */
   stage?: StageHold | undefined,
+  services?: MateServiceAsks["standing"],
 ): MainPreviewReport {
   return {
-    sites: mateMainSites(runs, mainHeads, place, called, stage),
+    sites: mateMainSites(runs, mainHeads, place, called, stage, services),
     failure: mainPreviewFailure(runs),
     runs: runs?.some(({ slot }) => slot === "main") === true,
   };

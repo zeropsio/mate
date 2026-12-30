@@ -1860,3 +1860,22 @@ it("PJ-SENDASK: Needs you lists a Mate's question that waits for a Send the read
   seedHqNavigation(store, orgId, { person: theirs, mates: { [projectId]: summary({}) } });
   expect(read().items).toEqual([]);
 });
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (services?.state !== "open") return null; → if (services === undefined) return null;
+it("PJ-SERVICES: Needs you counts a Mate's service wait only while navigation names an unanswered service", () => {
+  const seen = (answer?: "asked" | "not_now") => {
+    const { store, read } = account();
+    const mate =
+      answer === undefined
+        ? { face: "" }
+        : { face: "", serviceAsks: [{ id: "a", hostname: "cache", type: "", answer }] };
+    seedHqNavigation(store, orgId, {
+      person,
+      structure: { apps: [], ungrouped: [{ projectId, name: "Wren", mate }] },
+      mates: { [projectId]: { presence } },
+      waits: { [projectId]: [{ kind: "services", key: projectId, need: "answer", since: at }] },
+    });
+    return read().items.map((item) => item.kind);
+  };
+  expect([seen(), seen("asked"), seen("not_now")]).toEqual([[], ["services"], []]);
+});

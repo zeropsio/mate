@@ -115,7 +115,7 @@ export interface WaitingMate {
   /** The person's own Chief, whose face is the mark. */
   readonly chief?: true | undefined;
   readonly face: MateMarkState;
-  readonly kind: WaitingKind;
+  readonly kind: WaitingKind | "services";
   /** Its words for it: the question, the plan, its stopped line, the change's title, the sign-in. */
   readonly text?: string | undefined;
   /** The raw error its run broke off on, for the fix request it sends; never shown as its line. */
@@ -300,6 +300,12 @@ export interface WaitingTask {
 export type WaitingItem = {
   readonly since?: string | undefined;
 } & (
+  | {
+      readonly kind: "services";
+      readonly key: string;
+      readonly mate: WaitingMate;
+      readonly services: Extract<NeedsYouItem, { kind: "services" }>["services"];
+    }
   | { readonly kind: WaitingKind; readonly key: string; readonly mate: WaitingMate }
   | { readonly kind: "crew"; readonly key: string; readonly crew: WaitingCrew }
   | { readonly kind: "task"; readonly key: string; readonly task: WaitingTask }

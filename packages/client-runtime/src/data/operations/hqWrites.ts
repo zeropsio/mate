@@ -63,6 +63,12 @@ declare module "../model.ts" {
       readonly projectId: string;
       readonly asks: MateAsks;
     };
+    readonly "answer-mate-services": {
+      readonly orgId: string;
+      readonly projectId: string;
+      readonly answer: "create" | "not_now";
+      readonly asks: ReadonlyArray<string>;
+    };
     /** Today's main on the Mate's held stage (HQ's Update). */
     readonly "update-mate-stage": { readonly orgId: string; readonly projectId: string };
     /** A Stage's own After merge rule, `null` for as its application's. */
@@ -650,6 +656,19 @@ export const HQ_WRITE_KINDS = [
   updateMateFace,
   setMateStageFollows,
   setMateAsks,
+  shown(
+    "answer-mate-services",
+    (intent) => intent.projectId,
+    (read, intent) => {
+      const mate = placementOf(read, intent.projectId)?.mate;
+      return (
+        mate != null &&
+        (mate.serviceAsks ?? []).every(
+          ({ id, answer }) => !intent.asks.includes(id) || answer === intent.answer,
+        )
+      );
+    },
+  ),
   updateMateStage,
   answeredByHq("set-stage-rule"),
   answeredByHq("set-stage-source"),

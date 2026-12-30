@@ -1,0 +1,6 @@
+["/design-overview.html?state=asks-service&bare=1",".logs/look/overview-asks-service-1440.png","--width","1440","--as","none","--wait","[data-kit-state=\"asks-service\"]","--within","60s"]
+["/design-overview.html?state=asks-service&bare=1",".logs/look/overview-asks-service-390.png","--width","390","--as","none","--wait","[data-kit-state=\"asks-service\"]","--within","60s"]
+["/design-overview.html?state=asks-services&bare=1",".logs/look/overview-asks-services-1440.png","--width","1440","--as","none","--wait","[data-kit-state=\"asks-services\"]","--within","60s"]
+["/design-overview.html?state=asks-services&bare=1",".logs/look/overview-asks-services-390.png","--width","390","--as","none","--wait","[data-kit-state=\"asks-services\"]","--within","60s"]
+["/design-overview.html?state=asks-service-failed&bare=1",".logs/look/overview-asks-service-failed-1440.png","--width","1440","--as","none","--wait","[data-kit-state=\"asks-service-failed\"]","--within","60s"]
+["/design-overview.html?state=asks-service-failed&bare=1",".logs/look/overview-asks-service-failed-390.png","--width","390","--as","none","--wait","[data-kit-state=\"asks-service-failed\"]","--within","60s"]

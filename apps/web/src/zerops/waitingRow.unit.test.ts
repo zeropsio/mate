@@ -1,3 +1,4 @@
+import { mateServiceAsks } from "@t3tools/client-runtime/zerops/mateServiceAsks";
 import type { NeedsYouItem } from "@t3tools/client-runtime/data";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
@@ -408,4 +409,32 @@ it("CDS-WAITCREW: A question, a finished piece and a stopped row of a Mate's sec
     });
     useCrewViewAskStore.getState().ask(thread.environmentId, null);
   }
+});
+
+// witness: apps/web/src/zerops/waitingKinds.ts | phrase: ({ services }) => services.phrase, → phrase: ({ services }) => services.title,
+it("CDS-SERVICES: A service wait names the Mate in the menu and offers both answers for exactly the services it asks about", () => {
+  const services = mateServiceAsks(
+    {
+      answersServices: true,
+      serviceAsks: [
+        { id: "a", hostname: "cache", type: "", answer: "asked" },
+        { id: "b", hostname: "worker", type: "", answer: "create" },
+        { id: "c", hostname: "db", type: "", answer: "asked" },
+      ],
+    },
+    "Juno",
+  )!;
+  const row = waitingRowOf(
+    { kind: "services", projectId: "juno", sourceKey: "juno", services },
+    facts,
+  );
+  expect(row).toMatchObject({
+    kind: "services",
+    mate: { projectId: "juno" },
+    services: {
+      create: { answer: "create", asks: ["a", "c"] },
+      notNow: { answer: "not_now", asks: ["a", "c"] },
+    },
+  });
+  expect(waitingPhrase(row)).toBe("Create cache and db for Juno?");
 });

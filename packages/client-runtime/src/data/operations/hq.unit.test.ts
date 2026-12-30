@@ -1418,3 +1418,82 @@ it.effect(
       expect(yield* marked(() => new Response(null, { status: 204 }))).toBeUndefined();
     }),
 );
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | JSON.stringify({ answer, asks }) → JSON.stringify({ answer })
+it.effect(
+  "OP-SERVICES: Answering a Mate sends the reviewed ids and explains a changed list or a creation already under way",
+  () =>
+    Effect.gen(function* () {
+      const sent: unknown[] = [];
+      const asks = ["a", "b"];
+      for (const [answer, reason, words] of [
+        ["create", "services_changed", "What it needs has changed. Look at it again."],
+        ["not_now", "services_being_created", "It is already being created."],
+      ] as const) {
+        const store = account();
+        const operations = operationsOf(
+          store,
+          hqDoor(async (url, init) => {
+            sent.push([init?.method, new URL(url).pathname, JSON.parse(String(init?.body))]);
+            return Response.json({ code: "conflict", reason }, { status: 409 });
+          }),
+        );
+        yield* operations.submit({
+          kind: "answer-mate-services",
+          orgId: ORG,
+          projectId: "mate-1",
+          answer,
+          asks,
+        });
+        expect(progress(store, "r1")).toMatchObject({ stage: "refused", reason: words });
+      }
+      expect(sent).toEqual(
+        ["create", "not_now"].map((answer) => [
+          "POST",
+          "/api/mates/mate-1/services",
+          { answer, asks },
+        ]),
+      );
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/hqWrites.ts | !intent.asks.includes(id) || answer === intent.answer → !intent.asks.includes(id) || answer !== "asked"
+it.effect(
+  "OP-ASKLOST: A lost Create waits for every reviewed id to show Create or disappear, ignoring later asks",
+  () =>
+    Effect.gen(function* () {
+      const projectId = "p";
+      const ask = (id: string, answer: "asked" | "create" | "not_now") => ({
+        id,
+        hostname: id,
+        type: "",
+        answer,
+      });
+      const nav = (serviceAsks: ReturnType<typeof ask>[]) => ({
+        structure: {
+          apps: [],
+          ungrouped: [{ projectId, name: "Wren", mate: { face: "", serviceAsks } }],
+        },
+      });
+      const store = account(nav([ask("a", "asked"), ask("b", "asked")]));
+      const operations = operationsOf(store, {
+        answerMateServices: async () => {
+          throw lost;
+        },
+      });
+      yield* operations.submit({
+        kind: "answer-mate-services",
+        orgId: ORG,
+        projectId,
+        answer: "create",
+        asks: ["a", "b"],
+      });
+      expect(progress(store, "r1").stage).toBe("uncertain");
+      seedHqNavigation(store, ORG, nav([ask("a", "not_now"), ask("c", "asked")]));
+      yield* operations.retry("r1");
+      expect(progress(store, "r1").stage).toBe("uncertain");
+      seedHqNavigation(store, ORG, nav([ask("a", "create"), ask("c", "asked")]));
+      yield* operations.retry("r1");
+      expect(progress(store, "r1").stage).toBe("done");
+    }),
+);

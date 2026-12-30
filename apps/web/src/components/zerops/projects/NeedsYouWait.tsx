@@ -7,6 +7,7 @@
  * reads it; a handed-over Mate's old key is deleted there, and a GitHub account Mate was added on
  * accepted.
  */
+import { useServiceAnswers } from "../ServiceAnswers";
 import { useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -123,6 +124,8 @@ export function NeedsYouWait({
     return <MergeAskedWait change={merge} entry={entry} go={go} />;
   if (entry.kind === "one" && entry.item.kind === "old-key")
     return <OldKeyWait entry={entry} oldKey={entry.item.oldKey} />;
+  if (entry.kind === "one" && entry.item.kind === "services")
+    return <ServicesWait entry={entry} item={entry.item} />;
   if (entry.kind === "one" && entry.item.kind === "operation")
     return <OperationWait entry={entry} operation={entry.item.operation} />;
   if (entry.kind === "one" && entry.item.kind === "installation" && !entry.item.unclear)
@@ -314,6 +317,28 @@ function OldKeyWait({
   );
 }
 
+function ServicesWait({
+  entry,
+  item,
+}: {
+  readonly entry: AskedEntry;
+  readonly item: Extract<WaitingMateItem, { kind: "services" }>;
+}) {
+  const { presses, reason } = useServiceAnswers(item.mate.projectId, item.services);
+  return (
+    <WaitRow
+      face={<CardWaitFace wait={entry} />}
+      text={entry.row.title}
+      verb={presses}
+      waitKey={entry.key}
+      whole
+      stacked
+    >
+      <div className="col-start-2 grid gap-1.5">{reason}</div>
+    </WaitRow>
+  );
+}
+
 /** The viewer's own operation that stopped: why it waits under its name, its Continue in place. */
 function OperationWait({
   entry,
@@ -467,6 +492,7 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn, handOver: HandOverMat
           { from },
         );
       case "old-key":
+      case "services":
       case "operation":
         return;
       case "installation":

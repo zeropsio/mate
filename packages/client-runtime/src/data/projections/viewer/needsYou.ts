@@ -1,3 +1,5 @@
+import { serviceAsksOf } from "../mate/serviceAsks.ts";
+import type { MateServiceAsks } from "../../../zerops/mateServiceAsks.ts";
 import { MateAttentionQuestion } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { HqWaitRule, type HqWait } from "@t3tools/shared/hqStream";
@@ -160,6 +162,12 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly name: string;
       /** When it would run, where this build reads it. */
       readonly rule?: HqWaitRule;
+      readonly since?: string;
+    }
+  | {
+      readonly kind: "services";
+      readonly projectId: string;
+      readonly services: MateServiceAsks;
       readonly since?: string;
     }
   | {
@@ -512,6 +520,18 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
                 threadId: row.conversation,
                 name: row.name,
                 ...(rule === undefined ? {} : { rule }),
+                ...(row.since === undefined ? {} : { since: row.since }),
+              };
+            }
+            case "services": {
+              if (row.need !== "answer" || row.key !== projectId) return null;
+              const services = serviceAsksOf(read, projectId);
+              if (services?.state !== "open") return null;
+              return {
+                kind: "services",
+                projectId,
+                sourceKey: row.key,
+                services,
                 ...(row.since === undefined ? {} : { since: row.since }),
               };
             }

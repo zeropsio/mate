@@ -126,6 +126,7 @@ import {
   type HqHiddenEnvironment,
   type HqMateOpenWork,
   type HqMateFailedService,
+  type HqMateServiceAsk,
   type HqNavigationMateStage,
   type HqNavigationAppChanges,
   type HqNavigationAppReleases,
@@ -293,6 +294,8 @@ export interface HqMate extends Partial<HqMateRecord> {
   readonly task?: HqNavigationMateTask | null | undefined;
   /** Zerops refused its key and HQ dropped it, until a hand-over admits a new one. */
   readonly keyRefused?: true | undefined;
+  readonly serviceAsks?: ReadonlyArray<HqMateServiceAsk> | undefined;
+  readonly answersServices?: true | undefined;
   /** Its tier's services Zerops did not build (`HqNavigationMate.failedServices`); absent: none. */
   readonly failedServices?: ReadonlyArray<HqMateFailedService> | undefined;
   /** Its stage, its main's preview, as navigation names it (`HqNavigationMateStage`); absent where HQ names none. */
@@ -1025,6 +1028,11 @@ export interface HqApi {
   readonly updateMate: (projectId: string, change: { readonly face: string }) => Promise<void>;
   /** Who may ask a Mate, set by its owner only (`PUT /api/mates/{projectId}/asks`). */
   readonly setMateAsks: (projectId: string, asks: MateAsks) => Promise<void>;
+  readonly answerMateServices: (
+    projectId: string,
+    answer: "create" | "not_now",
+    asks: ReadonlyArray<string>,
+  ) => Promise<void>;
   /** Deploys today's main on a held stage (`POST /api/mates/{projectId}/stage-update`). */
   readonly updateMateStage: (projectId: string) => Promise<void>;
   /** One use of the person's session to open the support console. */
@@ -3316,6 +3324,13 @@ export function makeHqApi(input: {
       await authorized(
         `/api/mates/${encodeURIComponent(projectId)}/asks`,
         { method: "PUT", body: JSON.stringify({ asks }) },
+        true,
+      );
+    },
+    answerMateServices: async (projectId, answer, asks) => {
+      await authorized(
+        `/api/mates/${encodeURIComponent(projectId)}/services`,
+        { method: "POST", body: JSON.stringify({ answer, asks }) },
         true,
       );
     },

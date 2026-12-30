@@ -991,13 +991,14 @@ export function mateMainSites(
   called: ReadonlySet<string>,
   /** Its stage, where HQ names it: a held one is judged against its Update and says Behind main. */
   stage?: StageHold | undefined,
+  services?: "needs" | "creating",
 ): ChangeSites | undefined {
   const parts: Array<ChangePart> = [];
-  const heads = stageHeads(mainHeads, stage);
-  const behind = stageBehindRepos(stage);
+  const heads = services ? new Map<string, string>() : stageHeads(mainHeads, stage);
+  const behind = services ? [] : stageBehindRepos(stage);
   for (const run of runs ?? []) {
     if (run.slot !== "main") continue;
-    const standing = mainRunStanding(run, heads);
+    const standing = services === "needs" ? servedStanding(run) : mainRunStanding(run, heads);
     const part = runPart(
       run,
       standing.mark === "running" && behind.includes(run.repo)

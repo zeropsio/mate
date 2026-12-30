@@ -1,0 +1,8 @@
+["/design-mate-links.html?state=open&bare=1",".logs/look/mate-links-open-1440.png","--width","1440","--as","none","--wait","[data-kit-state=\"open\"]","--within","60s"]
+["/design-mate-links.html?state=open&bare=1",".logs/look/mate-links-open-390.png","--width","390","--as","none","--wait","[data-kit-state=\"open\"]","--within","60s"]
+["/design-mate-links.html?state=declined&bare=1",".logs/look/mate-links-declined-1440.png","--width","1440","--as","none","--wait","[data-kit-state=\"declined\"]","--within","60s"]
+["/design-mate-links.html?state=declined&bare=1",".logs/look/mate-links-declined-390.png","--width","390","--as","none","--wait","[data-kit-state=\"declined\"]","--within","60s"]
+["/design-mate-links.html?state=creating&bare=1",".logs/look/mate-links-creating-1440.png","--width","1440","--as","none","--wait","[data-kit-state=\"creating\"]","--within","60s"]
+["/design-mate-links.html?state=creating&bare=1",".logs/look/mate-links-creating-390.png","--width","390","--as","none","--wait","[data-kit-state=\"creating\"]","--within","60s"]
+["/design-mate-links.html?state=viewer&bare=1",".logs/look/mate-links-viewer-1440.png","--width","1440","--as","none","--wait","[data-kit-state=\"viewer\"]","--within","60s"]
+["/design-mate-links.html?state=viewer&bare=1",".logs/look/mate-links-viewer-390.png","--width","390","--as","none","--wait","[data-kit-state=\"viewer\"]","--within","60s"]

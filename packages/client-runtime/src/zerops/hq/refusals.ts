@@ -25,6 +25,7 @@ import type { MERGE_REFUSALS } from "@t3tools/shared/hqChanges";
 import { CHAT_LINK_NOT_FOUND } from "@t3tools/shared/hqChatLinks";
 import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
 import { ARTIFACT_TITLE_MAX, ARTIFACTS_PER_APP } from "@t3tools/shared/hqArtifacts";
+import { SERVICE_ASK_WORDS } from "../mateServiceAsks.ts";
 import { fileSize } from "../gitBrowse/blob.ts";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 import type { HqGateReason } from "@t3tools/shared/hqWork";
@@ -891,6 +892,10 @@ function refusalWords(refusal: Said): string | undefined {
   // A token to replace or delete (a take-over's, an environment's renewal's) that is none of
   // Mate's now; whether it still exists in Zerops is not known.
   if (refusal.code === "token_not_found") return "Mate no longer uses this token.";
+  if (refusal.code === "conflict" && reason === "services_changed")
+    return SERVICE_ASK_WORDS.changed;
+  if (refusal.code === "conflict" && reason === "services_being_created")
+    return SERVICE_ASK_WORDS.alreadyCreating;
   if (refusal.code === "conflict" && isPushTagRefusal(reason)) return PUSH_TAG_WORDS[reason];
   if (refusal.zerops !== undefined)
     return zeropsRefusedWords(reason ?? refusal.code, refusal.zerops.words);

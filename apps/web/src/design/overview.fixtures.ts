@@ -1,3 +1,5 @@
+import type { HqMateServiceAsk } from "@t3tools/shared/hqStream";
+import { cacheAsk, databaseAsk } from "./service-asks.fixtures";
 import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
@@ -743,7 +745,21 @@ function hqSilent(fixture: EvidenceFixture<OverviewProps>): EvidenceFixture<Over
   };
 }
 
+const serviceDay = (serviceAsks: ReadonlyArray<HqMateServiceAsk>) =>
+  overviewDay([
+    {
+      id: "shop",
+      name: "Plant shop",
+      mates: [{ id: "p-lark", name: "Lark", face: "violet", serviceAsks }],
+    },
+  ]);
+
 export const overviewFixtures = {
+  "asks-service": serviceDay([cacheAsk]),
+  "asks-services": serviceDay([cacheAsk, databaseAsk]),
+  "asks-service-failed": serviceDay([
+    { ...cacheAsk, failed: "The project has reached its service limit." },
+  ]),
   "day-busy": overviewDay(BUSY_DAY),
   "day-calm": overviewDay(CALM_DAY),
   "day-one": overviewDay(ONE_PROJECT),

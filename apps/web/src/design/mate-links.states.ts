@@ -4,6 +4,10 @@ export default {
   title: "A Mate's merged app",
   area: "Projects",
   states: [
+    { id: "open", label: "The merged app needs a service" },
+    { id: "declined", label: "Create after Not now" },
+    { id: "creating", label: "Zerops is creating the service" },
+    { id: "viewer", label: "Only the owner can answer here" },
     { id: "current", label: "Up to date: its tiles, and its tasks" },
     { id: "behind", label: "Out of date: Update brings it to the newest merged code" },
     { id: "building", label: "Building main: its tile says so" },

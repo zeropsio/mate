@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { HqDirectGitTarget, HqEnvironmentIdentity } from "./hqEnvironment.ts";
+import { openLiterals } from "./openLiterals.ts";
 import { HqStage } from "./hqStage.ts";
 import { GitDesignHand } from "./hqGitBrowse/designs.ts";
 import { AgentUsageScope, AGENT_USAGE_REPORT_PROTOCOL } from "@t3tools/contracts";
@@ -689,6 +690,16 @@ export const HqMateFailedService = Schema.Struct({
 });
 export type HqMateFailedService = typeof HqMateFailedService.Type;
 
+export const HqMateServiceAsk = Schema.Struct({
+  id: Schema.String,
+  hostname: Schema.String,
+  type: Schema.String,
+  answer: openLiterals(["asked", "create", "not_now"]),
+  failed: Schema.optionalKey(Schema.String),
+  change: Schema.optionalKey(Schema.Struct({ number: Schema.Number, title: Schema.String })),
+});
+export type HqMateServiceAsk = typeof HqMateServiceAsk.Type;
+
 export const HqNavigationMate = Schema.Struct({
   face: Schema.String,
   madeBy: Schema.NullOr(Schema.String),
@@ -709,6 +720,13 @@ export const HqNavigationMate = Schema.Struct({
    * hands it over. Present only as `true`.
    */
   keyRefused: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * The services main needs and the Mate's project lacks, each asked of the Mate's owner before it
+   * is created; the Mate runs main's last version until then. Absent: none.
+   */
+  serviceAsks: Schema.optionalKey(Schema.Array(HqMateServiceAsk)),
+  /** The reader may answer them. Present only as `true`. */
+  answersServices: Schema.optionalKey(Schema.Literal(true)),
   /**
    * The services its tier brought beside its container that Zerops did not make or build, each with
    * the process that failed. One built since still stands here: the live service is asked first.

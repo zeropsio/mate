@@ -100,6 +100,7 @@ import type {
   WaitingCrew,
   WaitingItem,
   WaitingMate,
+  WaitingKind,
   WaitingRelease,
   WaitingTask,
 } from "~/zerops/waiting.logic";
@@ -2273,7 +2274,7 @@ const HARNESS_WAITS = harnessWaits({
 
 /** The harness's waits, each Mate's as the one decision lists it, then the releases. */
 function harnessWaits(input: {
-  readonly mates: ReadonlyArray<WaitingMate>;
+  readonly mates: ReadonlyArray<WaitingMate & { readonly kind: WaitingKind }>;
   readonly crews?: ReadonlyArray<WaitingCrew>;
   readonly tasks?: ReadonlyArray<WaitingTask>;
   /** Board tasks of the viewer's no listed Mate says: asking (HQ's `answer` ask), and held broken. */
@@ -2316,7 +2317,7 @@ function harnessWaits(input: {
   ];
 }
 
-const MATE_WITH_DRAFTS: WaitingMate = {
+const MATE_WITH_DRAFTS = {
   projectId: "shop-mira",
   name: "Mira",
   tint: "violet",
@@ -2333,7 +2334,7 @@ const MATE_WITH_DRAFTS: WaitingMate = {
     title: "Keep the basket after sign-in",
     queue: [{ number: 46 }, { number: 47 }],
   },
-};
+} satisfies WaitingMate;
 
 /**
  * `?wait=all`: one of each thing that waits on the viewer, as the board drew them — a Mate of

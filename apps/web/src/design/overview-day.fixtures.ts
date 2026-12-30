@@ -15,7 +15,12 @@ import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { CrewDigest, MateThreadKind } from "@t3tools/shared/mateLink";
 import type { HqChangeStanding } from "@t3tools/shared/hqChanges";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
-import type { HqNavigationChange, HqWait, HqWaitRule } from "@t3tools/shared/hqStream";
+import type {
+  HqMateServiceAsk,
+  HqNavigationChange,
+  HqWait,
+  HqWaitRule,
+} from "@t3tools/shared/hqStream";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type { OverviewProps } from "./overview.fixtures";
@@ -192,6 +197,7 @@ interface DayMate {
   readonly stopped?: true;
   /** A schedule it proposes in its conversation: its name and when it would run. */
   readonly schedule?: { readonly name: string; readonly rule: HqWaitRule };
+  readonly serviceAsks?: ReadonlyArray<HqMateServiceAsk>;
   /** Zerops refuses its key. */
   readonly keyRefused?: true;
 }
@@ -314,6 +320,9 @@ const mateWaits = (mate: DayMate): ReadonlyArray<HqWait> =>
                 ...mate.schedule,
               },
             ]),
+        ...(mate.serviceAsks
+          ? [{ kind: "services", key: mate.id, need: "answer", since: minutesAgo(5) }]
+          : []),
         ...(mate.keyRefused === true
           ? [{ kind: "mate-key", key: mate.id, need: "hand-over", mate: mate.id }]
           : []),
@@ -636,7 +645,16 @@ export function overviewDay(
         mine: mate.colleague !== true,
         entry: mate.colleague === true ? "watches" : "operates",
       });
-      const faced = { ...placed, mate: { ...placed.mate, face: mate.face } };
+      const faced = {
+        ...placed,
+        mate: {
+          ...placed.mate,
+          face: mate.face,
+          ...(mate.serviceAsks
+            ? { serviceAsks: mate.serviceAsks, answersServices: true as const }
+            : {}),
+        },
+      };
       return project.replied?.mate === mate.id
         ? {
             ...faced,

@@ -1,3 +1,4 @@
+import { cacheAsk } from "./service-asks.fixtures";
 import { automaticChangeRecords } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import type { HqChange, HqRun, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqMateStage } from "@t3tools/shared/hqStream";
@@ -148,6 +149,7 @@ const evidence = (
   runs: ReadonlyArray<HqRun>,
   stage: HqMateStage | undefined,
   repos: (name: string) => RepoListEntry = repo,
+  service?: "asked" | "not_now" | "create" | "viewer",
 ): FlowEvidence => {
   const placement = matePlacement(MATE_LINKS.groupId, MATE_LINKS.mateProjectId, MATE_LINKS.name);
   return projectEvidence({
@@ -162,6 +164,14 @@ const evidence = (
             // Navigation names its stage in one word; its repositories are the detail's.
             mate: {
               ...placement.mate,
+              ...(service
+                ? {
+                    serviceAsks: [
+                      { ...cacheAsk, answer: service === "viewer" ? ("asked" as const) : service },
+                    ],
+                    ...(service === "viewer" ? {} : { answersServices: true as const }),
+                  }
+                : {}),
               stage: {
                 follows: stage.follows,
                 may: stage.may,
@@ -234,13 +244,21 @@ const fixture = (
   runs: ReadonlyArray<HqRun>,
   stage?: HqMateStage,
   repos?: (name: string) => RepoListEntry,
+  service?: Parameters<typeof evidence>[3],
 ): EvidenceFixture<object> => ({
   kind: "evidence",
   props: {},
-  evidence: evidence(runs, stage, repos),
+  evidence: evidence(runs, stage, repos, service),
 });
 
+const serviceFixture = (service: Parameters<typeof evidence>[3]) =>
+  fixture([main("app", "running", OLDER), main("api", "running", OLDER)], HELD, undefined, service);
+
 export const mateLinksFixtures = {
+  open: serviceFixture("asked"),
+  declined: serviceFixture("not_now"),
+  creating: serviceFixture("create"),
+  viewer: serviceFixture("viewer"),
   current: fixture([main("app", "running"), main("api", "running")]),
   // Held on an older main: each part runs it, and Update moves it to main's head.
   behind: fixture([main("app", "running", OLDER), main("api", "running", OLDER)], HELD),

@@ -1,3 +1,4 @@
+import { mateServiceAsks } from "@t3tools/client-runtime/zerops/mateServiceAsks";
 import type { HqNavigationMateStage } from "@t3tools/shared/hqStream";
 import {
   birthPresentation,
@@ -122,6 +123,7 @@ export function stageMenuOffers(
   orgId: string | undefined,
   projectId: string,
   busy: boolean,
+  awaitsServices = false,
 ): ReadonlyArray<MateMenuAction> {
   if (stage === undefined || orgId === undefined || verb === "no") return [];
   const offer = (press: StagePress, label: string, why?: string): MateMenuAction => ({
@@ -132,7 +134,7 @@ export function stageMenuOffers(
     intent: { kind: "stage", key, orgId, projectId, press },
   });
   const entries: MateMenuAction[] = [];
-  if (stage.may.includes("update")) {
+  if (!awaitsServices && stage.may.includes("update")) {
     entries.push(
       offer("update", stage.behind ? STAGE_MENU_WORDS.updateBehind : STAGE_MENU_WORDS.update),
     );
@@ -383,7 +385,15 @@ export function mateMenuOffers(
     });
   }
   entries.push(
-    ...stageMenuOffers(project.hq?.mate?.stage, verbs.stage, key, orgId, project.id, busy),
+    ...stageMenuOffers(
+      project.hq?.mate?.stage,
+      verbs.stage,
+      key,
+      orgId,
+      project.id,
+      busy,
+      mateServiceAsks(project.hq?.mate, row.name) !== undefined,
+    ),
   );
   // HQ's offer of a new start after a failed hand-over is the verb, said as such beside its line.
   const handOverAgain = handingOver.kind === "failed" && handingOver.again === true;

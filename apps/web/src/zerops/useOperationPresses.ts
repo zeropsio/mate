@@ -11,7 +11,6 @@
 import { PRESSING, type ActState } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useMemo } from "react";
 
 import { actView, type ActView, type ActWords } from "./act";
 import { HQ_UNFOLLOWED, useAccountOperationsOptional, type PressIntent } from "./accountOperations";
@@ -22,7 +21,7 @@ const NO_PRESS = Atom.make<ActState | null>(null);
 /** What a refusal says where HQ gave no words of its own. */
 export const OPERATION_PRESS_REFUSED = "It didn't go through. Try again.";
 
-const wordsOf = (label: string, working: string): ActWords => ({
+export const operationActWords = (label: string, working: string): ActWords => ({
   label,
   working,
   waitsOn: "Mate's servers",
@@ -53,19 +52,11 @@ export interface OperationPresses {
   readonly line: string | null;
 }
 
-function useAct(intent: PressIntent | undefined): ActState | null {
+export function useOperationAct(intent: PressIntent | undefined): ActState | null {
   const operations = useAccountOperationsOptional();
-  // The intent is rebuilt on every render; its body is what names its press.
-  const key =
-    intent === undefined
-      ? null
-      : JSON.stringify(typeof intent === "function" ? intent("") : intent);
-  const atom = useMemo(
-    () => (operations === null || intent === undefined ? NO_PRESS : operations.actOf(intent)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [operations, key],
+  return useAtomValue(
+    operations === null || intent === undefined ? NO_PRESS : operations.actOf(intent),
   );
-  return useAtomValue(atom);
 }
 
 /**
@@ -80,12 +71,12 @@ export function useOperationPresses(
   pressing = (PRESSING as Readonly<Record<string, string>>)[label] ?? PRESSING.Continue,
 ): OperationPresses {
   const operations = useAccountOperationsOptional();
-  const continued = useAct(continueIntent);
-  const ended = useAct(endIntent);
+  const continued = useOperationAct(continueIntent);
+  const ended = useOperationAct(endIntent);
   const working = continued?.stage === "working" || ended?.stage === "working";
   const nowMs = useSecondsNowMs(working);
-  const continueView = actView(wordsOf(label, pressing), continued, nowMs);
-  const endView = actView(wordsOf("End", "Ending…"), ended, nowMs);
+  const continueView = actView(operationActWords(label, pressing), continued, nowMs);
+  const endView = actView(operationActWords("End", "Ending…"), ended, nowMs);
   const pressOf = (intent: PressIntent | undefined, view: ActView): OperationPress | undefined =>
     intent === undefined
       ? undefined

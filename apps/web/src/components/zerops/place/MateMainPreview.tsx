@@ -21,6 +21,8 @@ import { ChevronRightIcon, SquareKanbanIcon } from "lucide-react";
 import { Atom } from "effect/reactivity";
 import { useContext, useMemo } from "react";
 
+import { useServiceAnswers } from "../ServiceAnswers";
+import { Spinner } from "~/components/ui/spinner";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -59,6 +61,21 @@ function MainPreviewState({
 }) {
   // Its Mate stopped, its body says so once.
   if (read.standing === "stopped") return null;
+  if ((read.standing === "needs" || read.standing === "creating") && read.services)
+    return (
+      <Text variant="meta">
+        {read.standing === "creating" ? (
+          <span className="inline-flex items-center gap-2">
+            <Spinner size="xs" />
+            {read.services.badge}
+          </span>
+        ) : (
+          <Badge dot tone="warning">
+            <span className="whitespace-normal wrap-anywhere">{read.services.badge}</span>
+          </Badge>
+        )}
+      </Text>
+    );
   if (read.standing === "current")
     return (
       <Text variant="meta">
@@ -120,6 +137,27 @@ function MainPreviewStopped({
   );
 }
 
+function ServiceAsk({
+  projectId,
+  services,
+}: {
+  readonly projectId: string;
+  readonly services: NonNullable<MainPreviewRead["services"]>;
+}) {
+  const { reason, presses } = useServiceAnswers(projectId, services);
+  return (
+    <div className="grid min-w-0 gap-1.5 wrap-anywhere">
+      {services.counted ? (
+        <Text render={<p />} variant="description">
+          {services.title}
+        </Text>
+      ) : null}
+      {reason}
+      {presses}
+    </div>
+  );
+}
+
 /**
  * What it is, an Update that failed, its tiles or that nothing is merged yet,
  * then its Mate's work.
@@ -151,15 +189,18 @@ function MainPreviewBody({
   return (
     <div className="grid min-w-0 gap-3" data-main-preview={read.standing}>
       {/* What runs is said only where it does: a Mate main does not run on yet says that alone. */}
-      {read.unrun === undefined ? (
+      {read.standing === "needs" && read.services ? (
+        <ServiceAsk projectId={mateProjectId} services={read.services} />
+      ) : read.unrun === undefined ? (
         <Text render={<p />} variant="description">
           {MAIN_PREVIEW_WORDS.is(read.name)}
         </Text>
       ) : null}
-      {trouble === null ? null : <Failure cause={trouble} size="line" />}
+      {read.services || trouble === null ? null : <Failure cause={trouble} size="line" />}
       {read.standing === "stopped" ? (
         <MainPreviewStopped mateProjectId={mateProjectId} name={read.name} />
-      ) : read.standing === "none" || read.sites === undefined ? (
+      ) : read.services && !read.sites ? null : read.standing === "none" ||
+        read.sites === undefined ? (
         // Nothing merged, or it runs with no part a tile could open.
         <Text render={<p />} variant="remark">
           {read.standing !== "none"
@@ -238,7 +279,7 @@ export function MateMainPreview({
     );
   return (
     <div className="grid w-96 max-w-full min-w-0 gap-3" data-zerops-surface="mate-main-preview">
-      <div className="flex min-h-6 min-w-0 items-center justify-between gap-3">
+      <div className="flex min-h-6 min-w-0 flex-wrap items-center justify-between gap-3">
         <Text render={<h3 />} truncate variant="heading">
           {read.name === "" || form === "menu"
             ? MAIN_PREVIEW_WORDS.section

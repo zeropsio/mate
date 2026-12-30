@@ -141,6 +141,7 @@ export type HqWrites = Pick<
   | "setFollow"
   | "updateMate"
   | "setMateAsks"
+  | "answerMateServices"
   | "updateMateStage"
   | "setStageRule"
   | "setStageSource"
@@ -768,6 +769,11 @@ export function makeHqExecutor(ports: {
       case "set-mate-asks":
         return Effect.as(
           write(() => api.setMateAsks(intent.projectId, intent.asks)),
+          answered(requestId, intent.projectId),
+        );
+      case "answer-mate-services":
+        return Effect.as(
+          write(() => api.answerMateServices(intent.projectId, intent.answer, intent.asks)),
           answered(requestId, intent.projectId),
         );
       case "update-mate-stage":

@@ -286,3 +286,42 @@ it("ZV-UNRUN: A Mate's merged app with nothing running over main's code says a s
     "Main has code, and Otto doesn't run it yet.",
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/mainPreview.ts | if (facts.services === "needs") return "needs"; → if (facts.services === "needs" && !facts.behind) return "needs";
+it("ZV-NEEDS: A stopped Mate says so before its service ask, which holds even an empty merged app until creation gives way to a build", () => {
+  const needs = { ...facts, services: "needs" } as const;
+  const creating = { ...facts, services: "creating" } as const;
+  expect(
+    [
+      needs,
+      { ...needs, behind: true },
+      { ...needs, runs: false },
+      { ...needs, stopped: true },
+      { ...needs, builds: true },
+      creating,
+      { ...creating, builds: true, behind: true },
+    ].map(mainPreviewStanding),
+  ).toEqual(["needs", "needs", "needs", "stopped", "needs", "creating", "building"]);
+});
+
+// witness: packages/client-runtime/src/zerops/mainPreview.ts | if (services === "needs") return "held"; → if (services === "creating") return "held";
+it("ZV-SERVICEHOLD: A service ask holds a merge missing from the running copy even if a part reports a build", () => {
+  const before = "a".repeat(40);
+  const merge = "b".repeat(40);
+  const at = (commit: string, state: string) =>
+    decodeRun({ slot: "main", repo: "app", part: "appstage", host: "appstage", commit, state });
+  const said = (runs: HqRun[]) =>
+    mergedMainStanding(
+      new Map([["app", merge]]),
+      runs,
+      new Map([["app", [before, merge]]]),
+      undefined,
+      "needs",
+    );
+  expect([
+    said([at(before, "building")]),
+    said([at(before, "running")]),
+    said([at(merge, "running")]),
+    said([]),
+  ]).toEqual(["held", "held", "includes", "held"]);
+});
