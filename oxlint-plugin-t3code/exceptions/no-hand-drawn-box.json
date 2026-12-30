@@ -22,13 +22,5 @@
     "owner": "unify pass",
     "reason": "the menu's one selected band, an owner-approved drawing: a compositor-driven layer that slides between rows, its nested clips the slide's own",
     "expires": "no-hand-drawn-box"
-  },
-  {
-    "path": "apps/web/src/components/zerops/system/FaceCard.tsx",
-    "kind": "JSXOpeningElement",
-    "fingerprint": "<div> className={cn( // A person or a Mate lifted off the page; its ground lit under the pointer adds to the // lift. The lift's own accent, a step under it, is what a quiet press lights on it. \"relative flex min-w-0 flex-col rounded-card bg-muted text-center transition-[background-color,box-shadow] duration-150 ease-out-strong [--accent:color-mix(in_oklab,var(--foreground)_6%,var(--muted))]\", \"has-[>[data-face-card-press]:hover]:bg-foreground/9 has-[>[data-face-card-press]:hover]:inset-ring has-[>[data-face-card-press]:hover]:inset-ring-border\", \"has-[>[data-face-card-press]:focus-visible]:ring-2 has-[>[data-face-card-press]:focus-visible]:ring-ring has-[>[data-face-card-press]:focus-visible]:ring-offset-2 has-[>[data-face-card-press]:focus-visible]:ring-offset-background\", phone === \"rows\" && \"max-sm:bg-transparent max-sm:text-left\", phone === \"lying\" && \"max-sm:text-start\", )}",
-    "owner": "unify pass",
-    "reason": "FaceCard is itself the kit's face card (kit page face-card), the one drawing of a person's or a Mate's card: a lift on the muted ground, lit and ringed through its body's press, laid down as rows on a phone",
-    "expires": "no-hand-drawn-box"
   }
 ]

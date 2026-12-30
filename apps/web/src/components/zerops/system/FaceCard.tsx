@@ -56,6 +56,9 @@ export function FaceCards({
   );
 }
 
+const FACE_CARD_GROUND =
+  "bg-muted any-hover:has-[>[data-face-card-press]:hover]:bg-foreground/9 any-hover:has-[>[data-face-card-press]:hover]:inset-ring any-hover:has-[>[data-face-card-press]:hover]:inset-ring-border";
+
 /**
  * Props: `figure` (a 64 px face); `title`; `chips` (pills under the title); `children` (its
  * lines: `FaceCardLine`s, or anything a line long); `foot` (presses of the card's own, under what
@@ -164,10 +167,8 @@ export function FaceCard({
     <div
       {...data}
       className={cn(
-        // A person or a Mate lifted off the page; its ground lit under the pointer adds to the
-        // lift. The lift's own accent, a step under it, is what a quiet press lights on it.
-        "relative flex min-w-0 flex-col rounded-card bg-muted text-center transition-[background-color,box-shadow] duration-150 ease-out-strong [--accent:color-mix(in_oklab,var(--foreground)_6%,var(--muted))]",
-        "has-[>[data-face-card-press]:hover]:bg-foreground/9 has-[>[data-face-card-press]:hover]:inset-ring has-[>[data-face-card-press]:hover]:inset-ring-border",
+        "relative flex min-w-0 flex-col rounded-card text-center transition-[background-color,box-shadow] duration-150 ease-out-strong [--accent:color-mix(in_oklab,var(--foreground)_6%,var(--muted))]",
+        FACE_CARD_GROUND,
         "has-[>[data-face-card-press]:focus-visible]:ring-2 has-[>[data-face-card-press]:focus-visible]:ring-ring has-[>[data-face-card-press]:focus-visible]:ring-offset-2 has-[>[data-face-card-press]:focus-visible]:ring-offset-background",
         phone === "rows" && "max-sm:bg-transparent max-sm:text-left",
         phone === "lying" && "max-sm:text-start",

@@ -6,6 +6,7 @@ import { expect, it } from "vite-plus/test";
 
 import { PlaceSwitch, PlaceSwitchItem } from "~/components/ui/place-switch";
 import { Crumbs } from "~/components/zerops/system/Crumbs";
+import { FaceCard } from "~/components/zerops/system/FaceCard";
 
 /** What a transition may capture of the page it opens: layers that hold no press. */
 const PICTURES = /\[data-(crumb-layer|place-layer|mate-stage-face)\]$/;
@@ -72,6 +73,32 @@ it("PT-NAMED: Every element a transition's rule selects by is one the app draws;
       .filter(([, name, value]) => !files.some((code) => writes(code, name!, value)))
       .map(([all]) => all),
   ]).toEqual([]);
+});
+
+// witness: apps/web/src/components/zerops/system/FaceCard.tsx | any-hover:has-[>[data-face-card-press]:hover]:bg-foreground/9 → has-[>[data-face-card-press]:hover]:bg-foreground/9
+it("PT-HOVER: A face card lights under a hovering pointer but a tap on a touch-only phone leaves no highlight", () => {
+  const css = NodeFS.readFileSync(new URL("./foundation.css", import.meta.url), "utf8");
+  const guarded = /@custom-variant (\S+)\s*\{\s*@media \(any-hover: hover\)/g;
+  const requiresHover = [...css.matchAll(guarded)].map(([, variant]) => `${variant}:`);
+  let view: ReactTestRenderer | undefined;
+  act(() => {
+    view = create(
+      createElement(FaceCard, { figure: null, title: "Member", press: createElement("button") }),
+    );
+  });
+  const card = view!.root.findByType("button").parent!;
+  const effects = String(card.props.className)
+    .split(/\s+/)
+    .filter((rule) => rule.includes(":hover]"));
+  act(() => view?.unmount());
+  for (const [canHover, lights] of [
+    [false, false],
+    [true, true],
+  ] as const) {
+    expect(
+      effects.some((rule) => canHover || !requiresHover.some((guard) => rule.startsWith(guard))),
+    ).toBe(lights);
+  }
 });
 
 const holdsPress = (node: ReactTestInstance) =>
