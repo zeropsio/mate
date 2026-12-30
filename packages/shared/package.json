@@ -147,6 +147,10 @@
       "types": "./src/hqGithub.ts",
       "import": "./src/hqGithub.ts"
     },
+    "./hqBrowsers": {
+      "types": "./src/hqBrowsers.ts",
+      "import": "./src/hqBrowsers.ts"
+    },
     "./hqActivity": {
       "types": "./src/hqActivity.ts",
       "import": "./src/hqActivity.ts"

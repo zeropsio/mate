@@ -27,7 +27,7 @@ const DESCRIPTION = "Mates are coding agents that build and ship your apps on Ze
 
 /** Registration and second factors belong to the Zerops account application. */
 export function ZeropsHostedLanding() {
-  const { status, signOut, verifyAgain, retrying, zeropsHq } = useZeropsSession();
+  const { status, signOut, signInMessage, verifyAgain, retrying, zeropsHq } = useZeropsSession();
   // A server render reads the prompt as the browser would: nothing differs before hydration.
   const prompt = useSyncExternalStore(zeropsHq.subscribe, zeropsHq.state, zeropsHq.state);
   const asksPerson = status === "signed-out";
@@ -70,13 +70,14 @@ export function ZeropsHostedLanding() {
     )
       return (
         <ZeropsHqSignInFrame
+          message={signInMessage}
           src={prompt.frame}
           shown={prompt.phase === "shown"}
           height={prompt.frameHeight ?? HQ_FIRST_HEIGHT[prompt.intent ?? "login"]}
         />
       );
     return (
-      <ZeropsLandingShell title={TITLE} description={DESCRIPTION}>
+      <ZeropsLandingShell title={TITLE} description={signInMessage ?? DESCRIPTION}>
         <ZeropsHqSignInState prompts={zeropsHq} prompt={prompt} />
       </ZeropsLandingShell>
     );
@@ -84,7 +85,7 @@ export function ZeropsHostedLanding() {
   // Runs on the click: where HQ's bridge refuses this origin, its device login opens a window.
   const start = (intent?: "register") => zeropsHq.signIn(intent);
   return (
-    <ZeropsLandingShell title={TITLE} description={DESCRIPTION}>
+    <ZeropsLandingShell title={TITLE} description={signInMessage ?? DESCRIPTION}>
       <ZeropsSignInActions onContinue={() => start()} onCreateAccount={() => start("register")} />
     </ZeropsLandingShell>
   );

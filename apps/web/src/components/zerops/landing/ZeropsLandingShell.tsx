@@ -67,11 +67,13 @@ export function ZeropsLandingShell({
  * as tall as HQ's page says, at once, and the page fades in once HQ says it shows.
  */
 export function ZeropsHqSignInFrame({
+  message,
   src,
   shown,
   height,
 }: {
   /** HQ's page; null while the session package asks HQ whether it may be framed here. */
+  readonly message?: string | undefined;
   readonly src: string | null;
   readonly shown: boolean;
   readonly height: number;
@@ -88,6 +90,11 @@ export function ZeropsHqSignInFrame({
       {/* Solid, as app.zerops.io's card is: HQ's page in it is transparent, and over a see-through
           card its form hardly stands off the page. */}
       <Card className="w-full max-w-md self-start overflow-hidden" variant="sheet">
+        {message && (
+          <Text render={<p />} variant="description" className="px-6 pt-6 text-center">
+            {message}
+          </Text>
+        )}
         <div className="relative my-2" style={{ height }}>
           {shown ? null : <Spinner size="lg" className="absolute inset-0 m-auto" />}
           {src === null ? null : (

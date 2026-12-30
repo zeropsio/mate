@@ -86,3 +86,27 @@ it("CDS-HQ-CLOSED: No HQ client is made while no account is open, and once the a
   openAccount();
   expect(await ticketOrigin(accountHqApi(client, orgId, hq))).toBe("https://mate.example");
 });
+
+// witness: apps/web/src/zerops/keptSessions.ts | window.localStorage.removeItem(browserKey) → window.localStorage.removeItem(hqKey)
+it("CDS-BROWSER-CLOSE: Signing out forgets the browser standing and keeps the browser key", async () => {
+  const { publicKey } = await import("@t3tools/client-runtime/zerops/browserKey");
+  const key = await publicKey();
+  const client = new ZeropsApiClient();
+  client.restoreSession(session("access"));
+  openAccountLifetime(person);
+  globalThis.fetch = async (url) =>
+    String(url).endsWith("/api/door")
+      ? Response.json({
+          session: "fresh",
+          expiresAt: "2099-01-01T00:00:00Z",
+          browser: { id: "here", known: true },
+        })
+      : Response.json({ apps: [], ungrouped: [] });
+  const api = accountHqApi(client, orgId, hq)!;
+  await api.structure();
+  expect(api.thisBrowser()?.known).toBe(true);
+  await closeAccountLifetime();
+  openAccountLifetime(person);
+  expect(accountHqApi(client, orgId, hq)?.thisBrowser()).toBeNull();
+  expect(key !== null && key === (await publicKey())).toBe(true);
+});

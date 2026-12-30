@@ -7,6 +7,7 @@
  * neighbouring tab still on the account uses them.
  */
 import { writeBrowserStorage } from "../lib/storage";
+import { browserStanding, HQ_BROWSERS_KEY } from "@t3tools/client-runtime/zerops/browserStanding";
 import { endIssuedSession } from "@t3tools/client-runtime/data";
 import { releaseHqStreamAhead } from "@t3tools/client-runtime/data/hqStreamAhead";
 import {
@@ -18,7 +19,6 @@ import {
 import { outcomeOf } from "../appShell/appShell.logic";
 import {
   accountLocalStorage,
-  accountStorageKey,
   accountStorageKeyOf,
   currentAccountId,
   onAccountLifetimeClose,
@@ -28,6 +28,8 @@ import { endRinging } from "./bellRingers";
 
 const nowEpochMs = () => Date.now();
 
+export const keptBrowserStanding = (address: string) =>
+  browserStanding(accountLocalStorage, address);
 export const keptHqSessions = makeKeptSessions(accountLocalStorage, nowEpochMs, HQ_SESSIONS);
 
 /** The tokens this page has ended: two closers never end one session twice. */
@@ -149,9 +151,15 @@ function keptUnder(key: string) {
   );
 }
 
-/** The HQ sessions kept under `hqKey`, ended where issued. */
-function endKeptUnder(hqKey: string): void {
+function endKeptUnder(accountId: string): void {
+  const hqKey = accountStorageKeyOf(accountId, HQ_SESSIONS.storageKey);
+  const browserKey = accountStorageKeyOf(accountId, HQ_BROWSERS_KEY);
   for (const session of keptUnder(hqKey).drain()) endHqSession(session);
+  try {
+    window.localStorage.removeItem(browserKey);
+  } catch {
+    // Storage can refuse removal as the account closes.
+  }
 }
 
 /**
@@ -162,9 +170,8 @@ function endKeptUnder(hqKey: string): void {
 export function endKeptSessionsOf(accountId: string): Promise<void> {
   // The connection the boot entry opened for it closes untaken, at once.
   releaseHqStreamAhead(accountId);
-  const hqKey = accountStorageKeyOf(accountId, HQ_SESSIONS.storageKey);
   return endWhenLeft(accountId, () => {
-    endKeptUnder(hqKey);
+    endKeptUnder(accountId);
     // What rings here was theirs: their login ended with Mate closed, so no close of the account did it.
     void outcomeOf(endRinging());
   });
@@ -175,10 +182,9 @@ export function endKeptSessionsOf(accountId: string): Promise<void> {
 // another tab still holds the account open, that tab's close does.
 onAccountLifetimeClose(() => {
   const accountId = currentAccountId();
-  if (accountId !== null) releaseHqStreamAhead(accountId);
-  const hqKey = accountStorageKey(HQ_SESSIONS.storageKey);
-  if (hqKey === null) return;
-  const completed = endWhenAccountLeft(() => endKeptUnder(hqKey));
+  if (accountId === null) return;
+  releaseHqStreamAhead(accountId);
+  const completed = endWhenAccountLeft(() => endKeptUnder(accountId));
   hold?.release();
   return completed;
 });

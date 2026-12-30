@@ -119,6 +119,10 @@
       "types": "./src/state/vcs.ts",
       "default": "./src/state/vcs.ts"
     },
+    "./zerops/browserStanding": {
+      "types": "./src/zerops/hq/browserStanding.ts",
+      "default": "./src/zerops/hq/browserStanding.ts"
+    },
     "./zerops/browserKey": {
       "types": "./src/zerops/hq/browserKey.ts",
       "default": "./src/zerops/hq/browserKey.ts"

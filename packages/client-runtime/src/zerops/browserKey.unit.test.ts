@@ -58,7 +58,11 @@ function client(bodies: Body[], refuseFirst = false) {
     openSocket: () => {
       throw new Error("Unexpected socket");
     },
-    prove: (token: string) => prove(token, name),
+    browser: {
+      prove: (token: string) => prove(token, name),
+      standing: { read: () => null, keep() {}, forget() {}, doubt() {} },
+      ended() {},
+    },
     accessToken: async (ask) => ({
       token: ask && "refused" in ask ? "refreshed" : now ? "renewed" : "initial",
       expiresAt: "2099-01-01T00:00:00Z",
@@ -77,7 +81,7 @@ function client(bodies: Body[], refuseFirst = false) {
   };
 }
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | await input.prove(access.token) → await input.prove(renewing ?? access.token)
+// witness: packages/client-runtime/src/zerops/hq/client.ts | await browser.prove(access.token) → await browser.prove(renewing ?? access.token)
 it("ZV-DOORPROOF: Boot, sign-in, a refreshed retry and renewal prove their own tokens even when HQ answers without browser", async () => {
   const bodies: Body[] = [];
   install("fetch", async (_url: string, init: RequestInit) => {
@@ -263,4 +267,78 @@ it("ZV-NOCRYPTO: Without WebCrypto the door carries an empty browser and sign-in
 // witness: packages/client-runtime/src/zerops/hq/browserKey.ts | getBigUint64(0) → getBigUint64(0, true)
 it("ZV-BROWSERCODE: The browser computes HQ's six digits from the key and question number including a leading zero", async () => {
   expect((await browserCode("sample", "14")) === "019067").toBe(true);
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | check === null ? prove → check !== null ? prove
+it("ZV-BOOTDOUBT: After a reload the boot door leaves a doubted browser unnamed until the client checks it", async () => {
+  let empty = false;
+  let sockets = 0;
+  let ended = 0;
+  let deleted = false;
+  install("fetch", async (_url: string, init: RequestInit) => {
+    empty = JSON.stringify(JSON.parse(String(init.body)).browser) === "{}";
+    return Response.json({
+      session: "fresh",
+      orgId: "org",
+      expiresAt: "2099-01-01T00:00:00Z",
+      browser: { known: false },
+    });
+  });
+  install(
+    "WebSocket",
+    class extends EventTarget {
+      constructor() {
+        super();
+        sockets++;
+      }
+      close() {}
+    },
+  );
+  const standing = { id: "here", known: true, doubted: true };
+  openHqStreamAhead(
+    {
+      hqOrigin: address,
+      storage: {
+        getItem: (key) =>
+          key === "mate:account:user:hq-browsers.v1"
+            ? JSON.stringify({ [address]: standing })
+            : null,
+      },
+      addressed: "org",
+      pathname: "/",
+      names: null,
+      appVersion: "0.0.0",
+      hosted: true,
+      browserName: name,
+    },
+    "user",
+    { accessToken: "boot", expiresAt: "2099-01-01T00:00:00Z" },
+  );
+  const api = makeHqApi({
+    address,
+    orgId: "org",
+    openedAhead: hqStreamAhead(address, "org", "user")!,
+    openSocket: () => {
+      throw new Error("Unexpected socket");
+    },
+    reloadRequired() {},
+    accessToken: async () => ({ token: "access", expiresAt: "2099-01-01T00:00:00Z" }),
+    browser: {
+      prove: async () => ({ proof: true }),
+      standing: { read: () => standing, keep() {}, doubt() {}, forget() {} },
+      ended: () => {
+        ended++;
+      },
+    },
+    fetch: async (_url, init) => {
+      if (init?.method === "DELETE") deleted = true;
+      return Response.json({ known: false, browsers: [], apps: [], ungrouped: [] });
+    },
+  });
+  const result = await api.structure().catch((cause: unknown) => cause);
+  expect(empty).toBe(true);
+  expect(sockets).toBe(0);
+  expect(result).toMatchObject({ code: "browser_signed_out" });
+  expect(ended).toBe(1);
+  expect(deleted).toBe(true);
 });

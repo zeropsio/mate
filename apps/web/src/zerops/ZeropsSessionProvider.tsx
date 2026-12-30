@@ -1,3 +1,4 @@
+import { BROWSER_SIGNED_OUT } from "@t3tools/client-runtime/zerops/browserStanding";
 import { writeBrowserStorage } from "../lib/storage";
 /**
  * The signed-in Zerops account, available to every route.
@@ -69,6 +70,11 @@ import {
 import { browserZeropsStorage } from "./storage";
 import { makeZeropsHqPrompts, zeropsSessionOf, type ZeropsHqPrompts } from "./zeropsHq";
 
+const browserSignOuts = new WeakMap<ZeropsApiClient, () => void>();
+export function browserEnded(client: ZeropsApiClient) {
+  browserSignOuts.get(client)?.();
+}
+
 export type ZeropsSessionStatus =
   | "loading"
   /** Zerops HQ gave no answer: who is signed in is not known, and it is asked again. */
@@ -92,6 +98,7 @@ export interface ZeropsSessionValue {
   /** Zerops HQ's sign-in and sudo prompts. */
   readonly zeropsHq: ZeropsHqPrompts;
   readonly signOut: () => Promise<void>;
+  readonly signInMessage?: string | undefined;
   readonly verifyAgain?: () => void;
   /**
    * A retry is running: a background one of a failed check, whose failure stays, saying it tries
@@ -179,6 +186,7 @@ function makeSession(storage: ZeropsStorageAdapter) {
   let driver!: ZeropsSessionDriver;
   /** True while the person's own sign-out runs: its session end is no refusal. */
   let signingOut = false;
+  let signInMessage: string | undefined;
   const owner = ownerRecordIn(browser);
   const calls = makeZeropsSessionCalls({
     baseUrl: apiBase,
@@ -234,7 +242,15 @@ function makeSession(storage: ZeropsStorageAdapter) {
     probe: (session) => probeZeropsPrincipal({ fetch, baseUrl: client.baseUrl }, session),
     adopt: (session) => client.adoptRenewedSession(session),
     forgetSession: () => client.forgetSession(),
-    openAccount: openAccountLifetime,
+    openAccount: (userId) => {
+      signInMessage = undefined;
+      browserSignOuts.set(client, () => {
+        browserSignOuts.delete(client);
+        signInMessage = BROWSER_SIGNED_OUT;
+        void signOut();
+      });
+      openAccountLifetime(userId);
+    },
     closeAccount: closeAccountLifetime,
     endKeptSessionsOf: (userId) => void endKeptSessionsOf(userId),
     owner,
@@ -256,7 +272,7 @@ function makeSession(storage: ZeropsStorageAdapter) {
    * Forgets the session here at once — the owner record, every tab — then ends it in HQ and at the
    * platform in the background.
    */
-  const signOutLocally = async () => {
+  const signOut = async () => {
     signingOut = true;
     try {
       await client.signOutLocally();
@@ -266,6 +282,7 @@ function makeSession(storage: ZeropsStorageAdapter) {
     // HQ's sign-out ends the session in every Zerops app, and at the platform. An HQ that doesn't
     // answer can't hold the person here.
     void hq.signOut().catch(() => undefined);
+    leaveForSignIn();
   };
   /**
    * Every change HQ's session goes through, in any app or tab, reaches the machine as a stored
@@ -303,7 +320,15 @@ function makeSession(storage: ZeropsStorageAdapter) {
     });
     return stop;
   };
-  return { calls, client, driver, prompts, signOutLocally, startHq, watchHq };
+  return {
+    client,
+    driver,
+    prompts,
+    signOut,
+    signInMessage: () => signInMessage,
+    startHq,
+    watchHq,
+  };
 }
 
 export function ZeropsSessionProvider({
@@ -321,7 +346,7 @@ export function ZeropsSessionProvider({
     readonly status: Exclude<ZeropsOrganizationStatus, "idle">;
   } | null>(null);
 
-  const { calls, client, driver, prompts, signOutLocally, startHq, watchHq } = useMemo(
+  const { client, driver, prompts, signOut, signInMessage, startHq, watchHq } = useMemo(
     () => makeSession(storage),
     [storage],
   );
@@ -524,21 +549,19 @@ export function ZeropsSessionProvider({
       verifyAgain: () => driver.send({ type: "VERIFY_AGAIN" }),
       retrying,
       zeropsHq: prompts,
-      signOut: async () => {
-        await signOutLocally();
-        leaveForSignIn();
-      },
+      signOut,
+      signInMessage: signInMessage(),
     }),
     [
       activeOrganization,
-      calls,
       client,
       driver,
       organizationStatus,
       organizations,
       prompts,
       selectOrganization,
-      signOutLocally,
+      signOut,
+      signInMessage,
       updateVerifiedMemberships,
       status,
       retrying,

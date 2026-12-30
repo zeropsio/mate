@@ -50,6 +50,7 @@ import {
   type ZeropsMembershipRow,
   type ZeropsOrganizationAhead,
 } from "../../zerops/accountScope.ts";
+import { browserToCheck, readStanding } from "../../zerops/hq/browserStanding.ts";
 import { prove, type DoorBrowser } from "../../zerops/hq/browserKey.ts";
 import { addressNames, type AddressNames } from "../../zerops/hq/addressNames.ts";
 import {
@@ -324,6 +325,7 @@ export function makeHqDoorAhead(
     readonly keptSession: (orgId: string) => string | null;
   },
   appId: string | null = null,
+  waitForCheck = false,
 ): HqStreamAhead {
   let stream: HqStreamAhead | null = null;
   let answered: DoorAhead | null = null;
@@ -347,7 +349,8 @@ export function makeHqDoorAhead(
     if (given) return end();
     const kept = host.keptSession(answer.orgId);
     if (kept !== null) end();
-    stream = makeHqStreamAhead(address, kept ?? answer.session, host, null, appId);
+    if (!waitForCheck || kept !== null)
+      stream = makeHqStreamAhead(address, kept ?? answer.session, host, null, appId);
     host.setTimeout(release, UNTAKEN_MS);
   });
   return {
@@ -497,7 +500,10 @@ export function openHqStreamAhead(
   let chooses = false;
   const signal = AbortSignal.timeout(DOOR_MS);
   const { accessToken, expiresAt } = access;
-  const door = prove(accessToken, opening.browserName)
+  const check = browserToCheck(
+    readStanding({ getItem: (key) => storage.getItem(accountKey(userId, key)) }, address),
+  );
+  const door = (check === null ? prove(accessToken, opening.browserName) : Promise.resolve({}))
     .then((browser) =>
       fetch(`${address}/api/door`, {
         method: "POST",
@@ -533,6 +539,7 @@ export function openHqStreamAhead(
         endIssuedSession({ url: `${address}/api/session`, method: "DELETE", token: session }),
     },
     appId,
+    check !== null,
   );
   const mine: OpenedAhead = {
     address,
@@ -551,6 +558,7 @@ export function openHqStreamAhead(
           },
   };
   page.__mateHqStreamAhead = mine;
+  if (check !== null) return;
   void door.then((answer) => {
     if (answer !== null && page.__mateHqStreamAhead === mine)
       askTicket({ orgId: answer.orgId, session: keptSession(answer.orgId) ?? answer.session });

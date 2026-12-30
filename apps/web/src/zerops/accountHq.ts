@@ -13,7 +13,7 @@ import {
  *   operations whose body carries it (`withAccess` in `@t3tools/client-runtime/zerops/hq`'s
  *   client: Create a Mate with its expiry, and the presses that hand a Mate on). One API per
  *   account, org and HQ for the account's lifetime; its session is kept across loads as the
- *   Mates' are (`keptSessions.ts`, audit K7), so a load with a live one passes no door.
+ *   Mates' are (`keptSessions.ts`, audit K7), so a load presents a live one before asking the door.
  * - **Whether it answers:** its structure stream (`hqStructure.ts`): healthy while it serves. An HQ
  *   that stops answering is `unavailable` from the stream's first failure, with that time (SPEC §4).
  */
@@ -36,8 +36,8 @@ import { prove } from "@t3tools/client-runtime/zerops/browserKey";
 import { hqStreamAhead } from "@t3tools/client-runtime/data/hqStreamAhead";
 import { mateTicketAhead } from "@t3tools/client-runtime/data/mateTicketAhead";
 import { doorBrowserName } from "./openingAhead";
-import { endHqSession, keptHqSessions } from "./keptSessions";
-import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
+import { endHqSession, keptBrowserStanding, keptHqSessions } from "./keptSessions";
+import { browserEnded, useZeropsSessionOptional } from "./ZeropsSessionProvider";
 import { reloadForWire } from "~/lib/newVersion";
 
 /**
@@ -93,9 +93,15 @@ export function accountHqApi(
       read: () => {
         if (!isCurrent()) throw hqAccountChanged();
         const kept = keptHqSessions.read(keptKey);
-        return kept === null ? null : { token: kept.token, expiresAtMs: kept.expiresAtEpochMs };
+        return kept === null
+          ? null
+          : {
+              token: kept.token,
+              expiresAtMs: kept.expiresAtEpochMs,
+              ...(kept.proved === undefined ? {} : { proved: kept.proved }),
+            };
       },
-      keep: ({ token, expiresAt }) => {
+      keep: ({ token, expiresAt, proved }) => {
         const expiresAtEpochMs = Date.parse(expiresAt);
         if (!isCurrent()) {
           endHqSession({ address: hq.address, token, expiresAtEpochMs });
@@ -108,6 +114,7 @@ export function accountHqApi(
           address: hq.address,
           token,
           expiresAtEpochMs,
+          ...(proved === undefined ? {} : { proved }),
         });
         if (displaced !== null)
           keptHqSessions.keep(`${keptKey}:displaced:${displaced.token}`, displaced);
@@ -118,7 +125,13 @@ export function accountHqApi(
     },
     isCurrent,
     accessToken,
-    prove: (token) => prove(token, doorBrowserName()),
+    browser: {
+      prove: (token) => prove(token, doorBrowserName()),
+      standing: keptBrowserStanding(hq.address),
+      ended: () => {
+        if (isCurrent()) browserEnded(client);
+      },
+    },
     orgId: clientId,
     // The page's boot entry may have begun this HQ's opening already (`openingAhead.ts`).
     ...(ahead === null

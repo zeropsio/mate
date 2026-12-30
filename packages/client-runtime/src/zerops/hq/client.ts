@@ -1,3 +1,10 @@
+import { HqBrowser, HqBrowsers } from "@t3tools/shared/hqBrowsers";
+import {
+  BROWSER_SIGNED_OUT,
+  browserToCheck,
+  type BrowserStanding,
+  type browserStanding,
+} from "./browserStanding.ts";
 import type { DoorBrowser } from "./browserKey.ts";
 import { ObserveCredential } from "./observeCredential.ts";
 import type { ReadAccessOutcome } from "./readAccess.ts";
@@ -951,6 +958,8 @@ export interface HqAppTasksRead {
 }
 
 export interface HqApi {
+  readonly browsers: (signal?: AbortSignal) => Promise<HqBrowsers>;
+  readonly thisBrowser: () => BrowserStanding | null;
   readonly gitTargetWrite: (
     requestId: string,
     intent: HqGitTargetIntent,
@@ -2135,6 +2144,17 @@ const readOperatorExchange = decoded(HqOperatorExchange, "an operator exchange")
 const readChangeCommits = decoded(ChangeCommitsResponse, "a change's commits");
 const readIntakeView = decoded(HqIntakeView, "GitHub issues as tasks");
 const readAiKeys = decoded(Schema.Array(HqAiKeyView), "the organization's AI keys");
+const readBrowserIds = decoded(
+  Schema.Struct({
+    browsers: Schema.Array(Schema.Struct({ id: Schema.String })),
+  }),
+  "the browser list",
+);
+const readBrowsers = decoded(
+  Schema.Struct({ ...HqBrowsers.fields, browsers: Schema.Array(Schema.Unknown) }),
+  "the browser list",
+);
+const readBrowser = Schema.decodeUnknownOption(HqBrowser);
 const readActivity = decoded(
   Schema.Struct({ ...HqActivityPage.fields, entries: eachOf("activity", HqActivityEntry) }),
   "the organization's activity",
@@ -2312,7 +2332,11 @@ export function makeHqApi(input: {
   /** HQ's origin, as its anchor or the build's configuration names it. */
   readonly address: string;
   readonly fetch: FetchImplementation;
-  readonly prove?: (accessToken: string) => Promise<object>;
+  readonly browser?: {
+    readonly prove: (accessToken: string) => Promise<object>;
+    readonly standing: ReturnType<typeof browserStanding>;
+    readonly ended: () => void;
+  };
   /**
    * The person's Zerops access token and its expiry. `refused`, the token HQ answered `401
    * zerops_person_required` to, asks Zerops for a new one first unless a renewal has already
@@ -2364,8 +2388,16 @@ export function makeHqApi(input: {
   /** HQ's session as the account keeps it for this organization and HQ across loads. */
   readonly kept?: {
     /** The kept session; null when none is kept, or it ends too soon to present. */
-    readonly read: () => { readonly token: string; readonly expiresAtMs: number } | null;
-    readonly keep: (session: { readonly token: string; readonly expiresAt: string }) => void;
+    readonly read: () => {
+      readonly token: string;
+      readonly expiresAtMs: number;
+      readonly proved?: boolean;
+    } | null;
+    readonly keep: (session: {
+      readonly token: string;
+      readonly expiresAt: string;
+      readonly proved?: boolean;
+    }) => void;
     readonly forget: (token: string) => void;
   };
 }): HqApi {
@@ -2383,12 +2415,20 @@ export function makeHqApi(input: {
   /** When the session in hand ends; null where it is not known. */
   let expiresAtMs: number | null = null;
   const now = input.now ?? Date.now;
+  const { browser } = input;
+  const thisBrowser = () =>
+    input.isCurrent?.() === false ? null : (browser?.standing.read() ?? null);
+  let needsProof = false;
+  /** Whether HQ named this browser on the session in hand: only an unnamed one is checked again. */
+  let named = false;
 
   /** The session the account kept, presented before any sign-in; null when it keeps none. */
   const restore = (): Promise<string> | null => {
     const kept = input.kept?.read() ?? null;
     if (kept === null) return null;
     expiresAtMs = kept.expiresAtMs;
+    named = kept.proved === true;
+    needsProof = browser !== undefined && !named;
     session = Promise.resolve(kept.token);
     return session;
   };
@@ -2396,20 +2436,19 @@ export function makeHqApi(input: {
   /** HQ no longer takes this session: it is dropped here, and forgotten where it was kept. */
   const drop = (held: Promise<string> | null, token: string) => {
     if (session === held) {
+      if (browser && input.isCurrent?.() !== false && expiresAtMs !== null && now() < expiresAtMs)
+        browser.standing.doubt();
       session = null;
+      needsProof = false;
       expiresAtMs = null;
     }
     input.kept?.forget(token);
   };
 
-  /** The sessions sign-in opened that HQ has not yet taken on any call: none renews. */
+  /** HQ must accept a new session before the client renews it. */
   const unproven = new WeakSet<Promise<string>>();
 
-  /**
-   * `POST /api/door` with the person's access token; with a session as its bearer it renews that
-   * session, which keeps its id.
-   */
-  const enterDoor = async (renewing?: string): Promise<DoorAnswer> => {
+  const enterDoor = async (renewing?: string, unnamed = false): Promise<DoorAnswer> => {
     const attempt = async (access: ZeropsAccess) =>
       json<DoorAnswer>(
         await send(input.fetch, `${origin}/api/door`, {
@@ -2417,7 +2456,9 @@ export function makeHqApi(input: {
           ...(renewing === undefined ? {} : { headers: { Authorization: `Bearer ${renewing}` } }),
           body: JSON.stringify({
             accessToken: access.token,
-            ...(input.prove === undefined ? {} : { browser: await input.prove(access.token) }),
+            ...(browser === undefined
+              ? {}
+              : { browser: unnamed ? {} : await browser.prove(access.token) }),
             expiresAt: access.expiresAt,
             orgId: input.orgId,
             ...(build === undefined ? {} : { [DOOR_BUILD_KEY]: build }),
@@ -2435,21 +2476,73 @@ export function makeHqApi(input: {
   };
 
   const remember = (answer: DoorAnswer) => {
+    const said = answer.browser;
+    const proved = said?.id !== undefined;
+    named = proved;
+    input.kept?.keep({
+      token: answer.session,
+      expiresAt: answer.expiresAt,
+      ...(browser ? { proved } : {}),
+    });
     const ends = Date.parse(answer.expiresAt);
     expiresAtMs = Number.isFinite(ends) ? ends : null;
-    input.kept?.keep({ token: answer.session, expiresAt: answer.expiresAt });
+    needsProof = false;
+    if (said?.id !== undefined && input.isCurrent?.() !== false)
+      browser?.standing.keep({ id: said.id, known: said.known });
+  };
+
+  const checked = async (answer: DoorAnswer, check: BrowserStanding): Promise<DoorAnswer> => {
+    const bearer = "Bearer " + answer.session;
+    const end = () =>
+      void send(input.fetch, origin + "/api/session", {
+        method: "DELETE",
+        headers: { Authorization: bearer },
+        keepalive: true,
+      }).catch(() => undefined);
+    const signal = AbortSignal.timeout(5_000);
+    const timeout = new Promise<"unread">((resolve) =>
+      signal.addEventListener("abort", () => resolve("unread"), { once: true }),
+    );
+    const list = await Promise.race([
+      timeout,
+      send(input.fetch, origin + "/api/me/browsers", {
+        headers: { Authorization: bearer },
+        signal,
+      })
+        .then(readBrowserIds)
+        .catch(() => "unread" as const),
+    ]);
+    if (input.isCurrent?.() === false) {
+      end();
+      throw hqAccountChanged();
+    }
+    if (list === "unread") return answer;
+    if (list.browsers.some((row) => row.id === check.id)) {
+      try {
+        return await enterDoor(answer.session);
+      } catch {
+        return answer;
+      }
+    }
+    end();
+    browser?.standing.forget();
+    browser?.ended();
+    throw new HqError({ kind: "refused", code: "browser_signed_out", message: BROWSER_SIGNED_OUT });
   };
 
   const enter = () => {
     const ahead = doorAhead?.(input.orgId);
     doorAhead = undefined;
     const entering = (async () => {
-      const answer = (await ahead) ?? (await enterDoor());
+      const check = browserToCheck(thisBrowser());
+      const opened = (await ahead) ?? (await enterDoor(undefined, check !== null));
+      const answer = check === null ? opened : await checked(opened, check);
       remember(answer);
       return answer.session;
     })();
-    // A sign-in that refused is not a session: the next call asks again.
-    entering.catch(() => {
+    // Once HQ confirms sign-out, no call on this client may open another session.
+    entering.catch((cause: unknown) => {
+      if (cause instanceof HqError && cause.code === "browser_signed_out") return;
       if (session === entering) session = null;
     });
     unproven.add(entering);
@@ -2460,28 +2553,42 @@ export function makeHqApi(input: {
   /** The session an opening ahead may have been made with; null when there is none to hold. */
   const holdAhead = () => session ?? restore() ?? (doorAhead === undefined ? null : enter());
 
-  /** The renewal under way, shared by the calls that meet it. */
-  let renewal: Promise<void> | null = null;
-
-  /**
-   * Renews the session silently: the same request with a current access token and the session as
-   * its bearer, which keeps the session's id. A renewal that fails leaves the session as it was;
-   * its own end is met by the call that finds it ended.
-   */
-  const renew = async (token: string): Promise<void> => {
-    renewal ??= enterDoor(token)
-      .then(remember, () => undefined)
-      .finally(() => {
-        renewal = null;
-      });
-    await renewal;
+  const renewals = new WeakMap<Promise<string>, Promise<void>>();
+  const renew = (held: Promise<string>, token: string) => {
+    const pending = renewals.get(held);
+    if (pending) return pending;
+    needsProof = false;
+    // An unnamed session shows no key before HQ's list says this browser was not signed out.
+    const check = named ? null : browserToCheck(thisBrowser());
+    const renewing = enterDoor(token, check !== null)
+      .then((answer) => (check === null ? answer : checked(answer, check)))
+      .then((answer) => {
+        if (session !== held) return;
+        remember(answer);
+        if (answer.session !== token) {
+          session = Promise.resolve(answer.session);
+          unproven.add(session);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!(cause instanceof HqError) || cause.code !== "browser_signed_out") return;
+        if (session !== held) return;
+        input.kept?.forget(token);
+        session = Promise.reject(cause);
+        session.catch(() => undefined);
+      })
+      .finally(() => renewals.delete(held));
+    renewals.set(held, renewing);
+    return renewing;
   };
 
-  /** Renews a session close to its end. */
-  const renewIfDue = async (token: string): Promise<void> => {
-    if (expiresAtMs === null || now() < expiresAtMs - RENEW_BEFORE_MS) return;
-    await renew(token);
+  const accepted = (held: Promise<string>, token: string) => {
+    unproven.delete(held);
+    if (session === held && needsProof) void renew(held, token);
   };
+
+  const due = (held: Promise<string>) =>
+    !unproven.has(held) && expiresAtMs !== null && now() >= expiresAtMs - RENEW_BEFORE_MS;
 
   /**
    * A call as the session's holder. A session HQ no longer takes is forgotten and renewed once —
@@ -2509,7 +2616,9 @@ export function makeHqApi(input: {
         });
       const token = await held;
       init.signal?.throwIfAborted();
-      if (sessionPolicy !== "existing-once" && !unproven.has(held)) await renewIfDue(token);
+      if (sessionPolicy !== "existing-once" && session === held && due(held))
+        await renew(held, token);
+      if (session !== held) continue;
       try {
         init.signal?.throwIfAborted();
         // The HQ session alone: Git browsing names it in its own header.
@@ -2523,7 +2632,8 @@ export function makeHqApi(input: {
           { ...init, headers: { ...init.headers, ...headers } },
           write,
         );
-        unproven.delete(held);
+        if (sessionPolicy !== "existing-once") accepted(held, token);
+        else unproven.delete(held);
         return response;
       } catch (cause) {
         if (sessionPolicy === "existing-once") throw cause;
@@ -2667,8 +2777,11 @@ export function makeHqApi(input: {
     if (ahead === undefined) return null;
     let taken: Response | null = null;
     try {
-      const token = await holdAhead();
-      if (token !== null) taken = await ahead.take(projectId, token);
+      const held = holdAhead();
+      const token = await held;
+      if (held === session && token !== null) taken = await ahead.take(projectId, token);
+      if (held !== session) taken = null;
+      else if (held && token && taken?.ok) accepted(held, token);
     } finally {
       if (taken === null) ahead.release();
     }
@@ -2676,6 +2789,14 @@ export function makeHqApi(input: {
   };
   return {
     ...makeChiefCalls({ authorized, decoded }),
+    thisBrowser,
+    browsers: async (signal) => {
+      const list = await readBrowsers(await authorized("/api/me/browsers", detailReadInit(signal)));
+      return {
+        ...list,
+        browsers: list.browsers.flatMap((row) => Option.toArray(readBrowser(row))),
+      };
+    },
     structure: structureOf,
     mateTicket: async (projectId, signal, options) =>
       json<HqMateTicket>(
@@ -2704,7 +2825,7 @@ export function makeHqApi(input: {
           on.open();
         },
         message: (data) => {
-          unproven.delete(held);
+          accepted(held, token);
           on.message(data);
         },
         close: (code) => {
@@ -2743,7 +2864,7 @@ export function makeHqApi(input: {
           const held = holdAhead();
           const token = await held;
           // Another session's, or one that lost its connection, is not taken, and this open makes its own.
-          if (held !== null && token !== null && !signal.aborted)
+          if (held !== null && held === session && token !== null && !signal.aborted)
             socket = ahead.take(
               token,
               heard(
@@ -2760,11 +2881,12 @@ export function makeHqApi(input: {
         signal.throwIfAborted();
       }
       const askedAhead = socket;
-      if (socket === null) {
+      while (socket === null) {
         const held = session ?? restore() ?? enter();
         const token = await held;
         signal.throwIfAborted();
-        if (!unproven.has(held)) await renewIfDue(token);
+        if (session === held && due(held)) await renew(held, token);
+        if (session !== held) continue;
         signal.throwIfAborted();
         const { url, protocols } = openingBySession(origin, token);
         socket = input.openSocket(

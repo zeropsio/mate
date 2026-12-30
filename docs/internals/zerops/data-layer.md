@@ -324,8 +324,8 @@ Whether HQ ended a person's access has one verdict, `accessEnded` in
 `packages/client-runtime/src/zerops/hq/accessEnded.ts`: the session ended, the scope is denied,
 or neither. The HQ client and every adapter read it, never HQ's codes. On a session ended the HQ
 client forgets it and renews it through the door once per call, one renewal per held session;
-a denied scope purges that scope's facts; neither keeps them. A stream closed `4401` only forgets
-the session. A Mate's socket closed `4401` asks HQ for a new ticket at once, and only HQ's answer
+a denied scope purges that scope's facts; neither keeps them. The account keeps each HQ’s browser standing across loads and marks it doubted if a session ends early, including a stream close with `4401`.
+For a new or doubted browser, the client opens an unnamed session and signs out only if HQ’s list omits the browser. A Mate's socket closed `4401` asks HQ for a new ticket at once, and only HQ's answer
 says what follows: a Mate's close code never signs anyone out.
 
 ## Where a fact lives
