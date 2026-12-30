@@ -59,9 +59,20 @@ const STOP = {
   origin: [50, 50],
 } as const;
 
+const gapOf = (around: WorkRingOutline): number =>
+  around === "circle" || around === "branch" ? CIRCLE_GAP_PX : around === "stop" ? 0 : GAP_PX;
+
+/**
+ * How far the light reaches past the face's own 100-box: over its line and a clear pixel, in whole
+ * pixels, and no further. Cut by what clips a face's seat, it showed past the mask as a square
+ * while a popover grew in.
+ */
+const reachOf = (around: WorkRingOutline, size: number): number =>
+  (Math.ceil(gapOf(around) + LINE_PX / 2 + 1) * 100) / size;
+
 const masks = new Map<string, string>();
 
-/** The line as a mask, in the face's own 100-box and the 30 past it that the smallest face's needs. */
+/** The line as a mask, over the light's whole reach. */
 function lineMask(around: WorkRingOutline, size: number): string {
   const key = `${around} ${size}`;
   const known = masks.get(key);
@@ -74,13 +85,12 @@ function lineMask(around: WorkRingOutline, size: number): string {
         : around === "stop"
           ? STOP
           : MATE_SHAPES[around];
-  const gap =
-    around === "circle" || around === "branch" ? CIRCLE_GAP_PX : around === "stop" ? 0 : GAP_PX;
-  const out = (size + 2 * gap) / size;
+  const out = (size + 2 * gapOf(around)) / size;
+  const reach = reachOf(around, size);
   const [x, y] = origin;
   const width = (LINE_PX * 100) / size / out / (around === "mark" ? MARK.scale : 1);
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -30 160 160">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-reach} ${-reach} ${100 + 2 * reach} ${100 + 2 * reach}">` +
     `<g transform="translate(${x} ${y}) scale(${out}) translate(${-x} ${-y})">` +
     `<path d="${d}" transform="${around === "mark" ? MARK.place : ""}" fill="none" stroke="#000" ` +
     `stroke-width="${width}" stroke-linejoin="round"/></g></svg>`;
@@ -129,11 +139,13 @@ export function WorkRing({
       ? CIRCLE.origin
       : MATE_SHAPES[around].origin;
   const mask = lineMask(around, size);
+  const reach = reachOf(around, size);
+  const along = (at: number) => `${((at + reach) * 100) / (100 + 2 * reach)}%`;
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute inset-[-30%] overflow-clip bg-current/20 transition-opacity duration-200 ease-out-strong motion-reduce:transition-none",
+        "pointer-events-none absolute overflow-clip bg-current/20 transition-opacity duration-200 ease-out-strong motion-reduce:transition-none",
         // On a stop it is the stop's own ring, in its ink: the role's teal is for whoever has a face.
         around === "stop" || around === "branch"
           ? "text-foreground"
@@ -145,7 +157,8 @@ export function WorkRing({
       data-work-ring={on ? "on" : "off"}
       style={
         {
-          "--work-ring-origin": `${(x + 30) / 1.6}% ${(y + 30) / 1.6}%`,
+          "--work-ring-origin": `${along(x)} ${along(y)}`,
+          inset: `${-reach}%`,
           maskImage: mask,
           maskSize: "100% 100%",
         } as CSSProperties
