@@ -1,4 +1,5 @@
 /** A project's code rows link to each repository's page and say what is wrong with its remote. */
+import { GITHUB_DISCONNECTED } from "@t3tools/client-runtime/zerops/standingTable";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { GitBranchIcon } from "lucide-react";
@@ -20,12 +21,7 @@ import {
   type RepoPress,
   type RepoStateApps,
 } from "@t3tools/client-runtime/zerops/repoState";
-import {
-  FixButton,
-  GITHUB_DISCONNECTED,
-  RepositoryConnectDialog,
-  StateWords,
-} from "./RepositoryUpkeep";
+import { FixButton, RepositoryConnectDialog, StateWords } from "./RepositoryUpkeep";
 import { useRepoPress } from "./repoPress";
 import { repositoryUpkeep } from "./repoUpkeep.logic";
 

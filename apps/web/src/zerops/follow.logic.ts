@@ -25,9 +25,6 @@ export const FOLLOW_TITLES: { readonly [S in HqFollowSettingName]: string } = {
   afterMerge: "After Merge",
 };
 
-/** The fold that holds the two on a project's and a Mate's page. */
-export const FOLLOW_ADVANCED_TITLE = "Advanced";
-
 /** What a value does, in the one line its choice says; the choice's picture says the order. */
 const EFFECTS: { readonly [V in HqFollowValue]: string } = {
   "build-once": "Only a clash with the merged code checks it again.",

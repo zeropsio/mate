@@ -28,12 +28,8 @@ import type {
 } from "~/components/zerops/projects/projectCard.logic";
 import { placeServiceRows } from "~/components/zerops/place/place.logic";
 import {
-  ChangeList,
-  ChangeRow,
-  changeRowLine,
   MateRow,
   MateRowTime,
-  NextBlock,
   NextRelease,
   PageTrail,
   PlaceLine,
@@ -387,112 +383,7 @@ function Harness() {
             <NextRelease ready={READY} release={offer({ failed: "v0.1.4" })} />
             <NextRelease ready={undefined} release={offer({ offered: false })} />
           </Surface>
-          <Surface label="block (place page) · NextBlock for Stage" width={720}>
-            <SectionHeader size="panel" title="Next release" />
-            <NextRelease density="block" ready={{ ...READY, count: 2 }} release={offer({})}>
-              <ChangeList>
-                <ChangeRow
-                  at={MERGED.mergedAt}
-                  face={face("rose")}
-                  line="Juno · Merged"
-                  pull={MERGED}
-                  title={MERGED.title}
-                />
-                <ChangeRow
-                  at={ago(27 * 60)}
-                  face={face("rose")}
-                  line="Juno · Merged"
-                  pull={{ ...MERGED, number: 26, title: "A hidden browser for web work" }}
-                  title="A hidden browser for web work"
-                />
-              </ChangeList>
-            </NextRelease>
-            <SectionHeader size="panel" title="Next on stage" />
-            <NextBlock facts={["2 commits"]} title="2 changes to approve for Stage">
-              <ChangeList>
-                <ChangeRow
-                  at={OPEN.updatedAt}
-                  face={face("sky")}
-                  line="Wren · Ready to merge"
-                  onOpen={() => acted.push("review")}
-                  open
-                  pull={OPEN}
-                  title={OPEN.title}
-                />
-              </ChangeList>
-            </NextBlock>
-          </Surface>
         </div>
-      </Part>
-
-      <Part title="ChangeRow">
-        <Surface label="changes and work that is no change yet" width={640}>
-          <ChangeList>
-            <ChangeRow
-              at={OPEN.updatedAt}
-              face={face("rose")}
-              line={changeRowLine("Juno", "Ready to merge")}
-              onOpen={() => acted.push("review:32")}
-              open
-              pull={OPEN}
-              title={OPEN.title}
-            />
-            {/* Merged, and the stage's deploy of it failed: the one merged row that is not calm. */}
-            <ChangeRow
-              at={MERGED.mergedAt}
-              face={face("rose")}
-              line={changeRowLine("Juno", "Didn't reach Stage")}
-              onOpen={() => acted.push("review:34")}
-              pull={{ ...MERGED, number: 34, title: "Gift wrapping at checkout" }}
-              title="Gift wrapping at checkout"
-              tone="failed"
-            />
-            <ChangeRow
-              at={MERGED.mergedAt}
-              face={face("rose")}
-              line={changeRowLine("Juno", "Merged · waits for production")}
-              onOpen={() => acted.push("open:27")}
-              pull={MERGED}
-              title={MERGED.title}
-            />
-            <ChangeRow
-              at={ago(5)}
-              face={face("sky")}
-              line={changeRowLine("Wren", "On stage")}
-              onOpen={() => acted.push("open:30")}
-              pull={{ ...MERGED, number: 30, title: "Settings as a centred window" }}
-              title="Settings as a centred window"
-            />
-            <ChangeRow
-              at={LIVE.mergedAt}
-              face={face("rose")}
-              line={changeRowLine("Juno", "Live in v0.1.3")}
-              onOpen={() => acted.push("open:21")}
-              pull={LIVE}
-              title={LIVE.title}
-            />
-            <ChangeRow
-              face={face("olive")}
-              line="1 file not committed yet"
-              title="voice-call"
-              verb={
-                <Button size="sm" variant="secondary">
-                  Ask Oak to commit
-                </Button>
-              }
-            />
-            <ChangeRow face={face("olive")} line="Nothing committed yet" title="main" />
-            <ChangeRow
-              line="No answer. Try again in a moment."
-              title="Could not read this repository"
-              verb={
-                <Button size="sm" variant="secondary">
-                  Try again
-                </Button>
-              }
-            />
-          </ChangeList>
-        </Surface>
       </Part>
 
       <Part title="MateRow">

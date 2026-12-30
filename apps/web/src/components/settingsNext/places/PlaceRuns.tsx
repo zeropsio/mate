@@ -25,7 +25,7 @@ import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
 import { useGitLinkProps } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import { FaceStack } from "~/components/zerops/place/ReleaseSummary";
 import { usePlaceSites } from "~/components/zerops/place/PlaceSites";
-import { ChangeAge } from "~/components/zerops/system/ChangeRow";
+import { ChangeAge } from "~/components/zerops/system/ChangeFacts";
 import { RELEASE_ROW_WORDS } from "~/components/zerops/ZeropsReleaseRows";
 import { releaseRowTone } from "~/components/zerops/ZeropsProjectRow.logic";
 import { cn } from "~/lib/utils";

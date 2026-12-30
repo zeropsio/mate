@@ -3,6 +3,7 @@
  * Download), then its first line (which branch, tag or commit the pages read, the pages' tabs, its
  * way to GitHub and its menu), then what its state asks of the person, as a row.
  */
+import { GITHUB_DISCONNECTED } from "@t3tools/client-runtime/zerops/standingTable";
 import type { GitBrowseView as GitBrowseState } from "@t3tools/client-runtime/data";
 import type { GitHome, GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
 import type { ReactElement, ReactNode } from "react";
@@ -46,11 +47,7 @@ import { GIT_VIEW_TABS, type GitView } from "./GitBrowseView";
 import { GitRefPicker } from "./GitRefPicker";
 import { GitWhen } from "./GitWhen";
 import { GitStorageFigure } from "./GitStorageFigure";
-import {
-  GITHUB_DISCONNECTED,
-  RepositoryUpkeep,
-  type RepoStanding,
-} from "../github/RepositoryUpkeep";
+import { RepositoryUpkeep, type RepoStanding } from "../github/RepositoryUpkeep";
 import { GitHomeAgain } from "./GitAtCommit";
 import { RepoStandingContext } from "./repoStanding";
 import type { PickerChange } from "./GitRefPicker.logic";

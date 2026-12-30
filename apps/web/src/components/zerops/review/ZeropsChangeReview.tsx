@@ -87,7 +87,7 @@ import { WorkCardSheet, WorkSheetAskedBy, type WorkCardSheetProps } from "./Work
 import { useWorkSheetDock, WorkSheetDocked, WorkSheetNow } from "./workSheetDock";
 import { CrewBuiltPieces, CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
 import { useReplyDraft } from "../../ask/CrewWorker";
-import { PullRequestLinks } from "../system/ChangeRow";
+import { PullRequestLinks } from "../system/ChangeFacts";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";

@@ -1,9 +1,7 @@
-export { ChangeList, ChangeRow, CutText } from "./ChangeRow";
-export { changeRowLine } from "./ChangeRow.logic";
 export { Crumbs, PageTrail, usePageTrail, type Crumb } from "./Crumbs";
 export { GrowsInPlace } from "./GrowsInPlace";
 export { MateRow, MateRowTime } from "./MateRow";
-export { NextBlock, NextRelease, type NextReleaseInput } from "./NextRelease";
+export { NextRelease, type NextReleaseInput } from "./NextRelease";
 export { readyForProductionWords, nextReleaseView, readyOfFlow } from "./NextRelease.logic";
 export { PlaceLine } from "./PlaceLine";
 export { RunningLine, RunningNow } from "./RunningLine";

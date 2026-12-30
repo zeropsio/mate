@@ -23,7 +23,6 @@ import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { againWhileShown } from "~/zerops/againWhileShown";
 import {
-  FOLLOW_ADVANCED_TITLE,
   FOLLOW_TITLES,
   type FollowLevel,
   type FollowLevelName,
@@ -294,34 +293,4 @@ function FollowRule({
 /** A level's two rules on its settings page, each a section of the page. */
 export function FollowSettings({ level }: { readonly level: FollowLevel }) {
   return <FollowRules level={level.level} {...useFollowSettings(level)} />;
-}
-
-/**
- * A project's or a Mate's rules on its page, folded shut under Advanced with `children` after them,
- * each section on the page's 48 px rhythm. Goes once the project's page and the Mate's settings page
- * no longer draw it: their settings pages draw `FollowSettings`.
- */
-export function FollowSettingsFold({
-  level,
-  children,
-}: {
-  readonly level: FollowLevel;
-  readonly children?: ReactNode;
-}) {
-  const follow = useFollowSettings(level);
-  return (
-    <Collapsible
-      className="flex min-w-0 flex-col gap-3"
-      data-follow-advanced=""
-      render={<section />}
-    >
-      <SectionHeader folds title={FOLLOW_ADVANCED_TITLE} />
-      <CollapsiblePanel>
-        <div className="flex min-w-0 flex-col gap-12">
-          <FollowRules heading={3} level={level.level} {...follow} />
-          {children}
-        </div>
-      </CollapsiblePanel>
-    </Collapsible>
-  );
 }
