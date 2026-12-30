@@ -619,10 +619,16 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     selectedEntry !== undefined &&
     accounts.addAccount !== null &&
     props.agentPanels?.availability(selectedEntry)?.kind === "someone-else";
+  // The conversation's own account whose sign-in ended says so on its row, whose press signs it in:
+  // no box under it says it again.
+  const signsInAlone =
+    atHome &&
+    selectedEntry !== undefined &&
+    (props.agentPanels?.signIn(selectedEntry) ?? null) !== null;
   const selectedInstancePanel =
     selectedEntry === undefined
       ? null
-      : theirsAlone
+      : theirsAlone || signsInAlone
         ? false
         : (props.agentPanels?.render(selectedEntry, () => props.onRequestClose?.()) ?? null);
 

@@ -47,11 +47,13 @@ const rowVariants = cva("group/row relative flex min-w-0 gap-3 text-left outline
      * The whole row opens or picks something: `true` lights its own ground (`bg-item-hover`) under
      * the pointer and while `data-highlighted` (a list's arrow keys stepping through rows that keep
      * focus on the list, a search field's results); `band` leaves that to its list, whose one band
-     * slides to the row lit (the menu).
+     * slides to the row lit (the menu); `over` is a press reaching over the whole of what it stands
+     * in, which draws the ground and the keyboard's ring and lays its other controls on top (`z-2`).
      */
     pressable: {
       true: "w-full cursor-pointer select-none transition-colors duration-150 ease-out-strong not-aria-disabled:lit:bg-item-hover focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default motion-reduce:transition-none",
       band: "w-full cursor-pointer select-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default",
+      over: "static w-full select-none [&:is(a,button)]:cursor-pointer [&:is(a,button)]:after:absolute [&:is(a,button)]:after:inset-0 [&:is(a,button)]:after:z-1",
       false: "",
     },
     /**
@@ -266,6 +268,7 @@ function RowSlots({
       rowVariants({ size: rowSize, pressable: external ? true : pressable, picked }),
       // Its press's keyboard ring is the row's.
       onPress !== undefined &&
+        pressable !== "over" &&
         "has-[[data-slot=row-press]:focus-visible]:ring-2 has-[[data-slot=row-press]:focus-visible]:ring-ring",
       // The mark stands on the title's line however many lines follow (an `md` row's on its two
       // lines: `leadOnTwoLines`); a one-line row centres it.

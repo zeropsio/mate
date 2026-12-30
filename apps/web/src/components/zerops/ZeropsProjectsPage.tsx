@@ -1781,7 +1781,6 @@ export function ZeropsProjectsContent({
             layout === "row" ? signInAsked(waiting.items, candidate.project.id) : undefined
           }
           onOpen={layout === "page-row" ? mateCardPress(action, openDetail) : select}
-          onConversation={layout === "page-row" ? select : undefined}
           // Its row's Vault, on its project's page: the Mate's vault page.
           vault={
             layout === "page-row" && groupId !== undefined && detail !== null ? (

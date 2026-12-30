@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { hqMateOverviewAtom } from "@t3tools/client-runtime/data";
+import {
+  hqMateOverviewAtom,
+  resolveZeropsProviderAvailability,
+} from "@t3tools/client-runtime/data";
+import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
 import { accountLimits } from "@t3tools/shared/usageLimits";
 import { useCallback } from "react";
@@ -8,6 +12,7 @@ import { agentPlanLeft, useAgentLimitClock } from "~/components/chat/agentUsageL
 import { useThreadShell } from "~/state/entities";
 import { useEnvironment } from "~/state/environments";
 import { environmentPresentations } from "~/state/presentation";
+import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 
 /**
  * An account's limits wherever a Mate's page says them: the newest readable read of the same
@@ -25,7 +30,8 @@ export function useAccountLimits(): (provider: ServerProvider) => ReturnType<typ
 /**
  * What is left of the account the Mate's own conversation runs on ("38% left this week"): its
  * Agents door says it. Until its conversation is read, the account it is signed in to; none while
- * no account's quota is read.
+ * no account's quota is read. An account whose sign-in ended has nothing to run on, whatever it had
+ * left: it says it needs one.
  */
 export function useMateAgentLeft(
   environmentId: EnvironmentId | null,
@@ -38,12 +44,16 @@ export function useMateAgentLeft(
   );
   const clock = useAgentLimitClock();
   const limitsOf = useAccountLimits();
+  const agentAuth = useZeropsAgentAuth(environmentId);
   const providers = environment?.serverConfig?.providers ?? [];
   const instance = main?.modelSelection.instanceId;
   const provider =
     providers.find(({ instanceId }) => instanceId === instance) ??
     providers.find(({ auth }) => auth.status === "authenticated" && auth.email !== undefined);
   if (provider === undefined) return undefined;
+  const entry = { instanceId: provider.instanceId, driverKind: provider.driver };
+  const signIn = resolveZeropsProviderAvailability({ entries: [entry], agentAuth });
+  if (signIn?.get(provider.instanceId)?.kind === "needs-sign-in") return SIGN_IN_WORDS.needs;
   const limits = limitsOf(provider);
   return limits === undefined || limits === "unreadable"
     ? undefined

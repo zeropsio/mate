@@ -24,7 +24,7 @@ import { PlaceDoors } from "../place/PlaceDoors";
 import type { MateRowProps } from "../system/MateRow";
 
 export type ProjectMateRowProps = Omit<MateRowProps, "actions" | "crew"> & {
-  /** What it needs of the person, one press: Sign in, Conversation, Start. */
+  /** The verb its container needs, one press: Sign in, Start. Its conversation is the menu's. */
   readonly fix?: ReactNode;
   /** Whose app its button opens (`MateAppTile`); none while it comes up, goes or is outside HQ. */
   readonly app?: { readonly groupId: string; readonly mateProjectId: string } | undefined;

@@ -20,7 +20,7 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import type { MateComing } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { CircleAlertIcon, MessageCircleIcon } from "lucide-react";
+import { CircleAlertIcon } from "lucide-react";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
@@ -43,7 +43,6 @@ import { useMateFaceLine } from "../mateFaceLine";
 import { CardMateSlot } from "./overviewSlots";
 import { MateRow, MateRowTime } from "../system/MateRow";
 import { cardMateReading, cardSecondWords, type CardMateReading } from "./projectCard.logic";
-import { Button } from "~/components/ui/button";
 import { drawn } from "./flowSteps";
 import type { ProjectMateRowProps } from "../project/ProjectMateRow";
 
@@ -64,7 +63,6 @@ export function OverviewCardMate({
   signInAsked,
   pageRow: PageRowView,
   vault,
-  onConversation,
 }: {
   readonly candidate: CandidateRow;
   readonly name: string;
@@ -92,8 +90,6 @@ export function OverviewCardMate({
   readonly pageRow?: ComponentType<ProjectMateRowProps> | undefined;
   /** Its vault's page, as a link element: its row's Vault. */
   readonly vault?: ReactElement | undefined;
-  /** Opens its conversation: its row's press where what it says needs the person. */
-  readonly onConversation?: (() => void) | undefined;
 }) {
   const projectId = candidate.project.id;
   const { items: waits, changes: reviews } = useMateNeedsYou(projectId);
@@ -201,22 +197,11 @@ export function OverviewCardMate({
   if (PageRowView !== undefined) {
     // Its app and its vault are there once it is: not while it comes up, goes, or is outside HQ.
     const doors = view.coming === undefined && !deleting && !outsideHq;
-    // What it says needs the person (an error, a question to them): its conversation, one press.
-    const needs = reading.tone === "failed" || (question !== undefined && reading.tone === "ink");
     return (
       <PageRowView
         app={doors && groupId !== undefined ? { groupId, mateProjectId: projectId } : undefined}
         face={faceDrawn}
-        fix={
-          drawn(containerActions) ? (
-            containerActions
-          ) : needs && onConversation !== undefined ? (
-            <Button onClick={onConversation} size="sm" variant="secondary">
-              <MessageCircleIcon aria-hidden="true" />
-              Conversation
-            </Button>
-          ) : undefined
-        }
+        fix={drawn(containerActions) ? containerActions : undefined}
         line={line}
         mark={mark}
         name={name}

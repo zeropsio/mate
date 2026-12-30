@@ -149,19 +149,31 @@ function ServiceResource({
   );
 }
 
+/** How a service stands, in the tiles' mark and words: *Asleep*, *Stopped*, *Building*. */
+function ServiceStanding({
+  standing,
+}: {
+  readonly standing: NonNullable<BandServiceRow["standing"]>;
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-2" data-place-service-standing="">
+      <PartMark mark={standing.mark} />
+      {standing.words}
+    </span>
+  );
+}
+
+const STOPPED = { mark: "stopped", words: CHANGE_SITES_WORDS.stopped } as const;
+
 /**
  * A service's line: CPU, RAM and Disk where it runs, each with its last day where that is read;
- * stopped, the mark and word every stopped part wears, with why HQ stopped it in its tooltip where
- * HQ did; nothing where nothing is metered (the core, a storage, what no service holds).
+ * stopped, how it stands in the mark and word every such part wears (a Draft pool sleeps), with why
+ * HQ stopped it in its tooltip where HQ did; none where nothing is metered (the core, a storage,
+ * what no service holds), so its name stands alone in its row.
  */
-function ServiceLine({ row, phone }: { readonly row: BandServiceRow; readonly phone: boolean }) {
+function serviceLine(row: BandServiceRow, phone: boolean): ReactNode {
   if (row.stopped) {
-    const stopped = (
-      <span className="flex min-w-0 items-center gap-2" data-place-service-stopped="">
-        <PartMark mark="stopped" />
-        {CHANGE_SITES_WORDS.stopped}
-      </span>
-    );
+    const stopped = <ServiceStanding standing={row.standing ?? STOPPED} />;
     return row.tierStop === undefined ? (
       stopped
     ) : (
@@ -174,7 +186,7 @@ function ServiceLine({ row, phone }: { readonly row: BandServiceRow; readonly ph
     );
   }
   const usage = row.usage;
-  if (usage === undefined) return null;
+  if (usage === undefined) return undefined;
   // On a phone the three stand on one line: one close to full says it alone.
   const full =
     usage === "waiting"
@@ -196,9 +208,37 @@ function ServiceLine({ row, phone }: { readonly row: BandServiceRow; readonly ph
 }
 
 /**
- * One service: its mark, its name with how many containers it runs where more than one (or why it
- * runs one, where its setup says), its CPU, RAM and Disk, and what it cost over the last 30 days at
- * its end. The row opens the service in Platform, its arrow at the end; the core and what no
+ * After a service's name: how it stands where it neither runs plainly nor is stopped, its own name
+ * where the row's says what it is for (a Mate's computer: its version), and how many containers it
+ * runs where more than one, or why it runs one, where its setup says.
+ */
+function serviceBadges(row: BandServiceRow): ReactNode {
+  const containers =
+    row.usage === undefined || row.usage === "waiting" || row.stopped
+      ? undefined
+      : row.usage.containers;
+  const standing =
+    row.stopped || row.standing === undefined || row.standing.mark === "running"
+      ? undefined
+      : row.standing;
+  const why = row.stopped ? undefined : row.why;
+  const many =
+    why === undefined && containers !== undefined && containers > 1 ? containers : undefined;
+  if (standing === undefined && row.detail === undefined && why === undefined && many === undefined)
+    return undefined;
+  return (
+    <Text className="flex min-w-0 items-center gap-2" render={<span />} variant="meta">
+      {standing === undefined ? null : <ServiceStanding standing={standing} />}
+      {row.detail === undefined ? null : <span className="truncate">{row.detail}</span>}
+      {why === undefined ? null : <span className="truncate">{why}</span>}
+      {many === undefined ? null : <span>{`×${String(many)}`}</span>}
+    </Text>
+  );
+}
+
+/**
+ * One service: its mark, its name with what tells it apart (`serviceBadges`), its CPU, RAM and
+ * Disk, and what it cost over the last 30 days at its end. The row opens the service in Platform, its arrow at the end; the core and what no
  * service holds open nothing. A row's own press (`actionOf`) stands before its cost.
  */
 function ServiceRow({
@@ -208,10 +248,6 @@ function ServiceRow({
   readonly row: BandServiceRow;
   readonly action: ServiceRowAction | undefined;
 }) {
-  const containers =
-    row.usage === undefined || row.usage === "waiting" || row.stopped
-      ? undefined
-      : row.usage.containers;
   const opens = row.kind !== undefined && row.mark !== "core";
   const phone = useIsMobile();
   const cost =
@@ -221,14 +257,7 @@ function ServiceRow({
       </span>
     );
   const shown = {
-    badges:
-      row.why !== undefined && !row.stopped ? (
-        <Text className="min-w-0" render={<span />} truncate variant="meta">
-          {row.why}
-        </Text>
-      ) : containers !== undefined && containers > 1 ? (
-        <Text render={<span />} variant="meta">{`×${String(containers)}`}</Text>
-      ) : undefined,
+    badges: serviceBadges(row),
     below:
       action?.trouble === undefined ? undefined : (
         <Text render={<p />} variant="error">
@@ -249,7 +278,7 @@ function ServiceRow({
       </>
     ),
     lead: <ServiceMarkTile mark={row.mark} size="md" />,
-    line: <ServiceLine phone={phone} row={row} />,
+    line: serviceLine(row, phone),
     // On a phone its cost stands on its name's line.
     reach: phone ? cost : undefined,
     title:

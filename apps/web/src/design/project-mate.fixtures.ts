@@ -337,6 +337,17 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
         ),
         service(
           {
+            serviceId: "apipool",
+            name: "Draft pool",
+            mark: "pool",
+            detail: "apipool",
+            cents: 19,
+          },
+          "running",
+          { now: [0.09, 0.4, 0.9], held: [2, 1, 2], wave: "busy" },
+        ),
+        service(
+          {
             serviceId: "webstage",
             name: "Tam's app",
             mark: "runtime",

@@ -9,6 +9,7 @@ import {
   Children,
   isValidElement,
   type ComponentProps,
+  type MouseEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -75,8 +76,23 @@ interface PageRowProps extends Pick<
   readonly below?: ReactNode;
 }
 
+/** The row's own press: its title, or the row itself where it is a link. */
+const ROW_PRESS = "[data-slot=row-press],a[data-slot=row],button[data-slot=row]";
+
+/** What answers a press of its own on a row, so the row's own press is not meant. */
+const OWN_PRESS = "a,button,input,select,textarea,label,[role=switch],[role=menuitem]";
+
+/** Over the row's press: its buttons take theirs, every other part of it lets the press through. */
+const OVER_PRESS =
+  "pointer-events-none relative z-2 [&_:is(a,button,input,label,[role=switch],[data-slot=tooltip-trigger])]:pointer-events-auto";
+
+/**
+ * One row of a page's card. The whole row is its press, its end with the arrow and the line under
+ * its words too: it lights as one, and its own presses lie on top of it.
+ */
 export function PageRow({ end, fix, reach, below, onPress, render, ...row }: PageRowProps) {
   const phone = useIsMobile();
+  const presses = onPress !== undefined || render !== undefined;
   const beside = phone ? null : (
     <>
       {fix}
@@ -86,8 +102,28 @@ export function PageRow({ end, fix, reach, below, onPress, render, ...row }: Pag
   // Under its words: past the mark where it has one.
   const edge = row.lead === undefined ? "ps-2.5" : "ps-13.5";
   const ended = end !== undefined || (!phone && (fix !== undefined || reach !== undefined));
+  // A part that only says more under the pointer (a face, a reading) still opens the row.
+  const pressThrough = (event: MouseEvent<HTMLDivElement>) => {
+    const from = event.target;
+    if (!(from instanceof Element) || !event.currentTarget.contains(from)) return;
+    if (from.closest(OWN_PRESS) !== null) return;
+    event.currentTarget.querySelector<HTMLElement>(ROW_PRESS)?.click();
+  };
   return (
-    <div className={cn("px-2.5 py-1", fix !== undefined && below === undefined && "max-sm:pb-3")}>
+    <div
+      className={cn(
+        "group/page-row relative isolate px-2.5 py-1",
+        presses && "cursor-pointer",
+        fix !== undefined && below === undefined && "max-sm:pb-3",
+      )}
+      onClick={presses ? pressThrough : undefined}
+    >
+      {presses ? (
+        <span
+          aria-hidden="true"
+          className="absolute inset-1 -z-1 rounded-card ring-ring transition-colors duration-150 ease-out-strong group-hover/page-row:bg-item-hover group-has-[:is([data-slot=row-press],a[data-slot=row],button[data-slot=row]):focus-visible]/page-row:ring-2 motion-reduce:transition-none"
+        />
+      ) : null}
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1 text-pretty">
           <Row
@@ -100,20 +136,30 @@ export function PageRow({ end, fix, reach, below, onPress, render, ...row }: Pag
             }
             size="md"
             titleWraps
-            {...(onPress === undefined ? {} : { onPress, pressable: true })}
-            {...(render === undefined ? {} : { pressable: true, render })}
+            {...(presses ? { pressable: "over" as const } : {})}
+            {...(onPress === undefined ? {} : { onPress })}
+            {...(render === undefined ? {} : { render })}
           />
         </div>
         {ended ? (
-          <span className="flex shrink-0 items-center gap-3 pe-2.5">
+          <span className={cn("flex shrink-0 items-center gap-3 pe-2.5", presses && OVER_PRESS)}>
             {beside}
             {end}
           </span>
         ) : null}
       </div>
-      {phone && fix !== undefined ? <div className={cn("flex", edge)}>{fix}</div> : null}
+      {phone && fix !== undefined ? (
+        <div className={cn("flex", edge, presses && OVER_PRESS)}>{fix}</div>
+      ) : null}
       {below === undefined ? null : (
-        <div className={cn(edge, "pb-2.5 empty:hidden", phone && fix !== undefined && "pt-3")}>
+        <div
+          className={cn(
+            edge,
+            "pb-2.5 empty:hidden",
+            phone && fix !== undefined && "pt-3",
+            presses && OVER_PRESS,
+          )}
+        >
           {below}
         </div>
       )}
