@@ -51,6 +51,12 @@ import {
 const BRING_PAGE_BOUND_MS = 60_000;
 /** A make's ask passes the Mate to HQ, with a picture to start from uploaded first. */
 const MADE_BOUND_MS = 45_000;
+
+/** A press's make as the Mate answered it: taken, refused, or not known whether it was asked. */
+export type MadeAnswer =
+  | ({ readonly _tag: "accepted" } & DesignMakeAccepted)
+  | { readonly _tag: "refused"; readonly words: string }
+  | { readonly _tag: "unconfirmed"; readonly words: string };
 const isDesignError = Schema.is(DesignError);
 const isAuthorization = Schema.is(EnvironmentAuthorizationError);
 
@@ -207,7 +213,7 @@ export function makeMateDesigns(options: {
       key: MateDesignKey,
       input: Omit<DesignMakeInput, "path" | "writer">,
       writer: string | undefined,
-    ): Promise<DesignMakeAccepted> {
+    ): Promise<MadeAnswer> {
       const answer = await answerOf(
         registry
           .run(
@@ -220,11 +226,19 @@ export function makeMateDesigns(options: {
           )
           .pipe(Effect.timeout(MADE_BOUND_MS)),
       );
-      if (answer._tag === "Success") return answer.success;
+      if (answer._tag === "Success") return { _tag: "accepted", ...answer.success };
       const error = answer.failure;
-      if (neverLeft(error)) throw new Error("The Mate is not connected, so nothing was made.");
-      if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
-      throw new Error("The Mate's answer was lost: the box shows it if it was asked.");
+      if (neverLeft(error))
+        return { _tag: "refused", words: "The Mate is not connected, so nothing was made." };
+      if (isDesignError(error) && error.failure === "unconfirmed")
+        return { _tag: "unconfirmed", words: error.message };
+      if (isDesignError(error) || isAuthorization(error))
+        return { _tag: "refused", words: error.message };
+      // It may have gone through: never asked again on its own, the box shows it if it was.
+      return {
+        _tag: "unconfirmed",
+        words: "The Mate's answer was lost: the box shows it if it was asked.",
+      };
     },
     /** A failure read, or a made file put in its box by this canvas: the Mate's list lets it go. */
     async madeDone(key: MateDesignKey, id: string, how: "read" | "placed"): Promise<void> {

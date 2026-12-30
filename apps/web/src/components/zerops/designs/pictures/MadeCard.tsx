@@ -27,6 +27,7 @@ import {
   adminNamesOf,
   videoPriceOf,
   keyMakerOf,
+  type MakeRefused,
   madeStep,
   madeTitle,
   madeTroubleWords,
@@ -67,7 +68,7 @@ export interface MakeRequest {
 
 export interface MadePresses {
   /** Hands the make over; null once the Mate took it, else why not, in words. */
-  readonly make: (ask: MakeRequest) => Promise<string | null>;
+  readonly make: (ask: MakeRequest) => Promise<MakeRefused | null>;
   /** Tries the key and keeps it; null once kept. */
   readonly saveKey: (
     provider: KeyProvider,
@@ -143,6 +144,8 @@ export function MadeCard({ kind, act, offer: read, from, ratio, presses, draft }
   const [wide, setWide] = useState(wider[0] ?? ratio);
   const [sending, setSending] = useState(draft?.sending ?? false);
   const [refused, setRefused] = useState<string | null>(draft?.refused ?? null);
+  // Not known whether HQ took it: no second press while the card stands, the box will show it.
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const step = madeStep(offer, kind, keyOpen);
   const asked = wordsAsked(kind, act);
   const wordsId = useId();
@@ -152,6 +155,7 @@ export function MadeCard({ kind, act, offer: read, from, ratio, presses, draft }
     model !== null &&
     offer.trouble === undefined &&
     !sending &&
+    !unconfirmed &&
     (wordsOptional(act) || words.trim().length > 0);
 
   // "Save and make": once the key is kept and HQ's offer says it pays, the make goes as pressed.
@@ -177,7 +181,8 @@ export function MadeCard({ kind, act, offer: read, from, ratio, presses, draft }
       })
       .then((failure) => {
         setSending(false);
-        setRefused(failure);
+        setRefused(failure?.words ?? null);
+        setUnconfirmed(failure?.unconfirmed === true);
       });
   };
 

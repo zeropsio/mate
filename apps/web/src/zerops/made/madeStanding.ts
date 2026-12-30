@@ -294,6 +294,15 @@ export const keyProviderWords = (typed: string): string =>
     ? "This is an OpenRouter key: choose OpenRouter above."
     : "This is an OpenAI key: choose OpenAI above.";
 
+/**
+ * Why a make did not go, in words; `unconfirmed`: it is not known whether HQ took it, so the card
+ * offers no second press until it is shown.
+ */
+export interface MakeRefused {
+  readonly words: string;
+  readonly unconfirmed: boolean;
+}
+
 /** What a card of the Mate's maker sends: through the Mate (a make) or to HQ (a key, an ask). */
 export interface MakerPresses {
   readonly make: (ask: {
@@ -306,7 +315,7 @@ export interface MakerPresses {
     readonly ratio: string;
     readonly seconds?: number;
     readonly price?: number;
-  }) => Promise<string | null>;
+  }) => Promise<MakeRefused | null>;
   readonly saveKey: (
     kind: CardKind,
     provider: KeyProvider,

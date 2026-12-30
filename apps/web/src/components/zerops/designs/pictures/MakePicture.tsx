@@ -287,7 +287,10 @@ function MadeSurface({
           saveKey: (provider, key, who) => made.presses.saveKey(kind, provider, key, who),
           make: (ask) =>
             element === ""
-              ? Promise.resolve("The box is being read: try again in a moment.")
+              ? Promise.resolve({
+                  words: "The box is being read: try again in a moment.",
+                  unconfirmed: false,
+                })
               : made.presses
                   .make({
                     ...ask,

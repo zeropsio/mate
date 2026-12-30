@@ -185,8 +185,14 @@ export function useDesignMaker(
         make: (input) =>
           after(
             host.make(key, input, writer).then(
-              () => null,
-              (error: unknown) => failureWords(error, "Nothing was made."),
+              (answer) =>
+                answer._tag === "accepted"
+                  ? null
+                  : { words: answer.words, unconfirmed: answer._tag === "unconfirmed" },
+              (error: unknown) => ({
+                words: failureWords(error, "Nothing was made."),
+                unconfirmed: false,
+              }),
             ),
           ),
         saveKey: (kind, provider, typed, who) =>
