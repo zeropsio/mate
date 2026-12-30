@@ -384,8 +384,9 @@ function Proposal({
         hostname,
       })),
     ];
-    return vaultRestarts(view, [envWrite], named);
-  }, [envWrite, proposal, view]);
+    const plan = vaultRestarts(view, [envWrite], named);
+    return proposal.projectId === home?.projectId ? { ...plan, deploying: [] } : plan;
+  }, [envWrite, home?.projectId, proposal, view]);
   // The restarts an approval from this tab sent to HQ: what the card says restarts while HQ runs them.
   const [sentPlan, setSentPlan] = useState<VaultRestarts | null>(null);
   const approveBlocked =
@@ -397,7 +398,9 @@ function Proposal({
           ? decisionUnknownWords(decisionHandle)
           : envWrite !== null && "refused" in envWrite
             ? envWrite.refused
-            : envRestarts !== null && envRestarts.restart.length > ENV_SET_MAX_READERS
+            : envRestarts !== null &&
+                Math.max(envRestarts.restart.length, envRestarts.deploying.length) >
+                  ENV_SET_MAX_READERS
               ? `More than ${ENV_SET_MAX_READERS} services read ${proposal.kind === "env.set" ? proposal.params.key : "it"}: set it in the Vault, which restarts them in parts.`
               : proposal.kind === "domain.add" && place.state === "reading"
                 ? "Reading the project's addresses…"
@@ -519,6 +522,7 @@ function Proposal({
         kind: "env.set",
         projectId: proposal.projectId,
         serviceIds: plan.restart.map((service) => service.serviceId),
+        deferred: plan.deploying.map((service) => service.serviceId),
         writes: writesOf(envWrite.scope),
         keys: [envWrite.write.key],
       });

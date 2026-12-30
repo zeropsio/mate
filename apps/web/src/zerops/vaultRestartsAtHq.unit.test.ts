@@ -54,6 +54,7 @@ const answeredSave = async (
   answers: ReadonlyArray<boolean>,
   keys: ReadonlyArray<string>,
   restart: ReadonlyArray<typeof web> = [],
+  deploying: ReadonlyArray<typeof web> = [],
 ) => {
   const sent: unknown[] = [];
   const ids: string[] = [];
@@ -68,8 +69,14 @@ const answeredSave = async (
         sent.push([intent.kind, idOf(intent.id)]);
         return { ok: true };
       }
-      const { id, serviceIds, keys: named, written } = intent.start;
-      sent.push([written === true ? "start-written" : "start", idOf(id), serviceIds, named.length]);
+      const { id, serviceIds, keys: named, written, deferred } = intent.start;
+      sent.push([
+        written === true ? "start-written" : "start",
+        idOf(id),
+        serviceIds,
+        named.length,
+        ...(deferred?.length ? [deferred] : []),
+      ]);
       return left.shift() === false ? { ok: false, message: "No answer." } : { ok: true };
     },
     {
@@ -82,7 +89,7 @@ const answeredSave = async (
       }),
     },
     { orgId: "o", projectId: "p" },
-    { restart, notRunning: [], deploying: [] },
+    { restart, notRunning: [], deploying },
     { scope: { kind: "service", serviceId: "s1" }, keys },
     async () => "written",
     () => {},
@@ -90,7 +97,7 @@ const answeredSave = async (
   return { sent, ended };
 };
 
-// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | (restarts.length > 0 ? restarts : [[]]) → restarts
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | Math.max(1, immediate.length, deferred.length) → Math.max(immediate.length, deferred.length)
 it("CDS-VAULTNOREADER: A save whose value no running service reads is told to HQ too, every key of it; breaks: production goes on missing a key somebody saved", async () => {
   const ended = { restarted: [], failed: null, untold: null };
   expect(await answeredSave([], ["K"])).toEqual({
@@ -189,7 +196,7 @@ it("CDS-VAULT-LEFTEMPTY: A value left empty is told to HQ as left so with the st
   expect(await startOf(false)).toEqual([[["OPTIONAL_X"], [], undefined]]);
 });
 
-// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | followed: true, →
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | if (refused === null || refused.unsure) follow(parts.length, behind); →
 it("CDS-ASKORDERED: The vault follows a value request's restart until it ends; breaks: the row offers Restart while the service waits its turn", async () => {
   const ask = {
     orgId: "o",
@@ -200,6 +207,7 @@ it("CDS-ASKORDERED: The vault follows a value request's restart until it ends; b
     key: "K",
     scope: shared,
     restart: [web],
+    deploying: [],
   };
   const expected = [{ ordered: true, services: [web], behind: true }];
   for (const [write, result] of [
@@ -231,7 +239,7 @@ it("CDS-ASKORDERED: The vault follows a value request's restart until it ends; b
   }
 });
 
-// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | if (!refused.unsure) void run( → void run(
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | if (!refused.unsure) → if (true)
 it("CDS-VAULTLOSTASK: A Mate's ask whose value got no answer leaves HQ to look for it; breaks: HQ tells the Mate the value was not saved while it stands", async () => {
   const askSave = async (unsure: boolean) => {
     const { kinds, run } = pressed();
@@ -246,6 +254,7 @@ it("CDS-VAULTLOSTASK: A Mate's ask whose value got no answer leaves HQ to look f
         key: "K",
         scope: shared,
         restart: [web],
+        deploying: [],
       },
       async () => ({ words: "No answer.", unsure }),
       () => {},
@@ -307,6 +316,7 @@ it("CDS-ASKUNSEEN: A Mate's ask whose value HQ saw too late says its services di
         key: "K",
         scope: shared,
         restart: [web],
+        deploying: [],
       },
       async () => null,
       () => written++,
@@ -350,4 +360,69 @@ it("CDS-VAULTBEHIND: A save pressed while another save's restarts run waits as o
     () => {},
   );
   expect(told).toEqual([true]);
+});
+
+const deploying = Array.from({ length: 21 }, (_, i) => ({
+  serviceId: `d${i}`,
+  hostname: `worker${i}`,
+  name: `Worker ${i}`,
+}));
+const firstTwenty = deploying.slice(0, 20).map((service) => service.serviceId);
+
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | plan?.deploying ?? [] → []
+it("CDS-SAVEDEFERRED: A save sends deploying readers once in parts", async () => {
+  const keys = Array.from({ length: 101 }, (_, i) => `K${i}`);
+  expect(await answeredSave([], keys, [web], deploying)).toEqual({
+    sent: [
+      ["start", 0, ["s1"], 100, firstTwenty],
+      ["start", 1, [], 100, ["d20"]],
+      ["start", 2, [], 1],
+      ["mark-restarts-written", 0],
+      ["mark-restarts-written", 1],
+      ["mark-restarts-written", 2],
+    ],
+    ended: { restarted: [web], failed: null, untold: null },
+  });
+});
+
+// witness: apps/web/src/zerops/vaultRestartsAtHq.ts | ask.deploying → []
+it("CDS-ASKDEFERRED: An ask tells its Mate once with deploying readers", async () => {
+  const starts: unknown[] = [];
+  const ids: string[] = [];
+  const marks: string[] = [];
+  let writes = 0;
+  const said = await restartAskAtHq(
+    async (intent) => {
+      if (intent.kind === "start-vault-restarts") {
+        const { id, serviceIds, deferred, tell } = intent.start;
+        ids.push(id);
+        starts.push([serviceIds, deferred, tell?.mateProjectId]);
+      } else if (intent.kind === "mark-restarts-written") marks.push(intent.id);
+      return { ok: true };
+    },
+    {
+      orgId: "o",
+      projectId: "p",
+      mateProjectId: "m",
+      conversationId: "c",
+      requestId: "r",
+      key: "K",
+      scope: shared,
+      restart: [web],
+      deploying,
+    },
+    async () => {
+      writes++;
+      return null;
+    },
+    () => {},
+  );
+  expect(starts).toEqual([
+    [["s1"], firstTwenty, "m"],
+    [[], ["d20"], undefined],
+  ]);
+  expect(new Set(ids).size).toBe(2);
+  expect(marks).toEqual(ids);
+  expect(writes).toBe(1);
+  expect(said).toBeNull();
 });

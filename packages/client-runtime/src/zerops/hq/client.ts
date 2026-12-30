@@ -627,6 +627,7 @@ export type HqProposalEffect =
       readonly kind: "env.set";
       readonly projectId: string;
       readonly serviceIds: ReadonlyArray<string>;
+      readonly deferred?: ReadonlyArray<string>;
       readonly writes: HqVaultRestartsStart["writes"];
       /** The variable's name, so HQ knows this write in the project's history. */
       readonly keys: ReadonlyArray<string>;
@@ -646,6 +647,7 @@ export interface HqVaultRestartsStart {
   readonly id: string;
   /** The running services that read the values, restarted in this order. */
   readonly serviceIds: ReadonlyArray<string>;
+  readonly deferred?: ReadonlyArray<string>;
   /** Where the values are written: services' own vaults, and Shared. */
   readonly writes: { readonly serviceIds: ReadonlyArray<string>; readonly shared: boolean };
   readonly keys: ReadonlyArray<string>;

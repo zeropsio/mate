@@ -8,7 +8,7 @@
  * (`vault-restarted`).
  *
  * A Mate's ask for a value hands HQ the restarts only where the Mate reads that delivery
- * (`capabilities.vaultRestartedTold`) and HQ takes its readers in one start; else the card restarts
+ * (`capabilities.vaultRestartedTold`) and its immediate readers fit in one start. Otherwise the card restarts
  * them and tells the Mate itself. The Vault panel tells no Mate: it reads how they ended off the
  * project's Zerops history.
  */
@@ -104,14 +104,17 @@ export const writesOf = (scope: VaultScopeRef): HqVaultRestartsStart["writes"] =
 });
 
 /**
- * Whether HQ restarts a Mate's ask's `readers` and tells the Mate: the Mate reads
- * `vault-restarted`, and HQ takes them in one start, for the Mate hears one end.
+ * Only the first part tells the Mate, so it must hold every immediate reader.
  */
-export function useVaultAskRestartsAtHq(environmentId: EnvironmentId, readers: number): boolean {
+export function useVaultAskRestartsAtHq(
+  environmentId: EnvironmentId,
+  readers: number,
+  deploying: number,
+): boolean {
   const tells =
     useEnvironment(environmentId)?.serverConfig?.environment?.capabilities?.vaultRestartedTold ===
     true;
-  return tells && readers > 0 && readers <= SERVICE_RESTARTS_MAX_SERVICES;
+  return tells && (readers > 0 || deploying > 0) && readers <= SERVICE_RESTARTS_MAX_SERVICES;
 }
 
 /** Whether HQ's restarts run open on the project now. */
@@ -142,59 +145,86 @@ export async function restartAskAtHq(
     readonly key: string;
     readonly scope: VaultScopeRef;
     readonly restart: ReadonlyArray<Service>;
+    readonly deploying: ReadonlyArray<Service>;
   },
   write: (() => Promise<VaultNotSaved | null>) | null,
   onWritten: () => void,
   operations: RestartOperations,
 ): Promise<string | { readonly hostname: string; readonly reason: string } | null> {
   const { orgId, projectId } = ask;
-  const id = randomUUID();
+  const parts = readerParts(ask.restart, ask.deploying);
   const tellAsk = encodeVaultRestartAsk({
     conversationId: ask.conversationId,
     requestId: ask.requestId,
     names: Object.fromEntries(ask.restart.map((service) => [service.serviceId, service.hostname])),
   });
-  const listed = operations.restartsListed(orgId, projectId);
-  const watched = operations.restartsWatched(orgId, projectId, new Set([id]));
-  const started = await run({
-    kind: "start-vault-restarts",
-    followed: true,
+  // The Mate hears the first part's end; the others hold only readers a deploy restarts.
+  const listed =
+    ask.restart.length > 0
+      ? operations.restartsListed(orgId, projectId)
+      : Promise.resolve(new Set<string>());
+  const watched = operations.restartsWatched(
     orgId,
     projectId,
-    start: {
-      id,
-      serviceIds: ask.restart.map((service) => service.serviceId),
-      writes: writesOf(ask.scope),
-      keys: [ask.key],
-      ...(write === null ? { written: true } : {}),
-      ...(tellAsk === null ? {} : { tell: { mateProjectId: ask.mateProjectId, ask: tellAsk } }),
-    },
-  });
-  const refused = started.ok && write !== null ? await write() : null;
-  const startsBehind = watched();
-  if (!started.ok) return started.message ?? "The restarts didn't start.";
-  if (refused === null || refused.unsure) {
-    void listed.then((before) =>
-      operations.untilServiceRestarts(orgId, projectId, id, ask.restart, before, startsBehind),
-    );
+    new Set(parts.map((part) => part.id)),
+  );
+  const unwritten = (count: number) => {
+    for (const { id } of parts.slice(0, count))
+      void run({ kind: "mark-restarts-unwritten", orgId, projectId, id });
+  };
+  const follow = (count: number, behind: boolean) => {
+    for (const { id, services } of parts.slice(0, count))
+      if (services.length > 0)
+        void listed.then((before) =>
+          operations.untilServiceRestarts(orgId, projectId, id, services, before, behind),
+        );
+  };
+  for (const [index, { id, services, deferred }] of parts.entries()) {
+    const started = await run({
+      kind: "start-vault-restarts",
+      orgId,
+      projectId,
+      start: {
+        id,
+        serviceIds: services.map((service) => service.serviceId),
+        deferred,
+        writes: writesOf(ask.scope),
+        keys: [ask.key],
+        ...(write === null ? { written: true } : {}),
+        ...(index === 0 && tellAsk !== null
+          ? { tell: { mateProjectId: ask.mateProjectId, ask: tellAsk } }
+          : {}),
+      },
+      ...(services.length > 0 ? { followed: true } : {}),
+    });
+    if (!started.ok) {
+      const behind = watched();
+      if (write === null) follow(index, behind);
+      else unwritten(index);
+      return started.message ?? "The restarts didn't start.";
+    }
   }
+  const refused = write === null ? null : await write();
+  const behind = watched();
+  if (refused === null || refused.unsure) follow(parts.length, behind);
   if (refused !== null) {
-    if (!refused.unsure) void run({ kind: "mark-restarts-unwritten", orgId, projectId, id });
+    if (!refused.unsure) unwritten(parts.length);
     return refused.words;
   }
   onWritten();
   if (write === null) return null;
   // Without the mark HQ reads Zerops for the write itself.
-  const marked = await run({ kind: "mark-restarts-written", orgId, projectId, id });
-  const failure = marked.operation?.failure;
+  const [immediate] = parts.map(({ id }) =>
+    run({ kind: "mark-restarts-written", orgId, projectId, id }),
+  );
+  const failure = (await immediate)?.operation?.failure;
   if (failure === undefined) return null;
-  return {
-    hostname: ask.restart[0]?.hostname ?? "",
-    reason:
-      failure.code === "not_written"
-        ? "Mate didn't see the value in time"
-        : operationFailureWords(failure, SERVICE_RESTARTS).replace(/\.$/u, ""),
-  };
+  const reason =
+    failure.code === "not_written"
+      ? "Mate didn't see the value in time"
+      : operationFailureWords(failure, SERVICE_RESTARTS).replace(/\.$/u, "");
+  const [first] = ask.restart;
+  return first === undefined ? reason : { hostname: first.hostname, reason };
 }
 
 /**
@@ -234,17 +264,16 @@ export async function restartReadersAtHq(
   const listed =
     restart.length > 0 ? operations.restartsListed(orgId, projectId) : new Set<string>();
   const [named = [], ...unnamed] = inParts([...new Set(save.keys)], SERVICE_RESTARTS_MAX_KEYS);
-  const restarts = inParts(restart, SERVICE_RESTARTS_MAX_SERVICES);
   const parts = [
-    ...(restarts.length > 0 ? restarts : [[]]).map((services) => ({ services, keys: named })),
-    ...unnamed.map((keys) => ({ services: [], keys })),
-  ].map((part) => ({ ...part, id: randomUUID() }));
+    ...readerParts(restart, plan?.deploying ?? []).map((part) => ({ ...part, keys: named })),
+    ...unnamed.map((keys) => ({ id: randomUUID(), services: [], deferred: [], keys })),
+  ];
   const watched = operations.restartsWatched(
     orgId,
     projectId,
     new Set(parts.map((part) => part.id)),
   );
-  const start = ({ id, services, keys }: (typeof parts)[number], written: boolean) =>
+  const start = ({ id, services, deferred, keys }: (typeof parts)[number], written: boolean) =>
     run({
       kind: "start-vault-restarts",
       orgId,
@@ -252,6 +281,7 @@ export async function restartReadersAtHq(
       start: {
         id,
         serviceIds: services.map((service) => service.serviceId),
+        deferred,
         writes: writesOf(save.scope),
         keys,
         ...(written ? { written } : {}),
@@ -329,6 +359,19 @@ const inParts = <T>(each: ReadonlyArray<T>, most: number): ReadonlyArray<Readonl
   Array.from({ length: Math.ceil(each.length / most) }, (_, at) =>
     each.slice(at * most, (at + 1) * most),
   );
+
+function readerParts(restart: ReadonlyArray<Service>, deploying: ReadonlyArray<Service>) {
+  const immediate = inParts(restart, SERVICE_RESTARTS_MAX_SERVICES);
+  const deferred = inParts(
+    deploying.map((service) => service.serviceId),
+    SERVICE_RESTARTS_MAX_SERVICES,
+  );
+  return Array.from({ length: Math.max(1, immediate.length, deferred.length) }, (_, index) => ({
+    id: randomUUID(),
+    services: immediate[index] ?? [],
+    deferred: deferred[index] ?? [],
+  }));
+}
 
 /** A saved value HQ did not hear of: production's missing values go on naming it. */
 export const untoldWords = (reason: string): string =>

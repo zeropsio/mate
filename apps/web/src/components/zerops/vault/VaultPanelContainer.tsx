@@ -201,22 +201,29 @@ export function ProjectVaultPanel({
   // restarted, a batch's each one.
   const onRestartReaders = useCallback(
     (plan: VaultRestarts, save: VaultSave, writeAll: Parameters<typeof restartAtHq>[2]) =>
-      restartAtHq(plan, save, writeAll, (restarted) => {
-        waiting.current = waiting.current.flatMap((entry) => {
-          const now = restarted.filter((service) => entry.services.has(service.serviceId));
-          if (now.length === 0) return [entry];
-          const next = {
-            change: entry.change,
-            services: new Set(
-              [...entry.services].filter((id) => !now.some((service) => service.serviceId === id)),
-            ),
-            restarted: [...entry.restarted, ...now],
-          };
-          onWritten?.({ ...entry.change, restarted: next.restarted });
-          return next.services.size === 0 ? [] : [next];
-        });
-      }),
-    [onWritten, restartAtHq],
+      restartAtHq(
+        actor === "mate" ? { ...plan, deploying: [] } : plan,
+        save,
+        writeAll,
+        (restarted) => {
+          waiting.current = waiting.current.flatMap((entry) => {
+            const now = restarted.filter((service) => entry.services.has(service.serviceId));
+            if (now.length === 0) return [entry];
+            const next = {
+              change: entry.change,
+              services: new Set(
+                [...entry.services].filter(
+                  (id) => !now.some((service) => service.serviceId === id),
+                ),
+              ),
+              restarted: [...entry.restarted, ...now],
+            };
+            onWritten?.({ ...entry.change, restarted: next.restarted });
+            return next.services.size === 0 ? [] : [next];
+          });
+        },
+      ),
+    [actor, onWritten, restartAtHq],
   );
   const { restarts, restart } = useServiceRestarts(
     project,

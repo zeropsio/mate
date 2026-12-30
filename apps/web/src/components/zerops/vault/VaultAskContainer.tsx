@@ -14,6 +14,7 @@
 import {
   NOT_READ_VAULT,
   type VaultAskActivityPayload,
+  type VaultRestarts,
   type VaultScopeRef,
   type VaultView,
   projectOperator,
@@ -189,13 +190,14 @@ export function VaultAskHome({
   // value given since it was asked restarts only the readers that do not run it yet: the Vault
   // panel's save may have restarted them already.
   const askedFor = asked.ask;
-  const { ask, running } = useMemo((): {
+  const { ask, running, deploying } = useMemo((): {
     readonly ask: VaultAskModel;
     readonly running: ReadonlyArray<string>;
+    readonly deploying: VaultRestarts["deploying"];
   } => {
     const { restart: _named, ...rest } = askedFor;
     const ref = askScopeRef(view, askedFor);
-    if (view.status === "unread" || ref === null) return { ask: rest, running: [] };
+    if (view.status === "unread" || ref === null) return { ask: rest, running: [], deploying: [] };
     const plan = vaultRestarts(
       view,
       [{ scope: ref, write: { kind: "add", key: askedFor.key, value: "", sensitive: false } }],
@@ -211,6 +213,8 @@ export function VaultAskHome({
     const restart = plan.restart.filter((service) => !live(service.serviceId));
     return {
       ask: restart.length === 0 ? rest : { ...rest, restart },
+      deploying:
+        elsewhere === undefined ? [] : plan.deploying.filter((service) => !live(service.serviceId)),
       running: plan.restart
         .filter((service) => live(service.serviceId))
         .map((service) => service.hostname),
@@ -321,7 +325,7 @@ export function VaultAskHome({
   );
   // HQ restarts the readers and tells the Mate how they ended (`vault-restarted`), so the answer
   // waits on no tab (Karel 12-21 #1579 R5); an older Mate is told by this card after its restarts.
-  const viaHq = useVaultAskRestartsAtHq(environmentId, (ask.restart ?? []).length);
+  const viaHq = useVaultAskRestartsAtHq(environmentId, ask.restart?.length ?? 0, deploying.length);
   const hqRestarting = useVaultRestartsOpen(project);
   const tellHq = useRestartReadersAtHq(run, project);
   const askHq = useRestartAskAtHq(run);
@@ -343,13 +347,25 @@ export function VaultAskHome({
           key: ask.key,
           scope,
           restart: ask.restart ?? [],
+          deploying,
         },
         writeValue,
         () => stepTo("restart"),
       );
       return ended === null || typeof ended === "string" ? ended : keepsOld(ended);
     },
-    [ask.key, ask.restart, askHq, home, keepsOld, project, requestId, stepTo, threadRef.threadId],
+    [
+      ask.key,
+      ask.restart,
+      askHq,
+      deploying,
+      home,
+      keepsOld,
+      project,
+      requestId,
+      stepTo,
+      threadRef.threadId,
+    ],
   );
   /** The Mate hears saved once the value runs: restarted where it names readers. */
   const savedAndTold = useCallback(async (): Promise<string | null> => {
