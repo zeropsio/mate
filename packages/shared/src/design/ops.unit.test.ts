@@ -6214,6 +6214,58 @@ it("DSG-OPS-TITLEFIRST: A page an agent wrote with its title, a meta or a commen
   }
 });
 
+/** A page an agent's script wrote in two bursts: its first text, then the rest, as the take folds them. */
+const twoBursts = (first: string, rest: string, base: "none" | "held" = "none", undone = false) => {
+  const made: OpStep = {
+    seat: "id-Mira",
+    clock: 1,
+    file: FILE,
+    ops: [{ op: "make", file: FILE, text: first }],
+  };
+  const cut = fileNow(FILE, null, [made]).file!;
+  const ops = fileOps(FILE, cut, `${first}${rest}`, { seat: "id-Mira", clock: 2 });
+  if (!Array.isArray(ops)) throw new Error("not a page's ops");
+  const steps: Array<OpStep> = [made, { seat: "id-Mira", clock: 2, file: FILE, ops }];
+  if (undone)
+    steps.push({
+      seat: "id-Mira",
+      clock: 3,
+      file: FILE,
+      ops: [{ op: "undo", of: { seat: "id-Mira", clock: 2 } }],
+    });
+  const on = base === "held" ? fileNow(FILE, null, steps).file! : null;
+  return fileNow(FILE, on, steps).file!.text;
+};
+const TOP = '<!doctype html>\n<html>\n<head><title>Half</title></head>\n<body class="relative">\n';
+
+// witness: packages/shared/src/design/ops.ts |       if (at + 2 < holder.kids.length) closeBefore(doc, kid); →       if (false) closeBefore(doc, kid);
+it("DSG-OPS-ENDFIRST: A page an agent's script wrote in two bursts, cut inside its heading's words, takes the rest after the heading: the heading's end tag, and that of the section it stands in, are written before what follows; breaks: the paragraph after the heading lands inside it, and the page is saved broken", () => {
+  const rest = '  <p class="top-[180px]">Rest Mira2</p>\n</body>\n</html>\n';
+  expect(twoBursts(`${TOP}  <h1 class="text-5xl">Half Mi`, `ra2</h1>\n${rest}`)).toBe(
+    `${TOP}  <h1 class="text-5xl">Half Mira2</h1>\n${rest}`,
+  );
+  expect(twoBursts(`${TOP}  <section>\n    <h1>Half Mi`, `ra2</h1>\n  </section>\n${rest}`)).toBe(
+    `${TOP}  <section>\n    <h1>Half Mira2</h1></section>\n${rest}`,
+  );
+});
+
+// witness: packages/shared/src/design/ops.ts |     if ((body && !bodyNow) || (html && !htmlNow)) →     if (false)
+it("DSG-OPS-PAGEEND: A page an agent's script wrote in two bursts, cut between two elements, has its end tags once a later text of it writes them, on any base and with that write taken back; one written without them stays as it was written; breaks: the page is saved for good without `</body></html>`", () => {
+  const first = `${TOP}  <h1>Half Mira2</h1>\n`;
+  const rest = "  <p>Rest Mira2</p>\n</body>\n</html>\n";
+  expect([twoBursts(first, rest), twoBursts(first, rest, "held")]).toEqual([
+    `${first}${rest}`,
+    `${first}${rest}`,
+  ]);
+  const ended = `${first}</body>\n</html>\n`;
+  expect([twoBursts(first, rest, "none", true), twoBursts(first, rest, "held", true)]).toEqual([
+    ended,
+    ended,
+  ]);
+  const bare = `${TOP}  <h1>One</h1>`;
+  expect(twoBursts(bare, "\n  <p>Two</p>")).toBe(`${bare}\n  <p>Two</p>`);
+});
+
 // witness: packages/shared/src/design/ops.ts |     one.op.op === "runs" && [...keptIn(one.op.to), ...keptIn(one.op.from)].some(unmade) →     false
 it("DSG-OPS-WORDSUNMADE: Ben's word typed in Ana's bold stands in the heading without her look where her bold's step stands nowhere (her Mate gone before it saved, its step let go), and in her bold where her bold and its undo are here; breaks: his word stands nowhere, his Mate's save holds no byte of it, and nobody is told", () => {
   const start = project(page("<h1>Plants to swap near you</h1>"));

@@ -633,6 +633,22 @@ function place(
   return true;
 }
 /**
+ * An element that leaves its end tag out, closed: its end tag written, and that of each last
+ * element inside it that leaves it out too.
+ */
+function closeBefore(doc: Doc, kid: Kid | undefined): void {
+  let one = kid;
+  while (one !== undefined && typeof one !== "string") {
+    if (one.close !== "" || one.open === "" || one.open.endsWith("/>")) return;
+    if (VOID_ELEMENTS.has(one.tag)) return;
+    const el = isEl(one) ? one : elOf(doc, doc.idAt(one.at));
+    if (el === undefined) return;
+    el.close = `</${el.tag}>`;
+    one = el.kids.at(-2);
+  }
+}
+
+/**
  * A gap's text cut where a thing stood among its words: after `chars` of its characters that are
  * no blank, held to a word's edge, with a blank on each side where one stood there (the blank the
  * gap has there, one space where it has none or only spaces).
@@ -1452,6 +1468,36 @@ const outerTexts = (text: string): ReadonlyMap<string, string> =>
     ),
   );
 
+/** The part that says a page has reached its end (`diffPage`, `endPage`). */
+const PAGE_END = "after:end";
+const HTML_END = /<\/html\s*>/iu;
+/**
+ * A page that has reached its end (a step's op says so, never a page's saved steps of before):
+ * each element that leaves its end tag out with something after it in its parent is closed, so
+ * what follows stands after it (cut inside a heading's words, the rest laid after the heading),
+ * as is each element still open where the root ends; then the root's end tag and the html
+ * element's are written where the page lacks them. The same on any base, one that holds it
+ * already too, and its step taken back alike: the page stays ended.
+ */
+function endPage(doc: Doc): true {
+  const closeIn = (holder: El | Shape) => {
+    for (let at = 1; at < holder.kids.length; at += 2) {
+      const kid = holder.kids[at]!;
+      if (typeof kid === "string") continue;
+      if (at + 2 < holder.kids.length) closeBefore(doc, kid);
+      closeIn(kid);
+    }
+  };
+  closeIn(doc.root);
+  closeBefore(doc, doc.root.kids.at(-2));
+  const root = doc.root;
+  if (root.open !== "" && root.close === "" && !doc.after.includes(`</${root.tag}`))
+    doc.after = `\n</${root.tag}>${doc.after}`;
+  if (/<html[\s>]/iu.test(doc.before) && !HTML_END.test(doc.after))
+    doc.after = `${doc.after}${doc.after.endsWith("\n") ? "" : "\n"}</html>\n`;
+  return true;
+}
+
 /**
  * One part of the page outside its body written, put in at the head's end where it is not there,
  * or taken away with its line (null). False where the page has no head to put it in.
@@ -1470,6 +1516,7 @@ function writeOuter(
   /** The texts of parts put or moved after `after` later than this one: it goes past those. */
   past: ReadonlyArray<string> = [],
 ): boolean {
+  if (part === PAGE_END) return endPage(doc);
   const tail = `${doc.root.open}${doc.root.close}${doc.after}`;
   const text = `${doc.before}${tail}`;
   const { parts, headStart, headEnd } = outerParts(text);
@@ -5262,6 +5309,21 @@ function diffPage(
         ...(from === null && to !== null ? { after: priorOf(part) } : {}),
       });
     }
+  }
+  // The page's end, where a later text of it writes end tags the page lacks (an agent's script
+  // wrote it in two bursts, cut before them): it has reached its end (`endPage`). Never taken
+  // away, so a page that leaves them out stays as it was written.
+  {
+    const [had, has] = [readPage(page.text), readPage(after)];
+    const lacks = (read: Read) => [read.root.close === "", !HTML_END.test(read.after)] as const;
+    const [[body, html], [bodyNow, htmlNow]] = [lacks(had), lacks(has)];
+    if ((body && !bodyNow) || (html && !htmlNow))
+      ops.push({
+        op: "outer",
+        part: PAGE_END,
+        to: `${has.root.close}${has.after}`.trim(),
+        from: null,
+      });
   }
   // The page's title and size, as the canvas's `head` edit says them.
   const fields = (["title", "width", "height"] as const).filter(
