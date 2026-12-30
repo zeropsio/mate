@@ -26,6 +26,7 @@ import {
   type EnvironmentId,
   type ProviderApprovalDecision,
   type ThreadId,
+  type UserInputAttachments,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { useMemo } from "react";
@@ -185,11 +186,17 @@ export function useMateWrite(
     onDone?: () => void,
     which = "answer",
     onGoing?: (commandId: string) => void,
+    attachmentsByQuestionId?: UserInputAttachments,
   ) => {
     if (environmentId === null || threadId === null) return false;
     return act.press(
       which,
-      JSON.stringify(["answer", requestId, answers]),
+      JSON.stringify([
+        "answer",
+        requestId,
+        answers,
+        ...(attachmentsByQuestionId ? [attachmentsByQuestionId] : []),
+      ]),
       (commandId) => {
         onGoing?.(commandId);
         return respondToUserInput({
@@ -198,6 +205,7 @@ export function useMateWrite(
             threadId,
             requestId: ApprovalRequestId.make(requestId),
             answers,
+            ...(attachmentsByQuestionId === undefined ? {} : { attachmentsByQuestionId }),
             commandId: CommandId.make(commandId),
           },
         });

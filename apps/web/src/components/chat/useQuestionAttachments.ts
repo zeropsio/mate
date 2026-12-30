@@ -54,9 +54,10 @@ export function useQuestionAttachments({
   readonly threadId: ThreadId;
   /** The open question (`askedKey`), `null` while none is open. */
   readonly asked: string | null;
-  readonly questionId: string | null;
-  readonly onError: (message: string) => void;
-}) {
+} & (
+  | { readonly questionId: null; readonly onError?: never }
+  | { readonly questionId: string | null; readonly onError: (message: string) => void }
+)) {
   const scope = asked === null ? null : `${environmentId}:${threadId}:${asked}`;
   const [byScope, setByScope] = useState<Record<string, ReadonlyArray<QuestionFile>>>({});
   const [preparing, setPreparing] = useState<Record<string, number>>({});
@@ -130,7 +131,7 @@ export function useQuestionAttachments({
   );
 
   const add = async (files: ReadonlyArray<File>) => {
-    if (scope === null || questionId === null) return;
+    if (scope === null || questionId === null || !onError) return;
     const count = reserved.current.get(scope) ?? 0;
     if (count + files.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS)
       return onError(

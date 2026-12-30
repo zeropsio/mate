@@ -27,6 +27,9 @@ import {
 
 import { startAskPlaces, startAskPlacesKey } from "~/components/ask/startAsk.logic";
 import { carryTypedAnswerToDraft } from "~/components/chat/carryTypedAnswer";
+import { askedKey } from "~/components/chat/questionDraft.logic";
+import { useQuestionAttachments } from "~/components/chat/useQuestionAttachments";
+import { draftsWithAttachments } from "~/components/useActivePendingUserInputProgress";
 import { usePendingUserInputDraft } from "~/components/chat/usePendingUserInputDraft";
 import { useZeropsMateStanding } from "~/components/zerops/SidebarProjectReview.logic";
 import type { VaultAskHome } from "~/components/zerops/vault/VaultAskContainer";
@@ -133,6 +136,12 @@ export function useWaitingQuestion({
     threadId: threadRef.threadId,
     activePendingUserInput: asked,
   });
+  const files = useQuestionAttachments({
+    environmentId: threadRef.environmentId,
+    threadId: threadRef.threadId,
+    asked: askedKey(asked),
+    questionId: null,
+  });
   const [taken, setTaken] = useState(false);
   const { questions, requestId } = asked;
   const answers = draft.pendingUserInputAnswersByRequestId[requestId] ?? NO_ANSWERS;
@@ -144,24 +153,39 @@ export function useWaitingQuestion({
       ...existing,
       [requestId]: { ...existing[requestId], [questionId]: next },
     }));
+  const resolve = (drafts: Readonly<Record<string, PendingUserInputDraftAnswer>>) =>
+    buildPendingUserInputAnswers(questions, draftsWithAttachments(questions, drafts, files));
   const send = (drafts: Readonly<Record<string, PendingUserInputDraftAnswer>>, which: string) => {
-    const whole = buildPendingUserInputAnswers(questions, drafts);
+    const whole = resolve(drafts);
     if (whole === null || held) return;
+    const attachments = files.forResponse();
+    if (attachments === null) return;
     write.answerAll(
       requestId,
       whole,
       () => {
+        files.clear();
         draft.forget(requestId);
         setTaken(true);
       },
       which,
+      undefined,
+      files.entries.length > 0 ? attachments : undefined,
     );
   };
   return {
     atOnce,
     answered,
     held,
-    ready: !held && buildPendingUserInputAnswers(questions, answers) !== null,
+    ready: !held && resolve(answers) !== null,
+    filesFor: (question: UserInputQuestion) =>
+      files.entries
+        .filter((entry) => entry.questionId === question.id)
+        .map(({ attachment }) => ({
+          id: attachment.id,
+          name: attachment.name,
+          upload: files.uploads[attachment.id],
+        })),
     typed: (question: UserInputQuestion) => answers[question.id]?.customAnswer ?? "",
     selected: (question: UserInputQuestion, value: string) =>
       atOnce && held

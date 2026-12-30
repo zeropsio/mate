@@ -351,6 +351,16 @@ function QuestionAnswer({
           {plain(each.question) === plain(said) ? null : (
             <p className="text-body whitespace-pre-line">{each.question}</p>
           )}
+          {question.filesFor(each).map(({ id, name, upload }) => (
+            <Text key={id} render={<p />} variant="remark" className="wrap-anywhere">
+              {name}{" "}
+              {upload?.status === "ready"
+                ? "Attached to this answer"
+                : upload?.status === "failed"
+                  ? upload.reason
+                  : "Uploading"}
+            </Text>
+          ))}
           <QuestionOptions
             held={question.held}
             name={name}

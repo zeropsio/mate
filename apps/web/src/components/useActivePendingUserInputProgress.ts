@@ -10,6 +10,28 @@ import type { useQuestionAttachments } from "./chat/useQuestionAttachments";
 
 const EMPTY_PENDING_USER_INPUT_ANSWERS: Record<string, PendingUserInputDraftAnswer> = {};
 
+export function draftsWithAttachments(
+  questions: PendingUserInput["questions"],
+  drafts: Readonly<Record<string, PendingUserInputDraftAnswer>>,
+  { entries, pending, uploads }: ReturnType<typeof useQuestionAttachments>,
+): Record<string, PendingUserInputDraftAnswer> {
+  return Object.fromEntries(
+    questions.map(({ id }) => {
+      const files = entries.filter((entry) => entry.questionId === id);
+      return [
+        id,
+        {
+          ...drafts[id],
+          attachmentCount: files.length,
+          attachmentsBlocked:
+            pending > 0 ||
+            files.some(({ attachment }) => uploads[attachment.id]?.status !== "ready"),
+        },
+      ];
+    }),
+  );
+}
+
 /** How far the person has answered the agent's open question: what its card shows (`ConversationView`). */
 export function useActivePendingUserInputProgress({
   activePendingUserInput,
@@ -27,35 +49,14 @@ export function useActivePendingUserInputProgress({
   const activePendingDraftAnswers = useMemo(
     () =>
       activePendingUserInput
-        ? Object.fromEntries(
-            activePendingUserInput.questions.map((question) => [
-              question.id,
-              {
-                ...pendingUserInputAnswersByRequestId[activePendingUserInput.requestId]?.[
-                  question.id
-                ],
-                attachmentCount: questionAttachments.entries.filter(
-                  (entry) => entry.questionId === question.id,
-                ).length,
-                // Its own files only: another question's failed one is removed where it is shown.
-                attachmentsBlocked:
-                  questionAttachments.pending > 0 ||
-                  questionAttachments.entries.some(
-                    ({ questionId, attachment }) =>
-                      questionId === question.id &&
-                      questionAttachments.uploads[attachment.id]?.status !== "ready",
-                  ),
-              },
-            ]),
+        ? draftsWithAttachments(
+            activePendingUserInput.questions,
+            pendingUserInputAnswersByRequestId[activePendingUserInput.requestId] ??
+              EMPTY_PENDING_USER_INPUT_ANSWERS,
+            questionAttachments,
           )
         : EMPTY_PENDING_USER_INPUT_ANSWERS,
-    [
-      activePendingUserInput,
-      pendingUserInputAnswersByRequestId,
-      questionAttachments.entries,
-      questionAttachments.pending,
-      questionAttachments.uploads,
-    ],
+    [activePendingUserInput, pendingUserInputAnswersByRequestId, questionAttachments],
   );
   const activePendingQuestionIndex = activePendingUserInput
     ? (pendingUserInputQuestionIndexByRequestId[activePendingUserInput.requestId] ?? 0)

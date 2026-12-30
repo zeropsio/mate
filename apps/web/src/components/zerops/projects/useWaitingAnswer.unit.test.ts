@@ -7,8 +7,10 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
+import { askedKey } from "~/components/chat/questionDraft.logic";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
+import { readQuestionDraft, writeQuestionDraft } from "~/zerops/draftStorage";
 
 import { useWaitingQuestion } from "./useWaitingAnswer";
 
@@ -35,8 +37,15 @@ async function answerIn(
   const sent: unknown[] = [];
   const write = {
     act: { view: { busy: false }, which: null },
-    answerAll: (_requestId: string, answers: unknown, onDone?: () => void) => {
-      sent.push(answers);
+    answerAll: (
+      _requestId: string,
+      answers: unknown,
+      onDone?: () => void,
+      _which?: string,
+      _onGoing?: unknown,
+      attachments?: unknown,
+    ) => {
+      sent.push(attachments ? { answers, attachments } : answers);
       if (taken) onDone?.();
       return true;
     },
@@ -77,6 +86,55 @@ const ask = (id: string) => ({
     { label: "Prague", description: "" },
     { label: "Vienna", description: "" },
   ],
+});
+
+// witness: apps/web/src/components/zerops/projects/useWaitingAnswer.ts | draftsWithAttachments(questions, drafts, files) → drafts
+it("ARR-NEEDSFILES: A file attached in chat can answer its question alone in Needs you, and a failed upload blocks Send", async () => {
+  openAccountLifetime("needs-you-files");
+  const region = ask("region");
+  const file = { type: "file", name: "map.pdf", mimeType: "application/pdf", sizeBytes: 512 };
+  const fresh = Number.MAX_SAFE_INTEGER;
+  for (const { thread, questions, uploadedAt, ready, taken } of [
+    { thread: "file", questions: [region], uploadedAt: fresh, ready: true, taken: true },
+    { thread: "waiting", questions: [region], uploadedAt: fresh, ready: true, taken: false },
+    { thread: "expired", questions: [region], uploadedAt: 0, ready: false, taken: false },
+    {
+      thread: "missing",
+      questions: [region, ask("plan")],
+      uploadedAt: fresh,
+      ready: false,
+      taken: false,
+    },
+  ]) {
+    const saved = {
+      asked: askedKey({ turnId: null, questions }),
+      files: [
+        {
+          ...file,
+          id: thread,
+          questionId: region.id,
+          uploaded: { environmentId: "mate", attachmentId: "upload", uploadedAt },
+        },
+      ],
+    };
+    writeQuestionDraft("files", "mate", thread, saved);
+    const { sent } = await answerIn(
+      thread,
+      questions,
+      async (question, press) => {
+        if (thread === "expired") await press(() => question().type(region, "See map"));
+        expect(question().ready).toBe(ready);
+        await press(() => question().submit());
+      },
+      taken,
+    );
+    expect(readQuestionDraft("files", "mate", thread)).toEqual(taken ? null : saved);
+    expect(sent).toEqual(
+      ready
+        ? [{ answers: { region: "" }, attachments: { region: [{ ...file, id: "upload" }] } }]
+        : [],
+    );
+  }
 });
 
 // witness: apps/web/src/components/zerops/projects/useWaitingAnswer.ts |       carryTypedAnswerToDraft(threadRef, draft.typedAnswer(requestId, question.id)); →
