@@ -10,6 +10,7 @@ import {
   recordedEnvironment,
   projectProcesses,
   restartsBefore,
+  restartsOfRunning,
   runToEnd,
   followedStartsOf,
   serviceRestartsOf,
@@ -322,10 +323,16 @@ export function accountOperations(
       const shownAtom = store.data.project(serviceRestartsShown, { orgId, projectId, id });
       const openAtom = store.data.project(serviceRestartsOf, { orgId, projectId });
       const processesAtom = store.data.project(projectProcesses, { orgId, projectId });
-      // HQ runs another save's restarts first: each one over by the time this save's begin is not
-      // this save's.
+      const restartsOver = () =>
+        restartsBefore(
+          { history: "failed", processes: registry.get(processesAtom).processes },
+          false,
+        ) ?? new Set<string>();
+      // HQ runs another save's restarts first. Navigation may show this save's only after some of
+      // them ended, so the other save's are collected while they run.
       let behind = startsBehind;
-      let notMine = before;
+      let notMine = behind ? new Set([...before, ...restartsOver()]) : before;
+      let another: { readonly id: string; readonly over: ReadonlySet<string> } | undefined;
       // Navigation may never show restarts that end at once: a minute after the start they are over.
       let late = false;
       let seen = false;
@@ -339,16 +346,19 @@ export function accountOperations(
       const check = () => {
         if (ended) return;
         const shown = registry.get(shownAtom);
+        const open = registry.get(openAtom);
         if (shown === "shown") {
-          if (behind && !seen) {
-            const { processes } = registry.get(processesAtom);
-            const over = restartsBefore({ history: "failed", processes }, false);
-            if (over !== null) notMine = new Set([...notMine, ...over]);
-          }
           seen = true;
           asked = read = false;
-        } else if (!seen && registry.get(openAtom) !== undefined) {
+        } else if (!seen && open !== undefined) {
           behind = true;
+          if (another?.id !== open.id) another = { id: open.id, over: restartsOver() };
+          const { processes } = registry.get(processesAtom);
+          notMine = new Set([
+            ...notMine,
+            ...another.over,
+            ...restartsOfRunning(processes ?? [], another.over),
+          ]);
           late = asked = read = false;
           clearTimeout(clock);
           clock = undefined;

@@ -376,6 +376,7 @@ const behindAnother = async (
         actionName: "stack.restart",
         status,
         created: `2026-12-21T10:0${minute}:00Z`,
+        ...(status === "FINISHED" ? { finished: `2026-12-21T10:0${minute}:30Z` } : {}),
       },
     });
     store.dispatch({
@@ -426,7 +427,7 @@ it("CDS-OWNRESTART: A save made while another save's restarts run waits for its 
   });
 });
 
-// witness: apps/web/src/zerops/accountOperations.ts | if (over !== null) notMine = new Set([...notMine, ...over]); → void over;
+// witness: apps/web/src/zerops/accountOperations.ts | let notMine = behind ? new Set([...before, ...restartsOver()]) : before; → let notMine = before;
 it("CDS-NOTANOTHERS: Restarts HQ ended before the service are not told by the restart of the save before; breaks: a value nothing runs reads as restarted", async () => {
   await behindAnother(async ({ shows, restart, written, ended }) => {
     restart("r1", "FINISHED", 1);
@@ -449,6 +450,30 @@ it("CDS-WRITTENAFTER: A save whose values are written once the other save's rest
     shows("second");
     restart("r2", "RUNNING", 2);
     restart("r2", "FINISHED", 2);
+    shows(null);
+    expect(await ended()).toMatchObject({ restarted: [{ hostname: "web" }], failed: null });
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/serviceRestarts.ts | if (Date.parse(restart.created) > ended) break; → void ended;
+it("CDS-SHOWNLATE: A save's own restart over before HQ shows the save as running is still its own; breaks: a service that restarted with the value reads as not restarted", async () => {
+  await behindAnother(async ({ shows, restart, written, ended }) => {
+    restart("r1", "FINISHED", 1);
+    shows(null);
+    written();
+    restart("r2", "FINISHED", 2);
+    shows("second");
+    shows(null);
+    expect(await ended()).toMatchObject({ restarted: [{ hostname: "web" }], failed: null });
+  });
+  await behindAnother(async ({ shows, restart, written, ended }) => {
+    restart("r1", "RUNNING", 1);
+    written();
+    restart("r1", "FINISHED", 1);
+    restart("r2", "RUNNING", 2);
+    restart("r2", "FINISHED", 2);
+    expect(await ended()).toBe("waits");
+    shows("second");
     shows(null);
     expect(await ended()).toMatchObject({ restarted: [{ hostname: "web" }], failed: null });
   });

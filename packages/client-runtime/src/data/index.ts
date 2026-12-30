@@ -364,6 +364,7 @@ export {
 export {
   SERVICE_RESTARTS,
   restartsBefore,
+  restartsOfRunning,
   serviceRestartsRead,
   serviceRestartsOf,
   serviceRestartsShown,

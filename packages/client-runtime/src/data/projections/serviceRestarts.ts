@@ -110,6 +110,28 @@ export function restartsBefore(
 }
 
 /**
+ * The restarts of the change HQ runs now, by process id, among those not `over` when it was first
+ * seen. HQ asks for one change's restarts side by side and for the next change's once all of them
+ * ended, so a restart created after one of them ended is a later change's.
+ */
+export function restartsOfRunning(
+  processes: ReadonlyArray<ActivityProcess>,
+  over: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const theirs = new Set<string>();
+  let ended = Infinity;
+  const restarts = processes
+    .filter((process) => process.actionName === "stack.restart" && !over.has(process.id))
+    .sort((a, b) => Date.parse(a.created) - Date.parse(b.created));
+  for (const restart of restarts) {
+    if (Date.parse(restart.created) > ended) break;
+    theirs.add(restart.id);
+    if (restart.finished !== undefined) ended = Math.min(ended, Date.parse(restart.finished));
+  }
+  return theirs;
+}
+
+/**
  * Each service's restart after the start, read off the process history: the newest
  * `stack.restart` of the service that Zerops did not list at the start (`before`) and that
  * `presser` asked for, whose token HQ restarts with. Another person's restart is not HQ's; until the presser is read, any restart counts. HQ
