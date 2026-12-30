@@ -271,6 +271,9 @@ const authorUnsetDetail = (author: MateTaskCommitAuthor, where: ReadonlyArray<st
 /** What a task whose limits the Mate never kept may spend: an hour of work, no cost limit. */
 const DEFAULT_TASK_LIMITS: MateTaskLimits = { minutes: 60, costUsd: null };
 
+/** What the id of HQ's own message for a person's Try again begins with. */
+const RETRY_MESSAGE = "task-retry:";
+
 const MINUTE_MS = 60_000;
 /** How often a task's run on is seen live, and so how much of it a restart may leave uncounted. */
 const LIVE_EVERY_MS = MINUTE_MS;
@@ -1205,11 +1208,13 @@ export const make = Effect.gen(function* () {
     });
 
   /**
-   * Takes a task. The link may interrupt it, a stop having come: only while it waits, and last just
-   * before its brief is sent, so a task stopped by then starts nothing. A step on the working copies
-   * and the brief's Send with its record run whole.
+   * Starts a task, claiming a numbered one of HQ first. One this Mate already claimed is started
+   * again for the follow-up `askedBy`, under ids of its own: the engine answers an id it refused
+   * once with the same refusal for good. The link may interrupt it, a stop having come: only while
+   * it waits, and last just before its brief is sent, so a task stopped by then starts nothing. A
+   * step on the working copies and the brief's Send with its record run whole.
    */
-  const take = (task: MateTask, number?: number) =>
+  const start = (task: MateTask, number?: number, askedBy?: string) =>
     Effect.gen(function* () {
       const { conversationId, held } = yield* placeOf(task.id);
       const kept = yield* ledger.entry(task.id);
@@ -1261,7 +1266,7 @@ export const make = Effect.gen(function* () {
         if (busy) return ineligible(REFUSALS.busy);
         return undefined;
       });
-      if (number !== undefined) {
+      if (number !== undefined && askedBy === undefined) {
         if (!asked) {
           const refusal = yield* eligibility;
           if (refusal !== undefined) return refusal;
@@ -1380,7 +1385,7 @@ export const make = Effect.gen(function* () {
       const ask = task.body.trim();
       const take =
         number !== undefined
-          ? givingId(task.id, number)
+          ? [givingId(task.id, number), ...(askedBy === undefined ? [] : [askedBy])].join(":")
           : again === undefined
             ? task.id
             : `${task.id}:${again}`;
@@ -1428,6 +1433,7 @@ export const make = Effect.gen(function* () {
           current = task.id;
           yield* ledger.update(task.id, (kept) => ({ ...kept, brief }));
         }
+        yield* ledger.update(task.id, ({ unstarted: _started, ...kept }) => kept);
         if (number === undefined && again !== undefined)
           yield* ledger.update(task.id, (entry) => ({ ...entry, retaken: again }));
         yield* Effect.logInfo("zerops tasks: a task was taken", { conversationId });
@@ -1440,7 +1446,6 @@ export const make = Effect.gen(function* () {
         });
       }).pipe(Effect.uninterruptible);
     }).pipe(
-      taking.withPermit,
       Effect.catchTags({
         ViewUnreadable: () => Effect.succeed(Option.none<MateTaskReport>()),
         DeliveryUnrecorded: ({ conversationId, message }) =>
@@ -1461,6 +1466,21 @@ export const make = Effect.gen(function* () {
       }),
     );
 
+  /** Takes a task; one claimed whose brief could not start is kept, so it can be started again. */
+  const take = (task: MateTask, number?: number) =>
+    Effect.gen(function* () {
+      const result = yield* start(task, number);
+      if (number === undefined || result === "over" || Option.isNone(result)) return result;
+      // A report that names its take is of a run that was already here.
+      const { state, detail, take: ran } = result.value;
+      if (state === "failed" && ran === undefined)
+        yield* ledger.update(task.id, (entry) => ({
+          ...entry,
+          unstarted: { take: number, task, detail: detail ?? REFUSALS.notNow },
+        }));
+      return result;
+    }).pipe(taking.withPermit);
+
   /** Whether another task's run is on or coming in the tasks' one conversation. */
   const anotherTaskAt = (taskId: string, view: ConversationView): boolean =>
     view.conversationId === TASKS_CONVERSATION_ID &&
@@ -1479,6 +1499,81 @@ export const make = Effect.gen(function* () {
       }),
     );
 
+  /** Keeps what became of a follow-up, by its id, before its frame is answered (`answersOf`). */
+  const keepAnswer = (
+    {
+      taskId,
+      take,
+      conversationId,
+    }: { taskId: string; take: number; conversationId: ConversationId },
+    messageId: string,
+    how: { readonly seq: number } | { readonly refused: true },
+  ) =>
+    Effect.gen(function* () {
+      const recorded = yield* ledger.record(taskId, (kept) => ({
+        ...kept,
+        messages: [
+          ...(kept.messages ?? []).filter((heard) => heard.id !== messageId && heard.take === take),
+          { id: messageId, take, ...how },
+        ].slice(-MATE_TASK_MESSAGES_MAX),
+      }));
+      if (!recorded)
+        return yield* new DeliveryUnrecorded({
+          conversationId,
+          message: "what became of it was not kept",
+        });
+    });
+
+  /**
+   * A follow-up on an assignment this Mate claimed but never started starts its brief. HQ's Try
+   * again is answered by that start alone; a person's words are then heard after the brief
+   * (`undefined`: the follow-up goes on to `hear`). Not started again, the message is refused with
+   * the reason, so HQ offers Try again once more.
+   */
+  const startUnstarted = (taskId: string, message: MateTaskMessage, number?: number) =>
+    Effect.gen(function* () {
+      const unstarted = (yield* ledger.entry(taskId))?.unstarted;
+      if (number === undefined || unstarted?.take !== number) return undefined;
+      const { conversationId, held } = yield* placeOf(taskId);
+      const giving = { taskId, take: number, conversationId };
+      const run =
+        held && (taskRunIn(taskId, held) ?? (yield* engine.runOf({ conversationId, taskId })));
+      // Its brief was recorded as the server died: it did start.
+      if (run !== undefined && takeOf(run.principal) === number) return undefined;
+      const failed = (detail: string | undefined) =>
+        Effect.map(ledger.entry(taskId), (entry) => {
+          const report = { taskId, take: number, state: "failed" as const };
+          return Option.some<MateTaskReport>({
+            ...report,
+            ...(detail === undefined ? {} : { detail }),
+            ...answersOf(report, entry, 0),
+          });
+        });
+      const heard = (yield* ledger.entry(taskId))?.messages;
+      if (heard?.some(({ id, take }) => id === message.id && take === number))
+        return yield* failed(unstarted.detail);
+      if (held !== undefined && anotherTaskAt(taskId, held)) return "after another task" as const;
+      const result = yield* start(unstarted.task, number, message.id);
+      if (result === "over" || Option.isNone(result))
+        return yield* new DeliveryUnrecorded({
+          conversationId,
+          message: "its assignment could not be started now",
+        });
+      const { state, detail } = result.value;
+      if (state !== "accepted") {
+        yield* ledger.update(taskId, (entry) => ({
+          ...entry,
+          unstarted: { ...unstarted, detail: detail ?? unstarted.detail },
+        }));
+        yield* keepAnswer(giving, message.id, { refused: true });
+        return yield* failed(detail);
+      }
+      if (!message.id.startsWith(RETRY_MESSAGE)) return undefined;
+      const now = yield* engine.conversation(conversationId);
+      yield* keepAnswer(giving, message.id, { seq: now?.seq ?? 0 });
+      return Option.some<MateTaskReport>({ ...result.value, take: number });
+    });
+
   /**
    * A follow-up heard in the task's conversation, under its id so one told twice is heard once:
    * as a person's message is, joining the run on or starting the next — more work on the same
@@ -1489,6 +1584,8 @@ export const make = Effect.gen(function* () {
    */
   const hear = (taskId: string, message: MateTaskMessage, change?: TaskChange, number?: number) =>
     Effect.gen(function* () {
+      const began = yield* startUnstarted(taskId, message, number);
+      if (began !== undefined) return began;
       const { conversationId, held } = yield* placeOf(taskId);
       // Not a task this Mate took: nothing to steer.
       if (held === undefined) return Option.none<MateTaskReport>();
@@ -1512,23 +1609,9 @@ export const make = Effect.gen(function* () {
         (heard) => heard.id === message.id && heard.take === take,
       );
       const became = (how: { readonly seq: number } | { readonly refused: true }) =>
-        Effect.gen(function* () {
-          if (take === undefined) return;
-          const recorded = yield* ledger.record(taskId, (kept) => ({
-            ...kept,
-            messages: [
-              ...(kept.messages ?? []).filter(
-                (heard) => heard.id !== message.id && heard.take === take,
-              ),
-              { id: message.id, take, ...how },
-            ].slice(-MATE_TASK_MESSAGES_MAX),
-          }));
-          if (!recorded)
-            return yield* new DeliveryUnrecorded({
-              conversationId,
-              message: "what became of it was not kept",
-            });
-        });
+        take === undefined
+          ? Effect.void
+          : keepAnswer({ taskId, take, conversationId }, message.id, how);
       // Why its work went on where it was, where a working copy could not be put on its change.
       let asItWas: string | undefined;
       let onItsChange = false;
@@ -1640,6 +1723,9 @@ export const make = Effect.gen(function* () {
         held === undefined
           ? undefined
           : (taskRunIn(taskId, held) ?? (yield* engine.runOf({ conversationId, taskId })));
+      // Stopped before its brief started, nothing may start it again.
+      if (take !== undefined && (yield* ledger.entry(taskId))?.unstarted?.take === take)
+        yield* ledger.update(taskId, ({ unstarted: _over, ...kept }) => kept);
       // An earlier giving's stop leaves its successor alone; a later one's brief never started here.
       const its = run !== undefined && isGiving(run, yield* ledger.entry(taskId), take);
       if (take !== undefined && !its) {

@@ -281,6 +281,80 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+// witness: apps/server/src/zerops/ZeropsTasks.ts | unstarted?.take !== number → true
+it.effect(
+  "RH-RETRY-UNSTARTED: Try again on a task that failed before its brief started starts that brief, once and without its own words, and a comment there is heard after the brief; where it fails again, HQ hears the message was refused and why, each also after a restart; breaks: the person presses Try again and nothing happens until they stop the task",
+  () =>
+    Effect.gen(function* () {
+      for (const id of ["task-retry:2", "comment-9"]) {
+        const world = yield* makeEngineWorld({ driver: "codex" });
+        yield* world.boot;
+        const engine = yield* world.engine;
+        const sent: Array<readonly [string, unknown]> = [];
+        const live: MateEngine["Service"] = {
+          ...engine,
+          deliver: (conversation, command, commandId, principal) => {
+            if (command._tag === "Send") sent.push([commandId, principal]);
+            return engine.deliver(conversation, command, commandId, principal);
+          },
+        };
+        const first = yield* tasks(undefined, live);
+        assert.strictEqual(yield* first.link.receive(assignment, 41), "retry");
+        first.rig.claim = "claimed";
+        first.rig.settled = false;
+        yield* first.link.receive(assignment, 41);
+        const { rig, link } = yield* tasks(undefined, live, first.baseDir);
+        const tell = (messageId: string) =>
+          link.message(
+            assignment.id,
+            { id: messageId, from: "comment", author: null, text: "Again." },
+            undefined,
+            41,
+          );
+        const said = () =>
+          rig.reports.map(({ state, take, messages }) => [state, take, messages?.[0]]);
+        rig.settled = false;
+        const early = { id: `${id}-early`, outcome: "refused" };
+        assert.deepStrictEqual(
+          [yield* tell(early.id), said()],
+          ["recorded", [["failed", 41, early]]],
+        );
+        rig.settled = true;
+        // Told again, it is answered again and starts nothing.
+        assert.strictEqual(yield* tell(early.id), "recorded");
+        assert.deepStrictEqual([said().at(-1), sent], [["failed", 41, early], []]);
+        assert.deepStrictEqual(rig.reports[1]?.detail, first.rig.reports[0]?.detail);
+
+        assert.deepStrictEqual([yield* tell(id), yield* tell(id)], ["recorded", "recorded"]);
+        assert.isFalse(
+          said().some(
+            ([, , answer]) =>
+              typeof answer === "object" && answer.id === id && answer.outcome === "refused",
+          ),
+        );
+        if (id !== "comment-9") assert.strictEqual(rig.reports[2]?.state, "accepted");
+        const giving = { kind: "task", taskId: assignment.id, take: 41 };
+        assert.deepStrictEqual(sent, [
+          [`task:task-3:take:41:${id}`, giving],
+          ...(id === "comment-9" ? [["task-message:comment-9", giving] as const] : []),
+        ]);
+        assert.deepStrictEqual(rig.claims, []);
+        yield* world.kill;
+      }
+      const { rig, link } = yield* tasks();
+      rig.claim = "claimed";
+      rig.refuses = "archived";
+      yield* link.receive(assignment, 41);
+      yield* link.stop(
+        { type: "task-stop", taskId: assignment.id, reason: "Stopped", take: 41 },
+        () => Effect.succeed(true),
+      );
+      rig.refuses = undefined;
+      yield* link.message(assignment.id, comment("7"), undefined, 41);
+      assert.deepStrictEqual(rig.sent, []);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 // witness: apps/server/src/zerops/ZeropsTasks.ts | if (claim !== "claimed") → if (claim === "over")
 it.effect(
   "RH-CLAIM: An expired or unanswered assignment leaves the agent and working copies alone until HQ confirms the claim",

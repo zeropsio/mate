@@ -9,7 +9,7 @@
  *
  * @module ZeropsTaskLedger
  */
-import { ConversationId, MateTaskLimits, TakeNumber } from "@t3tools/contracts";
+import { ConversationId, MateTask, MateTaskLimits, TakeNumber } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -33,6 +33,13 @@ const TaskEntry = Schema.Struct({
   take: Schema.optionalKey(TakeNumber),
   claims: Schema.optionalKey(Schema.Array(TakeNumber)),
   limits: Schema.optionalKey(MateTaskLimits),
+  /**
+   * The assignment this Mate claimed and then could not start, and why: HQ never hands it again
+   * under the same number, so a Try again or a comment starts it from here.
+   */
+  unstarted: Schema.optionalKey(
+    Schema.Struct({ take: TakeNumber, task: MateTask, detail: Schema.String }),
+  ),
   /** People stopped it (`task-stop`), with HQ's reason: it takes no more messages. */
   stopped: Schema.optionalKey(Schema.String),
   /**
