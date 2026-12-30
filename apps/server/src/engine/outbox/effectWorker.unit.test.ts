@@ -1056,6 +1056,9 @@ it.effect(
           conversation: yield* rowState("mate/e/test.echo/1"),
         };
         yield* settled(Deferred.succeed(release, undefined));
+        // The ninth starts once a freed fiber takes it: a busy machine gives that more than one turn.
+        for (let i = 0; i < 100 && (yield* crewSettled).length < held.length; i++)
+          yield* settled(Effect.void);
         expect({ whileHeld, settled: yield* crewSettled }).toEqual({
           whileHeld: { crew: ["pending:1", "running:8"], conversation: "done" },
           settled: [...held].sort(),

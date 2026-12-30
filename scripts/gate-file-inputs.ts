@@ -36,6 +36,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
     "apps/web/public/computer.ps1",
   ],
   "apps/server/src/zerops/computer/stop.test.ts": [],
+  "apps/server/src/zerops/computer/turnsAsked.helpers.unit.test.ts": [],
   "apps/server/src/zerops/computer/turnsAsked.unit.test.ts": [],
   "apps/server/src/zerops/credentials/credentials.unit.test.ts": [],
   "apps/server/src/zerops/crew/CrewHome.unit.test.ts": [],
