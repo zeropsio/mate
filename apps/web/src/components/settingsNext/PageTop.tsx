@@ -24,7 +24,12 @@ export function PageTop({
   /** The one thing done here; none for somebody it would refuse. */
   readonly press?: ReactNode;
 }) {
-  return <PageHeader actions={press} back={back} tag={by} title={name} />;
+  return (
+    // 32 px over what it names, where the page's sections stand 48 px apart (`PageBody`).
+    <div className="-mb-4 min-w-0">
+      <PageHeader actions={press} back={back} tag={by} title={name} />
+    </div>
+  );
 }
 
 /** The way back from a page right under the project. */
