@@ -1628,7 +1628,12 @@ export function useRollbackSheetData({
           target: tag,
         });
   const [compareAsked, setCompareAsked] = useState(false);
-  const lists = useRollbackLists(flow.groupId, earlier?.entries, runs, repositories, compareAsked);
+  const reviewedPlan = asked?.plan ?? plan;
+  const effects = useMemo(
+    () => rollbackEffectsSaid(reviewedPlan, earlier?.entries),
+    [reviewedPlan, earlier?.entries],
+  );
+  const lists = useRollbackLists(flow.groupId, effects.entries, runs, repositories, compareAsked);
   const compareUnrecorded =
     earlier === undefined
       ? undefined
@@ -1681,7 +1686,6 @@ export function useRollbackSheetData({
     projectId: flow.groupId,
     groupId: flow.groupId,
   });
-  const effects = rollbackEffectsSaid(asked?.plan ?? plan);
   const keptServices = effects.plan?.leftByHand;
   const rollBack = async () => {
     if (effects.held || asked !== undefined || followed !== undefined) return;
@@ -1726,9 +1730,7 @@ export function useRollbackSheetData({
     },
     outcome,
     press,
-    services: rollbackServices({ entries: earlier?.entries ?? NO_ENTRIES, runs }).filter(
-      (service) => !keptServices?.includes(service),
-    ),
+    services: rollbackServices({ entries: effects.entries ?? NO_ENTRIES, runs }),
     steps: rolloutStepsOf(
       flow.environmentInputs.find((entry) => entry.tier === "production")?.release,
       followed,

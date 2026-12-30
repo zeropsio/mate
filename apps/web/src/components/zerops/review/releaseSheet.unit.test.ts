@@ -6,6 +6,7 @@ import {
   canonicalEnvironmentRowInputsOf,
   effectsWithReasons,
   releaseOutcomeOf,
+  rollbackReads,
   type FlowReleaseRow,
 } from "@t3tools/client-runtime/zerops";
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
@@ -79,11 +80,21 @@ it("RV-STAGEHISTORY: A ready release lists how many changes went on Stage when o
 });
 
 /** The roll back's sheet as it is offered, its plan as `plan` stands. */
-function rollbackMarkup(plan: Parameters<typeof rollbackEffectsSaid>[0]): string {
+function rollbackMarkup(
+  plan: Parameters<typeof rollbackEffectsSaid>[0],
+  untold: string[] = [],
+): string {
   const empty = { state: "known", rows: [], count: 0, atLeast: false } as const;
+  const entries = untold.map((service) => ({ service, commit: "a".repeat(40) }));
+  const effects = rollbackEffectsSaid(plan, entries);
+  const comparison = rollbackReads({
+    productionRepositories: new Map(untold.map((service) => [service, service])),
+    entries: effects.entries ?? [],
+    running: new Map(),
+  });
   const view = createElement(RollbackReviewView, {
     ...rollbackCommitFacts,
-    effects: rollbackEffectsSaid(plan),
+    effects,
     onRetryPlan: () => {},
     leaving: empty,
     comingBack: empty,
@@ -95,7 +106,7 @@ function rollbackMarkup(plan: Parameters<typeof rollbackEffectsSaid>[0]): string
       onBoard: () => {},
       onAccess: () => {},
     },
-    untold: [],
+    untold: comparison.untold,
     permission: { allowed: true },
     press: { kind: "idle" },
     outcome: { kind: "offered" },
@@ -140,6 +151,18 @@ it("RV-HAND-LINE: Before the slide each service that runs a version put there by
     plan: { operations: [], containers: [], leftByHand: ["api"] },
   });
   expect(rollback).toContain("Roll back leaves api on the version put there by hand.");
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | entries?.filter(({ service }) => !plan?.leftByHand?.includes(service)) → entries
+it("RV-HAND-COMPARE: Roll back promises a version only for services it changes when their running commits are unknown", () => {
+  const plan = {
+    state: "known",
+    plan: { operations: [], containers: [], leftByHand: ["api"] },
+  } as const;
+  const kept = rollbackMarkup(plan, ["api"]);
+  expect(kept).toContain("Roll back leaves api on the version put there by hand.");
+  expect(kept).not.toContain("the roll back puts");
+  expect(rollbackMarkup(plan, ["api", "app"])).toContain("app runs a version no release made");
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | const effects = releaseEffectsSaid({ plan }); → const effects = releaseEffectsSaid({ plan: undefined });

@@ -9,6 +9,7 @@ import type { ProjectPress } from "@t3tools/client-runtime/data";
 import type {
   FlowRelease,
   ReleaseCreation,
+  ReleaseEntry,
   ReleaseOutcome,
   ReleaseReplaces,
   ReviewPress,
@@ -451,7 +452,7 @@ export function rollbackPlanAsked(input: {
     : null;
 }
 
-export function rollbackEffectsSaid(read: RollbackPlanRead) {
+export function rollbackEffectsSaid(read: RollbackPlanRead, entries?: ReadonlyArray<ReleaseEntry>) {
   const plan = read.state === "known" ? read.plan : undefined;
   const effects = releaseEffectsSaid({ plan });
   const kept = (plan?.leftByHand ?? []).map((service) => ({
@@ -461,6 +462,7 @@ export function rollbackEffectsSaid(read: RollbackPlanRead) {
   return {
     ...effects,
     lines: [...effects.lines, ...kept],
+    entries: entries?.filter(({ service }) => !plan?.leftByHand?.includes(service)),
     plan,
     held: read.state !== "known",
     failure:
