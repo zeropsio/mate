@@ -65,7 +65,8 @@ const usedIn = (root: string): Used | "unreadable" | undefined => {
 /** A loan younger than this that nothing was noted of has only just begun. */
 const NEW_MS = 30 * 60_000;
 const put = (file: string, words: string) => {
-  NodeFS.writeFileSync(`${file}.new`, words, { mode: 0o600 });
+  // Through to the disk: a power cut right after leaves no empty file, which would end the loan early.
+  NodeFS.writeFileSync(`${file}.new`, words, { mode: 0o600, flush: true });
   NodeFS.renameSync(`${file}.new`, file);
 };
 
