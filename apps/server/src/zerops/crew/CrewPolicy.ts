@@ -345,6 +345,37 @@ const decideRead = (
   return refused ? deny(refused) : allow;
 };
 
+/** A picture a crewmate's browser kept: its name holds that session's id, which nobody else is told. */
+const BROWSER_PICTURE = /^\/tmp\/crew-browser-[^/]+\.png$/u;
+
+/**
+ * The file a crewmate names to show with its words: one it may read itself, or a picture its own
+ * browser kept. A builder names a file of its copy as its commands see it, from the copy's root or
+ * by the path it has on the copy's service.
+ */
+export const crewmateShows = (
+  ctx: GateContext,
+  named: string,
+): { readonly path: string } | { readonly refused: string } => {
+  if (ctx.kind === "deny-all") return { refused: "This crew conversation is retired." };
+  const { lane } = ctx.member;
+  const inCopy =
+    lane === undefined || named === ""
+      ? named
+      : isWithin(named, lane.remoteDir)
+        ? `${lane.mountDir}${named.slice(lane.remoteDir.length)}`
+        : named.startsWith("/")
+          ? named
+          : `${lane.mountDir}/${named}`;
+  const paths = resolvePaths(ctx, inCopy);
+  if (paths === undefined) return { refused: "Give the picture's absolute path." };
+  if (BROWSER_PICTURE.test(paths.lexical) && BROWSER_PICTURE.test(paths.real)) {
+    return { path: paths.real };
+  }
+  const closed = refusal(ctx, paths.lexical) ?? refusal(ctx, paths.real);
+  return closed === undefined ? { path: paths.real } : { refused: closed };
+};
+
 /** A search root must be given, inside a service's directory. */
 const decideSearch = (
   ctx: LiveGateContext,

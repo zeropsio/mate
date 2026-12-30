@@ -32,6 +32,7 @@ import * as Stream from "effect/Stream";
 import * as PubSub from "effect/PubSub";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import {
+  type ChatAttachment,
   CommandId,
   ConversationId,
   CrewCommandError,
@@ -98,6 +99,7 @@ import {
   ZeropsTurnAdmission,
   type TurnPrincipal,
 } from "../../ZeropsTurnAdmission.ts";
+import { keptPictureFile } from "../../zcpPictures.ts";
 import { crewLane } from "../CrewDefinition.ts";
 import { portsLeftFor, readDeclaredPorts } from "../crewPorts.ts";
 import { CrewWorkspace } from "../CrewWorkspace.ts";
@@ -126,6 +128,7 @@ import { crewCardTool, type CrewStartReads } from "../crewCard.ts";
 import { changedCrew, type CrewMateChange } from "../crewMateChange.ts";
 import { makeRefusedStarts, startGivenIn } from "../crewRefusedStart.ts";
 import { crewMatePress, crewOpenRunLines, crewPlanWords } from "../crewMateVerbs.ts";
+import { CrewPictureUnread, readCrewPictures, type CrewPictureFile } from "../crewPictures.ts";
 import {
   CrewMateHost,
   CrewThreadDirectory,
@@ -177,6 +180,7 @@ import {
   isAtWork,
   isOpenTask,
   mateAsksOf,
+  leadOf,
   membersInOrder,
   refusalsOf,
   runOn,
@@ -808,6 +812,35 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
         /* ------------------------------------------------------- directory and tools */
 
+        const withFiles = <A, E>(
+          effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | ServerConfig>,
+        ) =>
+          effect.pipe(
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+            Effect.provideService(Path.Path, path),
+            Effect.provideService(ServerConfig, config),
+          );
+
+        /** Pictures named by their files, kept for the conversation that reads them. */
+        const keepPictures = (
+          conversationId: ConversationId,
+          named: ReadonlyArray<string>,
+          fileOf: (name: string) => CrewPictureFile,
+        ) =>
+          withFiles(
+            readCrewPictures(named, fileOf).pipe(
+              Effect.flatMap((pictures) =>
+                claimMessageAttachments(conversationId, pictures).pipe(
+                  Effect.mapError(({ message }) => new CrewPictureUnread({ message })),
+                ),
+              ),
+            ),
+          );
+        /** A picture the Mate names: a shot zcp keeps for it, or any file of its machine's. */
+        const matePicture = (name: string): CrewPictureFile => ({
+          path: keptPictureFile(config.cwd, name) ?? path.resolve(config.cwd, name),
+        });
+
         const { directory, toolHost, memberOfConversation, sessionPacket } =
           makeEngineCrewDirectory({
             state,
@@ -818,6 +851,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             ask: askAs,
             memory,
             reads,
+            keepPictures,
           });
 
         /* ------------------------------------------------------- the feed */
@@ -1201,15 +1235,6 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const waitsItsTurn = (press: CrewCommand) =>
           stateWhere((current) => !copyHeld(current, press));
 
-        const withFiles = <A, E>(
-          effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | ServerConfig>,
-        ) =>
-          effect.pipe(
-            Effect.provideService(FileSystem.FileSystem, fileSystem),
-            Effect.provideService(Path.Path, path),
-            Effect.provideService(ServerConfig, config),
-          );
-
         /**
          * A crew message's attachments, as a thread message's: each must be a
          * pending upload, never another message's stored attachment, and is claimed under the
@@ -1565,7 +1590,11 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               );
           });
 
-        const runCommand = (press: CrewCommand, principal: TurnPrincipal) =>
+        const runCommand = (
+          press: CrewCommand,
+          principal: TurnPrincipal,
+          shown?: ReadonlyArray<ChatAttachment>,
+        ) =>
           Effect.gen(function* () {
             if (PRESS_READS.has(press._tag)) {
               return yield* refuse("unavailable", "This crew can't do that on the new engine yet.");
@@ -1711,6 +1740,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   ? { otherAtWork: true as const }
                   : {}),
                 ...(press._tag === "message" ? yield* mainConversation : {}),
+                ...(shown === undefined ? {} : { shown }),
               },
               principalOf(principal),
               id,
@@ -1759,13 +1789,22 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             return { _tag: "done" } satisfies CrewCommandResult;
           });
 
-        const runWithStartGate = (press: CrewCommand, principal: TurnPrincipal) => {
-          const act = runCommand(press, principal);
+        const runWithStartGate = (
+          press: CrewCommand,
+          principal: TurnPrincipal,
+          shown?: ReadonlyArray<ChatAttachment>,
+        ) => {
+          const act = runCommand(press, principal, shown);
           return startsRun(press) ? Semaphore.withPermits(startGate, 1)(act) : act;
         };
 
-        const command = (press: CrewCommand, principal: TurnPrincipal) => {
-          const act = runWithStartGate(press, principal);
+        /** `shown`: the pictures the Mate's own words go with, kept already (`keepPictures`). */
+        const command = (
+          press: CrewCommand,
+          principal: TurnPrincipal,
+          shown?: ReadonlyArray<ChatAttachment>,
+        ) => {
+          const act = runWithStartGate(press, principal, shown);
           const homeShared =
             press._tag === "apply" ||
             press._tag === "removeCrew" ||
@@ -1858,7 +1897,22 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               return { text: crewPlanWords(yield* Ref.get(latest), read), isError: false };
             }
             if (decided.kind === "change") return yield* changeCrew(decided.change, decided.as);
-            return yield* command(decided.press, decided.as).pipe(
+            const named = "pictures" in verb ? (verb.pictures ?? []) : [];
+            const reader =
+              decided.press._tag === "answer"
+                ? current.members[decided.press.handle]
+                : leadOf(current);
+            // Kept for whoever reads them, before the words go: words never arrive without them.
+            const shown =
+              named.length === 0 || reader === undefined
+                ? undefined
+                : yield* keepPictures(reader.conversationId, named, matePicture);
+            return yield* command(decided.press, decided.as, shown).pipe(
+              Effect.tapError(() =>
+                shown === undefined
+                  ? Effect.void
+                  : withFiles(releaseClaimedAttachments(shown)).pipe(Effect.ignore),
+              ),
               Effect.match({
                 onFailure: (error) => ({
                   text: `The crew refused it: ${error.message}.`,
@@ -1875,6 +1929,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   text: "This conversation could not be read just now, so nothing was asked of the crew. Try again.",
                   isError: true,
                 }),
+              CrewPictureUnread: ({ message }) =>
+                Effect.succeed({ text: `Nothing was sent: ${message}`, isError: true }),
             }),
           );
 

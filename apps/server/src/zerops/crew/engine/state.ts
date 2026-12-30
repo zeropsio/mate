@@ -272,6 +272,8 @@ interface TaskReport {
    * the person's.
    */
   readonly needs?: "mate";
+  /** The pictures it shows: whoever reviews, judges or answers it gets them with its words. */
+  readonly pictures?: ReadonlyArray<ChatAttachment>;
 }
 
 /** The last question asked on a piece, as the person answered it, and when. */

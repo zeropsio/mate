@@ -88,7 +88,12 @@ interface DoorAnswer {
 }
 
 export type CrewToolCall =
-  | { readonly tool: "report"; readonly input: CrewReportInput }
+  | {
+      readonly tool: "report";
+      readonly input: CrewReportInput;
+      /** The pictures it names, read and kept as they were then. */
+      readonly shown?: ReadonlyArray<ChatAttachment>;
+    }
   | { readonly tool: "review"; readonly input: CrewReviewInput }
   | { readonly tool: "propose"; readonly plan: ReadonlyArray<CrewProposedTask> }
   | { readonly tool: "withdraw"; readonly tasks: ReadonlyArray<number> }
@@ -147,6 +152,8 @@ export type CrewInput =
       readonly otherAtWork?: true;
       /** For `message`: the Mate's main conversation as read now, which opens a builder's Draft. */
       readonly mate?: ConversationId;
+      /** For the Mate's own `tell` and `answer`: the pictures its words go with, read and kept. */
+      readonly shown?: ReadonlyArray<ChatAttachment>;
     }
   | {
       readonly _tag: "Tool";
@@ -305,7 +312,7 @@ export type DeliverCommand =
       readonly card: CrewCard | null;
       /** The run's principal: the person, or `crew{startedBy}`. */
       readonly principal: Principal;
-      /** A person's pictures, by reference; the actor captures them before it tells the crew. */
+      /** Pictures, by reference: a person's, the Mate's or a report's, kept before the crew is told. */
       readonly attachments?: ReadonlyArray<ChatAttachment>;
       /**
        * The crewmate's running run this joins (V1 steers a message into a running turn). A run

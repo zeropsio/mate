@@ -5,7 +5,11 @@
  *
  * @module crew/engine/decide.tools
  */
-import { CREW_FINISHED_TASK_STATES, type CrewTaskState } from "@t3tools/contracts";
+import {
+  CREW_FINISHED_TASK_STATES,
+  type ChatAttachment,
+  type CrewTaskState,
+} from "@t3tools/contracts";
 import { BUILT_STATES, initialTaskState } from "../crewMachines.ts";
 import type {
   CrewEditInput,
@@ -83,7 +87,7 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
   const member = b.member(handle);
   switch (call.tool) {
     case "report":
-      return report(b, member, call.input);
+      return report(b, member, call.input, call.shown ?? []);
     case "review": {
       const task = tasksInOrder(b.state).find((row) => row.number === call.input.task);
       if (task === undefined)
@@ -376,7 +380,12 @@ const reportedAlready = (task: TaskRecord): string => {
 };
 
 /** `crew_report`: done starts the merge-in at the turn's end; blocked asks the lead or the person. */
-const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void => {
+const report = (
+  b: Builder,
+  member: MemberRecord,
+  input: CrewReportInput,
+  shown: ReadonlyArray<ChatAttachment>,
+): void => {
   if (member.kind === "lead") {
     if (input.status !== "blocked") return replyText(b, "Noted.");
     const wake = b.state.lead.serving;
@@ -395,7 +404,10 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
         taskId: asked.id,
         set: { report: { ...asked.report, needs: "mate" } },
       });
-      askMate(b, asked, asker, input.question ?? asked.report.question ?? input.summary);
+      askMate(b, asked, asker, input.question ?? asked.report.question ?? input.summary, [
+        ...(asked.report.pictures ?? []),
+        ...shown,
+      ]);
       return replyText(
         b,
         `Your Mate has @${asker.handle}'s question; its answer goes to @${asker.handle}. Stop here.`,
@@ -404,7 +416,7 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
     if (
       input.needs === "mate" &&
       wake?.kind !== "question" &&
-      leadAsksMate(b, member, input.question ?? input.summary)
+      leadAsksMate(b, member, input.question ?? input.summary, shown)
     ) {
       return replyText(
         b,
@@ -456,6 +468,7 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
     ...(input.status === "blocked" && input.choices !== undefined
       ? { choices: input.choices }
       : {}),
+    ...(shown.length === 0 ? {} : { pictures: shown }),
   };
   switch (input.status) {
     case "progress": {
@@ -520,7 +533,7 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
           },
         );
         if (blocked !== undefined) {
-          askMate(b, blocked, member, input.question ?? input.summary);
+          askMate(b, blocked, member, input.question ?? input.summary, shown);
           return replyText(b, MATE_HAS_IT);
         }
       }

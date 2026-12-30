@@ -74,6 +74,7 @@ const handle = (b: Builder, input: CrewInput): void => {
         input.hosts,
         input.otherAtWork,
         input.mate,
+        input.shown,
       );
     case "Tool":
       return tool(b, input.handle, input.call);

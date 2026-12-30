@@ -21,6 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import {
   crewIdOfOwner,
+  type ChatAttachment,
   type ConversationId,
   type CrewCommandError,
   type Principal,
@@ -32,7 +33,13 @@ import type { ProviderInstanceAgent } from "../../../spi/providerInstances.ts";
 import type { ZeropsRepository } from "../../ZeropsRepositorySource.ts";
 import { crewLane } from "../CrewDefinition.ts";
 import type { CrewMemoryService, CrewMemoryTask } from "../CrewMemory.ts";
-import { CREW_PAYLOAD_TIMEOUT_SECONDS, type GateContext, type GateTurn } from "../CrewPolicy.ts";
+import type { CrewPictureFile, CrewPictureUnread } from "../crewPictures.ts";
+import {
+  CREW_PAYLOAD_TIMEOUT_SECONDS,
+  crewmateShows,
+  type GateContext,
+  type GateTurn,
+} from "../CrewPolicy.ts";
 import type { CrewPromptMember } from "../crewPrompt.ts";
 import type { CrewReadsService } from "../CrewReads.ts";
 import type {
@@ -91,6 +98,12 @@ export interface EngineCrewDirectoryInputs {
   ) => Effect.Effect<CrewAccepted, CrewCommandError>;
   readonly memory: CrewMemoryService;
   readonly reads: Pick<CrewReadsService, "diff" | "openApp">;
+  /** The pictures a crewmate names, read and kept for its conversation. */
+  readonly keepPictures: (
+    conversationId: ConversationId,
+    named: ReadonlyArray<string>,
+    fileOf: (name: string) => CrewPictureFile,
+  ) => Effect.Effect<ReadonlyArray<ChatAttachment>, CrewPictureUnread>;
 }
 
 /** A path on an app: from its root, one line, no spaces. */
@@ -323,8 +336,29 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
               Effect.ignore({ log: "Warn", message: "crew: a report's lessons were not recorded" }),
             );
         }
-        return yield* tool(member, { tool: "report", input });
-      }),
+        // Read as the report is made: the file may be gone by the time someone looks.
+        const { pictures = [], ...said } = input;
+        const reporter =
+          pictures.length === 0
+            ? undefined
+            : (yield* inputs.state).members[member.handle]?.conversationId;
+        const shown =
+          reporter === undefined
+            ? []
+            : yield* inputs.keepPictures(reporter, pictures, (name) =>
+                crewmateShows(member.gate, name),
+              );
+        return yield* tool(member, {
+          tool: "report",
+          input: said,
+          ...(shown.length === 0 ? {} : { shown }),
+        });
+      }).pipe(
+        Effect.catchTags({
+          CrewPictureUnread: ({ message }) =>
+            Effect.succeed(error(`Nothing was reported: ${message}`)),
+        }),
+      ),
     plan: (_member, input) => plan(input.piece),
     diff: (member, input) =>
       Effect.gen(function* () {

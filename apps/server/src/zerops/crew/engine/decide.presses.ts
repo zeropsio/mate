@@ -263,6 +263,7 @@ export const pressed = (
   hosts?: Readonly<Record<string, HostRead>>,
   otherAtWork?: true,
   mate?: ConversationId,
+  shown: ReadonlyArray<ChatAttachment> = [],
 ): void => {
   const reach = crewCommandReach(press);
   if (refusal !== null && reach.kind !== "reads" && reach.kind !== "stops") {
@@ -367,7 +368,7 @@ export const pressed = (
     case "message":
       return message(b, press.handle, press.text, as, press.attachments, mate);
     case "tell":
-      return tell(b, press.text, press.mentions, as);
+      return tell(b, press.text, press.mentions, as, shown);
     case "taskCreate": {
       b.member(press.owner);
       for (const id of press.dependsOn) b.task(id);
@@ -469,7 +470,7 @@ export const pressed = (
       return;
     }
     case "answer":
-      return answer(b, press, as);
+      return answer(b, press, as, shown);
     case "showOnDev": {
       const member = b.member(press.handle);
       if (member.host === null) throw wrongState(`${member.displayName} has no copy of the code`);
@@ -713,6 +714,8 @@ const tell = (
   text: string,
   mentions: ReadonlyArray<{ readonly handle: string }>,
   as: Principal,
+  /** The pictures the Mate's words go with; the person's own tell carries none. */
+  shown: ReadonlyArray<ChatAttachment>,
 ): void => {
   const route = routeCrewMessage({
     place: "tell",
@@ -729,7 +732,7 @@ const tell = (
           )
         : new Rejected("no-mention");
     case "to-crewmate":
-      return message(b, route.handle, text, as, []);
+      return message(b, route.handle, text, as, shown);
     case "to-lead":
       return message(
         b,
@@ -738,7 +741,7 @@ const tell = (
           ? text
           : `${text}\n\nAddressed: ${route.addressed.map((handle) => `@${handle}`).join(", ")}`,
         as,
-        [],
+        shown,
       );
     case "tasks": {
       for (const routed of route.tasks) requireFreeCopy(b, routed.handle);
@@ -811,6 +814,7 @@ const answer = (
   b: Builder,
   { handle, taskId, replyKey, text }: Extract<CrewCommand, { _tag: "answer" }>,
   as: Principal,
+  shown: ReadonlyArray<ChatAttachment>,
 ): void => {
   const member = b.member(handle);
   const task = taskId === null ? null : b.task(taskId);
@@ -841,7 +845,7 @@ const answer = (
       set: { answered: { question, answer: text, at: b.now } },
     });
   }
-  continueTask(b, task, as, answerCard(task, null, text), "answer");
+  continueTask(b, task, as, answerCard(task, null, text), "answer", shown);
 };
 
 /** *Continue* on an operation: its effect asked again from where it stood, or its turn sent again. */

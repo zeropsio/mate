@@ -801,7 +801,9 @@ export const startTask = (
           app: appAddressOf(reviewed.owner),
           answered: reviewed.task.answered,
         };
-  sendTurn(b, member, taskCard(started, null, reviews), principal, "task", task.id, attachments);
+  // Its reviewer sees what the builder showed, as the builder saw it.
+  const shown = [...attachments, ...(reviewed?.task.report?.pictures ?? [])];
+  sendTurn(b, member, taskCard(started, null, reviews), principal, "task", task.id, shown);
 };
 
 /**

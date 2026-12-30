@@ -35,6 +35,7 @@ import * as SchemaIssue from "effect/SchemaIssue";
 
 import type { ThreadTool } from "../../spi/threadToolPolicy.ts";
 import { TEXT_MAX } from "./CrewMemory.ts";
+import { CREW_PICTURES_MAX } from "./crewSeams.ts";
 import type {
   CrewMateHost,
   CrewMateVerb,
@@ -111,6 +112,14 @@ const refusal = (
   isError: true,
 });
 
+/** The pictures a tool's words go with, by their files (`crewPictures`). */
+const picturesField = (description: string) =>
+  Schema.optionalKey(
+    Schema.Array(TrimmedNonEmptyString)
+      .check(Schema.isMaxLength(CREW_PICTURES_MAX))
+      .annotate({ description }),
+  );
+
 /** How long one offered answer may be: a press's label. */
 const CREW_CHOICE_MAX = 60;
 
@@ -153,6 +162,9 @@ const reportFields = {
         description:
           'With "blocked", where the answer is one of a few: 2 to 4 short answers the person can pick from, a few words each. The person may still write another.',
       }),
+  ),
+  pictures: picturesField(
+    'With "done", the pictures that show your work or what you found: whoever reviews and judges it sees them. With "blocked", those your question is about. Each by its file: in your copy, in a folder git ignores, or one your browser saved. Put many small ones on one sheet.',
   ),
 };
 const ReportInput = Schema.Struct(reportFields);
@@ -622,6 +634,9 @@ const CrewNamedInput = Schema.Struct(CREW_NAMED);
 const crewNamed = (input: { readonly crew?: string | undefined }): { readonly crew?: string } =>
   input.crew === undefined ? {} : { crew: input.crew };
 
+const MATE_PICTURES =
+  "The pictures it has to see, each by its file (a path on your machine, a dev service's tree included) or by its shot-N: they reach it with your words, and no file is copied. Put many small ones on one sheet.";
+
 const TellLeadInput = Schema.Struct({
   ...CREW_NAMED,
   words: TrimmedNonEmptyString.annotate({
@@ -632,6 +647,7 @@ const TellLeadInput = Schema.Struct({
     description:
       "true when this is a fact of yours the person did not ask you to pass on: the lead reads it as from you, not as their words. In a turn the person's message did not start, it always is.",
   }),
+  pictures: picturesField(MATE_PICTURES),
 });
 const tellLead: CrewMateToolDefinition<typeof TellLeadInput.Type> = {
   name: "crew_tell_lead",
@@ -642,6 +658,7 @@ const tellLead: CrewMateToolDefinition<typeof TellLeadInput.Type> = {
     verb: "tell",
     words: input.words,
     ...(input.own === true ? { own: true } : {}),
+    ...(input.pictures === undefined ? {} : { pictures: input.pictures }),
     ...crewNamed(input),
   }),
 };
@@ -677,6 +694,7 @@ const AnswerInput = Schema.Struct({
     description:
       "What you did or read for it, with the path of a file you copied, or why you could not: the crewmate reads it as your answer and goes on.",
   }),
+  pictures: picturesField(MATE_PICTURES),
 });
 const answer: CrewMateToolDefinition<typeof AnswerInput.Type> = {
   name: "crew_answer",
@@ -687,6 +705,7 @@ const answer: CrewMateToolDefinition<typeof AnswerInput.Type> = {
     verb: "answer",
     piece: input.piece,
     words: input.words,
+    ...(input.pictures === undefined ? {} : { pictures: input.pictures }),
     ...crewNamed(input),
   }),
 };

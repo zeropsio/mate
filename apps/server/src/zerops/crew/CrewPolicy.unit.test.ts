@@ -4,6 +4,7 @@ import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { crewLane } from "./CrewDefinition.ts";
 import {
   crewExactCommandRule,
+  crewmateShows,
   crewUnlistedTools,
   decideCrewTool,
   MATE_CAN,
@@ -531,6 +532,31 @@ it("CM-OWNPICTURES: A reader's screenshot command that names no file gets one of
 });
 
 const devServer = { name: "web", port: 3000, command: "npm run dev -- --host 0.0.0.0", cwd: "." };
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | const closed = refusal(ctx, paths.lexical) ?? refusal(ctx, paths.real); → const closed = refusal(ctx, paths.lexical);
+it("CM-SHOWS: A crewmate shows with its report only a file it may read, a builder's named as its commands see it, and a picture its browser kept, never one a link leads to outside; breaks: a crewmate hands on the crew home or a private chat's picture as a picture of its work", () => {
+  const shown = (ctx: LiveGateContext, name: string) => {
+    const file = crewmateShows(ctx, name);
+    return "path" in file ? file.path : "refused";
+  };
+  expect([
+    shown(writer, "tmp/menu.png"),
+    shown(writer, "/var/www/.crew/main-backend/tmp/menu.png"),
+    shown(reader, "/var/www/appdev/.crew/main-backend/tmp/menu.png"),
+    shown(reader, "/tmp/crew-browser-5f1c-toolu_1-0.png"),
+    shown(reader, "/var/www/appdev/.crew/main-backend/crewfiles/map.png"),
+    shown(reader, "/var/www/.zcp/state/pictures/shot-3.png"),
+    shown(reader, "/tmp/other.png"),
+  ]).toEqual([
+    "/var/www/appdev/.crew/main-backend/tmp/menu.png",
+    "/var/www/appdev/.crew/main-backend/tmp/menu.png",
+    "/var/www/appdev/.crew/main-backend/tmp/menu.png",
+    "/tmp/crew-browser-5f1c-toolu_1-0.png",
+    "refused",
+    "refused",
+    "refused",
+  ]);
+});
+
 const shaped = (turn: LiveGateContext["turn"]): LiveGateContext => ({
   ...writer,
   turn,

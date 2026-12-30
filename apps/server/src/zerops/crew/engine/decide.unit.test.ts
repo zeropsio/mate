@@ -1350,6 +1350,83 @@ const toMateCards = (w: CrewWorld) =>
       : [],
   );
 
+/** The pictures each turn of a crewmate's carried, by name; `null`: the Mate's own turns. */
+const shownTo = (w: CrewWorld, handle: string | null) =>
+  w.delivered.flatMap(({ handle: to, command }) =>
+    to === handle && command._tag === "Send"
+      ? [(command.attachments ?? []).map(({ name }) => name)]
+      : [],
+  );
+const picture = (name: string) => ({
+  type: "image" as const,
+  id: `picture-${name}`,
+  name,
+  mimeType: "image/png",
+  sizeBytes: 1,
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | const shown = [...attachments, ...(reviewed?.task.report?.pictures ?? [])]; → const shown = attachments;
+it("CD-PICTURES: What a builder shows with its report its reviewer sees with the piece, and the lead sees it beside what the reviewer found; what the Mate shows with its answer the builder sees; breaks: a look is judged from words, or from test pictures made a second time", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...LEAD_LANDS, from: { conversationId: "mate-thread" } }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [
+      { owner: "backend", title: "Build it", brief: "Build it." },
+      { owner: "reviewer", title: "Review it", brief: "Check it.", reviews: "Build it" },
+    ],
+  });
+  w.end("lead");
+  w.start("backend");
+  w.tool("backend", {
+    tool: "report",
+    input: { status: "blocked", summary: "Which blue?", question: "Which blue?", needs: "mate" },
+    shown: [picture("ours.png")],
+  });
+  w.end("backend");
+  w.checkpoint("backend");
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "answer", handle: "backend", taskId: w.task(1).id, text: "This one." },
+    door: { refusal: null },
+    shown: [picture("theirs.png")],
+  });
+  w.run("backend");
+  w.tool("backend", {
+    tool: "report",
+    input: { status: "done", summary: "Done." },
+    shown: [picture("built.png")],
+  });
+  w.end("backend");
+  w.checkpoint("backend");
+  w.mergeAndCheck("backend");
+  w.run("reviewer");
+  w.tool("reviewer", {
+    tool: "review",
+    input: { task: 1, verdict: "reject", note: "The edge is cut." },
+  });
+  w.tool("reviewer", {
+    tool: "report",
+    input: { status: "done", summary: "Rejected." },
+    shown: [picture("edge.png")],
+  });
+  w.end("reviewer");
+  expect({
+    mate: shownTo(w, null).at(-1),
+    backend: shownTo(w, "backend"),
+    reviewer: shownTo(w, "reviewer"),
+    lead: shownTo(w, "lead").at(-1),
+  }).toEqual({
+    mate: ["ours.png"],
+    backend: [[], ["theirs.png"]],
+    reviewer: [["built.png"]],
+    lead: ["built.png", "edge.png"],
+  });
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (input.needs === "mate" && mateAskable(b.state, open)) { → if (input.needs !== "mate" && mateAskable(b.state, open)) {
 it("CD-MATEASK: A builder's question about what its copy lacks of the platform goes to the Mate's conversation as a turn there, never to the lead or onto Needs you, even an hour later, and its piece says it waits for the Mate; breaks: the person is asked to give a builder's copy a variable, and their answer reaches a builder that cannot set one", () => {
   const w = new CrewWorld();

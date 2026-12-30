@@ -385,8 +385,8 @@ it("CM-ASKNAMESCREW: What a crew asks of its Mate, a builder's question, its lea
   );
 });
 
-// witness: apps/server/src/zerops/crew/crewCards.ts | such as a picture, never copy for it: → such as a picture, copy for it:
-it("CM-MATEDESCRIBES: An ask of the Mate lets it use the tools the person connected and has it describe a file it opened and copy none, for a reviewer, a builder and a lead, with a copy's rules only where the asker has a copy; breaks: a picture meant only for looking at ends in a commit", () => {
+// witness: apps/server/src/zerops/crew/crewCards.ts | A picture it has to see goes with your answer → A picture it has to see you describe
+it("CM-MATEDESCRIBES: An ask of the Mate lets it use the tools the person connected, has it send a picture with its answer and describe any other file it opened, and copy none, for a reviewer, a builder and a lead, with a copy's rules only where the asker has a copy; breaks: a look is judged from a description, or a picture meant only for looking at ends in a commit", () => {
   const ask = {
     taskId: "task-3",
     number: 3,
@@ -402,7 +402,8 @@ it("CM-MATEDESCRIBES: An ask of the Mate lets it use the tools the person connec
   ];
   expect(
     asks.map(({ text }) => [
-      text.includes("such as a picture, never copy for it"),
+      text.includes("A picture it has to see goes with your answer") &&
+        text.includes("never copy for it"),
       text.includes("a tool the person connected for you"),
       text.includes("rebase in it"),
     ]),

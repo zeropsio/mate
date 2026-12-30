@@ -9,6 +9,7 @@ import {
   ConversationId,
   EffectId,
   crewIdOfOwner,
+  type ChatAttachment,
   type CrewAttention,
   type CrewCommand,
   type CrewCard,
@@ -50,6 +51,7 @@ import {
   type TreeHandBackAnswer,
 } from "../crewDraft.ts";
 import { runTransition } from "../crewMachines.ts";
+import { CREW_PICTURES_MAX } from "../crewSeams.ts";
 import { MAIN_BRANCH } from "../../ZeropsRepositorySource.ts";
 import {
   answerCard,
@@ -121,6 +123,7 @@ import {
   type UsageWindow,
   type TaskRecord,
   landsAs,
+  reviewsOf,
 } from "./state.ts";
 import {
   Rejected,
@@ -344,6 +347,22 @@ export const stopWithLead = (state: CrewState, task: TaskRecord): boolean =>
 export const reviewWithLead = (state: CrewState, task: TaskRecord): boolean =>
   task.state === "review" && ofRunOn(state, task) && withLead(state, reviewKey(task));
 
+/**
+ * What the lead sees with a wake: the pictures a piece's report shows, and with a review those its
+ * readers found. A wake for anything else carries none.
+ */
+const picturesOfWake = (state: CrewState, wake: LeadWake): ReadonlyArray<ChatAttachment> => {
+  const task = wake.taskId === null ? undefined : state.tasks[wake.taskId];
+  if (task === undefined || (wake.kind !== "review" && wake.kind !== "question")) return [];
+  const readers = wake.kind === "review" ? reviewsOf(state, task) : [];
+  return [
+    ...(task.report?.pictures ?? []),
+    ...readers
+      .filter((reader) => verdictOn(reader, task) !== undefined)
+      .flatMap((reader) => reader.report?.pictures ?? []),
+  ].slice(0, CREW_PICTURES_MAX);
+};
+
 interface DueWake {
   readonly wake: LeadWake;
   readonly card: SentCard;
@@ -483,7 +502,15 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
     },
   });
   b.emit({ _tag: "RunUpdated", set: { leadWakes: run.leadWakes + 1 } });
-  sendTurn(b, lead, next.card, crewAs(run.startedBy), "lead-wake", next.wake.taskId);
+  sendTurn(
+    b,
+    lead,
+    next.card,
+    crewAs(run.startedBy),
+    "lead-wake",
+    next.wake.taskId,
+    picturesOfWake(b.state, next.wake),
+  );
 };
 
 /**
@@ -2750,13 +2777,21 @@ const tellMate = (
   { text, card }: { readonly text: string; readonly card: CrewCard },
   principal: Principal,
   about?: number,
+  shown: ReadonlyArray<ChatAttachment> = [],
 ): void => {
   b.effect(
     {
       kind: "crew.deliver",
       conversationId: to,
       handle: null,
-      command: { _tag: "Send", text, card, principal, ...(about === undefined ? {} : { about }) },
+      command: {
+        _tag: "Send",
+        text,
+        card,
+        principal,
+        ...(about === undefined ? {} : { about }),
+        ...(shown.length === 0 ? {} : { attachments: shown }),
+      },
       principal,
     },
     to,
@@ -2790,6 +2825,8 @@ export const askMate = (
   task: TaskRecord,
   member: MemberRecord,
   question: string,
+  /** The pictures the question is about. */
+  shown: ReadonlyArray<ChatAttachment>,
 ): void => {
   const to = mateConversationOf(b.state, task);
   if (to === undefined) return;
@@ -2804,7 +2841,7 @@ export const askMate = (
     host: member.host,
     question,
   });
-  tellMate(b, to, sent, principal);
+  tellMate(b, to, sent, principal, undefined, shown);
 };
 
 /**
@@ -2812,7 +2849,12 @@ export const askMate = (
  * to, over or not (a lead still answers after its run's end), which answers it with a message to
  * the lead; false where no such conversation is known.
  */
-export const leadAsksMate = (b: Builder, lead: MemberRecord, question: string): boolean => {
+export const leadAsksMate = (
+  b: Builder,
+  lead: MemberRecord,
+  question: string,
+  shown: ReadonlyArray<ChatAttachment>,
+): boolean => {
   const { run } = b.state;
   const to = run === null ? undefined : reportsTo(b.state, run);
   if (run === null || to === undefined) return false;
@@ -2822,7 +2864,7 @@ export const leadAsksMate = (b: Builder, lead: MemberRecord, question: string): 
     lead: lead.displayName,
     question,
   });
-  tellMate(b, to, sent, crewAs(run.startedBy));
+  tellMate(b, to, sent, crewAs(run.startedBy), undefined, shown);
   return true;
 };
 

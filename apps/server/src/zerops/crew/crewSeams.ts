@@ -70,6 +70,9 @@ export interface CrewRunAsked {
   readonly from?: string;
 }
 
+/** The most pictures one message of the crew's carries: each costs its reader's memory, wanted or not. */
+export const CREW_PICTURES_MAX = 8;
+
 /** `crew_report` (CONCEPT §5): done, a question for the lead or the person, or progress. */
 export interface CrewReportInput {
   readonly status: "done" | "blocked" | "progress";
@@ -85,6 +88,8 @@ export interface CrewReportInput {
   readonly after?: ReadonlyArray<number>;
   /** Lessons for memory (phase C); ignored without memory. */
   readonly lessons?: ReadonlyArray<string>;
+  /** Pictures whoever judges or answers it sees with the report, by their files (`crewPictures`). */
+  readonly pictures?: ReadonlyArray<string>;
 }
 
 /** One piece the lead proposes for the crew's plan (`crew_propose`, PRD §5.4). */
@@ -230,8 +235,19 @@ export class CrewToolHost extends Context.Service<
  * crewmate asked of it.
  */
 export type CrewMateVerb = (
-  | { readonly verb: "tell"; readonly words: string; readonly own?: true }
-  | { readonly verb: "answer"; readonly piece: number; readonly words: string }
+  | {
+      readonly verb: "tell";
+      readonly words: string;
+      readonly own?: true;
+      /** Pictures the lead sees with the words, by their files (`crewPictures`). */
+      readonly pictures?: ReadonlyArray<string>;
+    }
+  | {
+      readonly verb: "answer";
+      readonly piece: number;
+      readonly words: string;
+      readonly pictures?: ReadonlyArray<string>;
+    }
   | { readonly verb: "stop" }
   | { readonly verb: "finish" }
   | { readonly verb: "startAgain" }

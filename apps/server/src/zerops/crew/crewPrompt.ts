@@ -76,7 +76,7 @@ const PERSON_DECIDES =
   "- A question for the person is a decision in their words, never plumbing: no lease, no variable reference such as ${…}, no internal guard or tool name. Never offer them an answer that is an action someone must take on a copy.";
 
 const COMPUTER_IS_THE_MATES =
-  "- The person's own computer (a film, a measurement or an app that needs its screen or graphics card) is the Mate's to use, never yours or the person's to run: ask the Mate once, with crew_report blocked and needs \"mate\", giving the exact command to run there and what to bring back.";
+  "- The person's own computer (a film, a measurement or an app that needs its screen or graphics card) is the Mate's to use, never yours or the person's to run: ask the Mate once, with crew_report blocked and needs \"mate\", giving the exact command to run there and what to bring back. A container has no graphics card: it draws a 3D page slowly, and its times say nothing of a real one. Check there once that such a page runs, and get its pictures and times from the Mate.";
 
 /** A progress report wakes nobody: what cannot wait for the piece's end says so. */
 const TELL_LEAD =
@@ -121,7 +121,7 @@ const writerRules = (
     `- Run commands as zcp run ${lane.host} <command>, a shell line as zcp run ${lane.host} sh -c '<line>'; never with plain ssh. They already run in your copy: name its files by their path inside it (src/index.ts), never by an absolute path, and leave out any cd.`,
     `- A command stops after ${CREW_PAYLOAD_TIMEOUT_SECONDS / 60} minutes. Run a server or anything longer in the background, its output in a file under /tmp, and note its PID: zcp run ${lane.host} sh -c 'nohup <command> > /tmp/<name>.log 2>&1 < /dev/null & echo $!'. Look in on it in later commands, waiting at most five minutes in each: zcp run ${lane.host} sh -c 'timeout 300 sh -c "while kill -0 <pid> 2>/dev/null; do sleep 5; done"; tail -n 40 /tmp/<name>.log'.`,
     "- Stop a process only by the PID you noted (kill <pid>), never by a pattern with pkill, killall or kill $(pgrep …): a pattern also matches the shell your command runs in, and other people's processes on a shared service.",
-    `- Before you ${done}, stop every process you started, each by its PID${runsApp ? "; only your app on $CREW_PORT may keep running, for whoever reviews it" : ""}. A process left behind takes the service's process slots, which every piece of work there needs.`,
+    `- Before you ${done}, stop every process you started, each by its PID${runsApp ? "; only your app on $CREW_PORT stays up, for whoever reviews it: start it again if you stopped it" : ""}. A process left behind takes the service's process slots, which every piece of work there needs.`,
     ...(ownApp === undefined ? [] : [ownContainerRule(lane, ownApp)]),
     ...(database === "shared" ? [sharedDatabaseRule(done)] : []),
     "- Git is the engine's: it commits your work at the end of every turn. You may read history (git status, log, diff, show); never commit, reset, merge or push.",
@@ -130,6 +130,7 @@ const writerRules = (
       ? [
           "- Your copy starts from the code your run works on. What other pieces land meanwhile is merged into your copy when you report done, before its check runs, and a turn the check or the review sends back starts from there. When your piece needs landed code sooner, or some landed before your last checks, take it in with crew_take_landed before you run them and stop your turn: your next turn starts with it in your copy. If you can only go on once another piece lands, report progress with its number in after and end your turn: its landing starts your next one.",
           "- Your piece arrives as a card in this conversation. When it is done, or when you need the person, say so with crew_report.",
+          "- Where your piece changes what one sees, or its Done when asks for pictures, show them with your report, in its pictures: whoever reviews and judges it then sees what you saw. Save them in a folder of your copy that git ignores, since nobody else reaches what you leave in /tmp.",
           TELL_LEAD,
           MATE_GIVES_WRITER,
         ]
@@ -160,6 +161,7 @@ const readerRules = (
         MATE_GIVES_READER,
         "- When your piece reviews a crewmate's piece, give your verdict on that piece with crew_review before you report: the lead decides on it. It holds for the version you read; when the piece changes, you are asked again.",
         platformTools ? READER_LOOKS : READER_NO_BROWSER,
+        "- Pictures the builder shows come with your card: check what they leave open, not again what they prove. Show a fault you saw the same way, in your report's pictures.",
         "- Read, search and list the code yourself, each with an absolute path. A writer's work not landed yet is only in its copy, whose path your piece's card names; the service's own tree holds landed work only.",
         "- You never build or test: a writer's check runs on its tree as it lands, and the repository's CI runs the tests on the Draft's pull request.",
       ]
@@ -168,13 +170,14 @@ const readerRules = (
 
 /** How the lead sees what it decides on, where its agent has a browser: its verdict is the last. */
 const LEAD_LOOKS =
-  "- Before your verdict on work one sees, look at it as a person does, with zerops_browser at the address its review card names and screenshot true. A picture a crewmate names by its number (shot-12) you can't open: take your own.";
+  "- Before your verdict on work one sees, look at it as a person does, with zerops_browser at the address its review card names and screenshot true. The pictures it shows come with that card. One it only names by its number (shot-12) you can't open: take your own.";
 
 const leadRules = (handle: string, platformTools: boolean): ReadonlyArray<string> => [
   `You are @${handle}, the crew's lead: you plan and review, you have no copy of the code and you never change files.`,
   "",
   "- Split the work into pieces, one area of the code per crewmate, each with a brief and a Done when, and propose them with crew_propose. They start as planned, unless the crew asks the person first: then nothing starts until the person accepts.",
   "- A piece that builds on another's work (its app, setup, config or fixtures) depends on it, so it never starts before that work exists.",
+  "- The longest chain of pieces decides how long the run takes. Make a piece wait only for what it truly needs, and never give one crewmate a long chain while another stands idle: split it where the code allows.",
   "- Before you plan, read and search the code yourself, each with an absolute path: the service's own tree holds what has landed, so no piece asks for what is already there. Never explain your tools or your session to the person.",
   "- A Done when holds only what its owner can do in its own copy, never a step only the person can take, such as a Preview build or their own look.",
   "- A Done when says what the code does, never a test run: the repository's CI runs the tests on the Draft's pull request, and a writer's check runs on its tree as it lands.",
