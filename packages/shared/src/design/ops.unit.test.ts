@@ -2786,7 +2786,7 @@ describe("structure decided by the order", () => {
     expect(now).toMatch(/Cost/u);
   });
 
-  // witness: packages/shared/src/design/ops.ts | for (const one of placed.flatMap((each) => [each, ...nested(each)])) { → for (const one of placed) {
+  // witness: packages/shared/src/design/ops.ts | for (const one of valued.flatMap((each) => [each, ...nested(each)])) { → for (const one of valued) {
   it("DSG-OPS-WORDSOUTTHENGONE: A bold word dragged out of retyped words keeps its new words when the paragraph is then deleted; breaks: Ana retypes a sentence, drags its bold word out, deletes the sentence, and the bold word is back to its old words", () => {
     const base = project(page("<p>Hello <b>bold</b></p>"));
     const [words, bold] = [...base.ids.values()];
@@ -6120,4 +6120,41 @@ it("DSG-OPS-TITLEFIRST: A page an agent wrote with its title, a meta or a commen
       ['<body class="bg-white">\n<p>Hi there</p>', 0],
     ]);
   }
+});
+
+// witness: packages/shared/src/design/ops.ts |     one.op.op === "runs" && [...keptIn(one.op.to), ...keptIn(one.op.from)].some(unmade) →     false
+it("DSG-OPS-WORDSUNMADE: Ben's word typed in Ana's bold stands in the heading without her look where her bold's step stands nowhere (her Mate gone before it saved, its step let go), and in her bold where her bold and its undo are here; breaks: his word stands nowhere, his Mate's save holds no byte of it, and nobody is told", () => {
+  const start = project(page("<h1>Plants to swap near you</h1>"));
+  const [h1, span] = ["c:p0:0", "s:juno.a:54:0"];
+  const bold = step(
+    "juno.a",
+    54,
+    {
+      op: "insert",
+      id: span,
+      html: '<span class="font-normal">you</span>',
+      parent: h1,
+      after: null,
+      among: { chars: 16, spaceBefore: true, spaceAfter: false },
+    },
+    {
+      op: "runs",
+      id: h1,
+      to: ["Plants to swap near ", { node: span, runs: ["you"] }],
+      from: ["Plants to swap near you"],
+    },
+  );
+  const typed = step("mira.b", 55, {
+    op: "runs",
+    id: h1,
+    to: ["Plants to swap near ", { node: span, runs: ["you fern"] }],
+    from: ["Plants to swap near ", { node: span, runs: ["you"] }],
+  });
+  const back = step("juno.a", 56, { op: "undo", of: { seat: "juno.a", clock: 54 } });
+  const heading = (steps: ReadonlyArray<OpStep>) =>
+    /<h1>(.*)<\/h1>/u.exec(fileNow(FILE, start, steps).file!.text)?.[1];
+  expect([heading([typed]), heading([bold, typed, back])]).toEqual([
+    "Plants to swap near you fern",
+    'Plants to swap near <span class="font-normal">you fern</span>',
+  ]);
 });

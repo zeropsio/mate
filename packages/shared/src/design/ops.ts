@@ -3239,6 +3239,36 @@ function foldPage(
     const one = placer.get(id);
     if (one !== undefined) lose(one, holderGone(one.op));
   }
+  // An inline element that no step here made, the page never held and nothing put here: its
+  // making step stands nowhere here (let go unsaved, its Mate gone, or not heard yet). Words typed
+  // in it stand in its holder's words at its place, without its look, so a typing keeps its
+  // letters; once its making step is here, the words are laid in it again.
+  const makerOf = (id: Id) => id.slice(0, id.lastIndexOf(":"));
+  const madeHere = new Set(
+    all.flatMap(({ step, op }) => [
+      `s:${step.seat}:${String(step.clock)}`,
+      ...(op.op === "insert" ? [makerOf(op.id)] : []),
+    ]),
+  );
+  const held = new Set(base.ids.values());
+  const unmade = (id: Id) =>
+    id.startsWith("s:") &&
+    !held.has(id) &&
+    !madeHere.has(makerOf(id)) &&
+    elOf(doc, id) === undefined;
+  const laidOut = (runs: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
+    runs.flatMap((run) =>
+      typeof run === "string" || "break" in run
+        ? [run]
+        : unmade(run.node)
+          ? laidOut(run.runs)
+          : [{ ...run, runs: laidOut(run.runs) }],
+    );
+  const valued = placed.map((one) =>
+    one.op.op === "runs" && [...keptIn(one.op.to), ...keptIn(one.op.from)].some(unmade)
+      ? { ...one, op: { ...one.op, to: laidOut(one.op.to), from: laidOut(one.op.from) } }
+      : one,
+  );
   // Values: per key the latest op that stands; every op on it taken back, what stood before.
   const values = new Map<string, { first: Placed; last?: Placed; all: Array<Placed> }>();
   // Words name the inline elements they hold with those elements' own words: each such element's
@@ -3299,7 +3329,7 @@ function foldPage(
     typed.has(op.parent)
       ? op.parent
       : undefined;
-  for (const one of placed.flatMap((each) => [each, ...nested(each)])) {
+  for (const one of valued.flatMap((each) => [each, ...nested(each)])) {
     const holder = looseHolder(one.op);
     const keys =
       one.op.op === "head"
