@@ -308,3 +308,34 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   60_000,
 );
+
+// witness: apps/server/src/zerops/design/designRecord.ts |   designFileKind(file) !== "part" →   file !== "part"
+it.live(
+  "DG-NEWPART: An agent draws a component as its guide says, one template and no body, and a page that uses it: both come into the design at its turn's end; breaks: the page stands with “No component” in place of each block the agent drew once, and nobody is told",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const part = '<template name="Day pass">\n  <p class="font-bold">{name}</p>\n</template>\n';
+      yield* mate.words("c1", "Add the passes to app-designs/design/shop", AS_ANA);
+      yield* fs.makeDirectory(`${mate.ws}/app-designs/.drawing/c1/design/shop/parts`, {
+        recursive: true,
+      });
+      yield* mate.writes("c1", {
+        "parts/day-pass.html": part,
+        "n1.html": page('<x-day-pass name="Week pass"></x-day-pass>\n'),
+        "design.json": manifest(["p0.html", "q0.html", "r0.html", "n1.html"]),
+      });
+      const design = `${mate.ws}/app-designs/design/shop`;
+      assert.deepStrictEqual(
+        [
+          yield* fs.exists(`${design}/n1.html`),
+          yield* fs
+            .readFileString(`${design}/parts/day-pass.html`)
+            .pipe(Effect.orElseSucceed(() => "no component")),
+        ],
+        [true, part],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);

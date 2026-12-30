@@ -394,17 +394,30 @@ export type FolderFile =
 /**
  * Whether an agent's write left `file`, a page or part, being written: where the record holds it
  * with elements, with no element in it (an empty file, a newline, a head without a body); where
- * the record holds none of it (a new page: `cat >` lands an empty file before its text), with no
- * body to hold any. A script that opened it for writing and died, or is still between its open
- * and its write; never a wish, and never a page: what comes after it is the page's make. A page
- * with a body and nothing in it is a page (a blank one); so is a blank page written blank again.
+ * the record holds none of it (a new one: `cat >` lands an empty file before its text), with its
+ * drawing not reached yet (`undrawn`). A script that opened it for writing and died, or is still
+ * between its open and its write; never a wish, and never a page: what comes after it is the
+ * page's make. A page with a body and nothing in it is a page (a blank one); so is a blank page
+ * written blank again.
  */
 export const unfinishedWrite = (file: string, text: string, held: Held | undefined): boolean =>
   ["screen", "part"].includes(designFileKind(file)) &&
   (cutOpen(text) ||
     (held === undefined || held.id === null
-      ? !/<body[\s>]/iu.test(text)
+      ? undrawn(file, text)
       : held.ids.length > 0 && idsOf(text, "written").size === 0));
+
+/**
+ * Whether a new file's text stops before its drawing: a page's before its body. A part has none (the
+ * guide's is one `<template>`, an older one its elements alone): it stops before its template's
+ * end, or holds nothing.
+ */
+const undrawn = (file: string, text: string): boolean =>
+  designFileKind(file) !== "part"
+    ? !/<body[\s>]/iu.test(text)
+    : /<template[\s>]/iu.test(text)
+      ? !/<\/template\s*>/iu.test(text)
+      : text.trim() === "";
 
 /**
  * Whether a text ends inside a tag (its end is the first `>` outside quotes), a comment, or the

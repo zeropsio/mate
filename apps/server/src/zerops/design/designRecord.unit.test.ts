@@ -293,7 +293,7 @@ describe("a design's record beside its folder", () => {
 });
 
 // witness: apps/server/src/zerops/design/designRecord.ts |     ? !/<body[\s>]/iu.test(text) →     ? false
-it("DG-UNFINISHED: A page an agent's write left with no element in it, where the record holds one with elements or holds none of it (a new page), is an unfinished write, never a wish: an empty file, a newline, a head without a body; a page with any element, a file that is no page, a page the record holds with no element, and a new page with a body and nothing in it (a blank page) are writes as any; breaks: an agent's script opens the page for writing and dies, the empty file stands, and nothing more the person draws there is ever saved; or a new page's empty file is made a page whose later text folds to nothing", () => {
+it("DG-UNFINISHED: A page an agent's write left with no element in it, where the record holds one with elements or holds none of it (a new page), is an unfinished write, never a wish: an empty file, a newline, a head without a body; a page with any element, a file that is no page, a page the record holds with no element, a new page with a body and nothing in it (a blank page) and a new component, which has no body, once its template ends are writes as any; breaks: an agent's script opens the page for writing and dies, the empty file stands, and nothing more the person draws there is ever saved; or a new page's empty file is made a page whose later text folds to nothing", () => {
   const page = { id: "h1", ids: ["c:1:0", "c:1:1"] };
   const left = (
     file: string,
@@ -317,8 +317,15 @@ it("DG-UNFINISHED: A page an agent's write left with no element in it, where the
         '<!doctype html>\n<html>\n<body class="relative">\n</body>\n</html>\n',
         undefined,
       ),
+      left("parts/day-pass.html", "", undefined),
+      left("parts/day-pass.html", '<template name="Day pass">\n  <p>One day</p>\n', undefined),
+      left("parts/day-pass.html", "<template>\n  <p>One day</p>\n</template>\n", undefined),
+      left("parts/day-pass.html", "<p>One day</p>\n", undefined),
     ],
-    [true, true, true, false, false, false, true, true, true, false, false],
+    [
+      ...[true, true, true, false, false, false, true, true, true, false, false],
+      ...[true, true, false, false],
+    ],
   );
 });
 
