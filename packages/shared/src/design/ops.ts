@@ -2175,12 +2175,6 @@ const wordsOfIn = (runs: ReadonlyArray<WordRun>, id: Id): ReadonlyArray<WordRun>
  */
 export function lineChangedBy(undone: OpStep, holder: OpStep): Id | undefined {
   const made = new Set(undone.ops.flatMap((op) => (op.op === "insert" ? insertedIds(op) : [])));
-  // Words it typed, written over by the holder's typing on the same line: that line.
-  if (made.size === 0) {
-    const typed = (op: Op) => (op.op === "runs" || op.op === "text" ? [op.id] : []);
-    const lines = new Set(undone.ops.flatMap(typed));
-    return holder.ops.flatMap(typed).find((id) => lines.has(id));
-  }
   if (holder.ops.some((op) => "id" in op && typeof op.id === "string" && made.has(op.id)))
     return undefined;
   for (const op of holder.ops) {
@@ -2213,10 +2207,7 @@ function heldOf(
   const held = new Map<string, Stamp>();
   const putting = (step: OpStep) =>
     step.ops.flatMap((op, at) =>
-      (op.op === "insert" || op.op === "make" || op.op === "runs" || op.op === "text") &&
-      cancelled(step, at)
-        ? [at]
-        : [],
+      (op.op === "insert" || op.op === "make") && cancelled(step, at) ? [at] : [],
     );
   const taking = steps.filter((step) => putting(step).length > 0 && taken.has(stepKey(step)));
   if (taking.length === 0) return held;
@@ -2265,38 +2256,12 @@ function heldOf(
   const stands = (make: OpStep) =>
     make.ops.some((op, at) => op.op === "make" && !cancelled(make, at));
   const madeSince = (page: OpStep, step: OpStep) => madeOn(step, makes, stands) !== page;
-  // The words a taken-back typing brought into its element (`typedOver`): what another's later
-  // typing there may write over.
-  const wordsOf = (op: Op): ReadonlyArray<string> =>
-    op.op === "runs" ? wordsIn(op.to) : op.op === "text" ? wordsIn([op.to]) : [];
-  const brought = taking.flatMap((step) =>
-    step.ops.flatMap((op, at) => {
-      if ((op.op !== "runs" && op.op !== "text") || !cancelled(step, at)) return [];
-      const had = new Set(op.op === "runs" ? wordsIn(op.from) : wordsIn([op.from]));
-      const words = new Set(wordsOf(op).filter((word) => !had.has(word)));
-      return words.size === 0 ? [] : [{ key: stepKey(step), id: op.id, words }];
-    }),
-  );
-  /** A typing that writes over words a taken-back typing brought: that one stays whole under it. */
-  const typedOver = (step: OpStep, op: Op, at: number) => {
-    if (op.op !== "runs" && op.op !== "text") return;
-    const from = op.op === "runs" ? wordsIn(op.from) : wordsIn([op.from]);
-    const to = new Set(wordsOf(op));
-    for (const one of brought)
-      if (
-        one.id === op.id &&
-        one.key !== stepKey(step) &&
-        from.some((word) => one.words.has(word) && !to.has(word))
-      )
-        add(one.key, step, at);
-  };
   for (const step of steps) {
     if (!later(step, oldest)) continue;
     const own = stepKey(step);
     const pages = madeFiles.get(step.file) ?? [];
     step.ops.forEach((op, at) => {
       if (op.op === "undo" || saysNothing(op)) return;
-      typedOver(step, op, at);
       if (keepsAPage(op))
         for (const page of pages)
           if (stepKey(page) !== own && !madeSince(page, step)) add(stepKey(page), step, at);
