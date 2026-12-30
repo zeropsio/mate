@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { ConversationId, wakeId, type Principal } from "@t3tools/contracts";
+import { ConversationId, SessionId, wakeId, type Principal } from "@t3tools/contracts";
 import type { Command, EffectDraft } from "./command.ts";
 import { HELD_FOR_SEND } from "./state.ts";
 import {
@@ -56,6 +56,22 @@ const sendText = (scene: { readonly effects: ReadonlyArray<EffectDraft> }) =>
 const dueLostWork = (
   wakes: ReadonlyArray<{ readonly kind: string; readonly dueAt: number | null }>,
 ) => wakes.filter((wake) => wake.kind === "lost-work" && wake.dueAt !== Number.MAX_SAFE_INTEGER);
+
+// witness: apps/server/src/engine/domain/decide.lostWork.ts | if (notes.length === 0 || !hearsWhere(run)) return words; → if (notes.length === 0 || run.maintenance) return words;
+it("ED-COMMAND-NOTE: A slash command goes to the agent alone, and a note of lost work it finds waiting reaches the agent after it; breaks: the command arrives as ordinary words, or the agent never hears that its work was stopped", () => {
+  const command = [
+    ...running,
+    work("w1", SLEEP),
+    send("/compact"),
+    ended(1),
+    exited(["w1", SLEEP]),
+    prepared(2),
+    opened(2, { session: "s2" }),
+  ];
+  expect(sendText(play(command))).toEqual(["/compact"]);
+  const over = [...command, sent(2), { ...ended(2), sessionId: SessionId.make("s2") } as Command];
+  expect(play(over).state.wakes[lostWakeId]).toMatchObject({ dueAt: T0 });
+});
 
 // witness: apps/server/src/engine/domain/decide.lostWork.ts | if (crewCarriesOn(b.state)) return; → if (crewCarriesOn(b.state) && latest?.principal.kind === "crew") return;
 it("ED83: Work its session lost wakes the Mate once, naming the work, and wakes no turn where its crew carries the task on", () => {

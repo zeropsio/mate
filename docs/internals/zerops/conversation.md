@@ -19,6 +19,9 @@ where a test sentence names that row, and updates the row in the same commit.
 
 ## Rules, newest first
 
+- A slash command reaches the agent alone: the brief for an agent that takes over and a note of lost
+  work wait for the message after it (`hearsWhere`). _Why:_ words before it make it ordinary words,
+  so Compact context after a switch started work. _Held by:_ ED-COMMAND-BRIEF, ED-COMMAND-NOTE.
 - Messages said in one turn keep each picture and file by its own words: joined, or said again before
   a new one, they are numbered on through the turn (`joinedMessages`). A label in the words a brief
   quotes names no picture of the message after it. _Why:_ every message counts its pictures from one.

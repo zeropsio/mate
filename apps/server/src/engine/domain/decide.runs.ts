@@ -409,11 +409,11 @@ export const prepareSession = (b: StepBuilder): void => {
 
 /**
  * The brief goes before a run's message until a run starts with it (`BriefGiven`): a send cut or
- * refused goes again with it. A maintenance run carries none, as with the lost-work note.
+ * refused goes again with it. A slash command and maintenance carry none (`hearsWhere`).
  */
 const withBrief = (b: StepBuilder, run: RunRecord, text: string): string => {
   const brief = b.state.brief ?? null;
-  if (brief === null || brief === "due" || run.maintenance) return text;
+  if (brief === null || brief === "due" || !told.hearsWhere(run)) return text;
   return `${brief.text}\n\n${text}`;
 };
 
@@ -692,7 +692,7 @@ export const markStarted = (
     brief !== null &&
     brief !== "due" &&
     delivery === "delivered" &&
-    !run.maintenance &&
+    told.hearsWhere(run) &&
     needsPrepare(run)
   ) {
     b.emit({ _tag: "BriefGiven", runId: run.id });

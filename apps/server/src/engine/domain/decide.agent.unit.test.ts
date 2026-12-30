@@ -275,6 +275,33 @@ it("ED137: The agent that takes a started conversation over is sent a brief of t
   ]);
 });
 
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (brief === null || brief === "due" || !told.hearsWhere(run)) return text; → if (brief === null || brief === "due" || run.maintenance) return text;
+it("ED-COMMAND-BRIEF: A slash command to the agent that takes a conversation over goes alone, and the brief waits for the next message; breaks: Compact context after a switch starts ordinary work, or the new agent never hears what was said before it", () => {
+  const compact = [
+    ...started,
+    choose("codex", "codex"),
+    send("/compact"),
+    prepared(2),
+    sessionClosed(),
+    settled(r(2), "session.open", {
+      kind: "ok",
+      value: {
+        sessionId: "s2",
+        driver: "codex",
+        model: "m2",
+        nativeRef: "native-2",
+        capabilities: { steer: false },
+        requestedModel: "m2",
+        instanceId: "codex",
+        brief: "Person: go",
+      },
+    }),
+  ];
+  expect(play(compact).effects).toMatchObject([{ payload: { text: "/compact" } }]);
+  const next = [...compact, sentTurn(2), turnEndedOn("s2", 2), send("next"), prepared(3)];
+  expect(play(next).effects).toMatchObject([{ payload: { text: "Person: go\n\nnext" } }]);
+});
+
 // witness: apps/server/src/engine/domain/evolve.ts | state.runs[event.runId]?.briefed === true ? "due" → state.runs[event.runId]?.briefed === true ? null
 it("ED-UNHEARD-BRIEF: A message that goes again because its agent showed nothing of it takes the brief it went with along; breaks: the agent that takes the conversation over answers it blind", () => {
   const taken = [...started, choose("codex", "codex"), send("next"), prepared(2), sessionClosed()];

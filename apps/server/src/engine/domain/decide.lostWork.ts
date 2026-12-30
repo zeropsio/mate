@@ -16,6 +16,7 @@ import {
   type RunRecord,
 } from "./state.ts";
 import { ENGINE, type StepBuilder, needsPrepare, type LostWork } from "./decide.step.ts";
+import { hearsWhere } from "./told.ts";
 
 /** How the note says a person's Stop ended the work: never a restart (Milo called it one). */
 export const BY_THE_PERSON = "by the person";
@@ -165,7 +166,7 @@ const noteStoppedWork = (b: StepBuilder, stopped: ReadonlyArray<LostWork>): void
  */
 export const withLostWorkNote = (b: StepBuilder, run: RunRecord, words: string): string => {
   const notes = workNotes(b);
-  if (notes.length === 0 || run.maintenance) return words;
+  if (notes.length === 0 || !hearsWhere(run)) return words;
   for (const wake of notes) {
     if (wake.dueAt !== HELD_FOR_SEND) rearmLostWork(b, wake, HELD_FOR_SEND);
   }
@@ -191,7 +192,7 @@ export const rearmLostWork = (
 
 /** A run that carried the note started: the agent has it. A self turn carried nothing. */
 export const spendLostWorkNote = (b: StepBuilder, run: RunRecord): void => {
-  if (run.maintenance || !needsPrepare(run)) return;
+  if (!hearsWhere(run) || !needsPrepare(run)) return;
   for (const wake of workNotes(b)) {
     b.emit({ _tag: "WakeCancelled", wakeId: wake.id, reason: "went with the run's message" });
   }
