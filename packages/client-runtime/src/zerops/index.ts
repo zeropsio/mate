@@ -41,7 +41,6 @@ export {
   type CanonicalGroup,
   type CanonicalGroupsOptions,
   formatMateFace,
-  heldGroupLabel,
   kindOfRole,
   readMateFace,
   readZeropsMembership,
@@ -67,11 +66,7 @@ export {
   type RecipeRuntime,
   type RecipeTier,
 } from "./recipeTier.ts";
-export {
-  isGenericPlatformError,
-  projectCreationOutcome,
-  type ZeropsProjectCreation,
-} from "./projectCreation.ts";
+export { projectCreationOutcome, type ZeropsProjectCreation } from "./projectCreation.ts";
 export {
   derivePublicRoutes,
   isPlatformSubdomain,
@@ -93,7 +88,7 @@ export {
   resolvePrimaryConversation,
   type ZeropsConversationCandidate,
 } from "@t3tools/shared/primaryConversation";
-export { defaultAgentForRole, type EnvironmentRecipeChoice } from "./createEnvironment.ts";
+export type { EnvironmentRecipeChoice } from "./createEnvironment.ts";
 export {
   activityPlaces,
   activityRanking,

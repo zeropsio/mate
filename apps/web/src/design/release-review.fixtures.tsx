@@ -79,8 +79,8 @@ const NOT_ROLLBACKER = {
 } as const;
 
 const LIMITED = {
-  gate: { allowed: false, reason: releasersOnly(2), refusedBy: "hq" },
-  permission: { allowed: false, reason: releasersOnly(2), refusedBy: "hq" },
+  gate: { allowed: false, reason: releasersOnly(2) },
+  permission: { allowed: false, reason: releasersOnly(2) },
 } as const;
 
 const RELEASE_ROWS = [
@@ -2035,15 +2035,12 @@ export const releaseReviewFixtures = {
   ),
   "rollback-no-access": withSession(<Rollback others={THEIRS} permission={NOT_ROLLBACKER} />),
   "rollback-limited": withSession(
-    <Rollback
-      others={THEIRS}
-      permission={{ allowed: false, reason: rollbackersOnly(2), refusedBy: "hq" }}
-    />,
+    <Rollback others={THEIRS} permission={{ allowed: false, reason: rollbackersOnly(2) }} />,
   ),
   "rollback-nobody": withSession(
     <Rollback
       others={{ kind: "nobody" }}
-      permission={{ allowed: false, reason: rollbackersOnly(1), refusedBy: "hq" }}
+      permission={{ allowed: false, reason: rollbackersOnly(1) }}
     />,
   ),
   "rolled-back": withSession(

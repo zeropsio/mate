@@ -43,16 +43,6 @@ type ZeropsProjectCreationOutcome =
     };
 
 /**
- * The sentence the platform gives when it has nothing to say: an internal
- * error with no cause. A row repeating it says nothing a person can act on.
- */
-const GENERIC_PLATFORM_ERROR_MESSAGE = "unexpected internal server error";
-
-export function isGenericPlatformError(message: string): boolean {
-  return message.trim().toLowerCase() === GENERIC_PLATFORM_ERROR_MESSAGE;
-}
-
-/**
  * What the process says. No process at all counts as running: the search
  * can answer before the platform has written the process it is about to run.
  */

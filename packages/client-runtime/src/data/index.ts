@@ -726,7 +726,6 @@ export { gitCredentials } from "./projections/gitCredentials.ts";
 export { makeVcsReads, makeVcsWire } from "./adapters/mateVcs.ts";
 export { mateVcs, type VcsKey } from "./projections/mateVcs.ts";
 
-export { creationHandoff } from "./projections/creationHandoff.ts";
 export { firstBuildProjectIds } from "./projections/firstBuild.ts";
 export {
   mateConversationEnvironment,

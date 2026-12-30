@@ -47,7 +47,6 @@ export {
 } from "./deployLog.ts";
 export {
   birthFaceOf,
-  birthIntentOf,
   heldOf,
   hqMateOffers,
   placedMenuRows,

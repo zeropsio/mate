@@ -28,7 +28,6 @@ it("ZV-RELEASER: Who may release or roll back Production is HQ's releaser for th
     {
       allowed: false,
       reason: "Your role does not allow releasing to Production.",
-      refusedBy: "hq",
     },
     undefined,
   ]);

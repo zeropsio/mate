@@ -51,7 +51,6 @@ export function releaserOf(
   return {
     allowed: false,
     reason: decisionWords(releaser, { mergers, nameOf }, verb),
-    refusedBy: "hq",
   };
 }
 

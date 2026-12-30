@@ -173,24 +173,6 @@ export function placeListing<
 }
 
 /**
- * Where a Mate born under intent `birthId` goes, and with which face (`HqBirth`): its application
- * and its face, while HQ holds the intent open — none once its attach closed it, or where HQ's
- * structure is not known.
- */
-export function birthIntentOf(
-  structure: {
-    readonly apps: ReadonlyArray<Pick<HqStructure["apps"][number], "id" | "births">>;
-  } | null,
-  birthId: string,
-): { readonly appId: string; readonly face: string } | undefined {
-  for (const app of structure?.apps ?? []) {
-    const birth = app.births?.find((entry) => entry.id === birthId);
-    if (birth !== undefined) return { appId: app.id, face: birth.face };
-  }
-  return undefined;
-}
-
-/**
  * The face picked for a Mate at its birth, by the project its open birth intent names: what it
  * wears until its attach records the face (a reload, or another browser, has no press to ask).
  * None where its birth recorded no face, or where HQ's structure is not known.
