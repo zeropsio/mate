@@ -90,16 +90,18 @@ const askFromNowOn = (root: string) => {
 export const lend = (root: string, loan: Loan): void => {
   NodeFS.writeFileSync(`${fileOf(root)}.new`, JSON.stringify(loan), { mode: 0o600 });
   askFromNowOn(root);
-  NodeFS.renameSync(`${fileOf(root)}.new`, fileOf(root));
   // One an earlier line left would replace it at the next start.
   dropLeft(root);
+  NodeFS.renameSync(`${fileOf(root)}.new`, fileOf(root));
 };
 
 /** Leaves a loan for the program's next start, which takes it together with what else was chosen. */
 export const leaveLoan = (root: string, loan: Loan): void => put(nextFile(root), loan);
+export const loanWaits = (root: string): boolean => NodeFS.existsSync(nextFile(root));
 export const dropLeft = (root: string): void => NodeFS.rmSync(nextFile(root), { force: true });
+/** One it leaves waiting lends nothing meanwhile (`waits`): what held before may be more than was said since. */
 export const takeLoan = (root: string): void => {
-  if (!NodeFS.existsSync(nextFile(root))) return;
+  if (!loanWaits(root)) return;
   try {
     // What was said there replaces the loan before it, also where it cannot be read.
     askFromNowOn(root);
@@ -117,6 +119,8 @@ export interface LoanOptions {
   readonly steady?: () => number;
   /** Someone else's look at it: only the program itself notes. */
   readonly notes?: boolean;
+  /** One said later still waits, so the one on the disk lends nothing. */
+  readonly waits?: boolean;
 }
 
 const UNREAD: Loan = { kind: "work", by: "", at: 0 };
@@ -129,6 +133,7 @@ export const makeLoan = (
     wall = Date.now,
     steady = () => performance.now(),
     notes = true,
+    waits = false,
   }: LoanOptions = {},
 ) => {
   let read: string | undefined | null = null;
@@ -182,6 +187,12 @@ export const makeLoan = (
     else if (now - loan.at > NEW_MS) last = loan.at;
     else note(now);
   };
+  const work = (now: number) => {
+    const first = last === undefined;
+    last = now;
+    // At once: a restart that knows of no work would leave it the whole day.
+    if (first) note(now);
+  };
   const look = (): number => {
     const words = wordsIn(fileOf(root));
     if (words !== read) take(words);
@@ -193,7 +204,7 @@ export const makeLoan = (
     if (now >= ends) {
       over = ends;
       note(now);
-    } else if (works()) last = now;
+    } else if (works()) work(now);
     if (over === undefined && now - notedAt >= NOTE_EVERY_MS) note(now);
     return now;
   };
@@ -209,6 +220,11 @@ export const makeLoan = (
     }
   };
 
+  if (waits) {
+    // Until the person lends it anew, which is another one on the disk.
+    read = wordsIn(fileOf(root));
+    over = 0;
+  }
   look();
   return {
     /** Whether the Mate may begin something here now. */
@@ -219,7 +235,7 @@ export const makeLoan = (
     /** The Mate just did something here. */
     worked: () => {
       const now = look();
-      if (over === undefined) last = now;
+      if (over === undefined && loan.kind === "work") work(now);
     },
     /** As the page and the sign say it: none of it changes while it holds. */
     now: (): ZeropsComputerLoan => {
@@ -256,7 +272,8 @@ export const makeLoan = (
 export type LoanHere = ReturnType<typeof makeLoan>;
 
 /** What a line pasted here finds. */
-export const loanIn = (root: string): ZeropsComputerLoan => makeLoan(root, { notes: false }).now();
+export const loanIn = (root: string): ZeropsComputerLoan =>
+  makeLoan(root, { notes: false, waits: loanWaits(root) }).now();
 /** The yes as it stands on the disk, to see whether another one came meanwhile. */
 export const loanWords = (root: string): string | undefined => wordsIn(fileOf(root));
 

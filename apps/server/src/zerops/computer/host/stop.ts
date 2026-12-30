@@ -42,7 +42,7 @@ interface Lent {
   readonly on: (event: "close", gone: () => void) => unknown;
 }
 
-export const makeStop = (root: string, loan?: Pick<LoanHere, "open" | "worked">) => {
+export const makeStop = (root: string, loan?: Pick<LoanHere, "open">) => {
   let held = stoppedIn(root);
   /** Pressed at this computer itself. */
   let here = wordsIn(root)?.endsWith(HERE) === true;
@@ -62,14 +62,10 @@ export const makeStop = (root: string, loan?: Pick<LoanHere, "open" | "worked">)
     /** The Stop that holds; nothing while the Mate may work. */
     held: () => held,
     here: () => held !== undefined && here,
-    /** Taken as a request comes in, asked again right where it would act: what may is work of the Mate's. */
+    /** Taken as a request comes in, asked again right where it would act. */
     admit: (): (() => boolean) => {
       const at = held === undefined && isLent() ? presses : undefined;
-      return () => {
-        const may = held === undefined && at === presses && isLent();
-        if (may) loan?.worked();
-        return may;
-      };
+      return () => held === undefined && at === presses && isLent();
     },
     /** What holds now, in words for the Mate; the person's Stop first. */
     why: (): string | undefined =>

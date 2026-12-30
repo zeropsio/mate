@@ -8,7 +8,7 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeZlib from "node:zlib";
 
-import { afterEach, beforeAll, expect, it } from "@effect/vitest";
+import { afterEach, beforeAll, expect, it, vi } from "@effect/vitest";
 import type { ZeropsComputerLevel } from "@t3tools/contracts";
 import * as NodePty from "node-pty";
 import { build } from "vite-plus";
@@ -42,7 +42,7 @@ import { keepYes, levelIn } from "./level.ts";
 import { LOAN_MOST_MS, loanIn, lend } from "./loan.ts";
 import { LEFT_FOR_GOOD } from "./service.ts";
 import { writeSettings } from "./settings.ts";
-import { partsIn } from "./sign.ts";
+import { partsIn, saysLoan } from "./sign.ts";
 import { digestOf } from "./update.ts";
 
 const repository = NodeURL.fileURLToPath(new URL("../../../../../../", import.meta.url));
@@ -908,6 +908,7 @@ const isOver = async (session: Session) => {
   throw new Error("The loan never ended");
 };
 
+// witness: apps/server/src/zerops/computer/host/main.ts | if (first === "get" && url.searchParams.has("shown")) { → if (first === "get" && url.searchParams.has("shown") && hand) { return forward(hand, stream, headers);
 // witness: apps/server/src/zerops/computer/host/main.ts | const lookAtLoan = () => { → const lookAtLoan = () => { if (!loan.open()) void runs.stopEach(OVER_WORDS);
 // witness: apps/server/src/zerops/computer/host/stop.ts | if (before && !wasLent) for → if (false) for
 it("YC-LOANEND: At the end of a loan what runs goes on and its result waits, a file on its way replaces nothing, all else is refused, and the connection stays until the person lends it again there; breaks: an hour of work is killed at the end, half a file stands in place, or the computer is gone from the list", async () => {
@@ -936,6 +937,10 @@ it("YC-LOANEND: At the end of a loan what runs goes on and its result waits, a f
   expect(await refusal(runs(session, "true"))).toMatchObject(refused);
   expect(await refusal(output(session, id))).toMatchObject(refused);
   expect(await refusal(ask(session, "GET", "/list"))).toMatchObject(refused);
+  // Also the picture a page asks for by itself.
+  expect(await refusal(ask(session, "GET", "/get?path=work/plan.txt&shown=1"))).toMatchObject(
+    refused,
+  );
   expect((await stateOf(session)).runs.map((one) => one.id)).toEqual([id]);
   await new Promise((resolve) => setTimeout(resolve, 4_000));
   expect(NodeFS.existsSync(NodePath.join(mac.root, "settings.json"))).toBe(true);
@@ -948,6 +953,28 @@ it("YC-LOANEND: At the end of a loan what runs goes on and its result waits, a f
   expect(pressed.stdout).toContain("can use");
   expect(await output(session, id)).toEqual({ said: "done", end: { code: 0 } });
 }, 60_000);
+
+// witness: apps/server/src/zerops/computer/host/main.ts | if (asked.seconds > 0 && !may()) → if (asked.seconds > 0 && !acts())
+it("YC-LOANIDLE: Reading what a run left is work of the Mate's, a page's own picture and a go-ahead that is renewed are none; breaks: a loan nobody works in never ends, or one lent to fetch a result stays for the day", async () => {
+  const mac = computer("programs");
+  lend(mac.root, { kind: "always", by: "eva", at: 5 });
+  void mac.start();
+  const before = await mac.link();
+  const { id } = await runs(before, "echo done");
+  await output(before, id);
+  NodeFS.writeFileSync(NodePath.join(mac.workspace, "a.txt"), "a");
+  await mac.stop();
+  lend(mac.root, { kind: "work", by: "eva", at: Date.now() });
+  void mac.start();
+  const session = await mac.link();
+  const last = () =>
+    JSON.parse(NodeFS.readFileSync(NodePath.join(mac.root, "loan-used.json"), "utf8")).last;
+  await askJson(session, "POST", "/hands", { by: "chat", seconds: 60, ago: 0 });
+  await ask(session, "GET", "/get?path=a.txt&shown=1");
+  expect(last()).toBeUndefined();
+  expect((await output(session, id)).said).toBe("done");
+  expect(last()).toBeGreaterThan(0);
+});
 
 // witness: apps/server/src/zerops/computer/host/loan.ts | if (loan.kind === "work") return !unkept; →
 it("YC-LOANLESS: Its Mate makes a loan shorter and never longer, also by asking twice or by any word a computer is lent with; breaks: a Mate keeps a computer for ever that was lent for one piece of work", async () => {
@@ -1006,6 +1033,35 @@ it("YC-LOANASKED: A line that says no length asks for one in the terminal, takes
   expect(await line.ended).toMatchObject({ code: 0, said: expect.stringContaining("Connected.") });
   expect(loanIn(mac.root)).toMatchObject({ kind: "work" });
   expect(loanIn(mac.root).over).toBeUndefined();
+}, 60_000);
+
+// witness: apps/server/src/zerops/computer/host/main.ts | !stays && answered !== undefined && may.level → answered !== undefined && may.level
+it("YC-LOANSTAYS: A new length alone leaves the Mate's work and what it may do as they are, and where one part can't be saved nothing is lent; breaks: the terminal says the disk is full after it lent the computer, or lends it for ever and says it did not", async () => {
+  const { mac, session, code } = await overVpn();
+  lend(mac.root, { kind: "work", by: "eva", at: Date.now() });
+  const { id } = await runs(session, "sleep 30");
+  // By what it says there a line knows that its program holds to a loan.
+  await vi.waitFor(() => expect(saysLoan(mac.root)).toBe(true), 10_000);
+  const pastes = async () => {
+    const line = await mac.opens("for=always", code);
+    await line.shows("For how long: always");
+    line.presses();
+    return line.ended;
+  };
+  // One left there that can't be taken away.
+  const chosen = NodePath.join(mac.root, "chosen.json");
+  NodeFS.mkdirSync(NodePath.join(chosen, "x"), { recursive: true });
+  expect((await pastes()).said).toContain("nothing was lent");
+  expect(loanIn(mac.root).kind).toBe("work");
+  NodeFS.rmSync(chosen, { recursive: true });
+  const { code: ended, said } = await pastes();
+  expect([ended, said.includes("Always"), said.includes("couldn't save")]).toEqual([
+    0,
+    true,
+    false,
+  ]);
+  expect(loanIn(mac.root).kind).toBe("always");
+  expect((await stateOf(session)).runs.map((one) => one.id)).toEqual([id]);
 }, 60_000);
 
 // witness: apps/server/src/zerops/computer/host/main.ts | return end(`${NOT_LENT} → console.log(`${NOT_LENT}

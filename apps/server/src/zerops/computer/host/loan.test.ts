@@ -8,7 +8,16 @@ import { afterEach, expect, it, vi } from "@effect/vitest";
 
 import { OVER_WORDS, STOPPED_WORDS } from "../wire.ts";
 import { readConnecting } from "./connect.ts";
-import { leaveLoan, lend, LOAN_MOST_MS, LOAN_QUIET_MS, makeLoan, takeLoan } from "./loan.ts";
+import {
+  leaveLoan,
+  lend,
+  LOAN_MOST_MS,
+  LOAN_QUIET_MS,
+  loanIn,
+  loanWaits,
+  makeLoan,
+  takeLoan,
+} from "./loan.ts";
 import { programRuns, writePid } from "./service.ts";
 import { writeSettings } from "./settings.ts";
 import { makeStop } from "./stop.ts";
@@ -81,6 +90,34 @@ it("YC-LOANDAY: Work that never pauses holds a loan for a day and no longer, and
   mac.passes(1);
   expect(loan.open()).toBe(false);
   expect(loan.now()).toMatchObject({ until: START + LOAN_MOST_MS, over: START + LOAN_MOST_MS });
+});
+
+// witness: apps/server/src/zerops/computer/host/loan.ts | if (first) note(now); → void first;
+it("YC-LOANFIRST: The first work of a loan is known to a program that starts again right after it; breaks: an update seconds after the first command leaves the computer lent for the whole day", () => {
+  const mac = computer();
+  mac.lends("work");
+  mac.starts().worked();
+  mac.passes(1_000);
+  const loan = mac.starts();
+  mac.passes(LOAN_QUIET_MS);
+  expect(loan.open()).toBe(false);
+});
+
+// witness: apps/server/src/zerops/computer/host/loan.ts | if (waits) { → if (false) {
+it("YC-LOANWAITS: Where the disk does not take what the person said last, nothing is lent until they lend it again; breaks: the Mate gets programs for ever that were lent for one piece of work", () => {
+  const mac = computer();
+  mac.lends("always");
+  leaveLoan(mac.root, { kind: "work", by: "eva", at: mac.time.wall });
+  NodeFS.chmodSync(mac.root, 0o500);
+  takeLoan(mac.root);
+  const loan = makeLoan(mac.root, { waits: loanWaits(mac.root) });
+  const before = [loan.open(), loanIn(mac.root).over];
+  NodeFS.chmodSync(mac.root, 0o700);
+  expect(before).toEqual([false, 0]);
+  expect(loan.shorten()).toBe(true);
+  expect(loan.open()).toBe(false);
+  lend(mac.root, { kind: "always", by: "eva", at: mac.time.wall + 1 });
+  expect([loan.open(), loanWaits(mac.root)]).toEqual([true, false]);
 });
 
 // witness: apps/server/src/zerops/computer/host/loan.ts | if (now.wall < expected - SLACK_MS) → if (false)

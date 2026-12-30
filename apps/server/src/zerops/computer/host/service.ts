@@ -43,8 +43,13 @@ export const writePid = (root: string, name: "run" | "supervise") => {
   const mark = () => NodeFS.writeFileSync(file, `${process.pid} ${Date.now()}`);
   mark();
   setInterval(() => {
-    const { pid, since } = markIn(file);
-    if (pid === process.pid && since <= startedAt()) mark();
+    try {
+      const { pid, since } = markIn(file);
+      if (pid === process.pid && since <= startedAt()) mark();
+    } catch (error) {
+      // A full disk ends nothing that runs; the next look tries again.
+      console.error(error);
+    }
   }, MARK_EVERY_MS).unref();
 };
 
@@ -200,7 +205,7 @@ export const KEEPER = "keeper";
  * this file and of `macApp.ts`. Each project updates on its own, so the keeper is the newest one that
  * any of them brought. It takes over at the next sign-in: a restart now would end what every Mate runs.
  */
-const KEEPER_VERSION = 3;
+const KEEPER_VERSION = 4;
 
 /** What the app starts in a folder (`connector/launcher.c`), whichever Node.js that is now. */
 const nodeLink = (root: string) => NodePath.join(root, "node");
@@ -420,17 +425,19 @@ export const placeCommand = (service: Service): void => {
   NodeFS.writeFileSync(commandFile(), words, { mode: 0o755 });
 };
 
-/** What stands in a program that knows the command: one from before it, not updated yet, is left out. */
-const KNOWS_COMMAND = "mate-connector go-on";
+/** What stands in a program that knows the command, the newest first: one not updated yet knows less of it. */
+const KNOWS_COMMAND = ["mate-connector lend", "mate-connector go-on"];
 export const commandWords = (node: string, folder: string): string => {
   const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
   return [
     "#!/bin/sh",
     COMMAND_MARK,
     // Any project's program does: one of them may leave this computer meanwhile.
-    `for program in ${quoted(folder)}/*/program.mjs; do`,
-    `  grep -qF '${KNOWS_COMMAND}' "$program" 2>/dev/null || continue`,
-    `  exec ${quoted(node)} "$program" here ${quoted(folder)} "$@"`,
+    `for knows in ${KNOWS_COMMAND.map(quoted).join(" ")}; do`,
+    `  for program in ${quoted(folder)}/*/program.mjs; do`,
+    `    grep -qF "$knows" "$program" 2>/dev/null || continue`,
+    `    exec ${quoted(node)} "$program" here ${quoted(folder)} "$@"`,
+    "  done",
     "done",
     "echo 'No Mate here can be asked this way. Stop it in Your computers in Mate.' >&2",
     "exit 1",

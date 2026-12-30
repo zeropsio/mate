@@ -128,6 +128,7 @@ import {
   type LoanKind,
   loanWords,
   makeLoan,
+  loanWaits,
   takeLoan,
 } from "./loan.ts";
 import {
@@ -340,7 +341,7 @@ const run = async (root: string): Promise<void> => {
   const way = makeWay({ root, system: SYSTEM, from: settings.from });
   /** Something of the Mate's runs here or is on its way. */
   let goes = () => false;
-  const loan = makeLoan(root, { works: () => goes() });
+  const loan = makeLoan(root, { works: () => goes(), waits: loanWaits(root) });
   const stop = makeStop(root, loan);
   const goAhead = makeGoAhead();
   const screen = screenOf(settings.project);
@@ -546,6 +547,7 @@ const run = async (root: string): Promise<void> => {
     const now = JSON.stringify(loan.now());
     if (now === lent) return;
     lent = now;
+    if (loan.open()) unlent = false;
     changed();
   };
   /** What the person pressed on this computer itself. */
@@ -745,6 +747,12 @@ const run = async (root: string): Promise<void> => {
     const goesOn = stop.admit();
     /** Whether the Mate may run or open something here, read from the disk each time it is asked. */
     const may = () => goesOn() && level.now() !== "files";
+    /** The same right where the Mate acts, which is work of its own: to ask alone is none. */
+    const acts = (mayNow = may) => {
+      const now = mayNow();
+      if (now) loan.worked();
+      return now;
+    };
     const refuse = () =>
       answer(
         stream,
@@ -761,9 +769,12 @@ const run = async (root: string): Promise<void> => {
     }
     if (first === "copy" || first === "get" || first === "list") {
       if (hand === undefined) return answer(stream, "Not ready.", 503);
-      // The person's own page still shows them what was made.
-      if (first !== "get" || !url.searchParams.has("shown")) {
-        if (!goesOn()) return refuse();
+      // The person's own page still shows them what was made after a Stop, and is no work of the Mate's.
+      if (first === "get" && url.searchParams.has("shown")) {
+        if (!loan.open()) return answer(stream, OVER_WORDS, STOPPED);
+        stop.lend(stream, true);
+      } else {
+        if (!acts(goesOn)) return refuse();
         stop.lend(stream);
       }
       return forward(hand, stream, headers);
@@ -838,7 +849,7 @@ const run = async (root: string): Promise<void> => {
     }
     if (route === "POST /runs") {
       const asked = await readJson<{ line: string; copy?: string; label?: string }>(stream);
-      if (!may()) return refuse();
+      if (!acts()) return refuse();
       const cwd = folderOf(asked.copy);
       return answer(stream, {
         id: runs.start({ line: asked.line, cwd, label: asked.label }),
@@ -849,6 +860,7 @@ const run = async (root: string): Promise<void> => {
     if (route === "GET /runs") {
       // Read also after a Stop, whose end is in it.
       if (!loan.open()) return answer(stream, OVER_WORDS, STOPPED);
+      loan.worked();
       stop.lend(stream, true);
       stream.respond({ ":status": 200 });
       await runs.follow(id, Number(url.searchParams.get("from") ?? 0), stream);
@@ -857,7 +869,7 @@ const run = async (root: string): Promise<void> => {
     }
     if (route === "DELETE /runs") return answer(stream, runs.stop(id));
     if (route === "PUT /runs" && part === "input") {
-      if (!may()) return refuse();
+      if (!acts()) return refuse();
       stop.lend(stream);
       const input = runs.input(id);
       if (input !== undefined) stream.pipe(input);
@@ -879,7 +891,7 @@ const run = async (root: string): Promise<void> => {
         pictures?: boolean;
         by?: string;
       }>(stream);
-      if (!may()) return refuse();
+      if (!acts()) return refuse();
       stream.respond({ ":status": 200 });
       if (apps === undefined) {
         stream.write(
@@ -889,13 +901,13 @@ const run = async (root: string): Promise<void> => {
         return;
       }
       return first === "open"
-        ? apps.open(folderOf(asked.copy), asked.app ?? "", stream, may, asked.by)
+        ? apps.open(folderOf(asked.copy), asked.app ?? "", stream, acts, asked.by)
         : apps.device(
             asked.words ?? [],
             folderOf(asked.copy),
             asked.pictures === true,
             stream,
-            may,
+            acts,
             asked.by,
           );
     }
@@ -920,7 +932,7 @@ const run = async (root: string): Promise<void> => {
     if (route === "GET /window") {
       // The Mate's own look at it is work with it.
       const own = url.searchParams.has("own");
-      if (own && !may()) return refuse();
+      if (own && !acts()) return refuse();
       if (own) apps?.work();
       const no = own ? apps?.refused() : undefined;
       if (no !== undefined) return answer(stream, no, STOPPED);
@@ -1328,13 +1340,16 @@ const connect = async (given: Connecting): Promise<void> => {
       continue;
     }
     // Whole, as the question said it, and first: nothing an earlier line left may outlive it.
+    // One that stays at its work keeps what it may do, and no start comes to take a choice.
     const said =
-      answered !== undefined && may.level !== "before"
+      !stays && answered !== undefined && may.level !== "before"
         ? saidYes({ level: may.level, apps: may.apps }, { by: account, at: Date.now() })
         : chosen;
     try {
-      if (lends !== undefined) (stays ? lend : leaveLoan)(root, lends);
+      if (lends !== undefined && !stays) leaveLoan(root, lends);
       if (answered !== undefined || said !== undefined) leaveChosen(root, said);
+      // Last, for it holds at once.
+      if (lends !== undefined && stays) lend(root, lends);
     } catch (error) {
       console.error(error);
       tryWrite(() => dropLeft(root));

@@ -282,7 +282,11 @@ export const make = (options: ZeropsComputersOptions) =>
         Effect.gen(function* () {
           let window: { readonly app: string; readonly fiber: Fiber.Fiber<unknown> } | undefined;
           let shown:
-            | { readonly items: ReadonlyArray<HostMade>; readonly fiber: Fiber.Fiber<unknown> }
+            | {
+                readonly items: ReadonlyArray<HostMade>;
+                readonly over: boolean;
+                readonly fiber: Fiber.Fiber<unknown>;
+              }
             | undefined;
           yield* Stream.runForEach(link.states, (state) =>
             Effect.gen(function* () {
@@ -321,10 +325,14 @@ export const make = (options: ZeropsComputersOptions) =>
                   ),
                 };
               }
-              if (!NodeUtil.isDeepStrictEqual(shown?.items, state.made)) {
+              // A computer whose loan is over hands out no picture; lent again it has those it owes.
+              const over = state.computer.loan?.over !== undefined;
+              const owes = shown?.over === true && !over;
+              if (owes || !NodeUtil.isDeepStrictEqual(shown?.items, state.made)) {
                 if (shown !== undefined) yield* Fiber.interrupt(shown.fiber);
                 shown = {
                   items: state.made,
+                  over,
                   fiber: yield* Effect.forkScoped(
                     whileLookedAt(
                       showMade(id, link, state.made),
@@ -636,11 +644,15 @@ const readPicture = async (session: Session, path: string, side: number): Promis
 };
 
 /** A picture drawn small; one that is no picture, or half written, is shown by its name. */
-const drawPreview = async (session: Session, path: string): Promise<string | undefined> => {
+const drawPreview = async (
+  session: Session,
+  path: string,
+): Promise<string | "refused" | undefined> => {
   try {
     return await readPicture(session, path, PREVIEW_SIDE);
-  } catch {
-    return undefined;
+  } catch (error) {
+    // Another time the computer may hand it out.
+    return error instanceof ComputerAnswer ? "refused" : undefined;
   }
 };
 
@@ -734,7 +746,11 @@ export const layer = Layer.effect(
               preview: (item) =>
                 Effect.promise(async () => {
                   const key = `${id}\n${item.path}\n${item.at}\n${item.size}`;
-                  if (!previews.has(key)) previews.set(key, await drawPreview(session, item.path));
+                  if (!previews.has(key)) {
+                    const drawn = await drawPreview(session, item.path);
+                    if (drawn === "refused") return undefined;
+                    previews.set(key, drawn);
+                  }
                   for (const old of [...previews.keys()].slice(0, previews.size - PREVIEWS_KEPT)) {
                     previews.delete(old);
                   }

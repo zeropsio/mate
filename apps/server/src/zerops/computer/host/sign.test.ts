@@ -108,13 +108,17 @@ it("YS-GOONONE: In a terminal only the Mate that is named goes on; breaks: a per
 // witness: apps/server/src/zerops/computer/host/service.ts | || continue` → || true`
 it("YS-COMMANDKNOWS: The command on a Linux computer asks a program that knows it; breaks: one connector not updated yet comes first and nobody can be stopped there", () => {
   const folder = folderOf({
-    A: "process.exit(64);",
-    B: 'console.log(["mate-connector go-on", ...process.argv.slice(2)].join("|"));',
+    A: 'if ("mate-connector go-on") process.exit(64);',
+    B: 'console.log(["mate-connector lend", ...process.argv.slice(2)].join("|"));',
+    C: "process.exit(64);",
   });
   const file = NodePath.join(folder, "mate-connector");
   NodeFS.writeFileSync(file, commandWords(process.execPath, folder));
-  const said = NodeChildProcess.spawnSync("/bin/sh", [file, "stop"], { encoding: "utf8" });
-  expect(said.stdout).toBe(`mate-connector go-on|here|${folder}|stop\n`);
+  const asks = () => NodeChildProcess.spawnSync("/bin/sh", [file, "stop"], { encoding: "utf8" });
+  expect(asks().stdout).toBe(`mate-connector lend|here|${folder}|stop\n`);
+  // Where none knows the newest of it, one that knows less still stops.
+  NodeFS.rmSync(NodePath.join(folder, "B"), { recursive: true });
+  expect(asks().status).toBe(64);
 });
 
 // witness: apps/server/src/zerops/computer/host/sign.ts | holder !== undefined && → true &&

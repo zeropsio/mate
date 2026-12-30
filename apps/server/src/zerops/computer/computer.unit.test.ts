@@ -50,6 +50,7 @@ import {
   forward,
   hasEnd,
   headLine,
+  type HostState,
   landsAt,
   makeSilence,
   makePieceReader,
@@ -1398,6 +1399,54 @@ it.live(
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputers.ts | const owes = shown?.over === true && !over; → const owes = false;
+it.effect(
+  "YC-LOANPICTURES: What was made while the loan was over is asked for once more when the person lends the computer again; breaks: a finished picture stands as a bare name for good",
+  () =>
+    Effect.gen(function* () {
+      const reads = yield* Queue.unbounded<string>();
+      const states = yield* Queue.unbounded<HostState>();
+      const says = (over?: number): HostState => ({
+        computer: {
+          ...kept.computer,
+          loan: { kind: "work", by: "eva", at: 1, ...(over === undefined ? {} : { over }) },
+        },
+        runs: [],
+        made: [{ path: "a.png", name: "a.png", kind: "picture", at: 1, size: 1 }],
+        inUse: false,
+        program: "x",
+      });
+      const service = yield* make({
+        connect: connectLines("P1", "zcp"),
+        readKept: Effect.succeed({ computers: [kept], unreadable: false }),
+        noteKey: () => Effect.void,
+        entry: {
+          shown: Effect.undefined,
+          changes: Stream.empty,
+          letIn: () => Effect.undefined,
+          refuse: () => Effect.undefined,
+        },
+        watch: Effect.succeed({ next: Effect.never }),
+        openLink: () =>
+          Effect.succeed({
+            states: Stream.fromQueue(states),
+            window: Stream.never,
+            preview: () => Effect.as(Queue.offer(reads, "asked"), undefined),
+          }),
+        act: () => Effect.succeed(undefined),
+        picture: () => Effect.succeed({}),
+        tellHands: () => Effect.succeed("away"),
+      });
+      yield* (yield* service.subscribe({})).pipe(Stream.runDrain, Effect.forkScoped);
+      yield* Queue.offer(states, says(5));
+      yield* Queue.take(reads);
+      yield* Queue.offer(states, says());
+      yield* Queue.take(reads);
+      yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
+      expect(yield* Queue.size(reads)).toBe(0);
+    }).pipe(Effect.scoped),
 );
 
 // witness: apps/server/src/zerops/ZeropsComputers.ts | Stream.fromEffect(looked ? look : left) → Stream.fromEffect(look)
