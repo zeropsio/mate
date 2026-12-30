@@ -58,16 +58,23 @@ const heldImpact = (view: VaultView, readers: ReadonlyArray<VaultReader>): Vault
     literal: [],
   });
 
-/** Resolve the new key as if saved. Its contents cannot change which references reach it. */
-function wouldRead(view: VaultView, ref: VaultScopeRef, key: string) {
-  const valuesOf = (scope: VaultScope) =>
-    new Map(scope.values.map((value) => [value.key, value.value]));
+type ScopedWrite = { readonly scope: VaultScopeRef; readonly write: VaultWrite };
+
+function readersAfter(view: VaultView, writes: ReadonlyArray<ScopedWrite>) {
+  const valuesOf = (scope: VaultScope) => {
+    const values = new Map(scope.values.map((value) => [value.key, value.value]));
+    for (const { scope: ref, write } of writes) {
+      if (!sameScope(scope.ref, ref)) continue;
+      if (write.kind === "remove") values.delete(write.key);
+      else values.set(write.key, write.sensitive ? null : write.value);
+    }
+    return values;
+  };
   const shared = scopeIn(view, { kind: "shared" });
   const services: RefService[] = [];
   for (const scope of view.scopes) {
     if (scope.kind === "shared" || scope.hostname === null) continue;
     const own = valuesOf(scope);
-    if (sameScope(scope.ref, ref)) own.set(key, null);
     services.push({
       serviceId: scope.id,
       hostname: scope.hostname,
@@ -78,13 +85,12 @@ function wouldRead(view: VaultView, ref: VaultScopeRef, key: string) {
     });
   }
   const values = shared ? valuesOf(shared) : new Map<string, string | null>();
-  if (ref.kind === "shared") values.set(key, null);
-  const readers = readersOf({
-    shared: values,
-    sharedSystem: new Set(shared?.systemKeys),
-    services,
-  });
-  return readers.get(valueIdOf(ref, key)) ?? [];
+  const onText = new Set<string>();
+  const readers = readersOf(
+    { shared: values, sharedSystem: new Set(shared?.systemKeys), services },
+    view.complete ? (serviceId) => onText.add(serviceId) : undefined,
+  );
+  return { readers, onText };
 }
 
 /** What a write to one vault means for the services that read the value. */
@@ -99,7 +105,8 @@ function impactOn(view: VaultView, ref: VaultScopeRef, write: VaultWrite): Vault
       ? scope?.values.find((each) => each.key === write.key)
       : scope?.values.find((each) => each.id === write.id);
   if (write.kind === "add" && held === undefined) {
-    const restart = readersToRestart(view, ref, write, true);
+    const { readers: projected } = readersAfter(view, [{ scope: ref, write }]);
+    const restart = readersToRestart(view, ref, write, true, projected);
     return { restart, unread: restart.length === 0, literal: [] };
   }
   const readers = held?.readers ?? [];
@@ -109,7 +116,8 @@ function impactOn(view: VaultView, ref: VaultScopeRef, write: VaultWrite): Vault
   return {
     restart: servicesOf(shared),
     unread: readers.length === 0,
-    literal: servicesOf([...literal, ...absent]),
+    literal: servicesOf(literal),
+    ...(absent.length > 0 ? { absent: servicesOf(absent) } : {}),
     ...(defaulted.length > 0 ? { defaulted: servicesOf(defaulted) } : {}),
   };
 }
@@ -165,6 +173,7 @@ function readersToRestart(
   ref: VaultScopeRef,
   write: VaultWrite,
   byName: boolean,
+  projected: ReturnType<typeof readersOf>,
 ): ReadonlyArray<ServiceName> {
   const scope = scopeIn(view, ref);
   const held =
@@ -172,7 +181,7 @@ function readersToRestart(
       ? scope?.values.find((each) => each.key === write.key)
       : scope?.values.find((each) => each.id === write.id);
   if (write.kind !== "remove") {
-    const readers = held?.readers ?? wouldRead(view, ref, write.key);
+    const readers = held?.readers ?? projected.get(valueIdOf(ref, write.key)) ?? [];
     return servicesOf(readers.filter((reader) => byName || throughEntry(view, reader)));
   }
   if (held === undefined) return [];
@@ -191,6 +200,7 @@ export type VaultRemoval = (typeof ASK | typeof DIRECT) & {
   readonly saved: boolean;
   readonly usage: "mate" | "apps" | "none" | "not-known";
   readonly literal: ReadonlyArray<ServiceName>;
+  readonly defaulted: ReadonlyArray<ServiceName>;
   readonly absent: ReadonlyArray<ServiceName>;
   readonly shared: ReadonlyArray<ServiceName>;
 };
@@ -219,6 +229,7 @@ export function vaultRemoval(view: VaultView, ref: VaultScopeRef, valueId: strin
     usage,
     saved,
     literal: [],
+    defaulted: [],
     absent: [],
     shared: [],
   };
@@ -227,7 +238,8 @@ export function vaultRemoval(view: VaultView, ref: VaultScopeRef, valueId: strin
   return {
     ...answer,
     literal: servicesOf(literal),
-    absent: servicesOf([...absent, ...defaulted]),
+    defaulted: servicesOf(defaulted),
+    absent: servicesOf(absent),
     shared: servicesOf(shared),
   };
 }
@@ -237,27 +249,29 @@ export function vaultRemoval(view: VaultView, ref: VaultScopeRef, valueId: strin
  * that reads a written value once, however many changed — a running one restarts; one that runs
  * nothing, or one the view does not know, is named instead; one whose deploy is under way starts
  * with it — plus the services a caller names (the Mate's own list for a stage or production
- * value), held to the same. A service that a removal among them leaves on literal text restarts
+ * value), held to the same. A service left on literal text after the writes restarts
  * for no other write and by no name: it runs the value it has until its reference is gone or the
  * value is back. `byName` false (the Mate's own project, where a restart stops the
  * agent's dev servers) restarts only the services whose entries reference what changed.
  */
 export function vaultRestarts(
   view: VaultView,
-  writes: ReadonlyArray<{ readonly scope: VaultScopeRef; readonly write: VaultWrite }>,
+  writes: ReadonlyArray<ScopedWrite>,
   named: ReadonlyArray<ServiceName> = [],
   options: { readonly byName?: boolean } = {},
 ): VaultRestarts {
   const byName = options.byName ?? true;
-  const onText = new Set(
-    writes.flatMap(({ scope, write }) =>
-      write.kind === "remove"
-        ? vaultRemoval(view, scope, write.id).literal.map((each) => each.serviceId)
-        : [],
-    ),
-  );
+  const { readers: projected, onText } = readersAfter(view, writes);
+  if (!view.complete) {
+    for (const { scope, write } of writes)
+      if (write.kind === "remove")
+        for (const service of vaultRemoval(view, scope, write.id).literal)
+          onText.add(service.serviceId);
+  }
   const readers = servicesOf([
-    ...writes.flatMap(({ scope, write }) => readersToRestart(view, scope, write, byName)),
+    ...writes.flatMap(({ scope, write }) =>
+      readersToRestart(view, scope, write, byName, projected),
+    ),
     ...named,
   ]).filter(({ serviceId }) => !onText.has(serviceId));
   const held = (service: ServiceName) => scopeIn(view, serviceRef(service.serviceId));
@@ -378,13 +392,18 @@ export const VAULT_READERS_UNKNOWN = "who reads it is not known yet — the vaul
 
 /** What a removal means for the services that no longer get any saved value. */
 function withoutValue({ impact, key }: VaultChange): string[] {
-  const { literal, defaulted = [] } = impact;
+  const { literal, absent = [], defaulted = [] } = impact;
   const gets = (list: ReadonlyArray<ServiceName>) =>
     oneOrMany(list.length, "it now gets", "they now get");
   return [
     ...(literal.length === 0
       ? []
       : [`${reads(literal)} — ${gets(literal)} the literal text \${${key}}; stop using it`]),
+    ...(absent.length === 0
+      ? []
+      : [
+          `${names(absent)} ${oneOrMany(absent.length, "starts", "start")} without the ${key} variable`,
+        ]),
     ...(defaulted.length === 0
       ? []
       : [`${reads(defaulted)} with a default — ${gets(defaulted)} the default`]),

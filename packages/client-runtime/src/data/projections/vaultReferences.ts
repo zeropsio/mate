@@ -178,15 +178,20 @@ function reach(
   seen: Set<string>,
   depth: number,
   into: Map<string, boolean>,
+  onLiteral: () => void,
 ): void {
   for (const { name, defaulted } of parseRefs(template)) {
-    if (name === entryKey) continue;
+    if (name === entryKey) {
+      onLiteral();
+      continue;
+    }
     const target = lookup(world, service, name);
+    if (target.kind === "missing" && !defaulted) onLiteral();
     if (target.kind === "entry") {
       const id = `entry\u0000${service.serviceId}\u0000${target.key}`;
       if (depth >= MAX_DEPTH || seen.has(id)) continue;
       seen.add(id);
-      reach(world, service, target.key, target.template, seen, depth + 1, into);
+      reach(world, service, target.key, target.template, seen, depth + 1, into, onLiteral);
       continue;
     }
     if (target.kind !== "value") continue;
@@ -195,14 +200,21 @@ function reach(
     into.set(id, defaulted && before !== false);
     if (before !== undefined) continue;
     if (target.value === null || depth >= MAX_DEPTH || !target.value.includes("${")) continue;
-    reach(world, target.context, null, target.value, seen, depth + 1, into);
+    reach(world, target.context, null, target.value, seen, depth + 1, into, onLiteral);
   }
 }
 
 /** The values one entry of a service reads, by value id, and whether each has a default there. */
-const readsOfEntry = (world: RefWorld, service: RefService, key: string, template: string) => {
+const readsOfEntry = (
+  world: RefWorld,
+  service: RefService,
+  key: string,
+  template: string,
+  onLiteral: () => void,
+) => {
   const into = new Map<string, boolean>();
-  if (!namesItself(service, key))
+  if (namesItself(service, key)) onLiteral();
+  else
     reach(
       world,
       service,
@@ -211,6 +223,7 @@ const readsOfEntry = (world: RefWorld, service: RefService, key: string, templat
       new Set([`entry\u0000${service.serviceId}\u0000${key}`]),
       0,
       into,
+      onLiteral,
     );
   return into;
 };
@@ -231,6 +244,7 @@ interface Reading {
  */
 export function readersOf(
   world: RefWorld,
+  onLiteral?: (serviceId: string) => void,
 ): ReadonlyMap<string, ReadonlyArray<Omit<VaultReader, "state">>> {
   const readers = new Map<string, Map<string, Reading>>();
   // `defaulted` is absent for a value the service has by its own name: no reference brings it.
@@ -244,8 +258,9 @@ export function readersOf(
   };
   for (const service of world.services) {
     if (service.kind !== "runtime") continue;
+    const literal = () => onLiteral?.(service.serviceId);
     for (const [key, template] of service.entries)
-      for (const [id, defaulted] of readsOfEntry(world, service, key, template))
+      for (const [id, defaulted] of readsOfEntry(world, service, key, template, literal))
         read(id, service, key, defaulted);
     // Its environment by name: its own values, then Shared's, each under nothing higher.
     for (const key of new Set([...service.own.keys(), ...world.shared.keys()])) {
@@ -254,7 +269,7 @@ export function readersOf(
       const value = own ? service.own.get(key) : world.shared.get(key);
       read(valueIdOf(own ? scopeOf(service) : { kind: "shared" }, key), service, key);
       if (value !== null && value !== undefined)
-        for (const [id, defaulted] of readsOfEntry(world, service, key, value))
+        for (const [id, defaulted] of readsOfEntry(world, service, key, value, literal))
           read(id, service, key, defaulted);
     }
   }

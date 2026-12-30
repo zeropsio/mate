@@ -341,7 +341,7 @@ interface VaultReviewLine {
 const hostnames = (services: VaultRemoval["literal"]) =>
   services.map((service) => service.hostname);
 
-function removalLine(removal: VaultRemoval, impact: VaultImpact, mateName: string | null): string {
+function removalLine(removal: VaultRemoval, mateName: string | null): string {
   switch (removal.usage) {
     case "mate":
       return `only ${mateName ?? "this Mate"} reads it`;
@@ -350,10 +350,10 @@ function removalLine(removal: VaultRemoval, impact: VaultImpact, mateName: strin
     case "none":
       return "nothing reads it";
     case "apps": {
-      const hosts = hostnames(impact.literal);
+      const hosts = hostnames(removal.literal);
       return hosts.length > 0
         ? `${reads(hosts)} — ${oneOrMany(hosts.length, "it", "they")} would get its name instead of its value`
-        : reads(hostnames([...removal.absent, ...removal.shared]));
+        : reads(hostnames([...removal.absent, ...removal.defaulted, ...removal.shared]));
     }
   }
 }
@@ -373,7 +373,7 @@ export function reviewLine(
     return {
       mark: "−",
       key: write.key,
-      consequence: removalLine(removal, review.impactOf(write), review.mateName),
+      consequence: removalLine(removal, review.mateName),
       state:
         removal.confirmation === "direct"
           ? "ready"
@@ -406,6 +406,7 @@ export function removeAsk(key: string, removal: VaultRemoval, usedBy: string): C
   if (removal.confirmation === "direct") return null;
   const literal = hostnames(removal.literal);
   const absent = hostnames(removal.absent);
+  const defaulted = hostnames(removal.defaulted);
   const shared = hostnames(removal.shared);
   const lines = [
     removal.usage === "apps" ? null : usedBy,
@@ -415,6 +416,9 @@ export function removeAsk(key: string, removal: VaultRemoval, usedBy: string): C
     absent.length === 0
       ? null
       : `${reads(absent)}. After the next restart ${oneOrMany(absent.length, "it", "they")} won't have it, so what needs the value stops working.`,
+    defaulted.length === 0
+      ? null
+      : `${listWords(defaulted)} ${oneOrMany(defaulted.length, "uses its", "use their")} configured default for ${key} after the next restart.`,
     shared.length === 0
       ? null
       : `${listWords(shared)} ${oneOrMany(shared.length, "gets", "get")} the shared vault's ${key} after the next restart.`,

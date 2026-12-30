@@ -136,15 +136,13 @@ const SHARED_ROWS = [
   env("OLD_FLAG", "1"),
   env("zeropsSubdomainHost", "abc.zerops.app", { type: "SYSTEM", editable: false }),
 ];
-const SERVICE_ROWS = [
+const RESOLVED_ROWS = [
   system("s-app", "hostname", "appdev"),
   system("s-app", "PATH", "/usr/bin"),
   userData("s-app", "API_TOKEN", null, { sensitive: true, lastUpdate: T(9) }),
   entry("s-app", "LOG", "${LOG_LEVEL}"),
   entry("s-app", "TOKEN", "${API_TOKEN}"),
   entry("s-app", "DB_PASS", "${db_password}"),
-  entry("s-app", "SELF", "${SELF}"),
-  entry("s-app", "GONE", "${NOPE}"),
   entry("s-app", "HOST", "${hostname}"),
   entry("s-stage", "LOG", "${LOG_LEVEL}"),
   system("s-db", "password", "REDACTED", true),
@@ -154,6 +152,12 @@ const SERVICE_ROWS = [
   system("s-zcp", "hostname", "zcp"),
   userData("s-zcp", "ZCP_SECRET", "plain"),
   system("s-build", "hostname", "build"),
+];
+
+const SERVICE_ROWS = [
+  ...RESOLVED_ROWS,
+  entry("s-app", "SELF", "${SELF}"),
+  entry("s-app", "GONE", "${NOPE}"),
 ];
 
 const event = (key: string, streamEvent: object): AccountInput =>
@@ -502,7 +506,7 @@ it("PJ79: A write to a Mate's own vault restarts no app, though an app's deploy 
     base,
     sharedAnswer,
     answered(SERVICES_SCOPE, "serviceVariable", [
-      ...SERVICE_ROWS,
+      ...RESOLVED_ROWS,
       entry("s-app", "ACCOUNTS", "${zcp_TEST_ACCOUNTS}"),
     ]),
   );
@@ -540,7 +544,7 @@ it("PJ-HOLDERSRESTART: A save to a Shared value one app's deploy config referenc
     base,
     sharedAnswer,
     answered(SERVICES_SCOPE, "serviceVariable", [
-      ...SERVICE_ROWS,
+      ...RESOLVED_ROWS,
       entry("s-app", "FLAG", "${OLD_FLAG}"),
     ]),
   );
@@ -573,7 +577,7 @@ it("PJ-VAULTCHANGING: A save restarts a reader that is just restarting, whose co
       }),
       membershipInputs("ADMIN"),
       sharedAnswer,
-      servicesAnswer,
+      answered(SERVICES_SCOPE, "serviceVariable", RESOLVED_ROWS),
     );
     const { id, key } = valueOf(view, "shared", "LOG_LEVEL");
     const { restart, notRunning } = vaultRestarts(view, [
@@ -631,7 +635,7 @@ it("PJ-VAULTDEPLOY: A Vault save defers a running reader's restart only while it
         membershipInputs("ADMIN"),
         committed(historyScope(ORG, PROJECT), [row]),
         sharedAnswer,
-        servicesAnswer,
+        answered(SERVICES_SCOPE, "serviceVariable", RESOLVED_ROWS),
         events,
       );
       const { id, key } = valueOf(view, "shared", "LOG_LEVEL");
@@ -732,6 +736,35 @@ it("PJ-REMOVALSTARTS: Removing a Shared value leaves an app whose deploy config 
   });
 });
 
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | { absent: servicesOf(absent) } → { literal: servicesOf([...literal, ...absent]) }
+it("PJ-REMOVALNOTE: The agent hears which app starts without the variable and which gets literal text", () => {
+  const view = viewOf(
+    base,
+    sharedAnswer,
+    answered(SERVICES_SCOPE, "serviceVariable", [entry("s-app", "FLAG", "${OLD_FLAG}")]),
+  );
+  const scope = { kind: "shared" } as const;
+  const { id, key } = valueOf(view, "shared", "OLD_FLAG");
+  const impact = vaultImpact(view, scope, { kind: "remove", id, key, from: null });
+  const stage = { serviceId: "s-stage", hostname: "appstage" };
+  for (const restarted of [[], [stage]]) {
+    const note = vaultNote([
+      {
+        scope,
+        key,
+        kind: "removed",
+        hostname: null,
+        sensitive: false,
+        at: T(16),
+        impact,
+        restarted,
+      },
+    ]);
+    expect(note).toContain("appstage starts without the OLD_FLAG variable");
+    expect(note).toContain("appdev reads it — it now gets the literal text ${OLD_FLAG}");
+  }
+});
+
 // witness: packages/client-runtime/src/data/projections/vault.ts | if (ref.kind === "missing" && ref.defaulted !== true && whole) → if (ref.kind === "missing" && whole)
 it("PJ-VAULTDEFAULTED: An entry naming what nothing has waits as literal text only where it states no default; breaks: the vault says an app reads the text of a name while it runs on its default", () => {
   const view = viewOf(
@@ -753,7 +786,7 @@ it("PJ-REMOVALDEFAULT: Removing a value restarts the app whose every reference t
     base,
     sharedAnswer,
     answered(SERVICES_SCOPE, "serviceVariable", [
-      ...SERVICE_ROWS,
+      ...RESOLVED_ROWS,
       entry("s-app", "FLAG", "${OLD_FLAG:-off}"),
       entry("s-app", "FLAG_TEXT", "flag=${FLAG}"),
       entry("s-stage", "FLAG", "${OLD_FLAG:-off}"),
@@ -769,7 +802,11 @@ it("PJ-REMOVALDEFAULT: Removing a value restarts the app whose every reference t
     byName: false,
   });
   expect([...restart, ...notRunning, ...deploying]).toEqual([app]);
-  expect(vaultRemoval(view, shared, id)).toMatchObject({ literal: [stage], absent: [app] });
+  expect(vaultRemoval(view, shared, id)).toMatchObject({
+    literal: [stage],
+    absent: [],
+    defaulted: [app],
+  });
   expect(vaultImpact(view, shared, write)).toMatchObject({ literal: [stage], defaulted: [app] });
 });
 
@@ -815,7 +852,7 @@ it("PJ-REMOVALTOSHARED: Removing a service's own value that Shared has too gives
       base,
       sharedAnswer,
       answered(SERVICES_SCOPE, "serviceVariable", [
-        ...SERVICE_ROWS,
+        ...RESOLVED_ROWS,
         userData("s-app", "OLD_FLAG", "2"),
         entry("s-stage", "A", template),
       ]),
@@ -862,7 +899,7 @@ it("PJ-REMOVALBATCH: Of two values removed at once, one with a default and one w
     base,
     sharedAnswer,
     answered(SERVICES_SCOPE, "serviceVariable", [
-      ...SERVICE_ROWS,
+      ...RESOLVED_ROWS,
       entry("s-app", "FLAG", "${OLD_FLAG:-off}"),
       entry("s-app", "PAY", "${STRIPE_KEY}"),
     ]),
@@ -887,7 +924,7 @@ it("PJ-REMOVALMIXED: An app a removal leaves on literal text restarts neither fo
     base,
     sharedAnswer,
     answered(SERVICES_SCOPE, "serviceVariable", [
-      ...SERVICE_ROWS,
+      ...RESOLVED_ROWS,
       entry("s-app", "PAY", "${STRIPE_KEY}"),
     ]),
   );
@@ -922,13 +959,46 @@ it("PJ-REMOVALMIXED: An app a removal leaves on literal text restarts neither fo
   expect(restarted([remove], [app])).not.toContain("appdev");
 });
 
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | view.complete ? (serviceId) => onText.add(serviceId) → view.complete && writes.some(({ write }) => write.kind === "remove") ? (serviceId) => onText.add(serviceId)
+it("PJ-REMOVALLATER: A later save restarts an app with a missing reference only if the save restores the value", () => {
+  const scope = { kind: "shared" } as const;
+  const add = (key: string) => ({
+    scope,
+    write: { kind: "add", key, value: "x", sensitive: false } as const,
+  });
+  const app = { serviceId: "s-app", hostname: "appdev" };
+  const stage = { serviceId: "s-stage", hostname: "appstage" };
+  for (const rows of [
+    [entry("s-app", "FLAG", "${MISSING}")],
+    [entry("s-app", "FLAG", "${SOURCE}"), userData("s-app", "SOURCE", "${MISSING}")],
+  ]) {
+    const view = viewOf(
+      base,
+      sharedAnswer,
+      answered(SERVICES_SCOPE, "serviceVariable", [
+        ...rows,
+        entry("s-stage", "FLAG", "${MISSING:-off}"),
+      ]),
+    );
+    const other = add("OTHER");
+    const restore = add("MISSING");
+    expect(vaultRestarts(view, [other]).restart).toEqual([stage]);
+    expect(vaultRestarts(view, [other], [app], { byName: false }).restart).toEqual([]);
+    for (const writes of [
+      [other, restore],
+      [restore, other],
+    ])
+      expect(vaultRestarts(view, writes).restart).toEqual([app, stage]);
+  }
+});
+
 // witness: packages/client-runtime/src/data/projections/vaultChanges.ts | else if (view.complete && reader.defaulted === true) after.defaulted.push(reader); → else if (reader.defaulted === true) after.defaulted.push(reader);
 it("PJ-REMOVALPARTIAL: A vault not read whole never restarts an app on a removed value's default; breaks: a reference not yet read starts on the literal text", () => {
   const view = viewOf(
     base,
     sharedAnswer,
     answered(SERVICES_SCOPE, "serviceVariable", [
-      ...SERVICE_ROWS,
+      ...RESOLVED_ROWS,
       entry("s-app", "FLAG", "${OLD_FLAG:-off}"),
     ]),
   );
@@ -964,7 +1034,7 @@ it("PJ80: A change in a Mate's own vault is told as the Mate's alone, never as w
   expect(told).not.toMatch(/zcp|service|zerops\.yml|deploy|restart/u);
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | const restart = readersToRestart(view, ref, write, true); → const restart = readersToRestart(view, ref, write, false);
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | const restart = readersToRestart(view, ref, write, true, projected); → const restart = readersToRestart(view, ref, write, false, projected);
 it("PJ-VAULTADD: A new Shared value reaches every app by its own name with its next start, as the vault says of it once it is saved; breaks: the saved row says nothing reads the value while the vault says an app waits on a restart for it", () => {
   const view = viewOf(
     base,

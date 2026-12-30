@@ -67,6 +67,36 @@ it("MN-VAULTREMOVEASKS: Removing a saved value asks first by its key, also when 
   }
 });
 
+// witness: apps/web/src/components/zerops/vault/vault.logic.ts | const absent = hostnames(removal.absent); → const absent = hostnames([...removal.absent, ...removal.defaulted]);
+it("MN-VAULTREMOVEDEFAULT: Removal warns only the app that loses the variable and names the app that uses its default", () => {
+  const stage = view.scopes.find((scope) => scope.hostname === "appstage")!;
+  const value = shared.values.find((each) => each.key === "LOG_LEVEL")!;
+  const entry = {
+    key: "LOG",
+    template: "${LOG_LEVEL:-info}",
+    refs: [{ kind: "value", name: value.key, scope: shared.ref, key: value.key }],
+  } as const;
+  const reader = { ...value.readers[0]!, via: ["LOG"], defaulted: true } as const;
+  const other = {
+    serviceId: stage.id,
+    hostname: "appstage",
+    via: [value.key],
+    state: "live",
+  } as const;
+  for (const readers of [[reader], [reader, other]]) {
+    const scope = { ...shared, values: [{ ...value, readers }] };
+    const { ask, line } = removing(scope, value.key, {
+      ...view,
+      scopes: [scope, { ...app, reads: [entry] }, ...(readers.length === 1 ? [] : [stage])],
+    });
+    expect(ask?.description).toContain("appdev uses its configured default for LOG_LEVEL");
+    expect(ask?.description).not.toContain("appdev reads it");
+    const warning = "appstage reads it. After the next restart it won't have it";
+    expect(ask?.description?.includes(warning)).toBe(readers.length === 2);
+    expect(line.consequence).toContain("appdev");
+  }
+});
+
 // witness: packages/client-runtime/src/data/projections/vaultChanges.ts | saved: { mate: ASK, → saved: { mate: DIRECT,
 it("MN-VAULTREVIEWASKS: Text review and the row both ask before removing a saved value even when only the Mate reads it", () => {
   const cases = [
@@ -108,7 +138,7 @@ it("MN-VAULTREVIEWVERSION: Confirming a removal in text review never confirms a 
   expect(state(write.from, "replacement")).toBe("held");
 });
 
-// witness: apps/web/src/components/zerops/vault/vault.logic.ts | const hosts = hostnames(impact.literal); → const hosts = hostnames(removal.literal);
+// witness: apps/web/src/components/zerops/vault/vault.logic.ts | const hosts = hostnames(removal.literal); → const hosts = hostnames(removal.shared);
 it("MN-VAULTREVIEWWARNING: When an app falls back to Shared, text review still warns about another app that references the removed value", () => {
   const stage = view.scopes.find((scope) => scope.hostname === "appstage")!;
   const value = byName.values[0]!;

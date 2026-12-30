@@ -234,6 +234,7 @@ export interface VaultImpact {
   readonly unread: boolean;
   /** A removal: services that read it would get the literal text `${KEY}` after their next start. */
   readonly literal: ReadonlyArray<{ readonly serviceId: string; readonly hostname: string }>;
+  readonly absent?: ReadonlyArray<{ readonly serviceId: string; readonly hostname: string }>;
   /** A removal: services that would get their references' default instead. Absent for none. */
   readonly defaulted?: ReadonlyArray<{ readonly serviceId: string; readonly hostname: string }>;
   /**
