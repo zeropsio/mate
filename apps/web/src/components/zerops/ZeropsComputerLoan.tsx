@@ -156,10 +156,9 @@ export function LoanRow({
         ? `Stays open even when ${ON_ENTRY(mateName)}.`
         : `Closes and asks you when ${ON_ENTRY(mateName)}.`;
     }
-    // Here, Right now says it is over, and where it is lent again.
     if (isOver)
       return here || over === 0
-        ? undefined
+        ? "No longer lent"
         : `No longer lent since ${whenWords(over, now, clock)}.`;
     if (until === undefined) return undefined;
     const when = whenWords(until, now, clock);

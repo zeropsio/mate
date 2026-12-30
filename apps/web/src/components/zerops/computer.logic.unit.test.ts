@@ -1,7 +1,10 @@
 import type { ComputerPress, ComputerView } from "@t3tools/client-runtime/zerops/computers";
 import type { HqMateEntriesPage } from "@t3tools/shared/hqActivity";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
+import { computerLevelsFixtures } from "../../design/computer-levels.fixtures";
 import {
   appPlainName,
   browserSystem,
@@ -21,6 +24,7 @@ import {
   readAsked,
   updateNeededWords,
 } from "./computer.logic.ts";
+import { LoanRow } from "./ZeropsComputerLoan";
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | if (/^win/iu.test(platform)) return "windows"; → if (/^windows/iu.test(platform)) return "windows";
 it("MN-SYSTEMFIRST: The line to paste starts on the system the person's browser runs on, a Mac where it is neither Windows nor Linux; breaks: a person on a Windows PC is handed the Mac's line first.", () => {
@@ -304,6 +308,29 @@ it("MN-LEVELREAD: The page reads what a computer allows as that computer says it
   expect(of({ level: "programs", apps: "none" })).toBe("programs");
   expect(of({ level: "programs", apps: "asking" })).toBe("apps");
   expect(of({ level: "folders", apps: "on" })).toBe("unknown");
+});
+
+// witness: apps/web/src/components/zerops/ZeropsComputerLoan.tsx | ? "No longer lent" → ? undefined
+it("MN-LOANOVER: The work loan row says the loan ended even while connected or when the end time is unknown", () => {
+  for (const state of ["lent-over", "lent-over-unread"] as const) {
+    const { view, mateName } = computerLevelsFixtures[state];
+    const one = view === "unavailable" ? undefined : view?.computers[0];
+    if (!one || !mateName) throw new Error(`Missing computer or name in ${state}`);
+    for (const presence of ["here", "away"] as const) {
+      const row = renderToStaticMarkup(
+        createElement(LoanRow, {
+          one: { ...one, presence },
+          mateName,
+          linesFor: () => undefined,
+          onAct: async () => ({ took: true }),
+        }),
+      );
+      expect(row).toContain("No longer lent");
+      expect(row.includes("No longer lent since")).toBe(
+        presence === "away" && state === "lent-over",
+      );
+    }
+  }
 });
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | if (sameDay(at - day, now)) return → if (false) return
