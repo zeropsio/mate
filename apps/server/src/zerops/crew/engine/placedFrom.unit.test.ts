@@ -58,7 +58,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/placedFrom.ts | ((yield* takeOf(from.task)) ?? came) → came
+// witness: apps/server/src/zerops/crew/engine/placedFrom.ts | ((yield* takeOf(from.task)) ?? came) → (came ?? (yield* takeOf(from.task)))
 it.effect(
   "CD-RUN-TAKE: A crew run names the take of its Board task that a conversation holds, from a card too, else the one HQ's brief gave it, and keeps it on its run; a start for no task names none; breaks: HQ cannot tell which take of the task the crew works on",
   () =>
@@ -80,9 +80,10 @@ it.effect(
       const conversationId = "mate-thread";
       expect([
         yield* takeOn({ conversationId, task: "t-taken" }),
+        yield* takeOn({ conversationId, task: "t-taken", take: 7 }),
         yield* takeOn({ conversationId, task: "t-taken" }, "card-1"),
         yield* takeOn({ conversationId, task: "t-given", take: 7 }),
         yield* takeOn({ conversationId }),
-      ]).toEqual([41, 41, 7, undefined]);
+      ]).toEqual([41, 41, 41, 7, undefined]);
     }),
 );

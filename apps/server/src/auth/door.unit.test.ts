@@ -507,7 +507,7 @@ const pass = (seconds: number) =>
 const entered = (
   hq: { state: StateAnswer },
   tickets: Record<string, HqAnswer> = { opener: SIGNED_IN },
-  holds?: { readonly key: string | undefined },
+  holds?: { readonly reader: ZeropsMateKeyReader },
 ) =>
   Effect.gen(function* () {
     const { connections, door, stateAsked } = yield* mate(
@@ -549,19 +549,15 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-// witness: apps/server/src/zerops/ZeropsTicketDoor.ts | status === 200 ? isStateAnswer(body) : isRefusal(body); → status === 200 ? isStateAnswer(body) : isRefusal(body) && status < 500;
+// witness: apps/server/src/zerops/ZeropsTicketDoor.ts | ? Effect.succeed(null) → ? Effect.succeed("unreachable")
 it.effect(
   "AU-SILENCE-TABLE: Only no answer of HQ's own keeps a connection past its grant: a browser that brings no ticket, any refusal or failure HQ names itself and HQ saying Zerops is silent do not, nor does a Mate with no key to ask with or an HQ that never said when the session ends; breaks: a removed person stays by bringing no ticket",
   () =>
     Effect.gen(function* () {
       /** Whether the connection is open 15 s past its grant. */
-      const stays = (
-        state: StateAnswer,
-        opener: HqAnswer = SIGNED_IN,
-        key: string | undefined = MATE_KEY,
-      ) =>
+      const stays = (state: StateAnswer, opener: HqAnswer = SIGNED_IN) =>
         Effect.gen(function* () {
-          const { closed } = yield* entered({ state }, { opener }, { key });
+          const { closed } = yield* entered({ state }, { opener });
           yield* pass(915);
           return closed.times === 0;
         });
@@ -585,6 +581,14 @@ it.effect(
       ];
       for (const state of answered) expect([state, yield* stays(state)]).toEqual([state, false]);
       expect(yield* stays(DOWN, OPERATES)).toBe(false);
+
+      let key: string | undefined = MATE_KEY;
+      const reader = { ...snapshotOnlyReader(undefined), read: Effect.sync(() => key) };
+      const keyless = yield* entered({ state: DOWN }, { opener: SIGNED_IN }, { reader });
+      key = undefined;
+      yield* pass(915);
+      expect(keyless.stateAsked).toEqual([]);
+      expect(keyless.closed.times).toBe(1);
     }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
@@ -602,11 +606,38 @@ it.effect(
       yield* TestClock.adjust("1 millis");
       expect(once.closed.times).toBe(1);
 
-      const hanging = yield* entered({ state: "late" }, { opener: SIGNED_IN, other: SIGNED_IN });
+      const other = {
+        status: 200,
+        body: { ...(SIGNED_IN.body as object), userId: "other", sessionId: "other-session" },
+      };
+      const hanging = yield* entered({ state: "late" }, { opener: SIGNED_IN, other });
       yield* pass(890);
-      yield* hanging.connections.admit({ ticket: "other" }, Effect.void);
+      expect(yield* hanging.door.silent).toBe(true);
+      const admitted = yield* hanging.connections.admit({ ticket: "other" }, Effect.void);
+      expect(openedBy(admitted)).toMatchObject({ userId: "other" });
+      expect(yield* hanging.door.silent).toBe(false);
       yield* pass(11);
       expect(hanging.closed.times).toBe(1);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ZeropsConnections.ts | if (!listening && needsListening(now)) yield* listen; → if (needsListening(now)) yield* listen;
+it.effect(
+  "AU-SILENCE-SHARED: Connections nearing expiry share one outstanding probe during an outage",
+  () =>
+    Effect.gen(function* () {
+      const { connections, stateAsked } = yield* entered(
+        { state: "late" },
+        { opener: SIGNED_IN, second: SIGNED_IN, third: SIGNED_IN },
+      );
+      for (const ticket of ["second", "third"]) {
+        yield* pass(5);
+        expect((yield* connections.admit({ ticket }, Effect.void)).kind).toBe("admitted");
+      }
+      yield* pass(770);
+      expect(stateAsked).toHaveLength(1);
+      yield* pass(15);
+      expect(stateAsked).toEqual([`Project ${MATE_KEY}`]);
     }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 

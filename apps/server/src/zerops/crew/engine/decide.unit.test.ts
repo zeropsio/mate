@@ -81,6 +81,7 @@ import {
   diffSourceOf,
   holdsAsk,
   initialCrewState,
+  reviewKey,
   type CrewState,
   type MemberRecord,
 } from "./state.ts";
@@ -5859,84 +5860,86 @@ it.effect(
   "CD-STOPWORD: A start stopped before its run began tells HQ its start, a word at work and then the stop, each numbered above the last, and nothing after a word HQ refused; breaks: HQ takes the stop of a task taken again on the same Mate for the earlier take's, and the task stays at work for good",
   () =>
     Effect.gen(function* () {
-      const w = new CrewWorld().apply(home(lead(), poolWriter("backend")));
-      w.tell(
-        {
-          _tag: "Press",
-          press: {
-            _tag: "start",
-            ...OPTIONS,
-            draft: { number: 3 },
-            from: { ...FOR_TASK, take: 41 },
+      for (const take of [41, undefined]) {
+        const w = new CrewWorld().apply(home(lead(), poolWriter("backend")));
+        w.tell(
+          {
+            _tag: "Press",
+            press: {
+              _tag: "start",
+              ...OPTIONS,
+              draft: { number: 3 },
+              from: take === undefined ? FOR_TASK : { ...FOR_TASK, take },
+            },
+            door: { refusal: null },
+            changes: [DRAFT],
           },
-          door: { refusal: null },
-          changes: [DRAFT],
-        },
-        OTHER,
-      );
-      w.press({ _tag: "stop", runId: w.state.starting!.run.id }, PERSON);
-      const row: EffectRow = {
-        ...w.pending("crew.taskProgress")!,
-        conversationId: w.state.ownerId,
-        ownerKind: "crew",
-        state: "running",
-        attempt: 1,
-        availableAt: w.now,
-        claimedBoot: BootId.make("boot-1"),
-        lastError: null,
-        outcome: null,
-        settleAttempt: 0,
-      };
-      const told: Array<readonly [string, number]> = [];
-      const takes: Array<number | undefined> = [];
-      const refusal = hqConflict("not_taken_here");
-      const run = (silentOn?: string, refusedOn?: string) =>
-        Effect.flatMap(
-          makeTaskProgress.pipe(
-            Effect.provideService(
-              TakenTasks,
-              TakenTasks.of({
-                started: ({ take }) =>
-                  Effect.sync(() => {
-                    takes.push(take);
-                    told.push(["started", 0]);
-                    return refusedOn === "started" ? refusal : { outcome: "kept" };
-                  }),
-                picture: () => Effect.die("not read"),
-                stillTaken: () => Effect.die("not read"),
-                progress: ({ state, seq, take }) =>
-                  Effect.sync(() => {
-                    takes.push(take);
-                    told.push([state, seq]);
-                    if (state === refusedOn) return refusal;
-                    return state === silentOn
-                      ? { outcome: "unreachable", why: "timed out" }
-                      : { outcome: "kept" };
-                  }),
-              }),
-            ),
-          ),
-          (handler) => handler.run(row),
+          OTHER,
         );
-      const silent = yield* run("working");
-      const unheard = told.splice(0).map(([word]) => word);
-      const heard = yield* run();
-      expect([silent._tag, unheard, heard._tag, told.map(([word]) => word)]).toEqual([
-        "Retry",
-        ["started", "working"],
-        "Done",
-        ["started", "working", "stopped"],
-      ]);
-      expect(told[2]![1]).toBeGreaterThan(told[1]![1]);
-      // A word HQ refuses is the last one told: the task is not taken here.
-      const words: Array<ReadonlyArray<string>> = [];
-      for (const refusedOn of ["started", "working"]) {
-        told.splice(0);
-        expect((yield* run(undefined, refusedOn))._tag).toBe("Done");
-        words.push(told.map(([word]) => word));
+        w.press({ _tag: "stop", runId: w.state.starting!.run.id }, PERSON);
+        const row: EffectRow = {
+          ...w.pending("crew.taskProgress")!,
+          conversationId: w.state.ownerId,
+          ownerKind: "crew",
+          state: "running",
+          attempt: 1,
+          availableAt: w.now,
+          claimedBoot: BootId.make("boot-1"),
+          lastError: null,
+          outcome: null,
+          settleAttempt: 0,
+        };
+        const told: Array<readonly [string, number]> = [];
+        const takes: Array<number | undefined> = [];
+        const refusal = hqConflict("not_taken_here");
+        const run = (silentOn?: string, refusedOn?: string) =>
+          Effect.flatMap(
+            makeTaskProgress.pipe(
+              Effect.provideService(
+                TakenTasks,
+                TakenTasks.of({
+                  started: ({ take }) =>
+                    Effect.sync(() => {
+                      takes.push(take);
+                      told.push(["started", 0]);
+                      return refusedOn === "started" ? refusal : { outcome: "kept" };
+                    }),
+                  picture: () => Effect.die("not read"),
+                  stillTaken: () => Effect.die("not read"),
+                  progress: ({ state, seq, take }) =>
+                    Effect.sync(() => {
+                      takes.push(take);
+                      told.push([state, seq]);
+                      if (state === refusedOn) return refusal;
+                      return state === silentOn
+                        ? { outcome: "unreachable", why: "timed out" }
+                        : { outcome: "kept" };
+                    }),
+                }),
+              ),
+            ),
+            (handler) => handler.run(row),
+          );
+        const silent = yield* run("working");
+        const unheard = told.splice(0).map(([word]) => word);
+        const heard = yield* run();
+        expect([silent._tag, unheard, heard._tag, told.map(([word]) => word)]).toEqual([
+          "Retry",
+          ["started", "working"],
+          "Done",
+          ["started", "working", "stopped"],
+        ]);
+        expect(told[2]![1]).toBeGreaterThan(told[1]![1]);
+        // A word HQ refuses is the last one told: the task is not taken here.
+        const words: Array<ReadonlyArray<string>> = [];
+        for (const refusedOn of ["started", "working"]) {
+          told.splice(0);
+          expect((yield* run(undefined, refusedOn))._tag).toBe("Done");
+          words.push(told.map(([word]) => word));
+        }
+        expect(words).toEqual([["started"], ["started", "working"]]);
+        expect(new Set(takes)).toEqual(new Set([take]));
       }
-      expect(words).toEqual([["started"], ["started", "working"]]);
-      expect(new Set(takes)).toEqual(new Set([41]));
     }),
 );
 
@@ -7316,7 +7319,7 @@ const failDelivery = (
   return effect.effectId;
 };
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |         ? deliveryFailed(pending) →         ? { ...deliveryFailed(pending), text: reason }
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |         ? deliveryFailed(pending) →         ? { ...deliveryFailed(pending), text: "Cause(failed)" }
 it("CD148: A crew delivery that fails for good stands as a delivery row whose words never carry why it failed, and its Not now only lets it go, leaving the piece it was for as it stands; breaks: the person reads a crash dump as what the crew needs of them, or setting the row aside drops their piece", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend"))).quiet();
@@ -8769,10 +8772,13 @@ it("CD-USEDUPWAKE: A lead whose plan refused its turn is woken for nothing, a bu
   w.quiet();
   w.run("lead");
   w.end("lead", USED_UP);
+  const wakes = w.state.run!.leadWakes;
   newTask(w, "backend", "Credits");
   w.start("backend");
   finish(w, "backend");
   expect([w.task(1).state, w.turns("lead").length]).toEqual(["review", 1]);
+  expect(w.state.lead.woken[reviewKey(w.task(1))]).toBeUndefined();
+  expect(w.state.run?.leadWakes).toBe(wakes);
 });
 
 /** A run whose lead completed its turns so far, then had the person's message to it cut by a restart. */

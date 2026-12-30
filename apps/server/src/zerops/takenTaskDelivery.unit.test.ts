@@ -410,31 +410,34 @@ it.effect(
   "RH17: If an older browser sends the brief during delivery, the Mate reports it held and later browser sends cannot duplicate or revive it",
   () =>
     Effect.gen(function* () {
-      const { world, engine, receive, stop, starts } = yield* inMate;
-      const browserSend = (id: string) =>
-        engine.wire.send(
-          {
-            conversationId: mate,
-            commandId: CommandId.make(id),
-            protocol: MATE_ENGINE_PROTOCOLS[0]!,
-            text: brief,
-            taken: { taskId: task.id, source: task.source },
-          },
-          { subject: zeropsSubjectOf(ZeropsUserId.make("ana")), environmentId: "env", epoch: 1 },
-        );
-      yield* engine.assignAgent(mate, agent);
-      const duringDelivery = browserSend("browser-first").pipe(
-        Effect.orDie,
-        Effect.andThen(noCrews),
-      );
-      expect(yield* receive(task, duringDelivery)).toEqual({ heard: "held" });
-      yield* world.settle;
-      const refused = { _tag: "Rejected", rejection: { reason: "task-brief-unavailable" } };
-      expect(yield* browserSend("browser-task-7")).toEqual(refused);
-      yield* stop(stopFrame, () => Effect.void, noCrewToLetGo);
-      expect(yield* browserSend("browser-task-7-late")).toEqual(refused);
-      expect(yield* world.runs).toMatchObject([{ state: "running" }]);
-      expect(yield* starts).toEqual([{ taskId: task.id, conversationId: mate }]);
+      for (const browserFirst of [true, false]) {
+        const { world, engine, receive, stop, starts } = yield* inMate;
+        const browserSend = (id: string) =>
+          engine.wire.send(
+            {
+              conversationId: mate,
+              commandId: CommandId.make(id),
+              protocol: MATE_ENGINE_PROTOCOLS[0]!,
+              text: brief,
+              taken: { taskId: task.id, source: task.source },
+            },
+            { subject: zeropsSubjectOf(ZeropsUserId.make("ana")), environmentId: "env", epoch: 1 },
+          );
+        yield* engine.assignAgent(mate, agent);
+        const duringDelivery = browserFirst
+          ? browserSend("browser-first").pipe(Effect.orDie, Effect.andThen(noCrews))
+          : noCrews;
+        expect(yield* receive(task, duringDelivery)).toEqual({
+          heard: browserFirst ? "held" : "sent",
+        });
+        yield* world.settle;
+        const refused = { _tag: "Rejected", rejection: { reason: "task-brief-unavailable" } };
+        expect(yield* browserSend("browser-task-7")).toEqual(refused);
+        yield* stop(stopFrame, () => Effect.void, noCrewToLetGo);
+        expect(yield* browserSend("browser-task-7-late")).toEqual(refused);
+        expect(yield* world.runs).toMatchObject([{ state: "running" }]);
+        expect(yield* starts).toEqual([{ taskId: task.id, conversationId: mate }]);
+      }
     }),
 );
 

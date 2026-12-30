@@ -41,6 +41,7 @@ const db: PlanService = {
   managed: true,
   haOffered: true,
   servers: 3,
+  variantMemory: { single: 0.25, ha: 1 },
   limits: PLATFORM_LIMITS,
 };
 const search: PlanService = {
@@ -140,7 +141,7 @@ describe("productionPlan", () => {
   // witness: apps/web/src/zerops/productionPlan.logic.ts |   const core = PRICE_LIST.core[settings.cpu]; →   const core = PRICE_LIST.core.shared;
   it("CDS-PLAN-PRICE: The estimate is Zerops' dollars, a shared core $0.60 and a dedicated $6, from a container at rest to all grown, with the Serious core's $10 for customers; breaks: a dedicated processor is shown at the shared price", () => {
     const plan = productionPlan([db, app], "available", {});
-    expect(plan.total?.from).toBeCloseTo(10 + 3 * 2.2 + 2 * 2.2);
+    expect(plan.total?.from).toBeCloseTo(10 + 3 * 3.7 + 2 * 2.2);
     const dedicated = productionPlan(
       [app],
       "small",

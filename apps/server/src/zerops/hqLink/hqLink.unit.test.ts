@@ -2254,7 +2254,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (linkFrameBytes(whole) <= MATE_LINK_FRAME_MAX) return [whole]; → if (false) return [whole];
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (linkFrameBytes(whole) <= MATE_LINK_FRAME_MAX) return [whole]; → if (linkFrameBytes(whole) <= MATE_LINK_FRAME_MAX) return members.map(([kind, member]) => encodeUp({ type: "values", [kind]: member }));
 it.effect(
   "HL-BURST: What one overview read moved of the overview, the operator and the runs goes up together in one values frame, each member its frame without its type; breaks: HQ stores and tells its readers once per value of one event",
   () =>

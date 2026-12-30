@@ -69,7 +69,7 @@ const derive = (inputs: ReadonlyArray<AccountInput>, projectIds: ReadonlyArray<s
   );
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | if (reading) return { kind: "reading" }; → if (reading && spends.length === 0) return { kind: "reading" };
-it("PJ244: A project's compute spend adds the days of each of its Zerops projects' own reads, and reads on while one of them is unread; breaks: the Cost door shows part of a project's cost as its whole", () => {
+it("PJ244: A project's compute spend adds the days of each of its Zerops projects' own reads, and reads on while one of them is unread; breaks: project spend shows a total before every read finishes", () => {
   const read = spend({
     "tea-prod": { "2026-10-18": 1.5, "2026-09-19": 0.25 },
     "tea-stage": { "2026-10-18": 0.5 },
@@ -82,7 +82,7 @@ it("PJ244: A project's compute spend adds the days of each of its Zerops project
 });
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | if (!fact.value.complete) return { kind: "unknown" }; → if (!fact.value.complete && fact.value.byProject[id] === undefined) return { kind: "unknown" };
-it("PJ22: A project whose billing answer came only in part has unknown spend, never zero and never the part as its whole, whether or not the part holds its rows; breaks: the Cost door says part of a project's cost as all of it", () => {
+it("PJ22: A project whose billing answer came only in part has unknown spend, never zero and never the part as its whole, whether or not the part holds its rows; breaks: project spend shows a partial bill as the total", () => {
   const tea = spend({ "tea-prod": { "2026-10-18": 1.5 } });
   expect({
     leftOut: derive(

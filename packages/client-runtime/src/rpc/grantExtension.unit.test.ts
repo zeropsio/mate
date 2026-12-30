@@ -92,22 +92,29 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/rpc/grantExtension.ts | askedAt + reconnectWaitMs(failures, true) - now → reconnectWaitMs(failures, true)
+// witness: packages/client-runtime/src/rpc/grantExtension.ts | const ASK_AGAIN_MIN_MS = 2_000; → const ASK_AGAIN_MIN_MS = 0;
 it.effect(
   "SCH-EXTEND-HANGING: An ask that hung longer than the ladder's step is followed two seconds later; breaks: HQ is back and a page waits out its two minutes before it asks",
   () =>
     Effect.gen(function* () {
+      let asks = 0;
       const silent = connection(
-        Object.fromEntries(
-          Array.from({ length: 200 }, (_, index) => [`ticket-${index + 1}`, "unanswered" as const]),
-        ),
-        Effect.sleep("70 seconds"),
+        { "ticket-1": "unanswered", "ticket-2": "unanswered" },
+        Effect.suspend(() => {
+          asks += 1;
+          return Effect.sleep("70 seconds");
+        }),
       );
       yield* silent.extending.pipe(Effect.forkChild({ startImmediately: true }));
-      yield* TestClock.adjust("3600 seconds");
-      const before = silent.presented.length;
-      yield* TestClock.adjust("720 seconds");
-      expect(silent.presented.length - before).toBe(10);
+      yield* TestClock.adjust("360 seconds");
+      for (const completed of [1, 2]) {
+        yield* TestClock.adjust("70 seconds");
+        expect(silent.presented).toHaveLength(completed);
+        yield* TestClock.adjust("1999 millis");
+        expect(asks).toBe(completed);
+        yield* TestClock.adjust("1 millis");
+        expect(asks).toBe(completed + 1);
+      }
     }),
 );
 
