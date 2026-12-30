@@ -13,7 +13,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { ServerConfig } from "../config.ts";
 import { awaitUpdateCommitted } from "../update/UpdateCandidate.ts";
-import { closingPath, doorStates, makeKeptReader } from "./computer/attach.ts";
+import { closingPath, computerPerson, doorStates, makeKeptReader } from "./computer/attach.ts";
 import { askJson, ComputerAnswer, openLink, type Session } from "./computer/client.ts";
 import { computerPaths, type ComputerPaths } from "./computer/record.ts";
 import { watchDoor } from "./computer/watch.ts";
@@ -32,11 +32,40 @@ type Post = (
   | undefined
 >;
 
+interface Gave {
+  readonly userId: string;
+  readonly from: string;
+}
+
+const BROWSERS = new Set(["Edge", "Opera", "Samsung Internet", "Firefox", "Chrome", "Safari"]);
+const SYSTEMS = new Map([
+  ["macOS", "Mac"],
+  ["Windows", "Windows"],
+  ["Linux", "Linux"],
+  ["Android", "Android"],
+  ["ChromeOS", "ChromeOS"],
+]);
+
+/** How a browser names itself where the Mate is opened, in words this server knows. */
+export const browserWords = (params: URLSearchParams): string => {
+  const browser = params.get("clientBrowser") ?? "";
+  const os = params.get("clientOs") ?? "";
+  const named = BROWSERS.has(browser) ? browser : "a browser";
+  const system =
+    os === "iOS"
+      ? params.get("clientDeviceType") === "tablet"
+        ? "iPad"
+        : "iPhone"
+      : SYSTEMS.get(os);
+  return system === undefined ? named : `${named} on ${system}`;
+};
+
 export class ZeropsComputerDoors extends Context.Service<
   ZeropsComputerDoors,
   {
     readonly anyInForce: () => boolean;
-    readonly acts: (sessionId: string) => Effect.Effect<boolean>;
+    /** `gave` is whose browser it is and how it names itself: the person's computers show it. */
+    readonly acts: (sessionId: string, gave?: Gave) => Effect.Effect<boolean>;
     readonly closeForBrowser: Effect.Effect<void>;
     readonly counted: Effect.Effect<DoorHere["counted"]>;
     readonly changes: Stream.Stream<void>;
@@ -81,8 +110,29 @@ export const make = ({
     /** An HQ that takes none of it, or is away, is not asked at each call while nothing waits for it. */
     const askAgain = new Map<string, number>();
     const asking = new Map<string, Fiber.Fiber<boolean>>();
-    const acts = (sessionId: string) =>
+    const sessions = new Map<string, Session>();
+    const gave = new Map<string, { readonly from: string; at: number }>();
+    /** Its answer is not read: an older program has no such line, and the next work says it again. */
+    const tellGave = (session: Session, from: string) =>
+      Effect.tryPromise(() => askJson(session, "POST", "/door/gave", { from })).pipe(
+        Effect.timeout("10 seconds"),
+        Effect.ignore,
+        Effect.forkIn(scope),
+      );
+    const given = ({ userId, from }: Gave) =>
       Effect.gen(function* () {
+        const at = yield* Clock.currentTimeMillis;
+        const last = gave.get(userId);
+        if (last?.from === from && at - last.at < 60_000) return;
+        gave.set(userId, { from, at });
+        for (const computer of readKept().computers) {
+          const session = sessions.get(computer.id);
+          if (session && computerPerson(computer) === userId) yield* tellGave(session, from);
+        }
+      });
+    const acts = (sessionId: string, by?: Gave) =>
+      Effect.gen(function* () {
+        if (by) yield* given(by);
         if (!sessionId || answered.has(sessionId)) return true;
         const at = yield* Clock.currentTimeMillis;
         if (!anyInForce() && at < (askAgain.get(sessionId) ?? 0)) return true;
@@ -168,6 +218,10 @@ export const make = ({
         Effect.gen(function* () {
           const session = yield* open(id);
           if (!session) return;
+          sessions.set(id, session);
+          const kept = readKept().computers.find((computer) => computer.id === id);
+          const known = gave.get((kept && computerPerson(kept)) ?? "");
+          if (known) yield* tellGave(session, known.from);
           let last: string | undefined;
           yield* Stream.fromAsyncIterable(doorStates(session, `/door?port=${port}`), (error) =>
             error instanceof ComputerAnswer && error.status === 404 ? "old" : "away",
@@ -193,9 +247,10 @@ export const make = ({
         }),
       ).pipe(
         Effect.ensuring(
-          Effect.suspend(() =>
-            here.delete(id) ? PubSub.publish(changed, undefined) : Effect.void,
-          ),
+          Effect.suspend(() => {
+            sessions.delete(id);
+            return here.delete(id) ? PubSub.publish(changed, undefined) : Effect.void;
+          }),
         ),
         Effect.catch((error) => (error === "old" ? Effect.never : Effect.void)),
         Effect.andThen(Effect.sleep("1 second")),

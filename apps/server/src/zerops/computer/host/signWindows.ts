@@ -12,16 +12,27 @@ $words = New-Object IO.StreamReader([Console]::OpenStandardInput(), (New-Object 
 $said = New-Object IO.StreamWriter([Console]::OpenStandardOutput())
 $said.AutoFlush = $true
 
-$picture = New-Object Drawing.Bitmap 32, 32
-$draw = [Drawing.Graphics]::FromImage($picture)
-$draw.SmoothingMode = 'AntiAlias'
-$pen = New-Object Drawing.Pen ([Drawing.Color]::FromArgb(0, 204, 187)), 3
-$draw.DrawRectangle($pen, 3, 5, 26, 17)
-$draw.DrawLine($pen, 16, 22, 16, 28)
-$draw.DrawLine($pen, 9, 28, 23, 28)
+function New-Picture($closed) {
+  $picture = New-Object Drawing.Bitmap 32, 32
+  $draw = [Drawing.Graphics]::FromImage($picture)
+  $draw.SmoothingMode = 'AntiAlias'
+  $pen = New-Object Drawing.Pen ([Drawing.Color]::FromArgb(0, 204, 187)), 3
+  $draw.DrawRectangle($pen, 3, 5, 26, 17)
+  $draw.DrawLine($pen, 16, 22, 16, 28)
+  $draw.DrawLine($pen, 9, 28, 23, 28)
+  if ($closed) {
+    $draw.FillEllipse([Drawing.Brushes]::Orange, 14, 14, 18, 18)
+    $mark = New-Object Drawing.Pen ([Drawing.Color]::Black), 3
+    $draw.DrawLine($mark, 23, 17, 23, 24)
+    $draw.DrawLine($mark, 23, 26, 23, 29)
+  }
+  [Drawing.Icon]::FromHandle($picture.GetHicon())
+}
+$usual = New-Picture $false
+$waits = New-Picture $true
 
 $sign = New-Object Windows.Forms.NotifyIcon
-$sign.Icon = [Drawing.Icon]::FromHandle($picture.GetHicon())
+$sign.Icon = $usual
 $menu = New-Object Windows.Forms.ContextMenuStrip
 $sign.ContextMenuStrip = $menu
 $show = [Windows.Forms.NotifyIcon].GetMethod('ShowContextMenu', [Reflection.BindingFlags]'Instance, NonPublic')
@@ -53,7 +64,15 @@ function Set-Words($now) {
     [void]$menu.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
   }
   Add-Press 'Open Mate' $now.opens
-  $sign.Text = 'Zerops Mate Connector'
+  $closed = @($mates | Where-Object { $_.closed })
+  if ($closed.Count -gt 0) {
+    $sign.Icon = $waits
+    # Windows takes at most 63 characters there.
+    $sign.Text = $closed[0].title.Substring(0, [Math]::Min(63, $closed[0].title.Length))
+  } else {
+    $sign.Icon = $usual
+    $sign.Text = 'Zerops Mate Connector'
+  }
   $sign.Visible = $mates.Count -gt 0
 }
 

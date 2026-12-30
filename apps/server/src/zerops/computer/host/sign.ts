@@ -20,10 +20,13 @@ import type {
   ZeropsComputerSystem,
 } from "@t3tools/contracts";
 
+import { doorWhy } from "@t3tools/shared/computerDoorWords";
+
 import { parsed, wordsOf } from "./before.ts";
 import { whenOf } from "./loan.ts";
 import { toolsIn } from "./macTools.ts";
 import { connectedIn, markIn, programRuns, runningPid } from "./service.ts";
+import { addressOf } from "./update.ts";
 import { WINDOWS_SIGN } from "./signWindows.ts";
 
 /**
@@ -36,6 +39,7 @@ export type PressedHere =
   | { readonly act: "go-on"; readonly stopped: number; readonly lends?: true }
   | { readonly act: "let-in"; readonly random: string; readonly lends?: true }
   | { readonly act: "lend" }
+  | { readonly act: "see-entries"; readonly page: string }
   | { readonly act: "heard" };
 
 /** One Mate's part of the sign, in words ready to show. */
@@ -45,6 +49,8 @@ export interface SignPart {
   readonly line: string;
   /** All it says under its title, for what draws more than the one `line`; none from a program from before loans. */
   readonly lines?: ReadonlyArray<string>;
+  /** It waits for the person's yes, so the sign itself looks different. */
+  readonly closed?: true;
   readonly presses: ReadonlyArray<{ readonly label: string; readonly pressed: PressedHere }>;
 }
 
@@ -58,6 +64,10 @@ export interface SignFacts {
   readonly loan: ZeropsComputerLoan;
   /** What goes on here, by its label and when it began, an app it uses among it. */
   readonly doing: ReadonlyArray<{ readonly label: string; readonly startedAt: number }>;
+  /** The web page of who came into the Mate's server. */
+  readonly entries?: string;
+  /** The browser of theirs that gave the Mate work last. */
+  readonly gave?: { readonly from: string; readonly at: number } | undefined;
   /** The computer could not save that it was lent again. */
   readonly unlent?: boolean;
   readonly now: number;
@@ -72,6 +82,7 @@ const STAYS = {
   windows: " What it left in the background may still run.",
   linux: "",
 } as const;
+const CHECKS_WORDS = "Checking who came into its server.";
 const LONGEST = 60;
 const short = (words: string): string => {
   const one = words.replace(/\s+/g, " ").trim();
@@ -110,6 +121,8 @@ export const signPart = ({
   door,
   loan,
   doing,
+  entries,
+  gave,
   unlent = false,
   now,
   away,
@@ -134,29 +147,35 @@ export const signPart = ({
       ? ({ act: "let-in", random: door.asked.random, ...lends } as const)
       : undefined;
   if (door?.inForce && door.state !== "open") {
-    const computer = system === "mac" ? "Mac" : "computer";
-    const lines = door.reasons.map(({ kind, at }) => {
-      if (kind === "browser") return `A new browser started to give ${name} work.`;
-      if (kind !== "mate_entered" || !Number.isFinite(Date.parse(at)))
-        return `Something changed at ${name}'s server.`;
-      const when = whenOf(Date.parse(at), now).replace(/^(.* )?(\d\d:\d\d)$/, "$1at $2");
-      return `Somebody connected to its server ${when}.`;
-    });
-    if (!lines.length || door.state === "cannot")
-      lines.unshift(door.words ?? "Checking who came in.");
+    const checks = door.state === "judging" || door.state === "asking";
+    const lines =
+      door.state === "cannot"
+        ? [door.words ?? CHECKS_WORDS]
+        : checks
+          ? [CHECKS_WORDS]
+          : [
+              doorWhy(door.reasons, { mate: name, now, clock: "24-hour" }),
+              `${sentence(name)} works without ${HERE[system]} until you let it in.`,
+            ];
     return {
       who,
-      title: `${sentence(name)} can't use this ${computer}`,
+      title: `${sentence(name)} can't use ${HERE[system]}${checks ? " for a moment" : ""}`,
       line: lines[0]!,
       lines: [
         ...lines,
-        `Until then ${name} works without this ${computer}.`,
-        ...doingLines(doing, now),
+        ...(stopped === undefined ? [] : ["You stopped it too."]),
         ...(over === undefined ? [] : [`Also no longer lent${since}.`]),
+        ...doingLines(doing, now),
         ...failed,
       ],
+      ...(checks ? {} : { closed: true as const }),
       presses: [
         ...(letIn ? [{ label: `Let ${name} in`, pressed: letIn }] : []),
+        ...(checks || entries === undefined
+          ? []
+          : [
+              { label: "See who came in", pressed: { act: "see-entries", page: entries } as const },
+            ]),
         ...endRuns,
         ...(stopped === undefined ? [stop] : []),
       ],
@@ -209,6 +228,7 @@ export const signPart = ({
     ].join(" "),
     lines: [
       ...(doing.length === 0 ? [away ?? "Nothing running."] : doingLines(doing, now)),
+      ...(gave ? [`Last work from ${short(gave.from)}, ${whenOf(gave.at, now)}`] : []),
       ...lentWords(loan, system, now),
     ],
     presses: [
@@ -218,6 +238,10 @@ export const signPart = ({
     ],
   };
 };
+
+/** Who came into the server of the Mate in `project`: a page of its settings on the web. */
+export const entriesAt = (project: string, from: string | undefined): string =>
+  `${addressOf(from) ?? addressOf(undefined) ?? ""}/mate/${encodeURIComponent(project)}?see=entries`;
 
 const partFile = (root: string) => NodePath.join(root, "sign.json");
 const pressedFile = (root: string) => NodePath.join(root, "pressed.json");
@@ -243,7 +267,7 @@ const isPressed = (value: unknown): value is PressedHere => {
     random?: unknown;
   };
   return (
-    ["stop", "end-runs", "lend", "heard"].includes(String(act)) ||
+    ["stop", "end-runs", "lend", "see-entries", "heard"].includes(String(act)) ||
     (act === "let-in" && typeof random === "string") ||
     (act === "go-on" && typeof stopped === "number")
   );
@@ -353,6 +377,7 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
     const to = all.length > 1 ? ` ${named(part)}` : "";
     for (const { pressed } of now.presses) {
       if (pressed.act === "let-in") console.log(`  To let it in: mate-connector let-in${to}`);
+      if (pressed.act === "see-entries") console.log(`  Who came in: ${pressed.page}`);
       if (pressed.act === "go-on") console.log(`  To let it go on: mate-connector go-on${to}`);
       if (pressed.act === "lend") console.log(`  To lend it again: mate-connector lend${to}`);
       // They read it now, and are told no second time.
@@ -387,11 +412,24 @@ export const takeSign = (folder: string): boolean => {
   }
 };
 
+/** A menu is as wide as its longest line: a longer sentence goes over more of them. */
+const MENU_LINE = 56;
+const wrapped = (line: string): ReadonlyArray<string> =>
+  line.match(new RegExp(`\\S.{0,${MENU_LINE - 1}}(?=\\s|$)|\\S+`, "gu")) ?? [line];
+
 /** For the drawing: each line says back what it does, so words that changed meanwhile mix nothing up. */
-const drawn = ({ title, line, lines, presses, root }: ReturnType<typeof partsIn>[number]) => ({
+export const drawn = ({
   title,
   line,
-  ...(lines === undefined ? {} : { lines }),
+  lines,
+  closed,
+  presses,
+  root,
+}: ReturnType<typeof partsIn>[number]) => ({
+  title,
+  line,
+  ...(lines === undefined ? {} : { lines: lines.flatMap(wrapped) }),
+  ...(closed ? { closed } : {}),
   presses: presses.map(({ label, pressed }) => ({
     label,
     says: JSON.stringify({ project: NodePath.basename(root), pressed }),

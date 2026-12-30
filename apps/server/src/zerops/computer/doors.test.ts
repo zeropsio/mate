@@ -16,11 +16,11 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { runReportingFailure } from "../../cli/computer.ts";
 import { ServerConfig } from "../../config.ts";
-import { make } from "../ZeropsComputerDoors.ts";
+import { browserWords, make } from "../ZeropsComputerDoors.ts";
 import { ZeropsComputerEntry } from "../ZeropsComputerEntry.ts";
 import { layer, ZeropsComputers } from "../ZeropsComputers.ts";
 import { computerPaths } from "./record.ts";
-import { writeComputerRecord } from "./attach.ts";
+import { keptComputer, writeComputerRecord } from "./attach.ts";
 import { readAll } from "./client.ts";
 import { DOOR_WORDS, type DoorHere } from "./wire.ts";
 
@@ -229,6 +229,44 @@ it.live(
         ["acts", { sessionId: "a" }],
         ["acts", { sessionId: "b" }],
       ]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | computerPerson(computer) === userId → computer
+it.live(
+  "YC-GAVEFROM: A computer hears from which browser its person last gave the Mate work, once a minute at most; breaks: it names a colleague's browser, or each call goes to it",
+  () =>
+    Effect.gen(function* () {
+      const { folder, paths, id, socket } = yield* connected;
+      const record = keptComputer(paths, id);
+      if (typeof record !== "object") throw new Error("no record");
+      writeComputerRecord(paths, { ...record, person: "jana" });
+      const heard: unknown[] = [];
+      let followed = false;
+      socket.on("stream", async (stream, headers) => {
+        if (headers[":path"] !== "/door/gave") {
+          followed = true;
+          return publish(stream, counting);
+        }
+        heard.push(JSON.parse((await readAll(stream)).toString()));
+        stream.end("{}");
+      });
+      const doors = yield* make({
+        paths,
+        port: 7890,
+        watch: folder + "/absent",
+        post: () => Effect.succeed({ status: 204 }),
+      });
+      yield* Effect.promise(async () => expect.poll(() => followed).toBe(true));
+      const phone = "clientBrowser=Safari&clientOs=iOS&clientDeviceType=phone";
+      const from = browserWords(new URLSearchParams(phone));
+      yield* doors.acts("b", { userId: "petr", from: "Edge on Windows" });
+      yield* doors.acts("a", { userId: "jana", from });
+      yield* doors.acts("a", { userId: "jana", from });
+      yield* doors.acts("a", { userId: "jana", from: "Chrome on Mac" });
+      yield* Effect.promise(async () => expect.poll(() => heard.length > 1).toBe(true));
+      expect(heard).toEqual([{ from: "Safari on iPhone" }, { from: "Chrome on Mac" }]);
+      expect(browserWords(new URLSearchParams("clientBrowser=Evil"))).toBe("a browser");
     }).pipe(Effect.scoped),
 );
 

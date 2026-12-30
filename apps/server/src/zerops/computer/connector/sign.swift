@@ -13,6 +13,8 @@ struct Mate: Decodable {
   let line: String
   /// None from a program from before them, whose one line is all it says.
   let lines: [String]?
+  /// It waits for the person's yes.
+  let closed: Bool?
   let presses: [Press]
 }
 struct Words: Decodable {
@@ -59,11 +61,15 @@ final class Sign: NSObject, NSMenuDelegate {
       item = nil
     } else if item == nil {
       let made = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-      made.button?.image = NSImage(systemSymbolName: "display", accessibilityDescription: "Zerops Mate Connector")
-      made.button?.toolTip = "Zerops Mate Connector"
       made.menu = menu
       item = made
     }
+    let closed = words.mates.first { $0.closed == true }?.title
+    let says = closed ?? "Zerops Mate Connector"
+    item?.button?.image = NSImage(
+      systemSymbolName: closed == nil ? "display" : "display.trianglebadge.exclamationmark",
+      accessibilityDescription: says)
+    item?.button?.toolTip = says
   }
 
   func menuWillOpen(_ menu: NSMenu) { open = true }

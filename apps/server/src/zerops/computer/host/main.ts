@@ -121,6 +121,7 @@ import {
   keepSign,
   lentWords,
   type PressedHere,
+  entriesAt,
   signPart,
   takePressed,
   writePart,
@@ -220,6 +221,12 @@ const ask = (file: string, args: ReadonlyArray<string>): string | undefined => {
     windowsHide: true,
   });
   return said.status === 0 ? said.stdout.trim() || undefined : undefined;
+};
+
+/** Opens a page of the web in the browser of whoever sits here; Linux names it in the terminal. */
+const openPage = (page: string): void => {
+  if (SYSTEM === "mac") ask("/usr/bin/open", [page]);
+  if (SYSTEM === "windows") ask("rundll32.exe", ["url.dll,FileProtocolHandler", page]);
 };
 
 const describe = (): { readonly name: string; readonly version: string } => {
@@ -658,6 +665,7 @@ const run = async (root: string): Promise<void> => {
   /** What the person pressed on this computer itself. */
   const pressedHere = async (pressed: PressedHere & { readonly at: number }): Promise<void> => {
     if (pressed.act === "stop") await stopAll(true);
+    if (pressed.act === "see-entries") return openPage(entriesPage);
     refusedHere = undefined;
     if (pressed.act === "let-in") {
       refusedHere = door.yes({ here: true, random: pressed.random });
@@ -680,6 +688,9 @@ const run = async (root: string): Promise<void> => {
   let part = "";
   let shown = "";
   let away: string | undefined;
+  const entriesPage = entriesAt(settings.project, settings.from);
+  /** The browser of the person who lent the computer that gave the Mate work last. */
+  let lastWork: { readonly from: string; readonly at: number } | undefined;
   /** The app it uses, and since when. */
   let using: { readonly app: string; readonly startedAt: number } | undefined;
   const tellSign = () => {
@@ -704,6 +715,8 @@ const run = async (root: string): Promise<void> => {
             ]),
         ...runs.running(),
       ],
+      entries: entriesPage,
+      gave: lastWork,
       unlent,
       now: Date.now(),
       away,
@@ -904,6 +917,10 @@ const run = async (root: string): Promise<void> => {
     if (route === "POST /door" && id === "failed") {
       door.failed((await readJson<{ code: string }>(stream)).code);
       return answer(stream, door.here());
+    }
+    if (route === "POST /door" && id === "gave") {
+      lastWork = { from: String((await readJson<{ from: string }>(stream)).from), at: Date.now() };
+      return answer(stream, {});
     }
     if (route === "POST /door" && id === "yes") {
       const { random, key, signature } = await readJson<DoorYes>(stream);

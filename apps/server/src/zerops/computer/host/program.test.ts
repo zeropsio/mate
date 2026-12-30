@@ -1561,6 +1561,18 @@ it("YC-DOORCOUNT: Counting lets work through, but after enforcement a restart wi
   expect((await t.answer({ number: 3 }, next, await t.follow(next))).cuts).toBe(false);
 }, 80000);
 
+// witness: apps/server/src/zerops/computer/host/main.ts | gave: lastWork, →
+it("YC-DOORGAVE: The sign says from which browser the Mate last got work, as its server told it; breaks: the person sees it work and not that it is them on the phone", async () => {
+  const mac = computer("programs");
+  void mac.start();
+  await askJson(await mac.link(), "POST", "/door/gave", { from: "Safari on iPhone" });
+  await vi.waitFor(() =>
+    expect(NodeFS.readFileSync(NodePath.join(mac.root, "sign.json"), "utf8")).toContain(
+      "Last work from Safari on iPhone",
+    ),
+  );
+}, 60_000);
+
 // witness: apps/server/src/zerops/computer/host/stop.ts | !door?.cuts() → true
 it("YC-DOORCUT: Judging lets a copy finish, a closing cuts the next copy and ask, and only Stop ends the run.", async () => {
   const t = await withDoor();

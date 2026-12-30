@@ -32,6 +32,16 @@ export function mateSettingsOf(
   return member === undefined ? null : mateSettingsLocation(groupId, member.key);
 }
 
+/** Who came into the server of the Mate in a project; `null` where this reader's Mates do not list it. */
+export function mateEntriesOf(groups: ReadonlyArray<MenuGroup>, projectId: string) {
+  for (const group of groups) {
+    const location = mateSettingsOf(groups, group.id, projectId);
+    if (location !== null)
+      return { ...location, search: { ...location.search, sub: "entries" as const } };
+  }
+  return null;
+}
+
 /**
  * A saved link follows a Mate whose current application HQ names to this reader. An open page also
  * follows the Mate it showed (`shownProject`): Set up Mate opens a new birth for the same project,

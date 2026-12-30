@@ -37,6 +37,7 @@ import {
   matePageOffers,
   matePageReadingEntries,
   matePageReach,
+  mateEntriesOf,
   mateSettingsOf,
   mateSettingsTarget,
   settingsMateRowReading,
@@ -137,6 +138,12 @@ it("SNM16: The head of a Mate's chat popover opens that Mate's page on its proje
     search: { tab: "mates", mate: "birth-amos" },
   });
   expect(mateSettingsOf(groups, "orchard", "fern")).toBeNull();
+  expect(mateEntriesOf(groups, "amos")).toEqual({
+    to: "/group/$groupId/settings",
+    params: { groupId: "orchard" },
+    search: { tab: "mates", mate: "birth-amos", sub: "entries" },
+  });
+  expect(mateEntriesOf(groups, "fern")).toBeNull();
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (member.visibility === "listed") { → if (member.visibility === "listed" && group.id === groupId) {

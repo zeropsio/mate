@@ -7,7 +7,7 @@ import * as NodePath from "node:path";
 import { expect, it } from "@effect/vitest";
 
 import { commandIsOurs, commandWords } from "./service.ts";
-import { here, signPart, takeSign, writePart } from "./sign.ts";
+import { drawn, entriesAt, here, signPart, takeSign, writePart } from "./sign.ts";
 
 const facts = {
   who: "Juno (project shop)",
@@ -32,11 +32,13 @@ it("YS-SIGNWORDS: The sign says what the Mate may do here, what it runs, and tha
     "Juno (project shop) can only exchange files with this PC",
   );
   const doing = [{ label: "Using Numbers", startedAt: run.startedAt }, run];
-  expect(signPart({ ...facts, doing })).toMatchObject({
+  const gave = { from: "Safari on iPhone", at: run.startedAt };
+  expect(signPart({ ...facts, doing, gave })).toMatchObject({
     line: "2 things running.",
     lines: [
       "Now: Using Numbers, since 09:05",
       "Now: npm test, since 09:05",
+      "Last work from Safari on iPhone, 09:05",
       "Always, until you stop it",
     ],
     presses: [{ pressed: { act: "end-runs" } }, { pressed: { act: "stop" } }],
@@ -151,6 +153,18 @@ it("YS-SIGNBACK: A program that starts again takes the sign its last one left, a
   expect(takeSign(folder)).toBe(false);
 });
 
+// witness: apps/server/src/zerops/computer/host/sign.ts | lines: lines.flatMap(wrapped) → lines
+it("YS-SIGNWRAP: A long sentence goes over more lines of the menu and stays whole in the terminal; breaks: the menu is wider than the screen", () => {
+  const part = {
+    ...signPart({ ...facts, stopped: 5 }),
+    root: "/there/P1",
+  };
+  const lines = drawn(part).lines ?? [];
+  expect(lines.length).toBeGreaterThan(1);
+  expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(56);
+  expect(lines.join(" ")).toBe(part.lines?.join(" "));
+});
+
 // witness: apps/server/src/zerops/computer/host/sign.ts | door.state !== "open" → door.state === "asking"
 it("YS-DOOR: The sign names the entry and offers one press for it, a Stop and an ended loan.", () => {
   const asked = {
@@ -162,8 +176,11 @@ it("YS-DOOR: The sign names the entry and offers one press for it, a Stop and an
     reasons: [{ kind: "mate_entered", number: 2, at: new Date(run.startedAt).toISOString() }],
   };
   const door = { inForce: true, state: "closed", asked, reasons: asked.reasons, knows: [] };
+  const page = entriesAt("P1", "https://web.test/x");
+  expect(page).toBe("https://web.test/mate/P1?see=entries");
   const shown = {
     ...facts,
+    entries: page,
     system: "mac",
     stopped: 5,
     loan: { kind: "work", over: 4 },
@@ -171,7 +188,20 @@ it("YS-DOOR: The sign names the entry and offers one press for it, a Stop and an
   } as const;
   const part = signPart(shown);
   expect(part.title).toBe("Juno can't use this Mac");
-  expect(part.line).toContain("09:05");
+  expect(part.lines).toEqual([
+    "Somebody connected to Juno's server at 09:05. We can't tell who, or what they changed.",
+    "Juno works without this Mac until you let it in.",
+    "You stopped it too.",
+    expect.stringContaining("Also no longer lent since"),
+  ]);
+  expect(part.closed).toBe(true);
+  expect(part.presses[1]).toEqual({
+    label: "See who came in",
+    pressed: { act: "see-entries", page },
+  });
+  const checks = signPart({ ...shown, door: { ...door, state: "asking" } });
+  expect(checks.title).toBe("Juno can't use this Mac for a moment");
+  expect(checks.closed).toBeUndefined();
   expect(part.presses[0]).toEqual({
     label: "Let Juno in",
     pressed: { act: "let-in", random: "one", lends: true },
