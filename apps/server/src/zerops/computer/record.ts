@@ -7,6 +7,7 @@
 import {
   ZeropsComputer,
   type ZeropsComputerConnect,
+  type ZeropsComputerRun,
   type ZeropsComputerSystem,
 } from "@t3tools/contracts";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
@@ -221,6 +222,12 @@ export const describeComputer = (
     return `${who} is connected, and the person lets you use its programs, files and accounts. What runs there runs as them, in their own home: do only what they asked for, leave their other files as they are, and ask before anything that sends, buys, publishes or deletes in their name.${apps}`;
   }
   return `${who} is connected. What runs there works in the Mate's folder, which is no lock on the person's other files: leave those alone.${apps}`;
+};
+
+export const renderComputerRun = ({ id, label, startedAt }: ZeropsComputerRun, now: number) => {
+  const elapsed = now - startedAt;
+  const duration = elapsed < 0 ? "duration unknown" : `${Math.round(elapsed / 1000)} s`;
+  return `${id}  ${label}  ${duration}`;
 };
 
 /** `computer status` for an agent or a person reading text; the exit code says whether one is here. */

@@ -71,12 +71,13 @@ import {
   describeComputer,
   keptComputers,
   NONE_EXIT,
+  renderComputerRun,
   renderComputerStatus,
   reported,
 } from "./record.ts";
 import { askedNow } from "./turnsAsked.ts";
 import { processWork } from "./ownWork.ts";
-import { openWhole, putWhereFree } from "./whole.ts";
+import { openWhole, putWhereFree, savePicture } from "./whole.ts";
 import type { WindowMessage } from "./windowWire.ts";
 import { runReportingFailure } from "../../cli/computer.ts";
 import { ServerConfig } from "../../config.ts";
@@ -434,6 +435,18 @@ it("YC-SHUTOUT: A computer taken away is shut out even when the Mate cannot writ
     NodeFS.writeFileSync(paths.record(kept.id), JSON.stringify(kept));
     expect(await forgetComputer(paths, kept.id).catch(() => "failed")).toBe(false);
     expect(NodeFS.existsSync(paths.record(kept.id))).toBe(false);
+  }));
+
+// witness: apps/server/src/zerops/computer/whole.ts | NodeFS.writeFileSync(path, bytes, { flag: "wx" }); → NodeFS.writeFileSync(path, bytes);
+it("YC-PICTURE: A screenshot reports an existing JPEG and leaves it intact; breaks: asking for a PNG overwrites the JPEG beside it", () =>
+  withFolder(async (folder) => {
+    const path = NodePath.join(folder, "shot.jpg");
+    expect(savePicture(Buffer.from("first"), NodePath.join(folder, "shot.png"))).toBe(path);
+    for (const name of ["shot.png", "shot.JPEG", "shot.jpg", "shot"]) {
+      const result = savePicture(Buffer.from("next"), NodePath.join(folder, name));
+      expect(NodeFS.readFileSync(path, "utf8"), name).toBe("first");
+      expect(result, name).toEqual({ exists: path });
+    }
   }));
 
 // witness: apps/server/src/zerops/computer/whole.ts | `${NodePath.dirname(place)}/${link}` → NodePath.resolve(NodePath.dirname(place), link)
@@ -1047,6 +1060,20 @@ it("YC-SAMENAME: Of two computers with one name each is named by the start of it
 it("YC-APOSTROPHE: A computer macOS named with a curved apostrophe is meant by its name with a straight one; breaks: the Mate is told there is no such computer, with that very name beside it", () => {
   const record = { id: "aaaa1111", computer: { ...computer, name: "Ada’s Mac" } };
   expect(chooseComputer([record], "Ada's Mac")).toBe(record);
+});
+
+// witness: apps/server/src/zerops/computer/record.ts | elapsed < 0 ? "duration unknown" : →
+it("YC-RUNTIME: A run that starts ahead of the local clock has an unknown duration; breaks: the agent reads a negative running time", () => {
+  for (const [startedAt, duration] of [
+    [7_000, "duration unknown"],
+    [5_001, "duration unknown"],
+    [5_000, "0 s"],
+    [3_500, "2 s"],
+  ] as const) {
+    expect(renderComputerRun({ id: "1", label: "build", startedAt }, 5_000)).toBe(
+      `1  build  ${duration}`,
+    );
+  }
 });
 
 // witness: packages/shared/src/computerNames.ts | !names.includes(start.toLowerCase()) && → true &&

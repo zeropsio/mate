@@ -53,6 +53,7 @@ import {
   connectLines,
   describeComputer,
   NONE_EXIT,
+  renderComputerRun,
   renderComputerStatus,
   reported,
 } from "../zerops/computer/record.ts";
@@ -83,7 +84,7 @@ import {
 } from "../zerops/computer/wire.ts";
 import { readWork, refusedWork, isOwnWork } from "../zerops/computer/ownWork.ts";
 import { copyName } from "../zerops/computer/copyName.ts";
-import { openWhole } from "../zerops/computer/whole.ts";
+import { openWhole, savePicture } from "../zerops/computer/whole.ts";
 import { makeWindowReader } from "../zerops/computer/windowWire.ts";
 
 class ComputerFailure extends Error {
@@ -161,9 +162,10 @@ const connected = async (target: Target): Promise<Session> => (await linkTo(targ
 
 /** Keeps a picture where the Mate can look at it, and says where. */
 const keepPicture = (bytes: Uint8Array, out: string): void => {
-  const path = NodePath.resolve(out.replace(/\.(png|jpe?g)$/i, "") + ".jpg");
-  NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true });
-  NodeFS.writeFileSync(path, bytes);
+  const path = savePicture(bytes, out);
+  if (typeof path !== "string") {
+    throw new ComputerFailure(`${path.exists} already exists. Choose another screenshot name.`);
+  }
   console.log(path);
 };
 let kept = 0;
@@ -190,7 +192,8 @@ const print = async (
         if (!to.write(bytes)) await new Promise((resolve) => to.once("drain", resolve));
       }
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof ComputerFailure) throw error;
     // Cut off: the caller asks again from where it was.
   }
   return undefined;
@@ -600,9 +603,8 @@ const runComputer = async (
       return run(target(), command.line, command.label);
     case "runs": {
       const { state } = await linkTo(target());
-      for (const { id, label, startedAt } of state.runs) {
-        console.log(`${id}  ${label}  ${Math.round((Date.now() - startedAt) / 1000)} s`);
-      }
+      const now = Date.now();
+      for (const run of state.runs) console.log(renderComputerRun(run, now));
       if (state.runs.length === 0) console.log("Nothing is running there.");
       return 0;
     }

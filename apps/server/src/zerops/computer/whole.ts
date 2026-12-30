@@ -44,6 +44,18 @@ export const putWhereFree = (from: string, to: string): boolean => {
   }
 };
 
+export const savePicture = (bytes: Uint8Array, out: string): string | { exists: string } => {
+  const path = NodePath.resolve(out.replace(/\.(png|jpe?g)$/i, "") + ".jpg");
+  NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true });
+  try {
+    NodeFS.writeFileSync(path, bytes, { flag: "wx" });
+    return path;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return { exists: path };
+    throw error;
+  }
+};
+
 /** `path`, or the first numbered name like it that nothing has. */
 export const freeName = (path: string): string => {
   const { dir, name, ext } = NodePath.parse(path);
