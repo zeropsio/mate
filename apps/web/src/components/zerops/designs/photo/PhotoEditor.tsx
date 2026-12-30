@@ -74,6 +74,7 @@ import {
 import type { Keep, WriteLayer } from "./photoPsd.logic";
 import type { SelectOp } from "./photoSelect.logic";
 import { SAM_SIDE } from "./photoSam";
+import { holdAppSize, isPinch, keepGesture, keepPinch } from "../canvas/wheelOwner";
 import type { Cut } from "./photoMatte.logic";
 import type { Note } from "./photoPsd.logic";
 import { startPhotoWork, type PhotoWork, type SelectMake } from "./photoWork";
@@ -113,6 +114,9 @@ type Step =
     }
   /** Several made by one press, undone as one. */
   | { readonly kind: "together"; readonly steps: ReadonlyArray<Step> };
+
+/** How much of the picture (screen pixels) stays in view on each side however it is moved. */
+const KEEP = 80;
 
 type Tool = "hand" | "wand" | "lasso" | "pick" | "brush" | "clone" | "heal" | "tone";
 
@@ -682,8 +686,24 @@ export function PhotoEditor() {
     [want],
   );
 
+  // The picture never leaves the screen: at least `KEEP` of it (or half, when it is smaller) stays
+  // in view on each side, however far it is moved or wherever it is zoomed.
   const placeView = useCallback(
-    (v: ScreenView) => {
+    (asked: ScreenView) => {
+      const p = picRef.current;
+      const r = stage.current?.getBoundingClientRect();
+      let v = asked;
+      if (p && r) {
+        const keep = (side: number, room: number, at: number) => {
+          const m = Math.min(KEEP, side / 2);
+          return Math.min(room - m, Math.max(m - side, at));
+        };
+        v = {
+          scale: v.scale,
+          x: keep(p.w * v.scale, r.width, v.x),
+          y: keep(p.h * v.scale, r.height, v.y),
+        };
+      }
       view.current = v;
       screen.current?.setView(v);
       setZoom(v.scale);
@@ -956,6 +976,13 @@ export function PhotoEditor() {
     },
     [pressesFor, want],
   );
+  // The object's outline belongs to its hand: another hand chosen, it goes.
+  useEffect(() => {
+    if (tool === "pick") return;
+    hovering.current.inside = false;
+    screen.current?.putHover(null);
+    want();
+  }, [tool, want]);
 
   // The selection as the chosen layer's mask: it shows where the selection is in, hides the rest.
   // The mask takes the selection over, so the selection goes; an object's own border colours,
@@ -1599,18 +1626,59 @@ export function PhotoEditor() {
     }
   };
 
-  const onWheel = (e: React.WheelEvent) => {
-    if (!picRef.current) return;
-    const r = stage.current!.getBoundingClientRect();
-    if (e.ctrlKey || e.metaKey)
-      zoomTo(
-        view.current.scale * Math.exp(-e.deltaY * 0.01),
-        e.clientX - r.left,
-        e.clientY - r.top,
-      );
-    else placeView({ ...view.current, x: view.current.x - e.deltaX, y: view.current.y - e.deltaY });
-    drawOver();
-  };
+  // The wheel is the picture's: a turn moves it, a pinch (ctrl, or ⌘ with a mouse) zooms it. Taken
+  // by a listener that is not passive, so the browser never zooms the page or scrolls it.
+  const wheel = useRef<(e: WheelEvent) => void>(() => {});
+  const pinchFrom = useRef(1);
+  useEffect(() => {
+    wheel.current = (e: WheelEvent) => {
+      e.preventDefault();
+      if (!picRef.current) return;
+      const r = stage.current!.getBoundingClientRect();
+      if (isPinch(e))
+        zoomTo(
+          view.current.scale * Math.exp(-e.deltaY * 0.01),
+          e.clientX - r.left,
+          e.clientY - r.top,
+        );
+      else
+        placeView({ ...view.current, x: view.current.x - e.deltaX, y: view.current.y - e.deltaY });
+      drawOver();
+    };
+  });
+  useEffect(() => {
+    const at = stage.current!;
+    const onWheel = (e: WheelEvent) => wheel.current(e);
+    // Safari says a pinch as gesture events: the picture's zoom, never the page's.
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      pinchFrom.current = view.current.scale;
+    };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const g = e as Event & { scale: number; clientX: number; clientY: number };
+      const r = at.getBoundingClientRect();
+      if (picRef.current)
+        zoomTo(pinchFrom.current * g.scale, g.clientX - r.left, g.clientY - r.top);
+    };
+    at.addEventListener("wheel", onWheel, { passive: false });
+    at.addEventListener("gesturestart", onGestureStart);
+    at.addEventListener("gesturechange", onGestureChange);
+    // Off the picture too (a card, the bars) a pinch zooms nothing: the page keeps its size.
+    window.addEventListener("wheel", keepPinch, { passive: false });
+    document.addEventListener("gesturestart", keepGesture);
+    document.addEventListener("gesturechange", keepGesture);
+    const letAppSize = holdAppSize();
+    return () => {
+      at.removeEventListener("wheel", onWheel);
+      at.removeEventListener("gesturestart", onGestureStart);
+      at.removeEventListener("gesturechange", onGestureChange);
+      window.removeEventListener("wheel", keepPinch);
+      document.removeEventListener("gesturestart", keepGesture);
+      document.removeEventListener("gesturechange", keepGesture);
+      letAppSize();
+    };
+  }, [zoomTo]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -1619,6 +1687,19 @@ export function PhotoEditor() {
       if (mod && e.key.toLowerCase() === "z") {
         e.preventDefault();
         travel(!e.shiftKey);
+      } else if (mod && (e.code === "Equal" || e.code === "NumpadAdd")) {
+        // As on the design canvas: ⌘+ and ⌘− zoom the picture, ⌘0 shows it at its own size,
+        // ⇧1 fits it; never the page's zoom.
+        e.preventDefault();
+        if (picRef.current) zoomTo(view.current.scale * 2);
+      } else if (mod && (e.code === "Minus" || e.code === "NumpadSubtract")) {
+        e.preventDefault();
+        if (picRef.current) zoomTo(view.current.scale / 2);
+      } else if (mod && (e.code === "Digit0" || e.code === "Numpad0")) {
+        e.preventDefault();
+        if (picRef.current) zoomTo(1);
+      } else if (!mod && e.shiftKey && e.code === "Digit1") {
+        if (picRef.current) fitView(picRef.current);
       } else if (e.key === " ") spaceHeld.current = true;
       else if (!mod && e.key === "h") setTool("hand");
       else if (!mod && e.key === "b") setTool("brush");
@@ -1645,7 +1726,7 @@ export function PhotoEditor() {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [tool, travel]);
+  }, [fitView, tool, travel, zoomTo]);
 
   // The trial's driver reads the measures and the picture as the card composed it.
   useEffect(() => {
@@ -1856,7 +1937,6 @@ export function PhotoEditor() {
         }}
         onPointerMove={onMove}
         onPointerUp={onUp}
-        onWheel={onWheel}
         ref={stage}
         style={{
           cursor: !pic
