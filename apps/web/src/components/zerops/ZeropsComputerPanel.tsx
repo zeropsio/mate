@@ -39,6 +39,9 @@ import { Skeleton } from "../ui/skeleton";
 import { Spinner, SpinnerOver } from "../ui/spinner";
 import { StateWord } from "../ui/state-word";
 import { Text } from "../ui/text";
+import { bellOfferClosed, closeBellOffer } from "~/zerops/bellDevice";
+import { canOfferBell } from "./browsers/browserDisplay";
+import { ComputerNotifications } from "./browsers/ComputerNotifications";
 import { ProjectAccessButton } from "./projects/ProjectPeople";
 import { useOthersNearComputers } from "./useOthersNearComputers";
 import {
@@ -71,6 +74,7 @@ import {
 } from "./ZeropsComputerDetail";
 
 export interface ComputersPageProps {
+  readonly notifications?: ReactNode;
   readonly view: ComputersView | "unavailable" | undefined;
   readonly mateName: string | undefined;
   /** The system the connecting line starts on: the one the person's browser runs on. */
@@ -124,6 +128,7 @@ function MatesComputers({
   readonly mateName: string | undefined;
 }) {
   const view = usePersonComputers(environmentId);
+  const [closed, setClosed] = useState(bellOfferClosed);
   const actCommand = useAtomCommand(zeropsCommands.computerAct, "zerops computer act");
   const pictureCommand = useAtomCommand(zeropsCommands.computerPicture, "zerops computer picture");
   const { names, access, projectId, projectName } = useOthersNearComputers(environmentId);
@@ -168,6 +173,16 @@ function MatesComputers({
         access: access === undefined ? null : <ProjectAccessButton {...access} />,
       }}
       settingsLink={<MateSettingsLink environmentId={environmentId} />}
+      notifications={
+        view && view !== "unavailable" && canOfferBell(view.computers, closed) ? (
+          <ComputerNotifications
+            close={() => {
+              setClosed(true);
+              closeBellOffer();
+            }}
+          />
+        ) : null
+      }
       view={view}
     />
   );
@@ -320,6 +335,7 @@ function Computers({
   others,
   lineFrom,
   settingsLink,
+  notifications,
   opened,
 }: Omit<ComputersPageProps, "view" | "mateName"> & {
   readonly view: ComputersView;
@@ -496,6 +512,7 @@ function Computers({
                 />
               );
             })}
+            {notifications}
             {view.unreadable ? (
               <Row
                 data-zerops-computer-more=""

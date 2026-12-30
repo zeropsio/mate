@@ -32,3 +32,5 @@
 ["/design-your-computer.html?state=app-goes-on-pressed&bare=1",".logs/look/your-computer-app-goes-on-pressed-390.png","--width","390","--wait","[data-kit-state=\"app-goes-on-pressed\"]","--within","60s","--reload"]
 ["/design-your-computer.html?state=clicks-wait&bare=1",".logs/look/your-computer-clicks-wait-1440.png","--width","1440","--wait","[data-kit-state=\"clicks-wait\"]","--within","60s","--reload"]
 ["/design-your-computer.html?state=clicks-wait&bare=1",".logs/look/your-computer-clicks-wait-390.png","--width","390","--wait","[data-kit-state=\"clicks-wait\"]","--within","60s","--reload"]
+["/design-your-computer.html?state=notifications&bare=1",".logs/look/your-computer-notifications-1440.png","--width","1440","--wait","[data-kit-state=\"notifications\"]","--within","60s","--reload"]
+["/design-your-computer.html?state=notifications&bare=1",".logs/look/your-computer-notifications-390.png","--width","390","--touch","--wait","[data-kit-state=\"notifications\"]","--within","60s","--reload"]

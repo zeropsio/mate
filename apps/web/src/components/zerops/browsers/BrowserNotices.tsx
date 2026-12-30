@@ -1,0 +1,94 @@
+import { zeropsGuiBase } from "@t3tools/client-runtime/zerops/gui";
+import { useEffect, useRef } from "react";
+import { BrowserCode } from "~/components/ui/browser-code";
+import { noticeDoor } from "~/lib/notices";
+import type { useNewBrowsers } from "~/zerops/browsers";
+import { browserNotices, browserOutcome, ownWords } from "./browserDisplay";
+import { QuestionToast } from "./QuestionToast";
+
+export function BrowserNotices({
+  reader,
+  inSettings,
+  closed,
+  close,
+  windowOnly,
+  signOut,
+  thisBrowser,
+  mates,
+}: {
+  readonly reader: ReturnType<typeof useNewBrowsers>;
+  readonly inSettings: boolean;
+  readonly closed: string | null;
+  readonly close: (id: string) => void;
+  readonly windowOnly: boolean;
+  readonly signOut: () => Promise<void>;
+  readonly thisBrowser: (() => { id: string } | null) | undefined;
+  readonly mates: readonly string[];
+}) {
+  const { questions, own } = browserNotices(reader, inSettings, closed);
+  const ownId = own?.id;
+  const code = own?.code;
+  useEffect(() => {
+    if (!ownId || !code) return;
+    let active = true;
+    const id = noticeDoor.add({
+      ...noticeDoor.stacked({
+        type: "info",
+        timeout: 0,
+        title: "This browser is new to your account",
+        description: (
+          <span className="grid gap-2">
+            <BrowserCode code={code} />
+            {ownWords(windowOnly)}
+          </span>
+        ),
+      }),
+      onClose: () => {
+        if (active) close(ownId);
+      },
+    });
+    return () => {
+      active = false;
+      noticeDoor.close(id);
+    };
+  }, [ownId, code, close, windowOnly]);
+
+  const handed = useRef(new WeakSet());
+  const { presses, said } = reader;
+  useEffect(() => {
+    for (const [id, press] of presses) {
+      if (handed.current.has(press)) continue;
+      const result = browserOutcome(
+        press,
+        press.state === "ended" && id === thisBrowser?.()?.id,
+        mates,
+      );
+      if (!result) continue;
+      handed.current.add(press);
+      if (result === "signOut") void signOut();
+      else
+        noticeDoor.add(
+          noticeDoor.stacked({
+            ...result,
+            ...(press.state === "ended"
+              ? {
+                  actionProps: {
+                    children: "Change password",
+                    onClick: () =>
+                      window.open(
+                        zeropsGuiBase() + "/settings/security",
+                        "_blank",
+                        "noopener,noreferrer",
+                      ),
+                  },
+                }
+              : {}),
+          }),
+        );
+      said?.(id);
+    }
+  }, [presses, said, signOut, thisBrowser, mates]);
+  return questions.map((question) => (
+    <QuestionToast key={question.id} question={question} reader={reader} />
+  ));
+}

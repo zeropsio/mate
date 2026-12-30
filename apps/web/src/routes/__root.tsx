@@ -1,3 +1,9 @@
+import { BrowserNotices } from "../components/zerops/browsers/BrowserNotices";
+import { kind as browserKeyKind } from "@t3tools/client-runtime/zerops/browserKey";
+import { useOfficialHq } from "~/zerops/accountHq";
+import { useNewBrowsers } from "~/zerops/browsers";
+import { closedBrowserCode } from "~/zerops/keptSessions";
+
 import { RecoveryOutcomeStatus } from "../components/zerops/RecoveryOutcomes";
 import { BirthDeletionOutcomes } from "../components/zerops/BirthDeletionOutcomes";
 import { AgentAdmissionComposition } from "../zerops/AgentAdmissionComposition";
@@ -95,7 +101,7 @@ import { RouteGateView } from "./-routeGate";
 import { staleChunkRecovery } from "../lib/staleChunk";
 import { installMateDiagnostics } from "~/zerops/diagnostics";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
-import { useZeropsMate } from "~/zerops/useZeropsMates";
+import { useZeropsMate, useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 import { validatePipelineSearch } from "~/zerops/pipelineSearch";
 import { PipelineDialogHost } from "~/components/zerops/pipeline/PipelineDialogHost";
@@ -375,6 +381,7 @@ function SignedInRootRouteView() {
             status={
               <>
                 <RecoveryOutcomeStatus />
+                <BrowserStatus inSettings={pathname === "/settings/browsers"} />
                 <BirthDeletionOutcomes />
               </>
             }
@@ -745,4 +752,24 @@ function EventRouter() {
   }, [serverConfigEvent]);
 
   return null;
+}
+
+function BrowserStatus({ inSettings }: { readonly inSettings: boolean }) {
+  const reader = useNewBrowsers();
+  const [closed, close] = closedBrowserCode.useValue();
+  const { signOut } = useZeropsSession();
+  const hq = useOfficialHq();
+  const mates = useZeropsMateDirectory();
+  return (
+    <BrowserNotices
+      reader={reader}
+      inSettings={inSettings}
+      closed={closed}
+      close={close}
+      windowOnly={browserKeyKind() === "window"}
+      signOut={signOut}
+      thisBrowser={hq?.api.thisBrowser}
+      mates={Array.from(mates.values()).flatMap((mate) => (mate ? [mate.name] : []))}
+    />
+  );
 }

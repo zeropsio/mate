@@ -129,3 +129,18 @@ export function shouldRenderThreadScopedToast(
 
   return activeThreadRef?.threadId === toastThreadId;
 }
+
+export function toastDismissal(
+  standing: boolean | undefined,
+  swipeDirection: ("up" | "down" | "left" | "right")[],
+) {
+  if (standing)
+    return {
+      close: false,
+      swipeDirection: [],
+      onKeyDownCapture: (event: Pick<KeyboardEvent, "key" | "stopPropagation">) => {
+        if (event.key === "Escape") event.stopPropagation();
+      },
+    };
+  return { close: true, swipeDirection };
+}

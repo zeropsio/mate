@@ -33,6 +33,7 @@ import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { resolveThreadRouteTarget } from "~/threadRoutes";
 import {
   buildVisibleToastLayout,
+  toastDismissal,
   hasVisibleToastAction,
   shouldHideCollapsedToastContent,
   shouldRenderThreadScopedToast,
@@ -199,7 +200,12 @@ function deriveToastBodyDescriptor(toast: {
     hasVisibleToastAction(toast.actionProps) ||
     hasAdditionalActions ||
     hasSecondaryAction;
-  const inlineContentEndPad = hasTrailingControls ? "pr-6" : "pr-10";
+  // The wide pad is the corner close button's room, which a standing one does not have.
+  const inlineContentEndPad = toast.data?.standing
+    ? "pr-3.5"
+    : hasTrailingControls
+      ? "pr-6"
+      : "pr-10";
   return {
     Icon,
     stackedActionLayout,
@@ -471,6 +477,14 @@ function Toasts({ position }: { position: ToastPosition }) {
         }
       >
         {visibleToastLayout.items.map(({ toast, visibleIndex, offsetY }) => {
+          const dismissal = toastDismissal(
+            toast.data?.standing,
+            position.includes("center")
+              ? [isTop ? "up" : "down"]
+              : position.includes("left")
+                ? ["left", isTop ? "up" : "down"]
+                : ["right", isTop ? "up" : "down"],
+          );
           const hideCollapsedContent = shouldHideCollapsedToastContent(
             visibleIndex,
             visibleToastLayout.items.length,
@@ -540,32 +554,29 @@ function Toasts({ position }: { position: ToastPosition }) {
                   "--toast-offset-y": `${offsetY}px`,
                 } as CSSProperties
               }
-              swipeDirection={
-                position.includes("center")
-                  ? [isTop ? "up" : "down"]
-                  : position.includes("left")
-                    ? ["left", isTop ? "up" : "down"]
-                    : ["right", isTop ? "up" : "down"]
-              }
+              swipeDirection={dismissal.swipeDirection}
+              onKeyDownCapture={dismissal.onKeyDownCapture}
               toast={toast}
             >
               <ThreadToastVisibleAutoDismiss
                 dismissAfterVisibleMs={toast.data?.dismissAfterVisibleMs}
                 toastId={toast.id}
               />
-              <div className={toastCornerDismissClass}>
-                <button
-                  aria-label="Dismiss notification"
-                  className={toastCornerOrbClass}
-                  data-slot="toast-close"
-                  onClick={() =>
-                    handleToastDismissClick(toastManager, toast.id, toast.data?.onClose)
-                  }
-                  type="button"
-                >
-                  <XIcon className="size-3" strokeWidth={2.25} />
-                </button>
-              </div>
+              {dismissal.close ? (
+                <div className={toastCornerDismissClass}>
+                  <button
+                    aria-label="Dismiss notification"
+                    className={toastCornerOrbClass}
+                    data-slot="toast-close"
+                    onClick={() =>
+                      handleToastDismissClick(toastManager, toast.id, toast.data?.onClose)
+                    }
+                    type="button"
+                  >
+                    <XIcon className="size-3" strokeWidth={2.25} />
+                  </button>
+                </div>
+              ) : null}
               <Toast.Content
                 className={cn(
                   // `overflow-x: clip` avoids the CSS quirk where pairing `hidden` + `y: visible`

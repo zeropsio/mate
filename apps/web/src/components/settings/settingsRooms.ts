@@ -48,6 +48,7 @@ export const SETTINGS_ROOMS: Readonly<Record<SettingsRoomId, ReadonlyArray<Setti
     },
     { to: "/settings/appearance", label: SETTINGS_SECTION_LABELS["/settings/appearance"] },
     { to: "/settings/notifications", label: SETTINGS_SECTION_LABELS["/settings/notifications"] },
+    { to: "/settings/browsers", label: SETTINGS_SECTION_LABELS["/settings/browsers"] },
     { to: "/settings/providers", label: SETTINGS_SECTION_LABELS["/settings/providers"] },
     { to: "/settings/your-voice", label: SETTINGS_SECTION_LABELS["/settings/your-voice"] },
     {

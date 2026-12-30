@@ -3,6 +3,7 @@ import {
   ArchiveIcon,
   AudioLinesIcon,
   BellIcon,
+  PanelsTopLeftIcon,
   BotIcon,
   CableIcon,
   ActivityIcon,
@@ -25,6 +26,7 @@ export const SETTINGS_PAGE_ICONS: Readonly<
 > = {
   "/settings/general": SlidersHorizontalIcon,
   "/settings/notifications": BellIcon,
+  "/settings/browsers": PanelsTopLeftIcon,
   "/settings/appearance": PaletteIcon,
   "/settings/keybindings": KeyboardIcon,
   "/settings/providers": BotIcon,

@@ -33,6 +33,7 @@ import { Route as SettingsKeybindingsRouteImport } from './routes/settings.keybi
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as SettingsDiagnosticsRouteImport } from './routes/settings.diagnostics'
 import { Route as SettingsConnectedAppsRouteImport } from './routes/settings.connected-apps'
+import { Route as SettingsBrowsersRouteImport } from './routes/settings.browsers'
 import { Route as SettingsBillingRouteImport } from './routes/settings.billing'
 import { Route as SettingsAutomationRouteImport } from './routes/settings.automation'
 import { Route as SettingsArchivedRouteImport } from './routes/settings.archived'
@@ -178,6 +179,11 @@ const SettingsDiagnosticsRoute = SettingsDiagnosticsRouteImport.update({
 const SettingsConnectedAppsRoute = SettingsConnectedAppsRouteImport.update({
   id: '/connected-apps',
   path: '/connected-apps',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsBrowsersRoute = SettingsBrowsersRouteImport.update({
+  id: '/browsers',
+  path: '/browsers',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsBillingRoute = SettingsBillingRouteImport.update({
@@ -345,6 +351,7 @@ export interface FileRoutesByFullPath {
   '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
+  '/settings/browsers': typeof SettingsBrowsersRoute
   '/settings/connected-apps': typeof SettingsConnectedAppsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
@@ -396,6 +403,7 @@ export interface FileRoutesByTo {
   '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
+  '/settings/browsers': typeof SettingsBrowsersRoute
   '/settings/connected-apps': typeof SettingsConnectedAppsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
@@ -450,6 +458,7 @@ export interface FileRoutesById {
   '/settings/archived': typeof SettingsArchivedRoute
   '/settings/automation': typeof SettingsAutomationRoute
   '/settings/billing': typeof SettingsBillingRoute
+  '/settings/browsers': typeof SettingsBrowsersRoute
   '/settings/connected-apps': typeof SettingsConnectedAppsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
@@ -505,6 +514,7 @@ export interface FileRouteTypes {
     | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
+    | '/settings/browsers'
     | '/settings/connected-apps'
     | '/settings/diagnostics'
     | '/settings/general'
@@ -556,6 +566,7 @@ export interface FileRouteTypes {
     | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
+    | '/settings/browsers'
     | '/settings/connected-apps'
     | '/settings/diagnostics'
     | '/settings/general'
@@ -609,6 +620,7 @@ export interface FileRouteTypes {
     | '/settings/archived'
     | '/settings/automation'
     | '/settings/billing'
+    | '/settings/browsers'
     | '/settings/connected-apps'
     | '/settings/diagnostics'
     | '/settings/general'
@@ -834,6 +846,13 @@ declare module '@tanstack/react-router' {
       path: '/connected-apps'
       fullPath: '/settings/connected-apps'
       preLoaderRoute: typeof SettingsConnectedAppsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/browsers': {
+      id: '/settings/browsers'
+      path: '/browsers'
+      fullPath: '/settings/browsers'
+      preLoaderRoute: typeof SettingsBrowsersRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/billing': {
@@ -1067,6 +1086,7 @@ interface SettingsRouteChildren {
   SettingsArchivedRoute: typeof SettingsArchivedRoute
   SettingsAutomationRoute: typeof SettingsAutomationRoute
   SettingsBillingRoute: typeof SettingsBillingRoute
+  SettingsBrowsersRoute: typeof SettingsBrowsersRoute
   SettingsConnectedAppsRoute: typeof SettingsConnectedAppsRoute
   SettingsDiagnosticsRoute: typeof SettingsDiagnosticsRoute
   SettingsGeneralRoute: typeof SettingsGeneralRoute
@@ -1088,6 +1108,7 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsArchivedRoute: SettingsArchivedRoute,
   SettingsAutomationRoute: SettingsAutomationRoute,
   SettingsBillingRoute: SettingsBillingRoute,
+  SettingsBrowsersRoute: SettingsBrowsersRoute,
   SettingsConnectedAppsRoute: SettingsConnectedAppsRoute,
   SettingsDiagnosticsRoute: SettingsDiagnosticsRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,

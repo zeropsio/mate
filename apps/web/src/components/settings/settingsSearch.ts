@@ -4,6 +4,7 @@ import { foldForSearch, wordStarts } from "~/lib/wordStart";
 export type SettingsPath =
   | "/settings/general"
   | "/settings/notifications"
+  | "/settings/browsers"
   | "/settings/appearance"
   | "/settings/keybindings"
   | "/settings/providers"
@@ -31,6 +32,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/general": "General",
   "/settings/appearance": "Appearance",
   "/settings/notifications": "Notifications",
+  "/settings/browsers": "Browsers",
   "/settings/providers": "Coding agents",
   "/settings/keybindings": "Shortcuts",
   "/settings/archived": "Archive",
@@ -223,6 +225,12 @@ const SETTINGS_SEARCH_ITEMS = [
     title: "Lighter letters",
     to: "/settings/appearance",
     searchTerms: ["font smoothing antialiasing thin mac"],
+  },
+  {
+    id: "browsers",
+    title: SETTINGS_SECTION_LABELS["/settings/browsers"],
+    to: "/settings/browsers",
+    searchTerms: ["security confirm code take out sign out"],
   },
   {
     id: "notify-me-here",

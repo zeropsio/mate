@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import type { FileRouteTypes } from "~/routeTree.gen";
 
 import { useDetailDemand } from "./accountData";
+import { useSettingsReadHost } from "./accountSettingsReads";
 import { useBellDemand } from "./bellSettings";
 import { useActivityPages } from "./useActivity";
 import { useOrgTaskSource } from "./useTaskSourceSettings";
@@ -60,6 +61,10 @@ export function useSettingsAhead(
   useDetailDemand("hqRepositories", undefined, offered.includes("/git") ? orgId : null);
   useActivityPages("people", offered.includes("/settings/activity") ? FIRST_PAGE : NONE);
   useBellDemand(pointed === "/settings/notifications");
+  const browsers = useSettingsReadHost("browsers");
+  useEffect(() => {
+    if (pointed === "/settings/browsers") return browsers?.demand();
+  }, [pointed, browsers]);
   const automation = pointed === "/settings/automation";
   useOrgTaskSource("hqGithub", automation);
   useOrgTaskSource("hqSlack", automation);

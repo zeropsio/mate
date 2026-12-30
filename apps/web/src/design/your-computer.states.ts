@@ -9,6 +9,7 @@ export default {
     { id: "asking", label: "The Mate still looks for it", group: "Not answering" },
     { id: "unreadable", label: "One listed, and there may be more", group: "Not answering" },
     { id: "unreadable-none", label: "None listed, and there may be some", group: "Not answering" },
+    { id: "notifications", label: "Offer notifications for a new browser", group: "One computer" },
     { id: "apps-off", label: "A Mac, apps off", group: "One computer" },
     { id: "apps-asking", label: "A Mac asking the person", group: "One computer" },
     { id: "apps-setting-up", label: "A Mac allowed, still getting ready", group: "One computer" },
