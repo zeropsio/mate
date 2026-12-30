@@ -16,7 +16,7 @@ import { makeAccountSettingsReads } from "./hqSettingsReadHosts.ts";
 import { makeSettingsReads } from "./hqSettingsReads.ts";
 import { makeTaskSourceSettings } from "./hqTaskSources.ts";
 import { expect, it } from "@effect/vitest";
-import { vi } from "vite-plus/test";
+import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 
 const hqAnswering = (status: number, body: unknown) =>
@@ -443,105 +443,109 @@ it("AD-ENTRIES-ACCESS: A missing route means HQ keeps no entries, while a missin
 });
 
 // witness: packages/client-runtime/src/data/adapters/hqMateEntries.ts | accessGroup: mateEntriesId({ ...key, before: null }) → accessGroup: mateEntriesId(key)
-it("AD-ENTRIES-REFUSED: A refusal on any page withholds the Mate's entries until HQ allows the read again", async () => {
-  vi.useFakeTimers();
-  const store = makeAccountStore(AtomRegistry.make());
-  navigation(store, 1);
-  let api = hqAnswering(200, emptyPage);
-  let wait: Promise<void> | undefined;
-  const entries = makeMateEntries({
-    store,
-    api: {
-      mateEntries: async (...args) => {
-        const answer = api;
-        api = hqAnswering(503, {});
-        const pending = wait;
-        wait = undefined;
-        await pending;
-        return answer.mateEntries(...args);
-      },
-    },
-    signals: visible,
-  });
-  const release = entries.demand(first);
-  try {
-    await settled(store, mateEntriesLink(first));
-    expect(pageOf(store).state).toBe("known");
-    api = hqAnswering(403, { code: "forbidden", reason: "not_owner" });
-    const releaseOlder = entries.demand(second);
-    await settled(store, mateEntriesLink(second));
-    expect(pageOf(store).state).toBe("withheld");
-    releaseOlder();
-    release();
-    entries.demand(first);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(streamOf(store.state(), mateEntriesLink(first)).phase).toBe("recovering");
-    expect(pageOf(store).state).toBe("withheld");
-    api = hqAnswering(200, emptyPage);
-    entries.again(first);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(pageOf(store).state).toBe("known");
-
-    for (const status of [200, 403]) {
-      const delayed = Promise.withResolvers<void>();
-      wait = delayed.promise;
-      api = status === 200 ? hqAnswering(200, emptyPage) : hqAnswering(403, {});
-      entries.again(first);
-      await vi.advanceTimersByTimeAsync(1);
-      if (status === 200) {
-        api = hqAnswering(403, {});
-        entries.demand(second);
-        await vi.advanceTimersByTimeAsync(1);
+it.live(
+  "AD-ENTRIES-REFUSED: A refusal on any page withholds the Mate's entries until HQ allows the read again",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      navigation(store, 1);
+      let api = hqAnswering(200, emptyPage);
+      let wait: Promise<void> | undefined;
+      const entries = makeMateEntries({
+        store,
+        api: {
+          mateEntries: async (...args) => {
+            const answer = api;
+            api = hqAnswering(503, {});
+            const pending = wait;
+            wait = undefined;
+            await pending;
+            return answer.mateEntries(...args);
+          },
+        },
+        signals: visible,
+      });
+      const release = entries.demand(first);
+      try {
+        yield* Effect.promise(() => settled(store, mateEntriesLink(first)));
+        expect(pageOf(store).state).toBe("known");
+        api = hqAnswering(403, { code: "forbidden", reason: "not_owner" });
+        const releaseOlder = entries.demand(second);
+        yield* Effect.promise(() => settled(store, mateEntriesLink(second)));
         expect(pageOf(store).state).toBe("withheld");
-      } else entries.again(first);
-      delayed.resolve();
-      await vi.advanceTimersByTimeAsync(1);
-      expect.soft(pageOf(store).state, `Delayed ${status}`).toBe("withheld");
-      api = hqAnswering(200, emptyPage);
-      entries.again(first);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(pageOf(store).state).toBe("known");
-    }
-  } finally {
-    entries.close();
-    store.close();
-    vi.useRealTimers();
-  }
-});
+        releaseOlder();
+        release();
+        entries.demand(first);
+        yield* Effect.sleep(20);
+        expect(streamOf(store.state(), mateEntriesLink(first)).phase).toBe("recovering");
+        expect(pageOf(store).state).toBe("withheld");
+        api = hqAnswering(200, emptyPage);
+        entries.again(first);
+        yield* Effect.sleep(20);
+        expect(pageOf(store).state).toBe("known");
+
+        for (const status of [200, 403]) {
+          const delayed = Promise.withResolvers<void>();
+          wait = delayed.promise;
+          api = status === 200 ? hqAnswering(200, emptyPage) : hqAnswering(403, {});
+          entries.again(first);
+          yield* Effect.sleep(20);
+          if (status === 200) {
+            api = hqAnswering(403, {});
+            entries.demand(second);
+            yield* Effect.sleep(20);
+            expect(pageOf(store).state).toBe("withheld");
+          } else entries.again(first);
+          delayed.resolve();
+          yield* Effect.sleep(20);
+          expect.soft(pageOf(store).state, `Delayed ${status}`).toBe("withheld");
+          api = hqAnswering(200, emptyPage);
+          entries.again(first);
+          yield* Effect.sleep(20);
+          expect(pageOf(store).state).toBe("known");
+        }
+      } finally {
+        entries.close();
+        store.close();
+      }
+    }),
+);
 
 // witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | if (refused) yield* supervisor.signal("manual-retry"); → if (refused) yield* supervisor.signal("resume");
-it("AD-ENTRIES-REOPEN: Reopening a refused page after release asks HQ once, even if it still refuses", async () => {
-  vi.useFakeTimers();
-  const store = makeAccountStore(AtomRegistry.make());
-  navigation(store, 1);
-  let api = hqAnswering(403, { code: "not_owner" });
-  let calls = 0;
-  const entries = makeMateEntries({
-    store,
-    signals: visible,
-    api: {
-      mateEntries: (...args) => {
-        calls++;
-        return api.mateEntries(...args);
-      },
-    },
-  });
-  try {
-    for (const count of [1, 2, 3, 4]) {
-      if (count === 4) api = hqAnswering(200, emptyPage);
-      const release = entries.demand(first);
-      await vi.advanceTimersByTimeAsync(101);
-      expect(calls).toBe(count);
-      expect(pageOf(store).state).toBe(count === 4 ? "known" : "withheld");
-      release();
-      if (count !== 2) await vi.advanceTimersByTimeAsync(101);
-    }
-  } finally {
-    entries.close();
-    store.close();
-    vi.useRealTimers();
-  }
-});
+it.live(
+  "AD-ENTRIES-REOPEN: Reopening a refused page after release asks HQ once, even if it still refuses",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      navigation(store, 1);
+      let api = hqAnswering(403, { code: "not_owner" });
+      let calls = 0;
+      const entries = makeMateEntries({
+        store,
+        signals: visible,
+        api: {
+          mateEntries: (...args) => {
+            calls++;
+            return api.mateEntries(...args);
+          },
+        },
+      });
+      try {
+        for (const count of [1, 2, 3, 4]) {
+          if (count === 4) api = hqAnswering(200, emptyPage);
+          const release = entries.demand(first);
+          yield* Effect.sleep(120);
+          expect(calls).toBe(count);
+          expect(pageOf(store).state).toBe(count === 4 ? "known" : "withheld");
+          release();
+          if (count !== 2) yield* Effect.sleep(120);
+        }
+      } finally {
+        entries.close();
+        store.close();
+      }
+    }),
+);
 
 // witness: packages/client-runtime/src/data/projections/hqMateEntries.ts | stale: fault !== null → stale: false
 it("AD-ENTRIES-STALE: If HQ stops answering, the owner keeps the last page marked stale", async () => {
