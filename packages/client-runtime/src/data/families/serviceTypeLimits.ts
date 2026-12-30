@@ -5,7 +5,8 @@
  * own, a free-tier one 3 cores, 6 GB and 3 containers where a paid one has 8, 48 and 10 (read
  * 2026-12-21; docs billing/overview, Limits), and the scaling form of Zerops' own GUI bounds its
  * fields by the same answer. A type's versions are taken together, the narrowest of their bounds.
- * Read once while a dialog sets a new service, again only on the person's again.
+ * Read once while a dialog sets a new service, and again when the balance moves: the first top-up is
+ * what takes an organization off the free tier.
  *
  * @module data/families/serviceTypeLimits
  */
@@ -14,6 +15,7 @@ import * as Schema from "effect/Schema";
 
 import { withoutOsPrefix } from "../../zerops/infrastructureType.ts";
 import type { ScopeKey } from "../model.ts";
+import { balanceMoved } from "./clientStatus.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
 export interface ServiceTypeLimits {
@@ -97,6 +99,7 @@ export const serviceTypeLimitsFamily: FamilySpec<"serviceTypeLimits"> = {
         onSome: ({ serviceStackTypeVersionList }) => limitsOfVersions(serviceStackTypeVersionList),
       }),
     freshMs: null,
+    refreshOn: ({ orgId }, row) => balanceMoved(orgId, row),
   },
 };
 

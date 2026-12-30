@@ -2559,6 +2559,23 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/families/serviceTypeLimits.ts |     refreshOn: ({ orgId }, row) => balanceMoved(orgId, row), →     refreshOn: () => false,
+it.effect(
+  "AD-LIMITSPAID: What an organization may set a service to is read again when its balance moves; breaks: a person who pays on Put live is still held to the free tier's containers until they reload",
+  () =>
+    Effect.gen(function* () {
+      const money = yield* readMoney;
+      money.link.demandDetail({ family: "serviceTypeLimits", ownerId: "nodejs" });
+      money.link.demandDetail({ family: "clientStatus", ownerId: ORG });
+      yield* settle;
+      expect(money.containers()).toBe(3);
+      money.zerops.paid = true;
+      yield* money.balanceMoves(10);
+      expect(money.containers()).toBe(10);
+      yield* money.stop;
+    }),
+);
+
 /** A project's variables as Zerops' plain reads answer them, its services one read each. */
 const readVault = Effect.gen(function* () {
   const store = makeAccountStore(AtomRegistry.make());
