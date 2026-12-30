@@ -65,12 +65,14 @@ import { watchWithFallback, type WatcherHandle } from "./ZeropsAgentAuthWatcher.
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { loginActRefusal } from "./loginActs.ts";
 import {
+  agentIdForDriverKind,
   defaultInstanceIdForAgent,
   driverKindForAgent,
   type ProviderInstanceConfig,
   type ServerProviderAuthStatus,
   type ProviderInstanceEdit,
   ProviderInstanceId,
+  type ServerProvider,
   type ServerSettingsEditRefused,
   type ServerSettingsError,
   type SessionSubject,
@@ -79,6 +81,7 @@ import {
   ZeropsAgentLoginError,
   type ZeropsAuthVerification,
   type ZeropsLogin,
+  type ZeropsLoginAccount,
   type ZeropsLoginAddInput,
   type ZeropsLoginKind,
   type ZeropsLoginState,
@@ -248,7 +251,10 @@ function mateLoginRow(
 }
 
 /** A default login, as its agent row says. */
-const defaultLoginRow = (agent: ZeropsAgentAuthSnapshot["agents"][number]): ZeropsLogin => ({
+const defaultLoginRow = (
+  agent: ZeropsAgentAuthSnapshot["agents"][number],
+  account: ZeropsLoginAccount | undefined,
+): ZeropsLogin => ({
   id: defaultInstanceIdForAgent(agent.agentId),
   agent: agent.agentId,
   label: "",
@@ -260,20 +266,51 @@ const defaultLoginRow = (agent: ZeropsAgentAuthSnapshot["agents"][number]): Zero
   ...(agent.registration === undefined ? {} : { registration: agent.registration }),
   ...(agent.authorizedBy === undefined ? {} : { signedInBy: agent.authorizedBy.subject }),
   ...(agent.login === undefined ? {} : { login: agent.login }),
+  ...(account === undefined ? {} : { account }),
 });
 
 /**
  * The snapshot with every login listed: the defaults from their agent rows,
- * then `extras`. The agent rows themselves are left exactly as they are —
- * everything that reads them (the band, the picker, the flag) sees today's
- * snapshot.
+ * then `extras`, each with the account it last said it is (`accounts`, by signer key: an agent's
+ * own login by its agent, any other by its id). The agent rows themselves are left exactly as
+ * they are — everything that reads them (the band, the picker, the flag) sees today's snapshot.
  */
 export function withLogins(
   snapshot: ZeropsAgentAuthSnapshot,
   extras: ReadonlyArray<ZeropsLogin>,
+  accounts: Readonly<Record<string, ZeropsLoginAccount>> = {},
 ): ZeropsAgentAuthSnapshot {
   if (!snapshot.available) return snapshot;
-  return { ...snapshot, logins: [...snapshot.agents.map(defaultLoginRow), ...extras] };
+  return {
+    ...snapshot,
+    logins: [
+      ...snapshot.agents.map((agent) => defaultLoginRow(agent, accounts[agent.agentId])),
+      ...extras.map((row) => {
+        const account = accounts[row.id];
+        return account === undefined ? row : { ...row, account };
+      }),
+    ],
+  };
+}
+
+/**
+ * What each signed-in login's account says it is now, by signer key: an agent's own login (its
+ * driver's default instance) by its agent, any other by its instance id. A key, which names no
+ * account, says nothing.
+ */
+export function loginAccountsOf(
+  providers: ReadonlyArray<ServerProvider>,
+): ReadonlyArray<readonly [string, ZeropsLoginAccount]> {
+  return providers.flatMap((provider) => {
+    const email = provider.auth.email;
+    if (provider.auth.status !== "authenticated" || email === undefined) return [];
+    const agent = agentIdForDriverKind(provider.driver);
+    if (agent === undefined) return [];
+    const key =
+      provider.instanceId === defaultInstanceIdForAgent(agent) ? agent : provider.instanceId;
+    const plan = provider.auth.label;
+    return [[key, plan === undefined ? { email } : { email, plan }] as const];
+  });
 }
 
 /** The per-project flags a finished first run leaves — what spares a project's trust dialog. */
@@ -1012,6 +1049,22 @@ export const layer = Layer.effect(
     const signIns = yield* ZeropsSignIns;
     const providerInstances = yield* ProviderInstances;
     const bus = yield* ProviderRuntimeEventBus;
+    // Each account a login says it is, kept with its sign-in's record: it names the login after
+    // its sign-in ends.
+    if (isZeropsEnvironment(config))
+      yield* providerInstances.snapshots.pipe(
+        Stream.runForEach((providers) =>
+          Effect.forEach(
+            loginAccountsOf(providers),
+            ([key, account]) => signIns.noteAccount(key, account),
+            { discard: true },
+          ),
+        ),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("zerops logins: accounts not kept", { cause }),
+        ),
+        Effect.forkScoped,
+      );
     return yield* make({
       isZeropsEnvironment: isZeropsEnvironment(config),
       homeDir: config.homeDir,

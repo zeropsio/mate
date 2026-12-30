@@ -41,7 +41,7 @@ const CODEX_SIGNED_OUT: ZeropsAgentAuthSnapshot = {
   ],
 };
 
-// witness: apps/server/src/zerops/ZeropsAgentLogin.ts | agentLogin.latest]).pipe( → Effect.succeed(loginSub.latest)]).pipe(
+// witness: apps/server/src/zerops/ZeropsAgentLogin.ts | agentLogin.latest, → Effect.succeed(loginSub.latest),
 it.effect(
   "ZS-AUTH-FEED: The sign-in feed publishes the agent rows with their sign-ins first, and again read afresh when a sign-in starts; breaks: a person who starts a sign-in keeps seeing the agent as idle and never gets its link",
   () =>

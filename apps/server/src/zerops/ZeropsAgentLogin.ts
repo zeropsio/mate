@@ -83,6 +83,7 @@ import type {
   ZeropsAgentLoginStartResult,
   ZeropsAgentLoginState,
   ZeropsLogin,
+  ZeropsLoginAccount,
 } from "@t3tools/contracts";
 import type { SignInEnd } from "@t3tools/shared/mateLink";
 import { latestSucceededSignIn } from "@t3tools/shared/zeropsAgentAuth";
@@ -131,6 +132,7 @@ import {
   ZeropsSignInAttempts,
 } from "./zeropsSignInAttempts.ts";
 import { ZeropsSignIns, type SignInStore } from "./zeropsSignIns.ts";
+import { subscribeChanges } from "./zeropsChanges.ts";
 
 /** How long a burst of terminal output coalesces into one stall countdown — mirrors the GUI walker's `STALL_TIMEOUT_MS`. */
 const STALL_TIMEOUT_MS = 1000;
@@ -240,12 +242,14 @@ const mergeAgentAuthLogin = (
  * The one snapshot `subscribeZeropsAgentAuth` publishes: the agent rows with
  * their default logins' walker state ({@link mergeAgentAuthLogin}), and every
  * login listed (`ZeropsLogins.withLogins`) — the defaults from those rows,
- * every other login with its own walker state, keyed by its id.
+ * every other login with its own walker state, keyed by its id, each with the
+ * account it last said it is (`accounts`).
  */
 export const combineAgentAuth = (
   snapshot: ZeropsAgentAuthSnapshot,
   extras: ReadonlyArray<ZeropsLogin>,
   logins: ZeropsAgentLoginByAgent,
+  accounts?: Readonly<Record<string, ZeropsLoginAccount>>,
 ): ZeropsAgentAuthSnapshot =>
   withLogins(
     mergeAgentAuthLogin(snapshot, logins),
@@ -253,6 +257,7 @@ export const combineAgentAuth = (
       const login = logins[row.id];
       return login === undefined ? row : { ...row, login };
     }),
+    accounts,
   );
 
 /**
@@ -1142,28 +1147,49 @@ export const make = (options: ZeropsAgentLoginOptions) =>
   });
 
 /**
- * The feed of {@link combineAgentAuth}: one snapshot from the three sources' first values, then
- * one more, read afresh from all three, each time any of them changes.
+ * The feed of {@link combineAgentAuth}: one snapshot from the sources' first values, then
+ * one more, read afresh from all of them, each time any of them changes. `accounts` names each
+ * login's account (the sign-in records); without it none is named.
  */
 export const agentAuthFeed = (
   agentAuth: Pick<ZeropsAgentAuth["Service"], "latest" | "subscribe">,
   logins: Pick<ZeropsLogins["Service"], "latest" | "subscribe">,
   agentLogin: Pick<ZeropsAgentLogin["Service"], "latest" | "subscribe">,
+  accounts?: Pick<SignInStore, "accounts" | "changes">,
 ): Stream.Stream<ZeropsAgentAuthSnapshot> =>
   Stream.unwrap(
     Effect.gen(function* () {
       const authSub = yield* agentAuth.subscribe;
       const loginSub = yield* agentLogin.subscribe;
       const extrasSub = yield* logins.subscribe;
-      const recombine = Effect.all([agentAuth.latest, logins.latest, agentLogin.latest]).pipe(
-        Effect.map(([snapshot, extras, byAgent]) => combineAgentAuth(snapshot, extras, byAgent)),
+      // Subscribed before the first read, so no account kept after it goes unheard.
+      const accountChanges =
+        accounts === undefined
+          ? Stream.empty
+          : Stream.fromEffectRepeat(yield* subscribeChanges([accounts.changes]));
+      const readAccounts = accounts?.accounts ?? Effect.succeed({});
+      const recombine = Effect.all([
+        agentAuth.latest,
+        logins.latest,
+        agentLogin.latest,
+        readAccounts,
+      ]).pipe(
+        Effect.map(([snapshot, extras, byAgent, named]) =>
+          combineAgentAuth(snapshot, extras, byAgent, named),
+        ),
       );
-      const initial = combineAgentAuth(authSub.latest, extrasSub.latest, loginSub.latest);
+      const initial = combineAgentAuth(
+        authSub.latest,
+        extrasSub.latest,
+        loginSub.latest,
+        yield* readAccounts,
+      );
       const changes = Stream.mergeAll(
         [
           Stream.map(authSub.changes, () => undefined),
           Stream.map(loginSub.changes, () => undefined),
           Stream.map(extrasSub.changes, () => undefined),
+          Stream.map(accountChanges, () => undefined),
         ],
         { concurrency: "unbounded" },
       ).pipe(Stream.mapEffect(() => recombine));
@@ -1217,6 +1243,9 @@ export const layer = Layer.effect(
       credentialsHeld: credentialsHeldOf(zeropsAgentAuth, zeropsLogins),
       automated: automation.automated,
     });
-    return { ...login, authFeed: agentAuthFeed(zeropsAgentAuth, zeropsLogins, login) };
+    return {
+      ...login,
+      authFeed: agentAuthFeed(zeropsAgentAuth, zeropsLogins, login, signIns),
+    };
   }),
 ).pipe(Layer.provide(ProcessRunner.layer));

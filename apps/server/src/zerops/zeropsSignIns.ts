@@ -9,11 +9,12 @@
  * server never recorded is nobody's (d_da24f008), and its person signs it in again here.
  *
  * When the credential goes, its entry becomes display history (`cleared`) and never authorizes a
- * turn.
+ * turn. An entry also keeps the account its login last said it is (`account`), so a login whose
+ * sign-in ended is still named by it; a new sign-in starts without one until its agent says.
  *
  * @module zeropsSignIns
  */
-import { ZeropsAgentLoginError, ZeropsUserId } from "@t3tools/contracts";
+import { ZeropsAgentLoginError, ZeropsLoginAccount, ZeropsUserId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -46,6 +47,10 @@ export interface SignInStore {
   readonly lastSigners: Effect.Effect<Readonly<Record<string, ZeropsUserId>>>;
   /** When the last recorded signer signed each login in (ISO 8601), before a restart too. */
   readonly signedAt: Effect.Effect<Readonly<Record<string, string>>>;
+  /** The account each recorded login last said it is, its sign-in ended or not. */
+  readonly accounts: Effect.Effect<Readonly<Record<string, ZeropsLoginAccount>>>;
+  /** Keeps what the recorded login `key` says it is now; a login with no record keeps nothing. */
+  readonly noteAccount: (key: string, account: ZeropsLoginAccount) => Effect.Effect<void>;
   /**
    * Runs `move`, which gives the login `key` a new credential, and records that `record.by`
    * signed it in now, by this server's clock; without a record the login is nobody's.
@@ -67,7 +72,7 @@ export interface SignInStore {
   readonly owed: Effect.Effect<ReadonlyArray<OwedSignOut>>;
   /** Replaces the whole list; answers whether it outlives a restart. */
   readonly keepOwed: (owed: ReadonlyArray<OwedSignOut>) => Effect.Effect<boolean>;
-  /** Fires after each save or clear that moved a record: whose a login is may have moved. */
+  /** Fires after each save, clear or noted account that moved a record. */
   readonly changes: Stream.Stream<void>;
 }
 
@@ -85,6 +90,7 @@ const SignIn = Schema.Struct({
   by: ZeropsUserId,
   at: Schema.String,
   cleared: Schema.optionalKey(Schema.Literal(true)),
+  account: Schema.optionalKey(ZeropsLoginAccount),
 });
 const SignIns = Schema.Record(Schema.String, SignIn);
 type SignIns = typeof SignIns.Type;
@@ -291,12 +297,36 @@ export const memorySignInStore = (
           yield* told;
         }),
       );
+    const noteAccount: SignInStore["noteAccount"] = (key, account) =>
+      writes.withPermits(1)(
+        Effect.gen(function* () {
+          const before = yield* Ref.get(kept);
+          const entry = before[key];
+          if (
+            entry === undefined ||
+            (entry.account?.email === account.email && entry.account?.plan === account.plan)
+          )
+            return;
+          const next = { ...before, [key]: { ...entry, account } };
+          yield* Ref.set(kept, next);
+          yield* write(next);
+          yield* told;
+        }),
+      );
     return {
       load: Effect.map(records, activeRecords),
       lastSigners: Effect.map(records, lastSignersOf),
       signedAt: Effect.map(current, (all) =>
         Object.fromEntries(Object.entries(all).map(([key, { at }]) => [key, at])),
       ),
+      accounts: Effect.map(current, (all) =>
+        Object.fromEntries(
+          Object.entries(all).flatMap(([key, { account }]) =>
+            account === undefined ? [] : [[key, account] as const],
+          ),
+        ),
+      ),
+      noteAccount,
       save,
       clear,
       offboardedOwner: Ref.get(offboardedOwner),

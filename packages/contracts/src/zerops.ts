@@ -874,6 +874,17 @@ export const ZeropsLoginState = Schema.Literals([
 export type ZeropsLoginState = typeof ZeropsLoginState.Type;
 
 /**
+ * The account a login last said it is, as its agent reported it while signed in: kept with its
+ * sign-in's record, so a login whose sign-in ended is still named by it.
+ */
+export const ZeropsLoginAccount = Schema.Struct({
+  email: Schema.optional(TrimmedNonEmptyString),
+  /** The plan as its agent names it ("Claude Max Subscription"). */
+  plan: Schema.optional(TrimmedNonEmptyString),
+});
+export type ZeropsLoginAccount = typeof ZeropsLoginAccount.Type;
+
+/**
  * One coding agent signed in to one account in this project. The defaults
  * mirror {@link ZeropsAgentAuth}'s rows; every other login is a provider
  * instance whose home is `~/.mate/logins/<id>` and whose signer is its own
@@ -896,6 +907,8 @@ export const ZeropsLogin = Schema.Struct({
   signedInBy: Schema.optional(ZeropsUserId),
   /** Its server-driven login, while one runs or just finished. */
   login: Schema.optional(ZeropsAgentLoginState),
+  /** Its account as last reported; absent from a server before it, or before its first report. */
+  account: Schema.optional(ZeropsLoginAccount),
 });
 export type ZeropsLogin = typeof ZeropsLogin.Type;
 
