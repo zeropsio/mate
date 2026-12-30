@@ -376,6 +376,9 @@ void main() {
   frag = texture(uSrc, gl_FragCoord.xy / uSize);
 }`;
 
+/** From this zoom on (3 = 300 %), pixels are drawn crisp. */
+const CRISP = 3;
+
 const PRESENT = `#version 300 es
 precision highp float;
 uniform sampler2D uPic;
@@ -624,6 +627,19 @@ export function createPhotoScreen(
     } else bind(2, null);
   };
 
+  // Far in, each pixel is drawn as the square it is (a cut-out's edge read true); below, smooth.
+  // Nearest takes the texel that holds the point linear sampling centres on: nothing moves.
+  const magnify = (unit: number, tex: WebGLTexture | null | undefined, v: ScreenView) => {
+    if (!tex) return;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(
+      gl.TEXTURE_2D,
+      gl.TEXTURE_MAG_FILTER,
+      v.scale >= CRISP ? gl.NEAREST : gl.LINEAR,
+    );
+  };
+
   // Composes the layers into a target of w × h seen through `v`; only inside `clip` (the picture's place).
   const compose = (w: number, h: number, v: ScreenView, clip: [number, number, number, number]) => {
     let [cur, next] = targets(w, h);
@@ -658,6 +674,7 @@ export function createPhotoScreen(
         const lm = l.mask === undefined ? undefined : masks.get(l.mask);
         gl.uniform1i(u("uHasLayerMask"), lm ? 1 : 0);
         bind(4, lm ?? null);
+        magnify(4, lm, v);
         gl.uniform1i(u("uAdjust"), 1);
         gl.uniform1i(u("uMode"), modeOf(l.blend));
         gl.uniform1f(u("uOpacity"), l.opacity);
@@ -688,6 +705,8 @@ export function createPhotoScreen(
         stroke.maskStale = false;
       }
       brushUniforms(u, stroke?.key === l.key);
+      magnify(1, t.tex, v);
+      if (stroke?.key === l.key) magnify(2, stroke.mask, v);
       if (stroke?.key === l.key)
         gl.texParameteri(
           gl.TEXTURE_2D,
@@ -697,6 +716,7 @@ export function createPhotoScreen(
       const lm = l.mask === undefined ? undefined : masks.get(l.mask);
       gl.uniform1i(u("uHasLayerMask"), lm ? 1 : 0);
       bind(4, lm ?? null);
+      magnify(4, lm, v);
       gl.uniform1i(u("uMode"), modeOf(l.blend));
       gl.uniform1f(u("uOpacity"), l.opacity);
       gl.uniform4f(u("uRect"), l.x, l.y, l.w, l.h);
