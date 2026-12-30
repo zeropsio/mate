@@ -172,7 +172,7 @@ it("PJ-HELPERS-CLOCK: A Mate whose turn ended while its helpers work on keeps a 
   expect(report(1, { conversations: [helpersRow] }, running)?.runSince).toBe(alone);
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts |     row === undefined ? activity.waitsOnHelpers === true && turn?.state !== "running" : rowOnItsOwn; →     row === undefined ? false : rowOnItsOwn;
+// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | (row !== undefined || turn?.state !== "running") → row !== undefined
 it("PJ-HELPERS-CLOCK-OPEN: A Mate whose conversation is open keeps its helpers' clock from when its turn completed, as the closed row's does; breaks: the open conversation's menu row loses its clock while a helper works (Lux 12-12)", () => {
   const alone = "2026-11-29T15:40:30.000Z";
   const shell = {

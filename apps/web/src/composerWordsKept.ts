@@ -82,6 +82,8 @@ let unanswered: ReadonlyArray<WordsInBox> = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 let unwatch: (() => void) | undefined;
 let settling = false;
+/** Words an ask of this page went out for with no answer: their Mate may have given them here. */
+const unheard = new WeakSet<WordsInBox>();
 
 function stopWatching() {
   clearTimeout(timer);
@@ -140,8 +142,11 @@ function drop(gone: (one: WordsInBox) => boolean) {
 }
 
 /** Another composer has them: they leave this one, unless the person made them their own. */
-function giveUp({ target, conversationKey, back, onGone }: WordsInBox) {
+function giveUp(one: WordsInBox) {
+  const { target, conversationKey, back, onGone } = one;
   inBoxIn(conversationKey).delete(back.messageId);
+  // This one's own ask may be what took them: its answer was lost, and nobody else may hold them.
+  if (unheard.has(one)) return;
   if (!standsIn(target, back.messageId) || askedInOtherTab(conversationKey, back.messageId)) return;
   const prompt = takeBlockOut(target, back);
   useComposerDraftStore.getState().markWordsBack(target, [back.messageId], false);
@@ -176,7 +181,10 @@ async function ask(one: WordsInBox): Promise<void> {
   asking = asking.filter((other) => other !== one);
   if (said === "taken") inBoxIn(conversationKey).delete(back.messageId);
   else if (said === "refused") giveUp(one);
-  else unanswered = [...unanswered, one];
+  else {
+    unheard.add(one);
+    unanswered = [...unanswered, one];
+  }
 }
 
 /**

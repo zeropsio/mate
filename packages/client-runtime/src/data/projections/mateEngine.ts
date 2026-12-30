@@ -94,7 +94,7 @@ import {
   workingOn,
   type TurnDraft,
 } from "../../zerops/work/turnSubject.ts";
-import { standsKind } from "@t3tools/shared/conversationKind";
+import { rowStands, standsKind } from "@t3tools/shared/conversationKind";
 import { asksPerson } from "@t3tools/shared/threadStatus";
 import type { EngineShellWords } from "../../state/models.ts";
 import { rowInterruption } from "./mate/agentActivity.ts";
@@ -3005,7 +3005,7 @@ export function overlayEngineRow(
   // Where it stands comes whole from the source that names the newer turn, never one's Stop with
   // the other's run: a Stop drawn from the late one would name a run already over.
   const late = held?.stands !== undefined && heldTurnNewer(rowTurn, held);
-  const stands = late ? held.stands : row.stands;
+  const stands = late ? held.stands : rowStands(row);
   const said = standsKind(stands);
   const helped = late
     ? stands?.says.word === "helpers"

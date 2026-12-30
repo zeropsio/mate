@@ -258,7 +258,7 @@ it("E4.2: A composer has the words that came back only as the Mate gives them to
     );
   }));
 
-// witness: apps/web/src/composerWordsKept.ts |   else unanswered = [...unanswered, one]; → else giveUp(one);
+// witness: apps/web/src/composerWordsKept.ts |     unanswered = [...unanswered, one]; →     giveUp(one);
 it("E4.2-UNANSWERED: Words whose take got no answer stay in the box and are asked for again as the conversation is read, or are this box's once the Mate says they were taken; breaks: the connection drops as they are taken and the box empties with nobody holding them", () =>
   inBrowser(async ({ target, taken, answers, put }) => {
     const back = { ...message("Fix the footer"), messageId: "m1" };
@@ -277,3 +277,23 @@ it("E4.2-UNANSWERED: Words whose take got no answer stay in the box and are aske
     expect(taken).toEqual(["m1", "m1"]);
     expect(boxOf(target)).toBe("Fix the footer");
   }));
+
+// witness: apps/web/src/composerWordsKept.ts |   if (unheard.has(one)) return; →
+it("E4.2-UNHEARD: Words whose first take got no answer stay in the box when the next one is refused, or when the Mate says they are taken before it goes; breaks: the Mate wrote them down as this box's, the answer was lost, and the box empties over nobody else having them", async () => {
+  for (const next of ["refused", "taken"] as const)
+    await inBrowser(async ({ target, answers, put }) => {
+      const back = { ...message("Fix the footer"), messageId: "m1" };
+      put(back);
+      answers.push(Promise.resolve("unanswered"));
+      settleWordsInBox();
+      await answered();
+      followWordsInBox("mate:kept", [back]);
+      if (next === "taken") followWordsInBox("mate:kept", [{ ...back, taken: true }]);
+      else {
+        answers.push(Promise.resolve("refused"));
+        settleWordsInBox();
+        await answered();
+      }
+      expect(boxOf(target)).toBe("Fix the footer");
+    });
+});

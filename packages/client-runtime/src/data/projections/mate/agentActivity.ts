@@ -14,7 +14,7 @@ import {
   type ThreadMessagePreview,
 } from "@t3tools/contracts";
 import type { MateMarkState } from "@t3tools/shared/brand";
-import { rowKind, standsKind } from "@t3tools/shared/conversationKind";
+import { rowKind, rowStands, standsKind } from "@t3tools/shared/conversationKind";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import {
   maskSecrets,
@@ -767,7 +767,7 @@ export function rowAgentActivity(
       latestTurn: endedAt === null ? null : { completedAt: isoOf(endedAt) },
       lastVisitedAt,
     });
-  const told = toldActivity(row.stands, unread);
+  const told = toldActivity(rowStands(row), unread);
   const limit = limitOnRow(
     told === null && held !== undefined
       ? held

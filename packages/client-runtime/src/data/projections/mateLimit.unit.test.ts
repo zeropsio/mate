@@ -126,7 +126,7 @@ it("PJ-LIMITPAUSE: A Mate's engine row paused for a usage limit reads limited un
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateLimit.ts | if (row.state.kind !== "paused" && !underAsk) return NO_MATE_LIMIT; → if (row.state.kind !== "paused") return NO_MATE_LIMIT;
+// witness: packages/client-runtime/src/data/projections/mateLimit.ts | if (!paused && !underAsk) return NO_MATE_LIMIT; → if (!paused) return NO_MATE_LIMIT;
 it("PJ-LIMITASK: Whatever is asked of the person over a usage-limit pause, the conversation reads the same limit until its reset, and expired from then, while its row reads the ask first; with a run at work there is none; breaks: under an open Board question the pause loses its reset and Continue, and a waiting message says only Queued", () => {
   const resetsAt = Date.parse("2026-12-06T19:00:00Z");
   const asks = [

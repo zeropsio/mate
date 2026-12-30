@@ -692,7 +692,7 @@ it("PJ-WORDSBACK-AIM: Messages taken back by one Stop go back oldest first, each
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | item.delivery.state === "queued" && started !== null → item.delivery.state === "queued" && started === null
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | item.delivery.inTurn !== true && started !== null → item.delivery.inTurn !== true && started === null
 it("PJ168: A message whose own run started waits no more though its delivery still says queued: it stands where its run started, never as waiting; breaks: a Board brief into an idle Mate stands as next under its own run's card, then jumps above it", () => {
   const state = held({
     runs: [
@@ -860,7 +860,7 @@ it("PJ-QUEUED-WAITS: A message reads queued only while its run waits in the queu
   expect(queuedOf(admitted)).toEqual([undefined]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | opened !== null && movedHere.has(item.id as string) → opened !== null && !movedHere.has(item.id as string)
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(movedHere.has(item.id as string) → ...(!movedHere.has(item.id as string)
 it("PJ-MOVED-BY-AGENT: A queued message the agent moved out of its turn as a separate task says the agent moved it; one the person sent while it worked says nothing of the kind; breaks: the queued line gives a person's message the agent's reason, or the agent's move reads as the person's", () => {
   const run2 = "thread-ada/r/2";
   const run3 = "thread-ada/r/3";
@@ -2150,7 +2150,7 @@ it("PJ-HELDAPART: A new turn in one held conversation leaves the turn of another
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const stands = late ? held.stands : row.stands; → const stands = row.stands ?? held?.stands;
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const stands = late ? held.stands : rowStands(row); → const stands = row.stands ?? held?.stands;
 it("W14.2: Where a conversation stands comes whole from the one record that names its newer turn: the open conversation's over a row still a turn behind, the row over records left from before a reconnect or a new epoch, and a Mate that says none keeps its row's state; breaks: the earlier run regains its control", () => {
   const stand = (word: string, runId: string | null): ConversationStands => ({
     says: { word, label: word, line: "", tone: "neutral", moving: true, since: null, seen: null },

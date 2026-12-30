@@ -1,4 +1,9 @@
-import type { ConversationRowState, ConversationStands } from "@t3tools/contracts";
+import {
+  isRefusedAttempt,
+  type ConversationRow,
+  type ConversationRowState,
+  type ConversationStands,
+} from "@t3tools/contracts";
 import type { ThreadStatusKind } from "./threadStatus.ts";
 
 type RowKind = Extract<
@@ -44,6 +49,29 @@ export function standsKind(stands: ConversationStands | undefined): RowKind | nu
   if (stands.says.word === "paused" && stands.turn === "mate") return "working";
   return STANDS_KIND.get(stands.says.word) ?? null;
 }
+
+/**
+ * What a row's readers take from its `stands`. A run refused over whose login the agent runs on is
+ * a fact about that one attempt, told on its card: the conversation is at rest for every reader of
+ * the row (`isRefusedAttempt`).
+ */
+export const rowStands = (
+  row: Pick<ConversationRow, "stands"> & {
+    readonly latestRun: Pick<NonNullable<ConversationRow["latestRun"]>, "end"> | null;
+  },
+): ConversationStands | undefined => {
+  const { stands } = row;
+  if (stands === undefined || !isRefusedAttempt(row.latestRun?.end)) return stands;
+  if (stands.says.word !== "not-yours" && stands.says.word !== "signed-out") return stands;
+  const says = {
+    ...stands.says,
+    word: "done" as const,
+    label: "Done",
+    line: "",
+    tone: "neutral" as const,
+  };
+  return { ...stands, says, turn: "nobody", may: [] };
+};
 
 /** The kind the engine's row says before a reader applies their own visit. */
 export function rowKind(state: ConversationRowState): RowKind {

@@ -150,7 +150,7 @@ it("CS-RELOAD-ALONE: The one message its Mate did not take goes back into an emp
   expect(page.waiting()).toEqual([]);
 });
 
-// witness: apps/web/src/composerDraftStore.ts | send.messageId === from ? { ...send, messageId: to } : send, → send,
+// witness: apps/web/src/composerDraftStore.ts | return { ...words, messageId: to }; → return send;
 it("CS-RELOAD-NEWID: A saved message that goes again under another id is saved under that one; breaks: the Mate was asked about the refused first send after a reload and the message came back as unsent", () => {
   const page = reloaded("new-id", "Newer words", ["first-id", "beside"]);
   useComposerDraftStore

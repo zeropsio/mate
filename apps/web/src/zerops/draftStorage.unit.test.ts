@@ -612,7 +612,7 @@ it("CDS-AIMBACK: A message aimed at a Draft that the Mate did not take after a r
   });
 });
 
-// witness: apps/web/src/composerDraftStore.ts | ...(send.sendsBack === undefined ? {} : { sendsBack: send.sendsBack }), → ...{},
+// witness: apps/web/src/composerDraftStore.ts |               ...(send.sendsBack === undefined ? {} : { sendsBack: send.sendsBack }), →               ...{},
 it("CDS-AIMWAITS: Beside newer words, a message aimed at a Draft that the Mate did not take after a reload waits on its own aimed at it still; breaks: sent again it reaches the Mate and HQ is never told", async () => {
   expect(await reloadedAimed("waits", "Newer words", "refused")).toEqual({
     ...nothing,

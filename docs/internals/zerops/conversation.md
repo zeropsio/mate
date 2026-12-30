@@ -24,7 +24,8 @@ where a test sentence names that row, and updates the row in the same commit.
   is read whole from the record that names the newer turn; HQ's word of the same conversation never
   overrides it, and HQ adds only the Mate's other conversations. A Mate too old to give it keeps the
   older reading. _Why:_ after a Stop the menu went on offering one, for a run already over.
-  _Held by:_ W14.1, W14.2, W14.2-HQ, W14.3.
+  A message refused over whose login the agent runs on leaves the row at rest: only its card says it.
+  _Held by:_ W14.1, W14.1-REFUSED, W14.2, W14.2-HQ, W14.3.
 - What a person drew on a picture goes with it: an upload belongs to the file it was made of, so a
   picture edited in another tab uploads again; one edited after Send, or back in the composer after
   a refusal, stays there; one left before its copy was made gets it from the next composer.
@@ -351,7 +352,7 @@ where a test sentence names that row, and updates the row in the same commit.
   gives the words to one composer, and only once that browser has them stored whole; a composer
   another was faster than loses them again where the person did not change them, and Send again on a
   message lost to another device sends nothing. _Why:_ The mark was the browser's: a phone never
-  learned of words a colleague's Stop returned. _Held by:_ E4.1, E4.1-KEPT, E4.2, E4.2-UNANSWERED,
+  learned of words a colleague's Stop returned. _Held by:_ E4.1, E4.1-KEPT, E4.2, E4.2-UNANSWERED, E4.2-UNHEARD,
   E4.4, RP-WORDS-STORED, ED-WORDS-REFUSED, EW-RETURNED
 - A Mate that does not keep them: every other message it refuses comes back whole to the composer of
   the browser that sent it, once that composer is empty; several come back together, in their order.

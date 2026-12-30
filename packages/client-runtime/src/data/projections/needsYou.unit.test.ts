@@ -950,7 +950,7 @@ it("PJ-PAUSEBUILD: A Draft whose rework's build still runs while a usage limit p
   expect(marks()[0]?.word).toBe("Wren is working");
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     if (pause !== undefined) →     if (pause !== undefined && state.kind === "paused")
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (pause !== undefined && waitsOut) → if (pause !== undefined && state.kind === "paused")
 it("PJ-PAUSEUNDERASK: A Draft whose rework a usage limit paused keeps waiting until its Mate resumes, at the reset's time, while a card's ask outranks the pause on the row; breaks: a paused rework that asked the person for a value offers its Draft's Accept, or loses the time it resumes", () => {
   const { turn, free, marks } = wrenAsks();
   const resetsAt = Date.parse("2026-12-06T19:00:00Z");

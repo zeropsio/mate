@@ -1,7 +1,7 @@
 /** The activity of the Mates shown in one organization. */
 import type { EnvironmentId, MateAttention, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import type { MateLiveView, NavigationConversationRow } from "@t3tools/shared/hqMates";
-import { rowKind, standsKind } from "@t3tools/shared/conversationKind";
+import { rowKind, rowStands, standsKind } from "@t3tools/shared/conversationKind";
 import {
   asksPerson,
   mateMarkStateForThread,
@@ -152,7 +152,7 @@ function toldKind(
     rows?.some(
       (row) =>
         String(row.conversationId) !== threadId &&
-        (standsKind(row.stands) ?? rowKind(row.state)) === "working",
+        (standsKind(rowStands(row)) ?? rowKind(row.state)) === "working",
     ) === true;
   return othersWork ? "working" : unread ? "done" : "idle";
 }
@@ -189,7 +189,15 @@ export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivi
   if (read === undefined) return undefined;
 
   // A shell this page no longer follows says where it stood then: attention decides over it.
-  const told = standsKind(shell === null ? row?.stands : input.followed ? shell.stands : undefined);
+  const told = standsKind(
+    shell !== null
+      ? input.followed
+        ? shell.stands
+        : undefined
+      : row === undefined
+        ? undefined
+        : rowStands(row),
+  );
   const question = attention.questions.find(
     (item) =>
       !(told !== null && item.threadId === read.threadId) &&

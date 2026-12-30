@@ -150,7 +150,7 @@ it("RP-WORDS-ORIGINAL: A picture whose original was kept comes back with that or
   expect([picture?.sourceWidth, picture?.width]).toEqual([4000, 1000]);
 });
 
-// witness: apps/web/src/composerWordsBack.ts |   if (prompt !== held) drafts.setPrompt(target, prompt); →   if (prompt !== held && false) drafts.setPrompt(target, prompt);
+// witness: apps/web/src/composerWordsBack.ts |   if (prompt !== held) { →   if (prompt !== held && false) {
 it("RP-WORDS-AWAY: Words taken back are their conversation's draft's the moment the engine says so, and a picture read after the person left that conversation still takes its label's place there; the conversation shown again takes nothing back twice; breaks: leaving mid-read loses the words, or brings back an empty composer", async () => {
   const target = conversation();
   const key = `${target.environmentId}:${target.threadId}`;

@@ -699,6 +699,39 @@ it("W14.1: every answer the engine gives of where a conversation stands reads th
   }
 });
 
+// witness: packages/shared/src/conversationKind.ts | if (stands === undefined || !isRefusedAttempt(row.latestRun?.end)) return stands; → if (stands !== undefined || true) return stands;
+it("W14.1-REFUSED: a message refused over whose login the agent runs on leaves the Mate idle in every reader's row, while a sign-in that lapsed fails it; breaks: one colleague's refused message shows the Mate broken to everyone", () => {
+  const read = (word: string, reason: string) => {
+    const row = {
+      ...engineRow,
+      ...overRun({ kind: "failed", reason: "no", next: null, admission: { reason } } as never),
+      state: { kind: "idle" as const },
+      stands: stood(word, "Agent signed out", "person", null),
+    } as ConversationRow;
+    const open = {
+      ...overlayEngineRow(chat as unknown as OrchestrationThreadShell, row),
+      environmentId,
+    };
+    const mate = (shell: typeof open | null) =>
+      projectMateActivity({
+        ...input,
+        followed: shell !== null,
+        shell,
+        overview: { ...overview, conversations: [row] },
+      });
+    return [
+      rowAgentActivity(row, environmentId, undefined, input),
+      threadAgentActivity(open, undefined, input),
+      mate(open),
+      mate(null),
+    ].map((activity) => activity?.kind);
+  };
+  const all = (kind: string) => [kind, kind, kind, kind];
+  expect(read("not-yours", "not-permitted")).toEqual(all("idle"));
+  expect(read("signed-out", "unrecorded")).toEqual(all("idle"));
+  expect(read("signed-out", "expired-login")).toEqual(all("failed"));
+});
+
 // witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts | return othersWork ? "working" : unread ? "done" : "idle"; → return unread ? "done" : "idle";
 it("W14.3: a Mate whose own conversation is idle, one beside it running and an older one paused is at work, offers no Stop of the idle one, and only the pause that goes on holds its Draft; breaks: wrong jump destination or a false Accept hold", () => {
   const draft = { appId: "app", number: 7 };
