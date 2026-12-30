@@ -53,7 +53,13 @@ it("CDS-STAGE-ROW: A Stage's row says its source and rule, and offers Update onl
     stageRowOf(onHead)?.update,
     stageRowOf(undefined),
   ]).toEqual([
-    { source: "release", rule: "manually", behind: true, update: true },
+    {
+      source: "release",
+      rule: "manually",
+      behind: true,
+      update: true,
+      chosenAt: "2026-12-16T10:00:00.000Z",
+    },
     false,
     false,
     undefined,

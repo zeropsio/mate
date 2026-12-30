@@ -509,10 +509,6 @@
       "types": "./src/data/projections/work/changeSheet.ts",
       "default": "./src/data/projections/work/changeSheet.ts"
     },
-    "./data/devWork": {
-      "types": "./src/data/projections/work/devWork.ts",
-      "default": "./src/data/projections/work/devWork.ts"
-    },
     "./data/mateCard": {
       "types": "./src/data/projections/mate/mateCard.ts",
       "default": "./src/data/projections/mate/mateCard.ts"

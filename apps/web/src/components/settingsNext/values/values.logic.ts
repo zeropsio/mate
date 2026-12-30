@@ -74,5 +74,3 @@ export function valuesPanel(input: VaultPanelBodyProps) {
   if (view.scopes.some((scope) => scope.editable)) return { kind: "edit", panel } as const;
   return { kind: "read", panel } as const;
 }
-
-export type ValuesPanel = ReturnType<typeof valuesPanel>;

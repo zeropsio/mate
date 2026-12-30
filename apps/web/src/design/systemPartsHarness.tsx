@@ -21,7 +21,6 @@ import { createRoot } from "react-dom/client";
 import { Button } from "~/components/ui/button";
 import { PageHeader } from "~/components/ui/page-header";
 import { MateFace } from "~/components/zerops/primitives";
-import { pull } from "~/components/zerops/projects/flowTestFixtures";
 import type {
   CardReady,
   PlaceLine as PlaceLineData,
@@ -159,19 +158,6 @@ const READY: CardReady = {
 const face = (tint: MateTintId, size: 20 | 32 = 20, state: MateMarkState = "idle") => (
   <MateFace size={size} state={state} tint={tint} />
 );
-const OPEN = pull({ number: 32, title: "Steer a bot while it answers", updatedAt: ago(13 * 60) });
-const MERGED = pull({
-  number: 27,
-  title: "Connect calendars and notes in one step",
-  merged: true,
-  mergedAt: ago(26 * 60),
-});
-const LIVE = pull({
-  number: 21,
-  title: "Every person has their own assistant",
-  merged: true,
-  mergedAt: ago(7 * 24 * 60),
-});
 
 // ---- services ----------------------------------------------------------------------------------
 

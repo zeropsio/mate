@@ -10,6 +10,7 @@
  * Read from the application's flow (`projectFlows`) and HQ's records, while the page shows. What a
  * row says is `projectFlow.ts`'s (rule R5).
  */
+import { GITHUB_DISCONNECTED } from "@t3tools/client-runtime/zerops/standingTable";
 import { useAppNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
 import type { ProjectId } from "@t3tools/contracts";
@@ -750,7 +751,7 @@ function usePlaceWork({
         </LogoTile>
       }
       line={oneOrMany(count, "1 change waits for it", `${String(count)} changes wait for it`)}
-      title={named ? `GitHub is disconnected from ${repo}` : "GitHub is disconnected"}
+      title={named ? `${GITHUB_DISCONNECTED} from ${repo}` : GITHUB_DISCONNECTED}
     />
   ));
   const changeRows = reviewed.map((pull) => (

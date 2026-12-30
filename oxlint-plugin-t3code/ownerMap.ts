@@ -1477,13 +1477,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`mateCards` from the work door, joined with a Mate's `canWork` through `mateCardState`",
   },
   {
-    concept: "dev work",
-    owner: [`${PROJECTIONS}/work/devWork.ts`, `${PROJECTIONS}/work/index.ts`],
-    answer: ["DevWorkRead", "DevWorkFacts", "DevState", "DEV_WORK_WORDS", "devWork", "devWorkOf"],
-    derive: [],
-    read: "`devWork` from the work door, joined with the application's addresses through `devWorkOf`",
-  },
-  {
     concept: "change sheet",
     owner: [
       `${PROJECTIONS}/work/changeSheet.ts`,

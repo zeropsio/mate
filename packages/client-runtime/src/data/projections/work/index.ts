@@ -105,7 +105,6 @@ import {
 import { hqVerb } from "../mate/mateState.ts";
 import { mateCardsOf, type MateCardFacts, type MateCardsRead } from "../mate/mateCard.ts";
 import { hqProjectPerson } from "../hqProjectPeople.ts";
-import { platformCapabilities, platformMembership } from "../platformCapabilities.ts";
 // The place door draws the project's step, which reads Needs you, which reads this door's marks:
 // these two read their own modules, so the doors form no cycle.
 import { productionPlaceOf as productionPlace } from "../place/productionPlace.ts";
@@ -118,7 +117,6 @@ import { releasesLanded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
 import { mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
-import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import type { ChangeFold } from "../../../zerops/work/changeFold.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
@@ -1209,37 +1207,6 @@ export const openDrafts: Projection<
     { family: "hqAppDetail", ownerId: appId },
     { family: "hqAppWork", ownerId: appId },
   ],
-};
-
-/**
- * `dev.work` (its store half) · HQ's Mates of the application in their list order
- * (`projectMatesInOrder`), whether the reader's Zerops role reads each one's project, and the
- * application's open Drafts as their work cards stand them (`openDrafts`) · what `devWorkOf` joins
- * the application's addresses to; unread while HQ's Mates are.
- */
-export const devWork: Projection<DevWorkKey, DevWorkFacts | undefined> = {
-  name: "devWork",
-  keyOf: ({ orgId, groupId }) => JSON.stringify([orgId, groupId]),
-  derive: (read, { orgId, groupId }) => {
-    const members = read.derived(projectMatesInOrder, { orgId, groupId });
-    if (members === undefined) return undefined;
-    // Unread membership reads as no reach: a Mate's addresses are then never said absent.
-    const { viewer } = read.derived(platformMembership, orgId);
-    return {
-      mates: members.flatMap(({ projectId }) => {
-        if (projectId === null) return [];
-        return [
-          {
-            projectId,
-            readable: read.derived(platformCapabilities, { orgId, projectId, viewer }).read,
-          },
-        ];
-      }),
-      drafts: read.derived(openDrafts, { orgId, appId: groupId }),
-    };
-  },
-  equals: sameValue,
-  demand: (read, { orgId, groupId }) => openDrafts.demand?.(read, { orgId, appId: groupId }) ?? [],
 };
 
 /** The Mates of one application as cards, with what each cost where cost is the topic. */

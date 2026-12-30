@@ -34,7 +34,6 @@ const row = (
 
 const site = (host: string) => ({ host, url: `https://${host}` });
 
-/** Dev's row: its line is Dev's work's (`devWork`). */
 const DEV_ROW: PlaceRowRead = row({ id: "dev", kind: "dev", name: "Dev" });
 
 const NO_STAGE = row({

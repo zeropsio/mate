@@ -15,10 +15,8 @@ import { CheckIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Loading } from "~/components/ui/loading";
 import { RadioCard, RadioGroup } from "~/components/ui/radio-group";
-import { SectionHeader } from "~/components/ui/section";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { againWhileShown } from "~/zerops/againWhileShown";

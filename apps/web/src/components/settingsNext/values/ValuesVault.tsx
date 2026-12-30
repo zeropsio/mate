@@ -8,17 +8,6 @@ import { showOf, usedByWords } from "~/components/zerops/vault/vaultGroups.logic
 
 import { valuesPanel, type ValuesPanelKind } from "./values.logic";
 
-const EDIT_LINE = "Changes can restart the services that use these values.";
-
-/**
- * What a Vault page says under its trail; while HQ is asked whether it edits, the line's room alone,
- * so neither line is drawn and taken back.
- */
-export function valuesPageLine(verb: ValuesPanelKind): ReactNode {
-  if (verb === "pending") return <span className="invisible">{EDIT_LINE}</span>;
-  return verb === "edit" ? EDIT_LINE : "Values used in this place.";
-}
-
 /**
  * A Vault page's body: its values once HQ said whether this person edits them, a stand-in before.
  * Drawn read-only meanwhile, the page was replaced by its editor's shape a moment later.
