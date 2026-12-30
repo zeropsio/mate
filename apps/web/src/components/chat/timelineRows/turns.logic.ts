@@ -738,6 +738,8 @@ export function turnWriter({
         // 22 s "Thinking" while its engine held the run for a snapshot). Sent and not taken up yet,
         // it says the engine's first step already, so its words only ever go forward.
         const starting = engineCard === undefined ? "admission" : engineStartOf(engineCard);
+        // A message that waits for its agent is past admission: its session opens.
+        const opens = starting === "admission" && lead?.message.waitsFor?.on === "agent";
         const now =
           status.away !== undefined
             ? { kind: "away" as const, words: status.away }
@@ -750,7 +752,7 @@ export function turnWriter({
               : working
                 ? starting === null
                   ? liveActivity(last, turn.writing, tracked, batch, engineCard?.liveCalls)
-                  : { kind: "starting" as const, on: starting }
+                  : { kind: "starting" as const, on: opens ? ("session" as const) : starting }
                 : null;
         const drew = engineCard?.drew ?? NO_DREW;
         const source = {

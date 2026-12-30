@@ -1,5 +1,6 @@
 // The conversation's behaviour contract (docs/internals/zerops/conversation.md): what a person
 // sees of a turn in each state of its engine records, as the rows the timeline draws from them.
+import type { MessageWaitsFor } from "@t3tools/client-runtime/data";
 import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import {
   callItem,
@@ -634,7 +635,7 @@ it("CS-HELPER-RECORD: A helper's record is live while the helper runs, settled o
 
 /** A conversation whose record has not come: the account holds nothing of it yet. */
 const notYetRead = { fact: () => ({ kind: "unknown" }) } as never;
-const sentOnly = (working: boolean) => {
+const sentOnly = (working: boolean, waitsFor?: MessageWaitsFor) => {
   const rows = deriveMessagesTimelineRows({
     timelineEntries: deriveTimelineEntries(
       [
@@ -646,6 +647,7 @@ const sentOnly = (working: boolean) => {
           streaming: false,
           createdAt: iso(0),
           updatedAt: iso(0),
+          ...(waitsFor === undefined ? {} : { waitsFor }),
         },
       ],
       [],
@@ -681,6 +683,11 @@ it("CS-FIRST-STEP: A person's message sent before its conversation's record has 
       "now=",
     ],
   });
+});
+
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts | starting === "admission" && lead?.message → starting === "session" && lead?.message
+it("CS-SESSION-STEP: The card of a message that waits for its agent says the session starts, the step it is at; breaks: the card says access is checked for the whole start of an agent already let in", () => {
+  expect(sentOnly(true, { on: "agent" }).at(-1)).toBe("now=starting:session");
 });
 
 // witness: apps/web/src/components/chat/conversation.logic.ts | placed.set(span, after); → placed.set(span, Infinity);
