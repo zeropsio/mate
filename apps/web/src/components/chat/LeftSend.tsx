@@ -361,6 +361,7 @@ function useLeftConversation(
         });
   const mentionNotes = (text: string) => mateMentionNotes(text, mentionable, ownAppId);
   return {
+    agentWaits: admission?.sendWaits === true,
     ...{ contextFor, live, mentionNotes, name, nowMs, opens, readOnly, receipts, requests },
     ...{ routeOf, shell, startTurn, stays, thread, told, whileHeld },
   };
@@ -379,7 +380,7 @@ function LeftSendTo({
   const draft = useComposerDraftStore((store) => store.getComposerDraft(target));
   const conversation = useLeftConversation(threadRef, held.settings, draft);
   const { contextFor, mentionNotes, nowMs, readOnly, receipts, requests } = conversation;
-  const { opens, startTurn, stays, thread, whileHeld } = conversation;
+  const { agentWaits, opens, startTurn, stays, thread, whileHeld } = conversation;
   const sendBack = useSendBack();
   const images = draft?.images;
   const files = draft?.files;
@@ -422,6 +423,7 @@ function LeftSendTo({
     route,
     question: requests.userInputs.length > 0,
     unreadMs: nowMs - readAt.current,
+    agentWaits,
   });
 
   const send = async (going: Extract<SendRoute, { kind: "turn" | "queue" | "crew" }>) => {

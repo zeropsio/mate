@@ -135,6 +135,7 @@ export const LEFT_SEND_WHY = {
   upload: "An attachment did not upload.",
   picture: "A picture could not be prepared.",
   late: "Its conversation could not be read.",
+  held: "Its agent was not ready in time.",
   command: "The composer runs it as its own command.",
 } as const;
 
@@ -153,13 +154,17 @@ export function leftSendStep(input: {
   readonly question: boolean;
   /** How long its conversation has not been readable since the press. */
   readonly unreadMs: number;
+  /** Its agent's sign-in is still read, or its Mate still stands up. */
+  readonly agentWaits: boolean;
 }): LeftSendStep {
   if (input.readOnly) return { back: LEFT_SEND_WHY["read-only"] };
   if (input.pictureFailed) return { back: LEFT_SEND_WHY.picture };
   if (input.uploadFailed) return { back: LEFT_SEND_WHY.upload };
   const { route } = input;
   if (route === null)
-    return input.unreadMs > HELD_SEND_WAIT_MS ? { back: LEFT_SEND_WHY.late } : "wait";
+    return input.unreadMs > HELD_SEND_WAIT_MS
+      ? { back: input.agentWaits ? LEFT_SEND_WHY.held : LEFT_SEND_WHY.late }
+      : "wait";
   // Before its pictures are there it is not whole: only a question ends it sooner.
   if (input.attachmentsWait && !input.question) return "wait";
   switch (route.kind) {

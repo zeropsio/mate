@@ -27,7 +27,6 @@ import {
   contentDigest,
   crewCarriesOn,
   isRecordKeptAsk,
-  ownWords,
   runOfTurn,
   type KeptClose,
   type OpenItem,
@@ -445,7 +444,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       if (
         signal.outcome.kind === "completed" &&
         signal.outcome.reason === "no_reply" &&
-        ownWords(live)
+        live.trigger.kind !== "wake"
       ) {
         b.recordClosedItem(
           {

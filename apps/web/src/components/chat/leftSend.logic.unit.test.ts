@@ -33,6 +33,7 @@ const READY: Facts = {
   route: route("turn"),
   question: false,
   unreadMs: 0,
+  agentWaits: false,
 };
 
 // The table of the decision: a send whose person left, in every state its conversation can stand in.
@@ -45,6 +46,11 @@ const CELLS: ReadonlyArray<readonly [state: string, facts: Partial<Facts>, end: 
     "still not read after a minute",
     { route: null, unreadMs: HELD_SEND_WAIT_MS + 1 },
     LEFT_SEND_WHY.late,
+  ],
+  [
+    "its agent's sign-in is still read after a minute",
+    { route: null, unreadMs: HELD_SEND_WAIT_MS + 1, agentWaits: true },
+    LEFT_SEND_WHY.held,
   ],
   ["a picture is still uploading", { attachmentsWait: true }, "wait"],
   ["a picture did not upload", { uploadFailed: true }, LEFT_SEND_WHY.upload],
@@ -64,7 +70,7 @@ const CELLS: ReadonlyArray<readonly [state: string, facts: Partial<Facts>, end: 
   ["the words are the composer's own command", { route: route("mcp") }, LEFT_SEND_WHY.command],
 ];
 
-// witness: apps/web/src/components/chat/leftSend.logic.ts | input.unreadMs > HELD_SEND_WAIT_MS ? → false ?
+// witness: apps/web/src/components/chat/leftSend.logic.ts | input.agentWaits ? LEFT_SEND_WHY.held : LEFT_SEND_WHY.late → LEFT_SEND_WHY.late
 it("CS-LEFTSENDSTATES: A send whose person left goes, waits, or is given back with why, one answer in each state; breaks: it is lost unsaid, or answers a question nobody saw", () => {
   const said = (step: ReturnType<typeof leftSendStep>) =>
     typeof step === "string" ? step : step.back;

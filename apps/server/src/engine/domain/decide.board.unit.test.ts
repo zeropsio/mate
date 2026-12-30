@@ -130,6 +130,7 @@ const play = (
   let state: ConversationState = initialState(conversation);
   const effects: Array<EffectDraft> = [];
   const refused: Array<number> = [];
+  const notes: Array<string> = [];
   steps.forEach((command, index) => {
     const envelope = {
       commandId: CommandId.make(`c${index}`),
@@ -143,9 +144,11 @@ const play = (
       return;
     }
     effects.push(...decided.step.effects);
+    for (const event of decided.step.events)
+      if (event._tag === "ItemClosed" && event.body.kind === "note") notes.push(event.body.text);
     state = fold(state, stampEvents(state.headSeq, envelope, decided.step.events, T0 + index));
   });
-  return { state, effects, refused };
+  return { state, effects, refused, notes };
 };
 
 const SOURCE = {
@@ -194,14 +197,18 @@ const atWork = (
 ) => play(conversation, [first, ...begun(conversation, 1), ...rest], principal);
 
 /** The turn of the conversation's `ordinal`th run ended, done. */
-const turnEnded = (conversation: ConversationId, ordinal: number): Command => ({
+const turnEnded = (
+  conversation: ConversationId,
+  ordinal: number,
+  reason?: "no_reply",
+): Command => ({
   _tag: "ProviderSignals",
   sessionId: s1,
   signals: [
     {
       kind: "turn-ended",
       turn: runId(conversation, ordinal) as string as TurnHandle,
-      outcome: { kind: "completed" },
+      outcome: { kind: "completed", ...(reason === undefined ? {} : { reason }) },
       source: "agent",
     },
   ],
@@ -788,6 +795,19 @@ const scheduled = (chat: ConversationId, ordinal: number, recurring: boolean): C
       },
     },
   ],
+});
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | live.trigger.kind !== "wake" → live.trigger.kind !== "wake" && !live.personBody?.from
+it("ED-TASKNOREPLY: A task brief its agent answers with no words says so in the conversation", () => {
+  const chat = ConversationId.make("chat");
+  const { state, notes } = atWork(chat, { _tag: "Send", text: "Hello." }, [
+    turnEnded(chat, 1),
+    take("task-7"),
+    ...started(chat, 2),
+    turnEnded(chat, 2, "no_reply"),
+  ]);
+  expect(state.runs[runId(chat, 2)]?.end?.kind).toBe("completed");
+  expect(notes).toEqual(["The agent finished without a reply."]);
 });
 
 // witness: apps/server/src/engine/domain/evolve.ts | tasks.length > 0 && !tasks.includes(latest.taskId) → false

@@ -412,7 +412,7 @@ const WAKES_TABLE = WAKES_BY.map(([name]) => {
   return [name, ...ANA_WAKES.map(() => mode)];
 });
 
-// witness: apps/server/src/engine/domain/decide.signals.ts | ownWords(live) → live.principal.kind === "person"
+// witness: apps/server/src/engine/domain/decide.signals.ts | live.trigger.kind !== "wake" → live.principal.kind === "person"
 it("ED-SCHEDULE-REPLY: A scheduled prompt stays silent after session replacement when only a placeholder comes back", () => {
   for (const scheduled of [false, true]) {
     const before = [...anaAtWork, schedules(false), ended(1), restart];

@@ -1428,7 +1428,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (result === "pending") return;
     if (result === "unverified") {
       setTaskRefusal(
-        "The pictures may already match. Check the task on the Board before creating another.",
+        "This task is already on the Board. Check its pictures there, then clear this draft.",
       );
       return;
     }
