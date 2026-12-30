@@ -187,10 +187,13 @@ const MARK_PRESS = "group/place flex shrink-0";
 function BarMateFace({
   face,
   size,
+  ring,
   still = false,
 }: {
   readonly face: BarFace;
   readonly size: 20 | 24 | 124;
+  /** It works itself: the turning ring. Its crewmates, beside it, wear their own. */
+  readonly ring?: boolean | undefined;
   /** It wears its state and plays nothing: a mark on the work's drawing, not the Mate at work. */
   readonly still?: boolean | undefined;
 }) {
@@ -201,6 +204,7 @@ function BarMateFace({
       greets={!still && face.known !== undefined}
       known={face.known ?? true}
       restarting={still ? undefined : face.restarting}
+      ring={ring}
       shape={face.shape}
       size={size}
       state={face.state}
@@ -601,7 +605,7 @@ export function AppBarView({
   }, []);
 
   const mateLook = (current: BarFace) => {
-    const face = <BarMateFace face={current} size={20} />;
+    const face = <BarMateFace face={current} ring={current.state === "working"} size={20} />;
     // A face's shape sits high in its square; a pixel down centres it on the press's line.
     return (
       <span className="flex size-5 shrink-0 translate-y-px">
