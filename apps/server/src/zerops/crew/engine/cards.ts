@@ -393,8 +393,10 @@ export const finishCard = (
         "quality the pieces only touched, or that nobody saw or measured, is not met.",
       ...room,
       "While one falls short and the run has room, plan the next round for it with crew_propose. " +
-        "Finish with crew_finish once every one is met, or once the room is spent: then your finish " +
-        "names each that still falls short. The Mate that started the run gets the landed work together.",
+        "Once every one is met, finish with crew_finish now: what you or a reader would still " +
+        "improve beyond the brief goes into your finish as a list for the person to choose from, " +
+        "never into another round. Finish too once the room is spent: then your finish names each " +
+        "that still falls short. The Mate that started the run gets the landed work together.",
     ]),
     card: {
       kind: "message",
