@@ -194,6 +194,47 @@ it("YC-COPYKEEPS: A copy that is cut changes nothing on the computer, and a whol
     expect(here()).toEqual({ "a.txt": "newer", "b.txt": "two", "built.txt": "made here" });
   }));
 
+// witness: apps/server/src/zerops/computer/host/files.ts | (await digestIn(path)) === was.digest; → true;
+it("YC-COPYSAMELOOK: What the person changed in a copy is kept also where its length and its time stayed, whether the next copy has that file or not; breaks: their edit is deleted with the Mate's next copy and nobody is told", () =>
+  withFolder(async (folder) => {
+    const place = (name: string) => NodePath.join(folder, "app", name);
+    const copy = async (files: Readonly<Record<string, string>>, at: number) => {
+      const all = Object.entries(files).map(([to, text]): FileHead => ({
+        to,
+        size: text.length,
+        at,
+        mode: 0o644,
+      }));
+      const wants = new Set(await plan(folder, "app", all));
+      return receive(
+        folder,
+        "app",
+        (async function* () {
+          for (const file of all) {
+            if (wants.has(file.to))
+              yield Buffer.concat([headLine(file), Buffer.from(files[file.to]!)]);
+          }
+          yield headLine({ last: true, all });
+        })(),
+      );
+    };
+    await copy({ "a.txt": "one", "b.txt": "two", "same.txt": "same" }, 5_000);
+    for (const name of ["a.txt", "b.txt"]) {
+      NodeFS.writeFileSync(place(name), "own");
+      NodeFS.utimesSync(place(name), 5, 5);
+    }
+    // Nothing of it was sent again, and what came before is still known.
+    expect(
+      (await copy({ "a.txt": "one", "b.txt": "two", "same.txt": "same" }, 5_000)).kept,
+    ).toEqual([]);
+    const { kept, in: aside } = await copy({ "a.txt": "six" }, 9_000);
+    expect(kept.toSorted()).toEqual(["a.txt", "b.txt"]);
+    for (const name of kept) {
+      expect(NodeFS.readFileSync(NodePath.join(folder, aside, name), "utf8")).toBe("own");
+    }
+    expect(NodeFS.readdirSync(NodePath.join(folder, "app"))).toEqual(["a.txt"]);
+  }));
+
 // witness: apps/server/src/zerops/computer/host/files.ts | (to) => !came.has(to) → () => false
 it("YC-COPYMEANWHILE: A file saved on the computer while a copy is on its way stays, also one saved in the second of the last copy; breaks: a person's edit is replaced and nobody is told", () =>
   withFolder(async (folder) => {
@@ -414,6 +455,13 @@ it("YC-GETMEANWHILE: A file saved in the Mate while the computer's is on its way
     // As many bytes as before, in the same file.
     expect(await bring("a.txt", save("a.txt", "two"))).toBe("a (from the computer).txt");
     expect(await bring("a.txt", save("a.txt", "six"))).toBe("a (from the computer) 2.txt");
+    // Given back the time it had, too.
+    NodeFS.utimesSync(at("a.txt"), 5, 5);
+    const quietly = () => {
+      save("a.txt", "ten")();
+      NodeFS.utimesSync(at("a.txt"), 5, 5);
+    };
+    expect(await bring("a.txt", quietly)).toBe("a (from the computer) 3.txt");
     // Nothing was there when it was asked for.
     expect(await bring("new.txt", save("new.txt", "mine"))).toBe("new (from the computer).txt");
     expect(await bring("new.txt", () => {})).toBe("new.txt");
@@ -423,15 +471,16 @@ it("YC-GETMEANWHILE: A file saved in the Mate while the computer's is on its way
         .map((name) => [name, NodeFS.readFileSync(at(name), "utf8")]),
     ).toEqual([
       ["a (from the computer) 2.txt", "computer's"],
+      ["a (from the computer) 3.txt", "computer's"],
       ["a (from the computer).txt", "computer's"],
-      ["a.txt", "six"],
+      ["a.txt", "ten"],
       ["new (from the computer).txt", "computer's"],
       ["new.txt", "computer's"],
     ]);
     expect(putWhereFree(at("new.txt"), at("a.txt"))).toBe(false);
     // Saved while the folder's other files came, before this one began.
     const later = await openWhole(at("a.txt"), 5_000, NodeFS.statSync(at("a.txt")).ctimeMs);
-    expect(NodePath.basename(await later.end())).toBe("a (from the computer) 3.txt");
+    expect(NodePath.basename(await later.end())).toBe("a (from the computer) 4.txt");
   }));
 
 // witness: apps/server/src/zerops/computer/wire.ts | read += size; → read += size - PIECE_HEADER;

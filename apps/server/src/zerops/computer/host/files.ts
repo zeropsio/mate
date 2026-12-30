@@ -152,9 +152,14 @@ export const newestMade = (found: ReadonlyArray<HostMade>): ReadonlyArray<HostMa
   return shown;
 };
 
-const readList = async (file: string): Promise<ReadonlyArray<FileHead>> => {
+/** A file a copy brought. The digest of its bytes is missing in a list from before it was kept. */
+interface Brought extends FileHead {
+  readonly digest?: string | undefined;
+}
+
+const readList = async (file: string): Promise<ReadonlyArray<Brought>> => {
   try {
-    return JSON.parse(await fs.readFile(file, "utf8")) as ReadonlyArray<FileHead>;
+    return JSON.parse(await fs.readFile(file, "utf8")) as ReadonlyArray<Brought>;
   } catch {
     return [];
   }
@@ -165,6 +170,17 @@ const copyOf = (folder: string, name: string) => {
   const root = inside(folder, name);
   if (root === undefined || root === folder) throw new Error("Not a folder of the Mate's.");
   return { root, list: NodePath.join(folder, LISTS, `${name}.json`) };
+};
+
+/** The digest of a file's bytes; nothing for one that cannot be read. */
+const digestIn = async (path: string): Promise<string | undefined> => {
+  const digest = NodeCrypto.createHash("sha256");
+  try {
+    for await (const bytes of NodeFS.createReadStream(path)) digest.update(bytes as Buffer);
+    return digest.digest("hex");
+  } catch {
+    return undefined;
+  }
 };
 
 /** What stands at a path now, as a list would say it. */
@@ -242,14 +258,19 @@ const lay = async (
   folder: string,
   name: string,
   staging: string,
-  came: ReadonlyMap<string, { path: string; staged: string; head: FileHead }>,
+  came: ReadonlyMap<string, { path: string; staged: string; head: Brought }>,
   all: ReadonlyArray<FileHead>,
   gone: () => boolean,
   reach: Reach,
 ): Promise<Received> => {
   const { root, list } = copyOf(folder, name);
   const brought = new Map((await readList(list)).map((file) => [file.to, file]));
-  const sent = new Map(all.map((file) => [file.to, came.get(file.to)?.head ?? file]));
+  const sent = new Map(
+    all.map((file): [string, Brought] => [
+      file.to,
+      came.get(file.to)?.head ?? { ...file, digest: brought.get(file.to)?.digest },
+    ]),
+  );
   if ((await plan(folder, name, [...sent.values()], reach)).some((to) => !came.has(to))) {
     throw new FilesCut(
       "The copy on the computer changed while this one was on its way, so nothing was replaced. Copy again.",
@@ -266,9 +287,16 @@ const lay = async (
   const stands = new Map(brought);
   const old: Array<{ readonly to: string; readonly at: string }> = [];
   /** By its bytes and its time: one that came without its right to start is no change of the person's. */
-  const asBrought = (to: string, mine: NonNullable<Awaited<ReturnType<typeof standing>>>) => {
+  const asBrought = async (
+    to: string,
+    path: string,
+    mine: NonNullable<Awaited<ReturnType<typeof standing>>>,
+  ): Promise<boolean> => {
     const was = brought.get(to);
-    return was !== undefined && !mine.folder && wanted([was], () => mine, "plain").length === 0;
+    if (was === undefined || mine.folder) return false;
+    if (wanted([was], () => mine, "plain").length > 0) return false;
+    // An editor can leave both the length and the time as they were.
+    return was.digest === undefined || (await digestIn(path)) === was.digest;
   };
   const asideOf = async (to: string) => {
     const away = NodePath.join(folder, aside, to);
@@ -289,7 +317,7 @@ const lay = async (
   const cleared = async (path: string, to: string): Promise<() => Promise<void>> => {
     const mine = await standing(path);
     if (mine === undefined) return async () => {};
-    if (asBrought(to, mine)) {
+    if (await asBrought(to, path, mine)) {
       const at = NodePath.join(staging, `old${old.length}`);
       return async () => {
         await fs.rename(path, at);
@@ -353,7 +381,7 @@ const lay = async (
     // A save between the look and the move is in the old one.
     for (const { to, at } of old) {
       const mine = await standing(at);
-      if (mine !== undefined && !asBrought(to, mine)) await keep(at, to);
+      if (mine !== undefined && !(await asBrought(to, at, mine))) await keep(at, to);
     }
   }
   return { kept, in: aside };
@@ -379,7 +407,7 @@ export const receive = async (
     LISTS,
     `${name}.${NodeCrypto.randomBytes(4).toString("hex")}`,
   );
-  const came = new Map<string, { path: string; staged: string; head: FileHead }>();
+  const came = new Map<string, { path: string; staged: string; head: Brought }>();
   await onlyStraight(reach, folder, root);
   await onlyStraight(reach, folder, staging);
   await fs.mkdir(staging, { recursive: true });
@@ -398,11 +426,16 @@ export const receive = async (
       if (head.link !== undefined) return nowhere;
       const mode = head.mode & bitsOf(reach);
       const file = await fs.open(staged, "w", mode);
+      const digest = NodeCrypto.createHash("sha256");
       return {
         // The whole piece: a plain write may take only a part of it and say so in its answer.
-        write: (bytes) => file.writeFile(bytes),
+        write: (bytes) => {
+          digest.update(bytes);
+          return file.writeFile(bytes);
+        },
         end: async () => {
           await file.close();
+          came.set(head.to, { path, staged, head: { ...head, digest: digest.digest("hex") } });
           await fs.utimes(staged, head.at / 1000, head.at / 1000);
           await fs.chmod(staged, mode).catch(() => {});
         },

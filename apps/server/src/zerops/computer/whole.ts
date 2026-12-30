@@ -90,7 +90,11 @@ export const openWhole = async (path: string, at: number, since: number) => {
       NodeFS.utimesSync(beside, at / 1000, at / 1000);
       if (before !== undefined) NodeFS.chmodSync(beside, before.mode);
       let mine = false;
-      if (isBefore(place)) {
+      // A rename changes the ctime, so it is compared only before one.
+      if (
+        isBefore(place) &&
+        NodeFS.lstatSync(place, { throwIfNoEntry: false })?.ctimeMs === before?.ctimeMs
+      ) {
         // Out of the way first and looked at there: a save between a look and a rename would be lost.
         NodeFS.renameSync(place, old);
         mine = isBefore(old);
