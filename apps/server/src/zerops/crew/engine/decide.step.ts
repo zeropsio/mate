@@ -29,9 +29,11 @@ import {
   type ToolReply,
 } from "./command.ts";
 import { stampCrewEvents, type CrewEventDraft, type TaskPatch } from "./events.ts";
+import { livePhase, runMove, runPhase, type RunChange } from "./runPhase.ts";
 import { evolveCrew } from "./evolve.ts";
 import {
   copyBusy,
+  runElapsedMs,
   runningRun,
   runOn,
   type CrewState,
@@ -76,10 +78,26 @@ export class Rejected {
 
 export const wrongState = (detail: string): Rejected => new Rejected("wrong-state", detail);
 
+type OrdinaryEvent =
+  | Exclude<
+      CrewEventDraft,
+      { _tag: "RunUpdated" | "RunStartUpdated" | "UpNextUpdated" | "RunStarted" }
+    >
+  | {
+      _tag: "RunUpdated";
+      set: Partial<Omit<RunRecord, "id" | "state" | "handBack">> & {
+        state?: never;
+        handBack?: never;
+      };
+    };
+
 /** The working step: each emitted event is folded at once, so later rules read the new state. */
 export class Builder {
   state: CrewState;
-  readonly events: Array<CrewEventDraft> = [];
+  private readonly drafts: Array<CrewEventDraft> = [];
+  get events(): ReadonlyArray<CrewEventDraft> {
+    return this.drafts;
+  }
   readonly effects: Array<CrewEffectDraft> = [];
   reply: ToolReply | undefined;
   readonly taskIds: Array<string> = [];
@@ -93,14 +111,118 @@ export class Builder {
     this.now = now;
   }
 
-  emit(draft: CrewEventDraft): void {
+  emit(draft: OrdinaryEvent): void {
+    this.record(draft);
+  }
+
+  move(change: RunChange) {
+    const from = runPhase(this.state);
+    const to = runMove(from, change);
+    const { run } = this.state;
+    if (to === "refused") {
+      if (change.type === "dropNext") throw wrongState("the crew has no such task up next");
+      if (change.type === "retryStart") throw wrongState("the crew's start waits on no copy");
+      throw wrongState(`the run is ${runOn(this.state)?.state ?? "none"}`);
+    }
+    if (to === "late") return to;
+    if (from === "up-next") this.record({ _tag: "UpNextUpdated", upNext: null });
+    switch (change.type) {
+      case "dropNext":
+        break;
+      case "start":
+      case "turnFree":
+      case "copiesReady":
+        if ("upNext" in change) this.record({ _tag: "UpNextUpdated", upNext: change.upNext });
+        else if ("starting" in change) {
+          if (to === "running")
+            this.record({
+              _tag: "RunStarted",
+              run: { ...change.starting.run, startedAt: this.now },
+            });
+          else this.record({ _tag: "RunStartUpdated", starting: change.starting });
+        }
+        break;
+      case "startBlocked":
+        this.record({ _tag: "RunStartUpdated", starting: change.held ? change.starting : null });
+        break;
+      case "retryStart": {
+        const { held: _held, ...starting } = this.state.starting!;
+        this.record({ _tag: "RunStartUpdated", starting });
+        break;
+      }
+      case "pause":
+        this.record({
+          _tag: "RunUpdated",
+          set: {
+            state: "paused",
+            reason: change.reason,
+            reasonDetail: change.detail,
+            keptMs: runElapsedMs(run!, this.now),
+            since: null,
+            pausedAt: this.now,
+          },
+        });
+        break;
+      case "resume":
+        this.record({
+          _tag: "RunUpdated",
+          set: {
+            state: "running",
+            reason: null,
+            reasonDetail: null,
+            pausedAt: null,
+            options: change.options,
+          },
+        });
+        break;
+      case "handBackFailed":
+        if (from === "starting") this.record({ _tag: "RunStartUpdated", starting: null });
+        else if (to !== "stay") this.record({ _tag: "RunUpdated", set: { handBack: null } });
+        break;
+      case "handBackOk":
+        if (change.result === "follow") {
+          if (from === "starting")
+            this.record({ _tag: "RunStartUpdated", starting: change.starting });
+          break;
+        }
+        this.record({
+          _tag: "RunUpdated",
+          set: {
+            handBack: change.result === "partial" ? change.handBack : null,
+            ...(change.branch === undefined ? {} : { branch: change.branch }),
+          },
+        });
+        break;
+      case "finish":
+        if (to === "wrapping-up" && change.push)
+          this.record({ _tag: "RunUpdated", set: { handBack: change.handBack } });
+        break;
+      case "stop":
+        if (from === "starting") this.record({ _tag: "RunStartUpdated", starting: null });
+        break;
+    }
+    if (to === "none" && livePhase(from) && run !== null) {
+      this.record({
+        _tag: "RunUpdated",
+        set: {
+          state: change.type === "stop" ? "stopped" : "finished",
+          keptMs: runElapsedMs(run, this.now),
+          since: null,
+          ...(change.type === "stop" && run.handBack != null ? { handBack: null } : {}),
+        },
+      });
+    }
+    return to;
+  }
+
+  private record(draft: CrewEventDraft): void {
     const [event] = stampCrewEvents(
       this.state.headSeq,
       { conversationId: this.state.ownerId, commandId: this.envelope.commandId },
       [draft],
       this.now,
     );
-    this.events.push(draft);
+    this.drafts.push(draft);
     this.state = evolveCrew(this.state, event!);
   }
 

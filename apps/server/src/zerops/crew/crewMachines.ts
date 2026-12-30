@@ -1,6 +1,6 @@
 /**
- * crewMachines — the three crew state machines of ARCHITECTURE §4 (task, run,
- * Show-on-dev claim), amended by the PRD: a task can be `proposed`
+ * crewMachines — the crew state machines for a task and a
+ * Show-on-dev claim, amended by the PRD: a task can be `proposed`
  * (§5.4), a built piece moves only by an Accept, a Drop or its builder's new
  * report, a check without a reviewer goes straight to `ready` (§6.3), and
  * nothing waits on a turn slot (Δ14).
@@ -78,57 +78,6 @@ export const claimTransition = (
 ): { readonly kind: "moved"; readonly to: CrewClaimState } | Illegal<CrewClaimState> => {
   const to = CLAIM_TABLE[from][event];
   return to === undefined ? { kind: "illegal", from, event } : { kind: "moved", to };
-};
-
-/* -------------------------------------------------------------------- run */
-
-/**
- * Why a run paused: the person's press, or a dispatch admission refused (not
- * the login's signer, or no longer a member). A run has no spend or time limit,
- * and its usage stop holds only the crewmates of the login that reached it.
- */
-type RunPauseReason = "person" | "admission";
-
-export type RunEvent =
-  | { readonly type: "start"; readonly admitted: boolean; readonly lanesReady: boolean }
-  | { readonly type: "pause"; readonly reason: RunPauseReason }
-  | { readonly type: "resume"; readonly admitted: boolean }
-  | { readonly type: "finish" }
-  | { readonly type: "cleaned" }
-  | { readonly type: "stop" };
-
-export type RunStep =
-  | { readonly kind: "moved"; readonly to: CrewRunState; readonly reason?: RunPauseReason }
-  | Held<"admission" | "lanes">
-  | Illegal<CrewRunState | "none">;
-
-/**
- * A run is what lets the crew start its own turns (PRD §2.4); manual work has
- * none. `finish` is every *Done when* line citing a landing, or the lead's
- * `crew_finish` accepted; `cleaned` is the clean lanes removed.
- */
-export const runTransition = (from: CrewRunState | "none", event: RunEvent): RunStep => {
-  const illegal: Illegal<CrewRunState | "none"> = { kind: "illegal", from, event: event.type };
-  switch (event.type) {
-    case "start":
-      if (from !== "none") return illegal;
-      if (!event.admitted) return { kind: "held", reason: "admission" };
-      if (!event.lanesReady) return { kind: "held", reason: "lanes" };
-      return { kind: "moved", to: "running" };
-    case "pause":
-      return from === "running" ? { kind: "moved", to: "paused", reason: event.reason } : illegal;
-    case "resume":
-      if (from !== "paused") return illegal;
-      return event.admitted
-        ? { kind: "moved", to: "running" }
-        : { kind: "held", reason: "admission" };
-    case "finish":
-      return from === "running" ? { kind: "moved", to: "finishing" } : illegal;
-    case "cleaned":
-      return from === "finishing" ? { kind: "moved", to: "finished" } : illegal;
-    case "stop":
-      return from === "running" || from === "paused" ? { kind: "moved", to: "stopped" } : illegal;
-  }
 };
 
 /* ------------------------------------------------------------------- task */

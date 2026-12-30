@@ -1007,7 +1007,20 @@ export const CrewRunWork = Schema.Struct({
 });
 export type CrewRunWork = typeof CrewRunWork.Type;
 
+const CREW_RUN_PHASES = [
+  "none",
+  "up-next",
+  "starting",
+  "running",
+  "paused",
+  "wrapping-up",
+  "paused-wrapping-up",
+] as const;
+export type CrewRunPhase = (typeof CREW_RUN_PHASES)[number];
+
 export const CrewSnapshot = Schema.Struct({
+  phase: Schema.optionalKey(forwardCompatibleLiterals(CREW_RUN_PHASES)),
+  open: Schema.optionalKey(Schema.Boolean),
   /** The crew this frame is of; absent from a Mate of one crew, which is its first. */
   crewId: CrewId.pipe(Schema.withDecodingDefault(Effect.succeed(FIRST_CREW_ID))),
   /**

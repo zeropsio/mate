@@ -19,7 +19,7 @@ import type { CrewDefinition } from "@t3tools/shared/crewHome";
 import * as DateTime from "effect/DateTime";
 
 import { runWorkOf, tasksOfRun } from "./runWork.ts";
-import { runTransition } from "../crewMachines.ts";
+import { runPhase } from "./runPhase.ts";
 import { implicitTaskTitle, routeCrewMessage } from "../crewRouting.ts";
 import {
   answerCard,
@@ -115,7 +115,6 @@ import {
 import { copyAtHand, copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 import {
   pauseRun,
-  runFrom,
   startRun,
   requireRun,
   resumeRefused,
@@ -243,15 +242,13 @@ export const tellGoal = (b: Builder, goal: StartGoal, as: Principal): void => {
  * a crew that already has one, or works itself, refuses it.
  */
 const waitUpNext = (b: Builder, press: StartPress, shown: ReadonlyArray<ChatAttachment>): void => {
-  if (runFrom(b.state.run) !== "none" || b.state.starting !== null) {
-    throw wrongState(`the run is ${runFrom(b.state.run)}`);
-  }
   if (b.state.upNext !== null) throw wrongState("the crew already has a task up next");
   if (press.goal !== undefined && leadOf(b.state) === undefined) {
     throw new Rejected("invalid-definition", "a task for the crew needs a lead");
   }
-  b.emit({
-    _tag: "UpNextUpdated",
+  b.move({
+    type: "start",
+    turn: "busy",
     upNext: {
       at: b.now,
       as: b.envelope.principal,
@@ -271,8 +268,7 @@ const waitUpNext = (b: Builder, press: StartPress, shown: ReadonlyArray<ChatAtta
  */
 export const upNextGoes = (b: Builder): void => {
   const upNext = b.state.upNext;
-  if (upNext === null) return;
-  b.emit({ _tag: "UpNextUpdated", upNext: null });
+  if (upNext === null || runPhase(b.state) !== "up-next") return;
   try {
     if (!ownsTask(upNext.press) && plannedFor(b.state, upNext.press).length === 0) {
       throw wrongState("the work planned for it is gone");
@@ -281,6 +277,7 @@ export const upNextGoes = (b: Builder): void => {
     startPressed(b, upNext.press, as, upNext.shown ?? [], true);
   } catch (error) {
     if (!(error instanceof Rejected)) throw error;
+    b.move({ type: "turnFree", turn: "missed" });
     // Only a crew no longer set up refuses a start without words of its own (`requireApplied`).
     const why = error.detail ?? "the crew is no longer set up";
     b.emit({
@@ -302,22 +299,16 @@ export const upNextGoes = (b: Builder): void => {
 };
 
 /**
- * *Put back* or *Don't start it* on the crew's task up next: it waits no more, so no run starts for
- * it when the crew's turn comes, and the crew no longer holds its Board task. Only the task the
- * person saw up next goes: none waiting, or another one, is refused.
+ * Whether the task the person saw up next is the crew's one: *Put back* or *Don't start it* drops
+ * only that one, so no run starts for it and the crew no longer holds its Board task.
  */
-const dropUpNext = (
-  b: Builder,
+const seenUpNext = (
+  { upNext }: Builder["state"],
   seen: Extract<CrewCommand, { readonly _tag: "dropUpNext" }>,
-): void => {
-  const { upNext } = b.state;
-  const named =
-    seen.key === undefined
-      ? seen.task !== undefined && upNext?.press.from?.task === seen.task
-      : upNext !== null && upNextKey(upNext) === seen.key;
-  if (!named) throw wrongState("the crew has no such task up next");
-  b.emit({ _tag: "UpNextUpdated", upNext: null });
-};
+): boolean =>
+  seen.key === undefined
+    ? seen.task !== undefined && upNext?.press.from?.task === seen.task
+    : upNext !== null && upNextKey(upNext) === seen.key;
 
 export const pressed = (
   b: Builder,
@@ -415,14 +406,9 @@ export const pressed = (
       // A paused run stands until its person moves it: starting another one ends it, as Stop does.
       if (b.state.run?.state === "paused") stopRun(b, b.state.run.id);
       if (otherAtWork !== undefined) return waitUpNext(b, press, shown);
-      // Started at once, it is no longer up next.
-      if (b.state.upNext !== null) b.emit({ _tag: "UpNextUpdated", upNext: null });
       return startPressed(b, press, as, shown);
     case "pause": {
-      const run = requireRun(b, press.runId);
-      if (runTransition(runFrom(run), { type: "pause", reason: "person" }).kind !== "moved") {
-        throw wrongState(`the run is ${runFrom(run)}`);
-      }
+      requireRun(b, press.runId);
       return pauseRun(b, "person", null);
     }
     case "resume":
@@ -430,7 +416,8 @@ export const pressed = (
     case "stop":
       return stopRun(b, press.runId);
     case "dropUpNext":
-      return dropUpNext(b, press);
+      b.move({ type: "dropNext", matches: seenUpNext(b.state, press) });
+      return;
     case "startAgain":
       return startAgain(b);
     case "finish":
@@ -1392,7 +1379,7 @@ const removeCrew = (
   discardUnlanded: boolean,
   drops: ReadonlyArray<CrewCopyShown> | undefined,
 ): void => {
-  if (runFrom(b.state.run) !== "none") {
+  if (runOn(b.state) !== undefined) {
     throw wrongState("the crew is working on its own: stop it first");
   }
   // HQ holds the task as this Mate's: gone with the crew, nothing would ever start it.

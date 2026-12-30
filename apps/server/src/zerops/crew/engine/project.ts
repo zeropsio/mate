@@ -54,6 +54,7 @@ import {
 import { attemptsOf, INDEX_LOCK } from "./decide.step.ts";
 import { pieceStands } from "./pieceStands.ts";
 import { crewProgressOf, crewPulseOf, crewSaidOf } from "./pulse.ts";
+import { runPhase } from "./runPhase.ts";
 import { runWorkOf } from "./runWork.ts";
 import { landingsToRead } from "./shipReads.ts";
 import {
@@ -82,6 +83,7 @@ import {
   shownStateOf,
   tasksInOrder,
   fullestUsage,
+  isAtWork,
   isWorking,
   personStopped,
   waitsSilently,
@@ -759,7 +761,7 @@ const toRun = (state: CrewState): CrewRun | null => {
   return {
     id: run.id,
     // Only the frame says `finishing`. A refused push lets the same run continue.
-    state: run.state === "running" && run.handBack != null ? "finishing" : run.state,
+    state: runPhase(state) === "wrapping-up" ? "finishing" : run.state,
     reason: run.reason,
     reasonDetail: run.reasonDetail,
     startedBy: run.startedBy,
@@ -1038,6 +1040,8 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
         };
       }),
     board: { tasks: tasks.map((task) => toTask(state, task, needs, view.heldForUpdate)) },
+    phase: runPhase(state),
+    open: isAtWork(state),
     run: toRun(state),
     ...(state.run === null ? {} : { work: runWorkOf(state, state.run) }),
     ...(state.starting === null ? {} : { starting: startingOf(state, state.starting) }),

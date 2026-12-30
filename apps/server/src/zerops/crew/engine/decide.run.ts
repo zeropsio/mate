@@ -53,7 +53,8 @@ import {
   type PlaceDraftAnswer,
   type TreeHandBackAnswer,
 } from "../crewDraft.ts";
-import { BUILT_STATES, runTransition } from "../crewMachines.ts";
+import { BUILT_STATES } from "../crewMachines.ts";
+import { runMove, runPhase } from "./runPhase.ts";
 import { CREW_PICTURES_MAX } from "@t3tools/shared/agentCards";
 import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import { MAIN_BRANCH } from "../../ZeropsRepositorySource.ts";
@@ -715,19 +716,7 @@ const stopTurns = (b: Builder, members: ReadonlyArray<MemberRecord>, why: string
 };
 
 export const pauseRun = (b: Builder, reason: CrewRunReason, detail: string | null): void => {
-  const run = runningRun(b.state);
-  if (run === undefined) return;
-  b.emit({
-    _tag: "RunUpdated",
-    set: {
-      state: "paused",
-      reason,
-      reasonDetail: detail,
-      keptMs: runElapsedMs(run, b.now),
-      since: null,
-      pausedAt: b.now,
-    },
-  });
+  b.move({ type: "pause", reason, detail });
   // Each task its pause interrupts goes on when the run does.
   stopTurns(b, membersInOrder(b.state), RUN_PAUSED);
 };
@@ -1005,9 +994,6 @@ const lanesReady = (state: CrewState): boolean =>
       (member.lane.state !== "creating" && member.lane.state !== "setting-up"),
   );
 
-export const runFrom = (run: RunRecord | null) =>
-  run === null || run.state === "stopped" || run.state === "finished" ? "none" : run.state;
-
 export const startRun = (
   b: Builder,
   options: CrewRunOptions,
@@ -1025,14 +1011,10 @@ export const startRun = (
   const { definition } = requireApplied(b);
   if (b.state.starting !== null) throw wrongState("the crew is getting its Draft's code");
   if (nobodyTakesPieces(b.state)) throw new Rejected("invalid-definition", NOBODY_TAKES_PIECES);
-  const moved = runTransition(runFrom(b.state.run), {
-    type: "start",
-    admitted: true,
-    // The lead plans without a copy. Queued tasks still wait for their own copies to be ready.
-    lanesReady: whileSettingUp === true || lanesReady(b.state),
-  });
-  if (moved.kind === "held") throw wrongState("the crewmates' copies are still being made");
-  if (moved.kind === "illegal") throw wrongState(`the run is ${runFrom(b.state.run)}`);
+  const active = runOn(b.state);
+  if (active !== undefined) throw wrongState(`the run is ${active.state}`);
+  if (whileSettingUp !== true && !lanesReady(b.state))
+    throw wrongState("the crewmates' copies are still being made");
   const decided = decideDraft("start", { draft: source.draft, changes: changesRead(b) });
   if (isStartRefusal(decided)) throw wrongState(startRefusalWords(decided));
   const lands = decided.kind === "no-draft" ? landsOf(b) : [];
@@ -1090,9 +1072,6 @@ export const startRun = (
     b,
     (member) => member.host === null || !trees.some(([host]) => host === member.host),
   );
-  if (based.draft === undefined && trees.length === 0 && !copyComing(b.state)) {
-    return beginRun(b, based);
-  }
   const starting: StartingRun = {
     run: based,
     hosts: trees.map(([host]) => host),
@@ -1262,13 +1241,21 @@ const copyComing = (state: CrewState): boolean =>
  * still coming; until then it waits as it stands. Returns it once it began.
  */
 const beganOnceThere = (b: Builder, starting: StartingRun): StartingRun | undefined => {
-  if (starting.hosts.length > 0 || copyComing(b.state)) {
-    b.emit({ _tag: "RunStartUpdated", starting });
-    return undefined;
+  const ready = starting.hosts.length === 0 && !copyComing(b.state);
+  if (ready) {
+    b.cancel(RUN_START_WAKE, starting.run.id, "the run began");
+    clearDraftRows(b);
   }
-  b.cancel(RUN_START_WAKE, starting.run.id, "the run began");
-  clearDraftRows(b);
-  beginRun(b, starting.run);
+  const to =
+    b.state.starting === null
+      ? b.move({
+          type: b.envelope.input._tag === "YourTurn" ? "turnFree" : "start",
+          turn: ready ? "ready" : "setup",
+          starting,
+        })
+      : b.move({ type: "copiesReady", ready, starting });
+  if (to !== "running") return undefined;
+  takeUpWaiting(b);
   return starting;
 };
 
@@ -1346,9 +1333,13 @@ const setUpFailedCopies = (b: Builder, where: (member: MemberRecord) => boolean)
   }
 };
 
-const clearStart = (b: Builder, starting: StartingRun): void => {
+const clearStart = (
+  b: Builder,
+  starting: StartingRun,
+  type: "startBlocked" | "stop" | "handBackFailed",
+): void => {
   b.cancel(RUN_START_WAKE, starting.run.id, "the start was stopped");
-  b.emit({ _tag: "RunStartUpdated", starting: null });
+  b.move(type === "startBlocked" ? { type, held: false } : { type });
   clearDraftRows(b);
 };
 
@@ -1357,7 +1348,7 @@ const takeNamed = (take: number | undefined) => (take === undefined ? {} : { tak
 
 /** A start its person stopped has no run to send its first and final progress to HQ. */
 const stopStart = (b: Builder, starting: StartingRun): void => {
-  clearStart(b, starting);
+  clearStart(b, starting, "stop");
   const { from } = starting.run;
   if (from?.task === undefined) return;
   sendTaskWord(b, {
@@ -1385,7 +1376,7 @@ export const copySettledWhileStarting = (
   if (starting === null) return undefined;
   if (member.host === null) return beganOnceThere(b, starting);
   const waiting = { ...starting, hosts: [...starting.hosts, member.host] };
-  b.emit({ _tag: "RunStartUpdated", starting: waiting });
+  b.move({ type: "copiesReady", ready: false, starting: waiting });
   startTree(b, waiting, member.host, member);
   return undefined;
 };
@@ -1463,11 +1454,6 @@ export const followRowHost = (id: string): string | undefined => {
   return id.startsWith(prefix) ? id.slice(prefix.length) : undefined;
 };
 
-const beginRun = (b: Builder, run: RunRecord): void => {
-  b.emit({ _tag: "RunStarted", run: { ...run, startedAt: b.now } });
-  takeUpWaiting(b);
-};
-
 type DraftEffect = "crew.tree.start" | "crew.tree.handBack";
 
 /** The extras a Draft effect keeps beside its payload until it settles. */
@@ -1524,7 +1510,7 @@ export const treeStarted = (
     if (answer.kind === "holds-work" && unshipped === undefined && onCopy) {
       if (holdForMate(b, starting, asked, answer)) return undefined;
     }
-    clearStart(b, starting);
+    clearStart(b, starting, "startBlocked");
     raiseDraftRow(b, "start", asked, words, starting.run.ask, unshipped);
     return undefined;
   }
@@ -1578,8 +1564,9 @@ const holdForMate = (
   const builder = b.state.members[handle]?.displayName ?? `@${handle}`;
   const work = heldWorkWords(answer, taskTitleOf(b));
   const held: StartHeld = { host: asked.host, handle, text: startHeldWords(builder, work) };
-  b.emit({
-    _tag: "RunStartUpdated",
+  b.move({
+    type: "startBlocked",
+    held: true,
     starting: {
       ...starting,
       held: [...(starting.held ?? []).filter((each) => each.host !== asked.host), held],
@@ -1607,13 +1594,9 @@ const holdForMate = (
  * code again, and a copy that still holds work holds the start again. Refused while none waits.
  */
 export const startAgain = (b: Builder): void => {
-  const starting = b.state.starting;
-  const held = starting?.held ?? [];
-  if (starting === null || held.length === 0) {
-    throw wrongState("the crew's start waits on no copy");
-  }
-  const { held: _held, ...moving } = starting;
-  b.emit({ _tag: "RunStartUpdated", starting: moving });
+  const held = b.state.starting?.held ?? [];
+  b.move({ type: "retryStart", held: held.length > 0 });
+  const moving = b.state.starting!;
   const trees = builderHosts(b.state);
   for (const { host } of held) {
     const member = trees.get(host);
@@ -1669,10 +1652,23 @@ export const treeHandedBack = (
   if (starting?.run.id === asked.run) return handedWhileStarting(b, starting, asked, answer);
   const run = runOn(b.state);
   if (run === undefined || run.id !== asked.run) return;
+  if (run.handBack != null) {
+    if (!run.handBack.hosts.includes(asked.host)) return;
+    // Finish queues its push last in the builder's Git lane. An earlier follow cannot answer for it.
+    if (
+      Object.values(b.state.effects).some(
+        (effect) =>
+          effect.kind === "crew.tree.handBack" &&
+          effect.host === asked.host &&
+          draftAsked(effect, "crew.tree.handBack").run === run.id,
+      )
+    )
+      return;
+  }
   if (run.draft === undefined && run.handBack != null) return shipped(b, run, asked, answer);
   const words = answer.kind === "followed" ? undefined : handBackRefusalWords(answer, asked.title);
   if (words !== undefined) {
-    if (run.handBack != null) b.emit({ _tag: "RunUpdated", set: { handBack: null } });
+    b.move({ type: "handBackFailed" });
     raiseDraftRow(b, run.handBack != null ? "finish" : "follow", asked, words);
     return;
   }
@@ -1711,19 +1707,7 @@ export const treeHandedBack = (
       ? { ...verified, draft: { ...verified.draft, head } }
       : verified,
   );
-  const hosts = run.handBack.hosts.filter((host) => host !== asked.host);
-  b.emit({
-    _tag: "RunUpdated",
-    set: { handBack: hosts.length === 0 ? null : { hosts, integrations } },
-  });
-  if (hosts.length > 0) return;
-  const tasks = pieceTasks(b.state, run);
-  const end = decidePieceEnd(tasks, integrations);
-  // Work that landed, or a pause, while the head was on its way: the run goes on to its next finish.
-  if (end.kind !== "draft" || runTransition(runFrom(run), { type: "finish" }).kind !== "moved") {
-    return;
-  }
-  endRun(b, run, tasks, inDraft(b.state, run, end));
+  finishPush(b, run, asked, integrations);
 };
 
 /** Whether a run in no Draft has all its work on its branch of its own: no dev service's main. */
@@ -1789,7 +1773,7 @@ const handedWhileStarting = (
   const refused =
     answer.kind === "followed" ? undefined : handBackRefusalWords(answer, asked.title);
   if (refused !== undefined) {
-    clearStart(b, starting);
+    clearStart(b, starting, "handBackFailed");
     raiseDraftRow(b, "start", asked, refused, starting.run.ask);
     return;
   }
@@ -1797,7 +1781,7 @@ const handedWhileStarting = (
   const handed = [...new Set([...(draft.handed ?? []), ...(asked.follow?.landed ?? [])])];
   const at = answer.kind === "followed" ? answer.head : asked.head;
   const next = { ...starting, run: { ...starting.run, draft: { ...draft, head: at, handed } } };
-  b.emit({ _tag: "RunStartUpdated", starting: next });
+  b.move({ type: "handBackOk", result: "follow", starting: next });
   followMateCopy(b, starting.run.id, { ...draft, head: at });
   const member = b.state.members[asked.handle];
   if (member !== undefined) startTree(b, next, asked.host, member);
@@ -2167,22 +2151,11 @@ export const requireRun = (b: Builder, runId: string): RunRecord => {
 
 export const resumeRun = (b: Builder, input: Extract<CrewCommand, { _tag: "resume" }>): void => {
   const run = requireRun(b, input.runId);
-  const moved = runTransition(runFrom(run), { type: "resume", admitted: true });
-  if (moved.kind !== "moved") throw wrongState(`the run is ${runFrom(run)}`);
   const options: CrewRunOptions = {
     ...run.options,
     ...(input.landing === undefined ? {} : { landing: input.landing }),
   };
-  b.emit({
-    _tag: "RunUpdated",
-    set: {
-      state: "running",
-      reason: null,
-      reasonDetail: null,
-      pausedAt: null,
-      options,
-    },
-  });
+  b.move({ type: "resume", options });
   takeUpWaiting(b);
 };
 
@@ -2225,19 +2198,12 @@ export type RunStopWhy = "plan-dropped";
 
 export const stopRun = (b: Builder, runId: string, why?: RunStopWhy): void => {
   const starting = b.state.starting;
-  if (starting !== null && starting.run.id === runId) return stopStart(b, starting);
+  if (starting !== null && runPhase(b.state) === "starting") {
+    if (starting.run.id !== runId) throw wrongState("that run is over");
+    return stopStart(b, starting);
+  }
   const run = requireRun(b, runId);
-  const moved = runTransition(runFrom(run), { type: "stop" });
-  if (moved.kind !== "moved") throw wrongState(`the run is ${runFrom(run)}`);
-  b.emit({
-    _tag: "RunUpdated",
-    set: {
-      state: "stopped",
-      keptMs: runElapsedMs(run, b.now),
-      since: null,
-      ...(run.handBack == null ? {} : { handBack: null }),
-    },
-  });
+  b.move({ type: "stop" });
   clearDraftRows(b);
   stopQueuedOrders(b);
   interruptCrew(b, membersInOrder(b.state));
@@ -2438,7 +2404,7 @@ export const taskWordFailed = (
 export const heldBoardTasks = (
   state: CrewState,
 ): ReadonlyArray<readonly [task: string, hold: CrewTaskHold, take?: number]> => {
-  const working = runFrom(state.run) === "none" ? undefined : state.run?.from;
+  const working = runOn(state)?.from;
   const waiting: Array<readonly [{ task: string; take: number | undefined }, "waits"]> = [];
   // HQ can repeat a brief until it hears the start, even after the run ends.
   for (const word of [
@@ -2468,9 +2434,8 @@ export const heldBoardTasks = (
 /**
  * HQ stopped the Board task or put it back on the Board: the crew holds it no more. A run that
  * works it is stopped as a person's Stop stops it, a start still getting its copies too; a start
- * up next for it is dropped, and a turn it missed forgotten. A run already finishing ends on its
- * own, and a task the crew does not hold, or no longer holds (HQ telling its stop again), changes
- * nothing. Progress HQ has not heard yet is dropped: sent later, it could stop the task's next take.
+ * up next for it is dropped, and the crew forgets any missed turn. A repeated stop changes nothing.
+ * The crew drops unsent progress because it could stop the next take.
  */
 export const boardTaskStopped = (b: Builder, task: string): void => {
   for (const [id, { kind, payload }] of Object.entries(b.state.effects)) {
@@ -2483,17 +2448,17 @@ export const boardTaskStopped = (b: Builder, task: string): void => {
       b.emit({ _tag: "WakeCancelled", wakeId: WakeId.make(id), reason: "HQ ended the take" });
   }
   const starting = b.state.starting;
-  if (starting?.run.from?.task === task) clearStart(b, starting);
+  if (starting?.run.from?.task === task) clearStart(b, starting, "stop");
   const run = b.state.run;
-  if (run?.from?.task === task && runTransition(runFrom(run), { type: "stop" }).kind === "moved") {
+  if (run?.from?.task === task && runOn(b.state) !== undefined) {
     stopRun(b, run.id);
   }
   const ended = b.state.run;
-  if (ended?.from?.task === task && runFrom(ended) === "none" && ended.takeEnded !== true) {
+  if (ended?.from?.task === task && runOn(b.state) === undefined && ended.takeEnded !== true) {
     b.emit({ _tag: "RunUpdated", set: { takeEnded: true } });
   }
   if (b.state.upNext?.press.from?.task === task) {
-    b.emit({ _tag: "UpNextUpdated", upNext: null });
+    b.move({ type: "dropNext", matches: true });
   }
   if (b.state.missedTurn?.from?.task === task) b.emit({ _tag: "TurnMissed", missed: null });
 };
@@ -2613,10 +2578,6 @@ const endRun = (
   /** The branch of its own its work in no Draft went to (`shipRun`). */
   shippedTo?: string,
 ): void => {
-  b.emit({
-    _tag: "RunUpdated",
-    set: { state: "finished", keptMs: runElapsedMs(run, b.now), since: null },
-  });
   endCarryOns(b);
   reportRun(b, run, tasks, end, "finished", undefined, shippedTo);
 };
@@ -2660,12 +2621,12 @@ const shipBranchOf = (run: Pick<RunRecord, "startedAt">, goal: string | undefine
  * the Mate's next crew builds on. It then finishes once they are there.
  */
 export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-back" => {
-  const finishing = runTransition(runFrom(run), { type: "finish" });
-  if (finishing.kind !== "moved") throw wrongState(`the run is ${runFrom(run)}`);
+  const finishing = runMove(runPhase(b.state), { type: "finish", push: false });
+  if (finishing === "refused") throw wrongState(`the run is ${runOn(b.state)?.state ?? "none"}`);
   const input = b.envelope.input;
   const read = input._tag === "Press" || input._tag === "Tool" ? input.finishRead : undefined;
   if (read !== undefined && read.runId !== run.id) throw wrongState("that run is over");
-  if (run.handBack != null) return "handing-back";
+  if (finishing === "stay") return "handing-back";
   const tasks = pieceTasks(b.state, run);
   const end = decidePieceEnd(tasks, read?.integrations ?? []);
   if (end.kind === "not-finished") {
@@ -2688,12 +2649,14 @@ export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-bac
       !verified.commits.every((commit) => handed.has(commit)),
   );
   if (end.kind !== "draft" || toHand.length === 0) {
+    b.move({ type: "finish", push: false });
     endRun(b, run, tasks, end);
     return "finished";
   }
-  b.emit({
-    _tag: "RunUpdated",
-    set: { handBack: { hosts: toHand.map((verified) => verified.draft.host), integrations } },
+  b.move({
+    type: "finish",
+    push: true,
+    handBack: { hosts: toHand.map((verified) => verified.draft.host), integrations },
   });
   const title = draftTitle(draft, changesRead(b));
   const builders = builderHosts(b.state);
@@ -2739,12 +2702,14 @@ const shipRun = (
             : verified.branch === MAIN_BRANCH,
         );
   if (toShip.length === 0) {
+    b.move({ type: "finish", push: false });
     endRun(b, run, tasks, onOwnBranch(b.state, run, end), run.branch?.name);
     return "finished";
   }
-  b.emit({
-    _tag: "RunUpdated",
-    set: { handBack: { hosts: toShip.map((verified) => verified.draft.host), integrations } },
+  b.move({
+    type: "finish",
+    push: true,
+    handBack: { hosts: toShip.map((verified) => verified.draft.host), integrations },
   });
   const builders = builderHosts(b.state);
   for (const { draft: verified, commits } of toShip) {
@@ -2782,7 +2747,7 @@ const shipped = (
   if (run.handBack == null) return;
   const words = answer.kind === "followed" ? undefined : shipRefusalWords(answer, asked.branch);
   if (words !== undefined) {
-    b.emit({ _tag: "RunUpdated", set: { handBack: null } });
+    b.move({ type: "handBackFailed" });
     raiseDraftRow(b, "finish", asked, words);
     return;
   }
@@ -2793,20 +2758,37 @@ const shipped = (
       ? { ...verified, draft: { ...verified.draft, branch: asked.branch, head: at } }
       : verified,
   );
-  const hosts = run.handBack.hosts.filter((host) => host !== asked.host);
-  // Each push of a pool tree's is a fast-forward of the branch: the last one is its head.
-  const pool = asked.follow === undefined ? {} : { branch: pushedTo(b.state, run, asked, at) };
-  b.emit({
-    _tag: "RunUpdated",
-    set: { handBack: hosts.length === 0 ? null : { hosts, integrations }, ...pool },
-  });
-  if (hosts.length > 0) return;
-  const tasks = pieceTasks(b.state, run);
-  const end = decidePieceEnd(tasks, integrations);
-  if (end.kind !== "draft" || runTransition(runFrom(run), { type: "finish" }).kind !== "moved") {
+  finishPush(
+    b,
+    run,
+    asked,
+    integrations,
+    asked.follow === undefined ? undefined : pushedTo(b.state, run, asked, at),
+  );
+};
+
+const finishPush = (
+  b: Builder,
+  run: RunRecord,
+  asked: ReturnType<typeof draftAsked<"crew.tree.handBack">>,
+  integrations: ReadonlyArray<CrewPieceHead>,
+  branch?: RunRecord["branch"],
+): void => {
+  const hosts = run.handBack!.hosts.filter((host) => host !== asked.host);
+  if (hosts.length > 0) {
+    b.move({ type: "handBackOk", result: "partial", handBack: { hosts, integrations }, branch });
     return;
   }
-  const ended = b.state.run ?? run;
+  const tasks = pieceTasks(b.state, run);
+  const end = decidePieceEnd(tasks, integrations);
+  const to = b.move({
+    type: "handBackOk",
+    result: end.kind === "draft" ? "complete" : "changed",
+    branch,
+  });
+  if (to !== "none" || end.kind !== "draft") return;
+  if (run.draft !== undefined) return endRun(b, run, tasks, inDraft(b.state, run, end));
+  const ended = b.state.run!;
   endRun(b, ended, tasks, onOwnBranch(b.state, ended, end), asked.branch);
 };
 

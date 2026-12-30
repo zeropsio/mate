@@ -34,6 +34,7 @@ import {
 } from "@t3tools/contracts";
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 
+import { livePhase, openPhase, runPhase } from "./runPhase.ts";
 import type { CrewSeat } from "../crewLanes.ts";
 import {
   NO_REPORT,
@@ -923,9 +924,8 @@ export const loginHold = (
   if (refused.length > 0) {
     return { kind: "plan", resetsAt: latestRenewal(refused) };
   }
-  const run = state.run;
-  const on = run?.state === "running" || run?.state === "paused";
-  const stop = on ? run.options.stopAtUsagePercent : null;
+  const run = runOn(state);
+  const stop = run?.options.stopAtUsagePercent ?? null;
   if (stop === null || run?.pastStop?.includes(login) === true) return null;
   const over = (state.usage[login]?.windows ?? []).filter((window) => window.percent >= stop);
   const fullest = over[0];
@@ -1541,8 +1541,10 @@ export const crewWorkTitle = (state: CrewState): string => {
 export const leadOf = (state: CrewState): MemberRecord | undefined =>
   membersInOrder(state).find((member) => member.kind === "lead");
 
-export const runningRun = (state: CrewState): RunRecord | undefined =>
-  state.run?.state === "running" ? state.run : undefined;
+export const runningRun = (state: CrewState): RunRecord | undefined => {
+  const phase = runPhase(state);
+  return phase === "running" || phase === "wrapping-up" ? (state.run ?? undefined) : undefined;
+};
 
 /**
  * A piece of an earlier run not in the code: a piece made now never waits on it, since what becomes
@@ -1555,8 +1557,8 @@ export const earlierRunsOpenPiece = (state: CrewState, task: TaskRecord): boolea
   !CREW_NO_CODE_TASK_STATES.has(task.state);
 
 /** A run is on: running or paused. */
-export const runOn = (state: CrewState): RunRecord | undefined =>
-  state.run?.state === "running" || state.run?.state === "paused" ? state.run : undefined;
+export const runOn = (state: Pick<CrewState, "run">): RunRecord | undefined =>
+  livePhase(runPhase(state)) ? (state.run ?? undefined) : undefined;
 
 /**
  * A builder's own piece, from the person's message while no run was on, that the Mate opens a
@@ -1808,8 +1810,7 @@ export const crewmateConversationId = (crew: string, handle: string, n: number):
  * getting its Draft's code. A Mate's crews work one at a time.
  */
 export const isAtWork = (state: Pick<CrewState, "run" | "starting">): boolean =>
-  state.starting !== null ||
-  (state.run !== null && state.run.state !== "stopped" && state.run.state !== "finished");
+  openPhase(runPhase(state));
 
 /**
  * Whether the crew holds a crew-run card's start (`ask`, the card's key): up next, being started,

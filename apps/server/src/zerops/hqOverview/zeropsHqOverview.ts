@@ -59,6 +59,7 @@ import { maskSecrets } from "@t3tools/shared/messagePreview";
 import { classifyZeropsAgentAuth } from "@t3tools/shared/zeropsAgentAuth";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
 
+import { frameRun } from "../crew/engine/runPhase.ts";
 import type { EngineChat } from "../engineOverview.ts";
 import { extraLoginAgent } from "../zeropsLoginIds.ts";
 import type { ZcpStatus } from "../ZeropsZcpStatus.ts";
@@ -445,9 +446,7 @@ const personLandsPiece = (crew: CrewSnapshot, taskId: string): boolean =>
  * Sent on HQ's wire (`CrewDigest.personLands`); the web reads each piece's own answer instead.
  */
 const personLands = (run: CrewSnapshot["run"]): boolean =>
-  run === null ||
-  (run.state !== "running" && run.state !== "paused" && run.state !== "finishing") ||
-  run.options.landing === "person";
+  run === null || run.options.landing === "person";
 
 /**
  * The key a login's signer goes by (`zeropsLoginIds.ts`): the agent id for an agent's own login,
@@ -471,20 +470,17 @@ const inSeatOrder = (crewmates: ReadonlyArray<Crewmate>): ReadonlyArray<Crewmate
  * client's `crewsInDrafts`, `client-runtime/zerops/crew/crewWork.ts`).
  */
 const runsInDrafts = (crews: ReadonlyArray<CrewSnapshot>) =>
-  crews.flatMap(({ crewId, crew, run, starting, upNext }) => {
-    const on = run?.state === "running" || run?.state === "paused" || run?.state === "finishing";
+  crews.flatMap((frame) => {
+    const { crewId, crew, starting, upNext } = frame;
     const draft =
-      starting?.draft?.number ?? upNext?.draft?.number ?? (on ? run?.draft?.number : undefined);
+      starting?.draft?.number ?? upNext?.draft?.number ?? frameRun(frame)?.draft?.number;
     if (crew === null || draft === undefined) return [];
     return [{ crew: crewId, name: titleOf(crew.name), draft }];
   });
 
 /** A crew holds the Mate's turn: its run is on or finishing, or its start is under way. */
-const atWork = ({ run, starting }: CrewSnapshot): boolean =>
-  starting !== undefined ||
-  run?.state === "running" ||
-  run?.state === "paused" ||
-  run?.state === "finishing";
+const atWork = (frame: CrewSnapshot): boolean =>
+  frame.open ?? (frame.starting !== undefined || frameRun(frame) !== null);
 
 /**
  * Each crew with a pulse (its run on, starting or up next), the one at work first, then in the
@@ -677,7 +673,7 @@ function crewOf(
       )
       .slice(0, MATE_CREW_BOUNDS.readyTasks),
     waits,
-    personLands: personLands(crew.run),
+    personLands: personLands(frameRun(crew)),
     ...(runs.length === 0 ? {} : { runs }),
     ...(pulses.length === 0 ? {} : { crews: pulses }),
     ...newestSaid(made),

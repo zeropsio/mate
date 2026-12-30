@@ -971,8 +971,7 @@ type StepFacts = Pick<OperationFacts, "kind" | "stage" | "confirmedStage">;
 const tookLanded = (b: Builder, task: TaskRecord, member: MemberRecord, why: string): void => {
   const back = step(b, task, { type: "landed-taken" }, { takeLanded: null });
   if (back === undefined) return;
-  const run = b.state.run;
-  const on = run?.state === "running" || run?.state === "paused";
+  const on = runOn(b.state) !== undefined;
   if (!on && back.runId !== null) {
     const ended = midwayEnding(b.state, { kind: "stopped" });
     b.emit({

@@ -215,9 +215,13 @@ person's end them.
   first-parent history. If the base is absent or gone, it checks HEAD and every local branch except
   the builders' copies. A copy follows its landing and may retain it after the person deletes the branch.
 
-- While Finish hands work to a Draft, the frame shows `finishing` for a running crew.
-  The engine keeps the run open so that a refused push can return it to work.
-  A pause still shows `paused`.
+- The crew derives its phase from the run, its pending pushes and the next start. It keeps the ended run beside a later start.
+  Only `none` and `up-next` leave the working turn closed. The frame sets `open` for `starting`, `running`, `paused`,
+  `wrapping-up` and `paused-wrapping-up`. During the final pushes, the run reads `finishing` or, after a pause, `paused`.
+  A refused push leaves the run open. Delivery of the report and the conversation that ships the work still delay the next crew.
+- Up next also holds its Draft. Up next and setup hold a Board task as waiting. A started run works it.
+  A stopped start keeps its Board claim while the crew owes its first word. A proposal stays claimed through a stopped run.
+  A Mate update waits for operations and the engine to drain.
 
 The crew owns the record of what its lead landed. Its end receipt names one Draft per integration
 host once each branch head contains the piece's landings on that host. A run in no Draft lands on

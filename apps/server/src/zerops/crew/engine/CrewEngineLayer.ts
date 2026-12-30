@@ -195,6 +195,7 @@ import {
   DEFAULT_CREW_TIMING,
   holdsAsk,
   isAtWork,
+  runningRun,
   isOpenTask,
   mateAsksOf,
   crewmateConversationId,
@@ -656,7 +657,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               const current = yield* state;
               const run = current.run;
               const tasks =
-                run?.state === "running" &&
+                run !== null &&
+                runningRun(current) !== undefined &&
                 (input._tag === "Tool" ||
                   (input.press._tag === "finish" && input.press.runId === run.id))
                   ? pieceTasks(current, run)
@@ -1678,7 +1680,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const current = yield* stateWhere(
               (state) => state.run?.id !== runId || state.run.handBack == null,
             );
-            if (current.run?.id === runId && current.run.state === "running")
+            if (runningRun(current)?.id === runId)
               return yield* refuse(
                 "wrong-state",
                 draftRows(current).join(" ") || "The crew has more work to finish.",

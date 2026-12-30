@@ -741,7 +741,7 @@ it("HO5: A crewmate's chat is never listed among the person's chats; the crew di
   });
 });
 
-// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts |   (run.state !== "running" && run.state !== "paused" && run.state !== "finishing") || →   (run.state !== "running" && run.state !== "paused") ||
+// witness: apps/server/src/zerops/crew/engine/runPhase.ts | if (run?.state === "finishing") return "wrapping-up"; → if (run?.state === "finishing") return "none";
 it("HO-WRAPPINGUP: A run whose work is on its way into its Draft reads in the crew digest as it did at work, whoever lands included; breaks: the menu says the person lands every piece of a run its lead lands for as long as the push takes", () => {
   const lands = (state: "running" | "finishing") => {
     const { runs, crews, personLands } = crewDigestOf(

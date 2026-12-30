@@ -1,4 +1,5 @@
 import type { CrewTaskState } from "@t3tools/contracts";
+import { CrewWorld, home, writer, lead, OPTIONS, PERSON } from "./engine/crewDecideFixture.ts";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -6,7 +7,6 @@ import {
   builtPieceReview,
   claimTransition,
   initialTaskState,
-  runTransition,
   taskTransition,
   type TaskCounters,
 } from "./crewMachines.ts";
@@ -260,58 +260,42 @@ it("CM13: A landed or a discarded task is never sent back to work, parked or dis
   });
 });
 
-// witness: apps/server/src/zerops/crew/crewMachines.ts | !event.lanesReady → event.lanesReady
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | whileSettingUp !== true && !lanesReady(b.state) → whileSettingUp !== true && lanesReady(b.state)
 it("CM14: A crew has one run at a time: a start is refused while a run is running or paused, and waits while the crewmates' copies are still being made", () => {
-  const start = { type: "start", admitted: true, lanesReady: true } as const;
-  expect(runTransition("none", { ...start, lanesReady: false })).toEqual({
-    kind: "held",
-    reason: "lanes",
-  });
-  expect(runTransition("running", start)).toEqual({
-    kind: "illegal",
-    from: "running",
-    event: "start",
-  });
-  expect(runTransition("paused", start)).toEqual({
-    kind: "illegal",
-    from: "paused",
-    event: "start",
-  });
+  const w = new CrewWorld();
+  w.press({ _tag: "apply" }, PERSON, home(writer("builder")));
+  const start = () => w.press({ _tag: "start", ...OPTIONS })._tag;
+  expect(start()).toBe("Reject");
+  w.settleAll("crew.lane.create", () => true, { _tag: "ready" });
+  expect(start()).toBe("Accept");
+  const runId = w.state.run!.id;
+  expect(start()).toBe("Reject");
+  w.press({ _tag: "pause", runId });
+  expect(start()).toBe("Reject");
+  expect(w.state.run?.id).toBe(runId);
 });
 
-// witness: apps/server/src/zerops/crew/crewMachines.ts | from === "running" || from === "paused" ? { kind: "moved", to: "stopped" } → from === "running" ? { kind: "moved", to: "stopped" }
+// witness: apps/server/src/zerops/crew/engine/runPhase.ts | return openPhase(from) ? "none" : "refused"; → return from === "running" ? "none" : "refused";
 it("CM15: Stop ends a run that is running or paused; a run pauses only while running and keeps the pause's reason, and resumes only from a pause", () => {
-  expect(runTransition("running", { type: "pause", reason: "person" })).toEqual({
-    kind: "moved",
-    to: "paused",
-    reason: "person",
-  });
-  expect(runTransition("running", { type: "pause", reason: "admission" })).toEqual({
-    kind: "moved",
-    to: "paused",
-    reason: "admission",
-  });
-  expect(runTransition("paused", { type: "resume", admitted: true })).toEqual({
-    kind: "moved",
-    to: "running",
-  });
-  expect(runTransition("running", { type: "stop" })).toEqual({ kind: "moved", to: "stopped" });
-  expect(runTransition("paused", { type: "stop" })).toEqual({ kind: "moved", to: "stopped" });
-  expect(runTransition("paused", { type: "pause", reason: "person" })).toEqual({
-    kind: "illegal",
-    from: "paused",
-    event: "pause",
-  });
-  expect(runTransition("running", { type: "resume", admitted: true })).toEqual({
-    kind: "illegal",
-    from: "running",
-    event: "resume",
-  });
-  expect(runTransition("none", { type: "stop" })).toEqual({
-    kind: "illegal",
-    from: "none",
-    event: "stop",
-  });
+  for (const paused of [true, false]) {
+    const w = new CrewWorld().apply(home(lead(), writer("builder")));
+    w.press({ _tag: "start", ...OPTIONS, goal: "Build a menu" });
+    const runId = w.state.run!.id;
+    const resume = { _tag: "resume", runId } as const;
+    const stop = { _tag: "stop", runId } as const;
+    expect(w.press(resume)._tag).toBe("Reject");
+    w.refuse("lead", "Access expired");
+    expect(w.state.run).toMatchObject({ state: "paused", reason: "refused" });
+    expect(w.press({ _tag: "pause", runId })._tag).toBe("Reject");
+    expect(w.press(resume)._tag).toBe("Accept");
+    if (paused) {
+      w.press({ _tag: "pause", runId });
+      expect(w.state.run).toMatchObject({ state: "paused", reason: "person" });
+    }
+    expect(w.press(stop)._tag).toBe("Accept");
+    expect(w.state.run?.state).toBe("stopped");
+    expect(w.press(stop)._tag).toBe("Reject");
+  }
 });
 
 // witness: apps/server/src/zerops/crew/crewMachines.ts | "serves-other": "releasing" → "serves-other": "held"

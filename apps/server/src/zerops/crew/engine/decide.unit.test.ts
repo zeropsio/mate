@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import {
   BootId,
   CommandId,
+  CrewSnapshot,
   WakeId,
   ConversationId,
   type CrewCommand,
@@ -14,6 +15,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -3141,7 +3143,7 @@ it('CD85: A reader\'s task the lead plans names what it reviews: one that names 
   expect([...refused, w.reply()?.isError, planned?.reviews]).toEqual([true, 1, false, undefined]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | state.run?.state === "running" || state.run?.state === "paused" ? state.run : undefined; → state.run?.state === "running" ? state.run : undefined;
+// witness: apps/server/src/zerops/crew/engine/state.ts | livePhase(runPhase(state)) → runPhase(state) === "running"
 it("CD-PAUSEDPLAN: A piece planned while the run is paused is the run's as one planned while it works; breaks: a lead replans in the pause, and the resumed run reads as all landed and asks the person to finish it with every new piece open", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
@@ -3591,7 +3593,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (finishing.kind !== "moved") throw wrongState(`the run is ${runFrom(run)}`); → if (finishing.kind !== "moved" && run.state !== "finished") throw wrongState(`the run is ${runFrom(run)}`);
+// witness: apps/server/src/zerops/crew/engine/runPhase.ts | if (from !== "running") return "refused"; → if (from !== "running" && from !== "none") return "refused";
 it("CD98: Finishing tells the starting Mate once, at the verified head, even if the finish is pressed twice. An unverified finish tells it nothing", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
@@ -4264,9 +4266,9 @@ it("CD102: A builder's copy with no work of its own starts its task at its tree'
 });
 
 /** A run in a Draft with one landing on its builder's tree, finished by the person. */
-const finishedInDraft = () => {
+const finishedInDraft = (...others: ReadonlyArray<CrewMemberSpec>) => {
   const w = new CrewWorld();
-  w.apply(home(poolWriter("backend")));
+  w.apply(home(poolWriter("backend"), ...others));
   w.tell({
     _tag: "Press",
     press: {
@@ -4279,6 +4281,8 @@ const finishedInDraft = () => {
     changes: [DRAFT],
   });
   w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  for (const member of others)
+    w.settle("crew.tree.start", member.handle, { kind: "already-there" });
   newTask(w, "backend", "Navigation");
   w.start("backend");
   finish(w, "backend");
@@ -4309,6 +4313,130 @@ const finishedInDraft = () => {
   pressFinish();
   return { w, pressFinish, reports, pushes };
 };
+
+// witness: apps/server/src/zerops/crew/engine/project.ts | open: isAtWork(state), → open: runningRun(state) !== undefined,
+it("CD-RUNPHASE: The run names its phase and working turn from setup through hand-back", () => {
+  const w = new CrewWorld().apply(home(lead(), writer("backend")));
+  w.mainAtOrigin = false;
+  const read = (world: CrewWorld) => {
+    const frame = Schema.decodeUnknownSync(CrewSnapshot)(crewSnapshotOf(world.state, VIEW));
+    return [frame.phase, frame.open];
+  };
+  const seen = [read(w)];
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "start", ...OPTIONS, goal: "Build a menu" },
+    door: { refusal: null },
+    otherAtWork: true,
+  });
+  seen.push(read(w));
+  w.tell({ _tag: "YourTurn" }, { kind: "engine" });
+  seen.push(read(w));
+  w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  seen.push(read(w));
+  const previous = w.state.run!.id;
+  w.press({ _tag: "stop", runId: previous });
+  w.press({ _tag: "start", ...OPTIONS });
+  expect(w.press({ _tag: "stop", runId: previous })._tag).toBe("Reject");
+  expect(w.state.run).toMatchObject({ id: previous, state: "stopped" });
+  seen.push(read(w));
+  const { w: shared } = finishedInDraft(poolWriter("frontend", "apppool-2"));
+  shared.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  expect(read(shared)).toEqual(["wrapping-up", true]);
+  shared.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  expect(read(shared)).toEqual(["none", false]);
+  const { w: draft, pressFinish } = finishedInDraft();
+  const runId = draft.state.run!.id;
+  seen.push(read(draft));
+  draft.press({ _tag: "pause", runId });
+  seen.push(read(draft));
+  draft.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  seen.push(read(draft));
+  draft.press({ _tag: "resume", runId });
+  seen.push(read(draft));
+  pressFinish();
+  seen.push(read(draft));
+  expect(seen).toEqual([
+    ["none", false],
+    ["up-next", false],
+    ["starting", true],
+    ["running", true],
+    ["starting", true],
+    ["wrapping-up", true],
+    ["paused-wrapping-up", true],
+    ["paused", true],
+    ["running", true],
+    ["none", false],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/evolve.ts | run: { ...run, ...event.set } → run: { ...run, ...(event.set.state === "paused" ? { handBack: null } : {}), ...event.set }
+it("CD-RUNREPLAY: Yesterday's run replays into the same turn, waits and report", () => {
+  const { w, reports } = finishedInDraft();
+  w.poolLends = false;
+  const runId = w.state.run!.id;
+  const before = w.state;
+  const log = [];
+  const seen = [];
+  for (const [move, patches] of [
+    [
+      () => w.press({ _tag: "pause", runId }),
+      [
+        {
+          state: "paused",
+          reason: "person",
+          reasonDetail: null,
+          keptMs: 0,
+          since: null,
+          pausedAt: w.now,
+        },
+      ],
+    ],
+    [
+      () => w.press({ _tag: "resume", runId }),
+      [{ state: "running", reason: null, reasonDetail: null, pausedAt: null, options: OPTIONS }],
+    ],
+    [
+      () => w.settle("crew.tree.handBack", "backend", { kind: "pushed" }),
+      [{ handBack: null }, { state: "finished", keptMs: 0, since: null }],
+    ],
+  ] as const) {
+    const decision = move();
+    if (decision._tag !== "Accept") throw new Error("expected recorded events");
+    expect(
+      decision.step.events.flatMap((event) =>
+        event._tag === "RunUpdated" && ("state" in event.set || "handBack" in event.set)
+          ? [event.set]
+          : [],
+      ),
+    ).toEqual(patches);
+    log.push(
+      ...stampCrewEvents(
+        w.state.headSeq - decision.step.events.length,
+        { conversationId: before.ownerId, commandId: "replayed-command" },
+        decision.step.events,
+        w.now,
+      ),
+    );
+    const snapshot: CrewState = JSON.parse(JSON.stringify(w.state));
+    const folded = log.reduce(evolveCrew, before);
+    expect(folded).toEqual(snapshot);
+    const frame = crewSnapshotOf(folded, VIEW);
+    seen.push([frame.phase, frame.open, folded.run?.handBack?.hosts, handOver(folded)]);
+  }
+  w.state = log.reduce(evolveCrew, before);
+  restarted(w);
+  w.press({ _tag: "finish", runId });
+  expect([seen, reports().length, w.rejection()]).toEqual([
+    [
+      ["paused-wrapping-up", true, ["apppool-1"], null],
+      ["wrapping-up", true, ["apppool-1"], null],
+      ["none", false, undefined, { kind: "telling" }],
+    ],
+    1,
+    "wrong-state",
+  ]);
+});
 
 // witness: apps/server/src/zerops/crew/engine/effects/shared.ts | return refusal?.kind === "fetch-refused" || refusal?.kind === "push-refused" → return refusal?.kind === "other-branch"
 it.effect(
@@ -4388,7 +4516,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/project.ts |     state: run.state === "running" && run.handBack != null ? "finishing" : run.state, →     state: run.state,
+// witness: apps/server/src/zerops/crew/engine/project.ts |     state: runPhase(state) === "wrapping-up" ? "finishing" : run.state, →     state: run.state,
 it("CD-WRAPPINGUP: From its finish until its last push came back a run reads as wrapping up, refused one works again with the row that says why, and one paused meanwhile reads paused; breaks: the card says the crew still builds for as long as the push takes", () => {
   const { w, pressFinish } = finishedInDraft();
   const frame = () => {
@@ -8582,7 +8710,7 @@ it("CD182: HQ's stop of the Board task a crew's run works stops that run as a pe
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | b.emit({ _tag: "UpNextUpdated", upNext: null }); → b.emit({ _tag: "UpNextUpdated", upNext: b.state.upNext });
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | b.move({ type: "dropNext", matches: true }); →
 it("CD183: HQ's stop of the Board task a crew has up next drops it, so no run starts for it when the crew's turn comes; breaks: a task stopped or put back on the Board still starts in the crew once the other crew finishes", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));
@@ -8601,7 +8729,7 @@ it("CD183: HQ's stop of the Board task a crew has up next drops it, so no run st
   expect([w.state.upNext, w.state.run, heldBoardTasks(w.state)]).toEqual([null, null, []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | runTransition(runFrom(run), { type: "stop" }).kind === "moved" → true
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | run?.from?.task === task && runOn(b.state) !== undefined → run?.from?.task === task
 it("CD184: HQ's stop of a Board task told again once the crew let go of it is taken and changes nothing more; breaks: HQ repeating a stop its acknowledgment was lost for is refused by the crew, so the Mate never acknowledges it", () => {
   const w = workingBoardTask();
   hqStopped(w, "board-7");

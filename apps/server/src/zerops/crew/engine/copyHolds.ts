@@ -15,8 +15,8 @@ import { ZeropsCli } from "../../ZeropsCli.ts";
 import { laneDirectory, type CrewSeat } from "../crewLanes.ts";
 import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { isCopyShown } from "./decide.presses.ts";
-import { runFrom } from "./decide.run.ts";
 import {
+  runOn,
   isCopyUnread,
   isWorking,
   membersInOrder,
@@ -101,7 +101,7 @@ export const removalAsk = <E, R>(input: {
     // Refused by the crew itself, in its own words.
     if (
       press._tag === "removeCrew" &&
-      (runFrom(state.run) !== "none" || state.upNext?.press.from?.task !== undefined)
+      (runOn(state) !== undefined || state.upNext?.press.from?.task !== undefined)
     )
       return undefined;
     if (leaving.some((member) => isWorking(state, member.handle))) return undefined;

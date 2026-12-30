@@ -16,6 +16,8 @@ export const CREW_OFF_SNAPSHOT: CrewSnapshot = {
   crewmates: [],
   hosts: [],
   board: { tasks: [] },
+  phase: "none",
+  open: false,
   run: null,
   attention: [],
   devHosts: [],
