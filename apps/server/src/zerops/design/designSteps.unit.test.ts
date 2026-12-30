@@ -3373,7 +3373,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(takes[0], takes[1]);
     assert.deepStrictEqual(takes[0], takes[2]);
   });
-  // witness: packages/shared/src/design/ops.ts |     if (one.heldBy !== undefined) →     if (one.heldBy !== undefined && one.live)
+  // witness: packages/shared/src/design/ops.ts |     if (heldBy === undefined) return []; →     if (heldBy === undefined || op.op === "undo") return [];
   it("DG-MADESTAYSTOLD: An undo of a page's make that does not stand because another seat drew in the page later is lost to its maker, by that drawing, and told as not taken back; once the drawing is taken back the undo stands and nothing is told; breaks: Ben takes back his new page before his Mate hears Ana change it, the page simply comes back and nobody ever tells him", () => {
     const file = "s385.html";
     const made: OpStep = {

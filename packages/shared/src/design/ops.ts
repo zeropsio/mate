@@ -101,7 +101,9 @@ export function idsOf(text: string, commit: string): IdMap {
 }
 
 /** Where an id was made in the order of steps: a step's own; the project's are before all. */
-export const stampOf = (id: Id): { readonly clock: number; readonly seat: string } => {
+export const stampOf = (id: Id): { readonly clock: number; readonly seat: string } => madeAt(id);
+/** The stamp of the step that made a thing, by its id; before every step for one no step made. */
+const madeAt = (id: Id): { readonly clock: number; readonly seat: string } => {
   const made = /^s:(.+):(\d+):\d+$/u.exec(id);
   return made === null
     ? { clock: -Infinity, seat: "" }
@@ -3081,7 +3083,20 @@ function foldPage(
   for (const one of shapes)
     if (one.live && one.op.op !== "delete" && placeOf.get(one.op.id)?.stamp === one.stamp)
       placer.set(one.op.id, one);
-  const stampOf = (id: Id) => (moving.has(id) ? (placeOf.get(id)?.stamp ?? NEVER) : NEVER);
+  // What a step places stands by its stamp in the order; a thing the page holds whose maker is no
+  // step here (a save's, its insert not laid again), by its maker's stamp its id carries
+  // (`s:<seat>:<clock>:<n>`): so a fresh thing put after one lands among those put there before it
+  // as the fold of every step puts it. A thing of a page from before steps carries none, and one a
+  // make here wrote is the make's: the page's own order stands.
+  // A thing going back to where it stood before a step taken back has no stamp of its own: it
+  // goes back among the page's things as they stand.
+  const here = new Set(placed.map(({ step }) => stepKey(step)));
+  const stepStamp = (id: Id) => (moving.has(id) ? (placeOf.get(id)?.stamp ?? NEVER) : NEVER);
+  const stampOf = (id: Id) => {
+    if (moving.has(id)) return stepStamp(id);
+    const maker = madeAt(id);
+    return maker.seat === "" || here.has(stepKey(maker)) ? NEVER : maker;
+  };
   /**
    * The neighbour a thing goes right after in its parent: the one its op named, read where that
    * one stood when the op named it. One that stood elsewhere in the parent then is followed to
@@ -3202,9 +3217,10 @@ function foldPage(
         index++;
         among = undefined;
       }
+    const stamped = at.stamp === NEVER ? stepStamp : stampOf;
     while (
       2 * index + 1 < kids.length &&
-      later(stampOf(idOfKid(doc, kids[2 * index + 1] as El | Shape)), at.stamp)
+      later(stamped(idOfKid(doc, kids[2 * index + 1] as El | Shape)), at.stamp)
     ) {
       index++;
       among = undefined;
@@ -3880,6 +3896,7 @@ export function takingBackOf(
   for (const step of steps)
     for (const op of step.ops) if (op.op === "undo") named.add(stepKey(op.of));
   if (named.size === 0) return holds;
+  const { cancelled } = cancelledOf(steps);
   const taken = new Map<string, Array<OpStep>>();
   const pages = new Map<string, Array<OpStep>>();
   // Where each thing was last put in or moved to; a thing inside a piece put in stands in that
@@ -3901,12 +3918,16 @@ export function takingBackOf(
         pages.set(step.file, on);
       }
     }
-    for (const op of step.ops)
+    step.ops.forEach((op, at) => {
       if (op.op === "insert") {
         place(op.id, op.parent, step);
-        const at = /:(\d+)$/u.exec(op.id);
-        if (at !== null) pieces.set(key, [...(pieces.get(key) ?? []), [Number(at[1]), op.id]]);
-      } else if (op.op === "move" || op.op === "restore") place(op.id, op.parent, step);
+        const n = /:(\d+)$/u.exec(op.id);
+        if (n !== null) pieces.set(key, [...(pieces.get(key) ?? []), [Number(n[1]), op.id]]);
+        // A move or a restore taken back puts nothing in: a group taken back holds none of what
+        // it gathered (as `heldOf` reads it).
+      } else if ((op.op === "move" || op.op === "restore") && !cancelled(step, at))
+        place(op.id, op.parent, step);
+    });
   }
   const holderOf = (id: Id): Id | undefined => {
     const placed = parentOf.get(id)?.parent;
@@ -3947,10 +3968,12 @@ export function takingBackOf(
       // Work on a page made: any step on it but its makes and drops.
       const onPage = op.op !== "drop" && op.op !== "make";
       if (onPage) for (const making of pages.get(step.file) ?? []) hold(step, making);
-      for (const first of [
+      const named = [
         "id" in op && typeof op.id === "string" ? op.id : null,
         "parent" in op && typeof op.parent === "string" ? op.parent : null,
-      ])
+      ];
+      // Words of a line that name what a taken-back step put in: laid on it (`heldOf`).
+      for (const first of [...named, ...namedIn(op)])
         if (first !== null)
           for (const making of makingsOf(first)) if (making.file === step.file) hold(step, making);
     }
@@ -3968,16 +3991,15 @@ export const namedBy = (op: Op): ReadonlyArray<Id> => [
 const VALUES = new Set(["style", "class", "attr"]);
 
 /**
- * The saved steps a fold of `fresh` reads: every one but the looks, classes and attributes the
- * fold takes from the project's page, of elements no fresh step names and no undo took a saved
- * step back on: that page holds them as the saved steps left them, so writing them again changes
- * no byte. It takes an element's bytes from the page only where the page holds it and the file's
- * fold starts from it; any other element's bytes come from an op (a draw's or a copy's html, what a
- * deletion kept, an earlier fold's piece, a make's text) as they were when it was made, so every
- * saved look on it is read. A look is also work: where an undo names the step that made a thing or
- * one it stands in, or the make of its page, whether that step stands asks for it (`takingBackOf`),
- * so it is read whole. A saved step a fresh undo names, and what it names in turn, stays whole, with
- * every look on what it names.
+ * The saved steps a fold of `fresh` reads (A25: a page at rest changes only by a step). What a save
+ * holds is settled: where the fold starts from the project's page, what a saved step put in, took
+ * out, brought back or moved is never laid again, nor the looks, classes and attributes of elements
+ * no fresh step names and no undo took a saved step back on; that page holds them as the saved steps
+ * left them. Any other element's bytes come from an op (a draw's or a copy's html, what a deletion
+ * kept, an earlier fold's piece, a make's text) as they were when it was made, so every saved look
+ * on it is read. Read whole: a saved step a fresh undo names, and what it names in turn; a saved
+ * step after a fresh one in the order on the same thing; a taking back a fresh step is part of
+ * (`takingBackOf`). Saved typings are read as before.
  */
 export function knownFor(
   known: ReadonlyArray<OpStep>,
@@ -3987,6 +4009,8 @@ export function knownFor(
   const byKey = byStamp<OpStep>();
   for (const step of known) byKey.set(step, step);
   const whole = byStamp<true>();
+  const wholeKeys = new Set<string>();
+  const context = new Set<string>();
   const named = new Set<Id>();
   // Files whose fold may start elsewhere than the project's page (`fileNow`): one dropped or made
   // more than once, since a page made again starts from its make's text where the saves do not
@@ -4009,32 +4033,139 @@ export function knownFor(
       }
       if (whole.has(op.of)) continue;
       whole.set(op.of, true);
+      wholeKeys.add(stepKey(op.of));
       const one = byKey.get(op.of);
       if (one !== undefined) reach(one);
     }
   };
   for (const step of fresh) reach(step);
+  // Where a fresh step comes before a saved one in the order on the same thing, the save laid them
+  // the other way round: a saved step later than a fresh one, or than a saved one a fresh undo takes
+  // back, that changes what that one names, or names what that one changes, is laid again after
+  // it, so the order decides as at every Mate, what it changed since does not go back, and who did
+  // it is told (`lost`, by whom). Two inserts after one neighbour or in one parent are the stamps'
+  // business (`foldPage`).
+  const shape = (step: OpStep) => {
+    const ops = step.ops.filter((op) => STRUCTURE.has(op.op));
+    // What it puts in, takes out or moves, and the neighbours a move takes its thing from and to (an
+    // insert's thing carries its own stamp; a moved thing does not).
+    const things = new Set(
+      ops.flatMap((op) => [
+        ...("id" in op ? [op.id] : []),
+        ...("ids" in op ? op.ids : []),
+        ...(op.op === "move"
+          ? [op.from.after, op.after].flatMap((id) => (id === null ? [] : [id]))
+          : []),
+      ]),
+    );
+    const names = new Set(ops.flatMap(namedBy).filter((id) => id !== "body"));
+    return { things, names };
+  };
+  const meets = (a: ReturnType<typeof shape>, b: ReturnType<typeof shape>) =>
+    [...a.things].some((id) => b.names.has(id)) || [...b.things].some((id) => a.names.has(id));
+  const before = [...fresh, ...known.filter((step) => whole.has(step))].flatMap((step) => {
+    const it = shape(step);
+    return it.names.size === 0 ? [] : [{ step, it }];
+  });
+  for (const step of known) {
+    if (whole.has(step) || !step.ops.some((op) => STRUCTURE.has(op.op))) continue;
+    const it = shape(step);
+    if (
+      before.some(
+        (one) => one.step.file === step.file && later(step, one.step) && meets(one.it, it),
+      )
+    )
+      context.add(stepKey(step));
+  }
+  // A taking back is decided once, by the save that first holds the undo and what keeps its thing
+  // together: from then its page holds the answer, whatever a later law would say of the same steps.
+  // It is decided again by this fold, which reads all of it whole, where its making or an undo of
+  // it is fresh, or where the fresh steps change the answer the saved ones give (work on a thing the
+  // save holds taken back, by a canvas that had not heard the undo; an undo of the work that kept
+  // it; a redo).
+  const freshKeys = new Set(fresh.map(stepKey));
+  const steps = new Map([...known, ...fresh].map((step) => [stepKey(step), step]));
+  const stands = (making: string) => {
+    const step = steps.get(making);
+    if (step === undefined) return false;
+    if (step.ops.some((op) => op.op === "make")) return project.has(step.file);
+    const made = `s:${step.seat}:${String(step.clock)}:`;
+    return [...(project.get(step.file)?.ids.values() ?? [])].some((id) => id.startsWith(made));
+  };
+  const undos = new Map<string, Array<string>>();
+  for (const step of steps.values())
+    for (const op of step.ops)
+      if (op.op === "undo")
+        undos.set(stepKey(op.of), [...(undos.get(stepKey(op.of)) ?? []), stepKey(step)]);
+  const works = new Map<string, Array<string>>();
+  for (const [work, makings] of holding)
+    for (const making of makings) works.set(making, [...(works.get(making) ?? []), work]);
+  let answers: ((making: string) => boolean) | undefined;
+  const changed = (making: string) => {
+    answers ??= (() => {
+      const saved = cancelledOf(known).cancelled;
+      const now = cancelledOf([...known, ...fresh]).cancelled;
+      return (key: string) => {
+        const step = steps.get(key);
+        return (
+          step !== undefined &&
+          step.ops.some(
+            (op, at) =>
+              (op.op === "insert" || op.op === "make") && saved(step, at) !== now(step, at),
+          )
+        );
+      };
+    })();
+    return answers(making);
+  };
+  const deciding = new Set<string>();
+  // The undos of a settled taking back whose thing the save keeps are not laid again: without the
+  // work that keeps it, they would take it back. One the save took back stays read: its making may
+  // be (its words are).
+  const settled = new Set<string>();
+  for (const [making, by] of works) {
+    const taking = [making, ...(undos.get(making) ?? [])];
+    const all = [...taking, ...by];
+    if (
+      taking.some((key) => freshKeys.has(key)) ||
+      (all.some((key) => freshKeys.has(key) || wholeKeys.has(key)) && changed(making))
+    )
+      for (const key of all) deciding.add(key);
+    else if (stands(making)) settled.add(making);
+  }
   // A value taken back is written back from its first op's `from`, not left as it stands: every
   // look on what a taken-back step names is read too.
   for (const step of known)
     for (const op of step.ops)
       if (op.op === "undo")
         for (const one of byKey.get(op.of)?.ops ?? []) for (const id of namedBy(one)) named.add(id);
-  // Per file, the ids of the project's page where the fold starts from it, else none.
+  // Per file, the ids of the project's page where the fold starts from it, else none; its body is
+  // on every page it holds.
   const pageIds = new Map<string, ReadonlySet<Id>>();
   const fromProject = (file: string, id: Id) => {
     let ids = pageIds.get(file);
     if (ids === undefined) {
-      ids = new Set(elsewhere.has(file) ? [] : (project.get(file)?.ids.values() ?? []));
+      const page = elsewhere.has(file) ? undefined : project.get(file);
+      ids = new Set(page === undefined ? [] : ["body", ...page.ids.values()]);
       pageIds.set(file, ids);
     }
     return ids.has(id);
   };
+  // A fresh thing finds its place on the page as it stands (`foldPage`, by the stamps its things
+  // carry).
+  const onPage = (file: string) => !elsewhere.has(file) && project.has(file);
   return known.flatMap((step) => {
-    if (whole.has(step) || holding.has(stepKey(step))) return [step];
+    const key = stepKey(step);
+    if (whole.has(step) || deciding.has(key) || context.has(key)) return [step];
+    // A typing is read with what its words put in (a bold, a link) where the page holds it: its
+    // words name it. One gone since stands nowhere; its words are laid out of it (`foldPage`).
+    const inWords = new Set(step.ops.flatMap(namedIn).filter((id) => fromProject(step.file, id)));
     const ops = step.ops.filter(
       (op) =>
-        !VALUES.has(op.op) || ("id" in op && (!fromProject(step.file, op.id) || named.has(op.id))),
+        !(onPage(step.file) && STRUCTURE.has(op.op) && !("id" in op && inWords.has(op.id))) &&
+        !(onPage(step.file) && op.op === "undo" && settled.has(stepKey(op.of))) &&
+        (!VALUES.has(op.op) ||
+          ("id" in op && (!fromProject(step.file, op.id) || named.has(op.id)))),
     );
     return ops.length === step.ops.length ? [step] : ops.length === 0 ? [] : [{ ...step, ops }];
   });
@@ -4433,8 +4564,14 @@ export function designOps(input: {
     // (the work may come after the save that held it).
     const notTaken = ({ step, by, kept }: LostOp) =>
       kept === undefined ? by === undefined || !later(by, step) : kept === "saved";
+    // Whether a save's undo was kept is read of every step known, not only those this fold lays
+    // again: a save decided it, and its maker is told when the work that keeps it comes in a save.
+    const told = [
+      ...shown.lost.filter((one) => one.kept === undefined),
+      ...heldUndos(file, placedOf(file, [...input.known, ...mine, ...theirs]), held),
+    ];
     lost.push(
-      ...shown.lost.filter((one) =>
+      ...told.filter((one) =>
         one.op.op === "undo" ? own(one.step.seat) && notTaken(one) : ours.has(stepKey(one.step)),
       ),
     );
@@ -4836,7 +4973,7 @@ function lifeOf(
 
 /**
  * The undos whose things somebody's later work keeps (`heldBy`), each told to its maker once, by
- * that work.
+ * that work: of a fold, or of every step known where a save already decided it (`designOps`).
  */
 function heldUndos(
   file: string,

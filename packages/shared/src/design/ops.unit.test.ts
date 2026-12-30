@@ -72,7 +72,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(tops(pageNow(FILE, start, [ben, ana]).text)).toEqual([300]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | later(stampOf(idOfKid(doc, kids[2 * index + 1] as El | Shape)), at.stamp) → later(at.stamp, stampOf(idOfKid(doc, kids[2 * index + 1] as El | Shape)))
+  // witness: packages/shared/src/design/ops.ts | later(stamped(idOfKid(doc, kids[2 * index + 1] as El | Shape)), at.stamp) → later(at.stamp, stamped(idOfKid(doc, kids[2 * index + 1] as El | Shape)))
   it("DSG-OPS-UNDOADDED: Undoing an addition takes away exactly what that step added, never another's put beside it at the same moment; two put after one neighbour stand in the same order on every base; breaks: my undo takes away a colleague's shape", () => {
     const k13: Op = {
       op: "insert",
@@ -2319,7 +2319,7 @@ describe("structure decided by the order", () => {
     expect(now.save.get(FILE)!.text).toBe(all);
   });
 
-  // witness: packages/shared/src/design/ops.ts |     if (whole.has(step) || holding.has(stepKey(step))) return [step]; →     if (whole.has(step)) return [step];
+  // witness: packages/shared/src/design/ops.ts |     if (whole.has(step) || deciding.has(key) || context.has(key)) return [step]; →     if (whole.has(step) || context.has(key)) return [step];
   it("DSG-OPS-MADEBACKSAVED: A page whose maker takes its making back after another seat's later change on it was saved stays, in what is shown and in the save, with that change; breaks: Ben takes back his new page after Ana's change of it was saved, his Mate saves the page away though he is told it stays", () => {
     const file = "s9.html";
     const made: OpStep = {
