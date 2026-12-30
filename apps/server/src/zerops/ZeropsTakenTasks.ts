@@ -66,7 +66,19 @@ const decodeOpenTasks = Schema.decodeUnknownEffect(
   }),
 );
 
-const decodeRefusal = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }));
+const decodeRefusal = Schema.decodeUnknownOption(
+  Schema.Struct({ code: Schema.String, reason: Schema.optionalKey(Schema.String) }),
+);
+
+/** HQ's refusal of a word about a taken task: its answer's `reason` says which, under a broad `code`. */
+export const takenTaskRefused = (status: number, body: unknown): TakenTaskAnswer => ({
+  outcome: "refused",
+  status,
+  reason: Option.match(decodeRefusal(body), {
+    onNone: () => null,
+    onSome: (refusal) => refusal.reason ?? refusal.code,
+  }),
+});
 
 /** What a Take onto a crew is given to the Mate's crews with: the task, the crew its frame named, where its run stands, for whom. */
 export interface TakenCrewGiveInput {
@@ -126,14 +138,7 @@ export const make = Effect.gen(function* () {
               ? Effect.succeed({ outcome: "unreachable", why: `status ${response.status}` })
               : response.json.pipe(
                   Effect.orElseSucceed(() => null),
-                  Effect.map((answer): TakenTaskAnswer => ({
-                    outcome: "refused",
-                    status: response.status,
-                    code: Option.match(decodeRefusal(answer), {
-                      onNone: () => null,
-                      onSome: (refusal) => refusal.code,
-                    }),
-                  })),
+                  Effect.map((body) => takenTaskRefused(response.status, body)),
                 ),
         ),
         Effect.orElseSucceed((): TakenTaskAnswer => ({
@@ -328,7 +333,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
             ...takeNamed(crewHold.take),
           });
           // The run is an earlier take's, still finishing: this take's brief waits for its end.
-          if (told.outcome === "refused" && told.code === "not_taken_here")
+          if (told.outcome === "refused" && told.reason === "not_taken_here")
             return notNow("a crew's run for an earlier take still holds it");
         }
         return { heard: "crew" } as const;

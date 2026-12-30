@@ -23,6 +23,7 @@ import { TakenTasks, type TakenTaskAnswer } from "../../../engine/ports.ts";
 import * as EngineStore from "../../../engine/store/EngineStore.ts";
 import { sqliteWithEngineTables } from "../../../engine/testing/fixtures.ts";
 import * as ProcessRunner from "../../../processRunner.ts";
+import { hqConflict } from "../../testing/hqRefusals.ts";
 import * as ZeropsCli from "../../ZeropsCli.ts";
 import { CrewIntegration, make as makeCrewIntegration } from "../CrewIntegration.ts";
 import { changedCrew } from "../crewMateChange.ts";
@@ -3947,7 +3948,7 @@ it("CD-STARTHELD: A start whose builder's copy holds work no Draft has waits on 
     held.starting?.held?.map(({ handle }) => handle),
     heldBoardTasks(w.state),
     w.state.run,
-  ]).toEqual([["question"], [], "board-1", ["backend"], [["board-1", "works"]], null]);
+  ]).toEqual([["question"], [], "board-1", ["backend"], [["board-1", "waits"]], null]);
   w.press({ _tag: "startAgain" });
   w.settle("crew.tree.start", "apppool-1", { kind: "already-there" });
   expect([w.state.run?.state, w.state.run?.from?.task, w.state.starting]).toEqual([
@@ -5577,7 +5578,7 @@ it.effect(
           ),
           (handler) => handler.run(row),
         );
-      const refused = yield* answering({ outcome: "refused", status: 409, code: "not_taken_here" });
+      const refused = yield* answering(hqConflict("not_taken_here"));
       const silent = yield* answering({ outcome: "unreachable", why: "timed out" });
       w.fail("crew.taskProgress", undefined, "HQ did not answer: timed out");
       const { kind: _kind, startedIn: _startedIn, ...asked } = word!;
@@ -5626,7 +5627,7 @@ it.effect(
       };
       const told: Array<readonly [string, number]> = [];
       const takes: Array<number | undefined> = [];
-      const refusal = { outcome: "refused", status: 409, code: "not_taken_here" } as const;
+      const refusal = hqConflict("not_taken_here");
       const run = (silentOn?: string, refusedOn?: string) =>
         Effect.flatMap(
           makeTaskProgress.pipe(
@@ -7782,6 +7783,28 @@ it("CD184: HQ's stop of a Board task told again once the crew let go of it is ta
     "Accept",
     [],
     stopped,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | [state.starting?.run.from, "waits"] as const, → [state.starting?.run.from, "works"] as const,
+it("CD-PREPARING: A crew still getting its copies for a Board task has it waiting, so its brief told again starts nothing at HQ, and a start its copy refuses leaves the task free; breaks: the Board says a crew works on a task whose start failed, and HQ never sends its brief again", () => {
+  const w = new CrewWorld().apply(home(lead(), poolWriter("backend")));
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, draft: { number: 3 }, from: FOR_TASK },
+      door: { refusal: null },
+      changes: [DRAFT],
+    },
+    OTHER,
+  );
+  const preparing = heldBoardTasks(w.state);
+  w.settle("crew.tree.start", "apppool-1", { kind: "fetch-refused", detail: "" });
+  expect([preparing, w.state.starting, heldBoardTasks(w.state), progressWords(w)]).toEqual([
+    [["task-7", "waits"]],
+    null,
+    [],
+    [],
   ]);
 });
 

@@ -622,8 +622,8 @@ export const CrewMissedTurn = Schema.Struct({
 export type CrewMissedTurn = typeof CrewMissedTurn.Type;
 
 /**
- * How one of a Mate's crews holds a Board task taken on the Mate: its run works it (or gets its
- * copies to), or its start waits up next behind another crew.
+ * How one of a Mate's crews holds a Board task taken on the Mate: its run works it, or its start
+ * waits, getting its copies or up next behind another crew.
  */
 export const CrewTaskHold = Schema.Literals(["works", "waits"]);
 export type CrewTaskHold = typeof CrewTaskHold.Type;

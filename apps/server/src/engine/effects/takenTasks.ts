@@ -28,7 +28,7 @@ export const makeTaskStarted = Effect.gen(function* () {
           yield* Effect.logWarning("Mate engine: HQ refused a taken task's start", {
             ...payload,
             status: result.status,
-            code: result.code,
+            reason: result.reason,
           });
         }
         return ok({ ...payload, result });

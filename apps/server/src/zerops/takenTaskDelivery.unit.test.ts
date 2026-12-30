@@ -27,6 +27,7 @@ import { conversationRowOf } from "../engine/read/conversationRow.ts";
 import { makeEngineWorld, mate } from "../engine/testing/pump/engineWorld.ts";
 import type { CrewTaskHeld } from "./crew/CrewEngine.ts";
 import { serverMessagePictures } from "./engineAdapters.ts";
+import { hqConflict } from "./testing/hqRefusals.ts";
 import { memoryLinkValues, ZeropsLinkValues } from "./ZeropsLinkValues.ts";
 import { ZeropsMateOwner, make as makeOwner } from "./ZeropsMateOwner.ts";
 import { resolveZeropsEnvironment } from "./ZeropsEnvironment.ts";
@@ -133,8 +134,8 @@ const inMate = Effect.gen(function* () {
       Ref.update(starts, (kept) => [...kept, request]).pipe(
         Effect.as(
           starting.underWay === undefined || request.take === starting.underWay
-            ? { outcome: "kept" }
-            : { outcome: "refused", status: 409, code: "not_taken_here" },
+            ? { outcome: "kept" as const }
+            : hqConflict("not_taken_here"),
         ),
       ),
     progress: () => Effect.succeed({ outcome: "kept" }),
@@ -517,7 +518,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (told.outcome === "refused" && told.code === "not_taken_here") → if (false)
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (told.outcome === "refused" && told.reason === "not_taken_here") → if (false)
 it.effect(
   "RH-CREWEARLIER: A crew's run still finishing an earlier take is told by that take's number, and the new take's brief is tried again and sent once the run ended; breaks: the Board says the new take started while nobody works on it",
   () =>

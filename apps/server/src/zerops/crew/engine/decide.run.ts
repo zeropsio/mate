@@ -2133,9 +2133,10 @@ export const runProgress = (
 };
 
 /**
- * The Board tasks the crew holds and how: its run's while it has not ended and its start's still
- * getting its copies work, its start's up next waits. A Board task one of a Mate's crews holds is
- * that crew's to work. Last the take number the run was begun with, where its brief had one.
+ * The Board tasks the crew holds and how: its run's works while it has not ended; its start's waits,
+ * getting its copies or up next, since HQ told that one works would believe it after a copy refused
+ * it. A Board task one of a Mate's crews holds is that crew's to work. Last the take number the run
+ * was begun with, where its brief had one.
  */
 export const heldBoardTasks = (
   state: CrewState,
@@ -2150,7 +2151,7 @@ export const heldBoardTasks = (
         : [],
     ),
     [runFrom(state.run) === "none" ? undefined : state.run?.from, "works"] as const,
-    [state.starting?.run.from, "works"] as const,
+    [state.starting?.run.from, "waits"] as const,
     [state.upNext?.press.from, "waits"] as const,
   ].flatMap(([from, hold]) => {
     if (from?.task === undefined) return [];

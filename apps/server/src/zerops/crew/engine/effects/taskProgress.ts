@@ -52,7 +52,7 @@ export const makeTaskProgress = Effect.map(
               yield* Effect.logWarning("Mate crew: HQ refused a taken task's start", {
                 taskId: word.taskId,
                 status: start.status,
-                code: start.code,
+                reason: start.reason,
               });
               // The task is not taken here: a later word could reach its next take.
               return done(start);
@@ -70,7 +70,7 @@ export const makeTaskProgress = Effect.map(
               yield* Effect.logWarning("Mate crew: HQ refused a stopped start's progress", {
                 taskId: word.taskId,
                 status: first.status,
-                code: first.code,
+                reason: first.reason,
               });
               return done(first);
             }
@@ -84,7 +84,7 @@ export const makeTaskProgress = Effect.map(
               taskId: word.taskId,
               seq: word.seq,
               status: answer.status,
-              code: answer.code,
+              reason: answer.reason,
             });
           }
           return done(answer);

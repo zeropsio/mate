@@ -684,9 +684,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         // person writing, a task's brief or a word on it joins the order, and one moved here from the turn it
         // was sent into (`queueSteered`) is no new one: none replaces the work before it.
         const taken = takenInto(answered, body, event.runId);
-        const moved = Object.values(state.items).some(
-          (item) => item.body.kind === "person" && item.body.movedTo === event.itemId,
-        );
+        const moved = movedFrom(state, event.itemId) !== undefined;
         const replaces = !joinsOrder(body.from);
         return body.delivery.state === "queued" && replaces && !moved
           ? { ...taken, lastPersonSeq: event.seq }

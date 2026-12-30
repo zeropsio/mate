@@ -331,12 +331,12 @@ export class LeaseTask extends Context.Service<
 >()("t3/engine/ports/LeaseTask") {}
 
 /**
- * HQ's answer to `POST /api/mate/tasks/:taskId/started`. A refusal has a status and code.
+ * HQ's answer to `POST /api/mate/tasks/:taskId/started`. A refusal has a status and HQ's reason (its code where it gives none).
  * An unreachable HQ can be told the same start again.
  */
 export type TakenTaskAnswer =
   | { readonly outcome: "kept" }
-  | { readonly outcome: "refused"; readonly status: number; readonly code: string | null }
+  | { readonly outcome: "refused"; readonly status: number; readonly reason: string | null }
   | { readonly outcome: "unreachable"; readonly why: string };
 
 /** A task a person took on this Mate, as HQ lists it now: taken here still, over, or HQ did not say. */

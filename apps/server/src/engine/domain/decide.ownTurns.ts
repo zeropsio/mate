@@ -18,7 +18,14 @@ import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
 import { endTurnDue, misfit, onAnothersLogin } from "./decide.sessions.ts";
 import { queueRun, refusalsFor, wordsOf } from "./decide.queue.ts";
-import { isAutoCompaction, markStarted } from "./decide.runs.ts";
+import {
+  askAdmission,
+  isAutoCompaction,
+  markStarted,
+  updatePerson,
+  wordsBack,
+  wordsLeft,
+} from "./decide.runs.ts";
 import { chapterTask } from "./decide.taskChange.ts";
 
 /**
