@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as TestClock from "effect/testing/TestClock";
@@ -58,6 +59,16 @@ const WATCHES: HqAnswer = {
   },
 };
 const WITHOUT_ADMISSION = { userId: "person", sessionId: "session", grantSeconds: 900 };
+type StateAnswer = HqAnswer | "unreachable" | "late";
+/** HQ's answer to a Mate's read of its own record, as spec/mate-link.md gives it. */
+const STATE: HqAnswer = { status: 200, body: { mate: {} } };
+const DOWN: HqAnswer = { status: 502, body: "<html>Bad gateway</html>" };
+/** An operator whose HQ session ends `sessionSeconds` after HQ is asked. */
+const signedInFor = (sessionSeconds: number): HqAnswer => ({
+  status: 200,
+  body: { ...(OPERATES.body as object), sessionSeconds },
+});
+const SIGNED_IN = signedInFor(3600);
 const REFUSED: HqAnswer = { status: 409, body: { code: "conflict", reason: "ticket_refused" } };
 const NOT_FOUND: HqAnswer = { status: 404, body: { code: "not_found" } };
 
@@ -122,12 +133,30 @@ const mate = (
   },
   /** HQ's answer to `GET /api/mate/ticket-keys` (404 where HQ has none), and the Mate's state directory. */
   keys: { readonly answer?: () => Effect.Effect<HqAnswer>; readonly stateDir?: string } = {},
+  /** HQ's answer to `GET /api/mate/state`; none where nothing answers. */
+  state: () => StateAnswer = () => NOT_FOUND,
 ) =>
   Effect.gen(function* () {
+    const stateAsked: Array<string | undefined> = [];
     const asked: Array<{ url: string; authorization: string | undefined; ticket: string }> = [];
     const keysAsked: Array<string | undefined> = [];
     const hq = HttpClient.make((request) =>
       Effect.gen(function* () {
+        if (request.url === `${HQ}/api/mate/state?parts=`) {
+          stateAsked.push(request.headers.authorization);
+          const answered = state();
+          if (answered === "unreachable")
+            return yield* new HttpClientError.HttpClientError({
+              reason: new HttpClientError.TransportError({ request }),
+            });
+          if (answered === "late") return yield* Effect.never;
+          return HttpClientResponse.fromWeb(
+            request,
+            typeof answered.body === "string"
+              ? new Response(answered.body, { status: answered.status })
+              : Response.json(answered.body, { status: answered.status }),
+          );
+        }
         if (request.url === `${HQ}/api/mate/ticket-keys`) {
           keysAsked.push(request.headers.authorization);
           const { status, body } = yield* (keys.answer ?? (() => Effect.succeed(NOT_FOUND)))();
@@ -190,7 +219,7 @@ const mate = (
     const connections = yield* Connections.make.pipe(
       Effect.provideService(Tickets.ZeropsTicketDoor, door),
     );
-    return { asked, keysAsked, door, connections };
+    return { asked, keysAsked, stateAsked, door, connections };
   });
 
 const platform = Layer.mergeAll(NodeServices.layer, PlatformNodeCrypto.layer);
@@ -428,7 +457,7 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
-// witness: apps/server/src/zerops/ZeropsConnections.ts | if (connection.deadlineMs <= now && extensionAskedMs < connection.deadlineMs) continue; →
+// witness: apps/server/src/zerops/ZeropsConnections.ts | if (!connection.stayed && extensionAskedMs < deadlineMs) continue; →
 it.effect(
   "AU-EXTEND-DEADLINE: A connection whose fresh ticket went to HQ before its grant ran out waits for that answer: a yes keeps it, a refusal or no answer within the redeem's bound ends it, and one asked after the grant ran out keeps nothing; breaks: a slow HQ closes an open terminal whose extension was on its way",
   () =>
@@ -462,6 +491,254 @@ it.effect(
       expect(yield* past(REFUSED, 899)).toEqual([true, false, "refused"]);
       expect(yield* past(undefined, 899)).toEqual([true, false, "unanswered"]);
       expect(yield* past(OPERATES, 901)).toEqual([false, false, "refused"]);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+/** `seconds` pass, and what HQ answers meanwhile is read: a body is read outside the test's clock. */
+const pass = (seconds: number) =>
+  Effect.gen(function* () {
+    for (let left = seconds; left > 0; left -= 5) {
+      yield* TestClock.adjust(Duration.seconds(Math.min(5, left)));
+      yield* Effect.promise(() => new Promise((resolve) => setImmediate(resolve)));
+    }
+  });
+
+/** A Mate one person entered with the ticket `opener`, whose HQ says `hq.state` and answers tickets as `tickets`. */
+const entered = (
+  hq: { state: StateAnswer },
+  tickets: Record<string, HqAnswer> = { opener: SIGNED_IN },
+  holds?: { readonly key: string | undefined },
+) =>
+  Effect.gen(function* () {
+    const { connections, door, stateAsked } = yield* mate(
+      answers(tickets),
+      holds,
+      {},
+      () => hq.state,
+    );
+    const closed = { times: 0 };
+    const opened = yield* connections.admit(
+      { ticket: "opener" },
+      Effect.sync(() => {
+        closed.times += 1;
+      }),
+    );
+    if (opened.kind !== "admitted") throw new Error("the opener's ticket opened no connection");
+    return { connections, door, stateAsked, closed, connectionId: opened.connection.connectionId };
+  });
+
+// witness: apps/server/src/zerops/ZeropsConnections.ts | if (silent && canStay(connection)) { → if (false) {
+it.effect(
+  "AU-SILENCE-STAY: While the Mate's own asks find HQ silent, a connection stays past its grant to the end of its person's HQ session and no longer, six hours at most whatever HQ said; breaks: an outage of HQ throws out everyone who works in a Mate",
+  () =>
+    Effect.gen(function* () {
+      const { closed, stateAsked } = yield* entered({ state: DOWN });
+      yield* pass(779);
+      expect(stateAsked).toEqual([]);
+      yield* pass(2820);
+      expect(closed.times).toBe(0);
+      yield* pass(1);
+      expect(closed.times).toBe(1);
+      expect(new Set(stateAsked)).toEqual(new Set([`Project ${MATE_KEY}`]));
+
+      const endless = yield* entered({ state: DOWN }, { opener: signedInFor(86_400) });
+      yield* pass(21_599);
+      expect(endless.closed.times).toBe(0);
+      yield* pass(1);
+      expect(endless.closed.times).toBe(1);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTicketDoor.ts | status === 200 ? isStateAnswer(body) : isRefusal(body); → status === 200 ? isStateAnswer(body) : isRefusal(body) && status < 500;
+it.effect(
+  "AU-SILENCE-TABLE: Only no answer of HQ's own keeps a connection past its grant: a browser that brings no ticket, any refusal or failure HQ names itself and HQ saying Zerops is silent do not, nor does a Mate with no key to ask with or an HQ that never said when the session ends; breaks: a removed person stays by bringing no ticket",
+  () =>
+    Effect.gen(function* () {
+      /** Whether the connection is open 15 s past its grant. */
+      const stays = (
+        state: StateAnswer,
+        opener: HqAnswer = SIGNED_IN,
+        key: string | undefined = MATE_KEY,
+      ) =>
+        Effect.gen(function* () {
+          const { closed } = yield* entered({ state }, { opener }, { key });
+          yield* pass(915);
+          return closed.times === 0;
+        });
+      const silent: ReadonlyArray<StateAnswer> = [
+        "unreachable",
+        "late",
+        DOWN,
+        { status: 200, body: "<html>We will be back</html>" },
+        { status: 403, body: "<html>Forbidden</html>" },
+      ];
+      for (const state of silent) expect([state, yield* stays(state)]).toEqual([state, true]);
+      const answered: ReadonlyArray<StateAnswer> = [
+        STATE,
+        { status: 401, body: { code: "unauthorized" } },
+        { status: 404, body: { code: "not_found" } },
+        { status: 429, body: { code: "rate_limited" } },
+        { status: 500, body: { code: "internal" } },
+        { status: 503, body: { code: "unavailable" } },
+        { status: 503, body: { code: "zerops_unanswered" } },
+        { status: 502, body: { code: "zerops_unexpected_answer" } },
+      ];
+      for (const state of answered) expect([state, yield* stays(state)]).toEqual([state, false]);
+      expect(yield* stays(DOWN, OPERATES)).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTicketDoor.ts | const UNHEARD_IS_SILENCE = 2; → const UNHEARD_IS_SILENCE = 1;
+it.effect(
+  "AU-SILENCE-HEARD: One unanswered ask is no silence, and neither are many once HQ answered another person's ticket, also to an ask that began before that answer; breaks: an HQ that answers keeps a removed person in because one of its processes was going away",
+  () =>
+    Effect.gen(function* () {
+      const hq: { state: StateAnswer } = { state: STATE };
+      const once = yield* entered(hq);
+      yield* pass(899);
+      yield* TestClock.adjust("999 millis");
+      hq.state = "unreachable";
+      expect(yield* once.door.listen).toBe("unsure");
+      yield* TestClock.adjust("1 millis");
+      expect(once.closed.times).toBe(1);
+
+      const hanging = yield* entered({ state: "late" }, { opener: SIGNED_IN, other: SIGNED_IN });
+      yield* pass(890);
+      yield* hanging.connections.admit({ ticket: "other" }, Effect.void);
+      yield* pass(11);
+      expect(hanging.closed.times).toBe(1);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ZeropsConnections.ts | connection.returnEndMs === undefined; → true;
+it.effect(
+  "AU-SILENCE-RETURN: Once HQ answers again, a connection that stayed has two minutes, once, to bring a fresh ticket: one HQ admits goes on at the role HQ says now, one HQ refuses ends at once and one with none at the two minutes' end, a new silence or not; breaks: a person removed during an outage stays in the Mate after it",
+  () =>
+    Effect.gen(function* () {
+      const hq: { state: StateAnswer } = { state: DOWN };
+      const watching: HqAnswer = {
+        status: 200,
+        body: { ...(WATCHES.body as object), sessionSeconds: 2000 },
+      };
+      const quiet = yield* entered(hq);
+      const removed = yield* entered(hq);
+      const lowered = yield* entered(hq, { opener: SIGNED_IN, fresh: watching });
+      yield* pass(1000);
+      hq.state = STATE;
+      yield* pass(45);
+      hq.state = DOWN;
+      expect(yield* removed.connections.extend(removed.connectionId, "fresh")).toEqual({
+        kind: "refused",
+      });
+      expect(yield* lowered.connections.extend(lowered.connectionId, "fresh")).toMatchObject({
+        kind: "extended",
+      });
+      const now = yield* lowered.connections.current("opener");
+      expect(Option.map(now, ({ admission }) => admission.entry)).toEqual(Option.some("watches"));
+      yield* pass(5);
+      expect([quiet.closed.times, removed.closed.times]).toEqual([0, 1]);
+      yield* pass(70);
+      expect(quiet.closed.times).toBe(0);
+      yield* pass(45);
+      expect([quiet.closed.times, lowered.closed.times]).toEqual([1, 0]);
+      // The next grant is an ordinary one: with HQ answering and no ticket, it ends.
+      hq.state = STATE;
+      yield* pass(900);
+      expect(lowered.closed.times).toBe(1);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ZeropsConnections.ts | if (connection !== undefined) connection.mayStay = false; →
+it.effect(
+  "AU-SILENCE-REFUSED: A connection whose fresh ticket HQ refused keeps the grant it has and no silence lengthens it; breaks: a person HQ refused stays for hours because HQ went away a moment later",
+  () =>
+    Effect.gen(function* () {
+      const { connections, connectionId, closed } = yield* entered({ state: DOWN });
+      yield* pass(400);
+      expect(yield* connections.extend(connectionId, "used")).toEqual({ kind: "refused" });
+      yield* pass(499);
+      expect(closed.times).toBe(0);
+      yield* pass(1);
+      expect(closed.times).toBe(1);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ZeropsConnections.ts | for (const connection of connections.values()) connection.mayStay = false; →
+it.effect(
+  "AU-SILENCE-HANDOVER: A link HQ welcomes under a new admission of the Mate's key ends every connection that stayed and lets none opened before outstay its grant, while one under the same admission is HQ's answer only; breaks: the people of a Mate's former owner keep the time an outage gave them",
+  () =>
+    Effect.gen(function* () {
+      const relinked = yield* entered({ state: DOWN });
+      const handed = yield* entered({ state: DOWN });
+      for (const { connections } of [relinked, handed]) yield* connections.welcomed("first");
+      yield* pass(1000);
+      yield* relinked.connections.welcomed("first");
+      yield* handed.connections.welcomed("second");
+      yield* pass(5);
+      expect([relinked.closed.times, handed.closed.times]).toEqual([0, 1]);
+      yield* pass(115);
+      expect(relinked.closed.times).toBe(1);
+
+      const young = yield* entered({ state: DOWN });
+      yield* young.connections.welcomed("first");
+      yield* pass(300);
+      yield* young.connections.welcomed("second");
+      yield* pass(599);
+      expect(young.closed.times).toBe(0);
+      yield* pass(1);
+      expect(young.closed.times).toBe(1);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ZeropsConnections.ts | lookAt(sessionEndMs); →
+it.effect(
+  "AU-SESSION-END: The end of a person's HQ session ends their connection within its grant, past it and while a fresh ticket waits on HQ; breaks: a person whose sign-in ended works on in a Mate",
+  () =>
+    Effect.gen(function* () {
+      const { connections } = yield* mate(
+        (ticket) =>
+          ticket === "hangs"
+            ? Effect.never
+            : Effect.succeed(signedInFor(ticket === "soon" ? 60 : ticket === "long" ? 3600 : 902)),
+        undefined,
+        {},
+        () => "late",
+      );
+      const open = (ticket: string) => Effect.map(connections.current(ticket), Option.isSome);
+      yield* connections.admit({ ticket: "long" }, Effect.void);
+      yield* connections.admit({ ticket: "a" }, Effect.void);
+      yield* connections.admit({ ticket: "soon" }, Effect.void);
+      const b = yield* connections.admit({ ticket: "b" }, Effect.void);
+      if (b.kind !== "admitted") throw new Error("the ticket opened no connection");
+      yield* pass(60);
+      expect(yield* open("soon")).toBe(false);
+      yield* pass(839);
+      yield* connections
+        .extend(b.connection.connectionId, "hangs")
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      yield* pass(2);
+      expect([yield* open("a"), yield* open("b")]).toEqual([true, true]);
+      yield* pass(1);
+      expect([yield* open("a"), yield* open("b"), yield* open("long")]).toEqual([
+        false,
+        false,
+        true,
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTicketDoor.ts | Effect.map(Clock.monotonicTimeNanos, (nanos) => → Effect.map(Clock.currentTimeNanos, (nanos) =>
+it.effect(
+  "AU-GRANT-CLOCK: A grant runs out after its seconds also where the container's clock is set back meanwhile; breaks: a corrected clock lengthens everyone's access to a Mate",
+  () =>
+    Effect.gen(function* () {
+      const { closed, connections } = yield* entered({ state: STATE });
+      yield* pass(890);
+      yield* TestClock.setTime(0);
+      yield* pass(15);
+      yield* connections.welcomed("first");
+      yield* pass(1);
+      expect(closed.times).toBe(1);
     }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 

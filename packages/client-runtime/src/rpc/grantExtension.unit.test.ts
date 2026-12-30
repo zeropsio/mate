@@ -8,6 +8,7 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 
+import { ConnectionBlockedError } from "../connection/model.ts";
 import { extendGrant } from "./grantExtension.ts";
 import type { WsRpcProtocolClient } from "./protocol.ts";
 
@@ -16,8 +17,13 @@ import type { WsRpcProtocolClient } from "./protocol.ts";
  * `answers` says (a ticket it does not name is refused), with the tickets presented, in order.
  * HQ issues `ticket-1`, `ticket-2`, … to each ask.
  */
-const connection = (answers: Record<string, "extended" | "unanswered">) => {
+const connection = (
+  answers: Record<string, "extended" | "unanswered">,
+  /** What each ask waits for or fails with before HQ issues its ticket. */
+  before: Effect.Effect<void, ConnectionBlockedError> = Effect.void,
+) => {
   const presented: Array<string> = [];
+  const ended = { times: 0 };
   let issued = 0;
   const client = {
     [WS_METHODS.zeropsExtendGrant]: ({ ticket }: { readonly ticket: string }) => {
@@ -35,15 +41,18 @@ const connection = (answers: Record<string, "extended" | "unanswered">) => {
     grant: {
       seconds: 900,
       entry: "operates",
-      ask: Effect.sync(() => ({
+      ask: Effect.map(before, () => ({
         ticket: `ticket-${(issued += 1)}`,
         grantSeconds: 900,
         entry: "operates" as const,
       })),
     },
     client,
+    end: Effect.sync(() => {
+      ended.times += 1;
+    }),
   });
-  return { presented, extending };
+  return { presented, extending, ended };
 };
 
 // witness: packages/client-runtime/src/rpc/grantExtension.ts | if (extended.failure._tag !== "ZeropsGrantExtensionUnansweredError") return; → if (extended.failure._tag === "ZeropsGrantExtensionUnansweredError") return;
@@ -62,5 +71,60 @@ it.effect(
       yield* refused.extending.pipe(Effect.forkChild({ startImmediately: true }));
       yield* TestClock.adjust("900 seconds");
       expect(refused.presented).toEqual(["ticket-1"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/rpc/grantExtension.ts | : Math.max(ASK_AGAIN_MIN_MS, → : Math.max(failures > 12 ? Number.MAX_SAFE_INTEGER : 0,
+it.effect(
+  "SCH-EXTEND-SILENCE: An unanswered extension is asked again every minute past the grant's end for as long as the Mate keeps the connection; breaks: a person who stayed through an outage of HQ is thrown out when HQ is back",
+  () =>
+    Effect.gen(function* () {
+      const silent = connection(
+        Object.fromEntries(
+          Array.from({ length: 200 }, (_, index) => [`ticket-${index + 1}`, "unanswered" as const]),
+        ),
+      );
+      yield* silent.extending.pipe(Effect.forkChild({ startImmediately: true }));
+      yield* TestClock.adjust("3600 seconds");
+      const before = silent.presented.length;
+      yield* TestClock.adjust("120 seconds");
+      expect(silent.presented.length - before).toBe(2);
+    }),
+);
+
+// witness: packages/client-runtime/src/rpc/grantExtension.ts | askedAt + reconnectWaitMs(failures, true) - now → reconnectWaitMs(failures, true)
+it.effect(
+  "SCH-EXTEND-HANGING: An ask that hung longer than the ladder's step is followed two seconds later; breaks: HQ is back and a page waits out its two minutes before it asks",
+  () =>
+    Effect.gen(function* () {
+      const silent = connection(
+        Object.fromEntries(
+          Array.from({ length: 200 }, (_, index) => [`ticket-${index + 1}`, "unanswered" as const]),
+        ),
+        Effect.sleep("70 seconds"),
+      );
+      yield* silent.extending.pipe(Effect.forkChild({ startImmediately: true }));
+      yield* TestClock.adjust("3600 seconds");
+      const before = silent.presented.length;
+      yield* TestClock.adjust("720 seconds");
+      expect(silent.presented.length - before).toBe(10);
+    }),
+);
+
+// witness: packages/client-runtime/src/rpc/grantExtension.ts | yield* input.end; →
+it.effect(
+  "SCH-EXTEND-BLOCKED: A person HQ refuses a fresh ticket keeps the grant they have, and then the page ends the connection itself; breaks: the Mate never hears of the refusal and keeps them while HQ is silent",
+  () =>
+    Effect.gen(function* () {
+      const blocked = connection(
+        {},
+        Effect.fail(new ConnectionBlockedError({ reason: "permission", detail: "refused" })),
+      );
+      yield* blocked.extending.pipe(Effect.forkChild({ startImmediately: true }));
+      yield* TestClock.adjust("899 seconds");
+      expect(blocked.ended.times).toBe(0);
+      yield* TestClock.adjust("1 second");
+      expect(blocked.ended.times).toBe(1);
+      expect(blocked.presented).toEqual([]);
     }),
 );

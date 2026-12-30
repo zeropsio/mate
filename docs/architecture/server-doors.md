@@ -28,6 +28,19 @@ issues none; a key it does not hold reads HQ's keys once between two link welcom
 expiry is HQ's to judge, never the Mate's clock (AU-TICKET-KID, AU-TICKET-CLOCK); at most 64 asks wait on HQ, and an open connection's
 extension waits one at a time (`zerops/ticketSignature.ts`, AU-TICKET-SIGNED, AU-EXTEND-ONE).
 
+A connection lives as long as its ticket's grant, and only HQ's silence keeps it longer
+(`zerops/ZeropsConnections.ts`): at most to the end of the person's HQ session, which HQ names in its
+answer to the ticket. The Mate hears that silence by its own asks, one for all its connections, never
+from what a page sends or omits: two in a row with no answer of HQ's, where any failure under HQ's own
+`code` is an answer (AU-SILENCE-TABLE, AU-SILENCE-HEARD). Once HQ answers, a connection that stayed
+has two minutes, once, to bring a fresh ticket (AU-SILENCE-RETURN); a refused ticket or a new admission
+of the Mate's key forfeits the stay (AU-SILENCE-REFUSED, AU-SILENCE-HANDOVER). Nobody opens a
+connection while HQ is silent.
+
+The silence is what this Mate hears. A cut of its own network looks the same, and so does a removal
+HQ had not told it of when the silence began. Whoever has the Mate's terminal is root in its container
+and could make such a cut; a watcher cannot.
+
 ## RPCs
 
 Each RPC's callers are declared once, in `RPC_ACCESS` in `apps/server/src/auth/RpcAuthorization.ts`:
