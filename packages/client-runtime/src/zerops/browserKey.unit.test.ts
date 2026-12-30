@@ -6,7 +6,7 @@ import {
   releaseHqStreamAhead,
 } from "../data/adapters/hqStreamAhead.ts";
 import { browserCode, kind, prepare, prove, publicKey, signText } from "./hq/browserKey.ts";
-import { browserStanding } from "./hq/browserStanding.ts";
+import { BROWSER_SIGNED_OUT, browserStanding, signedOutLine } from "./hq/browserStanding.ts";
 import { makeHqApi } from "./hq/client.ts";
 
 const address = "https://hq.example";
@@ -240,6 +240,31 @@ it("ZV-TABSTANDING: A tab judges by the standing another tab of the browser got 
   used.keep({ id: "after", known: false, key: "key", at: 2 });
   slept.forget();
   expect(slept.read()).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/hq/browserStanding.ts | own || shared → own
+it("ZV-TABSIGNEDOUT: Every tab of a signed-out browser says why, until somebody signs in", () => {
+  const kept = new Map<string, string>();
+  const shared = () => ({
+    getItem: (name: string) => kept.get(name) ?? null,
+    setItem: (name: string, value: string) => void kept.set(name, value),
+    removeItem: (name: string) => void kept.delete(name),
+  });
+  const refused = () => {
+    throw new Error("Unavailable");
+  };
+  const [told, other, alone] = [
+    signedOutLine(shared),
+    signedOutLine(shared),
+    signedOutLine(refused),
+  ];
+  expect(other.read()).toBeUndefined();
+  told.keep(true);
+  expect(other.read()).toBe(BROWSER_SIGNED_OUT);
+  other.keep(false);
+  expect(other.read()).toBeUndefined();
+  alone.keep(true);
+  expect(alone.read()).toBe(BROWSER_SIGNED_OUT);
 });
 
 // witness: packages/client-runtime/src/zerops/hq/browserKey.ts | const LIMIT_MS = 1500; → const LIMIT_MS = 3000;

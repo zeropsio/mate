@@ -3,6 +3,33 @@ import type { KeptSessionStorage } from "../keptSessions.ts";
 export const HQ_BROWSERS_KEY = "hq-browsers.v1";
 export const BROWSER_SIGNED_OUT = "You signed this browser out from another one.";
 
+const SIGNED_OUT_KEY = "mate-browser-signed-out";
+
+/** Why this browser is signed out, the same in each of its tabs: only one of them hears it from HQ. */
+export function signedOutLine(storage: () => KeptSessionStorage) {
+  let own = false;
+  return {
+    read: () => {
+      let shared = false;
+      try {
+        shared = storage().getItem(SIGNED_OUT_KEY) !== null;
+      } catch {
+        // Without storage only the tab that heard it says it.
+      }
+      return own || shared ? BROWSER_SIGNED_OUT : undefined;
+    },
+    keep: (ended: boolean) => {
+      own = ended;
+      try {
+        if (ended) storage().setItem(SIGNED_OUT_KEY, "1");
+        else storage().removeItem(SIGNED_OUT_KEY);
+      } catch {
+        // This tab's own word stays.
+      }
+    },
+  };
+}
+
 export interface BrowserStanding {
   readonly id: string;
   readonly known: boolean;

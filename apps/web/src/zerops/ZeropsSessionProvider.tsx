@@ -1,4 +1,4 @@
-import { BROWSER_SIGNED_OUT } from "@t3tools/client-runtime/zerops/browserStanding";
+import { signedOutLine } from "@t3tools/client-runtime/zerops/browserStanding";
 import { writeBrowserStorage } from "../lib/storage";
 /**
  * The signed-in Zerops account, available to every route.
@@ -186,7 +186,7 @@ function makeSession(storage: ZeropsStorageAdapter) {
   let driver!: ZeropsSessionDriver;
   /** True while the person's own sign-out runs: its session end is no refusal. */
   let signingOut = false;
-  let signInMessage: string | undefined;
+  const signedOut = signedOutLine(() => browser.localStorage);
   const owner = ownerRecordIn(browser);
   const calls = makeZeropsSessionCalls({
     baseUrl: apiBase,
@@ -243,10 +243,10 @@ function makeSession(storage: ZeropsStorageAdapter) {
     adopt: (session) => client.adoptRenewedSession(session),
     forgetSession: () => client.forgetSession(),
     openAccount: (userId) => {
-      signInMessage = undefined;
+      signedOut.keep(false);
       browserSignOuts.set(client, () => {
         browserSignOuts.delete(client);
-        signInMessage = BROWSER_SIGNED_OUT;
+        signedOut.keep(true);
         void signOut();
       });
       openAccountLifetime(userId);
@@ -325,7 +325,7 @@ function makeSession(storage: ZeropsStorageAdapter) {
     driver,
     prompts,
     signOut,
-    signInMessage: () => signInMessage,
+    signInMessage: signedOut.read,
     startHq,
     watchHq,
   };
