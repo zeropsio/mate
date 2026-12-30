@@ -7,7 +7,7 @@ import {
   visitor,
 } from "~/design/mate-entries.fixtures";
 import { NOW } from "~/design/time.fixtures";
-import { mateEntriesFeed, entriesAccess, type EntriesPage } from "./mateEntries.logic";
+import { entriesAccess, mateEntriesFeed, type EntriesPage } from "./mateEntries.logic";
 
 const feed = (key: keyof typeof mateEntriesFixtures) =>
   mateEntriesFeed(mateEntriesFixtures[key].pages, entriesNames, NOW, "24-hour");
@@ -168,6 +168,30 @@ it("SNM-ENTRIES-WORDS: Visits distinguish a known end, presence and last sightin
   );
   expect(result).toMatchObject({
     lines: cases.map(([, title, line, outcome]) => ({ title, line, outcome: outcome ?? null })),
+  });
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mateEntries.logic.ts | latest: latest(lines) → latest: lines.slice(0, 3)
+it("SNM-ENTRIES-NOW: The Mate's page leads with whoever is in now, though newer visits are over.", () => {
+  const at = (hour: number) => `2026-01-03T${hour}:02:00`;
+  const page = entriesPage(
+    [14, 13, 12, 11].map((hour) => ({
+      ...visitor,
+      id: String(hour),
+      at: at(hour),
+      endedAt: hour === 11 ? null : at(hour),
+    })),
+    { inNow: ["11"], watchedSince: at(10) },
+  );
+  const read = mateEntriesFeed(
+    [{ before: null, read: { state: "known", page, stale: false } }],
+    entriesNames,
+    Date.parse(at(15)),
+    "24-hour",
+  );
+  expect(read).toMatchObject({
+    kept: "Kept since 10:02.",
+    latest: [{ key: "11" }, { key: "14" }, { key: "13" }],
   });
 });
 

@@ -77,7 +77,7 @@ function entryWords(
   const face: ActivityFace =
     unknown || action === "mate_knocked" ? { kind: "somebody" } : activityFace(actor, names);
   const note = unknown ? "We don't know who." : null;
-  function row(title: string, line: string | null, outcome: string | null = null) {
+  function row(title: string, line: string | null, outcome: string | null = null, here = false) {
     const heading = formatDayHeading(at, now);
     return {
       key: entry.id,
@@ -86,7 +86,9 @@ function entryWords(
       title,
       line,
       outcome,
+      here,
       knock: action === "mate_knocked",
+      gap: action === "mate_unwatched",
       time: time(at),
       day: heading === "Today" || heading === "Yesterday" ? heading : date(at, true),
     };
@@ -107,6 +109,8 @@ function entryWords(
       return row(
         `${who} ${present ? "is in now" : "came in"}`,
         `${sentence(way!)}, ${when}.${note ? " " + note : ""}`,
+        null,
+        present,
       );
     }
     case "mate_knocked": {
@@ -133,7 +137,7 @@ function entryWords(
     case "operator_entry": {
       if (action === "operator_entry" && !endedAt)
         return now - Date.parse(at) < 12 * 3_600_000
-          ? row("Mate's team may be in now", `Since ${since(at)}. ${reason(entry.why)}`)
+          ? row("Mate's team may be in now", `Since ${since(at)}. ${reason(entry.why)}`, null, true)
           : row("Mate's team may have come in", reason(entry.why));
 
       const details = [
@@ -170,6 +174,11 @@ function entryWords(
   }
 }
 export type MateEntryLine = ReturnType<typeof entryWords>;
+
+/** The three lines a Mate's page shows: whoever may be in now comes before a newer visit that is over. */
+function latest(lines: readonly MateEntryLine[]) {
+  return [...lines.filter((line) => line.here), ...lines.filter((line) => !line.here)].slice(0, 3);
+}
 export interface EntriesPage {
   readonly before: string | null;
   readonly read: MateEntriesPageRead;
@@ -191,6 +200,7 @@ export function mateEntriesFeed(
     first.page;
   const time = (at: string) => clockWords(at, "time", clock).replace(/^0/, "");
   const since = (at: string) => (sameDay(at, now) ? time(at) : `${date(at)} ${time(at)}`);
+  const from = (at: string) => (sameDay(at, now) ? time(at) : date(at));
   const displayNames = {
     ...names,
     person: (id: string) =>
@@ -217,7 +227,7 @@ export function mateEntriesFeed(
       changed && Date.parse(nobodySince) === Date.parse(ownedFrom)
         ? "this Mate became yours"
         : "we began to keep this";
-    notices.push(`Nobody came in since ${date(nobodySince)}, when ${start}.`);
+    notices.push(`Nobody came in since ${from(nobodySince)}, when ${start}.`);
   }
   if (unwatchedSince) notices.push(`Nobody has watched since ${since(unwatchedSince)}.`);
   if (changesUnreadSince)
@@ -235,13 +245,14 @@ export function mateEntriesFeed(
     state: "known",
     notices,
     lines,
+    latest: latest(lines),
     // The notice that nobody came in names the same day.
     kept:
       watchedSince && nobodySince !== watchedSince
-        ? `Kept since ${date(watchedSince)}.`
+        ? `Kept since ${from(watchedSince)}.`
         : undefined,
     foot: changed
-      ? `Visits by Mate's team are listed from ${date(ownedFrom)}, when this Mate became yours.`
+      ? `Visits by Mate's team are listed from ${from(ownedFrom)}, when this Mate became yours.`
       : undefined,
     tail,
     before: last.before,

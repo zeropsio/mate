@@ -4,7 +4,7 @@ import { stateElement } from "~/design/mount";
 import entries from "~/design/mate-entries.flow";
 import project from "~/design/project-mate.flow";
 
-// witness: apps/web/src/components/settingsNext/mates/MateEntries.tsx | slice(0, 3) → slice(0, 4)
+// witness: apps/web/src/components/settingsNext/mates/MateEntries.tsx | feed.latest → feed.lines
 it("SNM-ENTRIES-PAGE: The owner's Mate page links its newest three visits and attempts to the full history, which a colleague cannot see.", () => {
   const owner = renderToStaticMarkup(stateElement(project, "kanboard-mate-tam"));
   expect(owner).toContain("sub=entries");

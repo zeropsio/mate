@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
-import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronRightIcon, EyeOffIcon } from "lucide-react";
 import { useState } from "react";
 import { ActivityFaceMark } from "~/components/settings/ActivitySettings";
 import { activityDays, type ActivityNames } from "~/components/settings/activitySettings.logic";
@@ -11,6 +11,7 @@ import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
+import { LogoTile } from "~/components/ui/logo-tile";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { Spinner } from "~/components/ui/spinner";
@@ -49,7 +50,15 @@ function EntryRow({
 }) {
   return (
     <Row
-      lead={<ActivityFaceMark face={line.face} />}
+      lead={
+        line.gap ? (
+          <LogoTile>
+            <EyeOffIcon aria-hidden="true" />
+          </LogoTile>
+        ) : (
+          <ActivityFaceMark face={line.face} />
+        )
+      }
       title={
         <span>
           {line.title}
@@ -150,7 +159,7 @@ export function MateEntriesView({
             {feed.state === "known" ? (
               <>
                 {feed.notices.map(notice)}
-                {feed.lines.slice(0, 3).map(entry)}
+                {feed.latest.map(entry)}
                 {feed.foot ? notice(feed.foot) : null}
               </>
             ) : null}
