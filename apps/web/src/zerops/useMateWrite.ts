@@ -1,7 +1,7 @@
 /**
  * Writing to a Mate from outside its conversation — the jump box, the menu's Needs you list —
  * with what a send from its own composer carries: the conversation's own model and modes, and what
- * the Mate has not been told of the changes that landed since it last spoke (`agentTurnNotes`),
+ * the Mate has not been told of the changes that landed since it last heard (`agentTurnNotes`),
  * of the vault (`useVaultTurnNotes`), and of where its production and stage answer
  * (`useAddressTurnNotes`).
  *
@@ -14,7 +14,7 @@ import { agentContext, type VaultChange } from "@t3tools/client-runtime/data";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { derivePendingRequests } from "@t3tools/client-runtime/pending-requests";
 import {
-  agentLastSpokeAt,
+  agentLastHeardAt,
   agentNotesFor,
   agentTurnNotes,
   productionTurnNotes,
@@ -79,11 +79,7 @@ export function useMateWrite(
       ? null
       : scopedThreadKey(scopeThreadRef(environmentId, threadId));
   // The vault changes the Mate has not heard, the same note its own composer would carry.
-  const vaultTurn = useVaultTurnNotes(
-    environmentId,
-    threadKey,
-    useMemo(() => (detail === undefined ? undefined : agentLastSpokeAt(detail.messages)), [detail]),
-  );
+  const vaultTurn = useVaultTurnNotes(environmentId, threadKey, detail?.messages);
   const addressTurn = useAddressTurnNotes(environmentId, threadKey);
   // A parked Mate's cached conversation reads before its link is up: the send waits for it.
   const startTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
@@ -110,14 +106,14 @@ export function useMateWrite(
    * the Mate took it; `named` are the notes of the Mates the words name (`mateMentionNotes`).
    */
   const contextFor = (text: string, named: ReadonlyArray<string> = [], board = false) => {
-    // When the agent last spoke: the line between what it knows and what landed since — the
+    // When the agent last heard: the line between what it knows and what landed since — the
     // conversation's own reading of it. A slash command carries none.
     // Fitted to the bound a send takes: a vault change a line, the rest counted and told later.
-    const spokeAt = agentLastSpokeAt(detail?.messages ?? []);
+    const heardAt = agentLastHeardAt(detail?.messages ?? []);
     const context = agentContext(
       [
-        ...agentTurnNotes(landed, spokeAt),
-        ...productionTurnNotes(production, spokeAt, releasesEnded),
+        ...agentTurnNotes(landed, heardAt),
+        ...productionTurnNotes(production, heardAt, releasesEnded),
         ...addressTurn.lines,
       ],
       vaultTurn.changes,

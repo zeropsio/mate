@@ -362,8 +362,8 @@ export const vault: Projection<VaultKey, VaultView> = {
       projectId,
       services.map(({ service }) => service),
     );
-    // A start or a deploy the history has not answered yet may be newer than any known: no
-    // verdict waits on one until it has.
+    // A start or a deploy the history has not answered yet may be newer than any known: no value
+    // waits on one until it has. A value older than a known start is live whatever it answers.
     const historyRead = read.coverage(historyScope(orgId, projectId)) !== "unknown";
 
     const placement = read.fact("placement", projectId);
@@ -398,12 +398,10 @@ export const vault: Projection<VaultKey, VaultView> = {
       changedAt: row.lastUpdate,
       madeByZerops,
       ...(!row.sensitive && (row.value ?? "") === "" ? leftEmptyOf(scope, row.key) : {}),
-      readers: (readers.get(valueIdOf(scope, row.key)) ?? []).map((reader) => ({
-        ...reader,
-        state: historyRead
-          ? readerState(startedAt.get(reader.serviceId) ?? null, row.lastUpdate)
-          : "unknown",
-      })),
+      readers: (readers.get(valueIdOf(scope, row.key)) ?? []).map((reader) => {
+        const state = readerState(startedAt.get(reader.serviceId) ?? null, row.lastUpdate);
+        return { ...reader, state: historyRead || state === "live" ? state : "unknown" };
+      }),
     });
 
     const canOperate = read.derived(platformCapabilities, {

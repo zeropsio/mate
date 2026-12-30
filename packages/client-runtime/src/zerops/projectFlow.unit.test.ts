@@ -3,6 +3,8 @@ import { expect, it } from "vite-plus/test";
 
 import {
   type FlowVerb,
+  agentLastHeardAt,
+  agentTurnNotes,
   flowAppChanges,
   flowVerbKey,
   isRecipeChange,
@@ -157,4 +159,57 @@ it("ZV-RECIPEKIND: A change is a recipe change only where the recipe repository 
       (repos) => isRecipeChange({ repos }),
     ),
   ).toEqual([true, false, false, false]);
+});
+
+const said = (
+  role: "user" | "assistant",
+  at: string,
+  patch: Readonly<Record<string, unknown>> = {},
+) => ({
+  role,
+  text: "Go on",
+  createdAt: `2026-12-30T01:${at}Z`,
+  ...patch,
+});
+
+// witness: packages/client-runtime/src/zerops/projectFlow.ts | heardAt = told ?? heardAt; → heardAt = message.createdAt;
+it("ZV-HEARDAT: What happened while the agent worked is news for its next message: the bound is when the last message it read was sent, not when it last spoke; breaks: a change merged or a value saved during a turn is never told to a Mate reloaded since", () => {
+  const messages = [
+    said("user", "10:00"),
+    said("assistant", "11:00"),
+    said("user", "40:00"),
+    said("assistant", "42:54"),
+  ];
+  const heardAt = agentLastHeardAt(messages);
+  expect(heardAt).toBe("2026-12-30T01:40:00Z");
+  const landed = { landedAt: "2026-12-30T01:41:00Z", number: 7, title: "Add invoices" };
+  expect(agentTurnNotes([landed as never], heardAt)).toEqual(["#7 landed: Add invoices"]);
+  // Sent, not answered yet: the turn before still bounds it.
+  expect(agentLastHeardAt([...messages, said("user", "45:00")])).toBe("2026-12-30T01:40:00Z");
+});
+
+// witness: packages/client-runtime/src/zerops/projectFlow.ts | message.queued === undefined && → true &&
+it("ZV-HEARDBY: Only a message that carries notes and reached the agent moves the bound, by when it was sent: a command, another Mate's or a task's message, one still waiting or left unread does not; breaks: what happened before such a message is never told", () => {
+  const before = [said("user", "10:00"), said("assistant", "11:00")];
+  const bound = (patch: Readonly<Record<string, unknown>>) =>
+    agentLastHeardAt([...before, said("user", "40:00", patch), said("assistant", "42:00")]);
+  const kept = "2026-12-30T01:10:00Z";
+  for (const patch of [
+    { text: "/compact" },
+    { queued: true },
+    { notDelivered: { state: "refused" } },
+    { stoppedUnread: { runId: "r" } },
+    { crewCard: {} },
+    { task: {} },
+    { taskMessage: {} },
+    { mateMessage: {} },
+  ])
+    expect(bound(patch), JSON.stringify(patch)).toBe(kept);
+  // It waited behind a turn: what was saved meanwhile came after it.
+  expect(bound({ sentAt: "2026-12-30T01:30:00Z" })).toBe("2026-12-30T01:30:00Z");
+  // Only commands were answered: the first reply bounds the notes.
+  expect(
+    agentLastHeardAt([said("user", "10:00", { text: "/compact" }), said("assistant", "11:00")]),
+  ).toBe("2026-12-30T01:11:00Z");
+  expect(agentLastHeardAt([said("user", "10:00")])).toBeUndefined();
 });

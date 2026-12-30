@@ -1,7 +1,7 @@
 /**
  * What a Mate is told of its vault with the next message: the person's own writes from this client
  * not yet told — whenever they were made, a write during the agent's turn included — and the
- * changes the platform shows since the agent last spoke, from anywhere else. One per value, minus
+ * changes the platform shows since the last message the agent read, from anywhere else. One per value, minus
  * the ones already sent. Never a value: the note names keys and what each
  * change needs.
  *
@@ -11,6 +11,7 @@ import {
   VAULT_ASK_ACTIVITY_KIND,
   type VaultAskActivityPayload,
   type VaultChange,
+  vaultIsNews,
 } from "@t3tools/client-runtime/data";
 
 const scopeIdOf = (change: Pick<VaultChange, "scope">): string =>
@@ -25,15 +26,17 @@ export const vaultChangeIdOf = (change: Pick<VaultChange, "scope" | "key" | "kin
   `${vaultValueIdOf(change)}\u0000${change.kind}\u0000${change.at}`;
 
 /**
- * The project whose process history the note holds: only while it has a change to tell, since the
- * history answers only what a told change needs (has its reader started since). An open with
- * nothing to tell reads none.
+ * The project whose process history the note holds: asked only once a change may wait on a start,
+ * which is all the history answers, and then `held` while there is any change, since the answer
+ * itself is what says that nothing waits.
  */
 export function vaultNoteHistoryOf(
   projectId: string | null,
-  changes: ReadonlyArray<unknown>,
+  changes: ReadonlyArray<Pick<VaultChange, "impact">>,
+  held: string | null,
 ): string | null {
-  return changes.length > 0 ? projectId : null;
+  const asks = changes.some(({ impact }) => impact.restart.length > 0);
+  return asks || (changes.length > 0 && held === projectId) ? projectId : null;
 }
 
 /**
@@ -43,7 +46,7 @@ export function vaultNoteHistoryOf(
 export function vaultTurnChanges(input: {
   /** This client's writes not yet told. */
   readonly own: ReadonlyArray<VaultChange>;
-  /** What the platform shows changed since the agent last spoke; none before it has. */
+  /** What the platform shows changed since the last message the agent read; none before it has spoken. */
   readonly since: ReadonlyArray<VaultChange>;
   /** Changes sent, by `vaultChangeIdOf`. */
   readonly hidden: ReadonlySet<string>;
@@ -62,6 +65,19 @@ export function vaultTurnChanges(input: {
       (left, right) =>
         Date.parse(left.at) - Date.parse(right.at) || left.key.localeCompare(right.key),
     );
+}
+
+/** Of the changes to tell, the news: every write from this client, and what `vaultIsNews`. */
+export function vaultNews(
+  changes: ReadonlyArray<VaultChange>,
+  own: ReadonlyArray<VaultChange>,
+  spokeAt: string | undefined,
+): ReadonlyArray<VaultChange> {
+  const mine = new Set(own.map(vaultValueIdOf));
+  return changes.filter(
+    (change) =>
+      mine.has(vaultValueIdOf(change)) || spokeAt === undefined || vaultIsNews(change, spokeAt),
+  );
 }
 
 /** A value the engine told the Mate of as it answered the ask for it: its key, vault and when. */

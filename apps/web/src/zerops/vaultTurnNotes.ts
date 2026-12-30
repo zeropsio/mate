@@ -2,7 +2,7 @@
  * What a Mate hears of its vault with the next message, unseen as its other notes are.
  *
  * The person's own writes from this client are kept here until a message carries them; changes
- * made elsewhere come from the vault itself, since the agent last spoke. A change already sent is
+ * made elsewhere come from the vault itself, since the last message the agent read. A change already sent is
  * not told again in that conversation. Memory only: keys are the platform's facts and are never
  * kept in browser storage.
  */
@@ -15,11 +15,12 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { create } from "zustand";
 
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 
+import { agentLastHeardAt, agentLastSpokeAt } from "@t3tools/client-runtime/zerops";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { useThreadDetail } from "../state/entities";
 import { useDetailDemand } from "./ZeropsAccountData";
@@ -28,6 +29,7 @@ import {
   heldWrites,
   vaultAsksAnswered,
   vaultChangeIdOf,
+  vaultNews,
   vaultNoteHistoryOf,
   vaultTurnChanges,
   vaultValueIdOf,
@@ -86,27 +88,29 @@ interface VaultTurnNotes {
 
 /**
  * The vault note for a Mate's conversation: holds the project's vault while it is drawn, so the
- * note knows what changed even with the Vault panel closed, and its process history only while
- * there is a change to tell. `spokeAt` is when the agent last spoke
- * (`agentLastSpokeAt`); before it has, only the person's own writes are told.
+ * note knows what changed even with the Vault panel closed, and its process history only once a
+ * change may wait on a start. `messages` are the conversation's; before the agent has spoken there,
+ * only the person's own writes are told.
  */
 export function useVaultTurnNotes(
   environmentId: EnvironmentId | null,
   threadKey: string | null,
-  spokeAt: string | undefined,
+  messages: Parameters<typeof agentLastHeardAt>[0] | undefined,
 ): VaultTurnNotes {
   const projectId = useZeropsEnvironmentProject(environmentId)?.projectId ?? null;
   useDetailDemand("projectVariables", undefined, projectId);
   useDetailDemand("serviceVariable", undefined, projectId);
+  const heardAt = useMemo(() => agentLastHeardAt(messages ?? []), [messages]);
+  const spokeAt = useMemo(() => agentLastSpokeAt(messages ?? []), [messages]);
   const since = useAtomValue(
     useMemo(
       () =>
         Atom.make((get) =>
-          projectId === null || spokeAt === undefined
+          projectId === null || heardAt === undefined
             ? NO_CHANGES
-            : vaultChangesSince(get(vaultAtom(projectId)), spokeAt, []),
+            : vaultChangesSince(get(vaultAtom(projectId)), heardAt, []),
         ).pipe(Atom.withEquality(sameValue)),
-      [projectId, spokeAt],
+      [heardAt, projectId],
     ),
   );
   const own = useVaultTurnStore((state) =>
@@ -125,7 +129,7 @@ export function useVaultTurnNotes(
       answeredKey === "" ? [] : (JSON.parse(answeredKey) as ReturnType<typeof vaultAsksAnswered>),
     [answeredKey],
   );
-  const changes = useMemo(
+  const untold = useMemo(
     () =>
       projectId === null || threadKey === null
         ? NO_CHANGES
@@ -137,8 +141,11 @@ export function useVaultTurnNotes(
           }),
     [answered, hidden, own, projectId, since, threadKey],
   );
-  // Whether each told change's reader has started since: read only while there is one to tell.
-  useDetailDemand("process", "history", vaultNoteHistoryOf(projectId, changes));
+  const [held, setHeld] = useState<string | null>(null);
+  const history = vaultNoteHistoryOf(projectId, untold, held);
+  if (history !== held) setHeld(history);
+  useDetailDemand("process", "history", history);
+  const changes = useMemo(() => vaultNews(untold, own, spokeAt), [own, spokeAt, untold]);
   const note = useMemo(() => vaultNote(changes), [changes]);
   const told = useCallback(
     (sent: ReadonlyArray<VaultChange>) => {

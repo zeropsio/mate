@@ -440,6 +440,7 @@ export {
   flowVerbLabel,
   PUSH_TAG_AGAIN_PRESS,
   pullRequestsByMate,
+  agentLastHeardAt,
   agentLastSpokeAt,
   agentNotesFor,
   agentTurnNotes,

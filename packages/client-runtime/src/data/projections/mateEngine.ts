@@ -230,6 +230,8 @@ interface EngineMessage extends OrchestrationMessage {
    * unknown (it may have), with the driver's reason.
    */
   readonly notDelivered?: { readonly state: "refused" | "unknown"; readonly why?: string };
+  /** When it was sent, where it stands later in the story than that (`createdAt`). */
+  readonly sentAt?: string;
   /** A person's message no agent has yet, waiting or with its session still opening: the person may take it back. */
   readonly heldRunId?: string;
   /**
@@ -469,6 +471,7 @@ function messageOf(
         ...base,
         createdAt: storyAt,
         updatedAt: storyAt,
+        ...(iso(item.at) < storyAt ? { sentAt: iso(item.at) } : {}),
         // Moved by the agent behind its turn (`queue_after_this`): its turn marks where it was sent,
         // and its words stand whole as the queued message.
         ...(item.movedTo === undefined ? {} : { movedBehind: true as const }),

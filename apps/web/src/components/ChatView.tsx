@@ -258,7 +258,7 @@ import { useVaultTurnNotes } from "../zerops/vaultTurnNotes";
 import { useAddressTurnNotes } from "../zerops/addressTurnNotes";
 import {
   conversationCodeFolder,
-  agentLastSpokeAt,
+  agentLastHeardAt,
   agentTurnNotes,
   productionTurnNotes,
 } from "@t3tools/client-runtime/zerops";
@@ -1918,11 +1918,11 @@ function ConversationView(props: ChatViewProps) {
   // How its application's releases ended: a release that did not go live is news to the Mate too.
   const releasesEnded = useZeropsReleaseEnded(activeThreadEnvironmentId);
   // Read from HQ apart from the conversation: its list waits a moment for it, out of sight.
-  // When the agent last spoke — the line between what it knows and what has
+  // When the agent last heard — the line between what it knows and what has
   // happened since. Without one nothing is said rather than everything.
-  const agentSpokeAt = useMemo(() => agentLastSpokeAt(timelineMessages), [timelineMessages]);
-  // What the Mate hears of its vault: the person's changes since it last spoke, as chips and a note.
-  const vaultTurn = useVaultTurnNotes(activeThreadEnvironmentId, activeThreadKey, agentSpokeAt);
+  const agentHeardAt = useMemo(() => agentLastHeardAt(timelineMessages), [timelineMessages]);
+  // What the Mate hears of its vault: the person's changes since it last heard, as chips and a note.
+  const vaultTurn = useVaultTurnNotes(activeThreadEnvironmentId, activeThreadKey, timelineMessages);
   // Where its production and stage answer, once those addresses change.
   const addressTurn = useAddressTurnNotes(activeThreadEnvironmentId, activeThreadKey);
   // The person's other Mates, named with `@`: the Mate hears which Mate is meant and how to ask it.
@@ -1969,8 +1969,8 @@ function ConversationView(props: ChatViewProps) {
           : designInSightNow(activeThreadRef, designInView);
       const context = agentContext(
         [
-          ...agentTurnNotes(changeLandedEvents, agentSpokeAt),
-          ...productionTurnNotes(productionLive, agentSpokeAt, releasesEnded),
+          ...agentTurnNotes(changeLandedEvents, agentHeardAt),
+          ...productionTurnNotes(productionLive, agentHeardAt, releasesEnded),
           ...addressTurn.lines,
         ],
         vaultTurn.changes,
@@ -1982,7 +1982,7 @@ function ConversationView(props: ChatViewProps) {
     [
       activeThreadRef,
       addressTurn.lines,
-      agentSpokeAt,
+      agentHeardAt,
       changeLandedEvents,
       designInView,
       mentionableMates,

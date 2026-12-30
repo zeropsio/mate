@@ -480,7 +480,7 @@ const AGENT_NOTE_TITLE = 80;
 /**
  * What to tell a Mate that it does not know, in the turn that wakes it.
  *
- * `since` is when the agent last spoke. Without it nothing is said: with no
+ * `since` is when the agent last heard (`agentLastHeardAt`). Without it nothing is said: with no
  * moment to compare against every landing looks new, and a Mate told the same
  * thing every turn is worse off than one told late.
  *
@@ -607,7 +607,7 @@ export function releaseEndedWords(event: ReleaseEndedEvent): string {
 
 /**
  * What to tell a Mate of its application's production, in the turn that wakes it: a release that
- * went live there since it last spoke, and where the app answers now — or the newest release that
+ * went live there since it last heard, and where the app answers now — or the newest release that
  * did not go live since, why, and what still runs. Its own address previews the work with test
  * data; once production runs a release, that is the app the person uses, and a Mate that was never
  * told keeps sending them to its preview. A Mate never told a release failed goes on as if its
@@ -669,14 +669,12 @@ export function agentNotesFor(text: string, notes: ReadonlyArray<string>): Reado
 }
 
 /**
- * When the agent last spoke in a turn that told it something — the `since`
- * of `agentTurnNotes`, read from the conversation's messages.
+ * When the agent last spoke, read from the conversation's messages: what was live by then is no
+ * news to it (`vaultIsNews`).
  *
  * A slash command's turn carries no notes (the server keeps them off it, or
  * the agent would not run the command), so its reply is not the agent hearing
- * them: what landed before it is still news for the next message. Where every
- * reply so far answered a command, the first one bounds the notes, so what
- * landed after it is still told.
+ * them. Where every reply so far answered a command, the first one counts.
  *
  * Pure: no network, no clock, no platform globals (rule R1).
  */
@@ -698,6 +696,55 @@ export function agentLastSpokeAt(
     }
   }
   return spokeAt ?? firstSpokeAt;
+}
+
+/**
+ * When the last message the agent read was sent, of those that tell it what happened since — the
+ * `since` of `agentTurnNotes`, `productionTurnNotes` and `vaultChangesSince`. What happened while it
+ * worked on that message came after it, so the next one still tells it.
+ *
+ * A slash command carries no notes, nor does another Mate's message, a task's or the crew's. One
+ * that waits, or that never reached the agent, told it nothing. Where it answered none that does,
+ * its first reply bounds the notes, so what landed after it is still told.
+ *
+ * Pure: no network, no clock, no platform globals (rule R1).
+ */
+export function agentLastHeardAt(
+  messages: ReadonlyArray<{
+    readonly role: string;
+    readonly text: string;
+    readonly createdAt: string;
+    readonly sentAt?: string | undefined;
+    readonly queued?: true | undefined;
+    readonly notDelivered?: unknown;
+    readonly stoppedUnread?: unknown;
+    readonly crewCard?: unknown;
+    readonly task?: unknown;
+    readonly taskMessage?: unknown;
+    readonly mateMessage?: unknown;
+  }>,
+): string | undefined {
+  let told: string | undefined;
+  let heardAt: string | undefined;
+  let firstSpokeAt: string | undefined;
+  for (const message of messages) {
+    if (message.role === "assistant") {
+      firstSpokeAt ??= message.createdAt;
+      heardAt = told ?? heardAt;
+    } else if (
+      message.role === "user" &&
+      !isSlashCommand(message.text) &&
+      message.queued === undefined &&
+      message.notDelivered === undefined &&
+      message.stoppedUnread === undefined &&
+      message.crewCard === undefined &&
+      message.task === undefined &&
+      message.taskMessage === undefined &&
+      message.mateMessage === undefined
+    )
+      told = message.sentAt ?? message.createdAt;
+  }
+  return heardAt ?? firstSpokeAt;
 }
 
 /** The tag a change's row wears: `change` for a Mate's code, `recipe` for an environment's shape. */

@@ -328,6 +328,17 @@ export function vaultChangesSince(
   );
 }
 
+/**
+ * Whether a change since the last message the Mate read is news to it: made after the Mate last
+ * spoke, or still waiting on something. One made while it worked and live since is not: the Mate
+ * made it itself, or nothing is left to do for it.
+ */
+export function vaultIsNews(change: VaultChange, spokeAt: string): boolean {
+  const { mateOnly, partial, unread, restart } = change.impact;
+  const waits = mateOnly === true || partial === true || unread || restart.length > 0;
+  return waits || after(change.at, spokeAt);
+}
+
 const SIGN: Readonly<Record<VaultChange["kind"], string>> = {
   added: "+",
   changed: "~",

@@ -656,6 +656,30 @@ it("PJ-VAULTDEPLOY: A Vault save defers a running reader's restart only while it
   }
 });
 
+// witness: packages/client-runtime/src/data/projections/vault.ts | historyRead || state === "live" ? state : "unknown" → historyRead ? state : "unknown"
+it("PJ-VAULTDEPLOYEDSINCE: Before a project's process history is read, a value older than its reader's running deploy is live and a newer one is not known; breaks: a conversation reads the history only to learn that nothing waits", () => {
+  const view = viewOf(
+    [
+      ...liveZerops({
+        running: [],
+        projects: [{ id: PROJECT }],
+        services: SERVICES.map((service) =>
+          service.id === "s-app"
+            ? { ...service, activeAppVersion: { id: "v1", activationDate: T(10) } }
+            : service,
+        ),
+      }),
+      ...membershipInputs("ADMIN"),
+    ],
+    sharedAnswer,
+    servicesAnswer,
+  );
+  const stateAt = (scope: string, key: string) =>
+    valueOf(view, scope, key).readers.find((reader) => reader.serviceId === "s-app")?.state;
+  expect(stateAt("s-app", "API_TOKEN")).toBe("live");
+  expect(stateAt("shared", "LOG_LEVEL")).toBe("unknown");
+});
+
 // witness: packages/client-runtime/src/data/projections/vault.ts | (process.started ?? process.finished) → process.finished
 it("PJ-VAULTMIDRESTART: A value saved while the app that reads it is restarting waits for one more restart; breaks: the vault says it is live and the app runs the value it replaced", () => {
   const during = (started: string): VaultView =>

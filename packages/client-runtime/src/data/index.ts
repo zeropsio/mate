@@ -253,6 +253,7 @@ export { hidesValue } from "./operations/vaultWrite.ts";
 export {
   VAULT_READERS_UNKNOWN,
   vaultChangesSince,
+  vaultIsNews,
   vaultImpact,
   vaultNote,
   vaultRemoval,

@@ -1049,6 +1049,13 @@ it("PJ187: A message queued behind a working run draws its run on that run's car
     [...(thread(state)?.messages ?? [])]
       .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
       .map((message) => [message.text, message.turnId]);
+  // It says when it was sent too: what changed while it waited came after that.
+  const waited = thread(answered)?.messages.find(
+    ({ text }) => text === "Add some state tracking too",
+  );
+  expect(Date.parse((waited as { readonly sentAt?: string } | undefined)?.sentAt ?? "")).toBe(
+    (first.startedAt ?? 0) + 500,
+  );
   expect(story(answered)).toEqual([
     ["Look into the component catalogue", run1],
     ["Here is the analysis.", run1],
