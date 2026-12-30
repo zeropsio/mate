@@ -28,7 +28,10 @@ export interface MateRestartEvidence {
 
 export class ZeropsRestartRead extends Context.Service<
   ZeropsRestartRead,
-  { readonly read: Effect.Effect<MateRestartEvidence, ZeropsApiUnavailableError> }
+  {
+    readonly read: Effect.Effect<MateRestartEvidence, ZeropsApiUnavailableError>;
+    readonly processes: Effect.Effect<ReadonlyArray<unknown>, ZeropsApiUnavailableError>;
+  }
 >()("t3/zerops/ZeropsRestartRead") {}
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -63,7 +66,11 @@ export const make = Effect.fnUntraced(function* (input: {
   const environment = config.zerops;
   const serviceId = input.serviceId;
 
-  const read = Effect.gen(function* () {
+  const withinBound = Effect.timeoutOrElse({
+    duration: "5 seconds",
+    orElse: () => Effect.fail(unavailable("The Zerops restart read timed out.")),
+  });
+  const list = Effect.gen(function* () {
     if (environment === undefined || serviceId === undefined) {
       return yield* Effect.fail(unavailable("This Mate's container identity is unavailable."));
     }
@@ -87,6 +94,11 @@ export const make = Effect.fnUntraced(function* (input: {
     const processes = record(body)?.["list"];
     if (!Array.isArray(processes))
       return yield* Effect.fail(unavailable("Zerops returned an unreadable process list."));
+    return { projectId: environment.projectId, serviceId, processes };
+  }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+
+  const read = Effect.gen(function* () {
+    const listed = yield* list;
     // The project document is the project feed's: the Mate reads it nowhere else.
     const name = Option.match(yield* feed.ownProject, {
       onNone: () => "Mate",
@@ -97,21 +109,12 @@ export const make = Effect.fnUntraced(function* (input: {
       const hostStat = yield* fs.readFileString("/proc/stat");
       return containerStartedAt(stat, hostStat);
     }).pipe(Effect.catch(() => Effect.succeed(null)));
-    return {
-      name,
-      projectId: environment.projectId,
-      serviceId,
-      processes,
-      containerStartedAt: startedAt,
-    };
-  }).pipe(
-    Effect.provideService(HttpClient.HttpClient, httpClient),
-    Effect.timeout("5 seconds"),
-    Effect.catchTags({
-      TimeoutError: () => Effect.fail(unavailable("The Zerops restart read timed out.")),
-    }),
-  );
-  return ZeropsRestartRead.of({ read });
+    return { ...listed, name, containerStartedAt: startedAt };
+  }).pipe(withinBound);
+  return ZeropsRestartRead.of({
+    read,
+    processes: Effect.map(list.pipe(withinBound), (result) => result.processes),
+  });
 });
 
 export const layer = Layer.effect(

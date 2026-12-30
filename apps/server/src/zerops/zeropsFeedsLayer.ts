@@ -174,10 +174,7 @@ const CrewPlatformProcessesLive = Layer.effect(
     const reader = yield* ZeropsRestartReadModule.ZeropsRestartRead;
     const feed = yield* ZeropsProjectFeedModule.ZeropsProjectFeed;
     return CrewPlatformProcesses.of({
-      read: reader.read.pipe(
-        Effect.map((evidence) => evidence.processes),
-        Effect.orElseSucceed(() => undefined),
-      ),
+      read: reader.processes.pipe(Effect.orElseSucceed(() => undefined)),
       moved: Effect.map(feed.processes, Stream.as(undefined)),
     });
   }),

@@ -5,15 +5,22 @@ import * as NodePath from "node:path";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import * as TestClock from "effect/testing/TestClock";
 
+import { ServerConfig } from "../config.ts";
 import { zeropsGet } from "./zeropsApiRead.ts";
+import { resolveZeropsEnvironment } from "./ZeropsEnvironment.ts";
+import { snapshotOnlyReader, ZeropsMateKey } from "./ZeropsMateKey.ts";
+import * as ProjectFeed from "./ZeropsProjectFeed.ts";
+import * as RestartRead from "./ZeropsRestartRead.ts";
 
 const URL_OF_PROJECT = "https://api.zerops.test/api/rest/public/project/TEST000000000000000023";
 
 /** A Zerops answering each GET with the next of `statuses`, or never once they run out. */
-const zerops = (statuses: ReadonlyArray<number>) => {
+const zerops = (statuses: ReadonlyArray<number>, body = "{}") => {
   const asked: Array<string> = [];
   const http = HttpClient.make((request) =>
     Effect.suspend(() => {
@@ -21,7 +28,7 @@ const zerops = (statuses: ReadonlyArray<number>) => {
       asked.push(request.url);
       return status === undefined
         ? Effect.never
-        : Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}", { status })));
+        : Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body, { status })));
     }),
   );
   return { asked, http };
@@ -71,6 +78,56 @@ it.effect(
       assert.isTrue(twice !== undefined && Exit.isSuccess(twice) && twice.value.status === 502);
       assert.strictEqual(down.asked.length, 2);
     }),
+);
+
+// witness: apps/server/src/zerops/ZeropsRestartRead.ts | list.pipe(withinBound) → read
+it.effect(
+  "RH-CREWPROCESSES: Crew deployment checks read the process list without the project document or container statistics; breaks: each check waits for unrelated restart evidence",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const metadata: Array<string> = [];
+        const feed = yield* ProjectFeed.make({
+          read: Effect.sync(() => {
+            metadata.push("project");
+            return { kind: "read", project: { clientId: "owner" } } as const;
+          }),
+        });
+        const rows = [{ id: "deploy" }];
+        const { http } = zerops([200, 200], JSON.stringify({ list: rows }));
+        const reader = yield* RestartRead.make({ serviceId: "service" }).pipe(
+          Effect.provide(
+            Layer.mock(ServerConfig)({
+              zerops: resolveZeropsEnvironment({ projectId: "project", apiHost: "api.test" }),
+            }),
+          ),
+          Effect.provideService(ProjectFeed.ZeropsProjectFeed, feed),
+          Effect.provideService(ZeropsMateKey, snapshotOnlyReader("key")),
+          Effect.provideService(HttpClient.HttpClient, http),
+          Effect.provideService(
+            FileSystem.FileSystem,
+            FileSystem.makeNoop({
+              readFileString: (path) =>
+                Effect.sync(() => {
+                  metadata.push(path);
+                  return "";
+                }),
+            }),
+          ),
+        );
+        for (const [processes, expected] of [
+          [reader.processes, []],
+          [
+            Effect.map(reader.read, (result) => result.processes),
+            ["project", "/proc/1/stat", "/proc/stat"],
+          ],
+        ] as const) {
+          metadata.length = 0;
+          assert.deepStrictEqual(yield* processes, rows);
+          assert.deepStrictEqual(metadata, expected);
+        }
+      }),
+    ),
 );
 
 const DOORS = new Set(["zerops/zeropsApiRead.ts", "zerops/zeropsApiWrite.ts"]);
