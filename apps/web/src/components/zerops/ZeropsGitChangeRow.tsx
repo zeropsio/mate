@@ -9,9 +9,6 @@ import { useMateLook } from "~/zerops/useMateLook";
 
 import { MateFace, STATUS_BADGE_TONE } from "./primitives";
 
-/** What a held change's own line would repeat of the row above them all. */
-const HELD_WORDS = "Needs GitHub";
-
 /**
  * One change open on a repository: its Mate's face, its title, where it stands, its number and
  * age; the row opens it. Where the repository's row says its link to GitHub stopped, a change does
@@ -34,8 +31,9 @@ export function ZeropsGitChangeRow({
 }) {
   const look = useMateLook(pull.mateProjectId);
   const standing = useMarkedLine(appId, told);
+  // Its step says GitHub holds it (`step.github`): the repository's row says that for all of them.
   const words =
-    standing?.words === undefined || (held && standing.words.startsWith(HELD_WORDS))
+    standing?.words === undefined || (held && standing.step.github !== undefined)
       ? undefined
       : standing.words;
   const line =
