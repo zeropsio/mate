@@ -89,7 +89,10 @@ export interface SessionHost {
    * A Stop for a turn: records it and gives the turn's native id to interrupt now; a turn the
    * driver has not named yet (its send is still on the way) is interrupted the moment it opens.
    */
-  readonly interruptOrDefer: (turn: TurnHandle) => Effect.Effect<string | undefined>;
+  readonly interruptOrDefer: (
+    turn: TurnHandle,
+    until?: number,
+  ) => Effect.Effect<string | undefined>;
   readonly nativeRequest: (key: RequestKey) => Effect.Effect<NativeRequest | undefined>;
   /** The driver's task id of a piece of the current session's work that has not ended. */
   readonly nativeWork: (key: WorkKey) => Effect.Effect<string | undefined>;
@@ -174,7 +177,7 @@ export const makeSessionHost = Effect.fnUntraced(function* (
     { readonly session: SessionId | null; readonly done: Deferred.Deferred<SendEvidence> }
   >();
   /** Stops asked before the driver named their turn: sent the moment it does. */
-  const deferredInterrupts = new Set<TurnHandle>();
+  const deferredInterrupts = new Map<TurnHandle, number | undefined>();
   let current: SessionId | null = null;
   /** The last session that ended unasked, with the words it ended in. */
   let exited: { readonly session: SessionId; readonly words: string } | null = null;
@@ -415,17 +418,33 @@ export const makeSessionHost = Effect.fnUntraced(function* (
     // 3. the live plane.
     yield* Effect.all(live, { discard: true });
     // A Stop that came before its turn had a name: the turn has one now, or never will.
+    for (const signals of batches.values()) {
+      for (const signal of signals)
+        if (signal.kind === "turn-ended") deferredInterrupts.delete(signal.turn);
+    }
     for (const { turn, evidence: said } of evidence) {
       if (said._tag !== "Accepted") deferredInterrupts.delete(turn);
     }
     if (closed.length > 0) deferredInterrupts.clear();
-    for (const turn of deferredInterrupts) {
+    for (const [turn, until] of deferredInterrupts) {
       const native = translator.nativeTurn(turn);
       if (native === undefined) continue;
       deferredInterrupts.delete(turn);
+      const session = current;
+      if (session === null) continue;
+      const remaining = until === undefined ? 60_000 : until - (yield* Clock.currentTimeMillis);
+      if (remaining <= 0) continue;
       yield* deps.provider.interruptTurn({ threadId: input.thread, turnId: native as TurnId }).pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("engine pump: a deferred Stop could not be sent", { cause }),
+        Effect.timeout(remaining),
+        Effect.catchCause(() =>
+          lock.withPermits(1)(
+            Effect.suspend(() => {
+              const gate = gates.get(session);
+              return gate?.state === "open" && current === session
+                ? tell(session, gate, [{ kind: "interrupt-failed", turn }])
+                : Effect.void;
+            }),
+          ),
         ),
         forkInSession,
       );
@@ -546,12 +565,12 @@ export const makeSessionHost = Effect.fnUntraced(function* (
         return exited?.session === session ? exited.words : undefined;
       }),
     nativeTurn: (turn) => Effect.sync(() => translator.nativeTurn(turn)),
-    interruptOrDefer: (turn) =>
+    interruptOrDefer: (turn, until?: number) =>
       lock.withPermits(1)(
         Effect.gen(function* () {
           yield* enqueue({ _tag: "input", input: { kind: "interrupt", turn } });
           const native = translator.nativeTurn(turn);
-          if (native === undefined) deferredInterrupts.add(turn);
+          if (native === undefined) deferredInterrupts.set(turn, until);
           return native;
         }),
       ),

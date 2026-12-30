@@ -1797,6 +1797,8 @@ export const RunEndCrew = Schema.Struct({
 export type RunEndCrew = typeof RunEndCrew.Type;
 
 export const RunEnded = event("RunEnded", {
+  /** Stop ended a prompt before its thread showed a saved exchange. */
+  recoverFirst: Schema.optionalKey(Schema.Literal(true)),
   /** A usage refusal names the credential used for that attempt when the driver identified it. */
   credentialFingerprint: Schema.optionalKey(Schema.String),
   runId: RunId,
@@ -1893,6 +1895,7 @@ export const HelpersTold = event("HelpersTold", {
 export const RunUnresponsive = event("RunUnresponsive", { runId: RunId, silentSince: Millis });
 export const RunResponsive = event("RunResponsive", { runId: RunId });
 export const ItemOpened = event("ItemOpened", {
+  primary: Schema.optionalKey(Schema.Boolean),
   runId: Schema.NullOr(RunId),
   itemId: ItemId,
   /** The driver's own key for the item, to match its later signals. */
@@ -1901,11 +1904,13 @@ export const ItemOpened = event("ItemOpened", {
   body: ItemBody,
 });
 export const ItemUpdated = event("ItemUpdated", {
+  primary: Schema.optionalKey(Schema.Boolean),
   runId: Schema.NullOr(RunId),
   itemId: ItemId,
   body: ItemBody,
 });
 export const ItemClosed = event("ItemClosed", {
+  primary: Schema.optionalKey(Schema.Boolean),
   runId: Schema.NullOr(RunId),
   itemId: ItemId,
   body: ItemBody,

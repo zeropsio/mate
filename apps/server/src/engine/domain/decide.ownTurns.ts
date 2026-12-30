@@ -126,7 +126,13 @@ export const steerOpened = (b: StepBuilder, turn: TurnHandle): RunId | undefined
  */
 export const waitingMessage = (b: StepBuilder): RunRecord | undefined => {
   const session = b.state.session;
-  if (session === null || !session.capabilities.steer || b.state.closing !== null) return;
+  if (
+    session === null ||
+    !session.capabilities.steer ||
+    b.state.closing !== null ||
+    b.state.recovery
+  )
+    return;
   const first = activeRun(b.state);
   if (first?.state !== "admitted" || misfit(b.state, session, first) !== null) return;
   if (onAnothersLogin(session, first)) return;

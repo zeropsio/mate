@@ -17,6 +17,7 @@ import {
 import { changedOptionIds } from "@t3tools/shared/modelOptions";
 
 import {
+  activeRun,
   type ConversationState,
   crewCarriesOn,
   modeFor,
@@ -118,13 +119,42 @@ export const cancelIdle = (b: StepBuilder): void => {
 export const mayKeepBusySession = (reason: SessionCloseReason): boolean =>
   reason === "idle" || reason === "tools";
 
+const STOP_GRACE_MS = 45_000;
+export const STOP_LIMIT_MS = 60_000;
+
+export const stopWakeId = (b: StepBuilder, run: RunRecord) =>
+  deriveWakeId(b.state.conversationId, "stop-deadline", `${run.id}/${run.sessionId}`);
+
+export const armStop = (b: StepBuilder, run: RunRecord, closing = false): void => {
+  if (run.stopAsked === null) return;
+  b.emit({
+    _tag: "WakeArmed",
+    wakeId: stopWakeId(b, run),
+    kind: "stop-deadline",
+    dueAt: run.stopAsked.at + (closing ? STOP_LIMIT_MS : STOP_GRACE_MS),
+    cron: null,
+    principal: ENGINE,
+    joins: run.id,
+    text: null,
+  });
+};
+
 /** Asks the session to close; nothing goes into it until it has. */
 export const closeSession = (b: StepBuilder, reason: SessionCloseReason): void => {
   const { session, closing } = b.state;
   if (session === null) return;
   if (closing !== null && !(reason === "signed-out" && mayKeepBusySession(closing.reason))) return;
+  const run = activeRun(b.state);
+  const stopping = run?.sessionId === session.id && run.stopAsked !== null ? run : undefined;
+  if (stopping !== undefined) armStop(b, stopping, true);
   const effect = b.effect("session.close", session.id, session.closeAttempts + 1, null, {
     sessionId: session.id,
+    ...(stopping?.stopAsked
+      ? {
+          until: stopping.stopAsked.at + STOP_LIMIT_MS,
+          generation: session.generation ?? b.state.threadGeneration,
+        }
+      : {}),
     reason,
   });
   b.emit({ _tag: "SessionClosing", sessionId: session.id, reason, effectId: effect });

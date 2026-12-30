@@ -51,6 +51,12 @@ const helper = signal({
   title: "Explore",
 });
 const interrupted = ended(1, { kind: "interrupted" });
+const afterStop = [
+  at(5, interrupted),
+  at(6, prepared(2)),
+  at(6, opened(2, { session: "s2" })),
+  at(6, sent(2)),
+];
 const interruptFailed = settled(r(1), "provider.interrupt", { kind: "failed", reason: "no turn" });
 /** A Stop whose control drew the message behind the turn as waiting. */
 const listing = (seen: number): Command => ({
@@ -135,24 +141,21 @@ const STATES: ReadonlyArray<readonly [name: string, before: Steps, seen?: number
     [...running, told("answer"), at(5, ended(1)), ...begun(2, 6)],
   ],
   ["it ended, a brief now runs", [...running, brief, at(5, ended(1)), ...begun(2, 6)]],
-  [
-    "it was stopped, a Mate's message now runs",
-    [...running, told("ask"), stop(), at(5, interrupted), ...begun(2, 6)],
-  ],
+  ["it was stopped, a Mate's message now runs", [...running, told("ask"), stop(), ...afterStop]],
   ...(["ask", "answer"] as const).map(
     (kind) =>
       [
         `it was stopped by a Stop that listed a Mate's ${kind}, which now runs`,
-        [...running, told(kind), at(2, listing(1)), at(5, interrupted), ...begun(2, 6)],
+        [...running, told(kind), at(2, listing(1)), ...afterStop],
       ] as const,
   ),
   [
     "it was stopped by a Stop that listed a brief, which now runs",
-    [...running, brief, at(2, listing(1)), at(5, interrupted), ...begun(2, 6)],
+    [...running, brief, at(2, listing(1)), ...afterStop],
   ],
   [
     "it was stopped, words written after the Stop now run",
-    [...running, stop(), at(1, send("instead")), at(5, interrupted), ...begun(2, 6)],
+    [...running, stop(), at(1, send("instead")), ...afterStop],
   ],
   ["it ended eighteen turns ago", [...running, at(5, ended(1)), ...longAgo]],
   ["it ended eighteen turns ago, a shell of an older one now woke the agent", shellLongAgo, 3],

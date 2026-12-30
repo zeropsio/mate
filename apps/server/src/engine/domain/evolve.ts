@@ -208,9 +208,56 @@ const helpersAtWork = (state: ConversationState): ReadonlyArray<string | null> =
       : [],
   );
 
+/** Older events have no turn attribution when two turns shared a run. */
+const savedExchange = (state: ConversationState, event: KnownEngineEvent): boolean => {
+  if (
+    event._tag !== "ItemOpened" &&
+    event._tag !== "ItemUpdated" &&
+    event._tag !== "ItemClosed" &&
+    event._tag !== "RequestOpened"
+  )
+    return false;
+  const run = event.runId === null ? undefined : state.runs[event.runId];
+  if (
+    !run ||
+    run.maintenance ||
+    run.state === "ended" ||
+    run.turn === null ||
+    run.sessionId !== state.session?.id ||
+    state.session.generation !== state.threadGeneration ||
+    (run.sendAttempts === 0 && run.personBody?.delivery.state !== "steered")
+  )
+    return false;
+  if (event._tag === "RequestOpened")
+    return (
+      event.byHelper !== true &&
+      event.parks === run.turn &&
+      (event.ask.kind === "approval" || event.ask.kind === "question")
+    );
+  if (event.primary === false || (event.primary === undefined && run.filed?.length)) return false;
+  const item = event._tag === "ItemOpened" ? event : state.items[event.itemId];
+  if (
+    event._tag === "ItemClosed" &&
+    event.primary === undefined &&
+    item?.body.kind === "note" &&
+    event.body.kind === "note" &&
+    item.body.text === event.body.text
+  )
+    return false;
+  return (
+    item?.runId === run.id &&
+    item.key !== null &&
+    item.by.kind === "mate" &&
+    event.body.kind === "note" &&
+    event.body.text.trim() !== ""
+  );
+};
+
 export const evolve = (previous: ConversationState, event: EngineEvent): ConversationState => {
   const state: ConversationState = { ...previous, headSeq: event.seq, observedAt: event.at };
   if (event._tag === "Unknown") return state;
+  if (state.savedGeneration !== state.threadGeneration && savedExchange(state, event))
+    return evolveKnown({ ...state, savedGeneration: state.threadGeneration }, event);
   return evolveKnown(state, event);
 };
 
@@ -570,6 +617,24 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         waitingOn: null,
         awaitsMessage: false,
       }));
+      let recovery: Partial<ConversationState> = {};
+      if (event.recoverFirst === true) {
+        const prior = folded?.recoveredHistory ?? state.recovery;
+        const items = [
+          ...(prior?.items ?? []),
+          ...(folded?.folded.map((message) => message.itemId) ?? []),
+          ...(trigger?.kind === "person" ? [trigger.itemId] : []),
+        ];
+        recovery = {
+          threadGeneration: state.threadGeneration + 1,
+          context: null,
+          lastNativeRef: null,
+          rotatingFrom: null,
+          rotation: null,
+          brief: "due",
+          recovery: { runId: event.runId, items },
+        };
+      }
       const all = [...state.endedRuns.filter((id) => id !== event.runId), event.runId];
       const needed = new Set([...goneOnWith(ended, event.runId), ...helpersAtWork(ended)]);
       // A queue can fold more runs than the history keeps before the next turn even starts.
@@ -608,6 +673,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         activeRunId: state.activeRunId === event.runId ? null : state.activeRunId,
         endedRuns: all.filter((id) => !dropped.has(id)),
         context: event.context === undefined ? state.context : event.context,
+        ...recovery,
         usageLimit:
           event.end.kind === "usage-limit"
             ? { at: event.at, credentialFingerprint: event.credentialFingerprint ?? null }
@@ -627,12 +693,13 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         {
           ...state,
           // The brief it began with went with it: the next session reads the record into one anew.
+          recovery: state.runs[event.runId]?.recoveredHistory ?? state.recovery ?? null,
           brief: state.runs[event.runId]?.briefed === true ? "due" : (state.brief ?? null),
           queue: [event.runId, ...state.queue.filter((id) => id !== event.runId)],
           activeRunId: state.activeRunId === event.runId ? null : state.activeRunId,
         },
         event.runId,
-        ({ briefed: _given, ...run }) => ({
+        ({ briefed: _given, recoveredHistory: _history, ...run }) => ({
           ...run,
           state: RUN_MOVES.RunRequeued.to,
           sessionId: null,
@@ -1049,6 +1116,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return {
         ...state,
         session: {
+          generation: state.threadGeneration,
           id: event.sessionId,
           driver: event.driver,
           requestedModel: event.requestedModel,
@@ -1067,12 +1135,16 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         brief:
           event.brief === undefined
             ? (state.brief ?? null)
-            : event.brief === ""
+            : event.brief === "" && !state.recovery
               ? null
               : { text: event.brief },
       };
     case "BriefGiven":
-      return withRun({ ...state, brief: null }, event.runId, (run) => ({ ...run, briefed: true }));
+      return withRun({ ...state, brief: null, recovery: null }, event.runId, (run) => ({
+        ...run,
+        briefed: true,
+        ...(state.recovery ? { recoveredHistory: state.recovery } : {}),
+      }));
     case "SessionClosed":
       return {
         ...state,
@@ -1100,6 +1172,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         context: event.fresh ? null : state.context,
         // Read loosely: a snapshot from before the session's task was kept carries none.
         sessionTask: event.fresh ? null : (state.sessionTask ?? null),
+        ...(event.reason === "task" && state.recovery ? { brief: null, recovery: null } : {}),
       };
     case "AgentAssigned": {
       // The agent's own model, none included: null runs its driver's default. Another instance or

@@ -30,7 +30,13 @@ import {
   runPending,
   rearmLostWork,
 } from "./decide.lostWork.ts";
-import { idleWakeId, closeSession } from "./decide.sessions.ts";
+import {
+  idleWakeId,
+  closeSession,
+  sessionClosed,
+  stopWakeId,
+  STOP_LIMIT_MS,
+} from "./decide.sessions.ts";
 import {
   continuationOff,
   queueCutWork,
@@ -39,7 +45,13 @@ import {
   resumesUnheard,
   usageWakeResumes,
 } from "./decide.queue.ts";
-import { WATCHDOG_SILENCE_MS, admitNext, armWatchdog, actsForSomeone } from "./decide.runs.ts";
+import {
+  WATCHDOG_SILENCE_MS,
+  endRun,
+  admitNext,
+  armWatchdog,
+  actsForSomeone,
+} from "./decide.runs.ts";
 
 const nextCronTime = (expression: string, now: number): number => {
   const parsed = Cron.parse(expression);
@@ -53,8 +65,8 @@ export const armWake = (b: StepBuilder, command: Extract<Command, { _tag: "ArmWa
   const cronNext = cron === null ? undefined : nextCronTime(cron, b.now);
   const dueAt = command.dueAt ?? cronNext;
   if (dueAt === undefined) throw new Rejected("invalid-wake", "a wake needs a due time or a cron");
-  if (command.kind === "watchdog")
-    throw new Rejected("invalid-wake", "the watchdog is the engine's");
+  if (command.kind === "watchdog" || command.kind === "stop-deadline")
+    throw new Rejected("invalid-wake", "Only the engine can arm this wake.");
   const id = deriveWakeId(b.state.conversationId, command.kind, command.key);
   if (command.rearm === true && b.state.wakes[id] === undefined)
     throw new Rejected("wake-not-armed", "it fired or was cancelled since");
@@ -79,7 +91,7 @@ export const wakeFired = (
 ) => {
   const wake = b.state.wakes[id];
   if (wake === undefined) throw new Rejected("wake-not-armed");
-  if (armedSeq !== undefined && armedSeq !== wake.armedSeq) {
+  if ((armedSeq !== undefined || wake.kind === "stop-deadline") && armedSeq !== wake.armedSeq) {
     throw new Rejected("wake-not-armed", "armed again since");
   }
   b.emit({ _tag: "WakeFired", wakeId: id, dueAt: wake.dueAt });
@@ -98,6 +110,23 @@ export const wakeFired = (
     });
   }
   switch (wake.kind) {
+    case "stop-deadline": {
+      const run = wake.joins === null ? undefined : b.state.runs[wake.joins];
+      if (
+        !run?.stopAsked ||
+        run.id !== b.state.activeRunId ||
+        run.sessionId === null ||
+        stopWakeId(b, run) !== id
+      )
+        return;
+      if (b.state.session?.id === run.sessionId && b.state.closing === null) {
+        closeSession(b, "stop");
+        if (b.now < run.stopAsked.at + STOP_LIMIT_MS) return;
+      }
+      endRun(b, run, { kind: "stopped", by: run.stopAsked.by }, "inferred-from-close");
+      if (b.state.session?.id === run.sessionId) sessionClosed(b, run.sessionId, "stop");
+      return admitNext(b);
+    }
     case "watchdog":
       return watchdogFired(b, wake);
     // The agent's own turn never came: the conversation is at rest.

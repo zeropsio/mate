@@ -88,6 +88,7 @@ export type TurnOutcome =
  * never on whatever run is active; a signal for a turn the engine does not know is dropped.
  */
 export type ProviderSignal =
+  | { readonly kind: "interrupt-failed"; readonly turn: TurnHandle }
   | {
       readonly kind: "turn-started";
       readonly openedAt?: number;
@@ -119,6 +120,7 @@ export type ProviderSignal =
     }
   | {
       readonly kind: "item-closed";
+      readonly synthetic?: true;
       readonly turn: TurnHandle;
       readonly key: string;
       readonly by?: ItemActor;

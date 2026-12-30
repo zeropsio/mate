@@ -37,6 +37,7 @@ import { ProviderService } from "../../provider/Services/ProviderService.ts";
 import { DRIVER_CAPABILITIES } from "../bridge/capabilities.ts";
 import type { BridgeDriver } from "../bridge/spi3.ts";
 import { Conversations } from "../Conversations.ts";
+import type { StopRecovery } from "../domain/state.ts";
 import { readBrief } from "../read/brief.ts";
 import type { SessionOpenedValue } from "../domain/decide.effects.ts";
 import { effectSettledCommandId } from "../domain/ids.ts";
@@ -69,6 +70,7 @@ interface Payload {
   readonly runtimeMode?: RuntimeMode;
   /** Another agent took the conversation over: brief it on the record. */
   readonly brief?: boolean;
+  readonly recovery?: StopRecovery;
 }
 
 const ENGINE = { kind: "engine" } as const;
@@ -160,7 +162,9 @@ export const makeSessionOpen = Effect.gen(function* () {
           return { _tag: "Retry", reason: setup.message, patient: true } as const;
         // Read before the session starts: a read that fails leaves no session open behind it.
         const brief =
-          payload.brief === true ? yield* readBrief(sql, row.conversationId) : undefined;
+          payload.brief === true
+            ? yield* readBrief(sql, row.conversationId, payload.recovery)
+            : undefined;
         const left = (yield* provider.listSessions()).some(
           (candidate) =>
             String(candidate.threadId) === host.thread && candidate.status !== "closed",

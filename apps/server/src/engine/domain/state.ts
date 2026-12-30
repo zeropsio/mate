@@ -77,7 +77,13 @@ export interface HelperDrawn {
   readonly helpers: ReadonlyArray<string>;
 }
 
+export interface StopRecovery {
+  readonly runId: RunId;
+  readonly items: ReadonlyArray<ItemId>;
+}
+
 export interface RunRecord {
+  readonly recoveredHistory?: StopRecovery;
   readonly id: RunId;
   readonly ordinal: number;
   /** Sequence of its `RunQueued`. */
@@ -507,6 +513,7 @@ export interface HeldWake {
 }
 
 export interface SessionRecord {
+  readonly generation?: number;
   readonly id: SessionId;
   readonly driver: string;
   /** The model the engine asked for when it opened: what fit compares. */
@@ -565,6 +572,8 @@ export interface ConversationState {
    * starts fresh on a thread of its own.
    */
   readonly threadGeneration: number;
+  readonly savedGeneration?: number;
+  readonly recovery?: StopRecovery | null;
   readonly nextRunOrdinal: number;
   readonly runs: Readonly<Record<string, RunRecord>>;
   /** Queued runs, oldest first. */

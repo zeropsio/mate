@@ -282,6 +282,8 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
       if (failure !== null) {
         const undelivered = outcome.kind === "failed" ? outcome.undelivered : undefined;
         if (undelivered === true && sendsAgain(b, run, failure)) return;
+        if (undelivered !== true && run.stopAsked !== null && b.state.session?.id === run.sessionId)
+          return closeSession(b, "stop");
         const refused = undelivered === undefined || undelivered === true;
         endRun(
           b,
@@ -321,11 +323,10 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
     case "provider.interrupt":
       // The interrupt's acknowledgement is not the turn's end: the run stays until its own turn
       // ends. An interrupt that failed reached nobody, and the turn may still work: the Stop closes
-      // its session, whose close ends the run. One that timed out may still land, so the run waits
-      // on its turn (or a second Stop).
+      // its session, whose close ends the run.
       // A turn asleep on a dismissed question the engine could not end this way goes with its session.
       if (failure !== null && asleep(b.state, run)) return closeSession(b, "closed");
-      if (failure !== null && !timedOut && run.stopAsked !== null && isLive(run)) {
+      if (failure !== null && run.stopAsked !== null && isLive(run)) {
         if (b.state.session?.id === run.sessionId) return closeSession(b, "stop");
         endRun(b, run, { kind: "stopped", by: run.stopAsked.by }, "stop-asked");
         admitNext(b);
@@ -362,7 +363,7 @@ const sessionCloseSettled = (
   closing: ConversationState["closing"],
   outcome: EffectOutcome,
 ): void => {
-  if (closing === null) return admitNext(b);
+  if (closing === null) return;
   const kept =
     mayKeepBusySession(closing.reason) &&
     outcome.kind === "ok" &&

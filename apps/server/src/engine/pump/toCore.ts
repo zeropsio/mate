@@ -368,6 +368,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
           item.closed = true;
           signals.push({
             kind: "item-closed",
+            ...(signal.status === "cut" ? { synthetic: true as const } : {}),
             turn: item.turn,
             key: signal.item,
             by: item.by,
@@ -557,6 +558,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
       const { body, detail } = engineBody(item, now);
       closes.push({
         kind: "item-closed",
+        synthetic: true,
         turn: item.turn,
         key,
         by: item.by,

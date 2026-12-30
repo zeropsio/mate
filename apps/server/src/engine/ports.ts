@@ -169,6 +169,7 @@ export class PicturesRefused extends Data.TaggedError("PicturesRefused")<{
 export class MessagePictures extends Context.Service<
   MessagePictures,
   {
+    readonly path?: (conversation: ConversationId, attachment: ChatAttachment) => string | null;
     readonly claim: (
       conversation: ConversationId,
       attachments: ReadonlyArray<ChatAttachment | UploadChatImageAttachment>,

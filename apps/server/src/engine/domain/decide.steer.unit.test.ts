@@ -1123,3 +1123,49 @@ it("ED-SELFNOTFOLDED: A turn the agent opens itself while the person's messages 
     joins: r(1),
   });
 });
+
+// witness: apps/server/src/engine/domain/decide.steer.ts | if (run.stopAsked !== null || b.state.closing !== null) → if (b.state.closing !== null)
+it("ED-STOP-UNSENT: A picture sent during Stop waits for its own turn and a pending admission never turns into a read", () => {
+  const picture = {
+    _tag: "Steer",
+    runId: r(1),
+    text: "later",
+    attachments: [steeredPicture],
+  } as const;
+  const other: Principal = { kind: "person", subject: "other" };
+  const moved = play([
+    ...runningWithPictureSteer,
+    picture,
+    { command: { _tag: "Requeue", itemId: `${r(1)}/i/2` }, by: { kind: "engine" } },
+    stop(),
+    restarted,
+  ] as never);
+  expect(moved.state.runs[r(2)]?.personBody).toMatchObject({
+    attachments: [steeredPicture],
+    delivery: { state: "refused" },
+  });
+  expect(moved.state.activeRunId).toBeNull();
+  expect(moved.state.recovery?.items).toEqual([message(1)]);
+  const steps = [...runningWithPictureSteer, stop(), { command: picture, by: other }];
+  expect(play(steps).decision).toMatchObject({ rejection: { reason: "run-not-running" } });
+  const queued = play([
+    ...steps,
+    { command: send("later", { attachments: [steeredPicture] }), by: other },
+    restarted,
+  ]);
+  expect(queued.state.runs[r(2)]).toMatchObject({
+    state: "admitted",
+    principal: other,
+    personBody: { attachments: [steeredPicture], delivery: { state: "queued" } },
+  });
+  const own = play([
+    ...idle,
+    send("unsent", { attachments: [steeredPicture] }),
+    selfTurn(),
+    stop(2),
+    restarted,
+    prepared(2),
+  ]);
+  expect(own.state.runs[r(2)]?.personBody?.delivery.state).toBe("refused");
+  expect(own.effects).toEqual([]);
+});

@@ -49,6 +49,7 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
   const run = b.state.runs[command.runId];
   if (run === undefined) throw new Rejected("unknown-run");
   if (run.state !== "running" && run.state !== "waiting") throw new Rejected("run-not-running");
+  if (run.stopAsked !== null || b.state.closing !== null) throw new Rejected("run-not-running");
   applyTurnSettings(b, command.settings);
   const attachments = command.attachments ?? [];
   const session = steerSession(b.state, run, attachments);

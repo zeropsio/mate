@@ -8,6 +8,8 @@
  *
  * @module engine/effects/shared
  */
+import * as Option from "effect/Option";
+import * as Clock from "effect/Clock";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import type { EffectOutcome } from "@t3tools/contracts";
@@ -34,8 +36,17 @@ export const failed = (
  * `timed-out`). Interruptible inside the worker's uninterruptible run, so neither the bound nor a
  * server stopping ever waits on a wedged call.
  */
-export const bounded = <A, E, R>(call: Effect.Effect<A, E, R>) =>
-  Effect.interruptible(Effect.timeoutOption(call, PROVIDER_CALL_BOUND_MS));
+export const bounded = <A, E, R>(call: Effect.Effect<A, E, R>, until?: number) =>
+  Effect.interruptible(
+    Effect.gen(function* () {
+      const remaining =
+        until === undefined
+          ? PROVIDER_CALL_BOUND_MS
+          : Math.max(0, until - (yield* Clock.currentTimeMillis));
+      if (remaining === 0) return Option.none<A>();
+      return yield* Effect.timeoutOption(call, remaining);
+    }),
+  );
 
 export const timedOut: HandlerResult = done({ kind: "timed-out", after: PROVIDER_CALL_BOUND_MS });
 

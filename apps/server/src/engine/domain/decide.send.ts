@@ -27,7 +27,13 @@ import { calledWith, toldWith } from "./told.ts";
 import { ENGINE_ACTOR, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { sleepingTurn } from "./decide.asleep.ts";
 import { workLives } from "./decide.lostWork.ts";
-import { anotherSigner, turnDueWakeId, closeSession } from "./decide.sessions.ts";
+import {
+  anotherSigner,
+  turnDueWakeId,
+  closeSession,
+  armStop,
+  STOP_LIMIT_MS,
+} from "./decide.sessions.ts";
 import { cutWork, queueRun, sayAgain } from "./decide.queue.ts";
 import { admitNext, endRun, actsForSomeone, refuseAnothers } from "./decide.runs.ts";
 import { applyTurnSettings, refuseOverWork } from "./decide.settings.ts";
@@ -574,6 +580,7 @@ export const stop = (
   if (run.state === "sending" && run.unresponsiveSince !== null && session?.id === run.sessionId) {
     askStop(b, run);
     if (b.state.closing === null) closeSession(b, "stop");
+    else armStop(b, b.run(run.id), true);
     return;
   }
   const effect = b.effect("provider.interrupt", run.id, 1, run.id, {
@@ -581,19 +588,21 @@ export const stop = (
     sessionId: run.sessionId,
     turn: run.turn,
     providerTurnId: run.providerTurnId,
+    until: b.now + STOP_LIMIT_MS,
   });
   askStop(b, run, effect);
   // One Stop stops what the turn started too: its helpers and shells live in its session, which
   // closes with the Stop — beside the interrupt, never behind it — unless the driver's own Stop
   // closes it (Claude: a close racing its interrupt could kill a first turn it never saved).
   if (
+    b.state.closing === null &&
     workLives(b.state) &&
     session !== null &&
     session.id === run.sessionId &&
     session.capabilities.stopClosesSession !== true
   ) {
     closeSession(b, "stop");
-  }
+  } else armStop(b, b.run(run.id), b.state.closing !== null);
 };
 
 /**

@@ -171,6 +171,12 @@ const reportIfDue = (
 
 const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal): void => {
   switch (signal.kind) {
+    case "interrupt-failed": {
+      const run = activeRun(b.state);
+      if (run?.stopAsked && run.sessionId === sessionId && run.turn === signal.turn)
+        closeSession(b, "stop");
+      return;
+    }
     case "turn-started": {
       const run = runOfTurn(b.state, signal.turn);
       if (run !== undefined) {
@@ -255,6 +261,15 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       const run = isLive(owner) ? awaken(b, owner, signal.turn) : owner;
       const by: ItemActor = open?.by ??
         (signal.kind === "item-updated" ? undefined : signal.by) ?? { kind: "mate" };
+      const primary =
+        signal.body.kind === "note"
+          ? {
+              primary:
+                signal.turn === run.turn &&
+                signal.afterEnd !== true &&
+                !(signal.kind === "item-closed" && signal.synthetic === true),
+            }
+          : {};
       let id = open?.id;
       if (id === undefined) {
         takeUpCompaction(b, run, by, signal.body);
@@ -264,11 +279,18 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
           runId: run.id,
           itemId: id,
           key: signal.key,
+          ...primary,
           by,
           body: signal.body,
         });
       } else if (!same && signal.kind !== "item-closed") {
-        b.emit({ _tag: "ItemUpdated", runId: open!.runId, itemId: id, body: signal.body });
+        b.emit({
+          _tag: "ItemUpdated",
+          runId: open!.runId,
+          itemId: id,
+          ...primary,
+          body: signal.body,
+        });
       }
       // What arrives after its run's end is filed closed, but for a call its helper still runs.
       if (
@@ -280,6 +302,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
           _tag: "ItemClosed",
           runId: run.id,
           itemId: id,
+          ...primary,
           body: run.end === null ? body : settledBody(body, run.end),
         });
       }
@@ -437,8 +460,12 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       // A turn filed under a run beside its own is not the run's: the run ends with its own.
       if (filedBeside(run, signal.turn)) return;
       if (signal.outcome.kind === "undelivered" && sendsAgain(b, run, signal.outcome.words)) return;
-      // A turn that ends before it was seen to start still started: the message reached the agent.
-      if (run.state === "sending") markStarted(b, run, null, signal.turn);
+      // A Stop can end a pending send before the agent takes it.
+      if (
+        run.state === "sending" &&
+        (run.stopAsked === null || signal.outcome.kind === "completed")
+      )
+        markStarted(b, run, null, signal.turn);
       const live = b.run(run.id);
       const end = turnEnd(live, signal.outcome, refusedBy(b, live), asleep(b.state, live));
       if (
@@ -697,7 +724,8 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         }
       }
       // The Stop holds for what the session never read too: none of it starts by itself.
-      sessionClosed(b, sessionId, run?.stopAsked ? "stop" : "exited");
+      if (b.state.session?.id === sessionId)
+        sessionClosed(b, sessionId, run?.stopAsked ? "stop" : "exited");
       // A run held for a setting the lost work stood against goes on a new session now.
       const admitted = activeRun(b.state);
       if (admitted?.state === "admitted") return dispatch(b, admitted);

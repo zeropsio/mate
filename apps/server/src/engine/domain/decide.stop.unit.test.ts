@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { Command, ProviderSignal } from "./command.ts";
 import {
+  atWork,
   ended,
   fired,
   opened,
@@ -202,7 +203,8 @@ it("ED-STOP-MEETS-LIMIT: A turn its person asked to stop that a usage limit ends
     ["signal", limitedSignal(false)],
     ["parked", limitedSignal(true)],
   ] as const) {
-    const scene = play([...running, stop(), limit]);
+    const scene = play([...running, atWork(), stop(), limit]);
+    expect(play([...running, stop(), limit]).effects).toMatchObject([{ kind: "session.close" }]);
     expect(scene.state.runs[r(1)]?.end, name).toMatchObject({ kind: "stopped" });
     expect(wakesOf(scene), name).not.toContain("usage-resume");
     expect(wakesOf(scene), name).not.toContain("usage-probe");
@@ -513,4 +515,80 @@ it("ED-STOPONE-REFUSED: A helper its driver would not stop runs on and is offere
     _tag: "Reject",
     rejection: { reason: "run-not-running" },
   });
+});
+
+const deadline = (steps: Parameters<typeof play>[0]) => {
+  const wake = Object.values(play(steps).state.wakes).find((w) => w.kind === "stop-deadline");
+  expect(wake?.joins).toBe(r(1));
+  return {
+    command: { _tag: "WakeFired", wakeId: wake!.id, armedSeq: wake!.armedSeq } as const,
+    at: wake!.dueAt,
+  };
+};
+
+// witness: apps/server/src/engine/domain/decide.sessions.ts | const STOP_GRACE_MS = 45_000; → const STOP_GRACE_MS = 60_000;
+it("ED-STOP-BOUND: A single Stop gives the agent 45 seconds and ends the run within a minute even if the interrupt or close never answers", () => {
+  for (const replies of [
+    [],
+    [settled(r(1), "provider.interrupt", { kind: "ok" })],
+    [settled(r(1), "provider.interrupt", { kind: "ok", value: { deferred: true } })],
+  ]) {
+    const asked = [...running, stop(), ...replies];
+    const fire = deadline(asked);
+    expect(fire.at).toBe(T0 + 45_000);
+    const closing = [...asked, fire];
+    expect(play(closing).effects).toMatchObject([
+      { kind: "session.close", payload: { until: T0 + 60_000, generation: 1 } },
+    ]);
+    const expire = deadline(closing);
+    expect(expire.at).toBe(T0 + 60_000);
+    const done = play([...closing, expire]);
+    expect(done.state.runs[r(1)]?.end?.kind).toBe("stopped");
+    expect(done.state.session).toBeNull();
+    expect(done.state.activeRunId).toBeNull();
+  }
+  for (const failure of [
+    settled(r(1), "provider.interrupt", { kind: "timed-out", after: 100 }),
+    signal({ kind: "interrupt-failed", turn: T(1) }),
+  ]) {
+    expect(play([...running, stop(), failure]).effects).toMatchObject([{ kind: "session.close" }]);
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (deadline !== undefined) → if (deadline !== undefined && source !== "inferred-from-restart")
+it("ED-STOP-FENCE: A second Stop closes once and an old deadline cannot stop the next run after a turn ends or the server restarts", () => {
+  const asked = [...running, stop(), send("next")];
+  const fire = deadline(asked);
+  const twice = [...asked, stop(1)];
+  expect(deadline([...twice, fire])).toEqual(deadline(twice));
+  const boot: Command = { _tag: "Recovered", bootId: "boot" as never, cutEffects: [] };
+  const closed = settled("s1", "session.close", { kind: "ok" });
+  for (const end of [
+    [boot],
+    [fire, boot],
+    [stop(1), fire, closed],
+    [ended(1, { kind: "interrupted" })],
+    [fire, deadline([...asked, fire])],
+  ]) {
+    const steps = [...asked, ...end];
+    expect(Object.values(play(steps).state.wakes).some((w) => w.kind === "stop-deadline")).toBe(
+      false,
+    );
+    const next = play([
+      ...steps,
+      prepared(2),
+      opened(2, { session: "s2" }),
+      sent(2),
+      fire,
+      closed,
+      settled(r(1), "provider.interrupt", { kind: "failed", reason: "late" }),
+    ]);
+    expect(next.log.filter((e) => e._tag === "SessionClosing").length).toBeLessThanOrEqual(1);
+    expect(next.log.filter((e) => e._tag === "RunEnded")).toHaveLength(1);
+    expect(next.state.runs[r(2)]).toMatchObject({
+      state: "running",
+      sessionId: "s2",
+      stopAsked: null,
+    });
+  }
 });

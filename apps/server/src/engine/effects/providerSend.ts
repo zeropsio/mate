@@ -15,6 +15,7 @@
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Option from "effect/Option";
 import type {
   ChatAttachment,
@@ -29,8 +30,10 @@ import { DesignCopies } from "../../spi/designCopies.ts";
 import type { SendMode, SessionId } from "../bridge/spi3.ts";
 import type { EffectHandler } from "../outbox/EffectWorker.ts";
 import type { EffectRow } from "../outbox/EffectOutbox.ts";
+import { MateServing, MessagePictures, TurnsAsked } from "../ports.ts";
 import { Conversations } from "../Conversations.ts";
-import { MateServing, TurnsAsked } from "../ports.ts";
+import type { StopRecovery } from "../domain/state.ts";
+import { readStopped, stoppedHistory } from "../read/brief.ts";
 import { TurnPump } from "../pump/TurnPump.ts";
 import {
   failed,
@@ -49,6 +52,8 @@ const CALL_ANSWER_BOUND = "5 seconds";
 
 interface SendPayload {
   readonly runId: string;
+  readonly recovery?: StopRecovery;
+  readonly summary?: string;
   readonly sessionId: string;
   readonly turn: string;
   readonly text: string;
@@ -93,6 +98,7 @@ export const makeDeliver = Effect.gen(function* () {
       readonly session: string;
       readonly turn: TurnHandle;
       readonly mode: SendMode;
+      readonly history?: string;
       readonly text: string;
       readonly attachments: ReadonlyArray<ChatAttachment>;
       readonly modelSelection?: ModelSelection | undefined;
@@ -119,7 +125,7 @@ export const makeDeliver = Effect.gen(function* () {
     // Its copy of each design the words name stands before they go, and the words name the copy:
     // the agent draws there.
     const answer = copies._tag === "Some" ? yield* copies.value.answer : undefined;
-    const { text, said } =
+    const { text: own, said } =
       answer === undefined
         ? { text: input.text, said: Effect.void }
         : yield* answer.beforeWords(
@@ -146,7 +152,17 @@ export const makeDeliver = Effect.gen(function* () {
           words: "The server could not record who asked for this turn. It sent nothing.",
         };
     }
+    // Admission and preparing the files can outlast the turn they serve.
+    const state = yield* conversations.state(row.conversationId);
+    if (
+      state.session?.id !== input.session ||
+      state.closing !== null ||
+      (row.runId !== null &&
+        (state.activeRunId !== row.runId || state.runs[row.runId]?.stopAsked !== null))
+    )
+      return { live: false as const, words: NO_LIVE_SESSION };
     const evidence = yield* host.beginSend(input.turn, input.mode);
+    const text = input.history ? `${input.history}\n\n${own}` : own;
     const trimmed = text.trim();
     const call = yield* host.forkInSession(
       provider
@@ -196,6 +212,8 @@ export const makeDeliver = Effect.gen(function* () {
 
 export const makeProviderSend = Effect.gen(function* () {
   const deliver = yield* makeDeliver;
+  const sql = yield* SqlClient.SqlClient;
+  const pictures = yield* Effect.serviceOption(MessagePictures);
 
   const send: EffectHandler = {
     kind: "provider.send",
@@ -203,7 +221,18 @@ export const makeProviderSend = Effect.gen(function* () {
       Effect.gen(function* () {
         const payload = row.payload as SendPayload;
         const turn = payload.turn as TurnHandle;
+        const history = payload.recovery
+          ? stoppedHistory(
+              yield* readStopped(sql, row.conversationId, payload.recovery),
+              (attachment) =>
+                Option.isSome(pictures)
+                  ? (pictures.value.path?.(row.conversationId, attachment) ?? null)
+                  : null,
+              payload.summary,
+            )
+          : "";
         const sent = yield* deliver(row, {
+          history,
           session: payload.sessionId,
           turn,
           mode: "new",

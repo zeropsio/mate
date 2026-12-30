@@ -1,8 +1,12 @@
-import { ItemBody } from "@t3tools/contracts";
+import { it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
+import { ConversationId, RunId, ItemId, ItemBody } from "@t3tools/contracts";
+import { engineDatabase } from "../testing/fixtures.ts";
 import { escapePictureWords } from "@t3tools/shared/composerPictures";
 import * as Schema from "effect/Schema";
-import { expect, it } from "vite-plus/test";
-import { BRIEF_MAX, briefLine, briefOf } from "./brief.ts";
+import { expect } from "vite-plus/test";
+import { BRIEF_MAX, briefLine, briefOf, readBrief, readStopped, stoppedHistory } from "./brief.ts";
 
 const decodeBody = Schema.decodeUnknownSync(ItemBody);
 const person = (text: string, state = "delivered") =>
@@ -88,3 +92,53 @@ it("RS32: A brief omits tool arguments so the next agent does not repeat an earl
   expect(brief).not.toContain("Co-Authored-By");
   expect(brief).not.toContain("http-server");
 });
+
+// witness: apps/server/src/engine/read/brief.ts | body.delivery.state === "unknown" || → false ||
+it.effect(
+  "RS-STOP-BRIEF: A stopped picture and folded words survive the history limits once, without an unread steer or uncertain message",
+  () =>
+    Effect.gen(function* () {
+      expect(briefLine(person("uncertain", "unknown"))).toBeNull();
+      const sql = yield* SqlClient.SqlClient;
+      const conversation = ConversationId.make("chat");
+      const recovery = {
+        runId: RunId.make("r"),
+        items: [ItemId.make("picture"), ItemId.make("words")],
+      };
+      const long = "do this ".repeat(4000);
+      const picture = {
+        type: "image",
+        id: "img-s",
+        name: "screen.png",
+        mimeType: "image/png",
+        sizeBytes: 2048,
+      };
+      const original = { ...picture, type: "file", id: "original", name: "original.png" };
+      const rows = [
+        ["picture", { ...person(""), attachments: [picture, original] }],
+        ["words", person(long)],
+        ["unread", { ...person("ignore"), delivery: { state: "steered", at: 1, unread: "waits" } }],
+        ["moved", { ...person("moved"), movedTo: "elsewhere" }],
+      ] as const;
+      yield* sql`INSERT INTO engine_conversation (conversation_id,head_seq,updated_at) VALUES ('chat',1,1)`;
+      for (const [index, [id, body]] of rows.entries()) {
+        yield* sql`INSERT INTO engine_item (item_id,conversation_id,run_id,kind,state,by_json,body_json,opened_seq,rev,at)
+          VALUES (${id},'chat','r','person','closed','{}',${JSON.stringify(body)},${index + 1},1,1)`;
+      }
+      expect(yield* readBrief(sql, conversation, recovery)).toBe("");
+      yield* sql`WITH RECURSIVE n(i) AS (SELECT 10 UNION ALL SELECT i+1 FROM n WHERE i<820)
+        INSERT INTO engine_item (item_id,conversation_id,run_id,kind,state,by_json,body_json,opened_seq,rev,at)
+        SELECT 'n'||i,'chat','other','note','closed','{}',${JSON.stringify(note("later"))},i,1,1 FROM n`;
+      const stopped = yield* readStopped(sql, conversation, recovery);
+      expect(stopped).toMatchObject([{ attachments: [picture, original] }, { text: long }]);
+      const history = stoppedHistory(stopped, (file) => `/saved/${file.name}`);
+      expect(history).toContain("Picture 1's original");
+      expect(history).toContain("/saved/original.png");
+      expect(stoppedHistory(stopped, () => null)).not.toContain("saved at");
+      expect(history).toContain("Picture 1");
+      expect(history).toContain("/saved/screen.png");
+      expect(history.split(long)).toHaveLength(2);
+      expect(history).not.toContain("ignore");
+      expect(history).not.toContain("moved");
+    }).pipe(Effect.provide(engineDatabase())),
+);

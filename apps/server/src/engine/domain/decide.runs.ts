@@ -53,6 +53,8 @@ import {
   endTurnDue,
   cancelIdle,
   closeSession,
+  sessionClosed,
+  stopWakeId,
   endStaleTools,
   expectAgentTurn,
   holdForWriting,
@@ -336,6 +338,12 @@ export const dispatch = (b: StepBuilder, run: RunRecord, kept = false): void => 
       turn: run.id,
       text,
       attachments: files.filter(isSent),
+      ...(b.state.recovery && told.hearsWhere(run)
+        ? {
+            recovery: b.state.recovery,
+            summary: b.state.brief && b.state.brief !== "due" ? b.state.brief.text : "",
+          }
+        : {}),
       ...(selection === null ? {} : { modelSelection: selection }),
       ...(run.interactionMode === "default" ? {} : { interactionMode: run.interactionMode }),
       // Whose words the turn answers: the designs tell a person what of hers a turn she did not ask
@@ -399,6 +407,7 @@ const openWith = (state: ConversationState, run?: RunRecord) => {
     ...(rotation === null ? {} : { fresh: rotation.fresh, seed: rotation.seed }),
     // Another agent took the conversation over: its session reads the record into a brief.
     ...(state.brief === "due" ? { brief: true } : {}),
+    ...(state.recovery ? { recovery: state.recovery } : {}),
   };
 };
 
@@ -430,6 +439,7 @@ export const prepareSession = (b: StepBuilder): void => {
 const withBrief = (b: StepBuilder, run: RunRecord, text: string): string => {
   const brief = b.state.brief ?? null;
   if (brief === null || brief === "due" || !told.hearsWhere(run)) return text;
+  if (b.state.recovery) return text;
   return `${brief.text}\n\n${text}`;
 };
 
@@ -638,6 +648,24 @@ export const endRun = (
     updatePerson(b, run, said, undefined, goes === "crew" || said === "refused" ? goes : undefined);
   }
   if (stopped) forgetUndrawn(b, "the person stopped its run");
+  const recoverFirst =
+    stopped &&
+    run.sessionId !== null &&
+    run.sendAttempts > 0 &&
+    (run.state !== "sending" || unsent !== "refused") &&
+    b.state.savedGeneration !== (b.state.session?.generation ?? b.state.threadGeneration);
+  // A turn can end before the driver exits. Nothing else can use its unsaved thread.
+  if (
+    recoverFirst &&
+    b.state.session?.id === run.sessionId &&
+    source !== "inferred-from-close" &&
+    source !== "inferred-from-restart" &&
+    source !== "inferred-from-crash"
+  )
+    closeSession(b, "stop");
+  const deadline = b.state.wakes[stopWakeId(b, run)];
+  if (deadline !== undefined)
+    b.emit({ _tag: "WakeCancelled", wakeId: deadline.id, reason: "run ended" });
   b.emit({
     _tag: "RunEnded",
     runId: run.id,
@@ -645,7 +673,10 @@ export const endRun = (
     source,
     ...facts,
     ...(crew === undefined ? {} : { crew }),
+    ...(recoverFirst ? { recoverFirst: true as const } : {}),
   });
+  if (recoverFirst && b.state.session?.id === run.sessionId)
+    sessionClosed(b, run.sessionId, "stop");
 };
 
 /** Whether an unread steer would stay open past its turn's end, for its author or the next turn. */

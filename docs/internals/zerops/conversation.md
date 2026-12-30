@@ -432,10 +432,16 @@ where a test sentence names that row, and updates the row in the same commit.
   that waits is never the turn a menu row's Stop names. _Why:_ A Stop pressed as a turn ended
   stopped another Mate's message, or another person's, that started right after it. _Held by:_
   ED-STOP-LATE, ED-STOP-TABLE, PJ-ROW-STOP-TURN
-- A Stop whose interrupt fails closes the session, and the next message goes on a new one. A
-  restart remembers the Stop: the run ends stopped by its person, is not continued, and nobody is
-  woken for work the Stop was closing. _Why:_ A stopped turn read as cut by the restart and asked
-  to go on. _Held by:_ ED-STOP-UNREACHED, ED-STOP-RESTART
+- One Stop ends the wait within a minute. If the turn still runs after 45 seconds, the engine
+  closes its session. A failed interrupt or a second press starts the close immediately. When the
+  minute ends, the engine isolates the session even if the driver never answers. A restart honours
+  the Stop before continuing other work. Words sent during Stop wait for their own turn.
+  _Held by:_ ED-STOP-BOUND, ED-STOP-FENCE, ED-STOP-UNREACHED, ED-STOP-RESTART, ED-STOP-UNSENT
+- An agent can name its thread before it saves the first prompt. If Stop ends that prompt before
+  the agent speaks or asks a question or approval, the next session starts on a fresh thread.
+  The next ordinary message carries the delivered words and picture references as quoted history.
+  The agent must leave the stopped work alone. Only the sender can send uncertain words again.
+  _Held by:_ ED-STOP-CONTEXT, RS-STOP-BRIEF
 - A turn restarts cut and the Mate does not carry on by itself waits on its card with Continue. A
   Continue taken back, or stopped before the agent had it, leaves the work waiting there still.
   _Why:_ The card said the work went on, though nothing did. _Held by:_ CS-RESTART-WAITS,

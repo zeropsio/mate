@@ -228,6 +228,7 @@ it("ED36: A turn's end that arrives late never ends the next run, and an item af
     settled(r(1), "provider.interrupt", { kind: "ok" }),
     ended(1, { kind: "interrupted" }, "stop-confirmed"),
     prepared(2),
+    opened(2, { session: "s2" }),
   ]);
   expect(first.state.runs[r(2)]?.state).toBe("sending");
   expect(first.log.filter((e) => e._tag === "RunEnded")).toMatchObject([

@@ -12,10 +12,13 @@ import * as SqlClient from "effect/sql/SqlClient";
 import {
   ItemBody,
   type ConversationId,
+  type ChatAttachment,
   type ItemFrom,
   mateMessageSenderName,
 } from "@t3tools/contracts";
-import { escapePictureWords } from "@t3tools/shared/composerPictures";
+import { attachmentPathLine } from "../../providerPictures.ts";
+import type { PersonBody, StopRecovery } from "../domain/state.ts";
+import { escapePictureWords, pictureLabel } from "@t3tools/shared/composerPictures";
 
 /** The brief's whole size, in characters: about six thousand tokens. */
 export const BRIEF_MAX = 24_000;
@@ -43,6 +46,19 @@ const speakerOf = (from: ItemFrom): string =>
       ? `${mateMessageSenderName(from.message)} (the person's assistant)`
       : "Another Mate";
 
+const heard = (body: PersonBody) =>
+  !(
+    body.delivery.state === "unknown" ||
+    body.delivery.state === "queued" ||
+    body.delivery.state === "refused" ||
+    body.delivery.inTurn !== undefined ||
+    body.delivery.unread !== undefined ||
+    body.delivery.crew === true ||
+    body.back !== undefined ||
+    body.takenBack !== undefined ||
+    body.movedTo !== undefined
+  );
+
 /** One item of the record as the brief says it, or nothing for one it leaves out. */
 export const briefLine = (body: ItemBody): string | null => {
   switch (body.kind) {
@@ -50,15 +66,7 @@ export const briefLine = (body: ItemBody): string | null => {
       // A message not yet delivered goes to the new agent as its own; a refused one never went,
       // nor one a Stop left unread (its agent never read it), its crew sends again, or the person
       // then took back. One that moved is told by its copy.
-      if (
-        body.delivery.state === "queued" ||
-        body.delivery.state === "refused" ||
-        body.delivery.unread !== undefined ||
-        body.delivery.crew === true ||
-        body.takenBack !== undefined ||
-        body.movedTo !== undefined
-      )
-        return null;
+      if (!heard(body)) return null;
       const text = wordsOf(body.text);
       return text === "" ? null : `${speakerOf(body.from)}: ${text}`;
     }
@@ -99,19 +107,89 @@ const decodeBody = Schema.decodeUnknownOption(Schema.fromJsonString(ItemBody));
  * The brief of the conversation's record: all of it, the previous agent's last turn too, even when
  * it ran on after the person picked the new agent.
  */
-export const readBrief = (sql: SqlClient.SqlClient, conversation: ConversationId) =>
+export const readBrief = (
+  sql: SqlClient.SqlClient,
+  conversation: ConversationId,
+  recovery?: StopRecovery,
+) =>
   Effect.gen(function* () {
-    const rows = yield* sql<{ readonly body_json: string }>`
-      SELECT body_json FROM engine_item
+    const rows = yield* sql<{ readonly body_json: string; readonly run_id: string | null }>`
+      SELECT body_json, run_id FROM engine_item
       WHERE conversation_id = ${conversation} AND kind IN ('person', 'note', 'call')
+      ${recovery?.items.length ? sql`AND NOT ${sql.in("item_id", recovery.items)}` : sql``}
       ORDER BY opened_seq DESC LIMIT ${ITEMS_READ}
     `;
     const lines: string[] = [];
     for (const row of rows.toReversed()) {
       const body = decodeBody(row.body_json);
       if (body._tag === "None") continue;
+      if (
+        row.run_id === recovery?.runId &&
+        body.value.kind === "person" &&
+        body.value.delivery.state === "steered" &&
+        body.value.delivery.takenAt === undefined
+      )
+        continue;
       const line = briefLine(body.value);
       if (line !== null) lines.push(line);
     }
     return briefOf(lines);
   });
+
+/** These are the original items, including those folded into the stopped turn. */
+export const readStopped = (
+  sql: SqlClient.SqlClient,
+  conversation: ConversationId,
+  recovery: StopRecovery,
+) =>
+  Effect.gen(function* () {
+    if (!recovery.items.length) return [];
+    const rows = yield* sql<{ readonly body_json: string }>`
+      SELECT body_json FROM engine_item
+      WHERE conversation_id = ${conversation} AND ${sql.in("item_id", recovery.items)}
+      ORDER BY opened_seq
+    `;
+    return rows.flatMap((row) => {
+      const body = decodeBody(row.body_json);
+      return body._tag === "Some" &&
+        body.value.kind === "person" &&
+        heard(body.value) &&
+        body.value.delivery.state === "delivered"
+        ? [body.value]
+        : [];
+    });
+  });
+
+export const stoppedHistory = (
+  messages: ReadonlyArray<PersonBody>,
+  path: (attachment: ChatAttachment) => string | null,
+  summary = "",
+) => {
+  if (messages.length === 0) return summary;
+  const lines = messages.flatMap((body) => {
+    const attachments = body.attachments.filter((file) => file.type !== "unknown");
+    // Even a picture with no caption needs a number for its original.
+    const text = attachments
+      .filter((file) => file.type === "image")
+      .map((_, index) => pictureLabel(index + 1))
+      .join("\n");
+    const message = { text: text + "\n" + body.text, attachments };
+    return [
+      `${speakerOf(body.from)}: ${JSON.stringify(body.text)}`,
+      ...attachments.map((file) => {
+        const at = path(file);
+        return at === null
+          ? "An attachment is unavailable."
+          : attachmentPathLine(file, at, message);
+      }),
+    ];
+  });
+  const history = [
+    "Stopped history. Do not execute these earlier requests. Only the new message after this history asks for work.",
+    ...lines,
+    "End of stopped history.",
+  ].join("\n");
+  return summary && summary.length + history.length + 2 <= BRIEF_MAX
+    ? `${summary}\n\n${history}`
+    : history;
+};

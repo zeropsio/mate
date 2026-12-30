@@ -4,6 +4,9 @@ import { SessionId, type Principal } from "@t3tools/contracts";
 import type { Command } from "./command.ts";
 import {
   admittedAgain,
+  atWork,
+  stop,
+  note,
   ended,
   opened,
   play,
@@ -335,4 +338,128 @@ it("ED91: After the conversation started, an instance of its driver whose sessio
       payload: { instanceId: "claude-2", generation: 1, resume: "native-1", rotateFrom: "s1" },
     },
   ]);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | if (event.recoverFirst === true) → if (event.recoverFirst === undefined)
+it("ED-STOP-CONTEXT: A stopped first prompt without a saved exchange opens a fresh thread with history while an evidenced thread survives a restart", () => {
+  const boot: Command = { _tag: "Recovered", bootId: "boot" as never, cutEffects: [] };
+  const cut = ended(1, { kind: "interrupted" });
+  for (const finish of [
+    [boot],
+    [cut, boot],
+    [stop(), sessionClosed(), boot],
+    [signal({ kind: "session-exited", reason: "gone" }), boot],
+  ]) {
+    const steps = [...running, stop(), ...finish, send("next"), prepared(2)];
+    expect(play(steps).effects).toMatchObject([
+      {
+        kind: "session.open",
+        payload: {
+          generation: 2,
+          resume: null,
+          rotateFrom: null,
+          brief: true,
+          recovery: { runId: r(1) },
+        },
+      },
+    ]);
+    const next = [
+      ...steps,
+      settled(r(2), "session.open", {
+        kind: "ok",
+        value: {
+          sessionId: "s2",
+          model: null,
+          driver: "claude",
+          nativeRef: "new",
+          capabilities: { steer: false },
+          brief: "",
+        },
+      }),
+    ];
+    expect(play(next).effects).toMatchObject([
+      { kind: "provider.send", payload: { recovery: { runId: r(1) } } },
+    ]);
+    expect(play([...next, sentTurn(2)]).events.some((e) => e._tag === "BriefGiven")).toBe(true);
+    const refused = settled(r(2), "provider.send", { kind: "failed", reason: "refused" });
+    expect(play([...next, refused]).state.recovery?.runId).toBe(r(1));
+  }
+  const compact = [
+    ...running,
+    stop(),
+    boot,
+    send("/compact"),
+    prepared(2),
+    settled(r(2), "session.open", {
+      kind: "ok",
+      value: {
+        sessionId: "s2",
+        model: null,
+        driver: "claude",
+        nativeRef: "new",
+        capabilities: { steer: false },
+        brief: "",
+      },
+    }),
+  ];
+  expect(play(compact).effects[0]?.payload).not.toHaveProperty("recovery");
+  const after = play([...compact, sentTurn(2), turnEndedOn("s2", 2), send("next"), prepared(3)]);
+  expect(after.effects).toMatchObject([
+    { kind: "provider.send", payload: { recovery: { runId: r(1) } } },
+  ]);
+  const blank = signal({
+    kind: "item-opened",
+    turn: T(1),
+    key: "a",
+    by: { kind: "mate" },
+    body: { ...note("a"), text: "" },
+  });
+  const words = signal({ kind: "item-updated", turn: T(1), key: "a", body: note("a") });
+  for (const evidence of [
+    [atWork()],
+    [blank, words],
+    [
+      signal({
+        kind: "request-opened",
+        turn: T(1),
+        key: "q",
+        ask: { kind: "approval", requestKind: "command", detail: "run" },
+      }),
+    ],
+  ]) {
+    expect(play([...running, ...evidence, stop(), cut, boot]).state.threadGeneration).toBe(1);
+    expect(
+      play([
+        ...running,
+        ...evidence,
+        turnEnded,
+        boot,
+        send("again"),
+        prepared(2),
+        opened(2),
+        sentTurn(2),
+        stop(),
+        boot,
+      ]).state.threadGeneration,
+    ).toBe(1);
+  }
+  const synthetic = signal({
+    kind: "item-closed",
+    turn: T(1),
+    key: "a",
+    body: note("a"),
+    synthetic: true,
+  });
+  expect(play([...running, blank, synthetic, stop(), cut]).state.threadGeneration).toBe(2);
+  const folded = play([
+    ...running,
+    send("first"),
+    send("second"),
+    turnEnded,
+    prepared(3),
+    sentTurn(3),
+    stop(),
+    boot,
+  ]);
+  expect(folded.state.recovery?.items).toEqual([`${r(2)}/i/1`, `${r(3)}/i/1`]);
 });

@@ -18,6 +18,11 @@ import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import type { Principal, RunTrigger, ServerProvider } from "@t3tools/contracts";
 
+import {
+  parseThreadSegmentFromAttachmentId,
+  resolveAttachmentPathById,
+  toSafeThreadAttachmentSegment,
+} from "../attachmentStore.ts";
 import { ServerConfig } from "../config.ts";
 import { makeTurnsAsked } from "./computer/turnsAsked.ts";
 import { providerThreadOf } from "../engine/MateEngine.ts";
@@ -151,6 +156,14 @@ export const serverMessagePictures = Layer.effect(
     ) =>
       effect.pipe(Effect.provideService(ServerConfig, config), Effect.provide(NodeServices.layer));
     return MessagePictures.of({
+      path: (conversation, attachment) => {
+        const segment = toSafeThreadAttachmentSegment(conversation);
+        if (!segment || parseThreadSegmentFromAttachmentId(attachment.id) !== segment) return null;
+        return resolveAttachmentPathById({
+          attachmentsDir: config.attachmentsDir,
+          attachmentId: attachment.id,
+        });
+      },
       claim: (conversation, attachments) =>
         files(claimMessageAttachments(conversation, attachments)).pipe(
           Effect.mapError((error) => new PicturesRefused({ message: error.message })),
