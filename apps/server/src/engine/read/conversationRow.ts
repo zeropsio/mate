@@ -60,13 +60,13 @@ const subjectOf = (person: UserAskSource): string | null => {
 
 /**
  * A run a restart cut, for the person: what the platform said happened, and whether the run
- * carries on by itself or waits for their message.
+ * carries on by itself or waits for them.
  */
 export const restartLine = (end: Extract<RunEnd, { readonly kind: "cut-by-restart" }>): string => {
   const words = end.words ?? "The Mate restarted.";
   return end.notContinued === undefined
     ? `${words} The run was cut and carries on where it stopped.`
-    : `${words} Send a message to go on.`;
+    : words;
 };
 
 /** Why a run broke off, in the words a row shows; none for an end that is no failure. */
@@ -435,6 +435,17 @@ export const conversationRowOf = (
   const pause = pauseOf(view);
   const said = view.latestAsk;
   const answer = answerOf(view);
+  const end = latest?.end;
+  const refusal =
+    state.kind === "idle" &&
+    latest !== null &&
+    said?.heldBriefRunId === latest.id &&
+    end?.kind === "failed" &&
+    isRefusedAttempt(end)
+      ? end.admission?.reason === "not-permitted"
+        ? "The task did not start. Only the person signed in to this agent can run it."
+        : end.reason
+      : null;
   const saidBy = said === null ? undefined : saidByOf(said);
   const liveStep = liveStepOf(view);
   return {
@@ -464,7 +475,7 @@ export const conversationRowOf = (
       ? { subjectAssistant: true as const }
       : {}),
     // Mask while quoted credentials are intact. Remove destinations before the row limit.
-    snippet: rowText(answer === null ? null : messageWords(maskSecrets(answer.text))),
+    snippet: rowText(refusal ?? (answer === null ? null : messageWords(maskSecrets(answer.text)))),
     at: view.updatedAt,
     askedAt: waits?.request.at ?? null,
     ...(view.awaits.length === 0

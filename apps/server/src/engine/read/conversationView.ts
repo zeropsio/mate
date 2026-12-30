@@ -42,6 +42,7 @@ import { wasCut } from "../domain/decide.carried.ts";
 import { isUsageWake } from "../domain/evolve.ts";
 import { usageWakeResumes } from "../domain/decide.queue.ts";
 import { isAutoCompaction } from "../domain/decide.runs.ts";
+import { taskActedFor } from "../domain/decide.taskChange.ts";
 import { type RunRecord, takenBackRun } from "../domain/state.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
 import { ENGINE_MIGRATIONS_TABLE } from "../store/migrations.ts";
@@ -142,6 +143,7 @@ export interface ConversationView {
      * its words are the brief the agent got, which nobody typed.
      */
     readonly task?: ItemTaskSource;
+    readonly heldBriefRunId?: RunId;
   } | null;
   /**
    * The same, among the messages the person typed: a request a page sent for them (`from.panel`)
@@ -487,7 +489,12 @@ export const readConversationView = (conversationId: ConversationId) =>
             .slice(0, ASK_WINDOW);
           for (const row of newest) {
             const said = yield* textOf(row);
-            if (said !== null && userAskOf(said) !== null) return said;
+            if (said === null || userAskOf(said) === null) continue;
+            if (said.task === undefined || row.run_id === null) return said;
+            const runId = RunId.make(row.run_id);
+            return taskActedFor(state, state.runs[runId]) === null
+              ? said
+              : { ...said, heldBriefRunId: runId };
           }
           if (readFrom === 0 || newest.length === ASK_WINDOW) return null;
         }

@@ -121,7 +121,7 @@ function cut(patch: Partial<Extract<RunEnd, { kind: "cut-by-restart" }>> = {}) {
   return {
     kind: "cut-by-restart" as const,
     continuedBy: null,
-    words: "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z.",
+    words: "The server restarted at 2026-10-07T10:00:00.000Z.",
     ...patch,
   };
 }
@@ -258,13 +258,45 @@ it("RS-CREWSTEP: A crewmate's row says what its run on does this moment: the cal
   ]);
 });
 
-// witness: apps/server/src/engine/read/conversationRow.ts | snippet: rowText(answer === null ? null : messageWords(maskSecrets(answer.text))), → snippet: rowText(answer?.text),
+// witness: apps/server/src/engine/read/conversationRow.ts | messageWords(maskSecrets(answer.text)) → answer.text
 it("RS30: A conversation row quotes an answer as plain words before cutting it to fit", () => {
   const path = `/home/zerops/${"project/".repeat(40)}checkout.png`;
   const text = `![Checkout screenshot](${path}) [Test guide](https://example.com/guide) **Ready** ![](${path})\npassword: \`sample with spaces\``;
   const row = conversationRowOf(view({ lastAgent: { text, at: 400 } }), revision);
 
   expect(row.snippet).toBe("Checkout screenshot Test guide Ready a picture password: ••••••");
+});
+
+// witness: apps/server/src/engine/read/conversationRow.ts | said?.heldBriefRunId === latest.id && → said?.heldBriefRunId !== latest.id &&
+it("RS-BRIEFREFUSED: An idle row explains why a held task could not start only when the login refusal belongs to its brief", () => {
+  const task = { kind: "board", putBy: "u", title: "Count the entries" } as const;
+  const brief = { task, text: task.title, at: 100, heldBriefRunId: runId(c, 1) };
+  const reason = "Nobody is on record for this login.";
+  for (const [ask, n, refusal, snippet] of [
+    [
+      brief,
+      1,
+      "not-permitted",
+      "The task did not start. Only the person signed in to this agent can run it.",
+    ],
+    [brief, 1, "unrecorded", reason],
+    [brief, 2, "not-permitted", null],
+    [{ text: "Count the entries", at: 100 }, 1, "not-permitted", null],
+  ] as const) {
+    const lastEnded = ended(n, {
+      kind: "failed",
+      reason: refusal === "unrecorded" ? reason : "Another member signed in.",
+      next: null,
+      admission: { loginId: "login", reason: refusal },
+    });
+    const row = conversationRowOf(view({ latestAsk: ask, lastEnded, lastAgent: null }), revision);
+    expect(row).toMatchObject({
+      subject: task.title,
+      state: { kind: "idle" },
+      runStatus: "ready",
+      snippet,
+    });
+  }
 });
 
 // witness: apps/server/src/engine/read/conversationRow.ts | if (active !== null && (active.state === "running" || active.state === "waiting")) { → if (active !== null) {
@@ -653,27 +685,32 @@ it("RS14: Answering a request takes the row from waiting straight to working, ne
 });
 
 // witness: apps/server/src/engine/read/conversationRow.ts | ? `${words} The run was cut and carries on where it stopped.` → ? `${words} Send a message to go on.`
-it("RS15: A run a restart cut says what the platform said and that it carries on while its continuation runs, or, when it was not continued and no question of it is open, that a message goes on with it as the row's failure; without the platform's words it says the Mate restarted", () => {
+it("RS15: A run that continues after a restart says so and keeps the platform's explanation when available", () => {
   expect(restartLine(cut({ continuedBy: runId(c, 2) }))).toBe(
-    "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. The run was cut and carries on where it stopped.",
+    "The server restarted at 2026-10-07T10:00:00.000Z. The run was cut and carries on where it stopped.",
   );
   expect(
     stateOf({ activeRun: run(2), lastEnded: ended(1, cut({ continuedBy: runId(c, 2) })) }).kind,
   ).toBe("working");
 
-  expect(stateOf({ lastEnded: ended(1, cut({ notContinued: "a newer person message" })) })).toEqual(
-    {
-      kind: "failed",
-      errorLine: "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. Send a message to go on.",
-    },
-  );
-  expect(restartLine(cut({ notContinued: QUESTION_WAITS }))).toBe(
-    "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. Send a message to go on.",
-  );
-
   expect(restartLine({ kind: "cut-by-restart", continuedBy: null })).toBe(
     "The Mate restarted. The run was cut and carries on where it stopped.",
   );
+});
+
+// witness: apps/server/src/engine/read/conversationRow.ts | : words; → : `${words} Send a message to go on.`;
+it("RS-MANUAL: When the card offers Continue after a restart, the row explains the interruption without asking for another message", () => {
+  for (const notContinued of [
+    "cut by 3 restarts in a row",
+    "a newer person message",
+    QUESTION_WAITS,
+  ]) {
+    const end = cut({ notContinued });
+    expect(stateOf({ lastEnded: ended(1, end) }), notContinued).toEqual({
+      kind: "failed",
+      errorLine: end.words,
+    });
+  }
 });
 
 // witness: apps/server/src/engine/read/conversationRow.ts |   [view.activeRun, ...view.queued] →   [view.activeRun, ...view.queued, view.lastEnded]
@@ -837,7 +874,7 @@ it("RS31: A conflict or refusal notice's row says the notice came and names a ch
 });
 
 // witness: apps/server/src/engine/read/conversationRow.ts | request.reasked && (of === undefined → request.reasked && request.runId === view.lastEnded?.id && (of === undefined
-it("RS-REASKED: A question a restart left open on the run it cut is the row waiting on the person, never work that stopped, also after another message ran and ended; once put aside the row says a message goes on with it, and a run on reads as working", () => {
+it("RS-REASKED: An open question survives a restart and later runs. A running turn takes priority, and dismissing the question reveals the interruption", () => {
   const question: ViewRequest["ask"] = {
     kind: "question",
     questions: [
@@ -861,10 +898,7 @@ it("RS-REASKED: A question a restart left open on the run it cut is the row wait
     words: "Run your own GitLab, or develop its code?",
   });
   expect(stateOf({ lastEnded: ended(2, { kind: "completed" }), openRequests })).toEqual(row.state);
-  expect(stateOf({ lastEnded: cutOnQuestion })).toEqual({
-    kind: "failed",
-    errorLine: "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. Send a message to go on.",
-  });
+  expect(stateOf({ lastEnded: cutOnQuestion }).kind).toBe("failed");
   const resumed = view({ activeRun: run(2), lastEnded: cutOnQuestion, openRequests });
   expect(conversationRowOf(resumed, revision)).toMatchObject({
     state: { kind: "working" },
