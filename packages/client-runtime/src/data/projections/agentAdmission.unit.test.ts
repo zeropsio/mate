@@ -432,6 +432,19 @@ it("PJ-WRITESHERE: While a Mate's agents are read, the composer stands where HQ 
   expect(beforeAgents({ owner: { mine: false } }).footer).toBe("read-only");
 });
 
+// witness: packages/client-runtime/src/zerops/agentSignIn.ts | driver: "codex", agent: "Codex", opens: CODEX_SIGNED_OUT → driver: "claudeAgent", agent: "Codex", opens: CODEX_SIGNED_OUT
+it("PJ-PASTLOGIN: A past turn identifies the signed-out agent only from its own refusal", () => {
+  const refusal = "Codex could not authenticate.";
+  for (const [error, driver, expected] of [
+    [refusal, "codex", "Codex was signed out"],
+    [refusal, undefined, "Codex was signed out"],
+    [refusal, "claudeAgent", null],
+    ["Remote returned 401 Unauthorized", "codex", null],
+  ] as const) {
+    expect(admissionRefusalWords(error, driver)).toBe(expected);
+  }
+});
+
 // witness: packages/client-runtime/src/data/projections/agentAdmission.ts | signedOutAgent(error, driver) ?? refusedLoginName(error); → signedOutAgent(error, driver);
 it("PJ-REFUSEDLOGIN: A run its Mate's server refused for want of a sign-in says the agent was signed out then; breaks: a past run goes on asking for a sign-in the person has made since, or its menu row says only that its conversation holds the error", () => {
   const refused = (["not-authorized", "reconnect", "needs-reauth"] as const).map((state) =>

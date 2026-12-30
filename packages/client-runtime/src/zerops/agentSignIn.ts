@@ -18,6 +18,7 @@
  * @module agentSignIn
  */
 import type { ZeropsAgentId } from "@t3tools/contracts";
+import { CODEX_SIGNED_OUT } from "@t3tools/shared/codexSignIn";
 
 /**
  * Each agent driver's own sentence for a turn it refused for want of a sign-in, as it opens, and
@@ -29,6 +30,7 @@ const SIGN_IN_FAILURES: ReadonlyArray<{
   readonly agent: string;
   readonly opens: string;
 }> = [
+  { driver: "codex", agent: "Codex", opens: CODEX_SIGNED_OUT },
   // `claudeSignedOutMessage`.
   {
     driver: "claudeAgent",

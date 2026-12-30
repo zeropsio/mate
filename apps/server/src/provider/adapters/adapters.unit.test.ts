@@ -1704,6 +1704,19 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/provider/Layers/codexFailureWords.ts | !willRetry && isCodexUnauthorized(error?.codexErrorInfo) → !willRetry && error?.codexErrorInfo === "unauthorized"
+it("PA-LOGINREFUSAL: Only a final unauthorized response marks the turn as refused for sign-in", () => {
+  const message = "Request failed";
+  for (const [codexErrorInfo, willRetry, expected] of [
+    ["unauthorized", false, "Codex could not authenticate."],
+    [{ httpConnectionFailed: { httpStatusCode: 401 } }, false, "Codex could not authenticate."],
+    [{ httpConnectionFailed: { httpStatusCode: 403 } }, false, message],
+    ["unauthorized", true, message],
+  ] as const) {
+    expect(codexFailureWords({ message, codexErrorInfo }, willRetry)).toBe(expected);
+  }
+});
+
 // witness: apps/server/src/provider/Layers/codexFailureWords.ts | return willRetry → return !willRetry
 it("PA-CODEXCAPACITY: While Codex retries at capacity by itself, the conversation says so and asks for nothing, and only the failure that ends the turn asks for a message; any other failure keeps Codex's words; breaks: a person is told to send a message while the turn still runs", () => {
   const overloaded = {

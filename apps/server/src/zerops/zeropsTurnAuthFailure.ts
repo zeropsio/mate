@@ -29,24 +29,13 @@ import {
   type SpiEvent,
   type ZeropsAgentId,
 } from "@t3tools/contracts";
+import { codexAuthFailureDetail } from "@t3tools/shared/codexSignIn";
 
 /** Claude's own sentences for a refused sign-in, as they open: never a phrase anywhere. */
 const CLAUDE_SIGNED_OUT_OPENINGS = [
   "Claude could not authenticate.",
   "Claude's sign-in has expired.",
 ];
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** Codex's `codexErrorInfo`: a plain literal, or one member naming a failed connection's status. */
-const isCodexUnauthorized = (info: unknown): boolean => {
-  if (info === "unauthorized") return true;
-  if (!isRecord(info)) return false;
-  return Object.values(info).some(
-    (failure) => isRecord(failure) && failure["httpStatusCode"] === 401,
-  );
-};
 
 export interface TurnAuthFailure {
   readonly agentId: ZeropsAgentId;
@@ -67,11 +56,8 @@ const saysSignedOut = (
       return CLAUDE_SIGNED_OUT_OPENINGS.some((opening) =>
         event.payload.message.trimStart().startsWith(opening),
       );
-    case "codex": {
-      const detail = event.payload.detail;
-      const error = isRecord(detail) ? detail["error"] : undefined;
-      return isRecord(error) && isCodexUnauthorized(error["codexErrorInfo"]);
-    }
+    case "codex":
+      return codexAuthFailureDetail(event.payload.detail);
     case "antigravity":
     case "grok":
       return false;

@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./codexSignIn": {
+      "types": "./src/codexSignIn.ts",
+      "import": "./src/codexSignIn.ts"
+    },
     "./agentCards": {
       "types": "./src/agentCards.ts",
       "import": "./src/agentCards.ts"
