@@ -58,6 +58,7 @@ import { BLEND_MODES } from "../inspector/inspector.logic";
 import { startWalk, walkOn, type Brush, type PenSample, type Walk } from "./photoBrush.logic";
 import {
   createPhotoScreen,
+  maskKey,
   type PhotoScreen,
   type Region,
   type ScreenLayer,
@@ -85,6 +86,8 @@ interface Layer extends ScreenLayer {
   readonly adjust?: Adjustment;
   /** From a Photoshop file: what goes back into it untouched (a text layer's words, effects). */
   readonly keep?: Keep;
+  /** Its mask kept but not used. */
+  readonly maskOff?: boolean;
 }
 
 /** How a new selection meets the one there is, by the keys held (as Photoshop's). */
@@ -412,31 +415,69 @@ function LevelsEditor({
 function LayerRow({
   layer,
   thumb,
+  maskThumb,
   active,
+  onMask,
   top,
   bottom,
   onPick,
+  onPickMask,
+  onSoften,
   onLook,
   onMove,
 }: {
   readonly layer: Layer;
   /** The layer small, as a picture's address. */
   readonly thumb: string | undefined;
+  /** Its mask small, when it has one. */
+  readonly maskThumb: string | undefined;
   readonly active: boolean;
+  /** The brush paints this layer's mask. */
+  readonly onMask: boolean;
+  readonly onPickMask: () => void;
+  /** The mask's edge softened by this many pixels. */
+  readonly onSoften: (radius: number) => void;
   readonly top: boolean;
   readonly bottom: boolean;
   readonly onPick: () => void;
   readonly onLook: (
-    change: Partial<Pick<Layer, "visible" | "opacity" | "blend" | "mask" | "adjust">>,
+    change: Partial<Pick<Layer, "visible" | "opacity" | "blend" | "mask" | "maskOff" | "adjust">>,
     done: boolean,
   ) => void;
   readonly onMove: (by: 1 | -1) => void;
 }) {
   const adjust = layer.adjust;
+  const [soft, setSoft] = useState(8);
   return (
     <Row
       control={
         <div className="flex items-center gap-0.5">
+          {layer.mask === undefined ? null : (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    aria-label="Its mask"
+                    aria-pressed={onMask}
+                    data-pressed={onMask ? "" : undefined}
+                    onClick={onPickMask}
+                    size="icon-sm"
+                    variant="ghost"
+                  />
+                }
+              >
+                <PictureFrame className="size-full" size="mark" waiting={maskThumb === undefined}>
+                  {maskThumb === undefined ? null : (
+                    <img alt="" className="size-full object-contain" src={maskThumb} />
+                  )}
+                </PictureFrame>
+              </TooltipTrigger>
+              <TooltipPopup>
+                {layer.maskOff ? "Its mask, off" : "Its mask"} · the brush paints it, black hides,
+                white shows
+              </TooltipPopup>
+            </Tooltip>
+          )}
           <Popover>
             <Tooltip>
               <TooltipTrigger
@@ -494,13 +535,31 @@ function LayerRow({
                   </Button>
                 </div>
                 {layer.mask === undefined ? null : (
-                  <Button
-                    onClick={() => onLook({ mask: undefined }, true)}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    Remove its mask
-                  </Button>
+                  <>
+                    <label className="flex items-center justify-between gap-3">
+                      <Text variant="label">Mask on</Text>
+                      <Switch
+                        checked={!layer.maskOff}
+                        onCheckedChange={(on) => onLook({ maskOff: !on }, true)}
+                      />
+                    </label>
+                    <Amount
+                      max={100}
+                      min={1}
+                      name="Soft edge"
+                      onDone={(v) => onSoften(v)}
+                      onValue={setSoft}
+                      shown={`${soft} px`}
+                      value={soft}
+                    />
+                    <Button
+                      onClick={() => onLook({ mask: undefined }, true)}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      Remove its mask
+                    </Button>
+                  </>
                 )}
               </div>
             </PopoverPopup>
@@ -570,6 +629,11 @@ export function PhotoEditor() {
   const [retouch, setRetouch] = useState({ cloneSize: 120, cloneSoftness: 0.5, healSize: 60 });
   const retouchRef = useRef(retouch);
   const [healing, setHealing] = useState(false);
+  // The brush paints the chosen layer's mask (its picture pressed in the row), black or white.
+  const [onMask, setOnMask] = useState(false);
+  const [maskShows, setMaskShows] = useState(false);
+  const onMaskRef = useRef(false);
+  const maskShowsRef = useRef(false);
   const healQueue = useRef<Promise<void>>(Promise.resolve());
   const healsWaiting = useRef(0);
   const [thumbs, setThumbs] = useState<Readonly<Record<number, string>>>({});
@@ -598,7 +662,6 @@ export function PhotoEditor() {
   const [featherBy, setFeatherBy] = useState(8);
   const nextMask = useRef(1);
   // Masks' bytes (the card holds them too), for writing a Photoshop file.
-  const maskBytes = useRef(new Map<number, Uint8Array>());
   // Layers painted on since they were opened: a kept text no longer matches their pixels.
   const changed = useRef(new Set<number>());
   const [writing, setWriting] = useState(false);
@@ -615,6 +678,8 @@ export function PhotoEditor() {
     toneRef.current = tone;
     activeRef.current = active;
     toolRef.current = tool;
+    onMaskRef.current = onMask;
+    maskShowsRef.current = maskShows;
   });
   const [steps, setSteps] = useState({ back: 0, forward: 0 });
   const undoList = useRef<Array<Step>>([]);
@@ -680,7 +745,10 @@ export function PhotoEditor() {
       setPic(next);
       for (const l of next.layers)
         if (l.adjust) screen.current?.putTable(l.key, adjustmentTable(l.adjust));
-      screen.current?.setLayers(next.layers);
+      // A mask turned off is kept, not used.
+      screen.current?.setLayers(
+        next.layers.map((l) => (l.maskOff ? { ...l, mask: undefined } : l)),
+      );
       want();
     },
     [want],
@@ -984,6 +1052,37 @@ export function PhotoEditor() {
     want();
   }, [tool, want]);
 
+  // A mask's edge softened: the mask as it stands, feathered by the radius, as one step back.
+  const softenMask = useCallback(
+    async (layer: Layer, radius: number) => {
+      const s = screen.current;
+      const w = work.current;
+      if (!s || !w || layer.mask === undefined) return;
+      const id = layer.mask;
+      const surface = s.readLayer(maskKey(id));
+      if (!surface) return;
+      const bytes = Uint8Array.from(
+        { length: surface.w * surface.h },
+        (_, i) => surface.pixels[i * 4]!,
+      );
+      const soft = await w.select(bytes, "replace", {
+        kind: "feather",
+        radius,
+        size: { w: surface.w, h: surface.h },
+      });
+      const rgba = new Uint8Array(surface.w * surface.h * 4);
+      for (let i = 0; i < soft.length; i++) {
+        const v = soft[i]!;
+        rgba.set([v, v, v, 255], i * 4);
+      }
+      const region = s.putPixels(maskKey(id), 0, 0, surface.w, surface.h, rgba);
+      if (region) pushStep({ kind: "pixels", region });
+      thumbOf([maskKey(id)]);
+      want();
+    },
+    [pushStep, thumbOf, want],
+  );
+
   // The selection as the chosen layer's mask: it shows where the selection is in, hides the rest.
   // The mask takes the selection over, so the selection goes; an object's own border colours,
   // found with it, go onto the layer. One step back undoes all three.
@@ -1013,7 +1112,7 @@ export function PhotoEditor() {
     cutColours.current = null;
     const id = nextMask.current++;
     s.putMask(id, layer.w, layer.h, mask);
-    maskBytes.current.set(id, mask);
+    thumbOf([maskKey(id)]);
     const before = p.layers;
     const after = before.map((l) => (l.key === layer.key ? { ...l, mask: id } : l));
     show({ ...p, layers: after });
@@ -1037,7 +1136,6 @@ export function PhotoEditor() {
       const opened = await w.openPsd(new Uint8Array(await file.arrayBuffer()));
       const t1 = performance.now();
       s.setPicture(opened.w, opened.h);
-      maskBytes.current.clear();
       changed.current.clear();
       const layers: Array<Layer> = opened.layers.map((l) => {
         const key = nextKey.current++;
@@ -1045,7 +1143,7 @@ export function PhotoEditor() {
         if (l.mask) {
           mask = nextMask.current++;
           s.putMask(mask, l.w, l.h, l.mask);
-          maskBytes.current.set(mask, l.mask);
+          thumbOf([maskKey(mask)]);
         }
         if (l.pixels) s.putLayer(key, l.w, l.h, l.pixels);
         return {
@@ -1159,7 +1257,11 @@ export function PhotoEditor() {
     try {
       const layers: Array<WriteLayer> = p.layers.map((l) => {
         const read = l.adjust ? null : s.readLayer(l.key);
-        const mask = l.mask === undefined ? undefined : maskBytes.current.get(l.mask);
+        // A mask as it stands on the screen (painted since, softened), one byte a pixel.
+        const surface = l.mask === undefined ? null : s.readLayer(maskKey(l.mask));
+        const mask = surface
+          ? Uint8Array.from({ length: surface.w * surface.h }, (_, i) => surface.pixels[i * 4]!)
+          : undefined;
         return {
           name: l.name,
           visible: l.visible,
@@ -1214,7 +1316,7 @@ export function PhotoEditor() {
       if (sel) {
         mask = nextMask.current++;
         s.putMask(mask, p.w, p.h, sel);
-        maskBytes.current.set(mask, sel);
+        thumbOf([maskKey(mask)]);
       }
       const layer: Layer = {
         key,
@@ -1248,7 +1350,7 @@ export function PhotoEditor() {
       setEditing(key);
       want();
     },
-    [pushStep, show, want],
+    [pushStep, show, thumbOf, want],
   );
 
   const newLayer = useCallback(() => {
@@ -1508,7 +1610,15 @@ export function PhotoEditor() {
                 color: rgbOf(b.paint),
                 pen,
               };
-    s.strokeBegin(layer.key, brushNow);
+    // On the layer's mask (its picture pressed in the row), the brush paints the mask: black hides,
+    // white shows. The mask is the layer's own size and place, so the stroke's points are the same.
+    const paintsMask = tool === "brush" && onMaskRef.current && layer.mask !== undefined;
+    if (paintsMask)
+      s.strokeBegin(maskKey(layer.mask!), {
+        ...brushNow,
+        color: maskShowsRef.current ? [1, 1, 1] : [0, 0, 0],
+      });
+    else s.strokeBegin(layer.key, brushNow);
     const first = penOf(e.nativeEvent, layer);
     const { walk, dabs } = startWalk(brushNow, first);
     s.strokeDabs(dabs);
@@ -1645,7 +1755,7 @@ export function PhotoEditor() {
     if (d?.kind === "stroke") {
       const region = screen.current?.strokeEnd();
       changed.current.add(d.layer.key);
-      thumbOf([d.layer.key]);
+      thumbOf([region?.key ?? d.layer.key]);
       if (region) pushStep({ kind: "pixels", region });
       want();
     }
@@ -1886,6 +1996,7 @@ export function PhotoEditor() {
       value={rt.healSize}
     />
   );
+  const activeLayer = pic?.layers.find((l) => l.key === active);
   const brushCard = (
     <>
       <Amount
@@ -1920,21 +2031,34 @@ export function PhotoEditor() {
         shown={`${Math.round(b.opacity * 100)} %`}
         value={Math.round(b.opacity * 100)}
       />
-      <div className="flex items-center justify-between gap-3">
-        <Text variant="label">Colour</Text>
-        <Popover>
-          <PopoverTrigger render={<Button aria-label="Colour" size="icon-xs" variant="ghost" />}>
-            <ColorSwatch value={b.paint} />
-          </PopoverTrigger>
-          <PopoverPopup align="end" sideOffset={8}>
-            <ColorPicker
-              onValueChange={(paint) => setBrush((x) => ({ ...x, paint }))}
-              onValueCommit={(paint) => setBrush((x) => ({ ...x, paint }))}
-              value={b.paint}
-            />
-          </PopoverPopup>
-        </Popover>
-      </div>
+      {onMask && activeLayer?.mask !== undefined ? (
+        // On a mask the brush paints how much shows, not a colour.
+        <ToggleGroup
+          onValueChange={(v) => {
+            if (v[0] === "hide" || v[0] === "show") setMaskShows(v[0] === "show");
+          }}
+          value={[maskShows ? "show" : "hide"]}
+        >
+          <Toggle value="hide">Hide</Toggle>
+          <Toggle value="show">Show</Toggle>
+        </ToggleGroup>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          <Text variant="label">Colour</Text>
+          <Popover>
+            <PopoverTrigger render={<Button aria-label="Colour" size="icon-xs" variant="ghost" />}>
+              <ColorSwatch value={b.paint} />
+            </PopoverTrigger>
+            <PopoverPopup align="end" sideOffset={8}>
+              <ColorPicker
+                onValueChange={(paint) => setBrush((x) => ({ ...x, paint }))}
+                onValueCommit={(paint) => setBrush((x) => ({ ...x, paint }))}
+                value={b.paint}
+              />
+            </PopoverPopup>
+          </Popover>
+        </div>
+      )}
     </>
   );
   const rows = pic ? pic.layers.toReversed() : [];
@@ -2300,6 +2424,16 @@ export function PhotoEditor() {
                       {rows.map((layer, i) => (
                         <LayerRow
                           active={layer.key === active}
+                          maskThumb={
+                            layer.mask === undefined ? undefined : thumbs[maskKey(layer.mask)]
+                          }
+                          onMask={layer.key === active && onMask}
+                          onPickMask={() => {
+                            setActive(layer.key);
+                            setOnMask(true);
+                            setTool("brush");
+                          }}
+                          onSoften={(radius) => void softenMask(layer, radius)}
                           thumb={thumbs[layer.key]}
                           bottom={i === rows.length - 1}
                           key={layer.key}
@@ -2323,6 +2457,7 @@ export function PhotoEditor() {
                           }
                           onPick={() => {
                             setActive(layer.key);
+                            setOnMask(false);
                             if (layer.adjust) setEditing(layer.key);
                           }}
                           top={i === 0}
