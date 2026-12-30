@@ -1184,7 +1184,7 @@ export const discard = (b: Builder, task: TaskRecord): void => {
   if (isWorking(b.state, member.handle)) {
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { leaving: true } });
     // Only its own turn: one the crewmate runs for something else ends by itself.
-    if (member.active?.taskId === task.id) interruptCrew(b, [member]);
+    if (member.active?.taskId === task.id) interruptCrew(b, [member], true);
     return;
   }
   requireFreeCopy(b, member.handle);

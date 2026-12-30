@@ -3079,7 +3079,7 @@ it("CD82: A reader's task that reviews another starts only once that task is in 
   expect([early, beforeReport, w.turns("lead")]).toEqual([0, 0, ["review"]]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (event.detail === "resume-failed" && delivery?.text != null) { → if (event.detail === "refused" && delivery?.text != null) {
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (event.detail === "resume-failed" && whole && delivery?.text != null) { → if (event.detail === "refused" && whole && delivery?.text != null) {
 it("CD83: A crewmate's turn whose session could not resume its agent's own thread goes again on a new session, which starts from the crewmate's packet, with nobody pressing anything; when its agent cannot resume twice more in the attempt, the task parks saying so; breaks: one lost thread fails the crewmate's every turn until a person clears its conversation", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
@@ -6120,7 +6120,7 @@ it("CD136: The lead withdraws pieces it planned that have not landed, as the per
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |     if (member.active?.taskId === task.id) interruptCrew(b, [member]); → if (member.active?.taskId === task.id) return;
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |     if (member.active?.taskId === task.id) interruptCrew(b, [member], true); → if (member.active?.taskId === task.id) return;
 it("CD-WITHDRAWWORKING: The lead withdraws a piece its builder is working on: that turn stops, its work is kept aside and the builder takes the next piece; breaks: the lead is told the builder's turn is running and tries again and again while the builder works on a piece nobody wants", () => {
   const w = leadPlans({ title: "Stories" }, { title: "Catalogue" });
   finish(w, "backend");

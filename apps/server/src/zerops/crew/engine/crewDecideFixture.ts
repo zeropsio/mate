@@ -13,12 +13,14 @@ import {
   type KnownEngineEvent,
   type Principal,
   type RunEnd,
+  type RunEndCrew,
   type RunEndDetail,
   type WakeId,
   crewOwnerId,
 } from "@t3tools/contracts";
 import type { CrewDefinition, CrewMemberSpec } from "@t3tools/shared/crewHome";
 
+import { leftToCrew } from "../../../engine/domain/decide.runs.ts";
 import type {
   CrewDecision,
   CrewEffectDraft,
@@ -86,6 +88,8 @@ type Ended = {
   readonly costUsd?: number;
   readonly detail?: RunEndDetail;
   readonly refusal?: string;
+  /** What the engine leaves its crew, where the case sets it apart from what the run says. */
+  readonly crew?: RunEndCrew;
 };
 
 type ReviewCall = Extract<CrewToolCall, { tool: "review" }>;
@@ -484,6 +488,7 @@ export class CrewWorld {
         ...this.header(conversation),
         runId,
         end: { kind: "failed", reason: words, next: null },
+        crew: { read: false, takes: "along" },
         source: "inferred-from-effect",
         detail: "refused",
         refusal: words,
@@ -563,10 +568,26 @@ export class CrewWorld {
         ...this.header(member.conversationId),
         runId,
         end,
+        crew: this.left(runId, member.active?.reached === true, end, extra.detail),
         source: "agent",
         ...extra,
       },
     ] as unknown as ReadonlyArray<KnownEngineEvent>);
+  }
+
+  /** What the engine's own rule leaves the crew: a Stop the crew asked is its own, any other a person's. */
+  private left(runId: RunId, read: boolean, end: RunEnd, detail?: RunEndDetail): RunEndCrew {
+    const asked = this.delivered.find(
+      ({ command }) => command._tag === "Stop" && command.runId === runId,
+    )?.command;
+    const crews =
+      asked?._tag === "Stop"
+        ? asked.dropped !== true
+        : end.kind === "stopped"
+          ? end.by.kind === "engine"
+          : undefined;
+    const stopAsked = crews === undefined ? null : { by: PERSON, at: this.now, crew: crews };
+    return leftToCrew({ startedAt: read ? this.now : null, stopAsked }, read, end, detail);
   }
 
   /** The Mate's own conversation runs a turn, or ends it. */

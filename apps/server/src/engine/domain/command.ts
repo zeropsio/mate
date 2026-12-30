@@ -354,6 +354,11 @@ export type Command =
       readonly expectTurnId?: RunId;
       /** The person's words the control drew waiting: taken back with the Stop, turn or none. */
       readonly waiting?: ReadonlyArray<RunId>;
+      /**
+       * From a crewmate's crew: whether it keeps what the agent had not read and says it again. Absent:
+       * no crew asks.
+       */
+      readonly crew?: boolean;
       readonly settledNotice?: never;
     }
   | {
@@ -361,6 +366,7 @@ export type Command =
       readonly runId: RunId;
       /** Settles the notice in place if its run is still queued when the Stop is applied. */
       readonly settledNotice: MateSettledNoticeItem;
+      readonly crew?: never;
     }
   /** Stops one piece of the agent's work (its `work` item) and what it started; its run goes on. */
   | { readonly _tag: "StopWork"; readonly itemId: ItemId }

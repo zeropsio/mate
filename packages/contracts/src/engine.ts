@@ -455,7 +455,10 @@ export const Run = Schema.Struct({
   waitingOn: Schema.NullOr(
     Schema.Struct({ kind: Schema.Literal("request"), requestId: RequestId }),
   ),
-  stopAsked: Schema.NullOr(Schema.Struct({ by: Principal, at: Millis })),
+  /** `crew`: in a crewmate's conversation, whether its crew asked (`RunStopAsked`). */
+  stopAsked: Schema.NullOr(
+    Schema.Struct({ by: Principal, at: Millis, crew: Schema.optionalKey(Schema.Boolean) }),
+  ),
   end: Schema.NullOr(RunEnd),
   endSource: Schema.NullOr(RunEndSource),
   sessionId: Schema.NullOr(SessionId),
@@ -928,6 +931,8 @@ const itemBodyFields = {
        * queued, when it stays as it was.
        */
       unread: Schema.optionalKey(Schema.Literals(["waits", "lapsed"])),
+      /** In a crewmate's conversation: unread, and its crew sends it again, so its author need not. */
+      crew: Schema.optionalKey(Schema.Literal(true)),
     }),
   },
   note: {
@@ -1760,6 +1765,11 @@ export const RunStopAsked = event("RunStopAsked", {
   runId: RunId,
   by: Principal,
   effectId: Schema.NullOr(EffectId),
+  /**
+   * In a crewmate's conversation: whether its crew asked, which keeps what was unread and says it
+   * again, or a person did on the turn itself. Absent there: written before the mark, the crew's.
+   */
+  crew: Schema.optionalKey(Schema.Boolean),
 });
 /**
  * What a run's end says beyond its kind: it outgrew its context, the provider broke it off, it
@@ -1773,6 +1783,18 @@ export const RunEndDetail = forwardCompatibleLiterals([
   "resume-failed",
 ]);
 export type RunEndDetail = typeof RunEndDetail.Type;
+
+/**
+ * What becomes of the messages a crewmate's run leaves, the engine's own answer: the crew does as it
+ * says and works none of it out. `read`: its agent had the run's own message. `takes`: what the crew
+ * sends again of the unread ones, their `words` and what rode `along` with them, only what rode
+ * along (the words are their author's), or nothing.
+ */
+export const RunEndCrew = Schema.Struct({
+  read: Schema.Boolean,
+  takes: forwardCompatibleLiterals(["words", "along", "nothing"]),
+});
+export type RunEndCrew = typeof RunEndCrew.Type;
 
 export const RunEnded = event("RunEnded", {
   /** A usage refusal names the credential used for that attempt when the driver identified it. */
@@ -1790,6 +1812,8 @@ export const RunEnded = event("RunEnded", {
   detail: Schema.optionalKey(RunEndDetail),
   /** The refusal's own words, for a run that was refused. */
   refusal: Schema.optionalKey(Schema.String),
+  /** On a crewmate's run only. */
+  crew: Schema.optionalKey(RunEndCrew),
 });
 export const RunNotContinued = event("RunNotContinued", { runId: RunId, reason: Schema.String });
 /**

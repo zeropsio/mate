@@ -126,7 +126,13 @@ type CrewDomainEventDraft =
       readonly delivery: DeliveryRecord;
     }
   /** The run a delivery queued, from its settle or from the conversation's own record. */
-  | { readonly _tag: "DeliveryLinked"; readonly effectId: EffectId; readonly runId: RunId }
+  | {
+      readonly _tag: "DeliveryLinked";
+      readonly effectId: EffectId;
+      readonly runId: RunId;
+      /** Its own run ended folded into this one, whose turn says its words. */
+      readonly folded?: true;
+    }
   | { readonly _tag: "DeliveryClosed"; readonly effectId: EffectId }
   /**
    * No draft field is named after the header (`conversationId`, `seq`, `at`, `commandId`, `v`):

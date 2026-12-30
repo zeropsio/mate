@@ -216,6 +216,8 @@ export const takeBack = (b: StepBuilder, command: Extract<Command, { _tag: "Take
     return;
   }
   const item = unreadWords(b.state.items[command.itemId]);
+  if (run?.personBody?.delivery.crew === true)
+    throw new Rejected("unknown-run", "Its crew sends it again.");
   if (!item || item.runId === null || item.body.kind !== "person")
     throw new Rejected("unknown-run", "No message that can be taken back has that id.");
   if (item.by.kind === "person") refuseAnothers(b, item.by.principal);

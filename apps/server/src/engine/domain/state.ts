@@ -120,7 +120,12 @@ export interface RunRecord {
   readonly waitedMs?: number;
   /** While it waits on the person: since when (`RunWaiting`). */
   readonly waitingFrom?: number;
-  readonly stopAsked: { readonly by: Principal; readonly at: number } | null;
+  readonly stopAsked: {
+    readonly by: Principal;
+    readonly at: number;
+    /** In a crewmate's conversation: whether its crew asked; absent, it did (`RunStopAsked`). */
+    readonly crew?: boolean;
+  } | null;
   readonly end: RunEnd | null;
   readonly endSource: RunEndSource | null;
   readonly queuedAt: number;

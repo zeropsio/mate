@@ -32,7 +32,7 @@ import {
   admitNext,
   dispatch,
   updatePerson,
-  wordsBack,
+  wordsGo,
   endRun,
   markStarted,
   recordLoose,
@@ -216,8 +216,8 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
       run.trigger.kind === "person" &&
       run.personBody?.delivery.state === "unknown"
     ) {
-      const back = run.end === null ? undefined : wordsBack(b.state, run, run.end, b.now);
-      updatePerson(b, run, "refused", undefined, back);
+      const goes = run.end === null ? undefined : wordsGo(b.state, run, run.end, b.now);
+      updatePerson(b, run, "refused", undefined, goes);
     }
     admitNext(b);
     return;

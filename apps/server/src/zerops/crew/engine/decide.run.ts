@@ -634,18 +634,23 @@ export const settleLead = (
   );
 };
 
-const stopTurn = (b: Builder, member: MemberRecord, runId: RunId): void => {
+const stopTurn = (b: Builder, member: MemberRecord, runId: RunId, dropped = false): void => {
   deliver(
     b,
     member,
-    { _tag: "Stop", runId },
+    { _tag: "Stop", runId, ...(dropped ? { dropped: true as const } : {}) },
     { purpose: "stop", taskId: null, principal: b.envelope.principal, text: null },
   );
 };
 
-export const interruptCrew = (b: Builder, members: ReadonlyArray<MemberRecord>): void => {
+/** Stops the running turns of `members`; `dropped`: with their work. */
+export const interruptCrew = (
+  b: Builder,
+  members: ReadonlyArray<MemberRecord>,
+  dropped = false,
+): void => {
   for (const member of members) {
-    if (member.active !== null) stopTurn(b, member, member.active.runId);
+    if (member.active !== null) stopTurn(b, member, member.active.runId, dropped);
   }
 };
 

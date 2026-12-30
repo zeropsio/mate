@@ -155,9 +155,11 @@ export const recovered = (
   }
   const run = activeRun(b.state);
   const crewRun = run !== undefined && crewCarriesOn(b.state);
+  // A crewmate's turn its crew was stopping ends cut: its crew holds it, or sends it again.
+  const crewsStop = crewRun && run.stopAsked?.crew !== false;
   // A Stop outlives the restart: the run it was asked of ends stopped, and what a close of its was
   // ending ends as stopped, never as lost.
-  const stopAsked = run !== undefined && isLive(run) && !crewRun ? run.stopAsked : null;
+  const stopAsked = run !== undefined && isLive(run) && !crewsStop ? run.stopAsked : null;
   const stopped = stopAsked !== null || closedByStop;
   if (run !== undefined && stopAsked !== null) {
     const unsent = neverSent.has(run.id) ? "refused" : "unknown";

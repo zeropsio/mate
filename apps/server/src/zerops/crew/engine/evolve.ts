@@ -343,7 +343,11 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
             ...state,
             deliveries: {
               ...state.deliveries,
-              [event.effectId]: { ...delivery, runId: event.runId },
+              [event.effectId]: {
+                ...delivery,
+                runId: event.runId,
+                ...(event.folded === true ? { folded: true as const } : {}),
+              },
             },
           };
     }

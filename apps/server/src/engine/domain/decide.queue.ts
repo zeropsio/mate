@@ -538,7 +538,7 @@ const deliveryOf = (
   state: ConversationState,
   item: SteeredItem,
   at: SteerBoundary,
-): "wait" | "not-known" | "taken" | { readonly sendAgain: string } => {
+): "wait" | "not-known" | "taken" | "lost" | { readonly sendAgain: string } => {
   const run = state.runs[item.runId];
   if (run === undefined || isLive(run)) return "wait";
   // What its steer settles with says how it went, unless its session goes first.
@@ -561,10 +561,12 @@ const deliveryOf = (
     // Nothing undoes a Stop.
     run.stopAsked === null &&
     !state.archived &&
-    !crewCarriesOn(state) &&
     state.answering[steerEffect(item.id)] === undefined
-  )
-    return { sendAgain: how };
+  ) {
+    if (!crewCarriesOn(state)) return { sendAgain: how };
+    // Its crew left it to the session its turn completed in: nobody sends it again but its author.
+    if (settled === "not-known") return "lost";
+  }
   return settled;
 };
 
@@ -595,10 +597,10 @@ export const settleLateSteers = (b: StepBuilder, at: SteerBoundary): void => {
     if (delivery === "wait") continue;
     // Its session went with the message on its way: nothing will say whether it arrived.
     const body: SteeredItem["body"] =
-      delivery === "not-known" && steerOnItsWay(b.state, item)
+      delivery === "lost" || (delivery === "not-known" && steerOnItsWay(b.state, item))
         ? { ...item.body, delivery: { state: "unknown", at: b.now } }
         : item.body;
-    if (delivery === "taken" || delivery === "not-known") {
+    if (typeof delivery === "string") {
       b.emit({ _tag: "ItemClosed", runId: item.runId, itemId: item.id, body });
       continue;
     }

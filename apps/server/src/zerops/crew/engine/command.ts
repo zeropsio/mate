@@ -349,7 +349,8 @@ export type DeliverCommand =
        */
       readonly into?: CrewAskInto;
     }
-  | { readonly _tag: "Stop"; readonly runId: RunId | null }
+  /** `dropped`: its work was dropped, so what its agent had not read is its author's, not kept. */
+  | { readonly _tag: "Stop"; readonly runId: RunId | null; readonly dropped?: true }
   | (RotateSession & {
       /** The packet's makings: the crewmate and its open task, composed by the handler. */
       readonly packet: { readonly handle: string; readonly taskId: string | null };

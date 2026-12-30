@@ -9,6 +9,7 @@ import {
   type CrewSessionReason,
   type EffectId,
   type Principal,
+  type RunEndCrew,
   type RunId,
 } from "@t3tools/contracts";
 import { askerOf } from "../../../engine/MateEngine.ts";
@@ -339,18 +340,19 @@ export const withSteered = (
 };
 
 /**
- * Messages steered into a turn that its agent didn't take wait for the next one. A person's that the
- * chat gives `back` to them (their own stop of the turn, a steer that failed) ends there; what rode
- * with it waits.
+ * Messages steered into a turn that its agent didn't take wait for the next one: their `words` and
+ * what rode `along` with them, or that alone where a person's words went back to them. The crew's own
+ * go back to nobody.
  */
 export const keepSteered = (
   b: Builder,
   handle: string,
   steered: ReadonlyArray<DeliveryRecord>,
-  { back, stopped = false }: { readonly back: boolean; readonly stopped?: boolean },
+  takes: RunEndCrew["takes"],
+  stopped = false,
 ): void => {
   const waits = (steer: DeliveryRecord) =>
-    back && steer.principal.kind === "person"
+    takes === "along" && steer.principal.kind === "person"
       ? (steer.along ?? [])
       : steeredWords(b, handle, steer);
   keepAlong(b, handle, { along: steered.flatMap(waits) }, stopped);

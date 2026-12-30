@@ -12,6 +12,8 @@ import {
   type RotateSessionReason,
   type RequestId,
   type RunEnd,
+  type RunEndCrew,
+  type RunEndDetail,
   type RunEndSource,
   type RunId,
   type TurnHandle,
@@ -455,6 +457,9 @@ export const redispatch = (b: StepBuilder): void => {
   if (run?.state === "admitted") dispatch(b, run);
 };
 
+/** Where words no agent had go as their run ends: back to their author, or to a crewmate's crew. */
+export type WordsGo = NonNullable<PersonBody["back"]> | "crew";
+
 type Delivery = "queued" | "delivered" | "steered" | "refused" | "unknown";
 
 /** A run's message reads as its delivery says, and so does each message folded into its turn. */
@@ -464,9 +469,11 @@ export const updatePerson = (
   delivery: Delivery | "in-turn",
   /** Why it was not delivered, where that is known. */
   why?: string,
-  back?: PersonBody["back"],
+  /** Whose they are now: its author's again, or its crew's. A crew keeps what it took. */
+  goes?: WordsGo,
 ) => {
   if (run.personBody === null || run.trigger.kind !== "person") return;
+  const crews = goes === "crew" || (run.state === "ended" && run.personBody.delivery.crew === true);
   const said =
     delivery === "in-turn"
       ? { state: "queued" as const, at: null, inTurn: true as const }
@@ -474,8 +481,9 @@ export const updatePerson = (
           state: delivery,
           at: delivery === "queued" ? null : b.now,
           ...(why === undefined ? {} : { why }),
+          ...(crews ? { crew: true as const } : {}),
         };
-  const cameBack = back === undefined ? {} : { back };
+  const cameBack = goes === undefined || goes === "crew" || crews ? {} : { back: goes };
   b.emit({
     _tag: "ItemUpdated",
     runId: run.id,
@@ -493,24 +501,58 @@ export const updatePerson = (
 };
 
 /**
- * Whose words come back as their run ends, or is refused in the agent's own turn, before any agent
+ * What becomes of the messages a crewmate's run leaves as it ends, for its crew and for their author:
+ * the one place that says it (`RunEnded`'s `crew`). A person's own Stop gives their words back; the
+ * crew sends again what its own Stop, a limit, a restart or a session that could not be resumed left
+ * unread, and what was sent into a turn that broke off. A message refused before its turn began is
+ * its author's. One waiting in the agent's own turn was never read, though that turn began.
+ */
+const forCrew = (
+  state: ConversationState,
+  run: RunRecord,
+  end: RunEnd,
+  detail?: RunEndDetail,
+): RunEndCrew | undefined =>
+  crewCarriesOn(state)
+    ? leftToCrew(run, run.startedAt !== null && !waitsInTurn(run), end, detail)
+    : undefined;
+
+export const leftToCrew = (
+  run: Pick<RunRecord, "startedAt" | "stopAsked">,
+  read: boolean,
+  end: RunEnd,
+  detail?: RunEndDetail,
+): RunEndCrew => {
+  if (run.stopAsked?.crew === false) return { read, takes: "along" };
+  // The plan refused the turn itself, begun or not.
+  if (end.kind === "usage-limit" || detail === "resume-failed")
+    return { read: false, takes: "words" };
+  if (run.stopAsked !== null || end.kind === "stopped" || end.kind === "cut-by-restart")
+    return { read, takes: "words" };
+  if (end.kind === "completed" || end.kind === "folded") return { read: true, takes: "nothing" };
+  return run.startedAt === null ? { read, takes: "along" } : { read: true, takes: "words" };
+};
+
+/**
+ * Whose the words are as their run ends, or is refused in the agent's own turn, before any agent
  * had them: while it waited, was let in, or on its way and proven not to have arrived. A press that
  * goes on with a run (Try again) says nothing of its own: the message it went on with stays back.
  */
-export const wordsBack = (
+export const wordsGo = (
   state: ConversationState,
   run: RunRecord,
   end: RunEnd,
   at: number,
-): PersonBody["back"] => {
+  detail?: RunEndDetail,
+): WordsGo | undefined => {
+  const crew = forCrew(state, run, end, detail);
+  if (crew?.takes === "words" && !crew.read) return "crew";
   // In the agent's own turn its run began, and its words are still here (`waitsInTurn`).
-  const here = waitsInTurn(run);
-  if (!ownWords(run) || run.joins !== null || (!here && run.startedAt !== null)) return undefined;
+  if (!ownWords(run) || run.joins !== null || (!waitsInTurn(run) && run.startedAt !== null))
+    return undefined;
   if (end.kind === "failed") return { why: "refused", by: null, at };
   if (end.kind !== "stopped") return undefined;
-  // A crew that stops its crewmate keeps what its agent had not read, and says it again itself.
-  if (crewCarriesOn(state) && !here && run.admittedAt !== null) return undefined;
-  if (end.by.kind !== "person" && end.by.kind !== "mate") return undefined;
+  if (end.by.kind !== "person" && end.by.kind !== "mate" && crew === undefined) return undefined;
   const author =
     end.by.kind === "person" &&
     run.principal.kind === "person" &&
@@ -533,22 +575,32 @@ export const endRun = (
   settleLateSteers(b, run);
   // A turn the person stopped is theirs to have ended, whatever ended it first.
   const stopped = end.kind === "stopped" || run.stopAsked !== null;
+  const crew = forCrew(b.state, run, end, facts.detail);
   if (waitsInTurn(run)) {
     // An answer goes back to its question instead (`reopenCarried`).
-    // A crew sends its crewmate's message again itself after a limit or a restart.
-    const crewSends =
-      crewCarriesOn(b.state) && (end.kind === "usage-limit" || end.kind === "cut-by-restart");
     if (stopped) {
       const by = end.kind === "stopped" ? end.by : (run.stopAsked?.by ?? ENGINE);
-      const back = wordsBack(b.state, run, { kind: "stopped", by }, b.now);
-      updatePerson(b, run, "refused", "it was stopped first", back);
-    } else if (crewSends || answerCarried(b, run) !== undefined) updatePerson(b, run, "refused");
+      const goes = wordsGo(b.state, run, { kind: "stopped", by }, b.now);
+      updatePerson(b, run, "refused", "it was stopped first", goes);
+    } else if (crew?.takes === "words" && !crew.read) {
+      updatePerson(b, run, "refused", undefined, "crew");
+    } else if (answerCarried(b, run) !== undefined) updatePerson(b, run, "refused");
     else moveOutOfTurn(b, run);
   }
-  const kept: Array<OpenItem> = [];
   for (const item of Object.values(b.state.items)) {
     if (item.runId !== run.id || item.body.kind === "work" || helperStillCalls(b.state, item))
       continue;
+    if (crew?.takes === "words" && unreadSteer(item) && staysOpen(b.state, item, end, stopped)) {
+      // Its crew sends it again: nothing else here may.
+      const { unread: _unread, ...delivery } = item.body.delivery;
+      b.emit({
+        _tag: "ItemClosed",
+        runId: run.id,
+        itemId: item.id,
+        body: { ...item.body, delivery: { ...delivery, crew: true } },
+      });
+      continue;
+    }
     // The agent can still take the message in its next turn, and its session's end sends it again
     // (`settleLateSteers`).
     // Where no pickup is reported, one a Stop caught on its way waits for its steer to say how it went.
@@ -559,14 +611,6 @@ export const endRun = (
     )
       continue;
     if (stopped && unreadSteer(item) && reportsPickup(b.state)) {
-      if (
-        crewCarriesOn(b.state) &&
-        end.kind !== "completed" &&
-        (end.kind !== "stopped" || end.by.kind !== "person")
-      ) {
-        kept.push(item);
-        continue;
-      }
       b.emit({
         _tag: "ItemUpdated",
         runId: run.id,
@@ -590,20 +634,28 @@ export const endRun = (
   cancelWatchdog(b, run, "run ended");
   if (run.personBody?.delivery.state === "queued" && !waitsInTurn(run)) {
     const said = run.state === "sending" ? unsent : "refused";
-    updatePerson(
-      b,
-      run,
-      said,
-      undefined,
-      said === "refused" ? wordsBack(b.state, run, end, b.now) : undefined,
-    );
+    const goes = wordsGo(b.state, run, end, b.now, facts.detail);
+    updatePerson(b, run, said, undefined, goes === "crew" || said === "refused" ? goes : undefined);
   }
   if (stopped) forgetUndrawn(b, "the person stopped its run");
-  b.emit({ _tag: "RunEnded", runId: run.id, end, source, ...facts });
-  // The crew keeps steers still open at RunEnded. An earlier close would tell it the agent took them.
-  for (const item of kept)
-    b.emit({ _tag: "ItemClosed", runId: run.id, itemId: item.id, body: item.body });
+  b.emit({
+    _tag: "RunEnded",
+    runId: run.id,
+    end,
+    source,
+    ...facts,
+    ...(crew === undefined ? {} : { crew }),
+  });
 };
+
+/** Whether an unread steer would stay open past its turn's end, for its author or the next turn. */
+const staysOpen = (
+  state: ConversationState,
+  item: OpenItem,
+  end: RunEnd,
+  stopped: boolean,
+): boolean =>
+  stopped ? reportsPickup(state) || steerOnItsWay(state, item) : staysUnread(state, item, end);
 
 /**
  * Whether an unread steer outlives its turn's end. Where the driver reports pickup, always. Where it

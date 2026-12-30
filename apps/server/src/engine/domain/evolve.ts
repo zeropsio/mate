@@ -518,7 +518,15 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     case "RunStopAsked":
       return withRun(state, event.runId, (run) => ({
         ...run,
-        stopAsked: { by: event.by, at: event.at },
+        // A person's own Stop of a crewmate's turn stands over its crew's, whichever came first.
+        stopAsked:
+          run.stopAsked?.crew === false
+            ? run.stopAsked
+            : {
+                by: event.by,
+                at: run.stopAsked?.at ?? event.at,
+                ...(event.crew === undefined ? {} : { crew: event.crew }),
+              },
       }));
     case "RunEnded": {
       const end = event.end;

@@ -18,6 +18,7 @@ import type { Command } from "./command.ts";
 import {
   activeRun,
   type ConversationState,
+  crewCarriesOn,
   neverLetStart,
   ownWords,
   type RunRecord,
@@ -229,10 +230,24 @@ const dropUntoldStarts = (b: StepBuilder, taskId: string): void => {
   }
 };
 
+/** Whether a crew asks for this Stop and keeps what its crewmate had not read (`RunStopAsked`). */
+const crewAsks = ({ envelope: { command, principal } }: StepBuilder): boolean =>
+  (command._tag === "Stop" ? command.crew : undefined) ?? principal.kind === "engine";
+
+/** Records that this Stop asked the run to stop, and in a crewmate's conversation whose Stop it is. */
+const askStop = (b: StepBuilder, run: RunRecord, effectId: EffectId | null = null): void => {
+  b.emit({
+    _tag: "RunStopAsked",
+    runId: run.id,
+    by: b.envelope.principal,
+    effectId,
+    ...(crewCarriesOn(b.state) ? { crew: crewAsks(b) } : {}),
+  });
+};
+
 /** Ends cut work before it goes on by itself; nothing of it runs. */
 const stopCut = (b: StepBuilder, held: ReadonlyArray<RunRecord>, answers = held[0]): void => {
-  for (const run of held)
-    b.emit({ _tag: "RunStopAsked", runId: run.id, by: b.envelope.principal, effectId: null });
+  for (const run of held) askStop(b, run);
   liftIdlePause(b);
   if (answers === undefined) return stopWork(b);
   b.result = { ...b.result, runId: answers.id };
@@ -307,7 +322,7 @@ const wordsOf = (run: RunRecord, person: Principal): boolean =>
 
 /** Ends a waiting message's run before any agent has it: the person took it back. */
 const withdrawRun = (b: StepBuilder, run: RunRecord): void => {
-  b.emit({ _tag: "RunStopAsked", runId: run.id, by: b.envelope.principal, effectId: null });
+  askStop(b, run);
   endRun(b, b.run(run.id), { kind: "stopped", by: b.envelope.principal }, "stop-asked");
 };
 
@@ -527,22 +542,27 @@ export const stop = (
   const id = target ?? b.state.activeRunId;
   if (id === null || held.some((run) => run.id === id))
     return stopCut(b, held, held[0] ?? waiting[0]);
-  for (const run of held)
-    b.emit({ _tag: "RunStopAsked", runId: run.id, by: b.envelope.principal, effectId: null });
+  for (const run of held) askStop(b, run);
   liftIdlePause(b);
   const run = b.state.runs[id];
   if (run === undefined) throw new Rejected("unknown-run");
   if (run.state === "ended") throw new Rejected("run-ended");
   if (run.stopAsked !== null) {
+    // A person stops the turn its crew was stopping: what it left unread is its author's now.
+    const theirs = crewCarriesOn(b.state) && !crewAsks(b) && run.stopAsked.crew !== false;
+    if (theirs) askStop(b, run);
     // A second Stop on a turn whose first was not confirmed closes its session.
-    if (!unansweredStop(b.state, run)) throw new Rejected("stop-already-asked");
-    if (b.state.closing !== null) throw new Rejected("stop-already-asked");
+    if (!unansweredStop(b.state, run) || b.state.closing !== null) {
+      if (!theirs) throw new Rejected("stop-already-asked");
+      b.result = { ...b.result, runId: run.id };
+      return;
+    }
     b.result = { ...b.result, runId: run.id };
     return closeSession(b, "stop");
   }
   b.result = { ...b.result, runId: run.id };
   if (!isLive(run) || run.sessionId === null) {
-    b.emit({ _tag: "RunStopAsked", runId: run.id, by: b.envelope.principal, effectId: null });
+    askStop(b, run);
     endRun(b, b.run(run.id), { kind: "stopped", by: b.envelope.principal }, "stop-asked");
     liftIdlePause(b);
     admitNext(b);
@@ -552,7 +572,7 @@ export const stop = (
   // closes its session, which ends the run as stopped.
   const session = b.state.session;
   if (run.state === "sending" && run.unresponsiveSince !== null && session?.id === run.sessionId) {
-    b.emit({ _tag: "RunStopAsked", runId: run.id, by: b.envelope.principal, effectId: null });
+    askStop(b, run);
     if (b.state.closing === null) closeSession(b, "stop");
     return;
   }
@@ -562,7 +582,7 @@ export const stop = (
     turn: run.turn,
     providerTurnId: run.providerTurnId,
   });
-  b.emit({ _tag: "RunStopAsked", runId: run.id, by: b.envelope.principal, effectId: effect });
+  askStop(b, run, effect);
   // One Stop stops what the turn started too: its helpers and shells live in its session, which
   // closes with the Stop — beside the interrupt, never behind it — unless the driver's own Stop
   // closes it (Claude: a close racing its interrupt could kill a first turn it never saved).

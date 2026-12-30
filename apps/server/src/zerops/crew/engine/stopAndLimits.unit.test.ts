@@ -615,7 +615,7 @@ it("CD-NEWGOALLEAD: A new goal after a Stop leaves the question the stopped run'
   );
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | keepSaid(b, member.handle, taskId, turn, active.stopped); → void turn;
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | keepSaid(b, member.handle, taskId, turn, active === null ? orderEnded : active.stopped); → void turn;
 it("CD-UNREADSTOP: A person's words and picture in a turn that a pause or a Stop ended before its agent read it, by itself or with a restart, go with the crewmate's next turn, and after a Stop start none; breaks: the person wrote to the crew just before they stopped it and nobody ever read it", () => {
   const unread = (how: "stop" | "pause", end: "stopped" | "cut") => {
     const w = atWork();
@@ -1173,5 +1173,49 @@ it("CD-STARTOVERPAUSED: A run started while the crew's own one is paused ends th
     ["first", "wrong-state"],
     "third",
     "running",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts |   event.crew ?? →   undefined ??
+it("CD-LEFTBYENGINE: What the crew sends again of an unread turn is what its crewmate's conversation says, whoever stopped it: the whole message, only what rode with it, or nothing; breaks: the crew and the message's author both send it, or neither does", () => {
+  const after = (crew: { read: boolean; takes: "words" | "along" | "nothing" }) => {
+    const w = redRefused();
+    toLead(w, "And blue border.");
+    const before = sends(w, "lead").length;
+    w.run("lead", false);
+    w.end("lead", { kind: "stopped", by: OTHER }, { crew });
+    toLead(w, "Go on.");
+    return heardSince(w, "lead", before, ["Make it red", "And blue border", "Go on"]);
+  };
+  expect([
+    after({ read: false, takes: "words" }),
+    after({ read: false, takes: "along" }),
+    after({ read: true, takes: "nothing" }),
+  ]).toEqual([["Make it red", "And blue border", "Go on"], ["Make it red", "Go on"], ["Go on"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | ...(dropped ? { dropped: true as const } : {}) → ...(dropped ? {} : {})
+it("CD-DROPPEDSTOP: The Stop of a piece its person discards says its words are not the crew's, and a run's Stop says they are; breaks: what the person wrote with a piece they dropped goes to the crewmate with another, or stands nowhere", () => {
+  const stops = (w: CrewWorld) =>
+    w.delivered.flatMap(({ command }) =>
+      command._tag === "Stop" ? [command.dropped === true] : [],
+    );
+  const discarded = atWork();
+  discarded.press({ _tag: "discard", taskId: discarded.task(1).id });
+  const stopped = atWork();
+  stop(stopped);
+  expect([stops(discarded), stops(stopped)]).toEqual([[true], [false]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts |   if (event.end.kind === "folded") { →   if (false) {
+it("CD-FOLDEDWORDS: A message folded into a later run is that run's to answer for: read there it is not said again, and unread it goes again; breaks: the crewmate reads it twice, or never", () => {
+  const w = new CrewWorld();
+  w.apply(home(reader("reviewer")));
+  says(w, "reviewer", "Use the blue one.");
+  w.run("reviewer", false);
+  const { conversationId } = w.state.members.reviewer!;
+  w.end("reviewer", { kind: "folded", into: RunId.make(`${conversationId}/r/9`) });
+  expect(Object.values(w.state.deliveries).map(({ runId, folded }) => [runId, folded])).toEqual([
+    [`${conversationId}/r/9`, true],
   ]);
 });

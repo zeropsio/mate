@@ -177,6 +177,9 @@ export const settled = (
         delivery.purpose === "seam"
       ) {
         b.emit({ _tag: "DeliveryClosed", effectId });
+      } else if (delivery.runId !== null && runId !== undefined && delivery.runId !== runId) {
+        // Its conversation moved it since: it runs as another run, which its record links.
+        return;
       } else if (steer !== undefined && steer === runId) {
         // It joined the turn, whose end says what its words do (`runEnded`).
         const runs = member?.active?.runId === runId;

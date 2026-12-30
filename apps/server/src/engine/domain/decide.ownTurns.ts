@@ -23,7 +23,7 @@ import {
   isAutoCompaction,
   markStarted,
   updatePerson,
-  wordsBack,
+  wordsGo,
   wordsLeft,
 } from "./decide.runs.ts";
 import { stop } from "./decide.send.ts";
@@ -178,8 +178,8 @@ export const admittedInTurn = (b: StepBuilder, run: RunRecord, refusal: string |
   // Its turn's end gives the words back (`endRun`).
   if (run.stopAsked !== null) return;
   if (preparedForAgent(b, run) && refusal !== null) {
-    const back = wordsBack(b.state, run, { kind: "failed", reason: refusal, next: null }, b.now);
-    return updatePerson(b, run, "refused", refusal, back);
+    const goes = wordsGo(b.state, run, { kind: "failed", reason: refusal, next: null }, b.now);
+    return updatePerson(b, run, "refused", refusal, goes);
   }
   if (session === null || session.id !== run.sessionId || b.state.closing !== null) return;
   if (misfit(b.state, session, run) !== null) return;

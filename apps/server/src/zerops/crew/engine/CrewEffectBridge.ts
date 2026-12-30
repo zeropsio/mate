@@ -875,8 +875,12 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
             case "Stop":
               return told(
                 crewCommand.runId === null
-                  ? { _tag: "Stop" }
-                  : { _tag: "Stop", runId: crewCommand.runId },
+                  ? { _tag: "Stop", crew: crewCommand.dropped !== true }
+                  : {
+                      _tag: "Stop",
+                      runId: crewCommand.runId,
+                      crew: crewCommand.dropped !== true,
+                    },
               );
             case "RotateSession":
               return told({

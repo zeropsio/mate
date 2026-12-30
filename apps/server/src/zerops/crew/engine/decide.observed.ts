@@ -4,7 +4,7 @@
  *
  * @module crew/engine/decide.observed
  */
-import type { EffectId, ItemBody, KnownEngineEvent, RunId } from "@t3tools/contracts";
+import type { EffectId, ItemBody, KnownEngineEvent, RunEndCrew, RunId } from "@t3tools/contracts";
 import { shownCallInput } from "@t3tools/shared/changeHandover";
 import { changeOfZcpAnswer } from "@t3tools/shared/hqChanges";
 import { firstLineWords } from "@t3tools/shared/messagePreview";
@@ -158,6 +158,15 @@ const mateReading = (event: KnownEngineEvent): MateReading | undefined => {
   }
 };
 
+/** The run whose own message an item is: `<run>/i/<n>`. */
+const runOfItem = (item: string): RunId => item.slice(0, item.lastIndexOf("/i/")) as RunId;
+
+/**
+ * What the conversation says of a message steered into a turn: it joined it, its agent took it, it
+ * waits as a run of its own (`movedTo`), or it never got there. An item that closes was taken, as far
+ * as anything can say; one still open as its turn ends, or that the conversation leaves to its crew,
+ * wasn't, and that end says what its words do (`runEnded`).
+ */
 const steerReading = (
   event: Extract<KnownEngineEvent, { _tag: "ItemOpened" | "ItemUpdated" | "ItemClosed" }>,
 ): CrewmateReading | undefined => {
@@ -165,21 +174,29 @@ const steerReading = (
   if (runId === null || body.kind !== "person") return undefined;
   const effectId = deliveryOfCommand(body.sendId);
   if (effectId === undefined) return undefined;
-  const { state, takenAt } = body.delivery;
+  const { movedTo } = body;
+  const { state, takenAt, crew } = body.delivery;
+  if (crew === true) return undefined;
   const refused = state === "refused";
-  const taken = takenAt !== undefined || body.movedTo !== undefined;
-  const settled = refused || taken || event._tag === "ItemClosed";
+  const taken = event._tag === "ItemClosed" || takenAt !== undefined;
   const joined = event._tag === "ItemOpened" && state === "steered";
-  if (!settled && !joined) return undefined;
+  if (movedTo === undefined && !refused && !taken && !joined) return undefined;
   return (b, member) => {
     const steer = b.state.deliveries[effectId];
-    // The turn's own message is the turn's: its end closes it.
-    if (steer === undefined || member.active?.runId !== runId) return;
-    if (member.active.delivery === effectId) return;
-    if (!settled) return b.emit({ _tag: "DeliveryLinked", effectId, runId });
+    const { active } = member;
+    if (steer === undefined) return;
+    if (movedTo !== undefined)
+      return b.emit({ _tag: "DeliveryLinked", effectId, runId: runOfItem(movedTo) });
+    if (active === null || (active.runId !== runId && active.runId !== steer.runId)) return;
+    // The turn's own message is the turn's: its end closes it. One refused in a turn that runs on
+    // waited in its agent's own.
+    if (active.delivery === effectId && !(refused && active.reached)) return;
+    if (!refused && !taken) return b.emit({ _tag: "DeliveryLinked", effectId, runId });
     b.emit({ _tag: "DeliveryClosed", effectId });
-    if (refused) return keepSteered(b, member.handle, [steer], { back: true });
-    if (!taken && member.active.stopped === true) {
+    // Its words are its author's again; what rode with it waits.
+    if (refused) return keepAlong(b, member.handle, steer);
+    // Nothing says that its agent read it, and the crew's Stop ended the turn: said, never sent again.
+    if (takenAt === undefined && active.stopped === true) {
       const words = firstLineWords(steer.text ?? "");
       const message = words === null ? "the message" : `“${words}”`;
       b.emit({
@@ -237,7 +254,7 @@ const crewmateReading = (event: KnownEngineEvent): CrewmateReading | undefined =
         // Its piece was taken out while this turn was on its way.
         const piece = active.taskId === null ? undefined : b.state.tasks[active.taskId];
         if (piece?.leaving === true || piece?.state === "discarded")
-          interruptCrew(b, [b.state.members[member.handle]!]);
+          interruptCrew(b, [b.state.members[member.handle]!], true);
       };
     }
     case "EffectRequested": {
@@ -427,6 +444,8 @@ const passedAdmission = (b: Builder, handle: string): void => {
   }
 };
 
+type RunEndedEvent = Extract<KnownEngineEvent, { _tag: "RunEnded" }>;
+
 /** How a crew turn ended, for its task. */
 export type Ending =
   | { readonly kind: "completed" }
@@ -447,8 +466,9 @@ export type Ending =
   | { readonly kind: "usage-limit"; readonly resetsAt: number | null };
 
 const endingOf = (
-  event: Extract<KnownEngineEvent, { _tag: "RunEnded" }>,
-  member: Pick<MemberRecord, "login" | "model" | "carryOn">,
+  event: RunEndedEvent,
+  member: Pick<MemberRecord, "login" | "model">,
+  takes: RunEndCrew["takes"],
 ): Ending => {
   if (event.detail === "overflow") return { kind: "overflow" };
   const end = event.end;
@@ -467,8 +487,8 @@ const endingOf = (
     };
   }
   if (end.kind === "stopped") {
-    // A landing's carry-on is owed to a piece that waits, not to one whose turn a person stopped.
-    return end.by.kind === "person" && (member.carryOn === null || awaitsLanding(member))
+    // The crew's own Stop keeps the words; a person's on the turn gives them back.
+    return end.by.kind === "person" && takes === "along"
       ? { kind: "stopped", byPerson: true }
       : { kind: "stopped" };
   }
@@ -483,12 +503,7 @@ const endingOf = (
  * counting nothing; a turn that reached its agent and reported none leaves the session's history
  * unknown, so its next total counts nothing either.
  */
-const countCost = (
-  b: Builder,
-  handle: string,
-  event: Extract<KnownEngineEvent, { _tag: "RunEnded" }>,
-  reached: boolean,
-): void => {
+const countCost = (b: Builder, handle: string, event: RunEndedEvent, reached: boolean): void => {
   const member = b.state.members[handle]!;
   const kept = member.session.costKept === undefined ? 0 : member.session.costKept;
   const total = event.costUsd;
@@ -630,35 +645,40 @@ const limitLifted = (b: Builder, member: MemberRecord): void => {
 };
 
 /**
- * Whether a turn that ended before its agent read it ended by a stop, which nothing sends again: its
- * run's stop or pause, or its login's usage stop. A person who stops one turn takes it back.
+ * What becomes of a run's unread messages, as its conversation's engine says. A record written
+ * before the engine said it is read by whether the turn began.
  */
-const stopsUnread = (
-  state: CrewState,
-  member: MemberRecord,
-  active: ActiveRun,
-  ending: Ending,
-): boolean =>
-  (ending.kind === "stopped" && ending.byPerson !== true) ||
-  ((ending.kind === "stopped" || ending.kind === "cut") &&
-    (active.stopped === true ||
-      state.run?.state === "paused" ||
-      loginHold(state, member.login)?.kind === "stop"));
+const leftBy = (event: RunEndedEvent, began: boolean): RunEndCrew =>
+  event.crew ??
+  (event.end.kind === "completed"
+    ? { read: true, takes: "nothing" }
+    : event.end.kind === "failed" && !began && event.detail !== "resume-failed"
+      ? { read: false, takes: "along" }
+      : { read: began && event.end.kind !== "usage-limit", takes: "words" });
 
-const runEnded = (
-  b: Builder,
-  member: MemberRecord,
-  event: Extract<KnownEngineEvent, { _tag: "RunEnded" }>,
-): void => {
+const runEnded = (b: Builder, member: MemberRecord, event: RunEndedEvent): void => {
   const linked = deliveriesOfRun(b.state, event.runId);
+  // Its words go in a later run's turn: that run's end says what becomes of them.
+  if (event.end.kind === "folded") {
+    for (const [effectId] of linked) {
+      const { into } = event.end;
+      b.emit({ _tag: "DeliveryLinked", effectId: effectId as EffectId, runId: into, folded: true });
+    }
+    return;
+  }
   const active = member.active?.runId === event.runId ? member.active : null;
   const own = active === null ? linked[0]?.[0] : active.delivery;
   const sent = linked.find(([effectId]) => effectId === own)?.[1];
   // Its agent took none of these (`steerReading`).
-  const steered = linked.flatMap(([effectId, each]) => (effectId === own ? [] : [each]));
-  // What goes again, or waits as a whole, takes the messages steered into it.
-  const delivery = sent === undefined ? undefined : withSteered(b, member.handle, sent, steered);
-  if (active === null && delivery === undefined) return;
+  if (active === null && sent === undefined) return;
+  const { read, takes } = leftBy(event, active?.reached === true);
+  const steered = linked.flatMap(([effectId, each]) =>
+    effectId === own || (read && each.folded === true) ? [] : [each],
+  );
+  // The whole turn goes again, or waits, and takes the messages steered into it.
+  const whole = takes === "words" && !read;
+  const delivery =
+    sent !== undefined && whole ? withSteered(b, member.handle, sent, steered) : sent;
   const purpose = active?.purpose ?? delivery?.purpose ?? "self";
   const taskId = active?.taskId ?? delivery?.taskId ?? null;
   const note = member.lastNote;
@@ -678,7 +698,9 @@ const runEnded = (
 
   const orderEnded = active?.stopped === true || runOn(b.state) === undefined;
   if (event.detail === "refused") {
-    if (sent !== undefined) keepAlong(b, member.handle, sent, orderEnded);
+    const refused = whole ? sentTurnOf(delivery, purpose) : null;
+    if (refused !== null) keepSaid(b, member.handle, taskId, refused, orderEnded);
+    else if (sent !== undefined) keepAlong(b, member.handle, sent, orderEnded);
     const words = event.refusal ?? "admission refused the turn";
     const task = taskId === null ? undefined : b.state.tasks[taskId];
     const starting = purpose === "task" ? task?.starting : null;
@@ -701,13 +723,13 @@ const runEnded = (
 
   // Its session did not open resuming the agent's own thread, so the turn never reached it: it
   // goes again on a new session, with nobody pressing anything.
-  if (event.detail === "resume-failed" && delivery?.text != null) {
+  if (event.detail === "resume-failed" && whole && delivery?.text != null) {
     sendOnNewSession(b, b.state.members[member.handle]!, { ...delivery, text: delivery.text });
     return;
   }
 
-  const ending = endingOf(event, member);
-  const turn = sentTurnOf(delivery, purpose);
+  const ending = endingOf(event, member, takes);
+  const turn = whole ? sentTurnOf(delivery, purpose) : null;
   const serving = b.state.lead.serving;
   if (member.kind === "lead") {
     settleLead(b, b.state.members[member.handle]!, event.runId, ending.kind === "completed");
@@ -725,41 +747,28 @@ const runEnded = (
       readClaim(b, host, claim, purpose === "claim-start" ? "after-start" : "after-release");
   }
   const cutLeadMessage =
-    ending.kind === "cut" &&
-    member.kind === "lead" &&
-    purpose === "lead-message" &&
-    active?.reached !== false;
+    ending.kind === "cut" && member.kind === "lead" && purpose === "lead-message" && !whole;
+  // Its run or its login holds what a restart cut: it waits, as what a stop left does.
+  const held =
+    active?.stopped === true ||
+    b.state.run?.state === "paused" ||
+    loginHold(b.state, member.login)?.kind === "stop";
+  const goesAgain = ending.kind === "cut" && active !== null && !held;
   if (ending.kind === "usage-limit") {
     heldByLimit(b, member, ending.resetsAt, turn, taskId, active?.stopped === true);
   } else if (ending.kind === "completed" && active !== null) {
     planGave(b, member.login, active.since);
   } else if (cutLeadMessage) {
     // A person's own turn to the lead a restart cut: kept as a row, never sent again unasked.
-    interrupted(b, member, undefined, "The Mate restarted during its turn.", delivery, event.runId);
-  } else if (
-    active?.reached === false &&
-    turn !== null &&
-    stopsUnread(b.state, member, active, ending)
-  ) {
-    keepSaid(b, member.handle, taskId, turn, active.stopped);
-  } else if (
-    sent !== undefined &&
-    active?.reached !== true &&
-    ending.kind !== "completed" &&
-    // One a restart cut goes again, below.
-    (ending.kind !== "cut" || active === null)
-  ) {
-    keepAlong(b, member.handle, sent, orderEnded);
+    const all = sent && withSteered(b, member.handle, sent, takes === "words" ? steered : []);
+    interrupted(b, member, undefined, "The Mate restarted during its turn.", all, event.runId);
   }
-  // A turn that completed leaves an unread message in its session, whose next turn takes it; one
-  // that goes again, or waits, as a whole has it with it.
-  if (
-    active?.reached === true &&
-    ending.kind !== "completed" &&
-    !(delivery !== undefined && (ending.kind === "usage-limit" || cutLeadMessage))
-  ) {
-    const back = ending.kind === "stopped" && !stopsUnread(b.state, member, active, ending);
-    keepSteered(b, member.handle, steered, { back, stopped: orderEnded });
+  if (turn !== null && ending.kind !== "usage-limit" && !goesAgain) {
+    keepSaid(b, member.handle, taskId, turn, active === null ? orderEnded : active.stopped);
+  }
+  if (!whole && takes !== "nothing" && !cutLeadMessage) {
+    if (!read && sent !== undefined) keepAlong(b, member.handle, sent, orderEnded);
+    keepSteered(b, member.handle, steered, takes, orderEnded);
   }
   if (ending.kind === "cut" && active?.stopped !== true && !cutLeadMessage) {
     if (b.state.run?.state === "paused") {
@@ -776,13 +785,13 @@ const runEnded = (
         set: { carryOn: { why: PLAN_AT_STOP, as: null } },
       });
     } else if (
-      active?.reached === false &&
+      goesAgain &&
       turn?.purpose === "lead-wake" &&
       crewHolds(b.state, b.state.members[member.handle]!)
     ) {
       // The lead is woken for it again once nothing holds it (`wakeLead`).
       keepSaid(b, member.handle, taskId, turn);
-    } else if (active?.reached === false && turn !== null) {
+    } else if (goesAgain && turn !== null) {
       if (turn.purpose === "lead-wake" && serving !== null) {
         const woken = { ...b.state.lead.woken, [serving.key]: true as const };
         b.emit({ _tag: "LeadUpdated", set: { serving, woken } });

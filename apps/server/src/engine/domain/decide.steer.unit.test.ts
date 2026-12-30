@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import {
+  effectId,
   requestId,
   type ChatImageAttachment,
   type KnownEngineEvent,
@@ -529,7 +530,7 @@ it("ED-INTURN-MODE: A message that moves out of the agent's own turn keeps the m
   expect(state.runs[r(3)]?.modeAtMost).toBe("approval-required");
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | updatePerson(b, run, "refused", "it was stopped first", back); → moveOutOfTurn(b, run);
+// witness: apps/server/src/engine/domain/decide.runs.ts | updatePerson(b, run, "refused", "it was stopped first", goes); → moveOutOfTurn(b, run);
 it("ED-INTURN-STOPPED: A message stopped while it waits in the agent's own turn never reaches the agent and reads not delivered; breaks: the person stops the Mate and it starts on the message a moment later", () => {
   const steps = [...idle, send("carry on"), selfTurn(), stop(2), prepared(2), bgEnded()];
   expect(words(told(steps), "carry on")).toBe(0);
@@ -579,43 +580,149 @@ it("ED-INTURN-ORDER: A message sent while an earlier one still waits in the agen
   expect(play([...meets, prepared(2), more]).decision._tag).toBe("Accept");
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | if (crewCarriesOn(state) && !here && run.admittedAt !== null) return undefined; →
-it("ED-CREW-STOPPED: A crewmate's message stopped as its session opens is not given back to its author, for its crew keeps it and says it again; breaks: the words stand in the author's box and go to the crewmate too", () => {
-  const crewmate = {
-    command: {
-      _tag: "AssignAgent",
-      agent: {
-        instanceId: "claudeAgent",
-        driver: "claudeAgent",
-        model: null,
-        profile: { kind: "crewmate", id: "backend", name: "Backend" },
-      },
-    } as Command,
-    by: { kind: "engine" } as const,
+const crewmate = {
+  command: {
+    _tag: "AssignAgent",
+    agent: {
+      instanceId: "claudeAgent",
+      driver: "claudeAgent",
+      model: null,
+      profile: { kind: "crewmate", id: "backend", name: "Backend" },
+    },
+  } as Command,
+  by: { kind: "engine" } as const,
+};
+/** The crew's own Stop; `dropped`: of a piece it lets go, whose words it does not keep. */
+const crewStop = (run: number, dropped = false) =>
+  ({
+    command: { _tag: "Stop", runId: r(run), crew: !dropped } as Command,
+    by: { kind: "engine" },
+  }) as const;
+const noResume = settled(r(1), "session.open", {
+  kind: "failed",
+  reason: "Invalid params",
+  resumed: true,
+});
+/** What a run's message says of itself as the run ends, and what its end leaves the crew. */
+const leaves = (steps: Parameters<typeof play>[0], run = 1) => {
+  const { state, log } = play(steps);
+  const said = state.runs[r(run)]?.personBody;
+  const end = log.findLast((e) => e._tag === "RunEnded" && e.runId === r(run));
+  return {
+    back: said?.back?.why,
+    crew: said?.delivery.crew,
+    left: end?._tag === "RunEnded" ? end.crew : undefined,
   };
-  const { state } = play([crewmate, send("carry on"), prepared(1), stop(1)]);
-  expect(state.runs[r(1)]?.personBody).toMatchObject({ delivery: { state: "refused" } });
-  expect(state.runs[r(1)]?.personBody?.back).toBeUndefined();
+};
+const crews = { back: undefined, crew: true, left: { read: false, takes: "words" } };
+const authors = (why: string) => ({
+  back: why,
+  crew: undefined,
+  left: { read: false, takes: "along" },
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | else if (crewSends || answerCarried(b, run) !== undefined) → else if (answerCarried(b, run) !== undefined)
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (end.kind === "usage-limit" || detail === "resume-failed") → if (end.kind === "usage-limit")
+it("ED-CREW-RESUME: A crewmate's message whose session could not resume is its crew's to send again, and its author is offered nothing; one refused for any other reason is its author's; breaks: the author sends again what the crew sends too, and the crewmate reads it twice", () => {
+  const opening = [crewmate, send("carry on"), prepared(1)];
+  expect(leaves([...opening, noResume])).toEqual(crews);
+  const failed = { kind: "failed", reason: "No room." } as const;
+  expect(leaves([...opening, settled(r(1), "session.open", failed)])).toEqual(authors("refused"));
+  expect(leaves([crewmate, send("carry on"), prepared(1, { ...failed, refused: true })])).toEqual(
+    authors("refused"),
+  );
+  // The plan refused the turn: the crew holds it to the reset.
+  expect(
+    leaves([
+      ...opening,
+      opened(1),
+      sent(1),
+      signal({ kind: "usage-limit", turn: T(1), resetsAt: T0 }),
+    ]).left,
+  ).toEqual(crews.left);
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (run.stopAsked?.crew === false) return { read, takes: "along" }; → void 0;
+it("ED-CREW-STOPPED: A crewmate's message a person stops as its session opens is its author's again, once; one its crew stops is the crew's to send again, unless the crew let that piece go; breaks: the words stand in the author's box and go to the crewmate too, or stand nowhere", () => {
+  const opening = [crewmate, send("carry on"), prepared(1)];
+  expect(leaves([...opening, stop(1)])).toEqual(authors("withdrawn"));
+  expect(leaves([...opening, { command: stop(1), by: bo }])).toEqual(authors("stopped"));
+  expect(leaves([...opening, crewStop(1)])).toEqual(crews);
+  expect(leaves([...opening, crewStop(1, true)])).toEqual(authors("stopped"));
+  // A person's Stop over the crew's own, whichever comes first.
+  const sending = [...opening, opened(1)];
+  const over = play([...sending, crewStop(1), stop(1)]).state.runs[r(1)];
+  const under = play([...sending, stop(1), crewStop(1)]).state.runs[r(1)];
+  expect([over?.stopAsked?.crew, under?.stopAsked?.crew]).toEqual([false, false]);
+});
+
+// witness: apps/server/src/engine/domain/decide.restart.ts | run.stopAsked?.crew !== false → true
+it("ED-CREW-RESTART: A restart answers for a crewmate's message as the Mate did before it: a person's own Stop still gives it back, the crew's keeps it; breaks: the same Stop gives the words to one before a restart and to another after it", () => {
+  const sending = [crewmate, send("carry on"), prepared(1), opened(1)];
+  expect(leaves([...sending, stop(1), restarted]).left).toMatchObject({ takes: "along" });
+  expect(leaves([...sending, crewStop(1), restarted]).left).toMatchObject({ takes: "words" });
+  expect(leaves([...sending, restarted]).left).toMatchObject({ takes: "words" });
+  // Its send was asked and never tried: the words are still here.
+  const unsent = {
+    ...restarted,
+    unstartedEffects: [effectId(r(1), "provider.send", 1)],
+  } as Command;
+  expect(leaves([...sending, stop(1), unsent])).toEqual(authors("withdrawn"));
+  expect(leaves([...sending, crewStop(1), unsent])).toEqual(crews);
+});
+
+// witness: apps/server/src/engine/domain/decide.steer.ts | throw new Rejected("unknown-run", "Its crew sends it again."); → return;
+it("ED-CREW-TAKEBACK: Taking back a message its crew sends again is refused, so a page that offered it a moment ago sends nothing; one a person's Stop gave back is taken once; breaks: the author's press and the crew's own sending both reach the crewmate", () => {
+  const take = { _tag: "TakeBack", itemId: message(1) } as Command;
+  const opening = [crewmate, send("carry on"), prepared(1)];
+  expect(play([...opening, crewStop(1), take]).decision).toMatchObject({ _tag: "Reject" });
+  expect(play([...opening, noResume, take]).decision).toMatchObject({ _tag: "Reject" });
+  expect(play([...opening, stop(1), take]).decision._tag).toBe("Accept");
+  expect(play([...opening, stop(1), take, take]).decision).toMatchObject({ _tag: "Reject" });
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (crew?.takes === "words" && unreadSteer(item) && staysOpen(b.state, item, end, stopped)) { → if (false) {
+it("ED-CREW-STEER: A message sent into a crewmate's turn and not read as the crew stops it closes there as the crew's; a person's own Stop leaves it to its author; breaks: the crewmate gets it from its crew and from the author's Send again", () => {
+  const claude = { steer: true, steerTaken: true };
+  const turn = [crewmate, send(), prepared(1), opened(1, claude), sent(1)];
+  const steer = { _tag: "Steer", runId: r(1), text: "and the docs" } as const;
+  const into = `${r(1)}/i/2`;
+  const interrupted = ended(1, { kind: "interrupted" });
+  const byCrew = play([...turn, steer, crewStop(1), interrupted]);
+  expect(byCrew.state.items[into]).toBeUndefined();
+  expect(byCrew.log).toContainEqual(
+    expect.objectContaining({
+      _tag: "ItemClosed",
+      itemId: into,
+      body: expect.objectContaining({ delivery: expect.objectContaining({ crew: true }) }),
+    }),
+  );
+  const byPerson = play([...turn, steer, stop(1), interrupted]).state.items[into]?.body;
+  expect(byPerson).toMatchObject({ delivery: { unread: "waits" } });
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | if (settled === "not-known") return "lost"; → void 0;
+it("ED-CREW-LOST: A message a crewmate's completed turn left unread reads as of unknown arrival once its session ends, so its author can send it again; breaks: it reads as sent, and nobody sends it", () => {
+  const claude = { steer: true, steerTaken: true };
+  const turn = [crewmate, send(), prepared(1), opened(1, claude), sent(1)];
+  const steer = { _tag: "Steer", runId: r(1), text: "and the docs" } as const;
+  const into = `${r(1)}/i/2`;
+  const arrived = settled(into, "provider.steer", { kind: "ok" });
+  const { log } = play([...turn, steer, arrived, turnEnded, crashes]);
+  expect(log).toContainEqual(
+    expect.objectContaining({
+      _tag: "ItemClosed",
+      itemId: into,
+      body: expect.objectContaining({ delivery: { state: "unknown", at: T0 } }),
+    }),
+  );
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | updatePerson(b, run, "refused", undefined, "crew"); → moveOutOfTurn(b, run);
 it("ED-INTURN-CREW: A crewmate's message still waiting in its agent's own turn is not queued by the engine when a limit or a restart ends that turn, for its crew sends it again; breaks: the crewmate gets the same message twice", () => {
-  const crewmate = {
-    command: {
-      _tag: "AssignAgent",
-      agent: {
-        instanceId: "claudeAgent",
-        driver: "claudeAgent",
-        model: null,
-        profile: { kind: "crewmate", id: "backend", name: "Backend" },
-      },
-    } as Command,
-    by: { kind: "engine" } as const,
-  };
   const meets = [crewmate, ...idle, send("carry on"), selfTurn(), ownStep];
   for (const end of [signal({ kind: "usage-limit", turn: BG, resetsAt: T0 }), restarted]) {
     const { state } = play([...meets, end]);
-    expect(state.runs[r(2)]?.personBody?.delivery.state).toBe("refused");
+    expect(state.runs[r(2)]?.personBody?.delivery).toMatchObject({ state: "refused", crew: true });
     expect(state.runs[r(3)]).toBeUndefined();
   }
   expect(play([...meets, bgEnded()]).state.runs[r(3)]?.text).toBe("carry on");

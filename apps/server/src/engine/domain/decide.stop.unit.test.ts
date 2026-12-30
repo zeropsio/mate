@@ -75,7 +75,7 @@ it("ED43: A second Stop on a turn whose first was not confirmed closes its sessi
   expect(closed.state.runs[r(2)]?.state).toBe("admitted");
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | if (b.state.closing !== null) throw new Rejected("stop-already-asked"); → if (b.state.closing !== null) throw new Rejected("run-not-running");
+// witness: apps/server/src/engine/domain/decide.send.ts | if (!theirs) throw new Rejected("stop-already-asked"); → if (!theirs) throw new Rejected("run-not-running");
 it("ED44: Stop is refused with nothing running, for a run that does not exist or has ended, and a third time while the session closes", () => {
   expect(play([stop()]).decision).toMatchObject({
     _tag: "Reject",

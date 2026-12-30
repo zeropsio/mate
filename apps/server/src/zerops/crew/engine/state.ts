@@ -798,6 +798,8 @@ export interface DeliveryRecord {
   readonly text: string | null;
   readonly card: CrewCard | null;
   readonly runId: RunId | null;
+  /** Its words go in the turn of a later run its own was folded into: read once that turn is. */
+  readonly folded?: true;
   readonly attachments?: ReadonlyArray<ChatAttachment>;
   /** What waited for the crewmate's next turn and went with this one, each message by itself. */
   readonly along?: ReadonlyArray<KeptWords>;
