@@ -66,7 +66,7 @@ export function useQuestionAttachments({
   const reserved = useRef(new Map<string, number>());
   /** How many times a question's files were cleared: a picture still being read then is dropped. */
   const clears = useRef(new Map<string, number>());
-  const uploadedAt = useRef(new Map<string, number>());
+  const saved = useRef(new Set<string>());
   useEffect(() => {
     mounted.current = true;
     const files = owned.current;
@@ -99,30 +99,28 @@ export function useQuestionAttachments({
   }, [asked, environmentId, scope, threadId, touched]);
 
   useEffect(() => {
-    if (asked === null || !touched) return;
-    const files = entries.flatMap(({ questionId: of, attachment }): KeptQuestionFile[] => {
-      const { file: _bytes, uploaded: before, ...file } = attachment;
+    if (asked === null) return;
+    const added = entries.flatMap(({ questionId: of, attachment }): KeptQuestionFile[] => {
+      const { file: _bytes, uploaded, ...file } = attachment;
       const state = uploads[file.id];
-      if (before === null && state?.status !== "ready") return [];
-      if (!uploadedAt.current.has(file.id)) uploadedAt.current.set(file.id, Date.now());
-      const uploaded =
-        before ??
-        (state?.status === "ready"
-          ? {
-              environmentId: state.environmentId,
-              attachmentId: state.attachmentId,
-              uploadedAt: uploadedAt.current.get(file.id) ?? 0,
-            }
-          : null);
-      return uploaded === null ? [] : [{ ...file, questionId: of, uploaded }];
+      if (uploaded !== null || saved.current.has(file.id) || state?.status !== "ready") return [];
+      saved.current.add(file.id);
+      return [
+        {
+          ...file,
+          questionId: of,
+          uploaded: {
+            environmentId: state.environmentId,
+            attachmentId: state.attachmentId,
+            uploadedAt: Date.now(),
+          },
+        },
+      ];
     });
-    writeQuestionDraft(
-      "files",
-      environmentId,
-      threadId,
-      files.length > 0 ? { asked, files } : null,
-    );
-  }, [asked, entries, environmentId, threadId, touched, uploads]);
+    if (added.length === 0) return;
+    const kept = keptFilesFor(readQuestionDraft("files", environmentId, threadId), asked);
+    writeQuestionDraft("files", environmentId, threadId, { asked, files: [...kept, ...added] });
+  }, [asked, entries, environmentId, threadId, uploads]);
   const pending = scope === null ? 0 : (preparing[scope] ?? 0);
   const blocked =
     pending > 0 || entries.some((entry) => uploads[entry.attachment.id]?.status !== "ready");
@@ -197,21 +195,33 @@ export function useQuestionAttachments({
         setPreparing((state) => ({ ...state, [scope]: (state[scope] ?? 0) - files.length }));
     }
   };
-  // Of the scope it is told, never of the render it is called in: a question's files are cleared
-  // once its answer has been taken, by when another question may be the one open.
-  const removeIn = useCallback((inScope: string | null, id: string) => {
-    const attachment = owned.current.get(id);
-    if (!attachment || inScope === null) return;
-    releaseAttachmentUploads([attachment]);
-    owned.current.delete(id);
-    reserved.current.set(inScope, Math.max(0, (reserved.current.get(inScope) ?? 0) - 1));
-    setByScope((state) => ({
-      ...state,
-      [inScope]: (state[inScope] ?? []).filter((entry) => entry.attachment.id !== id),
-    }));
-  }, []);
+  const removeFiles = useCallback(
+    (ids: ReadonlySet<string>) => {
+      if (scope === null || asked === null || ids.size === 0) return;
+      const kept = keptFilesFor(readQuestionDraft("files", environmentId, threadId), asked);
+      const files = kept.filter((file) => !ids.has(file.id));
+      if (files.length !== kept.length) {
+        writeQuestionDraft(
+          "files",
+          environmentId,
+          threadId,
+          files.length > 0 ? { asked, files } : null,
+        );
+      }
+      const removed = [...ids].flatMap((id) => owned.current.get(id) ?? []);
+      if (removed.length === 0) return;
+      releaseAttachmentUploads(removed);
+      for (const id of ids) owned.current.delete(id);
+      reserved.current.set(scope, Math.max(0, (reserved.current.get(scope) ?? 0) - removed.length));
+      setByScope((state) => ({
+        ...state,
+        [scope]: (state[scope] ?? []).filter((entry) => !ids.has(entry.attachment.id)),
+      }));
+    },
+    [asked, environmentId, scope, threadId],
+  );
   const remove = (id: string) => {
-    removeIn(scope, id);
+    removeFiles(new Set([id]));
   };
   const retry = (id: string) => {
     const attachment = owned.current.get(id);
@@ -247,11 +257,8 @@ export function useQuestionAttachments({
   const clear = useCallback(() => {
     if (scope === null || asked === null) return;
     clears.current.set(scope, (clears.current.get(scope) ?? 0) + 1);
-    for (const entry of entries) removeIn(scope, entry.attachment.id);
-    // Written here too: the person may have left the conversation while its answer was on the way.
-    if (keptFilesFor(readQuestionDraft("files", environmentId, threadId), asked).length > 0)
-      writeQuestionDraft("files", environmentId, threadId, null);
-  }, [asked, entries, environmentId, removeIn, scope, threadId]);
+    removeFiles(new Set(entries.map(({ attachment }) => attachment.id)));
+  }, [asked, entries, removeFiles, scope]);
   // Called from the press itself, these act on the question open at that press.
   const act = useStableHandlers({ add, remove, retry, forResponse });
   // The same object while what it says stands: the composer it is handed to is drawn again for a

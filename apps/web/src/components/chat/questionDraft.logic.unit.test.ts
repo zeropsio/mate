@@ -1,7 +1,15 @@
-import type { UserInputQuestion } from "@t3tools/contracts";
+// @vitest-environment happy-dom
+
+import { EnvironmentId, ThreadId, type UserInputQuestion } from "@t3tools/contracts";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
+import { useAttachmentUploadStore } from "../../lib/attachmentUploadQueue";
+import { closeAccountLifetime, openAccountLifetime } from "../../zerops/accountLifetime";
+import { readQuestionDraft, writeQuestionDraft } from "../../zerops/draftStorage";
 import { askedKey, keptFilesFor, questionHead } from "./questionDraft.logic";
+import { useQuestionAttachments } from "./useQuestionAttachments";
 
 const question = (id: string, words: string): UserInputQuestion => ({
   id,
@@ -31,6 +39,68 @@ it("CS-ANSWER-PHOTO-KEPT: A photo begun for a question is found again when the M
   expect(keptFilesFor(record, askedKey(asks("Which lock is it?")))).toEqual([]);
   expect(keptFilesFor(record, askedKey(asks("Which door is it?", "turn-2")))).toEqual([]);
   expect(keptFilesFor({ asked }, asked)).toEqual([]);
+});
+
+// witness: apps/web/src/components/chat/useQuestionAttachments.ts | !ids.has(file.id) → ids.has(file.id)
+it("CS-ANSWER-FILES: Removing a file or finishing an answer keeps files added in another tab", async () => {
+  const environmentId = EnvironmentId.make(photo.uploaded.environmentId);
+  const threadId = ThreadId.make("answer-files");
+  const asked = askedKey(asks("Which door is it?"));
+  const other = {
+    ...photo,
+    id: "local-2",
+    uploaded: { ...photo.uploaded, attachmentId: "upload-2" },
+  };
+  let draft!: ReturnType<typeof useQuestionAttachments>;
+  function Question() {
+    draft = useQuestionAttachments({
+      environmentId,
+      threadId,
+      asked,
+      questionId: photo.questionId,
+      onError: (message) => {
+        throw new Error(message);
+      },
+    });
+    return null;
+  }
+  const uploads = useAttachmentUploadStore.getState();
+  openAccountLifetime("answer-files");
+  try {
+    for (const action of ["remove", "send"] as const) {
+      const initial =
+        action === "remove"
+          ? [photo, other]
+          : [{ ...photo, uploaded: { ...photo.uploaded, uploadedAt: Number.MAX_SAFE_INTEGER } }];
+      writeQuestionDraft("files", environmentId, threadId, { asked, files: initial });
+      const root = createRoot(document.createElement("div"));
+      act(() => root.render(createElement(Question)));
+      const { clear, remove, forResponse } = draft;
+      if (action === "send") {
+        expect(forResponse()?.[photo.questionId]?.[0]?.id).toBe(photo.uploaded.attachmentId);
+        act(() => root.unmount());
+      }
+      const added = {
+        ...photo,
+        id: "local-3",
+        uploaded: { ...photo.uploaded, attachmentId: "upload-3" },
+      };
+      writeQuestionDraft("files", environmentId, threadId, { asked, files: [initial[0], added] });
+      if (action === "remove") {
+        act(() => remove(photo.id));
+        act(() => root.unmount());
+      } else {
+        clear();
+      }
+      expect(keptFilesFor(readQuestionDraft("files", environmentId, threadId), asked)).toEqual([
+        added,
+      ]);
+    }
+  } finally {
+    writeQuestionDraft("files", environmentId, threadId, null);
+    useAttachmentUploadStore.setState(uploads);
+    await closeAccountLifetime();
+  }
 });
 
 // witness: apps/web/src/components/chat/questionDraft.logic.ts |   answers ? → true ?
