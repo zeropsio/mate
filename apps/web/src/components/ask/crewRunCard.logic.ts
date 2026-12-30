@@ -874,7 +874,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             ? null
             : endNotice
           : notice(
-              standing.say ?? (phase === "running" ? sentBack() : null),
+              standing.say,
               phase === "finishing"
                 ? "busy"
                 : phase === "paused"
@@ -955,21 +955,6 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     return second === undefined
       ? null
       : press(second.label, second.line, { kind: "command", command: second.command }, "secondary");
-  }
-
-  /**
-   * A piece its reviewer sent back, its builder on it again: who sent it back and why, with no
-   * press, since the builder is on it; `null` for none.
-   */
-  function sentBack(): string | null {
-    const back = placed.find(
-      ({ task }) => task.state === "rework" && task.review?.verdict === "reject",
-    )?.task;
-    const review = back?.review;
-    if (back === undefined || review == null) return null;
-    const by = review.by === null ? CREW_WORDS.you : nameOf(review.by);
-    const note = review.note.trim();
-    return `${by} sent ${nameOf(back.owner)}'s piece back${note === "" ? "" : `: ${note.charAt(0).toLowerCase()}${note.slice(1)}`}`;
   }
 
   /** The question, or the lead that planned nothing or left it standing, that waits on this reader's reply. */
