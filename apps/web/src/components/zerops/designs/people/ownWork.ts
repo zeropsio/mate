@@ -296,8 +296,13 @@ export function ownWork() {
       for (const [id, one] of here) {
         const stands = present?.get(id);
         // What stands no longer as the person's own steps left it (their own undo, a later step of
-        // theirs) is not theirs to be told of.
+        // theirs) is not theirs to be told of; but a thing they made and took back with their own
+        // undo is theirs as deleted: somebody bringing it back tells them so.
         if (one.deleted ? stands !== undefined : stands === undefined) {
+          if (!one.deleted && one.made && step.ops.some((op) => op.op === "undo")) {
+            one.deleted = true;
+            continue;
+          }
           here.delete(id);
           continue;
         }

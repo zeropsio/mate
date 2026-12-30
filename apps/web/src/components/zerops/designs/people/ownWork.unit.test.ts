@@ -98,6 +98,47 @@ it("PPL-WORKTAKEN: What another's change took of what I made or set lately is to
   ]);
 });
 
+// witness: apps/web/src/components/zerops/designs/people/ownWork.ts |         if (!one.deleted && one.made && step.ops.some((op) => op.op === "undo")) { →         if (false) {
+it("PPL-WORKTAKENBACK: A box I drew and took back is mine as deleted: somebody's change that brings it back under its own id tells me so, by its name; breaks: an agent writes my taken-back box back onto the page and I am told nothing", () => {
+  const PAGE = `<title>Home</title>\n<body class="relative">\n  <h1>Hello</h1>\n</body>\n`;
+  const ids = idsOf(PAGE, "c0");
+  const box = '<div data-name="k0" class="absolute left-[300px] size-16"></div>';
+  const told = (text: string, ids: ReadonlyMap<number, string>, revision: string): DesignText => ({
+    file: HOME,
+    revision,
+    text,
+    ids: [...ids.values()],
+  });
+  const work = ownWork();
+  const drawn = fileNow(HOME, { text: PAGE, ids }, [
+    {
+      seat: "juno.a",
+      clock: 1,
+      file: HOME,
+      ops: [{ op: "insert", id: "s:juno.a:1:0", parent: "body", after: "c:c0:0", html: box }],
+    },
+  ]).file!;
+  work.stepped(
+    HOME,
+    {
+      key: "juno.a:1",
+      ops: [{ op: "insert", id: "s:juno.a:1:0", parent: "body", after: "c:c0:0", html: box }],
+    },
+    told(drawn.text, drawn.ids, "r1"),
+    MINUTE,
+  );
+  // My undo of it: the page as it was.
+  work.stepped(
+    HOME,
+    { key: "juno.a:2", ops: [{ op: "undo", of: { seat: "juno.a", clock: 1 } }] },
+    told(PAGE, ids, "r2"),
+    MINUTE,
+  );
+  // Somebody's change brings it back under its own id.
+  const taken = work.changedBy(HOME, PAGE, told(drawn.text, drawn.ids, "r3"), 2 * MINUTE);
+  expect(taken?.broughtBack).toEqual(["k0"]);
+});
+
 // witness: apps/web/src/components/zerops/designs/people/ownWork.ts | if (!holds(one.step)) continue; → void holds;
 it("PPL-WORKONWAY: Somebody's change made before mine reached the Mate takes nothing of mine, though it lacks what I did: a recolour, a drawn box, a deletion and words alike; once the Mate holds mine, a change that keeps it says nothing and one that sets it otherwise says so; breaks: Ben reads that Ana changed the heading he just recoloured, though she never touched it", () => {
   const PAGE = `<title>Home</title>\n<body class="relative">\n  <h1 data-name="h1" class="bg-[#336699]">h1</h1>\n  <h5 data-name="h5">Words <b>bold</b> here</h5>\n  <div data-name="h3" class="size-10"></div>\n</body>\n`;

@@ -2210,7 +2210,98 @@ export function judgedSteps<T extends { readonly step: OpStep; readonly by?: Des
  * the write changes otherwise stands: the later. Of the agent's ops on that thing, the first whose
  * leaving out keeps hers goes; where none alone does, all its values on that thing go.
  */
-export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> => {
+/**
+ * A thing a person took away (deleted it, or took back its making) that a write puts in again with
+ * the same bytes at the same place (the same parent, after the same thing or what is left of it)
+ * is that thing again: it comes back under its own id (a restore), so whoever took it away is told
+ * who brought it back. Whether the writer carried it along or was asked for it is not known here:
+ * nothing it writes is dropped, and anything else it puts in is its own new thing.
+ */
+const backAsTheirs = (input: JudgedWrite, said: ReadonlyArray<Op>): ReadonlyArray<Op> => {
+  if (!said.some((op) => op.op === "insert")) return said;
+  const here = new Set(["body", ...input.page.ids.values()]);
+  const steps = input.steps.filter(({ step }) => step.file === input.file);
+  const stepAt = (stamp: { readonly seat: string; readonly clock: number }) =>
+    steps.find(({ step }) => step.seat === stamp.seat && step.clock === stamp.clock)?.step;
+  type Gone = {
+    readonly html: string;
+    readonly ids: ReadonlyArray<Id>;
+    readonly parent: Id;
+    readonly after: Id | null;
+  };
+  /** Everything taken away, as it stood: what a place after a thing gone is left as. */
+  const away = new Map<Id, Gone>();
+  /** Of those, what a person took away. */
+  const theirs = new Set<Id>();
+  for (const { step, by } of steps)
+    step.ops.forEach((op) => {
+      const took: Array<readonly [Id, Gone]> =
+        op.op === "delete"
+          ? [[op.id, { html: op.was, ids: op.ids, parent: op.parent, after: op.after }]]
+          : op.op === "undo"
+            ? (stepAt(op.of)?.ops ?? []).flatMap((one): Array<readonly [Id, Gone]> =>
+                one.op === "insert"
+                  ? [
+                      [
+                        one.id,
+                        {
+                          html: one.html,
+                          ids: insertedIds(one),
+                          parent: one.parent,
+                          after: one.after,
+                        },
+                      ],
+                    ]
+                  : [],
+              )
+            : [];
+      for (const [id, one] of took) {
+        away.set(id, one);
+        if (by?.kind === "person") theirs.add(id);
+      }
+    });
+  /** A place after `after`, and after what is left of it where it is gone. */
+  const places = (after: Id | null): ReadonlyArray<Id | null> => {
+    const out: Array<Id | null> = [after];
+    for (let at = after; at !== null && !here.has(at) && out.length < 64;) {
+      at = away.get(at)?.after ?? null;
+      out.push(at);
+      if (at === null || !away.has(at)) break;
+    }
+    return out;
+  };
+  const plain = (html: string) => html.replace(/\s+/gu, " ").trim();
+  const back = new Map<Id, Id>();
+  const ops = said.map((op): Op => {
+    if (op.op !== "insert") return op;
+    const id = [...theirs].find((one) => {
+      const was = away.get(one)!;
+      return (
+        !here.has(one) &&
+        !back.has(one) &&
+        was.parent === op.parent &&
+        plain(was.html) === plain(op.html) &&
+        places(was.after).includes(op.after)
+      );
+    });
+    if (id === undefined) return op;
+    const was = away.get(id)!;
+    back.set(op.id, id);
+    return { op: "restore", id, was: was.html, ids: was.ids, parent: op.parent, after: op.after };
+  });
+  if (back.size === 0) return said;
+  // What the write put in after its own new one stands after the thing it is.
+  return ops.map((op) =>
+    "after" in op && op.after != null && back.has(op.after)
+      ? { ...op, after: back.get(op.after)! }
+      : op,
+  );
+};
+
+export const theirsStand = (input: JudgedWrite): ReadonlyArray<Op> =>
+  backAsTheirs(input, theLaw(input));
+
+const theLaw = (input: JudgedWrite): ReadonlyArray<Op> => {
   const met = meetable(input);
   if (met === null) return input.said;
   const { theirs, without } = met;

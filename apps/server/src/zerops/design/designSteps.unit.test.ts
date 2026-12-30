@@ -5148,7 +5148,7 @@ it("DG-HERWORDDROPPED: A thing a person changed unseen inside a section a write 
  * An agent's write from what it read (`read`: the steps its reading held), made on the page as its
  * copy holds it now (`copy`, the page by default: a put-in since), judged by the law, folded.
  */
-const fromMemory = (input: {
+const fromMemoryPage = (input: {
   readonly file?: string;
   readonly base: string;
   readonly steps: ReadonlyArray<Mine>;
@@ -5179,8 +5179,80 @@ const fromMemory = (input: {
   );
   const saw = Math.max(0, ...input.read.map((key) => Number(key.split(":").at(-1))));
   const ops = theirsStand({ file, page, steps: input.steps, after, said: asked.ops, saw });
-  return fileNow(file, page, [{ ...stamp, file, ops }]).file!.text;
+  return fileNow(file, page, [{ ...stamp, file, ops }]).file!;
 };
+const fromMemory = (input: Parameters<typeof fromMemoryPage>[0]) => fromMemoryPage(input).text;
+
+// witness: apps/server/src/zerops/design/designSteps.ts |     if (id === undefined) return op; →     return op;
+it("DG-BACKASHERS: An agent writes a page whole from what it had, after a person took things away: what it puts in again with the same bytes at the same place (her box she took back, a paragraph she deleted, put back after what is left of its place) is hers again under her own id, so she is told who brought it back; anything else it puts in (a new line at the end, a line of the same words elsewhere) is its own and stands where it wrote it; breaks: her box comes back as the agent's own and nobody is told, or the agent's new line is taken for her deleted paragraph and moved into its place", () => {
+  const ana = { kind: "person" as const, id: "u-ana", name: "Ana", mate: "juno" };
+  const base = `<title>Home</title>\n<body>\n  <h1>Cabins</h1>\n  <p>Old words</p>\n  <p>Last</p>\n</body>\n`;
+  const box = '<div data-name="Rectangle" class="absolute left-[200px] bg-[#e5e5e5]">Ana0</div>';
+  const hers = (clock: number, op: Op): Mine => ({
+    step: { seat: "juno.a", clock, file: "home.html", ops: [op] },
+    by: ana,
+  });
+  const drawn = hers(2, {
+    op: "insert",
+    id: "s:juno.a:2:0",
+    parent: "body",
+    after: "c:c0:2",
+    html: box,
+  });
+  const boxBack = hers(4, { op: "undo", of: { seat: "juno.a", clock: 2 } });
+  const deleted = hers(5, {
+    op: "delete",
+    id: "c:c0:1",
+    ids: ["c:c0:1"],
+    parent: "body",
+    after: "c:c0:0",
+    was: "<p>Old words</p>",
+  });
+  /** The page's body after the write, each element by whose it is (hers, the page's, the agent's). */
+  const after = (
+    steps: ReadonlyArray<Mine>,
+    read: ReadonlyArray<string>,
+    write: (text: string) => string,
+  ) => {
+    const page = fromMemoryPage({ base, steps, read, write });
+    const body = /<body>([\s\S]*)<\/body>/u.exec(page.text)![1]!.trim().split(/\n\s*/u);
+    return body.map((html, at) => {
+      const id = page.ids.get(at)!;
+      return `${html.replace(/<(\w+)[^>]*>([^<]*)<\/\w+>/u, "$1 $2")} (${id.startsWith("s:juno.a") || (id === "c:c0:1" && steps.includes(deleted)) ? "hers" : id.startsWith("c:") ? "page" : "agent's"})`;
+    });
+  };
+  const line = (words: string) => (text: string) =>
+    text.replace("</body>", `  <p>${words}</p>\n</body>`);
+  assert.deepEqual(
+    [
+      // Her box taken back (or asked for again: the same write), written back from what it had.
+      after([drawn, boxBack], ["juno.a:2"], line("Memory line")),
+      // Her paragraph deleted, the agent reading after it: a new line at the end.
+      after([deleted], ["juno.a:5"], line("Quite new words")),
+      // Her paragraph deleted: a line of the same words elsewhere.
+      after([deleted], ["juno.a:5"], line("Old words")),
+      // Her paragraph deleted: written back where it stood.
+      after([deleted], ["juno.a:5"], (text) =>
+        text.replace("<h1>Cabins</h1>", "<h1>Cabins</h1>\n  <p>Old words</p>"),
+      ),
+      // The agent read the page before her deletion: what it carries back in place is hers again.
+      after([deleted], [], line("Quite new words")),
+    ],
+    [
+      [
+        "h1 Cabins (page)",
+        "p Old words (page)",
+        "p Last (page)",
+        "div Ana0 (hers)",
+        "p Memory line (agent's)",
+      ],
+      ["h1 Cabins (page)", "p Last (page)", "p Quite new words (agent's)"],
+      ["h1 Cabins (page)", "p Last (page)", "p Old words (agent's)"],
+      ["h1 Cabins (page)", "p Old words (hers)", "p Last (page)"],
+      ["h1 Cabins (page)", "p Old words (hers)", "p Last (page)", "p Quite new words (agent's)"],
+    ],
+  );
+});
 
 // witness: apps/server/src/zerops/design/designSteps.ts |       now !== valueIn(file, free(), one) && →       false &&
 it("DG-UNDONESTAYS: What a person took back stays taken back when an agent writes the page from a reading older than her undo, words, a colour, a place, a thing deleted and brought back or a page's name, a colleague's change built on hers or not, before or after her undo, and with two people's undos; what the agent read as it is now and changed on purpose stands, so does her redo; breaks: Ana takes back her words, Ben had built on them, an agent writes the page from memory and her taken-back words are on the page for good", () => {
