@@ -45,7 +45,7 @@ import {
 } from "~/components/sidePanel/PanelPageParts";
 import { useEnvironment } from "~/state/environments";
 import { Failure } from "~/components/ui/failure";
-import { PageRow, PageRows } from "~/components/settingsNext/pageRows";
+import { PageRow, PageRows, PlainRows } from "~/components/settingsNext/pageRows";
 import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { askConfirm } from "~/confirmDialog";
@@ -189,7 +189,7 @@ function Group({
 
 /** A card of rows: the side panel's, or on a page the ruled card every page has. */
 function Rows({ children }: { readonly children: ReactNode }) {
-  return use(OnPage) ? <PageRows>{children}</PageRows> : <PanelRows>{children}</PanelRows>;
+  return use(OnPage) ? <PlainRows>{children}</PlainRows> : <PanelRows>{children}</PanelRows>;
 }
 
 /** The page's groups: the side panel's scrolling body, or on a page its sections' column. */

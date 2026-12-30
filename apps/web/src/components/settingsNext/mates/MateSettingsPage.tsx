@@ -69,7 +69,7 @@ import { MatePageLink } from "../SettingsSubPage";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
 import { vaultCount } from "../values/values.logic";
-import { ValuesVault, ValuesVaultBody } from "../values/ValuesVault";
+import { ValuesVault } from "../values/ValuesVault";
 import { MateAsksSetting } from "./MateAsksSetting";
 import { MateEntries } from "./MateEntries";
 import {
@@ -591,25 +591,30 @@ function ExistingMatePage({
         )}
       </PageBody>
     );
+  // Until HQ says whether this person edits, the page's line alone: its press comes with the body.
   if (sub === "vault")
-    return (
+    return !platformAccess || orgId === null || values.kind === "pending" ? (
       <PageBody data-mate-page="vault">
         {top("vault")(null)}
         {platformAccess && orgId !== null ? (
-          <ValuesVaultBody kind={values.kind}>
-            <ProjectVaultPanel
-              actor="mate"
-              body={ValuesVault}
-              offerOf={values.offerOf}
-              onWritten={(change) => recordVaultWrite(projectId, change)}
-              project={{ orgId, projectId }}
-              who={{ kind: "mate", name, tint: face.tint, shape: face.shape }}
-            />
-          </ValuesVaultBody>
+          <Loading count={3} label="Reading values" shape="rows" />
         ) : (
           <MatePageNotRead />
         )}
       </PageBody>
+    ) : (
+      <div data-mate-page="vault">
+        <ProjectVaultPanel
+          actor="mate"
+          body={ValuesVault}
+          look="page"
+          offerOf={values.offerOf}
+          onWritten={(change) => recordVaultWrite(projectId, change)}
+          project={{ orgId, projectId }}
+          top={{ name: mateSubPageTitle("vault", name), back: backToMate(groupId, mateKey) }}
+          who={{ kind: "mate", name, tint: face.tint, shape: face.shape }}
+        />
+      </div>
     );
   if (sub === "settings")
     return (
@@ -698,7 +703,7 @@ function ExistingMatePage({
             )}
             {offers.bell === undefined ? null : (
               <PageRow
-                fix={
+                end={
                   <PressGroup
                     presses={[{ ...offers.bell, label: offers.bell.label ?? "Notify" }]}
                   />

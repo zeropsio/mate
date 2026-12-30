@@ -1,26 +1,10 @@
 import type { VaultScope, VaultValue } from "@t3tools/client-runtime/data";
-import type { ReactNode } from "react";
 
-import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 import { VaultPanelBody, type VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
 import { showOf, usedByWords } from "~/components/zerops/vault/vaultGroups.logic";
 
-import { valuesPanel, type ValuesPanelKind } from "./values.logic";
-
-/**
- * A Vault page's body: its values once HQ said whether this person edits them, a stand-in before.
- * Drawn read-only meanwhile, the page was replaced by its editor's shape a moment later.
- */
-export function ValuesVaultBody({
-  kind,
-  children,
-}: {
-  readonly kind: ValuesPanelKind;
-  readonly children: ReactNode;
-}) {
-  return kind === "pending" ? <Loading label="Reading values" shape="rows" /> : children;
-}
+import { valuesPanel } from "./values.logic";
 
 /**
  * A vault page's body, for whoever edits it and whoever only reads it: the vault's own page look

@@ -5,7 +5,13 @@
  * empty seat; what stands at its end is centred on it, whatever its height.
  */
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import {
+  Children,
+  isValidElement,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
@@ -20,6 +26,19 @@ export function PageRows({ children, ...data }: ComponentProps<typeof List>) {
     <Card>
       <List {...data}>{children}</List>
     </Card>
+  );
+}
+
+/** A page's card of the kit's own `Row`s (a list that opens in place), with the room a `PageRow` keeps. */
+export function PlainRows({ children }: { readonly children: ReactNode }) {
+  return (
+    <PageRows>
+      {Children.toArray(children).map((child) => (
+        <div className="px-2.5 py-1" key={isValidElement(child) ? child.key : String(child)}>
+          {child}
+        </div>
+      ))}
+    </PageRows>
   );
 }
 
