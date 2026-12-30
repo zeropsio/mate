@@ -443,10 +443,17 @@ export function useComputerPress(onAct: ComputerAct, unheard: string) {
 }
 
 /** A computer of a system, spoken of from elsewhere, and where the connector stands on it. */
-const THERE: Record<ComputerSystem, { readonly called: string; readonly sign: string }> = {
+const THERE: Record<ComputerSystem, { readonly called: string; readonly sign: ReactNode }> = {
   mac: { called: "that Mac", sign: "from the Zerops Mate Connector in its menu bar" },
   windows: { called: "that PC", sign: "from the Zerops Mate Connector beside its clock" },
-  linux: { called: "that computer", sign: "with mate-connector lend in its terminal" },
+  linux: {
+    called: "that computer",
+    sign: (
+      <>
+        with <code className="whitespace-nowrap">mate-connector lend</code> in its terminal
+      </>
+    ),
+  },
 };
 
 /** What the person lent it for is over: since when, and where it is lent again, which is only there. */
@@ -477,7 +484,13 @@ function OverRow({
           <ClockIcon />
         </LogoTile>
       }
-      line={`${stopped ? "" : "Nothing new starts there. "}Lend it again at ${called}, ${sign}.${stopped ? ` That lets ${mateName} go on too.` : ""}${running ? " What runs finishes." : ""}`}
+      line={
+        <>
+          {`${stopped ? "" : "Nothing new starts there. "}Lend it again at ${called}, `}
+          {sign}
+          {`.${stopped ? ` That lets ${mateName} go on too.` : ""}${running ? " What runs finishes." : ""}`}
+        </>
+      }
       lineWraps
       title={over === 0 ? "Over" : `Over since ${whenWords(over, now, clock)}`}
     />
