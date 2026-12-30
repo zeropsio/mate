@@ -161,7 +161,9 @@ export const fitItem = (item: Item): Item => {
     case "note":
       return fitMessage(item, ENGINE_WIRE_BUDGETS.itemTextBytes);
     case "thought":
-      return item.preview.length <= SHORT ? item : { ...item, preview: short(item.preview) };
+      return utf8Length(item.preview) <= ENGINE_WIRE_BUDGETS.itemTextBytes
+        ? item
+        : { ...item, preview: short(item.preview) };
     case "call": {
       const fitted = {
         ...item,

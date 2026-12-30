@@ -280,6 +280,56 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/engine/wire/records.ts | item.preview.length < item.length → false
+it.effect(
+  "EW-THOUGHTS: A thought longer than its preview comes whole with the records that carry it, opened, resumed or read as a run's work; breaks: opening a run's work asks the Mate again for each of its long thoughts",
+  () =>
+    Effect.gen(function* () {
+      const { world, opens } = yield* inWorld;
+      const { wire } = yield* world.engine;
+      const input = { protocol: MATE_ENGINE_PROTOCOLS.at(-1)!, conversationId: mate };
+      const thought = "Reading how the menu is built. ".repeat(40);
+      const previews = (items: ReadonlyArray<Item>) =>
+        items.flatMap((item) => (item.kind === "thought" ? [item.preview] : []));
+      yield* world.tell({ _tag: "Send", text: "Build the menu." });
+      const [before] = yield* reads([yield* opens]);
+      if (before.type !== "snapshot") throw new Error(before.type);
+      yield* world.agent((provider, thread) =>
+        Effect.gen(function* () {
+          yield* provider.think(thread, "t1", thought);
+          yield* provider.emit("item.completed", thread, {
+            itemId: "t1",
+            payload: { itemType: "reasoning", status: "completed" },
+          });
+        }),
+      );
+      const [working] = yield* reads([yield* opens]);
+      if (working.type !== "snapshot") throw new Error(working.type);
+      expect(previews(working.items), "opened").toEqual([thought]);
+      const after = { epoch: before.epoch, origin: before.origin, seq: before.head };
+      const resumed = yield* wire.subscribe({ ...input, after }, caller).pipe(
+        Stream.takeUntil((frame) => frame.type === "synchronized"),
+        Stream.runCollect,
+        Effect.flatMap(leaves),
+        Effect.flatMap(reads),
+      );
+      expect(
+        previews(resumed.flatMap((frame) => (frame.type === "changes" ? frame.items : []))),
+        "resumed",
+      ).toEqual([thought]);
+      yield* world.agent((provider, thread) =>
+        Effect.andThen(provider.say(thread, "Done."), provider.finish(thread)),
+      );
+      const page = yield* wire.readRun({
+        ...input,
+        runId: RunId.make(`${mate}/r/1`),
+        afterSeq: 0,
+      });
+      if (page._tag !== "Page") throw new Error(page._tag);
+      expect(previews(page.items), "read").toEqual([thought]);
+    }),
+);
+
 // witness: apps/server/src/engine/wire/records.ts | membership: required, → membership: optionalWork,
 it.effect(
   "EW-ANSWER-BUDGET: If one run exceeds the opening budget, every question and reply can still be read in full after reload",

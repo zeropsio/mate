@@ -353,14 +353,18 @@ export const makeRecords = Effect.gen(function* () {
     });
 
   /**
-   * Each message whole: the record keeps a long one's first `ITEM_TEXT_LIMIT` characters in its
-   * body and the whole as its detail, and the wire cuts it to its budget saying so (`fitItem`), so
-   * a client reads the rest on demand. Read from the body alone, it came cut with no word of it.
+   * Each message and closed thought whole: the record keeps a long one's beginning in its body
+   * (`ITEM_TEXT_LIMIT` characters of a message, a thought's preview) and the whole as its detail,
+   * and the wire cuts it to its budget saying so (`fitItem`), so a client reads the rest on demand.
+   * One read here for them all: sent as previews, a card asks for each of its thoughts on its own.
    */
-  const withWholeNotes = (decoded: ReadonlyArray<Item>) =>
+  const withWholeWords = (decoded: ReadonlyArray<Item>) =>
     Effect.gen(function* () {
       const long = decoded.flatMap((item) =>
-        item.kind === "note" && item.text.length >= ITEM_TEXT_LIMIT ? [item.id as string] : [],
+        (item.kind === "note" && item.text.length >= ITEM_TEXT_LIMIT) ||
+        (item.kind === "thought" && !item.streaming && item.preview.length < item.length)
+          ? [item.id as string]
+          : [],
       );
       if (long.length === 0) return decoded;
       const rows = yield* sql<{ readonly item_id: string; readonly body: string }>`
@@ -370,12 +374,14 @@ export const makeRecords = Effect.gen(function* () {
       const whole = new Map(rows.map((row) => [row.item_id, row.body]));
       return decoded.map((item): Item => {
         const text = whole.get(item.id);
-        return item.kind === "note" && text !== undefined ? { ...item, text } : item;
+        if (text === undefined) return item;
+        if (item.kind === "note") return { ...item, text };
+        return item.kind === "thought" ? { ...item, preview: text } : item;
       });
     });
 
   const items = (rows: ReadonlyArray<ItemRow>) =>
-    readable(rows, itemOfRow).pipe(Effect.flatMap(withPageHeights), Effect.flatMap(withWholeNotes));
+    readable(rows, itemOfRow).pipe(Effect.flatMap(withPageHeights), Effect.flatMap(withWholeWords));
   const requests = (rows: ReadonlyArray<RequestRow>) => readable(rows, requestOfRow);
 
   /** The sequence space the tables were made in. */
@@ -910,7 +916,7 @@ export const makeRecords = Effect.gen(function* () {
       Effect.gen(function* () {
         switch (part) {
           case "text": {
-            // A long message's whole is its detail (`withWholeNotes`).
+            // A long message's whole is its detail (`withWholeWords`).
             const [row] = yield* sql<{
               readonly kind: string;
               readonly body_json: string;
