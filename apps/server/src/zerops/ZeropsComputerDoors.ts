@@ -14,8 +14,17 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { ServerConfig } from "../config.ts";
 import { awaitUpdateCommitted } from "../update/UpdateCandidate.ts";
-import { closingPath, computerPerson, doorStates, makeKeptReader } from "./computer/attach.ts";
+import {
+  closingPath,
+  computerPerson,
+  doorStates,
+  FORCE_ASKED_MS,
+  HELD_BACK,
+  makeKeptReader,
+  markTooOld,
+} from "./computer/attach.ts";
 import { askJson, ComputerAnswer, openLink, type Session } from "./computer/client.ts";
+import { endAttach as endAttachAt } from "./computer/ownWork.ts";
 import { computerPaths, type ComputerPaths } from "./computer/record.ts";
 import { watchDoor } from "./computer/watch.ts";
 import type { DoorHere } from "./computer/wire.ts";
@@ -88,11 +97,13 @@ export const make = ({
   port,
   post,
   watch,
+  endAttach = endAttachAt,
 }: {
   readonly paths: ComputerPaths;
   readonly port: number;
   readonly post: Post;
   readonly watch?: string;
+  readonly endAttach?: typeof endAttachAt;
 }) =>
   Effect.gen(function* () {
     const scope = yield* Effect.scope;
@@ -133,8 +144,8 @@ export const make = ({
     const answered = new Set<string>();
     /** An HQ that takes none of it, or is away, is not asked at each call while nothing waits for it. */
     const askAgain = new Map<string, number>();
-    /** HQ may have counted their first work and its answer was lost. */
-    const unheard = new Set<string>();
+    /** HQ may have counted their first work and its answer was lost: since when. */
+    const unheard = new Map<string, number>();
     const asking = new Map<string, Fiber.Fiber<boolean>>();
     const sessions = new Map<string, Session>();
     const gave = new Map<string, { readonly from: string; at: number }>();
@@ -184,21 +195,26 @@ export const make = ({
         if (!anyInForce() && at < (askAgain.get(sessionId) ?? 0)) return true;
         let pending = asking.get(sessionId);
         if (!pending) {
-          const check = post("acts", { sessionId }).pipe(
+          const lost = unheard.get(sessionId);
+          const check = post("acts", {
+            sessionId,
+            ...(lost === undefined ? {} : { lostFor: Math.ceil((at - lost) / 1000) }),
+          }).pipe(
             Effect.timeoutOrElse({ duration: "10 seconds", orElse: () => Effect.undefined }),
             Effect.flatMap((answer) => {
               const ok = answer?.status === 200 || answer?.status === 204;
               // HQ sends this Mate no word of it: its own computers close before the work goes.
-              const closes =
-                ok &&
-                (unheard.has(sessionId) ||
-                  (answer.body as { closes?: unknown } | undefined)?.closes === true);
+              const said = (ok ? answer.body : undefined) as
+                | { closes?: unknown; inForce?: unknown }
+                | undefined;
+              if (said?.inForce === true) keepForce(true);
+              const closes = ok && (said?.closes ?? lost !== undefined) === true;
               return closes ? Effect.as(closeForBrowser, ok) : Effect.succeed(ok);
             }),
             Effect.tap((ok) =>
               Effect.sync(() => {
                 if (ok) unheard.delete(sessionId);
-                else unheard.add(sessionId);
+                else unheard.set(sessionId, lost ?? at);
                 if (ok) answered.add(sessionId);
                 if (ok) askAgain.delete(sessionId);
                 else askAgain.set(sessionId, at + 60_000);
@@ -260,14 +276,34 @@ export const make = ({
       if (now !== undefined) keepForce(now);
     };
     /** A computer from before the door asks for no word, and the Mate has to know when to leave it alone. */
-    const askForce = Effect.gen(function* () {
-      while (true) {
+    const askForce = Effect.fn(function* (until: () => boolean) {
+      while (!until()) {
         const answer = yield* word({ random: NodeCrypto.randomBytes(32).toString("base64url") });
         const said = (answer?.body as { word?: unknown } | undefined)?.word;
         if (answer?.status === 200 && typeof said === "string") hearForce(said);
-        yield* Effect.sleep(answer?.status === 200 ? "1 hour" : "1 minute");
+        if (until()) return;
+        yield* Effect.sleep(
+          answer?.status !== 200 ? "1 minute" : forced ? "1 hour" : FORCE_ASKED_MS,
+        );
       }
     });
+    /**
+     * Both ends of this link are from before the door, so an entry closes nothing there. In force its end here is ended:
+     * the computer links again, and the end that starts then holds it back.
+     */
+    const endOld = (id: string) =>
+      Effect.gen(function* () {
+        yield* askForce(() => forced);
+        const session = yield* open(id);
+        if (!session) return;
+        yield* Effect.uninterruptible(
+          Effect.promise(async () => {
+            markTooOld(paths, id, true);
+            if (!(await endAttach(session.socket)))
+              NodeFS.rmSync(paths.socket(id), { force: true });
+          }),
+        );
+      }).pipe(Effect.scoped);
 
     const reported = new Set<string>();
     const report = (numbers: ReadonlyArray<number>) =>
@@ -299,7 +335,11 @@ export const make = ({
           if (known) yield* tellGave(session, known.from);
           let last: string | undefined;
           yield* Stream.fromAsyncIterable(doorStates(session, `/door?port=${port}`), (error) =>
-            error instanceof ComputerAnswer && error.status === 404 ? "old" : "away",
+            error instanceof ComputerAnswer && error.status === 404
+              ? error.message === HELD_BACK
+                ? "held-back"
+                : "old"
+              : "away",
           ).pipe(
             Stream.runForEach((door) =>
               Effect.gen(function* () {
@@ -328,7 +368,13 @@ export const make = ({
             return here.delete(id) ? PubSub.publish(changed, undefined) : Effect.void;
           }),
         ),
-        Effect.catch((error) => (error === "old" ? askForce : Effect.void)),
+        Effect.catch((error) =>
+          error === "old"
+            ? endOld(id)
+            : error === "held-back"
+              ? askForce(() => false)
+              : Effect.void,
+        ),
         Effect.andThen(Effect.sleep("1 second")),
         Effect.forever,
       );

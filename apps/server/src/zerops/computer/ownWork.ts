@@ -142,10 +142,10 @@ const serverPid = (stateDir: string): number | undefined => {
   }
 };
 
-export const readWork = (
-  stateDir: string,
+/** Who holds the other end of `connection`, or who asks without one, and the kernel's ticks now. */
+const readPeer = (
   connection?: NodeStream.Duplex,
-): Promise<Work | undefined> =>
+): Promise<{ pid: number; ticks: number } | undefined> =>
   new Promise((resolve) => {
     const fd = (connection as unknown as { _handle?: { fd?: number } } | undefined)?._handle?.fd;
     if (connection && (fd === undefined || fd < 0)) return resolve(undefined);
@@ -164,10 +164,33 @@ export const readWork = (
     reader.once("close", (code) => {
       const [pid, ticks] = said.split(" ").map(Number);
       if (code !== 0 || !pid || !ticks) return resolve(undefined);
-      const server = serverPid(stateDir);
-      resolve(processWork(pid, server, ticks, Date.now(), (id) => processInfo(id, server)));
+      resolve({ pid, ticks });
     });
   });
+
+export const readWork = async (
+  stateDir: string,
+  connection?: NodeStream.Duplex,
+): Promise<Work | undefined> => {
+  const peer = await readPeer(connection);
+  if (!peer) return undefined;
+  const server = serverPid(stateDir);
+  return processWork(peer.pid, server, peer.ticks, Date.now(), (id) => processInfo(id, server));
+};
+
+/** Ends the `computer attach` that listens at the other end of `connection`; false where none does. */
+export const endAttach = async (connection: NodeStream.Duplex): Promise<boolean> => {
+  const peer = await readPeer(connection);
+  if (!peer) return false;
+  try {
+    const args = NodeFS.readFileSync(`/proc/${peer.pid}/cmdline`, "utf8").split("\0");
+    if (args[args.indexOf("computer") + 1] !== "attach") return false;
+    process.kill(peer.pid);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 export function refusedWork(
   stateDir: string,

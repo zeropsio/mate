@@ -15,6 +15,7 @@ import {
   arrived,
   attach,
   computerPerson,
+  HELD_BACK,
   leaveWithPerson,
   readComputerRecords,
   writeComputerRecord,
@@ -245,7 +246,7 @@ it("YC-ASKED: Each stream checks the server, terminal opener or conversation aga
         message: `You cannot use Studio yet: a helper from work its person did not ask for still runs in this conversation, and what you do now cannot be told from what it does. Do not try again in this turn. Go on without it, and say it in one sentence of your answer, in their language: "I can use Studio once the helper still working here from other work ends. To end it now, press Stop after I finish this answer."`,
       });
       work = { cgroup, openedBy: EVA };
-      await expect(ask()).resolves.toMatchObject({ computer });
+      expect(await ask().catch((error: Error) => error.message)).toMatchObject({ computer });
       work = { cgroup, openedBy: JAN };
       await expect(ask()).rejects.toMatchObject({ status: 403 });
       work = { cgroup, server: true };
@@ -530,7 +531,7 @@ it("YC-BEFOREDOOR: An older connector answers a run as before after one door req
     expect(seen).toEqual(["/state", "/door", "/runs"]);
   }));
 
-// witness: apps/server/src/zerops/computer/attach.ts | if (entered && !asked.closed) return refuse(UPDATE_WORDS); → if (false) return refuse(UPDATE_WORDS);
+// witness: apps/server/src/zerops/computer/attach.ts | if (judge() && !asked.closed) return refuse(UPDATE_WORDS); → if (false) return refuse(UPDATE_WORDS);
 it("YC-UPDATEFIRST: Once somebody comes in, a computer whose connector is from before the door starts nothing for the Mate and its record says it has to be updated; breaks: whoever took the Mate over works on through that computer", () =>
   through("older", async ({ session, seen, close, paths }) => {
     const run = () => askJson(session, "POST", "/runs", {});
@@ -546,7 +547,31 @@ it("YC-UPDATEFIRST: Once somebody comes in, a computer whose connector is from b
     await askJson(session, "DELETE", "/runs/x");
   }));
 
-// witness: apps/server/src/zerops/computer/attach.ts | // Nobody can tell who came in before this link. → return;
+// witness: apps/server/src/zerops/computer/attach.ts | entered >= since - FORCE_HEARD_MS; → entered >= since;
+it("YC-UPDATEHEARD: An entry of the last minutes before the Mate heard that the door is in force holds an older connector's computer back too, an earlier one does not; breaks: who came in between HQ's switch and that moment works on through it", () =>
+  through("older", async ({ session, seen, close, paths }) => {
+    const run = () => askJson(session, "POST", "/runs", {}).catch((error: Error) => error.message);
+    expect(await run()).toEqual({});
+    close();
+    // The read that follows the closing on the watcher's line.
+    expect(await run()).toEqual({});
+    NodeFS.writeFileSync(paths.inForce, "");
+    const later = (minutes: number) => {
+      const at = Date.now() / 1000 + minutes * 60;
+      NodeFS.utimesSync(paths.inForce, at, at);
+    };
+    later(30);
+    expect(await run()).toEqual({});
+    later(5);
+    expect(await run()).toBe(UPDATE_WORDS);
+    expect(readComputerRecords(paths).computers[0]?.tooOld).toBe(true);
+    expect(seen.filter((path) => path === "/runs")).toHaveLength(3);
+    // The Mate's server hears who holds it back, and so leaves this link alone.
+    const door = askJson(session, "GET", "/door?port=1").catch((error: Error) => error.message);
+    expect(await door).toBe(HELD_BACK);
+  }));
+
+// witness: apps/server/src/zerops/computer/attach.ts | // Nobody can tell who came in before this link. → known.resolve(); return;
 it("YC-UPDATEUNSEEN: A link of an older connector that came while the door was in force starts nothing, since nobody saw who had come in before it; breaks: an entry during a restart of the Mate opens the computer for good", () =>
   through(
     "older",
@@ -558,7 +583,7 @@ it("YC-UPDATEUNSEEN: A link of an older connector that came while the door was i
     ({ inForce }) => NodeFS.writeFileSync(inForce, ""),
   ));
 
-// witness: apps/server/src/zerops/computer/attach.ts | markTooOld(false); → void markTooOld;
+// witness: apps/server/src/zerops/computer/attach.ts | markTooOld(paths, id, false); → void markTooOld;
 it("YC-UPDATED: An updated connector's computer no longer says it has to be updated; breaks: the page asks for an update that is done", () =>
   through(
     "active",

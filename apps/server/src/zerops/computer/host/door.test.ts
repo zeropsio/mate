@@ -294,6 +294,31 @@ it("DOOR-KEEPOPEN: With Keep it open a copy goes on while a colleague comes in, 
   expect(t.door.open()).toBe(false);
 });
 
+// witness: apps/server/src/zerops/computer/host/door.ts | if (!unasked) { → {
+// witness: apps/server/src/zerops/computer/host/door.ts | (!open() && (needed || disabled || problem || proofs || unheard())) || → needed ||
+it("DOOR-KEEPOPENSTOP: With Keep it open a Stop is lifted also while HQ or the watcher is away, and the word it waits for is asked all the same; breaks: neither the page nor that computer can let the Mate go on until HQ is back, or the press hides who came in.", async () => {
+  const stops: (number | undefined)[] = [];
+  let stopped: number | undefined;
+  const t = computer({
+    keepOpen: () => true,
+    stopped: () => stopped,
+    goOn: (at) => (stops.push(at), (stopped = undefined)),
+  });
+  await t.answer();
+  t.unguard();
+  t.door.question();
+  t.door.failed("watcher_silent");
+  stopped = 7;
+  expect(t.door.challenge()?.stopped).toBe(7);
+  expect(t.door.yes(t.here())).toBeUndefined();
+  expect(stops).toEqual([7]);
+  t.time.now += 60_000;
+  expect(t.door.wants()).toBe(true);
+  await t.answer({ number: 2, reasons: [{ ...change, kind: "browser", browser: b.known }] });
+  stopped = 8;
+  expect(t.door.challenge()).toMatchObject({ stopped: 8, reasons: [{ number: 2 }] });
+});
+
 // witness: apps/server/src/zerops/computer/host/door.ts | requireWord(0, true); → requireWord();
 it("DOOR-KEEPOPENAWAY: A computer kept open that was off asks once who came before anything begins; breaks: a new browser begins work there before the computer hears of it.", async () => {
   const t = computer({ keepOpen: () => true });

@@ -20,7 +20,7 @@ import { browserWords, make } from "../ZeropsComputerDoors.ts";
 import { ZeropsComputerEntry } from "../ZeropsComputerEntry.ts";
 import { layer, ZeropsComputers } from "../ZeropsComputers.ts";
 import { computerPaths } from "./record.ts";
-import { keptComputer, writeComputerRecord } from "./attach.ts";
+import { HELD_BACK, keptComputer, writeComputerRecord } from "./attach.ts";
 import { readAll } from "./client.ts";
 import { DOOR_WORDS, type DoorHere } from "./wire.ts";
 
@@ -300,7 +300,109 @@ it.live(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | (error === "old" ? askForce : Effect.void) → Effect.void
+// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | said?.closes ?? lost !== undefined → said?.closes || lost !== undefined
+it.live(
+  "YC-LOSTANSWER: After a lost answer HQ hears for how long and says itself whether the work is a new browser's, and its answer tells the Mate that the door is in force; breaks: each HQ outage closes the computers of people who only went on, or a new browser's work passes after a long one",
+  () =>
+    Effect.gen(function* () {
+      const { folder, paths, socket } = yield* connected;
+      const closings: NodeHttp2.ServerHttp2Stream[] = [];
+      let here: DoorHere = { ...counting, inForce: true };
+      let feed: NodeHttp2.ServerHttp2Stream | undefined;
+      socket.on("stream", (stream, headers) => {
+        if (headers[":path"]?.startsWith("/door/closing?")) {
+          closings.push(stream);
+          stream.end(JSON.stringify(here));
+        } else publish((feed = stream), here);
+      });
+      const sent: object[] = [];
+      const answers = [undefined, { status: 200, body: { closes: false, inForce: true } }];
+      const doors = yield* make({
+        paths,
+        port: 7890,
+        watch: folder + "/absent",
+        post: (_, body) => Effect.sync(() => (sent.push(body), answers.shift())),
+      });
+      expect(yield* soon(doors.anyInForce)).toBe(true);
+      expect(yield* doors.acts("a")).toBe(false);
+      yield* Effect.sleep("20 millis");
+      expect(yield* doors.acts("a")).toBe(true);
+      expect(closings).toHaveLength(0);
+      expect(sent).toEqual([{ sessionId: "a" }, { sessionId: "a", lostFor: 1 }]);
+      expect(feed).toBeDefined();
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | if (said?.inForce === true) keepForce(true); → void said;
+it.live(
+  "YC-ACTSFORCE: A Mate that gets no word on its watcher still learns from HQ's answer to a person's work that the door is in force; breaks: an older connector's computer works on for whoever comes in there",
+  () =>
+    Effect.gen(function* () {
+      const { folder, paths } = yield* connected;
+      const doors = yield* make({
+        paths,
+        port: 7890,
+        watch: folder + "/absent",
+        post: (path) =>
+          Effect.succeed(
+            path === "acts"
+              ? { status: 200, body: { closes: false, inForce: true } }
+              : { status: 409 },
+          ),
+      });
+      expect(yield* doors.acts("a")).toBe(true);
+      expect(yield* soon(doors.anyInForce)).toBe(true);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | markTooOld(paths, id, true); → void markTooOld;
+it.live(
+  "YC-ENDOLD: In force the Mate ends an older connector's link whose end here is from before the door too, once and at no other link, and its record says to update; breaks: nobody closes that computer, and whoever came in works on there",
+  () =>
+    Effect.gen(function* () {
+      const { folder, paths, id, socket } = yield* connected;
+      let answer = HELD_BACK;
+      socket.on("stream", (stream) => {
+        stream.respond({ ":status": 404 });
+        stream.end(JSON.stringify(answer));
+      });
+      let ended = 0;
+      const start = (inForce: boolean) =>
+        make({
+          paths,
+          port: 7890,
+          watch: folder + "/absent",
+          post: () =>
+            Effect.succeed({
+              status: 200,
+              body: {
+                word: `w1.${Buffer.from(JSON.stringify({ inForce })).toString("base64url")}.s`,
+              },
+            }),
+          endAttach: async () => ended++ < 0,
+        });
+      const tooOld = () => {
+        const record = keptComputer(paths, id);
+        return typeof record === "object" && record.tooOld === true;
+      };
+      yield* start(true).pipe(
+        Effect.andThen((doors) => soon(doors.anyInForce)),
+        Effect.andThen(Effect.sleep("150 millis")),
+        Effect.scoped,
+      );
+      expect([ended, tooOld()]).toEqual([0, false]);
+      answer = "unknown";
+      NodeFS.rmSync(paths.inForce);
+      yield* start(false).pipe(Effect.andThen(Effect.sleep("150 millis")), Effect.scoped);
+      expect([ended, tooOld()]).toEqual([0, false]);
+      yield* start(true);
+      expect(yield* soon(() => ended > 0)).toBe(true);
+      expect(yield* soon(() => !NodeFS.existsSync(paths.socket(id)))).toBe(true);
+      expect([ended, tooOld()]).toEqual([1, true]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerDoors.ts | ? endOld(id) → ? Effect.void
 it.live(
   "YC-OLDFORCE: A Mate whose computers are all from before the door learns from HQ that it is in force, and knows it after a restart too; breaks: work goes on through a computer that can't close itself",
   () =>

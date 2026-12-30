@@ -694,3 +694,58 @@ it.effect(
       expect(ran).toEqual(automatic);
     }),
 );
+
+// witness: apps/server/src/auth/RpcAuthorization.ts | || takesAway(rpc._tag, payload) → || false
+it.effect(
+  "AU-TAKES: While HQ is silent a Stop, Files only, Disconnect and every other call that only takes away goes at once, and what gives waits for its word; breaks: somebody who wants the Mate off their computer reads that Mate can't check their browser",
+  () =>
+    Effect.gen(function* () {
+      const connections = yield* registry({ operator: { entry: "operates", role: "BASIC_USER" } });
+      const access = yield* admitted(connections, "operator");
+      const act = (act: object) => [WS_METHODS.zeropsComputerAct, { computer: "c", act }] as const;
+      const takes = [
+        [WS_METHODS.engineStop, {}],
+        [WS_METHODS.terminalClose, {}],
+        [WS_METHODS.zeropsCrewCommand, { _tag: "stop" }],
+        act({ kind: "stop", run: "1" }),
+        act({ kind: "stop-all" }),
+        act({ kind: "files-only" }),
+        act({ kind: "lend-less" }),
+        act({ kind: "ask-on-entry" }),
+        act({ kind: "apps", on: false }),
+        act({ kind: "go-ahead", on: false }),
+        act({ kind: "refuse" }),
+        act({ kind: "forget" }),
+      ] as const;
+      const gives = [
+        [WS_METHODS.zeropsCrewCommand, { _tag: "start" }],
+        act({ kind: "apps", on: true }),
+        act({ kind: "go-ahead", on: true }),
+        act({ kind: "go-on", stopped: 1 }),
+        act({ kind: "open-door", random: "r", key: "k", signature: "s" }),
+        act({ kind: "click", x: 1, y: 1 }),
+        act({ kind: "let-in" }),
+      ] as const;
+      const passed: unknown[] = [];
+      yield* Effect.gen(function* () {
+        const authorize = yield* RpcScopeAuthorization;
+        for (const [name, payload] of [...takes, ...gives]) {
+          const rpc = WsRpcGroup.requests.get(name)!;
+          const handler = Effect.sync(() => {
+            passed.push([name, payload]);
+          }).pipe(Effect.andThen(Effect.die("handled")));
+          yield* Effect.exit(Effect.scoped(authorize(handler, { ...metadata(rpc), payload })));
+        }
+      }).pipe(
+        Effect.provide(
+          rpcScopeAuthorizationLayer(
+            access,
+            Effect.succeed("acts"),
+            Stream.never,
+            Effect.succeed(false),
+          ),
+        ),
+      );
+      expect(passed).toEqual(takes);
+    }),
+);

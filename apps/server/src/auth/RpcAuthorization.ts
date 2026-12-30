@@ -11,6 +11,10 @@ import {
   RpcScopeAuthorization,
   WS_METHODS,
   WsRpcGroup,
+  crewCommandReach,
+  type CrewCommandInput,
+  type ZeropsComputerAct,
+  type ZeropsComputerActInput,
 } from "@t3tools/contracts";
 import { type MateDoor, type MateReach, mateReach } from "@t3tools/shared/mateReach";
 import * as Effect from "effect/Effect";
@@ -36,6 +40,50 @@ const PAGE_CALLS: ReadonlySet<string> = new Set([
   WS_METHODS.zeropsComputerPicture,
   WS_METHODS.enginePrepareSession,
 ] satisfies WsRpcMethod[]);
+
+/**
+ * What only takes away: a Stop, an end, a right taken back. HQ's word on the browser is asked before
+ * something is given, so none of these waits for it. Exhaustive over the computer's presses.
+ */
+const COMPUTER_ACT_TAKES: {
+  readonly [Kind in ZeropsComputerAct["kind"]]:
+    | boolean
+    | ((act: Extract<ZeropsComputerAct, { kind: Kind }>) => boolean);
+} = {
+  click: false,
+  text: false,
+  stop: true,
+  apps: (act) => !act.on,
+  "stop-all": true,
+  "go-on": false,
+  "open-door": false,
+  "go-ahead": (act) => !act.on,
+  "files-only": true,
+  "lend-less": true,
+  "ask-on-entry": true,
+  move: false,
+  "let-in": false,
+  refuse: true,
+  forget: true,
+};
+const TAKES_AWAY: { readonly [Method in WsRpcMethod]?: (payload: never) => boolean } = {
+  [WS_METHODS.engineStop]: () => true,
+  [WS_METHODS.terminalClose]: () => true,
+  [WS_METHODS.serverSignalProcess]: () => true,
+  [WS_METHODS.zeropsAgentLoginCancel]: () => true,
+  [WS_METHODS.zeropsAgentLoginSignOut]: () => true,
+  [WS_METHODS.zeropsLoginRemove]: () => true,
+  [WS_METHODS.mcpServersRemove]: () => true,
+  [WS_METHODS.mcpServersSignOut]: () => true,
+  [WS_METHODS.zeropsCrewCommand]: (command: CrewCommandInput) =>
+    crewCommandReach(command).kind === "stops",
+  [WS_METHODS.zeropsComputerAct]: ({ act }: ZeropsComputerActInput) => {
+    const takes = COMPUTER_ACT_TAKES[act.kind];
+    return typeof takes === "boolean" ? takes : takes(act as never);
+  },
+};
+const takesAway = (method: string, payload: unknown): boolean =>
+  TAKES_AWAY[method as WsRpcMethod]?.(payload as never) === true;
 
 /**
  * Who may call each RPC, declared once (docs/architecture/server-doors.md). Typed over the whole
@@ -351,11 +399,11 @@ export const rpcScopeAuthorizationLayer = (
   actingChanges: Stream.Stream<void> = Stream.never,
   checkBrowser?: Effect.Effect<boolean>,
 ) =>
-  Layer.succeed(RpcScopeAuthorization)((effect, { rpc }) => {
+  Layer.succeed(RpcScopeAuthorization)((effect, { rpc, payload }) => {
     const { scope: requiredScope, door } = rpcAccessOf(rpc._tag);
     const works = door !== "read" && door !== "work" && !PAGE_CALLS.has(rpc._tag);
     const checked =
-      checkBrowser === undefined || !works
+      checkBrowser === undefined || !works || takesAway(rpc._tag, payload)
         ? Effect.void
         : Effect.flatMap(checkBrowser, (ok) =>
             ok

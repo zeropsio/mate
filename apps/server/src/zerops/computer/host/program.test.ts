@@ -1433,7 +1433,9 @@ const withDoor = async () => {
     return "";
   });
   const mac = computer("programs", from);
+  const watched = new Set<NodeNet.Socket>();
   const watcher = NodeNet.createServer((socket) => {
+    watched.add(socket);
     socket.on("error", () => {});
     socket.write('{"hello":{"container":"c","number":1}}\n');
     createInterface({ input: socket }).on("line", (line) => {
@@ -1441,10 +1443,17 @@ const withDoor = async () => {
       if (read) socket.write(JSON.stringify({ read, number: 1 }) + "\n");
     });
   });
-  await new Promise<void>((resolve, reject) =>
-    watcher.once("error", reject).listen(NodePath.join(mac.root, "../../../../watch"), resolve),
-  );
-  ends.push(() => watcher.close());
+  const watch = () =>
+    new Promise<void>((resolve, reject) =>
+      watcher.once("error", reject).listen(NodePath.join(mac.root, "../../../../watch"), resolve),
+    );
+  await watch();
+  const unwatch = () => {
+    watcher.close();
+    for (const socket of watched) socket.destroy();
+    watched.clear();
+  };
+  ends.push(unwatch);
   void mac.start();
   const session = await mac.link();
   const follow = async (link: Session) => {
@@ -1503,7 +1512,7 @@ const withDoor = async () => {
     }).toString("base64url");
     return askJson(session, "POST", "/door/yes", { random: asked.random, key, signature });
   };
-  return { mac, session, answer, close, yes, follow, rotate: () => kid++ };
+  return { mac, session, answer, close, yes, follow, watch, unwatch, rotate: () => kid++ };
 };
 const changedThere = {
   number: 2,
@@ -1541,6 +1550,27 @@ it("YC-DOORORDER: A closing holds the next run on its link until a fresh word, e
   });
   expect(await t.yes()).toHaveProperty("refused");
 });
+
+// witness: apps/server/src/zerops/computer/host/door.ts | guard = undefined; → return;
+it("YC-DOORGAP: Whoever came in while nobody watched the Mate's server is found by the word asked once somebody watches again, and until then nothing starts; breaks: an entry in that gap works on through the computer", async () => {
+  const t = await withDoor();
+  await t.answer();
+  await runs(t.session, "true");
+  t.unwatch();
+  await vi.waitFor(async () =>
+    expect((await stateOf(t.session)).computer.door?.state).not.toBe("open"),
+  );
+  const run = refusal(runs(t.session, "true"));
+  const still = new Promise((resolve) => setTimeout(() => resolve("waiting"), 1500));
+  expect(await Promise.race([run, still])).toBe("waiting");
+  await t.watch();
+  // HQ alone knows of the entry: the Mate's end never heard its closing.
+  expect((await t.answer(changedThere)).closedFor).toEqual([2]);
+  expect(await run).toMatchObject({
+    status: 409,
+    message: expect.stringContaining("Do not try again"),
+  });
+}, 60_000);
 
 // witness: apps/server/src/zerops/computer/host/main.ts | if (!askers.size && door.here().inForce) → if (!followers.size && door.here().inForce)
 it("YC-DOORCOUNT: Counting lets work through, but after enforcement a restart with an old Mate stays shut until a fresh question.", async () => {

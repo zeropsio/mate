@@ -666,12 +666,9 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   };
   const challenge = (): Challenge | undefined => {
     const stopped = options.stopped() ?? null;
+    // Kept open, it waits for no word: then a Stop is lifted without one too.
     if (
-      needed ||
-      disabled ||
-      problem ||
-      proofs ||
-      unheard() ||
+      (!open() && (needed || disabled || problem || proofs || unheard())) ||
       !record.inForce ||
       (!record.reasons.length && stopped === null)
     )
@@ -696,7 +693,9 @@ export const makeDoor = (root: string, options: DoorOptions) => {
   };
   const yes = (press: Press) => {
     const { random } = press;
-    if (!current || random !== current.random || needed || disabled || proofs) return later;
+    const unasked = open() && needed;
+    if (!current || random !== current.random || (!open() && (needed || disabled || proofs)))
+      return later;
     if (challenge()?.random !== random)
       return "What " + mate + " may do there changed. Reload and press again.";
     const browsers = record.reasons.flatMap((r) =>
@@ -721,9 +720,12 @@ export const makeDoor = (root: string, options: DoorOptions) => {
       notify();
       return problem;
     }
-    current = pending = undefined;
-    retry = 0;
-    needed = record.more;
+    current = undefined;
+    if (!unasked) {
+      pending = undefined;
+      retry = 0;
+      needed = record.more;
+    }
     const refused = stopped === null ? undefined : options.goOn(stopped);
     notify();
     return refused;

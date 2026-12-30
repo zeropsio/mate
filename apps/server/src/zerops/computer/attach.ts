@@ -339,6 +339,20 @@ export async function* doorStates(session: Session, path: string) {
   }
 }
 
+/** What this end answers for a connector from before the door: it holds that computer back itself. */
+export const HELD_BACK = "held back";
+/** How often the Mate asks whether the door is in force while only such connectors are here. */
+export const FORCE_ASKED_MS = 5 * 60_000;
+/** The Mate may hear that much later that it is. */
+const FORCE_HEARD_MS = FORCE_ASKED_MS + 60_000;
+
+export const markTooOld = (paths: ComputerPaths, id: string, tooOld: boolean) => {
+  const kept = readComputerRecord(paths.record(id));
+  if (!kept || kept === "unreadable" || (kept.tooOld === true) === tooOld) return;
+  const { tooOld: _, ...record } = kept;
+  writeComputerRecord(paths, tooOld ? { ...record, tooOld } : record);
+};
+
 const COUNTING_MS = 250;
 const READ_MS = 500;
 /** As long as the computer itself holds a begin while it asks who came in. */
@@ -412,19 +426,21 @@ const followDoor = (
   let waits = true;
   let last: DoorHere | undefined;
   let paused: Promise<void> | undefined;
-  const markTooOld = (tooOld: boolean) => {
-    const kept = readComputerRecord(paths.record(id));
-    if (!kept || kept === "unreadable" || (kept.tooOld === true) === tooOld) return;
-    const { tooOld: _, ...record } = kept;
-    writeComputerRecord(paths, tooOld ? { ...record, tooOld } : record);
+  /** Since when the Mate knows that the door is in force. */
+  const inForce = () => NodeFS.statSync(paths.inForce, { throwIfNoEntry: false })?.mtimeMs;
+  let entered: number | undefined;
+  /** Whether somebody may have come in since it is in force: a connector from before the door can't be told. */
+  const judge = () => {
+    const since = inForce();
+    const tooOld =
+      since !== undefined && entered !== undefined && entered >= since - FORCE_HEARD_MS;
+    markTooOld(paths, id, tooOld);
+    return tooOld;
   };
-  const inForce = () => NodeFS.existsSync(paths.inForce);
-  let entered = false;
-  /** Somebody may have come in, and a connector from before the door cannot be told. */
-  const retire = () => {
-    if (!old || !inForce()) return;
-    entered = true;
-    markTooOld(true);
+  const cameIn = () => {
+    if (!old) return;
+    entered = Date.now();
+    judge();
   };
   const close = (path: string) => {
     const reply = askJson<DoorHere>(session, "POST", path);
@@ -440,7 +456,7 @@ const followDoor = (
   };
   const send = (event: DoorClosing) => {
     if (old) {
-      if (!event.computer) retire();
+      if (!event.computer) cameIn();
       return;
     }
     if (starting) starting.push(event);
@@ -469,7 +485,7 @@ const followDoor = (
     if (hello) for (const address of addresses ?? []) watcher.mine(address);
     else {
       leaveGuard();
-      retire();
+      cameIn();
     }
     wake.resolve();
   });
@@ -496,7 +512,7 @@ const followDoor = (
           const queued = starting;
           starting = undefined;
           for (const event of queued) send(event);
-          markTooOld(false);
+          markTooOld(paths, id, false);
           known.resolve();
         }
       }
@@ -505,7 +521,7 @@ const followDoor = (
       if (error instanceof ComputerAnswer && error.status === 404) {
         old = true;
         // Nobody can tell who came in before this link.
-        retire();
+        if (inForce() !== undefined || starting?.some((event) => !event.computer)) cameIn();
       } else session.destroy();
     } finally {
       starting = undefined;
@@ -521,17 +537,26 @@ const followDoor = (
       wake.resolve();
     },
     look: () => {
-      if (old && !inForce()) markTooOld((entered = false));
+      if (old) judge();
     },
     pass: async (asked: NodeHttp2.ServerHttp2Stream, headers: NodeHttp2.IncomingHttpHeaders) => {
       const method = headers[":method"] ?? "GET";
       const path = headers[":path"] ?? "/";
       const url = new URL(path, "http://computer");
       const first = url.pathname.split("/")[1]!;
+      if (url.pathname === "/door" && method === "GET") {
+        await known.promise;
+        if (old) {
+          asked.resume();
+          asked.respond({ ":status": 404 });
+          asked.end(JSON.stringify(HELD_BACK));
+          return;
+        }
+      }
       if (url.pathname === "/door/closing" && method === "POST") {
         await known.promise;
         if (old) {
-          retire();
+          cameIn();
           asked.respond({ ":status": 404 }, { endStream: true });
           return;
         }
@@ -569,10 +594,10 @@ const followDoor = (
           asked.respond({ ":status": 409 });
           asked.end(JSON.stringify(words));
         };
-        if (old && inForce()) {
-          // What it told before its answer is retired by here.
-          if (typeof (await watcher.read(READ_MS)) !== "number") retire();
-          if (entered && !asked.closed) return refuse(UPDATE_WORDS);
+        if (old && inForce() !== undefined) {
+          // What it told before its answer is judged by here.
+          if (typeof (await watcher.read(READ_MS)) !== "number") cameIn();
+          if (judge() && !asked.closed) return refuse(UPDATE_WORDS);
         }
         while (!old && !asked.closed && !session.destroyed) {
           const attempt = Date.now();
