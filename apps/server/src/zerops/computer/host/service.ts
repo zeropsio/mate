@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalConsole:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalConsole:off globalTimers:off
 /**
  * Keeps the program running for the person who set it up, with no administrator: at every sign-in,
  * and again when it ends. macOS: one LaunchAgent for every project, which starts the app of
@@ -32,19 +32,37 @@ export interface Service {
 /** How the program ends when it is not to be started again. */
 export const LEFT_FOR_GOOD = 78;
 
-/** Says which process runs here, and since when: after a restart its number is someone else's. */
-export const writePid = (root: string, name: "run" | "supervise") =>
-  NodeFS.writeFileSync(NodePath.join(root, `${name}.pid`), `${process.pid} ${Date.now()}`);
+const MARK_EVERY_MS = 1_000;
+
+/**
+ * Says which process runs here, and since when: after a restart its number is someone else's.
+ * A clock set forward reads as a restart, so the running process renews what it said.
+ */
+export const writePid = (root: string, name: "run" | "supervise") => {
+  const file = NodePath.join(root, `${name}.pid`);
+  const mark = () => NodeFS.writeFileSync(file, `${process.pid} ${Date.now()}`);
+  mark();
+  setInterval(() => {
+    const { pid, since } = markIn(file);
+    if (pid === process.pid && since <= startedAt()) mark();
+  }, MARK_EVERY_MS).unref();
+};
 
 /** Whether a project's program runs here now, whatever keeps it running. */
 export const programRuns = (root: string): boolean =>
   runningPid(NodePath.join(root, "run.pid")) !== undefined;
 
-export const runningPid = (file: string): number | undefined => {
-  if (!NodeFS.existsSync(file)) return undefined;
+/** When this computer started, by its clock now. */
+const startedAt = () => Date.now() - NodeOS.uptime() * 1000;
+export const markIn = (file: string): { readonly pid: number; readonly since: number } => {
+  if (!NodeFS.existsSync(file)) return { pid: 0, since: 0 };
   const [pid = 0, since = 0] = NodeFS.readFileSync(file, "utf8").split(" ").map(Number);
-  if (pid <= 0 || pid === process.pid || since <= Date.now() - NodeOS.uptime() * 1000)
-    return undefined;
+  return { pid, since };
+};
+
+export const runningPid = (file: string): number | undefined => {
+  const { pid, since } = markIn(file);
+  if (pid <= 0 || pid === process.pid || since <= startedAt()) return undefined;
   try {
     process.kill(pid, 0);
     return pid;

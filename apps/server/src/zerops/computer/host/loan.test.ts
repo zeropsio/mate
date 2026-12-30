@@ -1,14 +1,15 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
 import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { afterEach, expect, it } from "@effect/vitest";
+import { afterEach, expect, it, vi } from "@effect/vitest";
 
 import { OVER_WORDS, STOPPED_WORDS } from "../wire.ts";
 import { readConnecting } from "./connect.ts";
 import { leaveLoan, lend, LOAN_MOST_MS, LOAN_QUIET_MS, makeLoan, takeLoan } from "./loan.ts";
+import { programRuns, writePid } from "./service.ts";
 import { writeSettings } from "./settings.ts";
 import { makeStop } from "./stop.ts";
 
@@ -193,4 +194,29 @@ it("YC-LOANLINE: The line says for how long wherever it stands, one that says an
   expect(read("for=always")).toMatchObject({ choice: undefined, who: undefined, lends: "always" });
   expect(read("programs", "Juno", at)?.lends).toBeUndefined();
   expect(read("programs", "Juno", "for=ever", at)).toBeUndefined();
+});
+
+// witness: apps/server/src/zerops/computer/host/service.ts | if (pid === process.pid && since <= startedAt()) mark(); → void pid;
+it("YC-LOANCLOCKRUNS: A program that runs is still found after the clock moved on past the last start; breaks: the person asks who works here and hears that nobody does", () => {
+  const { root } = computer();
+  const file = NodePath.join(root, "run.pid");
+  /** As another process of this computer finds it. */
+  const found = () => {
+    const [, since] = NodeFS.readFileSync(file, "utf8").split(" ");
+    const seen = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "yc-loan-"));
+    folders.push(seen);
+    NodeFS.writeFileSync(NodePath.join(seen, "run.pid"), `${process.ppid} ${since}`);
+    return programRuns(seen);
+  };
+  vi.useFakeTimers();
+  try {
+    writePid(root, "run");
+    expect(found()).toBe(true);
+    vi.setSystemTime(Date.now() + NodeOS.uptime() * 1000 + 25 * HOUR);
+    expect(found()).toBe(false);
+    vi.advanceTimersByTime(1_000);
+    expect(found()).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });

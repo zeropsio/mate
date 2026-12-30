@@ -21,7 +21,7 @@ import type {
 
 import { whenOf } from "./loan.ts";
 import { toolsIn } from "./macTools.ts";
-import { connectedIn, programRuns, runningPid } from "./service.ts";
+import { connectedIn, markIn, programRuns, runningPid } from "./service.ts";
 import { WINDOWS_SIGN } from "./signWindows.ts";
 
 /**
@@ -306,13 +306,11 @@ export const takeSign = (folder: string): boolean => {
   NodeFS.writeFileSync(mine, `${process.pid} ${Date.now()}`);
   try {
     const stood = NodeFS.existsSync(file);
-    const holder = runningPid(file);
+    const holder = markIn(file).pid;
     // Its number may be another program's by now: only a Mate's own program here holds it.
-    const lives =
-      holder !== undefined &&
-      connectedIn(folder).some(
-        (project) => runningPid(NodePath.join(folder, project, "run.pid")) === holder,
-      );
+    const lives = connectedIn(folder).some(
+      (project) => runningPid(NodePath.join(folder, project, "run.pid")) === holder,
+    );
     // Where none stood, one there now is another's, taken this moment.
     if (stood && !lives) NodeFS.rmSync(file, { force: true });
     // Fails where another took it: a link never writes over what stands there.
