@@ -343,7 +343,7 @@ export function CallLane({
           ? line.words.text
           : call.link === "live" && !call.greeted
             ? `On a call with ${mateName}`
-            : ""}
+            : (line?.status ?? "")}
       </span>
     </div>
   );

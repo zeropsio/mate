@@ -220,7 +220,7 @@ export interface CallSentence {
 }
 
 export type CallLine =
-  | { readonly kind: "words"; readonly said: CallSaid }
+  | { readonly kind: "words"; readonly said: CallSaid; readonly status: string }
   | ({ readonly kind: "line" } & CallSentence);
 
 const KEY_ENDINGS: ReadonlySet<CallEnding> = new Set([
@@ -345,11 +345,12 @@ export function voiceCallLine(
   if (call.turn !== "mate" && call.message?.phase === "waits" && call.message.why !== undefined)
     return line(call.message.why);
   if (call.sight === "asking") return veiled(`${mateName} is waiting for the window you pick.`);
-  if (call.sight === "unanswered" && (call.said === null || call.said.quiet))
-    return veiled("No window yet. Picked one? Quit and reopen the browser.");
+  const shareWarning =
+    call.sight === "unanswered" ? "No window yet. Picked one? Quit and reopen the browser." : "";
+  if (shareWarning && (call.said === null || call.said.quiet)) return veiled(shareWarning);
   const missed = missedOf(call.sight);
   if (call.turn !== "mate" && missed !== null) return line(MISSED[missed](mateName));
-  if (call.said !== null) return { kind: "words", said: call.said };
+  if (call.said !== null) return { kind: "words", said: call.said, status: shareWarning };
   return call.greeted ? null : line(`${mateName} is listening. Say what you want done.`);
 }
 

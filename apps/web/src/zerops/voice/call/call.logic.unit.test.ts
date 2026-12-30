@@ -37,6 +37,24 @@ describe("The line over the box", () => {
     expect(text(said)).toContain("Quit and reopen");
   });
 
+  // witness: apps/web/src/zerops/voice/call/call.logic.ts | status: shareWarning → status: ""
+  it("VCH-SHARESTATUS: Spoken replies keep the unanswered Share warning in the live status so a screen reader need not repeat it", () => {
+    const who = { mateName: "Voice" };
+    const waiting = callAfter({ ...NEW_CALL, link: "live" }, { kind: "sight", now: "unanswered" });
+    const warning = voiceCallLine(waiting, who);
+    if (warning?.kind !== "line") throw new Error("Missing Share warning");
+    const speaking = callAfter(waiting, { kind: "mate-says", id: "a", words: ["Yes."] });
+    const spoken = callAfter(speaking, { kind: "mate-said", cut: false });
+    const answered = callAfter(spoken, { kind: "sight", now: "opening" });
+    for (const [call, status] of [
+      [speaking, warning.words.text],
+      [spoken, warning.words.text],
+      [answered, ""],
+    ] as const) {
+      expect(voiceCallLine(call, who)).toMatchObject({ kind: "words", status });
+    }
+  });
+
   // witness: apps/web/src/zerops/voice/call/call.logic.ts | return onItsKey && troubled ? "standing" : "call"; → return "call";
   it("VCH-ONELINE: A call that ended on its key says so by itself until HQ says it too, then the standing line alone does", () => {
     const ended = { link: "ended", ending: "spent-credit" } as const;
