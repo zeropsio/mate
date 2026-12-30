@@ -46,19 +46,23 @@ import {
 import { useVaultTurnNotes } from "./vaultTurnNotes";
 import { useAddressTurnNotes } from "./addressTurnNotes";
 
+const inlineFailure: ActWords["failed"] = ({ reason }) =>
+  reason === null ? "Not sent. Try again." : `Not sent: ${reason}`;
+
 /** Writing to a Mate, in the person's words: its name is whose wait it is. */
-const mateWriteWords = (mateName: string): ActWords => ({
+const mateWriteWords = (mateName: string, failed: ActWords["failed"]): ActWords => ({
   label: "Send",
   working: "Sending…",
   waitsOn: mateName,
   unconfirmed: `${mateName} may have it: its answer was lost. Send again to ask; it goes once.`,
-  failed: ({ reason }) => (reason === null ? "Not sent. Try again." : `Not sent: ${reason}`),
+  failed,
 });
 
 export function useMateWrite(
   environmentId: EnvironmentId | null,
   threadId: ThreadId | null,
   mateName: string,
+  failed = inlineFailure,
 ) {
   const shells = useThreadShells();
   const shell = shells.find(
@@ -92,7 +96,7 @@ export function useMateWrite(
 
   const act = useMateAct(
     threadKey === null ? null : `${threadKey}:write`,
-    useMemo(() => mateWriteWords(mateName), [mateName]),
+    useMemo(() => mateWriteWords(mateName, failed), [mateName, failed]),
   );
 
   /** The Mate took a message that carried these: no later one says them again. */

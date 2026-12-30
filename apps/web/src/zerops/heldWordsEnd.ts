@@ -8,6 +8,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { noticeDoor } from "~/lib/notices";
+import type { ActWords } from "./act";
 import { boxSaysFailed, takeFromBox } from "./boxWords";
 import type { HeldWords } from "./draftStorage";
 import {
@@ -27,6 +28,8 @@ const WHY = {
   first: "A first message is sent from its conversation.",
   refused: "It did not take them.",
 } as const;
+
+export const heldWordsFailure: ActWords["failed"] = ({ reason }) => reason ?? "Try again.";
 
 interface EndAt {
   /** The Mate's conversation, once its environment is known. */

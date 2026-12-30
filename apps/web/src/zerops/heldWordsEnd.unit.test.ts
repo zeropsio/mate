@@ -7,18 +7,18 @@ import { noticeDoor } from "../lib/notices";
 import { accountStorageKeyOf, closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
 import { closeBoxWords, hideBoxWords, keepBoxWords, setBoxWords } from "./boxWords";
 import { heldWordsGoing, heldWordsStep, holdMateWords, useHeldWords } from "./heldWords";
-import { endHeldWords } from "./heldWordsEnd";
+import { endHeldWords, heldWordsFailure } from "./heldWordsEnd";
 
 const threadRef = scopeThreadRef(EnvironmentId.make("env-ada"), ThreadId.make("talk-ada"));
 const TEXT = "Check the totals";
 const drafts = () => useComposerDraftStore.getState();
 const draft = () => drafts().getComposerDraft(threadRef)?.prompt ?? "";
 /** The notices given, none of them drawn. */
-let told = 0;
+const told: Array<Parameters<typeof noticeDoor.add>[0]> = [];
 const { add } = noticeDoor;
 Object.assign(noticeDoor, {
-  add: () => {
-    told += 1;
+  add: (input: Parameters<typeof noticeDoor.add>[0]) => {
+    told.push(input);
     return "notice";
   },
 });
@@ -26,7 +26,7 @@ afterAll(() => {
   Object.assign(noticeDoor, { add });
 });
 const reset = () => {
-  told = 0;
+  told.length = 0;
   setBoxWords(null);
   useHeldWords.setState({ byProject: {} });
   drafts().takeSendRequest(threadRef);
@@ -86,7 +86,7 @@ function ends(box: string, step: (typeof STEPS)[number]): string {
           ? "draft"
           : draft();
   const closed = at.box.closed > 0 ? "box closes" : "";
-  const says = told > 0 ? "notice" : "";
+  const says = told.length > 0 ? "notice" : "";
   return [message, closed, says].filter((part) => part !== "").join(", ") || "lost";
 }
 
@@ -125,6 +125,27 @@ it("CDS-HELDWORDS-END: Words sent from the jump box end with their Mate, wait in
     "folded by itself": away,
     "closed by its person": away,
   });
+});
+
+// witness: apps/web/src/zerops/heldWordsEnd.ts | reason ?? "Try again." → reason === null ? "Not sent. Try again." : `Not sent: ${reason}`
+it("CDS-SENDREASON: A refused message notice says it was not sent once and gives the reason or a retry step", () => {
+  for (const [reason, why] of [
+    ["The conversation is closed.", "The conversation is closed."],
+    [null, "Try again."],
+  ] as const) {
+    reset();
+    const { held } = pressed();
+    heldWordsGoing(held, "command-1");
+    closeBoxWords();
+    endHeldWords(useHeldWords.getState().byProject[held.projectId]!, "failed", {
+      threadRef,
+      failure: heldWordsFailure({ code: null, reason }),
+      open: () => {},
+    });
+    expect(told[0]?.title).toBe(`Not sent to ${held.name}`);
+    expect(told[0]?.description).toContain(why);
+    expect(told[0]?.description).not.toContain("Not sent");
+  }
 });
 
 /** Ada's words sent, and their send's end; `text` as the box has them. */

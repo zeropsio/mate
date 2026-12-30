@@ -14,7 +14,7 @@ import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { sentIn } from "~/composerWordsBack";
 import { useAccountOrgId } from "./accountData";
 import { mateDecision } from "./mateDecision.logic";
-import { endHeldWords } from "./heldWordsEnd";
+import { endHeldWords, heldWordsFailure } from "./heldWordsEnd";
 import {
   heldWordsGoing,
   heldWordsStep,
@@ -85,7 +85,7 @@ export function useHeldWordsSend(held: HeldWords): void {
     placements: useAtomValue(hqPlacementsAtom),
     status: useAtomValue(hqPlacementStatusAtom),
   });
-  const write = useMateWrite(environmentId, threadId, held.name);
+  const write = useMateWrite(environmentId, threadId, held.name, heldWordsFailure);
   const readOnly = useMateReadOnly(environmentId);
   const nowMs = useSecondsNowMs(held.sending !== "yes");
   const openMate = useOpenMate();
