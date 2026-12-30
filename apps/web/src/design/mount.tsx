@@ -87,6 +87,7 @@ import { recoveryOwnerOf, type RecoveryInvocation } from "~/zerops/recoveryOutco
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { allCandidateListingAtom } from "~/zerops/useZeropsCandidates";
 import { FixedNowContext } from "~/zerops/useNowMs";
+import { hqPeopleAtom } from "~/state/zerops";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import { useRightPanelStore, type ThreadRightPanelState } from "~/rightPanelStore";
@@ -156,6 +157,8 @@ export interface FlowEvidence {
   };
   readonly atomSeeds?: {
     readonly mates?: ZeropsMateDirectory;
+    /** The people HQ named, by Zerops user id (`useRecordedPerson`). */
+    readonly people?: Atom.Type<typeof hqPeopleAtom>;
     readonly candidates?: Atom.Type<typeof allCandidateListingAtom>;
     readonly appChanges?: Atom.Type<typeof shownHqAppChangesAtom>;
     /** The projects the reader's environments hold (`useProjects`). */
@@ -476,6 +479,7 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
     (arrivals.some((arrival) => arrival.candidates !== undefined) ? UNREAD_CANDIDATES : undefined);
   const seeds = [
     ...(atomSeeds?.mates === undefined ? [] : [[zeropsMatesAtom, atomSeeds.mates] as const]),
+    ...(atomSeeds?.people === undefined ? [] : [[hqPeopleAtom, atomSeeds.people] as const]),
     ...(candidates === undefined ? [] : [[allCandidateListingAtom, candidates] as const]),
     ...(atomSeeds?.appChanges === undefined
       ? []

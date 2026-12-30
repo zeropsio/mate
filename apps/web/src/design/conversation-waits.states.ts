@@ -1,0 +1,36 @@
+export default {
+  title: "Messages that wait",
+  area: "Conversation",
+  states: [
+    { id: "starting", label: "A message whose Mate is starting its agent", group: "Waits" },
+    { id: "behind-work", label: "Sent behind the current work", group: "Waits" },
+    { id: "behind-messages", label: "Two messages behind the current work", group: "Waits" },
+    { id: "for-crew", label: "Sent while the crew is being prepared", group: "Waits" },
+    { id: "archived", label: "Sent into a conversation that is archived", group: "Waits" },
+    { id: "limit-no-reset", label: "Held by a limit with no reset known", group: "Waits" },
+    { id: "after-restart", label: "Goes again after the Mate restarted", group: "Waits" },
+    { id: "sent-in", label: "Sent into the work, its agent reports no reading", group: "Sent" },
+    { id: "stopping", label: "A Stop on its way", group: "Stopped" },
+    { id: "stop-unanswered", label: "A Stop the agent did not answer", group: "Stopped" },
+    { id: "stopped-by-other", label: "Unread when somebody else stopped", group: "Stopped" },
+    { id: "came-back", label: "A message that came back", group: "Stopped" },
+    { id: "came-back-more", label: "Three messages that came back", group: "Stopped" },
+    { id: "refused", label: "A message the agent refused", group: "Not delivered" },
+    { id: "unknown", label: "A message whose sending broke off", group: "Not delivered" },
+    {
+      id: "never-arrived",
+      label: "A message that never arrived, to send again",
+      group: "Not delivered",
+    },
+    {
+      id: "changed-on-way",
+      label: "A message whose words changed on its way",
+      group: "Not delivered",
+    },
+    {
+      id: "crew-sends",
+      label: "A crewmate's message its crew sends again",
+      group: "Not delivered",
+    },
+  ],
+} as const;

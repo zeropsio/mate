@@ -51,6 +51,7 @@ import {
   type AccountReads,
   accountReadsAtom,
   makeAccountStore,
+  rowAgentActivity,
 } from "@t3tools/client-runtime/data";
 import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import {
@@ -81,7 +82,15 @@ import {
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  ConversationId,
+  type ConversationRow,
+  type ConversationStands,
+  EnvironmentId,
+  ProjectId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { changeUrl } from "@t3tools/shared/hqChanges";
 import { messagePreviewText } from "@t3tools/shared/messagePreview";
@@ -137,6 +146,7 @@ import { SidebarStage } from "~/components/zerops/SidebarStage";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { DraftId } from "~/composerDraftId";
 import { setLocalStorageItem } from "~/hooks/useLocalStorage";
+import { liveStepWords } from "~/zerops/liveStep";
 import { useMenuFolds } from "~/zerops/menuFolds";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
 import { shownInScope, useMateScope } from "~/zerops/mateScope";
@@ -1621,6 +1631,167 @@ function mateLinesSet() {
   };
 }
 
+/** One conversation as the engine's row tells it: what it says of where it stands, and its state. */
+function standingRow(
+  id: string,
+  subject: string,
+  says: readonly [word: string, label: string, turn: ConversationStands["turn"], now: boolean],
+  acts: ReadonlyArray<string>,
+  row: Pick<ConversationRow, "state"> & Partial<ConversationRow>,
+): ConversationRow {
+  const since = Date.now() - 4 * 60_000;
+  const [word, label, turn, now] = says;
+  const run = RunId.make(`${id}/r/2`);
+  const over = row.latestRun !== undefined;
+  return {
+    conversationId: ConversationId.make(`thread-${id}`),
+    agent: null,
+    revision: { environmentId: `env-${id}`, epoch: 1, seq: 9 },
+    activeRunId: over ? null : run,
+    runStatus: over ? "ready" : "running",
+    latestRun: { id: run, end: null, endedAt: null, turnState: "running" },
+    subject,
+    snippet: null,
+    at: since,
+    askedAt: null,
+    stands: {
+      says: { word, label, line: "", tone: "neutral", moving: now, since: null, seen: null },
+      by: null,
+      turn,
+      runsOn: now ? { now: true, until: null } : null,
+      may: acts.map((act) => ({ act, basis: run })),
+      about: [],
+    },
+    ...row,
+  };
+}
+
+/**
+ * `?state=stands`: each Mate's row and its menu's Stop as the engine's own answer gives them
+ * (`ConversationStands`): the person's own message starting (its words are taken back in the
+ * conversation, so the menu offers no Stop), a task's brief starting (Stop), an approval over its
+ * work (Stop), a turn silent for a while (Stop), a Stop in force, and a turn just stopped.
+ */
+function standsSet() {
+  const since = Date.now() - 4 * 60_000;
+  const { mate } = group("orchard", "Orchard");
+  const viewer = {
+    name: "Petra Malá",
+    called: "Petra",
+    initials: "PM",
+    avatarUrl: PORTRAIT,
+    isViewer: true,
+  };
+  const works = { state: { kind: "working", since, waitsOnHelpers: false } } as const;
+  const ended = (end: NonNullable<ConversationRow["latestRun"]>["end"]) => ({
+    latestRun: {
+      id: RunId.make("ended/r/2"),
+      end,
+      endedAt: since,
+      turnState: "interrupted" as const,
+    },
+  });
+  const rows: ReadonlyArray<readonly [name: string, row: ConversationRow]> = [
+    [
+      "Finch",
+      standingRow(
+        "finch",
+        "Make the catalogue load faster",
+        ["starting", "Starting…", "mate", true],
+        ["withdraw"],
+        {
+          state: { kind: "queued", since },
+        },
+      ),
+    ],
+    [
+      "Lark",
+      standingRow(
+        "lark",
+        "Add a filter for archived items",
+        ["starting", "Starting…", "mate", true],
+        ["stop"],
+        {
+          state: { kind: "queued", since },
+          subjectTask: true,
+        },
+      ),
+    ],
+    [
+      "Wren",
+      standingRow(
+        "wren",
+        "Clean the old previews",
+        ["approval", "Needs approval", "person", false],
+        ["approve", "stop"],
+        {
+          state: {
+            kind: "waiting",
+            on: "approval",
+            words: "May I drop the table of old previews?",
+          },
+        },
+      ),
+    ],
+    [
+      "Dove",
+      standingRow(
+        "dove",
+        "Split the checkout into steps",
+        ["silent", "No word for a while", "mate", true],
+        ["stop"],
+        {
+          ...works,
+        },
+      ),
+    ],
+    [
+      "Juno",
+      standingRow(
+        "juno",
+        "Move the footer links",
+        ["stopping", "Stopping…", "nobody", false],
+        ["stop-again"],
+        {
+          state: { ...works.state, stopping: true },
+        },
+      ),
+    ],
+    [
+      "Max",
+      standingRow(
+        "max",
+        "Count the orders of last week",
+        ["stopped", "Stopped", "nobody", false],
+        [],
+        {
+          state: { kind: "idle" },
+          ...ended({ kind: "stopped", by: { kind: "person", subject: "design-author" } }),
+        },
+      ),
+    ],
+  ];
+  const idOf = (name: string) => `orchard-${name.toLowerCase()}`;
+  return {
+    candidates: rows.map(([name]) => candidate(idOf(name), name, mate())),
+    activity: new Map<string, ZeropsAgentActivity>(
+      rows.map(([name, row]) => [
+        idOf(name),
+        rowAgentActivity(
+          row,
+          EnvironmentId.make(row.revision.environmentId),
+          new Date().toISOString(),
+          { nowMs: Date.now(), liveStepWords },
+        ),
+      ]),
+    ),
+    flows: new Map<string, FlowFixture>(),
+    owners: new Map<string, ZeropsMateOwner>(rows.map(([name]) => [idOf(name), viewer])),
+    active: "orchard-finch",
+    collapsed: [],
+  };
+}
+
 /**
  * `?state=crew-glance`: Mates whose crews run while the Mates themselves rest, read from each
  * crew's pulse and its crewmates' newest words. Vira's one crew works (Bo, 12 minutes); Noor's two
@@ -1864,28 +2035,30 @@ const FIXTURES: {
       }
     : MENU_STATE === "stage-coming"
       ? stageComingSet()
-      : MENU_STATE === "mate-lines"
-        ? mateLinesSet()
-        : MENU_STATE === "crew-waits"
-          ? crewWaitsSet()
-          : MENU_STATE === "crew-glance" || MENU_STATE === "crew-glance-colleague"
-            ? crewGlanceSet(MENU_STATE === "crew-glance-colleague")
-            : MENU_STATE === "release-mark" || MENU_STATE === "release-mark-stopped"
-              ? releaseMarkSet()
-              : MENU_STATE === "release-marks"
-                ? releaseMarksSet()
-                : MENU_STATE === "release-first"
-                  ? releaseFirstSet()
-                  : MENU_STATE === "row-room"
-                    ? rowRoomSet()
-                    : {
-                        candidates: CANDIDATES,
-                        activity: ACTIVITY,
-                        flows: FLOWS,
-                        owners: OWNERS,
-                        active: "links-enzo",
-                        collapsed: [],
-                      };
+      : MENU_STATE === "stands"
+        ? standsSet()
+        : MENU_STATE === "mate-lines"
+          ? mateLinesSet()
+          : MENU_STATE === "crew-waits"
+            ? crewWaitsSet()
+            : MENU_STATE === "crew-glance" || MENU_STATE === "crew-glance-colleague"
+              ? crewGlanceSet(MENU_STATE === "crew-glance-colleague")
+              : MENU_STATE === "release-mark" || MENU_STATE === "release-mark-stopped"
+                ? releaseMarkSet()
+                : MENU_STATE === "release-marks"
+                  ? releaseMarksSet()
+                  : MENU_STATE === "release-first"
+                    ? releaseFirstSet()
+                    : MENU_STATE === "row-room"
+                      ? rowRoomSet()
+                      : {
+                          candidates: CANDIDATES,
+                          activity: ACTIVITY,
+                          flows: FLOWS,
+                          owners: OWNERS,
+                          active: "links-enzo",
+                          collapsed: [],
+                        };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 
@@ -2302,7 +2475,9 @@ function SidebarFrame({
                 muted: item.project.id === "notes-iris",
                 operation: MENU_STATE === "release-mark-stopped" ? STOPPED_PRESSES : [],
                 toggleUnread: () => {},
-                ...(live?.face === "working" ? { stop: () => {} } : {}),
+                ...((MENU_STATE === "stands" ? live?.stoppable : live?.face === "working")
+                  ? { stop: () => {} }
+                  : {}),
               })}
               onBrowseProjects={() => {}}
               onSelect={(item) => {
