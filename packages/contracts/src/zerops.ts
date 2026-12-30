@@ -1187,6 +1187,69 @@ export const ZeropsComputerLoan = Schema.Struct({
 });
 export type ZeropsComputerLoan = typeof ZeropsComputerLoan.Type;
 
+/** Something that closed a computer: somebody came into the Mate's server, or a change nobody could watch. */
+export const ZeropsComputerDoorReason = Schema.Struct({
+  /** HQ's number of it. */
+  number: Schema.Number,
+  /** Text, so that a word from a newer HQ still asks. */
+  kind: Schema.String,
+  at: Schema.String,
+  way: Schema.optional(Schema.String),
+  visits: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        address: Schema.NullOr(Schema.String),
+        began: Schema.String,
+        seen: Schema.String,
+        newest: Schema.optional(Schema.Number),
+      }),
+    ),
+  ),
+  visitsMore: Schema.optional(Schema.Boolean),
+  browser: Schema.optional(
+    Schema.Struct({
+      key: Schema.optional(Schema.String),
+      standing: Schema.String,
+      number: Schema.optional(Schema.String),
+      yesKey: Schema.optional(Schema.String),
+      yesSignature: Schema.optional(Schema.String),
+    }),
+  ),
+  undecided: Schema.optional(Schema.Boolean),
+});
+export type ZeropsComputerDoorReason = typeof ZeropsComputerDoorReason.Type;
+
+/** What a yes there says yes to, whole: the browser signs exactly this (`computerDoorYesText`). */
+export const ZeropsComputerDoorAsked = Schema.Struct({
+  random: Schema.String,
+  numbers: Schema.Array(Schema.Number),
+  reasons: Schema.Array(ZeropsComputerDoorReason),
+  /** The Stop it lifts too, by its name. */
+  stopped: Schema.NullOr(Schema.Number),
+  rights: Schema.Unknown,
+  end: Schema.Unknown,
+});
+export type ZeropsComputerDoorAsked = typeof ZeropsComputerDoorAsked.Type;
+
+/** Whether the computer lets the Mate begin anything, as the computer itself says it. */
+export const ZeropsComputerDoor = Schema.Struct({
+  /** `open`, `judging`, `asking`, `closed` or `cannot`; text, for a newer connector's own. */
+  state: Schema.String,
+  /** Why it is not open, in the computer's words. */
+  words: Schema.optional(Schema.String),
+  /** False while it only counts: nothing is closed and nobody is asked. */
+  inForce: Schema.Boolean,
+  reasons: Schema.Array(ZeropsComputerDoorReason),
+  /** There while a yes could open it. */
+  asked: Schema.optional(ZeropsComputerDoorAsked),
+  /** The browsers it takes a yes from, by their public keys. */
+  knows: Schema.Array(Schema.String),
+  /** The person keeps it open for entries and changes; a new browser still closes it. */
+  keptOpen: Schema.optional(Schema.Literal(true)),
+});
+export type ZeropsComputerDoor = typeof ZeropsComputerDoor.Type;
+
 export const ZeropsComputer = Schema.Struct({
   name: Schema.String,
   system: ZeropsComputerSystem,
@@ -1228,6 +1291,8 @@ export const ZeropsComputer = Schema.Struct({
   stoppedHere: Schema.optional(Schema.Literal(true)),
   /** Absent from a connector from before loans, which is lent always. */
   loan: Schema.optional(ZeropsComputerLoan),
+  /** Absent from a connector from before it. */
+  door: Schema.optional(ZeropsComputerDoor),
 });
 export type ZeropsComputer = typeof ZeropsComputer.Type;
 

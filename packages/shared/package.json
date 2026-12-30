@@ -564,6 +564,10 @@
       "types": "./src/agentUsage.ts",
       "import": "./src/agentUsage.ts"
     },
+    "./computerDoor": {
+      "types": "./src/computerDoor.ts",
+      "import": "./src/computerDoor.ts"
+    },
     "./computerKey": {
       "types": "./src/computerKey.ts",
       "import": "./src/computerKey.ts"

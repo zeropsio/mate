@@ -74,6 +74,48 @@ export interface HandsAnswer {
   readonly quietMs?: number | undefined;
 }
 
+/**
+ * What closed the door (`host/door.ts`), in the order it happened, as the query `said` of `POST /door/closing`:
+ * base64url of this in JSON. It stands in the path, so that the computer has it before it reads any later
+ * request. Answered at once with `DoorHere`.
+ */
+export interface DoorClosing {
+  /** The watcher's number of it; 0 where nobody watched. */
+  readonly number: number;
+  /** The watcher's own kinds, and `browser`: HQ says that a browser it does not know begins work. */
+  readonly kind: string;
+  readonly at: number | string;
+  /** `<container>:<the visit's first number>`. */
+  readonly visit?: string | undefined;
+  readonly way?: string | undefined;
+  readonly address?: string | undefined;
+  /** It came from an address of a computer that was let in. */
+  readonly computer?: boolean | undefined;
+}
+
+/** A line of `GET /door?port=<the Mate's own port>`, at its start and at each change. Whoever follows it can ask HQ. */
+export interface DoorHere {
+  readonly inForce: boolean;
+  /** What begins work there waits at the Mate until the watcher has read everything. */
+  readonly waits: boolean;
+  /** Not open, so what goes there now is cut there. */
+  readonly cuts: boolean;
+  /** What the computer asks HQ (`POST /api/mate/word`). HQ's answer goes back as `PUT /door/word`, none as `POST /door/failed`. */
+  readonly asks?: { readonly random: string; readonly since?: number | undefined } | undefined;
+  /** The numbers it stays closed for; HQ tells their person (`POST /api/mate/computer-closed`). */
+  readonly closedFor: ReadonlyArray<number>;
+  /** While it only counts: how many of each kind it would have asked about, over how many days. */
+  readonly counted?:
+    | { readonly days: number; readonly byKind: Readonly<Record<string, number>> }
+    | undefined;
+}
+/** `POST /door/yes` takes it: the browser's signature under `computerDoorYesText`. Answers `{refused?}`. */
+export interface DoorYes {
+  readonly random: string;
+  readonly key: string;
+  readonly signature: string;
+}
+
 /** What the program says of itself when it attaches, as one base64url word on the command line. */
 export interface Hello {
   readonly project: string;
