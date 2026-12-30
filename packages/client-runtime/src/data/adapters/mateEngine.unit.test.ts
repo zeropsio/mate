@@ -608,6 +608,36 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | wholeRuns(key, page.runs, page.items, outcomes) → wholeRuns(key, page.runs, page.items)
+it.effect(
+  "AD-EARLIERCARDS: Earlier turns that bring what their closed cards draw are drawn from that one page, their runs never read; one that brings none is read",
+  () =>
+    Effect.gen(function* () {
+      const answer = Deferred.makeUnsafe<EnginePage, StreamFault>();
+      const reads: Array<string> = [];
+      const r = rig(undefined, (id) => reads.push(id), undefined, Deferred.await(answer));
+      r.conversations.hold(ada);
+      yield* settle;
+      const latest = engineRun("thread-ada", 3, { rev: 9 });
+      const window = { oldestOrdinal: 3, earlier: true };
+      yield* r.send(snapshot({ runs: [latest], items: [], window }), synchronized(12));
+      expect(r.conversations.readEarlier(ada)).toBe(true);
+      const facts = callItem(run1, 3, { cut: { part: "facts", total: 40_000 } });
+      const summary = { items: 3, calls: { Bash: 1 }, answerItemId: null, lastItemSeq: 3 };
+      const brings = engineRun("thread-ada", 1, {
+        summary: { ...summary, cards: { items: [facts], more: false } },
+      });
+      const lacks = engineRun("thread-ada", 2, {
+        summary: { ...summary, cards: { items: [], more: true } },
+      });
+      yield* Deferred.succeed(answer, page({ runs: [brings, lacks] }));
+      yield* settle;
+      expect(r.item(`${run1}/i/3`).kind).toBe("known");
+      expect(reads).toEqual([lacks.id]);
+      r.close();
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/mateEngine.ts | standing?.before !== beforeOrdinal → standing !== undefined
 it.effect(
   "AD-EARLIERRESTART: Earlier turns asked for before the subscription restarted are drawn after it",

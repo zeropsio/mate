@@ -92,8 +92,8 @@ export const ENGINE_WIRE_BUDGETS = {
    */
   outcomeResultBytes: 96 * 1024,
   /**
-   * A snapshot's closed cards (`RunSummary.cards`), newest run first, within this budget and
-   * what the snapshot's own budget leaves; each of their results' facts within `factsWordsBytes`
+   * The closed cards (`RunSummary.cards`) of a snapshot or a page of earlier runs, newest run
+   * first, within this budget and what its own budget leaves; each of their results' facts within `factsWordsBytes`
    * a text and `factsLines` the lines of a list.
    */
   cardsBytes: 64 * 1024,
@@ -146,11 +146,11 @@ export const RunSummary = Schema.Struct({
   answerItemId: Schema.NullOr(ItemId),
   lastItemSeq: Schema.NullOr(Schema.Int),
   /**
-   * What its closed card draws from, in a snapshot, kept
+   * What its closed card draws from, in a snapshot and in a page of earlier runs, kept
    * by the Mate once it was read after the run ended: the items `engine.readRun` reads with
    * `only: "outcome"`, each call's result as its facts (`cut.part: "facts"`: its document with
    * each long text and list shortened, `factsWordsBytes`, `factsLines`; the whole is read as
-   * its card opens). `more`: the rest did not fit the snapshot's `cardsBytes`; it is read
+   * its card opens). `more`: the rest did not fit `cardsBytes`; it is read
    * (`engine.readRun` with `facts`) from the last of these. Absent: none read, or a Mate before.
    */
   cards: Schema.optionalKey(

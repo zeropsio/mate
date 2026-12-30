@@ -448,6 +448,38 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/engine/wire/EngineWire.ts | summary: { ...run.summary, cards }, → summary: run.summary,
+it.effect(
+  "EW-EARLIER-CARDS: Earlier turns come with what their closed cards draw, as an opening's do; breaks: loading earlier turns asks the Mate once more for each of them",
+  () =>
+    Effect.gen(function* () {
+      const { world, opens } = yield* inWorld;
+      const { wire } = yield* world.engine;
+      for (const file of ["one.md", "two.md", "three.md"]) {
+        yield* world.tell({ _tag: "Send", text: `Write ${file}.` });
+        yield* world.agent((provider, thread) =>
+          Effect.gen(function* () {
+            yield* provider.zerops(thread, "zerops_logs", {}, file, "ok");
+            yield* provider.write(thread, file, "# Notes");
+            yield* provider.say(thread, "Written.");
+            yield* provider.finish(thread);
+          }),
+        );
+      }
+      const [opening] = yield* reads([yield* opens]);
+      if (opening.type !== "snapshot") throw new Error(opening.type);
+      const page = yield* wire.readEarlier({
+        protocol: MATE_ENGINE_PROTOCOLS.at(-1)!,
+        conversationId: mate,
+        beforeOrdinal: 3,
+      });
+      if (page._tag !== "Page") throw new Error(page._tag);
+      const cards = page.runs.map((run) => run.summary.cards);
+      expect(cards.map((card) => card?.more)).toEqual([false, false]);
+      expect(cards).toEqual(opening.runs.slice(0, 2).map((run) => run.summary.cards));
+    }),
+);
+
 // witness: apps/server/src/engine/wire/EngineWire.ts | run.wantsCards && !whole(run) → run.wantsCards
 it.effect(
   "EW-CARD-WHOLE: An opening that sends every item of a finished run, its background job and the call that started it among them, sends no card results of it beside them; breaks: the job and its call go twice, and an older run's results no longer fit and are read after",

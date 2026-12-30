@@ -13,6 +13,7 @@ import {
   Request,
   RunRecord,
 } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
@@ -54,7 +55,17 @@ export const ServedConversationFrame = Schema.Union([
 ]);
 export type ServedConversationFrame = typeof ServedConversationFrame.Type;
 
+/** What a closed card draws (`RunSummary.cards`), its items encoded. */
+export interface SentCards {
+  readonly items: ReadonlyArray<object>;
+  readonly more: boolean;
+}
+
 export const encodeSentRun = Schema.encodeEffect(Schema.toCodecJson(RunRecord));
 export const encodeSentItem = Schema.encodeEffect(Schema.toCodecJson(Item));
 export const encodeSentRequest = Schema.encodeEffect(Schema.toCodecJson(Request));
+const decodeSentItems = Schema.decodeUnknownEffect(Schema.toCodecJson(Schema.Array(Item)));
+/** A run's cards as its record carries them, for an answer the RPC encodes itself. */
+export const decodeSentCards = (cards: SentCards) =>
+  Effect.map(decodeSentItems(cards.items), (items) => ({ items, more: cards.more }));
 export const encodeSentHeader = Schema.encodeEffect(Schema.toCodecJson(ConversationHeader));

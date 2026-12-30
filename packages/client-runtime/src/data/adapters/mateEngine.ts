@@ -99,13 +99,19 @@ export interface RunPageAt {
   readonly facts?: boolean;
 }
 
-/** What a finished run's closed card draws its result from, as its snapshot sent it. */
+/** What a finished run's closed card draws its result from, as its run's summary brought it. */
 interface SentOutcome {
   readonly items: ReadonlyArray<Item>;
   readonly requests: ReadonlyArray<Request>;
   /** Its run holds outcome items after the last of these: they are read from there. */
   readonly more: boolean;
 }
+
+/** What a run's summary brought of its closed card (`cards`); undefined: its run is read. */
+const sentOutcome = ({ summary: { cards } }: RunRecord): SentOutcome | undefined =>
+  cards === undefined || (cards.more && cards.items.length === 0)
+    ? undefined
+    : { items: cards.items, requests: [], more: cards.more };
 
 /** How many runs read their missing items at once. */
 const RUN_READS_AT_ONCE = 4;
@@ -586,10 +592,10 @@ export function makeMateEngineConversations(options: {
    * as its card opens and scrolls (`readRunPage`). A read that fails leaves the run with what it
    * holds, its span all the same. A finished run already read from its start keeps its span (its
    * pages stay held across a resubscribe), and reads nothing again. Nor does a run whose closed
-   * cards came whole in its snapshot (`sent`, its summary's `cards`): a conversation opens on
+   * cards came whole with it (`sent`, its summary's `cards`): a conversation opens on
    * the one answer, never a read a run and a read a long result after it (measured on a three-run
-   * window: 10 requests in two more round trips). A run whose cards end with `more` (the
-   * snapshot's `cardsBytes` ran out in it) is read on from the last item they brought, and one
+   * window: 10 requests in two more round trips). A run whose cards end with `more` (`cardsBytes`
+   * ran out in it) is read on from the last item they brought, and one
    * with none from its start, so a card draws from the same items whichever way they came.
    */
   const wholeRuns = (
@@ -688,7 +694,7 @@ export function makeMateEngineConversations(options: {
 
   /**
    * What a finished run's closed card draws its result from that `held` lacks: what its
-   * snapshot sent (`cards`), and the rest read on after its last item; with nothing sent,
+   * summary brought (`cards`), and the rest read on after its last item; with nothing sent,
    * read from the run's start when it made calls. A read that fails leaves what came.
    */
   const outcomeItems = (
@@ -957,17 +963,11 @@ export function makeMateEngineConversations(options: {
                   // snapshot alone, never a read before it.
                   const deferred = new Map<string, SentOutcome | undefined>();
                   for (const run of frame.runs) {
-                    const cards = run.summary.cards;
                     if (run.end === null) continue;
-                    if (cards !== undefined && !cards.more)
-                      outcomes.set(run.id, { items: cards.items, requests: [], more: false });
+                    const outcome = sentOutcome(run);
+                    if (outcome?.more === false) outcomes.set(run.id, outcome);
                     else if (Object.keys(run.summary.calls).length > 0)
-                      deferred.set(
-                        run.id,
-                        cards === undefined || cards.items.length === 0
-                          ? undefined
-                          : { items: cards.items, requests: [], more: true },
-                      );
+                      deferred.set(run.id, outcome);
                   }
                   const lacked = yield* wholeRuns(
                     key,
@@ -1228,7 +1228,13 @@ export function makeMateEngineConversations(options: {
         Effect.flatMap((page) =>
           page._tag === "Page"
             ? Effect.gen(function* () {
-                const lacked = yield* wholeRuns(key, page.runs, page.items);
+                const outcomes = new Map(
+                  page.runs.flatMap((run) => {
+                    const outcome = sentOutcome(run);
+                    return outcome === undefined ? [] : [[run.id as string, outcome] as const];
+                  }),
+                );
+                const lacked = yield* wholeRuns(key, page.runs, page.items, outcomes);
                 const items = yield* wholeResults(key, [...page.items, ...lacked.items]);
                 return { page, lacked: { items, requests: lacked.requests, spans: lacked.spans } };
               })

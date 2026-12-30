@@ -100,7 +100,13 @@ import {
   type SentRecord,
   type SentRun,
 } from "./sentRuns.ts";
-import { encodeSentHeader, SentWindow, type ServedConversationFrame } from "./sentWindow.ts";
+import {
+  decodeSentCards,
+  encodeSentHeader,
+  type SentCards,
+  SentWindow,
+  type ServedConversationFrame,
+} from "./sentWindow.ts";
 import { WindowPins, WorkWhere, type MessagePictures } from "../ports.ts";
 
 /** Who calls, and the revision their records carry: the Mate's environment and start epoch. */
@@ -460,13 +466,49 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       });
 
     /**
+     * What the closed cards of these finished runs draw (`RunSummary.cards`), the newest run first,
+     * within `cardsBytes` and the `room` left where they are sent; one they do not fit says
+     * `more`, and the client reads it. `sentOf`: the run of each item sent beside them.
+     */
+    const closedCards = (
+      done: ReadonlyArray<FinishedRun>,
+      sentOf: ReadonlyArray<string | null>,
+      room: number,
+      cardsOf: Effect.Success<ReturnType<typeof sentRuns.open>>["cardsOf"],
+    ) =>
+      Effect.gen(function* () {
+        const of = new Map<string, SentCards>();
+        let left = Math.min(ENGINE_WIRE_BUDGETS.cardsBytes, room);
+        let bytes = 0;
+        const sent = new Map<string, number>();
+        for (const runId of sentOf) if (runId !== null) sent.set(runId, (sent.get(runId) ?? 0) + 1);
+        // A job still going brings its run's call along: a run sent whole wants no card.
+        const whole = (run: FinishedRun) =>
+          (sent.get(run.id) ?? 0) >=
+          (run.sent as { readonly summary: { readonly items: number } }).summary.items;
+        for (const run of done
+          .filter((run) => run.wantsCards && !whole(run))
+          .sort((a, b) => b.ordinal - a.ordinal)) {
+          // Too little left for a call's record: the runs after it are read on their own.
+          const read =
+            left < ENGINE_WIRE_BUDGETS.itemBytes
+              ? { cards: { items: [], more: true }, bytes: 0 }
+              : yield* cardsOf(run, left);
+          if (read === undefined) continue;
+          left -= read.bytes;
+          bytes += ',"cards":'.length + (read.bytes || bytesOf(read.cards));
+          of.set(run.id, read.cards);
+        }
+        return { of, bytes };
+      });
+
+    /**
      * The window an opening sends, within its budget: fewer older groups, then a shorter live
      * tail, then shorter words of its messages, which the client reads whole. Its finished runs are read as they were encoded once (`sentRuns.ts`), the rest once
      * and narrowed in memory (`windowsOf`), each record cut, encoded and counted once.
      *
      * Each finished run whose closed card draws a result the window does not carry comes with that
-     * card's facts (`RunSummary.cards`), the newest run first, within `cardsBytes` and what the
-     * window's own budget leaves; one they do not fit says `more`.
+     * card's facts, as far as the window's own budget leaves room (`closedCards`).
      */
     const readWindow = (
       conversation: ConversationId,
@@ -544,34 +586,17 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
             bytes -= list.items[index]!.bytes + (list.items.length > 1 ? 1 : 0);
             list.items.splice(index, 1);
           }
-          const cards = new Map<string, object>();
-          let left = Math.min(ENGINE_WIRE_BUDGETS.cardsBytes, snapshotBytes - bytes);
-          const sentOf = new Map<string, number>();
-          for (const { sent } of list.items) {
-            const { runId } = sent as { readonly runId: string | null };
-            if (runId !== null) sentOf.set(runId, (sentOf.get(runId) ?? 0) + 1);
-          }
-          // A job still going brings its run's call into the window: a run sent whole wants no card.
-          const whole = (run: FinishedRun) =>
-            (sentOf.get(run.id) ?? 0) >=
-            (run.sent as { readonly summary: { readonly items: number } }).summary.items;
-          for (const run of done
-            .filter((run) => run.wantsCards && !whole(run))
-            .sort((a, b) => b.ordinal - a.ordinal)) {
-            // Too little left for a call's record: the runs after it are read after the snapshot.
-            const read =
-              left < ENGINE_WIRE_BUDGETS.itemBytes
-                ? { cards: { items: [], more: true }, bytes: 0 }
-                : yield* cardsOf(run, left);
-            if (read === undefined) continue;
-            left -= read.bytes;
-            bytes += ',"cards":'.length + (read.bytes || bytesOf(read.cards));
-            cards.set(run.id, read.cards);
-          }
+          const cards = yield* closedCards(
+            done,
+            list.items.map(({ sent }) => (sent as { readonly runId: string | null }).runId),
+            snapshotBytes - bytes,
+            cardsOf,
+          );
+          bytes += cards.bytes;
           return new SentWindow({
             ...frame,
             runs: list.runs.map(({ id, sent }) => {
-              const card = cards.get(id);
+              const card = cards.of.get(id);
               return card === undefined
                 ? sent
                 : { ...sent, summary: { ...(sent as { summary: object }).summary, cards: card } };
@@ -601,7 +626,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
         page: Extract<EnginePage, { readonly _tag: "Page" }>,
         raw: Parameters<typeof fitRecords>[0],
         room: number,
-      ) => EnginePage,
+      ) => Effect.Effect<EnginePage, E>,
     ) =>
       Effect.gen(function* () {
         let n = count;
@@ -615,7 +640,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
           };
           const bytes = bytesOf(page);
           if (bytes <= budget || n <= 1)
-            return widen === undefined ? page : widen(page, got.records, budget - bytes);
+            return widen === undefined ? page : yield* widen(page, got.records, budget - bytes);
           n = Math.max(1, Math.floor(n / 2));
         }
       }).pipe(Effect.catch(wireError(UNREADABLE)));
@@ -1010,13 +1035,13 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
         input.groups ?? ENGINE_WIRE_BUDGETS.windowGroups,
         ENGINE_WIRE_BUDGETS.earlierGroupsMax,
       );
-      // Read once for the widest page; a page over its budget is narrowed, never read again.
+      // Read once for the widest page; a page over its budget is narrowed, never read again. Its
+      // finished runs come with what their closed cards draw, as an opening's do.
       return Effect.gen(function* () {
         const all = yield* records.groups(conversation);
-        const narrow = yield* records.windowsOf(
-          conversation,
-          records.pickGroups(all, widest, input.beforeOrdinal).runIds,
-        );
+        const asked = records.pickGroups(all, widest, input.beforeOrdinal);
+        const narrow = yield* records.windowsOf(conversation, asked.runIds);
+        const { runs: finished, cardsOf } = yield* sentRuns.open(conversation, asked.groups);
         return yield* pageOf(
           (count) =>
             Effect.sync(() => {
@@ -1026,7 +1051,28 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
             }),
           widest,
           ENGINE_WIRE_BUDGETS.earlierBytes,
-          (page, _raw, room) => ({ ...page, items: fitWindowText(page.items, room) }),
+          (page, _raw, room) =>
+            Effect.gen(function* () {
+              const cards = yield* closedCards(
+                page.runs.flatMap((run) => finished.get(run.id) ?? []),
+                page.items.map((item) => item.runId),
+                room,
+                cardsOf,
+              );
+              return {
+                ...page,
+                runs: yield* Effect.forEach(page.runs, (run) => {
+                  const sent = cards.of.get(run.id);
+                  return sent === undefined
+                    ? Effect.succeed(run)
+                    : Effect.map(decodeSentCards(sent), (cards) => ({
+                        ...run,
+                        summary: { ...run.summary, cards },
+                      }));
+                }),
+                items: fitWindowText(page.items, room - cards.bytes),
+              };
+            }),
         );
       }).pipe(Effect.catch(wireError(UNREADABLE)));
     };
@@ -1060,10 +1106,8 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
         // A closed card decodes a result whole: one cut here cost a request of its own before
         // the conversation drew (six of them on a window whose opening ran out of its budget).
         input.only === "outcome" && !facts
-          ? (page, raw, room) => ({
-              ...page,
-              items: wholeOutcomeResults(page.items, raw.items, room),
-            })
+          ? (page, raw, room) =>
+              Effect.succeed({ ...page, items: wholeOutcomeResults(page.items, raw.items, room) })
           : undefined,
       );
     };
