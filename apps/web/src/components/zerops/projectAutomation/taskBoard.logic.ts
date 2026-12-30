@@ -1814,7 +1814,7 @@ function historyOf(
       add(
         "released",
         event.by === undefined
-          ? "Its Mate left this project, the task is open again"
+          ? "Its Mate left this project or lost its data, the task is open again"
           : `Put back by ${personWords(event.by, context)}`,
         event.at,
       );
