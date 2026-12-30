@@ -41,7 +41,7 @@ import {
   namedIn,
   type Op,
   type OpStep,
-  needsOf,
+  namedBy,
   parentsIn,
   stampOf,
   standingOf,
@@ -960,9 +960,11 @@ export const thingLossKey = (
 /**
  * Of this Mate's own ops that found no place, those not told yet, each then told: one loss each,
  * and one a thing, a person and the step that took it away, also when two of her ops on it went
- * or `changedAfter` told it already. One that found no place because it needs what a step not
+ * or `changedAfter` told it already. One that found no place because it names what a step not
  * heard here made (`heard`, by stamp: a Mate started anew hears the others' unsaved steps again
- * a moment later) is no loss yet: it is told once that step is heard and it still finds none.
+ * a moment later; a canvas saw it over the room before its maker's Mate told it here), the thing
+ * it goes into or beside alike, is no loss yet: it is told once that step is heard and it still
+ * finds none.
  */
 export const untoldLost = (
   lost: ReadonlyArray<LostHere>,
@@ -972,7 +974,7 @@ export const untoldLost = (
   lost.filter(({ mine, op, by }) => {
     if (
       by === undefined &&
-      needsOf(op).some((id) => {
+      namedBy(op).some((id) => {
         const made = stampOf(id);
         return Number.isFinite(made.clock) && !heard(made);
       })

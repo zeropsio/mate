@@ -1920,6 +1920,34 @@ describe("a design's steps and saves, as ops on element ids", () => {
       [0, 1, 0, 1],
     );
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts |       namedBy(op).some((id) => { →       namedBy(op).slice(0, 2).some((id) => {
+  it("DG-UNPLACEDAFTER: Ben's box drawn after a box of Ana's that his canvas saw over the room, on her new page his Mate has not heard made yet, finds no place there and he is not told so; once her step is heard and it still finds none he is told, once; breaks: Ben reads that his box could not be put in place, and it stands a moment later", () => {
+    const ben = { kind: "person" as const, id: "u-ben", name: "Ben", mate: "mira" };
+    const step = {
+      seat: "mira.b",
+      clock: 5,
+      file: "page-1.html",
+      ops: [
+        {
+          op: "insert" as const,
+          id: "s:mira.b:5:0",
+          html: '<div data-k="k3">k3</div>',
+          parent: "body",
+          after: "s:juno.a:3:0",
+        },
+      ],
+    };
+    const bens = { mine: { step, by: ben }, op: step.ops[0]! };
+    const told = new Set<string>();
+    assert.deepStrictEqual(
+      [
+        untoldLost([bens], told, (stamp) => stamp.seat === "mira.b").length,
+        untoldLost([bens], told, () => true).length,
+        untoldLost([bens], told, () => true).length,
+      ],
+      [0, 1, 0],
+    );
+  });
   // witness: apps/server/src/zerops/design/designSteps.ts |     thing.notes.set(seat, { →     thing.notes.set(hers.id, {
   it("DG-SEATNOTES: Ben's deletion of a box Ana made at Juno and moved at Mira is a loss at each of her Mates, each with her step there, so each Mate's canvas tells its own; breaks: her move at Mira takes the place of her making at Juno, Juno's canvas drops it as her other seat's, and she is never told there", () => {
     const ana = { kind: "person" as const, id: "u-ana", name: "Ana" };

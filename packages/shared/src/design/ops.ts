@@ -3957,7 +3957,8 @@ export function takingBackOf(
   return holds;
 }
 
-const namedBy = (op: Op): ReadonlyArray<Id> => [
+/** Every element an op names: what it is on, where it goes, and what it went from. */
+export const namedBy = (op: Op): ReadonlyArray<Id> => [
   ...("id" in op ? [op.id] : []),
   ...("parent" in op && typeof op.parent === "string" ? [op.parent] : []),
   ...("after" in op && typeof op.after === "string" ? [op.after] : []),
