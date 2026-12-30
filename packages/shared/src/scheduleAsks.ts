@@ -20,7 +20,7 @@ export const SCHEDULE_NOT_NOW = "Not now: no schedule for “";
 
 /** The proposals of a conversation as read so far. */
 export interface ScheduleAsksRead<Ask> {
-  /** Those the person did not set aside, the oldest first; the same name asked again stands once. */
+  /** Those the person did not set aside, the oldest first; the same card shown again stands once. */
   readonly open: ReadonlyArray<Ask>;
   /** The keys of those they did. */
   readonly setAside: ReadonlyArray<string>;
@@ -34,15 +34,15 @@ export const withScheduleAsks = <Ask extends Named>(
   asks: ReadonlyArray<Ask>,
 ): ScheduleAsksRead<Ask> => ({
   open: [
-    ...open.filter((held) => !asks.some((ask) => ask.name === held.name)),
+    ...open.filter((held) => !asks.some((ask) => ask.key === held.key)),
     ...asks.filter((ask) => !setAside.includes(ask.key)),
   ],
   setAside,
 });
 
 /**
- * After a person's message: one that opens with the words the card sends sets that ask aside, and
- * writing about anything else keeps every ask open.
+ * After a person's message: one that opens with the words the card sends sets aside every ask of the
+ * name it says, and writing about anything else keeps every ask open.
  */
 export function withPersonsWords<Ask extends Named>(
   read: ScheduleAsksRead<Ask>,

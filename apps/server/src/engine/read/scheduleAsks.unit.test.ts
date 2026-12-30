@@ -34,8 +34,8 @@ const said = (
 
 const names = ({ open }: ScheduleProposals) => open.map(({ name }) => name);
 
-const asks = (name: string) =>
-  `Here it is.\n\n\`\`\`schedule-ask\n${JSON.stringify({ title: name, name, brief: "Do it.", every: "week", day: "monday", at: "9:00" })}\n\`\`\`\n`;
+const asks = (name: string, at = "9:00") =>
+  `Here it is.\n\n\`\`\`schedule-ask\n${JSON.stringify({ title: name, name, brief: "Do it.", every: "week", day: "monday", at })}\n\`\`\`\n`;
 
 // witness: apps/server/src/engine/read/scheduleAsks.ts | AND i.rev > ${held.upTo} → AND i.rev > 0
 it.effect(
@@ -66,6 +66,24 @@ it.effect(
       yield* said(6, "note", asks("Back up"));
       const last = yield* readScheduleAsks(conversation, NO_PROPOSALS);
       assert.deepStrictEqual(names(last), ["Check the orders", "Back up"]);
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+// witness: packages/shared/src/scheduleAsks.ts | asks.some((ask) => ask.key === held.key) → asks.some((ask) => ask.name === held.name)
+it.effect(
+  "RS-SCHEDULEPAIR: Two different schedules proposed under one name both wait, the same card shown again stands once, and a Not now to that name sets both aside; breaks: the later card hides the earlier one from Needs you, though making one never makes the other",
+  () =>
+    Effect.gen(function* () {
+      yield* said(1, "note", asks("Tidy up", "9:00"));
+      yield* said(2, "note", asks("Tidy up", "17:00"));
+      yield* said(3, "note", asks("Tidy up", "17:00"));
+      const both = yield* readScheduleAsks(conversation, NO_PROPOSALS);
+      assert.deepStrictEqual(
+        both.open.map(({ rule }) => rule.at),
+        ["09:00", "17:00"],
+      );
+      yield* said(4, "person", "Not now: no schedule for “Tidy up”.");
+      assert.deepStrictEqual((yield* readScheduleAsks(conversation, both)).open, []);
     }).pipe(Effect.provide(engineDatabase())),
 );
 
