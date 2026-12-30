@@ -108,6 +108,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Server tells `subscribeDesignWriting`: the pages agents' calls are writing in a design, as
       they grow. Absent on older servers, so a client never asks them. */
   designWriting: Schema.optionalKey(Schema.Boolean),
+  /** Server makes pictures and videos into a design's boxes on HQ's key (`designs.make`) and tells
+      `subscribeDesignMaking`. Absent on older servers, so a client offers no make there. */
+  designMaking: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

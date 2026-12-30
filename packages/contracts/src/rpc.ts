@@ -1254,6 +1254,15 @@ const WsDesignsMadePlacedRpc = Rpc.make(WS_METHODS.designsMadePlaced, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+/** A design's makes on HQ's media key: the list, the offer, a make, a failure read, a file put in. */
+const DesignMakeRpcs = RpcGroup.make(
+  WsSubscribeDesignMakingRpc,
+  WsDesignsMadeOfferRpc,
+  WsDesignsMakeRpc,
+  WsDesignsMadeReadRpc,
+  WsDesignsMadePlacedRpc,
+);
+
 /** Reads a page of the web with the Mate's own browser: where it ended and its elements; writes nothing. */
 const WsDesignsReadPageRpc = Rpc.make(WS_METHODS.designsReadPage, {
   payload: DesignReadPageInput,
@@ -1558,11 +1567,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignsBringPageRpc,
   WsDesignsTakePictureRpc,
   WsDesignsReadPageRpc,
-  WsSubscribeDesignMakingRpc,
-  WsDesignsMadeOfferRpc,
-  WsDesignsMakeRpc,
-  WsDesignsMadeReadRpc,
-  WsDesignsMadePlacedRpc,
   WsDesignsMoveRpc,
   WsDesignsMergeRpc,
   WsDesignsAddToDraftRpc,
@@ -1659,6 +1663,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsEngineGetArchivedShellSnapshotRpc,
   WsOrchestrationSubscribeShellRpc,
 )
+  .merge(DesignMakeRpcs)
   .middleware(RpcScopeAuthorization)
   // Middleware added later wraps middleware added earlier.
   .middleware(RpcInstrumentation);

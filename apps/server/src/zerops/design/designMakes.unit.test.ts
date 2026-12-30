@@ -6,7 +6,7 @@ import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import { type MadeDelivery, makeDesignMakes } from "./designMakes.ts";
+import { type DesignMakesShape, type MadeDelivery, makeDesignMakes } from "./designMakes.ts";
 import type { MadeAsk, MadeHq } from "./madeHq.ts";
 
 const MAKE_ID = "7f1c2a9e-0b6d-4e8f-9a3b-1c2d3e4f5a6b";
@@ -96,7 +96,7 @@ const setUp = (hq: ReturnType<typeof fakeHq>, designs: ReturnType<typeof fakeDes
   });
 
 /** What the design's list says now, as a canvas reads it. */
-const listNow = (makes: Effect.Effect.Success<ReturnType<typeof setUp>>) =>
+const listNow = (makes: DesignMakesShape) =>
   makes.making(DESIGN, null).pipe(
     Stream.take(1),
     Stream.runCollect,

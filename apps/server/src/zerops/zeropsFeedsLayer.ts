@@ -12,12 +12,20 @@
  * (`ZeropsLogins`) are one instance the same way: the login walker re-checks
  * them, their sign-out cancels its sessions, and the turn gate reads them.
  */
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import { makeMediaTool } from "./design/makeMediaVerb.ts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
-import { CommandId, ConversationId, ThreadId } from "@t3tools/contracts";
+import {
+  CommandId,
+  ConversationId,
+  SessionSubject,
+  ThreadId,
+  zeropsUserIdOf,
+} from "@t3tools/contracts";
 
 import { ServerConfig } from "../config.ts";
 import * as ZeropsThreadLifecycle from "../persistence/ZeropsThreadLifecycle.ts";
@@ -443,6 +451,38 @@ const ZeropsLifecycleLive = Layer.unwrap(
 
 const RequeueVerbLive = Layer.effectDiscard(installRequeueVerb).pipe(Layer.provide(MateEngineLive));
 
+/**
+ * `make_media` for every person's thread, beside `queue_after_this`: who asked is the person whose
+ * turn the thread runs, as the engine's run says it, so their own key pays only for their asks.
+ */
+const MakeMediaVerbLive = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const engine = yield* MateEngine;
+    const makes = yield* DesignMakesModule.DesignMakes;
+    const policies = yield* ThreadToolPolicyRegistry;
+    const newId = (yield* SecureRandom.SecureRandom).uuidV4().pipe(Effect.orDie);
+    const askerOf = (threadId: ThreadId) =>
+      Effect.gen(function* () {
+        const conversation = conversationOfThread(threadId);
+        if (conversation === undefined) return null;
+        const view = yield* engine.conversation(ConversationId.make(conversation));
+        const principal = view?.activeRun?.principal;
+        const subject =
+          principal?.kind === "person"
+            ? principal.subject
+            : principal?.kind === "crew" || principal?.kind === "standup"
+              ? principal.startedBy
+              : undefined;
+        return subject === undefined
+          ? null
+          : (zeropsUserIdOf(SessionSubject.make(subject)) ?? null);
+      }).pipe(Effect.mapError(() => "unreadable" as const));
+    yield* policies.verbs.install({
+      toolsFor: (thread) => [makeMediaTool({ makes, askerOf, newId, threadId: thread.threadId })],
+    });
+  }),
+).pipe(Layer.provide(MateEngineLive), Layer.provide(DesignMakesLive));
+
 /** The person's word on their computer, handed on by the agent and ended with the run it was said for. */
 const GoAheadVerbLive = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -536,6 +576,7 @@ const DesignHandsLive = Layer.effectDiscard(
 const liveLayer = Layer.mergeAll(
   ZeropsLifecycleLive,
   RequeueVerbLive,
+  MakeMediaVerbLive,
   // `ZeropsProjectSigners` is merged rather than hidden: the agent-auth feed
   // reads who signed each agent in for its snapshot, and the turn gate below
   // asks the same service before it lets a turn start (D6). Both go by the

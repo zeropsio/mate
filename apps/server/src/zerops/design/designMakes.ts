@@ -26,6 +26,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
@@ -121,17 +122,18 @@ export const madeName = (words: string, kind: MadeKind, id: string): string => {
   return `assets/${slug === "" ? kind : slug}-${id.slice(0, 8)}`;
 };
 
-const placeOf = (raw: string | undefined): Place | null => {
-  if (raw === undefined) return null;
-  try {
-    const value = JSON.parse(raw) as Partial<Place>;
-    return typeof value.screen === "string" && typeof value.element === "string"
-      ? { screen: value.screen, element: value.element, by: value.by ?? null }
-      : null;
-  } catch {
-    return null;
-  }
-};
+const PlaceJson = Schema.fromJsonString(
+  Schema.Struct({
+    screen: Schema.String,
+    element: Schema.String,
+    by: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
+  }),
+);
+const encodePlace = Schema.encodeSync(PlaceJson);
+const decodePlace = Schema.decodeUnknownOption(PlaceJson);
+
+const placeOf = (raw: string | undefined): Place | null =>
+  raw === undefined ? null : Option.getOrNull(decodePlace(raw));
 
 export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options: {
   readonly hq: MadeHq;
@@ -201,7 +203,7 @@ export const makeDesignMakes = Effect.fn("designMakes.make")(function* (options:
         price: input.price,
         design: input.path,
         file: name,
-        place: JSON.stringify(place),
+        place: encodePlace(place),
         askedBy: asker?.id ?? null,
       }),
       input.kind,

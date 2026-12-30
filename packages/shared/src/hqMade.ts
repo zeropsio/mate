@@ -7,6 +7,8 @@
 import { MadeKind, MadeOffer } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
+import { usdWords } from "./usageFormat.ts";
+
 /** `GET /api/mate/made/offer?kind=&askedBy=`: the Mate passes it on as HQ says it. */
 export const HqMadeOffer = MadeOffer;
 
@@ -40,10 +42,6 @@ export const HqMadeRefusal = Schema.Struct({
   by: Schema.optionalKey(Schema.String),
 });
 export type HqMadeRefusal = typeof HqMadeRefusal.Type;
-
-/** Dollars as a price or a limit says them: `$38`, `$37.20`, `$0.48`. */
-export const usdWords = (usd: number): string =>
-  Number.isInteger(usd) ? `$${usd}` : `$${usd.toFixed(2)}`;
 
 const THINGS: Readonly<Record<MadeKind, string>> = { picture: "picture", video: "video" };
 
@@ -92,6 +90,10 @@ export function madeRefusalWords(
       return `The ${thing} came larger than 20 MB, so it was not kept.`;
     case "lost":
       return `The ${thing} did not come back in time.`;
+    case "interrupted":
+      return `HQ restarted while the ${thing} was being made, and nothing came back; its price is counted. Make it again.`;
+    case "unusable":
+      return `What came back was no ${thing} a page can use. Make it again.`;
     case "key-removed":
       return `The key was removed before the ${thing} was asked for.`;
     case "made_not_found":

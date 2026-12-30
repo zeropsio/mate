@@ -6,12 +6,12 @@
  * second (with that price) its path: the Mate writes the file there once it is made, whether the
  * turn goes on or not. The agent puts the file in the page itself.
  */
-import { type ThreadId, zeropsUserIdOf, SessionSubject, type MadeKind } from "@t3tools/contracts";
-import { madeRefusalWords, usdWords } from "@t3tools/shared/hqMade";
+import type { MadeKind, ThreadId } from "@t3tools/contracts";
+import { madeRefusalWords } from "@t3tools/shared/hqMade";
+import { usdWords } from "@t3tools/shared/usageFormat";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
-import { conversationOfThread, type MateEngineService } from "../../engine/MateEngine.ts";
 import type { ThreadTool } from "../../spi/threadToolPolicy.ts";
 import { type DesignMakesShape, madeName, PICTURE_WAIT } from "./designMakes.ts";
 
@@ -20,22 +20,6 @@ const NAME = "make_media";
 const answer = (text: string, isError = false) => ({ text, isError });
 
 const PICTURE_ACTS = new Set(["new", "another", "change", "wider", "cutout"]);
-
-/** The person whose turn the thread runs now, by Zerops user id; none for nobody known. */
-export const askerOfThread = (engine: MateEngineService, threadId: ThreadId) =>
-  Effect.gen(function* () {
-    const conversation = conversationOfThread(threadId);
-    if (conversation === undefined) return null;
-    const view = yield* Effect.option(engine.conversation(conversation as never));
-    const principal = Option.isSome(view) ? view.value?.activeRun?.principal : undefined;
-    const subject =
-      principal?.kind === "person"
-        ? principal.subject
-        : principal?.kind === "crew" || principal?.kind === "standup"
-          ? principal.startedBy
-          : undefined;
-    return subject === undefined ? null : (zeropsUserIdOf(SessionSubject.make(subject)) ?? null);
-  }).pipe(Effect.orElseSucceed(() => null));
 
 const text = (input: unknown, key: string): string | undefined => {
   const value =
@@ -54,7 +38,11 @@ const number = (input: unknown, key: string): number | undefined => {
 
 export const makeMediaTool = (deps: {
   readonly makes: DesignMakesShape;
-  readonly engine: MateEngineService;
+  /**
+   * The person whose turn the thread runs now, by Zerops user id; none where nobody is known (a
+   * task's turn); a failure where it could not be read.
+   */
+  readonly askerOf: (threadId: ThreadId) => Effect.Effect<string | null, "unreadable">;
   readonly newId: Effect.Effect<string>;
   readonly threadId: ThreadId;
 }): ThreadTool => ({
@@ -104,7 +92,10 @@ export const makeMediaTool = (deps: {
       const from = text(input, "from");
       if (act !== "new" && act !== "video" && from === undefined)
         return answer("from: the design's picture this act starts from.", true);
-      const askedBy = yield* askerOfThread(deps.engine, deps.threadId);
+      const asker = yield* Effect.result(deps.askerOf(deps.threadId));
+      if (asker._tag === "Failure")
+        return answer("Whose turn this is could not be read now; nothing was asked.", true);
+      const askedBy = asker.success;
       const offer = yield* Effect.result(deps.makes.offer(made, askedBy));
       if (offer._tag === "Failure") return answer(offer.failure.message, true);
       if (offer.success.payer === null)

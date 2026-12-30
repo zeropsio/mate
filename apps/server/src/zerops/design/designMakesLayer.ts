@@ -11,18 +11,15 @@ import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
-import { MateEngine } from "../../engine/MateEngine.ts";
 import { ServerConfig } from "../../config.ts";
-import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import { ZeropsMateKey } from "../ZeropsMateKey.ts";
 import { ZeropsMateState } from "../ZeropsMateState.ts";
 import { Designs } from "./Designs.ts";
 import { type DesignMakesShape, makeDesignMakes } from "./designMakes.ts";
 import { makeMadeHq } from "./madeHq.ts";
-import { makeMediaTool } from "./makeMediaVerb.ts";
 
 export class DesignMakes extends Context.Service<DesignMakes, DesignMakesShape>()(
-  "t3/zerops/design/DesignMakes",
+  "t3/zerops/design/designMakesLayer/DesignMakes",
 ) {}
 
 const AWAY = new DesignError({
@@ -65,12 +62,6 @@ export const layer = Layer.effect(
         Effect.ignore,
       ),
     );
-    // Every person's thread may make one, beside `queue_after_this`.
-    const engine = yield* MateEngine;
-    const policies = yield* ThreadToolPolicyRegistry;
-    yield* policies.verbs.install({
-      toolsFor: (thread) => [makeMediaTool({ makes, engine, newId, threadId: thread.threadId })],
-    });
     return DesignMakes.of(makes);
   }),
 );

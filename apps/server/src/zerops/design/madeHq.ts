@@ -4,7 +4,7 @@
  * picture to start from uploaded. HQ owns every one of these facts; nothing is kept here but the
  * answer each call returns. No key of a provider ever passes through here.
  */
-import { type MadeKind, type MadeOffer } from "@t3tools/contracts";
+import type { MadeKind, MadeOffer } from "@t3tools/contracts";
 import {
   HqMadeAccepted,
   HqMadeList,
@@ -94,8 +94,10 @@ export const makeMadeHq = Effect.fn("madeHq.make")(function* (options: {
         response === undefined
           ? Effect.succeed<MadeAnswer<A>>(SILENT)
           : Effect.map(
-              Effect.orElseSucceed(response.json, () => null),
-              (body): MadeAnswer<A> => {
+              // A body that does not read is told as HQ's silence or a refusal without words.
+              Effect.option(response.json),
+              (read_): MadeAnswer<A> => {
+                const body = Option.getOrUndefined(read_);
                 if (ok(response.status)) {
                   const value = read(body);
                   return Option.isSome(value) ? { _tag: "answered", value: value.value } : SILENT;
@@ -109,7 +111,8 @@ export const makeMadeHq = Effect.fn("madeHq.make")(function* (options: {
             ),
       ),
       Effect.timeout(ASK_WAIT),
-      Effect.orElseSucceed((): MadeAnswer<A> => SILENT),
+      Effect.option,
+      Effect.map((answer) => Option.getOrElse(answer, (): MadeAnswer<A> => SILENT)),
     );
 
   const hq: MadeHq = {
@@ -162,15 +165,12 @@ export const makeMadeHq = Effect.fn("madeHq.make")(function* (options: {
           if (response === undefined || response.status >= 500)
             return Effect.succeed<MadeAnswer<never>>(SILENT);
           if (response.status !== 200)
-            return Effect.map(
-              Effect.orElseSucceed(response.json, () => null),
-              (body): MadeAnswer<never> => ({
-                _tag: "refused",
-                refusal: Option.getOrElse(decodeRefusal(body), () => ({
-                  code: `status_${response.status}`,
-                })),
-              }),
-            );
+            return Effect.map(Effect.option(response.json), (body): MadeAnswer<never> => ({
+              _tag: "refused",
+              refusal: Option.getOrElse(decodeRefusal(Option.getOrUndefined(body)), () => ({
+                code: `status_${response.status}`,
+              })),
+            }));
           return Effect.map(response.arrayBuffer, (buffer): MadeAnswer<MadeFile> => ({
             _tag: "answered",
             value: {
@@ -180,7 +180,8 @@ export const makeMadeHq = Effect.fn("madeHq.make")(function* (options: {
           }));
         }),
         Effect.timeout(FILE_WAIT),
-        Effect.orElseSucceed((): MadeAnswer<MadeFile> => SILENT),
+        Effect.option,
+        Effect.map((answer) => Option.getOrElse(answer, (): MadeAnswer<MadeFile> => SILENT)),
       ),
     upload: (bytes, mimeType) =>
       call(

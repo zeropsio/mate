@@ -110,6 +110,7 @@ const makeServerEnvironmentCapabilities = (
     computersInWords: true,
     wordsBack: true,
     designWriting: true,
+    designMaking: true,
     mateEngine: { protocol: MATE_ENGINE_PROTOCOL },
   };
 };

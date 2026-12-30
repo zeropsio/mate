@@ -246,3 +246,7 @@ export function makeWindow(
     resolution,
   };
 }
+
+/** Dollars as a price or a limit says them, no cents where there are none: `$38`, `$37.20`, `$0.48`. */
+export const usdWords = (usd: number): string =>
+  Number.isInteger(usd) ? `$${usd}` : `$${usd.toFixed(2)}`;
