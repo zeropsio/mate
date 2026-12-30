@@ -33,7 +33,7 @@ import { changeEnding, previewCheckRuns, previewFailureKept } from "./work/workS
 
 /**
  * How a part's run stands, as its mark draws it: serving, asleep (opening it wakes it), stopped
- * (nothing to open wakes it: a press starts it), starting up, or not built.
+ * (nothing to open wakes it), starting up, or not built.
  */
 export type ChangePartMark = "running" | "asleep" | "stopped" | "busy" | "failed" | "unknown";
 
@@ -159,6 +159,7 @@ export const CHANGE_SITES_WORDS = {
   updating: "Serving the previous version · Updating",
   /** A change's copy part stopped with nothing to open that would wake it. */
   stopped: "Stopped",
+  standaloneStopped: "Stopped. Ask the Mate to start it.",
   /** A part stopped that wakes on use: opening it, or a Draft taking its pool. */
   asleep: "Asleep",
   /** Over the parts a change changed, in the list behind its Open. */
@@ -596,11 +597,12 @@ function buildParts(
   return [...named.values()];
 }
 
+const keepsCopyTile = (part: CardPart) => part.address !== undefined || part.mark === "stopped";
+
 /**
  * The parts of a build, each once: the copy's parts it keeps the seats of (`seats`), then each
- * part the build names (`buildParts`). While the build runs, a part whose copy still serves or
- * stopped keeps the copy's part, which opens or starts it, and a part nothing says of yet builds;
- * once it failed, every part but the one that did not build is off.
+ * part the build names (`buildParts`). While the build runs, a stopped copy or one with an address
+ * keeps its part. If the build fails, only the part that failed says so.
  */
 function buildTiles(
   build: PreviewBuild | undefined,
@@ -619,11 +621,7 @@ function buildTiles(
   // the take): its part keeps opening it, the card's step telling the build beside it.
   const kept = new Map(
     running
-      ? seats.flatMap(({ tile }) =>
-          tile.address !== undefined || tile.start !== undefined
-            ? [[tile.name, tile] as const]
-            : [],
-        )
+      ? seats.flatMap(({ tile }) => (keepsCopyTile(tile) ? [[tile.name, tile] as const] : []))
       : [],
   );
   const seated = new Set(seats.map(({ part }) => partName(part)));
@@ -719,8 +717,11 @@ function offerSeats(
           ...(address === undefined || offer.url === undefined
             ? {}
             : { address: { ...address, url: offer.url } }),
-          // A main's preview beside a Draft is the Mate's: it never starts with the change's copy.
-          ...(run.slot !== "main" && bare.mark === "stopped" ? { start: { appId, number } } : {}),
+          ...(bare.mark !== "stopped" || run.slot === "main"
+            ? {}
+            : run.slot === "dev" && !run.host.includes("-")
+              ? { words: CHANGE_SITES_WORDS.standaloneStopped }
+              : { start: { appId, number } }),
           changed,
         },
         part: run.part,
@@ -809,10 +810,9 @@ export function changeCardLinks(
   })();
   if (previewCheckRuns(change)) {
     const parts = buildTiles(build, copy?.seats ?? [], true, runs, order);
-    const opensCopy = parts.some((part) => part.address !== undefined || part.start !== undefined);
     return {
       kind: "building",
-      place: opensCopy && copy !== undefined ? copy.place : "preview",
+      place: parts.some(keepsCopyTile) && copy !== undefined ? copy.place : "preview",
       parts,
     };
   }

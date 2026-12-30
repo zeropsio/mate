@@ -1270,7 +1270,7 @@ it("ZV-ONENAME: A change's Preview calls a service as its Draft's copy called it
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts | return run.state === "asleep" && run.address === undefined → return run.state === "asleep" && run.address === ""
-it("ZV-STOPPED: A Draft's dev copy part asleep with no address to open reads Stopped and offers its change's wake as its start, whether its processes or its pool were stopped; running it reads Running with no start, and a copy asleep with an address keeps Asleep, opening it wakes it; breaks: a worker-only Draft whose worker stopped reads Asleep with nothing to press, or a web copy asleep asks for a press its opening already makes", () => {
+it("ZV-STOPPED: A Draft's pooled dev copy part asleep with no address to open reads Stopped and offers its change's wake as its start, whether its processes or its pool were stopped; running it reads Running with no start, and a copy asleep with an address keeps Asleep, opening it wakes it; breaks: a worker-only Draft whose worker stopped reads Asleep with nothing to press, or a web copy asleep asks for a press its opening already makes", () => {
   const dev = (state: HqRun["state"], address?: string) =>
     decodeRun({
       slot: "dev",
@@ -1335,6 +1335,35 @@ it("ZV-COPYSTARTS: A Draft's dev copy whose dev server starts reads Starting, wi
     drawn("dev", part("dev", { host: "webpool-3", branch: "change-15" })),
     drawn("preview", part("preview", { host: "webc15" })),
   ]).toEqual([[["busy", "Starting", undefined]], [["busy", "Building", undefined]]]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | run.slot === "dev" && !run.host.includes("-") → run.slot === "dev" && run.change === undefined
+it("ZV-STANDALONE: A stopped standalone dev server tells the reader to ask the Mate to start it. Only a pool copy or preview offers Start. A change wake would leave the standalone server stopped.", () => {
+  const drawn = (slot: "dev" | "preview", host: string, building = false) => {
+    const run = { ...withoutAddress(devCopy), slot, host, part: "appstage" };
+    const links = changeCardLinks(
+      {
+        ...change,
+        state: "open",
+        open: quietOpen(slot, [run]),
+        ...(building ? { previewBuild: acceptingPreviewBuild } : {}),
+      },
+      [run],
+      NO_ADDRESS_COMING,
+      NO_ORDER,
+    );
+    return links.kind === "none"
+      ? "none"
+      : [links.place, links.parts.map(({ mark, words, start }) => [mark, words, start])];
+  };
+  const standalone = ["draft", [["stopped", "Stopped. Ask the Mate to start it.", undefined]]];
+  const wake = [["stopped", "Stopped", { appId: change.appId, number: change.number }]];
+  expect([
+    drawn("dev", "appdev"),
+    drawn("dev", "appdev", true),
+    drawn("dev", "pool-2"),
+    drawn("preview", "appc15"),
+  ]).toEqual([standalone, standalone, ["draft", wake], ["preview", wake]]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |     return kept.get(tile.name) ?? { ...tile, ...(standing ?? { mark: "busy" }) }; →     return { ...tile, ...(standing ?? { mark: "busy" }) };
