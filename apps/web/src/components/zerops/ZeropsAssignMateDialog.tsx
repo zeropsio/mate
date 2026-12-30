@@ -91,10 +91,10 @@ export function ZeropsAssignMateForm({
       <DialogHeader>
         <DialogTitle>Hand {projectName} over</DialogTitle>
         <DialogDescription>
-          Whoever you pick becomes this Mate's single owner, and it gets a new key. Previous owner
-          grants are removed; everyone else's access follows their organization and project
-          permissions. Personal agent logins stay with their signer: the new owner must use their
-          own account to run an agent.
+          Whoever you pick becomes this Mate's single owner, and it gets a new key. The previous
+          owner keeps their access to its project until somebody changes it; everyone else's access
+          follows their organization and project permissions. Personal agent logins stay with their
+          signer: the new owner must use their own account to run an agent.
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>

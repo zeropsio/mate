@@ -1,7 +1,8 @@
 /**
  * A member's take-over, as the account holds it: the tokens HQ reads for the member while their
- * page demands them and again after each replace of ours; the replaces themselves, through their
- * own coordinator. Reads use the common retry and refusal policy.
+ * page demands them, again after each replace of ours and as the operation that replaces a listed
+ * token moves in navigation; the replaces themselves, through their own coordinator. Reads use the
+ * common retry and refusal policy.
  */
 import * as Effect from "effect/Effect";
 import type { HqApi } from "../../zerops/hq/client.ts";
@@ -14,7 +15,9 @@ import {
 } from "../families/hqTakeOver.ts";
 import { makeOperations } from "../operations/coordinator.ts";
 import { makeTakeOverExecutor, type TakeOverWrites } from "../operations/executors/hqTakeOver.ts";
-import type { AccountStore } from "../store.ts";
+import { sameValue } from "../projections/equal.ts";
+import { takeOverOperation } from "../projections/hqTakeOver.ts";
+import { readsOfState, type AccountStore } from "../store.ts";
 import { commitOwn, makeSettingsReads, type SettingRead } from "./hqSettingsReads.ts";
 
 type TakeOverApi = TakeOverWrites & Pick<HqApi, "takeOverList">;
@@ -39,8 +42,41 @@ export function makeTakeOver(options: {
     makeId: options.makeId,
     executors: { hq: makeTakeOverExecutor({ api, current: () => !closed }) },
   });
+  const held = new Set<() => void>();
   return {
-    demand: (key: TakeOverKey): (() => void) => (closed ? () => {} : reads.demand(listRead(key))),
+    demand: (key: TakeOverKey): (() => void) => {
+      if (closed) return () => {};
+      const read = listRead(key);
+      const letGo = reads.demand(read);
+      // A token leaves the list only as its operation ends, which navigation tells.
+      const operations = () => {
+        const current = readsOfState(store.state());
+        const list = current.fact("hqTakeOver", takeOverId(key));
+        return new Map(
+          (list.kind === "known" ? list.value.items : []).map((item) => [
+            item.tokenId,
+            takeOverOperation(current, item),
+          ]),
+        );
+      };
+      let prior = operations();
+      const stop = store.subscribe(() => {
+        const old = prior;
+        prior = operations();
+        for (const [tokenId, operation] of prior)
+          if (old.has(tokenId) && !sameValue(old.get(tokenId), operation)) {
+            reads.again(read);
+            return;
+          }
+      });
+      const release = () => {
+        if (!held.delete(release)) return;
+        stop();
+        letGo();
+      };
+      held.add(release);
+      return release;
+    },
     again: (key: TakeOverKey) => {
       if (!closed) reads.again(listRead(key));
     },
@@ -50,11 +86,13 @@ export function makeTakeOver(options: {
      */
     replace: async (key: TakeOverKey, tokenId: string, ownerUserId?: string): Promise<string> => {
       const requestId = options.makeId();
-      if (!closed)
-        commitOwn(store, "hqTakeOverRequest", takeOverRequestScope(key), takeOverId(key), {
-          requestId,
-          tokenId,
-        });
+      if (!closed) {
+        const made = readsOfState(store.state()).fact("hqTakeOverRequest", takeOverId(key));
+        commitOwn(store, "hqTakeOverRequest", takeOverRequestScope(key), takeOverId(key), [
+          ...(made.kind === "known" ? made.value.filter((one) => one.tokenId !== tokenId) : []),
+          { requestId, tokenId },
+        ]);
+      }
       try {
         await Effect.runPromise(
           operations.submit(
@@ -75,6 +113,7 @@ export function makeTakeOver(options: {
     },
     close: () => {
       closed = true;
+      for (const release of held) release();
       reads.close();
     },
   };

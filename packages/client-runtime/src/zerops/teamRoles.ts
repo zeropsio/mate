@@ -231,24 +231,42 @@ export type RoleCardChoice = TeamRole | "held";
 /**
  * The memberships the role cards give, in the order they are drawn: the four presets, then, on a
  * member whose role no preset names (`BASIC_USER`, `READ_ONLY`), the membership they hold, so a
- * card changed on their page can be changed back. Nobody else gets those roles as a card.
+ * card changed on their page can be changed back. Nobody else gets those roles as a card. `by` is
+ * the editor and the membership they change: a preset keeps the flags that editor can't set.
  */
 export function roleCardMemberships(
   held: OrgMembership | undefined,
+  by?: { readonly editorRole: string | undefined; readonly current: OrgMembership },
 ): ReadonlyArray<{ readonly card: RoleCardChoice; readonly membership: OrgMembership }> {
-  const presets = TEAM_PRESETS.map((role) => ({ card: role, membership: presetMembership(role) }));
+  const presets = TEAM_PRESETS.map((role) => {
+    const preset = presetMembership(role);
+    const membership =
+      by === undefined
+        ? preset
+        : {
+            ...withRole(by.editorRole, by.current, preset.roleCode),
+            canCreateProjects: preset.canCreateProjects,
+          };
+    return { card: role, membership };
+  });
   return held === undefined || teamRoleOf(held) !== null
     ? presets
     : [...presets, { card: "held" as const, membership: held }];
 }
 
-/** The card a membership is exactly, its flags too; `null` for any other combination. */
+/**
+ * The card a membership is exactly, its flags too — for an `editor`, those they can't set aside;
+ * `null` for any other combination.
+ */
 export const roleCardOf = (
   membership: OrgMembership,
   held?: OrgMembership,
+  editor?: { readonly role: string | undefined },
 ): RoleCardChoice | null =>
-  roleCardMemberships(held).find((choice) => sameMembership(choice.membership, membership))?.card ??
-  null;
+  roleCardMemberships(
+    held,
+    editor === undefined ? undefined : { editorRole: editor.role, current: membership },
+  ).find((choice) => sameMembership(choice.membership, membership))?.card ?? null;
 
 /** The presets, in the order they are offered. */
 const ALL: ReadonlyArray<TeamRole> = ["admin", "developer", "guest", "owner"];

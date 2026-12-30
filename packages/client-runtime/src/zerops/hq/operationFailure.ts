@@ -252,6 +252,10 @@ const HQ_STOPPED = new Map<string, string>([
     "A project hidden before they became an Admin is still hidden, and Zerops takes no other change of their projects until it is shown. Nothing was saved. Show them every hidden project, then change the rest.",
   ],
   [
+    "project_owner_stays",
+    "They own a project here in Zerops, so their access to it isn't changed from Mate. Nothing was saved.",
+  ],
+  [
     "grant_lost",
     "Zerops still didn't show the read access after it was given several times. The request stays open, so an Owner or Admin can grant it again.",
   ],

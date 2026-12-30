@@ -375,7 +375,7 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
       input.grants[projectId]?.grants?.find(({ clientUserId }) => clientUserId === member.id)
         ?.roleCode;
     const roleOn = (projectId: string) => effectiveRole(grantOf(projectId), role);
-    // Whose a Mate is, as HQ records it: never a Zerops OWNER override, which is only a role.
+    // Whose a Mate is, as HQ records it: being the project's owner in Zerops makes it nobody's.
     const owned = input.projects.flatMap(({ projectId, mate }) =>
       mate && userId !== undefined && input.owners[projectId] === userId ? [projectId] : [],
     );
@@ -421,10 +421,12 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
         pending,
       },
     });
-    // Their own grants here, which removing drops: never on a Mate of theirs.
-    const own = input.projects.some(
-      ({ projectId }) => !owned.includes(projectId) && grantOf(projectId) !== undefined,
+    // What a change of theirs here can reach (`accessChanges`), and their own grants among it,
+    // which removing drops.
+    const changeable = input.projects.filter(
+      ({ projectId }) => !owned.includes(projectId) && grantOf(projectId) !== "OWNER",
     );
+    const own = changeable.some(({ projectId }) => grantOf(projectId) !== undefined);
     const self = input.viewer !== undefined && member.id === input.viewer.membershipId;
     const defaults = reachesAll
       ? defaultAccessMenu({
@@ -436,28 +438,30 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
         })
       : null;
     const change: PersonChange | null =
-      defaults !== null && defaults.length > 0
-        ? {
-            clientUserId: member.id,
-            level,
-            levels: [],
-            actions: defaults,
-            self,
-            ...(self ? { selfLower: selfLowerWords(input.viewer?.roleCode) } : {}),
-            end: null,
-            owned,
-          }
-        : actions !== null && !reachesAll
+      changeable.length === 0
+        ? null
+        : defaults !== null && defaults.length > 0
           ? {
               clientUserId: member.id,
               level,
-              levels: ["full", "read"],
-              actions: [],
+              levels: [],
+              actions: defaults,
               self,
-              end: pending ? "withdraw" : own ? "remove" : null,
+              ...(self ? { selfLower: selfLowerWords(input.viewer?.roleCode) } : {}),
+              end: null,
               owned,
             }
-          : null;
+          : actions !== null && !reachesAll
+            ? {
+                clientUserId: member.id,
+                level,
+                levels: ["full", "read"],
+                actions: [],
+                self,
+                end: pending ? "withdraw" : own ? "remove" : null,
+                owned,
+              }
+            : null;
 
     // What they may do here: on its places, or by their role where it has none yet.
     const best = Math.min(
@@ -705,7 +709,8 @@ function hiddenNote(levels: ReadonlyArray<ChipLevel | null>): string | null {
 
 /**
  * What one menu choice — or adding someone — writes: their grant on every project here but the
- * Mates they own, a level or, removing, none of their own.
+ * Mates they own and the projects whose owner in Zerops they are, which HQ changes for nobody; a
+ * level or, removing, none of their own.
  */
 export function accessChanges(input: {
   readonly clientUserId: string;
@@ -722,7 +727,7 @@ export function accessChanges(input: {
   };
   const roleCode = input.choice === "remove" ? null : GIVEN_ROLE[input.choice];
   return input.projectIds.flatMap((projectId) =>
-    input.owned.includes(projectId)
+    input.owned.includes(projectId) || was(projectId) === "OWNER"
       ? []
       : [{ clientUserId: input.clientUserId, projectId, roleCode, was: was(projectId) }],
   );

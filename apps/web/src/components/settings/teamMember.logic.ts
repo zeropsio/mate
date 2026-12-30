@@ -156,7 +156,10 @@ const FLAG_WORDS: Readonly<Record<MembershipFlag, string>> = {
 
 interface RoleCard {
   readonly card: RoleCardChoice;
-  /** What pressing it sets: the preset's membership, or the one the member holds. */
+  /**
+   * What pressing it sets: the preset's membership with the flags the editor can't change as they
+   * are, or the membership the member holds.
+   */
   readonly membership: OrgMembership;
   readonly label: string;
   readonly description: string;
@@ -178,8 +181,9 @@ export function roleCards(
   held: OrgMembership | undefined,
 ): ReadonlyArray<RoleCard> {
   const { roles } = membershipLocks(editorRole, value);
-  const lit = roleCardOf(value, held);
-  return roleCardMemberships(held).map(({ card, membership }) => ({
+  const lit = roleCardOf(value, held, editable ? { role: editorRole } : undefined);
+  const by = editable ? { editorRole, current: value } : undefined;
+  return roleCardMemberships(held, by).map(({ card, membership }) => ({
     card,
     membership,
     ...(card === "held"
@@ -223,7 +227,10 @@ export function advancedChoices(
 ): AdvancedChoices {
   const locks = membershipLocks(editorRole, value);
   return {
-    custom: roleCardOf(value, held) === null ? `Custom (${ROLE_CODE_WORDS[value.roleCode]})` : null,
+    custom:
+      roleCardOf(value, held, editable ? { role: editorRole } : undefined) === null
+        ? `Custom (${ROLE_CODE_WORDS[value.roleCode]})`
+        : null,
     roles: ORG_ROLE_CODES.map((roleCode) => ({
       roleCode,
       label: ROLE_CODE_WORDS[roleCode],

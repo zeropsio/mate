@@ -1,13 +1,17 @@
 /**
  * A member's take-over as their page reads it: the tokens the member minted, as HQ last listed them,
- * and where this account's last replace of one stands, with HQ's answer to it.
+ * where this account's last replace stands, and which tokens an operation it started is replacing.
  */
-import type { HqTakeOverList } from "@t3tools/shared/hqTakeOver";
+import type { HqTakeOverItem, HqTakeOverList, HqTakeOverStarted } from "@t3tools/shared/hqTakeOver";
+import type { HqOperation } from "../../zerops/hq/client.ts";
+import { knownStructure } from "../families/hqNavigation.ts";
 import { takeOverId, takeOverScope, type TakeOverKey } from "../families/hqTakeOver.ts";
-import { operationResult, type OperationResults } from "../model.ts";
-import type { Projection } from "../store.ts";
+import { operationResult } from "../model.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { actionOf, type AutomationAction } from "./hqAutomation.ts";
+import { hqOperationOf } from "./hqOperation.ts";
+import { deployKeyOperation } from "./placeOperations.ts";
 
 export interface MemberTakeOverRead {
   readonly list:
@@ -20,11 +24,23 @@ export interface MemberTakeOverRead {
       }
     | { readonly state: "failed"; readonly words: string };
   readonly action: AutomationAction<"replace">;
-  /** The token this account's last replace was for, and HQ's answer once given. */
-  readonly last: {
-    readonly tokenId: string;
-    readonly answer: OperationResults["take-over-token"] | undefined;
-  } | null;
+  /** By token, the kind of the operation this account's replace started, until it is seen failed. */
+  readonly replacing: Readonly<Record<string, HqTakeOverStarted["kind"]>>;
+}
+
+/**
+ * The operation that replaces a listed token, where navigation shows it: on the Mate's project for
+ * its key, on the environment's application for a deploy token.
+ */
+export function takeOverOperation(
+  read: ProjectionReads,
+  item: HqTakeOverItem,
+): HqOperation | undefined {
+  const placement = read.fact("placement", item.projectId);
+  if (placement.kind !== "known") return undefined;
+  const { operation, appId } = placement.value;
+  if (item.kind === "mate-key") return operation?.kind === "mate_handover" ? operation : undefined;
+  return appId == null ? undefined : deployKeyOperation(knownStructure(read, appId));
 }
 
 export const memberTakeOver: Projection<TakeOverKey, MemberTakeOverRead> = {
@@ -46,20 +62,30 @@ export const memberTakeOver: Projection<TakeOverKey, MemberTakeOverRead> = {
                     ? "reading"
                     : "unread",
               };
-    const request = read.fact("hqTakeOverRequest", takeOverId(key));
-    if (request.kind !== "known") return { list, action: { kind: "idle" }, last: null };
-    const record = read.operation(request.value.requestId);
+    const requests = read.fact("hqTakeOverRequest", takeOverId(key));
+    const newest = requests.kind === "known" ? requests.value.at(-1) : undefined;
+    if (requests.kind !== "known" || newest === undefined)
+      return { list, action: { kind: "idle" }, replacing: {} };
+    const items = fact.kind === "known" ? fact.value.items : [];
+    const replacing = requests.value.flatMap(({ requestId, tokenId }) => {
+      const item = items.find((one) => one.tokenId === tokenId);
+      const record = read.operation(requestId);
+      const started =
+        record === undefined ? undefined : operationResult(record, "take-over-token")?.started;
+      if (item === undefined || started == null) return [];
+      const shown = hqOperationOf(takeOverOperation(read, item), started.kind);
+      return shown.kind === "failed" && shown.id === started.operationId
+        ? []
+        : [[tokenId, started.kind] as const];
+    });
     return {
       list,
       action: actionOf(
-        record,
+        read.operation(newest.requestId),
         () => "replace",
         "This token may have been replaced. The list shows what is left once it is read again.",
       ),
-      last: {
-        tokenId: request.value.tokenId,
-        answer: record === undefined ? undefined : operationResult(record, "take-over-token"),
-      },
+      replacing: Object.fromEntries(replacing),
     };
   },
   equals: sameValue,

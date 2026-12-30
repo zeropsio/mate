@@ -135,3 +135,11 @@ it("MN-AUTOKEY: An automated Mate whose key was refused offers no hand-over, als
   expect(automated?.handOver).toBe(false);
   expect(automated?.sentence).toContain("delete it in its settings");
 });
+
+// witness: apps/web/src/zerops/mateHandOver.logic.ts | or once an owner or admin of the organization hands it over." → or once its owner hands it over."
+it("MN-KEYWHO: A refused key names only who can hand the Mate over: an owner or admin of the organization; breaks: a Mate's owner is told to do what HQ refuses them", () => {
+  const refused = { owned: true, owner: null, mine: true, keyRefused: true } as const;
+  const told = mateKeyRefused(refused, "Cyra", false, false);
+  expect(told?.handOver).toBe(false);
+  expect(told?.sentence).toContain("an owner or admin of the organization hands it over");
+});

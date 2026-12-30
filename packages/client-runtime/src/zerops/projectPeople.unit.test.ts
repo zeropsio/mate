@@ -1,6 +1,13 @@
 import { expect, it } from "vite-plus/test";
 
-import { defaultAccessMenu, othersAtWork, tellApart, type PersonFace } from "./projectPeople.ts";
+import {
+  accessChanges,
+  defaultAccessMenu,
+  othersAtWork,
+  projectPeople,
+  tellApart,
+  type PersonFace,
+} from "./projectPeople.ts";
 
 const menu = (
   memberRole: "ADMIN" | "BASIC_USER" | "READ_ONLY",
@@ -93,4 +100,57 @@ it("ZV-OTHERSATWORK: Whoever can work in a Mate's project is named, an organizat
     "mate",
   );
   expect(others?.toString().split(",").toSorted()).toEqual(["Adam A.", "Beth B.", "Olga O."]);
+});
+
+// witness: packages/client-runtime/src/zerops/projectPeople.ts | input.owned.includes(projectId) || was(projectId) === "OWNER" → input.owned.includes(projectId)
+it("ZV-OWNERGRANT: A project whose owner in Zerops the person is offers no change of their access, and no change of theirs carries it; breaks: an admin's press ends as a refusal, or takes a project from its owner", () => {
+  const read = (grants: Readonly<Record<string, string>>, projects = Object.keys(grants)) =>
+    projectPeople({
+      members: {
+        known: true,
+        status: "ready",
+        refused: false,
+        list: [
+          {
+            id: "dev",
+            roleCode: "NO_ACCESS",
+            canCreateProjects: true,
+            status: "ACTIVE",
+            user: { id: "user-dev", fullName: "Dana Dell", email: "dana@example.com" },
+          },
+        ],
+      },
+      projects: projects.map((projectId) => ({ projectId, kind: "stage" as const, mate: false })),
+      grants: Object.fromEntries(
+        projects.map((projectId) => [
+          projectId,
+          {
+            status: "ready" as const,
+            grants: [{ clientUserId: "dev", roleCode: grants[projectId]! }],
+          },
+        ]),
+      ),
+      owners: {},
+      pictures: {},
+      viewerUserId: "user-admin",
+      viewer: { membershipId: "admin", roleCode: "ADMIN" },
+    });
+  const change = (view: ReturnType<typeof projectPeople>) =>
+    view.kind === "people" ? view.people.map((person) => person.change?.end) : view.kind;
+
+  expect(change(read({ own: "OWNER" }))).toEqual([undefined]);
+  expect(change(read({ given: "ADMIN" }))).toEqual(["remove"]);
+  expect(change(read({ own: "OWNER", given: "ADMIN" }))).toEqual(["remove"]);
+
+  const grant = (roleCode: string) => ({ grants: [{ clientUserId: "dev", roleCode }] });
+  for (const choice of ["remove", "read"] as const)
+    expect(
+      accessChanges({
+        clientUserId: "dev",
+        projectIds: ["own", "given"],
+        owned: [],
+        choice,
+        grants: { own: grant("OWNER"), given: grant("ADMIN") },
+      }).map(({ projectId }) => projectId),
+    ).toEqual(["given"]);
 });

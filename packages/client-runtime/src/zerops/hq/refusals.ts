@@ -409,8 +409,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   held_changed: "Somebody changed this project meanwhile. Try again.",
   changed_since_seen: CHANGED_SINCE_SEEN,
   // A Mate's hand-over (`POST /api/mates/:projectId/hand-over`).
-  not_owner_or_admin:
-    "Only an owner or admin of the organization, or this Mate's owner, can hand it over.",
+  not_owner_or_admin: "Only an owner or admin of the organization can hand this Mate over.",
   owner_not_member: "That person is not an active member of this organization.",
   // A person's access change (`POST /api/access-changes`, `DELETE /api/access-changes/:id`).
   admin_required: "Only an owner or admin of the organization changes who is on the team.",

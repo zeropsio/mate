@@ -1,7 +1,6 @@
 /**
  * A member's take-over as the account reads it: the integration tokens the member minted that keep
- * Zerops refusing their removal, read while their page is open, and this account's last replace of
- * one of them.
+ * Zerops refusing their removal, read while their page is open, and this account's replaces of them.
  */
 import type { HqTakeOverList } from "@t3tools/shared/hqTakeOver";
 import type { LinkKey, ScopeKey } from "../model.ts";
@@ -24,8 +23,11 @@ export const takeOverRequestScope = (key: TakeOverKey): ScopeKey =>
 declare module "../model.ts" {
   interface FamilyValues {
     readonly hqTakeOver: HqTakeOverList;
-    /** The latest replace of this account's, by its request, and the token it replaces. */
-    readonly hqTakeOverRequest: { readonly requestId: string; readonly tokenId: string };
+    /** This account's latest replace of each token, by its request, the newest last. */
+    readonly hqTakeOverRequest: ReadonlyArray<{
+      readonly requestId: string;
+      readonly tokenId: string;
+    }>;
   }
 }
 

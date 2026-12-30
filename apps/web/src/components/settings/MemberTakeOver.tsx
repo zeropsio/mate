@@ -138,7 +138,7 @@ export function MemberTakeOverView({
   readonly onReplace: (tokenId: string, ownerUserId?: string) => void;
   readonly onAgain: () => void;
 }) {
-  const { list, action, last } = read;
+  const { list, action, replacing } = read;
   if (list.state === "withheld") return null;
   const working = action.kind === "working";
   return (
@@ -163,9 +163,7 @@ export function MemberTakeOverView({
                   member={member}
                   onReplace={(ownerUserId) => onReplace(item.tokenId, ownerUserId)}
                   people={people}
-                  replacing={
-                    last?.tokenId === item.tokenId ? last.answer?.started?.kind : undefined
-                  }
+                  replacing={replacing[item.tokenId]}
                 />
               ))}
             </SettingsLines>

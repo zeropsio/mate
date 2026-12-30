@@ -1,4 +1,5 @@
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts";
+import { presetMembership } from "@t3tools/client-runtime/zerops/teamRoles";
 import { expect, it } from "vite-plus/test";
 
 import { productNameActivity } from "../../design/activity.fixtures.ts";
@@ -11,6 +12,7 @@ import {
   hiddenAsAdminLine,
   invitationChange,
   projectAccessIntro,
+  roleCards,
 } from "./teamMember.logic.ts";
 
 /** Every entry a feed shows, those many Mates' one entry holds among them. */
@@ -334,4 +336,22 @@ it("TI-ADMINBILLING: An admin given finances is not told they have none; breaks:
   expect(roles.find(({ active }) => active)?.description).toBe(
     "Full control over all projects. Can manage users below Admin.",
   );
+});
+
+// witness: packages/client-runtime/src/zerops/teamRoles.ts | ...withRole(by.editorRole, by.current, preset.roleCode), → ...preset,
+it("TI-CARDKEEPS: A role card an admin presses keeps the finances only an owner sets, and one an owner presses gives exactly the role's own; breaks: an admin's change of role is refused, or takes finances away unseen", () => {
+  const held = {
+    roleCode: "NO_ACCESS",
+    canCreateProjects: true,
+    canViewFinances: true,
+    canEditFinances: true,
+  } as const;
+  const pressed = (editorRole: string, card: string) =>
+    roleCards(editorRole, held, true, held).find((one) => one.card === card);
+
+  expect(pressed("ADMIN", "guest")?.membership).toEqual({ ...held, canCreateProjects: false });
+  expect(pressed("ADMIN", "developer")).toMatchObject({ membership: held, selected: true });
+  expect(advancedChoices("ADMIN", held, true, held).custom).toBeNull();
+  expect(pressed("OWNER", "guest")?.membership).toEqual(presetMembership("guest"));
+  expect(advancedChoices("OWNER", held, true, held).custom).not.toBeNull();
 });

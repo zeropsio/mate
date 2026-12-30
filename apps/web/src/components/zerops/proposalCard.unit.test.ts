@@ -103,6 +103,28 @@ it("MN-ACCESSOVER: Approve on an access change waits until what each project giv
   });
 });
 
+// witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | if (reachedNow === "OWNER") { → if (false) {
+it("MN-ACCESSOWNER: An access change says a project its person owns in Zerops stays as it is, and sends nothing for it; breaks: the card promises a level the approval cannot give", () => {
+  expect(
+    accessProposalPlan({
+      proposal: access(["Shop - stage"]) as Extract<ZeropsProposal, { kind: "access.set" }>,
+      members: {
+        known: true,
+        list: [{ id: "cu-1", user: { id: "u1", fullName: "Dana" }, roleCode: "NO_ACCESS" }],
+      },
+      owners: { "p-0": null },
+      projects: new Map([["p-0", "Shop - stage"]]),
+      grants: {
+        "p-0": { grants: [{ clientUserId: "cu-1", roleCode: "OWNER" }], status: "ready" },
+      },
+    }),
+  ).toMatchObject({
+    kind: "ready",
+    changes: [],
+    lines: ["Dana · Shop - stage stays as it is: they own it in Zerops"],
+  });
+});
+
 // witness: apps/web/src/components/zerops/proposal/proposal.logic.ts |   if (stage === "unseen") return "Approved."; →   if (stage === "unseen") return "How it ended was not seen here.";
 it("MN-UNSEENWORDS: A value's approval whose end this tab did not see says it was approved, by whom and when, and nothing of what the tab did not see; breaks: the card says How it ended was not seen here", () => {
   const value: ZeropsProposal = {

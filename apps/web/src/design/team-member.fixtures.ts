@@ -64,7 +64,7 @@ const emptyTakeOver = {
   read: {
     list: { state: "known", stale: false, list: { items: [], otherTokens: 0 } },
     action: { kind: "idle" },
-    last: null,
+    replacing: {},
   },
 } satisfies TakeOver;
 
@@ -128,7 +128,6 @@ const refusedTakeOver = (words: string) =>
           read: {
             ...takeOver.read,
             action: { kind: "failed", words },
-            last: { tokenId: "key-stage", answer: undefined },
           },
         },
       },
@@ -358,7 +357,6 @@ export const teamMemberFixtures = {
           read: {
             ...takeOver.read,
             action: { kind: "working", verb: "replace" },
-            last: { tokenId: "key-spruce", answer: undefined },
           },
         },
       },
@@ -374,10 +372,7 @@ export const teamMemberFixtures = {
           read: {
             ...takeOver.read,
             action: { kind: "done", verb: "replace" },
-            last: {
-              tokenId: "key-spruce",
-              answer: { started: { operationId: "op-spruce", kind: "mate_handover" } },
-            },
+            replacing: { "key-spruce": "mate_handover" },
           },
         },
       },
@@ -397,7 +392,6 @@ export const teamMemberFixtures = {
               words:
                 "This token may have been replaced. The list shows what is left once it is read again.",
             },
-            last: { tokenId: "key-spruce", answer: undefined },
           },
         },
       },
@@ -413,7 +407,6 @@ export const teamMemberFixtures = {
           read: {
             ...takeOver.read,
             action: { kind: "failed", words: "Zerops refused: Could not delete this token." },
-            last: { tokenId: "key-stage", answer: undefined },
           },
         },
       },

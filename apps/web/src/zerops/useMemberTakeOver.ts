@@ -13,7 +13,7 @@ import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData
 const UNREAD = Atom.make<MemberTakeOverRead>({
   list: { state: "unread" },
   action: { kind: "idle" },
-  last: null,
+  replacing: {},
 });
 
 /** The member's tokens to take over, read while `userId` is given; replaced one by one from here. */
