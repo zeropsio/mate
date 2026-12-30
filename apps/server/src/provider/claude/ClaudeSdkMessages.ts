@@ -147,16 +147,34 @@ export function toolResultBlocksFromUserMessage(message: SDKMessage): Array<{
       continue;
     }
 
+    const isError = block.is_error === true;
+    const content = isError ? withoutHookWords(block.content) : block.content;
     blocks.push({
       toolUseId,
-      block,
-      text: extractTextContent(block.content),
-      isError: block.is_error === true,
+      block: { ...block, content },
+      text: extractTextContent(content),
+      isError,
     });
   }
 
   return blocks;
 }
+
+/** What Claude puts before a refused call's reason: its own hook's name, which says nothing to a person. */
+const HOOK_WORDS = /^PreToolUse:\S+ hook error: /u;
+
+/** A refused call's reason as the one that refused it said it. */
+const withoutHookWords = (content: unknown): unknown => {
+  if (typeof content === "string") return content.replace(HOOK_WORDS, "");
+  if (!Array.isArray(content)) return content;
+  return content.map((part: unknown) =>
+    typeof part === "object" &&
+    part !== null &&
+    typeof (part as { text?: unknown }).text === "string"
+      ? { ...part, text: (part as { text: string }).text.replace(HOOK_WORDS, "") }
+      : part,
+  );
+};
 
 /**
  * Claude's own word for a result that is no execution (`tool_result_meta`, not

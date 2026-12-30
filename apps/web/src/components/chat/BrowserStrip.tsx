@@ -624,8 +624,15 @@ export function BrowserTakes({
         : [],
     ),
   );
-  const reasons = [...bare].flatMap(([key, { caption, reason }]) =>
-    reason === null ? [] : [{ key, words: takes.length > 1 ? `${caption}: ${reason}` : reason }],
+  // One line per reason: takes that failed for the same one share it, named by their pages.
+  const captionsOf = new Map<string, Array<string>>();
+  for (const { caption, reason } of bare.values()) {
+    const captions = captionsOf.get(reason) ?? [];
+    if (!captions.includes(caption)) captions.push(caption);
+    captionsOf.set(reason, captions);
+  }
+  const reasons = [...captionsOf].map(([reason, captions]) =>
+    takes.length > 1 ? `${captions.join(", ")}: ${reason}` : reason,
   );
   return (
     <div className="grid min-w-0 gap-1.5">
@@ -702,12 +709,12 @@ export function BrowserTakes({
       </div>
       {reasons.map((reason) => (
         <Text
-          key={reason.key}
+          key={reason}
           data-report-take-reason=""
           render={<p />}
           variant={quiet ? "meta" : "error"}
         >
-          {reason.words}
+          {reason}
         </Text>
       ))}
     </div>
