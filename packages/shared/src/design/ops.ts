@@ -4433,6 +4433,16 @@ export function knownFor(
   const wholeKeys = new Set<string>();
   const context = new Set<string>();
   const placing = new Map<string, ReadonlySet<Id>>();
+  // The ids the saved page of a file holds, once a file.
+  const standingAt = new Map<string, ReadonlySet<Id>>();
+  const standingIn = (file: string) => {
+    let ids = standingAt.get(file);
+    if (ids === undefined) {
+      ids = new Set(project.get(file)?.ids.values() ?? []);
+      standingAt.set(file, ids);
+    }
+    return ids;
+  };
   const named = new Set<Id>();
   // Files whose fold may start elsewhere than the project's page (`fileNow`): one dropped or made
   // more than once, since a page made again starts from its make's text where the saves do not
@@ -4528,7 +4538,7 @@ export function knownFor(
       // saved page it lays nothing (211: an insert
       // after a box a saved deletion took out went first without it; 211 after the swap: the
       // group the deletion's step undid laid its other things again).
-      const standing = new Set(project.get(step.file)?.ids.values() ?? []);
+      const standing = standingIn(step.file);
       const gone = [...it.took].filter(
         (id) => !standing.has(id) && here.some((one) => one.it.names.has(id)),
       );
@@ -4553,7 +4563,7 @@ export function knownFor(
   if (bringsBack.size > 0)
     for (const step of known) {
       if (whole.has(step) || context.has(stepKey(step))) continue;
-      const standing = new Set(project.get(step.file)?.ids.values() ?? []);
+      const standing = standingIn(step.file);
       const theirs = step.ops.flatMap((op) =>
         op.op === "delete"
           ? [op.id, ...op.ids].filter((id) => bringsBack.has(id) && !standing.has(id))
