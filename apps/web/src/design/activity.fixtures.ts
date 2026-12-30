@@ -334,6 +334,82 @@ const peopleDay = [
   act("project-deleted", 1660, "application_deleted", nina, { subjectLabel: "Ferry Times" }),
 ];
 
+const onWren = { subjectId: "mate-wren", subjectLabel: "Wren" };
+const nobodyKnown = { ...onWren, unknownWho: true };
+const after = (minutes: number, length: number) => ({ endedAt: minutesAgo(minutes - length) });
+
+/** Who came into a Mate's computer and which way, who changed it at Zerops, and when nobody watched. */
+const visitsDay = [
+  act(
+    "wren-in",
+    9,
+    "mate_entered",
+    { kind: "core" },
+    {
+      ...nobodyKnown,
+      way: "ssh",
+      seenAt: minutesAgo(1),
+    },
+  ),
+  act("wren-operator", 24, "operator_entry", operator, {
+    ...onWren,
+    ...after(24, 6),
+    why: "Its update has stood since the morning",
+  }),
+  act("wren-restart", 26, "mate_command_run", operator, {
+    subjectId: "mate-wren",
+    subjectLabel: "restart",
+    why: "Its update has stood since the morning",
+  }),
+  act(
+    "wren-knock",
+    58,
+    "mate_knocked",
+    { kind: "core" },
+    {
+      ...onWren,
+      fromService: "worker",
+      times: 214,
+      seenAt: minutesAgo(40),
+    },
+  ),
+  act(
+    "wren-files",
+    90,
+    "mate_entered",
+    { kind: "core" },
+    {
+      ...nobodyKnown,
+      ...after(90, 4),
+      way: "zerops",
+    },
+  ),
+  act("wren-variables", 118, "mate_variables_changed", ben, { ...onWren, now: "mate" }),
+  act("wren-deployed", 121, "mate_deployed", { kind: "token" }, onWren),
+  act(
+    "wren-unwatched",
+    1500,
+    "mate_unwatched",
+    { kind: "core" },
+    {
+      ...onWren,
+      ...after(1500, 4),
+      now: "entries",
+    },
+  ),
+  act(
+    "wren-unread",
+    9000,
+    "mate_unwatched",
+    { kind: "core" },
+    {
+      ...onWren,
+      ...after(9000, 7200),
+      now: "changes",
+    },
+  ),
+];
+
 const feed = (
   pages: ReadonlyArray<ActivityPage>,
   show: ComponentProps<typeof ActivityPagesView>["show"] = "everything",
@@ -348,6 +424,7 @@ const feed = (
   }) satisfies ComponentProps<typeof ActivityPagesView>;
 
 export const crewActivity = feed([page(crewDay)]);
+export const visitsActivity = feed([page(visitsDay)]);
 export const peopleActivity = feed([page(peopleDay)], "people");
 export const readingActivity = feed([{ before: null, read: { state: "reading" } }]);
 export const failedActivity = feed([

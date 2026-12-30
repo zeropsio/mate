@@ -119,6 +119,119 @@ it("TI-ACTIVITY-SESSION: An operator's session says how long it was and what it 
   ]);
 });
 
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | return entry.unknownWho ? "Somebody" : → return entry.unknownWho ? "Automatic" :
+it("TI-ACTIVITY-VISIT: Who came into a Mate's computer reads with the way and the length HQ was told, an end it was not told as at least so long, and a visit nobody is named for says so; breaks: an owner reads that something automatic was in his Mate, or that somebody left who may still be in", () => {
+  const visit = {
+    action: "mate_entered",
+    actor: { kind: "core" },
+    unknownWho: true,
+    subjectId: "mate-lark",
+    way: "ssh",
+  } as const;
+  const ended = { ...visit, endedAt: "2026-12-26T13:18:00Z" };
+  expect(said(ended)).toEqual([
+    "Somebody came into Lark's computer",
+    "Over SSH for 4 min. We don't know who.",
+    null,
+  ]);
+  const lines = [
+    { ...visit, seenAt: "2026-12-26T14:20:00Z" },
+    { ...visit, seenAt: "2026-12-26T13:14:00Z" },
+    { ...ended, way: "zerops" },
+    { ...ended, way: "code" },
+    { ...ended, way: "pigeon" },
+  ].map((entry) => said(entry)[1]);
+  expect(lines).toEqual([
+    "Over SSH for at least 1 h 6 min. We don't know who.",
+    "Over SSH. We don't know who.",
+    "From Zerops for 4 min. We don't know who.",
+    "In VS Code for 4 min. We don't know who.",
+    "By a way we can't name for 4 min. We don't know who.",
+  ]);
+});
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | return [tries, "It did not get in."] → return [tries]
+it("TI-ACTIVITY-NOT-IN: A service that tried to get in reads as one that did not, a time nobody watched as its own line, and a change made at Zerops with whose name it carries; breaks: a knock reads as a visit, or a time nobody watched as a quiet one", () => {
+  const lark = { actor: { kind: "core" }, subjectId: "mate-lark" } as const;
+  const knock = { ...lark, action: "mate_knocked" } as const;
+  expect(
+    said({ ...knock, fromService: "other", times: 214, seenAt: "2026-12-26T13:32:00Z" }).slice(
+      0,
+      2,
+    ),
+  ).toEqual([
+    "The service other tried to get into Lark's computer",
+    "214 times in 18 min. It did not get in.",
+  ]);
+  expect(said({ ...knock, fromService: null, times: 1 }).slice(0, 2)).toEqual([
+    "Something in Lark's project tried to get into Lark's computer",
+    "It did not get in.",
+  ]);
+  const unwatched = { ...lark, action: "mate_unwatched", endedAt: "2026-12-26T13:18:00Z" };
+  expect(said({ ...unwatched, now: "entries" })).toEqual([
+    "Automatic Nobody watched who came into Lark's computer",
+    "For 4 min",
+    null,
+  ]);
+  expect(said({ ...unwatched, now: "changes", endedAt: "2027-01-01T13:14:00Z" })).toEqual([
+    "Automatic Changes made to Lark at Zerops weren't seen",
+    "For 6 days",
+    null,
+  ]);
+  const changed = { action: "mate_variables_changed", subjectId: "mate-lark" };
+  expect(said({ ...changed, now: "mate" })).toEqual([
+    "Nina changed Lark's variables at Zerops",
+    null,
+    null,
+  ]);
+  expect(said({ ...changed, now: "project", actor: { kind: "token" } })[0]).toBe(
+    "An access token changed the variables of Lark's project at Zerops",
+  );
+  expect(said({ ...lark, action: "mate_deployed", unknownWho: true }).slice(0, 2)).toEqual([
+    "Somebody deployed to Lark's computer at Zerops",
+    "We don't know who.",
+  ]);
+});
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | return entry.why ? { kind: "named", name: entry.why } : null; → return null;
+it("TI-ACTIVITY-WHY: An operator's command, session and entry say the sentence they gave for it, and those with different sentences are never one entry; breaks: an owner reads that we were in his Mate and not why", () => {
+  const operator = { actor: { kind: "operator" }, subjectId: "mate-lark" } as const;
+  const why = "Its update stands since the morning";
+  const endedAt = "2026-12-26T13:19:00Z";
+  expect(said({ ...operator, action: "mate_command_run", subjectLabel: "restart", why })).toEqual([
+    "A Zerops operator restarted Lark",
+    why,
+    null,
+  ]);
+  const session = { ...operator, action: "diagnostic_session", endedAt, why };
+  expect(said({ ...session, subjectLabel: "journal" })[1]).toBe(
+    `5 min, to read the service log: ${why}`,
+  );
+  expect(said({ ...operator, action: "operator_entry", endedAt, why }).slice(0, 2)).toEqual([
+    "A Zerops operator came into Lark's computer",
+    `5 min: ${why}`,
+  ]);
+  const entries = ["one", "two"].map((reason, index) => ({
+    id: reason,
+    at: "2026-12-26T13:14:00Z",
+    action: "mate_command_run",
+    outcome: "ok" as const,
+    actor: operator.actor,
+    appId: null,
+    repo: null,
+    number: null,
+    subjectId: `mate-${index}`,
+    subjectLabel: "restart",
+    sha: null,
+    endedAt: null,
+    why: reason,
+  }));
+  const read = { state: "known", stale: false, page: { entries, next: null } } as const;
+  expect(
+    activityFeed([{ before: null, read }], names).days[0]!.items.map(({ kind }) => kind),
+  ).toEqual(["one", "one"]);
+});
+
 // witness: apps/web/src/components/settings/activitySettings.logic.ts | needs_review: "Waits for a review", → needs_review: null,
 it("TI-ACTIVITY-SAID: Every act HQ records of a person has a sentence of its own, and every end but a done one its words; breaks: the record reads a stored code, or a release that waits for a review reads as done", () => {
   const acts: Readonly<Record<string, string>> = {

@@ -14,6 +14,7 @@ import {
   readingActivity,
   sharedNameActivity,
   staleActivity,
+  visitsActivity,
   withheldActivity,
 } from "./activity.fixtures";
 import states from "./activity.states";
@@ -37,5 +38,6 @@ export default defineFlow(states, {
     "shared-name": sharedNameActivity,
     "product-names": productNameActivity.props,
     "diagnostic-sessions": diagnosticActivity,
+    visits: visitsActivity,
   },
 });

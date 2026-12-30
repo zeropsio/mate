@@ -129,6 +129,7 @@ function Face({ face }: { readonly face: ActivityFace }) {
       );
     // What happened by itself is nobody's: the empty seat.
     case "automatic":
+    case "somebody":
       return <PersonAvatar nobody size={32} />;
     case "operator":
       return <LogoTile>Z</LogoTile>;
@@ -181,6 +182,7 @@ function EntryRow({ line }: { readonly line: ActivityLine }) {
         control={<span aria-hidden="true" className="size-4" />}
         lead={<Face face={line.face} />}
         line={line.subject === null ? undefined : activityReferenceLabel(line.subject)}
+        lineWraps
         meta={<At at={line.at} />}
         title={<Said of={line} />}
         titleWraps

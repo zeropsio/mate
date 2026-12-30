@@ -57,6 +57,18 @@ export const HqActivityEntry = Schema.Struct({
    */
   was: Schema.optionalKey(Schema.NullOr(Schema.String)),
   now: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** What an operator said they were in a Mate for. An older HQ omits it, and each member below. */
+  why: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** Which way somebody came into a Mate's computer: `ssh`, `zerops`, `code`, or one HQ cannot name. */
+  way: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** When what has no `endedAt` was last seen going on. */
+  seenAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** How many times a service tried to get in. */
+  times: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  /** The service that tried to get in, `null` where HQ cannot name it. */
+  fromService: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** Somebody did it and HQ does not know who: the actor stays `core`. */
+  unknownWho: Schema.optionalKey(Schema.Boolean),
 });
 export type HqActivityEntry = typeof HqActivityEntry.Type;
 

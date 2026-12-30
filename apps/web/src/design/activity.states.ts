@@ -16,5 +16,6 @@ export default {
     { id: "shared-name", label: "Activity by two people with the same name" },
     { id: "product-names", label: "A Mate named by HQ, and the key of a removed project" },
     { id: "diagnostic-sessions", label: "An operator's diagnostic sessions on a Mate" },
+    { id: "visits", label: "Who came into a Mate's computer, and what was changed at Zerops" },
   ],
 } as const;

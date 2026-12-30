@@ -62,7 +62,7 @@ export type ActivityFace =
       readonly kind: "mate";
       readonly look: { readonly tint: MateTintId; readonly shape: MateShapeId } | null;
     }
-  | { readonly kind: "github" | "automatic" | "operator" | "token" };
+  | { readonly kind: "github" | "automatic" | "somebody" | "operator" | "token" };
 
 export interface ActivityLine {
   readonly key: string;
@@ -98,11 +98,12 @@ const SESSION_READS: Readonly<Record<string, string>> = {
   state: "the Mate's state",
 };
 
-/** How long a diagnostic session went on, from its first command to the end of its last. */
-function sessionLength(at: string, endedAt: string): string {
+/** How long something went on. */
+function lengthSaid(at: string, endedAt: string): string {
   const minutes = Math.round((Date.parse(endedAt) - Date.parse(at)) / 60_000);
   if (!(minutes >= 1)) return "under a minute";
   if (minutes < 60) return `${minutes} min`;
+  if (minutes >= 2 * 24 * 60) return `${Math.round(minutes / (24 * 60))} days`;
   const rest = minutes % 60;
   return rest === 0 ? `${minutes / 60} h` : `${Math.floor(minutes / 60)} h ${rest} min`;
 }
@@ -112,16 +113,52 @@ function sessionNote(entry: {
   readonly at: string;
   readonly endedAt?: string | null;
   readonly subjectLabel: string | null;
+  readonly why?: string | null;
 }): string | null {
   const length =
     entry.endedAt === undefined || entry.endedAt === null
       ? null
-      : sessionLength(entry.at, entry.endedAt);
+      : lengthSaid(entry.at, entry.endedAt);
   const reads = (entry.subjectLabel ?? "")
     .split(",")
     .flatMap((word) => (SESSION_READS[word] === undefined ? [] : [SESSION_READS[word]]));
-  const why = reads.length === 0 ? null : `to read ${listWords(reads)}`;
-  return [length, why].filter((part) => part !== null).join(", ") || null;
+  const toRead = reads.length === 0 ? null : `to read ${listWords(reads)}`;
+  const session = [length, toRead].filter((part) => part !== null).join(", ");
+  return [session, entry.why].filter(Boolean).join(": ") || null;
+}
+
+/** Which way somebody came into a Mate's computer. */
+const WAYS: Readonly<Record<string, string>> = {
+  ssh: "over SSH",
+  zerops: "from Zerops",
+  code: "in VS Code",
+};
+
+/** How long it went on: while its end is not told, at least until it was last seen. */
+function lastedSaid({ at, endedAt, seenAt }: HqActivityEntry): string | null {
+  if (endedAt !== null) return `for ${lengthSaid(at, endedAt)}`;
+  return seenAt && Date.parse(seenAt) - Date.parse(at) >= 30_000
+    ? `for at least ${lengthSaid(at, seenAt)}`
+    : null;
+}
+
+const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+
+/** A visit's way and length; what no name stands for is said. */
+function visitSaid(entry: HqActivityEntry): string | null {
+  const way = entry.way ? (WAYS[entry.way] ?? "by a way we can't name") : null;
+  const visit = [way, lastedSaid(entry)].filter(Boolean).join(" ");
+  return [visit && `${sentence(visit)}.`, whoSaid(entry)].filter(Boolean).join(" ") || null;
+}
+
+const whoSaid = ({ unknownWho }: HqActivityEntry): string | null =>
+  unknownWho ? "We don't know who." : null;
+
+/** How many times a service tried to get in, and that it did not. */
+function triesSaid({ at, seenAt, times }: HqActivityEntry): string {
+  const tries =
+    (times ?? 1) < 2 ? null : `${times} times${seenAt ? ` in ${lengthSaid(at, seenAt)}` : ""}.`;
+  return [tries, "It did not get in."].filter(Boolean).join(" ");
 }
 
 const OUTCOMES: Readonly<Record<HqActivityEntry["outcome"], string | null>> = {
@@ -383,6 +420,36 @@ const PEOPLE_ACTS: Readonly<
   }),
   automatic_updates_on: () => ({ what: "turned automatic updates on" }),
   automatic_updates_off: () => ({ what: "turned automatic updates off" }),
+  mate_entered: (entry, names) => ({
+    what: `came into ${mateSaid(entry, names)}'s computer`,
+    line: visitSaid(entry),
+  }),
+  mate_knocked: (entry, names) => ({
+    what: `tried to get into ${mateSaid(entry, names)}'s computer`,
+    line: triesSaid(entry),
+  }),
+  mate_unwatched: (entry, names) => ({
+    what:
+      entry.now === "changes"
+        ? `Changes made to ${mateSaid(entry, names)} at Zerops weren't seen`
+        : `Nobody watched who came into ${mateSaid(entry, names)}'s computer`,
+    line: sentence(lastedSaid(entry) ?? ""),
+  }),
+  mate_variables_changed: (entry, names) => ({
+    what:
+      entry.now === "project"
+        ? `changed the variables of ${mateSaid(entry, names)}'s project at Zerops`
+        : `changed ${mateSaid(entry, names)}'s variables at Zerops`,
+    line: whoSaid(entry),
+  }),
+  mate_deployed: (entry, names) => ({
+    what: `deployed to ${mateSaid(entry, names)}'s computer at Zerops`,
+    line: whoSaid(entry),
+  }),
+  operator_entry: (entry, names) => ({
+    what: `came into ${mateSaid(entry, names)}'s computer`,
+    line: sessionNote(entry),
+  }),
 };
 
 /** The project an act was done in; `null` where HQ names none, or it is gone. */
@@ -494,6 +561,15 @@ export function activityReferenceLabel(reference: ActivityReference): string {
   }
 }
 
+/** Who did it: what nobody can be named for says that somebody, or which service, it was. */
+function doerSaid(entry: HqActivityEntry, names: ActivityNames): string {
+  if (entry.action === "mate_knocked")
+    return entry.fromService
+      ? `The service ${entry.fromService}`
+      : `Something in ${mateSaid(entry, names)}'s project`;
+  return entry.unknownWho ? "Somebody" : activityWho(entry.actor, names);
+}
+
 function activityWho(actor: HqActivityActor, names: ActivityNames): string {
   switch (actor.kind) {
     case "person":
@@ -588,7 +664,7 @@ function activitySubject(entry: HqActivityEntry, names: ActivityNames): Activity
       return text.length > 0 ? { kind: "named", name: text } : null;
     }
     case "mate_command_run":
-      return null;
+      return entry.why ? { kind: "named", name: entry.why } : null;
     case "main_rewound":
     case "main_branch_switched": {
       const text = [entry.repo, changeSaid(entry)].filter(Boolean).join(": ");
@@ -633,8 +709,11 @@ function activityLine(entry: HqActivityEntry, names: ActivityNames): ActivityLin
   return {
     key: entry.id,
     at: entry.at,
-    face: activityFace(entry.actor, names),
-    who: activityWho(entry.actor, names),
+    face:
+      entry.unknownWho || entry.action === "mate_knocked"
+        ? { kind: "somebody" }
+        : activityFace(entry.actor, names),
+    who: doerSaid(entry, names),
     what: act?.what ?? activityWhat(entry, names),
     subject:
       act === undefined
@@ -652,13 +731,17 @@ const DONE_TO_MATES = new Set(["mate_command_run", "diagnostic_session"]);
 /** How close together the acts of one entry are: one minute from the newest. */
 const ONE_TIME_MS = 60_000;
 
-/** What makes acts one entry when many come together: the act, how it ended, its kind of command
- * and its doer; `null` for an act that stands alone. */
+/** What makes acts one entry when many come together: the act, how it ended, its kind of command,
+ * what it was for and its doer; `null` for an act that stands alone. */
 function manyKey(entry: HqActivityEntry): string | null {
   if (!DONE_TO_MATES.has(entry.action)) return null;
-  return [entry.action, entry.outcome, entry.subjectLabel ?? "", JSON.stringify(entry.actor)].join(
-    "|",
-  );
+  return [
+    entry.action,
+    entry.outcome,
+    entry.subjectLabel ?? "",
+    entry.why ?? "",
+    JSON.stringify(entry.actor),
+  ].join("|");
 }
 
 /** What one doer did to many Mates at once: "restarted 9 Mates". */
