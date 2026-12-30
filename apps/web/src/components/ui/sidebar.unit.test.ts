@@ -27,6 +27,8 @@ it("UI-MENUSWIPE: A phone's menu brought out by a swipe takes the keys itself an
       removeEventListener: () => {},
     })),
   ];
+  // The worker's files share one document, and a selection left in it holds the swipe back.
+  window.getSelection()?.removeAllRanges();
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
