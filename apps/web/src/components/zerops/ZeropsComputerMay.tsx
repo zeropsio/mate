@@ -47,11 +47,14 @@ const allOf = (system: ComputerSystem, level: ComputerLevel): string =>
 
 /** What is not closed yet, or not for sure, on a computer that only exchanges files; empty where all is. */
 function closingWords(one: ComputerView, refused: boolean): string {
-  const { levelEnding, levelUnkept, ran, system } = one.computer;
+  const { levelEnding, levelUnkept, lostChange, ran, system } = one.computer;
   if (levelEnding === true) return "What it ran there before is still ending.";
   // The answer to the press says it first, under these rows.
   if (levelUnkept === true && !refused) {
-    return `${sentenceCase(YOURS[system])} couldn't save that. It keeps trying; after a restart, check here what holds.`;
+    return `${sentenceCase(YOURS[system])} couldn't save that and keeps trying. If it restarts first, only files stay allowed.`;
+  }
+  if (lostChange === true) {
+    return `${sentenceCase(YOURS[system])} couldn't save your last change, so only files are allowed until you allow more in its terminal again.`;
   }
   return ran === true
     ? "What it ran there before may have left something running, and what it changed stays."

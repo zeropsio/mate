@@ -471,6 +471,7 @@ const run = async (root: string): Promise<void> => {
       level: now,
       ...(yes === undefined ? {} : { allowed: yes }),
       ...(allowed.unkept()?.level ? { levelUnkept: true } : {}),
+      ...(allowed.lost() ? { lostChange: true } : {}),
       ...(files && runs.running().length > 0 ? { levelEnding: true } : {}),
       ...(files && ranIn(root) ? { ran: true } : {}),
     };

@@ -209,6 +209,8 @@ export const makeAllowed = (
     },
     /** Tries the disk again. */
     settle,
+    /** This start found that the last change here was never saved, and nobody said anything since. */
+    lost: () => words === "" && kept === undefined,
     /** What of the person's no the disk does not know yet. */
     unkept: (): { readonly level: boolean; readonly apps: boolean } | undefined =>
       lacks

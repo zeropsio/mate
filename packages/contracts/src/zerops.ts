@@ -1201,8 +1201,10 @@ export const ZeropsComputer = Schema.Struct({
   level: Schema.optional(Schema.String),
   /** Who said yes to `programs` in the computer's terminal, by their name there, and when. */
   allowed: Schema.optional(Schema.Struct({ by: Schema.String, at: Schema.Number })),
-  /** With `files`: the computer could not save it yet, so a restart may bring `programs` back. */
+  /** With `files`: the computer could not save it yet, and keeps trying. */
   levelUnkept: Schema.optional(Schema.Boolean),
+  /** It started again before it could save the last change: nothing is lent, and all but `files` is asked anew. */
+  lostChange: Schema.optional(Schema.Boolean),
   /** With `files`: what a Mate ran there before still ends. */
   levelEnding: Schema.optional(Schema.Boolean),
   /** With `files`: a Mate ran programs there once, and what those left on the computer may go on. */

@@ -125,6 +125,11 @@ export const computerLevelsFixtures: Record<(typeof states.states)[number]["id"]
     "files-ran": page(levels(mac({ ...files, ran: true })), changing),
     "files-ending": page(levels(mac({ ...files, ran: true, levelEnding: true })), changing),
     "files-unkept": page(levels(mac({ ...files, ran: true, levelUnkept: true })), changing),
+    "files-lost": page(
+      levels(
+        mac({ ...files, ran: true, lostChange: true, loan: { ...over, over: 0 }, stopped: NOW }),
+      ),
+    ),
     "files-shared": page(levels(mac(files)), { others: shared(["Petra N."]) }),
     stopped: page(levels(mac({ ...programs, stopped: NOW }, { made: madeThere }))),
     "stop-unsure": page(levels(mac(programs, { runs: [LAMP] })), {

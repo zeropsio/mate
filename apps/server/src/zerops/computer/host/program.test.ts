@@ -1277,7 +1277,9 @@ it("YC-LESSUNSAVED: Less from the page holds at once where the disk refuses it, 
   await mac.stop();
   void mac.start();
   const again = await mac.link();
-  expect((await stateOf(again)).computer.stopped).toBeDefined();
+  const { computer: found } = await stateOf(again);
+  expect(found).toMatchObject({ level: "files", lostChange: true, loan: { over: 0 } });
+  expect(found.stopped).toBeDefined();
   expect(await refusal(runs(again, "true"))).toMatchObject({ message: STOPPED_WORDS });
 }, 60_000);
 

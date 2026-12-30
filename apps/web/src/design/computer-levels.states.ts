@@ -36,6 +36,7 @@ export default {
     { id: "files-ran", label: "Programs ran there before", group: "Only files" },
     { id: "files-ending", label: "What ran there is still ending", group: "Only files" },
     { id: "files-unkept", label: "The computer couldn't save it", group: "Only files" },
+    { id: "files-lost", label: "It restarted before it could save", group: "Only files" },
     { id: "files-shared", label: "Another can work in the project", group: "Only files" },
     { id: "stopped", label: "Stopped", group: "Stop and away" },
     { id: "stop-unsure", label: "A Stop without an answer: press it", group: "Stop and away" },
