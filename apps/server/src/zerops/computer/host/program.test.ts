@@ -832,6 +832,23 @@ it.each(["before", "after"])(
   },
 );
 
+// witness: apps/server/src/zerops/computer/host/main.ts | if (way === undefined && hasWay(root) && !(stays && worksNow(root))) { → if (false) {
+it("YC-PASTEWAY: A line pasted on a connected computer puts its program in only once that has its tunnel there; breaks: one failed download cuts off a computer that worked", async () => {
+  const mac = computer("programs");
+  NodeFS.mkdirSync(NodePath.join(mac.root, "way"), { recursive: true });
+  NodeFS.writeFileSync(NodePath.join(mac.root, "way/way.json"), "{}");
+  void mac.start();
+  const session = await mac.link();
+  const before = NodeFS.readFileSync(mac.file, "utf8") + "\n// what runs here";
+  NodeFS.writeFileSync(mac.file, before);
+  for (const words of [["files"], []]) {
+    const line = await mac.pastes(...words);
+    expect(NodeFS.readFileSync(mac.file, "utf8")).toBe(before);
+    expect(line).toMatchObject({ code: 1, said: expect.stringContaining("Nothing changed.") });
+  }
+  expect((await stateOf(session)).computer.level).toBe("programs");
+});
+
 // witness: apps/server/src/zerops/computer/host/main.ts | if (pressed.act === "stop") await stopAll(); → if (pressed.act === "stop") changed();
 it("YC-HERE: Stop pressed on the computer itself ends what runs and holds, and only going on there or on the page ends it; breaks: the person at the computer can't stop a Mate they see working", async () => {
   const mac = computer("programs");

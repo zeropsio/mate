@@ -1180,6 +1180,12 @@ const connect = async (given: Connecting): Promise<void> => {
     const may = chosen ?? now;
     if (may === undefined) throw new Error("A line on a new computer always chooses.");
     const stays = way === undefined && chosen === undefined && hasPlace(root, host);
+    // One at its work keeps its program. Any other gets this one, which dials by a tunnel of its own.
+    if (way === undefined && hasWay(root) && !(stays && worksNow(root))) {
+      trustSystem();
+      const key = await makeWay({ root, system: SYSTEM, from: addressOf(from) && from }).ready();
+      if (typeof key !== "string") return end(key.words);
+    }
     ends ||= !stays && worksNow(root);
     const question = questionFor({
       who,
