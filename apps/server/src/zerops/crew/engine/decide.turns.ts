@@ -158,10 +158,12 @@ export const deliver = (
   return effectId;
 };
 
+const HEARD = "Meanwhile the person answered your crew; their answers decide:";
+
 /** The person's answers to the crew's questions, as the lead's next turn tells them. */
 const heardWords = (heard: ReadonlyArray<HeardAnswer>): string =>
   [
-    "Meanwhile the person answered your crew; their answers decide:",
+    HEARD,
     ...heard.map(
       (each) =>
         `- @${each.handle} asked on piece ${each.number}: ${each.question.trim()}\n  The person answered: ${each.answer.trim()}`,
@@ -240,11 +242,36 @@ export const keepAlong = (
   );
 
 /**
- * What a turn said that its agent didn't read and that isn't sent again: its words and files go
- * with the crewmate's next turn. Of a card of the crew's, which the crew writes anew when it is
- * due, only its files and what went along with it do; a goal, which it doesn't, waits as the order
- * it is unless its run was `stopped`.
+ * What a turn itself said, as it waits: its words and files. Of a card of the crew's, which the crew
+ * writes anew when it is due, only its files, and the person's answers a card written before they
+ * went apart holds; a goal, which it doesn't, waits as the order it is unless its run was `stopped`.
  */
+const ownWords = (
+  b: Builder,
+  handle: string,
+  taskId: string | null,
+  turn: SentTurn,
+  stopped = false,
+): ReadonlyArray<KeptWords> => {
+  const goal = turn.card?.kind === "goal";
+  const answers = turn.text.indexOf(HEARD);
+  const heard = answers === -1 ? "" : turn.text.slice(answers);
+  const text = saysWords(turn) || (goal && !stopped) ? turn.text : heard;
+  const said = goal ? "goal" : turn.principal.kind === "person" ? "person" : undefined;
+  const attachments = turn.attachments ?? [];
+  if (text === "" && attachments.length === 0) return [];
+  const own = taskId !== null && b.state.tasks[taskId]?.owner === handle;
+  return [
+    {
+      taskId: own ? taskId : null,
+      text,
+      ...(attachments.length === 0 ? {} : { attachments }),
+      ...(said === undefined ? {} : { said }),
+    },
+  ];
+};
+
+/** What a turn said that its agent didn't read and that isn't sent again goes with the next turn. */
 export const keepSaid = (
   b: Builder,
   handle: string,
@@ -252,22 +279,71 @@ export const keepSaid = (
   turn: SentTurn,
   stopped = false,
 ): void => {
-  const goal = turn.card?.kind === "goal";
-  const text = saysWords(turn) || (goal && !stopped) ? turn.text : "";
-  const said = goal ? "goal" : turn.principal.kind === "person" ? "person" : undefined;
-  const attachments = turn.attachments ?? [];
-  if (text !== "" || attachments.length > 0) {
-    const own = taskId !== null && b.state.tasks[taskId]?.owner === handle;
-    keepFirst(b, handle, [
-      {
-        taskId: own ? taskId : null,
-        text,
-        ...(attachments.length === 0 ? {} : { attachments }),
-        ...(said === undefined ? {} : { said }),
-      },
-    ]);
-  }
+  keepFirst(b, handle, ownWords(b, handle, taskId, turn, stopped));
   keepAlong(b, handle, turn, stopped);
+};
+
+/** What a message steered into a turn brought: what rode with it, then its own words. */
+const steeredWords = (
+  b: Builder,
+  handle: string,
+  steer: DeliveryRecord,
+): ReadonlyArray<KeptWords> => {
+  const turn = sentTurnOf(steer, steer.purpose);
+  return turn === null ? [] : [...(turn.along ?? []), ...ownWords(b, handle, steer.taskId, turn)];
+};
+
+/**
+ * A turn with the messages steered into it, as one that goes again or waits: a message's newest
+ * words lead and the older ones go before them; a card of the crew's, or a goal, leads itself.
+ */
+export const withSteered = (
+  b: Builder,
+  handle: string,
+  turn: DeliveryRecord,
+  steered: ReadonlyArray<DeliveryRecord>,
+): DeliveryRecord => {
+  const sent = sentTurnOf(turn, turn.purpose);
+  if (steered.length === 0 || sent === null) return turn;
+  const newest = saysWords(sent)
+    ? steered.findLast((each) => each.principal.kind === "person")
+    : undefined;
+  const { attachments: _files, ...rest } = turn;
+  const along = [
+    ...(turn.along ?? []),
+    ...(newest === undefined ? [] : ownWords(b, handle, turn.taskId, sent)),
+    ...steered.flatMap((each) =>
+      each === newest ? (each.along ?? []) : steeredWords(b, handle, each),
+    ),
+  ];
+  if (newest === undefined) return { ...turn, along };
+  return {
+    ...rest,
+    text: newest.text,
+    card: newest.card,
+    principal: newest.principal,
+    purpose: SAID.has(turn.purpose as DeliveryPurpose) ? turn.purpose : newest.purpose,
+    ...(newest.attachments === undefined ? {} : { attachments: newest.attachments }),
+    along,
+  };
+};
+
+/**
+ * A turn that ended before its agent read it and that nothing sends again (refused, failed, or
+ * stopped by the person) ends with the person's words written into it, as the chat shows them. What
+ * rode with those, and what the crew steered into it, waits.
+ */
+export const keepRode = (
+  b: Builder,
+  handle: string,
+  turn: DeliveryRecord,
+  steered: ReadonlyArray<DeliveryRecord> = [],
+  stopped = false,
+): void => {
+  const theirs = (steer: DeliveryRecord) =>
+    steer.principal.kind === "person" ? (steer.along ?? []) : steeredWords(b, handle, steer);
+  const rode = [...(turn.along ?? []), ...steered.flatMap(theirs)];
+  keepAlong(b, handle, { along: rode }, stopped);
 };
 
 /** The words of a turn the plan refused wait apart from it: a newer turn takes them first. */
@@ -304,6 +380,22 @@ export const replaceGoal = (b: Builder, handle: string): void => {
   const row = limitHeld(b.state, handle);
   if (row?.limit?.turn?.card?.kind !== "goal") return;
   b.emit({ _tag: "AttentionRaised", row: { ...row, limit: { ...row.limit, turn: null } } });
+};
+
+/**
+ * Whether kept words go with a turn for `taskId`. Another piece's wait for its turn while it is on
+ * the plan; once it finished, a person's go with any turn, but for a piece the person dropped.
+ */
+const goesWith = (
+  tasks: Readonly<Record<string, TaskRecord>>,
+  words: KeptWords,
+  taskId: string | null,
+): "now" | "later" | "dropped" => {
+  if (words.taskId === null || words.taskId === taskId) return "now";
+  const about = tasks[words.taskId];
+  if (about !== undefined && !CREW_FINISHED_TASK_STATES.has(about.state)) return "later";
+  if (words.said !== "person" || about?.state === "discarded") return "dropped";
+  return "now";
 };
 
 /** Turns whose end moves a machine of its own: a piece's first card (`pump`), a claim's turn. */
@@ -348,15 +440,12 @@ export const sendTurn = (
   const brought = new Set(attachments.map(({ id }) => id));
   const kept = (fresh.kept ?? []).filter(
     (words) =>
-      (words.taskId === null || words.taskId === taskId) &&
+      goesWith(b.state.tasks, words, taskId) === "now" &&
       (words.text !== "" || (words.attachments ?? []).some(({ id }) => !brought.has(id))),
   );
-  // Another piece's words wait for its turn while it is on the plan.
-  const left = (fresh.kept ?? []).filter((words) => {
-    const about =
-      words.taskId === null || words.taskId === taskId ? undefined : b.state.tasks[words.taskId];
-    return about !== undefined && !CREW_FINISHED_TASK_STATES.has(about.state);
-  });
+  const left = (fresh.kept ?? []).filter(
+    (words) => goesWith(b.state.tasks, words, taskId) === "later",
+  );
   if (fresh.landedMeanwhile.length > 0 || (fresh.kept ?? []).length > 0) {
     b.emit({
       _tag: "CrewmateUpdated",
@@ -735,12 +824,15 @@ export const sendOnNewSession = (
   member: MemberRecord,
   delivery: DeliveryRecord & { readonly text: string },
 ): void => {
-  keepAlong(b, member.handle, delivery);
   const about = delivery.taskId === null ? undefined : b.state.tasks[delivery.taskId];
   // The lead's turn on a crewmate's piece is no attempt at that piece.
   const task = about?.owner === member.handle ? about : undefined;
   const rotated = rotateIfDue(b, member, "turn-start", task, delivery.principal, true);
-  if (rotated === false) return;
+  if (rotated === false) {
+    const turn = sentTurnOf(delivery, delivery.purpose);
+    return turn === null ? undefined : keepSaid(b, member.handle, delivery.taskId, turn);
+  }
+  keepAlong(b, member.handle, delivery);
   const { text, card, attachments } = delivery;
   const turn =
     task !== undefined && rotated.fresh !== null && card === null

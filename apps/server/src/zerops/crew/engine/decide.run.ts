@@ -809,19 +809,41 @@ const leaveRefused = (b: Builder): void => {
       });
     }
     endOrders(b, member.handle);
+    leaveRow(b, member);
+  }
+};
+
+const leaveRow = (b: Builder, member: MemberRecord): void => {
+  const row = limitHeld(b.state, member.handle);
+  if (row?.limit === undefined) return;
+  b.emit({ _tag: "AttentionRaised", row: { ...row, limit: { ...row.limit, stopped: true } } });
+  const task = openTaskOf(b.state, member.handle);
+  if (task?.state !== "working" || task.midway !== null || task.checkpointing) return;
+  if (isWorking(b.state, member.handle)) return;
+  const { ending, detail } = midwayEnding(b.state, { kind: "stopped" }, member.login);
+  b.emit({
+    _tag: "TaskUpdated",
+    taskId: task.id,
+    set: { midway: { since: b.now, why: detail, ending } },
+  });
+  unattended(b, b.task(task.id));
+};
+
+/**
+ * A stopped run's refused orders whose rows no Stop marked, as before rows said so: a goal, or the
+ * crew's own turn for the run or a piece of it. What a person wrote after the Stop goes again.
+ */
+export const leaveOldRefused = (b: Builder): void => {
+  const run = b.state.run;
+  if (run?.state !== "stopped") return;
+  for (const member of membersInOrder(b.state)) {
     const row = limitHeld(b.state, member.handle);
-    if (row?.limit === undefined) continue;
-    b.emit({ _tag: "AttentionRaised", row: { ...row, limit: { ...row.limit, stopped: true } } });
-    const task = openTaskOf(b.state, member.handle);
-    if (task?.state !== "working" || task.midway !== null || task.checkpointing) continue;
-    if (isWorking(b.state, member.handle)) continue;
-    const { ending, detail } = midwayEnding(b.state, { kind: "stopped" }, member.login);
-    b.emit({
-      _tag: "TaskUpdated",
-      taskId: task.id,
-      set: { midway: { since: b.now, why: detail, ending } },
-    });
-    unattended(b, b.task(task.id));
+    const turn = row?.limit?.turn;
+    if (row === undefined || turn == null || row.limit?.stopped === true) continue;
+    const task = row.taskId === null ? undefined : b.state.tasks[row.taskId];
+    const ofRun = task === undefined || task.runId === run.id;
+    const crews = !saysWords(turn) && turn.principal.kind === "crew" && ofRun;
+    if (turn.card?.kind === "goal" || crews) leaveRow(b, member);
   }
 };
 

@@ -28,6 +28,7 @@ import {
   type CopyUnreadCause,
   isAtWork,
   openTaskOf,
+  runOn,
   takingLanded,
   type AttentionRecord,
   type MemberRecord,
@@ -50,7 +51,7 @@ import {
   statsSet,
   laneEnvironmentOf,
 } from "./decide.step.ts";
-import { sendTurn, steerRefused, tellLanded, wakeWaiters } from "./decide.turns.ts";
+import { keepRode, sendTurn, steerRefused, tellLanded, wakeWaiters } from "./decide.turns.ts";
 import {
   seam,
   mergeIn,
@@ -155,6 +156,10 @@ export const settled = (
       const delivery = b.state.deliveries[effectId];
       const runId = valueOf("crew.deliver", value)?.runId;
       const payload = pending.payload;
+      const steer =
+        payload.kind === "crew.deliver" && payload.command._tag === "Send"
+          ? payload.command.steer
+          : undefined;
       // A run's report: the run it queued there carries its hand-over (`handOver`).
       if (payload.kind === "crew.deliver" && isRunReport(pending)) {
         return reportQueued(b, payload.conversationId, runId);
@@ -168,13 +173,19 @@ export const settled = (
         delivery.purpose === "seam"
       ) {
         b.emit({ _tag: "DeliveryClosed", effectId });
+      } else if (steer !== undefined && steer === runId) {
+        // It joined the turn, whose end says what its words do (`runEnded`).
+        const runs = member?.active?.runId === runId;
+        b.emit(
+          runs ? { _tag: "DeliveryLinked", effectId, runId } : { _tag: "DeliveryClosed", effectId },
+        );
       } else if (
         runId !== undefined &&
         Object.entries(b.state.deliveries).some(
           ([other, entry]) => other !== effectId && entry.runId === runId,
         )
       ) {
-        // It joined a run another delivery queued (a steer): that one carries the run.
+        // It joined a run another delivery queued: that one carries the run.
         b.emit({ _tag: "DeliveryClosed", effectId });
       } else if (runId !== undefined && delivery.runId === null) {
         b.emit({ _tag: "DeliveryLinked", effectId, runId });
@@ -879,6 +890,8 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
   }
   const task = pending.taskId === null ? undefined : b.state.tasks[pending.taskId];
   if (pending.kind === "crew.deliver") b.emit({ _tag: "DeliveryClosed", effectId });
+  if (delivery !== undefined && member !== undefined)
+    keepRode(b, member.handle, delivery, [], runOn(b.state) === undefined);
   if (task?.starting != null) {
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { starting: null } });
   }

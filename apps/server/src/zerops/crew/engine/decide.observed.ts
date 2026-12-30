@@ -40,11 +40,13 @@ import {
   awaitsLanding,
   endWait,
   keepAlong,
+  keepRode,
   keepSaid,
   sendOnNewSession,
   sendTurn,
   rotateSession,
   sentTurnOf,
+  withSteered,
 } from "./decide.turns.ts";
 import { answersMessage, mergeIn, unattended } from "./decide.land.ts";
 import {
@@ -61,8 +63,9 @@ import { readClaim } from "./decide.claims.ts";
 const memberByConversation = (state: CrewState, conversationId: string) =>
   membersInOrder(state).find((member) => member.conversationId === conversationId);
 
-const deliveryOfRun = (state: CrewState, runId: RunId) =>
-  Object.entries(state.deliveries).find(([, delivery]) => delivery.runId === runId);
+/** What a run answers: the delivery that queued it, then each message steered into it. */
+const deliveriesOfRun = (state: CrewState, runId: RunId) =>
+  Object.entries(state.deliveries).filter(([, delivery]) => delivery.runId === runId);
 
 /** What the crew takes in from one event of the Mate's own conversation. */
 type MateReading = (b: Builder, mate: CrewState["ownerId"]) => void;
@@ -161,7 +164,7 @@ const crewmateReading = (event: KnownEngineEvent): CrewmateReading | undefined =
     case "RunAdmitted": {
       const { runId, at } = event;
       return (b, member) => {
-        const linked = deliveryOfRun(b.state, runId);
+        const [linked] = deliveriesOfRun(b.state, runId);
         const delivery = linked?.[1];
         const active: ActiveRun = {
           runId,
@@ -597,8 +600,10 @@ const runEnded = (
   member: MemberRecord,
   event: Extract<KnownEngineEvent, { _tag: "RunEnded" }>,
 ): void => {
-  const linked = deliveryOfRun(b.state, event.runId);
-  const delivery = linked?.[1];
+  const linked = deliveriesOfRun(b.state, event.runId);
+  const [sent, ...steered] = linked.map(([, each]) => each);
+  // What goes again, or waits as a whole, takes the messages steered into it.
+  const delivery = sent === undefined ? undefined : withSteered(b, member.handle, sent, steered);
   const active = member.active?.runId === event.runId ? member.active : null;
   if (active === null && delivery === undefined) return;
   const purpose = active?.purpose ?? delivery?.purpose ?? "self";
@@ -614,10 +619,13 @@ const runEnded = (
       ...(words === null ? {} : { lastSaid: { words, at: event.at } }),
     },
   });
-  if (linked !== undefined) b.emit({ _tag: "DeliveryClosed", effectId: linked[0] as EffectId });
+  for (const [effectId] of linked)
+    b.emit({ _tag: "DeliveryClosed", effectId: effectId as EffectId });
   countCost(b, member.handle, event, active?.reached === true);
 
+  const orderEnded = active?.stopped === true || runOn(b.state) === undefined;
   if (event.detail === "refused") {
+    if (sent !== undefined) keepRode(b, member.handle, sent, steered, orderEnded);
     const words = event.refusal ?? "admission refused the turn";
     const task = taskId === null ? undefined : b.state.tasks[taskId];
     const starting = purpose === "task" ? task?.starting : null;
@@ -632,7 +640,8 @@ const runEnded = (
       pauseRun(b, "refused", words);
     } else if (purpose === "continue" && task !== undefined && isOpenTask(task.state)) {
       // A task its restart could not carry on: it waits on the person, Continue or Drop it.
-      interrupted(b, member, task, words, delivery);
+      // What rode with it waits by itself.
+      interrupted(b, member, task, words, sent && { ...sent, along: [] });
     }
     return;
   }
@@ -680,6 +689,14 @@ const runEnded = (
     stopsUnread(b.state, member, active, ending)
   ) {
     keepSaid(b, member.handle, taskId, turn, active.stopped);
+  } else if (
+    sent !== undefined &&
+    active?.reached !== true &&
+    ending.kind !== "completed" &&
+    // One a restart cut goes again, below.
+    (ending.kind !== "cut" || active === null)
+  ) {
+    keepRode(b, member.handle, sent, steered, orderEnded);
   }
   if (ending.kind === "cut" && active?.stopped !== true && !cutLeadMessage) {
     if (b.state.run?.state === "paused") {

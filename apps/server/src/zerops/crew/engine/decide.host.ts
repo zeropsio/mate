@@ -41,7 +41,7 @@ import {
 import { askAgainForCopies, copyBaseWords, setupFailedWords } from "./decide.copies.ts";
 import { STOPPED_MIDWAY, continueTask, deliver } from "./decide.turns.ts";
 import { mergeIn } from "./decide.land.ts";
-import { renewLeadWakes } from "./decide.run.ts";
+import { leaveOldRefused, renewLeadWakes } from "./decide.run.ts";
 import { advanceMember } from "./decide.advance.ts";
 
 /**
@@ -360,6 +360,7 @@ const AFTER_TURN_STAGES: Readonly<Partial<Record<TaskRecord["state"], string>>> 
 
 export const recovered = (b: Builder): void => {
   renewLeadWakes(b);
+  leaveOldRefused(b);
   // Each sweep that failed once had a row of its own: the sweep asked below says it in one.
   for (const row of b.state.attention) {
     if (isOldSweepRow(b.state, row.id)) b.emit({ _tag: "AttentionCleared", id: row.id });
