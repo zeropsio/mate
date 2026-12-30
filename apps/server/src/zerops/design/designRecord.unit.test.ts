@@ -322,6 +322,37 @@ it("DG-UNFINISHED: A page an agent's write left with no element in it, where the
   );
 });
 
+// witness: apps/server/src/zerops/design/designRecord.ts |   (cutOpen(text) || →   (false ||
+it("DG-CUTOPEN: A page an agent's script wrote in part and flushed, ending inside a tag, a comment or a script's or style's own text, is a write underway, for a new page and one the record holds: never saved so; one cut between two elements or in the middle of a word is a page, and so is one whose quoted attribute holds a `>` or whose words hold a `<`; breaks: the page is saved with a tag cut open, `<h1 class=\"absolut<h1 class=…`, and the agent's own copy is written over with it", () => {
+  const page = { id: "h1", ids: ["c:1:0", "c:1:1"] };
+  const head =
+    '<!doctype html>\n<html>\n<head><title>Home</title></head>\n<body class="relative">\n';
+  const cut = [
+    `${head}  <h1 class="absolut`,
+    `${head}  <h1`,
+    `${head}  <!-- a note`,
+    `${head}  <script>let a = 1;`,
+    `${head}  <style>h1 { color: red }`,
+    `${head}  <p title="a > b`,
+  ];
+  const pages = [
+    `${head}  <h1 class="absolute">Half</h1>\n`,
+    `${head}  <h1 class="absolute">Hal`,
+    `${head}  <p title="a > b">one</p>\n`,
+    `${head}  <p>a < b</p>\n`,
+    `${head}  <script>let a = "<b>";</script>\n  <p>x</p>\n`,
+  ];
+  assert.deepStrictEqual(
+    [
+      cut.map((text) => unfinishedWrite("home.html", text, page)),
+      cut.map((text) => unfinishedWrite("home.html", text, undefined)),
+      pages.map((text) => unfinishedWrite("home.html", text, page)),
+      unfinishedWrite("theme.css", "h1 { color:", page),
+    ],
+    [cut.map(() => true), cut.map(() => true), pages.map(() => false), false],
+  );
+});
+
 describe("a design's record on disk", () => {
   const style = (seat: string, clock: number) => ({
     seat,

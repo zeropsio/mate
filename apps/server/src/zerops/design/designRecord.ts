@@ -401,9 +401,53 @@ export type FolderFile =
  */
 export const unfinishedWrite = (file: string, text: string, held: Held | undefined): boolean =>
   ["screen", "part"].includes(designFileKind(file)) &&
-  (held === undefined || held.id === null
-    ? !/<body[\s>]/iu.test(text)
-    : held.ids.length > 0 && idsOf(text, "written").size === 0);
+  (cutOpen(text) ||
+    (held === undefined || held.id === null
+      ? !/<body[\s>]/iu.test(text)
+      : held.ids.length > 0 && idsOf(text, "written").size === 0));
+
+/**
+ * Whether a text ends inside a tag (its end is the first `>` outside quotes), a comment, or the
+ * raw text of a script or a style: a write cut open there is underway (a script that wrote part
+ * and flushed). One cut between two elements or inside a word is a page; what follows changes it.
+ * One pass over the text, no parse.
+ */
+const cutOpen = (text: string): boolean => {
+  let lower: string | undefined;
+  for (let at = text.indexOf("<"); at >= 0; at = text.indexOf("<", at)) {
+    if (text.startsWith("<!--", at)) {
+      const end = text.indexOf("-->", at + 4);
+      if (end < 0) return true;
+      at = end + 3;
+      continue;
+    }
+    // Only a tag's start opens one: `<` before a letter, `/`, `!` or `?`; else it is words.
+    if (!/[a-zA-Z/!?]/u.test(text[at + 1] ?? "")) {
+      if (at + 1 >= text.length) return true;
+      at += 1;
+      continue;
+    }
+    let end = at + 1;
+    let quote: string | null = null;
+    for (; end < text.length; end += 1) {
+      const char = text[end];
+      if (quote !== null) {
+        if (char === quote) quote = null;
+      } else if (char === '"' || char === "'") quote = char;
+      else if (char === ">") break;
+    }
+    if (end >= text.length) return true;
+    const name = /^<(script|style)[\s>/]/iu.exec(text.slice(at, at + 8))?.[1]?.toLowerCase();
+    at = end + 1;
+    if (name !== undefined) {
+      lower ??= text.toLowerCase();
+      const close = lower.indexOf(`</${name}`, at);
+      if (close < 0) return true;
+      at = close;
+    }
+  }
+  return false;
+};
 
 /** What one file of the folder, holding `now` (git's name of its contents; null: none), is to the record. */
 export const folderFile = (record: DesignRecord, file: string, now: string | null): FolderFile => {
