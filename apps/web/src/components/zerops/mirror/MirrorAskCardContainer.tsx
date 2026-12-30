@@ -33,8 +33,7 @@ import {
   mirrorAskKey,
   mirrorAskState,
   mirrorAskAnswer,
-  mirrorRemote,
-  mirrorStopped,
+  mirrorCopy,
 } from "./mirrorAsk.logic";
 
 export function MirrorAskCardContainer({
@@ -77,12 +76,12 @@ function MirrorAsk({
   const appId = application?.id ?? null;
   const detail = useHqAppDetail(appId);
   const repos = detail.live ? detail.repos : undefined;
-  const remote = mirrorRemote(ask.repo, repos);
   const target = useGitTargetOperations(appId ?? "");
   const offer = hqOffer(target.can, HQ_REMOTE_WRITE_VERB);
   const nameOf = usePersonNames(location?.orgId ?? undefined, "you");
   const answeredAt = useAnsweredAt();
   const now = useNowMs();
+  const copy = mirrorCopy(ask.repo, repos, now);
   const { pending, refusal } = useMirrorAnswer(requestId);
   const tell = useTellMirror(environmentId, threadRef);
   const notNow = () => void tell(requestId, { outcome: "declined" });
@@ -95,7 +94,7 @@ function MirrorAsk({
   };
 
   // It waits on the person while open with no remote: the organization's apps are read then.
-  const waits = ask.state === "open" && remote === null;
+  const waits = ask.state === "open" && copy === null;
   const github = useGitMirrorApps(waits);
   // HQ connects it and tells the Mate itself, so one HQ lets connect it answers from here too.
   const readerPresses = originAskSeat(use(ConversationWatchContext), target.connects) === "answers";
@@ -128,15 +127,14 @@ function MirrorAsk({
       pickerFoots
       readerPresses={readerPresses}
       reason={ask.reason}
-      remoteUrl={remote}
+      remoteUrl={copy?.url ?? null}
       repo={ask.repo}
       settings={offer.kind === "refused" ? undefined : (appId ?? undefined)}
       state={mirrorAskState({
         state: ask.state,
         pending,
         refusal: refusal?.outcome === "connected" && due === null ? null : (refusal?.words ?? null),
-        remote,
-        stopped: mirrorStopped(ask.repo, repos, now, mateName),
+        copy,
         refused:
           offer.kind === "refused"
             ? offer.reason === "not_structure_writer"

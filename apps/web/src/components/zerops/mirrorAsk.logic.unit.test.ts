@@ -1,13 +1,17 @@
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
-import { mirrorAskState, mirrorRemote, mirrorStopped } from "./mirror/mirrorAsk.logic.ts";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ConversationWatchContext } from "../chat/conversationWatch";
+import { MirrorAskCard } from "./mirror/MirrorAskCard";
+import { mirrorAskState, mirrorCopy } from "./mirror/mirrorAsk.logic.ts";
 
-// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | hqMirrors(remote) ? remote.url : null → remote?.url ?? null
+// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | !hqMirrors(entry.remote) → entry.remote == null
 it("MN-MIRROR-CONNECTED: An ask to connect a repository to GitHub is answered only by a remote HQ keeps in step, through a working app; breaks: the agent hears the person connected it for a repository a token reaches or an app no longer does", () => {
   const url = "https://github.com/acme/shop.git";
   const answered = (remote: object | null) =>
-    mirrorRemote("shop", [{ name: "shop", remote } as unknown as RepoListEntry]);
+    mirrorCopy("shop", [{ name: "shop", remote } as unknown as RepoListEntry], 0)?.url ?? null;
   expect({
     app: answered({ url, via: "app", invalidSince: null }),
     stopped: answered({ url, via: "app", invalidSince: "2026-12-20T10:00:00Z" }),
@@ -16,7 +20,7 @@ it("MN-MIRROR-CONNECTED: An ask to connect a repository to GitHub is answered on
   }).toEqual({ app: url, stopped: null, token: null, none: null });
 });
 
-// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | told: input.stopped, → told: null,
+// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | told: mirrorStopped(copy, input.mateName), → told: null,
 it("MN-MIRROR-STOPPED: A connected repository whose mirror stands still says why under On GitHub at its address, and one in step says nothing more; breaks: the card says On GitHub while GitHub refuses every push", () => {
   const url = "https://github.com/acme/shop.git";
   const told = (facts: object) => {
@@ -27,8 +31,7 @@ it("MN-MIRROR-STOPPED: A connected repository whose mirror stands still says why
       state: "connected",
       pending: null,
       refusal: null,
-      remote: mirrorRemote("shop", repos),
-      stopped: mirrorStopped("shop", repos, 0, "Ezra"),
+      copy: mirrorCopy("shop", repos, 0),
       refused: null,
       mateName: "Ezra",
       by: null,
@@ -42,4 +45,55 @@ it("MN-MIRROR-STOPPED: A connected repository whose mirror stands still says why
     "Paused: its main and Mate's each have commits the other doesn't. Ezra can bring them back in step with one change.",
   );
   expect(told({})).toBe(null);
+});
+
+// witness: apps/web/src/components/zerops/mirror/mirrorAsk.logic.ts | if (input.state === "open") { → if (input.state === "closed") {
+it("MN-MIRROR-OPEN: While GitHub refuses main or the copy runs, the card explains the wait and keeps Not now", () => {
+  for (const [pauseReason, words] of [
+    ["main_refused", "branch rules"],
+    [null, "Pushing main"],
+  ] as const) {
+    const url = "https://github.com/example/shop";
+    const repos = [
+      {
+        name: "shop",
+        main: { branch: "main" },
+        remote: { url, via: "app", invalidSince: null, pauseReason },
+        mirror: { syncedAt: null, divergedSince: null },
+      },
+    ] as unknown as ReadonlyArray<RepoListEntry>;
+    const state = mirrorAskState({
+      state: "open",
+      pending: null,
+      refusal: null,
+      copy: mirrorCopy("shop", repos, 0),
+      refused: null,
+      mateName: "Mate",
+      by: null,
+      at: null,
+    });
+    const draw = (watching: boolean) =>
+      renderToStaticMarkup(
+        createElement(
+          ConversationWatchContext.Provider,
+          { value: watching },
+          createElement(MirrorAskCard, {
+            askId: "mirror",
+            repo: "shop",
+            reason: null,
+            state,
+            mateName: "Mate",
+            remoteUrl: url,
+            readerPresses: watching,
+            onNotNow: () => {},
+            onRetry: () => {},
+          }),
+        ),
+      );
+    const owner = draw(false);
+    expect(owner).toContain(words);
+    expect(owner).toContain("Not now");
+    expect(owner).not.toContain("On GitHub at");
+    expect(draw(true)).not.toContain("Not now");
+  }
 });

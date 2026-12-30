@@ -55,7 +55,7 @@ import { MirrorAskCard } from "~/components/zerops/mirror/MirrorAskCard";
 import {
   MIRROR_ASK_HELD,
   mirrorAskState,
-  mirrorStopped,
+  mirrorCopy,
 } from "~/components/zerops/mirror/mirrorAsk.logic";
 import { OriginAskCard } from "~/components/zerops/origin/OriginAskCard";
 import { OriginGithubSheet } from "~/components/zerops/origin/OriginGithubSheet";
@@ -1087,6 +1087,8 @@ const MIRROR_STATES = [
   ["waiting", "Needs you"],
   ["working", "Working"],
   ["done", "Done"],
+  ["copying", "Pushing main"],
+  ["refused", "GitHub refuses the push"],
   ["stopped", "Done: GitHub refuses the push"],
   ["notNow", "Not now"],
   ["failed", "Failed"],
@@ -1505,6 +1507,14 @@ function Mirror() {
     MIRROR_STATES.find(([each]) => each === params.get("connect"))?.[0] ?? "waiting",
   );
   const connected = state === "done" || state === "stopped";
+  const entry = connectedEntry(
+    { repo: MIRROR.repo, url: MIRROR.remote },
+    state === "refused" || state === "stopped" ? { pauseReason: "main_refused" } : {},
+  );
+  const copy =
+    connected || state === "refused" || state === "copying"
+      ? mirrorCopy(MIRROR.repo, [entry], STOPPED_NOW)
+      : null;
   const [pick, setPick] = useState<MirrorPick>("pick");
   const answered = connected || state === "notNow";
   // The organization's only app is a teammate's own: the picker makes the organization's.
@@ -1593,7 +1603,7 @@ function Mirror() {
         }
         pickerFoots
         reason={MIRROR.reason}
-        remoteUrl={connected ? MIRROR.remote : null}
+        remoteUrl={copy?.url ?? null}
         repo={MIRROR.repo}
         settings="app-shop"
         state={mirrorAskState({
@@ -1606,21 +1616,7 @@ function Mirror() {
                 : "open",
           pending: state === "working" ? "declined" : null,
           refusal: state === "failed" ? "The Mate did not take the answer." : null,
-          remote: connected ? MIRROR.remote : null,
-          stopped:
-            state === "stopped"
-              ? mirrorStopped(
-                  MIRROR.repo,
-                  [
-                    connectedEntry(
-                      { repo: MIRROR.repo, url: MIRROR.remote },
-                      { pauseReason: "main_refused" },
-                    ),
-                  ],
-                  STOPPED_NOW,
-                  MATE,
-                )
-              : null,
+          copy,
           refused: state === "othersToAnswer" ? MIRROR_ASK_HELD : null,
           mateName: MATE,
           by: answered ? "Ada" : null,

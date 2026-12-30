@@ -71,32 +71,41 @@ it.effect(
     }),
 );
 
-const recovery = Effect.gen(function* () {
-  const waiting = new Set([a, b]);
+const recovery = Effect.fnUntraced(function* (waiting = new Set([a, b])) {
   const ids = new Set<string>();
   let next = 0;
-  const state = { reads: 0, failed: false, incomplete: false, absent: false };
+  const state = {
+    reads: 0,
+    failed: false,
+    incomplete: false,
+    miss: false,
+    repoB: "app",
+    repos: [{ name: "app", mainHead: null, origin }],
+  };
   const gate = yield* Deferred.make<void>();
   const deps: OriginToldDeps = {
     asks: (repo) =>
       Effect.sync(() => ({
-        conversationIds: [...waiting],
+        conversationIds: [...waiting].filter(
+          (id) => repo === undefined || repo === (id === a ? "app" : state.repoB),
+        ),
         complete: repo === undefined || !state.incomplete,
       })),
     unkept: unkeptRefusal,
     deliver: (id, _, commandId) =>
-      Effect.sync(() => {
-        if (!ids.has(commandId)) waiting.delete(id);
-        ids.add(commandId);
-        return { _tag: "Accepted", seq: 1 };
-      }),
+      state.miss && id === b
+        ? Effect.fail({ message: "unrecorded" })
+        : Effect.sync(() => {
+            if (!ids.has(commandId)) waiting.delete(id);
+            ids.add(commandId);
+            return { _tag: "Accepted", seq: 1 };
+          }),
   };
   const current = Effect.gen(function* () {
     state.reads++;
+    const snapshot = state.failed ? null : { repos: [...state.repos] };
     yield* Deferred.await(gate);
-    return state.failed
-      ? null
-      : { repos: [{ name: "app", mainHead: null, origin: state.absent ? null : origin }] };
+    return snapshot;
   });
   const fresh = Effect.sync(() => String(++next));
   const opened = yield* PubSub.unbounded<void>();
@@ -121,10 +130,10 @@ const recovery = Effect.gen(function* () {
 
 // witness: apps/server/src/zerops/ZeropsOriginTold.ts | delivery: yield* fresh, → delivery: "d1",
 it.effect(
-  "RH-ORIGINLATE: An acknowledged origin answers later asks and surviving asks on welcome across conversations even beside another delivery",
+  "RH-ORIGINLATE: An opening and a simultaneous delivery answer each conversation once with distinct command identities",
   () =>
     Effect.gen(function* () {
-      const link = yield* recovery;
+      const link = yield* recovery();
       link.waiting.clear();
       assert.isTrue(yield* link.delivery);
       link.waiting.add(a);
@@ -135,13 +144,11 @@ it.effect(
       yield* link.resume;
       yield* link.flush;
       assert.strictEqual(link.waiting.size, 0);
-      for (const check of [link.open, link.welcome]) {
-        link.waiting.add(a);
-        link.waiting.add(b);
-        yield* check;
-        assert.strictEqual(link.waiting.size, 0);
-      }
-      assert.strictEqual(link.ids.size, 6);
+      link.waiting.add(a);
+      link.waiting.add(b);
+      yield* link.open;
+      assert.strictEqual(link.waiting.size, 0);
+      assert.strictEqual(link.ids.size, 4);
     }),
 );
 
@@ -150,7 +157,7 @@ it.effect(
   "RH-ORIGINRECOVERY: Pings retry failed and incomplete readings only until a complete reading or withdrawal",
   () =>
     Effect.gen(function* () {
-      const link = yield* recovery;
+      const link = yield* recovery();
       yield* link.resume;
       link.state.failed = true;
       yield* link.open;
@@ -160,7 +167,7 @@ it.effect(
       assert.strictEqual(link.state.reads, 2);
       link.waiting.add(a);
       link.state.incomplete = false;
-      link.state.absent = true;
+      link.state.repos = [];
       yield* link.ping;
       yield* link.ping;
       assert.strictEqual(link.state.reads, 3);
@@ -173,5 +180,68 @@ it.effect(
       link.waiting.clear();
       yield* link.ping;
       assert.strictEqual(link.state.reads, 4);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOriginTold.ts | Queue.size(checks)) > 0 → Queue.size(checks)) > 1
+it.effect(
+  "RH-ORIGINFRESH: A reading for one connection cannot answer an ask opened after another connection was removed",
+  () =>
+    Effect.gen(function* () {
+      const link = yield* recovery(new Set([a]));
+      link.state.repoB = "docs";
+      link.state.repos.push({
+        name: "docs",
+        mainHead: null,
+        origin: { ...origin, url: "https://github.com/example/docs" },
+      });
+      yield* link.open;
+      assert.strictEqual(link.state.reads, 1);
+      link.state.repos.pop();
+      link.waiting.add(b);
+      yield* link.open;
+      yield* link.resume;
+      yield* link.flush;
+      assert.deepStrictEqual([...link.waiting], [b]);
+      assert.strictEqual(link.state.reads, 2);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOriginTold.ts | open, → open: Effect.suspend(() => (retry ? open : Effect.void)),
+it.effect(
+  "RH-ORIGINRESTART: After restart the welcome answers surviving asks without another delivery of the acknowledged origin",
+  () =>
+    Effect.gen(function* () {
+      const waiting = new Set<ConversationId>();
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const link = yield* recovery(waiting);
+          assert.isTrue(yield* link.delivery);
+          waiting.add(a);
+          waiting.add(b);
+          yield* link.open;
+          assert.strictEqual(link.state.reads, 1);
+        }),
+      );
+      const restarted = yield* recovery(waiting);
+      yield* restarted.resume;
+      yield* restarted.welcome;
+      assert.strictEqual(waiting.size, 0);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsOriginTold.ts | if (!recorded) retry = true; → if (recorded) retry = true;
+it.effect(
+  "RH-ORIGINPING: The next ping recovers a conversation that missed an origin delivery",
+  () =>
+    Effect.gen(function* () {
+      const link = yield* recovery();
+      yield* link.resume;
+      link.state.miss = true;
+      assert.isFalse(yield* link.delivery);
+      assert.deepStrictEqual([...link.waiting], [b]);
+      link.state.miss = false;
+      yield* link.ping;
+      assert.strictEqual(link.waiting.size, 0);
     }),
 );

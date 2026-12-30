@@ -56,12 +56,13 @@ export interface OriginToldDeps {
 
 /** Tells HQ's origin delivery to every conversation it may answer; true once it may be acked. */
 export const makeOriginTold =
-  (deps: OriginToldDeps) =>
+  (deps: OriginToldDeps, checks?: Queue.Dequeue<void>) =>
   ({ repo, origin, delivery }: OriginDelivery): Effect.Effect<boolean> =>
     Effect.gen(function* () {
       const { conversationIds, complete } = yield* deps.asks(repo, origin?.url ?? null);
       let recorded = complete;
       for (const conversationId of conversationIds) {
+        if (checks && (yield* Queue.size(checks)) > 0) break;
         const told = yield* deps
           .deliver(
             conversationId,
@@ -98,7 +99,10 @@ export const makeOriginRecovery = Effect.fnUntraced(function* (
   deps: OriginRecoveryDeps,
   fresh: Effect.Effect<string>,
 ) {
+  // One read covers every ask already open. An ask that opens during it needs another read.
+  const checks = yield* Queue.sliding<void>(1);
   const tell = makeOriginTold(deps);
+  const tellCurrent = makeOriginTold(deps, checks);
   const recover = Effect.gen(function* () {
     const asks = yield* deps.asks(undefined, null);
     if (asks.conversationIds.length === 0) return asks.complete;
@@ -107,7 +111,7 @@ export const makeOriginRecovery = Effect.fnUntraced(function* (
     let complete = asks.complete;
     for (const { name, origin } of state.repos) {
       if (origin == null) continue;
-      const recorded = yield* tell({
+      const recorded = yield* tellCurrent({
         repo: name,
         origin,
         delivery: yield* fresh,
@@ -117,8 +121,6 @@ export const makeOriginRecovery = Effect.fnUntraced(function* (
     return complete;
   });
 
-  // One read covers every ask already open. An ask that opens during it needs another read.
-  const checks = yield* Queue.sliding<void>(1);
   const open = Effect.asVoid(Queue.offer(checks, undefined));
   let retry = false;
   yield* deps.opened.pipe(

@@ -94,7 +94,7 @@ it("MN-ORIGIN-OUTCOME: An origin HQ mounted on GitHub ends copied, paused on mai
 });
 
 // witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | if (pauseReason !== null && pauseReason !== "main_diverged") → if (pauseReason === "main_diverged")
-it("MN-ORIGIN-STOPPED: While the first copy from GitHub is stopped, the card says why in the words of the repository's row and what helps: a refusal fails it, GitHub not answering keeps it at work with Mate trying again, and the Mate hears nothing; a repository copied before keeps the Mate going; breaks: the card says Bringing the code in for good, or advises Reconnect for an archived repository, or wakes the Mate to an empty one", () => {
+it("MN-ORIGIN-STOPPED: The card explains a stopped copy and a current refusal keeps the ask open even after an earlier sync", () => {
   const stopped = (split: Parameters<typeof listed>[1]) => {
     const outcome = originOutcome(ASK, listed(null, split), NOW);
     expect(outcome.kind).toBe("stopped");
@@ -133,9 +133,13 @@ it("MN-ORIGIN-STOPPED: While the first copy from GitHub is stopped, the card say
     words: expect.stringContaining("Mate retries"),
     pressed: null,
   });
-  expect(
-    originOutcome(ASK, listed("2026-12-12T16:10:00Z", { pauseReason: "main_refused" }), NOW),
-  ).toEqual({ kind: "copied" });
+  const refused = originOutcome(
+    ASK,
+    listed("2026-12-12T16:10:00Z", { pauseReason: "main_refused" }),
+    NOW,
+  );
+  expect(originAskAnswer("open", null, refused, NOT_BROUGHT, {})).toBeNull();
+  expect(refused.kind).toBe("stopped");
 });
 
 // witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | if (input.outcome.kind === "mounting") → if (input.outcome.kind === "copying")

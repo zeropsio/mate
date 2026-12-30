@@ -91,7 +91,7 @@ export function originOutcome(
   // After a dead connection, over which nobody can bring the mains in step; before any other stop,
   // because only the Mate can, so it has to wake.
   if (mirrorDivergedSince(entry) !== undefined) return { kind: "paused" };
-  if (entry.mirror?.syncedAt != null) return { kind: "copied" };
+  if (pauseReason !== "main_refused" && entry.mirror?.syncedAt != null) return { kind: "copied" };
   if (pauseReason !== null && pauseReason !== "main_diverged")
     return { kind: "stopped", line: line(), retries: pauseReason === "github_unreachable" };
   return { kind: "copying" };

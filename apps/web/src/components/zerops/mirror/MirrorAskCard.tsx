@@ -1,8 +1,7 @@
 /**
  * The Mate asks the person to connect one of the project's code repositories to GitHub, on the ask
  * card: the verb and the repository, the agent's why, and — while it waits — the picker that
- * connects it, with Not now beside it. Done once HQ shows the repository's remote, however it got
- * there, with a way to open it. Props only: the container reads the engine's record and HQ,
+ * connects it, with Not now beside it. Props only: the container reads the engine's record and HQ,
  * and tells the engine how it ended.
  */
 import { ArrowUpRightIcon } from "lucide-react";
@@ -30,7 +29,6 @@ interface MirrorAskCardProps {
    * the card then draws no second footer under it while it waits.
    */
   readonly pickerFoots?: boolean;
-  /** Done: the remote's address, opened from the card. */
   readonly remoteUrl: string | null;
   /** The application whose page lifts a stop, for a person HQ lets change it. */
   readonly settings?: string | undefined;
@@ -47,24 +45,31 @@ export function MirrorAskCard(props: MirrorAskCardProps) {
   // In the conversation the picker opens under the card's line at its press, not before.
   const [picking, setPicking] = useState(false);
   const picker = !watching && state.kind === "waiting" && picking ? props.picker : null;
+  const settings =
+    props.settings === undefined ? null : (
+      <CodeSettingsLink appId={props.settings} words="Open the project" />
+    );
   const action =
     state.kind === "failed" ? (
       <Button onClick={props.onRetry} size="md" variant="secondary">
         Try again
       </Button>
     ) : state.kind === "othersToAnswer" ? (
-      <Button onClick={props.onNotNow} size="md" variant="ghost">
-        {NOT_NOW}
-      </Button>
+      <>
+        {props.remoteUrl === null ? null : settings}
+        {readerPresses ? null : (
+          <Button onClick={props.onNotNow} size="md" variant="ghost">
+            {NOT_NOW}
+          </Button>
+        )}
+      </>
     ) : state.kind === "done" && props.remoteUrl !== null ? (
       <>
         <InlineButton render={<a href={props.remoteUrl} rel="noreferrer" target="_blank" />}>
           Open on GitHub
           <ArrowUpRightIcon aria-hidden="true" />
         </InlineButton>
-        {state.told === null || props.settings === undefined ? null : (
-          <CodeSettingsLink appId={props.settings} words="Open the project" />
-        )}
+        {state.told === null ? null : settings}
       </>
     ) : undefined;
   return (

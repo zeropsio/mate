@@ -17,12 +17,7 @@ import type {
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
-import {
-  githubName,
-  hqMirrors,
-  mirrorDivergedSince,
-  repoState,
-} from "@t3tools/client-runtime/zerops/repoState";
+import { githubName, hqMirrors, repoState } from "@t3tools/client-runtime/zerops/repoState";
 
 /** Where a mirror ask stands in the timeline: the run card it was asked in. */
 export interface MirrorAskPlace {
@@ -134,48 +129,44 @@ export function mirrorAskFromKey(key: string): MirrorAskRecord | null {
   return key === "" ? null : (JSON.parse(key) as MirrorAskRecord);
 }
 
-/**
- * The address HQ shows as the asked repository's remote, kept in step through a working
- * GitHub app; `null` while it has none, a token connected it, or HQ has not said.
- */
-export function mirrorRemote(
-  repo: string,
-  repos: ReadonlyArray<RepoListEntry> | undefined,
-): string | null {
-  const remote = repos?.find((entry) => entry.name === repo)?.remote;
-  return hqMirrors(remote) ? remote.url : null;
-}
-
 export function mirrorAskAnswer(
   repo: string,
   repos: ReadonlyArray<RepoListEntry> | undefined,
   capabilities: ExecutionEnvironmentCapabilities | undefined,
   now: number,
 ): string | null {
-  const url = mirrorRemote(repo, repos);
-  if (url === null) return null;
-  const outcome = originOutcome({ repo, url }, repos, now);
+  const copy = mirrorCopy(repo, repos, now);
+  if (copy === null) return null;
+  const { url, outcome } = copy;
   return originAskAnswer("open", null, outcome, { kind: "none" }, capabilities) === "connected"
     ? url
     : null;
 }
 
 /**
- * Why HQ holds the asked repository's mirror still: the two mains apart, with what the Mate can do,
- * else what the repository's row says of the `pauseReason` (`repoState`); `null` while it follows.
+ * The asked repository's remote that HQ keeps in step through a working GitHub app, and how far its
+ * main is; `null` while it has none, a token connected it, or HQ has not said.
  */
-export function mirrorStopped(
+export function mirrorCopy(
   repo: string,
   repos: ReadonlyArray<RepoListEntry> | undefined,
   now: number,
-  mateName: string,
-): string | null {
+) {
   const entry = repos?.find((each) => each.name === repo);
-  if (entry?.remote == null) return null;
-  if (mirrorDivergedSince(entry) !== undefined)
+  if (!entry || !hqMirrors(entry.remote)) return null;
+  const url = entry.remote.url;
+  const outcome = originOutcome({ repo, url }, repos, now);
+  return { url, outcome, entry, now };
+}
+
+/** Why a connected repository's mirror stands still; `null` while it is in step. */
+export function mirrorStopped(copy: NonNullable<ReturnType<typeof mirrorCopy>>, mateName: string) {
+  const { entry, now, outcome } = copy;
+  if (outcome.kind === "paused")
     return `Paused: its main and Mate's each have commits the other doesn't. ${mateName} can bring them back in step with one change.`;
-  const { pauseReason = null } = entry.remote;
-  return pauseReason === null || pauseReason === "main_diverged"
+  if (outcome.kind === "stopped") return outcome.line;
+  const reason = entry.remote?.pauseReason;
+  return reason == null || reason === "main_diverged"
     ? null
     : repoState(entry, { apps: null, orgName: undefined, now }).line;
 }
@@ -198,21 +189,12 @@ function remoteWords(url: string): string {
  */
 export type MirrorAskPending = "connected" | "declined" | null;
 
-/**
- * The card's state: the engine's record (connected, not now, who and when, or closed some other
- * way); HQ's remote, which settles it however it was set — the record names who only when it was
- * the answer; the person's press still on its way, or the engine's refusal of it; while open, HQ
- * refusing the person to connect it, with whom it lets; else waiting on them.
- */
 export function mirrorAskState(input: {
   readonly state: MirrorAskActivityPayload["state"];
   readonly pending: MirrorAskPending;
   /** The engine's refusal of the last press, in its words. */
   readonly refusal: string | null;
-  /** The remote's address HQ shows (`mirrorRemote`). */
-  readonly remote: string | null;
-  /** Why the connected repository's mirror stands still (`mirrorStopped`). */
-  readonly stopped: string | null;
+  readonly copy: ReturnType<typeof mirrorCopy>;
   /** HQ's words when it does not let this person connect the repository; `null` when it does. */
   readonly refused: string | null;
   readonly mateName: string;
@@ -220,20 +202,33 @@ export function mirrorAskState(input: {
   readonly by: string | null;
   readonly at: string | null;
 }): AskState {
-  const recorded = input.state === "connected" || input.state === "declined";
+  const recorded = input.state === "connected";
   if (input.state === "open" && input.refusal !== null)
     return { kind: "failed", words: input.refusal };
-  if (input.remote !== null && input.state !== "declined")
+  if (input.state === "open" && input.pending === "declined")
+    return { kind: "working", words: "Not now…", pressed: "notNow" };
+  const { copy } = input;
+  if (copy !== null && input.state !== "declined") {
+    if (input.state === "open") {
+      const { outcome, entry, now } = copy;
+      if (outcome.kind === "copying" || outcome.kind === "stopped")
+        return {
+          kind: "othersToAnswer",
+          words:
+            (outcome.kind === "stopped" ? outcome.line : null) ??
+            repoState(entry, { apps: null, orgName: undefined, now }).line,
+        };
+    }
     return {
       kind: "done",
       words: answeredWords(
-        `On GitHub at ${remoteWords(input.remote)}`,
+        `On GitHub at ${remoteWords(copy.url)}`,
         recorded ? input.by : null,
         recorded ? input.at : null,
       ),
-      // Connected is not in step: GitHub may refuse HQ, or both mains may have moved.
-      told: input.stopped,
+      told: mirrorStopped(copy, input.mateName),
     };
+  }
   switch (input.state) {
     case "connected":
       return { kind: "done", words: answeredWords("On GitHub", input.by, input.at), told: null };
@@ -242,8 +237,6 @@ export function mirrorAskState(input: {
     case "closed":
       return { kind: "replaced", words: `${input.mateName} isn't waiting on this any more.` };
     case "open":
-      if (input.pending === "declined")
-        return { kind: "working", words: "Not now…", pressed: "notNow" };
       if (input.refused !== null) return { kind: "othersToAnswer", words: input.refused };
       return { kind: "waiting" };
   }
