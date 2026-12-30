@@ -157,6 +157,31 @@ it.live(
   40_000,
 );
 
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |           photoFileKind(file) === "tile" || →           false ||
+it.live(
+  "DG-PHOTOCOPY: A conversation's copy of Summit holds a photo's flat picture, which its page shows, and none of the photo's tiles, which only the photo editor reads; breaks: every agent's copy fills with dozens of megabytes of tiles at each turn",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const folder = `${mate.design}/assets/egret.photo`;
+      yield* fs.makeDirectory(folder, { recursive: true });
+      yield* fs.writeFile(`${folder}/egret-1.webp`, new TextEncoder().encode("RIFF....WEBPflat"));
+      yield* fs.writeFile(
+        `${folder}/t-0123456789abcdef.png`,
+        new TextEncoder().encode("\x89PNGtile"),
+      );
+      yield* Effect.sleep("1500 millis");
+      yield* mate.project.copyFor("c1", ["summit"], false).pipe(Effect.tap(({ said }) => said));
+      const held = (file: string) => fs.exists(`${mate.copy}/assets/egret.photo/${file}`);
+      assert.deepStrictEqual(
+        [yield* held("egret-1.webp"), yield* held("t-0123456789abcdef.png")],
+        [true, false],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  40_000,
+);
+
 // witness: apps/server/src/zerops/design/ProjectDesigns.ts |           if (base !== undefined && was?.took?.[file] === base) replaced.push([file, theirs]); →           if (false) replaced.push([file, theirs]);
 it.live(
   "DG-PICTURELOST: A conversation whose own logo went into Summit and was then replaced there by another's is told once at its next words whose stands now, as its copy is given that one; breaks: its agent says its logo is in the design while another's stands there, and nobody tells it",

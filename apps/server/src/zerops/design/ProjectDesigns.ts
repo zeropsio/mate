@@ -84,6 +84,7 @@ import {
   isDesignAssetFile,
   isDesignFileName,
   isDesignTextFile,
+  photoFileKind,
   revisionOf,
 } from "./designFiles.ts";
 import { type HoldsSaid, holdsSaid } from "@t3tools/shared/design/holds";
@@ -1142,7 +1143,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       let moved = false;
       let told = false;
       for (const file of new Set([...held.files.keys(), ...Object.keys(copy.files)])) {
-        if (isDesignTextFile(file) || held.unread.has(file)) continue;
+        // Nor does a copy bring a photo's tile back: none is put in it.
+        if (isDesignTextFile(file) || photoFileKind(file) === "tile" || held.unread.has(file))
+          continue;
         const id = held.files.get(file) ?? null;
         const end = copyFileEnd(copy.files[file]?.id ?? null, id, shared?.files.get(file) ?? null);
         if (end === "give") continue;
@@ -3448,7 +3451,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ...(there?.files.keys() ?? []),
         ...Object.keys(was?.files ?? {}),
       ])) {
-        if (isDesignTextFile(file) || project?.unread.has(file) || there?.unread.has(file))
+        // A photo's tiles stay out of an agent's copy: its pages show the photo's flat picture,
+        // which it holds; only the photo editor reads the tiles (one photo holds dozens).
+        if (
+          isDesignTextFile(file) ||
+          photoFileKind(file) === "tile" ||
+          project?.unread.has(file) ||
+          there?.unread.has(file)
+        )
           continue;
         const theirs = project?.files.get(file) ?? null;
         const end = copyFileEnd(
