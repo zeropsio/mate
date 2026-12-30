@@ -305,6 +305,19 @@ export function crewPlannedPieces(
   );
 }
 
+/**
+ * The pieces a run its person stopped left begun with their builders: nobody works on them, and
+ * nothing goes on with them but the person's word or the crew's next run. One that waits on the
+ * person says so itself (`attention`). Empty while a run is on or on its way.
+ */
+export function crewLeftPieces(
+  crew: Pick<CrewSnapshot, "run" | "starting" | "board" | "attention">,
+): ReadonlyArray<CrewSnapshot["board"]["tasks"][number]> {
+  if (crew.run?.state !== "stopped" || crew.starting !== undefined) return [];
+  const asks = new Set(crew.attention.map((row) => row.taskId));
+  return crew.board.tasks.filter((task) => task.standing === "started" && !asks.has(task.id));
+}
+
 /** Whether a crew may be removed: never while it holds a task, at work or up next, left half done. */
 export const crewRemovable = (card: Pick<CrewTabLineInput, "atWork" | "upNext">): boolean =>
   !card.atWork && card.upNext === undefined;

@@ -31,7 +31,7 @@ import type {
   Crewmate,
 } from "@t3tools/contracts";
 import { quoteWords } from "@t3tools/shared/messagePreview";
-import { listSome, listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { countWords, listSome, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 /* ------------------------------------------------------------ helpers */
 
@@ -1307,6 +1307,9 @@ export const CREW_TASK_WORDS = {
   hidePieces: "Hide the pieces",
   /** The groups of a crew's pieces under those at work, each counted where it folds. */
   piecesNext: "Next",
+  /** What a run its person stopped left begun, on the crew's card, and in its line in the bar's list. */
+  piecesLeft: "Unfinished",
+  leftUnfinished: (count: number) => `${countWords(count, "piece")} unfinished`,
   piecesLater: (count: number) => `Later · ${String(count)}`,
   piecesDone: (count: number) => `Done · ${String(count)}`,
   piecesNotAdded: (count: number) => `Not added · ${String(count)}`,

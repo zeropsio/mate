@@ -6,7 +6,11 @@
  */
 import { crewLights, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import type { CrewPieceTime } from "@t3tools/client-runtime/zerops/crew/crewPieceTime";
-import { CREW_WAITING_ON_YOU, CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  CREW_TASK_WORDS,
+  CREW_WAITING_ON_YOU,
+  CREW_WORDS,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   MATE_BAR_WORDS,
   type MateBarCrew,
@@ -532,6 +536,13 @@ function CrewAlone({
   );
 }
 
+/** What a crew with no task says: its set-up, what its stopped run left begun, or that it is free. */
+const restWords = (doing: MateBarCrew["doing"]): string => {
+  if (doing.kind === "setting-up") return CREW_WORDS.settingUp;
+  const left = doing.kind === "free" ? (doing.left ?? 0) : 0;
+  return left === 0 ? "Free" : CREW_TASK_WORDS.leftUnfinished(left);
+};
+
 /**
  * One of several crews that is not at a task: whoever of it is busy for the reader or asks them, a
  * row each by the crew's name; the task it has up next and after whom; else its name, and that it
@@ -563,11 +574,7 @@ function CrewWaiting({ quiet, ...part }: CrewPartProps & { readonly quiet: boole
         <Line className="items-start py-1.5" onOpen={onOpen}>
           {lead}
           <span className="col-span-2 grid min-w-0">
-            <WorkWords
-              doing={crew.doing.kind === "setting-up" ? CREW_WORDS.settingUp : "Free"}
-              title={crew.name}
-              who={null}
-            />
+            <WorkWords doing={restWords(crew.doing)} title={crew.name} who={null} />
           </span>
         </Line>
       )}

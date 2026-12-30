@@ -10,7 +10,7 @@
  *
  * Fen's crew on Mossgate draws the crew's chats beside the tab: `crewmate` (a builder open in place
  * of the crews; `&places=2` with two dev services), `crewmate-new` (a ghost seat's New crewmate…),
- * `idle` (the default), `planned` (pieces its lead planned with no run on; `planned-held` where a start cannot land) and the run's own states (`plan`, `working`, `needs`, `stuck`, `broken`,
+ * `idle` (the default), `planned` (pieces its lead planned with no run on; `planned-held` where a start cannot land), `left` (a stopped run's piece nobody goes on with) and the run's own states (`plan`, `working`, `needs`, `stuck`, `broken`,
  * `held` (one login at the usage stop), `at-limit` (every login at it), `paused`, `run-stopped`,
  * `finished`); `off` is a tab kept open after crew mode went
  * off. `gone` is a stopped run's report after its crew was removed: the ended run's row.
@@ -720,6 +720,24 @@ const STATES: Readonly<Record<string, CrewState>> = {
   planned: {
     tasks: [...LANDED, ...planned("queued").slice(0, 2)],
     run: run({ state: "finished", elapsedMs: 5 * 3_600_000, spentUsd: 14.2 }),
+    attention: [],
+    threads: AT_REST(26 * 60),
+    notShipped: 1,
+  },
+  // A run its person stopped left a piece begun with its builder.
+  left: {
+    tasks: [
+      ...LANDED,
+      task({
+        id: CLOCK,
+        number: 7,
+        title: "Season clock on the server",
+        owner: SERVER.handle,
+        state: "working",
+        standing: "started",
+      }),
+    ],
+    run: run({ state: "stopped", elapsedMs: 5 * 3_600_000, spentUsd: 14.2 }),
     attention: [],
     threads: AT_REST(26 * 60),
     notShipped: 1,

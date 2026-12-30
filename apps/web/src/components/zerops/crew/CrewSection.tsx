@@ -19,6 +19,9 @@
  * Pieces its lead planned with no run on stand under its people, under *Next* with whose each is, and
  * *Start* at its end, or for a viewer who cannot, who starts them (`crewPlannedWords`).
  *
+ * What a run its person stopped left begun stands there too, under *Unfinished*, each piece with
+ * *Continue* and *Drop it*: nothing else goes on with it.
+ *
  * A viewer who may not run it reads its work on the same line and its pieces under it, and why it
  * offers no press under its people (`lock`); at rest, that reason is its line.
  *
@@ -35,6 +38,7 @@ import type { CrewLineUpModel, CrewSeatOpen } from "@t3tools/client-runtime/zero
 import type { CrewRunsOnMarks } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import { upNextWork } from "@t3tools/client-runtime/zerops/work/workCard";
 import {
+  CREW_ROW_VERBS,
   CREW_TASK_WORDS,
   CREW_WORDS,
   crewCreateOff,
@@ -391,6 +395,60 @@ function CrewPlannedRows({ planned }: { readonly planned: CrewPlanned }) {
   );
 }
 
+/** What a stopped run left begun (`crewLeftPieces`), and what this viewer may do with each piece. */
+export interface CrewLeft {
+  /** `null` where this viewer may not run the crew. */
+  readonly acts: {
+    readonly pending: boolean;
+    readonly onContinue: (taskId: string) => void;
+    readonly onDrop: (taskId: string) => void;
+  } | null;
+  readonly pieces: CrewPlanned["pieces"];
+}
+
+/** What a stopped run left begun, a row a piece as `CrewPlannedRows` draws one, its presses at its end. */
+function CrewLeftRows({ left: { acts, pieces } }: { readonly left: CrewLeft }) {
+  return (
+    <div className="flex min-w-0 flex-col pt-1" data-crew-left="">
+      <div className="flex min-h-9 min-w-0 items-center px-2.5">
+        <Text variant="label">{CREW_TASK_WORDS.piecesLeft}</Text>
+      </div>
+      {pieces.map(({ taskId, title, face }) => (
+        <Row
+          control={
+            acts === null ? undefined : (
+              <>
+                <Button
+                  disabled={acts.pending}
+                  onClick={() => acts.onDrop(taskId)}
+                  size="sm"
+                  variant="ghost"
+                >
+                  {CREW_ROW_VERBS.dropIt}
+                </Button>
+                <Button
+                  disabled={acts.pending}
+                  onClick={() => acts.onContinue(taskId)}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {CREW_ROW_VERBS.carryOn}
+                </Button>
+              </>
+            )
+          }
+          key={taskId}
+          lead={<MateFace shape={face.shape} size={16} state="idle" tint={face.tint} />}
+          line={face.name}
+          size="md"
+          title={<span className="font-normal">{title}</span>}
+          titleWraps
+        />
+      ))}
+    </div>
+  );
+}
+
 export function CrewSection({
   name,
   line,
@@ -398,6 +456,7 @@ export function CrewSection({
   pieces = [],
   runsOn = NO_MARKS,
   planned = null,
+  left = null,
   presses,
   lock,
   removable,
@@ -417,6 +476,8 @@ export function CrewSection({
   readonly runsOn?: CrewRunsOnMarks;
   /** What its lead planned that waits for its next task; `null` for nothing. */
   readonly planned?: CrewPlanned | null;
+  /** What a stopped run of it left begun; `null` for nothing. */
+  readonly left?: CrewLeft | null;
   readonly presses: CrewCardPresses;
   /**
    * For a viewer who may not change the crew: why, on the line in place of its presses, or under
@@ -509,6 +570,9 @@ export function CrewSection({
             runsOn={runsOn}
           />
           {named ? own : null}
+          {left === null || named || asking || line.kind === "work" ? null : (
+            <CrewLeftRows left={left} />
+          )}
           {planned === null || named || asking || line.kind === "work" ? null : (
             <CrewPlannedRows planned={planned} />
           )}

@@ -10,6 +10,7 @@ import {
   crewCardSeats,
   crewHeldAfter,
   crewCopies,
+  crewLeftPieces,
   crewPlannedPieces,
   crewRemovable,
   crewmateNeed,
@@ -388,4 +389,23 @@ it("CA-PLANNED: What the lead planned with no run on waits for the crew's next t
     "Starts when Dana Novak presses Start",
   );
   expect(crewPlannedWords({ ...words, upNext: true })).toBe("Starts with the task up next");
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts | (task) => task.standing === "started" && !asks.has(task.id) → (task) => task.standing === "started"
+it("CA-LEFT: What a run its person stopped left begun is a row of its crew, but for a piece that waits on the person already, and none is while a run is on; breaks: a stopped crew reads Free while a builder holds half-done work nobody goes on with", () => {
+  const fixture = crewSnapshotFixture();
+  const piece = (id: string, standing: string) => ({
+    ...fixture.board.tasks[0]!,
+    id,
+    standing: standing as "started",
+  });
+  const board = {
+    tasks: [piece("begun", "started"), piece("asks", "started"), piece("landed", "in")],
+  };
+  const attention = [{ ...fixture.attention[0]!, taskId: "asks" as never }];
+  const ids = (run: typeof fixture.run) =>
+    crewLeftPieces({ board, run, attention }).map((task) => task.id);
+  expect(ids({ ...fixture.run!, state: "stopped" })).toEqual(["begun"]);
+  expect(ids(fixture.run)).toEqual([]);
+  expect(ids(null)).toEqual([]);
 });

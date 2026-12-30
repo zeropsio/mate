@@ -3110,9 +3110,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "crewmate need",
     owner: [`${RUNTIME}/crew/crewTabLine.ts`],
-    answer: ["crewmateNeed", "crewAgentRefusal", "crewPlannedPieces"],
+    answer: ["crewmateNeed", "crewAgentRefusal", "crewPlannedPieces", "crewLeftPieces"],
     derive: [],
-    read: "what of its crew waits on the reader at one crewmate: `crewmateNeed` from `@t3tools/client-runtime/zerops/crew/crewTabLine`, the same need the crew card's line presses; `crewAgentRefusal`: the reason its agent refused its piece, while it still runs on what refused; `crewPlannedPieces`: what its lead planned that waits for a run",
+    read: "what of its crew waits on the reader at one crewmate: `crewmateNeed` from `@t3tools/client-runtime/zerops/crew/crewTabLine`, the same need the crew card's line presses; `crewAgentRefusal`: the reason its agent refused its piece, while it still runs on what refused; `crewPlannedPieces`: what its lead planned that waits for a run; `crewLeftPieces`: what its stopped run left begun",
   },
   {
     concept: "Whether a change's card answers for HQ's notice",

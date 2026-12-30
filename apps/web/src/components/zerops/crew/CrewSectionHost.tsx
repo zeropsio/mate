@@ -29,6 +29,7 @@ import {
   crewTabLine,
   crewCardSeats,
   crewCopies,
+  crewLeftPieces,
   crewPlannedPieces,
   crewRemovable,
   crewmateNeed,
@@ -58,6 +59,7 @@ import {
   crewWorkDroppedWithCrew,
 } from "@t3tools/client-runtime/zerops/crew/crews";
 import {
+  CREW_CARRY_ON_MESSAGE,
   CREW_LOCK_ACTION,
   CREW_WORDS,
   crewFixCopyAsk,
@@ -756,6 +758,17 @@ export function CrewSectionHost({
     return face === null ? [] : [{ taskId: piece.id, title: piece.title, face }];
   });
 
+  const left = (snapshot === null ? [] : crewLeftPieces(snapshot)).flatMap((piece) => {
+    const face = faceOf(piece.owner);
+    return face === null
+      ? []
+      : [{ taskId: piece.id, title: piece.title, handle: piece.owner, face }];
+  });
+  const sendLeft = (command: Parameters<typeof commands.send>[0]) => {
+    setFailure(null);
+    void commands.send(command, CREW_ORIGIN.run);
+  };
+
   /** A ghost seat's menu: the Mate's crewmates not in this crew, then someone new. */
   const seatMenu = (kind: CrewMemberKind) => (
     <MenuPopup align="start" width="sm">
@@ -819,6 +832,30 @@ export function CrewSectionHost({
                   upNext: snapshot?.upNext !== undefined,
                   held: give.held?.words ?? null,
                 }),
+              }
+        }
+        left={
+          left.length === 0
+            ? null
+            : {
+                pieces: left,
+                acts:
+                  changeLock !== null || crewRunLock(access) !== null
+                    ? null
+                    : {
+                        pending: pressing,
+                        onContinue: (taskId) => {
+                          const piece = left.find((each) => each.taskId === taskId);
+                          if (piece === undefined) return;
+                          sendLeft({
+                            _tag: "message",
+                            handle: piece.handle,
+                            text: CREW_CARRY_ON_MESSAGE,
+                            attachments: [],
+                          });
+                        },
+                        onDrop: (taskId) => sendLeft({ _tag: "discard", taskId }),
+                      },
               }
         }
         lock={lockRow}

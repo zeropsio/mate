@@ -52,7 +52,7 @@ import { useCrewRunNow } from "~/components/ask/CrewRunCard";
 import { useCrewRunSheet } from "~/components/ask/useCrewRunSheet";
 import { useCrewTaskFrame } from "~/components/ask/useCrewTaskCard";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
-import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+import { crewCopies, crewLeftPieces } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { githubHoldLocation } from "~/components/zerops/gitMirror.logic";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 import { useWayPlaces } from "~/components/zerops/workWay/useWayPlaces";
@@ -678,7 +678,7 @@ export function MateAppBar({
                 }
               : crewCopies(held.crewmates).kind === "making"
                 ? { kind: "setting-up" }
-                : { kind: "free" },
+                : { kind: "free", left: crewLeftPieces(held).length },
           seats: mateBarSeats(
             held.crewmates,
             roster,

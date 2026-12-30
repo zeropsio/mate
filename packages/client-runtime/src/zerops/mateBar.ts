@@ -94,7 +94,8 @@ export type MateBarCrewDoing =
   | { readonly kind: "up-next"; readonly taskId: string | null; readonly title: string }
   /** A builder's copy of the code is still being made. */
   | { readonly kind: "setting-up" }
-  | { readonly kind: "free" };
+  /** At rest; `left` is how many pieces its stopped run left begun (`crewLeftPieces`). */
+  | { readonly kind: "free"; readonly left?: number | undefined };
 
 /** One of the Mate's crews: its crewmates in their seats, each in its run's mood while at work. */
 export interface MateBarCrewInput {
