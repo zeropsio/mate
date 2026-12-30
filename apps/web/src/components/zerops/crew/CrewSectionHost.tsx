@@ -46,7 +46,8 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
   crewAsking,
-  crewRunActive,
+  crewPiecesCounted,
+  crewRunRead,
   crewRunStanding,
   crewStartOptions,
   crewWaitLine,
@@ -254,7 +255,7 @@ export function CrewSectionHost({
   const putBack = useTaskPutBack(appId);
   // Put back on the task up next is on its way: the line's presses wait.
   const [puttingBack, setPuttingBack] = useState(false);
-  const run = snapshot?.run ?? null;
+  const { active: run, open: atWork } = crewRunRead(snapshot);
   const runTask = useCrewRunTask(environmentId, run);
   // At its task it stands here as its card in the chat draws it.
   const atTask = useCrewRunSheet({ environmentId, crewId }, NOTHING_TO_CLOSE);
@@ -281,7 +282,6 @@ export function CrewSectionHost({
   const created = crew !== null;
   // A start still on its way holds the crew's task as its run will: the crew is at work on it.
   const starting = snapshot?.starting;
-  const atWork = crewRunActive(run) || starting !== undefined;
   const devHostNames = devHosts.map((host) => host.host);
   // Where its builders can work; `null` while the project's dev pools are still read: the tab's
   // one gate, so nothing that places a builder (Create, a seat's pick) is written from unread pools.
@@ -757,7 +757,7 @@ export function CrewSectionHost({
             acts: crewRunLock(access) === null,
             canFix: (need) => crewNeedFixable(need, snapshot, mateName, openLogins),
           },
-          run,
+          snapshot.run,
         )
       : null;
   const lastError =
@@ -909,7 +909,7 @@ export function CrewSectionHost({
                       : crewNamingTheMate(starting.held[0].text, mateName),
                   // The work itself, as its row in the app bar's cards opens it.
                   onOpen:
-                    run === null || !crewRunActive(run)
+                    run === null
                       ? null
                       : () =>
                           openWork(

@@ -6,7 +6,6 @@ import {
   crewPieceTime,
   type CrewPieceTime,
 } from "@t3tools/client-runtime/zerops/crew/crewPieceTime";
-import { crewRunGoesOn } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
 import {
   crewRunPieceWords,
   crewRunStanding,
@@ -438,7 +437,7 @@ export function crewRunNow(
     answered: NONE_ANSWERED,
     draftHeld: null,
   });
-  if (card === null || ended?.report == null) return card;
+  if (card === null || ended?.report == null || input.crew?.starting !== undefined) return card;
   const { report, answered } = ended;
   // The report ends the run the card draws, never a later run of its crew.
   const run = input.crew?.run;
@@ -586,7 +585,6 @@ type StandingCard = Omit<CrewRunCard, "seats" | "meter" | "row" | "near" | "draf
 
 function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
   const { crew, key, report, mateName, viewer } = input;
-  const runs = viewer.kind === "runs";
   const owner = viewer.kind === "reads" ? (viewer.owner ?? "its owner") : null;
   const crewmates = crew?.crewmates ?? [];
   const nameOf = (handle: string | null): string =>
@@ -610,13 +608,14 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       clock: input.clock,
       working: input.working,
       current: input.current,
-      acts: runs,
+      acts: viewer.kind === "runs",
       meter: input.meter,
       plan: input.plan,
       canFix: (need) => crew !== null && crewNeedFixable(need, crew, mateName, input.openLogins),
     },
     crew?.run ?? null,
   );
+  const runs = viewer.kind === "runs" && standing.known;
   const { phase, ownRun, ownStart, phaseWords, progressWords, pieces: placed, waits } = standing;
   if (phase === null) return null;
   const orderOf = (handle: string) => {
@@ -676,7 +675,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     watch,
     // The Draft its run works in, or once its report came, the one its work went into.
     draftNumber: crewTaskDraft({
-      worked: ownRun?.draft?.number ?? null,
+      worked: ownStart?.draft?.number ?? ownRun?.draft?.number ?? null,
       report: standing.reported ? report : null,
       answered: input.answered,
     }),
@@ -693,7 +692,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       ? null
       : { ...action, label, does, variant, disabled };
   const stopOf = (runId: string | undefined): ReadonlyArray<CrewRunMenuItem> =>
-    runId === undefined || !input.stops
+    runId === undefined || !input.stops || !standing.known
       ? []
       : [
           {
@@ -1108,7 +1107,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             : (inPlan.find((each) => each.task.reviews === piece.task.id && needsReader(each)) ??
               piece);
         const { place, words, waits, review, checks } = pieceWords(drawn, stopped);
-        const time = crewPieceTime(piece.task, !stopped && crewRunGoesOn(crew?.run ?? null), {
+        const time = crewPieceTime(piece.task, standing.board.busy, {
           attention: crew?.attention ?? [],
           works: drawn.kind === "builds",
           waits,

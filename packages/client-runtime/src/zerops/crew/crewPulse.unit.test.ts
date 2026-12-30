@@ -192,7 +192,7 @@ it("CA-HELDCLOCK: A piece whose builder a used-up plan holds counts no time, whi
   expect(read?.map((piece) => piece.time)).toEqual([{ since: begun.begunAt }, null]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |         time: crewPieceTime(task, crewRunGoesOn(snapshot.run), { →         time: crewPieceTime(task, snapshot.run?.state === "running", {
+// witness: packages/client-runtime/src/zerops/crew/crewPulse.ts |         time: crewPieceTime(task, busy, { →         time: crewPieceTime(task, crewRunRead(snapshot).phase === "running", {
 it("CA-FINISHCLOCK: A piece still under way while its run wraps up counts its time on; breaks: every piece's time vanishes for as long as the push takes", () => {
   const fixture = crewSnapshotFixture();
   const begun = { state: "working" as const, begunAt: "2026-09-27T09:00:00.000Z" };

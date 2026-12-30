@@ -11,7 +11,7 @@ import {
   crewFacesOf,
   crewPieceStory,
   crewPiecesCounted,
-  crewRunClockStart,
+  crewRunRead,
   crewRunPieceWords,
   crewRunStanding,
   crewCreateHeld,
@@ -21,12 +21,7 @@ import {
   type CrewRunDetail,
 } from "./crewRunStanding.ts";
 import { crewLeadJudges } from "./crewPieceStands.ts";
-import {
-  crewInCodeWord,
-  crewNeedSentence,
-  crewPersonLands,
-  formatCrewDuration,
-} from "./phrases.ts";
+import { crewInCodeWord, crewNeedSentence, formatCrewDuration } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 const fixture = crewSnapshotFixture();
@@ -110,7 +105,7 @@ it("CA13: A proposal is unavailable once the Mate says its crew mode is turned o
   expect(crewRunStanding(detail(snapshot, { card: proposal }), null).phase).toBe("unavailable");
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return run?.state === "running" || run?.state === "paused" || run?.state === "finishing"; → return run?.state === "paused" || run?.state === "finishing";
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | } else if (reading.open) { → } else if (reading.paused) {
 it("CA14: Another card cannot start the crew while its current run is already at work", () => {
   const other = run("running", { ask: "earlier-card" });
   expect(crewRunStanding(detail(crew(), { card: proposal }), other).phase).toBe("elsewhere");
@@ -158,12 +153,12 @@ it("CA17: A proposal whose Draft refused to start its copies carries that refusa
   expect(standing.say).toBe(lateCopy.text);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return hasPieces ? "running" : "planning"; → return "running";
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | phase = hasPieces ? "running" : "planning"; → phase = "running";
 it("CA18: A running crew with no pieces yet is still planning", () => {
   expect(crewRunStanding(detail(crew()), run()).phase).toBe("planning");
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return hasPieces ? "running" : "planning"; → return "planning";
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | phase = hasPieces ? "running" : "planning"; → phase = "planning";
 it("CA19: A run with pieces is under way and counts the time since its last working reading", () => {
   const standing = crewRunStanding(
     detail(crew([task(12, "working")])),
@@ -177,7 +172,7 @@ it("CA19: A run with pieces is under way and counts the time since its last work
   expect(standing.limits.parts.map((part) => part.kind)).toEqual(["plan"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       return "paused"; →       return "running";
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | else if (reading.paused) phase = "paused"; → else if (reading.paused) phase = "running";
 it("CA20: A person's pause keeps the run paused at its recorded time", () => {
   const standing = crewRunStanding(
     detail(crew()),
@@ -234,7 +229,7 @@ it("CA-PASTLIMIT: A past run paused at the spend or time limit or the usage stop
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return "finishing"; → return "planning";
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | else if (reading.phase === "wrapping-up") phase = "finishing"; → else if (reading.phase === "wrapping-up") phase = "planning";
 it("CA22: A run finishing stays busy without asking the person to start or resume it", () => {
   const standing = crewRunStanding(detail(crew()), run("finishing"));
   expect(standing.phase).toBe("finishing");
@@ -242,22 +237,23 @@ it("CA22: A run finishing stays busy without asking the person to start or resum
   expect(standing.waits).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/crew/phrases.ts |   run !== null && (run.state === "running" || run.state === "paused" || run.state === "finishing"); →   run !== null && (run.state === "running" || run.state === "paused");
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | landing: active?.options.landing ?? "person", → landing: phase === "wrapping-up" ? "person" : active?.options.landing ?? "person",
 it("CA-FINISHLANDS: While a run its lead lands wraps up, its pieces stay the lead's to judge and to land, its clock counts on and its crew's line keeps Stop; breaks: every piece reads as the person's to accept for as long as the push takes", () => {
   const leads = run("finishing", {
     options: { ...baseRun.options, landing: "lead" },
     countingFrom: at("09:05"),
   });
+  const reading = crewRunRead({ run: leads });
   const piece = task(12, "review");
   const standing = crewRunStanding(
     detail({ ...crew([piece]), run: leads }, { boardAction: () => "review" }),
     leads,
   );
   expect({
-    lands: crewPersonLands(leads),
-    judges: crewLeadJudges(piece, leads, []),
+    lands: reading.landing === "person",
+    judges: crewLeadJudges(piece, reading, []),
     waits: standing.waits,
-    counts: crewRunClockStart(leads) === leads.countingFrom,
+    counts: reading.countingFrom === leads.countingFrom,
     press: standing.mode.press?.kind,
   }).toEqual({
     lands: false,
@@ -268,14 +264,14 @@ it("CA-FINISHLANDS: While a run its lead lands wraps up, its pieces stay the lea
   });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return "stopped"; → return "ended";
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | phase = reading.stopped ? "stopped" : "ended"; → phase = "ended";
 it("CA23: A stopped run keeps its pieces without saying it finished", () => {
   const standing = crewRunStanding(detail(crew([task(12, "queued")])), run("stopped"));
   expect(standing.phase).toBe("stopped");
   expect(standing.progress).toMatchObject({ total: 1 });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return "ended"; → return "stopped";
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | phase = reading.stopped ? "stopped" : "ended"; → phase = "stopped";
 it("CA24: A completed run has ended even when its last piece is still shown", () => {
   const standing = crewRunStanding(detail(crew([task(12, "landed")])), run("finished"));
   expect(standing.phase).toBe("ended");
@@ -339,7 +335,7 @@ it("CA-LEADREVIEWS: In a run its lead lands, a built piece is the lead's to judg
   });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | (run?.options.landing === "lead" && at === "ready" && !has("ready-to-land")); → false;
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts | (run.landing === "lead" && at === "ready" && !has("ready-to-land")); → false;
 it("CA-LANDSITSELF: In a run its lead lands, a piece the lead let in lands by itself and is nobody's to review while it waits its turn; where the Mate owes it a press, it is the reader's; breaks: a builder whose copy could not reach its Draft showed 1 to review with an Accept that landed nothing, in place of what held it", () => {
   const piece = task(12, "ready");
   const leads = run("running", { options: { ...baseRun.options, landing: "lead" } });
@@ -1045,7 +1041,7 @@ it("CA-LIMITWORDS: A login's usage-limit row names the plan of the agent its cre
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     !(card.report.end.kind === "not-finished" && crewRunActive(ownRun)); →     true;
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     !(card.report.end.kind === "not-finished" && ownRun !== null && reading.active !== null); →     true;
 it("CA-REPORTSTOPS: A run whose end report says it did not finish stands as it did until the crew's own frame has stopped it, and is stopped from then on; one its report says finished has ended at once; breaks: a stopped run's card folds to its row and a second later opens again, larger, on the piece the stop left to review", () => {
   const phase = (
     state: CrewRun["state"],
@@ -1064,4 +1060,53 @@ it("CA-REPORTSTOPS: A run whose end report says it did not finish stands as it d
     phase("stopped", { kind: "not-finished", holding: [] }),
     phase("running", { kind: "no-draft" }),
   ]).toEqual(["running", "stopped", "ended"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const phase = valid ? word : older; → const phase = older;
+it("CA-RUNWORD: The Mate's wrapping-up word governs the card before any piece appears", () => {
+  const running = run("running", { countingFrom: at("09:00") });
+  const wrapping = { ...crew(), run: running, phase: "wrapping-up" as const, open: true };
+  const standing = crewRunStanding(detail(wrapping), running);
+  expect(standing.phase).toBe("finishing");
+  expect([standing.board.busy, standing.mode.press?.kind]).toEqual([true, "stop"]);
+  const paused = run("paused");
+  const ended = run("finished", { ask: "before" });
+  for (const [phase, open, frame] of [
+    ["none", false, { run: ended }],
+    ["up-next", false, { run: ended, upNext: { at: at("09:00") } }],
+    ["starting", true, { run: ended, starting }],
+    ["running", true, { run: running }],
+    ["paused", true, { run: paused }],
+    ["wrapping-up", true, { run: running }],
+    ["paused-wrapping-up", true, { run: paused }],
+  ] as const) {
+    const read = crewRunRead({ ...frame, phase, open });
+    expect([read.phase, read.open, read.known]).toEqual([phase, open, true]);
+  }
+  const held = { ...crew(), run: paused, phase: "paused-wrapping-up" as const, open: true };
+  const pause = crewRunStanding(detail(held), paused);
+  expect([pause.phase, pause.board.busy, pause.mode.press?.kind]).toEqual([
+    "paused",
+    false,
+    "resume",
+  ]);
+  const setup = { ...crew(), run: ended, starting, phase: "starting" as const, open: true };
+  const current = crewRunStanding(detail(setup), ended);
+  expect([current.phase, current.ownRun, current.ownStart]).toEqual(["starting", null, starting]);
+  expect(
+    crewRunStanding(detail(setup, { card: { ask: "before", proposes: false } }), ended).phase,
+  ).toBe("ended");
+  for (const frame of [
+    { ...wrapping, phase: "unknown" },
+    { ...wrapping, phase: "none", open: false },
+    { ...wrapping, open: false },
+    { ...crew(), run: running, open: true },
+  ] as const) {
+    const fallback = crewRunStanding(detail(frame), running);
+    expect([fallback.phase, fallback.active, fallback.mode.press]).toEqual([
+      "planning",
+      true,
+      null,
+    ]);
+  }
 });

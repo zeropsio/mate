@@ -6,7 +6,7 @@ import type { CrewSnapshot, Crewmate } from "@t3tools/contracts";
 
 import type { ProcessCrew, ProcessMate } from "../work/processSteps.ts";
 import { crewRunWorkOf } from "./crewPieceStands.ts";
-import { crewRunActive } from "./crewRunStanding.ts";
+import { crewRunRead } from "./crewRunStanding.ts";
 
 const processMate = (crewmate: Pick<Crewmate, "handle" | "displayName" | "tint">): ProcessMate => ({
   id: crewmate.handle,
@@ -26,7 +26,7 @@ export function crewOf(snapshot: Pick<CrewSnapshot, "crew" | "crewmates">): Proc
 
 /**
  * The crew of each Draft a crew's last run worked in, by its number, whichever of the Mate's crews
- * it was: while the run is on (`crewRunActive`: running, paused or finishing) it names its run
+ * it was: while the run is on (running, paused or finishing) it names its run
  * (`ProcessCrew.run`), its next landing changing the Draft; once it ended (finished or stopped)
  * it names what it built there (`ProcessCrew.built`), the Draft's history. A start under way in a
  * Draft (`CrewSnapshot.starting`: its copies still being made or brought to the Draft's code), or
@@ -47,7 +47,7 @@ export function crewsInDrafts(
   // Each says over the ones before it: the runs that ended, the starts to come, the runs at work.
   for (const snapshot of named) {
     const { run, crewId } = snapshot;
-    if (run?.draft == null || crewRunActive(run)) continue;
+    if (run?.draft == null || crewRunRead(snapshot).active !== null) continue;
     drafts.set(run.draft.number, {
       ...crewOf(snapshot),
       built: {
@@ -68,7 +68,7 @@ export function crewsInDrafts(
     worksIn(snapshot, snapshot.starting?.draft?.number ?? snapshot.upNext?.draft?.number);
   }
   for (const snapshot of named) {
-    if (crewRunActive(snapshot.run)) worksIn(snapshot, snapshot.run?.draft?.number);
+    worksIn(snapshot, crewRunRead(snapshot).active?.draft?.number);
   }
   return drafts;
 }

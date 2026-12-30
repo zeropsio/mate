@@ -22,7 +22,7 @@
  * @module crewMateVerbs
  */
 import { crewRunWorkOf } from "@t3tools/client-runtime/zerops/crew/crewPieceStands";
-import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewNeedOf, crewPlannedPieces } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import {
   CREW_LIMIT_PRESS,
@@ -397,7 +397,7 @@ export const crewPlanWords = (
       ? "the crew"
       : (crew.crewmates.find((mate) => mate.handle === handle)?.displayName ?? `@${handle}`);
   const byId = new Map(crew.board.tasks.map((task) => [task.id, task]));
-  const run = crew.run;
+  const { active: run, phase } = crewRunRead(crew);
   const where =
     run?.draft !== undefined
       ? `, in Draft #${run.draft.number} (branch ${run.draft.branch})`
@@ -408,11 +408,15 @@ export const crewPlanWords = (
         : "";
   const planned = crewPlannedPieces(crew);
   const runLine =
-    run === null || run.state === "finished" || run.state === "stopped"
-      ? planned.length === 0
-        ? "No run is on: the crew works on what it is given."
-        : `No run is on, and the lead's plan starts only in one: ${planned.map((task) => `piece ${task.number}`).join(", ")} ${planned.length === 1 ? "waits" : "wait"} until a run starts: draw the crew run crew_card gives you, whose press starts it.`
-      : `The run is ${run.state}${run.reason === null ? "" : ` (${run.reason})`}${where}; ${LANDS[run.options.landing]}.`;
+    phase === "starting"
+      ? "The crew is starting a run."
+      : phase === "up-next"
+        ? "The crew is up next."
+        : run === null
+          ? planned.length === 0
+            ? "No run is on: the crew works on what it is given."
+            : `No run is on, and the lead's plan starts only in one: ${planned.map((task) => `piece ${task.number}`).join(", ")} ${planned.length === 1 ? "waits" : "wait"} until a run starts: draw the crew run crew_card gives you, whose press starts it.`
+          : `The run is ${phase.replaceAll("-", " ")}${run.reason === null ? "" : ` (${run.reason})`}${where}; ${LANDS[run.options.landing]}.`;
   const pieces = crew.board.tasks
     .filter((task) => task.state !== "discarded")
     .map((task) => {
@@ -483,13 +487,13 @@ export const crewOpenRunLine = (crew: CrewSnapshot): string | null => {
         : "its builders' copies are getting the code";
     return `${name} is starting a run on ${task(title, crew.starting.task)}: ${stands}${waits}.`;
   }
-  const run = crew.run;
-  if (crewRunActive(run)) {
+  const { active: run, phase } = crewRunRead(crew);
+  if (run !== null) {
     const { tasks, count } = crewRunWorkOf(crew, run);
     const { inCode, total } = count ?? { inCode: 0, total: 0 };
     const proposed = crew.work?.proposed ?? 0;
     const stands = [
-      ...(run.state === "running" ? [] : [run.state]),
+      ...(phase === "running" ? [] : [phase.replaceAll("-", " ")]),
       ...(total === 0
         ? []
         : [`${inCode} of ${total} ${total === 1 ? "piece" : "pieces"} in the code`]),

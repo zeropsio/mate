@@ -6,6 +6,7 @@ import {
   FREE_NAMES,
   OBJECTS,
   OWNER_MAP,
+  inputKey,
   type FreeName,
   type ObjectRow,
   type OwnerRow,
@@ -421,7 +422,7 @@ export function inspectOwnerMap(
     if (!row.owner.includes(reader))
       mapProblems.push(`${row.concept}: input reader ${reader} is not one of its owners`);
     for (const input of [...families, ...fields]) {
-      const name = input.slice(input.lastIndexOf(".") + 1);
+      const name = inputKey(input);
       const claimed = inputRows.get(name);
       if (claimed !== undefined)
         mapProblems.push(`${row.concept}: input ${input} is already read by ${claimed}`);

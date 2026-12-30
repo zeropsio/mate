@@ -54,8 +54,8 @@ import {
   type CrewRunHere,
   type CrewTaskCardHold,
 } from "@t3tools/client-runtime/zerops/crew/crews";
-import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewAcceptWaits } from "@t3tools/client-runtime/zerops/crew/builderWork";
+import { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewDefaultName } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { crewRelayedWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { hqProjectAtom, zeropsFeeds } from "../../state/zerops";
@@ -527,9 +527,7 @@ export function useCrewOfAsk(
 export function useCrewAheadOf(environmentId: EnvironmentId, crewId: string | null): string | null {
   const ahead = useAtomValue(crewsOfMateAtom(environmentId)).find(
     ({ crewId: id, crew: { snapshot } }) =>
-      id !== crewId &&
-      snapshot !== null &&
-      (crewRunActive(snapshot.run) || snapshot.starting !== undefined),
+      id !== crewId && snapshot !== null && crewRunRead(snapshot).open,
   )?.crew.snapshot;
   return ahead == null ? null : (ahead.crew?.name ?? crewDefaultName(1));
 }

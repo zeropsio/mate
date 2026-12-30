@@ -11,10 +11,7 @@ import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewL
 import type { CrewTaskCardHold } from "@t3tools/client-runtime/zerops/crew/crews";
 import { type CrewMeter, crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { crewAtWorkNow } from "@t3tools/client-runtime/zerops/crew/crewPulse";
-import {
-  crewRunActive,
-  crewStartOptions,
-} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewRunRead, crewStartOptions } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_WORDS, crewAskRefused } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -225,7 +222,7 @@ export function useCrewRunOffer({
       : {
           name: snapshot.crew?.name ?? "",
           kind: "use",
-          atWork: crewRunActive(snapshot.run ?? null),
+          atWork: crewRunRead(snapshot).open,
           behind,
           seats: crewProposalSeats({
             standing: {

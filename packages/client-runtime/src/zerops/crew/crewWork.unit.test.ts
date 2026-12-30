@@ -68,7 +68,7 @@ it("CA-CREWATWORK: Where several crews worked in one Draft, the one at work ther
   expect([named(late, early), named(early, late)]).toEqual(["built by crew4", "built by crew4"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewWork.ts | if (run?.draft == null || crewRunActive(run)) continue; → if (run?.draft == null || run.state === "stopped") continue;
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts | if (run?.draft == null || crewRunRead(snapshot).active !== null) continue; → if (run?.draft == null || crewRunRead(snapshot).stopped) continue;
 it("CA-CREWHISTORY: A crew's run names the Draft it works in while it is on, and once it is finished or stopped it is the Draft's history, with the pieces it put in the Mate's code; breaks: a Draft the crew is done with keeps the crew as who works on it, after its Mate took it over", () => {
   const inDraft = (state: CrewRun["state"]) => {
     const crew = crewsInDrafts(

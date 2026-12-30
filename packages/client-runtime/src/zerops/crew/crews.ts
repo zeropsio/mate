@@ -19,7 +19,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { ProcessCrew } from "../work/processSteps.ts";
-import { crewRunActive } from "./crewRunStanding.ts";
+import { crewRunRead } from "./crewRunStanding.ts";
 import { crewNeedActOf, crewNeedOf } from "./crewTabLine.ts";
 import { crewOf } from "./crewWork.ts";
 import { crewDefaultName, type crewNeedAct } from "./phrases.ts";
@@ -44,8 +44,8 @@ export function crewHoldOf(
   if (starting?.task === taskId && starting.run !== undefined) {
     return { kind: "run", runId: starting.run };
   }
-  const run = crew.run;
-  return crewRunActive(run) && run.from?.task === taskId ? { kind: "run", runId: run.id } : null;
+  const run = crewRunRead(crew).active;
+  return run?.from?.task === taskId ? { kind: "run", runId: run.id } : null;
 }
 
 /**
@@ -80,7 +80,7 @@ export function crewOnTask(
         need: crewNeedOf(crew.attention, crew.crewmates),
       };
     }
-    const working = crews.find((other) => crewRunActive(other.run));
+    const working = crews.find((other) => crewRunRead(other).open);
     return {
       kind: "up-next",
       crew: nameOf(crew),
@@ -369,7 +369,7 @@ export function crewRunCrewOf(
           {
             crewId,
             name: snapshot.crew.name,
-            atWork: crewRunActive(snapshot.run) || snapshot.starting !== undefined,
+            atWork: crewRunRead(snapshot).open,
           },
         ]
       : [],
@@ -398,7 +398,7 @@ export interface CrewRunHere {
   readonly title: string;
   /** When it started. */
   readonly startedAt: string;
-  /** It runs, or waits on the person: its card and its Stop stay in reach (`crewRunActive`). */
+  /** It runs, or waits on the person: its card and its Stop stay in reach. */
   readonly live: boolean;
   /**
    * The conversation's item it was started at: where its card stands with no chapter for its
@@ -443,7 +443,7 @@ export function crewRunsIn(
         taskId: run.from.task ?? null,
         title: snapshot.crew?.briefTitle ?? "",
         startedAt: run.startedAt,
-        live: crewRunActive(run),
+        live: crewRunRead(snapshot).active !== null,
         itemId: run.from.itemId ?? null,
         landedAt: snapshot.board.tasks.reduce<string | null>(
           (newest, { state, landedAt }) =>

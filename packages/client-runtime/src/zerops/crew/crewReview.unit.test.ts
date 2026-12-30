@@ -1,6 +1,7 @@
 import type { CrewPieceStands, CrewSnapshot, CrewTask, Crewmate } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
+import { crewRunRead } from "./crewRunStanding.ts";
 import { crewPieceReview } from "./crewReview.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
@@ -43,7 +44,7 @@ const crew = (
   pulse: pulse([reviewer.handle, frontend.handle]),
 });
 const said = (snapshot: CrewSnapshot, task = built) => {
-  const answer = crewPieceReview(task, snapshot, "Fen");
+  const answer = crewPieceReview(task, snapshot, "Fen", crewRunRead(snapshot));
   return answer === null ? null : [answer.now, answer.place];
 };
 

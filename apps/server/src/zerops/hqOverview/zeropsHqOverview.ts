@@ -442,7 +442,7 @@ const personLandsPiece = (crew: CrewSnapshot, taskId: string): boolean =>
 
 /**
  * Whether the person lands finished work themselves: always without a run on, else as the run's
- * landing option says — the client's `crewPersonLands` (`client-runtime/zerops/crew/phrases.ts`).
+ * landing option says — the client's `crewRunRead` (`client-runtime/zerops/crew/crewRunStanding.ts`).
  * Sent on HQ's wire (`CrewDigest.personLands`); the web reads each piece's own answer instead.
  */
 const personLands = (run: CrewSnapshot["run"]): boolean =>

@@ -277,3 +277,23 @@ it("GA-MAPVIEW: The guard cache keys a file by the map's lines whose words stand
     "hqAppDetail/repos",
   );
 });
+
+// witness: oxlint-plugin-t3code/rules/owner-map.ts | types: new Set(["CrewRun"]), → types: new Set(),
+it("GA-CREWSTATE: A foreign run-state read names its owner", () => {
+  const source = `
+    const words = [run.state, crew.run?.state, ownRun.state, change.state, check.state, lane.state];
+    function card({ held: { state } }: { held: CrewRun }) { return state; }
+  `;
+  const reads = (path: string) => findings(path, source).map((report) => report?.fingerprint);
+  expect(reads("apps/web/src/components/ask/CrewRunCard.tsx")).toEqual([
+    "CrewRun.state",
+    "CrewRun.state",
+    "CrewRun.state",
+    "HqChange.state",
+    "CrewRun.state",
+  ]);
+  expect(reads("packages/client-runtime/src/zerops/crew/crewRunStanding.ts")).toEqual([
+    "HqChange.state",
+  ]);
+  expect(reads(webPath)).toEqual(["HqChange.state", "CrewRun.state"]);
+});

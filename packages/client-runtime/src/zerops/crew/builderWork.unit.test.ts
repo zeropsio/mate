@@ -280,7 +280,7 @@ it("CA-ACCEPTWAITS: A built piece's Accept waits while its reviewers judge it, n
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts |     run.options.landing === "lead" && →     run.options.landing !== "lead" &&
+// witness: packages/client-runtime/src/zerops/crew/crewPieceStands.ts |     run.landing === "lead" && →     run.landing !== "lead" &&
 it("CA-LEADJUDGES: A built piece is its lead's to judge, said by name, while its run is on and gives its reviews to the lead, until the Mate passes it on to the person; a reviewer who has it comes first; it is the person's where the person lands pieces, once its run stands, and once it is ready or waits on their edits; breaks: a builder's card asks the owner to accept a piece the lead is looking at, or a piece the lead left unattended is offered to nobody", () => {
   const lead = fixture.crewmates.find((crewmate) => crewmate.kind === "lead")!;
   const built = piece("task-1", "review", false);
@@ -324,7 +324,7 @@ it("CA-LEADJUDGES: A built piece is its lead's to judge, said by name, while its
   ).toBe(lead.displayName);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/builderWork.ts |     judge?.kind === "lead" && review?.now === false && !crewRunGoesOn(crew?.run ?? null); →     judge?.kind === "lead" && review?.now === false && crew?.run?.state !== "running";
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | const leftToOwner = judge?.kind === "lead" && review?.now === false && !reading.busy; → const leftToOwner = judge?.kind === "lead" && review?.now === false && reading.phase !== "running";
 it("CA-FINISHJUDGE: While a run wraps up, the piece its lead has for review stays with the lead though it is in no turn on it; breaks: a builder's card asks the person to accept a piece the lead still looks at", () => {
   const reviewed = {
     ...piece("task-1", "review", false),

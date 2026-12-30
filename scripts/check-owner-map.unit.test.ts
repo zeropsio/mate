@@ -192,7 +192,7 @@ it("GA29: A map row pointing to a missing owner path or export is refused", () =
   ]);
 });
 
-// witness: oxlint-plugin-t3code/ownerMap.ts |       fields: ["CrewDigest.waits", "CrewDigest.attention", "CrewDigest.readyTasks"], →       fields: [],
+// witness: oxlint-plugin-t3code/ownerMap.ts |       fields: ["FlowReleaseRow.rollBack", "ReleaseRollout.leftOut"], →       fields: [],
 it("GA36: Every fact that was computed apart in several places names its raw inputs and their one reader; breaks: a duplicated fact loses its inputs and a copy under a new name passes the gate", () => {
   const facts = [
     "addresses and place names",
@@ -340,7 +340,7 @@ function declaredFields(names: ReadonlySet<string>) {
   );
 }
 
-// witness: oxlint-plugin-t3code/ownerMap.ts |       fields: ["CrewDigest.waits", →       fields: ["CrewDigest.needsYou", "CrewDigest.waits",
+// witness: oxlint-plugin-t3code/ownerMap.ts |         "CrewDigest.waits", →         "CrewDigest.needsYou", "CrewDigest.waits",
 it("GA-FIELDEXISTS: Every raw field the map guards is a field its type has; breaks: a field renamed or never there leaves its fact unguarded while the map says it is", () => {
   const guarded = OWNER_MAP.flatMap((row) => row.inputs?.fields ?? []).filter((field) =>
     /^[A-Z]/u.test(field),

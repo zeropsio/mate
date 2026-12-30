@@ -13,7 +13,7 @@
  * Pure: every word comes from the crew phrases; this module only arranges.
  */
 import type { CrewAccess, CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
-import { crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import type { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewAfterWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
 import {
@@ -84,22 +84,21 @@ type CrewPlanStart =
 
 export function crewPlanStart(
   run: CrewRun | null,
+  reading: ReturnType<typeof crewRunRead>,
   taskIds: ReadonlyArray<string>,
 ): CrewPlanStart | null {
   const accept = crewPlanCommand("planAccept", taskIds);
   if (accept === null) return null;
+  if (!reading.known || reading.phase === "starting") return null;
   if (run === null) return { kind: "dialog", after: accept };
-  switch (crewRunPhase(run)) {
-    case "running":
-    case "planning":
-    case "finishing":
-      return { kind: "send", commands: [accept] };
-    case "ended":
-    case "stopped":
-      return { kind: "send", commands: [{ _tag: "start", ...run.options }, accept] };
-    case "paused":
-      return { kind: "send", commands: [{ _tag: "resume", runId: run.id }, accept] };
-  }
+  if (reading.busy) return { kind: "send", commands: [accept] };
+  return {
+    kind: "send",
+    commands: [
+      reading.paused ? { _tag: "resume", runId: run.id } : { _tag: "start", ...run.options },
+      accept,
+    ],
+  };
 }
 
 /** What each of the plan's presses meets for this viewer (D6); `null` where it is offered. */
@@ -119,12 +118,13 @@ interface CrewPlanLocks {
  */
 export function crewPlanLocks(
   run: CrewRun | null,
+  reading: ReturnType<typeof crewRunRead>,
   taskIds: ReadonlyArray<string>,
   access: Pick<CrewAccess, "command" | "crew">,
 ): CrewPlanLocks {
   const lockOf = (command: CrewCommand | null) =>
     command === null ? null : access.command(command);
-  const start = crewPlanStart(run, taskIds);
+  const start = crewPlanStart(run, reading, taskIds);
   return {
     start:
       start === null

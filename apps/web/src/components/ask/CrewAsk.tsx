@@ -18,7 +18,7 @@ import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { crewAtWorkNow } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import {
   crewCreateHeld,
-  crewRunActive,
+  crewRunRead,
   crewStartOptions,
   crewStartRefused,
   crewStartHeld,
@@ -439,7 +439,7 @@ function CrewAskCard({
     : {
         name: standingShown ? (snapshot?.crew?.name ?? definition.name) : definition.name,
         kind: offersStanding ? "use" : "create",
-        atWork: offersStanding && crewRunActive(snapshot?.run ?? null),
+        atWork: offersStanding && crewRunRead(snapshot).open,
         behind,
         seats,
         you: reviewer,

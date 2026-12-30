@@ -326,7 +326,7 @@ it("CM-READMODELS: The Mate reads each crewmate's agent, model and effort, and o
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |   if (crewRunActive(run)) { →   if (run !== null) {
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |   if (run !== null) { →   if (crew.run !== null) { const run = crew.run;
 it("CM-OPENRUN: Every turn of a Mate hears each of its crews' open runs, also one the person started from the Board: the crew, its task and what it waits on the person for, as its card says it, and that it tells the lead at once what changed on its side; a run that ended is heard no more; breaks: asked about its open work, the Mate denies its own crew's run, or names one long over, or a crew builds on a service the Mate has moved", () => {
   const w = new CrewWorld();
   w.apply({ ...home(lead(), writer("backend")), leadAsksFirst: true });

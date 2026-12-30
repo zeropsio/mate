@@ -32,7 +32,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { crewHeldAfter, type CrewCardMode } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
-import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type {
   CrewSnapshot,
   EnvironmentId,
@@ -278,8 +278,7 @@ export function CrewPanelBody({
   const viewed = crewmateAsked === null ? null : (crewmateAsked.crew ?? first.crewId);
   const standing = crews.find(created)?.crewId ?? null;
   // The crew a task's ask that names none is for: the one at work, else the first.
-  const atWork =
-    crews.find((row) => crewRunActive(row.crew.snapshot?.run ?? null))?.crewId ?? first.crewId;
+  const atWork = crews.find((row) => crewRunRead(row.crew.snapshot).open)?.crewId ?? first.crewId;
   const heldOf = (crewId: string) =>
     draft?.id === crewId
       ? {

@@ -11,6 +11,9 @@ export interface OwnerInputs {
   readonly fields?: ReadonlyArray<string>;
 }
 
+export const inputKey = (input: string) =>
+  input.endsWith(".state") ? input : input.slice(input.lastIndexOf(".") + 1);
+
 export interface OwnerRow {
   readonly concept: string;
   readonly owner: readonly [string, ...string[]];
@@ -2757,11 +2760,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "crew run standing",
     owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
-    answer: ["crewRunStanding", "crewRunActive", "crewWaitLine", "digestNeeds"],
+    answer: ["crewRunStanding", "crewRunRead", "crewWaitLine", "digestNeeds"],
     derive: [],
     inputs: {
       reader: `${RUNTIME}/crew/crewRunStanding.ts`,
-      fields: ["CrewDigest.waits", "CrewDigest.attention", "CrewDigest.readyTasks"],
+      fields: [
+        "CrewRun.state",
+        "CrewDigest.waits",
+        "CrewDigest.attention",
+        "CrewDigest.readyTasks",
+      ],
     },
     wireTypes: ["CrewDigest"],
   },

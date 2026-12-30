@@ -1,4 +1,11 @@
-import { OBJECTS, OWNER_MAP, type ObjectRow, type OwnerInputs, type OwnerRow } from "./ownerMap.ts";
+import {
+  inputKey,
+  OBJECTS,
+  OWNER_MAP,
+  type ObjectRow,
+  type OwnerInputs,
+  type OwnerRow,
+} from "./ownerMap.ts";
 
 export type { ObjectRow, OwnerRow } from "./ownerMap.ts";
 
@@ -40,7 +47,7 @@ const inputsBy = (
   new Map(
     OWNER_MAP.flatMap((row) =>
       (row.inputs === undefined ? [] : (names(row.inputs) ?? [])).map(
-        (input) => [lastName(input), { row, input }] as const,
+        (input) => [inputKey(input), { row, input }] as const,
       ),
     ),
   );
@@ -103,7 +110,7 @@ export function ownerMapFor(path: string, source: string): OwnerMapView {
     definitions: pick(definitions, foreign),
     derivations: pick(derivations, foreign),
     wireTypes: pick(wireTypes, (row) => path.startsWith("apps/") && foreign(row)),
-    fields: pick(fields, unread),
+    fields: new Map([...fields].filter(([key, read]) => words.has(lastName(key)) && unread(read))),
     families: pick(families, unread),
     objectReads: objectReads.filter(
       ({ row, family }) => guarded && words.has(family) && !path.startsWith(`${row.directory}/`),

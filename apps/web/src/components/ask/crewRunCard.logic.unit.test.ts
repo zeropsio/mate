@@ -227,7 +227,7 @@ it("AK38: A crew run card counts each piece of its own run once — in the Mate'
   }).toEqual({ inCode: 1, building: 1, total: 6 });
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts | const runs = viewer.kind === "runs"; → const runs = viewer.kind !== "runs";
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | const runs = viewer.kind === "runs" && standing.known; → const runs = viewer.kind !== "runs" && standing.known;
 it("AK26: A crew run card offers one press, for what waits on its reader first — Accept for the lead's plan, which starts its pieces, a finished piece's review where the run leaves it to the person, a stopped piece — and none while a crewmate's question waits, which comes before a piece to review, which its reply answers, nor to a reader who may not run the crew, who is told who may; breaks: the card asks for a review while the lead's plan holds the crew, or offers a colleague a press the server refuses", () => {
   const noPlan = FIXTURE.attention.filter((row) => row.kind !== "plan");
   const without = (...ids: ReadonlyArray<string>) =>
@@ -854,7 +854,7 @@ it("AK-ROWTIME: On a crew's list a piece under review counts that review's time,
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |         const time = crewPieceTime(piece.task, !stopped && crewRunGoesOn(crew?.run ?? null), { →         const time = crewPieceTime(piece.task, !stopped && crew?.run?.state === "running", {
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |         const time = crewPieceTime(piece.task, standing.board.busy, { →         const time = crewPieceTime(piece.task, phase === "running", {
 it("AK-FINISHTIME: A piece still under way on a card whose run wraps up counts its time on; breaks: the times of a crew's pieces vanish for as long as its push takes", () => {
   const begunAt = "2026-09-27T09:00:00.000Z";
   const card = crewRunCard(

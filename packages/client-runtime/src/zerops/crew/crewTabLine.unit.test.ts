@@ -384,7 +384,7 @@ it("CA-SEATREASON: A builder whose copy failed says why on its face's hover, in 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts | if (crewRunActive(crew.run) || crew.starting !== undefined) return []; → if (crew.run !== null) return [];
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts | if (crewRunRead(crew).open) return []; → if (crew.run !== null) return [];
 it("CA-PLANNED: What the lead planned with no run on waits for the crew's next task, and who may give it is said; a piece of a run that goes, or one nobody's lead planned, is no such row; breaks: the Crew tab says nothing of pieces that wait, and nobody knows what starts them", () => {
   const fixture = crewSnapshotFixture();
   const piece = (id: string, fields: object) => ({ ...fixture.board.tasks[0]!, id, ...fields });

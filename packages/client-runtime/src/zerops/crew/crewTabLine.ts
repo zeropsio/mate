@@ -28,7 +28,7 @@ import {
   type CrewLineUpSeat,
   type CrewSeatOpen,
 } from "./crewLineUp.ts";
-import { crewNeedOwner, crewNeedsByHandle, crewRunActive } from "./crewRunStanding.ts";
+import { crewNeedOwner, crewNeedsByHandle, crewRunRead } from "./crewRunStanding.ts";
 import { crewHeldPhrase, crewLimitAgent, crewNeedAct, crewNeedSentence } from "./phrases.ts";
 
 /**
@@ -300,7 +300,7 @@ export const crewAgentRefusal = (
 export function crewPlannedPieces(
   crew: Pick<CrewSnapshot, "run" | "starting" | "board">,
 ): ReadonlyArray<CrewSnapshot["board"]["tasks"][number]> {
-  if (crewRunActive(crew.run) || crew.starting !== undefined) return [];
+  if (crewRunRead(crew).open) return [];
   return crew.board.tasks.filter(
     (task) => task.source === "lead" && (task.state === "queued" || task.state === "proposed"),
   );
@@ -314,7 +314,7 @@ export function crewPlannedPieces(
 export function crewLeftPieces(
   crew: Pick<CrewSnapshot, "run" | "starting" | "board" | "attention">,
 ): ReadonlyArray<CrewSnapshot["board"]["tasks"][number]> {
-  if (crew.run?.state !== "stopped" || crew.starting !== undefined) return [];
+  if (!crewRunRead(crew).stopped || crew.starting !== undefined) return [];
   const asks = new Set(crew.attention.map((row) => row.taskId));
   return crew.board.tasks.filter((task) => task.standing === "started" && !asks.has(task.id));
 }

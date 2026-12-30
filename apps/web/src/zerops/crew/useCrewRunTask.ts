@@ -3,7 +3,7 @@
  * that task's chapter): its id, its application, whose Board opens at it, and its title off that
  * Board's read, `null` while unread. `null` for a run for no task, or with no run on.
  */
-import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type { CrewRun, EnvironmentId, MateTaskSource } from "@t3tools/contracts";
 
 import { useTaskRecord } from "../useTaskSourceSettings";
@@ -21,8 +21,7 @@ export function useCrewRunTask(
   environmentId: EnvironmentId,
   run: CrewRun | null,
 ): CrewRunTask | null {
-  const on = crewRunActive(run);
-  return useCrewTask(environmentId, on ? (run.from?.task ?? null) : null);
+  return useCrewTask(environmentId, crewRunRead({ run }).active?.from?.task ?? null);
 }
 
 /** The Board task `taskId` a crew's run is for, read as `useCrewRunTask` reads it; `null` for none. */

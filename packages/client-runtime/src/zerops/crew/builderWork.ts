@@ -19,7 +19,7 @@ import {
 } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
-import { crewRunGoesOn } from "./crewPieceStands.ts";
+import { crewRunRead } from "./crewRunStanding.ts";
 import { crewPieceReview, type CrewReviewSnapshot } from "./crewReview.ts";
 import { crewPossessive, crewWorkingOnWords, CREW_RUN_WORDS } from "./phrases.ts";
 import type {
@@ -291,8 +291,9 @@ export function handedPieceProcess(input: {
   readonly working: boolean | null;
 }): PieceProcess {
   const { task, crew } = input;
+  const reading = crewRunRead(crew);
   const moment = handedPieceMoment(task, {
-    stopped: crew?.run?.state === "stopped",
+    stopped: reading.stopped,
     heldForUpdate: input.heldForUpdate,
     working: input.working,
   });
@@ -305,11 +306,10 @@ export function handedPieceProcess(input: {
         : Number.NaN;
   const tookMs = until - started;
   const review =
-    crew === null || moment !== "review" ? null : crewPieceReview(task, crew, input.mate);
+    crew === null || moment !== "review" ? null : crewPieceReview(task, crew, input.mate, reading);
   const judge = crew?.crewmates.find((crewmate) => crewmate.handle === review?.handle);
   // A lead is woken only while its run is on: a piece it is not at then is the owner's to accept.
-  const leftToOwner =
-    judge?.kind === "lead" && review?.now === false && !crewRunGoesOn(crew?.run ?? null);
+  const leftToOwner = judge?.kind === "lead" && review?.now === false && !reading.busy;
   const reviewer = leftToOwner ? undefined : judge;
   return {
     process: "piece",
@@ -350,7 +350,7 @@ export function crewAcceptWaits(
       ? { disabled: false, line: "Another git step held the code. Press again." }
       : null;
   const builder = snapshot.crewmates.find((mate) => mate.handle === task.owner);
-  const review = () => crewPieceReview(task, snapshot, mateName)?.words;
+  const review = () => crewPieceReview(task, snapshot, mateName, crewRunRead(snapshot))?.words;
   if (accept === undefined) {
     if ((task.reviewing ?? []).length > 0) {
       const line = review();

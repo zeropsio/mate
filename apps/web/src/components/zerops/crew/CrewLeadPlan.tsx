@@ -13,7 +13,7 @@
  * viewer who may not run what a press reaches (D6, `crewPlanLocks`) reads the
  * plan without it.
  */
-import { crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   CREW_PLAN_LINES,
   CREW_PLAN_VERBS,
@@ -83,11 +83,10 @@ function crewPlanPresses(input: {
   const { snapshot, plan, openRunDialog } = input;
   const { press, pressing } = input.act;
   const taskIds = plan.rows.map((row) => row.taskId);
-  const run = snapshot.run;
+  const { run } = snapshot;
+  const reading = crewRunRead(snapshot);
   const accept = crewPlanCommand("planAccept", taskIds);
-  const phase = run === null ? null : crewRunPhase(run);
-  const running = phase === "running" || phase === "finishing";
-  const locks = crewPlanLocks(run, taskIds, input.access);
+  const locks = crewPlanLocks(run, reading, taskIds, input.access);
   const discard = crewPlanCommand("planDiscard", taskIds);
   const workingOf = (command: typeof accept): CrewPlanWorking | null =>
     pressing === null || command === null || pressing.key !== crewCommandKey(command)
@@ -97,10 +96,10 @@ function crewPlanPresses(input: {
     starting: workingOf(accept),
     dropping: workingOf(discard),
     start:
-      locks.start !== null
+      !reading.known || reading.phase === "starting" || locks.start !== null
         ? null
         : () => {
-            const start = crewPlanStart(run, taskIds);
+            const start = crewPlanStart(run, reading, taskIds);
             if (start === null) return;
             if (start.kind === "dialog") {
               const after = start.after;
@@ -114,7 +113,7 @@ function crewPlanPresses(input: {
           },
     // How a run works is chosen as it starts: a run on, paused or not, is not started again.
     change:
-      running || phase === "paused" || accept === null || locks.change !== null
+      reading.open || accept === null || locks.change !== null
         ? null
         : () => openRunDialog({ after: null, press: (begun) => press(accept, [begun]) }),
     drop:

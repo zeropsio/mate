@@ -50,7 +50,6 @@ interface RecordKind {
   readonly producers?: ReadonlySet<string>;
 }
 
-// State is a generic name. Restrict it to identifiable Change reads.
 const CHANGE: RecordKind = {
   name: /^(?:change|pull|[\w$]+Change)$/u,
   collection: /^(?:changes|pulls|pullRequests|[\w$]+Changes)$/u,
@@ -96,7 +95,6 @@ const CREW_DIGEST: RecordKind = {
 };
 // The generic names an input field may have, and the records a read of one must identify.
 const GENERIC_FIELDS: ReadonlyMap<string, ReadonlyArray<RecordKind>> = new Map([
-  ["state", [CHANGE]],
   ["failed", [WORK]],
   // A release, a place and a crew run have a standing too: only a change's or a work's is HQ's.
   ["standing", [CHANGE, WORK]],
@@ -400,12 +398,24 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
       const readInput = (node: ESTree.Node, read: { row: OwnerRow; input: string } | undefined) => {
         if (read !== undefined) report(node, "input", read.input, read.row, read.input);
       };
+      const crewSource = /(?:crew|BuilderPieceRow)/iu.test(path);
+      const crewRun: RecordKind = {
+        name: crewSource ? /^(?:run|ownRun)$/u : /^(?!)$/u,
+        collection: crewSource ? /^runs$/u : /^(?!)$/u,
+        types: new Set(["CrewRun"]),
+      };
       const readField = (
         node: ESTree.Node,
         field: string | undefined,
         record: (kind: RecordKind) => boolean,
       ) => {
         if (field === undefined) return;
+        // State is a generic name: only an identifiable Change's or crew run's is read.
+        if (field === "state") {
+          if (record(CHANGE)) readInput(node, view.fields.get("HqChange.state"));
+          else if (record(crewRun)) readInput(node, view.fields.get("CrewRun.state"));
+          return;
+        }
         const kinds = GENERIC_FIELDS.get(field);
         if (kinds !== undefined && !kinds.some(record)) return;
         readInput(node, view.fields.get(field));

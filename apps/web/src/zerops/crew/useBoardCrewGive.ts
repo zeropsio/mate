@@ -3,7 +3,7 @@
  * so the row and its panel show the same progress or refusal.
  */
 import { crewMetered, type CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
-import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   crewCopies,
   crewTabLine,
@@ -66,7 +66,7 @@ export function useBoardTakeCrews(
             line: crewTabLine({
               mode: "shown",
               seats: snapshot.crewmates,
-              atWork: crewRunActive(snapshot.run) || snapshot.starting !== undefined,
+              atWork: crewRunRead(snapshot).open,
               upNext: snapshot.upNext === undefined ? undefined : (snapshot.upNext.task ?? null),
               copies: crewCopies(snapshot.crewmates),
               crewId,

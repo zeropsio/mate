@@ -34,7 +34,7 @@ import type {
 import type { ThreadStatus } from "@t3tools/shared/threadStatus";
 
 import type { Known } from "../knowledge/known.ts";
-import { crewPersonLands } from "../crew/phrases.ts";
+import { crewRunRead } from "../crew/crewRunStanding.ts";
 
 interface CrewShellInput {
   readonly id: ThreadId;
@@ -100,7 +100,7 @@ export interface CrewView<S extends CrewShellInput = CrewShellInput> {
   /** The lead first, then in the crew home's order. */
   readonly crewmates: ReadonlyArray<CrewmateView<S>>;
   readonly lead: CrewmateView<S> | null;
-  /** Finished work waits for your review (`crewPersonLands`). */
+  /** Finished work waits for your review. */
   readonly personLands: boolean;
   /** Every task but a dropped one, in the snapshot's order. */
   readonly tasks: ReadonlyArray<CrewTaskView<S>>;
@@ -153,7 +153,7 @@ export function deriveCrewView<S extends CrewShellInput>(
   );
   const byHandle = new Map(crewmates.map((row) => [row.crewmate.handle, row]));
   const lead = crewmates.find((row) => row.crewmate.kind === "lead") ?? null;
-  const personLands = crewPersonLands(snapshot.run);
+  const personLands = crewRunRead(snapshot).landing === "person";
 
   const tasks = snapshot.board.tasks.flatMap((task): ReadonlyArray<CrewTaskView<S>> =>
     task.state === "discarded" ? [] : [{ task, owner: byHandle.get(task.owner) ?? null }],

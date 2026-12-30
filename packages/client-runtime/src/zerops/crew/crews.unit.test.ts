@@ -91,7 +91,7 @@ it("CA-ASKCREW: A crew ask's card offers a standing crew only where its fence na
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crews.ts | return crewRunActive(run) && run.from?.task === taskId ? { kind: "run", runId: run.id } : null; → return crewRunActive(run) ? { kind: "run", runId: run.id } : null;
+// witness: packages/client-runtime/src/zerops/crew/crews.ts | return run?.from?.task === taskId ? { kind: "run", runId: run.id } : null; → return run !== null ? { kind: "run", runId: run.id } : null;
 it("CA55: A crew holds a Board task up next while its start up next is for it, and by its run while that run is on and is for it; a run that ended, or a start or run for another task, holds nothing; breaks: undoing a refused Give stops another task's run, or Put back leaves a crew to start a task no longer on its Mate", () => {
   const fixture = crewSnapshotFixture();
   const working = crewSnapshotFixture({
@@ -144,7 +144,7 @@ it("CA72: A crew made without a name is called Crew, and the Mate's next ones Cr
   ]).toEqual(["Crew", "Crew", "Crew 2", "Crew 3", "Crew"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crews.ts | const working = crews.find((other) => crewRunActive(other.run)); → const working = crews.find((other) => other.run !== null);
+// witness: packages/client-runtime/src/zerops/crew/crews.ts | const working = crews.find((other) => crewRunRead(other).open); → const working = crews.find((other) => other.run !== null);
 it("CA-ON-TASK: A Board task names the crew of its Mate that holds it: the crew whose run is on and works it, with the first thing it waits on the reader for, a finished piece as its builder's work to accept; or the crew it waits up next in, behind the crew of the Mate at work, none once no run is on; a task no crew holds names none; breaks: the Board row and the chat's Up next row say Up next without the crew, or name a crew whose run ended as the one it waits behind", () => {
   const fixture = crewSnapshotFixture();
   const run = fixture.run!;

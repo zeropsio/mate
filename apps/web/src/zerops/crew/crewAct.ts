@@ -13,7 +13,7 @@
  * @module zerops/crew/crewAct
  */
 import type { ActState } from "@t3tools/client-runtime/data";
-import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewRunRead } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_PRESS_WORKING } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCommand, CrewSnapshot } from "@t3tools/contracts";
 import { create } from "zustand";
@@ -98,8 +98,10 @@ export function crewPressShown(
     }
     case "stop": {
       if (snapshot === null) return false;
-      const { run = null, starting } = snapshot;
-      return starting?.run !== command.runId && !(run?.id === command.runId && crewRunActive(run));
+      return (
+        snapshot.starting?.run !== command.runId &&
+        crewRunRead(snapshot).active?.id !== command.runId
+      );
     }
     default:
       return true;

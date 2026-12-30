@@ -20,7 +20,7 @@ import { CREW_BROKE_WORDS } from "./phrases.ts";
 /** What an older Mate's frame leaves to tell a piece's standing by. */
 export interface CrewStandsBy {
   readonly needs: ReadonlyArray<CrewAttention>;
-  readonly run: Pick<CrewRun, "state" | "options"> | null;
+  readonly run: { readonly busy: boolean; readonly landing: CrewRun["options"]["landing"] };
   readonly working: ReadonlySet<string>;
 }
 
@@ -62,8 +62,8 @@ function standsOfOlder(task: CrewTask, { needs, run, working }: CrewStandsBy): C
       if (crewLeadJudges(task, run, needs)) return "lead-reviews";
       if (at === "waiting-on-you") return "review";
       const itself =
-        run?.options.landing === "check" ||
-        (run?.options.landing === "lead" && at === "ready" && !has("ready-to-land"));
+        run.landing === "check" ||
+        (run.landing === "lead" && at === "ready" && !has("ready-to-land"));
       return itself ? "checking" : "review";
     }
     case "working":
@@ -75,15 +75,6 @@ function standsOfOlder(task: CrewTask, { needs, run, working }: CrewStandsBy): C
 }
 
 /**
- * Whether a run goes on by itself: at work, or its work on the way into its Draft, where a refused
- * push has it work on. Its lead's part and its clock hold through both.
- */
-export const crewRunGoesOn = <Run extends Pick<CrewRun, "state">>(
-  run: Run | null,
-): run is Run & { readonly state: "running" | "finishing" } =>
-  run?.state === "running" || run?.state === "finishing";
-
-/**
  * Whether a built piece is its lead's to judge, so its Accept is not asked of the person: its run is
  * on and gives its reviews to the lead (`landing`), and the Mate has not passed it on to the person,
  * which it does once the lead leaves it unattended (its `review-wait` row). The person may still
@@ -91,13 +82,13 @@ export const crewRunGoesOn = <Run extends Pick<CrewRun, "state">>(
  */
 export function crewLeadJudges(
   task: Pick<CrewTask, "id" | "state">,
-  run: Pick<CrewRun, "state" | "options"> | null,
+  run: CrewStandsBy["run"],
   attention: ReadonlyArray<Pick<CrewAttention, "kind" | "taskId">>,
 ): boolean {
   return (
     task.state === "review" &&
-    crewRunGoesOn(run) &&
-    run.options.landing === "lead" &&
+    run.busy &&
+    run.landing === "lead" &&
     !attention.some((need) => need.kind === "review-wait" && need.taskId === task.id)
   );
 }

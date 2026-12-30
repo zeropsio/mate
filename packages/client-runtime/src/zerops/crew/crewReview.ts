@@ -4,7 +4,7 @@
  */
 import type { CrewSnapshot, CrewTask, Crewmate } from "@t3tools/contracts";
 
-import { crewPieceStands, crewWaitsFor } from "./crewPieceStands.ts";
+import { type CrewStandsBy, crewPieceStands, crewWaitsFor } from "./crewPieceStands.ts";
 import { CREW_REVIEW_WORDS } from "./phrases.ts";
 
 /** Where one judge is with the piece, in the order a piece with several says them. */
@@ -38,6 +38,7 @@ export function crewPieceReview(
   task: CrewTask,
   snapshot: CrewReviewSnapshot,
   mateName: string,
+  run: CrewStandsBy["run"],
 ): CrewPieceReview | null {
   const { crewmates, pulse } = snapshot;
   const lead = crewmates.find((mate) => mate.kind === "lead");
@@ -45,7 +46,7 @@ export function crewPieceReview(
   const inTurn = pulse === undefined || pulse.kind === "unknown" ? null : new Set(pulse.who);
   const by = {
     needs: snapshot.attention,
-    run: snapshot.run,
+    run,
     working: inTurn ?? new Set(crewmates.map((mate) => mate.handle)),
   };
   const judges = [...new Set(task.reviewing)].map(reviewerAt);
