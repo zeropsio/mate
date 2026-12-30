@@ -36,6 +36,16 @@ const SMOOTH = 0.002;
 const STRICT = 7;
 /** How far (a share of the tip) a textured pixel looks for smooth ground to read the blemish from. */
 const REACH = 20;
+/** Coarse light changing by this much (against itself) across a blur's width is an edge. */
+const EDGE = 0.12;
+/** How much a textured pixel's own reading of the shade counts against a smooth one's. */
+const TEXTURED_SAY = 0.2;
+/** A fitted shade whose samples stray from it by more than this share of its depth is no dust. */
+const MISFIT = 0.35;
+/** How much more (of the light) the fitted shade may lift than the hue reading does. */
+const LIFT_MARGIN = 0.03;
+/** The share of the place that must be smooth ground, off any edge, to fit one shade from it. */
+const READ_SHADE = 0.15;
 /** How far apart two hues (red and green shares of the light) may be to be the same stuff. */
 const HUE_SPREAD = 0.0004;
 
@@ -455,14 +465,42 @@ function lightOnly(
     const fromSmooth = spreadSure[k]! > 1e-4 ? spreadDim[k]! / spreadSure[k]! : 1;
     smooth[k] = fromSmooth * trust + own[k]! * (1 - trust);
   }
+  // Two ways, because each fails where the other holds. Reading the shade pixel by pixel from
+  // ring pixels of like hue is right on textured ground with no smooth ground to read a shade from
+  // (bark, needles), but at an edge a pixel is half one ground and half the other and is divided
+  // by the wrong thing (dots along an arm, a glow on sky beside bark). Dust is one smooth shade over
+  // the whole place: where enough of the place is smooth ground off any edge, that one shade is
+  // fitted from it and every pixel lifted by it, edges and bark alike. One question decides.
+  const edgeAt = (x: number, y: number) => {
+    const xl = Math.max(0, x - r),
+      xr = Math.min(bw - 1, x + r),
+      yu = Math.max(0, y - r),
+      yd = Math.min(bh - 1, y + r);
+    return (
+      (Math.abs(light[y * bw + xr]! - light[y * bw + xl]!) +
+        Math.abs(light[yd * bw + x]! - light[yu * bw + x]!)) /
+        (light[y * bw + x]! + 3) >=
+      EDGE
+    );
+  };
+  const shade = shadeOfPlace();
   const out = pixels.slice();
   for (let y = 0; y < bh; y++)
     for (let x = 0; x < bw; x++) {
       const k = y * bw + x,
         i = at(x, y);
       if (!hole[i]) continue;
-      const f = Math.max(0.2, Math.min(1, smooth[k]!));
-      const t = textured[k]!;
+      // The fitted shade lifts no more than the hue reading does, and a little: soft structure of
+      // the ground inside the place (a wave's darker side) is not taken for dust.
+      const f = Math.max(
+        0.2,
+        Math.min(1, shade ? Math.max(shade(x, y), smooth[k]! - LIFT_MARGIN) : smooth[k]!),
+      );
+      // With one shade fitted, every pixel is lifted by it; the fill stays only where the hue
+      // reading leaves smooth ground to it.
+      // At an edge a pixel is half one ground, half the other: a fill from ring pixels of a hue
+      // between them comes out as a dot, so there it is only lifted.
+      const t = shade || edgeAt(x, y) ? 1 : textured[k]!;
       const gain = Math.min(
         1.6,
         Math.max(1, (fill[k * 3]! + fill[k * 3 + 1]! + fill[k * 3 + 2]! + 3) / light[k]!),
@@ -487,6 +525,166 @@ function lightOnly(
       }
     }
   return out;
+
+  /**
+   * The one question: is enough of the place smooth ground, off any edge, to read one shade from
+   * (and not all of it, which the fill takes)? Then that shade, fitted; else null: the hue reading.
+   */
+  function shadeOfPlace(): ((x: number, y: number) => number) | null {
+    const samples: Array<{ x: number; y: number; s: number; w: number }> = [];
+    let smoothOff = 0,
+      smoothAll = 0,
+      count = 0;
+    for (let y = 0; y < bh; y++)
+      for (let x = 0; x < bw; x++) {
+        const k = y * bw + x;
+        if (!hole[at(x, y)]) continue;
+        count++;
+        const isSmooth = textured[k]! < 0.2;
+        if (isSmooth) smoothAll++;
+        const edge = edgeAt(x, y);
+        if (isSmooth && !edge) smoothOff++;
+        if (edge || (x % step) + (y % step) !== 0) continue;
+        if (isSmooth)
+          samples.push({
+            x,
+            y,
+            s: Math.min(1, light[k]! / (fill[k * 3]! + fill[k * 3 + 1]! + fill[k * 3 + 2]! + 3)),
+            w: 1,
+          });
+        else samples.push({ x, y, s: dim[k]!, w: TEXTURED_SAY });
+      }
+    if (smoothAll >= 0.97 * count || smoothOff < READ_SHADE * count) return null;
+    for (const j of ring)
+      if ((j % bw) % (2 * step) === 0 && ((j / bw) | 0) % (2 * step) === 0)
+        samples.push({ x: j % bw, y: (j / bw) | 0, s: 1, w: 1 });
+    return fitShade(samples);
+  }
+}
+
+/**
+ * One soft shade fitted to samples of how much light is left (1: none taken): 1 − depth · a
+ * Gaussian ellipse (middle, the three numbers of its shape). Started from the samples' moments,
+ * then refined by Gauss–Newton, samples far off the fit left out on the way. Null when the shade
+ * explains the samples badly: then it is no dust.
+ */
+function fitShade(
+  samples: ReadonlyArray<{
+    readonly x: number;
+    readonly y: number;
+    readonly s: number;
+    readonly w: number;
+  }>,
+): ((x: number, y: number) => number) | null {
+  if (samples.length < 12) return null;
+  let sw = 0,
+    mx = 0,
+    my = 0;
+  for (const p of samples) {
+    const w = Math.max(0, 1 - p.s) * p.w;
+    sw += w;
+    mx += w * p.x;
+    my += w * p.y;
+  }
+  if (sw <= 1e-6) return () => 1;
+  mx /= sw;
+  my /= sw;
+  let cxx = 0,
+    cxy = 0,
+    cyy = 0,
+    deepest = 0;
+  for (const p of samples) {
+    const w = Math.max(0, 1 - p.s) * p.w;
+    cxx += w * (p.x - mx) ** 2;
+    cxy += w * (p.x - mx) * (p.y - my);
+    cyy += w * (p.y - my) ** 2;
+    if (p.w >= 1) deepest = Math.max(deepest, 1 - p.s);
+  }
+  cxx = Math.max(1, cxx / sw);
+  cyy = Math.max(1, cyy / sw);
+  cxy /= sw;
+  // The shape as the inverse covariance (a, b, c): exp(-(a dx² + 2b dx dy + c dy²) / 2).
+  const det = cxx * cyy - cxy * cxy;
+  let q = [mx, my, cyy / det, -cxy / det, cxx / det, deepest || 0.1];
+  const model = (v: ReadonlyArray<number>, x: number, y: number) => {
+    const dx = x - v[0]!,
+      dy = y - v[1]!;
+    const e = v[2]! * dx * dx + 2 * v[3]! * dx * dy + v[4]! * dy * dy;
+    return 1 - v[5]! * Math.exp(-e / 2);
+  };
+  let kept = samples.slice();
+  for (let round = 0; round < 3; round++) {
+    for (let it = 0; it < 12; it++) {
+      // Gauss–Newton on six numbers, by finite differences.
+      const n = 6;
+      const jtj = new Float64Array(n * n),
+        jtr = new Float64Array(n);
+      for (const p of kept) {
+        const r0 = p.s - model(q, p.x, p.y);
+        const g = new Float64Array(n);
+        for (let i = 0; i < n; i++) {
+          const hstep = i < 2 ? 0.5 : i < 5 ? Math.abs(q[i]!) * 0.01 + 1e-6 : 0.005;
+          const v = q.slice();
+          v[i]! += hstep;
+          g[i] = (model(v, p.x, p.y) - model(q, p.x, p.y)) / hstep;
+        }
+        for (let i = 0; i < n; i++) {
+          jtr[i]! += p.w * g[i]! * r0;
+          for (let j = 0; j < n; j++) jtj[i * n + j]! += p.w * g[i]! * g[j]!;
+        }
+      }
+      for (let i = 0; i < n; i++) jtj[i * n + i]! *= 1.01 + 1e-9;
+      const d = solve(jtj, jtr, n);
+      if (!d) break;
+      const next = q.map((v, i) => v + d[i]!);
+      // The shape must stay an ellipse, the depth a darkening.
+      if (next[2]! <= 0 || next[4]! <= 0 || next[2]! * next[4]! <= next[3]! ** 2) break;
+      next[5] = Math.min(0.9, Math.max(0, next[5]!));
+      q = next;
+    }
+    // Samples far off the fit (an edge's last pixels, a speck) are left out, and it is fitted again.
+    const off = kept.map((p) => Math.abs(p.s - model(q, p.x, p.y)));
+    const sorted = off.slice().sort((x, y) => x - y);
+    const mad = sorted[Math.floor(sorted.length / 2)]! * 1.4826 + 1e-4;
+    kept = kept.filter((_, i) => off[i]! <= 3 * mad);
+    if (kept.length < 12) return null;
+  }
+  const depth = q[5]!;
+  if (depth < 0.01) return () => 1;
+  let rms = 0,
+    weight = 0;
+  for (const p of kept) {
+    rms += p.w * (p.s - model(q, p.x, p.y)) ** 2;
+    weight += p.w;
+  }
+  rms = Math.sqrt(rms / weight);
+  if (rms > MISFIT * depth) return null;
+  return (x, y) => model(q, x, y);
+}
+
+/** a · x = b for a small n × n system (Gaussian elimination); null when singular. */
+function solve(a: Float64Array, b: Float64Array, n: number): Float64Array | null {
+  const m = a.slice(),
+    v = b.slice();
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(m[r * n + c]!) > Math.abs(m[p * n + c]!)) p = r;
+    if (Math.abs(m[p * n + c]!) < 1e-12) return null;
+    for (let k = 0; k < n; k++) [m[c * n + k], m[p * n + k]] = [m[p * n + k]!, m[c * n + k]!];
+    [v[c], v[p]] = [v[p]!, v[c]!];
+    for (let r = c + 1; r < n; r++) {
+      const f = m[r * n + c]! / m[c * n + c]!;
+      for (let k = c; k < n; k++) m[r * n + k]! -= f * m[c * n + k]!;
+      v[r]! -= f * v[c]!;
+    }
+  }
+  const x = new Float64Array(n);
+  for (let r = n - 1; r >= 0; r--) {
+    let t = v[r]!;
+    for (let k = r + 1; k < n; k++) t -= m[r * n + k]! * x[k]!;
+    x[r] = t / m[r * n + r]!;
+  }
+  return x;
 }
 
 /** The mean over a (2r + 1) window along rows, then along columns, edges held. */
