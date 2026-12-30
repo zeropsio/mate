@@ -2,9 +2,9 @@ import { expect, it } from "vite-plus/test";
 
 import { gitEnvironment } from "../../data/__fixtures__/hqWire.ts";
 import { briefJobs } from "../../data/families/hqAppDeliveries.ts";
+import { deployStand } from "./deployEnd.ts";
 import {
   type HqJob,
-  jobFailed,
   jobInFlight,
   jobsByService,
   readNavigationEnvironments,
@@ -73,15 +73,15 @@ it("HQE-NEWWORD: A deploy in words newer than this build leaves its environment 
   const read = jobsByService({ jobs: briefJobs(environments[0]!) as ReadonlyArray<HqJob> });
   const held = read.get("web")!;
   expect(held.latest).toMatchObject({ state: "unknown", cause: "unknown", deployKey: "unknown" });
-  expect([jobInFlight(held.latest), jobFailed(held.latest), held.live?.id]).toEqual([
+  expect([jobInFlight(held.latest), deployStand(held.latest), held.live?.id]).toEqual([
     false,
-    false,
+    "unknown",
     "3",
   ]);
   expect(read.get("api")?.latest.state).toBe("live");
 });
 
-// witness: packages/client-runtime/src/zerops/hq/environments.ts | (job.state === "unresolved" && job.verifiedVersionId != null) → false
+// witness: packages/client-runtime/src/zerops/hq/deployEnd.ts | job.verifiedVersionId != null ? "live" : "unknown" → "unknown"
 it("HQE-RUNS-UNSETTLED: A deploy whose subdomain alone stayed unresolved is the code its service runs, one HQ never saw run is not; breaks: the Stage's page and the release review name the code before it", () => {
   const web = { ...job, service: "web", endedAt: "2026-12-19T10:05:00Z" } as const;
   const unseen: HqJob = { ...web, id: "10", state: "unresolved", verifiedVersionId: null };

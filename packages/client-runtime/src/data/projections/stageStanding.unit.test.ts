@@ -163,7 +163,7 @@ it("PJ-STAGEONEANSWER: The place, the project, the change and the release sheet 
       place: others.length === 0 ? undefined : otherVersionWords(others),
       project: said(flow)[0],
       change:
-        change === undefined
+        change === undefined || change.kind === "not-known"
           ? undefined
           : buildWords({ place: "stage", title: "Ship it", state: change }).title,
       release: releaseReview({

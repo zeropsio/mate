@@ -337,6 +337,7 @@ it("ZV-LEFT-UNRESOLVED: A deploy HQ could not follow, of a commit its Stage has 
   } as const;
   const age = () => "1 min ago";
   expect(jobOf(job, age)?.redeploy).toBeDefined();
+  expect(jobOf({ ...job, verifiedVersionId: "v1" }, age)).toBeUndefined();
   expect(jobOf(job, age, true)).toMatchObject({ state: "unresolved" });
   expect(jobOf(job, age, true)?.redeploy).toBeUndefined();
 });

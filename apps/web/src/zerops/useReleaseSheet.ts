@@ -1090,6 +1090,7 @@ export function useReleaseSheetData({
                   {
                     service: job.service,
                     state: job.state,
+                    verifiedVersionId: job.verifiedVersionId,
                     reason: job.reason,
                     processId: job.processId,
                     appVersionId: job.appVersionId,
@@ -1107,6 +1108,7 @@ export function useReleaseSheetData({
         ...jobs.map(({ service, job }) => ({
           service,
           state: job.state,
+          verifiedVersionId: job.verifiedVersionId ?? null,
           reason: job.reason?.trim() || undefined,
           ...(job.deployKey === undefined ? {} : { deployKey: job.deployKey }),
           at: job.at,
@@ -1122,6 +1124,7 @@ export function useReleaseSheetData({
           .map((job) => ({
             service: job.service,
             state: job.state,
+            verifiedVersionId: job.verifiedVersionId ?? null,
             reason: job.reason?.trim() || undefined,
             at: undefined,
             endedAt: null,
@@ -1266,6 +1269,7 @@ const NO_JOBS: ReadonlyArray<{ readonly service: string; readonly job: HqJob }> 
 const NO_ANSWERED: ReadonlyArray<{
   readonly service: string;
   readonly state: HqJob["state"];
+  readonly verifiedVersionId: HqJob["verifiedVersionId"];
   readonly reason: string | null;
   readonly processId: string | null;
   readonly appVersionId: string | null | undefined;

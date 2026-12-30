@@ -8,7 +8,8 @@
  */
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 
-import { type HqJob, jobFailed } from "../hq/environments.ts";
+import { deployStand } from "../hq/deployEnd.ts";
+import type { HqJob } from "../hq/environments.ts";
 import { stopKeyGap } from "./stopDetail.ts";
 
 /** HQ's cause of a deploy job's ending: its finding's code (`deploy_<state>`) on that job. */
@@ -29,7 +30,11 @@ export const DEPLOY_NOT_BUILT = "deploy_not_built";
  * going live. Its id is the job HQ's finding (`deployCauseOf`) and *Run again* are read for.
  */
 export function releaseFailedJob(jobs: ReadonlyArray<HqJob> | undefined): HqJob | undefined {
-  return jobs?.find((job) => job.kind === "deploy" && jobFailed(job));
+  return jobs?.find((job) => {
+    if (job.kind !== "deploy") return false;
+    const stand = deployStand(job);
+    return stand === "failed" || stand === "refused";
+  });
 }
 
 /** One press of a failed deploy's way out, by its act and how loud it is drawn. */

@@ -1882,16 +1882,21 @@ function releaseStepViews(
         );
   const rest = release.steps.map((fact): ProcessStepView => {
     const time = fact.at === null ? undefined : reader.clock(fact.at);
+    if (fact.state === "failed" && release.unknown === true)
+      return step(fact.name, "waiting", RELEASE_STATUS_UNKNOWN, {
+        cause: release.cause,
+        time,
+        ...(release.failedYours === true ? { asks: true } : {}),
+        presses: release.failedReads ?? [],
+      });
     const act =
-      fact.state === "failed" && release.unknown === true
-        ? RELEASE_STATUS_UNKNOWN
-        : fact.name !== "live"
-          ? rolloutStepAct(fact.name, fact.state, release.finding)
-          : fact.state === "failed"
-            ? PROCESS_STEP.notLive
-            : release.frontDoor === undefined || release.frontDoor.open
-              ? PROCESS_STEP.liveAt(release.frontDoor?.host)
-              : PROCESS_STEP.opensAt(release.frontDoor.host, release.frontDoor.part);
+      fact.name !== "live"
+        ? rolloutStepAct(fact.name, fact.state, release.finding)
+        : fact.state === "failed"
+          ? PROCESS_STEP.notLive
+          : release.frontDoor === undefined || release.frontDoor.open
+            ? PROCESS_STEP.liveAt(release.frontDoor?.host)
+            : PROCESS_STEP.opensAt(release.frontDoor.host, release.frontDoor.part);
     if (fact.state === "failed") {
       // The reader's own step where the surface offers them a way out: its presses stand on it.
       if (release.failedYours === true)
@@ -1927,7 +1932,8 @@ function releaseStepViews(
   });
   if (rest.length > 0) return [first, ...rest];
   // HQ gives no steps of an older release: how it did not go live stands alone.
-  if (release.unknown === true) return [first, step("ended", "waiting", RELEASE_STATUS_UNKNOWN)];
+  if (release.unknown === true)
+    return [first, step("ended", "waiting", RELEASE_STATUS_UNKNOWN, { cause: release.cause })];
   return release.at === "failed"
     ? [first, step("ended", "failed", PROCESS_STEP.notLive, { cause: release.cause })]
     : [first];

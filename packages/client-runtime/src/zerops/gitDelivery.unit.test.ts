@@ -5,6 +5,7 @@ import type { HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
 
 import { type GitDeliveryEnvironment, gitDeliveryOf } from "./gitDelivery.ts";
+import { stageLine } from "./work/stageLine.ts";
 
 const SHA = "c".repeat(40);
 const BEFORE = "d".repeat(40);
@@ -127,4 +128,60 @@ it("ZV-GIT-STAGE-REMOTES: A Git Stage waits only for the repositories HQ says it
     delivers: read([{ repo: "api", url: remote.url }]),
     unread: read(undefined)[0],
   }).toEqual({ delivers: ["pushed", 1, 1, false], unread: "checking" });
+});
+
+// witness: packages/client-runtime/src/zerops/gitDelivery.ts | job.state === "unresolved" && job.endedAt === null → false
+it("ZV-GIT-PUSH-OPEN: A push whose branch HQ still reads is on its way, and one that ended unresolved is not known and alone may be pushed again; breaks: a person pushes again while HQ is finding out, and HQ refuses it", () => {
+  const read = (endedAt: string | null) => {
+    const sent = pushed("api", "v2.0.0");
+    const { confirmed: _, ...evidence } = sent.evidence!;
+    const lost: HqPushNavigationJob = {
+      ...sent,
+      state: "unresolved",
+      endedAt,
+      evidence: {
+        ...evidence,
+        attempt: { ...evidence.attempt!, phase: "recovering" },
+        nextAction: "Check main.",
+      },
+    };
+    const stage = gitDeliveryOf(
+      { ...environment([lost]), tier: "stage", remotes: [{ repo: "api", url: remote.url }] },
+      { repos: [{ name: "api", remote, mainHead: SHA } as unknown as RepoListEntry] },
+    )!;
+    const pushes = stage.repositories.flatMap(({ job }) => (job === undefined ? [] : [job]));
+    const board = stageLine(
+      {
+        kind: "git",
+        place: releaseTarget.environmentId,
+        branch: "main",
+        pushes,
+        complete: true,
+        coversRelease: true,
+      },
+      { kind: "board", canAdd: true },
+    );
+    const production = gitDeliveryOf(environment([lost]), { releases: [release] })!;
+    return {
+      stage: stage.line,
+      production: production.line,
+      blocked: production.blocked,
+      board: board?.text,
+      again: board?.retryRepo,
+    };
+  };
+  expect(read(null)).toEqual({
+    stage: "Pushing ccccccc…",
+    production: "Pushing v2.0.0…",
+    blocked: true,
+    board: "Pushing main to main.",
+    again: undefined,
+  });
+  expect(read(AT)).toEqual({
+    stage: "It isn’t known whether main took ccccccc. Check main.",
+    production: "It isn’t known whether main took v2.0.0. Check main.",
+    blocked: true,
+    board: "It isn’t known whether main took the push.",
+    again: "api",
+  });
 });

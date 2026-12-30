@@ -199,6 +199,20 @@ it("MN322: The Board marks a failed Stage deploy on its own merged change with i
   if (failure?.kind !== "failed") throw new Error("Missing failed Stage job");
   expect(lines.get(34)?.word?.text).toContain(failure.reason);
   expect(lines.get(34)?.word?.tone).toBe("failed");
+  const unseen = stageLines(
+    boardStageEvidence.environments.map((environment) => ({
+      ...environment,
+      jobs: environment.jobs.map((job) => ({ ...job, state: "unresolved" as const })),
+    })),
+  );
+  for (const number of [31, 32, 33, 34]) {
+    expect(unseen.stages.get(`#${number}`)?.kind).toBe("not-known");
+    expect(unseen.lines.get(number)?.word).toEqual({ text: "Stage status unknown", tone: "quiet" });
+  }
+  expect(taskStageWords({ changeKeys: ["#33"], onStage: true }, unseen.stages)).toEqual({
+    words: "Stage status unknown",
+    failed: false,
+  });
 });
 
 /**

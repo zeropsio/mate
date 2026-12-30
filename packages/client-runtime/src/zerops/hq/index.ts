@@ -32,6 +32,7 @@ export {
   deployNoteSaid,
   type DeployAnswerJob,
 } from "./deployAnswer.ts";
+export { deployStand } from "./deployEnd.ts";
 export {
   followHandedOver,
   keepHandedOver,
@@ -63,7 +64,6 @@ export {
   UNREAD_ENVIRONMENT_LINE,
   unreadEnvironmentsWords,
   type UnreadEnvironment,
-  jobFailed,
   jobInFlight,
   readNavigationEnvironments,
   type HqJob,

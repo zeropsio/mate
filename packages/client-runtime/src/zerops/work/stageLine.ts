@@ -176,7 +176,12 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
     };
   }
   if (unresolved !== undefined)
-    return { ...base, text: `The push to ${branch} isn’t confirmed.`, link: "details" };
+    return {
+      ...base,
+      text: `It isn’t known whether ${branch} took the push.`,
+      link: "details",
+      ...(reader.kind === "board" ? { retryRepo: unresolved.service } : {}),
+    };
   if (pushing)
     return {
       ...base,

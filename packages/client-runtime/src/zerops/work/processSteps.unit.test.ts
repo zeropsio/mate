@@ -490,7 +490,7 @@ it("WSA-NOTKNOWNSTEP: The step a release stopped on says the deploy status is un
     failedYours: false,
   } as const satisfies ReleaseProcess;
   const step = processSteps(release, reader(dana)).steps.find(({ key }) => key === "build");
-  expect(step?.kind === "step" ? step.act : undefined).toBe("Deploy status unknown");
+  expect(step).toMatchObject({ kind: "step", act: "Deploy status unknown", mark: "waiting" });
 });
 
 /** The acts of a release's sheet where HQ gives no steps of it. */
@@ -511,7 +511,7 @@ const actsWithoutSteps = (
     reader(dana),
   ).steps.map((step) => (step.kind === "step" ? step.act : step.kind));
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (release.unknown === true) return → if (false) return
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (release.unknown === true) → if (false)
 it("WSA-NOTKNOWN-NOSTEP: A release whose end HQ cannot tell and whose steps it never recorded says so after its start; breaks: the sheet of an old release says only that it started", () => {
   expect(actsWithoutSteps({ unknown: true })).toEqual(["Release started", "Deploy status unknown"]);
 });

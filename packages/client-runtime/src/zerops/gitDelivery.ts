@@ -5,6 +5,7 @@ import type { HqEnvironmentIdentity, HqEnvironmentTarget } from "@t3tools/shared
 import type { HqGitReleasePreflight, Release, ReleaseRollout } from "@t3tools/shared/hqRelease";
 import type { HqNavigationEnvironment, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqJob } from "./hq/environments.ts";
+import { shortCommit } from "./release.ts";
 
 export interface GitDeliveryEnvironment extends HqEnvironmentIdentity {
   readonly tier: "stage" | "production";
@@ -127,7 +128,14 @@ export function gitDeliveryOf(
 ): GitDelivery | undefined {
   if (environment.target.kind !== "git") return undefined;
   const { target } = environment;
-  const jobs = environment.jobs.filter((job): job is HqPushNavigationJob => job.kind === "push");
+  // HQ still reads the branch of an unresolved push it has not ended: that push is on its way.
+  const jobs = environment.jobs
+    .filter((job): job is HqPushNavigationJob => job.kind === "push")
+    .map((job) =>
+      job.state === "unresolved" && job.endedAt === null
+        ? { ...job, state: "submitting" as const }
+        : job,
+    );
   const belongs = (release: Release) =>
     release.state === "approved" &&
     release.target === "git" &&
@@ -199,7 +207,7 @@ export function gitDeliveryOf(
   }
   const pushed = repositories.filter((repo) => repo.confirmed !== undefined).length;
   const total = repositories.length;
-  // An ended timestamp does not settle an unowned writer or an unresolved hand-over (L3d/e).
+  // A push that ended unresolved still blocks: its commit may be on the branch.
   const blocker =
     jobs.find((job) => job.state === "unresolved") ??
     jobs.find((job) => job.state === "submitting") ??
@@ -248,6 +256,12 @@ export function gitDeliveryOf(
   );
   const version = accepted?.tag;
   const label = version ?? (environment.tier === "stage" ? target.branch : "release");
+  const asked =
+    blocker === undefined
+      ? label
+      : environment.tier === "stage"
+        ? shortCommit(blocker.sha)
+        : blocker.ref;
   const result = repositories
     .filter((repo) => repo.confirmed === undefined)
     .map((repo) => `${repo.repo}: ${repo.reason ?? repo.state}`)
@@ -260,13 +274,13 @@ export function gitDeliveryOf(
           ? "Not released yet"
           : "Nothing pushed yet · pushes on the next merge"
         : standing === "pushing"
-          ? `Pushing ${active?.ref ?? queued?.ref ?? label}…`
+          ? `Pushing ${asked}…`
           : standing === "pushed"
             ? `Pushed ${label}`
             : standing === "partly"
               ? `Pushed ${pushed} of ${total}: ${result}`
               : standing === "unresolved"
-                ? `Mate couldn't confirm the push of ${active?.ref ?? label}. ${blocker?.evidence?.nextAction ?? "Check the remote branch."}`
+                ? `It isn’t known whether ${target.branch} took ${asked}. ${blocker?.evidence?.nextAction ?? "Check the remote branch."}`
                 : `${label} wasn't pushed: ${result}`;
   const refusal = facts.repos?.find(
     (repo) => repo.remote?.invalidSince != null && delivers?.has(repo.name) !== false,

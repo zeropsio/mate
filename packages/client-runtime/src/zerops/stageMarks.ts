@@ -1,6 +1,6 @@
 /**
- * Where one merged change stands on the stages, from HQ's deploys: running there, deploying, or
- * failed. A live deploy Zerops is not read as running only went there. A place's Stage standing and the release's marks are the Stage standing owner's
+ * Where one merged change stands on the stages, from HQ's deploys: running there, deploying,
+ * failed, or not known. A live deploy Zerops is not read as running only went there. A place's Stage standing and the release's marks are the Stage standing owner's
  * (`data/projections/stageStanding.ts`).
  *
  * Shas compare whole: never by a prefix.
@@ -11,6 +11,7 @@
  */
 
 import type { BuildState } from "./buildWords.ts";
+import { deployStand } from "./hq/deployEnd.ts";
 import {
   jobsByService,
   standingJobs,
@@ -30,13 +31,20 @@ export function sameSha(left: string | undefined, right: string | undefined): bo
   );
 }
 
-export type ChangeStageState = Exclude<BuildState, { readonly kind: "stopped" }> & {
-  readonly job: HqJob;
-};
+export type ChangeStageState = (
+  | Exclude<BuildState, { readonly kind: "stopped" }>
+  | { readonly kind: "not-known" }
+) & { readonly job: HqJob };
 
 const SKIPPED_AFTER_FAILURE = "its deploy failed; Run again to retry";
 
-const stagePriority = { live: 0, waiting: 1, building: 2, failed: 3 } as const;
+const stagePriority = {
+  live: 0,
+  waiting: 1,
+  building: 2,
+  "not-known": 3,
+  failed: 4,
+} as const;
 
 function stageJobState(
   latest: HqJob,
@@ -44,20 +52,22 @@ function stageJobState(
   jobs: ReadonlyArray<HqJob>,
 ): ChangeStageState | undefined {
   let job: HqJob | undefined = latest;
-  for (let remaining = jobs.length; job?.state === "superseded" && remaining > 0; remaining--) {
+  for (let remaining = jobs.length; job !== undefined && remaining > 0; remaining--) {
+    if (deployStand(job) !== "gave-way") break;
     const successor: HqJob["supersededBy"] = job.supersededBy;
     // An older replacement is a move back: it does not carry what this deploy did.
     job = jobs.slice(0, jobs.indexOf(job)).find(({ id }) => id === successor);
   }
-  if (job === undefined || job.state === "superseded") return undefined;
+  if (job === undefined) return undefined;
 
   const step = { part, phase: "build" } as const;
-  switch (job.state) {
-    case "queued":
-      return { kind: "waiting", reason: { kind: "queued" }, job };
-    case "submitting":
-    case "building":
-      return { kind: "building", step, job };
+  switch (deployStand(job)) {
+    case "gave-way":
+      return undefined;
+    case "moving":
+      return job.state === "queued"
+        ? { kind: "waiting", reason: { kind: "queued" }, job }
+        : { kind: "building", step, job };
     case "live":
       return { kind: "live", job };
     case "failed":
@@ -71,11 +81,8 @@ function stageJobState(
         reason: job.failedAt === undefined ? job.reason : SKIPPED_AFTER_FAILURE,
         job,
       };
-    case "unresolved":
-      return { kind: "failed", step: { part }, reason: job.reason, job };
-    // Neither running nor failed: the change says nothing of a state this build cannot read.
     case "unknown":
-      return undefined;
+      return { kind: "not-known", job };
   }
 }
 

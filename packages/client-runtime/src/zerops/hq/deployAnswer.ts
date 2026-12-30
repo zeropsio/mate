@@ -11,6 +11,7 @@ import { listWords } from "@t3tools/shared/listWords";
 
 import { formatStorageBytes } from "../gitBrowse/home.ts";
 import { shortCommit } from "../release.ts";
+import { deployStand } from "./deployEnd.ts";
 import type { HqJob } from "./environments.ts";
 import { deployLogTarget, type DeployLogTarget } from "./deployLog.ts";
 
@@ -73,15 +74,6 @@ const subjectOf = (outcome: HqDeployOutcome) =>
     ? listWords(outcome.services ?? []) || "New services"
     : `${outcome.service ?? "A service"}${outcome.sha === null ? "" : ` ${shortCommit(outcome.sha)}`}`;
 
-/** The states a job no longer holds the next one back in. */
-const ENDED: ReadonlySet<HqDeployOutcome["state"]> = new Set([
-  "live",
-  "failed",
-  "refused",
-  "skipped",
-  "superseded",
-]);
-
 const jobText = (
   outcome: HqDeployOutcome,
   answer: HqDeployAnswer,
@@ -89,20 +81,19 @@ const jobText = (
 ): string => {
   const reason = outcome.reason?.trim() || undefined;
   const prefix = subject === "" ? "" : `${subject} `;
-  switch (outcome.state) {
-    // A delta's import runs: its services are being added.
-    case "building":
-      return outcome.kind === "delta" ? `${prefix}being added` : `${prefix}building`;
-    case "submitting":
-      return `${prefix}on its way`;
-    case "queued": {
+  switch (deployStand(outcome)) {
+    case "moving": {
+      if (outcome.state === "building")
+        return outcome.kind === "delta" ? `${prefix}being added` : `${prefix}building`;
+      if (outcome.state === "submitting") return `${prefix}on its way`;
       if (reason !== undefined) return `${prefix}queued: ${reason}`;
       if (outcome.behind === null) return `${prefix}queued`;
       const ahead = answer.jobs.find((other) => other.job === outcome.behind);
       if (ahead === undefined) return `${prefix}queued behind an earlier deploy`;
-      return ENDED.has(ahead.state)
-        ? `${prefix}queued`
-        : `${prefix}queued behind ${subjectOf(ahead)}`;
+      const stand = deployStand(ahead);
+      return stand === "moving" || stand === "unknown"
+        ? `${prefix}queued behind ${subjectOf(ahead)}`
+        : `${prefix}queued`;
     }
     case "live":
       return reason === undefined
@@ -112,12 +103,11 @@ const jobText = (
       return reason === undefined ? `${prefix}failed` : `${prefix}failed: ${reason}`;
     case "refused":
       return reason === undefined ? `${prefix}refused` : `${prefix}refused: ${reason}`;
-    case "unresolved":
     case "unknown":
       return `${subject === "" ? "" : `${subject}: `}${deployFollowText(outcome)}`;
     case "skipped":
       return reason === undefined ? `${prefix}skipped` : `${prefix}skipped: ${reason}`;
-    case "superseded":
+    case "gave-way":
       return `${prefix}${reason ?? "superseded"}`;
   }
 };

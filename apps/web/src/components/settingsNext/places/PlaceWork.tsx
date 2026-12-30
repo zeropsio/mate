@@ -604,6 +604,7 @@ function usePlaceWork({
       : verdict;
   const verdictShown =
     down ||
+    reviewNext ||
     making ||
     verdict.tone === "failed" ||
     (view.version === undefined &&

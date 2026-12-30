@@ -102,7 +102,9 @@ export interface ServiceNotAdded {
  * its newest creation ended. None where neither says anything.
  */
 export function serviceNotAdded(input: {
-  readonly notCreated: Pick<StageNotCreated, "refused" | "reason" | "setup" | "unread"> | undefined;
+  readonly notCreated:
+    | Pick<StageNotCreated, "state" | "refused" | "reason" | "setup" | "unread">
+    | undefined;
   readonly refused: { readonly reason: string; readonly code?: string | undefined } | undefined;
   /** Whether the person may add a service here: without it the row says why and offers nothing. */
   readonly mayAdd: boolean;
@@ -132,5 +134,6 @@ export function serviceNotAdded(input: {
       : notCreated.refused
         ? may("ask", "add")
         : may("add", "ask");
-  return { line: `Not added. ${why}`, presses };
+  const unknown = refused === undefined && notCreated?.state === "not-known";
+  return { line: unknown ? why : `Not added. ${why}`, presses };
 }

@@ -272,6 +272,33 @@ it("RV-DEPLOY-KEY: A release stopped in production on its deploy key is told so 
       services: [],
       versions: new Map(),
     })[0]?.releaseCreations?.[0];
+  const unseen = creationOf({ ...creation, state: "unresolved" });
+  const stop = releaseStopReason({ creation: unseen, deploys: [] });
+  expect(stop).toEqual({
+    reason: "It isn't known how this deploy ended. Check it in Platform, or run it again.",
+    deployKey: "widened",
+  });
+  const dana = { id: "dana", name: "Dana" };
+  const sheet = processSteps(
+    releaseProcessOf({
+      tag: "v0.1.57",
+      outcome: { kind: "stalled", at: creation.endedAt ?? undefined },
+      replaces: { kind: "release", tag: "v0.1.56" },
+      steps: [{ name: "build", state: "failed", at: creation.endedAt }],
+      released: { by: dana, at: creation.at },
+      mayRelease: true,
+      failedPresses: [{ act: "release-again", label: "Release again", look: "primary" }],
+      creation: unseen,
+      why: stop?.reason,
+    }),
+    { person: dana, now: 0, clock: () => "" },
+  );
+  expect(sheet.steps.find(({ key }) => key === "build")).toMatchObject({
+    kind: "step",
+    mark: "waiting",
+    cause: stop?.reason,
+    asks: true,
+  });
   const { deployKey: _named, ...unnamed } = creation;
   const deploy = (deployKey?: HqJob["deployKey"]) => ({
     service: "app",

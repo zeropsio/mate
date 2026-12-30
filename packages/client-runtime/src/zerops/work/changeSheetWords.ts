@@ -16,6 +16,8 @@ import { blockingHolds, changeReference } from "../baseNote.ts";
 import { previewPartPhases } from "../buildProgress.ts";
 import { BUILD_PHASE_WORDS, buildStepWords, buildWords, CLASH_WORDS } from "../buildWords.ts";
 import { baseRepairWords, repairRelated } from "../changeAct.ts";
+import { deployFollowText } from "../hq/deployAnswer.ts";
+import type { ChangeStageState } from "../stageMarks.ts";
 import { stageDidNotTakeWords } from "../changeHistory.ts";
 import {
   changeMerger,
@@ -219,7 +221,7 @@ interface ReviewSheetWords {
   readonly notes?: ReadonlyArray<string>;
   readonly previewProgress?: ReturnType<typeof reviewPreviewProgress>;
   readonly stage?: {
-    readonly kind: "waiting" | "building" | "live" | "failed";
+    readonly kind: ChangeStageState["kind"];
     readonly line: string;
   };
   readonly tone?: "asks" | "attention" | "failed" | "busy" | "done" | "quiet";
@@ -529,7 +531,9 @@ export function changeSheetVerdict(
               line:
                 stage.kind === "failed"
                   ? stageDidNotTakeWords(stage.reason)
-                  : buildWords({ place: "stage", title: look.title, state: stage }).line,
+                  : stage.kind === "not-known"
+                    ? deployFollowText(stage.job)!
+                    : buildWords({ place: "stage", title: look.title, state: stage }).line,
             },
           }),
       tone: "done",

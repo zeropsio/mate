@@ -16,7 +16,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { GroupFlowStop } from "../../zerops/groupFlow.ts";
 import { flowLandings } from "../../zerops/projectFlow.ts";
 import type { EnvironmentServiceState } from "../../zerops/groupRows.ts";
-import { jobFailed, jobInFlight } from "../../zerops/hq/environments.ts";
+import { deployStand } from "../../zerops/hq/deployEnd.ts";
 import { operationFailureWords } from "../../zerops/hq/operationFailure.ts";
 import { otherVersions, runCommit, runsLastLive, serviceRun } from "../../zerops/serviceRun.ts";
 import { sameSha } from "../../zerops/stageMarks.ts";
@@ -400,8 +400,9 @@ export function stageStandings(environment: {
   for (const { hostname, deploy } of environment.services) {
     const latest = deploy?.latest;
     if (latest === undefined || latest.sha === null) continue;
-    if (jobInFlight(latest)) deploying.set(hostname, latest.sha);
-    if (jobFailed(latest)) failed.set(hostname, latest.sha);
+    const stand = deployStand(latest);
+    if (stand === "moving") deploying.set(hostname, latest.sha);
+    if (stand === "failed" || stand === "refused") failed.set(hostname, latest.sha);
   }
   const run = environment.services.map(
     (service) => [service.hostname, serviceRun(service)] as const,

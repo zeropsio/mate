@@ -14,6 +14,7 @@ import type { GitDelivery } from "../../../zerops/gitDelivery.ts";
 import type { GroupFlow, GroupFlowStop } from "../../../zerops/groupFlow.ts";
 import type { HqOperation } from "../../../zerops/hq/client.ts";
 import type { HqDeliveryEnvironment, HqJob } from "../../../zerops/hq/environments.ts";
+import { deployFollowText } from "../../../zerops/hq/deployAnswer.ts";
 import { buildWords } from "../../../zerops/buildWords.ts";
 import {
   STAGE_RESTARTING,
@@ -56,7 +57,7 @@ import { environmentNameOf, placeBeingRemoved } from "./stagesBeingRemoved.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 
 /** The tag's ink: red while Production is down, amber for trouble, busy while moving, ok once landed. */
-export type SitesTone = "red" | "amber" | "busy" | "ok";
+export type SitesTone = "red" | "amber" | "neutral" | "busy" | "ok";
 
 /** The places tag: its ink, its word and the whole state in a sentence (its tooltip and name). */
 export interface SitesTag {
@@ -191,7 +192,7 @@ function mergedChanges(deploys: ReadonlyArray<StageDeploys>): ReadonlyArray<Site
 }
 
 /**
- * One tag for all the Stages, a failure before a deploy under way. Each merged change is the one
+ * One tag for all the Stages: a failure, then an end not known, then a deploy under way. Each merged change is the one
  * HQ names on its merge's job, at the job's `ref`: a merge HQ named no change for (a push to main
  * on GitHub) says nothing here, nor the change a row's own Work says (`leave`).
  */
@@ -199,6 +200,7 @@ function stageDeployTag(
   deploys: ReadonlyArray<StageDeploys>,
   leave: SitesChange | undefined,
 ): PlaceTag | undefined {
+  let unknown: PlaceTag | undefined;
   let busy: PlaceTag | undefined;
   for (const stage of deploys) {
     const merged = new Map<string, string>();
@@ -213,13 +215,22 @@ function stageDeployTag(
     for (const [mergedSha, title] of merged) {
       const state = changeOnStage({ repos: [{ mergedSha }] }, [stage], "current-merge");
       if (state === undefined || state.kind === "live") continue;
-      const words = buildWords({ place: "stage", title, state });
       const section = stageKey(stage.name);
+      if (state.kind === "not-known") {
+        unknown ??= tagOf(
+          "neutral",
+          `It isn’t known whether Stage runs “${title}”`,
+          deployFollowText(state.job)!,
+          section,
+        );
+        continue;
+      }
+      const words = buildWords({ place: "stage", title, state });
       if (state.kind === "failed") return tagOf("amber", words.title, words.line, section);
       busy ??= tagOf("busy", "Deploying on Stage", words.line, section);
     }
   }
-  return busy;
+  return unknown ?? busy;
 }
 
 function placesTag(input: {

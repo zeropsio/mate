@@ -51,7 +51,7 @@ it("ZV-STAGE-MADE-SAID: How far a Stage being made has got is said the same on e
   expect(stageMadeCount({ step: "adding the app", at: 1 })).toBe("2 of 4");
 });
 
-// witness: packages/client-runtime/src/zerops/stopComing.ts | ({ state }) => state === "unresolved" || state === "unknown", → ({ state }) => state === "unresolved",
+// witness: packages/client-runtime/src/zerops/stopComing.ts | (job) => deployStand(job) === "unknown" → (job) => job.state === "unresolved"
 it("ZV-FIRST-NEWWORD: A Stage's first deploy in a state newer than this build says it can't be read; breaks: the row says nothing is under way while HQ deploys", () => {
   const deploy = { state: "unknown", reason: null } as HqJob;
   expect(firstDeploy({ deploys: [deploy], keyGap: false })).toEqual({

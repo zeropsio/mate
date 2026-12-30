@@ -80,6 +80,7 @@ export function ProjectSites(
 const SITES_DOT: Readonly<Record<SitesTone, ChipDot>> = {
   red: "failed",
   amber: "attention",
+  neutral: "off",
   busy: "spinner",
   ok: "ok",
 };
@@ -91,6 +92,7 @@ const SITES_DOT: Readonly<Record<SitesTone, ChipDot>> = {
 const SITES_TONE: Readonly<Record<SitesTone, "danger" | "warning" | "neutral" | "success">> = {
   red: "danger",
   amber: "warning",
+  neutral: "neutral",
   // oxlint-disable-next-line t3code/tone-meaning -- a moving tag wears the quiet ground a Review mark wears; its spinner says busy
   busy: "neutral",
   ok: "success",

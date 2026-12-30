@@ -35,7 +35,7 @@ const PAUSED: ReleaseSupportFacts = {
   startedAt: "2026-12-17T12:39:00+01:00",
 };
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts |       (each.state === "failed" || each.state === "refused" || each.state === "unresolved") && →       (each.state === "failed" || each.state === "refused") &&
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | return stand === "failed" || stand === "refused" || stand === "unknown"; → return stand === "failed" || stand === "refused";
 it("CDS-SUPPORT-DETAILS: A stopped release's copied details name where it went, the step and HQ's reason, Zerops' own code and message, HQ's and Zerops' ids (the Zerops project and service included), and its start and end in UTC, leaving out each fact not recorded or empty; breaks: support is handed local times, an empty line where a fact is missing, or no deploy where HQ could not tell how it ended", () => {
   // Each case's facts, and the values its lines carry in order: the labels are the sheet's words.
   const cases: ReadonlyArray<readonly [ReleaseSupportFacts, ReadonlyArray<string>]> = [
@@ -71,6 +71,14 @@ it("CDS-SUPPORT-DETAILS: A stopped release's copied details name where it went, 
         rollout: null,
         service: undefined,
         deploys: [
+          {
+            service: "api",
+            state: "unresolved",
+            verifiedVersionId: "v1",
+            reason: undefined,
+            at: undefined,
+            endedAt: null,
+          },
           {
             service: "web",
             state: "unresolved",

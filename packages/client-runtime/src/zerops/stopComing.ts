@@ -37,7 +37,8 @@ import {
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 
 import { deployFollowText } from "./hq/deployAnswer.ts";
-import { type HqJob, jobInFlight } from "./hq/environments.ts";
+import { deployStand } from "./hq/deployEnd.ts";
+import type { HqJob } from "./hq/environments.ts";
 
 /** Where an environment coming up has got. */
 export type ComingStep =
@@ -99,17 +100,17 @@ export function firstDeploy(input: {
   /** HQ holds no deploy key that works for the stage (`EnvironmentRow.keyGap`). */
   readonly keyGap: boolean;
 }): FirstDeploy {
-  const built = input.deploys.find(({ state }) => state === "failed");
+  const built = input.deploys.find((job) => deployStand(job) === "failed");
   if (built !== undefined) return failedFirst(built);
   if (input.keyGap) return { kind: "held" };
-  const refused = input.deploys.find(({ state }) => state === "refused");
+  const refused = input.deploys.find((job) => deployStand(job) === "refused");
   if (refused !== undefined) return failedFirst(refused);
-  const unresolved = input.deploys.find(
-    ({ state }) => state === "unresolved" || state === "unknown",
-  );
+  const unresolved = input.deploys.find((job) => deployStand(job) === "unknown");
   if (unresolved !== undefined)
     return { kind: "unresolved", reason: deployFollowText(unresolved)! };
-  return input.deploys.some(jobInFlight) ? { kind: "on-its-way" } : { kind: "awaited" };
+  return input.deploys.some((job) => deployStand(job) === "moving")
+    ? { kind: "on-its-way" }
+    : { kind: "awaited" };
 }
 
 /**

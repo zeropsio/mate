@@ -6,7 +6,7 @@ import { recordedValue } from "../data/__fixtures__/recorded.ts";
 import { canonicalEnvironmentRowInputsOf } from "./groupDeploys.ts";
 import { readNavigationEnvironments } from "./hq/environments.ts";
 
-// witness: packages/client-runtime/src/zerops/groupDeploys.ts | job.state === "refused" ? { refused: true } : {} → job.state === "failed" ? { refused: true } : {}
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | refused: stand === "refused", → refused: stand === "failed",
 it("ZV188: A release's creation HQ refused is told apart from one Zerops failed or left unresolved, by HQ's job state alone; breaks: a person is told Zerops could not create a service HQ never asked Zerops for.", () => {
   const job: HqNavigationJob = {
     id: "job-1",
@@ -41,7 +41,21 @@ it("ZV188: A release's creation HQ refused is told apart from one Zerops failed 
   const rows = [
     ["refused", { state: "failed", refused: true }],
     ["failed", { state: "failed" }],
-    ["unresolved", { state: "failed" }],
+    [
+      "unresolved",
+      {
+        state: "not-known",
+        reason: "It isn't known how this deploy ended. Check it in Platform, or run it again.",
+      },
+    ],
+    [
+      "unknown",
+      {
+        state: "not-known",
+        reason:
+          "How this deploy stands could not be read by this version of Mate. Reload to update it.",
+      },
+    ],
     ["live", { state: "created" }],
   ] as const;
   for (const [state, expected] of rows) {
@@ -51,11 +65,13 @@ it("ZV188: A release's creation HQ refused is told apart from one Zerops failed 
       services: [],
       versions: new Map(),
     });
+    if (expected.state === "not-known")
+      expect(row?.creationFailures).toEqual([{ tag: "v0.1.0", ...expected, services: ["app"] }]);
     expect(row?.releaseCreations).toEqual([
       {
         tag: "v0.1.0",
-        ...expected,
         reason: "The setup is missing",
+        ...expected,
         services: ["app"],
         at: "2026-11-25T21:13:49Z",
         endedAt: "2026-11-25T21:13:49Z",
@@ -184,12 +200,13 @@ const stageRow = (jobs: ReadonlyArray<HqNavigationJob>, recipe = "a") =>
     versions: new Map(),
   })[0];
 
-// witness: packages/client-runtime/src/zerops/groupDeploys.ts | else if (job.state === "unknown") → else if (false)
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | job.state === "unknown" ? { unread: true } : {} → job.state === "unresolved" ? { unread: true } : {}
 it("ZV-STAGEADDUNREAD: A Stage's service whose newest creation stands in a state newer than this build says so; breaks: the page offers Add over a creation under way", () => {
   expect(stageRow([stageCreation({ state: "unknown", endedAt: null })])?.stageNotCreated).toEqual([
     {
       service: "mailer",
       jobId: "1",
+      state: "not-known",
       refused: false,
       reason:
         "How this deploy stands could not be read by this version of Mate. Reload to update it.",
@@ -200,11 +217,22 @@ it("ZV-STAGEADDUNREAD: A Stage's service whose newest creation stands in a state
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts |       if (seen.has(service)) continue; →       if (false) continue;
 it("ZV-STAGENOTCREATED: A Stage's service is not created by its newest creation alone, with why in a person's words; breaks: a service added since still reads as refused, or a refused one says nothing or HQ's own text", () => {
+  const unresolved = stageCreation({ state: "unresolved", reason: "Internal reason" });
+  expect(stageRow([unresolved])?.stageNotCreated).toEqual([
+    {
+      service: "mailer",
+      jobId: "1",
+      state: "not-known",
+      refused: false,
+      reason: "It isn't known how this deploy ended. Check it in Platform, or run it again.",
+    },
+  ]);
   const refused = stageCreation({ reason: "HQ cannot build mailer" });
   const said = [
     {
       service: "mailer",
       jobId: "1",
+      state: "failed",
       refused: true,
       reason: "Mate can't build mailer from what the setup files say.",
     },
@@ -230,6 +258,7 @@ it("ZV-STAGELEFTOUT: A service a creation left out says why on its own, also whe
   const lacks = {
     service: "mailer",
     jobId: "1",
+    state: "failed",
     refused: true,
     reason:
       "Mate can't build mailer from git.test/mailer. The setup files need one of this project's repositories there.",

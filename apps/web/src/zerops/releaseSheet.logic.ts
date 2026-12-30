@@ -12,7 +12,7 @@ import type {
   ReleaseReplaces,
   ReviewPress,
 } from "@t3tools/client-runtime/zerops";
-import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
+import { deployStand, type HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
 import {
   releaseDoes,
@@ -466,9 +466,8 @@ function planDeploys(plan: ReleaseSheetServicePlan | undefined): ReadonlyArray<s
 }
 
 /** One production service's deploy of the release, as HQ's job of it stands. */
-interface ReleaseDeployProgress {
+interface ReleaseDeployProgress extends Pick<HqJob, "state" | "verifiedVersionId"> {
   readonly service: string;
-  readonly state: HqJob["state"];
   /** HQ's words for how it ended: the platform's message, or HQ's refusal. */
   readonly reason: string | undefined;
   /** Why HQ would not use production's deploy key, where that stopped it. */
@@ -523,11 +522,17 @@ export function inProductionWords(words: string, environmentName: string | undef
  */
 export function releaseStopReason(progress: ReleaseProgress | undefined) {
   if (progress === undefined) return undefined;
+  const deploy = progress.deploys.find((job) => {
+    const stand = deployStand(job);
+    return stand === "failed" || stand === "refused";
+  });
   const job =
-    progress.creation?.state === "failed"
+    progress.creation?.state === "failed" || progress.creation?.state === "not-known"
       ? progress.creation
-      : progress.deploys.find((deploy) => deploy.state === "failed" || deploy.state === "refused");
-  return job === undefined ? undefined : { reason: job.reason, deployKey: job.deployKey };
+      : deploy;
+  return job === undefined
+    ? undefined
+    : { reason: job.reason, deployKey: job.deployKey, service: deploy?.service };
 }
 
 /**
@@ -790,6 +795,7 @@ export function releaseProcessOf(input: {
    * (`ReleaseProcess.failedYours`); the log alone only reads, and leaves it nobody's.
    */
   readonly failedPresses: ReadonlyArray<ProcessPress>;
+  readonly creation?: ReleaseCreation | undefined;
   /** Why it stopped: HQ's reason on what failed, else the release's own. */
   readonly why: string | undefined;
   /** HQ's cause of the failed job its steps draw (`ReleaseProcess.finding`). */
@@ -806,13 +812,16 @@ export function releaseProcessOf(input: {
         : wentOut(outcome)
           ? "live"
           : "failed";
+  const unknown =
+    (outcome.kind === "stalled" && outcome.unknown === true) ||
+    (at === "failed" && input.creation?.state === "not-known");
   return {
     process: "release",
     tag: input.tag,
     // Its deploy names the version it moves to only once pressed: before, that number is no fact.
     ...(input.replaces.kind === "release" && at !== "ready" ? { from: input.replaces.tag } : {}),
     at,
-    ...(outcome.kind === "stalled" && outcome.unknown === true ? { unknown: true as const } : {}),
+    ...(unknown ? { unknown: true as const } : {}),
     ...(at === "ready" || input.released === undefined ? {} : { released: input.released }),
     mayRelease: input.mayRelease,
     ...(input.releaser === undefined ? {} : { releaser: input.releaser }),
@@ -1030,11 +1039,11 @@ const requestField = (request: unknown, key: "method" | "path"): string | undefi
  */
 export function releaseSupportDetails(facts: ReleaseSupportFacts): string {
   // The deploy that stopped it: one that ended without going live, of the step's service.
-  const deploy = facts.deploys.find(
-    (each) =>
-      (each.state === "failed" || each.state === "refused" || each.state === "unresolved") &&
-      (facts.service === undefined || each.service === facts.service),
-  );
+  const deploy = facts.deploys.find((each) => {
+    if (facts.service !== undefined && each.service !== facts.service) return false;
+    const stand = deployStand(each);
+    return stand === "failed" || stand === "refused" || stand === "unknown";
+  });
   const answer = deploy?.zerops;
   const code = errorField(answer?.error, "code");
   const message = errorField(answer?.error, "message") ?? answer?.words ?? undefined;

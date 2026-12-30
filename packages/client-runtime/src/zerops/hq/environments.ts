@@ -21,6 +21,7 @@ import {
  * @module hq/environments
  */
 import { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
+import { deployStand } from "./deployEnd.ts";
 import { HqOperation } from "./client.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -39,14 +40,6 @@ export const jobInFlight = (job: Pick<HqJob, "state">): boolean =>
 export const jobUnderstood = (
   job: Pick<HqJob, "state" | "cause" | "deployKey" | "evidence">,
 ): boolean => ![job.state, job.cause, job.deployKey, job.evidence?.nextActor].includes("unknown");
-
-/** A job that ended deploying nothing: the build's own failure, or HQ's refusal. */
-export const jobFailed = (job: Pick<HqJob, "state">): boolean =>
-  job.state === "failed" || job.state === "refused";
-
-/** A job whose version HQ saw run: it went live, or its subdomain alone stayed unresolved after that. */
-const jobWentLive = (job: Pick<HqJob, "state" | "verifiedVersionId">): boolean =>
-  job.state === "live" || (job.state === "unresolved" && job.verifiedVersionId != null);
 
 /** An environment as HQ sends it: its record with its identity (id and target). */
 export type CanonicalHqEnvironment = HqNavigationEnvironment;
@@ -70,14 +63,16 @@ export function jobsByService(
   for (const job of environment.jobs) {
     if (job.kind !== "deploy" || job.service === null) continue;
     const held = services.get(job.service);
+    const live = deployStand(job) === "live" ? job : null;
     // Newest first: a service's first job is its newest, its first live one its newest live.
     if (held === undefined) {
-      services.set(job.service, { latest: job, live: jobWentLive(job) ? job : null });
+      services.set(job.service, { latest: job, live });
     } else {
-      const replaced = held.latest.state === "superseded" && held.latest.supersededBy === job.id;
+      const replaced =
+        deployStand(held.latest) === "gave-way" && held.latest.supersededBy === job.id;
       services.set(job.service, {
         latest: replaced ? job : held.latest,
-        live: held.live ?? (jobWentLive(job) ? job : null),
+        live: held.live ?? live,
       });
     }
   }
@@ -104,7 +99,8 @@ export function standingJobs(
   for (const [service, deploy] of jobsByService(environment)) {
     const { latest, live } = deploy;
     const left = latest.left === true;
-    const over = left && (jobFailed(latest) || latest.state === "skipped");
+    const stand = deployStand(latest);
+    const over = left && (stand === "failed" || stand === "refused" || stand === "skipped");
     const runs = live === null ? undefined : { latest: live, live };
     standing.set(service, { deploy: over ? runs : deploy, left });
   }

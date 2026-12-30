@@ -1334,6 +1334,8 @@ export function taskStageWords(
   const linked = row.changeKeys?.map((key) => stages?.get(key)) ?? [];
   const failed = linked.find((status) => status?.kind === "failed");
   if (failed !== undefined) return { words: failed.word, failed: true };
+  const unknown = linked.find((status) => status?.kind === "not-known");
+  if (unknown !== undefined) return { words: unknown.word, failed: false };
   const underway = linked.find(
     (status) => status?.kind === "building" || status?.kind === "waiting",
   );
@@ -1465,7 +1467,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
     const status = item.stage ?? change.status;
     const phase = WORK_PHASE[item.work];
     const failedTask = item.task?.status === "failed" ? item.task : null;
-    const failed = failedTask !== null || change.tone === "failed";
+    const failed = failedTask !== null || (status.kind !== "not-known" && change.tone === "failed");
     const landed = item.work === "merged" || item.work === "live";
     const ongoing = status.kind === "building" || status.kind === "waiting";
     // A lead that already is the person it waits on says them once: its end draws no face, and

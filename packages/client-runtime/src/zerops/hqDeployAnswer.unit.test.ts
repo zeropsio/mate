@@ -69,6 +69,14 @@ it("ZV-ANSWERWORDS: A queued deploy says HQ's reason, else the open deploy HQ na
       ],
       note: null,
     }).environments[0]!.jobs[0]!.standing;
+  const verified = deployAnswerSaid({
+    jobs: [
+      { ...job, state: "queued", behind: "6" },
+      { ...job, job: "6", state: "unresolved", verifiedVersionId: "v6" },
+    ],
+    note: null,
+  });
+  expect(verified.environments[0]?.jobs.map((entry) => entry.standing)).toEqual(["queued", "live"]);
   const table = [
     ["queued, HQ's reason", said("queued", null, RETRIED)],
     ["queued, reason and behind", said("queued", "6", RETRIED)],

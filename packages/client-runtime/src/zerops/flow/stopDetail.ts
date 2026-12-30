@@ -28,7 +28,8 @@ import {
   type EnvironmentServiceState,
   type GroupRowTone,
 } from "../groupRows.ts";
-import { type HqJob, jobFailed, jobUnderstood } from "../hq/environments.ts";
+import { deployStand } from "../hq/deployEnd.ts";
+import { type HqJob, jobUnderstood } from "../hq/environments.ts";
 import { deployFollowText } from "../hq/deployAnswer.ts";
 import { deployLogTarget, type DeployLogTarget } from "../hq/deployLog.ts";
 import type { Shown } from "../knowledge/known.ts";
@@ -45,6 +46,7 @@ import {
   releaseInFlightReason,
   shortCommit,
   RELEASE_NOTHING_NEW_ON_MAIN,
+  RELEASE_STATUS_UNKNOWN,
   type FlowReleaseRow,
 } from "../release.ts";
 import {
@@ -90,6 +92,7 @@ export interface StopVerdict {
  * code without that service, so the way out is a new release.
  */
 interface ReleaseNotCreated {
+  readonly state: ReleaseCreationFailure["state"];
   readonly tag: string;
   /** The declared services production still lacks, by hostname (`notInZerops`). */
   readonly missing: ReadonlyArray<string>;
@@ -284,6 +287,13 @@ export function stopVerdict(input: {
   // refusal of each deploy that followed says nothing more, so no part is named.
   if (input.notCreated !== undefined) {
     const { tag, reason, deployed } = input.notCreated;
+    if (input.notCreated.state === "not-known")
+      return {
+        tone: "off",
+        text: reason ?? RELEASE_STATUS_UNKNOWN,
+        ...quiet,
+        reviewNext: true,
+      };
     const runs = view.version?.label;
     // What is still true, after the cause: what serves, and that nothing of the release does.
     const still =
@@ -516,26 +526,21 @@ export function jobOf(
   const commit = shortCommit(job.sha);
   const reason = job.reason?.trim() || undefined;
   const ended = age(job.endedAt ?? job.at);
-  switch (job.state) {
-    case "queued":
-      return { state: job.state, line: `${commit} queued`, reason };
-    case "submitting":
-      return { state: job.state, line: `Submitting ${commit}`, reason: undefined };
-    case "unresolved":
+  switch (deployStand(job)) {
+    case "moving":
+      if (job.state === "queued") return { state: job.state, line: `${commit} queued`, reason };
       return {
         state: job.state,
-        line: `${commit}: ${deployFollowText(job)}`,
+        line: job.state === "submitting" ? `Submitting ${commit}` : `Building ${commit}`,
         reason: undefined,
-        ...(left ? {} : againOf(job, job.sha)),
       };
     case "unknown":
       return {
         state: job.state,
         line: `${commit}: ${deployFollowText(job)}`,
         reason: undefined,
+        ...(left ? {} : againOf(job, job.sha)),
       };
-    case "building":
-      return { state: job.state, line: `Building ${commit}`, reason: undefined };
     case "failed":
       return { state: job.state, line: `${commit} failed ${ended}`, reason };
     case "refused":
@@ -716,7 +721,9 @@ function platformDeployments(
 
 /** A deploy HQ records as failed, as a row carries it: its commit, and HQ's words where it has some. */
 export function failedDeployOf(latest: HqJob | undefined): StopServiceRow["failed"] {
-  if (latest === undefined || latest.sha === null || !jobFailed(latest)) return undefined;
+  if (latest === undefined || latest.sha === null) return undefined;
+  const stand = deployStand(latest);
+  if (stand !== "failed" && stand !== "refused") return undefined;
   const message = latest.reason?.trim();
   return {
     jobId: latest.id,
@@ -809,7 +816,7 @@ export function serviceRows(input: {
 
 /** A release's job HQ refused at its one try: it deployed nothing, of `tag`. */
 const refusedBy = (job: HqJob | undefined, tag: string): boolean =>
-  job !== undefined && job.state === "refused" && job.cause === "release" && job.ref === tag;
+  job !== undefined && deployStand(job) === "refused" && job.cause === "release" && job.ref === tag;
 
 /**
  * A service as it stood before the release `tag` was refused, where its newest job is that
@@ -860,7 +867,8 @@ export function releaseNotCreated(input: {
     return undefined;
   const deployed = input.services.some(({ deploy }) =>
     [deploy?.latest, deploy?.live].some(
-      (job) => job?.state === "live" && job.cause === "release" && job.ref === tag,
+      (job) =>
+        job != null && deployStand(job) === "live" && job.cause === "release" && job.ref === tag,
     ),
   );
   // Use the attempted creation's recorded services when HQ supplies them. The current missing
@@ -868,6 +876,7 @@ export function releaseNotCreated(input: {
   const named = creation?.services ?? [];
   return {
     tag,
+    state: creation?.state ?? "failed",
     missing: named.length > 0 ? named : input.missing,
     reason: creation?.reason,
     deployed,

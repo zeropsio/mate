@@ -26,6 +26,7 @@ import type { HqStage } from "@t3tools/shared/hqStage";
 import type { StageLacks } from "./stageLacks.ts";
 
 import type { GroupEnvironmentTier } from "./groupEnvironments.ts";
+import { DEPLOY_STAND_TONE, deployStand } from "./hq/deployEnd.ts";
 import type { HqJob, ServiceJobs } from "./hq/environments.ts";
 import { isReleaseTag, shortCommit } from "./release.ts";
 import { isWholeSha, parseVersionName, sameCommit } from "./versionName.ts";
@@ -188,27 +189,6 @@ export interface EnvironmentServiceState {
   readonly left?: boolean | undefined;
 }
 
-/** How a deploy went, by the state HQ records its job in. */
-const DEPLOY_TONES: Record<HqJob["state"], GroupRowTone> = {
-  queued: "pending",
-  submitting: "pending",
-  building: "pending",
-  live: "good",
-  failed: "bad",
-  refused: "bad",
-  unresolved: "neutral",
-  unknown: "neutral",
-  skipped: "neutral",
-  superseded: "neutral",
-};
-
-/**
- * The state of one environment's last deploy, across its services.
- *
- * The worst wins: an environment with one service failing is an environment
- * that is not running what it says it runs, and averaging that away is how a
- * screen ends up saying "configured" for a broken setup.
- */
 /**
  * The merged changes an environment runs from main: each that touched a repository any of its
  * services is built from, a change in only one of a two-repository Stage's repositories included.
@@ -228,8 +208,9 @@ function deployTone(services: ReadonlyArray<EnvironmentServiceState>): GroupRowT
   let unresolved = false;
   for (const { deploy } of services) {
     if (deploy === undefined) continue;
-    unresolved ||= deploy.latest.state === "unresolved" || deploy.latest.state === "unknown";
-    const tone = DEPLOY_TONES[deploy.latest.state];
+    const stand = deployStand(deploy.latest);
+    unresolved ||= stand === "unknown";
+    const tone = DEPLOY_STAND_TONE[stand];
     if (tone === "bad") return "bad";
     if (tone === "pending" || seen !== "pending") seen = tone;
   }
@@ -251,7 +232,10 @@ function partException(
     return stopped.rollbackTo === null
       ? `${hostname} stopped`
       : `${hostname} stopped by rollback to ${stopped.rollbackTo}`;
-  const tone = service.deploy === undefined ? "neutral" : DEPLOY_TONES[service.deploy.latest.state];
+  const tone =
+    service.deploy === undefined
+      ? "neutral"
+      : DEPLOY_STAND_TONE[deployStand(service.deploy.latest)];
   if (tone === "bad") return `${hostname} failed`;
   if (tone === "pending") return `${hostname} building`;
   const version = deployedVersion(service.appVersionName);

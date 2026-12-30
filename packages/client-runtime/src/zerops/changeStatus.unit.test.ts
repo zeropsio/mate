@@ -360,18 +360,16 @@ it("ZV601: A merged change names Stage only for a matching deploy to a Stage tha
   });
 });
 
-// witness: packages/client-runtime/src/zerops/stageMarks.ts | return { kind: "failed", step: { part }, reason: job.reason, job }; → return { kind: "failed", step: { part }, reason: job.state === "unresolved" ? null : job.reason, job };
-it("ZV474: Stage jobs that HQ skips or leaves unresolved report their own reason on the change's status.", () => {
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | job.failedAt === undefined ? job.reason : SKIPPED_AFTER_FAILURE → SKIPPED_AFTER_FAILURE
+it("ZV474: A skipped Stage deploy keeps its own reason unless HQ names a previous failure.", () => {
   const { failed: change } = stageNoticeEvidence.changes;
   const { failed: job } = stageNoticeEvidence.jobs;
-  for (const [state, reason] of [
-    ["skipped", "its deploy failed at 2026-12-01T21:14:00Z; Run again to retry"],
-    ["unresolved", "A person must inspect the original handle in Zerops"],
-  ] as const) {
-    expect(
-      changeStageDeployment(change, stageNoticePlacement([{ ...job, state, reason }])),
-    ).toMatchObject({ kind: "failed", reason });
-  }
+  const reason = "The service has no source.";
+  const skipped = { ...job, state: "skipped", reason } as const;
+  expect(changeStageDeployment(change, stageNoticePlacement([skipped]))).toMatchObject({
+    kind: "failed",
+    reason,
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/stageMarks.ts | job.failedAt === undefined ? job.reason : SKIPPED_AFTER_FAILURE → job.reason

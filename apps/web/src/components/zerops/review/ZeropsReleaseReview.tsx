@@ -894,6 +894,7 @@ function ReleaseSheet(props: {
   readonly frontDoor?: ReleaseProcess["frontDoor"];
   /** The service whose job failed it, where HQ recorded one. */
   readonly failedService?: string | undefined;
+  readonly creation?: ReleaseProgress["creation"];
   readonly released: { readonly by: ProcessPerson; readonly at: string } | undefined;
   /** Whom its first step waits on, where the reader may not release (`PROCESS_STEP.releaser`). */
   readonly releaser: string | undefined;
@@ -967,6 +968,7 @@ function ReleaseSheet(props: {
     releaser: props.releaser,
     rollback: props.rollback,
     failedPresses: stopped === undefined ? NO_PRESSES : presses,
+    creation: props.creation,
     why: props.why,
     finding: props.finding,
     added: props.added,
@@ -1394,7 +1396,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
               : { words: props.releaseSaid };
   // Why it stopped, where its failed step is not the reader's own to say it.
   const stopped =
-    stops && !theirsStopped
+    stops && !theirsStopped && props.progress?.creation?.state !== "not-known"
       ? inProductionWords(model.verdict.why, props.environmentName)
       : undefined;
   // HQ's own note on what it asked for at the press, where it left one.
@@ -1548,10 +1550,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       }
       releaser={releaser}
       replaces={props.replaces}
-      failedService={
-        props.progress?.deploys.find((job) => job.state === "failed" || job.state === "refused")
-          ?.service
-      }
+      creation={props.progress?.creation}
+      failedService={stop?.service}
       frontDoor={
         frontDoor && {
           // Its steps print the person's own domain only, never a generated hostname.

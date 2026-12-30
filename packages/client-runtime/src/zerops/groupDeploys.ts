@@ -41,10 +41,9 @@ import {
   type CanonicalHqEnvironment,
   type HqJob,
   type UnreadEnvironment,
-  jobFailed,
-  jobInFlight,
   standingJobs,
 } from "./hq/environments.ts";
+import { deployStand } from "./hq/deployEnd.ts";
 import { deployFollowText } from "./hq/deployAnswer.ts";
 import { notBuildableWords } from "./hq/refusals.ts";
 import { recipeTierRepositories, recipeTierServices, recipeTierSetups } from "./recipeTier.ts";
@@ -82,8 +81,29 @@ function creationReason(reason: string | null | undefined): string | undefined {
   return said.replace(/\/\/[^/@\s]+@/gu, "//");
 }
 
-/** A service a Stage's setup files declare whose newest creation there did not go through. */
+type CreationEnd = "failed" | "not-known";
+
+function creationOf(job: HqJob) {
+  const stand = deployStand(job);
+  if (stand === "skipped" || stand === "gave-way") return undefined;
+  const state: ReleaseCreation["state"] =
+    stand === "live"
+      ? "created"
+      : stand === "moving"
+        ? "creating"
+        : stand === "unknown"
+          ? "not-known"
+          : "failed";
+  return {
+    state,
+    refused: stand === "refused",
+    reason: stand === "unknown" ? deployFollowText(job) : creationReason(job.reason),
+  };
+}
+
+/** A service whose creation failed or whose outcome HQ cannot confirm. */
 export interface StageNotCreated {
+  readonly state: CreationEnd;
   readonly service: string;
   readonly jobId: string;
   /** HQ refused it: Zerops was never asked. */
@@ -106,16 +126,19 @@ function stageNotCreatedOf(
   recipeHead: string | undefined,
 ): ReadonlyArray<StageNotCreated> {
   const deltas = jobs
-    .filter((job) => job.kind === "delta" && job.state !== "skipped" && job.state !== "superseded")
+    .filter((job) => job.kind === "delta")
     .toSorted((left, right) => Date.parse(right.at) - Date.parse(left.at));
   const seen = new Set<string>();
   const notCreated: Array<StageNotCreated> = [];
   for (const job of deltas) {
+    const creation = creationOf(job);
+    if (creation === undefined) continue;
     const changed = job.recipe != null && recipeHead !== undefined && job.recipe !== recipeHead;
     for (const left of job.unbuildable ?? []) {
       if (seen.has(left.hostname)) continue;
       seen.add(left.hostname);
       notCreated.push({
+        state: "failed",
         service: left.hostname,
         jobId: job.id,
         refused: true,
@@ -126,33 +149,23 @@ function stageNotCreatedOf(
     for (const service of job.services ?? []) {
       if (seen.has(service)) continue;
       seen.add(service);
-      if (jobFailed(job) || job.state === "unresolved")
+      if (creation.state === "failed" || creation.state === "not-known")
         notCreated.push({
+          state: creation.state,
           service,
           jobId: job.id,
-          refused: job.state === "refused",
-          reason: creationReason(job.reason),
-        });
-      else if (job.state === "unknown")
-        notCreated.push({
-          service,
-          jobId: job.id,
-          refused: false,
-          reason: deployFollowText(job),
-          unread: true,
+          refused: creation.refused,
+          reason: creation.reason,
+          ...(job.state === "unknown" ? { unread: true } : {}),
         });
     }
   }
   return notCreated;
 }
 
-/**
- * A release that had to create a service in a production before deploying to it, and did not: the
- * release's `delta` job there ended without going live. HQ then refuses every deploy of that
- * release (`mate-hq spec/protocol.md` § Structure, lifecycle, deploys, recipes and Mate observation), so
- * nothing of it runs.
- */
+/** A release whose creation failed or whose outcome HQ cannot confirm. */
 export interface ReleaseCreationFailure {
+  readonly state: CreationEnd;
   readonly tag: string;
   /** HQ's words for how the creation ended, where it recorded some. */
   readonly reason: string | undefined;
@@ -166,7 +179,7 @@ export interface ReleaseCreationFailure {
  */
 export interface ReleaseCreation {
   readonly tag: string;
-  readonly state: "creating" | "created" | "failed";
+  readonly state: "creating" | "created" | CreationEnd;
   /** HQ refused it: Zerops was never asked. */
   readonly refused?: true;
   /** HQ's words for a creation that failed, where they say something (`creationReason`). */
@@ -368,52 +381,32 @@ export function canonicalEnvironmentRowInputsOf(input: {
       const recipeServices = input.declared?.get(environment.tier);
       const named = new Set(environment.release?.jobs ?? []);
       const releaseJobs = environment.jobs.filter((job) => named.has(job.id));
-      const creationFailures =
-        environment.tier !== "production"
-          ? []
-          : environment.jobs.flatMap((job) =>
-              job.kind === "delta" &&
-              job.cause === "release" &&
-              job.ref !== null &&
-              (jobFailed(job) || job.state === "unresolved")
-                ? [
-                    {
-                      tag: job.ref,
-                      reason: creationReason(job.reason),
-                      services: job.services ?? [],
-                    },
-                  ]
-                : [],
-            );
       const releaseCreations =
         environment.tier !== "production"
           ? []
           : environment.jobs.flatMap((job): ReadonlyArray<ReleaseCreation> => {
               if (job.kind !== "delta" || job.cause !== "release" || job.ref === null) return [];
-              // One HQ skipped or replaced created nothing and failed at nothing: it says nothing.
-              const state =
-                job.state === "live"
-                  ? "created"
-                  : jobInFlight(job)
-                    ? "creating"
-                    : jobFailed(job) || job.state === "unresolved"
-                      ? "failed"
-                      : undefined;
-              return state === undefined
-                ? []
-                : [
-                    {
-                      tag: job.ref,
-                      state,
-                      ...(job.state === "refused" ? { refused: true } : {}),
-                      reason: creationReason(job.reason),
-                      ...(job.deployKey === undefined ? {} : { deployKey: job.deployKey }),
-                      services: job.services,
-                      at: job.at,
-                      endedAt: job.endedAt,
-                    },
-                  ];
+              const creation = creationOf(job);
+              if (creation === undefined) return [];
+              return [
+                {
+                  tag: job.ref,
+                  state: creation.state,
+                  ...(creation.refused ? { refused: true } : {}),
+                  reason: creation.reason,
+                  ...(job.deployKey === undefined ? {} : { deployKey: job.deployKey }),
+                  services: job.services,
+                  at: job.at,
+                  endedAt: job.endedAt,
+                },
+              ];
             });
+      const creationFailures = releaseCreations.flatMap(
+        ({ tag, state, reason, services }): ReadonlyArray<ReleaseCreationFailure> =>
+          state === "failed" || state === "not-known"
+            ? [{ tag, state, reason, services: services ?? [] }]
+            : [],
+      );
       const recipeHead = environment.stage?.selection.find(({ repo }) => repo === RECIPE_REPO)?.sha;
       const notCreated =
         environment.tier === "stage" ? stageNotCreatedOf(environment.jobs, recipeHead) : [];

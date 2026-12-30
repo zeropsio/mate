@@ -4,6 +4,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { buildProgress, previewBuildInProgress } from "./buildProgress.ts";
 import { buildWords, type BuildState, type PreviewBuildOrigin } from "./buildWords.ts";
+import { deployFollowText } from "./hq/deployAnswer.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
 import {
   changeWorkStep,
@@ -122,6 +123,7 @@ export interface ChangeStatus {
     | "stuck"
     | "waiting"
     | "building"
+    | "not-known"
     | "failed"
     | "stopped"
     | "arrived"
@@ -184,8 +186,15 @@ export function stageWorkStatus(
   const step = changeWorkStep(change, unnamedStandingReader);
   const failed = step.cell === "M2";
   const busy = step.cell === "M1";
-  if (!failed && !busy && change.work?.stands?.stage !== true) return undefined;
   const observed = changeStageDeployment({ repos: change.repos ?? [] }, placement);
+  if (observed?.kind === "not-known")
+    return {
+      place: "stage",
+      kind: observed.kind,
+      word: "Stage status unknown",
+      sentence: deployFollowText(observed.job)!,
+    };
+  if (!failed && !busy && change.work?.stands?.stage !== true) return undefined;
   const build =
     failed && observed?.kind === "failed"
       ? observed
@@ -335,7 +344,8 @@ function workStatus(
   const step = changeWorkStep(change, reader);
   const { word, waits: asks } = step;
   if (step.state === "merged" || step.state === "live") {
-    const stage = step.state === "merged" ? stageWorkStatus(change, placement) : undefined;
+    const status = step.state === "merged" ? stageWorkStatus(change, placement) : undefined;
+    const stage = status?.kind === "not-known" ? undefined : status;
     const merged = changeMergedWords(change, reader);
     const sentence = [`"${title}"`, stage?.word ?? word, merged].filter(Boolean).join(" · ");
     return {

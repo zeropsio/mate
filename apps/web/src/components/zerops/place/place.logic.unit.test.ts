@@ -3,8 +3,8 @@ import { expect, it } from "vite-plus/test";
 import { serviceNotAdded } from "./place.logic";
 
 const REASON = "Mate can't build mailer from git.test/mailer.";
-const LEFT_OUT = { refused: true, reason: REASON, setup: "same" } as const;
-const REFUSED = { refused: true, reason: "The import was refused." };
+const LEFT_OUT = { state: "failed", refused: true, reason: REASON, setup: "same" } as const;
+const REFUSED = { state: "failed", refused: true, reason: "The import was refused." } as const;
 const UNBUILDABLE = { reason: REASON, code: "service_not_buildable" };
 
 const says = (input: Partial<Parameters<typeof serviceNotAdded>[0]>) =>
@@ -42,6 +42,15 @@ it("PDR-NOTADDEDSTEP: A service that was not added says the last press's refusal
   expect(says({})).toBeUndefined();
   expect(says({ notCreated: REFUSED })?.presses).toEqual(["ask", "add"]);
   expect(says({ notCreated: { ...REFUSED, refused: false } })?.presses).toEqual(["add", "ask"]);
+  const unresolved = {
+    state: "not-known",
+    refused: false,
+    reason: "Check it in Platform.",
+  } as const;
+  expect(says({ notCreated: unresolved })).toEqual({
+    line: unresolved.reason,
+    presses: ["add", "ask"],
+  });
   expect(says({ notCreated: REFUSED, refused: { reason: "Try later." } })?.line).toBe(
     "Not added. Try later.",
   );
@@ -49,6 +58,11 @@ it("PDR-NOTADDEDSTEP: A service that was not added says the last press's refusal
 
 // witness: apps/web/src/components/zerops/place/place.logic.ts | if (notCreated?.unread === true) return → if (false) return
 it("PDR-NOTADDEDUNREAD: A service whose creation this build cannot read says so and offers no press; breaks: Add creates it again while it is being created", () => {
-  const unread = { refused: false, reason: "Reload to update it.", unread: true } as const;
+  const unread = {
+    state: "not-known",
+    refused: false,
+    reason: "Reload to update it.",
+    unread: true,
+  } as const;
   expect(says({ notCreated: unread })).toEqual({ line: "Reload to update it.", presses: [] });
 });

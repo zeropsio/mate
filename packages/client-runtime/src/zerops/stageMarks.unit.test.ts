@@ -50,7 +50,7 @@ it("ZV415: A merged change's Stage reads the newest matching deploy per stage se
   expect(changeOnStage({ repos: [{ mergedSha: null }] }, [production])).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/stageMarks.ts | for (let remaining = jobs.length; job?.state === "superseded" && remaining > 0; remaining--) { → for (let remaining = 1; job?.state === "superseded" && remaining > 0; remaining--) {
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | for (let remaining = jobs.length; job !== undefined && remaining > 0; remaining--) { → for (let remaining = 1; job !== undefined && remaining > 0; remaining--) {
 it("ZV472: A Stage deploy replaced more than once takes the standing of its final replacement.", () => {
   const replacement = { ...job, ref: null, state: "building" } as const;
   const middle = {
@@ -131,4 +131,16 @@ it("ZV-MOVED-BACK: A change whose Stage deploy gave way to earlier code has no s
   } as const;
   const stage = { tier: "stage", jobs: [replaced, back] } as const;
   expect(changeOnStage({ repos: [{ mergedSha: merge }] }, [stage], "current")).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | "not-known": 3, → "not-known": 1,
+it("ZV-STAGE-UNKNOWN: An unresolved merge outweighs a build on another Stage service, and a failure outweighs both.", () => {
+  const unseen = { ...job, state: "unresolved" } as const;
+  const building = { ...job, id: "api", service: "api", state: "building" } as const;
+  const failed = { ...job, id: "db", service: "db", state: "failed" } as const;
+  const stage = (...jobs: HqJob[]) =>
+    changeOnStage({ repos: [{ mergedSha: merge }] }, [{ tier: "stage", jobs }]);
+  expect(stage(unseen)).toEqual({ kind: "not-known", job: unseen });
+  expect(stage(building, unseen)).toEqual({ kind: "not-known", job: unseen });
+  expect(stage(unseen, building, failed)).toMatchObject({ kind: "failed", job: failed });
 });
