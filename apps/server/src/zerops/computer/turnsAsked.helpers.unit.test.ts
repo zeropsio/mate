@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { providerThreadOf } from "../../engine/pump/TurnPump.ts";
 import { servingFileOf } from "../../mateServing.ts";
+import * as TestClock from "effect/testing/TestClock";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { SessionId, TurnHandle } from "@t3tools/contracts";
 import { mate } from "../../engine/testing/pump/engineWorld.ts";
@@ -18,20 +19,36 @@ const helperWorld = Effect.gen(function* () {
   let words = 0;
   const { world, sent } = yield* servingWorld();
   const fs = yield* FileSystem.FileSystem;
-  const committed = Effect.suspend(() =>
-    world.within(Effect.flatMap(Conversations, (actors) => actors.afterCommit(mate))),
-  );
-  const started = Effect.gen(function* () {
-    yield* sent;
-    // The send's own files are written for real: the turn is on once the record says so.
-    for (let i = 0; i < 20; i++) {
-      yield* world.settle;
-      yield* committed;
-      const state = yield* readState;
-      if (world.provider.options.slowSendMs !== undefined) return;
-      if (state.activeRunId !== null && state.runs[state.activeRunId]?.state === "running") return;
-    }
+  // A step's files are written for real, so what follows it can still be on its way when the clock
+  // settles: the record is at rest once a round commits nothing more and no turn is about to open.
+  const opening = Effect.gen(function* () {
+    if (world.provider.options.slowSendMs !== undefined) return false;
+    const { activeRunId, runs } = yield* readState;
+    return activeRunId === null
+      ? Object.values(runs).some((run) => run.state === "queued")
+      : runs[activeRunId]?.state !== "running";
   });
+  /** Goes on, in real time too, until `done` holds; the case's own check then names what never came. */
+  const until = <E, R>(done: Effect.Effect<boolean, E, R>) =>
+    Effect.gen(function* () {
+      for (let i = 0; i < 200 && !(yield* done); i++) {
+        yield* world.settle;
+        yield* world.within(Effect.flatMap(Conversations, (actors) => actors.afterCommit(mate)));
+        yield* TestClock.withLive(Effect.sleep(5));
+      }
+    });
+  const committed = Effect.suspend(() => {
+    let seq = -1;
+    return until(
+      Effect.gen(function* () {
+        const { headSeq } = yield* readState;
+        const rests = headSeq === seq && !(yield* opening);
+        seq = headSeq;
+        return rests;
+      }),
+    );
+  });
+  const started = Effect.andThen(sent, committed);
   const owner = Effect.gen(function* () {
     yield* world.advance(10);
     yield* world.tell({ _tag: "Send", text: "Check" });
@@ -51,7 +68,9 @@ const helperWorld = Effect.gen(function* () {
   });
   const end = Effect.gen(function* () {
     yield* world.advance(10);
+    const open = (yield* readState).activeRunId;
     yield* world.agent((agent, thread) => agent.end(thread, { state: "completed" }));
+    yield* until(Effect.map(readState, ({ activeRunId }) => open === null || activeRunId !== open));
     yield* committed;
   });
   const task = (status: "running" | "idle" | "completed", taskId = "review") =>
@@ -119,6 +138,7 @@ const helperWorld = Effect.gen(function* () {
         yield* world.tell({ _tag: "RotateSession", reason: "context", fresh: true, seed: null });
         yield* next;
       }
+      yield* until(Effect.map(readState, ({ session }) => session?.id !== previous));
       yield* committed;
       const state = yield* readState;
       expect(previous).toBeDefined();
