@@ -183,6 +183,10 @@
       "types": "./src/hqVoice.ts",
       "import": "./src/hqVoice.ts"
     },
+    "./hqMediaKeys": {
+      "types": "./src/hqMediaKeys.ts",
+      "import": "./src/hqMediaKeys.ts"
+    },
     "./hqMade": {
       "types": "./src/hqMade.ts",
       "import": "./src/hqMade.ts"

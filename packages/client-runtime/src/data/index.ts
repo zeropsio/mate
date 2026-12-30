@@ -670,7 +670,13 @@ export { rollbackPlan, type RollbackPlanRead } from "./projections/hqRollbackPla
 export type { RollbackPlanKey } from "./families/hqRollbackPlan.ts";
 export { orgTierTags, type OrgTierTagsRead } from "./projections/hqTierTags.ts";
 export { bellRead, type BellRead } from "./projections/hqBellDevices.ts";
-export { orgVoice, voiceUsageRead, type VoiceUsageRead } from "./projections/hqVoice.ts";
+export {
+  orgMediaKeys,
+  orgVoice,
+  type OrgVoice,
+  voiceUsageRead,
+  type VoiceUsageRead,
+} from "./projections/hqVoice.ts";
 export {
   assistantRequestRead,
   orgAssistants,

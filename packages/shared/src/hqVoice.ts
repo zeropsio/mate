@@ -2,14 +2,12 @@
  * Voice at HQ (mate-hq `spec/voice.md`): the keys it keeps for a person and for an organization,
  * the calls it opens and hangs up, and what they cost. No answer of HQ's ever holds a key.
  *
- * - `PUT`, `DELETE /api/voice/key` (`HqVoiceKeyRequest`) keeps or forgets the person's own key,
- *   `GET` says whether there is one (`HqVoiceOwnKey`), for their page in another organization;
- *   `/api/org/voice-key` (`HqVoiceSharedKeyRequest`) the organization's, for its Owners and Admins.
- *   `DELETE` names the key by its `setAt`, so one that comes again removes no newer key.
+ * - The key a call runs on is a media key (`hqMediaKeys`): set, changed and tried as one.
  * - `POST /api/voice/calls` (`HqVoiceCallRequest` → `HqVoiceCallOpened`) opens a call with the
  *   session the Mate built; `POST /api/voice/calls/:id/report` (`HqVoiceCallReport`) says it goes on
  *   and, with a trace, how it ended.
- * - The navigation value `voice` (`HqVoice`) is the person's own picture of all of it.
+ * - The navigation value `voice` (`HqVoice`) is the person's own language and calls; their keys
+ *   stand in `keys`.
  * - `POST /api/mate/voice-key` (Mate-authenticated, `HqMateVoiceKey`) takes the key a Mate kept
  *   before HQ did, once.
  *
@@ -20,41 +18,6 @@ import * as Schema from "effect/Schema";
 import { type VoiceCallTrace, VoiceLanguage, VoiceLimit, VoiceRefusal } from "@t3tools/contracts";
 
 import { openLiterals } from "./openLiterals.ts";
-
-export interface HqVoiceKeyRequest {
-  readonly key: string;
-  readonly language: VoiceLanguage;
-  /** `setAt` of the key its page showed, `null` for none: a newer one is not replaced. */
-  readonly seen: string | null;
-}
-export interface HqVoiceSharedKeyRequest {
-  readonly key: string;
-  /** What the person who adds it speaks, where they say it beside the key. */
-  readonly language?: VoiceLanguage;
-  readonly seen: string | null;
-}
-
-/** Whether the person keeps a key of their own here. */
-export const HqVoiceOwnKey = Schema.Struct({ own: Schema.Boolean });
-
-/** What OpenAI last said against a key; it stands until a use of the key succeeds. */
-const HqVoiceTrouble = Schema.Struct({
-  reason: openLiterals(["key-refused", "model-refused", "no-credit"]),
-  limit: Schema.optionalKey(VoiceLimit),
-});
-export type HqVoiceTrouble = typeof HqVoiceTrouble.Type;
-
-const HqVoiceKey = Schema.Struct({
-  /** The key's last characters; of the organization's key only for its Owners and Admins. */
-  hint: Schema.optionalKey(Schema.String),
-  /** Who added it, by user id. */
-  setBy: Schema.String,
-  setAt: Schema.String,
-  /** The Mate that handed it over, by name. */
-  movedFrom: Schema.optionalKey(Schema.String),
-  trouble: Schema.optionalKey(HqVoiceTrouble),
-});
-export type HqVoiceKey = typeof HqVoiceKey.Type;
 
 /** Why HQ ended a call. */
 const HqVoiceCallEnd = openLiterals([
@@ -76,17 +39,6 @@ export const HqVoice = Schema.Struct({
   language: Schema.NullOr(VoiceLanguage),
   /** A call of theirs once opened on the organization's key: they know whose bill it is. */
   called: Schema.Boolean,
-  own: Schema.NullOr(HqVoiceKey),
-  shared: Schema.NullOr(HqVoiceKey),
-  /**
-   * Their ask for the organization's key. Beside a `shared` key it is the news that voice is on.
-   */
-  ask: Schema.NullOr(
-    Schema.Struct({
-      at: Schema.String,
-      notNow: Schema.optionalKey(Schema.Struct({ by: Schema.String, at: Schema.String })),
-    }),
-  ),
   /** Their calls of the last hours, each an OpenAI session. */
   calls: Schema.Array(
     Schema.Struct({

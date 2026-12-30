@@ -6,4 +6,3 @@ export const YOUR_VOICE = "/settings/your-voice";
 
 export const organizationVoiceLink = <Link to={ORGANIZATION_VOICE} />;
 export const yourVoiceLink = <Link to={YOUR_VOICE} />;
-export const voiceUsagePage = <Link search={{ view: "voice" }} to="/usage" />;

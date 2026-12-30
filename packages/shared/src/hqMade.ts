@@ -132,3 +132,32 @@ export function madeRefusalWords(
       return "HQ did not take it. Try again in a moment.";
   }
 }
+
+/** A day's makes of one payer, project, application, Mate's person, kind and model. */
+const HqMadeUsageRow = Schema.Struct({
+  payer: Schema.String,
+  day: Schema.String,
+  projectId: Schema.NullOr(Schema.String),
+  appId: Schema.NullOr(Schema.String),
+  appName: Schema.NullOr(Schema.String),
+  mate: Schema.NullOr(Schema.String),
+  chief: Schema.Boolean,
+  /** `null`: an automated Mate's. */
+  userId: Schema.NullOr(Schema.String),
+  kind: MadeKind,
+  model: Schema.String,
+  made: Schema.Number,
+  failed: Schema.Number,
+  seconds: Schema.Number,
+  usd: Schema.Number,
+  /** Makes whose cost no answer gave: their price counts. */
+  estimated: Schema.Number,
+});
+export type HqMadeUsageRow = typeof HqMadeUsageRow.Type;
+
+/** `GET /api/made/usage?month=`: `whole`, whether it holds everybody's makes on the organisation's key. */
+export const HqMadeUsage = Schema.Struct({
+  whole: Schema.Boolean,
+  rows: Schema.Array(HqMadeUsageRow),
+});
+export type HqMadeUsage = typeof HqMadeUsage.Type;

@@ -1,3 +1,11 @@
+import type { MediaProvider } from "@t3tools/contracts";
+import { HqMadeUsage } from "@t3tools/shared/hqMade";
+import {
+  type HqMediaKeyChange,
+  type HqMediaKeyRequest,
+  HqOwnMediaKeys,
+  type MediaUse,
+} from "@t3tools/shared/hqMediaKeys";
 import { HqBrowser, HqBrowsers } from "@t3tools/shared/hqBrowsers";
 import {
   BROWSER_SIGNED_OUT,
@@ -199,9 +207,6 @@ import {
   type HqVoiceCallReport,
   type HqVoiceCallRequest,
   HqVoiceCallOpened,
-  HqVoiceOwnKey,
-  type HqVoiceKeyRequest,
-  type HqVoiceSharedKeyRequest,
   HqVoiceUsage,
 } from "@t3tools/shared/hqVoice";
 import { HqChatLink } from "@t3tools/shared/hqChatLinks";
@@ -1459,29 +1464,48 @@ export interface HqApi {
   readonly bellMates: () => Promise<ReadonlyArray<HqBellMate>>;
   /** Whether the Mate rings the person, on every device of theirs (`PUT /api/me/bell/mates/:id`). */
   readonly setBellMate: (projectId: string, rings: boolean) => Promise<void>;
-  /** Keeps the person's own OpenAI key and what they speak, once OpenAI took it (`PUT /api/voice/key`). */
-  readonly keepVoiceKey: (request: HqVoiceKeyRequest) => Promise<void>;
-  /** Removes the own key set at `setAt`, as `HqVoice` says it; a newer one stays. */
-  readonly removeVoiceKey: (setAt: string) => Promise<void>;
-  /** The organization's key, for its Owners and Admins (`PUT /api/org/voice-key`). */
-  readonly keepSharedVoiceKey: (request: HqVoiceSharedKeyRequest) => Promise<void>;
-  /** The same of the organization's key. */
-  readonly removeSharedVoiceKey: (setAt: string) => Promise<void>;
-  /** Asks OpenAI again about the key the person calls on (`POST /api/voice/check`). */
-  readonly checkVoiceKey: () => Promise<void>;
-  /** The same about the organization's key, for its Owners and Admins (`POST /api/org/voice-key/check`). */
-  readonly checkSharedVoiceKey: () => Promise<void>;
+  /**
+   * Keeps a media key once its provider took it: the person's own (`PUT /api/media/keys/:provider`)
+   * or the organization's, for its Owners and Admins (`/api/org/media-keys/:provider`).
+   */
+  readonly keepMediaKey: (
+    whose: MediaKeyWhose,
+    provider: MediaProvider,
+    request: HqMediaKeyRequest,
+  ) => Promise<void>;
+  /** What a key pays for and may spend; only who gave it widens what it pays for. */
+  readonly changeMediaKey: (
+    whose: MediaKeyWhose,
+    provider: MediaProvider,
+    change: HqMediaKeyChange,
+  ) => Promise<void>;
+  /** Removes the key set at `setAt`, as `keys` says it; a newer one stays. */
+  readonly removeMediaKey: (
+    whose: MediaKeyWhose,
+    provider: MediaProvider,
+    setAt: string,
+  ) => Promise<void>;
+  /** Asks the provider again about the key that would pay for `use` (free). */
+  readonly checkMediaKey: (
+    whose: MediaKeyWhose,
+    use: "calls" | "pictures" | "videos",
+    provider: MediaProvider,
+  ) => Promise<void>;
   readonly setVoiceLanguage: (language: VoiceLanguage) => Promise<void>;
-  /** Asks the Owners and Admins for a key, or takes the ask back (`/api/voice/ask`). */
-  readonly askForVoice: (asks: boolean) => Promise<void>;
-  /** Answers everybody who asks for a key (`POST /api/org/voice-asks/not-now`). */
-  readonly voiceNotNow: () => Promise<void>;
+  /** Asks the Owners and Admins for a key for `use`, or takes the ask back (`/api/media/ask`). */
+  readonly askForMedia: (use: "calls" | "pictures", asks: boolean) => Promise<void>;
+  /** Answers everybody who asks for a key (`POST /api/org/media-asks/not-now`). */
+  readonly mediaNotNow: () => Promise<void>;
   /** Opens a call with the person's Mate; asked once, for each opening costs (`POST /api/voice/calls`). */
   readonly openVoiceCall: (request: HqVoiceCallRequest) => Promise<HqVoiceCallOpened>;
   /** The call's figures so far; with a trace it is over (`POST /api/voice/calls/:id/report`). */
   readonly reportVoiceCall: (id: string, report: HqVoiceCallReport) => Promise<void>;
-  /** Whether the person keeps a key of their own in this organization (`GET /api/voice/key`). */
-  readonly ownVoiceKey: () => Promise<boolean>;
+  /** The person's own keys in this organization and what each pays for (`GET /api/media/keys`). */
+  readonly ownMediaKeys: () => Promise<
+    ReadonlyArray<{ readonly provider: MediaProvider; readonly pays: ReadonlyArray<MediaUse> }>
+  >;
+  /** The pictures and videos of a UTC month, `YYYY-MM` (`GET /api/made/usage`). */
+  readonly madeUsage: (month: string) => Promise<HqMadeUsage>;
   /** The calls of a UTC month, `YYYY-MM` (`GET /api/voice/usage`). */
   readonly voiceUsage: (month: string) => Promise<HqVoiceUsage>;
   /** What an app asks of the person, as its approval page shows it (`POST /api/assistants/requests`). */
@@ -2236,7 +2260,13 @@ const readBell = decoded(HqBellView, "your devices");
 const readBellDevice = decoded(HqBellDeviceKept, "this device");
 const readBellMates = decoded(HqBellMatesView, "the Mates that ring you");
 const readVoiceCall = decoded(HqVoiceCallOpened, "a call");
-const readOwnVoiceKey = decoded(HqVoiceOwnKey, "your key");
+const readOwnMediaKeys = decoded(HqOwnMediaKeys, "your keys");
+const readMadeUsage = decoded(HqMadeUsage, "the pictures and videos");
+
+/** Whose a media key is, as its door says it. */
+export type MediaKeyWhose = "own" | "organization";
+const mediaKeyPath = (whose: MediaKeyWhose) =>
+  whose === "own" ? "/api/media/keys" : "/api/org/media-keys";
 const readVoiceUsage = decoded(HqVoiceUsage, "the month's calls");
 
 /**
@@ -3923,39 +3953,33 @@ export function makeHqApi(input: {
         true,
       );
     },
-    keepVoiceKey: async (request) => {
+    keepMediaKey: async (whose, provider, request) => {
       await authorized(
-        "/api/voice/key",
-        { method: "PUT", body: JSON.stringify(request satisfies HqVoiceKeyRequest) },
+        `${mediaKeyPath(whose)}/${provider}`,
+        { method: "PUT", body: JSON.stringify(request satisfies HqMediaKeyRequest) },
         true,
       );
     },
-    removeVoiceKey: async (setAt) => {
+    changeMediaKey: async (whose, provider, change) => {
       await authorized(
-        `/api/voice/key?setAt=${encodeURIComponent(setAt)}`,
+        `${mediaKeyPath(whose)}/${provider}`,
+        { method: "PATCH", body: JSON.stringify(change satisfies HqMediaKeyChange) },
+        true,
+      );
+    },
+    removeMediaKey: async (whose, provider, setAt) => {
+      await authorized(
+        `${mediaKeyPath(whose)}/${provider}?setAt=${encodeURIComponent(setAt)}`,
         { method: "DELETE" },
         true,
       );
     },
-    keepSharedVoiceKey: async (request) => {
+    checkMediaKey: async (whose, use, provider) => {
       await authorized(
-        "/api/org/voice-key",
-        { method: "PUT", body: JSON.stringify(request satisfies HqVoiceSharedKeyRequest) },
+        whose === "own" ? `/api/media/check?use=${use}` : `/api/org/media-keys/${provider}/check`,
+        { method: "POST" },
         true,
       );
-    },
-    removeSharedVoiceKey: async (setAt) => {
-      await authorized(
-        `/api/org/voice-key?setAt=${encodeURIComponent(setAt)}`,
-        { method: "DELETE" },
-        true,
-      );
-    },
-    checkVoiceKey: async () => {
-      await authorized("/api/voice/check", { method: "POST" }, true);
-    },
-    checkSharedVoiceKey: async () => {
-      await authorized("/api/org/voice-key/check", { method: "POST" }, true);
     },
     setVoiceLanguage: async (language) => {
       await authorized(
@@ -3964,11 +3988,11 @@ export function makeHqApi(input: {
         true,
       );
     },
-    askForVoice: async (asks) => {
-      await authorized("/api/voice/ask", { method: asks ? "PUT" : "DELETE" }, true);
+    askForMedia: async (use, asks) => {
+      await authorized(`/api/media/ask?use=${use}`, { method: asks ? "PUT" : "DELETE" }, true);
     },
-    voiceNotNow: async () => {
-      await authorized("/api/org/voice-asks/not-now", { method: "POST" }, true);
+    mediaNotNow: async () => {
+      await authorized("/api/org/media-asks/not-now", { method: "POST" }, true);
     },
     openVoiceCall: async (request) =>
       readVoiceCall(
@@ -3990,7 +4014,9 @@ export function makeHqApi(input: {
         true,
       );
     },
-    ownVoiceKey: async () => (await readOwnVoiceKey(await authorized("/api/voice/key"))).own,
+    ownMediaKeys: async () => (await readOwnMediaKeys(await authorized("/api/media/keys"))).own,
+    madeUsage: async (month) =>
+      readMadeUsage(await authorized(`/api/made/usage?month=${encodeURIComponent(month)}`)),
     voiceUsage: async (month) =>
       readVoiceUsage(await authorized(`/api/voice/usage?month=${encodeURIComponent(month)}`)),
     assistantRequest: async (request) =>

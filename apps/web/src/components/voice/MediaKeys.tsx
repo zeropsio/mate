@@ -15,18 +15,22 @@ import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import {
-  type KeyGiver,
   keyMakerOf,
   type MediaProvider,
   PROVIDER_NAMES,
   usdWords,
 } from "~/zerops/made/madeStanding";
+import type { KeyUse, MediaKey, MediaKeysRead } from "~/zerops/voice/mediaKeys.logic";
 import type { VoiceWords } from "~/zerops/voice/voice.logic";
 
 import { useVoiceKeyDraft, type VoiceKeyDraft, VoiceKeyField } from "./voiceFields";
 
-/** What a key may pay for. */
-export type KeyUse = "calls" | "pictures" | "videos";
+export type { KeyUse, MediaKey };
+
+export interface MediaKeysProps extends MediaKeysRead {
+  /** A design state's open form, and what is typed in it. */
+  readonly formOpen?: { readonly provider: MediaProvider; readonly draft?: VoiceKeyDraft };
+}
 
 const USES_BY_PROVIDER: Readonly<Record<MediaProvider, ReadonlyArray<KeyUse>>> = {
   openai: ["calls", "pictures"],
@@ -38,30 +42,6 @@ const USE_WORDS: Readonly<Record<KeyUse, string>> = {
   pictures: "Pictures",
   videos: "Videos",
 };
-
-export interface MediaKey {
-  readonly giver: KeyGiver;
-  /** When it was given, in words: `28 Dec`. */
-  readonly on: string;
-  readonly pays: ReadonlyArray<KeyUse>;
-  /** What is wrong with it, in HQ's words; it stays the one used. */
-  readonly trouble?: string;
-  readonly month: { readonly spentUsd: number; readonly limitUsd: number };
-  /** The organisation's key: what each person's Mates may spend of the month. */
-  readonly personUsd?: number;
-}
-
-export interface MediaKeysProps {
-  readonly whose: "organization" | "own";
-  readonly organization: string;
-  readonly keys: Partial<Record<MediaProvider, MediaKey>>;
-  readonly onPays: (provider: MediaProvider, pays: ReadonlyArray<KeyUse>) => void;
-  readonly onLimit: (provider: MediaProvider, limit: "month" | "person", usd: number) => void;
-  readonly onSave: (provider: MediaProvider, key: string) => Promise<VoiceWords | null>;
-  readonly onRemove: (provider: MediaProvider) => void;
-  /** A design state's open form, and what is typed in it. */
-  readonly formOpen?: { readonly provider: MediaProvider; readonly draft?: VoiceKeyDraft };
-}
 
 export function MediaKeys(props: MediaKeysProps) {
   return (

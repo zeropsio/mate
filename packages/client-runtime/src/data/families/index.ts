@@ -7,6 +7,7 @@ import { agentUsageFamily } from "./agentUsage.ts";
 import { hqAutoUpdatePolicyFamily } from "./hqAutoUpdatePolicy.ts";
 import { hqBellFamily } from "./hqBell.ts";
 import { hqVoiceFamily } from "./hqVoice.ts";
+import { hqMediaKeysFamily } from "./hqMediaKeys.ts";
 import { hqAssistantsFamily } from "./hqAssistants.ts";
 import { hqAssistantRequestFamily } from "./hqAssistantRequest.ts";
 import { hqVoiceUsageFamily } from "./hqVoiceUsage.ts";
@@ -250,6 +251,7 @@ export const FAMILIES = defineFamilies([
   hqPersonaTemplatesFamily,
   hqBellFamily,
   hqVoiceFamily,
+  hqMediaKeysFamily,
   hqAssistantsFamily,
   mateSetupFamily,
   ...Object.values(MATE_FEED_FAMILIES),

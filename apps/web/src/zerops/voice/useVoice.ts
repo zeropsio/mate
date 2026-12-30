@@ -3,12 +3,13 @@
  * it, their ask for the organization's, the language they speak, and what they may do about each.
  * Every failure comes back as the words to say.
  */
-import { orgVoice, peopleOfMembers } from "@t3tools/client-runtime/data";
+import { orgVoice, type OrgVoice, peopleOfMembers } from "@t3tools/client-runtime/data";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { HqError } from "@t3tools/client-runtime/zerops/hq";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { clockWords, dayWords, type HourClock, sameDay } from "@t3tools/shared/dateWords";
-import { type HqVoice, type HqVoiceKey, hqVoiceRefusal } from "@t3tools/shared/hqVoice";
+import type { HqMediaKey } from "@t3tools/shared/hqMediaKeys";
+import { hqVoiceRefusal } from "@t3tools/shared/hqVoice";
 import { roleAtLeast, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
@@ -37,10 +38,10 @@ import {
 } from "./voice.logic";
 import type { VoiceAsk, VoiceStanding } from "./voiceStanding";
 
-const UNREAD = Atom.make<HqVoice | null>(null);
+const UNREAD = Atom.make<OrgVoice | null>(null);
 
 /** Voice as HQ says the person has it in the organization shown; `null` while HQ has not said. */
-export function useHqVoice(): HqVoice | null {
+export function useHqVoice(): OrgVoice | null {
   return useProjection(orgVoice, useAccountOrgId(), UNREAD);
 }
 
@@ -71,7 +72,7 @@ export function useMateHeard(environmentId: EnvironmentId): boolean {
 /** Who can set the organization's key, where the member list does not say. */
 const ADMINS = "Admins";
 
-const troubleOf = (key: HqVoiceKey): { readonly trouble?: VoiceTrouble } =>
+const troubleOf = (key: HqMediaKey): { readonly trouble?: VoiceTrouble } =>
   key.trouble === undefined ? {} : { trouble: key.trouble };
 
 /** When they asked, as it reads after "You asked Ada". */
@@ -88,7 +89,7 @@ export const guessedLanguage = (): SpokenLanguage => spokenLanguageGuess(navigat
  * who can set the organization's key, so the member list is read.
  */
 export function useVoiceStanding(namesTeam = true): {
-  readonly voice: HqVoice;
+  readonly voice: OrgVoice;
   readonly standing: VoiceStanding;
   readonly ask: VoiceAsk | null;
   readonly language: SpokenLanguage;
@@ -172,35 +173,46 @@ export function useVoicePresses() {
       }
     };
     return {
-      /** Keeps a key in place of the one `shown`: one given meanwhile stays. */
-      saveOwn: (key: string, language: SpokenLanguage, shown: HqVoiceKey | null) =>
-        saves(() => api?.keepVoiceKey({ key, language, seen: shown?.setAt ?? null })),
-      saveShared: (key: string, shown: HqVoiceKey | null, language?: SpokenLanguage) =>
-        saves(() =>
-          api?.keepSharedVoiceKey({
+      /** Keeps a key in place of the one `shown`: one given meanwhile stays; then what they speak. */
+      saveOwn: (key: string, language: SpokenLanguage, shown: HqMediaKey | null) =>
+        saves(async () => {
+          if (api === null) throw new Error("You aren’t signed in.");
+          await api.keepMediaKey("own", "openai", {
             key,
-            ...(language === undefined ? {} : { language }),
+            pays: shown?.pays ?? ["calls"],
             seen: shown?.setAt ?? null,
-          }),
-        ),
+          });
+          await api.setVoiceLanguage(language);
+        }),
+      saveShared: (key: string, shown: HqMediaKey | null, language?: SpokenLanguage) =>
+        saves(async () => {
+          if (api === null) throw new Error("You aren’t signed in.");
+          await api.keepMediaKey("organization", "openai", {
+            key,
+            pays: shown?.pays ?? ["calls"],
+            seen: shown?.setAt ?? null,
+          });
+          if (language !== undefined) await api.setVoiceLanguage(language);
+        }),
       /** Removes the key the person saw as they pressed: one given meanwhile stays. */
-      removeOwn: (key: HqVoiceKey | null) =>
+      removeOwn: (key: HqMediaKey | null) =>
         press("Your key wasn’t removed", () =>
-          key === null ? undefined : api?.removeVoiceKey(key.setAt),
+          key === null ? undefined : api?.removeMediaKey("own", key.provider, key.setAt),
         )(),
-      removeShared: (key: HqVoiceKey | null) =>
+      removeShared: (key: HqMediaKey | null) =>
         press("The key wasn’t removed", () =>
-          key === null ? undefined : api?.removeSharedVoiceKey(key.setAt),
+          key === null ? undefined : api?.removeMediaKey("organization", key.provider, key.setAt),
         )(),
       speak: (language: SpokenLanguage) =>
         press("The language wasn’t saved", () => api?.setVoiceLanguage(language))(),
-      ask: press("Your ask wasn’t sent", () => api?.askForVoice(true)),
-      takeBack: press("Your ask wasn’t taken back", () => api?.askForVoice(false)),
-      notNow: press("Your answer wasn’t sent", () => api?.voiceNotNow()),
+      ask: press("Your ask wasn’t sent", () => api?.askForMedia("calls", true)),
+      takeBack: press("Your ask wasn’t taken back", () => api?.askForMedia("calls", false)),
+      notNow: press("Your answer wasn’t sent", () => api?.mediaNotNow()),
       /** Asks OpenAI again about the key: a limit may have been raised since. */
-      checkAgain: () => void api?.checkVoiceKey().catch(() => undefined),
+      checkAgain: () => void api?.checkMediaKey("own", "calls", "openai").catch(() => undefined),
       /** The same of the organization's key, whichever the admin calls on. */
-      checkSharedAgain: () => void api?.checkSharedVoiceKey().catch(() => undefined),
+      checkSharedAgain: () =>
+        void api?.checkMediaKey("organization", "calls", "openai").catch(() => undefined),
     };
   }, [api]);
 }

@@ -18,12 +18,7 @@ import { InlineButton } from "~/components/ui/button";
 import { MessageBubble } from "~/components/ui/message-bubble";
 import { Text } from "~/components/ui/text";
 import { VoicePick, type VoiceKeyDraft } from "./voiceFields";
-import {
-  ORGANIZATION_VOICE,
-  organizationVoiceLink,
-  voiceUsagePage,
-  YOUR_VOICE,
-} from "./voicePlaces";
+import { ORGANIZATION_VOICE, organizationVoiceLink, YOUR_VOICE } from "./voicePlaces";
 import {
   askForShared,
   VoiceCard,
@@ -31,7 +26,8 @@ import {
   type VoiceKeyFor,
   VoiceLine,
 } from "./VoiceSetUp";
-import { OrganizationVoice, YourVoice } from "./VoiceSettings";
+import { MediaKeys, type MediaKeysProps } from "./MediaKeys";
+import { YourVoice } from "./VoiceSettings";
 import {
   adminNames,
   adminsTold,
@@ -40,6 +36,7 @@ import {
   type VoiceStanding,
   voiceTrouble,
   type VoiceAsk,
+  voiceAskWords,
 } from "~/zerops/voice/voiceStanding";
 import { VoiceUsage } from "./VoiceUsage";
 import type { VoiceCalls, VoiceSplit } from "~/zerops/voice/voiceUsage.logic";
@@ -239,6 +236,22 @@ export interface AroundVoice {
 
 const LISTENS = { link: "live", greeted: true, turn: "you" } as const;
 
+/** The drawing's one OpenAI key paying for calls, as Settings › Voice and pictures shows it. */
+const drawnKeys = (
+  key: { readonly by: string; readonly on: string; readonly trouble?: unknown } | null,
+  mine: boolean,
+): MediaKeysProps["keys"] =>
+  key === null
+    ? {}
+    : {
+        openai: {
+          giver: { name: key.by, me: mine },
+          on: key.on,
+          pays: ["calls"],
+          month: { spentUsd: 18.4, limitUsd: 50 },
+        },
+      };
+
 /** The page swaps states in place: each one starts from its own world. */
 export const DrawnVoice = ({
   around,
@@ -392,40 +405,51 @@ function VoiceDrawing({
       settings(
         "you",
         YOUR_VOICE,
-        <YourVoice
-          ask={ask}
-          elsewhere={shown.elsewhere}
-          formOpen={shown.formOpen}
-          key={viewer}
-          language={language}
-          onAsk={askNow}
-          onLanguage={setLanguage}
-          onRemove={dropOwn}
-          onSave={(key) => save(key, "me")}
-          onTakeBack={() => change({ ask: null })}
-          organizationPage={admin ? organizationVoiceLink : undefined}
-          several={shown.several}
-          standing={standing}
-        />,
+        <SettingsPageContainer>
+          <MediaKeys
+            keys={drawnKeys(
+              world.own[viewer] === undefined ? null : { by: NAMES[viewer], on: TODAY },
+              true,
+            )}
+            onLimit={nothing}
+            onPays={nothing}
+            onRemove={dropOwn}
+            onSave={(_, key) => save(key, "me")}
+            organization={organization}
+            whose="own"
+            {...(shown.formOpen === true ? { formOpen: { provider: "openai" as const } } : {})}
+          />
+          <YourVoice
+            key={viewer}
+            language={language}
+            onLanguage={setLanguage}
+            organization={organization}
+            several={shown.several}
+          />
+        </SettingsPageContainer>,
       ),
     organization: () =>
       settings(
         "organization",
         ORGANIZATION_VOICE,
         admin ? (
-          <OrganizationVoice
-            formOpen={shown.formOpen}
-            month={
-              world.shared?.on === TODAY
-                ? "No calls yet."
-                : "$18.40, an estimate · 300 min · 24 calls"
-            }
-            onRemove={() => change({ shared: null })}
-            onSave={(key) => save(key, "everyone")}
-            standing={standing}
-            usagePage={voiceUsagePage}
-            waiting={asking}
-          />
+          <SettingsPageContainer>
+            {asking.length === 0 ? null : (
+              <Text className="px-3" render={<p />} variant="description">
+                {voiceAskWords(asking)}
+              </Text>
+            )}
+            <MediaKeys
+              keys={drawnKeys(world.shared, admin)}
+              onLimit={nothing}
+              onPays={nothing}
+              onRemove={() => change({ shared: null })}
+              onSave={(_, key) => save(key, "everyone")}
+              organization={organization}
+              whose="organization"
+              {...(shown.formOpen === true ? { formOpen: { provider: "openai" as const } } : {})}
+            />
+          </SettingsPageContainer>
         ) : (
           <SettingsPageContainer>
             <Text variant="description">Only Owners and Admins have this page.</Text>

@@ -1,18 +1,47 @@
-/** Voice of an organization as its viewer may know it, and a month of its calls. */
+/** Voice of an organization as its viewer may know it, its media keys, and a month of its calls. */
+import { type HqMediaKey, type HqMediaKeys, keyPaying } from "@t3tools/shared/hqMediaKeys";
 import type { HqVoice, HqVoiceUsage } from "@t3tools/shared/hqVoice";
 import { voiceUsageId, type VoiceUsageKey, voiceUsageScope } from "../families/hqVoiceUsage.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 
+/** Voice as its pages read it: the person's language and calls, and the keys that pay for calls. */
+export interface OrgVoice extends HqVoice {
+  /** The person's own key that pays for calls. */
+  readonly own: HqMediaKey | null;
+  /** The organization's key that pays for calls. */
+  readonly shared: HqMediaKey | null;
+  /** Their ask for the organization's key for calls; beside a `shared` key, the news it is on. */
+  readonly ask: HqMediaKeys["asks"][number] | null;
+}
+
 /**
- * Facts: `hqVoice`. Question: whose key does the viewer call on, by organization id; `null` until HQ
- * said. Demand: navigation.
+ * Facts: `hqVoice`, `hqMediaKeys`. Question: whose key does the viewer call on, by organization id;
+ * `null` until HQ said both. Demand: navigation.
  */
-export const orgVoice: Projection<string, HqVoice | null> = {
+export const orgVoice: Projection<string, OrgVoice | null> = {
   name: "orgVoice",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
-    const fact = read.fact("hqVoice", orgId);
+    const voice = read.fact("hqVoice", orgId);
+    const keys = read.fact("hqMediaKeys", orgId);
+    if (voice.kind !== "known" || keys.kind !== "known") return null;
+    return {
+      ...voice.value,
+      own: keyPaying(keys.value.own, "calls"),
+      shared: keyPaying(keys.value.shared, "calls"),
+      ask: keys.value.asks.find(({ use }) => use === "calls") ?? null,
+    };
+  },
+  equals: sameValue,
+};
+
+/** Facts: `hqMediaKeys`. Question: which keys may the viewer use or set, and what they ask for. */
+export const orgMediaKeys: Projection<string, HqMediaKeys | null> = {
+  name: "orgMediaKeys",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const fact = read.fact("hqMediaKeys", orgId);
     if (fact.kind !== "known") return null;
     return fact.value;
   },

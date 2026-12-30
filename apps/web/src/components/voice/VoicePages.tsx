@@ -18,9 +18,14 @@ import {
 import { VOICE_SOUNDS } from "~/zerops/voice/voice.logic";
 import type { VoiceSplit } from "~/zerops/voice/voiceUsage.logic";
 
+import { Text } from "~/components/ui/text";
+import { useMediaKeys } from "~/zerops/voice/useMediaKeys";
+import { voiceAskWords } from "~/zerops/voice/voiceStanding";
+
 import { VoicePick } from "./voiceFields";
-import { organizationVoiceLink, voiceUsagePage, YOUR_VOICE } from "./voicePlaces";
-import { OrganizationVoice, YourVoice } from "./VoiceSettings";
+import { YOUR_VOICE } from "./voicePlaces";
+import { MediaKeys } from "./MediaKeys";
+import { YourVoice } from "./VoiceSettings";
 import { VoiceUsage } from "./VoiceUsage";
 
 const ReadingPage = () => (
@@ -49,26 +54,22 @@ function ChiefVoice({ chief }: { readonly chief: Chief }) {
   );
 }
 
-/** You › Voice. */
+/** You › Voice and pictures: the person's own keys, then what they speak in calls. */
 export function YourVoicePage() {
-  const { at, presses, elsewhere, several, chief } = useYourVoice();
-  if (at === null) return <ReadingPage />;
-  const { voice, standing, ask, language } = at;
+  const { at, presses, several, chief } = useYourVoice();
+  const keys = useMediaKeys("own");
+  if (at === null || keys === null) return <ReadingPage />;
   return (
-    <YourVoice
-      ask={ask}
-      chief={chief === undefined ? undefined : <ChiefVoice chief={chief} />}
-      elsewhere={elsewhere}
-      language={language}
-      onAsk={presses.ask}
-      onLanguage={presses.speak}
-      onRemove={() => presses.removeOwn(voice.own)}
-      onSave={(key) => presses.saveOwn(key, language, voice.own)}
-      onTakeBack={presses.takeBack}
-      organizationPage={standing.admin ? organizationVoiceLink : undefined}
-      several={several}
-      standing={standing}
-    />
+    <SettingsPageContainer>
+      <MediaKeys {...keys} />
+      <YourVoice
+        chief={chief === undefined ? undefined : <ChiefVoice chief={chief} />}
+        language={at.language}
+        onLanguage={presses.speak}
+        organization={at.standing.organization}
+        several={several}
+      />
+    </SettingsPageContainer>
   );
 }
 
@@ -94,18 +95,20 @@ export function OrganizationVoicePage() {
   );
 }
 
+/** Organization › Voice and pictures: the organization's keys, and who asks for one. */
 function EveryonesVoice() {
-  const { standing, shared, presses, month, waiting } = useOrganizationVoice();
-  if (standing === null) return <ReadingPage />;
+  const { waiting } = useOrganizationVoice();
+  const keys = useMediaKeys("organization");
+  if (keys === null) return <ReadingPage />;
   return (
-    <OrganizationVoice
-      month={month}
-      onRemove={() => presses.removeShared(shared)}
-      onSave={(key) => presses.saveShared(key, shared)}
-      standing={standing}
-      usagePage={voiceUsagePage}
-      waiting={waiting}
-    />
+    <SettingsPageContainer>
+      {waiting.length === 0 ? null : (
+        <Text className="px-3" render={<p />} variant="description">
+          {voiceAskWords(waiting)}
+        </Text>
+      )}
+      <MediaKeys {...keys} />
+    </SettingsPageContainer>
   );
 }
 

@@ -5,6 +5,7 @@
  */
 import type { MateAttention } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
+import type { HqMediaKeys } from "@t3tools/shared/hqMediaKeys";
 import type { HqVoice } from "@t3tools/shared/hqVoice";
 
 import { HqNavigationEnvironments, type HqWait } from "@t3tools/shared/hqStream";
@@ -13,6 +14,7 @@ import type { HqStructure } from "../../zerops/hq/client.ts";
 import { navigationEnvironmentsOf } from "../../zerops/__fixtures__/navigationDeploys.ts";
 import { hqBellFamily } from "../families/hqBell.ts";
 import { hqVoiceFamily } from "../families/hqVoice.ts";
+import { hqMediaKeysFamily } from "../families/hqMediaKeys.ts";
 import { hqMateComputersScope } from "../families/hqMateComputers.ts";
 import { hqMateFamily, hqMatesScope } from "../families/hqMate.ts";
 import {
@@ -98,6 +100,8 @@ export interface SeededHq {
   readonly bell?: Readonly<Record<string, boolean>>;
   /** Voice as the reader may know it; unsaid by an HQ before it. */
   readonly voice?: HqVoice;
+  /** The reader's media keys and asks; unsaid by an HQ before it. */
+  readonly keys?: HqMediaKeys;
   /** Each application's open changes as the menu draws them, by its id. */
   readonly changes?: Readonly<Record<string, HqAppChangesValue["changes"]>>;
   /** What waits for the reader, by the application or the Mate that carries it. */
@@ -180,6 +184,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     scopeOf(mateAttentionFamily, orgId),
     scopeOf(hqBellFamily, orgId),
     scopeOf(hqVoiceFamily, orgId),
+    scopeOf(hqMediaKeysFamily, orgId),
   ];
   const live = (key: ScopeKey | ReturnType<typeof linkKeys.hq>) =>
     store.state().streams.get(key)?.phase === "live";
@@ -302,6 +307,9 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     ...(seed.voice === undefined
       ? []
       : [{ family: hqVoiceFamily.family, id: orgId, revision, value: seed.voice }]),
+    ...(seed.keys === undefined
+      ? []
+      : [{ family: hqMediaKeysFamily.family, id: orgId, revision, value: seed.keys }]),
     ...(structure?.apps ?? []).flatMap((app): Row[] => [
       {
         family: "hqApp",

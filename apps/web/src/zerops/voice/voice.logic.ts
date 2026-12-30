@@ -3,7 +3,7 @@
  * failure of a key. A key is the person's own or their organization's, so none of them says whose.
  */
 import type { VoiceLanguage, VoiceLimit, VoiceRefusal, VoiceSound } from "@t3tools/contracts";
-import type { HqVoiceTrouble } from "@t3tools/shared/hqVoice";
+import type { HqMediaTrouble } from "@t3tools/shared/hqMediaKeys";
 
 export const OPENAI_KEYS_URL = "https://platform.openai.com/api-keys";
 export const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/billing";
@@ -130,7 +130,7 @@ export function voiceSpentWords(limit: VoiceLimit | undefined): VoiceWords {
 }
 
 /** What OpenAI last refused a kept key for (mate-hq `spec/voice.md`). */
-export type VoiceTrouble = HqVoiceTrouble;
+export type VoiceTrouble = HqMediaTrouble;
 
 /** What the key's owner does at OpenAI and where; `null` where only another key helps. */
 export function voiceMend({

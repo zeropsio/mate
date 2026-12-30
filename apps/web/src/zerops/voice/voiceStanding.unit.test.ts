@@ -46,7 +46,12 @@ describe("whose key a call runs on", () => {
 
   // witness: apps/web/src/zerops/voice/voiceStanding.ts | language !== null && (own !== null || called); → language !== null;
   it("VW-FIRSTSAID: A language chosen on a page never stands for the first call on the organization's key, which says who pays", () => {
-    const key = { setBy: "jana", setAt: "2026-12-01T10:00:00.000Z" };
+    const key = {
+      provider: "openai",
+      pays: ["calls"],
+      setBy: "jana",
+      setAt: "2026-12-01T10:00:00.000Z",
+    } as const;
     const chose = {
       language: "cs",
       called: false,

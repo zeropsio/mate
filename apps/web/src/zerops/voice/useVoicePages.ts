@@ -7,17 +7,15 @@ import { useAtomValue } from "@effect/atom-react";
 import { voiceUsageRead, type VoiceUsageRead } from "@t3tools/client-runtime/data";
 import { DEFAULT_VOICE_SOUND, type EnvironmentId } from "@t3tools/contracts";
 import { dayWords } from "@t3tools/shared/dateWords";
-import { listWords } from "@t3tools/shared/listWords";
-import { enumerateDays, formatUsd } from "@t3tools/shared/usageFormat";
+import { enumerateDays } from "@t3tools/shared/usageFormat";
 import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { Atom } from "effect/reactivity";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { serverEnvironment } from "~/state/server";
 import { useAccountOrgId } from "~/zerops/accountData";
 import { useMateScreenLease } from "~/zerops/accountEnvironments";
-import { accountHqApi, configuredHq } from "~/zerops/accountHq";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { rowFace } from "~/zerops/mateRowFallback";
 import { useOwnChief } from "~/zerops/ownChief";
@@ -32,42 +30,12 @@ import { useAccountStoreForAdapters } from "~/zerops/ZeropsAccountData";
 import { useMateBuildsCalls, useMateHeard, useVoicePresses, useVoiceStanding } from "./useVoice";
 import { checkEnds } from "./voice.logic";
 import { voicePayer, voiceTrouble } from "./voiceStanding";
-import { howMuch, sumCalls, voiceCallsOf, type VoiceMonth, voiceMonth } from "./voiceUsage.logic";
-
-/** The person's other organizations where they keep a key of their own, by name. */
-function useKeysElsewhere(): string | undefined {
-  const { client, organizations, activeOrganization } = useZeropsSession();
-  const hq = configuredHq();
-  const [names, setNames] = useState<ReadonlyArray<string>>([]);
-  const here = activeOrganization?.id;
-  useEffect(() => {
-    let left = false;
-    setNames([]);
-    void Promise.all(
-      organizations
-        .filter(({ id }) => id !== here)
-        .map(async ({ id, name }) => {
-          // One that does not answer is left out: nothing here waits for it.
-          const own = await accountHqApi(client, id, hq)
-            ?.ownVoiceKey()
-            .catch(() => false);
-          return own === true ? [name] : [];
-        }),
-    ).then((found) => {
-      if (!left) setNames(found.flat());
-    });
-    return () => {
-      left = true;
-    };
-  }, [client, here, hq, organizations]);
-  return names.length === 0 ? undefined : listWords(names);
-}
+import { type VoiceMonth, voiceMonth } from "./voiceUsage.logic";
 
 /** You › Voice; `at` is `null` while HQ has not said. `chief`: the own Chief, once it may be called. */
 export function useYourVoice() {
   const at = useVoiceStanding();
   const presses = useVoicePresses();
-  const elsewhere = useKeysElsewhere();
   const several = useZeropsSession().organizations.length > 1;
   const project = useOwnChief() ?? null;
   const chief = useAtomValue(mateEnvironmentOf(project ?? ""));
@@ -79,7 +47,7 @@ export function useYourVoice() {
   }, [checkAgain, troubled]);
   // Its sound stands on the Chief itself, which this page is the one to reach.
   useMateScreenLease(heard ? project : null);
-  return { at, presses, elsewhere, several, chief: heard ? chief : undefined };
+  return { at, presses, several, chief: heard ? chief : undefined };
 }
 
 /** Whether Organization › Voice is the viewer's to set, and in which organization. */
@@ -90,34 +58,14 @@ export function useVoiceOrganization() {
     : { name: organization.name, admin: roleAtLeast(organization.roleCode, "ADMIN") };
 }
 
-/** Organization › Voice, for its Owners and Admins. */
+/** Organization › Voice and pictures, for its Owners and Admins: who asks for a key. */
 export function useOrganizationVoice() {
-  const at = useVoiceStanding();
-  const presses = useVoicePresses();
   const { items } = useNeedsYou();
-  const troubled = checkEnds(at?.standing.shared?.trouble);
-  const { checkSharedAgain } = presses;
-  useEffect(() => {
-    if (troubled) checkSharedAgain();
-  }, [checkSharedAgain, troubled]);
-  const { read } = useMonthRead(at !== null && at.standing.shared !== null);
   return {
-    standing: at?.standing ?? null,
-    shared: at?.voice.shared ?? null,
-    presses,
-    month: monthLine(read),
     waiting: items.flatMap((item) =>
       item.kind === "voice-ask" ? [item.person?.called ?? "Somebody"] : [],
     ),
   };
-}
-
-function monthLine(read: VoiceUsageRead): string {
-  if (read.state === "reading") return "Reading this month’s calls…";
-  if (read.state === "failed") return read.words;
-  const everyones = read.usage.rows.filter(({ payer }) => payer === "organisation");
-  const sum = sumCalls(voiceCallsOf(everyones, (userId) => userId));
-  return sum.calls === 0 ? "No calls yet." : `${formatUsd(sum.usd)}, an estimate · ${howMuch(sum)}`;
 }
 
 /** How a Mate sounds in its person's calls; `null` while it cannot be called, is from before them or did not say. */
