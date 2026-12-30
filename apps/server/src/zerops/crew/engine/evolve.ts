@@ -160,10 +160,14 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
       const createdAt = state.applied === null ? event.at : state.applied.createdAt;
       return withoutGoneCopyRows({
         ...state,
-        // A crewmate seated again has the copy they left for their own.
-        attention: state.attention.filter(
-          (row) => row.kept === undefined || members[row.handle ?? ""] === undefined,
-        ),
+        // A crewmate seated again has the copy they left for their own. A turn that waited for a
+        // crewmate who left goes to nobody, so it holds no login and asks nothing.
+        attention: state.attention.filter((row) => {
+          const gone = members[row.handle ?? ""] === undefined;
+          return gone
+            ? row.limit === undefined && row.operation?.status !== "interrupted"
+            : row.kept === undefined;
+        }),
         applied: {
           definition: event.definition,
           briefVersion: event.briefVersion,

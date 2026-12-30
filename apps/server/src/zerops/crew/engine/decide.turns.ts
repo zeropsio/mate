@@ -3,13 +3,15 @@
  *
  * @module crew/engine/decide.turns
  */
-import type {
-  ChatAttachment,
-  CrewSessionReason,
-  EffectId,
-  Principal,
-  RunId,
+import {
+  CREW_FINISHED_TASK_STATES,
+  type ChatAttachment,
+  type CrewSessionReason,
+  type EffectId,
+  type Principal,
+  type RunId,
 } from "@t3tools/contracts";
+import { joinedMessages } from "@t3tools/shared/composerPictures";
 import { stintReasonWords } from "../crewCards.ts";
 import { ZEROPS_WORKSPACE_ROOT } from "../../ZeropsRepositorySource.ts";
 import { BUILT_STATES, CHECKED_STATES } from "../crewMachines.ts";
@@ -21,6 +23,7 @@ import {
   appAddressOf,
   baseOf,
   crewHolds,
+  limitHeld,
   opensApp,
   isTurnPurpose,
   membersInOrder,
@@ -31,12 +34,15 @@ import {
   tasksInOrder,
   turnOf,
   runOn,
+  waitsForLanding,
   waitsForPiece,
   waitsSilently,
   type DeliveryPurpose,
   type DeliveryRecord,
   type HeardAnswer,
+  type KeptWords,
   type MemberRecord,
+  type SentTurn,
   type TaskRecord,
   asksAbout,
 } from "./state.ts";
@@ -125,7 +131,7 @@ export const deliver = (
   member: MemberRecord,
   command: DeliverCommand,
   record: Pick<DeliveryRecord, "purpose" | "taskId" | "principal" | "text"> &
-    Partial<Pick<DeliveryRecord, "card">>,
+    Partial<Pick<DeliveryRecord, "card" | "attachments" | "along">>,
 ): EffectId => {
   const effectId = b.effect(
     {
@@ -162,6 +168,144 @@ const heardWords = (heard: ReadonlyArray<HeardAnswer>): string =>
     ),
   ].join("\n");
 
+/** Several messages as one: the pictures and files of each stay by its words (`joinedMessages`). */
+const inOne = (
+  said: ReadonlyArray<Pick<KeptWords, "text" | "attachments">>,
+): { readonly text: string; readonly attachments: ReadonlyArray<ChatAttachment> } => {
+  const { texts, attachments } = joinedMessages(
+    said.map((each) => ({ text: each.text, attachments: each.attachments ?? [] })),
+  );
+  return { text: texts.filter((text) => text.trim() !== "").join("\n\n"), attachments };
+};
+
+/** Turns that bring somebody's words: a message, an answer, a run's goal. */
+const SAID: ReadonlySet<DeliveryPurpose> = new Set(["message", "answer", "lead-message"]);
+
+const bringsWords = (turn: Pick<SentTurn, "card" | "purpose">): boolean =>
+  turn.card === null || SAID.has(turn.purpose);
+
+/**
+ * Whether a turn's own text is somebody's words, not an order of the crew. An order (a goal, a
+ * planning, a wake) ends with its run's Stop or with the one that replaces it. A person's words are
+ * kept apart from it (`kept`), in the order they were written, and go before newer ones; they leave
+ * only with a turn that takes them (`sendTurn`), and wait again when its agent didn't read it.
+ */
+export const saysWords = (turn: Pick<SentTurn, "card" | "purpose">): boolean =>
+  bringsWords(turn) && turn.card?.kind !== "goal";
+
+/** The turn a delivery sent, as sending it again takes it; `null` where it is not the crew's to repeat. */
+export const sentTurnOf = (
+  delivery: DeliveryRecord | undefined,
+  purpose: DeliveryRecord["purpose"] | "self",
+): SentTurn | null => {
+  if (delivery?.text == null || purpose === "self" || !isTurnPurpose(purpose)) return null;
+  const { text, card, principal, attachments, along } = delivery;
+  return {
+    text,
+    card,
+    principal,
+    purpose,
+    ...(attachments === undefined ? {} : { attachments }),
+    ...(along === undefined ? {} : { along }),
+  };
+};
+
+/** Words of a turn wait again, before what was kept since. */
+const keepFirst = (b: Builder, handle: string, words: ReadonlyArray<KeptWords>): void => {
+  const member = b.state.members[handle];
+  if (member === undefined || words.length === 0) return;
+  b.emit({
+    _tag: "CrewmateUpdated",
+    handle,
+    set: { kept: [...words, ...(member.kept ?? [])] },
+  });
+};
+
+const isOrder = (words: KeptWords): boolean => words.said === "goal" || words.said === "lands";
+
+/**
+ * What went along with a turn waits again: it goes with the next one, this turn sent again included.
+ * Of a `stopped` run's turn, no order does.
+ */
+export const keepAlong = (
+  b: Builder,
+  handle: string,
+  turn: Pick<SentTurn, "along">,
+  stopped = false,
+): void =>
+  keepFirst(
+    b,
+    handle,
+    stopped ? (turn.along ?? []).filter((words) => !isOrder(words)) : (turn.along ?? []),
+  );
+
+/**
+ * What a turn said that its agent didn't read and that isn't sent again: its words and files go
+ * with the crewmate's next turn. Of a card of the crew's, which the crew writes anew when it is
+ * due, only its files and what went along with it do; a goal, which it doesn't, waits as the order
+ * it is unless its run was `stopped`.
+ */
+export const keepSaid = (
+  b: Builder,
+  handle: string,
+  taskId: string | null,
+  turn: SentTurn,
+  stopped = false,
+): void => {
+  const goal = turn.card?.kind === "goal";
+  const text = saysWords(turn) || (goal && !stopped) ? turn.text : "";
+  const said = goal ? "goal" : turn.principal.kind === "person" ? "person" : undefined;
+  const attachments = turn.attachments ?? [];
+  if (text !== "" || attachments.length > 0) {
+    const own = taskId !== null && b.state.tasks[taskId]?.owner === handle;
+    keepFirst(b, handle, [
+      {
+        taskId: own ? taskId : null,
+        text,
+        ...(attachments.length === 0 ? {} : { attachments }),
+        ...(said === undefined ? {} : { said }),
+      },
+    ]);
+  }
+  keepAlong(b, handle, turn, stopped);
+};
+
+/** The words of a turn the plan refused wait apart from it: a newer turn takes them first. */
+const keepRefusedWords = (b: Builder, handle: string): void => {
+  const row = limitHeld(b.state, handle);
+  const turn = row?.limit?.turn;
+  if (row?.limit === undefined || turn == null) return;
+  const words = saysWords(turn);
+  if (words) keepSaid(b, handle, row.taskId, turn, row.limit.stopped);
+  else if (turn.along !== undefined) keepAlong(b, handle, turn, row.limit.stopped);
+  else return;
+  const { along: _along, ...order } = turn;
+  b.emit({
+    _tag: "AttentionRaised",
+    row: { ...row, limit: { ...row.limit, turn: words ? null : order } },
+  });
+};
+
+/** The orders kept for a crewmate end: their run was stopped, or a new goal replaces them. */
+export const endOrders = (b: Builder, handle: string): void => {
+  const kept = b.state.members[handle]?.kept ?? [];
+  if (!kept.some(isOrder)) return;
+  b.emit({
+    _tag: "CrewmateUpdated",
+    handle,
+    set: { kept: kept.filter((words) => !isOrder(words)) },
+  });
+};
+
+/** A new goal replaces the one the plan refused or a pause kept from the lead, not the words said with it. */
+export const replaceGoal = (b: Builder, handle: string): void => {
+  keepRefusedWords(b, handle);
+  endOrders(b, handle);
+  const row = limitHeld(b.state, handle);
+  if (row?.limit?.turn?.card?.kind !== "goal") return;
+  b.emit({ _tag: "AttentionRaised", row: { ...row, limit: { ...row.limit, turn: null } } });
+};
+
 /** Turns whose end moves a machine of its own: a piece's first card (`pump`), a claim's turn. */
 const OWN_MACHINE: ReadonlySet<DeliveryPurpose> = new Set(["task", "claim-start", "claim-release"]);
 
@@ -185,12 +329,13 @@ export const sendTurn = (
 ): boolean => {
   const now = b.state.members[member.handle] ?? member;
   if (principal.kind === "crew" && !OWN_MACHINE.has(purpose) && crewHolds(b.state, now)) {
-    keep(b, now, sent.text, taskId, principal);
+    keep(b, now, sent.text, taskId, principal, attachments);
     return true;
   }
   if (steer === undefined) {
     rotateIfDue(b, b.state.members[member.handle] ?? member, "turn-start", undefined, principal);
   }
+  keepRefusedWords(b, member.handle);
   const fresh = b.state.members[member.handle] ?? member;
   const heard = fresh.kind === "lead" ? b.state.lead.heard : [];
   const landsOn = fresh.kind === "lead" ? b.state.lead.landsOn : null;
@@ -199,23 +344,39 @@ export const sendTurn = (
   }
   // Landings and kept words told to the piece this turn is for; any other piece's are past telling.
   const landed = fresh.landedMeanwhile.filter((piece) => piece.taskId === taskId);
+  // A card's kept files go once: a turn that brings them itself needs no second copy.
+  const brought = new Set(attachments.map(({ id }) => id));
   const kept = (fresh.kept ?? []).filter(
-    (words) => words.taskId === null || words.taskId === taskId,
+    (words) =>
+      (words.taskId === null || words.taskId === taskId) &&
+      (words.text !== "" || (words.attachments ?? []).some(({ id }) => !brought.has(id))),
   );
+  // Another piece's words wait for its turn while it is on the plan.
+  const left = (fresh.kept ?? []).filter((words) => {
+    const about =
+      words.taskId === null || words.taskId === taskId ? undefined : b.state.tasks[words.taskId];
+    return about !== undefined && !CREW_FINISHED_TASK_STATES.has(about.state);
+  });
   if (fresh.landedMeanwhile.length > 0 || (fresh.kept ?? []).length > 0) {
     b.emit({
       _tag: "CrewmateUpdated",
       handle: fresh.handle,
-      set: { landedMeanwhile: [], kept: [] },
+      set: { landedMeanwhile: [], kept: left },
     });
   }
-  const text = [
-    sent.text,
-    ...kept.map((words) => words.text),
-    ...(landsOn === null ? [] : [landsOn]),
-    ...(heard.length > 0 ? [heardWords(heard)] : []),
-    ...(landed.length > 0 ? [landedWords(landed)] : []),
-  ].join("\n\n");
+  const along: ReadonlyArray<KeptWords> = [
+    ...kept,
+    ...(landsOn === null ? [] : [{ taskId: null, text: landsOn, said: "lands" as const }]),
+    ...(heard.length > 0 ? [{ taskId: null, text: heardWords(heard) }] : []),
+    ...(landed.length > 0 ? [{ taskId, text: landedWords(landed) }] : []),
+  ];
+  const own = { text: sent.text, attachments };
+  // A person's kept words are older than the ones the turn brings; a card of the crew's, and what
+  // the crew adds, keep their places.
+  const older = bringsWords({ card: sent.card, purpose })
+    ? along.filter((words) => words.said === "person" || words.said === "goal")
+    : [];
+  const told = inOne([...older, own, ...along.filter((words) => !older.includes(words))]);
   if (fresh.session.running === null || fresh.session.principal === null) {
     const applied = b.state.applied;
     b.emit({
@@ -238,13 +399,21 @@ export const sendTurn = (
     fresh,
     {
       _tag: "Send",
-      text,
+      text: told.text,
       card: sent.card,
       principal,
-      ...(attachments.length === 0 ? {} : { attachments }),
+      ...(told.attachments.length === 0 ? {} : { attachments: told.attachments }),
       ...(steer === undefined ? {} : { steer }),
     },
-    { purpose, taskId, principal, text, card: sent.card },
+    {
+      purpose,
+      taskId,
+      principal,
+      text: sent.text,
+      card: sent.card,
+      ...(attachments.length === 0 ? {} : { attachments }),
+      ...(along.length === 0 ? {} : { along }),
+    },
   );
   return false;
 };
@@ -260,11 +429,17 @@ const keep = (
   text: string,
   taskId: string | null,
   principal: Principal,
+  attachments: ReadonlyArray<ChatAttachment>,
 ): void => {
   b.emit({
     _tag: "CrewmateUpdated",
     handle: member.handle,
-    set: { kept: [...(member.kept ?? []), { taskId, text }] },
+    set: {
+      kept: [
+        ...(member.kept ?? []),
+        { taskId, text, ...(attachments.length === 0 ? {} : { attachments }) },
+      ],
+    },
   });
   const task = taskId === null ? undefined : b.state.tasks[taskId];
   if (task?.state !== "working" || member.carryOn !== null) return;
@@ -286,8 +461,8 @@ export const steerRefused = (
   b: Builder,
   member: MemberRecord,
   delivery: DeliveryRecord & { readonly text: string },
-  attachments: ReadonlyArray<ChatAttachment>,
 ): void => {
+  keepAlong(b, member.handle, delivery);
   sendTurn(
     b,
     member,
@@ -295,7 +470,7 @@ export const steerRefused = (
     delivery.principal,
     isTurnPurpose(delivery.purpose) ? delivery.purpose : "message",
     delivery.taskId,
-    attachments,
+    delivery.attachments,
   );
 };
 
@@ -333,12 +508,45 @@ export const tellLanded = (
           ...member.landedMeanwhile,
           ...told.map((piece) => ({ taskId: open.id, ...piece })),
         ],
-        ...(waitsSilently(open) && !waitsForPiece(b.state, open) && member.carryOn === null
+        ...((waitsSilently(open) || (open.checkpointing && waitsForLanding(open))) &&
+        !waitsForPiece(b.state, open) &&
+        member.carryOn === null
           ? { carryOn: { why: LANDED_WAIT, as: null } }
           : {}),
       },
     });
   }
+};
+
+/**
+ * A piece landed on `from`'s service: a builder elsewhere that named it as what it waits for
+ * takes no code of it, but its next turn starts all the same, once the turn it runs now has ended.
+ * Builders on that service hear of it by `tellLanded`; of two in the pool, the later one does once
+ * its tree has the code.
+ */
+export const wakeWaiters = (b: Builder, landed: TaskRecord, from: MemberRecord): void => {
+  for (const member of membersInOrder(b.state)) {
+    const reached =
+      from.pool === null ? member.pool === null && member.host === from.host : member.pool !== null;
+    const open = openTaskOf(b.state, member.handle);
+    if (reached || open === undefined || !open.dependsOn.includes(landed.id)) continue;
+    if (!waitsForLanding(open) || waitsForPiece(b.state, open) || member.carryOn !== null) continue;
+    b.emit({
+      _tag: "CrewmateUpdated",
+      handle: member.handle,
+      set: { carryOn: { why: LANDED_WAIT, as: null } },
+    });
+  }
+};
+
+/** A landing, and nothing else, starts the crewmate's next turn. */
+export const awaitsLanding = (member: Pick<MemberRecord, "carryOn"> | undefined): boolean =>
+  member?.carryOn?.why === LANDED_WAIT;
+
+/** A piece whose builder has more to say than that it waits, or was stopped, waits for no landing. */
+export const endWait = (b: Builder, handle: string): void => {
+  if (!awaitsLanding(b.state.members[handle])) return;
+  b.emit({ _tag: "CrewmateUpdated", handle, set: { carryOn: null } });
 };
 
 /** A new session in the crewmate's one conversation, between turns. */
@@ -451,9 +659,9 @@ export const startTask = (
   task: TaskRecord,
   principal: Principal,
   ownCall: boolean,
-  attachments: ReadonlyArray<ChatAttachment> = [],
 ): void => {
   const member = b.member(task.owner);
+  const attachments = task.attachments ?? [];
   if (rotateIfDue(b, member, "task-start", task, principal) === false) return;
   // A writer's piece works from its run's own base, whatever your tree stands on meanwhile.
   const base = member.kind === "writer" ? baseOf(b.state, member) : null;
@@ -505,6 +713,19 @@ export const startTask = (
 };
 
 /**
+ * A turn's words on a session opened for it: they follow the task's card and its files, which that
+ * session's packet tells of.
+ */
+const carriedTurn = (
+  task: TaskRecord,
+  why: string,
+  words: Pick<KeptWords, "text" | "attachments">,
+): { readonly sent: SentCard; readonly attachments: ReadonlyArray<ChatAttachment> } => {
+  const { text, attachments } = inOne([{ text: "", attachments: task.attachments ?? [] }, words]);
+  return { sent: carriedCard(task, why, text), attachments };
+};
+
+/**
  * A turn whose session could not resume the agent's own thread never reached the agent: the same
  * turn goes again on a new session, which starts from the crewmate's packet. The rotation counts
  * toward the task's attempt, so an agent that never resumes parks it instead of looping.
@@ -514,19 +735,25 @@ export const sendOnNewSession = (
   member: MemberRecord,
   delivery: DeliveryRecord & { readonly text: string },
 ): void => {
-  const task = delivery.taskId === null ? undefined : b.state.tasks[delivery.taskId];
+  keepAlong(b, member.handle, delivery);
+  const about = delivery.taskId === null ? undefined : b.state.tasks[delivery.taskId];
+  // The lead's turn on a crewmate's piece is no attempt at that piece.
+  const task = about?.owner === member.handle ? about : undefined;
   const rotated = rotateIfDue(b, member, "turn-start", task, delivery.principal, true);
   if (rotated === false) return;
-  const sent = { text: delivery.text, card: delivery.card };
+  const { text, card, attachments } = delivery;
+  const turn =
+    task !== undefined && rotated.fresh !== null && card === null
+      ? carriedTurn(task, rotated.fresh, delivery)
+      : { sent: { text, card }, attachments };
   sendTurn(
     b,
     b.member(member.handle),
-    task !== undefined && rotated.fresh !== null && sent.card === null
-      ? carriedCard(task, rotated.fresh, sent.text)
-      : sent,
+    turn.sent,
     delivery.principal,
     isTurnPurpose(delivery.purpose) ? delivery.purpose : "continue",
     delivery.taskId,
+    turn.attachments,
   );
 };
 
@@ -568,9 +795,17 @@ export const continueTask = (
   // A rework past its cap stopped the task instead: nothing goes to its crewmate.
   if (!built && moved.state !== "working") return false;
   // A new session starts from its task's card, which says why the session is new.
-  const carried =
+  const turn =
     rotated.fresh !== null && sent.card === null
-      ? carriedCard(moved, rotated.fresh, sent.text)
-      : sent;
-  return sendTurn(b, b.member(task.owner), carried, principal, purpose, moved.id, attachments);
+      ? carriedTurn(moved, rotated.fresh, { text: sent.text, attachments })
+      : { sent, attachments };
+  return sendTurn(
+    b,
+    b.member(task.owner),
+    turn.sent,
+    principal,
+    purpose,
+    moved.id,
+    turn.attachments,
+  );
 };

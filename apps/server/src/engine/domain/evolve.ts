@@ -331,6 +331,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         folded: [],
         interactionMode: event.interactionMode ?? "default",
         ...(event.locale === undefined ? {} : { locale: event.locale }),
+        ...(event.attachments === undefined ? {} : { attachments: event.attachments }),
         awaitsMessage: false,
         lastSaid: null,
         ...(goesOnFrom?.modeAtMost === undefined ? {} : { modeAtMost: goesOnFrom.modeAtMost }),

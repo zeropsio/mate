@@ -12,6 +12,7 @@ import {
   type Principal,
   recordedPersonId,
   wakeId as deriveWakeId,
+  type ChatAttachment,
 } from "@t3tools/contracts";
 import { TASK_START, taskTransition, type TaskEvent } from "../crewMachines.ts";
 import {
@@ -279,6 +280,7 @@ export const createTask = (
     readonly dependsOn: ReadonlyArray<string>;
     readonly state?: TaskRecord["state"];
     readonly handTo?: ConversationId | undefined;
+    readonly attachments?: ReadonlyArray<ChatAttachment>;
   },
 ): TaskRecord => {
   const number = b.state.nextTaskNumber;
@@ -314,6 +316,9 @@ export const createTask = (
     checkpointing: false,
     runId: runOn(b.state)?.id ?? null,
     ...(input.handTo === undefined ? {} : { handTo: input.handTo }),
+    ...(input.attachments === undefined || input.attachments.length === 0
+      ? {}
+      : { attachments: input.attachments }),
   };
   b.emit({ _tag: "TaskCreated", task });
   b.taskIds.push(task.id);

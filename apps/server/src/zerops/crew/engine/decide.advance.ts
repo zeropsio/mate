@@ -16,6 +16,7 @@ import {
   runLands,
   runOn,
   runningRun,
+  startWaits,
   tasksInOrder,
   tasksOf,
   type CrewState,
@@ -31,6 +32,7 @@ import {
   followClock,
   followLongPieces,
   followRenewals,
+  takeRenewals,
   dependencyWait,
   draftHold,
   shareLandings,
@@ -57,17 +59,14 @@ export const pump = (
   if (member === undefined || member.kind === "lead" || !isFree(b.state, handle)) return;
   if (openTaskOf(b.state, handle) !== undefined) return;
   if (hostFrozen(b.state, member.host)) return;
-  // Its login holds it: no piece starts into that limit until the hold lifts.
-  if (loginHold(b.state, member.login) !== null) return;
   const lane = member.lane?.state;
   if (lane !== undefined && lane !== "ready" && lane !== "kept" && lane !== "unheld") return;
-  const run = runningRun(b.state);
   const startable = tasksOf(b.state, handle).filter(
     (task) =>
       task.state === "queued" &&
       task.starting === null &&
       task.cantStart === null &&
-      (task.source !== "lead" || run !== undefined) &&
+      !startWaits(b.state, member, task) &&
       // A review that also comes after the piece it reviews waits for that piece's review, not its
       // landing, which itself waits for the review.
       task.dependsOn.every(
@@ -208,6 +207,8 @@ const takeIntoRun = (b: Builder): void => {
  * reads).
  */
 export const settle = (b: Builder, waitsOnPerson: (state: CrewState) => boolean): void => {
+  // Before a hold is read or its wake set anew: one that is over holds nobody.
+  takeRenewals(b);
   takeIntoRun(b);
   settleReviews(b);
   // Before any builder moves on: what it waits for is on its way to the branch its tree follows.

@@ -26,6 +26,7 @@ import {
   crewCarriesOn,
   type ConversationState,
   type OpenItem,
+  ownFilesOf,
   ownWords,
   type PersonBody,
   type RunRecord,
@@ -227,7 +228,7 @@ const isSent = (
   attachment.type === "image" || attachment.type === "file";
 
 /** The files a send carries of a run's own message. */
-const filesOf = (run: RunRecord) => (run.personBody?.attachments ?? []).filter(isSent);
+const filesOf = (run: RunRecord) => ownFilesOf(run).filter(isSent);
 
 /**
  * Every run is admitted for its principal (D6) on the agent's current instance before the agent

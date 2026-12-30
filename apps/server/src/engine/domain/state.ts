@@ -13,6 +13,7 @@ import type {
   ItemActor,
   ItemBody,
   ItemId,
+  PersonAttachment,
   Principal,
   ProviderApprovalOption,
   ProviderInteractionMode,
@@ -162,6 +163,8 @@ export interface RunRecord {
   readonly refused?: ReadonlyArray<string>;
   /** The person message that queued it, as the record shows it. */
   readonly personBody: PersonBody | null;
+  /** The files it sends with a card (`RunQueued.attachments`); absent: none. */
+  readonly attachments?: ReadonlyArray<PersonAttachment>;
   /**
    * Its own messages that name a Draft, in the order they came: its opening message's aim or
    * notice, then each aimed message steered into it, while it is delivered or being delivered (a
@@ -287,6 +290,11 @@ export const withAbout = (
   );
   return added.length === 0 ? about : [...about, ...added];
 };
+
+/** The files of a run's own message, or of the card it was sent as. */
+export const ownFilesOf = (
+  run: Pick<RunRecord, "personBody" | "attachments">,
+): ReadonlyArray<PersonAttachment> => run.personBody?.attachments ?? run.attachments ?? [];
 
 /** Where the agent's words stood: an answer up to its last words, or a thought before any answer. */
 export type LastSaid =

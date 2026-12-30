@@ -33,6 +33,7 @@ import {
   type ArmedWake,
   crewCarriesOn,
   newerPersonMessage,
+  ownFilesOf,
   type ConversationState,
   type OpenItem,
   type RunRecord,
@@ -54,6 +55,8 @@ export const queueRun = (
     readonly joinsLatest?: true;
     /** The Draft the wake that queues it names (`RunQueued.about`). */
     readonly about?: RunDraft;
+    /** The files a card's run sends (`RunQueued.attachments`). */
+    readonly attachments?: ReadonlyArray<PersonAttachment>;
   },
 ): RunId => {
   lapseUnread(b);
@@ -74,6 +77,7 @@ export const queueRun = (
     ...(input.locale === undefined ? {} : { locale: input.locale }),
     ...(input.joinsLatest === true ? { joinsLatest: true as const } : {}),
     ...(input.about === undefined ? {} : { about: input.about }),
+    ...(input.attachments === undefined ? {} : { attachments: input.attachments }),
   });
   b.result = { ...b.result, runId: id };
   return id;
@@ -253,7 +257,7 @@ const inOne = (said: ReadonlyArray<Words>): Words => {
 
 /** What the agent is told in a run's turn: the messages folded into it, then its own, in order. */
 const ownOf = (run: RunRecord): Words => {
-  const own = { text: run.text, files: run.personBody?.attachments ?? [] };
+  const own = { text: run.text, files: ownFilesOf(run) };
   if (run.folded.length === 0) return own;
   return inOne([...run.folded.map(({ text, body }) => ({ text, files: body.attachments })), own]);
 };

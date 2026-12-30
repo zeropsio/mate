@@ -821,7 +821,7 @@ it("CD-NUDGEAGAIN: A turn that answers a crewmate's question gets a nudge of its
   expect(w.turns("backend")).toEqual(["task", "nudge", "answer", "nudge"]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | ...(waitsSilently(open) && !waitsForPiece(b.state, open) && member.carryOn === null → ...(false
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | ? { carryOn: { why: LANDED_WAIT, as: null } } → ? {}
 it("CD-WAITLAND: In a run, a crewmate that ended its turn to wait for another piece goes on by itself when that piece lands, told what landed, and the person is asked about it only once nobody else works; breaks: told to end its turn while it waits, it stands until the person tries it again, or it asks the person what only a landing answers", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend"), writer("frontend")));
@@ -1389,7 +1389,7 @@ it("CD-PROGRESSASKS: A builder that waits for an answer and reports progress on 
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | set: { tells: { count: tells?.count ?? 0, unheard: [] } }, → set: { tells: { count: tells?.count ?? 0, unheard: tells?.unheard ?? [] } },
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | set: { tells: { count, unheard: newer === 0 ? [] : unheard.slice(-newer) } }, → set: { tells: { count, unheard } },
 it("CD-TELLLEAD: What a crewmate marks for the lead in a progress report starts a turn of the lead's once, with every such word not heard yet, while a plain progress report wakes nobody; breaks: a reviewer finds that the app cannot be used, says so, and nobody hears of it until its long piece ends", () => {
   const w = underReview();
   const says = (summary: string, tellLead?: boolean) =>
@@ -2309,7 +2309,7 @@ it("CD-KEPTMORE: A kept copy found holding more than its Drop named stays, its r
   expect([named, w.rejection()]).toEqual([[["b.ts"]], "wrong-state"]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/evolve.ts | (row) => row.kept === undefined || members[row.handle ?? ""] === undefined, → () => true,
+// witness: apps/server/src/zerops/crew/engine/evolve.ts | : row.kept === undefined; → : true;
 it("CD-KEPTBACK: A builder seated again on their service has the kept copy for their own, and the Drop from before is refused; breaks: an old Drop deletes the work of the builder who took the copy over", () => {
   const w = keptBehind();
   const old = dropShown(w);
@@ -8109,7 +8109,7 @@ it("CD-USEDUP: A crewmate's turn its agent refused at the plan's usage limit sta
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.advance.ts | if (loginHold(b.state, member.login) !== null) return; → if (loginHold(b.state, member.handle) !== null) return;
+// witness: apps/server/src/zerops/crew/engine/decide.advance.ts | !startWaits(b.state, member, task) && → true &&
 it("CD-USEDUPHOLDS: While a login's plan refused a crewmate's turn, no other crewmate on that login starts work; breaks: every builder on the same plan starts its piece straight into the limit", () => {
   const w = leadAtLimit();
   newTask(w, "backend", "Credits");

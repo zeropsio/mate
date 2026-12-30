@@ -83,6 +83,7 @@ export const send = (
     ...(command.interactionMode === undefined ? {} : { interactionMode: command.interactionMode }),
     ...(command.locale === undefined ? {} : { locale: command.locale }),
     ...(command.about === undefined ? {} : { about: command.about }),
+    ...(command.card === undefined || attachments.length === 0 ? {} : { attachments }),
   });
   if (continues !== undefined) sayAgain(b, b.run(run));
   if (taskId !== undefined) {

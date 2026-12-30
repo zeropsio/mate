@@ -38,6 +38,7 @@ import {
   hostFrozen,
   questionKey,
   wokenFor,
+  startWaits,
 } from "./state.ts";
 import {
   INDEX_LOCK,
@@ -49,7 +50,7 @@ import {
   statsSet,
   laneEnvironmentOf,
 } from "./decide.step.ts";
-import { sendTurn, steerRefused, tellLanded } from "./decide.turns.ts";
+import { sendTurn, steerRefused, tellLanded, wakeWaiters } from "./decide.turns.ts";
 import {
   seam,
   mergeIn,
@@ -224,6 +225,15 @@ export const settled = (
             handle: member.handle,
             set: statsSet(reset.stats, member),
           });
+          // A hold came while its copy was being reset: it starts once that lifts (`pump`). What a
+          // person just wrote to the crewmate goes whatever holds it, as any message of theirs.
+          if (
+            !(task.starting.ownCall && task.source === "message") &&
+            startWaits(b.state, member, task)
+          ) {
+            b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { starting: null } });
+            return;
+          }
           sendTurn(
             b,
             b.state.members[member.handle]!,
@@ -842,8 +852,7 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
     delivery?.text != null
   ) {
     b.emit({ _tag: "DeliveryClosed", effectId });
-    const words = { ...delivery, text: delivery.text };
-    return steerRefused(b, member, words, asked.command.attachments ?? []);
+    return steerRefused(b, member, { ...delivery, text: delivery.text });
   }
   if (questionUndelivered(b, effectId, pending)) return;
   if (pending.kind === "crew.copy.acquire" && member !== undefined) {
@@ -1111,6 +1120,7 @@ const landSettled = (
         if (member.pool === null) {
           tellLanded(b, [done], (other) => other.pool === null && other.host === member.host);
         }
+        wakeWaiters(b, done, member);
       }
       return;
     }

@@ -84,6 +84,7 @@ import {
   plannedTitle,
   leadOf,
   loginHold,
+  limitHeld,
   mateAsksOf,
   COPY_EFFECTS,
   membersInOrder,
@@ -141,8 +142,14 @@ import {
   deliver,
   sendTurn,
   continueTask,
+  keepAlong,
+  endOrders,
+  keepSaid,
+  saysWords,
   tellLanded,
 } from "./decide.turns.ts";
+import { midwayEnding } from "./decide.observed.ts";
+import { unattended } from "./decide.land.ts";
 import { copiesForRun, copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 
 /**
@@ -398,8 +405,10 @@ function* dueWakes(state: CrewState, waitsOnPerson: boolean, now: number): Gener
     if (task.tells === undefined || task.tells.unheard.length === 0 || !ofRunOn(state, task)) {
       continue;
     }
+    const key = toldKey(task.id, task.tells.count);
+    if (wokenFor(state, key)) continue;
     yield {
-      wake: { key: `told:${task.id}:${task.tells.count}`, kind: "told", taskId: task.id },
+      wake: { key, kind: "told", taskId: task.id },
       card: toldCard(task, task.tells.unheard),
     };
   }
@@ -474,20 +483,12 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
     },
   });
   b.emit({ _tag: "RunUpdated", set: { leadWakes: run.leadWakes + 1 } });
-  if (next.wake.kind === "told") {
-    const { id, tells } = b.task(next.wake.taskId);
-    b.emit({
-      _tag: "TaskUpdated",
-      taskId: id,
-      set: { tells: { count: tells?.count ?? 0, unheard: [] } },
-    });
-  }
   sendTurn(b, lead, next.card, crewAs(run.startedBy), "lead-wake", next.wake.taskId);
 };
 
 /**
  * The wakes a run takes up again when it starts, resumes or goes on after a restart: each review,
- * each question the lead has not passed on to the person, each piece still stopped, the moment its planned work all landed
+ * what a crewmate told the lead that it hasn't read, each question the lead has not passed on to the person, each piece still stopped, the moment its planned work all landed
  * and the moment it stands (`standing`), that the lead was woken for and no running turn of the
  * lead's serves — a pause, a stop or a restart cut that turn off, or it ended without an answer,
  * a plan or a finish.
@@ -505,6 +506,11 @@ const leadWakesToRenew = (state: CrewState): ReadonlyArray<string> => {
           : task.state === "parked"
             ? stopKey(task)
             : undefined,
+    ),
+    ...tasksInOrder(state).map((task) =>
+      task.tells === undefined || task.tells.unheard.length === 0
+        ? undefined
+        : toldKey(task.id, task.tells.count),
     ),
     allLanded(state)?.key,
     standing(state)?.key,
@@ -537,6 +543,21 @@ const askVerdictAgain = (b: Builder, wake: LeadWake): void => {
   });
 };
 
+const toldKey = (taskId: string, count: number): string => `told:${taskId}:${count}`;
+
+/** The lead read what a crewmate told it, up to its wake; what was told since is still unheard. */
+const heardTold = (b: Builder, wake: LeadWake): void => {
+  const task = wake.taskId === null ? undefined : b.state.tasks[wake.taskId];
+  if (task?.tells === undefined) return;
+  const { count, unheard } = task.tells;
+  const newer = count - Number(wake.key.slice(wake.key.lastIndexOf(":") + 1));
+  b.emit({
+    _tag: "TaskUpdated",
+    taskId: task.id,
+    set: { tells: { count, unheard: newer === 0 ? [] : unheard.slice(-newer) } },
+  });
+};
+
 /** The lead's turn ended: a question it was woken for gets the lead's reply as its answer. */
 export const settleLead = (
   b: Builder,
@@ -552,6 +573,7 @@ export const settleLead = (
     return;
   }
   if (wake.kind === "review") return askVerdictAgain(b, wake);
+  if (wake.kind === "told") return heardTold(b, wake);
   if (wake.kind !== "question" || b.state.lead.escalated[wake.key] !== undefined) return;
   const note = lead.lastNote;
   const task = b.state.tasks[wake.taskId];
@@ -668,6 +690,25 @@ export const followLongPieces = (b: Builder): void => {
 export const USAGE_RENEWS = "usage-renews";
 
 /**
+ * Takes each renewal that came with nothing to take it (`usageRenewed`): the Mate was away as it
+ * came, and what the crew hears first after that is not always its wake. A refusal or a reading
+ * from after the time it names is no such renewal, and waits for a new one.
+ */
+export const takeRenewals = (b: Builder): void => {
+  const renewed = (since: number, resetsAt: number | null) =>
+    resetsAt !== null && since < resetsAt && resetsAt <= b.now;
+  for (const login of new Set(membersInOrder(b.state).map((member) => member.login))) {
+    const reading = b.state.usage[login];
+    const due =
+      reading?.windows.some((window) => renewed(reading.at, window.resetsAt)) === true ||
+      b.state.attention.some(
+        (row) => row.limit?.login === login && renewed(row.at, row.limit.resetsAt),
+      );
+    if (due) usageRenewed(b, login);
+  }
+};
+
+/**
  * A held login's renewal is due: the plan's windows that renewed leave its reading, and the turns
  * its plan refused whose limit has lifted go again, their rows gone. What the hold kept goes on
  * once nothing holds the login any more (`advanceMember`).
@@ -705,17 +746,20 @@ export const planGave = (b: Builder, login: string, since: number): void => {
 /**
  * A run that starts or resumes tries a plan again that refused a turn and is not known to renew
  * later: with no renewal said its row would hold the crew for good, and one that still refuses says
- * so anew. A piece goes on with the run's others, and a lead with what the run tells it; a person's
- * own words to a crewmate go again.
+ * so anew. A piece goes on with the run's others, with what was said to its crewmate; any other
+ * turn goes again as after a renewal (`continueLimited`).
  */
 const tryPlansAgain = (b: Builder): void => {
   for (const row of b.state.attention) {
     const limit = row.limit;
     if (limit === undefined || (limit.resetsAt !== null && limit.resetsAt > b.now)) continue;
     b.emit({ _tag: "AttentionCleared", id: row.id });
-    const member = row.handle === null ? undefined : b.state.members[row.handle];
-    if (member !== undefined && member.kind !== "lead" && row.taskId === null) {
-      continueLimited(b, member.handle, null, limit);
+    if (row.handle === null) continue;
+    const task = row.taskId === null ? undefined : b.state.tasks[row.taskId];
+    if (task?.state !== "working" || task.owner !== row.handle) {
+      continueLimited(b, row.handle, row.taskId, limit);
+    } else if (limit.turn !== null) {
+      keepSaid(b, row.handle, task.id, limit.turn, limit.stopped);
     }
   }
 };
@@ -723,7 +767,9 @@ const tryPlansAgain = (b: Builder): void => {
 /**
  * The turn a usage limit refused, sent again as it went: its open task goes on, or the lead's or a
  * crewmate's own turn goes again. A turn not the crew's to repeat leaves the crewmate free, and the
- * crew advances it as any free crewmate.
+ * crew advances it as any free crewmate. A turn of a run the person stopped, and one the lead was
+ * woken with, which it is woken for again (`wakeLead`), is not sent, nor is one of a piece that asks
+ * something meanwhile, which waits for the answer: what it said is kept (`keepSaid`).
  */
 export const continueLimited = (
   b: Builder,
@@ -733,12 +779,47 @@ export const continueLimited = (
 ): void => {
   const turn = limit.turn;
   if (turn === null) return;
-  const sent = { text: turn.text, card: turn.card };
   const task = taskId === null ? undefined : b.state.tasks[taskId];
+  if (limit.stopped === true || turn.purpose === "lead-wake" || task?.state === "blocked") {
+    return keepSaid(b, handle, taskId, turn, limit.stopped);
+  }
+  keepAlong(b, handle, turn);
+  const sent = { text: turn.text, card: turn.card };
   if (task !== undefined && isOpenTask(task.state)) {
-    continueTask(b, task, turn.principal, sent, "continue");
+    const purpose = saysWords(turn) ? turn.purpose : "continue";
+    continueTask(b, task, turn.principal, sent, purpose, turn.attachments);
   } else if (task === undefined) {
-    sendTurn(b, b.member(handle), sent, turn.principal, turn.purpose, null);
+    sendTurn(b, b.member(handle), sent, turn.principal, turn.purpose, null, turn.attachments);
+  }
+};
+
+/**
+ * A stopped run's turns the plan refused, or refuses as they stop, go again only when the person
+ * continues them (`continueOn`). A piece such a turn was for stands stopped as its run's others do.
+ */
+const leaveRefused = (b: Builder): void => {
+  for (const member of membersInOrder(b.state)) {
+    if (member.active !== null) {
+      b.emit({
+        _tag: "CrewmateUpdated",
+        handle: member.handle,
+        set: { active: { ...member.active, stopped: true } },
+      });
+    }
+    endOrders(b, member.handle);
+    const row = limitHeld(b.state, member.handle);
+    if (row?.limit === undefined) continue;
+    b.emit({ _tag: "AttentionRaised", row: { ...row, limit: { ...row.limit, stopped: true } } });
+    const task = openTaskOf(b.state, member.handle);
+    if (task?.state !== "working" || task.midway !== null || task.checkpointing) continue;
+    if (isWorking(b.state, member.handle)) continue;
+    const { ending, detail } = midwayEnding(b.state, { kind: "stopped" }, member.login);
+    b.emit({
+      _tag: "TaskUpdated",
+      taskId: task.id,
+      set: { midway: { since: b.now, why: detail, ending } },
+    });
+    unattended(b, b.task(task.id));
   }
 };
 
@@ -787,6 +868,9 @@ const takeUpWaiting = (b: Builder): void => {
     if (open?.state !== "working" || isWorking(b.state, member.handle) || member.carryOn !== null) {
       continue;
     }
+    // Its refused turn goes again itself once its plan renews.
+    const limit = limitHeld(b.state, member.handle)?.limit;
+    if (limit !== undefined && limit.turn !== null && limit.stopped !== true) continue;
     b.emit({
       _tag: "CrewmateUpdated",
       handle: member.handle,
@@ -2027,6 +2111,7 @@ export const stopRun = (b: Builder, runId: string, why?: RunStopWhy): void => {
   clearDraftRows(b);
   interruptCrew(b);
   endCarryOns(b);
+  leaveRefused(b);
   // A stopped crew holds no crew port: its builders' apps stop, those they ran themselves too.
   for (const member of membersInOrder(b.state)) {
     if (member.kind === "writer" && member.crewPort !== null) stopApp(b, member);

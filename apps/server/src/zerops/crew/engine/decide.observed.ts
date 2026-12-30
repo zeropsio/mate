@@ -14,7 +14,7 @@ import { NO_REPORT, PERSON_STOPPED, attemptEndingOf } from "../crewMachines.ts";
 import { deliveryOfCommand } from "./command.ts";
 import {
   isOpenTask,
-  isTurnPurpose,
+  crewHolds,
   limitHeld,
   limitRowId,
   loginHold,
@@ -23,6 +23,7 @@ import {
   runOn,
   runningRun,
   type ActiveRun,
+  type SentTurn,
   type CrewState,
   type DeliveryRecord,
   type MemberRecord,
@@ -36,9 +37,14 @@ import {
   RESTART_CUT,
   NEW_SESSION,
   checkpoint,
+  awaitsLanding,
+  endWait,
+  keepAlong,
+  keepSaid,
   sendOnNewSession,
   sendTurn,
   rotateSession,
+  sentTurnOf,
 } from "./decide.turns.ts";
 import { answersMessage, mergeIn, unattended } from "./decide.land.ts";
 import {
@@ -408,7 +414,8 @@ const endingOf = (
     };
   }
   if (end.kind === "stopped") {
-    return end.by.kind === "person" && member.carryOn === null
+    // A landing's carry-on is owed to a piece that waits, not to one whose turn a person stopped.
+    return end.by.kind === "person" && (member.carryOn === null || awaitsLanding(member))
       ? { kind: "stopped", byPerson: true }
       : { kind: "stopped" };
   }
@@ -505,7 +512,17 @@ const interrupted = (
         row: true,
         ...(delivery?.text == null
           ? {}
-          : { turn: { text: delivery.text, card: delivery.card, principal: delivery.principal } }),
+          : {
+              turn: {
+                text: delivery.text,
+                card: delivery.card,
+                principal: delivery.principal,
+                ...(delivery.attachments === undefined
+                  ? {}
+                  : { attachments: delivery.attachments }),
+                ...(delivery.along === undefined ? {} : { along: delivery.along }),
+              },
+            }),
       },
     },
   });
@@ -513,21 +530,23 @@ const interrupted = (
 
 /**
  * A crewmate's turn its agent refused at the plan's usage limit: its row says whose plan and when it
- * lifts, and keeps the turn, which goes again only when the person continues it (`continueOn`). The
- * crew starts nothing on that login meanwhile (`loginHold`), never the turn again into the limit.
+ * lifts, and keeps the turn, which goes again when the person continues it (`continueOn`), or once
+ * the plan gives again unless its run was stopped (`stopped`). The crew starts nothing on that login
+ * meanwhile (`loginHold`), never the turn again into the limit.
  */
 const heldByLimit = (
   b: Builder,
   member: MemberRecord,
   resetsAt: number | null,
-  delivery: DeliveryRecord | undefined,
-  purpose: DeliveryRecord["purpose"] | "self",
+  turn: SentTurn | null,
   taskId: string | null,
+  stopped: boolean,
 ): void => {
-  const turn =
-    delivery?.text == null || purpose === "self" || !isTurnPurpose(purpose)
-      ? null
-      : { text: delivery.text, card: delivery.card, principal: delivery.principal, purpose };
+  // One row for each crewmate: what an earlier refused turn said goes with this one.
+  const earlier = limitHeld(b.state, member.handle);
+  if (earlier?.limit?.turn != null) {
+    keepSaid(b, member.handle, earlier.taskId, earlier.limit.turn, earlier.limit.stopped);
+  }
   b.emit({
     _tag: "AttentionRaised",
     row: {
@@ -536,7 +555,12 @@ const heldByLimit = (
       taskId,
       text: "",
       at: b.now,
-      limit: { login: member.login, resetsAt, turn },
+      limit: {
+        login: member.login,
+        resetsAt,
+        turn,
+        ...(stopped ? { stopped: true as const } : {}),
+      },
     },
   });
 };
@@ -551,6 +575,22 @@ const limitLifted = (b: Builder, member: MemberRecord): void => {
   b.emit({ _tag: "AttentionCleared", id: row.id });
   continueLimited(b, member.handle, row.taskId, row.limit);
 };
+
+/**
+ * Whether a turn that ended before its agent read it ended by a stop, which nothing sends again: its
+ * run's stop or pause, or its login's usage stop. A person who stops one turn takes it back.
+ */
+const stopsUnread = (
+  state: CrewState,
+  member: MemberRecord,
+  active: ActiveRun,
+  ending: Ending,
+): boolean =>
+  (ending.kind === "stopped" && ending.byPerson !== true) ||
+  ((ending.kind === "stopped" || ending.kind === "cut") &&
+    (active.stopped === true ||
+      state.run?.state === "paused" ||
+      loginHold(state, member.login)?.kind === "stop"));
 
 const runEnded = (
   b: Builder,
@@ -605,6 +645,8 @@ const runEnded = (
   }
 
   const ending = endingOf(event, member);
+  const turn = sentTurnOf(delivery, purpose);
+  const serving = b.state.lead.serving;
   if (member.kind === "lead") {
     settleLead(b, b.state.members[member.handle]!, event.runId, ending.kind === "completed");
     // The lead has no task whose turn end rotates it (turnEnded): a lead conversation that outgrew
@@ -620,19 +662,26 @@ const runEnded = (
     if (host !== null && claim?.handle === member.handle)
       readClaim(b, host, claim, purpose === "claim-start" ? "after-start" : "after-release");
   }
-  if (ending.kind === "usage-limit") {
-    heldByLimit(b, member, ending.resetsAt, delivery, purpose, taskId);
-  } else if (ending.kind === "completed" && active !== null) {
-    planGave(b, member.login, active.since);
-  } else if (
+  const cutLeadMessage =
     ending.kind === "cut" &&
     member.kind === "lead" &&
     purpose === "lead-message" &&
-    active?.reached !== false
-  ) {
+    active?.reached !== false;
+  if (ending.kind === "usage-limit") {
+    heldByLimit(b, member, ending.resetsAt, turn, taskId, active?.stopped === true);
+  } else if (ending.kind === "completed" && active !== null) {
+    planGave(b, member.login, active.since);
+  } else if (cutLeadMessage) {
     // A person's own turn to the lead a restart cut: kept as a row, never sent again unasked.
     interrupted(b, member, undefined, "The Mate restarted during its turn.", delivery, event.runId);
-  } else if (ending.kind === "cut") {
+  } else if (
+    active?.reached === false &&
+    turn !== null &&
+    stopsUnread(b.state, member, active, ending)
+  ) {
+    keepSaid(b, member.handle, taskId, turn, active.stopped);
+  }
+  if (ending.kind === "cut" && active?.stopped !== true && !cutLeadMessage) {
     if (b.state.run?.state === "paused") {
       b.emit({
         _tag: "CrewmateUpdated",
@@ -646,14 +695,27 @@ const runEnded = (
         handle: member.handle,
         set: { carryOn: { why: PLAN_AT_STOP, as: null } },
       });
-    } else if (active?.reached === false && delivery?.text != null) {
+    } else if (
+      active?.reached === false &&
+      turn?.purpose === "lead-wake" &&
+      crewHolds(b.state, b.state.members[member.handle]!)
+    ) {
+      // The lead is woken for it again once nothing holds it (`wakeLead`).
+      keepSaid(b, member.handle, taskId, turn);
+    } else if (active?.reached === false && turn !== null) {
+      if (turn.purpose === "lead-wake" && serving !== null) {
+        const woken = { ...b.state.lead.woken, [serving.key]: true as const };
+        b.emit({ _tag: "LeadUpdated", set: { serving, woken } });
+      }
+      keepAlong(b, member.handle, turn);
       sendTurn(
         b,
         b.state.members[member.handle]!,
-        { text: delivery.text, card: delivery.card },
-        delivery.principal,
-        purpose !== "self" && isTurnPurpose(purpose) ? purpose : "continue",
+        { text: turn.text, card: turn.card },
+        turn.principal,
+        turn.purpose,
         taskId,
+        turn.attachments,
       );
     } else if (taskId !== null) {
       b.emit({
@@ -730,6 +792,9 @@ export const turnEnded = (b: Builder, task: TaskRecord, ended: Ending): void => 
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { checkpointing: false } });
   }
   const current = b.task(task.id);
+  if (current.state !== "working" || (ended.kind === "stopped" && ended.byPerson === true)) {
+    endWait(b, current.owner);
+  }
   // However the turn of a piece on its way out ended, it only stopped: the piece leaves next.
   const ending: Ending = current.leaving === true ? { kind: "stopped" } : ended;
   if (current.state === "merging" && current.leaving !== true) return mergeIn(b, current);
@@ -783,16 +848,22 @@ export const turnEnded = (b: Builder, task: TaskRecord, ended: Ending): void => 
       }
       return;
     }
-    // Its crewmate's usage-limit row stands for it until the person continues it.
     case "usage-limit":
-      return;
     case "completed":
     case "stopped":
     case "cut": {
+      // Its crewmate's usage-limit row stands for it until its turn goes again; in a stopped run,
+      // where it doesn't by itself, the piece stands stopped.
+      const refused = ending.kind === "usage-limit";
+      if (refused && limitHeld(b.state, current.owner)?.limit?.stopped !== true) return;
       const ended =
         ending.kind === "completed"
           ? NO_REPORT
-          : midwayEnding(b.state, ending, b.state.members[current.owner]?.login);
+          : midwayEnding(
+              b.state,
+              refused ? { kind: "stopped" } : ending,
+              b.state.members[current.owner]?.login,
+            );
       b.emit({
         _tag: "TaskUpdated",
         taskId: current.id,

@@ -1661,6 +1661,8 @@ export const RunQueued = event("RunQueued", {
   maintenance: Schema.Boolean,
   /** What the run sends the agent when admitted. */
   text: Schema.String,
+  /** The files it sends with a card, whose item holds none; absent: none, or its message's own. */
+  attachments: Schema.optionalKey(Schema.Array(PersonAttachment)),
   /** The turn's interaction mode (`plan`: the agent plans, changes nothing); absent: default. */
   interactionMode: Schema.optionalKey(ProviderInteractionMode),
   /** The language of the person's app when they sent it (`PersonLocale`); absent: not a person's. */

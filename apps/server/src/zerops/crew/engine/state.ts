@@ -76,6 +76,8 @@ export interface ActiveRun {
   readonly admitted: boolean;
   /** Its message reached the agent (`RunStarted`). */
   readonly reached: boolean;
+  /** The person stopped its run while it ran: nothing sends it again but their own press. */
+  readonly stopped?: true;
   readonly since: number;
 }
 
@@ -218,10 +220,19 @@ export interface MemberRecord {
   readonly kept?: ReadonlyArray<KeptWords>;
 }
 
-/** The crew's words a hold kept from a crewmate, and the piece they are for (`null`: none). */
+/**
+ * Words kept for a crewmate's next turn, and the piece they are for (`null`: none): the crew's a
+ * hold kept, or those of a turn that was refused or stopped before its agent read it (`keepSaid`).
+ */
 export interface KeptWords {
   readonly taskId: string | null;
   readonly text: string;
+  readonly attachments?: ReadonlyArray<ChatAttachment>;
+  /**
+   * A person's own words, or an order of the run's: its goal, or where it lands. The run's Stop or
+   * a new goal ends an order. None: the crew's words.
+   */
+  readonly said?: "person" | "goal" | "lands";
 }
 
 /** Another crewmate's piece that landed under a piece already under way. */
@@ -353,6 +364,8 @@ export interface TaskRecord {
    * (`on`) where it went out. Absent: never read.
    */
   readonly shipRead?: { readonly commit: string; readonly shipped: boolean; readonly on?: string };
+  /** The files of the message that opened it: every turn that tells it its task card carries them. */
+  readonly attachments?: ReadonlyArray<ChatAttachment>;
   /** Admission refused to start it, in admission's words. */
   readonly cantStart: { readonly text: string; readonly at: number } | null;
   /** Standing `working` with no turn running: since when, and why its last turn ended. */
@@ -767,10 +780,13 @@ export interface DeliveryRecord {
   readonly purpose: DeliveryPurpose | "stop" | "rotate" | "assign" | "archive" | "seam";
   readonly taskId: string | null;
   readonly principal: Principal;
-  /** The words a Send carried, sent again in its own words when a restart cut it unsent. */
+  /** A Send's own words and files, without what went `along`: it goes again with them. */
   readonly text: string | null;
   readonly card: CrewCard | null;
   readonly runId: RunId | null;
+  readonly attachments?: ReadonlyArray<ChatAttachment>;
+  /** What waited for the crewmate's next turn and went with this one, each message by itself. */
+  readonly along?: ReadonlyArray<KeptWords>;
 }
 
 /** An effect that failed for good: a row the person sees and may continue or drop. */
@@ -833,12 +849,18 @@ export const keepsCopy = (state: Pick<CrewState, "applied" | "attention">): bool
 export interface LimitFacts {
   readonly login: string;
   readonly resetsAt: number | null;
-  readonly turn: {
-    readonly text: string;
-    readonly card: CrewCard | null;
-    readonly principal: Principal;
-    readonly purpose: DeliveryPurpose;
-  } | null;
+  readonly turn: SentTurn | null;
+  /** The person stopped the run it belongs to: the turn goes again only when they continue it. */
+  readonly stopped?: true;
+}
+
+/** A turn the crew sent, with all that sending it again takes. */
+export interface SentTurn extends Pick<
+  DeliveryRecord,
+  "card" | "principal" | "attachments" | "along"
+> {
+  readonly text: string;
+  readonly purpose: DeliveryPurpose;
 }
 
 /** The id of a crewmate's usage-limit row: one per crewmate, the latest refusal's. */
@@ -977,6 +999,8 @@ export interface OperationFacts {
     readonly text: string;
     readonly card: CrewCard | null;
     readonly principal: Principal;
+    readonly attachments?: ReadonlyArray<ChatAttachment>;
+    readonly along?: ReadonlyArray<KeptWords>;
   };
 }
 
@@ -994,7 +1018,7 @@ interface AppliedCrew {
  * nothing here; a change of meaning alone writes a new word. A word, never a counter: two changes in
  * flight write different words and meet as a conflict.
  */
-export const CREW_STATE_EPOCH = "members-name-pools";
+export const CREW_STATE_EPOCH = "gone-members-hold-nothing";
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim), a
@@ -1590,6 +1614,16 @@ export const waitsSilently = (task: TaskRecord): boolean =>
   task.midway?.ending === NO_REPORT.ending &&
   task.nudgedAttempt === task.counters.attempt;
 
+/**
+ * Its last turn ended, or will end, with nothing more to do before another piece lands: it stands
+ * silent, or its builder named the piece it waits for and that turn is not over or not saved yet.
+ */
+export const waitsForLanding = (task: TaskRecord): boolean =>
+  waitsSilently(task) ||
+  (task.state === "working" &&
+    task.midway === null &&
+    task.nudgedAttempt === task.counters.attempt);
+
 /** A piece it depends on is still on the plan and not in: what its builder waits for, by name. */
 export const waitsForPiece = (state: CrewState, task: TaskRecord): boolean =>
   task.dependsOn.some((id) => {
@@ -1610,6 +1644,18 @@ export const isFree = (state: CrewState, handle: string): boolean =>
   !isWorking(state, handle) &&
   !copyBusy(state, handle) &&
   !Object.values(state.tasks).some((task) => task.owner === handle && task.starting !== null);
+
+/**
+ * The crew starts no piece of the crewmate's by itself now: its login holds it, or the piece is of
+ * the lead's plan and no run is running.
+ */
+export const startWaits = (
+  state: CrewState,
+  member: Pick<MemberRecord, "login">,
+  task: Pick<TaskRecord, "source">,
+): boolean =>
+  (task.source === "lead" && runningRun(state) === undefined) ||
+  loginHold(state, member.login) !== null;
 
 export const hostFrozen = (state: CrewState, host: string | null): boolean =>
   host !== null && (state.hosts[host]?.frozenSince ?? null) !== null;

@@ -1,0 +1,680 @@
+import type { ChatImageAttachment } from "@t3tools/contracts";
+import { expect, it } from "vite-plus/test";
+
+import {
+  CrewWorld,
+  OPTIONS,
+  OTHER,
+  PERSON,
+  finish,
+  home,
+  landIt,
+  lead,
+  newTask,
+  reader,
+  writer,
+} from "./crewDecideFixture.ts";
+import { UNATTENDED_MS } from "./decide.land.ts";
+import { LEAD_WAKE_SPACING_MS } from "./decide.run.ts";
+import { crewNeedsYou } from "./project.ts";
+import { waitsSilently } from "./state.ts";
+
+/** When the refused plan renews: three days on. */
+const RENEWS = Date.parse("2026-10-11T03:00:00.000Z");
+const USED_UP = {
+  kind: "usage-limit",
+  resetsAt: RENEWS,
+  driver: "claudeAgent",
+  window: "7-day",
+} as const;
+
+const PICTURE = {
+  type: "image",
+  id: "img-1",
+  name: "screen.png",
+  mimeType: "image/png",
+  sizeBytes: 2048,
+} as unknown as ChatImageAttachment;
+
+const START = { _tag: "start", ...OPTIONS } as const;
+
+const sends = (w: CrewWorld, handle: string) =>
+  w.delivered.flatMap((entry) =>
+    entry.handle === handle && entry.command._tag === "Send" ? [entry.command] : [],
+  );
+const pictures = (w: CrewWorld, handle: string) =>
+  sends(w, handle).map((command) => command.attachments?.length ?? 0);
+
+const says = (w: CrewWorld, handle: string, text: string) =>
+  w.press({ _tag: "message", handle, text, attachments: [PICTURE] });
+
+/** The refused plan renews and the crew's own wake for it fires. */
+const renews = (w: CrewWorld, login = "claudeAgent") => {
+  w.now = RENEWS;
+  w.fire("usage-renews", login);
+};
+
+/** A run whose builder is at work on its piece, its lead on another login. */
+const atWork = () => {
+  const w = new CrewWorld();
+  w.apply(home({ ...lead(), login: "codex" }, writer("backend")));
+  w.press(START, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Credits");
+  w.start("backend");
+  return w;
+};
+
+const refused = (w: CrewWorld, handle: string) => {
+  w.end(handle, USED_UP);
+  if (w.pending("crew.checkpoint", handle) !== undefined) w.checkpoint(handle);
+};
+
+const stop = (w: CrewWorld) => {
+  w.press({ _tag: "stop", runId: w.state.run!.id }, OTHER);
+  w.quiet();
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | limit.stopped === true || turn.purpose === "lead-wake" → turn.purpose === "lead-wake"
+it("CD-STOPNOREPLAY: A turn the plan refused before the person stopped the run, or as they stopped it, doesn't go again when the plan renews: its piece stands stopped as the run's others do, and goes on with the run they start next; breaks: a stopped crew starts working by itself days later", () => {
+  const before = atWork();
+  refused(before, "backend");
+  stop(before);
+  const during = atWork();
+  stop(during);
+  refused(during, "backend");
+  const seen = [before, during].map((w) => {
+    renews(w);
+    w.advance(UNATTENDED_MS * 2);
+    const stopped = [w.turns("backend"), crewNeedsYou(w.state, w.now).map((row) => row.kind)];
+    w.press(START, OTHER);
+    w.quiet();
+    return [...stopped, w.turns("backend")];
+  });
+  const expected = [["task"], [], ["task", "continue"]];
+  expect(seen).toEqual([expected, expected]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | const { stopped: _stopped, ...limit } = row.limit; → const limit = row.limit;
+it("CD-STOPPRESSED: The person who continues a refused crewmate on another login after their Stop has its turn go again; breaks: Continue on is a button that does nothing once the run is stopped", () => {
+  const w = atWork();
+  refused(w, "backend");
+  stop(w);
+  w.press(
+    { _tag: "continueOn", handle: "backend", login: "codex" },
+    PERSON,
+    home({ ...lead(), login: "codex" }, writer("backend", { login: "codex" })),
+  );
+  w.quiet();
+  expect(w.turns("backend").length).toEqual(2);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | } else if (limit.turn !== null) { → } else if (limit.turn !== null && limit.stopped === true) {
+it("CD-REFUSEDWORDS: A person's words and picture in a turn the plan refused reach the crewmate with its next turn when that turn doesn't go again, to a builder and to the lead, after a Stop and after a pause; breaks: the person wrote to the crew and nobody ever read it", () => {
+  const heard = (handle: string, how: "stop" | "pause") => {
+    const w = new CrewWorld();
+    w.apply(home(lead(), writer("backend", { login: "codex" })));
+    w.press({ ...START, goal: "Add credits" }, OTHER);
+    w.quiet();
+    w.run("lead");
+    w.end("lead");
+    newTask(w, "backend", "Credits");
+    w.start("backend");
+    w.end("backend");
+    w.checkpoint("backend");
+    if (handle === "backend") {
+      w.run("backend");
+      w.end("backend");
+      w.checkpoint("backend");
+    }
+    while (
+      w.effects.some(
+        (effect) =>
+          effect.payload.kind === "crew.deliver" &&
+          effect.payload.handle === "lead" &&
+          effect.payload.command._tag === "Send",
+      )
+    ) {
+      w.run("lead");
+      w.end("lead");
+    }
+    says(w, handle, "Use the blue one.");
+    w.run(handle);
+    w.end(handle, { ...USED_UP, resetsAt: null });
+    if (handle === "backend") w.checkpoint("backend");
+    const before = sends(w, handle).length;
+    if (how === "stop") stop(w);
+    else {
+      w.press({ _tag: "pause", runId: w.state.run!.id }, OTHER);
+      w.quiet();
+    }
+    w.press(how === "stop" ? START : { _tag: "resume", runId: w.state.run!.id }, OTHER);
+    w.quiet();
+    // A stopped run's turn doesn't go again: the lead's next one takes what the person wrote.
+    if (how === "stop" && handle === "lead") {
+      w.press({ _tag: "message", handle, text: "And the header?", attachments: [] });
+    }
+    const after = sends(w, handle).slice(before);
+    return [
+      after.filter((command) => command.text.includes("Use the blue one.")).length,
+      after.flatMap((command) => command.attachments ?? []).length,
+    ];
+  };
+  expect([
+    heard("backend", "stop"),
+    heard("lead", "stop"),
+    heard("backend", "pause"),
+    heard("lead", "pause"),
+  ]).toEqual([
+    [1, 1],
+    [1, 1],
+    [1, 1],
+    [1, 1],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |             startWaits(b.state, member, task) →             false
+it("CD-RESETHELD: A piece whose copy was being reset as its login reached the run's usage stop, or as its run paused, sends no first turn until that hold ends, and starts then; breaks: a piece starts past the usage the person allowed", () => {
+  const preparing = (by: "person" | "lead") => {
+    const w = new CrewWorld();
+    w.apply(home(lead(), writer("backend", { login: "codex" })));
+    w.press({ ...START, stopAtUsagePercent: 80 }, OTHER);
+    w.quiet();
+    if (by === "person") newTask(w, "backend", "Credits");
+    else {
+      w.run("lead");
+      w.tool("lead", {
+        tool: "propose",
+        plan: [{ owner: "backend", title: "Credits", brief: "Credits." }],
+      });
+    }
+    return w;
+  };
+  const ready = (w: CrewWorld) => {
+    if (w.pending("crew.lane.reset", "backend") === undefined) return;
+    w.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
+  };
+  const stopped = preparing("person");
+  stopped.tell({ _tag: "Gauge", login: "codex", windows: [{ percent: 85, resetsAt: RENEWS }] });
+  ready(stopped);
+  const paused = preparing("lead");
+  paused.press({ _tag: "pause", runId: paused.state.run!.id }, OTHER);
+  ready(paused);
+  const held = [stopped.turns("backend"), paused.turns("backend")];
+  renews(stopped, "codex");
+  ready(stopped);
+  paused.press({ _tag: "resume", runId: paused.state.run!.id }, OTHER);
+  ready(paused);
+  expect([...held, stopped.turns("backend"), paused.turns("backend")]).toEqual([
+    [],
+    [],
+    ["task"],
+    ["task"],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | limit.stopped === true || turn.purpose === "lead-wake" || task?.state === "blocked" → limit.stopped === true
+it("CD-WAKEREFUSED: The lead's turn on a crewmate's question that the plan refused is the lead's again once the plan renews, and its reply is the answer, while the crewmate that asked gets no turn of the lead's; breaks: the builder reads the card that asks its lead to answer it", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend", { login: "codex" })));
+  w.press(START, OTHER);
+  w.quiet();
+  w.run("lead");
+  newTask(w, "backend", "Credits");
+  w.start("backend");
+  w.end("lead");
+  w.tool("backend", {
+    tool: "report",
+    input: { status: "blocked", summary: "?", question: "CZK or EUR?" },
+  });
+  w.end("backend");
+  w.checkpoint("backend");
+  w.run("lead");
+  refused(w, "lead");
+  renews(w);
+  const asked = [
+    w.turns("backend"),
+    sends(w, "lead").filter((command) => command.text.includes("CZK or EUR?")).length,
+  ];
+  w.run("lead");
+  w.says("lead", "EUR.");
+  w.end("lead");
+  expect([...asked, w.turns("backend")]).toEqual([["task"], 2, ["task", "answer"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (wake.kind === "told") return heardTold(b, wake); → if (wake.kind === "told") return;
+it("CD-TOLDREFUSED: What a crewmate told its lead stays unheard until a turn of the lead's that carries it completes, and is told once; breaks: the plan refuses the lead's turn and what its builder wrote is gone", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend", { login: "codex" })));
+  w.press(START, OTHER);
+  w.quiet();
+  w.run("lead");
+  newTask(w, "backend", "Credits");
+  w.start("backend");
+  w.end("lead");
+  const tells = (summary: string) =>
+    w.tool("backend", { tool: "report", input: { status: "progress", summary, tellLead: true } });
+  tells("The API has no currency.");
+  w.quiet();
+  w.run("lead");
+  refused(w, "lead");
+  renews(w);
+  // First the piece at work for three days, then what its builder told.
+  w.run("lead");
+  w.end("lead");
+  w.advance(LEAD_WAKE_SPACING_MS).fire("lead-wake", w.state.run!.id);
+  w.run("lead");
+  tells("It has one after all.");
+  w.end("lead");
+  w.run("lead");
+  w.end("lead");
+  const told = sends(w, "lead").flatMap((command) => {
+    const words = ["The API has no currency.", "It has one after all."].filter((each) =>
+      command.text.includes(each),
+    );
+    return words.length === 0 ? [] : [words];
+  });
+  expect(told).toEqual([
+    ["The API has no currency."],
+    ["The API has no currency."],
+    ["It has one after all."],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | : { sent: { text, card }, attachments }; → : { sent: { text, card }, attachments: [] };
+it("CD-PICTUREKEPT: The picture of a person's message goes with that message's turn again: after the plan refused it, after its session didn't resume, after a restart cut it before it reached the agent, and as the first turn of a piece that waited for its copy; breaks: the crewmate reads about a picture it never got", () => {
+  const messaged = (end: (w: CrewWorld) => void, reached = true) => {
+    const w = new CrewWorld();
+    w.apply(home(writer("backend")));
+    says(w, "backend", "Like this.");
+    w.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
+    w.run("backend", reached);
+    end(w);
+    w.quiet();
+    return pictures(w, "backend");
+  };
+  const waited = new CrewWorld();
+  waited.apply(home(writer("backend")));
+  says(waited, "backend", "Like this.");
+  waited.settle("crew.lane.reset", "backend", { _tag: "frozen" });
+  waited.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
+  expect([
+    messaged((w) => {
+      refused(w, "backend");
+      renews(w);
+    }),
+    messaged((w) => {
+      w.end("backend", { kind: "failed", reason: "gone", next: null }, { detail: "resume-failed" });
+    }, false),
+    messaged((w) => {
+      w.end("backend", { kind: "cut-by-restart", continuedBy: null });
+    }, false),
+    pictures(waited, "backend"),
+  ]).toEqual([[1, 1], [1, 1], [1, 1], [1]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/evolve.ts | ? row.limit === undefined && row.operation?.status !== "interrupted" → ? row.operation?.status !== "interrupted"
+it("CD-LEFTLIMIT: A crewmate taken off the crew takes its usage-limit row with it, so the plan's renewal frees the others on its login; breaks: every crewmate on that login is held for good and nothing the person presses frees them", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ ...START, goal: "Add credits" }, OTHER);
+  w.quiet();
+  w.run("lead");
+  refused(w, "lead");
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "Credits");
+  if (w.pending("crew.lane.reset", "backend") !== undefined) {
+    w.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
+  }
+  expect([w.state.attention.map((row) => row.id), w.turns("backend")]).toEqual([[], ["task"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.advance.ts |   takeRenewals(b); →   void takeRenewals;
+it("CD-RENEWSLATE: A renewal that came while the crew was away is taken by the first thing the crew hears after it, once, and its own wake then finds nothing left; breaks: a restart over the renewal cancels its wake and the crew is held for good", () => {
+  const w = atWork();
+  refused(w, "backend");
+  w.now = RENEWS + 1;
+  w.tell({ _tag: "Gauge", login: "codex", windows: [] });
+  const first = w.turns("backend").length;
+  w.fire("usage-renews", "claudeAgent");
+  expect([first, w.turns("backend").length, w.armed("usage-renews")]).toEqual([2, 2, []]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | wakeWaiters(b, done, member); → void wakeWaiters;
+it("CD-WAITSERVICES: A builder that named the piece it waits for goes on once that piece lands, whichever service it lands on and whether its own turn has ended by then, but not once a person stopped that turn, and no builder that named another piece does; breaks: a builder was told its next turn starts by itself and waits for good", () => {
+  const waiting = (ended: "before" | "after" | "stopped") => {
+    const w = new CrewWorld();
+    w.apply(
+      home(
+        writer("backend"),
+        writer("frontend", { host: "webdev" }),
+        writer("docs", { host: "docsdev" }),
+      ),
+    );
+    w.press(START, OTHER);
+    w.quiet();
+    for (const [handle, title] of [
+      ["backend", "Endpoint"],
+      ["frontend", "Page"],
+      ["docs", "Guide"],
+    ] as const) {
+      newTask(w, handle, title);
+      w.start(handle);
+    }
+    const waitsFor = (handle: string, after: ReadonlyArray<number>) =>
+      w.tool(handle, { tool: "report", input: { status: "progress", summary: "Ready.", after } });
+    const turnEnds = (handle: string) => {
+      w.end(handle);
+      w.checkpoint(handle);
+    };
+    waitsFor("frontend", [1]);
+    waitsFor("docs", [2]);
+    turnEnds("docs");
+    if (ended === "before") turnEnds("frontend");
+    finish(w, "backend");
+    landIt(w, 1);
+    if (ended === "after") turnEnds("frontend");
+    if (ended === "stopped") {
+      w.end("frontend", { kind: "stopped", by: OTHER });
+      w.checkpoint("frontend");
+    }
+    return [w.turns("frontend"), w.turns("docs"), waitsSilently(w.task(3))];
+  };
+  const goesOn = [["task", "continue"], ["task"], true];
+  expect([waiting("before"), waiting("after"), waiting("stopped")]).toEqual([
+    goesOn,
+    goesOn,
+    [["task"], ["task"], true],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | b.emit({ _tag: "LeadUpdated", set: { questions: {} } }); → void 0;
+it("CD-NEWGOALLEAD: A new goal after a Stop leaves the question the stopped run's lead had asked behind, so the new run finishes, while a run started again with neither goal nor plan still holds it; breaks: the new run never finishes for a question that was about another goal", () => {
+  const stopped = () => {
+    const w = new CrewWorld();
+    w.apply(home(lead(), reader("reviewer")));
+    w.press({ ...START, goal: "Add credits" }, OTHER);
+    w.quiet();
+    w.run("lead");
+    w.tool("lead", {
+      tool: "report",
+      input: { status: "blocked", summary: "?", question: "CZK or EUR?" },
+    });
+    w.end("lead");
+    stop(w);
+    return w;
+  };
+  const again = stopped();
+  again.press(START, OTHER);
+  const anew = stopped();
+  anew.press({ ...START, goal: "Colour the header" }, OTHER);
+  expect([Object.keys(again.state.lead.questions), Object.keys(anew.state.lead.questions)]).toEqual(
+    [["lead"], []],
+  );
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | keepSaid(b, member.handle, taskId, turn, active.stopped); → void turn;
+it("CD-UNREADSTOP: A person's words and picture in a turn that a pause or a Stop ended before its agent read it, by itself or with a restart, go with the crewmate's next turn, and after a Stop start none; breaks: the person wrote to the crew just before they stopped it and nobody ever read it", () => {
+  const unread = (how: "stop" | "pause", end: "stopped" | "cut") => {
+    const w = atWork();
+    w.end("backend");
+    w.checkpoint("backend");
+    while (w.pending("crew.deliver", "backend") !== undefined) {
+      w.run("backend");
+      w.end("backend");
+      w.checkpoint("backend");
+    }
+    says(w, "backend", "Use the blue one.");
+    w.run("backend", false);
+    w.press({ _tag: how, runId: w.state.run!.id }, OTHER);
+    w.end(
+      "backend",
+      end === "stopped"
+        ? { kind: "stopped", by: OTHER }
+        : { kind: "cut-by-restart", continuedBy: null },
+    );
+    if (w.pending("crew.checkpoint", "backend") !== undefined) w.checkpoint("backend");
+    w.quiet();
+    const before = sends(w, "backend").length;
+    w.press(how === "stop" ? START : { _tag: "resume", runId: w.state.run!.id }, OTHER);
+    w.quiet();
+    const after = sends(w, "backend");
+    return [
+      after.slice(0, before).filter((each) => each.text.includes("blue one")).length,
+      after.slice(before).filter((each) => each.text.includes("blue one")).length,
+      after.slice(before).flatMap((each) => each.attachments ?? []).length,
+    ];
+  };
+  const kept = [1, 1, 1];
+  expect([
+    unread("stop", "stopped"),
+    unread("stop", "cut"),
+    unread("pause", "stopped"),
+    unread("pause", "cut"),
+  ]).toEqual([kept, kept, kept, kept]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | return { text: texts.filter( → return { text: said.map(({ text }) => text).filter(
+it("CD-OWNPICTURE: Each message of a turn keeps its own picture under its own words: the message of a piece whose crewmate's job changed beside the piece's own picture, the words an unread turn left beside the next message, and those that waited with a turn the plan refused; breaks: the agent changes the second picture's page after what the person said of the first", () => {
+  const shows = (w: CrewWorld, words: string) =>
+    w.press({
+      _tag: "message",
+      handle: "backend",
+      text: `${words}:\n[Picture 1]`,
+      attachments: [{ ...PICTURE, id: words } as ChatImageAttachment],
+    });
+  const ends = (w: CrewWorld) => {
+    w.end("backend");
+    w.checkpoint("backend");
+  };
+  /** The last turn's files, and which of them each message's label names. */
+  const read = (w: CrewWorld) => {
+    const { text, attachments = [] } = sends(w, "backend").at(-1)!;
+    const named = [...text.matchAll(/^(\w+):\n\[Picture (\d+)\]$/gmu)].map(
+      ([, words, n]) => `${words} ${attachments[Number(n) - 1]?.id}`,
+    );
+    return [attachments.map(({ id }) => id), named];
+  };
+  const opened = () => {
+    const w = new CrewWorld();
+    w.apply(home(writer("backend")));
+    shows(w, "First");
+    w.settle("crew.lane.reset", "backend", { _tag: "ready", resetTo: null });
+    w.run("backend");
+    return w;
+  };
+  const changed = opened();
+  ends(changed);
+  changed.apply(home(writer("backend", { job: "Owns the pages too." })));
+  shows(changed, "Second");
+
+  // Their second message ends unread, so it goes with the third.
+  const unread = () => {
+    const w = atWork();
+    ends(w);
+    w.quiet();
+    while (w.pending("crew.deliver", "backend") !== undefined) {
+      w.run("backend");
+      ends(w);
+    }
+    shows(w, "Second");
+    w.run("backend", false);
+    w.press({ _tag: "pause", runId: w.state.run!.id }, OTHER);
+    w.end("backend", { kind: "stopped", by: OTHER });
+    if (w.pending("crew.checkpoint", "backend") !== undefined) w.checkpoint("backend");
+    w.quiet();
+    shows(w, "Third");
+    return w;
+  };
+  const beside = unread();
+  const again = unread();
+  again.run("backend");
+  refused(again, "backend");
+  again.press({ _tag: "resume", runId: again.state.run!.id }, OTHER);
+  renews(again);
+  again.quiet();
+
+  expect([changed, beside, again].map(read)).toEqual([
+    [["First", "Second"], ["Second Second"]],
+    [
+      ["Second", "Third"],
+      ["Second Second", "Third Third"],
+    ],
+    [
+      ["Second", "Third"],
+      ["Second Second", "Third Third"],
+    ],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | const text = saysWords(turn) || (goal && !stopped) ? turn.text : ""; → const text = saysWords(turn) || goal ? turn.text : "";
+it("CD-ORDERENDS: A run's goal its lead never read ends with the run's Stop or a new goal and goes on after a pause, while the person's words said with it wait for the lead's next turn, before newer ones; breaks: a word to the lead starts the work the person stopped", () => {
+  const goals = (how: "refused" | "unread" | "held", then: "message" | "goal" | "resume") => {
+    const w = new CrewWorld();
+    w.apply(home(lead(), writer("backend", { login: "codex" })));
+    w.press({ ...START, goal: "Add credits" }, OTHER);
+    w.quiet();
+    w.run("lead", how === "refused");
+    if (how === "refused") {
+      refused(w, "lead");
+      // Their words go at once, and the plan refuses them too.
+      w.press({ _tag: "message", handle: "lead", text: "Make it blue.", attachments: [] });
+      w.run("lead");
+      refused(w, "lead");
+    }
+    const runId = w.state.run!.id;
+    w.press({ _tag: then === "resume" || how === "held" ? "pause" : "stop", runId }, OTHER);
+    if (how !== "refused") w.end("lead", { kind: "stopped", by: OTHER });
+    if (how === "held") w.press({ _tag: "stop", runId }, OTHER);
+    w.quiet();
+    renews(w);
+    w.quiet();
+    const before = sends(w, "lead").length;
+    if (then === "resume") w.press({ _tag: "resume", runId }, OTHER);
+    if (then === "goal") w.press({ ...START, goal: "Add coupons" }, OTHER);
+    if (then === "message") {
+      w.press({ _tag: "message", handle: "lead", text: "And the header?", attachments: [] });
+    }
+    w.quiet();
+    const text = sends(w, "lead")
+      .slice(before)
+      .map((command) => command.text)
+      .join("\n");
+    return ["Make it blue.", "And the header?", "Add credits", "Add coupons"]
+      .filter((words) => text.includes(words))
+      .toSorted((one, other) => text.indexOf(one) - text.indexOf(other));
+  };
+  expect([
+    goals("refused", "message"),
+    goals("refused", "goal"),
+    goals("unread", "message"),
+    goals("unread", "goal"),
+    goals("held", "message"),
+    goals("unread", "resume"),
+  ]).toEqual([
+    ["Make it blue.", "And the header?"],
+    ["Make it blue.", "Add coupons"],
+    ["And the header?"],
+    ["Add coupons"],
+    ["And the header?"],
+    ["Add credits"],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | keepRefusedWords(b, member.handle); → void keepRefusedWords;
+it("CD-LASTSAID: A person's words the plan refused go with their next message, before it and once; breaks: the crewmate reads the older words after the newer ones and does what the person took back", () => {
+  const w = atWork();
+  w.end("backend");
+  w.checkpoint("backend");
+  w.quiet();
+  while (w.pending("crew.deliver", "backend") !== undefined) {
+    w.run("backend");
+    w.end("backend");
+    w.checkpoint("backend");
+  }
+  const before = sends(w, "backend").length;
+  const writes = (text: string) =>
+    w.press({ _tag: "message", handle: "backend", text, attachments: [] });
+  writes("Make it blue.");
+  w.run("backend");
+  refused(w, "backend");
+  writes("Make it red.");
+  w.run("backend");
+  w.end("backend");
+  w.checkpoint("backend");
+  renews(w);
+  w.quiet();
+  const texts = sends(w, "backend")
+    .slice(before)
+    .map((command) => command.text);
+  expect([texts[1], texts.filter((text) => text.includes("blue")).length]).toEqual([
+    "Make it blue.\n\nMake it red.",
+    2,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | turn.purpose === "lead-wake" || task?.state === "blocked" → turn.purpose === "lead-wake"
+it("CD-ASKSTILL: A piece that asked something in the turn the plan then refused still asks it after a pause and Resume, and as its plan renews; breaks: the question is gone and the builder goes on without the answer", () => {
+  const asks = (goesOn: "resume" | "renews") => {
+    const w = atWork();
+    w.tool("backend", {
+      tool: "report",
+      input: { status: "blocked", summary: "?", question: "CZK or EUR?" },
+    });
+    w.end("backend", { ...USED_UP, resetsAt: goesOn === "resume" ? null : RENEWS });
+    w.checkpoint("backend");
+    if (goesOn === "renews") renews(w);
+    else {
+      const runId = w.state.run!.id;
+      w.press({ _tag: "pause", runId }, OTHER);
+      w.press({ _tag: "resume", runId }, OTHER);
+    }
+    w.quiet();
+    return [w.task(1).state, w.turns("backend")];
+  };
+  expect([asks("resume"), asks("renews")]).toEqual([
+    ["blocked", ["task"]],
+    ["blocked", ["task"]],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | turn?.purpose === "lead-wake" && → turn?.purpose === "task" &&
+it("CD-WAKEHELD: A wake of the lead's a restart cut before it was read, while its plan gives nothing, comes again once the plan renews, and once; breaks: the lead is never woken for its builder's question", () => {
+  const w = new CrewWorld();
+  w.apply(
+    home(lead(), writer("backend", { login: "codex" }), writer("frontend", { host: "webdev" })),
+  );
+  w.press(START, OTHER);
+  w.quiet();
+  w.run("lead");
+  newTask(w, "backend", "Credits");
+  w.start("backend");
+  newTask(w, "frontend", "Page");
+  w.start("frontend");
+  w.end("lead");
+  w.tool("backend", {
+    tool: "report",
+    input: { status: "blocked", summary: "?", question: "CZK or EUR?" },
+  });
+  w.end("backend");
+  w.checkpoint("backend");
+  w.run("lead", false);
+  refused(w, "frontend");
+  w.end("lead", { kind: "cut-by-restart", continuedBy: null });
+  w.quiet();
+  const asked = () =>
+    sends(w, "lead").reduce((sum, { text }) => sum + text.split("CZK or EUR?").length - 1, 0);
+  const held = asked();
+  renews(w);
+  w.quiet();
+  // First the piece at work for three days, then its builder's question.
+  w.run("lead");
+  w.end("lead");
+  w.advance(LEAD_WAKE_SPACING_MS).fire("lead-wake", w.state.run!.id);
+  if (w.pending("crew.deliver", "lead") !== undefined) {
+    w.run("lead");
+    w.says("lead", "EUR.");
+    w.end("lead");
+  }
+  expect([held, asked(), w.turns("backend")]).toEqual([1, 2, ["task", "answer"]]);
+});

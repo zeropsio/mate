@@ -72,7 +72,15 @@ import {
   requireFreeCopy,
   stopApp,
 } from "./decide.step.ts";
-import { deliver, sendTurn, rotateSession, startTask, continueTask } from "./decide.turns.ts";
+import {
+  deliver,
+  keepAlong,
+  replaceGoal,
+  sendTurn,
+  rotateSession,
+  startTask,
+  continueTask,
+} from "./decide.turns.ts";
 import { reviewTask, landPress, landNow, mergeIn } from "./decide.land.ts";
 import {
   applyHome,
@@ -147,10 +155,14 @@ const startPressed = (
 
 /**
  * A new goal, or a new plan of the lead's, takes up nothing a stopped run left waiting on the person: its pieces that asked or
- * stopped leave the plan, their work kept aside, so their builders are free for the new plan.
+ * stopped leave the plan, their work kept aside, so their builders are free for the new plan, and
+ * its lead's own question goes with the goal it was about.
  */
 const leaveStoppedAsks = (b: Builder): void => {
   if (b.state.run?.state !== "stopped") return;
+  if (Object.keys(b.state.lead.questions).length > 0) {
+    b.emit({ _tag: "LeadUpdated", set: { questions: {} } });
+  }
   for (const task of tasksInOrder(b.state)) {
     if (task.runId === null || (task.state !== "blocked" && task.state !== "parked")) continue;
     // A copy still busy or frozen is let finish: the piece leaves once it is free (`advanceMember`).
@@ -169,6 +181,7 @@ export const tellGoal = (
   as: Principal,
 ): void => {
   const sent = goalCard(goal.text);
+  replaceGoal(b, goal.handle);
   message(b, goal.handle, sent.text, as, [], undefined, sent.card);
 };
 
@@ -571,7 +584,9 @@ export const pressed = (
       for (const { member, row } of held) {
         if (row?.limit === undefined) continue;
         b.emit({ _tag: "AttentionCleared", id: row.id });
-        continueLimited(b, member.handle, row.taskId, row.limit);
+        // Their press is newer than the Stop that kept the turn from going by itself.
+        const { stopped: _stopped, ...limit } = row.limit;
+        continueLimited(b, member.handle, row.taskId, limit);
       }
       return;
     }
@@ -684,10 +699,11 @@ export const message = (
     dependsOn: [],
     // A builder's own piece with no run on: once it lands, the Mate opens its Draft.
     handTo: member.kind === "writer" && runOn(b.state) === undefined ? mate : undefined,
+    attachments,
   });
   // A pool builder with no copy gets one first: its piece starts once the copy stands (`pump`).
   if (!isFree(b.state, handle) || !copyAtHand(b, member)) return;
-  startTask(b, task, as, true, attachments);
+  startTask(b, task, as, true);
 };
 
 /** *Tell the crew*: to the lead, or one task per crewmate it mentions. */
@@ -866,8 +882,10 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
   if (facts?.turn === undefined || member === undefined) return;
   // Sent again as it went: its card, or a person's own words.
   const sent = { text: facts.turn.text, card: facts.turn.card };
+  const files = facts.turn.attachments;
+  keepAlong(b, member.handle, facts.turn);
   if (task !== undefined && isOpenTask(task.state)) {
-    continueTask(b, task, facts.turn.principal ?? as, sent, "continue");
+    continueTask(b, task, facts.turn.principal ?? as, sent, "continue", files);
   } else if (task === undefined) {
     sendTurn(
       b,
@@ -876,6 +894,7 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
       facts.turn.principal,
       member.kind === "lead" ? "lead-message" : "message",
       null,
+      files,
     );
   }
 };
