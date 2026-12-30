@@ -32,7 +32,6 @@ import {
   hasDesktopNotifications,
   hasNotificationSound,
   playNotificationSound,
-  setNotificationBadge,
   unlockNotificationAudio,
 } from "../threadNotifications";
 import {
@@ -55,7 +54,7 @@ const NO_CREW_WAITS = Atom.make<Readonly<Record<string, never>>>({});
  * Notifications for every Mate the person may observe, off its attention (`matesAttention`): no
  * socket to a Mate is needed for its chats to ring. What is known of a Mate when its word comes to be of now is its baseline; while its word is
  * not of now — its link or HQ's broke — nothing of it rings, and the next look is a baseline again,
- * so nothing that happened meanwhile is replayed. Its count is the dock's badge.
+ * so nothing that happened meanwhile is replayed.
  *
  * A crew rings what Needs you lists of it (`needsYou`): only the viewer's own Mates' crews, in the
  * words Needs you says each in, of the Mates whose word is of now (`crewWaits`).
@@ -134,7 +133,6 @@ export function ThreadNotificationCoordinator() {
   const onNotification = useCallback((environmentId: EnvironmentId, notification: Notification) => {
     pending.current.get(notification.tag)?.notification.close();
     pending.current.set(notification.tag, { environmentId, notification });
-    setNotificationBadge(pending.current.size);
   }, []);
 
   // A pending notification closes once its Mate leaves what is known — as last known, so a
@@ -147,20 +145,17 @@ export function ThreadNotificationCoordinator() {
   );
   useEffect(() => {
     const observed = observedEnvironments(known, said);
-    const count = pending.current.size;
     for (const [tag, { environmentId, notification }] of pending.current) {
       if (observed.has(environmentId)) continue;
       notification.close();
       pending.current.delete(tag);
     }
-    if (count !== pending.current.size) setNotificationBadge(pending.current.size);
   }, [known, said]);
 
   useEffect(() => {
     const clear = () => {
       for (const { notification } of pending.current.values()) notification.close();
       pending.current.clear();
-      setNotificationBadge(0);
     };
     clear();
     if (!ringsHere && !hasDesktopNotifications(mode)) return;

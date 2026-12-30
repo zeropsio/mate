@@ -449,6 +449,10 @@ export interface NeedsYouList {
   readonly count: number;
 }
 
+export function needsYouFigure(count: number): string {
+  return count > 99 ? "99+" : String(count);
+}
+
 /** A hold's press beside its cause, which already says GitHub: the act alone. */
 const HOLD_PRESSES: Partial<Record<HqWorkAsk["kind"], string>> = {
   reconnect: "Reconnect",

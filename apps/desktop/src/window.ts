@@ -28,6 +28,7 @@ import {
   mayUse,
   type Places,
 } from "./addresses.ts";
+import { windowBadge } from "./windowBadge.ts";
 import * as Channels from "./channels.ts";
 
 /** The window's buttons stand in their strip (`Channels.WINDOW_BAR`), over the menu's rail. */
@@ -85,13 +86,9 @@ export function openInBrowser(address: string): void {
   void shell.openExternal(address).catch(() => undefined);
 }
 
-const appWindows = new Set<BrowserWindow>();
-
-/** The window over our web a person works in: the one in front, else the last one opened. */
-export function appWindow(): BrowserWindow | undefined {
-  const focused = BrowserWindow.getFocusedWindow();
-  return focused !== null && appWindows.has(focused) ? focused : [...appWindows].at(-1);
-}
+export const appWindows = windowBadge<BrowserWindow>((count) => {
+  app.dock?.setBadge(count > 99 ? "99+" : count > 0 ? String(count) : "");
+});
 
 /** The menu a browser opens on a right press where the page draws none of its own. */
 function offerContextMenu(contents: WebContents): void {
@@ -286,7 +283,8 @@ export function openWindow(places: Places, address = `${places.web}/`): BrowserW
       nodeIntegration: false,
     },
   });
-  appWindows.add(window);
+  appWindows.open(window);
+  window.on("focus", () => appWindows.focus(window));
   if (first && kept.maximized === true) window.maximize();
   const contents = window.webContents;
 
@@ -365,8 +363,11 @@ export function openWindow(places: Places, address = `${places.web}/`): BrowserW
     if (isMainFrame && code !== -3 && failed.startsWith(places.web)) sayOffline(failed);
   });
   contents.on("did-navigate", (_event, reached, code) => {
-    if (code >= 500 && reached.startsWith(places.web)) sayOffline(reached);
-    else if (reached.startsWith(places.web)) clearInterval(retry);
+    // While our web is away the last count stands.
+    if (code >= 500 && reached.startsWith(places.web)) return sayOffline(reached);
+    if (reached.startsWith("file:")) return;
+    appWindows.report(window, 0);
+    if (reached.startsWith(places.web)) clearInterval(retry);
   });
   let crashes: number[] = [];
   contents.on("render-process-gone", (_event, { reason }) => {
@@ -377,7 +378,7 @@ export function openWindow(places: Places, address = `${places.web}/`): BrowserW
     contents.reload();
   });
   window.on("closed", () => {
-    appWindows.delete(window);
+    appWindows.close(window);
     clearInterval(retry);
   });
 

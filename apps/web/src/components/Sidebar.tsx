@@ -8,7 +8,7 @@ import {
 } from "~/zerops/applicationFlow";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useContext, useMemo, useState } from "react";
 import { useLocation, useMatch, useRouter } from "@tanstack/react-router";
 
 import { isElectron } from "../env";
@@ -40,8 +40,7 @@ import {
   useMateRowActivity,
 } from "../zerops/useMenuMateReadings";
 
-import { useZeropsCandidates } from "../zerops/useZeropsCandidates";
-import { useMenuRows } from "../zerops/useMenuRows";
+import { SidebarReadingContext, useSidebarReading } from "./zerops/SidebarReading";
 import { menuDraw } from "../zerops/menuRows";
 import { useZeropsMateOwners } from "../zerops/useZeropsMateOwners";
 import { useZeropsSession } from "../zerops/ZeropsSessionProvider";
@@ -62,7 +61,7 @@ import { useMatesActivity } from "../zerops/useZeropsAgentActivity";
 import { useSidebarMateActions } from "./zerops/mateActions/useSidebarMateActions";
 import { stoppedCreationsOf } from "./zerops/SidebarZeropsTree.logic";
 import { overviewDoor, parseProjectsSearch } from "./zerops/projects/projectsView.logic";
-import { useViewerWaits, useWaitingNext } from "./zerops/useSidebarWaiting";
+import { useWaitingNext } from "./zerops/useSidebarWaiting";
 import { waitingCountWords } from "../zerops/waiting.logic";
 import { shownInScope, useMateScope, useMineMates } from "../zerops/mateScope";
 import { usePlatformProjects } from "../zerops/platformProjects";
@@ -85,7 +84,7 @@ import { SidebarAccount } from "./zerops/SidebarZeropsAccount";
 
 import { useProjectFlows } from "../zerops/projectFlows";
 
-import { candidatesNotice, heldCandidates } from "@t3tools/client-runtime/zerops/projections";
+import { candidatesNotice } from "@t3tools/client-runtime/zerops/projections";
 import { useZeropsListHeld } from "./useZeropsListHeld";
 import { SidebarFirstRunHint } from "./zerops/SidebarFirstRunHint";
 import { SidebarFreeTier } from "./zerops/SidebarFreeTier";
@@ -118,17 +117,28 @@ const NO_PROJECT_SITES: typeof shownProjectSitesAtom = Atom.make(() => new Map()
 const NO_RELEASE_WAITS = Atom.make<ReturnType<typeof releaseWaits.derive>>([]);
 
 export default function Sidebar() {
+  const reading = useContext(SidebarReadingContext);
+  return reading ? <SidebarView {...reading} /> : <StandaloneSidebar />;
+}
+
+function StandaloneSidebar() {
+  return <SidebarView {...useSidebarReading()} />;
+}
+
+function SidebarView({
+  listing: zeropsListing,
+  refresh: refreshZeropsCandidates,
+  held: zeropsHeld,
+  rows: zeropsCandidates,
+  tree: zeropsMenu,
+  waiting: zeropsWaiting,
+}: ReturnType<typeof useSidebarReading>) {
   const threads = useThreadShells();
 
   // HQ owns the menu rows. Platform inventory enriches names/state and access gates actions;
   // neither a sleeping container nor unfinished inventory changes placement membership.
   const zeropsSession = useZeropsSession();
   const zeropsSignedIn = zeropsSession.status === "signed-in";
-  const { listing: zeropsListing, refresh: refreshZeropsCandidates } = useZeropsCandidates();
-  const zeropsHeld = useMemo(() => heldCandidates(zeropsListing), [zeropsListing]);
-  // Until HQ's first answer no row is drawn and the menu is loading; with HQ unreachable before
-  // it, none is drawn either, and the header says why (`hqOutage`).
-  const { rows: zeropsCandidates, tree: zeropsMenu } = useMenuRows(zeropsHeld.rows);
   const zeropsMade = useCreations();
   const sharedBirths = useSharedBirths();
   const orgId = zeropsSession.activeOrganization?.id;
@@ -265,11 +275,6 @@ export default function Sidebar() {
     [isMobile, router, setOpenMobile, sharedBirths, zeropsMade],
   );
 
-  // What waits on the viewer (`useViewerWaits`), the overview's tab and cards read the same: the
-  // count on Overview's grid, the head's and the rail's; ⌥↓ goes to the next.
-  const zeropsWaiting = useViewerWaits(zeropsCandidates);
-  // Overview's door, as its grid's press: on Needs you while anything waits, else on All.
-  // Not known yet draws no figure: only the page says that nothing waits (`useViewerWaits`).
   const zeropsWaitingCount = zeropsWaiting.count;
   const navigateToZeropsProjects = useCallback(() => {
     if (isMobile) {

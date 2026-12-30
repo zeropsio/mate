@@ -83,7 +83,12 @@ import { RailCreditMark } from "./SidebarCreditLine";
 import { needYouWords, type ProjectsPageAt } from "./SidebarProjectsRow";
 import { ProjectsIcon } from "../Icons";
 import { Badge } from "../ui/badge";
-import { isMateWait, type WaitingItem, type WaitingMateItem } from "~/zerops/waiting.logic";
+import {
+  isMateWait,
+  needsYouFigure,
+  type WaitingItem,
+  type WaitingMateItem,
+} from "~/zerops/waiting.logic";
 import { useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { Button } from "../ui/button";
 import { Text } from "~/components/ui/text";
@@ -723,7 +728,7 @@ function RailProjects({
           >
             <span className="flex [--mark-ground:var(--menu-ground)]">
               <Badge count tone="warning">
-                {waiting > 99 ? "99+" : waiting}
+                {needsYouFigure(waiting)}
               </Badge>
             </span>
           </TooltipTrigger>

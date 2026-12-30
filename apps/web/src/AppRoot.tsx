@@ -2,6 +2,7 @@ import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from "re
 import { mateBirthReadOf } from "@t3tools/client-runtime/data";
 import { ZeropsAccountData } from "./zerops/ZeropsAccountData";
 import { ZeropsAccountEnvironmentProvider } from "./zerops/ZeropsAccountEnvironmentProvider";
+import { SidebarReading } from "./components/zerops/SidebarReading";
 import { ZeropsMenuPreview } from "./components/zerops/ZeropsMenuPreview";
 import { ZeropsHqNavigation } from "./zerops/hqNavigation";
 import { ZeropsHostedLanding } from "./components/zerops/landing/ZeropsHostedLanding";
@@ -81,9 +82,11 @@ function AccountProductBoundary({ router }: { readonly router: AppRouter }) {
         <RouterProvider router={router} />
       ) : (
         <ZeropsAccountData>
-          <ZeropsAccountDataBoundary mateProjectId={mateProjectIdFromPathname(productPath)}>
-            <RouterProvider router={router} />
-          </ZeropsAccountDataBoundary>
+          <SidebarReading>
+            <ZeropsAccountDataBoundary mateProjectId={mateProjectIdFromPathname(productPath)}>
+              <RouterProvider router={router} />
+            </ZeropsAccountDataBoundary>
+          </SidebarReading>
         </ZeropsAccountData>
       )}
     </AppAtomRegistryProvider>

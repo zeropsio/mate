@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, CirclePlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { needsYouFigure } from "~/zerops/waiting.logic";
 import { cn } from "~/lib/utils";
 
 import { ProjectsIcon } from "../Icons";
@@ -19,8 +20,7 @@ export type ProjectsPageAt = "all" | "waiting" | null;
 
 /** "8 need you", "1 needs you", "99+ need you". */
 export function needYouWords(waiting: number): string {
-  if (waiting > 99) return "99+ need you";
-  return oneOrMany(waiting, "1 needs you", `${String(waiting)} need you`);
+  return oneOrMany(waiting, "1 needs you", `${needsYouFigure(waiting)} need you`);
 }
 
 const LOOK = "flex h-11 w-full min-w-0 items-center gap-3 rounded-card ps-2.5 pe-2.5";

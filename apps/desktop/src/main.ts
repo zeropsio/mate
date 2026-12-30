@@ -12,7 +12,7 @@ import { DESKTOP_RELEASES } from "@t3tools/shared/desktopReleases";
 import { PRODUCTION, type Places } from "./addresses.ts";
 import * as Channels from "./channels.ts";
 import { followUpdates } from "./update.ts";
-import { appWindow, openWindow, prepareSession } from "./window.ts";
+import { appWindows, openWindow, prepareSession } from "./window.ts";
 
 /** A build under test may stand over another web and its HQs; the app people have never does. */
 const places: Places = app.isPackaged
@@ -42,7 +42,9 @@ function hearPage(): void {
       isOurs(event) && BrowserWindow.fromWebContents(event.sender)?.isFullScreen() === true;
   });
   ipcMain.on(Channels.BADGE, (event, count: unknown) => {
-    if (isOurs(event) && typeof count === "number") app.setBadgeCount(Math.max(0, count));
+    if (!isOurs(event) || typeof count !== "number") return;
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (window !== null) appWindows.report(window, Math.max(0, count));
   });
 }
 
@@ -79,7 +81,7 @@ function drawMenu(): void {
           accelerator: "CmdOrCtrl+,",
           click: () => {
             // A window opened for it opens there: its page is not yet listening.
-            const window = appWindow();
+            const window = appWindows.forSettings(BrowserWindow.getFocusedWindow());
             if (window === undefined) return void openWindow(places, `${places.web}/settings`);
             window.show();
             window.webContents.send(Channels.OPEN_SETTINGS);
