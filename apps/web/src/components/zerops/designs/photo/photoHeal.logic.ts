@@ -308,7 +308,9 @@ function lightOnly(
     gFill = new Float32Array(gw * gh * 3),
     gTex = new Float32Array(gw * gh).fill(1),
     gHue = new Float32Array(gw * gh * 2),
-    gUsed = new Uint8Array(gw * gh);
+    gUsed = new Uint8Array(gw * gh),
+    gLow = new Float32Array(gw * gh),
+    gHigh = new Float32Array(gw * gh);
   const reach2 = (size / 2) ** 2;
   for (let gy = 0; gy < gh; gy++)
     for (let gx = 0; gx < gw; gx++) {
@@ -335,7 +337,9 @@ function lightOnly(
         wb = 0,
         wt = 0,
         wtWeight = 0,
-        near = 0;
+        near = 0,
+        lo = Infinity,
+        hi = 0;
       for (const j of ring) {
         const dr = hue[k * 2]! - hue[j * 2]!,
           dg = hue[k * 2 + 1]! - hue[j * 2 + 1]!;
@@ -353,11 +357,20 @@ function lightOnly(
         // Texture is read from ring pixels of the very same hue: an edge between two grounds has a
         // hue between them and is all detail, which neither ground has.
         const strict = close * same ** STRICT;
+        if (same ** STRICT > 0.5) {
+          const own = fineBlur[0]![j]! + fineBlur[1]![j]! + fineBlur[2]![j]! + 3;
+          lo = Math.min(lo, own);
+          hi = Math.max(hi, own);
+        }
         wt += strict * grain[j]!;
         wtWeight += strict;
         near += close;
       }
       if (litWeight > 1e-6) gDim[g] = Math.min(1, light[k]! / (lit / litWeight));
+      if (hi > 0) {
+        gLow[g] = lo;
+        gHigh[g] = hi;
+      }
       if (near > 0) {
         gFill[g * 3] = wr / near;
         gFill[g * 3 + 1] = wg / near;
@@ -368,6 +381,9 @@ function lightOnly(
   const dim = new Float32Array(bw * bh).fill(1);
   const fill = new Float32Array(bw * bh * 3);
   const textured = new Float32Array(bw * bh);
+  // The lightest and darkest of each pixel's own ground in the ring: nothing healed goes past them.
+  const groundLow = new Float32Array(bw * bh),
+    groundHigh = new Float32Array(bw * bh);
   for (let y = 0; y < bh; y++)
     for (let x = 0; x < bw; x++) {
       const k = y * bw + x;
@@ -376,6 +392,7 @@ function lightOnly(
         fy = y / step;
       const x0 = Math.floor(fx),
         y0 = Math.floor(fy);
+      let bestHue = 0;
       let sd = 0,
         sr = 0,
         sg = 0,
@@ -394,6 +411,11 @@ function lightOnly(
         const dr = hue[k * 2]! - gHue[g * 2]!,
           dg = hue[k * 2 + 1]! - gHue[g * 2 + 1]!;
         const wgt = (wx + 1e-4) * Math.exp(-(dr * dr + dg * dg) / HUE_SPREAD);
+        if (gHigh[g]! > 0 && wgt > bestHue) {
+          bestHue = wgt;
+          groundLow[k] = gLow[g]!;
+          groundHigh[k] = gHigh[g]!;
+        }
         sd += wgt * gDim[g]!;
         sr += wgt * gFill[g * 3]!;
         sg += wgt * gFill[g * 3 + 1]!;
@@ -446,11 +468,22 @@ function lightOnly(
         Math.max(1, (fill[k * 3]! + fill[k * 3 + 1]! + fill[k * 3 + 2]! + 3) / light[k]!),
       );
       const a = mask[i]! / 255;
-      for (let c = 0; c < 3; c++) {
+      const right = [0, 1, 2].map((c) => {
         const was = pixels[i * 4 + c]!;
         const filled = fill[k * 3 + c]! + (was - fineBlur[c]![k]!) * gain;
-        const right = filled * (1 - t) + (was / f) * t;
-        out[i * 4 + c] = Math.max(0, Math.min(255, Math.round(was * (1 - a) + right * a)));
+        return filled * (1 - t) + (was / f) * t;
+      });
+      // The heal takes no pixel past its own ground in the ring (no glow, no dot); a pixel already
+      // past it (a needle's highlight) keeps what it had.
+      const lit = right[0]! + right[1]! + right[2]! + 3;
+      const was = pixels[i * 4]! + pixels[i * 4 + 1]! + pixels[i * 4 + 2]! + 3;
+      const lo = Math.min(groundLow[k]!, was),
+        hi = groundHigh[k]! > 0 ? Math.max(groundHigh[k]!, was) : 0;
+      const keep = hi > 0 && lit > hi ? hi / lit : lo > 0 && lit < lo ? lo / lit : 1;
+      for (let c = 0; c < 3; c++) {
+        const was = pixels[i * 4 + c]!;
+        const v = (right[c]! + 1) * keep - 1;
+        out[i * 4 + c] = Math.max(0, Math.min(255, Math.round(was * (1 - a) + v * a)));
       }
     }
   return out;
