@@ -422,19 +422,31 @@ export function writePsd(
       blendMode: (PS_BLEND[l.blend] ?? "normal") as NonNullable<PsdLayer["blendMode"]>,
       ...(l.keep?.effects ? { effects: l.keep.effects } : {}),
     };
+    const mask = l.mask
+      ? {
+          mask: {
+            left: l.x,
+            top: l.y,
+            right: l.x + l.w,
+            bottom: l.y + l.h,
+            defaultColor: 0,
+            imageData: { width: l.w, height: l.h, data: greyToRgba(l.mask) },
+          },
+        }
+      : {};
     if (l.adjust) {
+      const point = ([input, output]: CurvePoint) => ({
+        input: Math.round(input * 255),
+        output: Math.round(output * 255),
+      });
       return {
         ...base,
+        ...mask,
         adjustment:
           l.adjust.kind === "curves"
             ? {
                 type: "curves",
-                channels: [
-                  l.adjust.points.map(([input, output]) => ({
-                    input: Math.round(input * 255),
-                    output: Math.round(output * 255),
-                  })),
-                ],
+                channels: [l.adjust.points, ...(l.adjust.channels ?? [])].map((c) => c.map(point)),
               }
             : {
                 type: "levels",
@@ -470,18 +482,7 @@ export function writePsd(
           }
         : {}),
       ...(l.keep?.text && !l.changed ? { text: l.keep.text } : {}),
-      ...(l.mask
-        ? {
-            mask: {
-              left: l.x,
-              top: l.y,
-              right: l.x + l.w,
-              bottom: l.y + l.h,
-              defaultColor: 0,
-              imageData: { width: l.w, height: l.h, data: greyToRgba(l.mask) },
-            },
-          }
-        : {}),
+      ...mask,
     };
   });
   const psd: Psd = {
