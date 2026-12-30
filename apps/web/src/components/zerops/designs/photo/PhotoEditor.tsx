@@ -118,6 +118,9 @@ type Step =
   /** Several made by one press, undone as one. */
   | { readonly kind: "together"; readonly steps: ReadonlyArray<Step> };
 
+/** A new picture's heal tip, as a share of its long side. */
+const HEAL_SHARE = 0.0125;
+
 /** How much of the picture (screen pixels) stays in view on each side however it is moved. */
 const KEEP = 80;
 
@@ -627,6 +630,16 @@ export function PhotoEditor() {
   });
   const brushRef = useRef(brush);
   const [retouch, setRetouch] = useState({ cloneSize: 120, cloneSoftness: 0.5, healSize: 60 });
+  // A new picture's heal tip: about a hundredth of its long side, large enough for most dust in one
+  // press (the shade is fitted inside the tip, so a tip larger than the spot does no harm).
+  const sizeHealFor = useCallback(
+    (p: { w: number; h: number }) =>
+      setRetouch((r) => ({
+        ...r,
+        healSize: Math.max(8, Math.min(400, Math.round(Math.max(p.w, p.h) * HEAL_SHARE))),
+      })),
+    [],
+  );
   const retouchRef = useRef(retouch);
   const [healing, setHealing] = useState(false);
   // The brush paints the chosen layer's mask (its picture pressed in the row), black or white.
@@ -1173,11 +1186,12 @@ export function PhotoEditor() {
       show(next);
       thumbOf(layers.filter((l) => !l.adjust).map((l) => l.key));
       fitView(next);
+      sizeHealFor(next);
       stats.log.push(
         `opened ${file.name}: ${layers.length} layers, read ${Math.round(t1 - t0)} ms, on the card ${Math.round(performance.now() - t1)} ms`,
       );
     },
-    [fitView, show, thumbOf],
+    [fitView, show, sizeHealFor, thumbOf],
   );
 
   const open = useCallback(
@@ -1234,7 +1248,10 @@ export function PhotoEditor() {
         setActive(added.at(-1)!.key);
         show(next);
         thumbOf(added.map((l) => l.key));
-        if (fresh) fitView(next);
+        if (fresh) {
+          fitView(next);
+          sizeHealFor(next);
+        }
         stats.log.push(
           `opened ${files.length} in ${Math.round(t1 - t0)} ms decode, ${Math.round(performance.now() - t1)} ms to the card`,
         );
@@ -1244,7 +1261,7 @@ export function PhotoEditor() {
         setOpening(false);
       }
     },
-    [fitView, openPhotoshop, show, thumbOf],
+    [fitView, openPhotoshop, show, sizeHealFor, thumbOf],
   );
 
   // The picture as a Photoshop file, downloaded; what could not go in is said in the layers card.
