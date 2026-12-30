@@ -125,6 +125,7 @@ export class CrewWorld {
   private batches = new Map<string, ReadonlyArray<KnownEngineEvent>>();
   private seqs = new Map<string, number>();
   private runs = new Map<string, number>();
+  private takenIn = new Map<string, (movedTo?: string) => unknown>();
 
   tell(input: CrewInput, principal: Principal = PERSON): CrewDecision {
     this.commands += 1;
@@ -371,8 +372,8 @@ export class CrewWorld {
     );
   }
 
-  /** The next turn the crew sent this crewmate is admitted and (unless `reached` is false) reaches its agent. */
-  run(handle: string, reached = true): RunId {
+  /** The next turn the crew sent this crewmate is admitted and (unless `reached` is false) reaches its agent; `folds`: the turn before it, waiting still, goes in it. */
+  run(handle: string, reached = true, folds = false): RunId {
     const member = this.state.members[handle]!;
     const entry = this.effects.find(
       (effect) =>
@@ -400,6 +401,17 @@ export class CrewWorld {
         maintenance: false,
         text: command?._tag === "Send" ? command.text : "",
       },
+      ...(folds
+        ? [
+            {
+              _tag: "RunEnded",
+              ...this.header(conversation),
+              runId: member.active!.runId,
+              end: { kind: "folded", into: runId },
+              source: "agent",
+            },
+          ]
+        : []),
       { _tag: "RunAdmitted", ...this.header(conversation), runId },
       ...(reached
         ? [
@@ -436,7 +448,7 @@ export class CrewWorld {
     const { conversationId, active } = this.state.members[handle]!;
     const runId = active!.runId;
     const { effectId } = this.pending("crew.deliver", handle)!;
-    const item = (_tag: string, said: object) => ({
+    const item = (_tag: string, said: object, movedTo?: string) => ({
       _tag,
       ...this.header(conversationId),
       runId,
@@ -448,13 +460,36 @@ export class CrewWorld {
         sendId: deliveryCommandId(effectId),
         from: { kind: "typed" },
         delivery: { state: "steered", at: this.now, ...said },
+        ...(movedTo === undefined ? {} : { movedTo }),
       },
     });
     this.observe(conversationId, [
       item("ItemOpened", {}),
       item(last, delivery),
     ] as unknown as ReadonlyArray<KnownEngineEvent>);
+    if ("takenAt" in delivery)
+      this.takenIn.set(runId, (movedTo) => item("ItemClosed", delivery, movedTo));
     this.settle("crew.deliver", handle, { runId });
+  }
+
+  /**
+   * Its agent put the message it took off to a run of its own (`queue_after_this`): the turn ends
+   * without it, and that run is let in.
+   */
+  putsOff(handle: string): void {
+    const { conversationId, active } = this.state.members[handle]!;
+    const ordinal = (this.runs.get(conversationId) ?? 0) + 1;
+    this.runs.set(conversationId, ordinal);
+    const runId = RunId.make(`${conversationId}/r/${ordinal}`);
+    const close = this.takenIn.get(active!.runId)!;
+    this.takenIn.delete(active!.runId);
+    this.observe(conversationId, [
+      close(`${runId}/i/1`),
+    ] as unknown as ReadonlyArray<KnownEngineEvent>);
+    this.end(handle);
+    this.observe(conversationId, [
+      { _tag: "RunAdmitted", ...this.header(conversationId), runId },
+    ] as unknown as ReadonlyArray<KnownEngineEvent>);
   }
 
   /** The next turn the crew sent this crewmate is refused by admission before it runs. */
@@ -562,7 +597,10 @@ export class CrewWorld {
     const member = this.state.members[handle]!;
     const runId = member.active?.runId;
     if (runId === undefined) throw new Error(`@${handle} runs no turn`);
+    const taken = this.takenIn.get(runId);
+    this.takenIn.delete(runId);
     return this.observe(member.conversationId, [
+      ...(taken === undefined ? [] : [taken()]),
       {
         _tag: "RunEnded",
         ...this.header(member.conversationId),

@@ -34,6 +34,16 @@ it("RS-BRIEF-MOVED: A message that moved to a turn of its own is told once, by i
   expect(linesOf([moved, person("now the footer")])).toEqual(["Person: now the footer"]);
 });
 
+// witness: apps/server/src/engine/read/brief.ts | body.delivery.crew === true → false
+it("RS-BRIEF-CREW: A crewmate's message left unread that its crew sends again is not told in the brief; breaks: the new agent takes it as said, then gets it from the crew too", () => {
+  const { delivery, ...said } = person("and the logo", "steered") as Extract<
+    ItemBody,
+    { kind: "person" }
+  >;
+  const unread: ItemBody = { ...said, delivery: { ...delivery, crew: true } };
+  expect(linesOf([unread, person("now the footer")])).toEqual(["Person: now the footer"]);
+});
+
 // witness: apps/server/src/engine/read/brief.ts | cut(escapePictureWords(text.trim()), MESSAGE_MAX) → cut(text.trim(), MESSAGE_MAX)
 it("RS-BRIEF-PICTURES: A picture's label in a message the brief quotes names no picture of the message the brief goes before; breaks: a new agent sees the new screenshot inside an old message and the new message without it", () => {
   const lines = linesOf([person("Header:\n[Picture 1]"), note("As in\n[Picture 1]\nabove")]);

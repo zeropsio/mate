@@ -1,4 +1,4 @@
-import { BootId, RunId, type ChatImageAttachment } from "@t3tools/contracts";
+import { BootId, RunId, type ChatImageAttachment, type RunEnd } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -955,7 +955,7 @@ it("CD-CREWSTOP: When a person stops or pauses the crew, the crew stops each tur
   }
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | const taken = takenAt !== undefined || body.movedTo !== undefined; → const taken = body.movedTo !== undefined;
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | const taken = event._tag === "ItemClosed"; → const taken = false;
 it("CD-STEERUNREAD: A person's message steered into a turn whose agent didn't take it before that turn ended reaches the crewmate once, with the turn that goes again or the next one, and one its agent took isn't said again; what the person stopped or the chat says failed is theirs; breaks: the person adds a word to the work under way and nobody ever reads it, or it comes back in a later run", () => {
   const TAKEN = { takenAt: 1 };
   const after = (end: "stop" | "pause" | "restart" | "crash" | "limit" | "person", said = {}) => {
@@ -1217,5 +1217,80 @@ it("CD-FOLDEDWORDS: A message folded into a later run is that run's to answer fo
   w.end("reviewer", { kind: "folded", into: RunId.make(`${conversationId}/r/9`) });
   expect(Object.values(w.state.deliveries).map(({ runId, folded }) => [runId, folded])).toEqual([
     [`${conversationId}/r/9`, true],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | const taken = event._tag === "ItemClosed"; → const taken = event._tag === "ItemClosed" || body.delivery.takenAt !== undefined;
+it("CD-PUTOFF: A message the crewmate took and put off to a turn of its own goes with its next turn when the crew stopped that one before it was read; breaks: the chat says the crew sends it again and nobody does", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend", { login: "codex" })));
+  w.press({ ...START, goal: "Add credits" }, OTHER);
+  w.quiet();
+  w.run("lead");
+  toLead(w, "Prices in CZK.");
+  w.joins("lead", { takenAt: 1 });
+  w.putsOff("lead");
+  const before = sends(w, "lead").length;
+  w.end("lead", { kind: "stopped", by: { kind: "engine" } });
+  w.quiet();
+  toLead(w, "Go on.");
+  expect(heardSince(w, "lead", before, ["Prices in CZK", "Go on"])).toEqual([
+    "Prices in CZK",
+    "Go on",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (!whole && takes !== "nothing") { → if (!whole && takes !== "nothing" && !cutLeadMessage) {
+it("CD-LEADCUTSTEER: A message steered unread into the lead's turn on a person's words that a restart cut goes with the lead's next turn, once, whether the person continues the cut turn or writes on; breaks: the chat says the crew sends it again, and it waits for a press nobody was told of or is gone", () => {
+  const after = (continues: boolean) => {
+    const w = new CrewWorld();
+    w.apply(home(lead(), writer("backend", { login: "codex" })));
+    toLead(w, "Make it red.");
+    w.run("lead");
+    toLead(w, "And blue border.");
+    w.joins("lead");
+    const before = sends(w, "lead").length;
+    w.end("lead", { kind: "cut-by-restart", continuedBy: null });
+    w.quiet();
+    const cutRow = w.state.attention.find((row) => row.operation !== undefined)!;
+    if (continues) w.press({ _tag: "operationContinue", handle: "lead", operationId: cutRow.id });
+    toLead(w, "Go on.");
+    return heardSince(w, "lead", before, ["And blue border", "Go on"]);
+  };
+  expect([after(true), after(false)]).toEqual([
+    ["And blue border", "Go on"],
+    ["And blue border", "Go on"],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | [...linked, ...deliveriesOfRun(b.state, into)] → linked
+it("CD-FOLDEDBOTH: Two messages that waited and went as one turn are both read once its agent had that turn, and wait both, in their order, when it had not, after the crew's Stop and after a restart; breaks: the crewmate gets the second one twice, or the newer before the older", () => {
+  const after = (reached: boolean, end: RunEnd) => {
+    const w = new CrewWorld();
+    w.apply(home(lead(), writer("backend", { login: "codex" })));
+    w.press({ ...START, goal: "Add credits" }, OTHER);
+    w.quiet();
+    w.run("lead");
+    // Its turn takes no more words: each goes as a turn of its own.
+    for (const text of ["Make it red.", "And blue border."]) toLead(w, text);
+    for (const _ of [1, 2]) w.fail("crew.deliver", "lead", "gone");
+    w.end("lead");
+    w.run("lead", false);
+    w.run("lead", reached, true);
+    const before = sends(w, "lead").length;
+    w.end("lead", end);
+    w.quiet();
+    const cutRow = w.state.attention.find((row) => row.operation !== undefined);
+    if (cutRow !== undefined)
+      w.press({ _tag: "operationContinue", handle: "lead", operationId: cutRow.id });
+    toLead(w, "Go on.");
+    return heardSince(w, "lead", before, ["Make it red", "And blue border", "Go on"]);
+  };
+  const stopped = { kind: "stopped", by: { kind: "engine" } } as const;
+  const cut = { kind: "cut-by-restart", continuedBy: null } as const;
+  const all = ["Make it red", "And blue border", "Go on"];
+  expect([stopped, cut].map((end) => [after(true, end), after(false, end)])).toEqual([
+    [["Go on"], all],
+    [["Go on"], all],
   ]);
 });

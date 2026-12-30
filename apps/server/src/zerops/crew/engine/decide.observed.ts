@@ -178,7 +178,8 @@ const steerReading = (
   const { state, takenAt, crew } = body.delivery;
   if (crew === true) return undefined;
   const refused = state === "refused";
-  const taken = event._tag === "ItemClosed" || takenAt !== undefined;
+  // Taken by its agent it still may move to a run of its own (`queue_after_this`): its close says.
+  const taken = event._tag === "ItemClosed";
   const joined = event._tag === "ItemOpened" && state === "steered";
   if (movedTo === undefined && !refused && !taken && !joined) return undefined;
   return (b, member) => {
@@ -660,8 +661,9 @@ const runEnded = (b: Builder, member: MemberRecord, event: RunEndedEvent): void 
   const linked = deliveriesOfRun(b.state, event.runId);
   // Its words go in a later run's turn: that run's end says what becomes of them.
   if (event.end.kind === "folded") {
-    for (const [effectId] of linked) {
-      const { into } = event.end;
+    const { into } = event.end;
+    // That run's own message too: its agent reads them as one turn, whichever leads it here.
+    for (const [effectId] of [...linked, ...deliveriesOfRun(b.state, into)]) {
       b.emit({ _tag: "DeliveryLinked", effectId: effectId as EffectId, runId: into, folded: true });
     }
     return;
@@ -760,13 +762,13 @@ const runEnded = (b: Builder, member: MemberRecord, event: RunEndedEvent): void 
     planGave(b, member.login, active.since);
   } else if (cutLeadMessage) {
     // A person's own turn to the lead a restart cut: kept as a row, never sent again unasked.
-    const all = sent && withSteered(b, member.handle, sent, takes === "words" ? steered : []);
-    interrupted(b, member, undefined, "The Mate restarted during its turn.", all, event.runId);
+    // What was steered into it unread waits for the next turn, as in any other.
+    interrupted(b, member, undefined, "The Mate restarted during its turn.", sent, event.runId);
   }
   if (turn !== null && ending.kind !== "usage-limit" && !goesAgain) {
     keepSaid(b, member.handle, taskId, turn, active === null ? orderEnded : active.stopped);
   }
-  if (!whole && takes !== "nothing" && !cutLeadMessage) {
+  if (!whole && takes !== "nothing") {
     if (!read && sent !== undefined) keepAlong(b, member.handle, sent, orderEnded);
     keepSteered(b, member.handle, steered, takes, orderEnded);
   }

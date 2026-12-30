@@ -188,6 +188,7 @@ export const settled = (
         );
       } else if (
         runId !== undefined &&
+        delivery.runId === null &&
         Object.entries(b.state.deliveries).some(
           ([other, entry]) => other !== effectId && entry.runId === runId,
         )
