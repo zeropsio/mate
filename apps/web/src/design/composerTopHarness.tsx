@@ -42,6 +42,32 @@ const QUESTION = {
   dismissible: true,
 };
 
+/** A question longer than a phone shows over its keyboard, with answers of two lines. */
+const LONG_QUESTION = {
+  ...QUESTION,
+  requestId: ApprovalRequestId.make("question-long"),
+  questions: [
+    {
+      id: "orders",
+      header: "Old orders",
+      question:
+        "The new orders table needs a currency on every row, and 1,240 of the old orders have none. Most came from the Czech shop, so CZK is likely right for them, but 86 were paid by a foreign card and I cannot tell from the data what the customer saw at the checkout.\n\nIf I fill in CZK everywhere, the export adds up from today, yet those 86 may show a wrong amount to the customer who opens them. If I leave them empty, the export skips them until somebody fills them in by hand.\n\nWhat should I do with the old orders?",
+      options: [
+        {
+          label: "CZK everywhere (Recommended)",
+          description: "The export adds up at once; the 86 are listed for a check in the task",
+        },
+        {
+          label: "CZK, and leave the 86 empty",
+          description: "Nothing wrong is shown; the export skips them until they are filled in",
+        },
+        { label: "Leave all of them empty", description: "The export starts with new orders only" },
+      ],
+      multiSelect: false,
+    },
+  ],
+};
+
 /** OpenCode's own answers to an ask, the second with what it reaches. */
 const OPENCODE_OPTIONS = [
   { decision: "accept", label: "Allow once" },
@@ -111,6 +137,22 @@ const ASKS: ReadonlyArray<{ readonly name: string; readonly top: ReactNode }> = 
         onDismiss={() => undefined}
         onToggleOption={() => undefined}
         pendingUserInputs={[QUESTION]}
+        questionIndex={0}
+        respondingRequestIds={[]}
+        who="Wren"
+      />
+    ),
+  },
+  {
+    name: "long-question",
+    top: (
+      <ComposerPendingUserInputPanel
+        answers={{}}
+        face={FACE}
+        onAdvance={() => undefined}
+        onDismiss={() => undefined}
+        onToggleOption={() => undefined}
+        pendingUserInputs={[LONG_QUESTION]}
         questionIndex={0}
         respondingRequestIds={[]}
         who="Wren"

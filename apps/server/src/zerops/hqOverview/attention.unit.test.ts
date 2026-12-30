@@ -204,6 +204,25 @@ it("HO-PROPOSED: The attention lists the schedules its chats propose, and each p
   ]);
 });
 
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | releases.push({ ...chat.release, threadId: thread.id }) → releases.push({ ...chat.release, threadId: chats[0]!.shell.id })
+it("HO-RELEASEASK: The attention lists the release each of the person's chats asks for, none of the archive's or a crew's; breaks: HQ rings nobody for a release a Mate waits on, or opens another chat than the one that asks", () => {
+  const asks = (id: string, since: string, over = {}) => ({
+    ...chat(id, over),
+    release: { id: `ask-${id}`, since },
+  });
+  const { releases } = attentionOf([
+    asks("older", minute(1)),
+    asks("newer", minute(5)),
+    asks("away", minute(6), { archivedAt: minute(7) }),
+    chat("silent"),
+  ]);
+  assert.deepStrictEqual(releases, [
+    { id: "ask-newer", threadId: ThreadId.make("newer"), since: minute(5) },
+    { id: "ask-older", threadId: ThreadId.make("older"), since: minute(1) },
+  ]);
+  assert.isUndefined(attentionOf([chat("silent")]).releases);
+});
+
 // witness: apps/server/src/zerops/zeropsAttentionValue.ts | if (JSON.stringify(heldBody) === JSON.stringify(body)) return previous; → if (JSON.stringify(heldBody) !== JSON.stringify(body)) return previous;
 it("HO33: An incarnation's attention starts at revision 0, keeps its revision while nothing the attention carries changed, and raises it by one when anything did", () => {
   assert.deepStrictEqual(attentionOf([]).source, { ...SOURCE, revision: 0 });

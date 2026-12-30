@@ -1,5 +1,6 @@
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 
+import { AccessPick } from "~/components/chat/ComposerModelControl";
 import { MateHowItWorks, MatePageView } from "~/components/settingsNext/mates/MatePageView";
 import { ObserveNoticeBody } from "~/components/settingsNext/mates/ObserveCredentialControl";
 import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
@@ -62,6 +63,12 @@ const GROUPS: ReadonlyArray<ReadonlyArray<MenuVerb>> = [
   ["delete"],
 ];
 
+/** The access as its page picks it: Full access until it is changed here. */
+function AccessPicked({ name }: { readonly name: string }) {
+  const [mode, setMode] = useState<ComponentProps<typeof AccessPick>["value"]>("full-access");
+  return <AccessPick name={`${name}’s access`} onPick={setMode} value={mode} />;
+}
+
 export function MateFlowView({
   record,
   voice,
@@ -104,6 +111,7 @@ export function MateFlowView({
         }
         howItWorks={
           <MateHowItWorks
+            access={record.reached ? <AccessPicked name={record.name} /> : undefined}
             connected={record.reached}
             open={(page) => <MatePageLink groupId={GROUP} mate="mate" sub={page} />}
             persona={record.reached ? "Teacher" : undefined}

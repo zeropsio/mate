@@ -164,6 +164,18 @@ export const MateAttentionSchedule = Schema.Struct({
 });
 export type MateAttentionSchedule = typeof MateAttentionSchedule.Type;
 
+/**
+ * A release a chat asks for on its newest release card. HQ knows whether somebody answered it and
+ * who may release, so the Mate lists the card whatever became of it.
+ */
+export const MateAttentionRelease = Schema.Struct({
+  /** The card's proposal, which HQ keeps the decision under. */
+  id: TrimmedNonEmptyString,
+  threadId: ThreadId,
+  since: IsoDateTime,
+});
+export type MateAttentionRelease = typeof MateAttentionRelease.Type;
+
 /** A provider that refused the organization's API key at the last run of a chat, and when. */
 export const MateAttentionRefusedKey = Schema.Struct({
   /** As `OPENCODE_KEY_PROVIDERS` names it. */
@@ -194,6 +206,8 @@ export const MateAttention = Schema.Struct({
   repos: Schema.optionalKey(Schema.Array(MateAttentionRepo).check(atMostIds)),
   /** Schedules proposed on cards, the newest first; absent where none. */
   schedules: Schema.optionalKey(Schema.Array(MateAttentionSchedule).check(atMostIds)),
+  /** Releases chats ask for, one a chat, the newest first; absent where none. */
+  releases: Schema.optionalKey(Schema.Array(MateAttentionRelease).check(atMostIds)),
   /** Providers that refuse the organization's key, each once; absent where none. */
   refusedKeys: Schema.optionalKey(Schema.Array(MateAttentionRefusedKey).check(atMostIds)),
   /** Whether a list was cut at {@link MATE_ATTENTION_IDS_MAX} or to fit the link's frame. */

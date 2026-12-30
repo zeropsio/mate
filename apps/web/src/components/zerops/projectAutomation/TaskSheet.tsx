@@ -822,18 +822,21 @@ function Presses({
         <Text className="me-auto min-w-0" render={<p />} variant="description">
           {stopQuestion(row, holderName(row, faceOfRow(row, board)))}
         </Text>
-        <Button onClick={verbs.onKeep} size="sm" variant="ghost">
-          Keep
-        </Button>
-        <Button
-          onClick={() => {
-            verbs.onStop(row.id);
-          }}
-          size="sm"
-          variant="destructive"
-        >
-          Stop
-        </Button>
+        {/* One group: with no room beside the sentence both go under it. */}
+        <span className="flex gap-2">
+          <Button onClick={verbs.onKeep} size="sm" variant="ghost">
+            Keep
+          </Button>
+          <Button
+            onClick={() => {
+              verbs.onStop(row.id);
+            }}
+            size="sm"
+            variant="destructive"
+          >
+            Stop
+          </Button>
+        </span>
       </div>
     );
   const own = verbs !== undefined && (primary !== null || edit !== null || can.putBack);

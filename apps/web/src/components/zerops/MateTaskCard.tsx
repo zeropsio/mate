@@ -142,22 +142,25 @@ export function TaskHeadingEnd({
         className="flex min-w-0 flex-wrap items-center gap-2"
         data-zerops-surface="mate-task-stop-ask"
       >
-        <span className="min-w-0 truncate text-muted-foreground">
+        <span className="min-w-0 text-muted-foreground">
           Stop this task? Its Mate stops where it got to.
         </span>
-        <Button onClick={() => setAsking(false)} size="md" variant="ghost">
-          Keep
-        </Button>
-        <Button
-          onClick={() => {
-            setAsking(false);
-            onStop();
-          }}
-          size="md"
-          variant="destructive"
-        >
-          Stop
-        </Button>
+        {/* One group: with no room beside the sentence both go under it. */}
+        <span className="flex gap-2">
+          <Button onClick={() => setAsking(false)} size="md" variant="ghost">
+            Keep
+          </Button>
+          <Button
+            onClick={() => {
+              setAsking(false);
+              onStop();
+            }}
+            size="md"
+            variant="destructive"
+          >
+            Stop
+          </Button>
+        </span>
       </span>
     ) : null;
   const chapterPress =

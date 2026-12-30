@@ -539,10 +539,12 @@
 }
 
 /* The last column keeps clear of the copy that stands on the table's corner
-   (24 px, shown under the pointer and always on a touch screen), so a header
-   or a number set to the right is never under it. */
-.chat-markdown .chat-markdown-table-container :is(th, td):last-child {
-  padding-inline-end: 2.25rem;
+   (24 px, shown under the pointer), so a header or a number set to the right
+   is never under it. On a touch screen the copy has a line of its own. */
+@media not (pointer: coarse) {
+  .chat-markdown .chat-markdown-table-container :is(th, td):last-child {
+    padding-inline-end: 2.25rem;
+  }
 }
 
 :root {

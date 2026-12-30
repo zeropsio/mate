@@ -18,7 +18,7 @@ import type { SendCards } from "./read/sendCards.ts";
 export type { RecordText } from "./read/recordTexts.ts";
 export type { ScheduleProposal, ScheduleProposals } from "./read/scheduleAsks.ts";
 export { NO_PROPOSALS } from "./read/scheduleAsks.ts";
-export type { SendCard, SendCards } from "./read/sendCards.ts";
+export type { ReleaseAsk, SendCard, SendCards } from "./read/sendCards.ts";
 
 import type {
   CallRecord,
@@ -338,7 +338,8 @@ export interface MateEngineService {
    */
   readonly askedIn: (messageId: string) => Effect.Effect<ConversationId | undefined>;
   /**
-   * The questions to other Mates the conversation put on cards for a person to send, after the
+   * The questions to other Mates the conversation put on cards for a person to send, and the
+   * release its newest release card asks for, after the
    * place `after` of its record (0 for all), and the place read up to; that same place and none
    * when it cannot be read, so the next read tries again.
    */

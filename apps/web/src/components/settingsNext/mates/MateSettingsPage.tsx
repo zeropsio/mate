@@ -28,6 +28,7 @@ import { useMateSetUpPress } from "~/components/zerops/useMateSetUpPress";
 import { mateSpent } from "~/components/zerops/project/projectPage.logic";
 import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
+import { AccessPick } from "~/components/chat/ComposerModelControl";
 import { ProjectVaultPanel } from "~/components/zerops/vault/VaultPanelContainer";
 import { useProjectVault } from "~/zerops/useProjectVault";
 import { useEnvironmentLinks } from "~/routes/-environmentTargets";
@@ -43,6 +44,7 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useMateRow } from "~/zerops/useMateRow";
+import { useMateRunsAs } from "~/zerops/useMateRunsAs";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { HAND_OVER_AGAIN } from "~/zerops/mateHandOver.logic";
 
@@ -518,6 +520,7 @@ function ExistingMatePage({
             name={name}
             open={pageLink}
             vault={vaultLine}
+            writable={reach.writable}
           />
         )
       }
@@ -562,6 +565,7 @@ function LiveMateHowItWorks({
   name,
   open,
   vault,
+  writable,
 }: {
   readonly environmentId: EnvironmentId;
   readonly name: string;
@@ -569,8 +573,10 @@ function LiveMateHowItWorks({
   readonly connected: boolean;
   readonly open: (page: MateSubPage) => ReactElement;
   readonly vault: ReactNode | undefined;
+  readonly writable: boolean;
 }) {
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const access = useMateRunsAs(environmentId);
   const tools = useMcpServers({ environmentId, threadId: undefined }).state;
   const voice = useMateSound(environmentId);
   return (
@@ -586,6 +592,11 @@ function LiveMateHowItWorks({
       vault={vault}
       connected={connected || arriving}
       open={open}
+      access={
+        access === null || !writable || !connected ? undefined : (
+          <AccessPick name={`${name}’s access`} onPick={access.pick} value={access.mode} />
+        )
+      }
       voice={
         voice === null ? undefined : (
           <VoicePick

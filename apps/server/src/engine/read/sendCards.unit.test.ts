@@ -8,8 +8,8 @@ import { readSendCards } from "./sendCards.ts";
 
 const conversation = ConversationId.make("main");
 
-/** The main conversation's call `seq`, closed with this result of zcp's message tool. */
-const call = (seq: number, result: object) =>
+/** The main conversation's call `seq`, closed with this result of a zcp tool, the message tool unless named. */
+const call = (seq: number, result: object, toolName = "zerops_message_mate") =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
@@ -20,7 +20,7 @@ const call = (seq: number, result: object) =>
       INSERT INTO engine_item (item_id, conversation_id, run_id, kind, state, by_json, body_json,
         opened_seq, rev, at)
       VALUES (${`i-${seq}`}, ${conversation}, 'r', 'call', 'closed', '{"kind":"mate"}',
-        ${JSON.stringify({ result: { toolName: "zerops_message_mate", resultText: JSON.stringify(result) } })},
+        ${JSON.stringify({ result: { toolName, resultText: JSON.stringify(result) } })},
         ${seq}, ${seq}, ${seq * 1000})
     `;
   });
@@ -50,5 +50,32 @@ it.effect(
       yield* call(3, card("p-2", "vera"));
       const later = yield* readSendCards(conversation, whole.upTo);
       assert.deepStrictEqual([later.cards.map(({ id }) => id), later.upTo], [["p-2"], 3]);
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
+const releaseCard = (id: string) => ({
+  proposal: {
+    id,
+    kind: "release.offer",
+    summary: "Release the app",
+    params: { head: "abc", suggestion: "v1.2.0" },
+  },
+});
+
+// witness: apps/server/src/engine/read/sendCards.ts | if (proposal?.kind === "release.offer") release = → if (proposal?.kind === "release.offer") release ??=
+it.effect(
+  "RS-RELEASEASK: The release a conversation asks for is its newest card's, and a call that put no card asks for none; breaks: the phone rings for a release card a newer one replaced",
+  () =>
+    Effect.gen(function* () {
+      const releaseTool = "zerops_propose_release";
+      yield* call(1, { note: "Nothing to release." }, releaseTool);
+      assert.deepStrictEqual(yield* readSendCards(conversation, 0), { cards: [], upTo: 1 });
+      yield* call(2, releaseCard("r-1"), releaseTool);
+      yield* call(3, releaseCard("r-2"), releaseTool);
+      assert.deepStrictEqual(yield* readSendCards(conversation, 1), {
+        cards: [],
+        release: { id: "r-2", since: "1970-01-01T00:00:03.000Z" },
+        upTo: 3,
+      });
     }).pipe(Effect.provide(engineDatabase())),
 );

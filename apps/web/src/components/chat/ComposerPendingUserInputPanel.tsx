@@ -354,27 +354,12 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           ) : undefined
         }
         detail={
-          // The question itself, to be read whole with the lines it was written in; folded, its
-          // first line stands for it. On a phone a long one scrolls in its own few lines, as an
-          // approval's detail does, so its fold above and its presses below stay on the screen;
-          // each question opens at its top.
+          // Folded, the question's first line stands for it; open, it leads the options below.
           isCollapsed ? (
             <span className="block truncate font-medium text-foreground">
               {activeQuestion.question}
             </span>
-          ) : (
-            <span
-              key={activeQuestion.id}
-              aria-label={`The question: ${activeQuestion.question}`}
-              className={cn(
-                "block whitespace-pre-line font-medium text-foreground max-h-20 sm:max-h-48",
-                SCROLLING_TEXT_CLASS,
-              )}
-              tabIndex={0}
-            >
-              {activeQuestion.question}
-            </span>
-          )
+          ) : undefined
         }
         face={face ?? <ComposerAskMark />}
         kind="question"
@@ -423,9 +408,29 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             back to the left, and the panel's pixel keeps their focus rings from being shaved
             while its height animates. */}
         <CollapsiblePanel className={cn("-ms-[11px]", answer !== null && "pointer-coarse:ms-0")}>
-          {/* Many options scroll within the height a card over the conversation takes; each
-              question's open at their top. */}
-          <div key={activeQuestion.id} className="max-h-(--run-card-cap) overflow-y-auto p-px">
+          {/* The question, whole and with the lines it was written in, and its options are one
+              scroller, so no text is cut in a box of its own. It keeps within the height a card
+              over the conversation takes and, over a phone's keyboard, within the screen left, so
+              every option can be reached. Each question opens at its top. */}
+          <div
+            key={activeQuestion.id}
+            aria-label="The question and its options"
+            className={cn(
+              "max-h-[max(7rem,min(var(--run-card-cap),calc(var(--app-height)-16rem)))] p-px",
+              SCROLLING_TEXT_CLASS,
+            )}
+            data-pending-question-scroller
+            role="group"
+            tabIndex={0}
+          >
+            <p
+              className={cn(
+                "ps-2.5 pe-2 pb-2 whitespace-pre-line wrap-break-word font-medium text-foreground text-line leading-4.5",
+                answer !== null && "pointer-coarse:ps-0",
+              )}
+            >
+              {activeQuestion.question}
+            </p>
             {activeQuestion.multiSelect ? (
               <p className="ps-2.5 pb-1 text-secondary-label text-caption">
                 Select one or more options.

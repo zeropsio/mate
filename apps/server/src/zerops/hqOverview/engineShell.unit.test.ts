@@ -589,7 +589,7 @@ it("HO-NOTICE: A change's notice goes to the conversation the engine's shells sh
 
 // witness: apps/server/src/zerops/engineOverview.ts | [...held.cards, ...cards] → [...cards]
 it.effect(
-  "HO-SENDS: The attention keeps a conversation's cards to send while it works on, reading only what its record gained; breaks: the next turn takes a question that still waits for a Send off Needs you",
+  "HO-SENDS: The attention keeps a conversation's cards to send and the release it asks for while it works on, reading only what its record gained; breaks: the next turn takes a question that still waits for a Send off Needs you",
   () =>
     Effect.gen(function* () {
       const asked: Array<number> = [];
@@ -600,6 +600,7 @@ it.effect(
           return Effect.succeed({
             cards:
               after === 0 ? [{ id: "p-1", to: "dispo", since: "2026-10-07T10:05:00.000Z" }] : [],
+            ...(after === 0 ? { release: { id: "r-1", since: "2026-10-07T10:05:00.000Z" } } : {}),
             upTo: after + 5,
           });
         },
@@ -611,5 +612,6 @@ it.effect(
         Option.getOrUndefined(later)?.sends?.map(({ id }) => id),
         ["p-1"],
       );
+      assert.strictEqual(Option.getOrUndefined(later)?.release?.id, "r-1");
     }),
 );

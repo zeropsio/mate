@@ -323,6 +323,32 @@ function AccessPopup() {
   );
 }
 
+/**
+ * The access as a setting's row has it (`MateHowItWorks`): the same choices and words. `null` where
+ * what it sets does not agree on one.
+ */
+export function AccessPick(props: {
+  readonly name: string;
+  readonly value: RuntimeMode | null;
+  readonly onPick: (mode: RuntimeMode) => void;
+}) {
+  return (
+    <Select
+      onValueChange={(mode) => {
+        if (mode !== null) props.onPick(mode);
+      }}
+      value={props.value}
+    >
+      <SelectTrigger aria-label={props.name} className="w-auto" size="sm">
+        <SelectValue>
+          {props.value === null ? "Mixed" : COMPOSER_ACCESS[props.value].label}
+        </SelectValue>
+      </SelectTrigger>
+      <AccessPopup />
+    </Select>
+  );
+}
+
 /** The access, in the toolbar while it is not the usual setting. */
 export const ComposerAccessControl = memo(function ComposerAccessControl(props: {
   readonly runtimeMode: RuntimeMode;

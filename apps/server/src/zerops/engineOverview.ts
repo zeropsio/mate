@@ -50,6 +50,7 @@ import {
   rowStateOf,
   type ConversationView,
   type MateEngineService,
+  type ReleaseAsk,
   type ScheduleProposal,
   type ScheduleProposals,
   type SendCard,
@@ -336,6 +337,8 @@ export interface EngineChat {
   readonly ask?: string;
   /** Its questions to other Mates on cards a person sends, where the attention read them. */
   readonly sends?: ReadonlyArray<SendCard>;
+  /** The release its newest release card asks for, where the attention read it. */
+  readonly release?: ReleaseAsk;
   /** Its open questions about a repository's GitHub, where the attention read them. */
   readonly repos?: ReadonlyArray<Omit<MateAttentionRepo, "threadId">>;
   /** The schedules it proposes on cards nobody set aside, where the attention read them. */
@@ -487,16 +490,18 @@ export const engineAttentionReads = (engine: MateEngineService) => {
     const id = view.conversationId;
     const held = read.get(id) ?? { cards: [], upTo: 0 };
     return Effect.gen(function* () {
-      const { cards, upTo } = yield* engine.sendCards(id, held.upTo);
+      const { cards, release = held.release, upTo } = yield* engine.sendCards(id, held.upTo);
+      const asksRelease = release === undefined ? {} : { release };
       const sends = [
         ...new Map([...held.cards, ...cards].map((card) => [card.id, card])).values(),
       ].slice(-MATE_ATTENTION_IDS_MAX);
-      read.set(id, { cards: sends, upTo });
+      read.set(id, { cards: sends, ...asksRelease, upTo });
       const proposals = yield* engine.scheduleAsks(id, proposed.get(id) ?? NO_PROPOSALS);
       proposed.set(id, proposals);
       return {
         ...chat,
         ...(sends.length === 0 ? {} : { sends }),
+        ...asksRelease,
         ...(proposals.open.length === 0 ? {} : { schedules: proposals.open }),
       };
     });

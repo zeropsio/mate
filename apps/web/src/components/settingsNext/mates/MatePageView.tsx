@@ -57,6 +57,8 @@ export interface MateHowItWorksAnswers {
   /** Whether this tab reaches the Mate: Persona and Tools are its own server's, drawn where it is. */
   readonly connected: boolean;
   readonly open: (page: MateSubPage) => ReactElement;
+  /** The control that picks what it asks before it does, for who may write to it; saved as picked. */
+  readonly access?: ReactNode;
   /** The control that picks its voice, for the person who can call it; saved as picked. */
   readonly voice?: ReactNode;
 }
@@ -267,6 +269,7 @@ export function MateHowItWorks({
   vault,
   connected,
   open,
+  access,
   voice,
 }: MateHowItWorksAnswers) {
   const rows: ReadonlyArray<{ readonly id: MateSubPage; readonly line: ReactNode }> = [
@@ -318,6 +321,15 @@ export function MateHowItWorks({
               title={MATE_SUB_PAGE_TITLES[id]}
             />
           ))}
+          {access === undefined ? null : (
+            <Row
+              control={access}
+              fieldUnder
+              line="What your Mate does without asking you, from its next message, in all its chats."
+              size="sm"
+              title="Access"
+            />
+          )}
           {voice === undefined ? null : (
             <Row
               control={voice}

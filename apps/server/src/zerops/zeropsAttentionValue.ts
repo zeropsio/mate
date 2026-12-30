@@ -10,6 +10,7 @@ import {
   type MateAttentionQuestion,
   type MateAttentionQuestionKind,
   type MateAttentionRefusedKey,
+  type MateAttentionRelease,
   type MateAttentionRepo,
   type MateAttentionResult,
   type MateAttentionSchedule,
@@ -64,7 +65,15 @@ function fitted(source: Omit<MateAttentionSource, "revision">, body: AttentionBo
 }
 
 /** The lists the value may be cut in; of equally long ones, the first gives way. */
-const LISTS = ["results", "questions", "sends", "repos", "schedules", "refusedKeys"] as const;
+const LISTS = [
+  "results",
+  "questions",
+  "sends",
+  "repos",
+  "schedules",
+  "releases",
+  "refusedKeys",
+] as const;
 
 const newest = <A extends { readonly since: string }>(asked: ReadonlyArray<A>) =>
   asked
@@ -89,6 +98,7 @@ export function mateAttentionOf(
   const sends: Array<MateAttentionSend> = [];
   const repos: Array<MateAttentionRepo> = [];
   const schedules: Array<MateAttentionSchedule> = [];
+  const releases: Array<MateAttentionRelease> = [];
   const refused = new Map<string, MateAttentionRefusedKey>();
   for (const chat of chats) {
     const { shell: thread, state, ask, sends: cards = [], repos: asked = [] } = chat;
@@ -96,6 +106,7 @@ export function mateAttentionOf(
     for (const each of asked) repos.push({ ...each, threadId: thread.id });
     for (const { key, ...proposal } of chat.schedules ?? [])
       schedules.push({ id: key, threadId: thread.id, ...proposal });
+    if (chat.release !== undefined) releases.push({ ...chat.release, threadId: thread.id });
     const { refusedKey } = chat;
     if (
       refusedKey !== undefined &&
@@ -139,8 +150,9 @@ export function mateAttentionOf(
     ...(sends.length === 0 ? {} : { sends: newest(sends) }),
     ...(repos.length === 0 ? {} : { repos: newest(repos) }),
     ...(schedules.length === 0 ? {} : { schedules: newest(schedules) }),
+    ...(releases.length === 0 ? {} : { releases: newest(releases) }),
     ...(refused.size === 0 ? {} : { refusedKeys: [...refused.values()] }),
-    truncated: [results, questions, sends, repos, schedules].some(
+    truncated: [results, questions, sends, repos, schedules, releases].some(
       (list) => list.length > MATE_ATTENTION_IDS_MAX,
     ),
   });
