@@ -104,7 +104,14 @@ import {
   makeDesignGit,
 } from "./designGit.ts";
 import type { DesignFrame, DesignLink } from "./designLink.ts";
-import { heardSteps, isLiveName, liveFiles, type LiveWrite } from "./designLive.ts";
+import {
+  askChange,
+  asksSteps,
+  heardSteps,
+  isLiveName,
+  liveFiles,
+  type LiveWrite,
+} from "./designLive.ts";
 import type { DesignChanges, DesignDraft, DesignHq } from "./designHq.ts";
 import {
   againstMain,
@@ -382,7 +389,7 @@ export interface ProjectDesignsOptions {
   /** The branch a conversation works on now; null for none. */
   readonly branchOf: (conversation: string) => Effect.Effect<string | null>;
   /** The other Mates that have a design open, through HQ. */
-  readonly link: Pick<DesignLink["Service"], "hearing" | "tell" | "live">;
+  readonly link: Pick<DesignLink["Service"], "hearing" | "opened" | "tell" | "live">;
   /** Told what this Mate's own agents drew, as a pass finds it. */
   readonly agentDrew: (draws: ReadonlyArray<AgentDraw>) => Effect.Effect<void>;
 }
@@ -680,6 +687,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const untoldOver = new Map<string, ReadonlyArray<LostHere>>();
   /** The last change taken from each run of another Mate. */
   const heardFrom = new Map<string, number>();
+  /**
+   * Designs whose changes this Mate may have missed and asked the others for (`askChange`) since it
+   * last settled them: asked once until then, as the settle brings in whatever was saved meanwhile.
+   */
+  const asked = new Set<string>();
   /** When another Mate's live step no save of theirs holds is due to go back here; null for none. */
   let theirsDue: number | null = null;
 
@@ -3772,6 +3784,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     midway: boolean,
   ): Effect.Effect<Outcome, DesignGitError | DesignError | PlatformError.PlatformError> =>
     Effect.gen(function* () {
+      // What it may have missed is in what this settle reads, or asked for anew.
+      asked.delete(name);
       const folder = folderOf(name);
       const tip = tracked.get(designBranch(name)) ?? null;
       const main = tracked.get("main") ?? null;
@@ -5470,8 +5484,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       Effect.logWarning("Unsaved steps were not told again over a new link", { cause }),
     ),
   );
-  /** By another Mate and design, the run its last frame came from. */
-  const runsOf = new Map<string, string>();
   /**
    * `steps` of this Mate's own told live, with the files as `see` holds them: one change for each
    * run of them by one hand, in their order, as a change names one hand a file.
@@ -5778,21 +5790,22 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.gen(function* () {
       const { design: name } = change;
       const sender = [change.mate, change.run, name].join("\n");
-      // Another Mate started again: what it was told of this design before may be gone with its
-      // run, so this Mate's own unsaved steps of it are told once more (one of them may need what
-      // that Mate holds unsaved, and only hearing it makes that Mate save it).
-      const peer = `${change.mate}\n${name}`;
-      const run = runsOf.get(peer);
-      runsOf.set(peer, change.run);
-      if (run !== undefined && run !== change.run)
+      // Another Mate asks what it may have missed of the design (just opened there, its link
+      // back, a change heard without its steps): this Mate's own unsaved steps of it are told
+      // again. What left them since is saved, and reaches it with HQ's move.
+      if (asksSteps(change)) {
         yield* tellUnsavedOf(name).pipe(
           Effect.catchCause((cause) =>
-            Effect.logWarning("Unsaved steps were not told again to a Mate started again", {
+            Effect.logWarning("Unsaved steps were not told again to a Mate that asked", {
               design: name,
               cause,
             }),
           ),
         );
+        if (change.files.every(({ path: file }) => !isDesignFileName(file))) return;
+      }
+      // A frame past the last one taken from that run: one told again brings nothing new to ask for.
+      const newer = change.seq > (heardFrom.get(sender) ?? 0);
       // A frame with steps is known by their stamps whatever its seq (a step heard before is known
       // once below): told again after its first frame was lost, it is taken.
       if (
@@ -5871,10 +5884,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           return put !== null;
         }),
       );
-      // Written over meanwhile: the next save brings it.
+      // Written over meanwhile, or heard without its steps: asked again of whoever made them, once
+      // for a frame past what was heard of its run (told again, the same file comes without them
+      // again, and asking again would only bring it back).
+      if (newer && (!written || behind)) yield* askOthers(name);
       if (!written) return;
       heardFrom.set(sender, Math.max(change.seq, heardFrom.get(sender) ?? 0));
-      if (behind || whole) lookNow(name);
+      if ((newer && behind) || whole) lookNow(name);
+    });
+  /** Asks the others for their unsaved steps of a design, once until it is settled again (`asked`). */
+  const askOthers = (name: string) =>
+    Effect.suspend(() => {
+      if (asked.has(name) || !isLiveName(name)) return Effect.void;
+      asked.add(name);
+      return options.link.tell(askChange(name, recorded.get(name)?.clock ?? 1));
     });
 
   const relook = Effect.sync(() => {
@@ -5931,6 +5954,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     }
   });
   yield* Effect.forkScoped(loop);
+  // A design said open on a link (opened here, or the link back): what the others hold unsaved of it
+  // was told to nobody here, so it is asked for.
+  yield* options.link.opened.pipe(
+    Stream.runForEach((name) =>
+      Effect.suspend(() => {
+        asked.delete(name);
+        return askOthers(name);
+      }),
+    ),
+    Effect.forkScoped,
+  );
   yield* options.link.hearing.pipe(
     Stream.runForEach((says) =>
       Effect.sync(() => {

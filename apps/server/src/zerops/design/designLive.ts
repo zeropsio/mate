@@ -7,7 +7,7 @@
  * the whole history.
  */
 import type { OpStep } from "@t3tools/shared/design/ops";
-import type { DesignChangeDown, DesignChangeFile } from "@t3tools/shared/mateLink";
+import type { DesignChangeDown, DesignChangeFile, DesignChangeUp } from "@t3tools/shared/mateLink";
 
 /** HQ's bounds on one change (mate-hq `spec/mate-link.md`, "Design changes"): past them it ends the link. */
 const FILES_AT_MOST = 64;
@@ -27,6 +27,27 @@ const costOf = (value: unknown) => encoder.encode(JSON.stringify(value)).length;
  * that names one. No design has this name (`isDesignName`).
  */
 export const LIST_OPEN = ".list";
+
+/**
+ * The question a Mate asks the others of a design it may have missed changes of (just opened here,
+ * its link back, or a change heard without its steps): one file by a name no design holds, so HQ
+ * joins it with nobody's write, and a Mate before it passes the file by as no design's. Whoever
+ * hears it tells its own unsaved steps of the design again; what is saved comes with HQ's move.
+ */
+const ASK_PATH = ".mate-ask";
+/** Git's name of the empty text the question carries. */
+const EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
+
+export const askChange = (design: string, seq: number): DesignChangeUp => ({
+  type: "design-change",
+  design,
+  seq: Math.max(1, seq),
+  files: [{ path: ASK_PATH, content: "", blob: EMPTY_BLOB }],
+});
+
+/** Whether another Mate's change asks for this Mate's unsaved steps of its design (`askChange`). */
+export const asksSteps = (change: Pick<DesignChangeDown, "files">): boolean =>
+  change.files.some(({ path }) => path === ASK_PATH);
 
 /** Whether HQ takes a design by this name; one it does not is never told live. */
 export const isLiveName = (design: string): boolean =>

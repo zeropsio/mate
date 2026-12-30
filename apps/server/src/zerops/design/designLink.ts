@@ -13,6 +13,7 @@ import type {
   DesignsMovedDown,
   DesignsOpenUp,
 } from "@t3tools/shared/mateLink";
+
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -21,6 +22,8 @@ import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+
+import { LIST_OPEN } from "./designLive.ts";
 
 /** Writes waiting for the link to take them: past this the oldest are dropped, as a lost frame is. */
 const WAITING = 256;
@@ -61,6 +64,11 @@ export class DesignLink extends Context.Service<
     readonly open: (designs: ReadonlyArray<string>) => Effect.Effect<void>;
     readonly tell: (change: DesignChangeUp) => Effect.Effect<void>;
     readonly told: Stream.Stream<DesignFrame>;
+    /**
+     * Each design a link has just said open that it had not said before (every one at its first
+     * set): told once its `designs-open` went, so what is told after it reaches the others' Mates.
+     */
+    readonly opened: Stream.Stream<string>;
     /** Whether a link tells hands now: as it is now, then each change. */
     readonly telling: Stream.Stream<boolean>;
     /** Who of the Mate draws in a design now, the whole set, none for nobody. */
@@ -74,6 +82,7 @@ export const layer = Layer.effect(
     const open = yield* SubscriptionRef.make(NONE_OPEN);
     const waiting = yield* Queue.sliding<DesignChangeUp>(WAITING);
     const down = yield* PubSub.sliding<DesignFrame>(WAITING);
+    const opened = yield* PubSub.unbounded<string>();
     const hearing = yield* SubscriptionRef.make(false);
     const telling = yield* SubscriptionRef.make(false);
     /** Each design's hands as told last, a design with none absent. */
@@ -137,8 +146,13 @@ export const layer = Layer.effect(
               Stream.runForEach((designs) => {
                 if (designs === said || (designs.length === 0 && said.length === 0))
                   return Effect.void;
+                const fresh = designs.filter(
+                  (design) => design !== LIST_OPEN && !said.includes(design),
+                );
                 said = designs;
-                return send({ type: "designs-open", designs });
+                return send({ type: "designs-open", designs }).pipe(
+                  Effect.andThen(PubSub.publishAll(opened, fresh)),
+                );
               }),
             );
             const writes = Effect.forever(Effect.flatMap(Queue.take(waiting), send));
@@ -167,6 +181,7 @@ export const layer = Layer.effect(
       tell: (change) =>
         relaysWrites() ? Effect.asVoid(Queue.offer(waiting, change)) : Effect.void,
       told: Stream.fromPubSub(down),
+      opened: Stream.fromPubSub(opened),
       telling: Stream.changes(SubscriptionRef.changes(telling)),
       hands: (design, hands) =>
         Effect.suspend(() => {
