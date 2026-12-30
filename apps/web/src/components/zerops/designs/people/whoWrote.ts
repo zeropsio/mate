@@ -45,7 +45,8 @@ export function pageNamedBy(
 
 /**
  * Who made a screen's last change that no person made here, by name (`seat`: as a surface names
- * a hand's seat); null where nothing says.
+ * a hand's seat): this Mate's agent's by its hand where one stands, else as the Mate names it;
+ * null where nothing says.
  */
 export function changedBy(
   state: Pick<DesignSession, "files" | "hands" | "writerOf">,
@@ -53,10 +54,12 @@ export function changedBy(
   seat: <B extends NonNullable<DesignText["who"]>[number]>(one: B) => B = (one) => one,
 ): string | null {
   const file = state.files.get(screen);
-  if (file?.who !== undefined && file.who.length > 0) return names(file.who.map(seat));
-  if (file?.by !== undefined) return null;
-  const writer = state.writerOf(screen);
-  return state.hands.find((hand) => hand.id === writer)?.name ?? null;
+  const writer =
+    file?.by === undefined
+      ? state.hands.find((hand) => hand.id === state.writerOf(screen))
+      : undefined;
+  if (writer !== undefined) return writer.name;
+  return file?.who !== undefined && file.who.length > 0 ? names(file.who.map(seat)) : null;
 }
 
 /**

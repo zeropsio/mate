@@ -254,6 +254,53 @@ it.live(
   20_000,
 );
 
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                         { ...moved.get(file), conversation: copy, who: [own] }, →                         { ...moved.get(file), conversation: copy },
+it.live(
+  "DG-COPYNAMED: A conversation's write in its copy is told to the canvas as this Mate's, by its name, beside its conversation: a canvas with no hand of that conversation in sight (its turn over by then) still says who wrote it; breaks: Ana reads that someone brought back the box she deleted, when it was her own Mate's agent",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { designs, project, ws } = yield* mate;
+      const told: Array<unknown> = [];
+      yield* designs.write(
+        {
+          path: PATH,
+          edits: [
+            {
+              file: "design.json",
+              base: null,
+              text: `${JSON.stringify({ name: "Kettle", pages: [{ name: "Main", screens: ["home.html"] }] })}\n`,
+            },
+            { file: "home.html", base: null, text: page("<p>Home</p>\n") },
+          ],
+        } as never,
+        ANA as never,
+      );
+      yield* Effect.forkScoped(
+        Stream.runForEach(designs.subscribe(PATH), (event) =>
+          Effect.sync(() => {
+            if (event._tag !== "changed") return;
+            for (const file of event.files)
+              if (file.file === "home.html" && file.text.includes("Memory"))
+                told.push({ by: file.by, who: file.who, conversation: file.conversation });
+          }),
+        ),
+      );
+      yield* Effect.sleep("2500 millis");
+      yield* project.copyFor("c1", ["kettle"], false);
+      yield* fs.writeFileString(
+        `${ws}/app-designs/.drawing/c1/design/kettle/home.html`,
+        page("<p>Home</p>\n<p>Memory</p>\n"),
+      );
+      yield* project.turnEnded("c1");
+      yield* Effect.sleep("1500 millis");
+      assert.deepStrictEqual(told, [
+        { by: undefined, who: [{ kind: "mate", id: "id-Juno", name: "Juno" }], conversation: "c1" },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  20_000,
+);
+
 // witness: apps/server/src/zerops/design/designSteps.ts |   const seen = (id: string) => read.has(id) || madeWith.has(id); →   const seen = (id: string) => read.has(id);
 it.live(
   "DG-INCOPY: A conversation's whole write takes away what was in its copy as the copy was made, read or not (a skeleton section, its other pages' too), and what it read since; what a later put-in brought (another conversation's section) and it never read stands; Ana's box keeps the law: unread it stands, read since her change it goes; breaks: a generator's page stands beside the skeleton it replaced, or another helper's new section goes without a word",

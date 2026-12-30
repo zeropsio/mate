@@ -4,11 +4,11 @@ import { mateNamedFiles } from "@t3tools/client-runtime/data/fixtures";
 import { editOps } from "@t3tools/shared/design/editOps";
 import { joinFile } from "@t3tools/shared/design/join";
 import type { DesignText } from "@t3tools/shared/design/model";
-import { fileNow, fileOps, idsOf } from "@t3tools/shared/design/ops";
+import { applyOps, fileNow, fileOps, idsOf, type Op } from "@t3tools/shared/design/ops";
 import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 
 import { createDesignSession } from "../designSession";
-import type { DesignSource } from "../source";
+import type { DesignHand, DesignSource } from "../source";
 import { sameThingsLine, takenWords } from "./clashLines";
 import { fileSaid } from "./fileLine";
 import { ownWork } from "./ownWork";
@@ -137,6 +137,76 @@ it("PPL-WORKTAKENBACK: A box I drew and took back is mine as deleted: somebody's
   // Somebody's change brings it back under its own id.
   const taken = work.changedBy(HOME, PAGE, told(drawn.text, drawn.ids, "r3"), 2 * MINUTE);
   expect(taken?.broughtBack).toEqual(["k0"]);
+});
+
+// witness: apps/web/src/components/zerops/designs/people/ownWork.ts |         taking.size > 0 || (gone.size > 0 && (kept === null || !brings(kept.text))) →         gone.size > 0 && (kept === null || !brings(kept.text))
+it("PPL-WORKDELETEAGAIN: What I had deleted, a box I drew and took back or a line of the page, that an agent's write brings back under its own id is mine to delete again with one press: its way back deletes that thing by its id on the page as it stands, and keeps the line the agent wrote beside it; breaks: I read that Juno brought my box back and find no Delete it", () => {
+  const PAGE = `<title>Home</title>\n<body class="relative">\n  <h1>Hello</h1>\n  <p>Autumn menu</p>\n</body>\n`;
+  const ids = idsOf(PAGE, "c0");
+  const [heading, line] = [...ids.values()];
+  const box = '<div data-name="k0" class="absolute left-[300px] size-16"></div>';
+  const draw = {
+    op: "insert",
+    id: "s:juno.a:1:0",
+    parent: "body",
+    after: line!,
+    html: box,
+  } as const;
+  const shown = (text: { text: string; ids: ReadonlyMap<number, string> }, revision: string) => ({
+    file: HOME,
+    revision,
+    text: text.text,
+    ids: [...text.ids.values()],
+  });
+  /** My steps on the page as my canvas takes them, then the agent's write of `written`. */
+  const wayBack = (
+    mine: ReadonlyArray<ReadonlyArray<Op>>,
+    written: { text: string; ids: ReadonlyMap<number, string> },
+  ) => {
+    const work = ownWork();
+    let now = { text: PAGE, ids };
+    const steps = mine.map((ops, at) => ({ seat: "juno.a", clock: at + 1, file: HOME, ops }));
+    mine.forEach((ops, at) => {
+      const next = fileNow(HOME, { text: PAGE, ids }, steps.slice(0, at + 1)).file!;
+      work.changed(HOME, now.text, next.text, MINUTE);
+      work.stepped(HOME, { key: `juno.a:${at + 1}`, ops }, shown(next, `r${at}`), MINUTE);
+      now = next;
+    });
+    // The agent's own line beside it.
+    const its = fileNow(HOME, written, [
+      {
+        seat: "juno.m",
+        clock: 1,
+        file: HOME,
+        ops: [
+          { op: "insert", id: "s:juno.m:1:0", parent: "body", after: null, html: "<p>Memory</p>" },
+        ],
+      },
+    ]).file!;
+    const taken = work.changedBy(HOME, now.text, shown(its, "r9"), 2 * MINUTE);
+    const back = applyOps(HOME, its.text, its.ids, taken?.ops ?? []).text;
+    return { brought: taken?.broughtBack, backable: taken?.backable, back };
+  };
+  const drawn = fileNow(HOME, { text: PAGE, ids }, [
+    { seat: "juno.a", clock: 1, file: HOME, ops: [draw] },
+  ]).file!;
+  const boxBack = wayBack([[draw], [{ op: "undo", of: { seat: "juno.a", clock: 1 } }]], drawn);
+  expect([boxBack.brought, boxBack.backable]).toEqual([["k0"], true]);
+  expect([boxBack.back.includes("k0"), boxBack.back.includes("Memory")]).toEqual([false, true]);
+  const cut = {
+    op: "delete",
+    id: line!,
+    was: "<p>Autumn menu</p>",
+    ids: [line!],
+    parent: "body",
+    after: heading!,
+  } as const;
+  const lineBack = wayBack([[cut]], { text: PAGE, ids });
+  expect([lineBack.brought, lineBack.backable]).toEqual([["Autumn menu"], true]);
+  expect([lineBack.back.includes("Autumn menu"), lineBack.back.includes("Memory")]).toEqual([
+    false,
+    true,
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/designs/people/ownWork.ts | if (!holds(one.step)) continue; → void holds;
@@ -432,6 +502,64 @@ it("PPL-WORKWHOSE: Another person's, another Mate's or my own Mate's agent's cha
   expect(await takenBy({ by: "project", who: [person("ana", "Ana")], back })).toEqual([]);
 });
 
+// witness: apps/web/src/components/zerops/designs/designSession.ts | ...(anew ? (next.removedBy?.get(file)?.who ?? []) : hand === null ? saved : []), → ...(anew ? (next.removedBy?.get(file)?.who ?? []) : saved),
+it("PPL-WORKNAMED: My own Mate's agent's write that takes my work, which the Mate names as its own beside the conversation that wrote it, is said by that conversation's hand where one stands here, else by the Mate, never by another conversation's hand; breaks: a crewmate's write over my heading is said as Juno's and Fern's at once, or Fern's work is blamed for a write of the Mate's after its turn", async () => {
+  const JUNO = { kind: "mate" as const, id: "id-Juno", name: "Juno" };
+  const hand = (conversation: string, name: string, screen: string): DesignHand => ({
+    id: conversation,
+    name,
+    face: "coral",
+    screen,
+    looking: false,
+    words: null,
+    by: "crewmate",
+    of: null,
+    copy: false,
+    writing: true,
+    waiting: false,
+    conversation,
+    alone: null,
+  });
+  const source = (
+    text: string,
+    hands: ReadonlyArray<DesignHand>,
+    told: Partial<DesignText> = {},
+  ): DesignSource => ({
+    path: "app/design/invite",
+    state: "live",
+    files: new Map([[HOME, { ...named(HOME, text), ...told }]]),
+    assets: new Map(),
+    mayEdit: true,
+    order: { seat: "juno", clock: 0 },
+    hands,
+    write: async (edits) => ({
+      kind: "written",
+      files: edits.map((edit) => named(edit.file, edit.text ?? "")),
+      took: edits.flatMap((edit) => (edit.steps ?? []).map(({ seat, clock }) => ({ seat, clock }))),
+      version: 1,
+    }),
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const takenBy = async (hands: ReadonlyArray<DesignHand>) => {
+    const store = createDesignSession(source(start, []));
+    store.getState().sync(source(start, []));
+    store.getState().setPerson("Ben", "ben");
+    const heading = [...readScreen(start).nodes.values()].find((node) => node.tag === "h1")!.id;
+    store
+      .getState()
+      .edit(HOME, { kind: "attribute", nodes: [heading], name: "title", value: "Ben weekends" });
+    for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
+    store.getState().sync(source(store.getState().files.get(HOME)!.text, [], { by: "person" }));
+    store
+      .getState()
+      .sync(source(page("Ana evenings", zine, hours), hands, { who: [JUNO], conversation: "c1" }));
+    return store.getState().taken.map(({ who }) => who.map(({ name }) => name));
+  };
+  expect(await takenBy([])).toEqual([["Juno"]]);
+  expect(await takenBy([hand("c1", "Fern", HOME)])).toEqual([["Fern"]]);
+  expect(await takenBy([hand("c2", "Jade", HOME)])).toEqual([["Juno"]]);
+});
+
 // witness: apps/web/src/components/zerops/designs/people/ownWork.ts | else if (op.op === "runs") typedNow.add(thingOf(op.id)); → else if (op.op === "runs") void typedNow;
 it("PPL-WORKTYPEDBACK: Ben types into a line, nothing saved yet, Ana deletes it: one line is said, the Mate's, with the canvas's press, and pressing it puts the line back with his words; breaks: he reads the Mate's note with no press and his words are in no save", async () => {
   const PAGE = `<title>Home</title>\n<body>\n  <p data-name="r1">Words <b>bold</b> here</p>\n  <p data-name="r2">Other</p>\n</body>\n`;
@@ -653,7 +781,7 @@ it("PPL-WORKANEW: Ana deleting the page Ben worked on lately and a new page made
   expect(await takenBy(null)).toEqual([[HOME, "", []]]);
 });
 
-// witness: apps/web/src/components/zerops/designs/people/ownWork.ts |         gone.size > 0 && (kept === null || !brings(kept.text)) ? putBack(file, after, gone) : null; →         null;
+// witness: apps/web/src/components/zerops/designs/people/ownWork.ts |           ? putBack(file, after, gone, taking) →           ? null
 it("PPL-WORKWHOLEBACK: What an agent's whole rewrite of a page took of mine comes back at a press as the elements they were, under their own ids, all at once in their old order, one inside another of mine inside it, where they stood or at the page's end where their place went; where the rewrite keeps the page's own lines, the way back is what it always was; breaks: Ana is told the agent deleted her box and has no way to bring it back", () => {
   const SKELETON = `<title>Book</title>\n<body>\n  <section data-name="Day"><h2>Day</h2></section>\n  <section data-name="Hours"><h2>Hours</h2></section>\n</body>\n`;
   let page: DesignText = {
@@ -723,14 +851,12 @@ it("PPL-WORKWHOLEBACK: What an agent's whole rewrite of a page took of mine come
   expect(taken.backable).toBe(true);
   // Under their own ids, the note whole with its line inside it, in their old order; the Day
   // section gone, both at the page's end.
-  expect(
-    taken.restore?.map((op) => (op.op === "restore" ? [op.id, op.ids, op.parent] : [])),
-  ).toEqual([
+  expect(taken.ops?.map((op) => (op.op === "restore" ? [op.id, op.ids, op.parent] : []))).toEqual([
     [herIds[0], herIds.slice(0, 2), "body"],
     [herIds[2], herIds.slice(2, 3), "body"],
   ]);
   const back = fileNow(HOME, idText(), [
-    { seat: "juno.a", clock: 99, file: HOME, ops: taken.restore! },
+    { seat: "juno.a", clock: 99, file: HOME, ops: taken.ops! },
   ]).file!;
   expect(back.text).toBe(taken.mine);
   expect(taken.mine.indexOf("Ana's note") < taken.mine.indexOf("Ana14 box")).toBe(true);
@@ -738,8 +864,8 @@ it("PPL-WORKWHOLEBACK: What an agent's whole rewrite of a page took of mine come
   expect(taken.mine).toContain(`class="absolute left-[40px] top-[300px] p-4"`);
   // Pressed at two seats: her things stand once.
   const twice = fileNow(HOME, idText(), [
-    { seat: "juno.a", clock: 99, file: HOME, ops: taken.restore! },
-    { seat: "mira.b", clock: 99, file: HOME, ops: taken.restore! },
+    { seat: "juno.a", clock: 99, file: HOME, ops: taken.ops! },
+    { seat: "mira.b", clock: 99, file: HOME, ops: taken.ops! },
   ]).file!;
   expect(twice.text).toBe(taken.mine);
 
@@ -781,6 +907,6 @@ it("PPL-WORKWHOLEBACK: What an agent's whole rewrite of a page took of mine come
     { file: HOME, revision: "s2", text: next.text, ids: [...next.ids.values()] },
     2 * MINUTE,
   )!;
-  expect(kept.restore).toBeUndefined();
+  expect(kept.ops).toBeUndefined();
   expect(kept.mine).toBe(joinFile(HOME, before, next.text, mineNow)!.text);
 });

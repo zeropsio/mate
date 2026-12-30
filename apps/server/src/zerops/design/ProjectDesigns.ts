@@ -5623,6 +5623,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const folder = folderOf(name);
         const held = yield* readFolder(folder);
         const ours = held?.files ?? NO_FILES;
+        const own = yield* options.mate;
         const put = yield* putDown(
           name,
           ours,
@@ -5634,11 +5635,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 folder,
                 edits,
                 copy === undefined ? "project" : null,
-                // A copy's write says whose conversation's it is: its hand draws it on the canvas.
+                // A copy's write says whose conversation's it is, its hand drawing it on the canvas,
+                // and that it is this Mate's: a canvas with no hand of it in sight (its turn over)
+                // still names who wrote it.
                 copy === undefined
                   ? moved
                   : new Map(
-                      edits.map(({ file }) => [file, { ...moved.get(file), conversation: copy }]),
+                      edits.map(({ file }) => [
+                        file,
+                        { ...moved.get(file), conversation: copy, who: [own] },
+                      ]),
                     ),
               ),
               (wrote) => wrote._tag === "written",

@@ -964,10 +964,10 @@ export interface EditingText {
  */
 type FileAside = NonNullable<DesignSource["clashes"]>["asides"][number] & {
   /**
-   * The person's things taken away by a page rewritten whole, as the elements they were
-   * (`ownWork`): what a press puts back, under their own ids.
+   * The person's work put back by steps on the page as it stands (`ownWork`): her things taken
+   * away as the elements they were, what she had deleted deleted again, by their ids.
    */
-  readonly restore?: ReadonlyArray<Op>;
+  readonly ops?: ReadonlyArray<Op>;
 };
 
 /** A change of the person's that somebody else's stands in place of, in one file. */
@@ -4538,18 +4538,22 @@ export function createDesignSession(
           // the server: its agent's, a hand outside the canvas; a page gone in a read that holds no
           // removal) is offered with no author, by the hand the Mate tells writing there where one
           // does: she may have asked for it, but an ask is not told from an accident, and a way
-          // back does no harm. Never said as the agent's out of the absence of a name.
+          // back does no harm. Never said as the agent's out of the absence of a name. A
+          // conversation's write the Mate names as its own (`who`) is said by that conversation's
+          // hand where one stands here, else by the Mate, never by a hand guessed.
           const nameless =
             !first &&
             (text === undefined
               ? saved.length === 0
               : text.by === undefined && text.back === undefined);
-          const hand = nameless ? (writer ?? whoWrote(next.hands, file)) : null;
+          const hand = nameless
+            ? (writer ?? (saved.length > 0 ? null : whoWrote(next.hands, file)))
+            : null;
           // Offered only where the Mate names another hand than this person's here: a change it names
           // nobody for may be this person's own told back otherwise, and is nobody's to offer. A
           // page another make took the name of went by somebody's hand, named or not.
           const others = [
-            ...(anew ? (next.removedBy?.get(file)?.who ?? []) : saved),
+            ...(anew ? (next.removedBy?.get(file)?.who ?? []) : hand === null ? saved : []),
             ...(hand === null ? [] : [{ kind: "mate" as const, id: hand.name, name: hand.name }]),
           ].filter((one) => !mine(one));
           if (lost !== null && !asked && (others.length > 0 || anew || nameless))
@@ -4922,18 +4926,19 @@ export function createDesignSession(
         set(offers.length === 0 ? { offers, brought: null } : { offers });
         // Pressed as what it names came back another way: it stands, nothing more to do.
         if (!back || standsAgain(offer, get().files)) return;
-        const { file, theirs, mine, restore } = offer.change;
+        const { file, theirs, mine, ops } = offer.change;
         const text = get().files.get(file)?.text ?? null;
         // Her things taken away by a page rewritten whole come back as the elements they were,
-        // under their own ids: one step of hers, which a second press or another seat finds
-        // standing already. One Undo takes them away again.
-        if (restore !== undefined && text !== null) {
+        // under their own ids, and what she had deleted that came back goes again by its id: one
+        // step of hers, which a second press or another seat finds done already. One Undo takes
+        // it back.
+        if (ops !== undefined && text !== null) {
           const stamp = stampNow();
           const change = record(
             { by: "You", files: [{ file, before: text, after: mine }], steps: [stamp] },
             undefined,
           );
-          queue([{ step: { ...stamp, file, ops: restore }, change }]);
+          queue([{ step: { ...stamp, file, ops }, change }]);
           return;
         }
         // A page taken away whose name another make holds now comes back whole beside it, under a

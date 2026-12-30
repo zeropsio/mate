@@ -46,10 +46,11 @@ export interface WorkTaken {
   /** Whether `mine` holds the person's own again: a press to bring it back does what it says. */
   readonly backable: boolean;
   /**
-   * Where `mine` puts the person's things taken away back as the elements they were (the page
-   * rewritten whole, no join of texts placing them): those steps, which a press takes.
+   * Where `mine` is made by steps on the page as it stands (`putBack`: her things taken away back
+   * as the elements they were, what she had deleted deleted again): those steps, which a press
+   * takes.
    */
-  readonly restore?: ReadonlyArray<Op>;
+  readonly ops?: ReadonlyArray<Op>;
 }
 
 /** One element of the person's, by its id: what they made, deleted, or set on it lately. */
@@ -168,16 +169,19 @@ const hasIds = (file: string) =>
   designFileKind(file) === "screen" || designFileKind(file) === "part";
 
 /**
- * The person's things taken away (`gone`), each put back on the page as it stands as the element
- * it was, under its own ids: in their old order, one inside another of hers inside it; under its
- * parent where that stands, right after the element before it where that stands, else at the end
- * of its parent, the page's end where its parent went too (a box with its own place shows where it
- * stood). Null where none goes back.
+ * The person's work put back on the page as it stands, as steps by ids: what they had deleted that
+ * another brought back (`again`, as it stands) deleted again, by its id, nothing else of the page
+ * touched; then their things taken away (`gone`), each put back as the element it was, under its
+ * own ids: in their old order, one inside another of hers inside it; under its parent where that
+ * stands, right after the element before it where that stands, else at the end of its parent, the
+ * page's end where its parent went too (a box with its own place shows where it stood). Null where
+ * nothing goes back.
  */
 const putBack = (
   file: string,
   page: DesignText,
   gone: ReadonlyMap<string, Stood>,
+  again: ReadonlyMap<string, Stood> = new Map(),
 ): { readonly text: string; readonly ops: ReadonlyArray<Op> } | null => {
   const ids = new Map((page.ids ?? []).map((id, at) => [at, id] as const));
   const standing = new Set(ids.values());
@@ -185,15 +189,24 @@ const putBack = (
   const order = elementOrder(tree);
   if (order.length !== ids.size) return null;
   const idOf = new Map(order.map((node, at) => [node, ids.get(at)!] as const));
+  const ops: Array<Op> = [];
+  // One inside another brought back goes with it.
+  const within = new Set([...again.values()].flatMap(({ ids: piece }) => piece.slice(1)));
+  for (const [id, stood] of again) {
+    if (within.has(id)) continue;
+    const { html: was, ids: piece, parent, after } = stood;
+    ops.push({ op: "delete", id, was, ids: piece, parent, after });
+    for (const one of piece) standing.delete(one);
+  }
   /** The id of the last element in `parent` as the page stands, its own ones put back included. */
   const lastIn = new Map<string, string>();
   for (const node of order) {
+    if (!standing.has(idOf.get(node)!)) continue;
     const one = tree.nodes.get(node)!;
     const parent = one.parent === null || one.parent === tree.body ? "body" : idOf.get(one.parent)!;
     lastIn.set(parent, idOf.get(node)!);
   }
   const inside = new Set([...gone.values()].flatMap(({ ids: piece }) => piece.slice(1)));
-  const ops: Array<Op> = [];
   for (const [id, stood] of [...gone].toSorted(([, a], [, b]) => a.order - b.order)) {
     // One inside another of hers taken away comes back inside it, with it.
     if (inside.has(id)) continue;
@@ -379,8 +392,9 @@ export function ownWork() {
       const met: Array<WorkMet> = [];
       const deleted: Array<{ readonly id: string; readonly label: string }> = [];
       const broughtBack: Array<string> = [];
-      /** Her things taken away, each as it stood. */
+      /** Her things taken away, each as it stood; those she had deleted brought back, as they stand. */
       const gone = new Map<string, Stood>();
+      const again = new Map<string, Stood>();
       for (const [id, one] of here) {
         if (now - one.at > LATELY_MS) {
           here.delete(id);
@@ -392,6 +406,7 @@ export function ownWork() {
         if (one.deleted) {
           if (standing !== undefined) {
             broughtBack.push(standing.label);
+            again.set(id, standing.stood);
             here.delete(id);
           }
           continue;
@@ -446,9 +461,15 @@ export function ownWork() {
         deleted.every(({ label }) => has(text, label) > has(after.text, label)) &&
         broughtBack.every((label) => has(text, label) < has(after.text, label));
       // A page rewritten whole places nothing of hers by its text: what was taken away comes back
-      // as the elements it was, under their own ids, where it stood (`putBack`).
+      // as the elements it was, under their own ids, where it stood (`putBack`). What she had
+      // deleted, brought back, goes again by its id alone: never by a text, which would take the
+      // other's writing beside it too; but where the write also set a thing of hers otherwise, the
+      // way back is the text that brings that back too (the Mate's line of it presses it).
+      const taking = met.length === 0 ? again : new Map<string, Stood>();
       const back =
-        gone.size > 0 && (kept === null || !brings(kept.text)) ? putBack(file, after, gone) : null;
+        taking.size > 0 || (gone.size > 0 && (kept === null || !brings(kept.text)))
+          ? putBack(file, after, gone, taking)
+          : null;
       const mine = back?.text ?? kept?.text ?? before ?? after.text;
       const backable = (kept !== null || back !== null) && brings(mine);
       return {
@@ -459,7 +480,7 @@ export function ownWork() {
         deleted,
         broughtBack,
         backable,
-        ...(back === null ? {} : { restore: back.ops }),
+        ...(back === null ? {} : { ops: back.ops }),
       };
     },
   };

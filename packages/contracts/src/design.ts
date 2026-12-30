@@ -184,7 +184,8 @@ export const DesignFile = Schema.Struct({
   /**
    * Whose hand it was: beside `by: "project"`, whose save or live steps it came in with; beside
    * `by: "person"`, the person at this Mate who wrote it (`mate`: this Mate's project id, where
-   * it has a project), never this Mate's agent. Absent from an older Mate.
+   * it has a project), never this Mate's agent; beside a `conversation`, this Mate. Absent from an
+   * older Mate.
    */
   who: Schema.optionalKey(Schema.Array(DesignBy)),
   /**
