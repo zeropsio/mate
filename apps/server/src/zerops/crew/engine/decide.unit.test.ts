@@ -9949,3 +9949,55 @@ it("CD-CHECKCHANGED: A builder's check changed while its run is on is the one it
     { command: "npm run test:unit" },
   ]);
 });
+
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | if (landWaitsOnMate(state, task)) → if (task.state === "review" && landWaitsOnMate(state, task))
+it("CD-ACCEPTWHY: The frame says why this Accept would wait", () => {
+  const w = new CrewWorld();
+  working(w);
+  const answer = () => crewSnapshotOf(w.state, VIEW).board.tasks[0]!.accept;
+  expect(answer()).toMatchObject({ act: "landNow", not: "builder-works" });
+  run(w, "person");
+  finish(w, "backend");
+  const press = () => w.press({ _tag: "land", taskId: w.task(1).id, version: 1 });
+  const free = answer();
+  mateRun(w, 1, "RunAdmitted");
+  expect(answer()).toMatchObject({ act: "land", not: "mate-works" });
+  press();
+  expect([w.rejection(), w.task(1).pressedLand]).toEqual(["wrong-state", null]);
+  mateRun(w, 2, "RunEnded");
+  expect(free).toEqual({ act: "land", version: 1 });
+  expect(answer()).toEqual(free);
+  press();
+  expect(answer()).toBeNull();
+  w.settle("crew.land", "backend", { _tag: "index-lock" });
+  expect(answer()).toEqual({ ...free, again: "index-lock" });
+  mateRun(w, 3, "RunAdmitted");
+  expect(answer()).toMatchObject({ not: "mate-works" });
+  mateRun(w, 4, "RunEnded");
+  expect(answer()).toEqual({ ...free, again: "index-lock" });
+  press();
+  w.settle("crew.land", "backend", LANDED);
+  expect(answer()).toBeNull();
+
+  const { w: pool } = sharedOnMain();
+  for (const handle of ["backend", "frontend"]) {
+    newTask(pool, handle, "Piece");
+    pool.start(handle);
+    finish(pool, handle);
+  }
+  mateRun(pool, 1, "RunAdmitted");
+  pool.press({ _tag: "land", taskId: pool.task(1).id });
+  const second = () => crewSnapshotOf(pool.state, VIEW).board.tasks[1]!.accept;
+  expect(second()).toEqual({ act: "land", version: 1 });
+  const command = { _tag: "land", taskId: pool.task(2).id } as const;
+  pool.press(command, PERSON);
+  expect(second()).toMatchObject({ not: "accepted" });
+  pool.press(command, OTHER);
+  expect(pool.task(2).pressedLand?.as).toEqual(PERSON);
+  pool.settle("crew.land", "backend", LANDED);
+  pool.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  expect(second()).toMatchObject({ not: "accepted" });
+  pool.settle("crew.tree.start", "frontend", { kind: "fast-forwarded" });
+  expect(pool.task(2).state).toBe("landing");
+  expect(pool.task(2).pressedLand?.as).toEqual(PERSON);
+});

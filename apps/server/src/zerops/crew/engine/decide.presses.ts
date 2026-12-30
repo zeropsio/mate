@@ -102,7 +102,7 @@ import {
   continueTask,
   takesTurn,
 } from "./decide.turns.ts";
-import { reviewTask, landPress, landNow, mergeIn } from "./decide.land.ts";
+import { reviewTask, landPress, mergeIn } from "./decide.land.ts";
 import {
   applyHome,
   discardUnfinishedTasks,
@@ -526,9 +526,8 @@ export const pressed = (
       return;
     }
     case "land":
-      return landPress(b, asSeen(b, press), as);
     case "landNow":
-      return landNow(b, asSeen(b, press), as);
+      return landPress(b, asSeen(b, press), as, press._tag);
     case "askResolve":
     case "askFix": {
       const task = b.task(press.taskId);

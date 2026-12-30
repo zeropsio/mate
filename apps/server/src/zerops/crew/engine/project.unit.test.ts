@@ -1,3 +1,4 @@
+import { RunId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { laneBranch } from "../crewLanes.ts";
@@ -600,4 +601,28 @@ it("CD-HELDFORUPDATE: A crewmate whose turn the Mate's update holds back says so
     heldOf([]),
     heldOf(),
   ]).toEqual([["backend"], [], []]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/project.ts | const accept = crewAccept(state, task); → const accept = crewAccept({ ...state, mate: { ...state.mate, runId: null } }, task);
+it("CD-ACCEPTEDGES: A Mate turn removes and restores Accept without a piece moving", () => {
+  const state = withTasks(applied(), [
+    task("piece", 1, {
+      state: "ready",
+      started: true,
+      version: { number: 1, tip: "a".repeat(40), attempt: 1 },
+    }),
+  ]);
+  const frame = (runId: CrewState["mate"]["runId"], headSeq: number) =>
+    crewSnapshotOf({ ...state, headSeq, mate: { ...state.mate, runId } }, view());
+  const before = frame(null, 10);
+  const turn = RunId.make("turn");
+  const during = frame(turn, 11);
+  const started = frame(turn, 12);
+  const after = frame(null, 13);
+  expect([
+    nextCrewFrame(before, during)?.seq,
+    nextCrewFrame(during, started),
+    nextCrewFrame(during, after)?.seq,
+  ]).toEqual([11, null, 13]);
+  expect(after.board.tasks[0]!.accept).toEqual({ act: "land", version: 1 });
 });

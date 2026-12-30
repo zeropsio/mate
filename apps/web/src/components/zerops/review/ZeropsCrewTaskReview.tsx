@@ -263,24 +263,22 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
   const review = props.review ?? null;
   const judged = crewShownReview(review, task.state, press);
   const notesFold = useReviewFold();
+  const reason = waits === null ? null : <Text variant="description">{waits}</Text>;
   const reviewPresses =
     at === "review" && primary !== undefined ? (
       <>
-        {/* Its Accept waits while its reviewers judge it or its builder works: why, in its place. */}
-        {waits === null ? (
-          <StepPress
-            onPress={onPress}
-            press={{
-              act: "accept-piece",
-              label: WORK_PRESS_WORDS.accept,
-              tip: CREW_PROCESS_WORDS.acceptPieceTip(face.name),
-              look: "primary",
-              target: task.id,
-            }}
-          />
-        ) : (
-          <Text variant="description">{waits}</Text>
-        )}
+        {reason}
+        <StepPress
+          onPress={onPress}
+          press={{
+            act: "accept-piece",
+            disabled: !primary.enabled || press.kind === "running",
+            label: WORK_PRESS_WORDS.accept,
+            tip: CREW_PROCESS_WORDS.acceptPieceTip(face.name),
+            look: "primary",
+            target: task.id,
+          }}
+        />
         {props.tryIt}
         {props.onChange == null ? null : (
           <Tooltip>
@@ -294,27 +292,27 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
         )}
       </>
     ) : null;
-  // Sent back, it is with its builder again: what it has goes in only against the verdict, and
-  // not while the builder works on it, which the verdict then says.
-  const sentBack = judged?.sentBack === true && primary !== undefined;
   const anyway =
-    !sentBack || waits !== null ? null : (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              disabled={!primary.enabled || press.kind === "running"}
-              onClick={props.onLand}
-              size="sm"
-              variant="secondary"
-            />
-          }
-        >
-          {press.kind === "running" ? <Spinner size="xs" /> : null}
-          {CREW_PROCESS_WORDS.acceptAnyway(face.name)}
-        </TooltipTrigger>
-        <TooltipPopup className="max-w-xs">{model.consequence}</TooltipPopup>
-      </Tooltip>
+    primary === undefined ? null : (
+      <>
+        {reason}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                disabled={!primary.enabled || press.kind === "running"}
+                onClick={props.onLand}
+                size="sm"
+                variant="secondary"
+              />
+            }
+          >
+            {press.kind === "running" ? <Spinner size="xs" /> : null}
+            {CREW_PROCESS_WORDS.acceptAnyway(face.name)}
+          </TooltipTrigger>
+          <TooltipPopup className="max-w-xs">{model.consequence}</TooltipPopup>
+        </Tooltip>
+      </>
     );
   const reportFold = useReviewFold(true);
   const changesFold = useReviewFold();
@@ -342,8 +340,10 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
       ) : (
         reviewPresses
       )
-    ) : at !== undefined || (primary === undefined && ask === undefined) ? null : (
+    ) : (at !== undefined && at !== "building") ||
+      (primary === undefined && ask === undefined) ? null : (
       <>
+        {reason}
         {primary === undefined ? null : (
           <Button
             disabled={!primary.enabled || press.kind === "running"}
@@ -396,9 +396,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
                     <CheckIcon aria-hidden="true" className="size-4 text-status-ok" />
                   )
                 }
-                why={[judged.note, sentBack && waits !== null ? `${waits}.` : null]
-                  .filter(Boolean)
-                  .join(" ")}
+                why={judged.note}
               />
             ) : at === undefined ? (
               <Verdict

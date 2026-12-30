@@ -8,9 +8,8 @@
  * {@link CrewCommand} through `zerops.crew.command`; the crew home's files
  * travel as {@link CrewFiles} through `zerops.crew.files.get`/`put`.
  *
- * Words are not on the wire: a client renders states, reasons and attention
- * rows through `@t3tools/client-runtime/zerops/crew/phrases` (R5), so the
- * engine sends codes and facts — a handle, a path, a count — never a sentence.
+ * Clients render crew facts through `@t3tools/client-runtime/zerops/crew/phrases`.
+ * An Accept hold includes a safe line for a client that does not know its reason.
  * The closed vocabularies live in `zeropsCrewStates.ts`; the unions declared
  * here are the ones only this wire carries.
  *
@@ -370,6 +369,30 @@ export const CrewReview = Schema.Struct({
 });
 export type CrewReview = typeof CrewReview.Type;
 
+const acceptAct = Schema.Literals(["land", "landNow"]);
+export const CrewAccept = Schema.Union([
+  Schema.Struct({
+    act: acceptAct,
+    version: NonNegativeInt,
+    again: Schema.optionalKey(Schema.Literal("index-lock")),
+  }),
+  Schema.Struct({
+    act: acceptAct,
+    not: forwardCompatibleLiterals([
+      "reviewers",
+      "builder-works",
+      "mate-works",
+      "redeploys",
+      "on-dev",
+      "copy-busy",
+      "accepted",
+    ]),
+    line: TrimmedNonEmptyString,
+    service: Schema.optionalKey(TrimmedNonEmptyString),
+  }),
+]);
+export type CrewAccept = typeof CrewAccept.Type;
+
 /** A task on the board (PRD §6.1). */
 export const CrewTask = Schema.Struct({
   id: CrewTaskId,
@@ -463,6 +486,8 @@ export const CrewTask = Schema.Struct({
    * Land hold for one version. 0 before its first turn ended; absent from an older server.
    */
   version: Schema.optionalKey(NonNegativeInt),
+  /** Null where the piece offers no Accept. Older frames omit the answer. */
+  accept: Schema.optionalKey(Schema.NullOr(CrewAccept)),
   /**
    * A built piece its crewmates still review: their handles. The person's Accept waits for them,
    * and their verdict comes as `review`. Absent otherwise, and from an older server.

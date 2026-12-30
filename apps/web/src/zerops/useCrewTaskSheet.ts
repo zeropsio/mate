@@ -74,8 +74,7 @@ export interface CrewTaskSheet {
   readonly builtMs: number | undefined;
   /** What happened to it, oldest first. */
   readonly history: ReadonlyArray<{ readonly words: string; readonly at: string }>;
-  /** Why its Accept waits (`crewAcceptWaits`): its reviewers, or its builder's turn. */
-  readonly acceptWaits: string | null;
+  readonly acceptWaits: ReturnType<typeof crewAcceptWaits>;
   /**
    * Its reviewer's verdict, where one judged it (`crewReviewVerdict`), and the reviewer's notes: the
    * report of the review piece that judged it, folded under the verdict as "Wren's notes".
@@ -98,7 +97,7 @@ export function useCrewTaskSheet(
   crewId: string,
   taskId: string,
 ): CrewTaskSheet | null {
-  const { snapshot, view } = useCrew(environmentId, crewId);
+  const { snapshot, view, current } = useCrew(environmentId, crewId);
   const access = useCrewAccess(environmentId, snapshot);
   const mate = useZeropsMate(environmentId);
   const row = view?.tasks.find((candidate) => candidate.task.id === taskId);
@@ -152,6 +151,7 @@ export function useCrewTaskSheet(
       snapshot,
       new Set(view.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : []))),
       mateName,
+      current && !access.reading,
     ),
     review: (() => {
       if (task.review === null) return null;
@@ -215,6 +215,7 @@ export function crewLandCommand(
   task: {
     readonly id: string;
     readonly state: string;
+    readonly accept?: CrewTask["accept"];
     readonly version?: number | undefined;
   },
   read: CrewPieceDiffRead = { kind: "unread" },
@@ -223,9 +224,13 @@ export function crewLandCommand(
   readonly taskId: string;
   readonly version?: number;
 } {
-  const seen = (read.kind === "unread" ? undefined : read.version) ?? task.version;
+  const drawn =
+    task.accept != null && "version" in task.accept ? task.accept.version : task.version;
+  const seen = (read.kind === "unread" ? undefined : read.version) ?? drawn;
   return {
-    _tag: task.state === "working" || task.state === "rework" ? "landNow" : "land",
+    _tag:
+      task.accept?.act ??
+      (task.state === "working" || task.state === "rework" ? "landNow" : "land"),
     taskId: task.id,
     ...(seen === undefined ? {} : { version: seen }),
   };
@@ -265,7 +270,7 @@ export function crewTaskSheetVerdict({
   readonly press: ReviewPress;
   readonly pressedAt: CrewTaskReviewInput["pressedAt"];
   readonly lock: CrewLock | null;
-  readonly acceptWaits: string | null;
+  readonly acceptWaits: ReturnType<typeof crewAcceptWaits>;
   /** The name of the piece a review piece reviews (`task.reviews`); `null` for none or unknown. */
   readonly reviewsName?: string | null;
 }) {
@@ -281,16 +286,19 @@ export function crewTaskSheetVerdict({
     waitingOn: task.waitingOn,
     landedCommit: task.landedCommit,
     reason: task.reason,
-    press,
+    press:
+      press.kind === "done" && task.accept !== undefined && acceptWaits !== null
+        ? { kind: "idle" }
+        : press,
     pressedAt,
     ...(task.verdict === undefined ? {} : { review: { ...task.verdict, of: reviewsName } }),
   });
   const fix = lock === null ? model.verdict.fix : undefined;
   // An Accept that waits is offered off, its reason beside it: the Mate would refuse the press.
   const primary =
-    lock !== null
+    lock !== null || task.accept === null
       ? undefined
-      : acceptWaits !== null && model.primary !== undefined
+      : acceptWaits?.disabled === true && model.primary !== undefined
         ? { ...model.primary, enabled: false }
         : model.primary;
   const ask: CrewCommand | undefined =
@@ -312,10 +320,10 @@ export function crewTaskSheetVerdict({
     ask,
     // A piece whose Accept waits still stands at the reader's step: the step says why it waits.
     at: pieceAt(model.verdict.state, {
-      offered: lock === null && model.primary?.enabled === true,
+      offered: primary !== undefined && model.primary?.enabled === true,
     }),
     discard,
-    waits: primary === undefined ? null : acceptWaits,
+    waits: primary === undefined ? null : (acceptWaits?.line ?? null),
   };
 }
 

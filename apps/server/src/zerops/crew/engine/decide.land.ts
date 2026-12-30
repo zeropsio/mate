@@ -3,7 +3,7 @@
  *
  * @module crew/engine/decide.land
  */
-import { CREW_FINISHED_TASK_STATES, type Principal } from "@t3tools/contracts";
+import { CREW_FINISHED_TASK_STATES, type CrewAccept, type Principal } from "@t3tools/contracts";
 import { builderDraftAsk } from "../crewCards.ts";
 import { type DeliverCommand, taskAssignment } from "./command.ts";
 import type { TaskPatch } from "./events.ts";
@@ -40,7 +40,6 @@ import {
   type Builder,
   step,
   stepOrRefuse,
-  requireFreeCopy,
   dispatchPrincipal,
   mixAsker,
 } from "./decide.step.ts";
@@ -51,18 +50,55 @@ import { continueCard } from "./cards.ts";
 /** How long a task stands with nobody acting on it before it waits on the person. */
 export const UNATTENDED_MS = 5 * 60_000;
 
-/** Why a ready task cannot land now, in the words a press is refused with. */
-const landHold = (state: CrewState, task: TaskRecord): string | undefined => {
+type LandHold = Omit<Extract<CrewAccept, { not: string }>, "act">;
+
+const landHold = (state: CrewState, task: TaskRecord): LandHold | undefined => {
   const member = state.members[task.owner];
-  if (landWaitsOnMate(state, task)) return "a chat of this Mate is working; land between its turns";
-  if (member !== undefined && hostFrozen(state, member.host))
-    return `${member.host} is redeploying`;
-  if (laneShown(state, task.owner)) return ON_DEV;
-  if (copyBusy(state, task.owner)) return busyWords(task.owner);
-  // A message reached its builder: what it changes is reported again, so nothing lands meanwhile.
+  const busy = { not: "copy-busy", line: busyWords(task.owner) } as const;
+  if (task.state === "waiting-on-you") return copyBusy(state, task.owner) ? busy : undefined;
+  if (task.state === "working" || task.state === "rework") {
+    if (isWorking(state, task.owner))
+      return {
+        not: "builder-works",
+        line: `${member?.displayName ?? "Its builder"}'s turn is running`,
+      };
+    if (laneShown(state, task.owner)) return { not: "on-dev", line: ON_DEV };
+    // A check only reads the copy. The landing integrates after it.
+    return copyWriting(state, task.owner) ? busy : undefined;
+  }
+  if (task.state === "review" && builtReviewOf(state, task) === "readers") {
+    const by = reviewsUnderWay(state, task).map((review) => `@${review.owner}`);
+    return { not: "reviewers", line: `Piece ${task.number} waits for ${by.join(", ")}'s review` };
+  }
+  if (landWaitsOnMate(state, task))
+    return { not: "mate-works", line: "a chat of this Mate is working; land between its turns" };
+  if (member?.host != null && hostFrozen(state, member.host))
+    return { not: "redeploys", service: member.host, line: `${member.host} is redeploying` };
+  if (laneShown(state, task.owner)) return { not: "on-dev", line: ON_DEV };
+  if (copyBusy(state, task.owner)) return busy;
   if (isWorking(state, task.owner))
-    return `${member?.displayName ?? "Its builder"} is working on it: Accept once its turn ends`;
+    return {
+      not: "builder-works",
+      line: `${member?.displayName ?? "Its builder"} is working on it: Accept once its turn ends`,
+    };
   return undefined;
+};
+
+export const crewAccept = (state: CrewState, task: TaskRecord): CrewAccept | null => {
+  const now = task.state === "working" || task.state === "rework";
+  if (!now && task.state !== "review" && task.state !== "ready" && task.state !== "waiting-on-you")
+    return null;
+  const act = now ? "landNow" : "land";
+  const locked = state.heldLandings[task.id] === INDEX_LOCK;
+  if (!locked && landsAs(task) !== null)
+    return { act, not: "accepted", line: "Accepted, goes in by itself" };
+  const hold = landHold(state, task);
+  if (hold !== undefined) return { act, ...hold };
+  return {
+    act,
+    version: task.version?.number ?? 0,
+    ...(locked ? { again: "index-lock" as const } : {}),
+  };
 };
 
 /**
@@ -77,9 +113,8 @@ export const land = (
   by: "press" | "run" | "press-later",
 ): void => {
   if (by !== "press" && b.state.heldLandings[task.id] === INDEX_LOCK) return;
-  const hold = landHold(b.state, task);
+  const hold = by === "press" ? undefined : landHold(b.state, task)?.line;
   if (hold !== undefined) {
-    if (by === "press") throw wrongState(hold);
     if (b.state.heldLandings[task.id] !== hold) {
       b.emit({ _tag: "LandingHeld", taskId: task.id, words: hold });
       b.emit({
@@ -391,22 +426,22 @@ export const reviewTask = (
       );
 };
 
-/** *Land*: from review, your accept first; from waiting on your tree, a merge again first. */
-export const landPress = (b: Builder, task: TaskRecord, as: Principal): void => {
-  if (b.state.heldLandings[task.id] === INDEX_LOCK) {
+export const landPress = (
+  b: Builder,
+  task: TaskRecord,
+  as: Principal,
+  act: CrewAccept["act"],
+): void => {
+  const answer = crewAccept(b.state, task);
+  if (answer?.act !== act) throw wrongState(`Piece ${task.number} is ${task.state}`);
+  if ("not" in answer) {
+    if (answer.not === "accepted") return;
+    throw wrongState(answer.line);
+  }
+  if (answer.again === "index-lock") {
     b.emit({ _tag: "LandingHeld", taskId: task.id, words: null });
   }
-  if (task.state === "review") {
-    // Its reviewer judges it first: the person accepts reviewed work.
-    if (builtReviewOf(b.state, task) === "readers") {
-      const by = reviewsUnderWay(b.state, task).map((review) => `@${review.owner}`);
-      throw wrongState(`Piece ${task.number} waits for ${by.join(", ")}'s review`);
-    }
-    const accepted = reviewTask(b, task, "accept", "", null, null);
-    return land(b, accepted, as, "press");
-  }
   if (task.state === "waiting-on-you") {
-    requireFreeCopy(b, task.owner);
     const merging = stepOrRefuse(
       b,
       task,
@@ -416,21 +451,11 @@ export const landPress = (b: Builder, task: TaskRecord, as: Principal): void => 
     mergeIn(b, merging);
     return;
   }
-  if (task.state !== "ready") throw wrongState(`Piece ${task.number} is ${task.state}`);
-  land(b, task, as, "press");
-};
-
-/** *Land* on a task whose crewmate never reported, or one back as rework, as its copy stands. */
-export const landNow = (b: Builder, task: TaskRecord, as: Principal): void => {
-  if (task.state !== "working" && task.state !== "rework") {
-    throw wrongState(`Piece ${task.number} is ${task.state}`);
+  if (act === "land") {
+    const ready = task.state === "review" ? reviewTask(b, task, "accept", "", null, null) : task;
+    return land(b, ready, as, "press");
   }
   const member = b.member(task.owner);
-  if (isWorking(b.state, member.handle))
-    throw wrongState(`${member.displayName}'s turn is running`);
-  if (laneShown(b.state, member.handle)) throw wrongState(ON_DEV);
-  // A check still running on the copy is no reason to wait: the landing integrates after it.
-  if (copyWriting(b.state, member.handle)) throw wrongState(busyWords(member.handle));
   if (member.kind !== "writer") {
     mergeIn(b, stepOrRefuse(b, task, { type: "land-now" }, { wait: null }));
     const reported = b.task(task.id);

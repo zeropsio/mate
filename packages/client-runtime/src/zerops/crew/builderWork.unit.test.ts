@@ -1,4 +1,5 @@
-import type { CrewRun, CrewTask } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import { CrewAccept, type CrewRun, type CrewTask } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { changeCard } from "../work/changeCard.ts";
@@ -271,7 +272,7 @@ it("CA-ACCEPTWAITS: A built piece's Accept waits while its reviewers judge it, n
       crewAt("running"),
       new Set(working),
       "Wren",
-    );
+    )?.line ?? null;
   expect([waits(["frontend"], []), waits([], [builder.handle]), waits([], [])]).toEqual([
     "Frontend is reviewing it",
     "Backend is working on it",
@@ -365,4 +366,35 @@ it("CA-PIECETURN: A handed piece under way reads as built by its builder only wh
         }).at,
     ),
   ).toEqual(["building", "next-turn", "building"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | case "mate-works": → case "mate-works": if (working.size === 0) return null;
+it("CA-ACCEPTWHY: A Mate turn in this folder disables Accept", () => {
+  const ready = piece("piece", "ready", false);
+  const read = (accept: CrewAccept, working: string[] = []) =>
+    crewAcceptWaits({ ...ready, accept }, crewAt("running"), new Set(working), "Demo");
+  const held = { act: "land", not: "mate-works", line: "A turn is running" } as const;
+  expect(read(held)).toEqual({
+    disabled: true,
+    line: "Demo is working here. Accept once its turn ends.",
+  });
+  expect(read(Schema.decodeUnknownSync(CrewAccept)({ ...held, not: "later" }))).toEqual({
+    disabled: true,
+    line: held.line,
+  });
+  const free = { act: "landNow", version: 0 } as const;
+  expect(read(free, [builder.handle])).toBeNull();
+  expect(
+    crewAcceptWaits({ ...ready, accept: free }, crewAt("running"), new Set(), "Demo", false)
+      ?.disabled,
+  ).toBe(true);
+  expect(read({ ...held, not: "builder-works" })?.line).toBe("Backend is working on it");
+  expect(read({ ...held, not: "on-dev" })?.line).toBe(
+    "Backend's copy shows at Demo's dev address. Accept once Backend reports.",
+  );
+  expect(read({ ...held, not: "copy-busy" })?.line).toBe("Its copy is busy for a moment");
+  expect(read({ act: "land", version: 1, again: "index-lock" })).toEqual({
+    disabled: false,
+    line: "Another git step held the code. Press again.",
+  });
 });

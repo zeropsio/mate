@@ -194,6 +194,11 @@ by the crew itself, and an Accept pressed on the one before never takes it in. L
 merges into a piece is not its builder's work and keeps the version, so other landings send no
 accepted piece round again. A builder with no check has versions all the same.
 
+The crew frame says whether Accept can take the piece at its current version and why it waits.
+The crew checks again on the press. Once only the shared Draft holds it, the crew remembers
+who pressed Accept and lands that version for them when it can. If another git step held the
+index, the crew waits for a fresh press even when the run would land the piece automatically.
+
 The crew wakes its lead, one turn at a time, for what is its to do. A finished piece, a question, a
 stopped piece, word a crewmate sends it and all planned work landed each wake a free lead at once,
 because each comes once, from somebody's work. A wake that can repeat with nothing done between

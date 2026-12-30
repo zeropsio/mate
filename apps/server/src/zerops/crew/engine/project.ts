@@ -38,7 +38,7 @@ import * as DateTime from "effect/DateTime";
 
 import { CREW_OFF_SNAPSHOT } from "../crewSnapshot.ts";
 import { laneBranch } from "../crewLanes.ts";
-import { UNATTENDED_MS } from "./decide.land.ts";
+import { crewAccept, UNATTENDED_MS } from "./decide.land.ts";
 import {
   dependencyWait,
   followRowHost,
@@ -59,7 +59,6 @@ import { landingsToRead } from "./shipReads.ts";
 import {
   upNextKey,
   agentRefused,
-  builtReviewOf,
   hostFrozen,
   isOpenTask,
   leadAnswers,
@@ -219,6 +218,7 @@ const toTask = (
 ): CrewTask => {
   const stats = state.members[task.owner]?.lane?.stats ?? null;
   const standing = pieceStands(state, task, needs, held);
+  const accept = crewAccept(state, task);
   return {
     id: task.id,
     number: task.number,
@@ -255,6 +255,7 @@ const toTask = (
     check: task.check === null ? null : checkShown(task.check),
     review: reviewShown(task),
     version: task.version?.number ?? 0,
+    accept,
     landedCommit: task.landedCommit,
     landedAt: task.state === "landed" && task.landedAt !== null ? iso(task.landedAt) : null,
     delivered: shipped(task) === true,
@@ -287,7 +288,7 @@ const toTask = (
                 : {}),
           },
         }),
-    ...(task.state === "review" && builtReviewOf(state, task) === "readers"
+    ...(accept !== null && "not" in accept && accept.not === "reviewers"
       ? { reviewing: [...new Set(reviewsUnderWay(state, task).map((review) => review.owner))] }
       : {}),
     ...(task.state === "review" && (standing === "lead-reviews" || leadJudgesNow(state, task))

@@ -21,7 +21,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import { crewRunGoesOn } from "./crewPieceStands.ts";
 import { crewPieceReview, type CrewReviewSnapshot } from "./crewReview.ts";
-import { crewWorkingOnWords } from "./phrases.ts";
+import { crewPossessive, crewWorkingOnWords, CREW_RUN_WORDS } from "./phrases.ts";
 import type {
   PieceProcess,
   ProcessMate,
@@ -335,22 +335,52 @@ export function handedPieceProcess(input: {
   };
 }
 
-/**
- * Why a built piece's Accept waits, beside it; `null` where Accept may be pressed. The Mate refuses
- * an Accept while the piece's reviewers have not judged it (`task.reviewing`), and while its
- * builder's turn runs, so nothing half-changed goes in.
- */
 export function crewAcceptWaits(
   task: CrewTask,
   snapshot: CrewReviewSnapshot,
-  /** Who of the crew has a turn running. */
   working: ReadonlySet<string>,
   mateName: string,
-): string | null {
-  if ((task.reviewing ?? []).length > 0)
-    return crewPieceReview(task, snapshot, mateName)?.words ?? null;
+  current = true,
+): { readonly disabled: boolean; readonly line: string } | null {
+  if (!current) return { disabled: true, line: CREW_RUN_WORDS.reading };
+  const { accept } = task;
+  if (accept === null) return null;
+  if (accept !== undefined && "version" in accept)
+    return accept.again === "index-lock"
+      ? { disabled: false, line: "Another git step held the code. Press again." }
+      : null;
   const builder = snapshot.crewmates.find((mate) => mate.handle === task.owner);
-  return builder !== undefined && working.has(builder.handle)
-    ? crewWorkingOnWords(builder.displayName)
-    : null;
+  const review = () => crewPieceReview(task, snapshot, mateName)?.words;
+  if (accept === undefined) {
+    if ((task.reviewing ?? []).length > 0) {
+      const line = review();
+      return line === undefined ? null : { disabled: true, line };
+    }
+    return builder !== undefined && working.has(builder.handle)
+      ? { disabled: true, line: crewWorkingOnWords(builder.displayName) }
+      : null;
+  }
+  const name = builder?.displayName;
+  switch (accept.not) {
+    case "reviewers":
+      return { disabled: true, line: review() ?? accept.line };
+    case "builder-works":
+      return { disabled: true, line: name === undefined ? accept.line : crewWorkingOnWords(name) };
+    case "mate-works":
+      return { disabled: true, line: `${mateName} is working here. Accept once its turn ends.` };
+    case "on-dev":
+      return {
+        disabled: true,
+        line:
+          name === undefined
+            ? accept.line
+            : `${crewPossessive(name)} copy shows at ${crewPossessive(mateName)} dev address. Accept once ${name} reports.`,
+      };
+    case "copy-busy":
+      return { disabled: true, line: "Its copy is busy for a moment" };
+    case "redeploys":
+    case "accepted":
+    case "unknown":
+      return { disabled: true, line: accept.line };
+  }
 }

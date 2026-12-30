@@ -48,7 +48,7 @@ import {
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { zeropsMateAt } from "../../zerops/mateIdentities";
 import { useZeropsMateDirectory } from "../../zerops/useZeropsMates";
-import { useCrewValue } from "../../zerops/crew/useCrew";
+import { useCrew } from "../../zerops/crew/useCrew";
 import { useBuilderTurn } from "../zerops/crew/crewPulseReads";
 import { type CrewPieceStopped, CrewStoppedPiece } from "../ask/CrewRunCard";
 import { useCrewAccess } from "../../zerops/crew/useCrewAccess";
@@ -116,7 +116,7 @@ export function BuilderPieceRow({
   const builder = crew?.crewmate.profile ?? null;
   // Work's time moves on by the second while the piece builds.
   const nowMs = useSecondsNowMs(task !== undefined && builderPieceBuilds(task));
-  const { snapshot, view } = useCrewValue(environmentId, crewId);
+  const { snapshot, view, current } = useCrew(environmentId, crewId);
   // Who of the crew has a turn running, as its pulse says: only they build anything now.
   const pulseWho = snapshot === null ? null : crewPulseWho(snapshot);
   const door = useCrewAccess(environmentId, snapshot);
@@ -183,7 +183,12 @@ export function BuilderPieceRow({
   if (handed) {
     // Whoever may run the crew accepts its pieces; one who reads along watches.
     const land = crewLandCommand(task);
-    const acts = !door.reading && door.command(land) === null;
+    const acts =
+      snapshot !== null &&
+      view !== null &&
+      task.accept !== null &&
+      !door.reading &&
+      door.command(land) === null;
     const process = handedPieceProcess({
       task,
       builder: { id: builder.handle, name: builder.displayName, tint: builder.tint },
@@ -208,6 +213,7 @@ export function BuilderPieceRow({
                   view.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : [])),
                 ),
                 mate?.name ?? MATE_FALLBACK,
+                current,
               )
         }
         onAccept={() => void commands.send(land)}
@@ -313,8 +319,7 @@ export function HandedPieceCard({
   readonly title: string;
   /** The Mate whose code it goes into. */
   readonly mateName: string;
-  /** Why its Accept waits (`crewAcceptWaits`) where no reviewer has it; none where it may be pressed. */
-  readonly acceptWaits?: string | null;
+  readonly acceptWaits?: ReturnType<typeof crewAcceptWaits>;
   /** This reader may run the crew: the piece's Accept is theirs. */
   readonly acts: boolean;
   /** The Mate's owner by name, whose Accept it waits for where the reader reads along. */
@@ -332,7 +337,7 @@ export function HandedPieceCard({
 }) {
   const { at, builder, reviewer } = process;
   const judging = reviewer?.now === true && !unseen;
-  const yours = acts && at === "review" && acceptWaits === null && reviewer === undefined;
+  const yours = acts && at === "review" && (reviewer === undefined || acceptWaits !== null);
   const fix = at === "stopped" ? (stopped?.fix ?? null) : null;
   if (!yours && fix === null)
     return (
@@ -359,7 +364,15 @@ export function HandedPieceCard({
               {crewTaskName(title)}
             </InlineButton>
             <span aria-hidden="true"> · </span>
-            {pieceStands({ process, mateName, owner, acts, acceptWaits, doneAt, stopped })}
+            {pieceStands({
+              process,
+              mateName,
+              owner,
+              acts,
+              acceptWaits: acceptWaits?.line ?? null,
+              doneAt,
+              stopped,
+            })}
           </>
         }
       />
@@ -372,7 +385,14 @@ export function HandedPieceCard({
             <>
               <Tooltip>
                 <TooltipTrigger
-                  render={<Button className="@max-md:flex-1" onClick={onAccept} size="md" />}
+                  render={
+                    <Button
+                      className="@max-md:flex-1"
+                      disabled={acceptWaits?.disabled === true}
+                      onClick={onAccept}
+                      size="md"
+                    />
+                  }
                 >
                   {WORK_PRESS_WORDS.accept}
                 </TooltipTrigger>
@@ -426,6 +446,11 @@ export function HandedPieceCard({
         }
         told={false}
       >
+        {fix === null && acceptWaits !== null ? (
+          <Text render={<p />} variant="remark">
+            {acceptWaits.line}
+          </Text>
+        ) : null}
         {fix === null ? null : (
           <Text render={<p />} variant="remark">
             {stopped?.words ?? STOPPED_WORD}

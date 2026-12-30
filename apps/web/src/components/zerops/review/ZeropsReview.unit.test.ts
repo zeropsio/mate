@@ -20,7 +20,9 @@ import {
   reviewGithubRecovery,
 } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
 import { sheetFootPresses } from "@t3tools/client-runtime/zerops/work/actPresses";
-import { crewShownReview } from "~/zerops/useCrewTaskSheet";
+import { crewAcceptWaits } from "@t3tools/client-runtime/zerops/crew/builderWork";
+import { reviewCrewTask } from "@t3tools/client-runtime/zerops/__fixtures__/changeReview";
+import { crewShownReview, crewTaskSheetVerdict } from "~/zerops/useCrewTaskSheet";
 import { changeReadReason } from "../../../zerops/changeRead.ts";
 import { sheetFilesOpen, sheetFoldsOpen } from "./ZeropsChangeReview.logic.ts";
 import {
@@ -717,7 +719,7 @@ it("RV2: A description picture is read as the person's only when it is a change'
   expect(descriptionPicture(picturePath, undefined).kind).toBe("none");
 });
 
-// witness: apps/web/src/zerops/useCrewTaskSheet.ts | _tag: task.state === "working" || task.state === "rework" ? "landNow" : "land", → _tag: task.state === "working" ? "landNow" : "land",
+// witness: apps/web/src/zerops/useCrewTaskSheet.ts | task.state === "working" || task.state === "rework" ? "landNow" : "land" → task.state === "working" ? "landNow" : "land"
 it("RV4: Land now is pressed only for a crew task still working or sent back for rework; ready, in-review and waiting-on-you tasks are landed with land", () => {
   const tagOf = (state: string) => crewLandCommand({ id: `task-${state}`, state })._tag;
   expect(tagOf("working")).toBe("landNow");
@@ -728,7 +730,7 @@ it("RV4: Land now is pressed only for a crew task still working or sent back for
   expect(crewLandCommand({ id: "task-7", state: "rework" }).taskId).toBe("task-7");
 });
 
-// witness: apps/web/src/zerops/useCrewTaskSheet.ts | const seen = (read.kind === "unread" ? undefined : read.version) ?? task.version; → const seen = task.version;
+// witness: apps/web/src/zerops/useCrewTaskSheet.ts | const seen = (read.kind === "unread" ? undefined : read.version) ?? drawn; → const seen = drawn;
 it("RV-LANDSEEN: Add names the version of the change its person read, and with none read the version drawn; breaks: a piece rebuilt while its change stood open goes in on a press made for the older one", () => {
   const task = { id: "task-7", state: "ready", version: 2 };
   const read = { kind: "read", files: [], truncated: false, version: 1 } as const;
@@ -947,4 +949,34 @@ it("RV-UNDESCRIBED: A change whose Mate wrote no description, its body empty or 
     reviewDescription({ description: " \n", reading: false }),
     reviewDescription({ description: "Adds the mail key.", reading: false }),
   ]).toEqual([{ kind: "none" }, { kind: "none" }, { kind: "body", text: "Adds the mail key." }]);
+});
+
+// witness: apps/web/src/zerops/useCrewTaskSheet.ts | press.kind === "done" && task.accept !== undefined → press.kind === "done" && task.accept === undefined
+it("RV-ACCEPTAGAIN: An index lock offers a fresh press", () => {
+  const task = reviewCrewTask({
+    version: 1,
+    accept: { act: "land", version: 1, again: "index-lock" },
+  });
+  const verdict = crewTaskSheetVerdict({
+    task,
+    ownerName: task.owner,
+    mateName: "the Mate",
+    conflicts: [],
+    press: { kind: "done" },
+    pressedAt: { state: "ready", version: 1 },
+    lock: null,
+    acceptWaits: crewAcceptWaits(
+      task,
+      { crewmates: [], board: { tasks: [task] }, attention: [], run: null },
+      new Set(),
+      "the Mate",
+    ),
+  });
+  expect(verdict.primary?.enabled).toBe(true);
+  expect(verdict.waits).toBe("Another git step held the code. Press again.");
+  expect(crewLandCommand(task, { kind: "failed", version: 0, words: "No answer." })).toEqual({
+    _tag: "land",
+    taskId: task.id,
+    version: 0,
+  });
 });
