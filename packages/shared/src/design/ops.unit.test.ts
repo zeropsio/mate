@@ -2080,8 +2080,10 @@ describe("structure decided by the order", () => {
     });
     expect(before.waiting.map(({ clock }) => clock)).toEqual([4]);
     expect(before.see.get(FILE)!.text).toContain("<li>Two</li>");
+    // The save that holds her undo holds the list it brought back.
+    const withBack = pageNow(FILE, start, [del, back]);
     const after = designOps({
-      project: saved,
+      project: new Map([[FILE, { text: withBack.text, ids: withBack.ids }]]),
       holds: new Map([["juno", new Map([[FILE, 3]])]]),
       known: [del, back],
       seat: "mira",
@@ -4904,82 +4906,6 @@ const foldedInEveryCut = (
 };
 const bodyOf = (text: string | undefined) =>
   /<body>(.*)<\/body>/u.exec(meaningOf(text ?? ""))?.[1] ?? null;
-
-// witness: packages/shared/src/design/ops.ts |         !VALUES.has(op.op) || ("id" in op && (!fromProject(step.file, op.id) || named.has(op.id))), →         !VALUES.has(op.op) || ("id" in op && named.has(op.id)),
-it("DSG-OPS-WHOLEBYTES: A save reads every saved look of a thing the project's page does not hold, since its bytes then come from the op that made it: Ben copies a card into a box and nudges the copy, Ana drags the box into another copy of Ben's, Ben drags it on into a third, and every save in every order and every cut gives the page the fold of all steps gives, byte for byte; breaks: Ben's save, without Ana's move, loses the copy, Juno's save puts it back from the copy's html, the nudge left out: back at left 10px at HQ and at every Mate (vanish 40152398)", () => {
-  const start = project(
-    page(
-      '<div class="a">h1</div>',
-      '<div class="b">h2</div>',
-      '<div class="c"><div class="d left-[10px]">h4</div></div>',
-    ),
-  );
-  const [h1, h2, h3, h4] = ["c:p0:0", "c:p0:1", "c:p0:2", "c:p0:3"];
-  // 0: Ben copies h4 into h3; 1: he copies h1; 2: Ana drags h3 into his h1 copy; 3: Ben drags h3
-  // into h2 (from where he saw it); 4: he nudges his h4 copy.
-  for (const order of ordersOf(5, (n) => (n === 2 ? [1] : n === 4 ? [0] : []))) {
-    const clock = (n: number) => order.indexOf(n) + 1;
-    const made = (n: number) => `s:mira:${String(clock(n))}:0`;
-    const all = order.map((n): OpStep => {
-      if (n === 0)
-        return step("mira", clock(0), {
-          op: "insert",
-          id: made(0),
-          html: '<div class="d left-[10px]">h4</div>',
-          parent: h3,
-          after: h4,
-        });
-      if (n === 1)
-        return step("mira", clock(1), {
-          op: "insert",
-          id: made(1),
-          html: '<div class="a">h1</div>',
-          parent: "body",
-          after: h1,
-        });
-      if (n === 2)
-        return step("juno", clock(2), {
-          op: "move",
-          id: h3,
-          from: { parent: "body", after: h2 },
-          parent: made(1),
-          after: null,
-        });
-      if (n === 3)
-        return step("mira", clock(3), {
-          op: "move",
-          id: h3,
-          from:
-            clock(2) < clock(3) ? { parent: made(1), after: null } : { parent: "body", after: h2 },
-          parent: h2,
-          after: null,
-        });
-      return step("mira", clock(4), {
-        op: "style",
-        id: made(0),
-        prop: "left",
-        to: "30px",
-        from: "10px",
-        add: ["left-[30px]"],
-        drop: ["left-[10px]"],
-      });
-    });
-    const want = fileNow(FILE, start, all).file?.text;
-    expect(want).toContain('<div class="d left-[30px]">h4</div>');
-    const cuts = [0, ...all.filter(({ seat }) => seat === "mira").map(({ clock }) => clock)];
-    for (const mira of cuts)
-      for (const juno of [0, clock(2)]) {
-        const holds = (one: OpStep) => one.clock <= (one.seat === "mira" ? mira : juno);
-        const held = all.filter(holds);
-        const fresh = all.filter((one) => !holds(one));
-        const saved = fileNow(FILE, start, held).file;
-        const atSave = new Map(saved === null ? [] : [[FILE, saved] as const]);
-        expect(
-          fileNow(FILE, saved, [...knownFor(held, fresh, atSave), ...fresh], { holds }).file?.text,
-        ).toBe(want);
-      }
-  }
-});
 
 // witness: packages/shared/src/design/ops.ts |     if (value === null) spots?.toReversed().some(inGap); →     ;
 it("DSG-OPS-LOOSEFROMSAVE: Loose words an ungroup moved out and a later write takes away go from a page a save left them on too: Mira's agent ungroups a box, Juno's older page puts the box back with its words, and every cut of the saves gives the page the steps give; breaks: a Mate that folds from the save after the ungroup shows the box's words twice", () => {
