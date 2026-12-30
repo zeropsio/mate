@@ -5,7 +5,7 @@
 import * as Schema from "effect/Schema";
 import { useEffect } from "react";
 
-import { storedValue } from "~/lib/storedState";
+import { storedValue, withNewest } from "~/lib/storedState";
 
 import type { DesignSessionStore, LookedView } from "./designSession";
 import { lookingAt } from "./people/RoomMarks";
@@ -60,6 +60,29 @@ export const layoutGuidesShownPreference = storedValue(
   Schema.Boolean,
   false,
 );
+
+/**
+ * The designs whose public link the person copies as opening a page playing, by Mate and path
+ * (as `useKeptView`'s key): Share's choice, for the next time. Absent: its canvas.
+ */
+const linkPlays = storedValue(
+  "t3code:design-link-plays",
+  Schema.Record(Schema.String, Schema.Literal(true)),
+  {},
+);
+/** About as many designs as a person shares; the one chosen longest ago goes first. */
+const LINK_PLAYS_KEPT = 40;
+
+/** Whether the design's link is copied as opening playing, and the press that changes it. */
+export function useLinkPlays(key: string): readonly [boolean, (plays: boolean) => void] {
+  const [held, setHeld] = linkPlays.useValue();
+  const choose = (plays: boolean) =>
+    setHeld((was) => {
+      const { [key]: _was, ...others } = was;
+      return plays ? withNewest(was, key, true, LINK_PLAYS_KEPT) : others;
+    });
+  return [held[key] === true, choose];
+}
 
 const Seen = Schema.Struct({
   page: Schema.NullOr(Schema.String),

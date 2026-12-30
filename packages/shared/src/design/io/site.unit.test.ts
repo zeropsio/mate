@@ -7,6 +7,7 @@ import {
   handedFiles,
   HANDED_VIEW,
   importedRulesOf,
+  playingAddress,
   type HandedViews,
 } from "./handedOn.ts";
 import { pressScripts, siteFiles, siteScreens, TAILWIND_FILE, zipSite } from "./site.ts";
@@ -154,6 +155,37 @@ it("DIO-HANDEDFILES: Of a design's files the ones handed on are the screens aske
       ),
     ).toSorted(),
   ).toEqual(["home.html", "parts/hero.html", "parts/mark.html", "theme.css"]);
+});
+
+/** The page the folder's index goes to playing as it opens at `address`; null: it opens its canvas. */
+const opensPlaying = (address: string): string | null => {
+  const index = decode(SITE.get("index.html"));
+  const first = index.slice(
+    index.indexOf("<script>") + "<script>".length,
+    index.indexOf("</script>"),
+  );
+  const url = new URL(address);
+  let went: string | null = null;
+  const now = (then: () => void) => then();
+  new Function("window", "document", "location", "requestAnimationFrame", "setTimeout", first)(
+    {},
+    { documentElement: { classList: { add() {} }, style: {} } },
+    { search: url.search, hash: url.hash, replace: (to: string) => (went = to) },
+    now,
+    now,
+  );
+  return went;
+};
+
+// witness: packages/shared/src/design/io/site.ts |   const asked = new URLSearchParams(location.search).get(${JSON.stringify(PLAY_QUERY)}); →   const asked = new URLSearchParams(location.hash.slice(1)).get(${JSON.stringify(PLAY_QUERY)});
+it("DIO-PLAYADDRESS: A design's address made to open a page playing opens that page at once, and any other opens its canvas, an old link's and one holding the canvas's view among them; breaks: a link sent to open playing opens the canvas, or one sent for the canvas plays", () => {
+  const link = "https://link.example/a/1";
+  expect(opensPlaying(playingAddress(link, "checkout.html"))).toBe("checkout.html");
+  expect(opensPlaying(playingAddress(`${link}#3600,1200,0.25`, "home.html"))).toBe("home.html");
+  expect(opensPlaying(link)).toBeNull();
+  expect(opensPlaying(`${link}#3600,1200,0.25`)).toBeNull();
+  // A page the link does not hold: its canvas, never a page that is not there.
+  expect(opensPlaying(playingAddress(link, "draft.html"))).toBeNull();
 });
 
 // witness: packages/shared/src/design/io/handedOn.ts |       Math.round((window.height / 2 - view.y) / view.zoom), →       Math.round((window.width / 2 - view.y) / view.zoom),

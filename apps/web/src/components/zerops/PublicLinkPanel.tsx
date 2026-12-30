@@ -3,7 +3,9 @@
  * design): with no link, what anyone holding one may do and how long it lives, what will not come
  * along, and the press that creates one; with a link, the address to copy, until when it opens,
  * Update where what it shows changed since, and Turn off, which asks once (`TurnOffLink`); why the links could not be read. Who
- * only reads the project copies the link and is offered no press.
+ * only reads the project copies the link and is offered no press. Where a link opens more than
+ * one way (a design: its canvas, or a page playing), the choice stands before the address, which
+ * follows it.
  */
 import { Link2Icon, RefreshCwIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -34,6 +36,7 @@ export function PublicLinkPanel({
   onAgain,
   whyNot = LINK_MADE_BY_DEVELOPERS,
   aside = null,
+  opensAs,
 }: {
   readonly view: PageLinkView;
   /** Why no link is offered to make, where the person may not: the true reason, in their words. */
@@ -51,6 +54,10 @@ export function PublicLinkPanel({
   readonly onAgain: () => void;
   /** Another way out of the same thing (a design's folder), at the start of the press row. */
   readonly aside?: ReactNode;
+  /** What the address opens, where it opens more than one way: the choice, and the address it makes. */
+  readonly opensAs?:
+    | { readonly choice: ReactNode; readonly address: (url: string) => string }
+    | undefined;
 }) {
   const busy = view.kind === "none" || view.kind === "made" ? view.busy : null;
   // A press waits while another is under way, and while who may press is not read yet.
@@ -104,7 +111,19 @@ export function PublicLinkPanel({
       ) : (
         // Read still, the link's room with its Copy waiting: the most opened state, drawn at once.
         <>
-          <CopyLine label="the link" value={view.kind === "made" ? view.url : null} />
+          {opensAs === undefined ? (
+            <CopyLine label="the link" value={view.kind === "made" ? view.url : null} />
+          ) : (
+            <div className="flex min-w-0 items-center gap-2">
+              {opensAs.choice}
+              <div className="min-w-0 flex-1">
+                <CopyLine
+                  label="the link"
+                  value={view.kind === "made" ? opensAs.address(view.url) : null}
+                />
+              </div>
+            </div>
+          )}
           {view.kind === "made" ? (
             <Text render={<p />} variant="note">
               {view.changed ? `${view.until} · It changed since.` : view.until}

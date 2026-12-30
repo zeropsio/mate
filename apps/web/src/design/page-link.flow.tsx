@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 
 import { PublicLinkPanel } from "~/components/zerops/PublicLinkPanel";
+import { LinkOpensChoice } from "~/components/zerops/designs/io/SharePress";
 import type { PageLinkView } from "~/zerops/useAppLinks";
 
 import { defineFlow } from "./mount";
@@ -19,6 +20,11 @@ const at = (view: PageLinkView): PageLinkProps => ({
   ...presses,
 });
 
+/** A design's address, opening its canvas or a page playing. */
+const opensAs = (plays: boolean) => ({
+  choice: <LinkOpensChoice onPlays={ignore} plays={plays} />,
+  address: (url: string) => (plays ? `${url}?play=home.html` : url),
+});
 const none = { kind: "none", may: true, busy: null, alert: null } as const;
 const made = {
   kind: "made",
@@ -64,10 +70,24 @@ export default defineFlow<(typeof states.states)[number], PageLinkProps, PageLin
           blocks: false,
         },
       },
-      "design-changed": { ...at({ ...made, changed: true }), opens: DESIGN_OPENS },
+      "design-changed": {
+        ...at({ ...made, changed: true }),
+        opens: DESIGN_OPENS,
+        opensAs: opensAs(false),
+      },
       "design-made": {
         ...at(made),
         opens: DESIGN_OPENS,
+        opensAs: opensAs(false),
+        leaves: {
+          words: "The export could not put in hero.png, so the link lacks it.",
+          blocks: false,
+        },
+      },
+      "design-plays": {
+        ...at(made),
+        opens: DESIGN_OPENS,
+        opensAs: opensAs(true),
         leaves: {
           words: "The export could not put in hero.png, so the link lacks it.",
           blocks: false,

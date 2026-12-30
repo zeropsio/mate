@@ -4,7 +4,9 @@
  * (`siteForLink`). Its popover is every link's (`PublicLinkPanel`): before the press it says what
  * anyone may do, how long the link lives and what is sure to stay behind; then the address with
  * Copy, what the export could not pack in beside it (`linkBehind`, from `siteOf`'s own `missing`),
- * Update once the design moved on, and Turn off. Its fonts come as the files they are, with their
+ * Update once the design moved on, and Turn off. Before the address, what it opens: the canvas, or
+ * a page playing (`playingAddress`), the one Play starts from, remembered for the design in this
+ * browser. Its fonts come as the files they are, with their
  * licences. What stands at the press is published, whoever is drawing. Beside its presses,
  * Download hands the same folder as a zip. A press of its own, with no layout: the canvas gives it
  * its seat.
@@ -16,6 +18,7 @@ import {
   screensWithForms,
   siteForLink,
 } from "@t3tools/shared/design/io/linkSite";
+import { playingAddress } from "@t3tools/shared/design/io/handedOn";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { FolderDownIcon, LinkIcon } from "lucide-react";
@@ -24,6 +27,7 @@ import { useMemo, useState } from "react";
 import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
 import { Spinner } from "~/components/ui/spinner";
+import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { PublicLinkPanel } from "~/components/zerops/PublicLinkPanel";
 import { DESIGN_LINK_OPENS } from "~/zerops/appLinks.logic";
@@ -31,13 +35,15 @@ import { useDesignLink, type DesignLinkInput } from "~/zerops/useAppLinks";
 
 import { phonePagesAsk, type PreparedAsk } from "../asks";
 import { Tip } from "../canvas/Tip";
-import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { NOTHING_SELECTED, useDesignSession, useDesignSessionStore } from "../designSession";
+import { useLinkPlays } from "../designPreferences";
 import { withoutPhonePage } from "../versions/phonePage.logic";
 import { sessionPages } from "../sessionPages";
 import { designFileKind, deviceOfPage, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import { handedFiles } from "@t3tools/shared/design/io/handedOn";
 import { exportSite, siteOf, siteScreensOf } from "./exportActs";
 import { designFileAsData } from "./exportRuntime";
+import { playFrom } from "./playing";
 
 const SHARE = "Share";
 
@@ -72,6 +78,19 @@ export function SharePress({
   const slides = useDesignSession((s) => s.manifest.slides);
   const [open, setOpen] = useState(false);
   const [packing, setPacking] = useState(false);
+  const [plays, setPlays] = useLinkPlays(`${environmentId}\u0000${path}`);
+  // The page the address plays from: where Play starts, of the pages the link holds.
+  const selection = useDesignSession((s) => s.selection);
+  const playedPage = useMemo(() => {
+    if (!open || !plays) return null;
+    const session = { ...store.getState(), files, selection };
+    const held = new Set(siteScreensOf(session).held);
+    const of = { ...session, screens: session.screens.filter((screen) => held.has(screen)) };
+    const from = playFrom(of);
+    return from !== null && held.has(from)
+      ? from
+      : playFrom({ ...of, selection: NOTHING_SELECTED });
+  }, [open, plays, store, files, selection]);
   // What the link holds, as its version, the same from every Mate: the texts its builder takes
   // (\`handedFiles\`) by their revisions (digests of their words), the name, where each page stands
   // and the slides, its pictures and fonts by name (a picture's own revision is its time on this
@@ -166,6 +185,10 @@ export function SharePress({
             opens={DESIGN_LINK_OPENS}
             view={view}
             {...(whyNot === undefined ? {} : { whyNot })}
+            opensAs={{
+              choice: <LinkOpensChoice onPlays={setPlays} plays={plays} />,
+              address: (url) => (playedPage === null ? url : playingAddress(url, playedPage)),
+            }}
             aside={
               // The same folder the link holds, to hand on by hand: Export's Folder, in one press.
               <Button
@@ -186,6 +209,28 @@ export function SharePress({
         </div>
       </PopoverPopup>
     </Popover>
+  );
+}
+
+/** What a design's address opens: its canvas, or a page playing. */
+export function LinkOpensChoice({
+  plays,
+  onPlays,
+}: {
+  readonly plays: boolean;
+  readonly onPlays: (plays: boolean) => void;
+}) {
+  return (
+    <ToggleGroup
+      aria-label="What the link opens"
+      onValueChange={([value]) => {
+        if (value === "canvas" || value === "play") onPlays(value === "play");
+      }}
+      value={[plays ? "play" : "canvas"]}
+    >
+      <Toggle value="canvas">Canvas</Toggle>
+      <Toggle value="play">Play</Toggle>
+    </ToggleGroup>
   );
 }
 

@@ -117,6 +117,13 @@ interface HandedBox {
  */
 export const PLAY_QUERY = "play";
 
+/** A handed-on design's address (a link's, a folder's) that opens `page` playing. */
+export const playingAddress = (address: string, page: string): string => {
+  const url = new URL(address);
+  url.searchParams.set(PLAY_QUERY, page);
+  return url.href;
+};
+
 /** The view's rules, as `HANDED_VIEW` puts them on the page under `designView`. */
 export interface HandedViews {
   readonly opening: (screens: ReadonlyArray<HandedBox>, window: HandedWindow) => HandedView | null;
