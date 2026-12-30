@@ -441,7 +441,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | const opened = (await ahead) ?? (await enterDoor(undefined, check !== null)); → const opened = await enterDoor(undefined, check !== null);
+// witness: packages/client-runtime/src/zerops/hq/client.ts | const opened = early ?? (await enterDoor(undefined, check !== null)); → const opened = await enterDoor(undefined, check !== null);
 it.effect(
   "AD-DOOR-TAKEN: A client whose page passed HQ's door while the app loaded signs in with that session, keeps it, and takes the socket opened with it: it asks no door and opens no socket of its own; breaks: every new browser signs in to HQ twice and waits for the second",
   () =>

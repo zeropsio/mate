@@ -25,6 +25,7 @@ function useBrowserPage(noticesOnly: boolean) {
     confirm: host?.confirm,
     end: host?.end,
     said: host?.said,
+    opened: host?.opened,
     again: host?.again,
   };
 }

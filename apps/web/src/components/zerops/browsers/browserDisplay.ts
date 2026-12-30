@@ -18,17 +18,25 @@ export function browserNotices(
   return { questions, own: own?.id === closed ? null : own };
 }
 
-export function missingEnds({
-  presses,
-  questions,
-  rows,
-}: Pick<Page, "presses" | "questions" | "rows">) {
+export function missingEnds(
+  {
+    presses,
+    questions,
+    rows,
+    claims,
+    end,
+  }: Pick<Page, "presses" | "questions" | "rows" | "claims" | "end">,
+  inSettings: boolean,
+) {
   return [...presses].filter(
     ([id, press]) =>
       press.act === "end" &&
       (press.state === "unknown" || (press.state === "ending" && press.unsure)) &&
       !questions.some((q) => q.id === id) &&
-      !rows.some((row) => row.id === id && row.known),
+      (!inSettings ||
+        !end ||
+        claims !== "known" ||
+        !rows.some((row) => row.id === id && row.known)),
   );
 }
 
@@ -62,14 +70,14 @@ export async function askSignOut(row: Row, end: NonNullable<Page["end"]>) {
 
 export const browserName = (name: string | undefined) => name?.trim() || "A browser we can't name";
 
-export function browserOutcome(press: BrowserPress, own: boolean) {
+export function browserOutcome(press: BrowserPress) {
   const name = browserName(press.name);
   const title = name + " is signed out";
   switch (press.state) {
     case "confirmed":
       return { type: "success", title: name + " is confirmed as yours" } as const;
     case "ended":
-      if (own) return "signOut";
+      if (press.own) return "signOut";
       return {
         type: "warning",
         title,

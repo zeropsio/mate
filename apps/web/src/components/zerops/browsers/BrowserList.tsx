@@ -1,5 +1,6 @@
 import { SettingsLines } from "~/components/settings/settingsLayout";
 import { Button } from "~/components/ui/button";
+import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import type { useBrowsers } from "~/zerops/browsers";
@@ -18,7 +19,7 @@ export function BrowserList({
 }) {
   const now = useNowMs();
   const rows = browserRows(page);
-  if (page.failure || overdue || (!page.reading && rows.length === 0))
+  if (page.failure || overdue || (!page.reading && !page.empty && rows.length === 0))
     return (
       <Failure
         size="page"
@@ -29,6 +30,10 @@ export function BrowserList({
           </Button>
         }
       />
+    );
+  if (!page.reading && page.empty)
+    return (
+      <EmptyState size="row">Mate can't recognize this browser, so it isn't listed.</EmptyState>
     );
   if (rows.length === 0) return <Loading shape="area" height={168} label="Reading your browsers" />;
   return (

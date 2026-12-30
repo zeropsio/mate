@@ -21,7 +21,6 @@ export function BrowserNotices({
   close,
   windowOnly,
   signOut,
-  thisBrowser,
 }: {
   readonly reader: ReturnType<typeof useNewBrowsers>;
   readonly inSettings: boolean;
@@ -29,7 +28,6 @@ export function BrowserNotices({
   readonly close: (id: string) => void;
   readonly windowOnly: boolean;
   readonly signOut: () => Promise<void>;
-  readonly thisBrowser: (() => { id: string } | null) | undefined;
 }) {
   const { questions, own } = browserNotices(reader, inSettings, closed);
   const ownId = own?.id;
@@ -64,7 +62,7 @@ export function BrowserNotices({
   useEffect(() => {
     for (const [id, press] of presses) {
       if (handed.current.has(press)) continue;
-      const result = browserOutcome(press, press.state === "ended" && id === thisBrowser?.()?.id);
+      const result = browserOutcome(press);
       if (!result) continue;
       handed.current.add(press);
       if (result === "signOut") void signOut();
@@ -89,13 +87,13 @@ export function BrowserNotices({
         );
       said?.(id);
     }
-  }, [presses, said, signOut, thisBrowser]);
+  }, [presses, said, signOut]);
   return (
     <>
       {questions.map((question) => (
         <QuestionToast key={question.id} question={question} reader={reader} />
       ))}
-      {missingEnds(reader).map(([id, press]) => (
+      {missingEnds(reader, inSettings).map(([id, press]) => (
         <MissingEnd key={id} id={id} press={press} end={reader.end} />
       ))}
     </>

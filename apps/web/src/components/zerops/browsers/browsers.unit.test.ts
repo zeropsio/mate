@@ -1,10 +1,11 @@
 import { createElement } from "react";
+import { BrowserList } from "./BrowserList";
 import { NotificationOffer } from "./NotificationOffer";
 import { renderToStaticMarkup } from "react-dom/server";
 import { stateElement } from "~/design/mount";
 import browsers from "~/design/browsers.flow";
 import { expect, it } from "vite-plus/test";
-import { known, fresh, unproved, only, question, pressed } from "~/design/browsers.fixtures";
+import { known, fresh, unproved, only, empty, question, pressed } from "~/design/browsers.fixtures";
 import { HERE } from "~/design/notification-settings.fixtures";
 import { searchSettings } from "../../settings/settingsSearch";
 import { SETTINGS_ROOMS } from "../../settings/settingsRooms";
@@ -37,12 +38,14 @@ it("BRUI-QUESTION: A question returns on remount until HQ drops it and appears o
   expect(retry).toContain("Not me");
   expect(retry).not.toContain('disabled=""');
   const presses = new Map([[question.id, pressed("unknown")]]);
-  expect(missingEnds({ ...known, presses })).toHaveLength(0);
-  expect(missingEnds({ ...only, presses }).map(([id]) => id)).toEqual([question.id]);
+  expect(missingEnds({ ...known, presses }, false)).toHaveLength(0);
+  expect(missingEnds({ ...only, presses }, false).map(([id]) => id)).toEqual([question.id]);
   const ending = pressed("ending");
-  expect(missingEnds({ ...only, presses: new Map([[question.id, ending]]) })).toHaveLength(0);
+  expect(missingEnds({ ...only, presses: new Map([[question.id, ending]]) }, false)).toHaveLength(
+    0,
+  );
   const again = { ...ending, unsure: true as const };
-  expect(missingEnds({ ...only, presses: new Map([[question.id, again]]) })).toHaveLength(1);
+  expect(missingEnds({ ...only, presses: new Map([[question.id, again]]) }, false)).toHaveLength(1);
   expect(browserNotices({ ...known, questions: [] }, false, null).questions).toEqual([]);
 });
 
@@ -68,15 +71,15 @@ it("BRUI-STANDING: Only a standing notice refuses Escape, swipe and the close bu
 // witness: apps/web/src/components/zerops/browsers/browserDisplay.ts | case "ended": → case "unknown": case "ended":
 it("BRUI-ENDED: Not me reports sign-out only after HQ confirms it", () => {
   for (const state of ["ending", "unknown", "refused"] as const)
-    expect(browserOutcome(pressed(state), false)).toBeNull();
-  expect(browserOutcome(pressed("ended"), false)).toMatchObject({
+    expect(browserOutcome(pressed(state))).toBeNull();
+  expect(browserOutcome(pressed("ended"))).toMatchObject({
     title: "Safari on iPhone is signed out",
     timeout: 0,
   });
-  expect(browserOutcome(pressed("gone", "Already ended"), false)).toMatchObject({
+  expect(browserOutcome(pressed("gone", "Already ended"))).toMatchObject({
     description: "Already ended",
   });
-  expect(browserOutcome(pressed("confirmed"), false)).toMatchObject({
+  expect(browserOutcome(pressed("confirmed"))).toMatchObject({
     title: "Safari on iPhone is confirmed as yours",
   });
 });
@@ -111,8 +114,8 @@ it("BRUI-SIGNOUT: Signing out this browser asks first and signs out here only on
       await pending;
       expect(ended).toEqual(yes ? ["laptop"] : []);
     }
-    expect(browserOutcome(pressed("ended"), true)).toBe("signOut");
-    expect(browserOutcome(pressed("unknown"), true)).toBeNull();
+    expect(browserOutcome({ ...pressed("ended"), own: true })).toBe("signOut");
+    expect(browserOutcome({ ...pressed("unknown"), own: true })).toBeNull();
   } finally {
     unregister();
   }
@@ -168,4 +171,32 @@ it("BRUI-SETTINGS: Browsers follows Notifications in You and can be found by sea
     label: "Browsers",
     to: "/settings/browsers",
   });
+});
+
+// witness: apps/web/src/components/zerops/browsers/browserDisplay.ts | !inSettings || → false ||
+it("BRUI-RETRY: A known browser keeps its unanswered sign-out notice outside Settings and offers sign-out on its row inside", () => {
+  const presses = new Map([[question.id, pressed("unknown")]]);
+  const page = {
+    ...known,
+    questions: [],
+    rows: known.rows.map((row) => ({ ...row, known: true })),
+    presses,
+  };
+  expect(missingEnds(page, false).map(([id]) => id)).toEqual([question.id]);
+  expect(missingEnds(page, true)).toHaveLength(0);
+  expect(missingEnds({ ...page, claims: "unread" }, true)).toHaveLength(1);
+});
+
+// witness: apps/web/src/components/zerops/browsers/BrowserList.tsx | !page.empty → page.empty
+it("BRUI-EMPTY: A completed empty browser list explains the missing browser without offering a retry", () => {
+  const markup = renderToStaticMarkup(stateElement(browsers, "empty"));
+  expect(markup).not.toContain("Try again");
+  expect(markup).toContain("recognize this browser");
+  for (const page of [
+    { ...unproved, rows: [] },
+    { ...empty, failure: "Offline" },
+  ]) {
+    const failed = renderToStaticMarkup(createElement(BrowserList, { page, windowOnly: false }));
+    expect(failed).toContain("Try again");
+  }
 });

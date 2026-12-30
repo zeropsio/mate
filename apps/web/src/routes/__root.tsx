@@ -1,6 +1,5 @@
 import { BrowserNotices } from "../components/zerops/browsers/BrowserNotices";
 import { kind as browserKeyKind } from "@t3tools/client-runtime/zerops/browserKey";
-import { useOfficialHq } from "~/zerops/accountHq";
 import { useNewBrowsers } from "~/zerops/browsers";
 import { closedBrowserCode } from "~/zerops/keptSessions";
 
@@ -758,7 +757,6 @@ function BrowserStatus({ inSettings }: { readonly inSettings: boolean }) {
   const reader = useNewBrowsers();
   const [closed, close] = closedBrowserCode.useValue();
   const { signOut } = useZeropsSession();
-  const hq = useOfficialHq();
   return (
     <BrowserNotices
       reader={reader}
@@ -767,7 +765,6 @@ function BrowserStatus({ inSettings }: { readonly inSettings: boolean }) {
       close={close}
       windowOnly={browserKeyKind() === "window"}
       signOut={signOut}
-      thisBrowser={hq?.api.thisBrowser}
     />
   );
 }

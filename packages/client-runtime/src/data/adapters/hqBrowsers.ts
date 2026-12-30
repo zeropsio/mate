@@ -16,6 +16,7 @@ export type BrowserPress = {
   readonly failure: string | null;
   /** An earlier sign-out of it got no answer: the page keeps saying so while it asks again. */
   readonly unsure?: true;
+  readonly own?: true;
 };
 const signedOut = (cause: unknown): cause is HqError =>
   cause instanceof HqError &&
@@ -73,7 +74,10 @@ export function makeBrowsers({
       .derived(browserRead, orgId)
       .rows.find((row) => row.id === id);
     const act = shown ? "confirm" : "end";
+    const own =
+      act === "end" && (before?.act === "end" ? before.own : api.thisBrowser()?.id === id);
     const pressed = {
+      ...(own ? { own: true as const } : {}),
       act,
       name: row?.name ?? before?.name,
       failure: null,
@@ -145,6 +149,9 @@ export function makeBrowsers({
   };
   return {
     demand,
+    opened: () => {
+      if (!closed) reads.opened(spec);
+    },
     again: () => reads.again(spec),
     confirm: (shown: Shown) => press(shown.id, shown),
     end: (id: string) => press(id),

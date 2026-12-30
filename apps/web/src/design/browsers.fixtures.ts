@@ -1,5 +1,5 @@
 import { minutesAgo } from "./time.fixtures";
-import type { BrowserPress } from "@t3tools/client-runtime/data";
+import { browserView, type BrowserPress } from "@t3tools/client-runtime/data";
 import type { useBrowsers } from "~/zerops/browsers";
 
 const firstUsedAt = minutesAgo(9000);
@@ -33,6 +33,8 @@ export const known = {
   end: done,
   said: () => {},
   again: () => {},
+  opened: () => {},
+  empty: false,
   hasNotices: true,
   reading: false,
   failure: null,
@@ -54,6 +56,7 @@ export const unproved = {
   rows: known.rows.map((row) => ({ ...row, own: false })),
 };
 export const only = { ...known, rows: [laptop], questions: [], hasNotices: false };
+export const empty = { ...only, ...browserView({ known: false, browsers: [] }, [], null) };
 export function pressed(state: BrowserPress["state"], failure: string | null = null): BrowserPress {
   return {
     state,

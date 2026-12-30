@@ -12,7 +12,6 @@ const start: Props = {
   close: () => {},
   windowOnly: false,
   signOut: async () => {},
-  thisBrowser: () => ({ id: "laptop" }),
 };
 const own = { ...start, reader: fresh };
 const answer = (press: ReturnType<typeof pressed>, done = false) => ({

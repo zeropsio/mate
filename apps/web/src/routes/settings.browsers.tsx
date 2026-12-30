@@ -16,7 +16,10 @@ function BrowserSettings() {
     STREAM_POLICY.baselineTimeoutMs,
   );
   // HQ announces new browsers only: one taken out elsewhere is gone from here when the person comes back.
-  const { again } = page;
+  const { again, opened } = page;
+  useEffect(() => {
+    opened?.();
+  }, [opened]);
   useEffect(() => {
     if (!again) return;
     const returned = () => {

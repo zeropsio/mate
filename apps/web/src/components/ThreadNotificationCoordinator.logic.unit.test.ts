@@ -284,10 +284,16 @@ it("RPB-BROWSERRING: Only a background desktop app rings once per browser questi
   await new Promise((resolve) => setImmediate(resolve));
   await expect.poll(() => shown).toEqual(["browser:one", "browser:two"]);
   watch([], enabled);
+  await navigator.locks.request("browser:one", () => {});
   const reloaded = makeWindow(own);
   reloaded([question], enabled);
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  const available = await navigator.locks.request(
+    "browser:one",
+    { ifAvailable: true },
+    (lock) => lock !== null,
+  );
   reloaded([], enabled);
+  expect(available).toBe(true);
   expect(wordsMatch).toBe(true);
   expect(closed).toEqual(shown);
 });

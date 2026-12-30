@@ -291,3 +291,36 @@ it("AD-BROWSERNEXT: A pending confirmation excludes sign out and its late refusa
     next.close();
   }
 });
+
+// witness: packages/client-runtime/src/data/adapters/hqBrowsers.ts | api.thisBrowser()?.id === id → api.thisBrowser()?.id !== id
+it("AD-BROWSEROWN: Signing out here stays a local sign-out when the socket closes before the answer or a retry", async () => {
+  for (const lost of [false, true]) {
+    const p = page();
+    try {
+      await expect.poll(() => p.view().questions).toHaveLength(1);
+      p.state.end = async () => {
+        p.state.proved = false;
+        if (lost && p.state.ends === 1) throw new TypeError("Offline");
+      };
+      await p.host.end("here");
+      if (lost) await p.host.end("here");
+      expect(p.host.snapshot().get("here")).toMatchObject({ state: "ended", own: true });
+    } finally {
+      p.close();
+    }
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqBrowsers.ts | reads.opened(spec) → reads.demand(spec)
+it("AD-BROWSEROPEN: Opening Settings reads the list again while a pending question holds it open", async () => {
+  const p = page();
+  try {
+    await expect.poll(() => p.view().questions).toHaveLength(1);
+    p.host.demand();
+    p.host.opened();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(p.state.reads).toBe(2);
+  } finally {
+    p.close();
+  }
+});

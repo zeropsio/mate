@@ -59,7 +59,14 @@ export function browserView(
             return [{ id, name, code, key, number, firstUsedAt }];
           })
           .sort((a, b) => Date.parse(b.firstUsedAt) - Date.parse(a.firstUsedAt));
-  return { claims, rows, questions, own, hasNotices: pending.size > 0 } as const;
+  return {
+    claims,
+    rows,
+    questions,
+    own,
+    empty: live !== null && list?.browsers.length === 0,
+    hasNotices: pending.size > 0,
+  } as const;
 }
 
 export const browserRead: Projection<

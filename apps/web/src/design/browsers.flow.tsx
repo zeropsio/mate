@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { BrowserList } from "~/components/zerops/browsers/BrowserList";
-import { known, fresh, unproved, only, pressed, question } from "./browsers.fixtures";
+import { known, fresh, unproved, only, empty, pressed, question } from "./browsers.fixtures";
 import states from "./browsers.states";
 import { defineFlow } from "./mount";
 
@@ -22,6 +22,7 @@ export default defineFlow<(typeof states.states)[number], ComponentProps<typeof 
       new: { page: fresh, windowOnly: false },
       unproved: { page: unproved, windowOnly: false },
       only: { page: only, windowOnly: false },
+      empty: { page: empty, windowOnly: false },
       failed: { page: { ...unproved, rows: [], reading: true }, overdue: true, windowOnly: false },
       reading: { page: { ...unproved, rows: [], reading: true }, windowOnly: false },
       long: {
