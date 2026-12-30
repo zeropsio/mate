@@ -16,12 +16,12 @@ import {
   completeConfirmDialogClose,
 } from "~/confirmDialog";
 import {
+  askSignOut,
   canOfferBell,
   browserNotices,
   browserRows,
   missingEnds,
   browserOutcome,
-  takeOut,
   offersBell,
 } from "./browserDisplay";
 
@@ -68,16 +68,16 @@ it("BRUI-STANDING: Only a standing notice refuses Escape, swipe and the close bu
 // witness: apps/web/src/components/zerops/browsers/browserDisplay.ts | case "ended": → case "unknown": case "ended":
 it("BRUI-ENDED: Not me reports sign-out only after HQ confirms it", () => {
   for (const state of ["ending", "unknown", "refused"] as const)
-    expect(browserOutcome(pressed(state), false, [])).toBeNull();
-  expect(browserOutcome(pressed("ended"), false, [])).toMatchObject({
-    title: "Safari on iPhone is signed out here",
+    expect(browserOutcome(pressed(state), false)).toBeNull();
+  expect(browserOutcome(pressed("ended"), false)).toMatchObject({
+    title: "Safari on iPhone is signed out",
     timeout: 0,
   });
-  expect(browserOutcome(pressed("gone", "Already ended"), false, [])).toMatchObject({
+  expect(browserOutcome(pressed("gone", "Already ended"), false)).toMatchObject({
     description: "Already ended",
   });
-  expect(browserOutcome(pressed("confirmed"), false, ["Juno"])).toMatchObject({
-    title: "Safari on iPhone can give Juno work",
+  expect(browserOutcome(pressed("confirmed"), false)).toMatchObject({
+    title: "Safari on iPhone is confirmed as yours",
   });
 });
 
@@ -90,20 +90,19 @@ it("BRUI-OWN: A closed code stays closed on remount for just that browser id", (
 });
 
 // witness: apps/web/src/components/zerops/browsers/browserDisplay.ts | if (!accepted) return; → if (accepted) return;
-it("BRUI-TAKEOUT: Taking out this browser asks first and signs out here only on an ended answer", async () => {
+it("BRUI-SIGNOUT: Signing out this browser asks first and signs out here only on an ended answer", async () => {
   const unregister = registerConfirmDialogHost();
   try {
     for (const yes of [false, true]) {
       const ended: string[] = [];
-      const pending = takeOut(only.rows[0]!, true, async (id) => {
+      const pending = askSignOut(only.rows[0]!, async (id) => {
         ended.push(id);
       });
       expect(readConfirmDialogState()).toMatchObject({
         status: "confirming",
         ask: {
-          title: "Take out this browser?",
-          description:
-            "You will be signed out here. It comes back as known when you sign in again.",
+          title: "Sign out this browser?",
+          description: "You'll need to sign in again here.",
         },
       });
       expect(ended).toEqual([]);
@@ -112,25 +111,25 @@ it("BRUI-TAKEOUT: Taking out this browser asks first and signs out here only on 
       await pending;
       expect(ended).toEqual(yes ? ["laptop"] : []);
     }
-    expect(browserOutcome(pressed("ended"), true, [])).toBe("signOut");
-    expect(browserOutcome(pressed("unknown"), true, [])).toBeNull();
+    expect(browserOutcome(pressed("ended"), true)).toBe("signOut");
+    expect(browserOutcome(pressed("unknown"), true)).toBeNull();
   } finally {
     unregister();
   }
 });
 
 // witness: apps/web/src/components/zerops/browsers/browserDisplay.ts | claims === "known" → claims !== "new"
-it("BRUI-READER: Only a proved known browser can answer or take out, with the most recently used first", () => {
+it("BRUI-READER: Only a proved known browser can answer or sign out, with the most recently used first", () => {
   const page = (id: string) => renderToStaticMarkup(stateElement(browsers, id));
   expect(page("known")).toContain("Not me");
   expect(page("known")).toContain("012 345");
   expect(page("new")).toContain("012 345");
-  expect(page("only")).toContain("Take out");
+  expect(page("only")).toContain("Sign out");
   expect(page("failed")).toContain("Try again");
-  expect(page("unproved")).not.toContain("Take out");
+  expect(page("unproved")).not.toContain("Sign out");
   expect(page("unproved")).not.toContain("Not me");
   expect(page("new")).not.toContain("Not me");
-  expect(browserRows(known).map((row) => row.action)).toEqual(["compare", "take"]);
+  expect(browserRows(known).map((row) => row.action)).toEqual(["compare", "signOut"]);
   for (const reader of [fresh, unproved]) {
     expect(browserRows(reader).map((row) => row.action)).toEqual([null, null]);
     expect(browserNotices(reader, false, null).questions).toEqual([]);

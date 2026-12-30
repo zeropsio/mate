@@ -1,7 +1,7 @@
 import type { KeptSessionStorage } from "../keptSessions.ts";
 
 export const HQ_BROWSERS_KEY = "hq-browsers.v1";
-export const BROWSER_SIGNED_OUT = "This browser was signed out from another one.";
+export const BROWSER_SIGNED_OUT = "You signed this browser out from another one.";
 
 export interface BrowserStanding {
   readonly id: string;

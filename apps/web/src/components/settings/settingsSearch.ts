@@ -230,7 +230,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "browsers",
     title: SETTINGS_SECTION_LABELS["/settings/browsers"],
     to: "/settings/browsers",
-    searchTerms: ["security confirm code take out sign out"],
+    searchTerms: ["security confirm code sign out"],
   },
   {
     id: "notify-me-here",

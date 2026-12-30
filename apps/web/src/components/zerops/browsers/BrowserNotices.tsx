@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import { BrowserCode } from "~/components/ui/browser-code";
 import { noticeDoor } from "~/lib/notices";
 import type { useNewBrowsers } from "~/zerops/browsers";
-import { BrowserActions } from "./BrowserActions";
+import { Button } from "~/components/ui/button";
+import { SpinnerOver } from "~/components/ui/spinner";
 import {
   browserName,
   missingEnds,
@@ -22,7 +23,6 @@ export function BrowserNotices({
   windowOnly,
   signOut,
   thisBrowser,
-  mates,
 }: {
   readonly reader: ReturnType<typeof useNewBrowsers>;
   readonly inSettings: boolean;
@@ -31,7 +31,6 @@ export function BrowserNotices({
   readonly windowOnly: boolean;
   readonly signOut: () => Promise<void>;
   readonly thisBrowser: (() => { id: string } | null) | undefined;
-  readonly mates: readonly string[];
 }) {
   const { questions, own } = browserNotices(reader, inSettings, closed);
   const ownId = own?.id;
@@ -66,11 +65,7 @@ export function BrowserNotices({
   useEffect(() => {
     for (const [id, press] of presses) {
       if (handed.current.has(press)) continue;
-      const result = browserOutcome(
-        press,
-        press.state === "ended" && id === thisBrowser?.()?.id,
-        mates,
-      );
+      const result = browserOutcome(press, press.state === "ended" && id === thisBrowser?.()?.id);
       if (!result) continue;
       handed.current.add(press);
       if (result === "signOut") void signOut();
@@ -95,7 +90,7 @@ export function BrowserNotices({
         );
       said?.(id);
     }
-  }, [presses, said, signOut, thisBrowser, mates]);
+  }, [presses, said, signOut, thisBrowser]);
   return (
     <>
       {questions.map((question) => (
@@ -124,8 +119,20 @@ function MissingEnd({
         type: "warning",
         timeout: 0,
         data: { standing: true },
-        title: `Is ${name} signed out?`,
-        description: <BrowserActions name={name} press={press} end={() => void end?.(id)} />,
+        title: `We can't tell yet if ${name} is signed out`,
+        description: (
+          <Button
+            className="justify-self-end"
+            size="sm"
+            variant="secondary"
+            disabled={press.state === "ending"}
+            onClick={() => void end?.(id)}
+          >
+            <SpinnerOver waitsFor={press.state === "ending" ? "Signing out" : undefined}>
+              Try again
+            </SpinnerOver>
+          </Button>
+        ),
       }),
     );
     return () => {

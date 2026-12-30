@@ -4,11 +4,11 @@ import { Badge } from "~/components/ui/badge";
 import { BrowserCode } from "~/components/ui/browser-code";
 import { BrowserActions } from "./BrowserActions";
 import {
+  askSignOut,
   browserName,
   COMPARE_WORDS,
   comparison,
   ownWords,
-  takeOut,
   type browserRows,
   type Reader,
 } from "./browserDisplay";
@@ -42,8 +42,8 @@ export function BrowserRow({
       }
       description={
         <>
-          First used {first}
-          {row.own || last === first ? null : <>, last used {last}</>}
+          {row.own || last !== first ? <>First used {first}</> : null}
+          {row.own ? null : last === first ? <>Last used {last}</> : <>, last used {last}</>}
         </>
       }
       status={
@@ -58,8 +58,8 @@ export function BrowserRow({
                 : null
       }
       control={
-        row.action === "take" && end ? (
-          <BrowserActions name={name} press={press} end={() => void takeOut(row, row.only, end)} />
+        row.action === "signOut" && end ? (
+          <BrowserActions name={name} press={press} end={() => void askSignOut(row, end)} />
         ) : null
       }
     >

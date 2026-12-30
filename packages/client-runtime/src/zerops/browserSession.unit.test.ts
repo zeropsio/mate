@@ -266,7 +266,7 @@ it("ZV-BROWSEREND: Two refused calls and a closed socket end one unnamed session
       reason: {
         kind: "refused",
         code: "browser_signed_out",
-        message: "This browser was signed out from another one.",
+        message: "You signed this browser out from another one.",
       },
     });
   expect(p.doors).toEqual([[false, false]]);

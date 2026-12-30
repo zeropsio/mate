@@ -38,24 +38,21 @@ export function browserRows({
   questions,
 }: Pick<Page, "claims" | "rows" | "questions">) {
   const known = claims === "known";
-  const only = rows.filter((row) => row.known).length === 1;
   return rows
     .toSorted((a, b) => Date.parse(b.lastUsedAt) - Date.parse(a.lastUsedAt))
     .map((row) => {
       const question = questions.find((q) => q.id === row.id);
-      const action = !known ? null : row.known ? "take" : question ? "compare" : null;
-      return { ...row, question, action, only };
+      const action = !known ? null : row.known ? "signOut" : question ? "compare" : null;
+      return { ...row, question, action };
     });
 }
 
-export async function takeOut(row: Row, only: boolean, end: NonNullable<Page["end"]>) {
+export async function askSignOut(row: Row, end: NonNullable<Page["end"]>) {
   if (row.own) {
     const accepted = await askConfirm({
-      title: "Take out this browser?",
-      description:
-        "You will be signed out here." +
-        (only ? " It comes back as known when you sign in again." : ""),
-      confirm: "Take out",
+      title: "Sign out this browser?",
+      description: "You'll need to sign in again here.",
+      confirm: "Sign out",
       tone: "destructive",
     });
     if (!accepted) return;
@@ -65,21 +62,19 @@ export async function takeOut(row: Row, only: boolean, end: NonNullable<Page["en
 
 export const browserName = (name: string | undefined) => name?.trim() || "A browser we can't name";
 
-export function browserOutcome(press: BrowserPress, own: boolean, mates: readonly string[]) {
+export function browserOutcome(press: BrowserPress, own: boolean) {
   const name = browserName(press.name);
-  const title = name + " is signed out here";
+  const title = name + " is signed out";
   switch (press.state) {
     case "confirmed":
-      return {
-        type: "success",
-        title: name + " can give " + (mates.length === 1 ? mates[0] : "your Mates") + " work",
-      } as const;
+      return { type: "success", title: name + " is confirmed as yours" } as const;
     case "ended":
       if (own) return "signOut";
       return {
         type: "warning",
         title,
-        description: "Change your password at Zerops, it could sign in again.",
+        description:
+          "If it wasn't you, somebody knows your password. Change it at Zerops, or they can sign in again.",
         timeout: 0,
       } as const;
     case "gone":

@@ -11,7 +11,7 @@ export function BrowserActions({
 }: {
   readonly name: string;
   readonly press: BrowserPress | undefined;
-  /** Present where its code can be compared; otherwise it can only be taken out. */
+  /** Present where its code can be compared; otherwise it can only be signed out. */
   readonly confirm?: (() => void) | undefined;
   readonly end: () => void;
 }) {
@@ -39,13 +39,13 @@ export function BrowserActions({
           </>
         ) : (
           <Button
-            aria-label={`Take out ${name}`}
+            aria-label={`Sign out ${name}`}
             size="sm"
             variant="secondary"
             disabled={waiting}
             onClick={end}
           >
-            <SpinnerOver waitsFor={ending ? "Taking out" : undefined}>Take out</SpinnerOver>
+            <SpinnerOver waitsFor={ending ? "Signing out" : undefined}>Sign out</SpinnerOver>
           </Button>
         )}
       </span>

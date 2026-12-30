@@ -101,7 +101,7 @@ import { RouteGateView } from "./-routeGate";
 import { staleChunkRecovery } from "../lib/staleChunk";
 import { installMateDiagnostics } from "~/zerops/diagnostics";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
-import { useZeropsMate, useZeropsMateDirectory } from "~/zerops/useZeropsMates";
+import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 import { validatePipelineSearch } from "~/zerops/pipelineSearch";
 import { PipelineDialogHost } from "~/components/zerops/pipeline/PipelineDialogHost";
@@ -759,7 +759,6 @@ function BrowserStatus({ inSettings }: { readonly inSettings: boolean }) {
   const [closed, close] = closedBrowserCode.useValue();
   const { signOut } = useZeropsSession();
   const hq = useOfficialHq();
-  const mates = useZeropsMateDirectory();
   return (
     <BrowserNotices
       reader={reader}
@@ -769,7 +768,6 @@ function BrowserStatus({ inSettings }: { readonly inSettings: boolean }) {
       windowOnly={browserKeyKind() === "window"}
       signOut={signOut}
       thisBrowser={hq?.api.thisBrowser}
-      mates={Array.from(mates.values()).flatMap((mate) => (mate ? [mate.name] : []))}
     />
   );
 }

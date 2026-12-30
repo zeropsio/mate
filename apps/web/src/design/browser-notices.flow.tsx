@@ -13,7 +13,6 @@ const start: Props = {
   windowOnly: false,
   signOut: async () => {},
   thisBrowser: () => ({ id: "laptop" }),
-  mates: ["Juno"],
 };
 const own = { ...start, reader: fresh };
 const answer = (press: ReturnType<typeof pressed>, done = false) => ({
