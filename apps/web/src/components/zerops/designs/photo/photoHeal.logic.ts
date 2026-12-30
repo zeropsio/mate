@@ -1,0 +1,228 @@
+/**
+ * Healing: the place a stroke covered takes its texture from a source (chosen, or found nearby)
+ * and its light and colour from its own edge, by a seamless blend: the source plus a membrane that
+ * is smooth inside and meets the difference between the place and the source all along its edge
+ * (a Laplace equation, solved by relaxation from a coarse start).
+ *
+ * The found source is the offset, near the place, whose ring of pixels around it looks most like
+ * the place's own ring, colours and their gradients both, so an edge running through the place is
+ * continued from a stretch of the same edge rather than smeared. Pure; it runs in a worker.
+ */
+
+export interface HealInput {
+  /** The region around the place, straight RGBA. */
+  readonly pixels: Uint8Array;
+  readonly w: number;
+  readonly h: number;
+  /** The place to heal, 0…255 a pixel (its soft edge is kept as a soft edge). */
+  readonly mask: Uint8Array;
+  /** Where to take from, as an offset; none: found. */
+  readonly source?: { readonly dx: number; readonly dy: number };
+}
+
+export interface HealOutput {
+  readonly pixels: Uint8Array;
+  readonly source: { readonly dx: number; readonly dy: number };
+}
+
+/** How far around the place a found source may lie, in the place's own radius. */
+const SEARCH_FROM = 1.1;
+const SEARCH_TO = 4;
+
+export function heal({ pixels, w, h, mask, source }: HealInput): HealOutput {
+  const n = w * h;
+  const hole = new Uint8Array(n);
+  let x0 = w,
+    y0 = h,
+    x1 = -1,
+    y1 = -1;
+  for (let i = 0; i < n; i++)
+    if (mask[i]! > 0) {
+      hole[i] = 1;
+      const x = i % w,
+        y = (i / w) | 0;
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }
+  if (x1 < 0) return { pixels: pixels.slice(), source: source ?? { dx: 0, dy: 0 } };
+  // The ring: pixels just outside the place, three deep.
+  const ring: Array<number> = [];
+  for (let y = Math.max(0, y0 - 3); y <= Math.min(h - 1, y1 + 3); y++)
+    for (let x = Math.max(0, x0 - 3); x <= Math.min(w - 1, x1 + 3); x++) {
+      const i = y * w + x;
+      if (hole[i]) continue;
+      let near = false;
+      for (let dy = -3; dy <= 3 && !near; dy++)
+        for (let dx = -3; dx <= 3 && !near; dx++) {
+          const xx = x + dx,
+            yy = y + dy;
+          if (xx >= 0 && yy >= 0 && xx < w && yy < h && hole[yy * w + xx]) near = true;
+        }
+      if (near) ring.push(i);
+    }
+  const lum = new Float32Array(n);
+  for (let i = 0; i < n; i++)
+    lum[i] = 0.299 * pixels[i * 4]! + 0.587 * pixels[i * 4 + 1]! + 0.114 * pixels[i * 4 + 2]!;
+  const inside = (x: number, y: number) => x >= 1 && y >= 1 && x < w - 1 && y < h - 1;
+  // A source offset must keep the whole place and its ring inside the region and off the place.
+  const fits = (dx: number, dy: number) => {
+    if (!inside(x0 - 3 + dx, y0 - 3 + dy) || !inside(x1 + 3 + dx, y1 + 3 + dy)) return false;
+    for (let y = y0; y <= y1; y += 2)
+      for (let x = x0; x <= x1; x += 2)
+        if (hole[y * w + x] && hole[(y + dy) * w + x + dx]) return false;
+    return true;
+  };
+  const score = (dx: number, dy: number) => {
+    let s = 0;
+    const o = dy * w + dx;
+    for (const i of ring) {
+      const j = i + o;
+      for (let c = 0; c < 3; c++) {
+        const d = pixels[i * 4 + c]! - pixels[j * 4 + c]!;
+        s += d * d;
+      }
+      // Gradients: an edge must run the same way in the source.
+      const gx = lum[i + 1]! - lum[i - 1]! - (lum[j + 1]! - lum[j - 1]!);
+      const gy = lum[i + w]! - lum[i - w]! - (lum[j + w]! - lum[j - w]!);
+      s += 2 * (gx * gx + gy * gy);
+    }
+    return s / Math.max(1, ring.length);
+  };
+  let pick = source;
+  if (!pick) {
+    const r = Math.max(4, Math.max(x1 - x0, y1 - y0) / 2 + 1);
+    let best = Infinity;
+    let at = { dx: 0, dy: 0 };
+    for (let k = 0; k <= 8; k++) {
+      const dist = r * (SEARCH_FROM + ((SEARCH_TO - SEARCH_FROM) * k) / 8);
+      const steps = Math.max(16, Math.round((2 * Math.PI * dist) / Math.max(2, r / 3)));
+      for (let a = 0; a < steps; a++) {
+        const dx = Math.round(dist * Math.cos((2 * Math.PI * a) / steps));
+        const dy = Math.round(dist * Math.sin((2 * Math.PI * a) / steps));
+        if (!fits(dx, dy)) continue;
+        const s = score(dx, dy);
+        if (s < best) {
+          best = s;
+          at = { dx, dy };
+        }
+      }
+    }
+    // Then pixel by pixel around the best one.
+    for (
+      let step = Math.max(1, Math.round(r / 6));
+      step >= 1;
+      step = step === 1 ? 0 : Math.max(1, step >> 1)
+    ) {
+      let moved = true;
+      while (moved) {
+        moved = false;
+        for (const [ex, ey] of [
+          [step, 0],
+          [-step, 0],
+          [0, step],
+          [0, -step],
+        ] as const) {
+          const dx = at.dx + ex,
+            dy = at.dy + ey;
+          if (!fits(dx, dy)) continue;
+          const s = score(dx, dy);
+          if (s < best) {
+            best = s;
+            at = { dx, dy };
+            moved = true;
+          }
+        }
+      }
+    }
+    pick = at;
+  }
+  const { dx, dy } = pick;
+  const o = dy * w + dx;
+  // The membrane, per channel: zero-free boundary = place − source on the ring's first pixel.
+  // The membrane's box: the place and four pixels round it, so every grid it is solved on has an edge.
+  const bx = Math.max(0, x0 - 4),
+    by = Math.max(0, y0 - 4);
+  const bw = Math.min(w, x1 + 5) - bx,
+    bh = Math.min(h, y1 + 5) - by;
+  const out = pixels.slice();
+  const cell = (x: number, y: number) => (y - by) * bw + (x - bx);
+  const free = new Uint8Array(bw * bh);
+  for (let y = y0; y <= y1; y++)
+    for (let x = x0; x <= x1; x++) if (hole[y * w + x]) free[cell(x, y)] = 1;
+  for (let c = 0; c < 3; c++) {
+    const m = new Float32Array(bw * bh);
+    let sum = 0,
+      count = 0;
+    for (let y = by; y < by + bh; y++)
+      for (let x = bx; x < bx + bw; x++) {
+        const i = y * w + x;
+        if (free[cell(x, y)]) continue;
+        const v = pixels[i * 4 + c]! - pixels[(i + o) * 4 + c]!;
+        m[cell(x, y)] = v;
+        sum += v;
+        count++;
+      }
+    const mean = count ? sum / count : 0;
+    for (let k = 0; k < m.length; k++) if (free[k]) m[k] = mean;
+    relax(m, free, bw, bh);
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const i = y * w + x;
+        if (!hole[i]) continue;
+        const healed = pixels[(i + o) * 4 + c]! + m[cell(x, y)]!;
+        const a = mask[i]! / 255;
+        out[i * 4 + c] = Math.max(
+          0,
+          Math.min(255, Math.round(pixels[i * 4 + c]! * (1 - a) + healed * a)),
+        );
+      }
+  }
+  return { pixels: out, source: pick };
+}
+
+/** Laplace inside `free`, the rest fixed: coarse grids first, then over-relaxation at full size. */
+function relax(m: Float32Array, free: Uint8Array, w: number, h: number): void {
+  if (w > 12 && h > 12) {
+    // Half size: average what is fixed, solve there, and start from it.
+    const hw = Math.ceil(w / 2),
+      hh = Math.ceil(h / 2);
+    const cm = new Float32Array(hw * hh);
+    const cf = new Uint8Array(hw * hh);
+    for (let y = 0; y < hh; y++)
+      for (let x = 0; x < hw; x++) {
+        let s = 0,
+          k = 0,
+          anyFree = false;
+        for (let yy = 2 * y; yy < Math.min(h, 2 * y + 2); yy++)
+          for (let xx = 2 * x; xx < Math.min(w, 2 * x + 2); xx++) {
+            if (free[yy * w + xx]) anyFree = true;
+            else {
+              s += m[yy * w + xx]!;
+              k++;
+            }
+          }
+        // A coarse cell is fixed only when all of it is.
+        cf[y * hw + x] = anyFree ? 1 : 0;
+        cm[y * hw + x] = k ? s / k : 0;
+      }
+    let any = 0;
+    for (let i = 0; i < cf.length; i++) any += cf[i]!;
+    if (any > 0 && any < cf.length) {
+      relax(cm, cf, hw, hh);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++)
+          if (free[y * w + x]) m[y * w + x] = cm[(y >> 1) * hw + (x >> 1)]!;
+    }
+  }
+  const omega = 1.8;
+  for (let it = 0; it < 60; it++)
+    for (let y = 1; y < h - 1; y++)
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        if (!free[i]) continue;
+        const avg = (m[i - 1]! + m[i + 1]! + m[i - w]! + m[i + w]!) / 4;
+        m[i] = m[i]! + omega * (avg - m[i]!);
+      }
+}
