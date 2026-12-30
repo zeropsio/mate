@@ -50,7 +50,7 @@ function closingWords(one: ComputerView, mateName: string): string {
   const { levelEnding, levelUnkept, ran, system } = one.computer;
   if (levelEnding === true) return "What it ran there before is still ending.";
   if (levelUnkept === true) {
-    return `${sentenceCase(YOURS[system])} couldn't save that, so a restart may let ${mateName} run programs again. It keeps trying.`;
+    return `${sentenceCase(YOURS[system])} couldn't save that. It keeps trying; after a restart, check here what holds.`;
   }
   return ran === true
     ? "What it ran there before may have left something running, and what it changed stays."

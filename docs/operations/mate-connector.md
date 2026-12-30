@@ -13,8 +13,8 @@ because a Mate's container cannot build it.
   another certificate. The page then says why the Mac asks once more, until it is allowed.
 - **Stop Sharing in the Mac's menu bar is a no to all of it**: it turns seeing and using apps off and ends what goes on
   in them, until the person turns it on again, which asks them on the Mac. The no holds first, and only then is anything
-  written or told. The yes is a file `apps-allowed` beside the settings (`host/allowed.ts`), so no file means no. If
-  the disk refuses its removal, the page says so and the program tries again every minute. Apps that do not start on
+  written or told. The yes is part of `allowed.json` (`host/allowed.ts`). If
+  the disk refuses the no, the page says so and the program tries again every minute. Apps that do not start on
   an allowed Mac (`app-hands` did not start) are such a no too: a Mac never turns them on unasked after
   the page said off.
 - **A Mac has one app and one service**, however many projects it is connected to. macOS starts the app, the app
@@ -78,7 +78,7 @@ because a Mate's container cannot build it.
   hour, once nothing runs, is open or is being copied there.
 - **Only the connector goes through that way.** It reaches one address, the Mate's; the person's own programs reach
   none of the project's services by it. That stays the Zerops VPN's work.
-- **The person chooses what the Mate may do, and their computer keeps the choice** (`host/level.ts`): exchange files,
+- **The person chooses what the Mate may do, and their computer keeps the choice** (`host/allowed.ts`): exchange files,
   use programs, files and accounts, and on a Mac see and use apps. The choice lies beside the settings, outside the
   Mate's folder, and the program reads it before each run, open and press. A garbled or missing yes is a no.
 - **More is allowed only with Return in that computer's own terminal** (`host/connect.ts`), and the yes is kept with who and
@@ -87,11 +87,15 @@ because a Mate's container cannot build it.
   Lowering ends what runs first.
 - **A computer is lent for this work or always** (`host/loan.ts`). The line carries what the person chose; one without
   it asks in the terminal. _This work_ ends two hours after the Mate's last work there, a day after the yes at the
-  latest, sleep included. The computer counts it and keeps it in `loan.json` beside its settings, one for each project;
-  where the clock was moved, the sooner end holds. An unreadable record counts as over.
-- **One Return is one file** (`chosen.json`), which the program's next start takes: first what it takes away and the
-  loan before it, then what it gives, and it lends last. Where the disk refuses any of it, nothing is lent until the
-  person lends it again.
+  latest, sleep included. The computer counts it and notes the last work in `loan-used.json`, one for each project;
+  where the clock was moved, the sooner end holds. An unreadable choice counts as over. The first work of a loan does
+  not begin where it can't be noted.
+- **What was said is the state: one file, `allowed.json`**, with the level, apps, the yes and the loan. It is replaced
+  whole by one rename and read before each act, so a Return is saved whole or changes nothing, and the terminal says
+  which. Less from the page or the sign holds in memory at once; where the disk refuses it, the program writes its Stop
+  instead, so it starts again stopped. A computer from before goes by its older files until anything is chosen there;
+  the first `allowed.json` ends them. An older connector started after that finds none of them and exchanges files
+  only; once it ran, the newer one starts with nothing lent, for a person could only take away there.
 - **The end of a loan takes away only the right to begin**, at the same door as Stop. What runs finishes and its result
   waits there; the connection, its key and its place in the list stay. Lending again is done at that computer: its sign,
   `mate-connector lend`, or a line from the page. The Mate can only make a loan shorter (`lend-less`).

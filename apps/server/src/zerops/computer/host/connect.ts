@@ -12,9 +12,9 @@ import * as NodeFS from "node:fs";
 import * as NodeProcess from "node:process";
 import * as NodeTty from "node:tty";
 
-import type { ZeropsComputerLevel, ZeropsComputerSystem } from "@t3tools/contracts";
+import type { ZeropsComputerSystem } from "@t3tools/contracts";
 
-import type { Chosen } from "./level.ts";
+import type { Rights } from "./before.ts";
 import { LOAN_MOST_MS, type LoanKind, whenOf } from "./loan.ts";
 import { mateAddress } from "./way.ts";
 
@@ -71,21 +71,17 @@ export const readConnecting = (words: ReadonlyArray<string>): Connecting | undef
 };
 
 /** What this computer allows before the line; nothing on one that is not connected. */
-export interface Allows {
-  readonly level: ZeropsComputerLevel;
-  readonly apps: boolean;
-}
+export type Allows = Pick<Rights, "level" | "apps">;
 
-/** What the line chooses, and whether that is more than the person allowed here before. One that still `waits` is replaced. */
+/** What the line chooses, and whether that is more than the person allowed here before. */
 export const chosenBy = (
   choice: Connecting["choice"],
   now: Allows | undefined,
-  waits: boolean,
-): { readonly chosen?: Omit<Chosen, "yes">; readonly asks: boolean } => {
+): { readonly chosen?: Allows; readonly asks: boolean } => {
   if (choice === undefined && now !== undefined) return { asks: false };
   const level = choice === "files" ? "files" : "programs";
   const apps = choice === "apps";
-  if (!waits && now?.level === level && now.apps === apps) return { asks: false };
+  if (now?.level === level && now.apps === apps) return { asks: false };
   return {
     chosen: { level, apps },
     asks: level === "programs" && (now?.level !== "programs" || (apps && !now.apps)),

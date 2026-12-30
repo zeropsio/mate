@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off
 /**
  * The Mate's folder on this computer: copies of its directories, files brought back, and what its
- * work made there. It runs as a process of its own, in the reach the person gave (`level.ts`):
+ * work made there. It runs as a process of its own, in the reach the person gave (`allowed.ts`):
  *
  * - `plain`, only files: no link is made, sent or gone through, so nothing outside the folder is
  *   read or changed, whatever system this is. The same hold as below stands behind that where it can.

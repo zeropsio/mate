@@ -157,12 +157,15 @@ export const signPart = ({
   return {
     who,
     title: sentence(level === "programs" && apps ? `${title}, and its apps` : title),
-    line:
+    // All that an older connector shows of it, where that one has the sign.
+    line: [
       doing.length === 0
         ? (away ?? "Nothing running.")
         : doing.length === 1
-          ? `Now: ${short(doing[0]!.label)}`
-          : `${doing.length} things running`,
+          ? `Now: ${short(doing[0]!.label)}.`
+          : `${doing.length} things running.`,
+      ...(loan.kind === "work" ? [`${lentWords(loan, system, now)[0]}.`] : []),
+    ].join(" "),
     lines: [
       ...(doing.length === 0 ? [away ?? "Nothing running."] : doingLines(doing, now)),
       ...lentWords(loan, system, now),
@@ -192,9 +195,6 @@ const read = <A>(file: string): A | undefined => {
 };
 
 export const writePart = (root: string, part: SignPart): void => put(partFile(root), part);
-/** Whether the program that runs there knows loans, by what it wrote last. */
-export const saysLoan = (root: string): boolean =>
-  read<SignPart>(partFile(root))?.lines !== undefined;
 export const press = (root: string, pressed: PressedHere): void => put(pressedFile(root), pressed);
 
 const isPressed = (value: unknown): value is PressedHere => {

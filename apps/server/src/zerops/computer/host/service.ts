@@ -16,7 +16,7 @@ import * as NodePath from "node:path";
 
 import type { ZeropsComputerSystem } from "@t3tools/contracts";
 
-import { allowedIn } from "./allowed.ts";
+import { allowedIn, GOES_BY_IT } from "./allowed.ts";
 import { NO_DEBUGGER } from "./confine.ts";
 import { APP_ID, APP_NAME, forgetPermissions, launcher, placeApp, removeApp } from "./macApp.ts";
 import { anyRuns } from "./runs.ts";
@@ -42,7 +42,7 @@ export const writePid = (root: string, name: "run" | "supervise") => {
   const file = NodePath.join(root, `${name}.pid`);
   // Whole or not at all: a full disk leaves the one before it.
   const mark = () => {
-    NodeFS.writeFileSync(`${file}.new`, `${process.pid} ${Date.now()}`);
+    NodeFS.writeFileSync(`${file}.new`, `${process.pid} ${Date.now()} ${GOES_BY_IT}`);
     NodeFS.renameSync(`${file}.new`, file);
   };
   mark();
@@ -281,8 +281,8 @@ const bringNewest = (service: Service): string => {
   const { app, asksAgain } = placeApp(
     () => anyWork(folder),
     () => {
-      const allowed = connectedIn(folder).some((project) =>
-        allowedIn(NodePath.join(folder, project)),
+      const allowed = connectedIn(folder).some(
+        (project) => allowedIn(NodePath.join(folder, project)).apps,
       );
       if (allowed) NodeFS.writeFileSync(`${asksAgainFile(service.root)}.new`, "");
     },

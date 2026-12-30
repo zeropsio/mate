@@ -17,9 +17,9 @@ export interface Settings {
   readonly workspace: string;
   /** The person's own search path when they pasted the line: a service gets almost none. */
   readonly path: string;
-  /** This computer asks its person what the Mate may do (`level.ts`); absent on one from before. */
+  /** This computer asks its person what the Mate may do (`allowed.ts`); absent on one from before. */
   readonly levels?: boolean;
-  /** It asks its person for how long, too (`loan.ts`); absent on one from before. */
+  /** It asks its person for how long, too (`allowed.ts`); absent on one from before. */
   readonly loans?: boolean;
   /** The Mate as the person knew it when they pasted the line; absent from before levels. */
   readonly who?: string;

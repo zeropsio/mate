@@ -2,10 +2,9 @@
 /**
  * For how long the Mate may use this computer. `always` holds until the person ends it; `work` ends two
  * hours after the Mate's last work here, a day after the yes at the latest, and the computer's sleep
- * counts. Only the person at this computer lends (`loan.json`); from elsewhere a loan only gets shorter.
- * What is noted of it stands beside (`loan-used.json`), from the yes on: where that is lost, two hours
- * count from the yes. Its end takes away the right to begin something, never the connection or what
- * runs. What cannot be read is over, so an emptied file ends it where the disk takes nothing more.
+ * counts. Who lends and what holds is `allowed.ts`; this counts it. What is noted of it stands beside
+ * (`loan-used.json`), from the yes on: where that is lost, two hours count from the yes. Its end takes
+ * away the right to begin something, never the connection or what runs.
  *
  * @module computer/host/loan
  */
@@ -14,7 +13,8 @@ import * as NodePath from "node:path";
 
 import type { ZeropsComputerLoan } from "@t3tools/contracts";
 
-import { readSettings, writeSettings } from "./settings.ts";
+import { wordsOf } from "./before.ts";
+import type { NextStart } from "./stop.ts";
 
 export const LOAN_QUIET_MS = 2 * 3_600_000;
 export const LOAN_MOST_MS = 24 * 3_600_000;
@@ -39,76 +39,39 @@ interface Used {
   readonly over?: number | undefined;
 }
 
-const fileOf = (root: string) => NodePath.join(root, "loan.json");
 const usedFile = (root: string) => NodePath.join(root, "loan-used.json");
 
-const wordsIn = (file: string): string | undefined => {
-  try {
-    return NodeFS.readFileSync(file, "utf8");
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT" ? undefined : "";
-  }
-};
-export const loanOf = (words: string | undefined): Loan | undefined => {
-  try {
-    const { kind, by, at } = JSON.parse(words ?? "") as Partial<Loan>;
-    const known = kind === "work" || kind === "always";
-    return known && typeof by === "string" && typeof at === "number" ? { kind, by, at } : undefined;
-  } catch {
-    return undefined;
-  }
+export const loanOf = (said: unknown): Loan | undefined => {
+  const { kind, by, at } = (said ?? {}) as Partial<Loan>;
+  const known = kind === "work" || kind === "always";
+  return known && typeof by === "string" && typeof at === "number" ? { kind, by, at } : undefined;
 };
 const usedOf = (root: string, of: number): Used | undefined => {
   try {
-    const used = JSON.parse(wordsIn(usedFile(root)) ?? "") as Used;
+    const used = JSON.parse(wordsOf(usedFile(root)) ?? "") as Used;
     return used.of === of && typeof used.seen === "number" ? used : undefined;
   } catch {
     return undefined;
   }
 };
-/** Whether this computer's person is asked for how long; one from before them is lent always. */
-export const asksHowLong = (root: string): boolean => {
-  try {
-    return readSettings(root).loans === true;
-  } catch {
-    return true;
-  }
-};
-
-const put = (file: string, value: unknown) => {
-  NodeFS.writeFileSync(`${file}.new`, JSON.stringify(value), { mode: 0o600 });
+const put = (file: string, words: string) => {
+  NodeFS.writeFileSync(`${file}.new`, words, { mode: 0o600 });
   NodeFS.renameSync(`${file}.new`, file);
 };
-const askFromNowOn = (root: string) => {
-  const settings = readSettings(root);
-  if (settings.loans !== true) writeSettings(root, { ...settings, loans: true });
-};
 
-/** Lends it from now on, whole or not at all. Where the disk refuses it, whoever meant less ends what held. */
-export const lend = (root: string, loan: Loan): void => {
-  NodeFS.writeFileSync(`${fileOf(root)}.new`, JSON.stringify(loan), { mode: 0o600 });
-  askFromNowOn(root);
-  if (loan.kind === "work") {
-    put(usedFile(root), { of: loan.at, seen: loan.at, back: 0 } satisfies Used);
-  }
-  NodeFS.renameSync(`${fileOf(root)}.new`, fileOf(root));
-};
-
-/** A full disk still empties a file, and one that can't be written may still go. */
-const empty = (file: string) => {
-  try {
-    NodeFS.writeFileSync(file, "", { mode: 0o600 });
-  } catch {
-    NodeFS.rmSync(file, { force: true });
-  }
-};
-/** Ends what was lent, at once and for every later start; throws where the disk refuses even that. */
-export const endLoan = (root: string): void => {
-  empty(fileOf(root));
-  if (wordsIn(fileOf(root)) === undefined) askFromNowOn(root);
+/** Notes that a loan said at `at` begins with no work yet; gives what puts back what was noted before. */
+export const beginNote = (root: string, at: number): (() => void) => {
+  if (usedOf(root, at) !== undefined) return () => {};
+  const before = wordsOf(usedFile(root));
+  put(usedFile(root), JSON.stringify({ of: at, seen: at, back: 0 } satisfies Used));
+  return () => {
+    if (before !== undefined) put(usedFile(root), before);
+  };
 };
 
 export interface LoanOptions {
+  /** What the person said last; nothing where that cannot be read, `before` where nobody was asked. */
+  readonly said: () => Loan | "before" | undefined;
   /** Something of the Mate's goes on here now. */
   readonly works?: () => boolean;
   readonly wall?: () => number;
@@ -116,8 +79,8 @@ export interface LoanOptions {
   readonly steady?: () => number;
   /** Someone else's look at it: only the program itself notes. */
   readonly notes?: boolean;
-  /** What was said last could not be kept, so the one on the disk lends nothing. */
-  readonly lost?: boolean;
+  /** Hears whether work here is noted nowhere, so that a restart would count from too late. */
+  readonly nextStart?: Pick<NextStart, "lacks">;
 }
 
 const UNREAD: Loan = { kind: "work", by: "", at: 0 };
@@ -126,22 +89,24 @@ const BEFORE: Loan = { kind: "always", by: "", at: 0 };
 export const makeLoan = (
   root: string,
   {
+    said,
     works = () => false,
     wall = Date.now,
     steady = () => performance.now(),
     notes = true,
-    lost = false,
-  }: LoanOptions = {},
+    nextStart,
+  }: LoanOptions,
 ) => {
-  let read: string | undefined | null = null;
+  let read: string | undefined;
   let loan = UNREAD;
   let last: number | undefined;
   /** When it ended; 0 where nobody knows. */
   let over: number | undefined;
   let back = 0;
   let notedAt = 0;
-  /** A shortening the disk refuses holds in memory until it takes it. */
-  let unkept = false;
+  /** Its first work began, and the disk took no note of it. */
+  let unnoted = false;
+  let refused = false;
   let seen = { wall: wall(), steady: steady() };
 
   /** The time since the yes never goes back: a clock set back moves the end with it. */
@@ -156,25 +121,27 @@ export const makeLoan = (
     notedAt = now;
     if (!notes) return true;
     try {
-      put(usedFile(root), { of: loan.at, last, seen: now, back, over } satisfies Used);
-      return true;
+      const used: Used = { of: loan.at, last, seen: now, back, over };
+      put(usedFile(root), JSON.stringify(used));
+      unnoted = false;
     } catch (error) {
       console.error(error);
       return false;
     }
+    nextStart?.lacks("work", false);
+    return true;
   };
-  const take = (words: string | undefined) => {
-    read = words;
-    unkept = false;
+  const take = (found: Loan | "before" | undefined) => {
     last = over = undefined;
     back = 0;
-    const found = loanOf(words);
+    unnoted = false;
+    if (notes) nextStart?.lacks("work", false);
     if (found === undefined) {
-      loan = words === undefined && !asksHowLong(root) ? BEFORE : UNREAD;
-      if (loan === UNREAD) over = 0;
+      loan = UNREAD;
+      over = 0;
       return;
     }
-    loan = found;
+    loan = found === "before" ? BEFORE : found;
     if (loan.kind === "always") return;
     const now = wall();
     const used = usedOf(root, loan.at);
@@ -185,20 +152,13 @@ export const makeLoan = (
     // Its note is lost, and with it when the Mate worked last.
     else last = loan.at;
   };
-  const work = (now: number) => {
-    const first = last === undefined;
-    last = now;
-    if (!first || note(now)) return;
-    // A restart that knows of no work would leave it the whole day; one that finds no note does not.
-    try {
-      empty(usedFile(root));
-    } catch (error) {
-      console.error(error);
-    }
-  };
   const look = (): number => {
-    const words = wordsIn(fileOf(root));
-    if (words !== read) take(words);
+    const found = said();
+    const words = JSON.stringify(found) ?? "";
+    if (words !== read) {
+      read = words;
+      take(found);
+    }
     const now = clock();
     if (loan.kind === "always" || over !== undefined) return now;
     const most = loan.at + LOAN_MOST_MS;
@@ -207,34 +167,18 @@ export const makeLoan = (
     if (now >= ends) {
       over = ends;
       note(now);
-    } else if (works()) work(now);
+    } else if (works()) {
+      const first = last === undefined;
+      last = now;
+      // It goes on already, so what cannot be noted is for the next start to know.
+      if ((first || unnoted) && !note(now)) {
+        unnoted = true;
+        nextStart?.lacks("work", true);
+      }
+    }
     if (over === undefined && now - notedAt >= NOTE_EVERY_MS) note(now);
     return now;
   };
-  const keep = () => {
-    try {
-      lend(root, loan);
-      read = wordsIn(fileOf(root));
-      unkept = false;
-      note(wall());
-    } catch (error) {
-      console.error(error);
-      unkept = true;
-      // Less holds here until the disk takes it, and nothing after a restart.
-      try {
-        endLoan(root);
-      } catch (refused) {
-        console.error(refused);
-      }
-      read = wordsIn(fileOf(root));
-    }
-  };
-
-  if (lost) {
-    // Until the person lends it anew, which is another one on the disk.
-    read = wordsIn(fileOf(root));
-    over = 0;
-  }
   look();
   return {
     /** Whether the Mate may begin something here now. */
@@ -242,11 +186,24 @@ export const makeLoan = (
       look();
       return over === undefined;
     },
-    /** The Mate just did something here. */
-    worked: () => {
+    /**
+     * The Mate is about to do something here. Says no where it is the first of this loan and the disk takes
+     * no note of it: a restart would then lend the whole day for two hours, so it does not begin.
+     */
+    works: (): boolean => {
       const now = look();
-      if (over === undefined && loan.kind === "work") work(now);
+      refused = false;
+      if (over !== undefined) return false;
+      if (loan.kind === "always") return true;
+      const first = last === undefined;
+      last = now;
+      if (!first || note(now)) return true;
+      last = undefined;
+      refused = true;
+      return false;
     },
+    /** Whether what the Mate was refused last was that first work. */
+    unnoted: () => refused,
     /** As the page and the sign say it: none of it changes while it holds. */
     now: (): ZeropsComputerLoan => {
       look();
@@ -258,26 +215,9 @@ export const makeLoan = (
         ...(over === undefined ? {} : { over: Math.max(0, over - back) }),
       };
     },
-    /** From always to this work, and never longer; says whether the next start knows it too. */
-    shorten: (): boolean => {
-      look();
-      if (loan.kind === "work") return !unkept;
-      loan = { kind: "work", by: loan.by, at: wall() };
-      last = over = undefined;
-      back = 0;
-      keep();
-      return !unkept;
-    },
-    settle: () => {
-      if (unkept) keep();
-    },
-    unkept: () => unkept,
   };
 };
 export type LoanHere = ReturnType<typeof makeLoan>;
-
-/** The yes as it stands on the disk, to see whether another one came meanwhile. */
-export const loanWords = (root: string): string | undefined => wordsIn(fileOf(root));
 
 const clockOf = (at: number): string => {
   const time = new Date(at);

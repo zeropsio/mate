@@ -1074,7 +1074,7 @@ export function useAppsAsk(one: ComputerView, onAct: ComputerAct) {
     one.presence === "away"
       ? "Can't change it while it's away."
       : apps === "off" && appsOffUnkept === true
-        ? `Off, but ${yours} couldn't save that, so a restart may turn it on again. It tries again every minute.`
+        ? `Off, but ${yours} couldn't save that. It tries again every minute; after a restart, check here what holds.`
         : apps === "off"
           ? `Off. ${yours.charAt(0).toUpperCase()}${yours.slice(1)} asks you before it turns on. ${YOUR_APPS}`
           : apps === "asking"

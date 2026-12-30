@@ -23,6 +23,7 @@ import { ADDED_BY_HAND, askToAllow } from "@t3tools/shared/macAccess";
 import {
   END,
   ENDED_HERE_WORDS,
+  UNNOTED_WORDS,
   ERR,
   IN_USE_EXIT,
   NOT_ALLOWED_EXIT,
@@ -274,8 +275,10 @@ export interface AppsOptions {
   readonly untouched?: () => Promise<number | undefined>;
   /** Why nothing may be begun here now, in words for the Mate: the person's Stop, or a loan that is over. */
   readonly closed: () => string | undefined;
-  /** Keeps the person's answer. */
-  readonly keep: (allowed: boolean) => void;
+  /** Whether the Mate's work was refused last because the computer could not note when it begins. */
+  readonly unnoted?: () => boolean;
+  /** Keeps the person's answer; says whether it holds, which a yes the disk refuses does not. */
+  readonly keep: (allowed: boolean) => boolean;
   readonly changed: () => void;
   /** macOS withholds nothing. */
   readonly granted: () => void;
@@ -480,8 +483,7 @@ export const makeApps = (options: AppsOptions) => {
       say("asking");
       const yes = await ask(mate);
       if (mine !== turn) return;
-      if (!yes) return turnOff();
-      options.keep(true);
+      if (!yes || !options.keep(true)) return turnOff();
     }
     await bringUp(mine, true);
   };
@@ -552,11 +554,13 @@ export const makeApps = (options: AppsOptions) => {
     return isFront((await output("/usr/bin/lsappinfo", ["info", front])).stdout, name);
   };
 
+  /** Why it is not the Mate's turn though nothing holds here: the person ended that work, or it was not noted. */
+  const notBegun = () => (options.unnoted?.() ? UNNOTED_WORDS : ENDED_HERE_WORDS);
   const closedWords = () => options.closed() ?? STOPPED_WORDS;
   /** What a Stop cut answers as ended; what the loan's end did not let begin was only refused. */
   const closedCode = () => (closedWords() === OVER_WORDS ? NOT_ALLOWED_EXIT : STOPPED_CODE);
   const refusedNow = (may: () => boolean, notStopped: () => boolean): string | undefined =>
-    notStopped() ? (refused() ?? (may() ? undefined : ENDED_HERE_WORDS)) : closedWords();
+    notStopped() ? (refused() ?? (may() ? undefined : notBegun())) : closedWords();
 
   /** Opens an app, or a page in one, and says why where it did not. */
   const openApp = async (
@@ -948,7 +952,7 @@ export const makeApps = (options: AppsOptions) => {
         options.screen.done(drove);
       }
       if (!notStopped()) return finish(to, closedCode(), closedWords());
-      if (!may()) return finish(to, NOT_ALLOWED_EXIT, refused() ?? ENDED_HERE_WORDS);
+      if (!may()) return finish(to, NOT_ALLOWED_EXIT, refused() ?? notBegun());
       if (failed === undefined) return finish(to, 0);
       const { at, code, why } = failed;
       const left = steps.length - at - 1;

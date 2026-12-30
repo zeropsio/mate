@@ -23,7 +23,6 @@ import { misplaced } from "./host/beside.ts";
 import { confine, macProfile } from "./host/confine.ts";
 import { copyName } from "./copyName.ts";
 import { filesOf, newestMade, plan, receive, wanted } from "./host/files.ts";
-import { allowedIn, makeAllowed } from "./host/allowed.ts";
 import { ruleIn } from "./host/macApp.ts";
 import { placeTools, toolsIn } from "./host/macTools.ts";
 import { labelOf, makeRuns, powershellFile, upTo } from "./host/runs.ts";
@@ -38,7 +37,7 @@ import {
   withheldIn,
   workOver,
 } from "./host/apps.ts";
-import { readSettings, writeSettings } from "./host/settings.ts";
+import { writeSettings } from "./host/settings.ts";
 import { makeStop } from "./host/stop.ts";
 import { makeWhole, throughStreamer } from "./host/window.ts";
 import {
@@ -422,39 +421,6 @@ it("YC-COPYLINK: A folder that takes the place of a link comes whole; breaks: th
     expect(await plan(folder, "app", [inV1, cased])).toEqual([cased.to]);
   }));
 
-// witness: apps/server/src/zerops/computer/host/allowed.ts | unkept = allowedIn(root) || waiting.unkept(); → unkept = false;
-it("YC-ANSWER: A yes to apps from before is carried over once, a no takes it off the disk, and one the disk refuses is said and tried again; breaks: the person is asked again after an update, or what they switched off is on again after a restart", () =>
-  withFolder(async (folder) => {
-    const before = {
-      project: "P1",
-      host: "zcp",
-      id: kept.id,
-      claim: false,
-      workspace: folder,
-      path: "/bin",
-    };
-    writeSettings(folder, { ...before, apps: true });
-    const allowed = makeAllowed(folder);
-    expect([allowed.now(), makeAllowed(folder).now()]).toEqual([true, true]);
-    expect(readSettings(folder)).toEqual(before);
-    // A line pasted at the same moment wrote the old answer back.
-    writeSettings(folder, { ...before, apps: true });
-    allowed.set(false);
-    expect([allowed.now(), allowed.unkept(), allowedIn(folder)]).toEqual([false, false, false]);
-    expect(readSettings(folder)).toEqual(before);
-    // A folder in the file's place refuses the removal, as a locked disk does.
-    allowed.set(true);
-    const file = NodePath.join(folder, "apps-allowed");
-    NodeFS.rmSync(file);
-    NodeFS.mkdirSync(NodePath.join(file, "in"), { recursive: true });
-    allowed.set(false);
-    expect([allowed.now(), allowed.unkept()]).toEqual([false, true]);
-    NodeFS.rmSync(NodePath.join(file, "in"), { recursive: true });
-    NodeFS.rmdirSync(file);
-    allowed.settle();
-    expect([allowed.now(), allowed.unkept(), allowedIn(folder)]).toEqual([false, false, false]);
-  }));
-
 // witness: apps/server/src/zerops/computer/client.ts | // A full disk: whoever takes the computer away must not wait for room. → throw new Error("no room");
 it("YC-SHUTOUT: A computer taken away is shut out even when the Mate cannot write down why; breaks: on a full disk the Mate's next owner still runs commands on the last one's Mac", () =>
   withFolder(async (folder) => {
@@ -716,7 +682,7 @@ it("YC-NOTSTARTED: Apps that do not start on an allowed Mac are off until the pe
         screen: { take: async () => true, done: () => {}, driven: () => 0 },
         goAhead: makeGoAhead(),
         closed: () => undefined,
-        keep: (allowed) => answers.push(allowed),
+        keep: (allowed) => answers.push(allowed) > 0,
         changed: () => {
           if (apps.state().apps === "off") resolve();
         },
@@ -1082,6 +1048,17 @@ it("YC-TOLDOVER: The Mate is told that a loan is over, that nothing was ended by
   });
   expect(text).toContain("lent it to you for a time and that is over");
   expect(text).toContain("goes on");
+  // It is this Mate's still: zcp reads the end from the member, where one that nobody knows is 0.
+  for (const at of [5, 0]) {
+    const ended = reported(
+      { id: "mac", computer: { ...over, loan: { ...over.loan, over: at } } },
+      true,
+    );
+    const { computers } = JSON.parse(JSON.stringify({ computers: [ended] }));
+    expect([computers[0].here, computers[0].loan.over]).toEqual([true, at]);
+    expect(renderComputerStatus({ connect, computers: [ended] }).exitCode).toBe(0);
+  }
+  expect(reported({ id: "mac", computer }, true).loan?.over).toBeUndefined();
 });
 
 // witness: apps/server/src/zerops/computer/host/beside.ts | priority <= BACKGROUND_PRIORITY !== background → priority > BACKGROUND_PRIORITY

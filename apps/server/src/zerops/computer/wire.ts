@@ -10,7 +10,7 @@
  *
  * The two ends may be of different releases, either of them the older one, so what they say only grows:
  * a field or a route is added, never given another meaning. A computer connected before levels
- * (`host/level.ts`) takes the program of its Mate (`PUT /program`); every other one gets it from our own
+ * (`host/allowed.ts`) takes the program of its Mate (`PUT /program`); every other one gets it from our own
  * address (`host/update.ts`) and only says what the Mate offered, so that an older Mate is content.
  *
  * @module computer/wire
@@ -160,6 +160,10 @@ export const STOPPED_WORDS =
 /** How the Mate is told that the person lent this computer for a time, and that is over. */
 export const OVER_WORDS =
   "The person lent you this computer for a time, and that is over. It stays connected and nothing was deleted; what you still run there goes on, and its result waits for you. Do not try again: ask them to lend it to you again, which they do at that computer.";
+
+/** The first work of a loan whose hour the computer could not note: a restart would lend it for longer. */
+export const UNNOTED_WORDS =
+  "That computer couldn't save when your work there began, so nothing started. Its disk may be full: tell the person, and try again once there is room.";
 
 /** How the Mate is told that the person ended one thing there, and nothing more. */
 export const ENDED_HERE_WORDS =

@@ -33,7 +33,7 @@ it("YS-SIGNWORDS: The sign says what the Mate may do here, what it runs, and tha
   );
   const doing = [{ label: "Using Numbers", startedAt: run.startedAt }, run];
   expect(signPart({ ...facts, doing })).toMatchObject({
-    line: "2 things running",
+    line: "2 things running.",
     lines: [
       "Now: Using Numbers, since 09:05",
       "Now: npm test, since 09:05",
@@ -60,6 +60,10 @@ it("YS-SIGNLOAN: The sign says until when the Mate may use the computer, that it
     "Nothing running.",
     "For this work, until tomorrow 14:20 at the latest",
   ]);
+  // An older connector that has the sign for them all draws this alone.
+  expect(signPart(lent).line).toBe(
+    "Nothing running. For this work, until tomorrow 14:20 at the latest.",
+  );
   const over = { ...lent, loan: { kind: "work", until, over: today } };
   expect(signPart({ ...over, doing: [run] })).toMatchObject({
     title: "Juno (project shop)'s work here is over since 16:40",
@@ -92,7 +96,7 @@ const folderOf = (projects: Readonly<Record<string, string>>) => {
   return folder;
 };
 
-// witness: apps/server/src/zerops/computer/host/sign.ts | act === "go-on" && waiting.length > 1 → act === ""
+// witness: apps/server/src/zerops/computer/host/sign.ts | if (waiting.length > 1) { → if (waiting.length > 99) {
 it("YS-GOONONE: In a terminal only the Mate that is named goes on; breaks: a person lets one go on and every other one they stopped works again", async () => {
   const folder = folderOf({ P1: "", P2: "" });
   const pressed = (project: string) =>
@@ -132,7 +136,7 @@ it("YS-COMMANDSTAYS: The command takes the place of one from before loans and is
   expect(commandIsOurs("#!/bin/sh\n# Another's\n")).toBe(false);
 });
 
-// witness: apps/server/src/zerops/computer/host/sign.ts | holder !== undefined && → true &&
+// witness: apps/server/src/zerops/computer/host/sign.ts | if (stood && !lives) → if (stood)
 it("YS-SIGNBACK: A program that starts again takes the sign its last one left, and never one that lives has; breaks: after an update the menu bar has no sign and no Stop until the Mac restarts", () => {
   const folder = folderOf({ P1: "", P2: "" });
   const lock = NodePath.join(folder, "sign.lock");

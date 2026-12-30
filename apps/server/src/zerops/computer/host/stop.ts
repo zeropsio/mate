@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalConsole:off
 /**
  * The one answer to whether the Mate may do anything on this computer now: neither the person's Stop nor
  * the end of the loan (`loan.ts`) holds. Both cut what lives by the link; only Stop ends what runs. Stop holds in
@@ -39,10 +39,57 @@ const HERE = " here";
 /** An answer on its way to the Mate. */
 interface Lent {
   readonly close: (code: number) => void;
+  /** Asked at each piece whether it may still leave this computer. */
+  write?: (...piece: never[]) => boolean;
   readonly on: (event: "close", gone: () => void) => unknown;
 }
 
-export const makeStop = (root: string, loan?: Pick<LoanHere, "open">) => {
+/** Not the person's Stop: what this program could not save. */
+const UNSAVED = " unsaved";
+/**
+ * Has the next start begin stopped, for as long as the disk lacks something that start would have to know:
+ * another file, so it often still goes where the first did not. It never touches the person's own Stop,
+ * and the next start takes it for one: only a person lets the Mate go on after it.
+ */
+export const makeNextStart = (root: string) => {
+  const lacks = new Set<string>();
+  /** What it wrote itself: one an earlier start left stays the person's to end. */
+  let wrote: string | undefined;
+  const hold = () => {
+    if (lacks.size === 0 || stoppedIn(root) !== undefined) return;
+    wrote = `${Date.now()}${UNSAVED}`;
+    try {
+      NodeFS.writeFileSync(fileOf(root), wrote);
+    } catch (error) {
+      console.error(error);
+    }
+  };
+  return {
+    /** Tried again each time it is said. */
+    lacks: (what: string, now: boolean) => {
+      if (now) {
+        lacks.add(what);
+        return hold();
+      }
+      if (!lacks.delete(what) || lacks.size > 0) return;
+      try {
+        if (wrote !== undefined && wordsIn(root) === wrote)
+          NodeFS.rmSync(fileOf(root), { force: true });
+      } catch (error) {
+        // It stays stopped then, which is no more than the person allowed.
+        console.error(error);
+      }
+    },
+    hold,
+  };
+};
+export type NextStart = ReturnType<typeof makeNextStart>;
+
+export const makeStop = (
+  root: string,
+  loan?: Pick<LoanHere, "open">,
+  nextStart?: Pick<NextStart, "hold">,
+) => {
   let held = stoppedIn(root);
   /** Pressed at this computer itself. */
   let here = wordsIn(root)?.endsWith(HERE) === true;
@@ -74,6 +121,14 @@ export const makeStop = (root: string, loan?: Pick<LoanHere, "open">) => {
     lend: (one: Lent, overStop = false) => {
       const kept = overStop ? read : lent;
       kept.add(one);
+      const write = one.write?.bind(one);
+      if (write !== undefined) {
+        one.write = (...piece) => {
+          if (isLent()) return write(...piece);
+          one.close(NodeHttp2.constants.NGHTTP2_INTERNAL_ERROR);
+          return false;
+        };
+      }
       one.on("close", () => kept.delete(one));
     },
     /** Something of the Mate's is on its way here. */
@@ -97,7 +152,7 @@ export const makeStop = (root: string, loan?: Pick<LoanHere, "open">) => {
         return true;
       } catch {
         // A full disk still makes the file, which is enough.
-        return stoppedIn(root) !== undefined;
+        return wordsIn(root)?.endsWith(UNSAVED) === false;
       }
     },
     /** Lets it go on after the Stop named; why not, where it does not. */
@@ -110,6 +165,7 @@ export const makeStop = (root: string, loan?: Pick<LoanHere, "open">) => {
         return NOT_KEPT;
       }
       held = undefined;
+      nextStart?.hold();
       return undefined;
     },
   };

@@ -566,12 +566,12 @@ const FILES_ONLY_OLD =
   "The connector there can't do this yet. Paste the line on that computer again, with only files.";
 const FILES_ONLY_LEFT = "Your Mate can start nothing there now, but something has not ended yet.";
 const FILES_ONLY_UNSAVED =
-  "Only files now, but the computer couldn't save that, so a restart may bring programs back. Its disk may be full.";
+  "Only files now, but the computer couldn't save that. Its disk may be full: after a restart, check here what holds.";
 const LEND_LESS_UNKNOWN = "The computer did not answer, so it may still be lent always. Try again.";
 const LEND_LESS_OLD =
   "The connector there can't do this yet. It updates itself once nothing runs there; then try again.";
 const LEND_LESS_UNSAVED =
-  "Only for this work now, but the computer couldn't save that, so a restart may lend it always again. Its disk may be full.";
+  "Only for this work now, but the computer couldn't save that. Its disk may be full: after a restart, check here what holds.";
 const GO_ON_UNKNOWN = "The computer did not answer. Try again.";
 /** Under a computer that is to get a way of its own. */
 const MOVE_UNKNOWN = "The computer did not answer, so nothing changed. Try again.";
