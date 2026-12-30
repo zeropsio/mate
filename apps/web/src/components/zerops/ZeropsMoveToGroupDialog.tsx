@@ -29,6 +29,7 @@ import {
   initialMoveForm,
   moveReview,
   moveRolesFor,
+  movesNothing,
   resolveMoveMembership,
   roleWithin,
   validateMoveForm,
@@ -96,8 +97,19 @@ function ZeropsMoveToGroupForm({
     membership.role !== (currentRole ?? "dev");
   const destination =
     target === "new" ? newGroupName.trim() : choices.apps.find((app) => app.id === target)?.name;
-  const review = membership && moveReview(membership, destination, name, offers, live);
+  // A Mate that can only stay a Mate is asked no role, nor told of roles it cannot take.
+  const roles = moveRolesFor(choices, target);
+  const asksRole =
+    offers === undefined ||
+    roles.some((entry) => entry !== "dev") ||
+    (currentRole ?? "dev") !== "dev";
+  const stays =
+    membership !== undefined &&
+    movesNothing(membership, { groupId: currentGroupId, role: currentRole });
+  const review =
+    membership && !stays ? moveReview(membership, destination, name, offers, live) : undefined;
   const canSubmit =
+    !stays &&
     !review?.reading &&
     !pending &&
     !reading &&
@@ -183,7 +195,7 @@ function ZeropsMoveToGroupForm({
             ) : null}
           </div>
 
-          {target === "none" ? null : (
+          {target === "none" || !asksRole ? null : (
             <div className="space-y-2">
               <span className="text-body">Role</span>
               <RadioGroup
@@ -196,7 +208,7 @@ function ZeropsMoveToGroupForm({
                 }}
                 value={role}
               >
-                {moveRolesFor(choices, target).map((entry) => (
+                {roles.map((entry) => (
                   <RadioCard
                     align="center"
                     key={entry}
@@ -212,7 +224,7 @@ function ZeropsMoveToGroupForm({
               ) : null}
             </div>
           )}
-          {(choices.refused ?? [])
+          {(asksRole ? (choices.refused ?? []) : [])
             .filter(
               (entry) =>
                 entry.appId === target || !choices.apps.some((app) => app.id === entry.appId),
@@ -226,18 +238,19 @@ function ZeropsMoveToGroupForm({
           <p className="text-body">
             You can move it only within this organization: its container can't go to another one.
           </p>
-          {membership !== undefined ? (
+          {membership !== undefined && !stays ? (
             <div className="space-y-2 text-body" data-zerops-surface="move-review">
               <p>
                 {target === "none"
                   ? `${name} leaves its project and remains available as an ungrouped Mate.`
-                  : `${name} becomes ${environmentRoleLabel(role || undefined) ?? role} in ${destination}.`}
+                  : !asksRole
+                    ? `${name} moves to ${destination}.`
+                    : `${name} becomes ${environmentRoleLabel(role || undefined) ?? role} in ${destination}.`}
               </p>
               <p>
                 Its container stays in place. Its conversations and change history stay with {name}.
                 Open changes stay with their repository.
               </p>
-              {review?.line ? <p className="wrap-anywhere">{review.line}</p> : null}
               {changesRole ? (
                 <>
                   <p>
@@ -264,6 +277,15 @@ function ZeropsMoveToGroupForm({
         </div>
       </DialogPanel>
 
+      {/* What Move also creates stays in sight beside it, however long the list of projects. */}
+      {review?.line ? (
+        <p
+          className="shrink-0 border-t px-6 py-4 text-body wrap-anywhere"
+          data-zerops-surface="move-services"
+        >
+          {review.line}
+        </p>
+      ) : null}
       <DialogFooter>
         <Button onClick={onCancel} type="button" variant="ghost">
           Cancel

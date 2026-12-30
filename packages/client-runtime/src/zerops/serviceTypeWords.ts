@@ -27,6 +27,8 @@ export const RUNTIME_WORDS: Readonly<Record<string, string>> = {
   ruby: "Ruby app",
   rust: "Rust app",
   static: "Static site",
+  swarm: "Container pool",
+  "swarm-vm": "Container pool",
   ubuntu: "Container",
 };
 
@@ -66,9 +68,9 @@ export function serviceTypeWords(serviceType: string): string {
   const type = typeWord(serviceType) ?? serviceType;
   const words = MANAGED_WORDS[type]?.words ?? RUNTIME_WORDS[type] ?? type;
   const version = serviceType.split("@")[1]?.trim();
-  return version === undefined || version === "" || version === "latest"
-    ? words
-    : `${words} ${version}`;
+  // A pool's version is the platform's own, never a choice of the app's.
+  const unsaid = version === undefined || version === "" || version === "latest";
+  return unsaid || type.startsWith("swarm") ? words : `${words} ${version}`;
 }
 
 /**

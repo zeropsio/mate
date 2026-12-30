@@ -756,6 +756,21 @@ it("SNM38: A verb the Mate's ⋯ holds now (HQ has not said, or a press runs) st
   );
 });
 
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |       ...entry(offers.move, "Change project…"), →
+it("SNM-MENU-MOVE: A Mate page's ⋯ offers Change project after Hand over; breaks: a person whose Mate already has a project finds no way to move it", () => {
+  const menu = matePageMenu(
+    matePageOffers([
+      { id: "assign", label: "Hand over" },
+      { id: "move", label: "Change project or role" },
+      { id: "delete", label: "Delete" },
+    ]),
+  );
+  expect(menu.map((group) => group.map((one) => one.label))).toEqual([
+    ["Hand over…", "Change project…"],
+    ["Delete…"],
+  ]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts |       until: activity.limit.resetsAt ?? undefined, →       until: undefined,
 it("SNM-LIMITED: A Mate at its usage limit reads limited with when it resumes on every surface that reads its status, even while its last turn still reads working; breaks: a Mate the provider refused reads as working, or limited with no time it goes on", () => {
   const resetsAt = "2026-12-12T23:00:00.000Z";

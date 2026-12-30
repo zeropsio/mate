@@ -137,6 +137,7 @@ export function matePageOffers<Action extends OfferedAction>(
     face: action("face"),
     stop: action("stop"),
     handOver: action("assign") ?? action("again-handover"),
+    move: action("move"),
     // Whether the Mate rings the reader, a colleague's too.
     bell: action("bell"),
     delete: action("delete"),
@@ -225,13 +226,13 @@ export type MatePageMenuGroup<Action> = ReadonlyArray<{
 
 /**
  * The Mate page's ⋯ (`MateState.verbs` through `mateMenuOffers`): Restart and Stop, which its menu
- * offers only while it runs; then Rename, Change face and Hand over; then whether it notifies the reader; then its
+ * offers only while it runs; then Rename, Change face, Hand over and Change project; then whether it notifies the reader; then its
  * main's preview's presses; then Delete. A verb held now is drawn and not pressable, saying why where it knows; a group with none is left out, and no group draws no ⋯.
  */
 export function matePageMenu<Action extends OfferedAction>(
   offers: Pick<
     ReturnType<typeof matePageOffers<Action>>,
-    "restart" | "stop" | "rename" | "face" | "handOver" | "delete"
+    "restart" | "stop" | "rename" | "face" | "handOver" | "move" | "delete"
   > & { readonly bell?: Action | undefined; readonly stage?: ReadonlyArray<Action> },
 ): ReadonlyArray<MatePageMenuGroup<Action>> {
   const entry = (action: Action | undefined, label: string, destructive = false) =>
@@ -246,6 +247,7 @@ export function matePageMenu<Action extends OfferedAction>(
       ...readable(offers.rename, "Rename…"),
       ...readable(offers.face, "Change face…"),
       ...entry(offers.handOver, "Hand over…"),
+      ...entry(offers.move, "Change project…"),
     ],
     entry(offers.bell, offers.bell?.label ?? "Notifications"),
     (offers.stage ?? []).flatMap((action) => entry(action, action.label ?? action.id)),

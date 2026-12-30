@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { HqMateServiceAsk } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
-import { mateServiceAsks } from "./mateServiceAsks.ts";
+import { mateServiceAsks, serviceName } from "./mateServiceAsks.ts";
 
 const decodeAsk = Schema.decodeUnknownSync(HqMateServiceAsk);
 const cache = {
@@ -75,4 +75,9 @@ it("ZV-ASKIDS: Both presses cover only unanswered ids, then Create covers declin
   expect(ask([busy])).toMatchObject({ state: "creating", badge: "Creating worker" });
   expect(ask([busy])?.create).toBeUndefined();
   expect(ask([])).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/serviceTypeWords.ts | return unsaid || type.startsWith("swarm") → return unsaid
+it('ZV-POOLWORDS: A pool reads as a container pool with no version; breaks: a person is asked to allow "apppool (swarm 1)"', () => {
+  expect(serviceName({ hostname: "apppool", type: "swarm@1" })).toBe("apppool (Container pool)");
 });

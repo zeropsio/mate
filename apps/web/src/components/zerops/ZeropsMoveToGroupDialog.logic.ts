@@ -201,6 +201,22 @@ export function resolveMoveMembership(
   return { kind: "group", appId: form.target, role: form.role };
 }
 
+/** Whether the choice leaves the project where it is and as what it is, so there is nothing to move. */
+export function movesNothing(
+  membership: MoveMembership,
+  current: {
+    readonly groupId: string | undefined;
+    readonly role: ZeropsEnvironmentRole | undefined;
+  },
+): boolean {
+  if (membership.kind === "none") return current.groupId === undefined;
+  return (
+    membership.kind === "group" &&
+    membership.appId === current.groupId &&
+    membership.role === (current.role ?? "dev")
+  );
+}
+
 export function moveReview(
   membership: MoveMembership,
   destination: string | undefined,

@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { moveMateFixtures } from "../../design/move-mate.fixtures.ts";
-import { moveReview } from "./ZeropsMoveToGroupDialog.logic.ts";
+import { movesNothing, moveReview } from "./ZeropsMoveToGroupDialog.logic.ts";
 
 const { one, two, unknown } = moveMateFixtures;
 const group = { kind: "group", appId: "app", role: "dev" } as const;
@@ -18,6 +18,15 @@ it("MN-MOVENEEDS: Move lists only services missing by hostname and says who bill
   expect(
     moveReview(group, "Shop", "Lark", { app: [one.offers.app[1]] }, one.live).line,
   ).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/ZeropsMoveToGroupDialog.logic.ts | membership.appId === current.groupId && → true &&
+it("MN-MOVESTAYS: The project a Mate is in already is nothing to move to, another one or leaving is; breaks: Move is pressable on the project it opens on, or is held on every other", () => {
+  const here = { groupId: "app", role: "dev" } as const;
+  expect(movesNothing(group, here)).toBe(true);
+  expect(movesNothing({ ...group, appId: "other" }, here)).toBe(false);
+  expect(movesNothing({ kind: "none" }, here)).toBe(false);
+  expect(movesNothing(group, { groupId: undefined, role: undefined })).toBe(false);
 });
 
 // witness: apps/web/src/components/zerops/ZeropsMoveToGroupDialog.logic.ts | !live.live → false
