@@ -15,7 +15,7 @@ import { stateElement } from "~/design/mount";
 import access from "~/design/project-access.flow";
 import { accessRecovery } from "~/design/project-access.fixtures";
 
-// witness: apps/web/src/components/settingsNext/access/AccessView.tsx | busy={activeChanges.has(one.person.userId)} → busy={false}
+// witness: apps/web/src/components/settingsNext/access/AccessView.tsx |   const word = busy ? "Saving…" : person !== null && face.pending ? "Invited" : note; →   const word = person !== null && face.pending ? "Invited" : note;
 it("SNX-ACCESS-WAIT: While a person's access change waits, only their chip says it is saving.", () => {
   const page = document.createElement("div");
   page.innerHTML = renderToStaticMarkup(stateElement(access, "recovery"));
