@@ -4171,7 +4171,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     }
                     className={cn(
                       "flex shrink-0 flex-nowrap items-center justify-end gap-2",
-                      boardOffered && "max-sm:flex-1",
+                      // The mode chip gives up its words before a button leaves the box.
+                      boardOffered && "max-sm:min-w-0 max-sm:flex-1",
                     )}
                   >
                     {showMobilePendingAnswerActions ? null : addButton}
