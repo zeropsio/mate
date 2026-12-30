@@ -1684,7 +1684,7 @@ function appOnMain(column: number): EvidenceFixture<AppBarStageProps> {
       open: "appOnMain",
       appOnMain: (
         <MateMainPreview
-          form="menu"
+          form="pop"
           groupId={MATE_LINKS.groupId}
           mateProjectId={MATE_LINKS.mateProjectId}
         />

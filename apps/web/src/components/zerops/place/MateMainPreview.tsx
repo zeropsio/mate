@@ -3,8 +3,8 @@
  * everything merged, which it builds each change on top of. Its own page draws it as a row of its
  * top card (`form="row"`): a dot for how it stands, one line (what it is while it runs all of it,
  * how many changes it lacks with its Update, or what is wrong) and its app's buttons at the row's
- * end. Its card's door opens it as a pop (`form="pop"`), and the Mate's menu holds the pop as its
- * second level (`form="menu"`): the same answer with its tiles, then one press to the Mate's work.
+ * end. The Mate's menu holds it as a pop at its second level (`form="pop"`): the same answer with its
+ * tiles, then one press to the Mate's work.
  * A press that leads elsewhere (a tile, its tasks) closes the pop or menu holding it
  * (`LeaveDialogContext`).
  */
@@ -248,7 +248,7 @@ export function MateMainPreview({
 }: {
   readonly groupId: string;
   readonly mateProjectId: string;
-  readonly form: "pop" | "menu" | "row";
+  readonly form: "pop" | "row";
 }) {
   const orgId = useAccountOrgId();
   const key = useMemo(

@@ -6,7 +6,6 @@ import { PageRows } from "~/components/settingsNext/pageRows";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import { ProjectMateRow } from "~/components/zerops/project/ProjectMateRow";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
-import { PageRows } from "~/components/settingsNext/pageRows";
 
 import { MATE_LINKS, mateLinksFixtures } from "./mate-links.fixtures";
 import { defineFlow } from "./mount";

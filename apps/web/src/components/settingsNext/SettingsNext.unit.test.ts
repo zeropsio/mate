@@ -61,7 +61,7 @@ it("SNP4: On a Mate's settings page the pill names that Mate, not the project's 
   expect(finch.here).toContain("Harbor shop");
 });
 
-// witness: apps/web/src/components/settingsNext/PageTop.tsx | return <PageHeader actions={press} back={back} tag={by} title={name} />; → return <PageHeader actions={press} tag={by} title={name} />;
+// witness: apps/web/src/components/settingsNext/PageTop.tsx | <PageHeader actions={press} back={back} tag={by} title={name} /> → <PageHeader actions={press} tag={by} title={name} />
 it("SNP5: The project page is a signpost with no title row: no title, no Board press, no trail, no tab row and no way back; a page opened from it carries one press back to the project, on its own line.", async () => {
   const head = (container: HTMLElement) => {
     const surface = container.querySelector('[data-zerops-surface="project-settings-next"]');

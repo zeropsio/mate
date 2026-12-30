@@ -7,11 +7,9 @@ import { MateMainPreview } from "./MateMainPreview";
 export function MateSitesOpen({
   groupId,
   mateProjectId,
-  form,
 }: {
   readonly groupId: string;
   readonly mateProjectId: string;
-  readonly form: "pop" | "menu";
 }) {
-  return <MateMainPreview form={form} groupId={groupId} mateProjectId={mateProjectId} />;
+  return <MateMainPreview form="pop" groupId={groupId} mateProjectId={mateProjectId} />;
 }

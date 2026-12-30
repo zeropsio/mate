@@ -945,7 +945,7 @@ export function MateAppBar({
         onSettings={settings === null ? null : () => void navigate(settings)}
         appOnMain={
           groupId === null || mate.projectId === undefined ? null : (
-            <MateMainPreviewPop form="menu" groupId={groupId} mateProjectId={mate.projectId} />
+            <MateMainPreviewPop groupId={groupId} mateProjectId={mate.projectId} />
           )
         }
         // In a crewmate's conversation the person stands on none of the three: the Mate's part
