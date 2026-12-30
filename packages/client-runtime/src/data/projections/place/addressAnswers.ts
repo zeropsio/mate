@@ -83,6 +83,7 @@ export function serviceAnswers(
   switch (serviceRunsCode(runtime.status, version)) {
     case "running":
       return "serves";
+    case "stopping":
     case "stopped":
       return "stopped";
     case "empty":

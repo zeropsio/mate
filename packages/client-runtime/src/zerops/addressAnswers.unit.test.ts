@@ -10,7 +10,7 @@ import {
   previewStageRead,
   runtimeRead,
 } from "./__fixtures__/addressFacts.ts";
-import { answersOf } from "../data/projections/place/addressAnswers.ts";
+import { answersOf, isOpen } from "../data/projections/place/addressAnswers.ts";
 import {
   appAddresses,
   mateAddressSites,
@@ -107,6 +107,21 @@ it("ZV458: An active runtime with no app version is empty.", () => {
     "empty",
     "empty",
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | case "stopping": →
+it("ZV-STOPPING: A Preview, Stage or Production address stays closed while its service is stopping, even with a live route.", () => {
+  for (const { address, runtime } of [
+    ...runtimeAddresses,
+    { address: { ...preview, place: "main" }, runtime: previewStageRead.runtime },
+  ] as const) {
+    const answers = answersOf(address, {
+      ...emptyInput,
+      services: { [address.projectId]: [{ ...runtime, status: "STOPPING" }] },
+    });
+    expect(isOpen({ place: address.place, state: "live", answers }), address.place).toBe(false);
+    expect(answers, address.place).toBe("stopped");
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/platformStatus.ts |   STOPPED: "stopped", →   STOPPED: "empty",
