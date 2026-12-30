@@ -50,6 +50,9 @@ export const LazyDesignStandIn = appLazy(() =>
 export const MatePersonaPanel = appLazy(() =>
   import("./persona/PersonaPanel").then((module) => ({ default: module.PersonaPanel })),
 );
+export const LazyMateAccessSelect = appLazy(() =>
+  import("./chat/accessChoices").then((module) => ({ default: module.MateAccessSelect })),
+);
 export const VaultPanelContainer = appLazy(() =>
   import("./zerops/vault/VaultPanelContainer").then((module) => ({
     default: module.VaultPanelContainer,

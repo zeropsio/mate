@@ -11,15 +11,7 @@
 import type { RuntimeMode } from "@t3tools/contracts";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
-import {
-  ChevronDownIcon,
-  LockIcon,
-  LockOpenIcon,
-  PenLineIcon,
-  SparklesIcon,
-  ZapIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronDownIcon, ZapIcon } from "lucide-react";
 import { memo, type ReactNode, useState } from "react";
 
 import { Button } from "../ui/button";
@@ -27,41 +19,13 @@ import { cn } from "~/lib/utils";
 import { Row } from "../ui/row";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { Text } from "../ui/text";
+import { accessChoice, AccessPopup } from "./accessChoices";
 import { type EffortOption, EffortScale, ModeToggle } from "./EffortScale";
 import { useTraitsControls } from "./TraitsPicker";
-import { Text } from "~/components/ui/text";
-import type { MateAccess } from "~/zerops/useMateRunsAs";
 
 /** What the traits are read from and written to: the model, the prompt, the draft. */
 export type ComposerTraitsInput = Parameters<typeof useTraitsControls>[0];
-
-const COMPOSER_ACCESS: Record<
-  RuntimeMode,
-  { readonly label: string; readonly description: string; readonly icon: LucideIcon }
-> = {
-  "approval-required": {
-    label: "Supervised",
-    description: "Ask before commands and file changes.",
-    icon: LockIcon,
-  },
-  "auto-accept-edits": {
-    label: "Auto-accept edits",
-    description: "Auto-approve edits, ask before other actions.",
-    icon: PenLineIcon,
-  },
-  auto: {
-    label: "Auto",
-    description: "Supported providers approve routine actions; others still ask.",
-    icon: SparklesIcon,
-  },
-  "full-access": {
-    label: "Full access",
-    description: "Allow commands and edits without prompts.",
-    icon: LockOpenIcon,
-  },
-};
-
-const ACCESS_MODES = Object.keys(COMPOSER_ACCESS) as RuntimeMode[];
 
 /** One of the menu's smaller choices, a quiet select at the menu's foot: what it is, then its value. */
 function FootChoice<Value extends string>(props: {
@@ -280,7 +244,7 @@ export const ComposerModelChoices = memo(function ComposerModelChoices(props: {
     <FootChoice
       label="Access"
       onValueChange={props.onRuntimeModeChange}
-      said={COMPOSER_ACCESS[props.runtimeMode].label}
+      said={accessChoice(props.runtimeMode).label}
       value={props.runtimeMode}
     >
       <AccessPopup />
@@ -299,62 +263,12 @@ export const ComposerModelChoices = memo(function ComposerModelChoices(props: {
   );
 });
 
-/** What each access allows, as every control of it lists them. */
-function AccessPopup() {
-  return (
-    <SelectPopup alignItemWithTrigger={false}>
-      {ACCESS_MODES.map((mode) => {
-        const option = COMPOSER_ACCESS[mode];
-        const OptionIcon = option.icon;
-        return (
-          <SelectItem key={mode} value={mode} hideIndicator className="min-w-64">
-            <div className="flex min-w-0 items-start gap-2">
-              <span className="flex h-5 shrink-0 items-center">
-                <OptionIcon className="size-3.5 text-muted-foreground" />
-              </span>
-              <div className="grid min-w-0 flex-1 gap-0.5">
-                <span className="font-medium text-foreground">{option.label}</span>
-                <Text variant="note">{option.description}</Text>
-              </div>
-            </div>
-          </SelectItem>
-        );
-      })}
-    </SelectPopup>
-  );
-}
-
-/** A Mate's access as its settings' row has it (`MateHowItWorks`): the composer's choices and words. */
-export function MateAccessSelect({
-  access,
-  name,
-}: {
-  readonly access: MateAccess;
-  readonly name: string;
-}) {
-  return (
-    <Select
-      onValueChange={(mode) => {
-        if (mode !== null) access.pick(mode);
-      }}
-      value={access.mode}
-    >
-      <SelectTrigger aria-label={name} className="w-auto" size="sm">
-        <SelectValue>
-          {access.mode === null ? "Mixed" : COMPOSER_ACCESS[access.mode].label}
-        </SelectValue>
-      </SelectTrigger>
-      <AccessPopup />
-    </Select>
-  );
-}
-
 /** The access, in the toolbar while it is not the usual setting. */
 export const ComposerAccessControl = memo(function ComposerAccessControl(props: {
   readonly runtimeMode: RuntimeMode;
   readonly onRuntimeModeChange: (mode: RuntimeMode) => void;
 }) {
-  const access = COMPOSER_ACCESS[props.runtimeMode];
+  const access = accessChoice(props.runtimeMode);
   const AccessIcon = access.icon;
   return (
     <Tooltip>

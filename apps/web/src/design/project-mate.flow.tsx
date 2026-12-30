@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 
-import { MateAccessSelect } from "~/components/chat/ComposerModelControl";
+import { MateAccessSelect } from "~/components/chat/accessChoices";
 import { MateHowItWorks, MatePageView } from "~/components/settingsNext/mates/MatePageView";
 import { ObserveNoticeBody } from "~/components/settingsNext/mates/ObserveCredentialControl";
 import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";

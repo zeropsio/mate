@@ -16,7 +16,11 @@ import { openCodeKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { Atom } from "effect/reactivity";
 import { Suspense, useState, type ReactElement, type ReactNode } from "react";
 
-import { McpPanel, MatePersonaPanel } from "~/components/ConversationLazyPanels";
+import {
+  LazyMateAccessSelect,
+  McpPanel,
+  MatePersonaPanel,
+} from "~/components/ConversationLazyPanels";
 import { Card } from "~/components/ui/card";
 import { Loading } from "~/components/ui/loading";
 import { Section } from "~/components/ui/section";
@@ -28,7 +32,6 @@ import { useMateSetUpPress } from "~/components/zerops/useMateSetUpPress";
 import { mateSpent } from "~/components/zerops/project/projectPage.logic";
 import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
-import { MateAccessSelect } from "~/components/chat/ComposerModelControl";
 import { ProjectVaultPanel } from "~/components/zerops/vault/VaultPanelContainer";
 import { useProjectVault } from "~/zerops/useProjectVault";
 import { useEnvironmentLinks } from "~/routes/-environmentTargets";
@@ -594,7 +597,9 @@ function LiveMateHowItWorks({
       open={open}
       access={
         access === null || !writable || !connected ? undefined : (
-          <MateAccessSelect access={access} name={`${name}’s access`} />
+          <Suspense fallback={null}>
+            <LazyMateAccessSelect access={access} name={`${name}’s access`} />
+          </Suspense>
         )
       }
       voice={
