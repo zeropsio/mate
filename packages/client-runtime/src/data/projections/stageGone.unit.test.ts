@@ -21,7 +21,6 @@ import { appWork, taskStageStanding } from "./appWork.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
 import { hqChangeMetadata, UNREAD_REVIEW } from "./hqChangeMetadata.ts";
 import { projectFlow } from "./projectFlow.ts";
-import { withoutStage } from "./stageHidden.ts";
 import { stageStanding, workStageMark } from "./stageStanding.ts";
 import { KIT_CHANGE } from "./work/__fixtures__/changeSheet.ts";
 
@@ -208,53 +207,32 @@ function told(
   return shown;
 }
 
-// witness: packages/client-runtime/src/data/projections/stageHidden.ts | some(({ tier }) => tier === "stage") === true → some(({ tier }) => tier === "production") === true
-it("PJ-STAGEHIDDEN: A reader who may not see a Stage reads nothing of what runs, is built or failed there, on the release sheet, the Board, a change or the place; breaks: HQ's one Work answer tells them the hidden Stage runs a change, or that there is no Stage", () => {
-  const nothing = told({}, true);
-  expect(nothing).toMatchObject({ release: "none", task: false });
-  expect([nothing.board, nothing.ask, nothing.place]).toEqual([undefined, undefined, undefined]);
-  for (const said of [{ stage: true }, { busy: ["stage"] }, { failed: ["stage"] }] satisfies Said[])
-    expect(told(said, true)).toEqual(nothing);
-  expect(told({ stage: true }, false)).toMatchObject({ release: "went-on-stage", task: true });
-  expect(told({ failed: ["stage"] }, false)).toMatchObject({ release: "failed-on-stage" });
+// witness: packages/client-runtime/src/data/projections/projectFlow.ts | some(({ tier }) => tier === "stage") === true → some(({ tier }) => tier === "production") === true
+it("PJ-STAGEHIDDEN: Beside a Stage the reader may not see, the application is not said to have none; breaks: the place offers to add the Stage it has", () => {
+  expect(told({}, true).place).toBeUndefined();
   expect(told({}, false).place).toBe("not added");
 });
 
-// witness: packages/client-runtime/src/data/projections/stageHidden.ts | (work.state === "merged" || work.failed?.includes("stage") === true); → work.failed?.length === 1;
-it("PJ-STAGEHIDDEN-REST: A Work kept from saying Stage still says its release; and asks no fix, which HQ asks of merged work for its Stage alone; breaks: a failed release goes unsaid to whoever may not see the Stage, or a fix is asked that tells the Stage failed", () => {
-  const ask = { kind: "fix", since: "2026-12-29T08:00:00Z" } as const;
-  expect(
-    withoutStage({
-      state: "merged",
-      stands: null,
-      busy: ["release"],
-      failed: ["stage", "release"],
-      ask,
-    }),
-  ).toEqual({ state: "merged", stands: null, busy: ["release"], failed: ["release"], ask: null });
-  // A record that names no failure still asks the fix for its Stage.
-  expect(withoutStage({ state: "merged", stands: null, ask }).ask).toBeNull();
-  expect(withoutStage({ state: "making", stands: null, failed: ["preview"], ask }).ask).toBe(ask);
-});
-
-// witness: packages/client-runtime/src/data/projections/stageHidden.ts | failed: now === "failed", → failed: false,
-it("PJ-STAGEHIDDEN-SEEN: Beside a hidden Stage, the Stage the reader sees still says its own deploy failed, with the reason and the fix HQ asks, and says nothing where its own did not; breaks: a failure they can see goes unsaid while its fix is asked", () => {
+// witness: packages/client-runtime/src/data/projections/stageGone.ts | if (work.stands?.stage !== true) return work; → if (work.stands?.stage !== true) return { ...work, ask: null };
+it("PJ-STAGEHIDDEN-SEEN: HQ's Work counts only the Stages its reader may see, so beside a hidden one the release sheet, the Board, a task and a change say it whole: a failure with its reason and its fix, or neither; breaks: Needs you asks a fix, by the same Work, that the change does not show", () => {
+  for (const [said, seen] of [
+    [{}, "live"],
+    [{ stage: true }, "live"],
+    [{ busy: ["stage"] }, "building"],
+    [{ failed: ["stage"] }, "failed"],
+  ] as const satisfies ReadonlyArray<readonly [Said, "live" | "building" | "failed"]>)
+    expect(told(said, true, seen)).toEqual(told(said, false, seen));
   const failed = told({ failed: ["stage"] }, true, "failed");
   expect(failed).toMatchObject({ release: "failed-on-stage", ask: "fix" });
   expect(failed.board).toContain("port 3000 never opened");
-  expect(told({ failed: ["stage"] }, true, "live")).toMatchObject({
+  expect(told({}, true, "live")).toMatchObject({
     release: "none",
     board: undefined,
     ask: undefined,
   });
-  expect(told({ busy: ["stage"] }, true, "building").release).toBe("deploying-on-stage");
-  expect(told({ stage: true }, true, "live")).toMatchObject({
-    release: "went-on-stage",
-    task: true,
-  });
 });
 
-// witness: packages/client-runtime/src/data/projections/stageHidden.ts | : { ...work, stands: { ...work.stands, stage: false } }; → : work;
+// witness: packages/client-runtime/src/data/projections/stageGone.ts | : { ...work, stands: { ...work.stands, stage: false } }; → : work;
 it("PJ-STAGEGONE: A change whose Stage service Zerops answers is gone is not on Stage in its release, on the Board, in a task or in a hidden Stage's company, and HQ's word stands while the services are not read or its deploy failed; breaks: a service removed in Zerops still reads on Stage", () => {
   const off = { release: "none", board: undefined, task: false };
   expect(told({ stage: true }, false, "live", ["api"])).toMatchObject(off);

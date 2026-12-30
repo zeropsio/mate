@@ -10,7 +10,7 @@ import { changeMetadataScope } from "../families/hqChangeMetadata.ts";
 import type { Projection } from "../store.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
 import { sameValue } from "./equal.ts";
-import { changeAsSeen } from "./stageHidden.ts";
+import { changeWithoutGone } from "./stageGone.ts";
 import { navigationRowDrawn } from "./work/changeRecordDrawn.ts";
 export type HqChangeMetadata =
   | { readonly kind: "reading" }
@@ -86,7 +86,7 @@ export const hqChangeMetadata: Projection<
           change:
             request === null
               ? change
-              : changeAsSeen(read, { orgId, appId: request.link.appId }, change),
+              : changeWithoutGone(read, { orgId, appId: request.link.appId }, change),
         },
         generation,
         refreshing: asking,

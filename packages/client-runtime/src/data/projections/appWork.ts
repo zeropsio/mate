@@ -15,7 +15,7 @@ import { hqAppDetail } from "./hqAppDetail.ts";
 import { hqChangeMetadata } from "./hqChangeMetadata.ts";
 import { hqMateOverview } from "./hqMates.ts";
 import { mateRow } from "./mate/index.ts";
-import { workAsSeen } from "./stageHidden.ts";
+import { workWithoutGone } from "./stageGone.ts";
 import { zeropsPeople, zeropsViewerId } from "./zeropsPeople.ts";
 
 export type AppWorkRow = Omit<HqWorkRow, "state"> & {
@@ -250,7 +250,12 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
         const row =
           said === null
             ? null
-            : workAsSeen(read, { orgId, appId }, said, said.change === null ? [] : [said.change]);
+            : workWithoutGone(
+                read,
+                { orgId, appId },
+                said,
+                said.change === null ? [] : [said.change],
+              );
         if (row === null) {
           rows.set(
             key,

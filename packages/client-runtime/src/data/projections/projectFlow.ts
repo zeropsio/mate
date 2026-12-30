@@ -36,7 +36,6 @@ import { hqOperationOf } from "./hqOperation.ts";
 import { activeVersionOf, deployableServices } from "./placedServices.ts";
 import { platformAccess } from "./platformAccess.ts";
 import { serviceRestartsOf } from "./serviceRestarts.ts";
-import { stageHidden } from "./stageHidden.ts";
 import {
   canonicalStopRow,
   groupChangesOf,
@@ -311,7 +310,9 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
         ? undefined
         : stops?.environments.find((entry) => entry.id === git.attachment.environmentId)?.git;
     const shown = applicationLadder({ environments: stops?.environments, outside, unread });
-    const ladder = stageHidden(read, appId) ? { ...shown, stageHeld: true } : shown;
+    const stageHidden =
+      structure?.hiddenEnvironments?.some(({ tier }) => tier === "stage") === true;
+    const ladder = stageHidden ? { ...shown, stageHeld: true } : shown;
     const inFlight = flow.release.inFlight;
     const productionEnvironment = stops?.environments.find(({ tier }) => tier === "production");
     const rollout = productionEnvironment?.release;
