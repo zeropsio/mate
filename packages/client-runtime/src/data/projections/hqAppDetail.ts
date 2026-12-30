@@ -20,6 +20,7 @@ import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import type { StreamFault } from "../streamMachine.ts";
 import { scopeFreshness } from "./freshness.ts";
+import { changeWithoutStage, stageHidden } from "./stageHidden.ts";
 import { accessEnded, APP_DENIED_WORDS } from "../../zerops/hq/accessEnded.ts";
 import { recipeTierServices } from "../../zerops/recipeTier.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
@@ -162,7 +163,8 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       else recipesUnread[tier] = value.state;
     }
     const changesRecord = records.get("changes");
-    const changes = changesOf(changesRecord);
+    const listed = changesOf(changesRecord);
+    const changes = stageHidden(read, key.appId) ? listed?.map(changeWithoutStage) : listed;
     return {
       problems: problemsOf(records.get("problems")),
       delivery,

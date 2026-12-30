@@ -189,7 +189,7 @@ it("PJ-STAGEONEANSWER: The place, the project, the change and the release sheet 
   expect(answers({ activeVersionId: "foreign", appVersionName: undefined })).toEqual(
     other("web runs another version than v0.0.42, which Mate put there last"),
   );
-  // A reader with no right to the Stage and one whose read has not come: neither is told what runs.
+  // Zerops not read yet: only HQ's record speaks. A reader who may not see the Stage: PJ-STAGEHIDDEN.
   expect(answers({ activeVersionId: undefined })).toEqual({
     place: undefined,
     project: "the merged code, last put live by Mate",

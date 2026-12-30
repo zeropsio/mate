@@ -389,8 +389,8 @@ export interface StageStandings {
 }
 
 /**
- * The stage's standings from its environment input (`ZeropsProjectFlow.environmentInputs`). A reader
- * whose grant does not reach the stage's project has HQ's last live deploy as what runs there.
+ * The stage's standings from its environment input (`ZeropsProjectFlow.environmentInputs`), which HQ
+ * sends only to a reader who may see it. Until Zerops is read, HQ's last live deploy is a record.
  */
 export function stageStandings(environment: {
   readonly services: ReadonlyArray<EnvironmentServiceState>;

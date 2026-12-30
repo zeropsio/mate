@@ -15,6 +15,7 @@ import { hqAppDetail } from "./hqAppDetail.ts";
 import { hqChangeMetadata } from "./hqChangeMetadata.ts";
 import { hqMateOverview } from "./hqMates.ts";
 import { mateRow } from "./mate/index.ts";
+import { stageHidden, withoutStage } from "./stageHidden.ts";
 import { zeropsPeople, zeropsViewerId } from "./zeropsPeople.ts";
 
 export type AppWorkRow = Omit<HqWorkRow, "state"> & {
@@ -239,13 +240,15 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
       };
       const rows = new Map<string, AppWorkRow>();
       const withdrawn = new Set<string>();
+      const hidden = stageHidden(read, appId);
       for (const key of keys) {
         const fact = read.fact("hqAppWork", `${rowPrefix}${key}`);
         if (fact.kind === "withheld" && fact.reason !== "unverified") {
           withdrawn.add(key);
           continue;
         }
-        const row = fact.kind === "known" && fact.value.kind === "row" ? fact.value.value : null;
+        const said = fact.kind === "known" && fact.value.kind === "row" ? fact.value.value : null;
+        const row = said !== null && hidden ? withoutStage(said) : said;
         if (row === null) {
           rows.set(
             key,
