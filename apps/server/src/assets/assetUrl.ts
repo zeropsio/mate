@@ -4,6 +4,7 @@ import {
   AssetAttachmentNotFoundError,
   AssetImageAccessError,
   AssetWorkspaceAssetNotFoundError,
+  AssetWorkspaceResolutionError,
   AssetWorkspaceContextNotFoundError,
   AssetWorkspaceContextResolutionError,
 } from "@t3tools/contracts";
@@ -11,6 +12,7 @@ import type { MateReach } from "@t3tools/shared/mateReach";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 
 import { resolveAssetContext } from "../engineSessionDirectory.ts";
 import type { ProjectionSnapshotQuery } from "../orchestration/Services/ProjectionSnapshotQuery.ts";
@@ -219,14 +221,25 @@ export const createAssetUrl =
       const path = yield* Path.Path;
       const { homeDir } = yield* ServerConfig;
       // Outside the project another person opens what the conversation itself shows, that file alone.
-      const shownOnly =
-        caller !== undefined &&
-        (!(yield* caller.reach).work ||
-          !(yield* caller.opensFolder(
-            path.resolve(context.workspaceRoot, expandHomePath(input.resource.path, homeDir)),
-          )));
-      if (shownOnly && !(yield* readerMayOpen(input.resource, context))) {
-        return yield* new AssetWorkspaceAssetNotFoundError({ resource: input.resource });
+      const inProject =
+        caller === undefined
+          ? Result.succeed(true)
+          : (yield* caller.reach).work
+            ? yield* Effect.result(
+                caller.opensFolder(
+                  path.resolve(context.workspaceRoot, expandHomePath(input.resource.path, homeDir)),
+                ),
+              )
+            : Result.succeed(false);
+      const opens = Result.getOrElse(inProject, () => false);
+      if (!opens && !(yield* readerMayOpen(input.resource, context))) {
+        // A disk that did not answer says nothing of the file.
+        return yield* Result.isFailure(inProject)
+          ? new AssetWorkspaceResolutionError({
+              resource: input.resource,
+              cause: inProject.failure,
+            })
+          : new AssetWorkspaceAssetNotFoundError({ resource: input.resource });
       }
       const image =
         input.imageMode === "reference"
@@ -266,6 +279,6 @@ export const createAssetUrl =
         resource: input.resource,
         workspaceRoot: context.workspaceRoot,
         ...(context.ownsThread === undefined ? {} : { ownsThread: context.ownsThread }),
-        ...(shownOnly ? { exactFile: true } : {}),
+        ...(opens ? {} : { exactFile: true }),
       });
     });

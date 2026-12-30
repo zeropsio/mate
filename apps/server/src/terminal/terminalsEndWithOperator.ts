@@ -19,12 +19,19 @@ export const terminalsEndWithOperator = (input: {
   /** Fires whenever `acting` may have moved (`mateActingChanges`). */
   readonly actingChanges: Stream.Stream<void>;
   readonly terminals: Pick<TerminalManager["Service"], "closeOpenedBy">;
-}): Effect.Effect<void> =>
-  Stream.merge(
-    Stream.fromEffect(input.connection.admissionLost((next) => next.entry === "operates")),
-    input.actingChanges.pipe(
-      Stream.mapEffect(() => input.acting),
-      Stream.filter((actingNow) => actingNow === "reads-along"),
-      Stream.map(() => undefined),
-    ),
-  ).pipe(Stream.runForEach(() => input.terminals.closeOpenedBy(input.openedBy)));
+}): Effect.Effect<void> => {
+  const { admissionLost } = input.connection;
+  const end = input.terminals.closeOpenedBy(input.openedBy);
+  // Each time a ticket takes it: a person may be given the Mate and lose it again on one socket.
+  const byTicket = admissionLost((next) => next.entry === "operates").pipe(
+    Effect.andThen(end),
+    Effect.andThen(admissionLost((next) => next.entry !== "operates")),
+    Effect.forever,
+  );
+  const byOwner = input.actingChanges.pipe(
+    Stream.mapEffect(() => input.acting),
+    Stream.filter((actingNow) => actingNow === "reads-along"),
+    Stream.runForEach(() => end),
+  );
+  return Effect.all([byTicket, byOwner], { concurrency: "unbounded", discard: true });
+};

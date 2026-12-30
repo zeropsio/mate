@@ -85,6 +85,22 @@ export function panelLaunches(reach: MateReach): boolean {
   return reach.read || reach.work || reach.operate;
 }
 
+/**
+ * What closing these tabs closes: where no terminal runs one terminal tab stands for them all
+ * (`conversationPanel`), so they close together, the undrawn first.
+ */
+export function closedWith(
+  closing: readonly RightPanelSurface[],
+  stored: readonly RightPanelSurface[],
+  terminalOpens: boolean,
+): readonly RightPanelSurface[] {
+  if (terminalOpens || !closing.some((surface) => surface.kind === "terminal")) return closing;
+  const undrawn = stored.filter(
+    (surface) => surface.kind === "terminal" && !closing.some((each) => each.id === surface.id),
+  );
+  return [...undrawn, ...closing];
+}
+
 /** The conversation's stored panel, projected for its Mate and the person's reach in it. */
 export function conversationPanel(
   state: ThreadRightPanelState,

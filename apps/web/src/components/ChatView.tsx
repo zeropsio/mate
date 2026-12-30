@@ -656,7 +656,12 @@ function ConversationView(props: ChatViewProps) {
   const conversationOffers = useMateConversationOffers(environmentId, admissionPeople?.entry);
   const watching = conversationOffers.read && !conversationOffers.write;
   const reach = useMateReach(environmentId);
-  const terminalOpens = terminalRuns(reach);
+  // The connection too: until its own admission says so, the Mate refuses the terminal.
+  const panelReach = useMemo(
+    () => (watching ? { ...reach, operate: false } : reach),
+    [reach, watching],
+  );
+  const terminalOpens = terminalRuns(panelReach);
   const draftId = routeKind === "draft" ? props.draftId : null;
   const threadSyncPhase = routeKind === "server" ? (props.threadSyncPhase ?? null) : null;
   const threadDetailLoading = threadSyncPhase === "loading";
@@ -1173,8 +1178,8 @@ function ConversationView(props: ChatViewProps) {
   }
   const timelineAnchorMessageId = timelineAnchor.messageId;
   const drawnRightPanel = useMemo(
-    () => conversationPanel(storedRightPanel, reach),
-    [storedRightPanel, reach],
+    () => conversationPanel(storedRightPanel, panelReach),
+    [storedRightPanel, panelReach],
   );
   const rightPanelState = drawnRightPanel.panel;
   const rightPanelOpen = rightPanelState.isOpen;
@@ -3185,7 +3190,7 @@ function ConversationView(props: ChatViewProps) {
       const panel = useRightPanelStore.getState();
       const standing = rightPanelState.surfaces.find((surface) => surface.kind === "terminal");
       if (standing) panel.activateSurface(activeThreadRef, standing.id);
-      else panel.openTerminal(activeThreadRef, nextTerminalId([]));
+      else panel.openTerminal(activeThreadRef, nextTerminalId(allocatableTerminalIdsRef.current));
       return;
     }
     withTerminalCwd((cwd) => {
@@ -3382,7 +3387,7 @@ function ConversationView(props: ChatViewProps) {
   } = useRightPanelSurfaceClosers({
     activeThreadRef,
     rightPanelState,
-    allDrawn: rightPanelState.surfaces.length === storedRightPanel.surfaces.length,
+    storedSurfaces: storedRightPanel.surfaces,
     terminalOpens,
     storeCloseTerminal,
     closeTerminalMutation,

@@ -191,7 +191,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/assets/assetUrl.ts | !(yield* caller.opensFolder( → !(yield* ((_: string) => Effect.succeed(true))(
+// witness: apps/server/src/assets/assetUrl.ts | const opens = Result.getOrElse(inProject, () => false); → const opens = true;
 it.effect(
   "AS-COLLEAGUE: A person with Full access who does not operate the Mate opens any file of its project and, outside it, only what the conversation shows, that file alone; the Mate's operator opens both; breaks: a colleague can no longer open a file of the project or a picture the answer shows, or another person's reads leave the project",
   () =>
@@ -216,7 +216,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/assets/assetUrl.ts | ...(shownOnly ? { exactFile: true } : {}), → ...{},
+// witness: apps/server/src/assets/assetUrl.ts | ...(opens ? {} : { exactFile: true }), → ...{},
 it.effect(
   "AS-READER-PAGE: The link a reader gets to a page the conversation shows opens that page alone, never a file beside it; breaks: a Read-only watcher opens a shown index.html and reads the folder's other files through its link (Jan's re-audit L-1)",
   () =>

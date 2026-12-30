@@ -4,6 +4,7 @@ import { mateDoors, OWN_MATE_REACH } from "@t3tools/client-runtime/zerops/mateAc
 import { launcherActions, resolveRightPanelAvailability } from "~/rightPanelKinds";
 import type { RightPanelSurface, ThreadRightPanelState } from "~/rightPanelStore";
 import {
+  closedWith,
   conversationPanel,
   panelAvailability,
   panelLaunches,
@@ -109,4 +110,8 @@ it("MN-TERMINAL-OWNER: A terminal runs for the Mate's operator alone, a Mate nob
   const stored = state([TERMINAL, second, CREW], second.id);
   expect(conversationPanel(stored, BASIC_USER).panel).toEqual(state([second, CREW], second.id));
   expect(conversationPanel(stored, OWN_MATE_REACH).panel).toEqual(stored);
+  // Closed as the one page it is; a running terminal closes alone.
+  expect(closedWith([second], stored.surfaces, false)).toEqual([TERMINAL, second]);
+  expect(closedWith([CREW], stored.surfaces, false)).toEqual([CREW]);
+  expect(closedWith([second], stored.surfaces, true)).toEqual([second]);
 });

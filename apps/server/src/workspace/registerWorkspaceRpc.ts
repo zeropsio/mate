@@ -80,14 +80,28 @@ interface RegisterWorkspaceRpcDeps {
 const OUTSIDE_PROJECT = "Only this Mate's owner opens files outside its project here.";
 
 // The failures the web already knows, with the words of this one.
-const outsideProjectEntries = {
-  failure: "workspace_root_not_found",
-  message: OUTSIDE_PROJECT,
-} as const satisfies { readonly failure: ProjectEntriesFailure; readonly message: string };
-const outsideProjectFile = {
-  failure: "resolved_path_outside_root",
-  message: OUTSIDE_PROJECT,
-} as const satisfies { readonly failure: ProjectFileFailure; readonly message: string };
+/** Why a named folder is not read, as a list or a search says it and as a file's read does. */
+interface FolderRefusal {
+  readonly entries: {
+    readonly failure: ProjectEntriesFailure;
+    readonly message?: string;
+    readonly cause?: unknown;
+  };
+  readonly file: {
+    readonly failure: ProjectFileFailure;
+    readonly message?: string;
+    readonly cause?: unknown;
+  };
+}
+const OUTSIDE_FOLDER: FolderRefusal = {
+  entries: { failure: "workspace_root_not_found", message: OUTSIDE_PROJECT },
+  file: { failure: "resolved_path_outside_root", message: OUTSIDE_PROJECT },
+};
+/** The disk did not say where the folder leads: a failed operation, which says nothing of the file. */
+const unresolvedFolder = (cause: unknown): FolderRefusal => ({
+  entries: { failure: "workspace_root_stat_failed", cause },
+  file: { failure: "operation_failed", cause },
+});
 
 function unexpectedCompatibilityError(error: never): never {
   throw new Error(`Unhandled compatibility error: ${String(error)}`);
@@ -197,11 +211,13 @@ export const registerWorkspaceRpc = ({
   const assetUrl = createAssetUrl({ projectionSnapshotQuery, caller: { reach, opensFolder } });
   const inOpenFolder = <A, E, Refused>(
     cwd: string,
-    refused: () => Refused,
+    refused: (why: FolderRefusal) => Refused,
     read: Effect.Effect<A, E>,
   ): Effect.Effect<A, E | Refused> =>
-    Effect.flatMap(opensFolder(cwd), (opens): Effect.Effect<A, E | Refused> =>
-      opens ? read : Effect.fail(refused()),
+    Effect.flatMap(
+      Effect.mapError(opensFolder(cwd), (cause) => refused(unresolvedFolder(cause))),
+      (opens): Effect.Effect<A, E | Refused> =>
+        opens ? read : Effect.fail(refused(OUTSIDE_FOLDER)),
     );
   const withThreadFileWrites = <A>(
     run: (service: ThreadFileWrites["Service"]) => Effect.Effect<A, ThreadFileWritesError>,
@@ -214,12 +230,12 @@ export const registerWorkspaceRpc = ({
     [WS_METHODS.projectsSearchEntries]: (input) =>
       inOpenFolder(
         input.cwd,
-        () =>
+        (why) =>
           new ProjectSearchEntriesError({
             cwd: input.cwd,
             queryLength: input.query.length,
             limit: input.limit,
-            ...outsideProjectEntries,
+            ...why.entries,
           }),
         workspaceEntries.search(input).pipe(
           Effect.mapError(
@@ -237,12 +253,12 @@ export const registerWorkspaceRpc = ({
     [WS_METHODS.projectsSearchContents]: (input) =>
       inOpenFolder(
         input.cwd,
-        () =>
+        (why) =>
           new ProjectSearchContentsError({
             cwd: input.cwd,
             queryLength: input.query.length,
             limit: input.limit,
-            ...outsideProjectEntries,
+            ...why.entries,
           }),
         workspaceEntries.searchContents(input).pipe(
           Effect.mapError(
@@ -260,7 +276,7 @@ export const registerWorkspaceRpc = ({
     [WS_METHODS.projectsListEntries]: (input) =>
       inOpenFolder(
         input.cwd,
-        () => new ProjectListEntriesError({ cwd: input.cwd, ...outsideProjectEntries }),
+        (why) => new ProjectListEntriesError({ cwd: input.cwd, ...why.entries }),
         workspaceEntries.list(input).pipe(
           Effect.mapError(
             (cause) =>
@@ -275,7 +291,7 @@ export const registerWorkspaceRpc = ({
     [WS_METHODS.projectsReadFile]: (input) =>
       inOpenFolder(
         input.cwd,
-        () => new ProjectReadFileError({ ...input, ...outsideProjectFile }),
+        (why) => new ProjectReadFileError({ ...input, ...why.file }),
         workspaceFileSystem.readFile(input).pipe(
           Effect.mapError(
             (cause) =>

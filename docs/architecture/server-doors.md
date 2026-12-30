@@ -49,8 +49,9 @@ project: the Mate's workspace (with the crew's copies and the services' folders 
 worktrees, real paths compared, so a link counts as where it leads. `ReviewService.workspaceBound`
 draws that border, `callerFolders` asks it at each call, and whoever operates the Mate is not
 narrowed (`WS-READBOUND`, `WS-STATUSBOUND`). A status outside it ends when its caller stops
-operating the Mate (`WS-STATUSDEMOTED`). An asset link follows the same border; outside it, it opens
-what the conversation itself shows, that file alone (`AS-COLLEAGUE`). The review is bound for
+operating the Mate (`WS-STATUSDEMOTED`). A disk that does not say where a path leads fails the read
+as a disk error, never as outside the project. An asset link follows the same border; outside it, it
+opens what the conversation itself shows, that file alone (`AS-COLLEAGUE`). The review is bound for
 everybody. A new call that takes a path from its caller asks `callerFolders`.
 
 ### The terminal

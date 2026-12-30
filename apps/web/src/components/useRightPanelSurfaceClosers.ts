@@ -4,6 +4,7 @@ import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import { useCallback } from "react";
 
 import { confirmTerminalClose } from "../lib/terminalCloseConfirm";
+import { closedWith } from "./zerops/panelDoors.logic";
 import {
   useRightPanelStore,
   type RightPanelSurface,
@@ -14,7 +15,7 @@ import {
 export function useRightPanelSurfaceClosers({
   activeThreadRef,
   rightPanelState,
-  allDrawn,
+  storedSurfaces,
   terminalOpens,
   storeCloseTerminal,
   closeTerminalMutation,
@@ -23,8 +24,8 @@ export function useRightPanelSurfaceClosers({
   activeThreadRef: ScopedThreadRef | null;
   /** The panel as drawn. */
   rightPanelState: ThreadRightPanelState;
-  /** Whether every stored tab is drawn; closing many leaves an undrawn one stored. */
-  allDrawn: boolean;
+  /** Every stored tab, the undrawn ones too; closing many leaves an undrawn one stored. */
+  storedSurfaces: readonly RightPanelSurface[];
   /** Whether a terminal tab holds a running terminal: without one it closes like any page. */
   terminalOpens: boolean;
   storeCloseTerminal: (threadRef: ScopedThreadRef, terminalId: string) => void;
@@ -38,6 +39,7 @@ export function useRightPanelSurfaceClosers({
   }) => Promise<AtomCommandResult<unknown, unknown>>;
   activeTerminalLabelsById: Map<string, string>;
 }) {
+  const allDrawn = rightPanelState.surfaces.length === storedSurfaces.length;
   const cleanupRightPanelSurfaces = useCallback(
     (surfaces: readonly RightPanelSurface[]) => {
       if (!activeThreadRef) return;
@@ -60,17 +62,15 @@ export function useRightPanelSurfaceClosers({
       if (!activeThreadRef) return;
       cleanupRightPanelSurfaces(surfaces);
       const store = useRightPanelStore.getState();
-      for (const surface of surfaces) store.closeSurface(activeThreadRef, surface.id);
+      for (const surface of closedWith(surfaces, storedSurfaces, terminalOpens))
+        store.closeSurface(activeThreadRef, surface.id);
     },
-    [activeThreadRef, cleanupRightPanelSurfaces],
+    [activeThreadRef, cleanupRightPanelSurfaces, storedSurfaces, terminalOpens],
   );
   const closeRightPanelSurface = useCallback(
     (surface: RightPanelSurface) => {
       if (!activeThreadRef) return;
-      const finishClose = () => {
-        cleanupRightPanelSurfaces([surface]);
-        useRightPanelStore.getState().closeSurface(activeThreadRef, surface.id);
-      };
+      const finishClose = () => closeEach([surface]);
       if (!terminalOpens || surface.kind !== "terminal") {
         finishClose();
         return;
@@ -87,7 +87,7 @@ export function useRightPanelSurfaceClosers({
         if (confirmed) finishClose();
       });
     },
-    [activeThreadRef, activeTerminalLabelsById, cleanupRightPanelSurfaces, terminalOpens],
+    [activeThreadRef, activeTerminalLabelsById, closeEach, terminalOpens],
   );
   const closeOtherRightPanelSurfaces = useCallback(
     (surface: RightPanelSurface) => {

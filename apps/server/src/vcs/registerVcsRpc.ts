@@ -76,12 +76,23 @@ export const registerVcsRpc = ({
       cwd,
       detail: "Git is read only within the project's workspace and its worktrees.",
     });
+  // The disk did not say where the folder leads: nothing is read, and it is not called outside.
+  const unresolved = (operation: string, command: string, cwd: string) => (cause: unknown) =>
+    new GitCommandError({
+      operation,
+      command,
+      cwd,
+      detail: "The Mate's disk did not answer where this folder leads.",
+      cause,
+    });
   const inOpenFolder = <A, E>(
     [operation, command, cwd]: readonly [operation: string, command: string, cwd: string],
     read: Effect.Effect<A, E>,
   ): Effect.Effect<A, E | GitCommandError> =>
-    Effect.flatMap(opensFolder(cwd), (opens): Effect.Effect<A, E | GitCommandError> =>
-      opens ? read : Effect.fail(outsideRefused(operation, command, cwd)),
+    Effect.flatMap(
+      Effect.mapError(opensFolder(cwd), unresolved(operation, command, cwd)),
+      (opens): Effect.Effect<A, E | GitCommandError> =>
+        opens ? read : Effect.fail(outsideRefused(operation, command, cwd)),
     );
 
   return {
@@ -91,7 +102,7 @@ export const registerVcsRpc = ({
       const folderKept = Effect.andThen(
         operateLost,
         Effect.flatMap(
-          Effect.orElseSucceed(review.workspaceBound(input.cwd), () => false),
+          Effect.mapError(review.workspaceBound(input.cwd), unresolved(...read)),
           (inside) => (inside ? Effect.never : Effect.fail(outsideRefused(...read))),
         ),
       );

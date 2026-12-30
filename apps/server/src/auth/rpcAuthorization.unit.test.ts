@@ -24,6 +24,7 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Schema from "effect/Schema";
 import * as Headers from "effect/http/Headers";
 import * as Rpc from "effect/rpc/Rpc";
@@ -360,10 +361,17 @@ it.effect(
       const run = Effect.fnUntraced(function* () {
         const acting = yield* Ref.make<MateActing>("acts");
         const moved = yield* PubSub.unbounded<void>();
-        const watches = yield* Deferred.make<void>();
+        const entry = yield* SubscriptionRef.make<"operates" | "watches">("operates");
         const closed: Array<string> = [];
         yield* terminalsEndWithOperator({
-          connection: { admissionLost: () => Deferred.await(watches) },
+          connection: {
+            admissionLost: (admits) =>
+              SubscriptionRef.changes(entry).pipe(
+                Stream.filter((now) => !admits({ entry: now, role: "BASIC_USER" })),
+                Stream.runHead,
+                Effect.asVoid,
+              ),
+          },
           openedBy: AuthSessionId.make("former-owner"),
           acting: Ref.get(acting),
           actingChanges: Stream.fromPubSub(moved),
@@ -377,7 +385,9 @@ it.effect(
             Effect.andThen(PubSub.publish(moved, undefined)),
             Effect.andThen(TestClock.adjust("1 second")),
           );
-        return { closed, now, watches };
+        const ticket = (next: "operates" | "watches") =>
+          Effect.andThen(SubscriptionRef.set(entry, next), TestClock.adjust("1 second"));
+        return { closed, now, ticket };
       });
       const handed = yield* run();
       yield* handed.now("acts");
@@ -387,9 +397,13 @@ it.effect(
       expect(handed.closed).toEqual(["former-owner"]);
 
       const demoted = yield* run();
-      yield* Deferred.succeed(demoted.watches, undefined);
-      yield* TestClock.adjust("1 second");
+      yield* demoted.ticket("watches");
       expect(demoted.closed).toEqual(["former-owner"]);
+      // Given the Mate again on the same socket, and taken again.
+      yield* demoted.ticket("operates");
+      expect(demoted.closed).toHaveLength(1);
+      yield* demoted.ticket("watches");
+      expect(demoted.closed).toHaveLength(2);
     }).pipe(Effect.scoped),
 );
 

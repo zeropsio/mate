@@ -19,7 +19,7 @@ import { makeGitReviewFiles } from "../vcs/gitReviewFiles.ts";
 import { registerVcsRpc } from "../vcs/registerVcsRpc.ts";
 import type { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import * as Stream from "effect/Stream";
-import { WS_METHODS } from "@t3tools/contracts";
+import { VcsRepositoryDetectionError, WS_METHODS } from "@t3tools/contracts";
 import { fileTextRevision } from "@t3tools/shared/fileTextRevision";
 import { type MateReach, mateReach } from "@t3tools/shared/mateReach";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
@@ -438,7 +438,7 @@ const projectReview = (root: string, base: string) =>
     ),
   );
 
-// witness: apps/server/src/workspace/registerWorkspaceRpc.ts | opens ? read : Effect.fail(refused()), → read,
+// witness: apps/server/src/workspace/registerWorkspaceRpc.ts | opens ? read : Effect.fail(refused(OUTSIDE_FOLDER)), → read,
 it.effect(
   "WS-READBOUND: Another person's list, search and read of a Mate's files stay inside its project, a link that leads out of it counted as out, and the Mate's operator reads any folder; breaks: a colleague can no longer open the project's files, or another person's reads leave the project",
   () =>
@@ -522,6 +522,33 @@ it.effect(
           } as never),
         ),
       ).not.toContain("outside");
+
+      // A disk that does not answer is a failed operation, never "outside the project".
+      const silent = registerWorkspaceRpc({
+        workspaceEntries: { list: () => Effect.die("read") } as never,
+        workspaceFileSystem: { readFile: () => Effect.die("read") } as never,
+        threadFileWrites: undefined,
+        projectionSnapshotQuery: {} as never,
+        admit: (_method, effect) => effect,
+        reach: asks,
+        opensFolder: callerFolders(asks, {
+          workspaceBound: (cwd) =>
+            Effect.fail(
+              new VcsRepositoryDetectionError({ operation: "realPath", cwd, detail: "no answer" }),
+            ),
+        }),
+      });
+      const failureOf = <A, E extends { readonly failure?: string | undefined }>(
+        call: Effect.Effect<A, E>,
+      ) => Effect.map(Effect.flip(call), (error) => error.failure);
+      expect(
+        yield* failureOf(
+          silent[WS_METHODS.projectsReadFile]({ cwd: root, relativePath: "app/note.txt" }),
+        ),
+      ).toBe("operation_failed");
+      expect(yield* failureOf(silent[WS_METHODS.projectsListEntries]({ cwd: root }))).toBe(
+        "workspace_root_stat_failed",
+      );
 
       reach = mateReach({ conversation: "operates", role: "BASIC_USER" });
       expect((yield* answers(outside)).read).toEqual(["canary outside"]);
