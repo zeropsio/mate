@@ -4,14 +4,14 @@ import { Button } from "~/components/ui/button";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
-import type { Here } from "./browserDisplay";
+import type { BellHere } from "./browserDisplay";
 
 export function NotificationOffer({
   here,
   close,
   turnOn,
 }: {
-  readonly here: NonNullable<Here>;
+  readonly here: NonNullable<BellHere>;
   readonly close: () => void;
   readonly turnOn: () => void;
 }) {

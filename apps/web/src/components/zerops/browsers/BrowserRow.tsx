@@ -5,7 +5,7 @@ import { BrowserCode } from "~/components/ui/browser-code";
 import { BrowserActions } from "./BrowserActions";
 import {
   askSignOut,
-  browserName,
+  browserTitle,
   COMPARE_WORDS,
   comparison,
   ownWords,
@@ -28,7 +28,7 @@ export function BrowserRow({
   const first = ago(row.firstUsedAt);
   const last = ago(row.lastUsedAt);
   const { end } = reader;
-  const name = browserName(row.name);
+  const name = browserTitle(row.name);
   const press = reader.presses.get(row.id);
   return (
     <SettingsRow

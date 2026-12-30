@@ -425,6 +425,31 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The browsers signed in as the person: which are new, what each asks and what a press did are
+    // told here, so the notices, the list and the desktop's notification never read HQ's list apart.
+    concept: "the browsers signed in as the person",
+    owner: [
+      `${PROJECTIONS}/hqBrowsers.ts`,
+      "packages/client-runtime/src/data/adapters/hqBrowsers.ts",
+      `${WEB}/zerops/browsers.ts`,
+      `${WEB}/components/zerops/browsers/browserDisplay.ts`,
+    ],
+    answer: [
+      "useBrowsers",
+      "useNewBrowsers",
+      "useBrowsersOverdue",
+      "BrowserPress",
+      "Reader",
+      "browserRows",
+      "browserNotices",
+      "browserOutcome",
+      "missingEnds",
+      "comparison",
+      "askSignOut",
+    ],
+    derive: [],
+  },
+  {
     // HQ rings a person's devices (Karel 12-21): whether this one rings, which Mates do and what
     // the settings page presses are told here, so no surface asks HQ or the browser again.
     concept: "whether a Mate rings the person, and where",

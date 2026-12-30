@@ -320,19 +320,22 @@ it("ZV-RELOADDOUBT: A kept unnamed session of a doubted browser is checked befor
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | if (input.isCurrent?.() === false) { → if (input.isCurrent === undefined) {
-it("ZV-LATEVERDICT: A list that arrives after the account changes cannot sign out its replacement", async () => {
-  const p = page({ ...known, known: false });
-  p.list = async () => {
-    p.current = false;
-    return Response.json({ known: false, browsers: [] });
-  };
-  const result = await p
-    .load()
-    .structure()
-    .catch((cause: unknown) => cause);
-  expect(p.ended).toBe(0);
-  expect(result).toMatchObject({ code: "account_changed" });
-  expect(p.standing()).not.toBeNull();
+it("ZV-LATEVERDICT: A list that arrives or fails after the account changes cannot sign out its replacement", async () => {
+  for (const status of [200, 503]) {
+    const p = page({ ...known, known: false });
+    p.list = async () => {
+      p.current = false;
+      return Response.json({ known: false, browsers: [] }, { status });
+    };
+    const result = await p
+      .load()
+      .structure()
+      .catch((cause: unknown) => cause);
+    expect(p.ended).toBe(0);
+    expect(result).toMatchObject({ code: "account_changed" });
+    expect(p.standing()).not.toBeNull();
+    expect(p.kept()).toBeNull();
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | now() < expiresAtMs → now() <= expiresAtMs
@@ -343,7 +346,7 @@ it("ZV-NATURALEND: A known browser proves itself directly after natural expiry a
   p.now = end;
   p.close();
   expect(api.thisBrowser()?.doubted).not.toBe(true);
-  await api.structure();
+  expect(await api.structure().catch((cause: unknown) => cause)).toMatchObject({ apps: [] });
   expect(p.doors).toEqual([[false, true]]);
   expect(p.lists).toBe(0);
   await moved(true);
@@ -564,5 +567,9 @@ it("ZV-LISTDOUBT: An old standing or a full list cannot establish sign-out and a
 it("ZV-ENDRECEIPT: Only a 204 confirms that HQ ended the browser sessions", async () => {
   const p = page();
   p.press = async () => new Response(null, { status: 200 });
-  await expect(p.load().endBrowser("phone")).rejects.toMatchObject({ kind: "uncertain" });
+  const answer = await p
+    .load()
+    .endBrowser("phone")
+    .catch((cause: unknown) => cause);
+  expect(answer).toMatchObject({ kind: "uncertain" });
 });

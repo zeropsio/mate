@@ -19,8 +19,33 @@ const LIMIT_MS = 1500;
 const STORE = "keys";
 const SLOT = "browser";
 
-function open(): Promise<IDBDatabase> {
+// The Mate's server compiles this module too, without a browser's types: what is used of IndexedDB.
+interface KeyRequest<Result> extends EventTarget {
+  readonly result: Result;
+  onsuccess: (() => void) | null;
+}
+interface KeyStore {
+  get(slot: string): KeyRequest<CryptoKeyPair | undefined>;
+  add(pair: CryptoKeyPair, slot: string): unknown;
+}
+interface KeyDatabase {
+  createObjectStore(name: string): unknown;
+  transaction(
+    name: string,
+    mode: "readwrite",
+  ): EventTarget & { objectStore(name: string): KeyStore };
+  close(): void;
+}
+interface KeyOpening extends KeyRequest<KeyDatabase> {
+  onupgradeneeded: (() => void) | null;
+  readonly transaction: { abort(): void } | null;
+}
+
+function open(): Promise<KeyDatabase> {
   return new Promise((resolve, reject) => {
+    const { indexedDB } = globalThis as unknown as {
+      indexedDB: { open(name: string, version: number): KeyOpening };
+    };
     const request = indexedDB.open("mate-browser-key", 1);
     request.onupgradeneeded = () => {
       try {
@@ -43,7 +68,7 @@ async function firstStored(generated: CryptoKeyPair): Promise<CryptoKeyPair> {
       const store = tx.objectStore(STORE);
       let read = store.get(SLOT);
       const fail = () => reject();
-      const complete = () => resolve(read.result);
+      const complete = () => (read.result ? resolve(read.result) : reject());
       tx.addEventListener("complete", complete);
       tx.addEventListener("abort", fail);
       tx.addEventListener("error", fail);

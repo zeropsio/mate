@@ -70,8 +70,8 @@ import {
 import { browserZeropsStorage } from "./storage";
 import { makeZeropsHqPrompts, zeropsSessionOf, type ZeropsHqPrompts } from "./zeropsHq";
 
-const browserSignOuts = new WeakMap<ZeropsApiClient, () => void>();
-export function browserEnded(client: ZeropsApiClient) {
+const browserSignOuts = new WeakMap<object, () => void>();
+export function browserEnded(client: object) {
   browserSignOuts.get(client)?.();
 }
 

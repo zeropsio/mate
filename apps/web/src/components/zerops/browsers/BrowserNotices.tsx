@@ -6,7 +6,7 @@ import { noticeDoor } from "~/lib/notices";
 import type { useNewBrowsers } from "~/zerops/browsers";
 import { SpinnerOver } from "~/components/ui/spinner";
 import {
-  browserName,
+  browserTitle,
   missingEnds,
   browserNotices,
   browserOutcome,
@@ -110,7 +110,7 @@ function MissingEnd({
   end: ReturnType<typeof useNewBrowsers>["end"];
 }) {
   useEffect(() => {
-    const name = browserName(press.name);
+    const name = browserTitle(press.name);
     const toast = noticeDoor.add(
       noticeDoor.stacked({
         type: "warning",

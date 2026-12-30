@@ -1,10 +1,16 @@
-import { browserRead, browserView, type BrowserPress } from "@t3tools/client-runtime/data";
+import {
+  browserRead,
+  browsersView,
+  STREAM_POLICY,
+  type BrowserPress,
+} from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { useEffect, useSyncExternalStore } from "react";
 import { useAccountOrgId, useProjection } from "./accountData";
 import { useSettingsReadHost } from "./accountSettingsReads";
+import { useHeldFor } from "./useHeldFor";
 
-const unread = Atom.make({ ...browserView(null, null, null), reading: true, failure: null });
+const unread = Atom.make({ ...browsersView(null, null, null), reading: true, failure: null });
 const empty: ReadonlyMap<string, BrowserPress> = new Map();
 const none = () => empty;
 const idle = () => () => {};
@@ -32,6 +38,11 @@ function useBrowserPage(noticesOnly: boolean) {
 
 export function useBrowsers() {
   return useBrowserPage(false);
+}
+
+/** The list has not come in the time a stream has for its first answer. */
+export function useBrowsersOverdue(page: ReturnType<typeof useBrowsers>) {
+  return useHeldFor(page.reading && page.rows.length === 0, STREAM_POLICY.baselineTimeoutMs);
 }
 
 export function useNewBrowsers() {

@@ -7,7 +7,7 @@ import type { useBrowsers } from "~/zerops/browsers";
 type Page = ReturnType<typeof useBrowsers>;
 export type Reader = Pick<Page, "claims" | "questions" | "own" | "presses" | "confirm" | "end">;
 type Row = Page["rows"][number];
-export type Here = ReturnType<typeof useBellDevices>["here"];
+export type BellHere = ReturnType<typeof useBellDevices>["here"];
 
 export function browserNotices(
   { questions, own }: Pick<Reader, "questions" | "own">,
@@ -68,10 +68,10 @@ export async function askSignOut(row: Row, end: NonNullable<Page["end"]>) {
   await end(row.id);
 }
 
-export const browserName = (name: string | undefined) => name?.trim() || "A browser we can't name";
+export const browserTitle = (name: string | undefined) => name?.trim() || "A browser we can't name";
 
 export function browserOutcome(press: BrowserPress) {
-  const name = browserName(press.name);
+  const name = browserTitle(press.name);
   const title = name + " is signed out";
   switch (press.state) {
     case "confirmed":
@@ -99,7 +99,7 @@ export function canOfferBell(
   return !closed && computers.some((one) => one.presence === "here");
 }
 
-export function offersBell(here: Here, asked = false) {
+export function offersBell(here: BellHere, asked = false) {
   return (
     here !== null &&
     here.lone &&

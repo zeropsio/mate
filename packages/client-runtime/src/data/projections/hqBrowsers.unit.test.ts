@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { browserView } from "./hqBrowsers.ts";
+import { browsersView } from "./hqBrowsers.ts";
 
 const phone = {
   id: "phone",
@@ -19,27 +19,27 @@ const list = { this: "here", known: true, browsers };
 
 // witness: packages/client-runtime/src/data/projections/hqBrowsers.ts | id === list.this || known → known
 it("PJ-BROWSERCLAIMS: Only a proved known browser asks about others, newest first, and a new one shows its own code", () => {
-  const view = browserView(list, browsers, standing);
+  const view = browsersView(list, browsers, standing);
   expect(view.claims).toBe("known");
   expect(view.questions.map((q) => q.id)).toEqual(["later", "phone"]);
   expect(view.rows.map((row) => row.own)).toEqual([false, true, false]);
   expect(view.own).toBeNull();
-  const fresh = browserView({ ...list, known: false }, browsers, standing);
+  const fresh = browsersView({ ...list, known: false }, browsers, standing);
   expect(fresh.claims).toBe("new");
   expect(fresh.own?.id === here.id && fresh.own.code === here.code).toBe(true);
   expect(fresh.questions).toHaveLength(0);
-  expect(browserView({ ...list, known: false }, [], standing).own).toBeNull();
+  expect(browsersView({ ...list, known: false }, [], standing).own).toBeNull();
   for (const unread of [
-    browserView(null, browsers, standing),
-    browserView(list, browsers, null),
-    browserView(list, null, standing),
-    browserView({ known: false, browsers }, browsers, standing),
-    browserView(list, browsers, { ...standing, id: "other" }),
+    browsersView(null, browsers, standing),
+    browsersView(list, browsers, null),
+    browsersView(list, null, standing),
+    browsersView({ known: false, browsers }, browsers, standing),
+    browsersView(list, browsers, { ...standing, id: "other" }),
   ]) {
     expect(unread.claims).toBe("unread");
     expect(unread.rows.some((row) => row.own)).toBe(false);
     expect(unread.own).toBeNull();
     expect(unread.questions).toHaveLength(0);
   }
-  expect(browserView(list, [], standing).questions).toHaveLength(0);
+  expect(browsersView(list, [], standing).questions).toHaveLength(0);
 });

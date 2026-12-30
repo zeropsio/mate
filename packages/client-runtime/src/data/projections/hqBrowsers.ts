@@ -21,7 +21,7 @@ export const liveBrowsers: Projection<string, readonly HqNewBrowser[] | null> = 
   equals: sameValue,
 };
 
-export function browserView(
+export function browsersView(
   list: HqBrowsers | null,
   live: readonly HqNewBrowser[] | null,
   standing: Pick<BrowserStanding, "id" | "known"> | null,
@@ -71,7 +71,7 @@ export function browserView(
 
 export const browserRead: Projection<
   string,
-  ReturnType<typeof browserView> & { readonly reading: boolean; readonly failure: string | null }
+  ReturnType<typeof browsersView> & { readonly reading: boolean; readonly failure: string | null }
 > = {
   name: "browserRead",
   keyOf: (id) => id,
@@ -81,8 +81,8 @@ export const browserRead: Projection<
     const live = read.derived(liveBrowsers, orgId);
     const view =
       fact.kind === "known"
-        ? browserView(fact.value.list, live, fact.value.standing)
-        : browserView(null, live, null);
+        ? browsersView(fact.value.list, live, fact.value.standing)
+        : browsersView(null, live, null);
     return {
       ...view,
       reading: read.phase(browsersScope(orgId)) !== "live",

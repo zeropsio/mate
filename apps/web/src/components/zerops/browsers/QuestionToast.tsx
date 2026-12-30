@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { BrowserCode } from "~/components/ui/browser-code";
 import { noticeDoor } from "~/lib/notices";
 import { BrowserActions } from "./BrowserActions";
-import { browserName, comparison, COMPARE_WORDS, type Reader } from "./browserDisplay";
+import { browserTitle, comparison, COMPARE_WORDS, type Reader } from "./browserDisplay";
 
 export function QuestionToast({
   question,
@@ -21,14 +21,14 @@ export function QuestionToast({
         type: "warning",
         timeout: 0,
         data: { standing: true },
-        title: "A new browser signed in as you: " + browserName(question.name),
+        title: "A new browser signed in as you: " + browserTitle(question.name),
         description: (
           <span className="grid gap-2">
             {COMPARE_WORDS}
             <span className="flex flex-wrap items-center justify-between gap-2">
               <BrowserCode code={question.code} />
               <BrowserActions
-                name={browserName(question.name)}
+                name={browserTitle(question.name)}
                 press={press}
                 {...comparison(question, { confirm, end })}
               />

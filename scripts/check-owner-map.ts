@@ -247,6 +247,10 @@ const askedByASheet: ReadonlyMap<string, string> = new Map([
     "whether the person keeps a key in another organization, whose stream is not open; You › Voice asks once (useYourVoice)",
   ],
   [
+    `${hqClient}client.ts GET /api/me/browsers`,
+    "the person's browsers: the stream says which are new, and the whole list is asked while one is or while You › Browsers is open (useBrowsers)",
+  ],
+  [
     `${hqClient}client.ts GET /api/projects/{}/services/{}/deletion`,
     "HQ's last yes before a stopped service and its data go, read anew at that moment; only the confirmed Delete asks (deletionAllowed)",
   ],
