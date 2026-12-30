@@ -15,6 +15,8 @@ export type MessageDelivery =
   | { readonly kind: "sent" }
   /** Its steer did not reach the agent (refused) or may not have (unknown), with the driver's reason. */
   | { readonly kind: "refused" | "unknown"; readonly why?: string }
+  /** Its agent did not read it, and its crew sends it again: its author has nothing to do. */
+  | { readonly kind: "crew" }
   /**
    * Steered into a run stopped before its agent read it: never read (b80 R3). `mine`: the viewer
    * wrote it and pressed that Stop; `waits`: its author may still send it again or take it back.
@@ -92,6 +94,11 @@ export function deliveryWords(
         ]
           .filter((part) => part !== undefined)
           .join(" "),
+      };
+    case "crew":
+      return {
+        line: "Not read: the crew sends it again",
+        why: `${speaker} did not get this message here. The crew sends it with ${speaker}'s next turn, so you need not.`,
       };
     case "stopped":
       if (!delivery.mine && delivery.waits && delivery.by !== undefined)

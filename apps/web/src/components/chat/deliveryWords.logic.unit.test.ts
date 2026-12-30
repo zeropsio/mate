@@ -75,6 +75,7 @@ it("E12.1: Every state of a message a page's delivery line says (the message tab
     [23, { kind: "refused", why: "The session ended." }, "Not delivered: The session ended."],
     [24, { kind: "refused" }, "Not delivered to Ellis"],
     [25, { kind: "unknown" }, "May not have reached Ellis"],
+    [25, { kind: "crew" }, "Not read: the crew sends it again"],
     [26, { kind: "stopped", mine: true, waits: true }, "Not read: you stopped Ellis"],
     [27, { kind: "stopped", mine: false, waits: true, by: "Dana" }, "Not read: Dana stopped Ellis"],
     [28, { kind: "stopped", mine: false, waits: true }, "Not read: Ellis was stopped"],

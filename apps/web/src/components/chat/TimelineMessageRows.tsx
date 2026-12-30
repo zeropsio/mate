@@ -351,7 +351,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
       })
     : null;
   const sendAgain =
-    own && notDelivered !== undefined && ctx.onSendAgain
+    own && notDelivered !== undefined && notDelivered.state !== "crew" && ctx.onSendAgain
       ? () => ctx.onSendAgain?.(row.message)
       : null;
 
@@ -554,8 +554,12 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
       {row.receipt === "undelivered" && notDelivered !== undefined ? (
         <StoppedMessageLine
           why={sayDelivery({
-            kind: notDelivered.state,
-            ...(notDelivered.why === undefined ? {} : { why: notDelivered.why }),
+            ...(notDelivered.state === "crew"
+              ? { kind: "crew" }
+              : {
+                  kind: notDelivered.state,
+                  ...(notDelivered.why === undefined ? {} : { why: notDelivered.why }),
+                }),
           })}
           onSendAgain={sendAgain}
           onTakeBack={null}

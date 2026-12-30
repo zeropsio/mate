@@ -455,7 +455,7 @@ it("PJ-WORDSBACK-OTHERS: A message taken back while it waited says when someone 
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const cameBack = stopped || wentBack(item.runId); → const cameBack = wentBack(item.runId);
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | (stopped || wentBack(item.runId)); → wentBack(item.runId);
 it("PJ-WORDSBACK-INTURN: A message stopped as it waited in the agent's own turn goes back to its author and stands in no conversation, though that turn ran; breaks: it stands both in the box and under the stopped card, and the person sends it twice", () => {
   const stopped = held({
     runs: [
@@ -572,6 +572,28 @@ it("PJ-WORDSBACK-INTURN-REFUSED: A message refused in the agent's own turn goes 
   for (const patch of [kept, {}])
     expect(back(refused(patch, true))).toMatchObject([{ saidAgain: true }]);
   expect(back(refused({}))).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.delivery.state !== "refused" || item.delivery.crew === true) return []; → if (item.delivery.state !== "refused") return [];
+it("PJ-WORDSBACK-CREW: A crewmate's message whose session could not resume, or left unread in a stopped turn, says its crew sends it again and goes back to nobody; breaks: the author's box offers the words the crew sends too", () => {
+  const failed = { kind: "failed", reason: "Invalid params", next: null } as const;
+  const state = (run: object, delivery: object) =>
+    held({
+      runs: [engineRun("thread-ada", 1, run)],
+      items: [
+        personItem(run1, 1, "Carry on", {
+          delivery: { at: null, crew: true, ...delivery },
+        } as never),
+      ],
+    });
+  const unread = state({ startedAt: null, end: failed }, { state: "refused" });
+  const steered = state({}, { state: "steered" });
+  for (const each of [unread, steered]) {
+    expect(engineWordsBack.derive(readsOfState(each), key)).toEqual([]);
+    expect(thread(each)?.messages.find(({ text }) => text === "Carry on")).toMatchObject({
+      notDelivered: { state: "crew" },
+    });
+  }
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.takenBack === true && item.back === undefined) return [entry(true)]; → if (item.takenBack === true) return [entry(true)];
@@ -1021,7 +1043,7 @@ it("PJ-STEER-TAKEN: A message steered into a running turn carries the time its a
   expect(of("And the uptime")?.movedBehind).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(item.delivery.state === "refused" || item.delivery.state === "unknown" → ...(item.delivery.state === "never" || item.delivery.state === "unknown"
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | : item.delivery.state === "refused" || item.delivery.state === "unknown" → : item.delivery.state === "never" || item.delivery.state === "unknown"
 it("PJ-STEER-REFUSED: A message whose steer never reached its agent carries refused with the driver's reason, one of unknown arrival carries unknown, and one steered carries neither; breaks: a refused message reads as waiting for the agent or as sent", () => {
   const T = engineRun("thread-ada", 1).startedAt ?? 0;
   const state = held({

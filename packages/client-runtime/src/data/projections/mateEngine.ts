@@ -232,10 +232,13 @@ interface EngineMessage extends OrchestrationMessage {
   /** Steered into a running turn: when the agent's model took it (ISO). */
   readonly takenAt?: string;
   /**
-   * Steered into a running turn and never shown reaching its agent: refused (it did not), or
-   * unknown (it may have), with the driver's reason.
+   * Never shown reaching its agent: refused (it did not), or unknown (it may have), with the
+   * driver's reason; `crew`: unread, and its engine says the crew sends it again.
    */
-  readonly notDelivered?: { readonly state: "refused" | "unknown"; readonly why?: string };
+  readonly notDelivered?: {
+    readonly state: "refused" | "unknown" | "crew";
+    readonly why?: string;
+  };
   /** When it was sent, where it stands later in the story than that (`createdAt`). */
   readonly sentAt?: string;
   /**
@@ -520,7 +523,8 @@ function messageOf(
       const wordsBack = item.cut?.part !== "text";
       // One stopped as it waited in the agent's own turn goes back too, though that turn ran (`back`).
       const stopped = stoppedBack(item);
-      const cameBack = stopped || wentBack(item.runId);
+      // A crewmate's its crew sends again stays, and says so: it is in no composer.
+      const cameBack = item.delivery.crew !== true && (stopped || wentBack(item.runId));
       if (wordsBack && item.delivery.state === "refused" && cameBack) return null;
       // Taken back after the Stop that left it unread: it never reached the agent. One refused in the
       // agent's own turn stays: nothing else there says why.
@@ -555,14 +559,16 @@ function messageOf(
         // Steered: when the agent's model took it, as its driver told the engine.
         ...(item.delivery.takenAt === undefined ? {} : { takenAt: iso(item.delivery.takenAt) }),
         // Steered and refused or unknown: it says so, never that the agent reads it.
-        ...(item.delivery.state === "refused" || item.delivery.state === "unknown"
-          ? {
-              notDelivered: {
-                state: item.delivery.state,
-                ...(item.delivery.why === undefined ? {} : { why: item.delivery.why }),
-              },
-            }
-          : {}),
+        ...(item.delivery.crew === true
+          ? { notDelivered: { state: "crew" as const } }
+          : item.delivery.state === "refused" || item.delivery.state === "unknown"
+            ? {
+                notDelivered: {
+                  state: item.delivery.state,
+                  ...(item.delivery.why === undefined ? {} : { why: item.delivery.why }),
+                },
+              }
+            : {}),
         // A message whose run ended before it began names no run, as a V1 message no run took.
         ...(neverStarted(item.runId) ? { turnId: null } : {}),
         ...(place?.stoppedIn === undefined
@@ -2469,7 +2475,8 @@ export function wordsBackOf(
       });
       // Taken back after the Stop that left it unread: its words go back as a withdrawn one's do.
       if (item.takenBack === true && item.back === undefined) return [entry(true)];
-      if (item.delivery.state !== "refused") return [];
+      // Its crew's to send again, never its author's (`delivery.crew`).
+      if (item.delivery.state !== "refused" || item.delivery.crew === true) return [];
       // Its turn is older than the window: the message says itself who may have it.
       if (own === undefined && item.back !== undefined)
         return [
