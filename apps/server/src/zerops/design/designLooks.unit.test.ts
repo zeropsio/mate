@@ -40,7 +40,7 @@ const shown2 = (use: Parameters<typeof designLooksIn>[0]) => {
 };
 
 // witness: apps/server/src/zerops/design/designLooks.ts |           shown(name, /^p$/u.test(unquote(script))); →           shown(name, true);
-it("DG-LOOKS: A call shows its agent a page whole by cat, a loop of cat, sed -n p, its picture's address or a read tool, its names read against the command's own cd; a range, head or a grep that prints lines show a part; sed -i and a script that reads the page and writes it back take it as it stood; grep -c, wc, a script that only writes, a redirect into it or a write tool show nothing; breaks: an agent that cd's into the design and cats Home is taken never to have seen it, and the change she asks it for never goes through, or one that read ten lines is taken to have seen her box", () => {
+it("DG-LOOKS: A call shows its agent a page whole by cat, a loop of cat, sed -n p, its picture's address or a read tool, its names read against the command's own cd; a range, head or a grep that prints lines show a part; sed -i, an edit and a script that reads the page and writes it back (by open or pathlib) change it where it stands, a part; grep -c, wc, a script that only writes, a redirect into it or a write tool show nothing; breaks: an agent that cd's into the design and cats Home is taken never to have seen it, and the change she asks it for never goes through, or one that read ten lines is taken to have seen her box", () => {
   const home = { whole: ["home.html"], part: ["home.html"] };
   assert.deepStrictEqual(shown("Bash", { command: `cd ${D} && cat home.html` }), home);
   assert.deepStrictEqual(shown("Bash", { command: `cd ${D}; sed -n p home.html` }), home);
@@ -73,8 +73,8 @@ it("DG-LOOKS: A call shows its agent a page whole by cat, a loop of cat, sed -n 
   assert.deepStrictEqual(shown("Bash", { command: `cd ${D} && sed -n 1,60p home.html` }), part);
   assert.deepStrictEqual(shown("Bash", { command: `head -40 ${D}/home.html` }), part);
   assert.deepStrictEqual(shown("Bash", { command: `cd ${D}; grep -n 'Words' home.html` }), part);
-  // Taken and written back.
-  const edited = null;
+  // Changed where it stands: made on what it held.
+  const edited = part;
   assert.deepStrictEqual(
     shown("Bash", { command: `cd ${D} && sed -i 's/a/b/' home.html` }),
     edited,
@@ -85,6 +85,13 @@ it("DG-LOOKS: A call shows its agent a page whole by cat, a loop of cat, sed -n 
     }),
     edited,
   );
+  assert.deepStrictEqual(
+    shown("Bash", {
+      command: `python3 - <<'E'\nimport pathlib\np=pathlib.Path('${D}/home.html')\nif p.exists(): p.write_text(p.read_text().replace('a','b'))\nE`,
+    }),
+    edited,
+  );
+  assert.deepStrictEqual(shown2({ read: [], edited: [`${D}/home.html`], written: [] }), edited);
   // Nothing.
   assert.strictEqual(
     shown("Bash", { command: `cd ${D}\ngrep -c '<section' home.html; wc -c home.html` }),

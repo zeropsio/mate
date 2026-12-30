@@ -987,6 +987,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     touchedNames.add(name);
     takeAgain(name);
   });
+  /**
+   * By copy (conversation and design), the names a put-in brought that its conversation never saw
+   * and wrote at, taken at its call's end: only the call says whether it read or changed that page
+   * where it stands, or wrote a page of its own there (`takeOwn`).
+   */
+  const looksOwed = new Map<string, ReadonlySet<string>>();
   /** A take of the design owed: one after the one running, however often it is owed meanwhile. */
   const takeAgain = (name: string) => {
     if (owedTakes.has(name)) return;
@@ -1005,7 +1011,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * the caller holds. A picture it changed since it was put in goes into the design's folder as it
    * is, nobody's, and the next pass takes it there.
    */
-  const takeCopy = (conversation: string, name: string, final = false) =>
+  const takeCopy = (
+    conversation: string,
+    name: string,
+    final = false,
+    /** What was waiting for its call's end is decided now (`looksOwed`). */
+    decides = final,
+  ) =>
     Effect.gen(function* () {
       // Its record is known again once a look at HQ answers, which takes it then.
       if (waitsForHq(name)) {
@@ -1143,6 +1155,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         false,
         yield* options.link.live,
         conversation,
+        undefined,
+        decides,
       );
     });
   /**
@@ -1964,6 +1978,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     copy?: string,
     /** A copy's file a put-in moved aside, written into since: a write on the page it held then. */
     aside?: { readonly at: string; readonly on: Held },
+    /**
+     * A write at a name a put-in brought that its conversation never saw is decided now; false
+     * while its turn is at work: it waits for its call's end, which says whether the call read the
+     * page or changed it where it stands (`looksOwed`).
+     */
+    decides = true,
   ): Effect.Effect<
     { readonly record: DesignRecord; readonly putRight: ReadonlySet<string> },
     DesignGitError | PlatformError.PlatformError
@@ -1989,6 +2009,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         DesignAside & { readonly who: ReadonlyArray<DesignBy>; readonly step?: DesignStamp }
       > = [];
       const putRight = new Set<string>();
+      const owedAt = `${copy}${COPY_KEY}${name}`;
+      /** Its names that wait for its call's end (`looksOwed`), as this take leaves them. */
+      const owed = new Set(copy === undefined ? [] : (looksOwed.get(owedAt) ?? []));
       const steps = [...record.log, ...record.theirs, ...record.mine];
       /** Each name's page in a copy (`DesignCopy.pages`), as this take leaves it. */
       const pages: Record<string, string> = { ...was?.pages };
@@ -2535,6 +2558,46 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           continue;
         // A conversation's name means the page it last saw or wrote under it (`nameNow`).
         const meant = was?.pages?.[file];
+        // Written at a name whose page a put-in brought it and it never saw: whether the write was
+        // made on that page (read, or changed where it stands) only its call's end says. Until
+        // then, while its turn is at work, it is not taken.
+        const waits = !decides && copy !== undefined && atWork.has(copy);
+        if (
+          copy !== undefined &&
+          was !== undefined &&
+          aside === undefined &&
+          now.text !== null &&
+          isPageFile(file) &&
+          meant === undefined &&
+          (was.given ?? []).includes(file) &&
+          waits
+        ) {
+          owed.add(file);
+          continue;
+        }
+        // Gone while its write there waited: that write never went in, so its removal (an `rm`, a
+        // `mv` on) is of its own page and takes nothing of the page standing at the name, which
+        // comes into its copy again at the next put-in and is said as any removal refused.
+        if (copy !== undefined && now.text === null && owed.has(file)) {
+          if (waits) continue;
+          owed.delete(file);
+          const key = (yield* keysNow).get(file);
+          const last = steps.findLast(({ step }) => step.file === file);
+          if (key != null)
+            notIn[key] = keptJoin(
+              notIn[key],
+              last === undefined
+                ? []
+                : toldNames([whoseStep(last, (mate) => matesCalled.get(mate) ?? "Another Mate")]),
+              true,
+            );
+          delete inCopy[file];
+          delete known[file];
+          delete knownAt[file];
+          delete pages[file];
+          continue;
+        }
+        owed.delete(file);
         // A write into what a put-in set aside is on the page the copy held then; one that held no
         // page there (a new page underway) makes its own, kept apart where another's stands now.
         const there =
@@ -2656,6 +2719,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           })),
         });
       }
+      if (copy !== undefined)
+        if (owed.size === 0) looksOwed.delete(owedAt);
+        else looksOwed.set(owedAt, owed);
       const givenLeft = (was?.given ?? []).filter(
         (file) => inCopy[file] !== undefined && !wroteHere.has(file),
       );
@@ -5684,6 +5750,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     /** The conversation whose copy was written; none: the design's folder. */
     copy?: string,
     aside?: { readonly at: string; readonly on: Held },
+    /** A copy's write that waits for its call's end is decided now (`takeOwn`). */
+    decides = true,
   ) =>
     Effect.gen(function* () {
       for (const { was, text } of writes)
@@ -5706,6 +5774,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         undefined,
         copy,
         aside,
+        decides,
       );
       if (taken !== record) yield* keepRecord(name, taken);
       // Only a step made here is an act: a canvas's write its steps already took is none again.
@@ -6500,6 +6569,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ),
           { discard: true },
         ).pipe(
+          // A write that waited for this end (`looksOwed`) is taken on what the call showed.
+          Effect.andThen(
+            Effect.forEach(
+              [...looksOwed.keys()].flatMap((key) => {
+                const [one, name] = key.split(COPY_KEY);
+                return one === conversation && name !== undefined ? [name] : [];
+              }),
+              (name) =>
+                disk.lockOf(folderOf(name)).withPermits(1)(
+                  takeCopy(conversation, name, false, true),
+                ),
+              { discard: true },
+            ),
+          ),
           Effect.catchCause((cause) =>
             Effect.logWarning("What an agent's call was shown was not kept", { cause }),
           ),

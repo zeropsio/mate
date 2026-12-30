@@ -9,6 +9,7 @@ import * as Stream from "effect/Stream";
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
 import { makeDesignDisk } from "./designDisk.ts";
+import { designLooksIn } from "./designLooks.ts";
 import { revisionOf } from "./designFiles.ts";
 import * as Link from "./designLink.ts";
 import * as Designs from "./Designs.ts";
@@ -89,8 +90,11 @@ interface Row {
   readonly by: "make" | "rename" | "person";
   /** Ana types in c1's page before c2 writes. */
   readonly ana: boolean;
-  /** c2 reads the page a put-in brought it (whole), or only lists the folder. */
-  readonly look: "none" | "read" | "list";
+  /**
+   * c2 reads the page a put-in brought it (whole), or only lists the folder; or changes it where it
+   * stands (`sed -i`), its write taken before its call's end says so.
+   */
+  readonly look: "none" | "read" | "list" | "sed";
   /** c2's copy is first made after c1's page came, not put in later. */
   readonly late?: true;
 }
@@ -151,7 +155,28 @@ const play = (row: Row) =>
     }
     // c2's next words bring c1's page into its copy.
     yield* mate.project.copyFor("c2", ["shop"], false).pipe(Effect.tap(({ said }) => said));
-    if (row.look !== "none")
+    if (row.look === "sed") {
+      const at = `${mate.copyOf("c2")}/p0.html`;
+      const text = yield* fs.readFileString(at);
+      // Written anew and renamed into place, as a watch sees at once.
+      yield* fs.writeFileString(`${at}.new`, text.replace("Cart one", "Cart two"));
+      yield* fs.rename(`${at}.new`, at);
+      yield* Effect.sleep("600 millis");
+      yield* mate.project.callEnded(
+        "c2",
+        designLooksIn(
+          {
+            shell: "sed -i 's/Cart one/Cart two/' p0.html",
+            cwd: mate.copyOf("c2"),
+            read: [],
+            edited: [],
+            written: [],
+          },
+          undefined,
+          undefined,
+        ).looks,
+      );
+    } else if (row.look !== "none")
       yield* mate.project.callEnded(
         "c2",
         new Map([
@@ -169,7 +194,11 @@ const play = (row: Row) =>
           ],
         ]),
       );
-    yield* fs.writeFileString(`${mate.copyOf("c2")}/p0.html`, page("Cart", "<h1>Cart two</h1>\n"));
+    if (row.look !== "sed")
+      yield* fs.writeFileString(
+        `${mate.copyOf("c2")}/p0.html`,
+        page("Cart", "<h1>Cart two</h1>\n"),
+      );
     yield* Effect.sleep("500 millis");
     yield* mate.project.turnEnded("c2");
     yield* Effect.sleep("1200 millis");
@@ -237,6 +266,21 @@ it.live(
         second: ["p0-2.html"],
         ana: [],
         told: ["p0.html → p0-2.html"],
+      });
+    }).pipe(Effect.provide(layer)),
+  60_000,
+);
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         const waits = !decides && copy !== undefined && atWork.has(copy); →         const waits = false;
+it.live(
+  "DG-NAMETAKENINPLACE: A conversation that changes where it stands a page a put-in brought it and it never read whole (`sed -i`, a script that reads and writes it, an edit), its write seen before its call ends, changes that page: the change stands on it under its name, no page apart, nothing said of a name; breaks: an agent's one-class change of another agent's new component goes into a second component no page uses, and it is told its page was renamed",
+  () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* play({ by: "make", ana: false, look: "sed" }), {
+        first: [],
+        second: ["p0.html"],
+        ana: [],
+        told: [],
       });
     }).pipe(Effect.provide(layer)),
   60_000,

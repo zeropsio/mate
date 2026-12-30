@@ -833,7 +833,7 @@ it("DG-DRIVERS: Every driver's read of a page, read of some of its lines, edit, 
   const none: Array<string> = [];
   const whole = { whole: ["home.html"], part: ["home.html"] };
   const part = { whole: none, part: ["home.html"] };
-  const edited = null;
+  const edited = part;
   const of = Designs.agentCall(() => "c1");
   let n = 0;
   /** What one completed call of `provider` in `thread` showed of the design `shop`. */

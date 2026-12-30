@@ -3,9 +3,10 @@
  * What an agent's tool call showed of the project's designs, read from what the call did with files
  * (`SpiFileUse`, the same for every driver): a page shown WHOLE (`cat` of it, a loop of `cat`, a
  * `sed -n p` of it, its picture by the screen address, a read tool on all of it), a part (a range,
- * `head`, a `grep` that prints lines, a read tool on some lines), and a page it took and wrote back
- * in the same call (`sed -i`, a script that reads the page and writes it, an edit or a patch). A
- * name in a script that only writes, `grep -c`, `ls` or `wc` shows nothing. Relative names are read
+ * `head`, a `grep` that prints lines, a read tool on some lines), and a page it changed where it
+ * stands (`sed -i`, `perl -i`, a script that reads the page and writes it, an edit or a patch),
+ * counted as a part: what it wrote there was made on what the page held. A name in a script that
+ * only writes, `grep -c`, `ls` or `wc` shows nothing. Relative names are read
  * against the folder the call began in, then its own `cd`s; a folder not known shows nothing.
  */
 import * as NodePath from "node:path";
@@ -19,6 +20,7 @@ export interface DesignLooks {
   readonly named: ReadonlyArray<string>;
   readonly whole: ReadonlyArray<string>;
   readonly wholeAny: boolean;
+  /** Shown in part, or changed where it stands. */
   readonly part: ReadonlyArray<string>;
   readonly partAny: boolean;
 }
@@ -74,13 +76,24 @@ const heredocs = (text: string): { readonly run: string; readonly bodies: Array<
   return { run: run.join("\n"), bodies };
 };
 
-/** A Python body's pages it opens to read and to write, by literal or by a name given one. */
+/**
+ * A Python body's pages it opens to read and to write, by literal or by a name given one: `open`,
+ * and a `pathlib` path's `read_text`/`read_bytes` and `write_text`/`write_bytes`.
+ */
 const pythonOpens = (body: string) => {
   const given = new Map<string, string>();
-  for (const [, name, , value] of body.matchAll(/(\w+)\s*=\s*(['"])([^'"\n]+)\2/gu))
+  for (const [, name, , value] of body.matchAll(
+    /(\w+)\s*=\s*(?:(?:pathlib\.)?Path\(\s*)?(['"])([^'"\n]+)\2/gu,
+  ))
     if (!given.has(name!)) given.set(name!, value!);
   const reads = new Set<string>();
   const writes = new Set<string>();
+  for (const [, quoted, name, way] of body.matchAll(
+    /(?:(?:pathlib\.)?Path\(\s*['"]([^'"\n]+)['"]\s*\)|(\w+))\.(read|write)_(?:text|bytes)\(/gu,
+  )) {
+    const file = quoted ?? given.get(name!);
+    if (file !== undefined) (way === "write" ? writes : reads).add(file);
+  }
   for (const [, arg, mode] of body.matchAll(
     /open\(\s*([^,()]+?)\s*(?:,\s*['"]([rwab+]+)['"]\s*)?\)/gu,
   )) {
@@ -178,6 +191,12 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
     if (any) one.partAny = true;
     else one.part.add(where.file);
   };
+  /** A file it changed where it stands: its write was made on what the file held. */
+  const inPlace = (name: string) => {
+    const where = inDesign(cwd, unquote(name));
+    if (where === null || where.file === "" || GLOB.test(where.file)) return;
+    note(found, where.design).part.add(where.file);
+  };
   const files = (args: ReadonlyArray<string>) =>
     args.flatMap((arg) => {
       const loop = /^"?\$\{?(\w+)\}?"?$/u.exec(arg);
@@ -229,7 +248,14 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
     } else if (verb === "for" && args[1] === "in") loops.set(args[0]!, args.slice(2));
     else if (args.some((arg) => arg.startsWith(">"))) continue;
     else if (verb === "cat") for (const file of files(args)) shown(file, true);
-    else if (
+    else if ((verb === "sed" || verb === "perl") && args.some((arg) => /^-[a-zA-Z]*i/u.test(arg))) {
+      // Changed where it stands: its script (sed's first word, perl's after `-e`) is no file, nor
+      // BSD sed's empty suffix.
+      const at = verb === "perl" ? args.findIndex((arg) => /^-[a-zA-Z]*e$/u.test(arg)) + 1 : -1;
+      const words = args.filter((arg, index) => index !== at && unquote(arg) !== "");
+      const script = verb === "sed" ? words.find((arg) => !arg.startsWith("-")) : undefined;
+      for (const file of files(words.filter((arg) => arg !== script))) inPlace(file);
+    } else if (
       verb === "sed" &&
       args.includes("-n") &&
       !args.some((arg) => /^-[a-zA-Z]*i/u.test(arg))
@@ -250,6 +276,8 @@ const shellLooks = (text: string, began: string | undefined, found: Map<string, 
         const where = inDesign(cwd, file);
         if (where !== null) note(found, where.design).named.add(where.file);
       }
+      // One it reads and writes it changes where it stands.
+      for (const file of reads) if (writes.has(file)) inPlace(file);
     }
   }
   if (groupPiped) for (const one of found.values()) partOnly(one);
@@ -293,6 +321,11 @@ export const designLooksIn = (
   ]) {
     const where = inDesign(cwd, file);
     if (where !== null) note(found, where.design).named.add(where.file);
+  }
+  // Changed where it stood by an edit or a patch: made on what it held.
+  for (const file of use?.edited ?? []) {
+    const where = inDesign(cwd, file);
+    if (where !== null && where.file !== "") note(found, where.design).part.add(where.file);
   }
   for (const { path: file, whole } of use?.read ?? []) {
     const where = inDesign(cwd, file);
