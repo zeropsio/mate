@@ -18,7 +18,7 @@ import { flowLandings } from "../../zerops/projectFlow.ts";
 import type { EnvironmentServiceState } from "../../zerops/groupRows.ts";
 import { jobFailed, jobInFlight } from "../../zerops/hq/environments.ts";
 import { operationFailureWords } from "../../zerops/hq/operationFailure.ts";
-import { runCommit, serviceRun } from "../../zerops/serviceRun.ts";
+import { otherVersions, runCommit, runsLastLive, serviceRun } from "../../zerops/serviceRun.ts";
 import { sameSha } from "../../zerops/stageMarks.ts";
 import { resolveCommit, sameCommit } from "../../zerops/versionName.ts";
 import type { GitStage, StageStanding } from "../../zerops/work/stageLine.ts";
@@ -30,10 +30,7 @@ import { placeCreation } from "./placeOperations.ts";
 import type { CanonicalProjectFlow } from "./projectFlow.ts";
 
 type Environment = CanonicalProjectFlow["environmentInputs"][number];
-type StageFlow = Pick<
-  CanonicalProjectFlow,
-  "ladder" | "environmentInputs" | "merged" | "repos" | "withheldProjects"
-> & {
+type StageFlow = Pick<CanonicalProjectFlow, "ladder" | "environmentInputs" | "merged" | "repos"> & {
   readonly release: Pick<CanonicalProjectFlow["release"], "entries" | "git" | "repositories">;
   /** Each Stage's own creation (`CanonicalProjectFlow.stageCreations`); absent: none. */
   readonly stageCreations?: CanonicalProjectFlow["stageCreations"] | undefined;
@@ -211,14 +208,6 @@ function placeStanding(
   return standingOf(flow, stage, work);
 }
 
-/** The services of a place that run a version Mate did not deploy, by hostname. */
-export const servicesByHand = ({
-  services,
-}: Pick<Environment, "services">): ReadonlyArray<string> =>
-  services
-    .filter((service) => serviceRun(service).kind === "by-hand")
-    .map(({ hostname }) => hostname);
-
 /**
  * `follows`: the branches of a Stage that does not follow `main`. Its set-up, what it lacks and its
  * deploys are said as any other's; what it runs is never compared with `main`.
@@ -264,7 +253,7 @@ function standingOf(
       ...(title === undefined ? {} : { title }),
     };
   }
-  const byHand = servicesByHand(stage);
+  const byHand = otherVersions(stage.services);
   if (byHand.length > 0)
     return {
       kind: "by-hand",
@@ -297,7 +286,7 @@ function standingOf(
     ((ladder.mainStages.length === 1 && ladder.mainStages[0]?.id === stage.id) || runsMain) &&
     carried.every((row) => row?.stands?.stage === true);
   if (!runsMain && !together) return undefined;
-  const recorded = runsMain && flow.withheldProjects?.includes(stage.target.projectId) === true;
+  const recorded = !runsLastLive(stage.services);
   if (
     !recorded &&
     runsMain &&
@@ -343,9 +332,12 @@ export function stageCoversRelease(
       mainHead === null ? [] : [[name, mainHead] as const],
     ),
   );
+  const standings = stageStandings(stage);
+  // HQ's record of what went there is no answer to what runs there.
+  if (standings.recorded.size > 0) return undefined;
   const marks = stageMarks({
     contents: flow.release.contents,
-    stage: stageStandings(stage),
+    stage: standings,
     mainHeads,
   });
   return marks.size === 0 ? undefined : [...marks.values()].every((mark) => mark === "on-stage");
@@ -385,6 +377,8 @@ export interface ServiceChanges {
 export interface StageStandings {
   /** The commit each stage service runs for sure (`runCommit`); `undefined` where none is. */
   readonly runs: ReadonlyMap<string, string | undefined>;
+  /** The services Zerops is not read for: their commit is HQ's record of what went there. */
+  readonly recorded: ReadonlySet<string>;
   /** The commit HQ is putting on each service now, where it is. */
   readonly deploying: ReadonlyMap<string, string>;
   /**
@@ -409,9 +403,13 @@ export function stageStandings(environment: {
     if (jobInFlight(latest)) deploying.set(hostname, latest.sha);
     if (jobFailed(latest)) failed.set(hostname, latest.sha);
   }
+  const run = environment.services.map(
+    (service) => [service.hostname, serviceRun(service)] as const,
+  );
   return {
-    runs: new Map(
-      environment.services.map((service) => [service.hostname, runCommit(serviceRun(service))]),
+    runs: new Map(run.map(([hostname, runs]) => [hostname, runCommit(runs)])),
+    recorded: new Set(
+      run.flatMap(([hostname, { kind }]) => (kind === "recorded" ? [hostname] : [])),
     ),
     deploying,
     failed,
@@ -427,14 +425,46 @@ export function stageRead(stage: StageStandings): boolean {
 }
 
 /** Where one change production does not run stands on the stage. */
-export type StageMark = "on-stage" | "deploying-on-stage" | "failed-on-stage" | "none";
+export type StageMark =
+  | "on-stage"
+  /** HQ put it there; Zerops is not read as running it. */
+  | "went-on-stage"
+  | "deploying-on-stage"
+  | "failed-on-stage"
+  | "none";
+
+/** Whether the Stages that follow `main` run what HQ last put there of one change's repositories. */
+function stagesRunLastLive(
+  flow: Pick<StageFlow, "ladder" | "merged"> | undefined,
+  change: number | null,
+): boolean {
+  if (flow === undefined) return false;
+  const pull = flow.merged.find(({ number }) => number === change);
+  const repos =
+    pull === undefined ? undefined : new Set(flowLandings(pull).map(({ repo }) => repo));
+  return runsLastLive(
+    flow.ladder.mainStages.flatMap(({ services }) =>
+      services.filter(
+        ({ repository }) =>
+          repos === undefined || repository === undefined || repos.has(repository),
+      ),
+    ),
+  );
+}
 
 /**
- * Where a work HQ's offer carries stands on Stage, as its Work row says: on Stage, its Stage build
- * failed or deploying, or none of these.
+ * Where a work HQ's offer carries stands on Stage, as its Work row says: on Stage where Zerops is read
+ * as running it, else that it went there; its Stage build failed or deploying, or none of these.
  */
-export function workStageMark(row: Pick<AppWorkRow, "stands" | "busy" | "failed">): StageMark {
-  if (row.stands?.stage === true) return "on-stage";
+export function workStageMark(
+  row: Pick<AppWorkRow, "change" | "stands" | "busy" | "failed">,
+  flow: Pick<StageFlow, "ladder" | "merged"> | undefined,
+): StageMark {
+  if (row.stands?.stage === true) {
+    // A Git target's own CI is what says it runs there.
+    const git = flow?.ladder.mainStages.some(({ target }) => target.kind === "git") === true;
+    return git || stagesRunLastLive(flow, row.change) ? "on-stage" : "went-on-stage";
+  }
   if (workBuildFailed(row, "stage")) return "failed-on-stage";
   return row.busy.includes("stage") ? "deploying-on-stage" : "none";
 }
@@ -448,20 +478,23 @@ function markOnService(input: {
   readonly head: string | undefined;
   /** What the service runs, deploys and failed to deploy, resolved to whole shas. */
   readonly runs: string | undefined;
+  /** `runs` is HQ's record, not what Zerops says. */
+  readonly recorded: boolean;
   readonly deploying: string | undefined;
   readonly failed: string | undefined;
 }): StageMark {
   const { change, commits, runs } = input;
+  const there = input.recorded ? "went-on-stage" : "on-stage";
   if (sameSha(input.failed, change.sha)) return "failed-on-stage";
   if (sameSha(input.deploying, change.sha)) return "deploying-on-stage";
-  if (sameSha(runs, input.head)) return "on-stage";
+  if (sameSha(runs, input.head)) return there;
   const at = commits.findIndex((listed) => sameSha(runs, listed.sha));
-  return at !== -1 && commits.indexOf(change) >= at ? "on-stage" : "none";
+  return at !== -1 && commits.indexOf(change) >= at ? there : "none";
 }
 
 /** A change several services carry: the worst of theirs, and on stage only where all have it. */
 function worstMark(left: StageMark, right: StageMark): StageMark {
-  for (const mark of ["failed-on-stage", "deploying-on-stage", "none"] as const)
+  for (const mark of ["failed-on-stage", "deploying-on-stage", "none", "went-on-stage"] as const)
     if (left === mark || right === mark) return mark;
   return "on-stage";
 }
@@ -489,13 +522,22 @@ export function stageMarks(input: {
     const known = [...(head === undefined ? [] : [head]), ...entry.commits.map(({ sha }) => sha)];
     for (const service of entry.services) {
       const runs = resolveCommit(input.stage?.runs.get(service), known);
+      const recorded = input.stage?.recorded.has(service) === true;
       const deploying = resolveCommit(input.stage?.deploying.get(service), known);
       const failed = resolveCommit(input.stage?.failed.get(service), known);
       for (const change of entry.commits) {
         const mark =
           input.stage === undefined
             ? "none"
-            : markOnService({ change, commits: entry.commits, head, runs, deploying, failed });
+            : markOnService({
+                change,
+                commits: entry.commits,
+                head,
+                runs,
+                recorded,
+                deploying,
+                failed,
+              });
         const key = change.sha.toLowerCase();
         const seen = marks.get(key);
         marks.set(key, seen === undefined ? mark : worstMark(seen, mark));

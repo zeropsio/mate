@@ -1194,7 +1194,11 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     changes: props.changesPending === true ? undefined : rows.length,
     onStage:
       props.hasStage && props.changesPending !== true
-        ? { total: rows.length, running: rows.filter((row) => row.stage === "on-stage").length }
+        ? {
+            total: rows.length,
+            running: rows.filter((row) => row.stage === "on-stage").length,
+            went: rows.filter((row) => row.stage === "went-on-stage").length,
+          }
         : undefined,
     services: props.services,
     replaces: props.replaces,

@@ -253,7 +253,7 @@ it("ZV-SKIPPED-TIME: A skipped deploy says when its code failed there in the rea
 });
 
 // witness: packages/client-runtime/src/zerops/serviceRun.ts | latest.state === "unknown" || → false ||
-it("ZV-NEWWORD: A service whose newest deploy stands in a state newer than this build says so, offers no Run again and is not said to run a version Mate did not deploy; breaks: the page offers to deploy over a deploy under way", () => {
+it("ZV-NEWWORD: A service whose newest deploy stands in a state newer than this build says so, offers no Run again and is not said to run another version than Mate last put there; breaks: the page offers to deploy over a deploy under way", () => {
   const job = {
     id: "12",
     kind: "deploy",

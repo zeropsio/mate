@@ -113,7 +113,7 @@ export function ReleaseOfferAsk({
   const work = useAppWork(reading ? (groupId ?? null) : null);
   const offered = useProjectRelease(reading ? (groupId ?? "") : "").offered;
   const release = work.answer?.release;
-  const carried = releaseOfferRows(work) ?? [];
+  const carried = releaseOfferRows(work, flow) ?? [];
   const openReview = useOpenReview();
   const live = productionRelease(flow);
   const site = openFrontDoor(usePlaceAddresses(live?.projectId).addresses);

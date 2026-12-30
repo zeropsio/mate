@@ -60,7 +60,7 @@ export interface PlaceLine {
   readonly kind: "production" | "stage";
   /** The Stage words and their offered check, from the shared place line. */
   readonly stageStanding?: ReturnType<typeof placeStandingLine> | undefined;
-  /** A running Stage's words where a service runs a version Mate did not deploy. */
+  /** A running Stage's words where a service runs another version than HQ last put there. */
   readonly byHand?: string | undefined;
   /** What its row calls it: a stage by its own name, production "prod", as the menu's road does. */
   readonly name: string;

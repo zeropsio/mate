@@ -138,7 +138,7 @@ export interface WayPlace {
   readonly page: string | undefined;
   /** The values a Stage waits for (`PlaceRowRead.lacks`): its step says them, not what it runs. */
   readonly lacks?: StageLacks | undefined;
-  /** The Stage's services that run a version Mate did not deploy (`PlaceRowRead.byHand`), in words. */
+  /** The Stage's services that run another version than HQ last put there (`PlaceRowRead.byHand`), in words. */
   readonly byHand?: string | undefined;
 }
 

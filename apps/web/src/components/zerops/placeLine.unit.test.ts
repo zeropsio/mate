@@ -98,7 +98,7 @@ it("MN-RELEASEFOLD: A release on its way with its meter folds what follows its v
 
 // witness: apps/web/src/components/zerops/system/PlaceLine.logic.ts | if (line.byHand !== undefined) → if (line.byHand === "")
 it("MN-BYHANDLINE: A Stage that runs a version put there by hand says that alone on its line; breaks: a card cuts the sentence to web runs… beside the version's name", () => {
-  const byHand = "web runs a version Mate did not deploy";
+  const byHand = "web runs v41, not v42, which Mate put there last";
   const view = placeLineView({
     projectId: "stage",
     kind: "stage",

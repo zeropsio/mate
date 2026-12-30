@@ -27,7 +27,7 @@ import {
 import { PROJECT_BEING_DELETED } from "../../../zerops/stopComing.ts";
 import { RELEASE_STATUS_UNKNOWN } from "../../../zerops/release.ts";
 import { PRODUCTION_FAILED, environmentTitle } from "../../../zerops/work/placeLine.ts";
-import { byHandWords } from "../../../zerops/work/stageLine.ts";
+import { otherVersions, otherVersionWords, type OtherVersion } from "../../../zerops/serviceRun.ts";
 import { knownStructure } from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
 import type { ApplicationFlowKey } from "../applicationFlow.ts";
@@ -37,7 +37,6 @@ import { projectPlacesOf } from "../project/places.ts";
 import { projectFlow } from "../projectFlow.ts";
 import { platformCapabilities } from "../platformCapabilities.ts";
 import { orgReadAccessRequests } from "../readAccess.ts";
-import { servicesByHand } from "../stageStanding.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
 import {
   applicationPlaceRead,
@@ -122,7 +121,7 @@ export interface PlaceRowRead {
   readonly source?: PlaceSource | undefined;
   /** The values a Stage waits for, while that is its state. */
   readonly lacks?: StageLacks | undefined;
-  /** A running Stage's services that run a version Mate did not deploy, in words. */
+  /** A running Stage's services that run another version than HQ last put there, in words. */
   readonly byHand?: string | undefined;
   /** The key of its page (`placeAnswers`): Mate runs it and the reader reaches it. */
   readonly page: string | undefined;
@@ -292,8 +291,8 @@ export interface PlaceRowFacts {
   readonly follows?: string | undefined;
   /** A Stage's source, where HQ carries it (`PlaceRowRead.source`). */
   readonly source?: PlaceSource | undefined;
-  /** A Stage's services that run a version Mate did not deploy (`servicesByHand`). */
-  readonly byHand?: ReadonlyArray<string> | undefined;
+  /** A Stage's services that run another version than HQ last put there. */
+  readonly byHand?: ReadonlyArray<OtherVersion> | undefined;
   /** HQ removes it, or Zerops still deletes its project (`placeBeingRemoved`). */
   readonly removing?: true | undefined;
 }
@@ -435,7 +434,7 @@ function placeRow(
   const open = facts.open;
   const byHand =
     !production && calm && facts.byHand !== undefined && facts.byHand.length > 0
-      ? byHandWords(facts.byHand)
+      ? otherVersionWords(facts.byHand)
       : undefined;
   const runs = state !== undefined && (calm || state.tone === "danger");
   return {
@@ -720,7 +719,7 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
   };
   const byHandOf = (stop: GroupFlowStop) => {
     const stage = releases?.environmentInputs.find(({ id }) => id === stop.id);
-    return stage === undefined ? undefined : servicesByHand(stage);
+    return stage === undefined ? undefined : otherVersions(stage.services);
   };
   const factsOf = (stop: GroupFlowStop, production: boolean): PlaceRowFacts => {
     const facts = line.places[stop.id];

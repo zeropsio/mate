@@ -9,6 +9,7 @@
  */
 import type { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
+import { withStageServices } from "../placedServices.ts";
 import { baseNote, mergeNotes } from "../../../zerops/baseNote.ts";
 import {
   actOnBasePress,
@@ -479,7 +480,13 @@ export function changeSheetSourcesOf(
           place.kind === "stage" ? [{ id: place.environmentId }] : [],
         ),
       },
-      environments: environments?.filter((environment) => environment.target.kind === "zerops"),
+      environments:
+        environments &&
+        withStageServices(
+          read,
+          orgId,
+          environments.filter((environment) => environment.target.kind === "zerops"),
+        ),
     },
     releasesLanded: read.derived(releasesLanded, { orgId, appId, viewer }),
     atWork: draftAtWork({ appId, number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),

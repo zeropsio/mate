@@ -73,7 +73,8 @@ export type BuildState =
       readonly progress?: { readonly number: number; readonly total: number };
       readonly since?: string;
     }
-  | { readonly kind: "live"; readonly at?: string }
+  /** `recorded`: HQ put it there, and Zerops is not read as running it. */
+  | { readonly kind: "live"; readonly at?: string; readonly recorded?: true }
   | {
       readonly kind: "failed";
       readonly step?: BuildStep;
@@ -218,7 +219,7 @@ export function buildWords(input: BuildWordsInput) {
         case "building":
           return say(putting, buildStepWords({ state: "building" }), "See progress");
         case "live":
-          return say(`${title} is on Stage`);
+          return say(state.recorded ? `${title} went on Stage` : `${title} is on Stage`);
         case "failed":
           return say(
             `Stage did not take ${title}`,

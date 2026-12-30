@@ -370,7 +370,7 @@ it("PJ-STAGELACKS: A Stage missing a value says so in amber and names the value 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | !production && calm && facts.byHand !== undefined → production && calm && facts.byHand !== undefined
 it("PJ-STAGEBYHAND: A running Stage whose service runs a version put there by hand says so on its row and at its step of the Board's drawing, and Production's row does not; breaks: the Board says the Stage runs the merged code while Zerops runs another version", () => {
   const row = (kind: "stage" | "production") => {
-    const read = place({ name: "Stage", byHand: ["web"] });
+    const read = place({ name: "Stage", byHand: [{ service: "web", runs: "v41", last: "v42" }] });
     return rowOf(
       placeRowsOf(
         facts(
@@ -381,7 +381,7 @@ it("PJ-STAGEBYHAND: A running Stage whose service runs a version put there by ha
     );
   };
   const said = row("stage")?.byHand;
-  expect(said).toBe("web runs a version Mate did not deploy");
+  expect(said).toBe("web runs v41, not v42, which Mate put there last");
   expect(row("stage")?.why).toBe(said);
   expect(MATE_BAR_WORDS.way.stage("Stage", "main", undefined, said)).toBe(`${said ?? ""}.`);
   expect(row("production")?.byHand).toBeUndefined();

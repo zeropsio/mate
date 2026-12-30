@@ -47,7 +47,7 @@ export function useNextReleaseSummary(groupId: string): NextReleaseSummed {
   return useMemo(() => {
     const summary = nextReleaseSummary({
       standing,
-      carries: releaseOfferRows(work) ?? [],
+      carries: releaseOfferRows(work, undefined) ?? [],
       tag,
     });
     return { where, summary, faces: faces(summary.kind === "waits" ? summary.makers : []) };

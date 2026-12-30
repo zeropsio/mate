@@ -1,10 +1,11 @@
-import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { EnvironmentId, HqEnvironmentId } from "@t3tools/contracts";
 import type { HqDeliveryNavigationJob, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqWorkRow } from "@t3tools/shared/hqWork";
 
 import type { GitDelivery } from "../gitDelivery.ts";
 import { WORK_PLACE_WORDS } from "../phaseWords.ts";
+import { otherVersionWords, type OtherVersion } from "../serviceRun.ts";
 import { stageLacksSentence, stageLacksWords, type StageLacks } from "../stageLacks.ts";
 import { sameCommit } from "../versionName.ts";
 
@@ -47,7 +48,7 @@ type Ahead = StagePlace & {
   readonly first: boolean;
   readonly together: boolean;
   readonly runsMain?: boolean;
-  /** The reader may not read the Stage in Zerops: HQ's record says it, not what runs. */
+  /** Zerops is not read as running it (`runsLastLive`): HQ's record says what went there. */
   readonly recorded?: boolean;
 };
 
@@ -78,10 +79,10 @@ export type StageStanding =
       readonly lacks: StageLacks;
     }
   | (StagePlace & {
-      /** Its services run versions Mate did not deploy. */
+      /** Its services run other versions than HQ last put live there. */
       readonly kind: "by-hand";
-      /** Hostnames, never empty. */
-      readonly services: ReadonlyArray<string>;
+      /** Never empty. */
+      readonly services: ReadonlyArray<OtherVersion>;
       /** The branches it follows, where not `main`. */
       readonly branches?: ReadonlyArray<string>;
     })
@@ -235,9 +236,13 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
   };
 }
 
-/** The services that run a version Mate did not deploy, as the Board and every place's row say it. */
-export const byHandWords = (services: ReadonlyArray<string>): string =>
-  `${listWords(services)} ${oneOrMany(services.length, "runs a version", "run versions")} Mate did not deploy`;
+/** What HQ's record alone says of a Stage: what went there, never what runs. */
+function recordedText({ count, runsMain }: Ahead, board: boolean): string {
+  if (!runsMain) return `${workCount(count ?? 1)} went on Stage${board ? "" : "."}`;
+  return board
+    ? "the merged code, last put live by Mate"
+    : "The merged code was last put live on Stage by Mate.";
+}
 
 /** Word the same Stage evidence for the project, a release, or one attributed Work. */
 export function stageLine(
@@ -318,18 +323,17 @@ export function stageLine(
         state.releaseTag === undefined
           ? undefined
           : `Release ${state.releaseTag} takes ${more > 0 ? "them" : "it"} live.`;
+      const where = state.recorded ? "Went on Stage" : "On Stage";
       return {
         place: state.place,
         word: NOT_LIVE,
         link: "open",
         text: work
           ? state.first
-            ? "On Stage. The app has no Production yet."
-            : `On Stage${companions}.${next === undefined ? "" : ` ${next}`}`
+            ? `${where}. The app has no Production yet.`
+            : `${where}${companions}.${next === undefined ? "" : ` ${next}`}`
           : state.recorded
-            ? board
-              ? "the merged code, last put live by Mate"
-              : "The merged code was last put live on Stage by Mate."
+            ? recordedText(state, board)
             : board
               ? !state.runsMain
                 ? `${workCount(count ?? 1)} on Stage`
@@ -370,14 +374,11 @@ export function stageLine(
     }
     case "by-hand": {
       if (work) return undefined;
-      const services = listWords(state.services);
-      const count = state.services.length;
+      const said = otherVersionWords(state.services);
       return {
         place: state.place,
         word: NOT_LIVE,
-        text: board
-          ? byHandWords(state.services)
-          : `Stage runs ${oneOrMany(count, "a version", "versions")} of ${services} that Mate did not deploy.`,
+        text: board ? said : `On Stage, ${said}.`,
         ...(board ? { link: "details" } : {}),
       };
     }

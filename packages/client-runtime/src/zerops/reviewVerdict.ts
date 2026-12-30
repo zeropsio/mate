@@ -222,7 +222,14 @@ export interface ReleaseReviewInput {
   /** How many changes go out; `undefined` while HQ has not said — never a count of none. */
   readonly changes: number | undefined;
   /** How many of them the stage runs; `undefined` with no such stage. */
-  readonly onStage: { readonly total: number; readonly running: number } | undefined;
+  readonly onStage:
+    | {
+        readonly total: number;
+        readonly running: number;
+        /** HQ put them there, and Zerops is not read as running them. */
+        readonly went: number;
+      }
+    | undefined;
   /** The production services that redeploy. */
   readonly services: ReadonlyArray<string>;
   /**
@@ -286,15 +293,17 @@ function stageWhy(input: ReleaseReviewInput): string {
       ? `What merged ${since} is not known yet`
       : `${count(input.changes, "change", "changes")} merged ${since}`;
   }
-  if (onStage.running >= onStage.total) {
-    const all =
-      onStage.total === 1
-        ? "it"
-        : onStage.total === 2
-          ? "both changes"
-          : `all ${String(onStage.total)} changes`;
-    return `Stage runs ${all}`;
-  }
+  const all =
+    onStage.total === 1
+      ? "it"
+      : onStage.total === 2
+        ? "both changes"
+        : `all ${String(onStage.total)} changes`;
+  if (onStage.running >= onStage.total) return `Stage runs ${all}`;
+  if (onStage.running === 0 && onStage.went > 0)
+    return onStage.went >= onStage.total
+      ? `${all.charAt(0).toUpperCase()}${all.slice(1)} went on Stage`
+      : `${String(onStage.went)} of ${count(onStage.total, "change", "changes")} went on Stage`;
   return `Stage runs ${String(onStage.running)} of ${count(onStage.total, "change", "changes")}`;
 }
 

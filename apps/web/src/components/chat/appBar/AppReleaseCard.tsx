@@ -383,7 +383,7 @@ export function AppReleaseCard({
   const [sent, setSent] = useState<SentFromCard>();
   const follows = sentStands(gate, sent, tag);
   const project = useReleaseSheetProject(groupId, onClose);
-  const offerRows = useOfferReviewRows(groupId);
+  const offerRows = useOfferReviewRows(groupId, flow);
   const { onAll, onOpenChange } = useReleaseCardWays(groupId, onClose, onChange);
   const changes = useMemo(
     () => offerRows?.flatMap(({ change }) => (change === undefined ? [] : [change.number])),

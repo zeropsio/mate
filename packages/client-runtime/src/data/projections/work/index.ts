@@ -111,6 +111,7 @@ import { addressesOfPlace as placePage, placeDoors } from "../place/applicationP
 import type { PublicAddress } from "../../../zerops/placeAddresses.ts";
 import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
 import { projectServices } from "../services.ts";
+import { withStageServices } from "../placedServices.ts";
 import { releasesLanded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
@@ -169,16 +170,16 @@ export interface ChangePlacementKey {
 
 /**
  * Where the application places a change: the ladder its environments make and the environments
- * themselves, as HQ's navigation delivers them.
+ * themselves, as HQ's navigation delivers them, each Stage with what Zerops says it runs.
  */
 export const changePlacement: Projection<ChangePlacementKey, ChangePlacement> = {
   name: "changePlacement",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, { orgId, appId }) => {
-    const environments = read.derived(appEnvironments, { orgId, appId });
+    const placed = read.derived(appEnvironments, { orgId, appId });
     return {
-      ladder: applicationLadder(environments),
-      environments: environments.environments,
+      ladder: applicationLadder(placed),
+      environments: placed.environments && withStageServices(read, orgId, placed.environments),
     };
   },
   equals: sameValue,

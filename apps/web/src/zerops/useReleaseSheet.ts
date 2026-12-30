@@ -13,6 +13,7 @@ import {
   stageRead,
   stageStandings,
   workStageMark,
+  type StageMark,
   type HqAppDetailRead,
   type OperationEnd,
   type OperationProgress,
@@ -152,9 +153,6 @@ import {
 } from "./releaseSheet.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
-/** Where a change a release carries stands on the stage (`stageMarks`). */
-export type ReleaseStageMark = "on-stage" | "deploying-on-stage" | "failed-on-stage" | "none";
-
 export type ReleaseSheetChangeRow = {
   readonly key: string;
   /** The change's Work title, or the commit's subject without GitHub's squash `(#n)`. */
@@ -172,7 +170,8 @@ export type ReleaseSheetChangeRow = {
     | undefined;
   readonly mateProjectId: string | undefined;
   readonly mergedAt: string | undefined;
-  readonly stage: ReleaseStageMark;
+  /** Where it stands on the Stage. */
+  readonly stage: StageMark;
   /** The reader's own change (HQ's Work row `mine`); absent where the row is not from Work. */
   readonly mine?: boolean;
 };
@@ -204,6 +203,7 @@ interface SentOffer {
 /** Rows for HQ's current offer, before the release has a recorded history: one per change. */
 export function releaseOfferRows(
   work: Pick<ReturnType<typeof useAppWork>, "answer" | "rows">,
+  flow: Parameters<typeof workStageMark>[1],
 ): ReadonlyArray<ReleaseSheetChangeRow> | undefined {
   const carries = work.answer?.release.carries;
   if (carries == null) return undefined;
@@ -219,7 +219,7 @@ export function releaseOfferRows(
         change: row.change === null ? undefined : { number: row.change },
         mateProjectId: row.mate ?? undefined,
         mergedAt: row.updatedAt,
-        stage: workStageMark(row),
+        stage: workStageMark(row, flow),
         mine: row.mine,
       },
     ];
@@ -230,17 +230,20 @@ export function releaseOfferRows(
  * HQ's current offer as a release lists it, each row with its Mate's face: what the first release
  * carries, before Production exists to record a release (the card and the first release's sheet).
  */
-export function useOfferReviewRows(groupId: string): ReadonlyArray<ReviewReleaseRow> | undefined {
+export function useOfferReviewRows(
+  groupId: string,
+  flow: Parameters<typeof workStageMark>[1],
+): ReadonlyArray<ReviewReleaseRow> | undefined {
   const work = useAppWork(groupId);
   const mates = useZeropsReviewMates(groupId);
   const mateNames = useMateNames();
   const now = useNowMs();
   return useMemo(() => {
-    const rows = releaseOfferRows(work);
+    const rows = releaseOfferRows(work, flow);
     return rows === undefined
       ? undefined
       : reviewRowsOf(rows, { mates, mateNames, now, ages: false });
-  }, [mateNames, mates, now, work]);
+  }, [flow, mateNames, mates, now, work]);
 }
 
 /**
@@ -276,7 +279,7 @@ export const changeTitleKey = (number: number) => `#${String(number)}`;
 /** Rows for the commits HQ compared, joining reviewed commits into their one change. */
 export function releaseChangeRows(input: {
   readonly moved: ReadonlyArray<Moved>;
-  readonly marks: ReadonlyMap<string, ReleaseStageMark>;
+  readonly marks: ReadonlyMap<string, StageMark>;
   readonly titles?: ReadonlyMap<string, string> | undefined;
 }): ReadonlyArray<ReleaseSheetChangeRow> {
   const rows = new Map<string, ReleaseSheetChangeRow>();
@@ -625,7 +628,7 @@ export function useReleaseSheetData({
   const releaseAnswer = work.answer?.release;
   const candidate = releaseAnswer?.candidate ?? undefined;
   const suggestion = releaseAnswer?.tag ?? flow.release.suggestion;
-  const currentRows = useMemo(() => releaseOfferRows(work), [work]);
+  const currentRows = useMemo(() => releaseOfferRows(work, flow), [flow, work]);
   // What the reader sent, as the sheet showed it: HQ's reads are of the next offer from then on.
   const [sent, setSent] = useState<SentOffer>();
 
@@ -1380,7 +1383,7 @@ const NO_ENTRIES: ReadonlyArray<ReleaseEntry> = [];
 const COMPARING: ComparedCommits = { state: "reading" };
 const LISTS_UNREAD: RollbackLists = { leaving: COMPARING, comingBack: COMPARING, untold: [] };
 /** A roll back's rows are never marked by the stage: nothing it brings back is new to `main`. */
-const NO_MARKS: ReadonlyMap<string, ReleaseStageMark> = new Map();
+const NO_MARKS: ReadonlyMap<string, StageMark> = new Map();
 
 /**
  * What HQ compares a roll back to `entries` from: per service, the commits production runs that the

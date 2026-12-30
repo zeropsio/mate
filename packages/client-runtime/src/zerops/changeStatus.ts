@@ -15,7 +15,7 @@ import {
 import { CHECKING_WORD } from "./phaseWords.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
 import { stepInks } from "./work/workCard.ts";
-import { changeOnStage, type StageLandings } from "./stageMarks.ts";
+import { changeOnStage, type StageEnvironment, type StageLandings } from "./stageMarks.ts";
 import { standingFacts, type StandingFacts } from "./standingTable.ts";
 
 import { mergedByOf } from "./work/changeByline.ts";
@@ -106,7 +106,8 @@ export interface ChangePlacement {
   readonly environments?:
     | ReadonlyArray<
         Pick<HqDeliveryEnvironment, "id" | "tier" | "jobs"> &
-          Partial<Pick<HqDeliveryEnvironment, "release" | "stage">>
+          Partial<Pick<HqDeliveryEnvironment, "release" | "stage">> &
+          Pick<StageEnvironment, "services">
       >
     | undefined;
   readonly stageScope?: Parameters<typeof changeOnStage>[2];

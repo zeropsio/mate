@@ -1,6 +1,6 @@
 /**
  * Where one merged change stands on the stages, from HQ's deploys: running there, deploying, or
- * failed. A place's Stage standing and the release's marks are the Stage standing owner's
+ * failed. A live deploy Zerops is not read as running only went there. A place's Stage standing and the release's marks are the Stage standing owner's
  * (`data/projections/stageStanding.ts`).
  *
  * Shas compare whole: never by a prefix.
@@ -17,6 +17,7 @@ import {
   type HqDeliveryEnvironment,
   type HqJob,
 } from "./hq/environments.ts";
+import { runsLastLive, type ServiceRunFacts } from "./serviceRun.ts";
 import { isWholeSha } from "./versionName.ts";
 
 /** Whether two commits are the same one — by the whole sha, never a prefix (`resolveCommit` first). */
@@ -83,19 +84,25 @@ export type StageLandings = {
   readonly repos: ReadonlyArray<{ readonly mergedSha?: string | null | undefined }>;
 };
 
+/** An environment's deploys, and what Zerops says each of its services runs, where it is read. */
+export type StageEnvironment = Pick<HqDeliveryEnvironment, "tier" | "jobs"> & {
+  readonly services?: ReadonlyArray<ServiceRunFacts & { readonly hostname: string }> | undefined;
+};
+
 /**
  * The newest matching deploy per Stage service supplies the change's standing. A surface
  * that shows ongoing work can restrict the answer to the current deploy on each service.
  */
 export function changeOnStage(
   change: StageLandings,
-  environments: ReadonlyArray<Pick<HqDeliveryEnvironment, "tier" | "jobs">> | undefined,
+  environments: ReadonlyArray<StageEnvironment> | undefined,
   scope: "all" | "current" | "current-merge" = "all",
 ): ChangeStageState | undefined {
   // Each repository's landing: a Stage deploy of any of them is the change's.
   const shas = change.repos.flatMap(({ mergedSha }) => (mergedSha == null ? [] : [mergedSha]));
   if (shas.length === 0 || environments === undefined) return undefined;
   let standing: ChangeStageState | undefined;
+  const carrying: ServiceRunFacts[] = [];
   for (const environment of environments) {
     if (environment.tier !== "stage") continue;
     const deploys = environment.jobs.filter((job): job is HqJob => job.kind === "deploy");
@@ -114,10 +121,13 @@ export function changeOnStage(
         state.job.cause !== "update"
       )
         continue;
+      carrying.push(...(environment.services ?? []).filter(({ hostname }) => hostname === part));
       if (standing === undefined || stagePriority[state.kind] > stagePriority[standing.kind]) {
         standing = state;
       }
     }
   }
-  return standing;
+  return standing?.kind === "live" && !runsLastLive(carrying)
+    ? { ...standing, recorded: true }
+    : standing;
 }

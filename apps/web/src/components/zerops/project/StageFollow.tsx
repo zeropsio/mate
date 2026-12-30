@@ -9,8 +9,8 @@ import { cn } from "~/lib/utils";
 import type { StageRowFacts } from "~/zerops/stage.logic";
 
 /**
- * `main · every push  On main`, `release · manually  Behind release`; where a service runs a version
- * Mate did not deploy (`byHand`), that sentence, as HQ compares only what it deployed.
+ * `main · every push  On main`, `release · manually  Behind release`; where a service runs another
+ * version than HQ last put there (`byHand`), that sentence, as HQ compares only what it deployed.
  */
 export function StageFollowSays({
   byHand,

@@ -36,7 +36,7 @@ import type { TierStop } from "@t3tools/shared/hqRelease";
 import { listWords, oneOrMany, countWords } from "@t3tools/shared/listWords";
 import { changesNotLive } from "../projectAttention.ts";
 import { UNTOLD_WORDS } from "../phaseWords.ts";
-import { serviceRun } from "../serviceRun.ts";
+import { otherVersions, otherVersionWords, serviceRun } from "../serviceRun.ts";
 import { stageLacksSentence, type StageLacks } from "../stageLacks.ts";
 import { serviceDashboardUrl } from "../gui.ts";
 import type { ZeropsPublicRoute, ZeropsRouteOffer } from "../publicRoutes.ts";
@@ -557,8 +557,8 @@ export function jobOf(
 }
 
 /**
- * A service that does not run what HQ last put live there: a version Mate did not deploy, or none
- * since the service was made again.
+ * A service that does not run what HQ last put live there: another version, or none since the
+ * service was made again.
  */
 export function driftOf(state: EnvironmentServiceState): StopServiceDrift | undefined {
   const run = serviceRun(state);
@@ -571,9 +571,7 @@ export function driftOf(state: EnvironmentServiceState): StopServiceDrift | unde
     line:
       run.kind === "nothing"
         ? `${state.hostname} was made again and runs nothing`
-        : run.label === undefined
-          ? `${state.hostname} runs a version Mate did not deploy`
-          : `${state.hostname} runs “${run.label}”, which Mate did not deploy`,
+        : otherVersionWords(otherVersions([state])),
     redeploy:
       live.sha !== null && newest.sha === live.sha && state.left !== true && jobUnderstood(newest)
         ? { service: state.hostname, sha: live.sha, after: newest.id }

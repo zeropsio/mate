@@ -164,11 +164,11 @@ export function usePutLiveSheet(groupId: string) {
   const project = entry?.group.name ?? "The project";
   const release = flow?.release;
   const offeredChanges = useMemo(() => {
-    const rows = releaseOfferRows(work);
+    const rows = releaseOfferRows(work, flow);
     return rows === undefined
       ? undefined
       : reviewRowsOf(rows, { mates, mateNames, now, ages: false });
-  }, [mateNames, mates, now, work]);
+  }, [flow, mateNames, mates, now, work]);
   const [went, setWent] = useState<{
     readonly by: string | undefined;
     readonly changes: typeof offeredChanges;

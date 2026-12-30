@@ -2,13 +2,7 @@
 import { ProjectId } from "@t3tools/contracts";
 import { changePermission, madeByReader } from "@t3tools/shared/zeropsPermissions";
 import { canonicalGroupStopsOf } from "../../zerops/groupDeploys.ts";
-import {
-  appRecipeOf,
-  flowReleaseOf,
-  liveRelease,
-  releaseMoment,
-  summarizeEnvironmentServices,
-} from "../../zerops/index.ts";
+import { appRecipeOf, flowReleaseOf, liveRelease, releaseMoment } from "../../zerops/index.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
 import { applicationLadder, type ApplicationLadder } from "../../zerops/applicationLadder.ts";
 import { readyGitPreflight } from "../../zerops/release.ts";
@@ -39,10 +33,9 @@ import { appEnvironments } from "./appEnvironments.ts";
 import { landedRelease } from "./appWork.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
 import { hqOperationOf } from "./hqOperation.ts";
+import { activeVersionOf, deployableServices } from "./placedServices.ts";
 import { platformAccess } from "./platformAccess.ts";
-import { projectServices } from "./services.ts";
 import { serviceRestartsOf } from "./serviceRestarts.ts";
-import { serviceRuns } from "./serviceRuns.ts";
 import {
   canonicalStopRow,
   groupChangesOf,
@@ -142,8 +135,6 @@ export interface CanonicalProjectFlow extends ZeropsProjectFlow {
   readonly ladder: ApplicationLadder<ZeropsProjectFlow["environmentInputs"][number]>;
   /** Stage deploys and Git pushes as HQ sent them in navigation. */
   readonly stageEnvironments: ReadonlyArray<HqDeliveryEnvironment>;
-  /** The Zerops projects of its places the reader may not read: what runs there is HQ's record. */
-  readonly withheldProjects?: ReadonlyArray<string>;
   /**
    * Each Stage's own creation as HQ runs it (`places`), by the HQ environment name it takes:
    * Stages are created side by side, each read on its own row (`stageCreationOf`).
@@ -224,21 +215,17 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       }
       const project = read.fact("project", projectId);
       if (project.kind !== "known") continue;
-      const services = summarizeEnvironmentServices(
-        read.derived(projectServices, { orgId, projectId }).services ?? [],
-      ).deployable;
+      const services = deployableServices(read, orgId, projectId);
       projects.push({
         projectId,
         name: nameUnderApp(project.value.name, app.name),
         services,
       });
       for (const { serviceId } of services) {
-        const runs = read.derived(serviceRuns, { orgId, serviceId });
-        if (typeof runs === "string") continue;
-        // The version an import leaves carries no code: the service runs nothing.
-        const nothing = runs.source === "NONE";
-        activeVersions.set(serviceId, nothing ? null : runs.activeId);
-        if (!nothing && runs.name !== null) versions.set(serviceId, runs.name);
+        const active = activeVersionOf(read, orgId, serviceId);
+        if (active === undefined) continue;
+        activeVersions.set(serviceId, active.id);
+        if (active.name !== undefined) versions.set(serviceId, active.name);
       }
     }
     const stops =
@@ -371,7 +358,6 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       ...(releaseFailure === undefined ? {} : { releaseFailure }),
       ladder,
       stageEnvironments: environments?.filter(({ tier }) => tier === "stage") ?? [],
-      ...(withheld.size === 0 ? {} : { withheldProjects: [...withheld.keys()] }),
       stageCreations: placeCreations(structure, "stage"),
       stageMaking: stageMakingOf(environments, placeCreations(structure, "stage")),
       changeStandings: unavailable ? undefined : listedChanges,
