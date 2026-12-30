@@ -47,7 +47,6 @@ export default {
     },
     { id: "overview-setup", label: "Kettle · Stage setup failed", shows: "overview" },
     { id: "place-kettle", label: "Kettle · Production", shows: "places" },
-    { id: "mates-kettle", label: "Kettle · Mates", shows: "mates" },
     { id: "mate-harbor", shows: "mates", label: "Harbor shop · Finch's settings" },
     { id: "mate-harbor-tools", shows: "mates", label: "Harbor shop · Finch's agents" },
     { id: "access-kettle", label: "Kettle · Access", shows: "access" },

@@ -43,7 +43,7 @@ function pill(page: HTMLElement) {
 
 // witness: apps/web/src/components/settingsNext/SettingsNext.tsx | page="project" → page="place"
 it("SNP3: The project page stands the project's pill over its page, the project lit and the project's current Mate in it.", async () => {
-  for (const state of ["overview-kettle", "mates-kettle", "code-kettle"]) {
+  for (const state of ["overview-kettle", "code-kettle"]) {
     expect(await drawn(state, pill)).toEqual({
       mate: expect.stringContaining("Amos"),
       here: expect.stringContaining("Kettle"),

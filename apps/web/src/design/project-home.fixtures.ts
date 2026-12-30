@@ -1701,7 +1701,6 @@ export const projectHomeFixtures = {
   // Its Stage's setup failed: the card stands under the step, with its Dismiss.
   "overview-setup": kettle({}, false, noOpenRelease, stageSetupFailed),
   "place-kettle": kettle({ tab: "places", place: production }),
-  "mates-kettle": kettle({ tab: "mates" }),
   "access-kettle": kettle({ tab: "access" }),
   "code-kettle": kettle({ tab: "code", repo: "weather" }),
   "links-kettle": kettle({ tab: "links" }),

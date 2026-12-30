@@ -1,5 +1,5 @@
 import { projectOffers } from "@t3tools/client-runtime/data";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { FolderXIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -22,7 +22,6 @@ import { rememberSeen } from "~/components/zerops/github/githubConnect.logic";
 import { SettingsRepositoryPage } from "./code/SettingsRepositoryPage";
 import { LinksSection } from "./links/LinksSection";
 import { MateSettingsPage } from "./mates/MateSettingsPage";
-import { MatesSection } from "./mates/MatesSection";
 import { PlacesSection } from "./places/PlacesSection";
 import { ProjectOwnSettings } from "./ProjectSettingsPage";
 import { placeSubPages, type RepositoryQuery, type SettingsSearch } from "./settingsNext.logic";
@@ -100,9 +99,12 @@ function ProjectSettings({
           sub={placeSubPages.find((id) => id === search.sub)}
         />
       ) : null}
-      {tab === "mates" && search.mate === undefined ? <MatesSection groupId={groupId} /> : null}
+      {tab === "mates" && search.mate === undefined ? (
+        // The Mates list has no page: the project page lists them.
+        <Navigate params={{ groupId }} replace to="/group/$groupId/settings" />
+      ) : null}
       {tab === "mates" && search.mate !== undefined ? (
-        // A Mate is a page of the Mates tab under the project's head (r5 §2).
+        // A Mate is a page under the project, its line its own (`PageTop`).
         <MateSettingsPage
           addresses={{ domain: search.domain, intent: search.intent }}
           groupId={groupId}
