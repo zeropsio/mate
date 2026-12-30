@@ -37,6 +37,7 @@ import {
   helperStillCalls,
   lastSaidOf,
   messageAbout,
+  neverLetStart,
   passedOnAbout,
   runAbout,
   withAbout,
@@ -212,6 +213,24 @@ const movedFrom = (state: ConversationState, to: ItemId): OpenItem | RunRecord |
   if (item !== undefined) return item;
   const run = Object.values(state.runs).find(({ personBody }) => personBody?.movedTo === to);
   return run?.end?.kind === "folded" ? state.runs[run.end.into] : run;
+};
+
+/**
+ * The latest message whose sender it replaces the work before for, once `gone` ended: one taken
+ * back or stopped while it waited replaces nothing.
+ */
+const lastPersonSeqAfter = (state: ConversationState, gone: RunRecord | undefined): number => {
+  if (gone === undefined || !neverLetStart(gone) || gone.sinceSeq !== state.lastPersonSeq)
+    return state.lastPersonSeq;
+  const replacing = Object.values(state.runs).filter(
+    (run) =>
+      run.trigger.kind === "person" &&
+      run.personBody !== null &&
+      !joinsOrder(run.personBody.from) &&
+      !neverLetStart(run) &&
+      movedFrom(state, run.trigger.itemId) === undefined,
+  );
+  return Math.max(0, ...replacing.map((run) => run.sinceSeq));
 };
 
 /**
@@ -498,6 +517,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         helpersDrew: prune
           ? ended.helpersDrew.filter((drawn) => !pruned.has(drawn.runId))
           : ended.helpersDrew,
+        lastPersonSeq: lastPersonSeqAfter(ended, ended.runs[event.runId]),
         queue: state.queue.filter((id) => id !== event.runId),
         activeRunId: state.activeRunId === event.runId ? null : state.activeRunId,
         endedRuns: all.filter((id) => !dropped.has(id)),

@@ -41,6 +41,7 @@ const atWorkWith = (steerTaken: boolean) => [
   atWork(1),
   steer(),
 ];
+const recovered = { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] } as const;
 const inPlan = send("then this", { settings: { runtimeMode: "approval-required" } });
 const openedAs = (runtimeMode: string, run = 1): Command => {
   const command = opened(run) as Extract<Command, { _tag: "EffectSettled" }>;
@@ -88,7 +89,7 @@ it("ED-BACK-OPENING: A message taken back while its session opens or its sender 
   }
 });
 
-// witness: apps/server/src/engine/domain/decide.send.ts | !(other.end?.kind === "stopped" && other.admittedAt === null) && → true &&
+// witness: apps/server/src/engine/domain/decide.send.ts | !neverLetStart(other) && → true &&
 it("ED-BACK-RETRY: A message taken back after a run broke off is no work that came after it: Try again still goes on with that run; breaks: a later message the person took back leaves the failed one with no way on", () => {
   const broke = [
     ...running,
@@ -106,6 +107,51 @@ it("ED-BACK-RETRY: A message taken back after a run broke off is no work that ca
     stop(2),
   ];
   expect(play([...worked, send("Try again", { continues: r(1) })]).decision._tag).toBe("Reject");
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | lastPersonSeq: lastPersonSeqAfter(ended, ended.runs[event.runId]), → lastPersonSeq: state.lastPersonSeq,
+it("ED-BACK-GOESON: A message taken back while it waited replaces no work: what a usage limit or a restart cut goes on once, and another message still waiting keeps its place; breaks: the work the card said would go on stays stopped for good", () => {
+  const resets = T0 + 60_000;
+  const limited = [
+    ...running,
+    atWork(),
+    signal({ kind: "usage-limit", resetsAt: resets, parks: true }),
+  ];
+  const reset = fired("usage-resume", r(1), resets);
+  const goesOn = fired("restart-continuation", r(1), T0);
+  const rows: ReadonlyArray<readonly [string, Parameters<typeof play>[0], ReadonlyArray<string>]> =
+    [
+      ["limit", [...limited, send("later"), withdraw(2), reset, reset], [r(3)]],
+      [
+        "limit, both back",
+        [...limited, send("b"), send("c"), withdraw(2), withdraw(3), reset],
+        [r(4)],
+      ],
+      ["limit, one still waits", [...limited, send("b"), send("c"), withdraw(3), reset], []],
+      [
+        "restart",
+        [...running, atWork(), send("later"), withdraw(2), recovered, goesOn, goesOn],
+        [r(3)],
+      ],
+      [
+        "restart, one still waits",
+        [...running, atWork(), send("b"), send("c"), withdraw(3), recovered, goesOn],
+        [],
+      ],
+      [
+        "restart, back after it",
+        [...running, atWork(), recovered, send("b"), withdraw(2), goesOn],
+        [r(3)],
+      ],
+    ];
+  for (const [name, steps, onward] of rows) {
+    const { runs } = play(steps).state;
+    const joined = Object.values(runs).filter((run) => run.joins === r(1));
+    expect(
+      joined.map(({ id }) => id),
+      name,
+    ).toEqual(onward);
+  }
 });
 
 // witness: apps/server/src/engine/domain/decide.effects.ts | if (effect.kind === "provider.steer" && run !== undefined) lateSteer(b, id, outcome, failure); → if (false) return;

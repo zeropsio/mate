@@ -427,8 +427,9 @@ where a test sentence names that row, and updates the row in the same commit.
   ED-BACK-CONTINUE, ES-BACK-CONTINUE, RS-BACK-LAST
 - A message can be taken back until it is sent to the agent, also while its session opens; a Mate
   waiting for its update takes it back too. One joined with another on its way is refused, and says
-  so. A message taken back is no work that came after a broken run: Try again stays. _Held by:_
-  ED-BACK-OPENING, ED-BACK-RETRY, ED-WITHDRAW
+  so. A message taken back is no work that came after a broken run: Try again stays, and what a
+  usage limit or a restart cut still goes on by itself. _Held by:_ ED-BACK-GOESON, ED-BACK-OPENING,
+  ED-BACK-RETRY, ED-WITHDRAW
 - A turn asleep on a question its person dismissed is ended once it showed nothing for ten minutes
   and somebody else's message waits behind it. The person's own message goes into it at once.
   _Why:_ Another Mate's message waited for ever. _Held by:_ ED-ASLEEP-ENDS, ED-ASLEEP-ASKED,

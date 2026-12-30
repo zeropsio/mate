@@ -560,7 +560,7 @@ export interface ConversationState {
   readonly endedRuns: ReadonlyArray<RunId>;
   /** Each known turn's run: every turn-scoped signal is routed through it. Pruned with the runs. */
   readonly turns: Readonly<Record<string, RunId>>;
-  /** Sequence of the latest person message (a sent or steered one). */
+  /** Sequence of the latest message that replaces the work before it; one taken back unstarted does not. */
   readonly lastPersonSeq: number;
   /** The messages it sent other Mates that no answer met yet, oldest first (`mateAsks`). */
   readonly awaits: ReadonlyArray<AwaitedAnswer>;
@@ -706,12 +706,16 @@ export const ownWords = (run: RunRecord): boolean =>
   !run.maintenance &&
   (run.personBody?.from.kind === "person" || run.personBody?.from.kind === "aimed");
 
+/** Whether a run was stopped or taken back while it waited: nothing came of it. */
+export const neverLetStart = (run: RunRecord): boolean =>
+  run.end?.kind === "stopped" && run.admittedAt === null;
+
 /**
  * A person's own message taken back before it was let start: nothing came of it, so what ended
  * before it stays the last that did.
  */
 export const takenBackRun = (run: RunRecord | undefined): boolean =>
-  run !== undefined && run.end?.kind === "stopped" && run.admittedAt === null && ownWords(run);
+  run !== undefined && neverLetStart(run) && ownWords(run);
 
 /** The run that ended last; one queued before it may have. One taken back only when nothing else ended. */
 export const lastEndedRun = (state: ConversationState): RunRecord | null =>

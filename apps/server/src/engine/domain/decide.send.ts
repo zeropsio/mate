@@ -15,7 +15,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import { type ConversationState, ownWords, type RunRecord } from "./state.ts";
+import { type ConversationState, neverLetStart, ownWords, type RunRecord } from "./state.ts";
 import { calledWith, toldWith } from "./told.ts";
 import { ENGINE_ACTOR, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { sleepingTurn } from "./decide.asleep.ts";
@@ -158,7 +158,7 @@ const continuable = (state: ConversationState, id: RunId): RunRecord => {
   const after = Object.values(state.runs).filter(
     (other) =>
       !other.maintenance &&
-      !(other.end?.kind === "stopped" && other.admittedAt === null) &&
+      !neverLetStart(other) &&
       (other.state !== "ended" || state.endedRuns.indexOf(other.id) > ended),
   );
   const continued =
