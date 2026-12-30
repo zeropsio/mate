@@ -10,6 +10,7 @@
  * rounded to 8 bits after each layer.
  */
 import { dabsBox, type Brush, type Dab } from "./photoBrush.logic.ts";
+import { boundsIn, ownScale, layerRows } from "./photoPlace.logic.ts";
 
 export interface ScreenLayer {
   readonly key: number;
@@ -20,7 +21,11 @@ export interface ScreenLayer {
   readonly y: number;
   readonly w: number;
   readonly h: number;
-  /** Its mask (`putMask`): white shows the layer, black hides it. */
+  /** How it stands (photoPlace.logic): drawn sx × sy as large, turned round its middle. */
+  readonly sx?: number | undefined;
+  readonly sy?: number | undefined;
+  readonly turn?: number | undefined;
+  /** Its mask (`putMask`): white shows the layer, black hides it, placed as the layer is. */
   readonly mask?: number | undefined;
   /** An adjustment layer: it has no pixels and changes what is under it by its table (`putTable`). */
   readonly adjusts?: true;
@@ -112,15 +117,24 @@ export interface PhotoScreen {
   readRegion(key: number, x: number, y: number, w: number, h: number): Uint8Array | null;
   /** A layer squeezed to exactly `w` × `h` (a model's input), straight RGBA, top row first. */
   squeeze(key: number, w: number, h: number): Uint8Array | null;
-  /** A layer at most `size` px a side, straight RGBA, top row first. */
   /**
-   * A layer at most `size` px a side, straight RGBA, top row first; read back without waiting on
-   * the card (a fence, looked at between frames), so no frame stalls for it.
+   * A layer (or the part `part` of its own pixels) at most `size` px a side, straight RGBA, top row
+   * first; read back without waiting on the card (a fence, looked at between frames), so no frame
+   * stalls for it.
    */
   thumbnail(
     key: number,
     size: number,
+    part?: { x: number; y: number; w: number; h: number },
   ): Promise<{ w: number; h: number; pixels: Uint8Array } | null>;
+  /**
+   * A layer as it stands in the picture, drawn alone and whole (past the picture's edges too), its
+   * mask not applied: every picture pixel it covers, straight RGBA, top row first. What a written
+   * file holds, the same pixels the screen shows at 100 %.
+   */
+  placed(
+    layer: ScreenLayer,
+  ): { x: number; y: number; w: number; h: number; pixels: Uint8Array } | null;
   /** Draws if anything changed; answers the CPU time it took (ms), 0 when idle. */
   draw(): number;
   /** The whole picture at 100 % (straight RGBA, top row first). */
@@ -277,6 +291,11 @@ uniform float uOpacity;
 uniform vec2 uTarget;
 uniform vec3 uView;
 uniform vec4 uRect;
+// Where it stands (photoPlace.logic layerRows): picture → own pixels round its middle, and how
+// many screen pixels one of its own pixels is, the smaller way (its edge's smoothing).
+uniform vec4 uInv;
+uniform vec2 uMid;
+uniform float uAA;
 uniform bool uHasLayerMask;
 uniform sampler2D uLayerMask;
 // A stroke on this layer's mask: the mask as the stroke leaves it (the merge's own arithmetic).
@@ -286,19 +305,28 @@ uniform sampler2D uTable;
 out vec4 frag;
 ${BLEND_GLSL}
 ${STROKE_GLSL}
-float maskAt(vec2 uv, vec2 lp) {
+float maskAt(vec2 uv, vec2 pp) {
   float m = texture(uLayerMask, uv).r;
-  if (uMaskStroke) m = mix(m, uBrush.r, min(texture(uMask, uv).r * selAt(lp + uRect.xy), 1.0) * uBrush.a);
+  if (uMaskStroke) m = mix(m, uBrush.r, min(texture(uMask, uv).r * selAt(pp), 1.0) * uBrush.a);
   return m;
 }
 void main() {
   vec4 d = texelFetch(uBack, ivec2(gl_FragCoord.xy), 0);
   vec2 sp = vec2(gl_FragCoord.x, uTarget.y - gl_FragCoord.y);
-  vec2 lp = (sp - uView.yz) / uView.x - uRect.xy;
+  vec2 pp = (sp - uView.yz) / uView.x;
+  vec2 dd = pp - uMid;
+  vec2 lp = vec2(dot(uInv.xy, dd), dot(uInv.zw, dd)) + uRect.zw * 0.5;
   vec2 q = abs(lp - uRect.zw * 0.5) - uRect.zw * 0.5;
-  float cov = clamp(0.5 - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0)) * uView.x, 0.0, 1.0);
-  if (cov <= 0.0) { frag = d; return; }
+  float cov = clamp(0.5 - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0)) * uAA, 0.0, 1.0);
   vec2 uv = lp / uRect.zw;
+  // Every texture read before any pixel leaves: a smaller level is chosen from how neighbouring
+  // pixels read, which is undefined once one of them has gone (the edge of a turned layer read
+  // otherwise on the screen than in a written file).
+  float lm = uHasLayerMask ? maskAt(uv, pp) : 1.0;
+  vec4 src = texture(uSrc, uv);
+  vec4 paint = uStroke ? (uClone ? texture(uSrc, uv + vec2(uFrom) / uRect.zw) : vec4(uBrush.rgb, 1.0)) : vec4(0.0);
+  float sm = uStroke ? texture(uMask, uv).r : 0.0;
+  if (cov <= 0.0) { frag = d; return; }
   vec4 s;
   if (uAdjust) {
     // An adjustment layer: what is under it, through its table.
@@ -310,19 +338,14 @@ void main() {
     s = vec4(texelFetch(uTable, ivec2(int(floor(r1 * 255.0 + 0.5)), 0), 0).a,
       texelFetch(uTable, ivec2(int(floor(g1 * 255.0 + 0.5)), 0), 0).a,
       texelFetch(uTable, ivec2(int(floor(b1 * 255.0 + 0.5)), 0), 0).a, d.a);
-    if (uHasLayerMask) s.a *= maskAt(uv, lp);
-    s.a *= cov * uOpacity;
+    s.a *= lm * cov * uOpacity;
     vec4 o = over(uMode, d, s);
     frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
     return;
   }
-  s = texture(uSrc, uv);
-  if (uStroke) {
-    vec4 paint = uClone ? texture(uSrc, uv + vec2(uFrom) / uRect.zw) : vec4(uBrush.rgb, 1.0);
-    s = stroked(s, texture(uMask, uv).r * selAt(lp + uRect.xy), paint);
-  }
-  if (uHasLayerMask) s.a *= maskAt(uv, lp);
-  s.a *= cov * uOpacity;
+  s = src;
+  if (uStroke) s = stroked(s, sm * selAt(pp), paint);
+  s.a *= lm * cov * uOpacity;
   vec4 o = over(uMode, d, s);
   frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
 }`;
@@ -333,14 +356,19 @@ precision highp float;
 precision highp int;
 uniform sampler2D uSrc;
 uniform ivec2 uAt;
-uniform vec2 uOff;
+// Own pixels → picture round the layer's middle (photoPlace.logic layerRows): where the selection is read.
+uniform vec4 uFwd;
+uniform vec2 uMid;
+uniform vec2 uHalf;
 out vec4 frag;
 ${BLEND_GLSL}
 ${STROKE_GLSL}
 void main() {
   ivec2 p = uAt + ivec2(gl_FragCoord.xy);
+  vec2 own = vec2(p) + 0.5 - uHalf;
+  vec2 pp = vec2(dot(uFwd.xy, own), dot(uFwd.zw, own)) + uMid;
   vec4 paint = uClone ? texelFetch(uSrc, clamp(p + uFrom, ivec2(0), textureSize(uSrc, 0) - 1), 0) : vec4(uBrush.rgb, 1.0);
-  vec4 o = stroked(texelFetch(uSrc, p, 0), texelFetch(uMask, p, 0).r * selAt(vec2(p) + 0.5 + uOff), paint);
+  vec4 o = stroked(texelFetch(uSrc, p, 0), texelFetch(uMask, p, 0).r * selAt(pp), paint);
   frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
 }`;
 
@@ -384,9 +412,11 @@ const THUMB = `#version 300 es
 precision highp float;
 uniform sampler2D uSrc;
 uniform vec2 uSize;
+// The part of it, in its texture's own measure (0…1).
+uniform vec4 uPart;
 out vec4 frag;
 void main() {
-  frag = texture(uSrc, gl_FragCoord.xy / uSize);
+  frag = texture(uSrc, uPart.xy + gl_FragCoord.xy / uSize * uPart.zw);
 }`;
 
 /** From this zoom on (3 = 300 %), pixels are drawn crisp. */
@@ -652,6 +682,35 @@ export function createPhotoScreen(
     );
   };
 
+  // A layer's mask on unit 4, read as the layer is: through its smaller levels when seen smaller,
+  // so the screen and a written file (where the mask is drawn as a layer) read it alike.
+  const maskOf = (l: ScreenLayer, small: boolean) => {
+    const m = l.mask === undefined ? undefined : layers.get(maskKey(l.mask));
+    bind(4, m?.tex ?? null);
+    if (!m) return undefined;
+    if (m.stale && small) {
+      gl.generateMipmap(gl.TEXTURE_2D);
+      m.stale = false;
+    }
+    gl.texParameteri(
+      gl.TEXTURE_2D,
+      gl.TEXTURE_MIN_FILTER,
+      small && !m.stale ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+    );
+    return m.tex;
+  };
+  const placeUniforms = (
+    u: (n: string) => WebGLUniformLocation | null,
+    l: ScreenLayer,
+    v: ScreenView,
+  ) => {
+    const rows = layerRows(l);
+    gl.uniform4f(u("uRect"), l.x, l.y, l.w, l.h);
+    gl.uniform4f(u("uInv"), ...rows.inv);
+    gl.uniform2f(u("uMid"), ...rows.mid);
+    gl.uniform1f(u("uAA"), v.scale * ownScale(l));
+  };
+
   // Composes the layers into a target of w × h seen through `v`; only inside `clip` (the picture's place).
   const compose = (w: number, h: number, v: ScreenView, clip: [number, number, number, number]) => {
     let [cur, next] = targets(w, h);
@@ -682,8 +741,9 @@ export function createPhotoScreen(
         gl.bindFramebuffer(gl.FRAMEBUFFER, next.fb);
         bind(0, cur.tex);
         bind(5, table);
+        const small = v.scale * ownScale(l) < 1;
         const onMask = l.mask !== undefined && stroke?.key === maskKey(l.mask);
-        if (onMask && v.scale < 1 && stroke!.maskStale) {
+        if (onMask && small && stroke!.maskStale) {
           gl.bindTexture(gl.TEXTURE_2D, stroke!.mask);
           gl.generateMipmap(gl.TEXTURE_2D);
           stroke!.maskStale = false;
@@ -691,14 +751,13 @@ export function createPhotoScreen(
         brushUniforms(u, onMask);
         gl.uniform1i(u("uStroke"), 0);
         gl.uniform1i(u("uMaskStroke"), onMask ? 1 : 0);
-        const lm = l.mask === undefined ? undefined : layers.get(maskKey(l.mask))?.tex;
+        const lm = maskOf(l, small);
         gl.uniform1i(u("uHasLayerMask"), lm ? 1 : 0);
-        bind(4, lm ?? null);
         magnify(4, lm, v);
         gl.uniform1i(u("uAdjust"), 1);
         gl.uniform1i(u("uMode"), modeOf(l.blend));
         gl.uniform1f(u("uOpacity"), l.opacity);
-        gl.uniform4f(u("uRect"), l.x, l.y, l.w, l.h);
+        placeUniforms(u, l, v);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         [cur, next] = [next, cur];
         continue;
@@ -706,7 +765,9 @@ export function createPhotoScreen(
       gl.uniform1i(u("uAdjust"), 0);
       const t = layers.get(l.key);
       if (!t) continue;
-      if (t.stale && v.scale < 1) {
+      // Seen smaller than its own pixels (the view, or its own scale): through its smaller levels.
+      const small = v.scale * ownScale(l) < 1;
+      if (t.stale && small) {
         gl.bindTexture(gl.TEXTURE_2D, t.tex);
         gl.generateMipmap(gl.TEXTURE_2D);
         t.stale = false;
@@ -717,11 +778,11 @@ export function createPhotoScreen(
       gl.texParameteri(
         gl.TEXTURE_2D,
         gl.TEXTURE_MIN_FILTER,
-        v.scale < 1 && !t.stale ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+        small && !t.stale ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
       );
       const onMask = l.mask !== undefined && stroke?.key === maskKey(l.mask);
       const onLayer = stroke?.key === l.key;
-      if ((onLayer || onMask) && v.scale < 1 && stroke!.maskStale) {
+      if ((onLayer || onMask) && small && stroke!.maskStale) {
         gl.bindTexture(gl.TEXTURE_2D, stroke!.mask);
         gl.generateMipmap(gl.TEXTURE_2D);
         stroke!.maskStale = false;
@@ -735,15 +796,14 @@ export function createPhotoScreen(
         gl.texParameteri(
           gl.TEXTURE_2D,
           gl.TEXTURE_MIN_FILTER,
-          v.scale < 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+          small ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
         );
-      const lm = l.mask === undefined ? undefined : layers.get(maskKey(l.mask))?.tex;
+      const lm = maskOf(l, small);
       gl.uniform1i(u("uHasLayerMask"), lm ? 1 : 0);
-      bind(4, lm ?? null);
       magnify(4, lm, v);
       gl.uniform1i(u("uMode"), modeOf(l.blend));
       gl.uniform1f(u("uOpacity"), l.opacity);
-      gl.uniform4f(u("uRect"), l.x, l.y, l.w, l.h);
+      placeUniforms(u, l, v);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       [cur, next] = [next, cur];
     }
@@ -773,6 +833,7 @@ export function createPhotoScreen(
     gl.useProgram(thumbProg.p);
     gl.uniform1i(thumbProg.u("uSrc"), 1);
     gl.uniform2f(thumbProg.u("uSize"), w, h);
+    gl.uniform4f(thumbProg.u("uPart"), 0, 0, 1, 1);
     bind(1, t.tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.bindVertexArray(emptyVao);
@@ -972,7 +1033,10 @@ export function createPhotoScreen(
           const lay = order.find(
             (l) => l.key === s.key || (l.mask !== undefined && maskKey(l.mask) === s.key),
           );
-          gl.uniform2f(mergeProg.u("uOff"), lay?.x ?? 0, lay?.y ?? 0);
+          const rows = layerRows(lay ?? { x: 0, y: 0, w: t.w, h: t.h });
+          gl.uniform4f(mergeProg.u("uFwd"), ...rows.fwd);
+          gl.uniform2f(mergeProg.u("uMid"), ...rows.mid);
+          gl.uniform2f(mergeProg.u("uHalf"), t.w / 2, t.h / 2);
           bind(1, t.tex);
           stroke = s;
           brushUniforms(mergeProg.u, true);
@@ -1107,12 +1171,13 @@ export function createPhotoScreen(
       if (!t) return null;
       return shrink(t, w, h);
     },
-    async thumbnail(key, side) {
+    async thumbnail(key, side, part) {
       const t = layers.get(key);
       if (!t) return null;
-      const k = Math.min(1, side / Math.max(t.w, t.h));
-      const w = Math.max(1, Math.round(t.w * k));
-      const h = Math.max(1, Math.round(t.h * k));
+      const box = part ?? { x: 0, y: 0, w: t.w, h: t.h };
+      const k = Math.min(1, side / Math.max(box.w, box.h));
+      const w = Math.max(1, Math.round(box.w * k));
+      const h = Math.max(1, Math.round(box.h * k));
       if (t.stale) {
         gl.bindTexture(gl.TEXTURE_2D, t.tex);
         gl.generateMipmap(gl.TEXTURE_2D);
@@ -1124,6 +1189,7 @@ export function createPhotoScreen(
       gl.useProgram(thumbProg.p);
       gl.uniform1i(thumbProg.u("uSrc"), 1);
       gl.uniform2f(thumbProg.u("uSize"), w, h);
+      gl.uniform4f(thumbProg.u("uPart"), box.x / t.w, box.y / t.h, box.w / t.w, box.h / t.h);
       bind(1, t.tex);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.bindVertexArray(emptyVao);
@@ -1151,6 +1217,26 @@ export function createPhotoScreen(
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       gl.deleteBuffer(buf);
       return { w, h, pixels };
+    },
+    placed(layer) {
+      const t = layers.get(layer.key);
+      if (!t) return null;
+      const b = boundsIn(layer, { x: 0, y: 0, w: t.w, h: t.h });
+      if (b.w > maxSize || b.h > maxSize || b.w <= 0 || b.h <= 0) return null;
+      // Drawn alone through the same arithmetic as the screen, over nothing.
+      const was = order;
+      order = [{ ...layer, visible: true, opacity: 1, blend: "normal", mask: undefined }];
+      gl.bindVertexArray(emptyVao);
+      const out = compose(b.w, b.h, { scale: 1, x: -b.x, y: -b.y }, [0, 0, b.w, b.h]);
+      order = was;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, out.fb);
+      const raw = new Uint8Array(b.w * b.h * 4);
+      gl.readPixels(0, 0, b.w, b.h, gl.RGBA, gl.UNSIGNED_BYTE, raw);
+      const pixels = new Uint8Array(b.w * b.h * 4);
+      for (let y = 0; y < b.h; y++)
+        pixels.set(raw.subarray((b.h - 1 - y) * b.w * 4, (b.h - y) * b.w * 4), y * b.w * 4);
+      dirty = true;
+      return { ...b, pixels };
     },
     readPicture() {
       const { w, h } = picture;
