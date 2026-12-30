@@ -51,7 +51,7 @@ function gives(level: ComputerLevel, { mateName, brought = false }: LevelsShown)
     case "programs":
       return `${brought ? "Also ticked: whoever uses your apps can reach what they reach. " : ""}${mateName} runs programs in the background. They can open, change and delete your files and use accounts you're signed in to, also while you're away. ${mateName} works in its own folder and is told to ask before it deletes, sends, publishes or pays for anything of yours. Those are instructions, not locks.`;
     case "apps":
-      return `${mateName} sees an app's window, clicks and types. It is told to ask you before each piece of work, and its clicks wait while you use the Mac, until you say they may go on. macOS asks you too, in its own words: to control this Mac, and to record its screen and audio. ${mateName} takes pictures of one window, and no sound.`;
+      return `${mateName} sees an app's window, clicks and types. It is told to ask you before each piece of work, and its clicks wait while you use the Mac, until you say they may go on. macOS asks for permission to control this Mac and record its screen and audio. For the first picture, macOS may also ask to bypass the system private window picker. This lets ${mateName} capture a window without asking you to select it. ${mateName} takes pictures of one window at a time, without sound.`;
   }
 }
 

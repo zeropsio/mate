@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -5,8 +6,9 @@ import type { ComputerPress } from "@t3tools/client-runtime/zerops/computers";
 import type { ZeropsComputerLoan } from "@t3tools/contracts";
 import { ConnectSteps } from "~/components/zerops/ZeropsComputerConnect";
 import { ComputerActivity } from "~/components/zerops/ZeropsComputerDetail";
+import { LevelRows } from "~/components/zerops/ZeropsComputerLevels";
 import { HowLongChoice, LoanRow } from "~/components/zerops/ZeropsComputerLoan";
-import { macBook, one } from "~/design/your-computer.fixtures";
+import { macBook, one, renderBox, studioPc } from "~/design/your-computer.fixtures";
 import { FixedNowContext } from "~/zerops/useNowMs";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -51,6 +53,27 @@ it("YC-LOANCHOICE: Nothing is chosen beforehand, and there is no line to copy un
   expect(said(none)).not.toContain("the line");
   expect(none.root.findAllByProps({ "aria-checked": true })).toEqual([]);
   expect(said(steps("work"))).toContain("the line");
+});
+
+// witness: apps/web/src/components/zerops/ZeropsComputerLevels.tsx | audio. For the first picture, macOS may also ask to bypass the system private window picker. This lets ${mateName} capture a window without asking you to select it. → audio.
+it("YC-WINDOWPICKER: Only the Mac apps choice explains why the first picture may prompt for permission to skip the window picker", () => {
+  for (const [computer, warns] of [
+    [macBook, true],
+    [studioPc, false],
+    [renderBox, false],
+  ] as const) {
+    const rows = renderToStaticMarkup(
+      <LevelRows
+        level="programs"
+        mateName="Assistant"
+        onLevel={() => {}}
+        system={computer.system}
+      />,
+    );
+    expect(rows.includes("first picture, macOS may also ask")).toBe(warns);
+    expect(rows.includes("bypass the system private window picker")).toBe(warns);
+    expect(rows.includes("capture a window without asking you to select it")).toBe(warns);
+  }
 });
 
 // witness: apps/web/src/components/zerops/ZeropsComputerLoan.tsx | if (next === "always" || kind === "work") return; → if (kind === "work") return;
