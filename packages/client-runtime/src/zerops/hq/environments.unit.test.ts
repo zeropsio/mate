@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { gitEnvironment } from "../../data/__fixtures__/hqWire.ts";
 import { briefJobs } from "../../data/families/hqAppDeliveries.ts";
+import { gitDeliveryOf } from "../gitDelivery.ts";
 import { deployStand } from "./deployEnd.ts";
 import {
   type HqJob,
@@ -79,6 +80,23 @@ it("HQE-NEWWORD: A deploy in words newer than this build leaves its environment 
     "3",
   ]);
   expect(read.get("api")?.latest.state).toBe("live");
+});
+
+// witness: packages/shared/src/hqDeploys.ts | const HqPushState = forwardCompatibleLiterals([ → const HqPushState = Schema.Literals([
+it("HQE-PUSH-STATE: An unfamiliar push state leaves the environment readable without confirming a push or suggesting an action", () => {
+  const [push] = gitEnvironment.jobs;
+  for (const state of ["held", "live"]) {
+    const { environments, unread } = readNavigationEnvironments([
+      { ...gitEnvironment, jobs: [{ ...push, state }] },
+    ]);
+    expect(unread).toEqual([]);
+    const git = environments[0]!;
+    const jobs = briefJobs(git);
+    expect(jobs).toMatchObject([{ id: push.id, state: "unknown" }]);
+    const delivery = gitDeliveryOf({ ...git, jobs })!;
+    expect(delivery.lastPushed.has(push.service)).toBe(false);
+    expect(delivery.nextAction).toBe("");
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/hq/deployEnd.ts | job.verifiedVersionId != null ? "live" : "unknown" → "unknown"

@@ -149,13 +149,22 @@ export const HqPushEvidence = Schema.Struct({
 );
 export type HqPushEvidence = typeof HqPushEvidence.Type;
 
+const HqPushState = forwardCompatibleLiterals([
+  "queued",
+  "submitting",
+  "pushed",
+  "refused",
+  "unresolved",
+  "superseded",
+]);
+
 /** Additive push export: existing deploy readers retain their Zerops state contract. */
 export const HqPushOutcome = Schema.Struct({
   ...HqDeployOutcome.fields,
   kind: Schema.Literal("push"),
   service: RepoName,
   sha: Sha,
-  state: Schema.Literals(["queued", "submitting", "pushed", "refused", "unresolved", "superseded"]),
+  state: HqPushState,
   processId: Schema.Null,
   appVersionId: Schema.optionalKey(Schema.Null),
   verifiedVersionId: Schema.optionalKey(Schema.Null),
