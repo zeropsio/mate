@@ -2,10 +2,20 @@
 import { createElement } from "react";
 import { Slider } from "@base-ui/react/slider";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { ReleaseSlide } from "~/components/zerops/review/ReleaseCard";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+beforeAll(() => {
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    configurable: true,
+    value: true,
+  });
+});
+afterAll(() => {
+  if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
+  else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+});
 
 // witness: apps/web/src/components/ui/slide-go.tsx | key={confirmation} → key={track.label}
 it("CDS-RELEASE-SLIDE: Replacing the shown plan during a slide returns the handle and sends no release", () => {
