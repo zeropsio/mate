@@ -96,7 +96,7 @@ export function midnightIn(day: SpendDay, timeZone: string): number {
 export const spendMonthStart = (day: SpendDay): SpendDay => `${day.slice(0, 7)}-01`;
 
 /** Billing answers today's partial bucket when the window reaches the start of tomorrow. */
-function spendWindow(now: number, timeZone: string): SpendWindow {
+export function spendWindow(now: number, timeZone: string): SpendWindow {
   const today = dayIn(now, timeZone);
   return {
     from: new Date(midnightIn(addDays(today, 1 - SPEND_DAYS), timeZone)).toISOString(),

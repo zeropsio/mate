@@ -36,6 +36,7 @@ import { mateAttentionFamily } from "./families/mateAttention.ts";
 import { assetUrlExpired } from "./families/mateWorkspace.ts";
 import { processFamily } from "./families/process.ts";
 import { projectFamily, projectsScope } from "./families/project.ts";
+import { addonsFrom } from "./families/organizationAddonSpend.ts";
 import { monthWindow, organizationMonthSpendFamily } from "./families/organizationMonthSpend.ts";
 import { midnightIn, projectSpendFamily } from "./families/projectSpend.ts";
 import { publicRoutingFamily, routingsScope } from "./families/publicRouting.ts";
@@ -544,6 +545,14 @@ it("ST-MONTHSPEND: The organization's months are asked by calendar month in the 
     names: {},
     complete: true,
   });
+});
+
+// witness: packages/client-runtime/src/data/families/organizationAddonSpend.ts | return days < month ? days : month; → return month;
+it("ST-ADDONSFROM: Add-on charges are asked from the earliest day Spending counts, the first of last month or the 30 days' own first; breaks: on 1 March the 30 days leave out a core charged on 31 January", () => {
+  expect([
+    addonsFrom(Date.parse("2027-03-01T09:00:00.000Z"), "UTC"),
+    addonsFrom(Date.parse("2026-12-11T09:00:00.000Z"), "UTC"),
+  ]).toEqual(["2027-01-31T00:00:00.000Z", "2026-11-01T00:00:00.000Z"]);
 });
 
 // witness: packages/client-runtime/src/data/families/usage.ts | { name: "billingEnabled", operator: "is", value: true }, →
