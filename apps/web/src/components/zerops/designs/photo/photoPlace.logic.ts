@@ -119,17 +119,24 @@ export function boundsIn(l: Placed, b: OwnBox): { x: number; y: number; w: numbe
 /**
  * The layer placed so that its painted box `b` is seen as `to`: its scale from the box's size, its
  * middle from the box's. Unscaled and unturned it stands on whole pixels, so a move keeps every
- * pixel as it is.
+ * pixel as it is. A side in `flip` turns over (a handle pulled past the opposite edge): the layer
+ * is drawn mirrored that way, from how it stood.
  */
 export function placeTo(
   l: Placed,
   b: OwnBox,
   to: SeenPlace,
   keep: boolean,
+  flip: { readonly x: boolean; readonly y: boolean } = { x: false, y: false },
 ): { x: number; y: number; sx: number; sy: number; turn: number } {
-  const sx = to.w / b.w;
+  const was = { x: Math.sign(l.sx ?? 1) || 1, y: Math.sign(l.sy ?? 1) || 1 };
+  // A scale a rounding away from its own size is its own size: the layer stays plain.
+  const own = (v: number) => (Math.abs(v - 1) < 1e-9 ? 1 : v);
+  const ax = own(Math.abs(to.w / b.w));
   // Kept, it keeps the shape it had (a layer freed before stays as it was freed).
-  const sy = keep ? sx * ((l.sy ?? 1) / (l.sx ?? 1)) : to.h / b.h;
+  const ay = own(keep ? ax * Math.abs((l.sy ?? 1) / (l.sx ?? 1)) : Math.abs(to.h / b.h));
+  const sx = ax * was.x * (flip.x ? -1 : 1);
+  const sy = ay * was.y * (flip.y ? -1 : 1);
   const turned = { ...l, sx, sy, turn: to.turn, x: 0, y: 0 };
   // Where the box's middle would stand with the layer's middle at (w/2, h/2): move it to `to`.
   const m = picturePoint(turned, { x: b.x + b.w / 2, y: b.y + b.h / 2 });
@@ -146,5 +153,5 @@ export function placeTo(
 export function scaleWords(l: Pick<Placed, "sx" | "sy">): string {
   const sx = Math.round(Math.abs(l.sx ?? 1) * 100);
   const sy = Math.round(Math.abs(l.sy ?? 1) * 100);
-  return (l.sx ?? 1) === (l.sy ?? 1) ? `${sx} %` : `${sx} × ${sy} %`;
+  return sx === sy ? `${sx} %` : `${sx} × ${sy} %`;
 }

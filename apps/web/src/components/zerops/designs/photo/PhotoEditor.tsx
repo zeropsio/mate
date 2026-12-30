@@ -5,7 +5,6 @@
  */
 import {
   BrushIcon,
-  ChevronLeftIcon,
   DownloadIcon,
   ChevronDownIcon,
   ChevronUpIcon,
@@ -58,6 +57,7 @@ import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { useEasedHeight } from "~/components/ui/useEasedHeight";
 import { BLEND_MODES } from "../inspector/inspector.logic";
 import { startWalk, walkOn, type Brush, type PenSample, type Walk } from "./photoBrush.logic";
 import {
@@ -140,6 +140,8 @@ const readBox = (l: Placed) =>
 const SCRATCH = Number.MIN_SAFE_INTEGER;
 
 interface Picture {
+  /** What it is called: the file it was opened from, and the file it is written to. */
+  readonly name: string;
   readonly w: number;
   readonly h: number;
   /** What opening or writing its Photoshop file left out or shows otherwise. */
@@ -165,6 +167,9 @@ type Step =
 
 /** A new picture's heal tip, as a share of its long side: too large does no harm (the shade is fitted inside the tip), too small half-heals a spot. */
 const HEAL_SHARE = 0.02;
+
+/** A scale this near 100 % (a share) catches at 100 % while a handle is pulled. */
+const CATCH = 0.03;
 
 /** A cut-out pasted with its mask keeps this many of its pixels round the cut: room for a soft edge. */
 const CUT_MARGIN = 128;
@@ -273,8 +278,14 @@ function ToolPress({
   icon,
   onTool,
   card,
+  stands = false,
   tip,
 }: {
+  /**
+   * Its card opens with the press that picks the hand and stands while the hand works on the
+   * picture (what it holds decides each press's result), until another hand is picked.
+   */
+  readonly stands?: boolean;
   readonly tip?: string;
   readonly tool: Tool;
   readonly current: Tool;
@@ -285,9 +296,20 @@ function ToolPress({
 }) {
   const [open, setOpen] = useState(false);
   const on = tool === current;
-  // The first press picks the hand; the second opens its card under it.
+  // The first press picks the hand; the second opens its card under it (a standing card opens
+  // with the first, and a press on the picture leaves it standing).
   return (
-    <Popover onOpenChange={(next) => setOpen(next && on && card !== undefined)} open={open}>
+    <Popover
+      onOpenChange={(next, details) => {
+        if (!next && stands && on && details.reason === "outside-press") {
+          const at = details.event?.target;
+          if (at instanceof Element && at.closest("[data-picture]")) return;
+        }
+        setOpen(next && (on || stands) && card !== undefined);
+      }}
+      // Another hand picked: its card goes with it.
+      open={open && on}
+    >
       <Tooltip>
         <TooltipTrigger
           render={
@@ -312,7 +334,7 @@ function ToolPress({
         <TooltipPopup>{tip ?? name}</TooltipPopup>
       </Tooltip>
       {card === undefined ? null : (
-        <PopoverPopup align="start" sideOffset={8}>
+        <PopoverPopup align="start" data-stands={stands ? "" : undefined} sideOffset={8}>
           <div className="flex w-64 flex-col gap-3">{card}</div>
         </PopoverPopup>
       )}
@@ -1098,7 +1120,7 @@ export function PhotoEditor() {
   const changed = useRef(new Set<number>());
   const [writing, setWriting] = useState(false);
   // The adjustment layer whose settings the layers card shows in its place.
-  const [editing, setEditing] = useState<number | null>(null);
+
   // What the layer of light in the card works on, counted for its histogram, and small for the grey
   // picker; `look` says which state of the layers under it it was read from.
   const [under, setUnder] = useState<{
@@ -1130,6 +1152,13 @@ export function PhotoEditor() {
   const layersOpen = useRef(false);
   const [layersCard, setLayersCard] = useState(false);
   const [active, setActive] = useState(0);
+  // The chosen layer, when it is a layer of light: its settings stand in the layers card.
+  const editing = pic?.layers.find((l) => l.key === active)?.adjust ? active : null;
+  // The card eases to its new height when they come or go.
+  const easedCard = useEasedHeight(
+    useCallback(() => {}, []),
+    editing === null ? "list" : String(editing),
+  );
   // The layer in hand and what it paints; and the one under the pointer, outlined before a press.
   const [held, setHeld] = useState<{ key: number; box: OwnBox } | null>(null);
   const heldRef = useRef(held);
@@ -1816,7 +1845,13 @@ export function PhotoEditor() {
           ...(l.keep ? { keep: l.keep } : {}),
         };
       });
-      const next: Picture = { w: opened.w, h: opened.h, layers, notes: opened.notes };
+      const next: Picture = {
+        name: file.name.replace(/\.[^.]+$/u, ""),
+        w: opened.w,
+        h: opened.h,
+        layers,
+        notes: opened.notes,
+      };
       setNotesSeen(opened.notes.length === 0);
       undoList.current = [];
       redoList.current = [];
@@ -1880,6 +1915,7 @@ export function PhotoEditor() {
           });
         });
         const next: Picture = {
+          name: before?.name ?? files[0]!.name.replace(/\.[^.]+$/u, ""),
           w,
           h,
           notes: before?.notes ?? [],
@@ -1955,7 +1991,7 @@ export function PhotoEditor() {
       );
       const a = document.createElement("a");
       a.href = url;
-      a.download = "picture.psd";
+      a.download = `${p.name}.psd`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       const now = picRef.current;
@@ -1984,9 +2020,8 @@ export function PhotoEditor() {
       const key = nextKey.current++;
       const sel = selection.current;
       const chosen = p.layers.findIndex((l) => l.key === activeRef.current);
-      // The cut-out it would work on: the chosen layer, or the one the chosen layer of light is on.
-      const on =
-        chosen > 0 && !p.layers[chosen]!.adjust ? chosen : clipBase(p.layers, chosen) ? chosen : -1;
+      // A layer laid over the ground (a cut-out) chosen: it works only on that one.
+      const on = chosen > 0 && !p.layers[chosen]!.adjust;
       // It goes over the chosen layer and what works only on it.
       let at = chosen;
       while (at >= 0 && clipBase(p.layers, at + 1)) at++;
@@ -2012,7 +2047,7 @@ export function PhotoEditor() {
         adjusts: true,
         adjust,
         ...(mask === undefined ? {} : { mask }),
-        ...(sel === null && on > 0 ? { clip: true } : {}),
+        ...(sel === null && on ? { clip: true } : {}),
       };
       const before = p.layers;
       const after =
@@ -2028,7 +2063,6 @@ export function PhotoEditor() {
       }
       pushStep(steps.length === 1 ? steps[0]! : { kind: "together", steps });
       setActive(key);
-      setEditing(key);
       want();
     },
     [pushStep, show, thumbOf, want],
@@ -2284,7 +2318,6 @@ export function PhotoEditor() {
       activeRef.current = next.key;
       setActive(next.key);
       setOnMask(false);
-      setEditing((e) => (rest.some((l) => l.key === e) ? e : null));
       if (heldRef.current) choose(toolRef.current === "move" && i > 1 ? next : null);
     },
     [changeLook, choose, settleLook],
@@ -2580,22 +2613,38 @@ export function PhotoEditor() {
         height: d.seen.h,
       };
       const b = turnedResize(start, d.seen.turn, d.handle, by, keep, e.altKey);
-      const to = placeTo(
-        d.layer,
-        d.box,
-        {
-          cx: b.x + b.width / 2,
-          cy: b.y + b.height / 2,
-          w: b.width,
-          h: b.height,
-          turn: d.seen.turn,
-        },
-        keep,
-      );
+      // Pulled past the opposite edge, that way it turns over: it is drawn mirrored.
+      const t = (d.seen.turn * Math.PI) / 180;
+      const cos = Math.cos(t),
+        sin = Math.sin(t);
+      const along = { x: by.x * cos + by.y * sin, y: -by.x * sin + by.y * cos };
+      const twice = e.altKey ? 2 : 1;
+      const dw = (d.handle.includes("e") ? along.x : d.handle.includes("w") ? -along.x : 0) * twice;
+      const dh = (d.handle.includes("s") ? along.y : d.handle.includes("n") ? -along.y : 0) * twice;
+      const flip = { x: d.seen.w + dw < 0, y: d.seen.h + dh < 0 };
+      let seen = { cx: b.x + b.width / 2, cy: b.y + b.height / 2, w: b.width, h: b.height };
+      let to = placeTo(d.layer, d.box, { ...seen, turn: d.seen.turn }, keep, flip);
+      // Near its own size it catches at 100 %, round the point that stands still while it is pulled
+      // (the opposite handle's, or the middle with ⌥).
+      const k = Math.abs(to.sx);
+      if (keep && Math.abs(k - 1) < CATCH && k > 0) {
+        const [fx, fy] = HANDLE_AT[d.handle];
+        const ox = ((e.altKey ? 0.5 : 1 - fx) - 0.5) * d.seen.w,
+          oy = ((e.altKey ? 0.5 : 1 - fy) - 0.5) * d.seen.h;
+        const still = { x: d.seen.cx + ox * cos - oy * sin, y: d.seen.cy + ox * sin + oy * cos };
+        const f = 1 / k;
+        seen = {
+          cx: still.x + (seen.cx - still.x) * f,
+          cy: still.y + (seen.cy - still.y) * f,
+          w: seen.w * f,
+          h: seen.h * f,
+        };
+        to = placeTo(d.layer, d.box, { ...seen, turn: d.seen.turn }, keep, flip);
+      }
       placeLayer(d.layer.key, to);
       setPlaceNote({
         ...note,
-        text: `${Math.round(b.width)} × ${Math.round(b.height)} · ${scaleWords(to)}`,
+        text: `${Math.round(seen.w)} × ${Math.round(seen.h)} · ${scaleWords(to)}`,
       });
     } else {
       const turn = turnAngle({ x: d.seen.cx, y: d.seen.cy }, d.from, at, d.seen.turn, e.shiftKey);
@@ -2642,10 +2691,11 @@ export function PhotoEditor() {
       pickGrey(toPicture(e));
       return;
     }
-    // A press that closes an open card only closes it: one press, one outcome.
+    // A press that closes an open card only closes it: one press, one outcome. A hand's standing
+    // card stays while the hand works.
     if (
       document.querySelector(
-        '[data-slot="popover-popup"],[data-slot="menu-popup"],[data-slot="select-popup"]',
+        '[data-slot="popover-popup"]:not([data-stands]),[data-slot="menu-popup"],[data-slot="select-popup"]',
       )
     )
       return;
@@ -3332,7 +3382,7 @@ export function PhotoEditor() {
   );
   const rows = pic ? pic.layers.toReversed() : [];
   const stood = pic ? standing(pic.layers) : [];
-  const editingLayer = pic?.layers.find((l) => l.key === editing);
+  const editingLayer = editing === null ? undefined : pic?.layers.find((l) => l.key === editing);
   const setAdjust = (key: number, adjust: Adjustment, done: boolean) =>
     changeLook((ls) => ls.map((l) => (l.key === key ? { ...l, adjust } : l)), done);
 
@@ -3356,6 +3406,7 @@ export function PhotoEditor() {
         }}
         onPointerMove={onMove}
         onPointerUp={onUp}
+        data-picture=""
         ref={stage}
         style={{
           cursor: !pic
@@ -3450,6 +3501,7 @@ export function PhotoEditor() {
           <ToolPress
             card={wandCard}
             current={tool}
+            stands
             icon={
               <SpinnerOver waitsFor={selecting === "wand" ? "Selecting" : undefined}>
                 <WandSparklesIcon />
@@ -3695,21 +3747,60 @@ export function PhotoEditor() {
               </TooltipPopup>
             </Tooltip>
             <PopoverPopup align="end" sideOffset={8}>
-              <div className="flex w-80 flex-col gap-2">
+              <div className="flex w-80 flex-col gap-2 overflow-hidden" ref={easedCard}>
+                {pic?.notes.length ? (
+                  <div className="flex flex-col gap-0.5">
+                    {pic.notes.map((n) => (
+                      <NoteLine key={n.kind} note={n} />
+                    ))}
+                  </div>
+                ) : null}
+                <div className="flex max-h-96 flex-col overflow-y-auto">
+                  {rows.map((layer, i) => (
+                    <LayerRow
+                      active={layer.key === active}
+                      maskThumb={layer.mask === undefined ? undefined : thumbs[maskKey(layer.mask)]}
+                      onMask={layer.key === active && onMask}
+                      onPickMask={() => {
+                        setActive(layer.key);
+                        setOnMask(true);
+                        setTool("brush");
+                      }}
+                      onSoften={(radius) => void softenMask(layer, radius)}
+                      thumb={thumbs[layer.key]}
+                      bottom={moveBy(pic!.layers, layer.key, -1) === pic!.layers}
+                      clipped={stood[pic!.layers.length - 1 - i]?.clip === true}
+                      key={layer.key}
+                      layer={layer}
+                      mayClip={mayClip(pic!.layers, pic!.layers.length - 1 - i)}
+                      onClip={(on) => setClip(layer.key, on)}
+                      onDelete={pic!.layers.length > 1 ? () => deleteLayer(layer.key) : null}
+                      onLook={(change, done) => {
+                        changeLook(
+                          (ls) => ls.map((l) => (l.key === layer.key ? { ...l, ...change } : l)),
+                          done,
+                        );
+                        if ("maskOff" in change || "mask" in change) thumbOf([layer.key]);
+                      }}
+                      onMove={(by) => changeLook((ls) => moveBy(ls, layer.key, by), true)}
+                      onPick={() => {
+                        setActive(layer.key);
+                        setOnMask(false);
+                        if (tool === "move") choose(layer);
+                      }}
+                      top={moveBy(pic!.layers, layer.key, 1) === pic!.layers}
+                    />
+                  ))}
+                </div>
+                {/* The chosen layer of light's own settings, under the list: another layer is
+                        chosen from the list as it stands. */}
                 {editingLayer?.adjust ? (
                   <>
-                    <div className="flex items-center gap-1.5">
-                      <Button onClick={() => setEditing(null)} size="sm" variant="ghost">
-                        <ChevronLeftIcon />
-                        Layers
-                      </Button>
-                      <Text className="min-w-0 flex-1" truncate variant="heading">
-                        {editingLayer.name}
-                      </Text>
-                    </div>
+                    <Separator />
                     {editingLayer.adjust.kind === "curves" ? (
                       <CurveEditor
                         curves={editingLayer.adjust}
+                        key={editingLayer.key}
                         histogram={under?.key === editingLayer.key ? under.histogram : null}
                         onCurves={(curves, done) => setAdjust(editingLayer.key, curves, done)}
                         onPick={(on) => setPicking(on ? editingLayer.key : null)}
@@ -3718,96 +3809,47 @@ export function PhotoEditor() {
                     ) : editingLayer.adjust.kind === "hue" ? (
                       <HueEditor
                         hue={editingLayer.adjust}
+                        key={editingLayer.key}
                         onHue={(hue, done) => setAdjust(editingLayer.key, hue, done)}
                       />
                     ) : (
                       <LevelsEditor
+                        key={editingLayer.key}
                         histogram={under?.key === editingLayer.key ? under.histogram : null}
                         levels={editingLayer.adjust}
                         onLevels={(levels, done) => setAdjust(editingLayer.key, levels, done)}
                       />
                     )}
                   </>
-                ) : (
-                  <>
-                    {pic?.notes.length ? (
-                      <div className="flex flex-col gap-0.5">
-                        {pic.notes.map((n) => (
-                          <NoteLine key={n.kind} note={n} />
-                        ))}
-                      </div>
-                    ) : null}
-                    <div className="flex max-h-96 flex-col overflow-y-auto">
-                      {rows.map((layer, i) => (
-                        <LayerRow
-                          active={layer.key === active}
-                          maskThumb={
-                            layer.mask === undefined ? undefined : thumbs[maskKey(layer.mask)]
-                          }
-                          onMask={layer.key === active && onMask}
-                          onPickMask={() => {
-                            setActive(layer.key);
-                            setOnMask(true);
-                            setTool("brush");
-                          }}
-                          onSoften={(radius) => void softenMask(layer, radius)}
-                          thumb={thumbs[layer.key]}
-                          bottom={moveBy(pic!.layers, layer.key, -1) === pic!.layers}
-                          clipped={stood[pic!.layers.length - 1 - i]?.clip === true}
-                          key={layer.key}
-                          layer={layer}
-                          mayClip={mayClip(pic!.layers, pic!.layers.length - 1 - i)}
-                          onClip={(on) => setClip(layer.key, on)}
-                          onDelete={pic!.layers.length > 1 ? () => deleteLayer(layer.key) : null}
-                          onLook={(change, done) => {
-                            changeLook(
-                              (ls) =>
-                                ls.map((l) => (l.key === layer.key ? { ...l, ...change } : l)),
-                              done,
-                            );
-                            if ("maskOff" in change || "mask" in change) thumbOf([layer.key]);
-                          }}
-                          onMove={(by) => changeLook((ls) => moveBy(ls, layer.key, by), true)}
-                          onPick={() => {
-                            setActive(layer.key);
-                            setOnMask(false);
-                            if (tool === "move") choose(layer);
-                            if (layer.adjust) setEditing(layer.key);
-                          }}
-                          top={moveBy(pic!.layers, layer.key, 1) === pic!.layers}
-                        />
-                      ))}
-                    </div>
-                    <Separator />
-                    <div className="flex items-center justify-between gap-1.5">
-                      <Menu>
-                        <MenuTrigger render={<Button size="sm" variant="secondary" />}>
-                          <PlusIcon />
-                          New layer
-                        </MenuTrigger>
-                        <MenuPopup align="start">
-                          <MenuItem onClick={newLayer}>Empty</MenuItem>
-                          <MenuItem onClick={() => fileInput.current?.click()}>Picture</MenuItem>
-                          <MenuItem
-                            onClick={() => addAdjustment({ kind: "curves", points: FLAT_CURVE })}
-                          >
-                            Curves
-                          </MenuItem>
-                          <MenuItem onClick={() => addAdjustment(PLAIN_LEVELS)}>Levels</MenuItem>
-                          <MenuItem onClick={() => addAdjustment(PLAIN_HUE)}>
-                            Hue and saturation
-                          </MenuItem>
-                        </MenuPopup>
-                      </Menu>
-                      <Button onClick={() => void savePhotoshop()} size="sm" variant="secondary">
-                        <SpinnerOver waitsFor={writing ? "Writing the file" : undefined}>
-                          <DownloadIcon />
-                          Download as PSD
-                        </SpinnerOver>
-                      </Button>
-                    </div>
-                  </>
-                )}
+                ) : null}
+                <Separator />
+                <div className="flex items-center justify-between gap-1.5">
+                  <Menu>
+                    <MenuTrigger render={<Button size="sm" variant="secondary" />}>
+                      <PlusIcon />
+                      New layer
+                    </MenuTrigger>
+                    <MenuPopup align="start">
+                      <MenuItem onClick={newLayer}>Empty</MenuItem>
+                      <MenuItem onClick={() => fileInput.current?.click()}>Picture</MenuItem>
+                      <MenuItem
+                        onClick={() => addAdjustment({ kind: "curves", points: FLAT_CURVE })}
+                      >
+                        Curves
+                      </MenuItem>
+                      <MenuItem onClick={() => addAdjustment(PLAIN_LEVELS)}>Levels</MenuItem>
+                      <MenuItem onClick={() => addAdjustment(PLAIN_HUE)}>
+                        Hue and saturation
+                      </MenuItem>
+                    </MenuPopup>
+                  </Menu>
+                  <Button onClick={() => void savePhotoshop()} size="sm" variant="secondary">
+                    <SpinnerOver waitsFor={writing ? "Writing the file" : undefined}>
+                      <DownloadIcon />
+                      Download as PSD
+                    </SpinnerOver>
+                  </Button>
+                </div>
               </div>
             </PopoverPopup>
           </Popover>
