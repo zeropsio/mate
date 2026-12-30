@@ -74,6 +74,7 @@ import {
 } from "./decide.host.ts";
 import {
   draftEffectFailed,
+  taskWordFailed,
   isRunReport,
   linkTurn,
   reportLateLanding,
@@ -853,8 +854,7 @@ const failedForGood = (
   reason: string,
 ): void => {
   if (pending.kind === "crew.claim.read") return claimReadFailed(b, pending);
-  // HQ never answered a word of progress: the next move tells it again; nothing waits on the person.
-  if (pending.kind === "crew.taskProgress") return;
+  if (pending.payload.kind === "crew.taskProgress") return taskWordFailed(b, pending.payload);
   const member = pending.handle === null ? undefined : b.state.members[pending.handle];
   const asked = pending.payload;
   const delivery = b.state.deliveries[effectId];

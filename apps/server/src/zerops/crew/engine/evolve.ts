@@ -126,7 +126,12 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
         ...state,
         wakes: {
           ...state.wakes,
-          [event.wakeId]: { kind: event.kind, dueAt: event.dueAt, armedSeq: event.seq },
+          [event.wakeId]: {
+            kind: event.kind,
+            dueAt: event.dueAt,
+            armedSeq: event.seq,
+            ...(event.word === undefined ? {} : { word: event.word }),
+          },
         },
       };
     case "WakeFired":

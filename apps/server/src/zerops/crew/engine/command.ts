@@ -637,6 +637,7 @@ export type CrewEffectPayload =
   /** HQ told of the run's progress on the Board task it is for (`tellTaskProgress`). */
   | {
       readonly kind: "crew.taskProgress";
+      readonly afterExhaustion?: true;
       readonly taskId: string;
       readonly seq: number;
       readonly state: HqTaskProgressState;
@@ -647,6 +648,11 @@ export type CrewEffectPayload =
       /** The take number the run was begun with. */
       readonly take?: number;
     };
+
+export type TaskProgressPayload = Extract<
+  CrewEffectPayload,
+  { readonly kind: "crew.taskProgress" }
+>;
 
 /* ------------------------------------------------------------ settled values */
 

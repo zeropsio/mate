@@ -95,7 +95,7 @@ export const done = (value: unknown): HandlerResult => ({
   outcome: { kind: "ok", value },
 });
 
-const failedFor = (reason: string): HandlerResult => ({
+export const failedFor = (reason: string): HandlerResult => ({
   _tag: "Done",
   outcome: { kind: "failed", reason },
 });

@@ -1417,7 +1417,8 @@ const removeCrew = (
     throw pageOutOfDate("the crew");
   if (unlanded.length > 0) throw new Rejected("unlanded-commits", unlanded.join(". "));
   for (const member of members) takeOffCrew(b, member, letGo(member));
-  for (const id of Object.keys(b.state.wakes)) {
+  for (const [id, wake] of Object.entries(b.state.wakes)) {
+    if (wake.word !== undefined) continue;
     b.emit({ _tag: "WakeCancelled", wakeId: WakeId.make(id), reason: "the crew was removed" });
   }
   b.emit({ _tag: "CrewRemoved" });

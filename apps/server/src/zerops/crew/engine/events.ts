@@ -22,6 +22,7 @@ import type {
 } from "@t3tools/contracts";
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 
+import type { TaskProgressPayload } from "./command.ts";
 import type { EventDraft } from "../../../engine/domain/command.ts";
 import type { TaskCounters } from "../crewMachines.ts";
 import type { RotationReason } from "../rotationDecision.ts";
@@ -51,10 +52,9 @@ export type TaskPatch = Partial<
 type MemberPatch = Partial<Omit<MemberRecord, "handle" | "conversationId">>;
 
 /** The engine's own events the crew owner records as a conversation does. */
-type CrewEngineEventDraft = Extract<
-  EventDraft,
-  { readonly _tag: "WakeArmed" | "WakeFired" | "WakeCancelled" | "EffectOutcomeRecorded" }
->;
+type CrewEngineEventDraft =
+  | Extract<EventDraft, { readonly _tag: "WakeFired" | "WakeCancelled" | "EffectOutcomeRecorded" }>
+  | (Extract<EventDraft, { readonly _tag: "WakeArmed" }> & { readonly word?: TaskProgressPayload });
 
 type CrewDomainEventDraft =
   /** A crew home applied: its definition, versions and every crewmate as they now stand. */

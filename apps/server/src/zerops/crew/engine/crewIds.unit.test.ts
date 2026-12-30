@@ -5,7 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { sqliteWithEngineTables } from "../../../engine/testing/fixtures.ts";
 import { nextCrewId } from "../CrewHome.ts";
 import {
-  copyKeptCrewIds,
+  crewIdsToRecover,
   crewOfVerb,
   crewWriteRefusal,
   shownCrewOf,
@@ -59,7 +59,7 @@ it.effect(
           VALUES (${`crew/${crew}`}, 1, 'AttentionRaised', 1, 0, 'cmd', ${event})
         `;
       }
-      expect((yield* copyKeptCrewIds).toSorted()).toEqual(["crew2", "crew3"]);
+      expect((yield* crewIdsToRecover).toSorted()).toEqual(["crew2", "crew3"]);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 

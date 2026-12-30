@@ -7,7 +7,7 @@
 import type { WakeId } from "@t3tools/contracts";
 import type { CrewState } from "./state.ts";
 import type { Builder } from "./decide.step.ts";
-import { startStillWaits, USAGE_RENEWS, usageRenewed } from "./decide.run.ts";
+import { sendTaskWord, startStillWaits, USAGE_RENEWS, usageRenewed } from "./decide.run.ts";
 import { endRequest } from "./decide.claims.ts";
 
 const wakeKey = (state: CrewState, wakeId: string, kind: string): string =>
@@ -19,6 +19,9 @@ export const wakeFired = (b: Builder, wakeId: WakeId): void => {
   const key = wakeKey(b.state, wakeId, wake.kind);
   b.emit({ _tag: "WakeFired", wakeId, dueAt: wake.dueAt });
   switch (wake.kind) {
+    case "task-word":
+      if (wake.word !== undefined) sendTaskWord(b, { ...wake.word, afterExhaustion: true });
+      return;
     case "unattended":
       b.emit({ _tag: "Due", key: `${wake.kind}:${key}` });
       return;

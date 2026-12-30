@@ -7,11 +7,8 @@
  * start stopped before its run began) follows a word at work: HQ takes a stop that comes first after
  * an earlier take on the same Mate for that take's, late, and drops it.
  *
- * It settles `ok` with HQ's answer, a refusal included (the task no longer taken here, or an HQ
- * from before the route, which answers it `404`: telling it again says no again), logged; HQ not
- * answering is told again, as a replay-safe effect is. A refused start, or word at work before a
- * stop, is the last word told: the task is not taken here, and a later one could reach its next
- * take. A word told twice changes nothing: HQ keeps a word only above the `seq` it holds.
+ * Only a definitive refusal ends numbered delivery. After the worker exhausts its retries,
+ * the crew schedules each further attempt on a wake so an update can drain the outbox.
  *
  * @module zerops/crew/engine/effects/taskProgress
  */
@@ -19,14 +16,9 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
-import { TakenTasks } from "../../../../engine/ports.ts";
-import type { CrewEffectPayload } from "../command.ts";
-import { CREW_EFFECT_KINDS, done, payloadOf } from "./shared.ts";
-
-export type TaskProgressPayload = Extract<
-  CrewEffectPayload,
-  { readonly kind: "crew.taskProgress" }
->;
+import { TakenTasks, type TakenTaskAnswer } from "../../../../engine/ports.ts";
+import type { TaskProgressPayload } from "../command.ts";
+import { CREW_EFFECT_KINDS, done, failedFor, payloadOf } from "./shared.ts";
 
 export const makeTaskProgress = Effect.map(
   Effect.serviceOption(TakenTasks),
@@ -36,7 +28,39 @@ export const makeTaskProgress = Effect.map(
       run: (row) =>
         Effect.gen(function* () {
           if (Option.isNone(port)) return done({ outcome: "no-hq" });
-          const { kind: _kind, startedIn, ...word } = payloadOf<TaskProgressPayload>(row);
+          const {
+            kind: _kind,
+            startedIn,
+            afterExhaustion,
+            ...word
+          } = payloadOf<TaskProgressPayload>(row);
+          const unanswered = (why: string) => {
+            const reason = `HQ did not answer: ${why}`;
+            return afterExhaustion ? failedFor(reason) : ({ _tag: "Retry", reason } as const);
+          };
+          const result = (answer: TakenTaskAnswer) =>
+            Effect.gen(function* () {
+              if (answer.outcome === "unreachable") {
+                return unanswered(answer.why);
+              }
+              if (answer.outcome === "refused") {
+                const { status, reason } = answer;
+                if (
+                  word.take !== undefined &&
+                  ![400, 401, 403, 404, 422].includes(status) &&
+                  !(status === 409 && (reason === "take_over" || reason === "not_taken_here"))
+                ) {
+                  return unanswered(`status ${status}`);
+                }
+                yield* Effect.logWarning("HQ refused the crew's Board update", {
+                  taskId: word.taskId,
+                  seq: word.seq,
+                  status,
+                  reason,
+                });
+              }
+              return done(answer);
+            });
           if (startedIn !== undefined) {
             const start = yield* Effect.interruptible(
               port.value.started({
@@ -45,49 +69,17 @@ export const makeTaskProgress = Effect.map(
                 ...(word.take === undefined ? {} : { take: word.take }),
               }),
             );
-            if (start.outcome === "unreachable") {
-              return { _tag: "Retry", reason: `HQ did not answer: ${start.why}` } as const;
-            }
-            if (start.outcome === "refused") {
-              yield* Effect.logWarning("Mate crew: HQ refused a taken task's start", {
-                taskId: word.taskId,
-                status: start.status,
-                reason: start.reason,
-              });
-              // The task is not taken here: a later word could reach its next take.
-              return done(start);
-            }
+            if (start.outcome !== "kept") return yield* result(start);
           }
           // HQ takes a stop as the first word of a task taken again here for the earlier take's.
           if (startedIn !== undefined && word.state === "stopped") {
             const first = yield* Effect.interruptible(
               port.value.progress({ ...word, seq: word.seq - 1, state: "working" }),
             );
-            if (first.outcome === "unreachable") {
-              return { _tag: "Retry", reason: `HQ did not answer: ${first.why}` } as const;
-            }
-            if (first.outcome === "refused") {
-              yield* Effect.logWarning("Mate crew: HQ refused a stopped start's progress", {
-                taskId: word.taskId,
-                status: first.status,
-                reason: first.reason,
-              });
-              return done(first);
-            }
+            if (first.outcome !== "kept") return yield* result(first);
           }
           const answer = yield* Effect.interruptible(port.value.progress(word));
-          if (answer.outcome === "unreachable") {
-            return { _tag: "Retry", reason: `HQ did not answer: ${answer.why}` } as const;
-          }
-          if (answer.outcome === "refused") {
-            yield* Effect.logWarning("Mate crew: HQ refused a taken task's progress", {
-              taskId: word.taskId,
-              seq: word.seq,
-              status: answer.status,
-              reason: answer.reason,
-            });
-          }
-          return done(answer);
+          return yield* result(answer);
         }),
     }) satisfies EffectHandler,
 );

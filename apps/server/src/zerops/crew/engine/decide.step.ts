@@ -19,6 +19,7 @@ import { TASK_START, taskTransition, type TaskEvent } from "../crewMachines.ts";
 import {
   CREW_EFFECT_KINDS,
   type CrewEffectDraft,
+  type TaskProgressPayload,
   type CrewEffectPayload,
   type CrewEnvelope,
   type LaneEnvironment,
@@ -135,14 +136,21 @@ export class Builder {
     return id;
   }
 
-  arm(kind: string, key: string, dueAt: number, principal: Principal): void {
+  arm(
+    kind: string,
+    key: string,
+    dueAt: number,
+    principal: Principal,
+    word?: TaskProgressPayload,
+  ): void {
     const wakeId = deriveWakeId(this.state.ownerId, kind, key);
-    if (this.state.wakes[wakeId]?.dueAt === dueAt) return;
+    if (word === undefined && this.state.wakes[wakeId]?.dueAt === dueAt) return;
     this.emit({
       _tag: "WakeArmed",
       wakeId,
       kind,
       dueAt,
+      ...(word === undefined ? {} : { word }),
       cron: null,
       principal,
       joins: null,

@@ -115,7 +115,7 @@ import { crewActivation } from "./crewActivation.ts";
 import { copyHeldOnlyAcquired } from "./copyHeld.ts";
 import {
   crewOfVerb,
-  copyKeptCrewIds,
+  crewIdsToRecover,
   recordedCrewIds,
   shownCrewOf,
   takenCrewIds,
@@ -529,8 +529,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       Effect.provideService(SqlClient.SqlClient, sql),
       Effect.orDie,
     );
-    /** The crews whose record names a kept copy (`copyKeptCrewIds`). */
-    const keptIds = copyKeptCrewIds.pipe(
+    const recoverIds = crewIdsToRecover.pipe(
       Effect.provideService(SqlClient.SqlClient, sql),
       Effect.orDie,
     );
@@ -2602,7 +2601,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
     yield* listCrews;
     for (const crewId of yield* SubscriptionRef.get(crewList)) yield* frontOf(crewId);
-    for (const crewId of yield* keptIds) yield* frontOf(crewId);
+    for (const crewId of yield* recoverIds) yield* frontOf(crewId);
     yield* listKept;
     // A run of the Mate's own ended: it may be the one that shipped a crew's work.
     yield* engine.runEnds.pipe(

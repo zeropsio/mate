@@ -23,11 +23,8 @@ export const recordedCrewIds = Effect.gen(function* () {
   return new Set(rows.map((row) => crewIdOfOwner(row.conversation_id)));
 });
 
-/**
- * The crews whose record ever named a kept copy (`copyKeptRowId`), in its events or in the
- * snapshot that took their place: the few removed crews worth reading at boot.
- */
-export const copyKeptCrewIds = Effect.gen(function* () {
+/** A kept copy or a Board delivery can outlive the crew's home. */
+export const crewIdsToRecover = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{ readonly conversation_id: string }>`
     SELECT owner_id AS conversation_id FROM engine_snapshot
@@ -36,6 +33,12 @@ export const copyKeptCrewIds = Effect.gen(function* () {
     SELECT conversation_id FROM engine_event
     WHERE conversation_id LIKE ${"crew/%"} AND type = 'AttentionRaised'
       AND payload_json LIKE ${"%copy-kept:%"}
+    UNION
+    SELECT owner_conversation_id FROM engine_wake
+    WHERE kind = 'task-word' AND state = 'armed'
+    UNION
+    SELECT conversation_id FROM engine_effect
+    WHERE kind = 'crew.taskProgress' AND state IN ('pending', 'running', 'settling')
   `;
   return rows.map((row) => crewIdOfOwner(row.conversation_id));
 });

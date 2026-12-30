@@ -43,7 +43,12 @@ import {
   type LinkedReviews,
   type TaskCounters,
 } from "../crewMachines.ts";
-import type { CrewEffectPayload, CrewPieceHead, DeliverCommand } from "./command.ts";
+import type {
+  TaskProgressPayload,
+  CrewEffectPayload,
+  CrewPieceHead,
+  DeliverCommand,
+} from "./command.ts";
 import type { DevServerShape } from "../crewShowOnDev.ts";
 import type { PromptVersions } from "../crewVersions.ts";
 import type { RotationReason } from "../rotationDecision.ts";
@@ -1097,6 +1102,7 @@ export interface CrewState {
         readonly dueAt: number;
         /** The arming's own seq: a fire the scheduler read from an older arming is stale. */
         readonly armedSeq?: number;
+        readonly word?: TaskProgressPayload;
       }
     >
   >;

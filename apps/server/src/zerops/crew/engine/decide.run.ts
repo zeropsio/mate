@@ -8,6 +8,8 @@ import {
   CREW_NO_CODE_TASK_STATES,
   ConversationId,
   EffectId,
+  wakeId,
+  WakeId,
   crewIdOfOwner,
   type ChatAttachment,
   type CrewAttention,
@@ -69,6 +71,7 @@ import {
 } from "./cards.ts";
 import type {
   CrewAskInto,
+  TaskProgressPayload,
   CrewEffectPayload,
   CrewEffectValues,
   CrewPieceHead,
@@ -245,7 +248,8 @@ export const standing = (
   const run = runningRun(state);
   if (run === undefined || run.handBack != null) return undefined;
   if (membersInOrder(state).some((member) => !isFree(state, member.handle))) return undefined;
-  if (Object.keys(state.effects).length > 0) return undefined;
+  if (Object.values(state.effects).some((effect) => effect.kind !== "crew.taskProgress"))
+    return undefined;
   const open = tasksInOrder(state).filter((task) => !CREW_FINISHED_TASK_STATES.has(task.state));
   if (open.length === 0) {
     return runTasks(state, run).length > 0
@@ -253,7 +257,9 @@ export const standing = (
       : { kind: "plan", key: `plan:${run.id}:${Object.keys(state.tasks).length}`, open };
   }
   if (
-    Object.values(state.wakes).some((wake) => wake.kind !== LEAD_WAKE && wake.kind !== PIECE_LONG)
+    Object.values(state.wakes).some(
+      (wake) => wake.word === undefined && wake.kind !== LEAD_WAKE && wake.kind !== PIECE_LONG,
+    )
   )
     return undefined;
   if (waitsOnMate(state)) return undefined;
@@ -1354,19 +1360,16 @@ const stopStart = (b: Builder, starting: StartingRun): void => {
   clearStart(b, starting);
   const { from } = starting.run;
   if (from?.task === undefined) return;
-  b.effect(
-    {
-      kind: "crew.taskProgress",
-      taskId: from.task,
-      seq: b.state.headSeq,
-      startedIn: from.conversationId,
-      state: "stopped",
-      done: 0,
-      total: 0,
-      ...takeNamed(from.take),
-    },
-    from.task,
-  );
+  sendTaskWord(b, {
+    kind: "crew.taskProgress",
+    taskId: from.task,
+    seq: b.state.headSeq,
+    startedIn: from.conversationId,
+    state: "stopped",
+    done: 0,
+    total: 0,
+    ...takeNamed(from.take),
+  });
 };
 
 /**
@@ -2363,6 +2366,69 @@ export const runProgress = (
   return { state: progress, done: work.done, total: work.counted.length };
 };
 
+const WORD_WAIT = 300_000;
+const wordKey = (word: TaskProgressPayload) => `${word.taskId}/${word.take}`;
+const newestWord = (
+  older: TaskProgressPayload,
+  newer: TaskProgressPayload,
+): TaskProgressPayload => {
+  const startedIn = older.startedIn ?? newer.startedIn;
+  return {
+    ...(older.seq > newer.seq ? older : newer),
+    ...(startedIn === undefined ? {} : { startedIn }),
+  };
+};
+
+export const sendTaskWord = (b: Builder, word: TaskProgressPayload): void => {
+  if (word.take !== undefined) {
+    const key = wordKey(word);
+    const wake = b.state.wakes[wakeId(b.state.ownerId, "task-word", key)];
+    const running = Object.values(b.state.effects).some(
+      ({ payload }) =>
+        payload.kind === "crew.taskProgress" && payload.afterExhaustion && wordKey(payload) === key,
+    );
+    if (wake?.word !== undefined || running) {
+      b.arm(
+        "task-word",
+        key,
+        wake?.dueAt ?? b.now + WORD_WAIT,
+        { kind: "engine" },
+        wake?.word === undefined ? word : newestWord(wake.word, word),
+      );
+      return;
+    }
+  }
+  b.effect(word, word.taskId);
+};
+
+export const taskWordFailed = (
+  b: Builder,
+  { afterExhaustion: _retry, ...word }: TaskProgressPayload,
+): void => {
+  if (word.take === undefined) return;
+  if (!Number.isSafeInteger(word.take) || word.take < 1) return;
+  const key = wordKey(word);
+  let latest: TaskProgressPayload = word;
+  for (const [id, { payload }] of Object.entries(b.state.effects)) {
+    if (payload.kind !== "crew.taskProgress" || wordKey(payload) !== key) continue;
+    latest = newestWord(latest, payload);
+    b.emit({
+      _tag: "EffectOutcomeRecorded",
+      effectId: EffectId.make(id),
+      kind: payload.kind,
+      outcome: { kind: "cut", reason: "The next Board update includes this progress." },
+    });
+  }
+  const waiting = b.state.wakes[wakeId(b.state.ownerId, "task-word", key)]?.word;
+  b.arm(
+    "task-word",
+    key,
+    b.now + WORD_WAIT,
+    { kind: "engine" },
+    waiting === undefined ? latest : newestWord(latest, waiting),
+  );
+};
+
 /**
  * The Board tasks the crew holds and how: its run's works while it has not ended; its start's waits,
  * getting its copies or up next, since HQ told that one works would believe it after a copy refused
@@ -2371,17 +2437,22 @@ export const runProgress = (
  */
 export const heldBoardTasks = (
   state: CrewState,
-): ReadonlyArray<readonly [task: string, hold: CrewTaskHold, take?: number]> =>
-  [
-    // HQ can repeat the brief until it hears that the start stopped.
-    ...Object.values(state.effects).flatMap(({ payload }) =>
-      payload.kind === "crew.taskProgress" &&
-      payload.state === "stopped" &&
-      payload.startedIn !== undefined
-        ? [[{ task: payload.taskId, take: payload.take }, "waits"] as const]
-        : [],
-    ),
-    [runFrom(state.run) === "none" ? undefined : state.run?.from, "works"] as const,
+): ReadonlyArray<readonly [task: string, hold: CrewTaskHold, take?: number]> => {
+  const working = runFrom(state.run) === "none" ? undefined : state.run?.from;
+  const waiting: Array<readonly [{ task: string; take: number | undefined }, "waits"]> = [];
+  // HQ can repeat a brief until it hears the start, even after the run ends.
+  for (const word of [
+    ...Object.values(state.effects).map((effect) => effect.payload),
+    ...Object.values(state.wakes).map((wake) => wake.word),
+  ]) {
+    if (word?.kind !== "crew.taskProgress" || word.startedIn === undefined) continue;
+    if (word.take === undefined && word.state !== "stopped") continue;
+    if (working?.task === word.taskId && working.take === word.take) continue;
+    waiting.push([{ task: word.taskId, take: word.take }, "waits"]);
+  }
+  return [
+    ...waiting,
+    [working, "works"] as const,
     [state.starting?.run.from, "waits"] as const,
     [state.upNext?.press.from, "waits"] as const,
   ].flatMap(([from, hold]) => {
@@ -2392,6 +2463,7 @@ export const heldBoardTasks = (
         : ([from.task, hold, from.take] as const),
     ];
   });
+};
 
 /**
  * HQ stopped the Board task or put it back on the Board: the crew holds it no more. A run that
@@ -2405,6 +2477,10 @@ export const boardTaskStopped = (b: Builder, task: string): void => {
     if (payload.kind !== "crew.taskProgress" || payload.taskId !== task) continue;
     const outcome = { kind: "cut", reason: "HQ ended the take" } as const;
     b.emit({ _tag: "EffectOutcomeRecorded", effectId: EffectId.make(id), kind, outcome });
+  }
+  for (const [id, wake] of Object.entries(b.state.wakes)) {
+    if (wake.word?.taskId === task)
+      b.emit({ _tag: "WakeCancelled", wakeId: WakeId.make(id), reason: "HQ ended the take" });
   }
   const starting = b.state.starting;
   if (starting?.run.from?.task === task) clearStart(b, starting);
@@ -2451,17 +2527,14 @@ export const tellTaskProgress = (
   }
   // A run's first word also says where its task started: the conversation its card stands in.
   const started = was === null ? { startedIn: from.conversationId } : {};
-  b.effect(
-    {
-      kind: "crew.taskProgress",
-      taskId,
-      seq: b.state.headSeq,
-      ...now,
-      ...started,
-      ...takeNamed(from.take),
-    },
+  sendTaskWord(b, {
+    kind: "crew.taskProgress",
     taskId,
-  );
+    seq: b.state.headSeq,
+    ...now,
+    ...started,
+    ...takeNamed(from.take),
+  });
 };
 
 /** Both the Git read and the decision use the same scope for each integration tree. */

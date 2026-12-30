@@ -176,6 +176,11 @@ start only while it brings no new goal: with one, the piece leaves the plan, its
 a crew never asks again what the person stopped. The lead's plan never has a piece wait on an earlier run's piece that
 is not in the code.
 
+- For a numbered Board take, the crew owes HQ its latest progress until HQ acknowledges or definitively refuses it.
+  After ten unsuccessful attempts, a wake retries every five minutes, even after crew removal or restart.
+  Newer progress keeps the original deadline and any unconfirmed start. Without a take number, delivery ends after ten attempts
+  because a later update could reach another take.
+
 The crew says once what a run is made of and how each piece stands: its frame's `work` lists the
 run's pieces, how many count and how many are done, with the proposed ones counted apart (a run started again also has the pieces the stopped one left open), and each
 piece carries its `standing`. The Mate's words, the crew's card, the Crew tab, the sheet, the menu

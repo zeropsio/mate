@@ -1,6 +1,8 @@
 import { expect, it } from "@effect/vitest";
 import {
   BootId,
+  CommandId,
+  WakeId,
   ConversationId,
   type CrewCommand,
   type CrewCopyShown,
@@ -65,6 +67,8 @@ import { heldBoardTasks } from "./decide.run.ts";
 import { NEVER_RESUMED } from "./decide.step.ts";
 import { makeDeliver } from "./effects/deliver.ts";
 import { makeLand, type LandValue } from "./effects/land.ts";
+import { crewDomain, type CrewOwnerCommand } from "./CrewOwner.ts";
+import { crewIdsToRecover } from "./crewIds.ts";
 import { makeTaskProgress } from "./effects/taskProgress.ts";
 import { makeTreeHandBack } from "./effects/treeHandBack.ts";
 import { makeTreeStart } from "./effects/treeStart.ts";
@@ -5710,6 +5714,162 @@ const progressWords = (w: CrewWorld) =>
 
 const FOR_TASK = { conversationId: "mate-thread", task: "task-7" } as const;
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (word.take === undefined) return; → if (word.take !== undefined) return;
+it("CD-WORDOWED: A stopped run tells HQ again after the worker gives up", () => {
+  const w = new CrewWorld().apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: { ...FOR_TASK, take: 41 } }, OTHER);
+  w.settle("crew.taskProgress", undefined, { outcome: "kept" });
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  const stop = w.pending("crew.taskProgress")!;
+  w.fail("crew.taskProgress", undefined, "timed out");
+  expect(w.armed("task-word")).toMatchObject([{ dueAt: w.now + 300_000 }]);
+  expect([owedWords(w), rows(w)]).toEqual([[], []]);
+  w.advance(300_000).fire("task-word", w.armed("task-word")[0]!.key);
+  expect(w.pending("crew.taskProgress")).toMatchObject({
+    lane: stop.lane,
+    payload: { ...stop.payload, afterExhaustion: true },
+  });
+  w.advance(500).fail("crew.taskProgress", undefined, "timed out");
+  expect(w.armed("task-word")).toMatchObject([{ dueAt: w.now + 300_000 }]);
+  hqStopped(w, FOR_TASK.task);
+  expect(w.armed("task-word")).toEqual([]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | older.startedIn ?? newer.startedIn → newer.startedIn
+it("CD-WORDREPLACE: A newer word keeps the unconfirmed start and the old deadline", () => {
+  const w = new CrewWorld().apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: { ...FOR_TASK, take: 41 } }, OTHER);
+  newTask(w, "backend", "Build it");
+  w.fail("crew.taskProgress", undefined, "timed out");
+  expect(owedWords(w)).toHaveLength(0);
+  const dueAt = w.now + 300_000;
+  const [id, first] = Object.entries(w.state.wakes).find(([, wake]) => wake.kind === "task-word")!;
+  expect(first.word).toMatchObject({ total: 1, startedIn: FOR_TASK.conversationId });
+  w.advance(500).press({ _tag: "pause", runId: w.state.run!.id });
+  expect(w.armed("task-word")).toMatchObject([{ dueAt }]);
+  expect(
+    crewDomain.decide(
+      w.state,
+      {
+        conversationId: w.state.ownerId,
+        commandId: CommandId.make("old"),
+        principal: PERSON,
+        command: { _tag: "WakeFired", wakeId: WakeId.make(id), armedSeq: first.armedSeq! },
+      },
+      dueAt,
+    )._tag,
+  ).toBe("Reject");
+  w.advance(299_500).fire("task-word", w.armed("task-word")[0]!.key);
+  const [effectId, retry] = Object.entries(w.state.effects).find(
+    ([, pending]) => pending.kind === "crew.taskProgress",
+  )!;
+  expect(retry.payload).toMatchObject({
+    startedIn: FOR_TASK.conversationId,
+    state: "paused",
+    total: 1,
+    take: 41,
+  });
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  expect(owedWords(w)).toHaveLength(1);
+  w.tell({
+    _tag: "EffectSettled",
+    effectId: EffectId.make(effectId),
+    outcome: { kind: "ok", value: { outcome: "kept" } },
+  });
+  expect(w.armed("task-word")).toHaveLength(1);
+  w.advance(300_000).fire("task-word", w.armed("task-word")[0]!.key);
+  expect(owedWords(w)[0]?.payload).toMatchObject({ state: "stopped", take: 41 });
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (wake.word !== undefined) continue; → if (wake.word === undefined) continue;
+it.effect("CD-WORDREMOVED: A removed crew can pay its last Board word after restart", () =>
+  Effect.gen(function* () {
+    const store = (yield* EngineStore.EngineStore).owner(crewDomain);
+    const conversationId = crewOwnerId("main");
+    let now = 1000;
+    const commit = Effect.fnUntraced(function* (command: CrewOwnerCommand) {
+      const state = yield* store.load(conversationId);
+      const envelope = {
+        commandId: CommandId.make("cmd-" + ++now),
+        conversationId,
+        principal: PERSON,
+        command,
+      };
+      const decision = crewDomain.decide(state, envelope, now);
+      expect(decision._tag).toBe("Accept");
+      return (yield* store.commit({ envelope, decision, state, now })).state;
+    });
+    const door = { refusal: null };
+    const applied = yield* commit({
+      _tag: "Press",
+      door,
+      press: { _tag: "apply" },
+      home: home(lead(), writer("backend")),
+    });
+    for (const [id, pending] of Object.entries(applied.effects)) {
+      yield* commit({
+        _tag: "EffectSettled",
+        effectId: EffectId.make(id),
+        outcome: {
+          kind: "ok",
+          value: pending.kind === "crew.lane.create" ? { _tag: "ready" } : {},
+        },
+      });
+    }
+    const starting = yield* commit({
+      _tag: "Press",
+      door,
+      press: { _tag: "start", ...OPTIONS, from: { ...FOR_TASK, take: 41 } },
+    });
+    const stopped = yield* commit({
+      _tag: "Press",
+      door,
+      press: { _tag: "stop", runId: starting.starting!.run.id },
+    });
+    const tree = Object.keys(stopped.effects).find(
+      (id) => stopped.effects[id]?.kind === "crew.tree.start",
+    )!;
+    yield* commit({
+      _tag: "EffectSettled",
+      effectId: EffectId.make(tree),
+      outcome: { kind: "ok", value: { kind: "already-there" } },
+    });
+    const id = Object.keys(stopped.effects).find(
+      (id) => stopped.effects[id]?.kind === "crew.taskProgress",
+    )!;
+    yield* commit({
+      _tag: "EffectSettled",
+      effectId: EffectId.make(id),
+      outcome: { kind: "failed", reason: "timed out" },
+    });
+    yield* commit({ _tag: "Press", door, press: { _tag: "removeCrew" } });
+    const restored = yield* store.load(conversationId);
+    expect(restored.applied).toBeNull();
+    expect(heldBoardTasks(restored)).toEqual([[FOR_TASK.task, "waits", 41]]);
+    expect(yield* crewIdsToRecover).toEqual(["main"]);
+    now += 300_000;
+    const paying = yield* commit({
+      _tag: "WakeFired",
+      wakeId: WakeId.make(Object.keys(restored.wakes)[0]!),
+    });
+    expect(yield* crewIdsToRecover).toEqual(["main"]);
+    const effect = Object.keys(paying.effects).find(
+      (id) => paying.effects[id]?.kind === "crew.taskProgress",
+    )!;
+    expect(paying.effects[effect]?.payload).toMatchObject({
+      state: "stopped",
+      startedIn: FOR_TASK.conversationId,
+      take: 41,
+    });
+    const paid = yield* commit({
+      _tag: "EffectSettled",
+      effectId: EffectId.make(effect),
+      outcome: { kind: "ok", value: { outcome: "kept" } },
+    });
+    expect([heldBoardTasks(paid), yield* crewIdsToRecover]).toEqual([[], []]);
+  }).pipe(Effect.provide(EngineStore.layer.pipe(Layer.provideMerge(sqliteWithEngineTables)))),
+);
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | startedIn: from.conversationId, → startedIn: from.task,
 it("CD-STOPSTART: A start its person stopped tells HQ the Board task stopped, and the crew holds off repeat briefs until HQ hears it; a start a tree refused tells HQ nothing and holds no brief off; breaks: the Board says the crew was stopped though nobody stopped it", () => {
   for (const cause of ["stop", "refusal", "hq"]) {
@@ -5961,7 +6121,7 @@ it.effect(
         const told: Array<readonly [string, number]> = [];
         const takes: Array<number | undefined> = [];
         const refusal = hqConflict("not_taken_here");
-        const run = (silentOn?: string, refusedOn?: string) =>
+        const run = (silentOn?: string, refusedOn?: string, answer = refusal) =>
           Effect.flatMap(
             makeTaskProgress.pipe(
               Effect.provideService(
@@ -5971,15 +6131,16 @@ it.effect(
                     Effect.sync(() => {
                       takes.push(take);
                       told.push(["started", 0]);
-                      return refusedOn === "started" ? refusal : { outcome: "kept" };
+                      return refusedOn === "started" ? answer : { outcome: "kept" };
                     }),
                   picture: () => Effect.die("not read"),
                   stillTaken: () => Effect.die("not read"),
-                  progress: ({ state, seq, take }) =>
+                  progress: ({ state, seq, take, ...fields }) =>
                     Effect.sync(() => {
+                      expect(fields).toEqual({ taskId: FOR_TASK.task, done: 0, total: 0 });
                       takes.push(take);
                       told.push([state, seq]);
-                      if (state === refusedOn) return refusal;
+                      if (state === refusedOn) return answer;
                       return state === silentOn
                         ? { outcome: "unreachable", why: "timed out" }
                         : { outcome: "kept" };
@@ -5987,7 +6148,7 @@ it.effect(
                 }),
               ),
             ),
-            (handler) => handler.run(row),
+            (handler) => handler.run({ ...row, payload: progressWords(w)[0] }),
           );
         const silent = yield* run("working");
         const unheard = told.splice(0).map(([word]) => word);
@@ -6008,6 +6169,27 @@ it.effect(
         }
         expect(words).toEqual([["started"], ["started", "working"]]);
         expect(new Set(takes)).toEqual(new Set([take]));
+        if (take !== undefined) {
+          const busy = { outcome: "refused", status: 429, reason: null } as const;
+          expect((yield* run(undefined, "started", busy))._tag).toBe("Retry");
+          w.fail("crew.taskProgress", undefined, "timed out");
+          w.advance(300_000).fire("task-word", w.armed("task-word")[0]!.key);
+          for (const part of ["started", "working", "stopped"]) {
+            expect(yield* run(undefined, part, busy)).toMatchObject({
+              _tag: "Done",
+              outcome: { kind: "failed" },
+            });
+          }
+          expect(yield* run("stopped")).toMatchObject({
+            _tag: "Done",
+            outcome: { kind: "failed" },
+          });
+          expect(yield* run()).toMatchObject({
+            _tag: "Done",
+            outcome: { kind: "ok", value: { outcome: "kept" } },
+          });
+          expect(new Set(takes)).toEqual(new Set([take]));
+        }
       }
     }),
 );
