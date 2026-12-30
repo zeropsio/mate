@@ -290,7 +290,11 @@ it("RP-WORDS-MANY: A message sent from here stays this tab's after more of them 
 // witness: apps/web/src/composerWordsBack.ts | attachmentsMarked(draft.prompt) !== attachmentsMarked(words) || → false ||
 it("RP-WORDS-TAKENUP: Words that went back to a composer leave it, their pictures and aim with them, once a Try again says them; a draft the person changed since, or aimed at another Draft, stays whole; breaks: the message Try again sent still stands in the composer and is sent twice", async () => {
   const about = { kind: "change" as const, appId: "app-1", number: 11 };
-  const message = { text: "Fix\n[Picture 1]", attachments: stored(image("t-one")), about };
+  const message = {
+    text: "Fix\n[Picture 1]",
+    attachments: stored(image("t-one", "one.png", { sizeBytes: 3 })),
+    about,
+  };
   const back = async () => {
     const target = conversation();
     putWordsBack({ target, environmentId, messages: [message], aim: about });
@@ -308,6 +312,36 @@ it("RP-WORDS-TAKENUP: Words that went back to a composer leave it, their picture
   putWordsBack({ target: reading, environmentId, messages: [message] });
   expect(takeWordsOut(reading, [message])).toBe(true);
   expect(readsOf(reading)).toEqual([]);
+  // Opened by the composer to be shown, nothing in it touched: it is still what came back.
+  const picture = {
+    source: pngOf("one.png"),
+    sourceWidth: 40,
+    sourceHeight: 20,
+    crop: { x: 0, y: 0, w: 40, h: 20 },
+    marks: [],
+    keepOriginal: false,
+    width: 40,
+    height: 20,
+    asPasted: true,
+    preparing: false,
+  };
+  const given = async (change: object) => {
+    const target = await back();
+    drafts.updateImage(target, { ...draftOf(target)!.images[0]!, ...change });
+    const kept = draftOf(target)!.images[0];
+    const out = takeWordsOut(target, [message]);
+    expect(draftOf(target)?.images ?? []).toEqual(out ? [] : [kept]);
+    return out;
+  };
+  const mark = { kind: "pin", id: "p", x: 1, y: 1, note: "" };
+  const other = new File([new Uint8Array(4)], "one.png", { type: "image/png" });
+  expect([
+    await given({ picture }),
+    await given({ picture: { ...picture, marks: [mark] } }),
+    await given({ picture: { ...picture, crop: { x: 5, y: 0, w: 20, h: 20 } } }),
+    await given({ picture: { ...picture, keepOriginal: true } }),
+    await given({ file: other, sizeBytes: 4 }),
+  ]).toEqual([true, false, false, false, false]);
   const changed = await back();
   drafts.setPrompt(changed, `${draftOf(changed)?.prompt}\nand the header`);
   expect(takeWordsOut(changed, [message])).toBe(false);

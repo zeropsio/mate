@@ -28,6 +28,7 @@ import { create } from "zustand";
 import {
   composerTargetKey,
   type ComposerImageAttachment,
+  type ComposerThreadDraftState,
   type ComposerThreadTarget,
   useComposerDraftStore,
 } from "./composerDraftStore";
@@ -36,6 +37,7 @@ import {
   fullPictureCrop,
   INLINE_PICTURE_PLACEHOLDER,
   type ComposerPicture,
+  pictureNeedsNewCopy,
 } from "./lib/composerPictures";
 import { storedValue, withNewest } from "./lib/storedState";
 import { randomUUID } from "./lib/utils";
@@ -63,6 +65,7 @@ export function withBoardBack(
 export interface StoredAttachment {
   readonly name: string;
   readonly mimeType: string;
+  readonly sizeBytes: number;
   readonly resource: {
     readonly _tag: "attachment";
     readonly attachmentId: string;
@@ -87,11 +90,13 @@ function storedOf(attachment: {
   readonly id: string;
   readonly name: string;
   readonly mimeType: string;
+  readonly sizeBytes: number;
   readonly asset?: { readonly id: string };
 }): StoredAttachment {
   return {
     name: attachment.name,
     mimeType: attachment.mimeType,
+    sizeBytes: attachment.sizeBytes,
     resource: {
       _tag: "attachment",
       attachmentId: attachment.id,
@@ -319,6 +324,12 @@ export function readAttachmentsBack(
   }));
 }
 
+/** A line that is a picture's or a file's place, or its label. */
+const ATTACHMENT_LINE = new RegExp(
+  `^(?:${INLINE_PICTURE_PLACEHOLDER}|${INLINE_FILE_PLACEHOLDER}|\\[(?:Picture|File) \\d+\\])$`,
+  "u",
+);
+
 /** Words with each picture and file as one mark, whether its bytes came back yet or not. */
 export const attachmentsMarked = (words: string): string =>
   words
@@ -333,10 +344,60 @@ export const attachmentsMarked = (words: string): string =>
     .join("\n")
     .trim();
 
+/** Whether a file of a draft is the one that came back: the bytes themselves are not kept to compare. */
+const sameFile = (
+  one: { readonly name: string; readonly sizeBytes: number },
+  back: StoredAttachment,
+): boolean => one.name === back.name && one.sizeBytes === back.sizeBytes;
+
+/** Whether a picture of a draft is as it came back: the same file, not cut, marked or kept anew. */
+function pictureAsBack(image: ComposerImageAttachment, back: AttachmentBack): boolean {
+  const { picture } = image;
+  if (picture === undefined) return sameFile(image, back);
+  const { source, crop, marks } = picture;
+  const full = fullPictureCrop(picture.sourceWidth, picture.sourceHeight);
+  if (pictureNeedsNewCopy({ crop: full, marks: [] }, { crop, marks })) return false;
+  // A reload drops the source: the copy it made is what stands.
+  if (source === null) return sameFile(image, back);
+  return (
+    picture.keepOriginal === (back.original !== undefined) &&
+    sameFile({ name: source.name, sizeBytes: source.size }, back.original ?? back)
+  );
+}
+
+/**
+ * Whether each picture and file in `draft` is the one `words` name there. A label whose bytes have
+ * not come back stands for its own.
+ */
+function attachmentsAsBack(
+  draft: Pick<ComposerThreadDraftState, "prompt" | "images" | "files">,
+  words: string,
+  attachments: ReadonlyArray<AttachmentBack>,
+): boolean {
+  const marksOf = (text: string) => text.split("\n").filter((line) => ATTACHMENT_LINE.test(line));
+  const named = marksOf(words).map((label) =>
+    attachments.find(
+      ({ kind, n }) => (kind === "picture" ? pictureLabel(n) : fileLabel(n)) === label,
+    ),
+  );
+  let picture = 0;
+  let file = 0;
+  return marksOf(draft.prompt).every((mark, index) => {
+    const back = named[index];
+    if (mark === INLINE_PICTURE_PLACEHOLDER) {
+      const image = draft.images[picture++];
+      return back !== undefined && image !== undefined && pictureAsBack(image, back);
+    }
+    if (mark !== INLINE_FILE_PLACEHOLDER) return true;
+    const attached = draft.files[file++];
+    return back !== undefined && attached !== undefined && sameFile(attached, back);
+  });
+}
+
 /**
  * Empties `target`'s draft, its aim with it, where it holds exactly the words of `messages` as
- * `putWordsBack` wrote them: a Try again says them. A draft the person changed or aimed at another
- * Draft stays. Returns whether it was emptied.
+ * `putWordsBack` wrote them, and what they carried as it came back: a Try again says them. A draft
+ * the person changed, in its words or in a picture, or aimed at another Draft stays. Returns whether it was emptied.
  */
 export function takeWordsOut(
   target: ComposerThreadTarget,
@@ -344,7 +405,7 @@ export function takeWordsOut(
 ): boolean {
   const drafts = useComposerDraftStore.getState();
   const draft = drafts.getComposerDraft(target);
-  const { words: drafted } = draftWordsBack(messages, { pictures: 0, files: 0 });
+  const { words: drafted, attachments } = draftWordsBack(messages, { pictures: 0, files: 0 });
   const words = withBoardBack("", messages, drafted);
   const aim = drafts.getComposerAim(target);
   const aimedElsewhere =
@@ -355,6 +416,7 @@ export function takeWordsOut(
     draft === null ||
     words.length === 0 ||
     attachmentsMarked(draft.prompt) !== attachmentsMarked(words) ||
+    !attachmentsAsBack(draft, words, attachments) ||
     draft.terminalContexts.length > 0 ||
     draft.reviewComments.length > 0
   )
