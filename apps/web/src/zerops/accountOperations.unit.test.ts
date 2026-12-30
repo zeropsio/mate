@@ -655,6 +655,7 @@ function addressAccount() {
   });
   return {
     account,
+    store,
     operations,
     writes,
     opened,
@@ -701,7 +702,8 @@ function addressAccount() {
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | domains: [intent.domainName] → domains: intent.keep
 it("CDS-ADDRESSES: Each successful address write tells HQ once", async () => {
-  const { account, operations, writes, pause, resume, opened, finish, reports } = addressAccount();
+  const { account, store, operations, writes, pause, resume, opened, finish, reports } =
+    addressAccount();
   account.answer = "pending";
   const first = await operations.submit(
     { ...openAddress, orgId: ORG },
@@ -717,6 +719,32 @@ it("CDS-ADDRESSES: Each successful address write tells HQ once", async () => {
   await finishZeropsWrite(operations, ORG, openAddress);
   await operations.submit({ ...openAddress, orgId: ORG, kind: "disable-subdomain-access" });
   const domains = ["shop.example", "www.shop.example"];
+  const locations = [{ path: "/", port: 3000, serviceStackId: "s1" }];
+  const list = (names: string[], version: number) => {
+    const scope = `zerops:${ORG}:routings` as const;
+    store.dispatch({ kind: "baseline-begin", scope, generation: 0 });
+    const routing = {
+      family: "publicRouting" as const,
+      id: "r1",
+      revision: { kind: "zerops" as const, version },
+      value: {
+        projectId: "p1",
+        isEditable: true,
+        sslEnabled: true,
+        domains: names.map((domainName) => ({ domainName })),
+        locations,
+      },
+    };
+    store.dispatch({
+      kind: "baseline-commit",
+      scope,
+      generation: 0,
+      via: "zerops-realtime",
+      members: names.length ? ["r1"] : [],
+      rows: names.length ? [routing] : [],
+    });
+  };
+  list([], 1);
   await operations.submit({
     kind: "add-domain",
     orgId: ORG,
@@ -725,6 +753,9 @@ it("CDS-ADDRESSES: Each successful address write tells HQ once", async () => {
     port: 3000,
     domains,
   });
+  expect.soft(await reports()).toHaveLength(3);
+  list(domains, 2);
+  expect(await reports()).toHaveLength(4);
   for (const keep of [["www.shop.example"], []]) {
     await operations.submit({
       kind: "remove-domain",
@@ -733,9 +764,12 @@ it("CDS-ADDRESSES: Each successful address write tells HQ once", async () => {
       routingId: "r1",
       domainName: keep.length ? "shop.example" : "www.shop.example",
       keep,
-      locations: [{ path: "/", port: 3000, serviceStackId: "s1" }],
+      locations,
       sslEnabled: true,
     });
+    expect.soft(await reports()).toHaveLength(writes.length - 1);
+    list(keep, writes.length);
+    expect(await reports()).toHaveLength(writes.length);
   }
   expect(new Set(writes).size).toBe(6);
   const changes = [

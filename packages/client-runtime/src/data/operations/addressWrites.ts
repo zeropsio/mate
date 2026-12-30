@@ -286,16 +286,27 @@ const ownRow = (kind: AddressKind, intent: object, projectId: string) => {
 const followsProcess = (receipt: OperationReceipt) =>
   receipt.affected.some(({ family }) => family === "process");
 
+function showsFor<K extends AddressKind>(kind: K) {
+  return SHOWS[kind] as (read: ProjectionReads, intent: IntentOf<K>) => Evidence | null;
+}
+
 /** A matching address can be another person's work. Only a direct answer names what the write affected. */
 export const addressWriteMade: Projection<{ requestId: string; orgId: string }, boolean | null> = {
   name: "addressWriteMade",
   keyOf: ({ requestId, orgId }) => `${orgId}:${requestId}`,
   equals: Object.is,
   derive: (read, { requestId, orgId }) => {
-    const receipt = read.operation(requestId)?.receipt;
+    const operation = read.operation(requestId);
+    if (!operation) return false;
+    const { receipt, intent } = operation;
     if (receipt?.acceptance.kind !== "accepted" || receipt.affected.length === 0) return false;
     if (read.phase(linkKeys.zerops(orgId)) === "paused") return null;
-    if (!followsProcess(receipt)) return true;
+    if (!followsProcess(receipt)) {
+      if (receipt.outcome.kind !== "pending") return receipt.outcome.kind === "succeeded";
+      if (!(intent.kind in SHOWS)) return false;
+      const write = intent as IntentOf<AddressKind>;
+      return showsFor(write.kind)(read, write)?.shown.length ? true : null;
+    }
     const end = settledByProcess(read, receipt, () => "");
     return end === null ? null : end.kind === "succeeded";
   },
@@ -331,7 +342,7 @@ const FAILED: { readonly [K in AddressKind]: string } = {
 };
 
 function addressKind<K extends AddressKind>(kind: K): OperationKind<K> {
-  const shows = SHOWS[kind] as (read: ProjectionReads, intent: IntentOf<K>) => Evidence | null;
+  const shows = showsFor(kind);
   // Every address intent is one project's (`InProject`); the generic kind cannot say so.
   const projectOf = (intent: IntentOf<K>) => (intent as unknown as InProject).projectId;
   return {

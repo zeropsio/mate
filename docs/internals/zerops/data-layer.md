@@ -557,9 +557,10 @@ completion are separate states. An accepted operation retains its observation de
 originating surface closes. A write whose answer names the value as it stands after it commits
 that answer, ordered after every read begun before it, and reads nothing again. Operation predicates stay pure; adapters and executors own remote I/O.
 
-- Activity credits a direct address write only on its own accepted answer and, if Zerops names a
-  process, that process's success. A matching address can settle the display even when somebody
-  else made the change.
+- Activity requires the direct address write's own accepted answer. If Zerops names a process,
+  Activity waits for that process to succeed. If the answer is pending without a process, Activity
+  waits until the observed facts show the requested change. HQ checks the current routing when it
+  receives the report. A matching address can settle the display even when somebody else made the change.
 
 - A write that names HQ commit positions is applied once the account store admits a delivery at
   or past each position in its organisation and logical scope. The Work scope covers either
