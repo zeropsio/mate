@@ -50,7 +50,6 @@ export const wordsOf = (file: string): string | undefined => {
  * not known, and what is not known lends nothing.
  */
 export const unsay = (file: string): void => {
-  if (wordsOf(file) === "") return;
   try {
     NodeFS.writeFileSync(file, "", { mode: 0o600, flush: true });
   } catch (error) {

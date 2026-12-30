@@ -8,9 +8,10 @@
  * One writes at a time. The program reads it at its start and from then on alone writes it, whole, from what
  * it holds in memory. A line in the terminal ends the program for sure before it reads and writes
  * (`line.ts`). Every change is one rename, so it is saved whole or changed nothing. What cannot be read is
- * the least and lends nothing. Less holds in memory at once; where the disk refuses it, the next start
- * begins stopped (`stop.ts`). Left over: a disk that refuses both files, and a restart before either gives
- * way.
+ * the least and lends nothing. Less holds in memory at once; where the disk refuses it, what it said before
+ * is emptied and marked as not holding, two files so that one held by another program is not enough to
+ * bring it back, and the next start begins stopped (`stop.ts`). Left over: a disk that refuses all of
+ * them, and a restart before any gives way.
  *
  * @module computer/host/allowed
  */
@@ -40,6 +41,10 @@ export interface Allowed extends Rights {
 export const NOTHING: Allowed = { ...LEAST, loan: undefined };
 
 const fileOf = (root: string) => NodePath.join(root, "allowed.json");
+/** There, and empty, while `allowed.json` lacks the last change: whatever it still says does not hold. */
+const lacksFile = (root: string) => NodePath.join(root, "allowed.lacks");
+const wordsIn = (root: string): string | undefined =>
+  NodeFS.existsSync(lacksFile(root)) ? "" : wordsOf(fileOf(root));
 
 /**
  * There once a Mate could run programs here: what those left on the computer may go on, whatever it is
@@ -93,7 +98,7 @@ const saidIn = (words: string): (Allowed & { readonly at: number }) | undefined 
 
 /** What this computer allows, as its disk says it. */
 export const allowedIn = (root: string): Allowed => {
-  const words = wordsOf(fileOf(root));
+  const words = wordsIn(root);
   if (words === undefined) {
     const before = rightsBefore(root);
     return before === undefined ? NOTHING : { ...before, loan: "before" };
@@ -104,7 +109,7 @@ export const allowedIn = (root: string): Allowed => {
   return allowed;
 };
 /** Whether the last change here could not be saved, so that nobody knows it any more. */
-export const unsavedIn = (root: string): boolean => wordsOf(fileOf(root)) === "";
+export const unsavedIn = (root: string): boolean => wordsIn(root) === "";
 /** For how long, as anyone but the program itself sees it. */
 export const loanIn = (root: string): ZeropsComputerLoan =>
   makeLoan(root, { said: () => allowedIn(root).loan, notes: false }).now();
@@ -127,7 +132,7 @@ const tried = (step: () => void) => {
 };
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 
-/** Puts it in place of what held, whole, or throws and nothing changed. */
+/** Puts it in place of what held, whole, or throws and nothing more is allowed. */
 export const save = (root: string, next: Allowed): void => {
   const file = fileOf(root);
   NodeFS.writeFileSync(`${file}.new`, JSON.stringify({ ...next, at: Date.now() }), {
@@ -135,20 +140,23 @@ export const save = (root: string, next: Allowed): void => {
     flush: true,
   });
   NodeFS.renameSync(`${file}.new`, file);
+  NodeFS.rmSync(lacksFile(root), { force: true });
   // Windows opens no folder; its file system writes a rename down by itself.
   if (NodePath.sep === "/") tried(() => flush(root));
   endBefore(root);
 };
 /** Before a connection begins anew: nothing of the one before it. */
 export const dropAllowed = (root: string): void =>
-  tried(() => NodeFS.rmSync(fileOf(root), { force: true }));
+  tried(() => {
+    for (const file of [fileOf(root), lacksFile(root)]) NodeFS.rmSync(file, { force: true });
+  });
 
 /** The program's own hold on it: read once, here, and written by nobody else until it ends. */
 export const makeAllowed = (
   root: string,
   nextStart: Pick<NextStart, "lacks"> = makeNextStart(root),
 ) => {
-  const words = wordsOf(fileOf(root));
+  const words = wordsIn(root);
   const said = words === undefined ? undefined : saidIn(words);
   const older = said !== undefined && olderSince(root, said.at);
   let state = allowedIn(root);
@@ -170,6 +178,7 @@ export const makeAllowed = (
   };
   const settle = (): boolean => {
     if (!lacks || keep(state)) return true;
+    unsay(lacksFile(root));
     unsay(fileOf(root));
     nextStart.lacks("less", true);
     return false;
@@ -184,7 +193,7 @@ export const makeAllowed = (
      * Whether the disk still says what was read here: asked once this start is written down (`run.pid`),
      * for a line that wrote before that did not know of it.
      */
-    stands: () => wordsOf(fileOf(root)) === words,
+    stands: () => wordsIn(root) === words,
     /**
      * An older connector ran here since: its start is the newest until this is saved, so that the next one
      * knows of it too.

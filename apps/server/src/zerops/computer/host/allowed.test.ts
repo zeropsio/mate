@@ -116,15 +116,22 @@ it.each(["allowed.json.new", "allowed.json"])(
 );
 
 // witness: apps/server/src/zerops/computer/host/allowed.ts | unsay(fileOf(root)); →
-it.each(["alone", "stopped before", "stopped after", "a full disk"])(
+// witness: apps/server/src/zerops/computer/host/allowed.ts | unsay(lacksFile(root)); →
+it.each(["alone", "stopped before", "stopped after", "a full disk", "held", "no new file"])(
   "YC-LOANHOLD: Less that could not be saved leaves nothing lent at the next start, whatever else was pressed (%s); breaks: the person takes the programs back, and Go on from the page gives them to the Mate again",
   (how) => {
     for (const root of [said(all), before({}, { apps: true })]) {
+      const file = NodePath.join(root, "allowed.json");
+      const known = NodeFS.existsSync(file);
+      if (how === "no new file" && !known) continue;
       const next = makeNextStart(root);
       const allowed = makeAllowed(root, next);
       const stop = makeStop(root, undefined, next);
       const frees = refuses(root, "allowed.json.new");
       if (how === "stopped before") stop.press();
+      // Another program has it open: it is read, and neither replaced nor emptied.
+      if (how === "held" && known) NodeFS.chmodSync(file, 0o400);
+      if (how === "no new file") NodeFS.chmodSync(root, 0o500);
       expect(allowed.shorten(Date.now())).toBe(false);
       if (how === "stopped after") stop.press();
       // It takes the file and none of its words.
@@ -133,10 +140,14 @@ it.each(["alone", "stopped before", "stopped after", "a full disk"])(
       const started = makeAllowed(root, later);
       started.begin();
       const held = makeStop(root, undefined, later);
-      expect(held.held()).toBeDefined();
-      expect(held.goOn(held.held()!)).toBeUndefined();
-      expect(started.now()).toEqual(NOTHING);
+      if (how !== "no new file") {
+        expect(held.held()).toBeDefined();
+        expect(held.goOn(held.held()!)).toBeUndefined();
+      }
+      expect([started.now(), started.lost()]).toEqual([NOTHING, true]);
+      NodeFS.chmodSync(root, 0o700);
       frees();
+      expect([allowedIn(root), makeAllowed(root).now()]).toEqual([NOTHING, NOTHING]);
       // Lent again here, it is files only: programs take Return in the terminal.
       expect(started.more({ loan: work() })).toBe(true);
       expect(may(allowedIn(root))).toEqual(["files", false]);
