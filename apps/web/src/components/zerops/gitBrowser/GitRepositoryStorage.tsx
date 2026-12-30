@@ -9,7 +9,7 @@ import { Text } from "~/components/ui/text";
 import { Meter } from "~/components/ui/meter";
 
 /** How full a repository is, as its attention: near its limit warns, at it pushes already fail. */
-export const STORAGE_TONE = { room: undefined, near: "warning", full: "danger" } as const;
+const STORAGE_TONE = { room: undefined, near: "warning", full: "danger" } as const;
 
 /** One HQ repository's storage, under its heading, with its limit's control where one is offered. */
 export function GitRepositoryStorage({

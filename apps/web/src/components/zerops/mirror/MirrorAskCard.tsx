@@ -32,7 +32,7 @@ interface MirrorAskCardProps {
   readonly pickerFoots?: boolean;
   /** Done: the remote's address, opened from the card. */
   readonly remoteUrl: string | null;
-  /** The application whose Code settings lift a stop, for a person HQ lets change it. */
+  /** The application whose page lifts a stop, for a person HQ lets change it. */
   readonly settings?: string | undefined;
   readonly onNotNow: () => void;
   /** Its presses are HQ's: an Owner or Admin connects it from a conversation they only read. */
@@ -63,7 +63,7 @@ export function MirrorAskCard(props: MirrorAskCardProps) {
           <ArrowUpRightIcon aria-hidden="true" />
         </InlineButton>
         {state.told === null || props.settings === undefined ? null : (
-          <CodeSettingsLink appId={props.settings} words="Open Code settings" />
+          <CodeSettingsLink appId={props.settings} words="Open the project" />
         )}
       </>
     ) : undefined;

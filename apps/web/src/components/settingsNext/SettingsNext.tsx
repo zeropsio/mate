@@ -11,10 +11,7 @@ import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame
 import { ProjectPageContent } from "~/components/zerops/ProjectPage";
 import { ProjectPagePill } from "~/components/zerops/ProjectPagePill";
 import { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
-import {
-  useApplicationPlaces,
-  type ApplicationPlaces,
-} from "~/components/zerops/system/useApplicationPlaces";
+import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
@@ -22,7 +19,7 @@ import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 import { AccessSection } from "./access/AccessSection";
 import { rememberSeen } from "~/components/zerops/github/githubConnect.logic";
 
-import { CodeSection } from "./code/CodeSection";
+import { SettingsRepositoryPage } from "./code/SettingsRepositoryPage";
 import { GeneralSection } from "./GeneralSection";
 import { LinksSection } from "./links/LinksSection";
 import { MateSettingsPage } from "./mates/MateSettingsPage";
@@ -84,6 +81,7 @@ function ProjectSettings({
     tab === "access" || tab === "overview",
     accessChanges.changes,
   );
+  const connectReturned = useConnectReturn(groupId, search);
   if (application.groupRead === "unavailable")
     return <ProjectNotHere failure={application.readFailure} />;
   return (
@@ -110,8 +108,10 @@ function ProjectSettings({
               row went; the overview is a signpost), under Production and stage while it has no
               Mate, where the way to delete stands in view. */}
           <ProjectPageContent
+            connectReturned={connectReturned}
             general={<GeneralSection actions={offers.actions} groupId={groupId} name={groupName} />}
             groupId={groupId}
+            key={connectReturned?.key}
           />
         </>
       ) : null}
@@ -144,12 +144,13 @@ function ProjectSettings({
       {tab === "settings" ? (
         <ProjectOwnSettings actions={offers.actions} groupId={groupId} name={groupName} />
       ) : null}
-      {tab === "code" ? (
-        <SettingsCodeTab
+      {tab === "code" && search.repo !== undefined ? (
+        <SettingsRepositoryPage
           application={application}
           groupId={groupId}
-          projectName={groupName}
-          search={search}
+          projectName={groupName ?? "Project"}
+          query={repositoryQuery(search)}
+          repo={search.repo}
         />
       ) : null}
     </div>
@@ -199,18 +200,12 @@ function repositoryQuery(search: SettingsSearch): RepositoryQuery {
   return query;
 }
 
-/** The callback belongs to this project tab. Leaving it discards the return. */
-function SettingsCodeTab({
-  application,
-  groupId,
-  projectName,
-  search,
-}: {
-  readonly application: Pick<ApplicationPlaces, "flow">;
-  readonly groupId: string;
-  readonly projectName: string | undefined;
-  readonly search: SettingsSearch;
-}) {
+/**
+ * Back from GitHub's install page, or sent to connect a repository: the project page opens its
+ * connect dialog again, for the repository it was open for. The return is read once; the address
+ * is left for the project's own.
+ */
+function useConnectReturn(groupId: string, search: SettingsSearch) {
   const navigate = useNavigate();
   const [returned, setReturned] = useState<{ key: number; repo: string | undefined } | null>(null);
   const handled = useRef(false);
@@ -227,18 +222,9 @@ function SettingsCodeTab({
     void navigate({
       to: "/group/$groupId/settings",
       params: { groupId },
-      search: { tab: "code" },
+      search: {},
       replace: true,
     });
   }, [github, groupId, mirror, navigate, repo, seen]);
-  return (
-    <CodeSection
-      application={application}
-      connectReturned={returned}
-      groupId={groupId}
-      key={returned?.key}
-      projectName={projectName}
-      {...(mirror === undefined ? { repo, query: repositoryQuery(search) } : {})}
-    />
-  );
+  return returned;
 }

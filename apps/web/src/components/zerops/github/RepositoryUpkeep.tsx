@@ -34,7 +34,6 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { stoppedWords } from "~/zerops/stoppedWords";
 import { GitMirrorDialog } from "../GitMirrorDialog";
 import { StorageLimit } from "../gitBrowser/GitStorageFigure";
-import { CutText } from "../system";
 import {
   hostWords,
   repoState,
@@ -69,9 +68,21 @@ export function RepositoryConnectDialog({
   );
 }
 
+/**
+ * What the repository's state asks of the person, as a row's parts: its words with their mark, the
+ * fix offered, and who can do it or what a press said. None while all is well.
+ */
+export interface RepoStanding {
+  readonly words: ReactNode;
+  readonly fix: ReactNode;
+  readonly note: ReactNode;
+  /** Its link to GitHub stopped: the changes open on it wait for it. */
+  readonly holdsChanges: boolean;
+}
+
 type Slots = {
   readonly menu: ReactNode;
-  readonly status: ReactNode;
+  readonly standing: RepoStanding | null;
   readonly storage: ReturnType<typeof useRepoStorage>["view"];
   /** Change limit…, beside the storage figure, for who HQ lets set the limit; else `null`. */
   readonly limit: ReactNode;
@@ -175,7 +186,7 @@ type UpkeepInput = {
   readonly onSetUpGithub: () => void;
 };
 
-/** The repository's heading menu and its state line, drawn where the frame places them. */
+/** The repository's heading menu and its standing, drawn where the frame places them. */
 export function RepositoryUpkeepView({
   children,
   ...input
@@ -184,7 +195,7 @@ export function RepositoryUpkeepView({
 }
 
 /**
- * The upkeep's parts (its menu, status line and limit): while its repository row is read, only its
+ * The upkeep's parts (its menu, standing and limit): while its repository row is read, only its
  * limit's press, held.
  */
 function useRepositoryUpkeepSlots(
@@ -224,7 +235,7 @@ function useRepositoryUpkeepSlots(
   if (input === null)
     return {
       menu: null,
-      status: null,
+      standing: null,
       storage: storage.view,
       limit: limitOffered ? (
         <Button disabled size="xs" variant="secondary">
@@ -499,85 +510,64 @@ function useRepositoryUpkeepSlots(
       />
     </>
   );
-  const status = (
-    <div className="flex flex-wrap items-center gap-2">
-      <StateLine state={state} />
-      {authority !== null && (state.fix === "connect" || state.fix === "reconnect") ? (
-        <Text render={<p />} variant="note">
-          {authority}
-        </Text>
-      ) : null}
-      <FixButton
-        state={state}
-        writes={writes}
-        admin={admin}
-        onConnect={() => setConnecting(true)}
-        onFix={(from) => open("fix", from)}
-        onToken={(from) => open("token", from)}
-        onSetUpGithub={onSetUpGithub}
-        onDisconnect={(from) => open("disconnect", from)}
-        checking={checking}
-        onCheck={
-          actions.check === undefined
-            ? undefined
-            : () => {
-                const check = actions.check;
-                if (check === undefined) return;
-                setAnswer(null);
-                setChecking(true);
-                check(entry.name)
-                  .catch((cause: unknown) =>
-                    setAnswer(
-                      stoppedWords(cause, "Asking GitHub again wasn't confirmed. Try again."),
-                    ),
-                  )
-                  .finally(() => setChecking(false));
+  const standing: RepoStanding | null =
+    stateSays(state) || state.tone === "busy" || said !== null
+      ? {
+          words: <StateWords state={state} />,
+          fix: (
+            <FixButton
+              state={state}
+              writes={writes}
+              admin={admin}
+              onConnect={() => setConnecting(true)}
+              onFix={(from) => open("fix", from)}
+              onToken={(from) => open("token", from)}
+              onSetUpGithub={onSetUpGithub}
+              onDisconnect={(from) => open("disconnect", from)}
+              checking={checking}
+              onCheck={
+                actions.check === undefined
+                  ? undefined
+                  : () => {
+                      const check = actions.check;
+                      if (check === undefined) return;
+                      setAnswer(null);
+                      setChecking(true);
+                      check(entry.name)
+                        .catch((cause: unknown) =>
+                          setAnswer(
+                            stoppedWords(cause, "Asking GitHub again wasn't confirmed. Try again."),
+                          ),
+                        )
+                        .finally(() => setChecking(false));
+                    }
               }
+            />
+          ),
+          note:
+            said !== null ? (
+              <Text render={<span />} variant="error" role="status">
+                {said.words}{" "}
+                <InlineButton onClick={said.dismiss} tone="muted">
+                  Dismiss
+                </InlineButton>
+              </Text>
+            ) : authority !== null && (state.fix === "connect" || state.fix === "reconnect") ? (
+              authority
+            ) : null,
+          holdsChanges: state.fix === "reconnect" || state.fix === "replace-token",
         }
-      />
-      {said === null ? null : (
-        <Text render={<p />} variant="error" role="status">
-          {said.words}{" "}
-          <InlineButton onClick={said.dismiss} tone="muted">
-            Dismiss
-          </InlineButton>
-        </Text>
-      )}
-    </div>
-  );
+      : null;
   const limit = limitOffered ? (
     <Button onClick={() => setPanel("limit")} size="xs" variant="secondary">
       Change limit…
     </Button>
   ) : null;
-  return { menu, status, storage: storage.view, limit };
+  return { menu, standing, storage: storage.view, limit };
 }
 
 /** What a state's dot says where its colour is not seen. */
 const DOT_WORDS = { ok: "Working", warn: "Needs attention", bad: "Stopped" } as const;
-
-/**
- * Line two: the state's one line. Calm, it is one line, cut at the row's end. Where something
- * stopped or needs the person, why is the row's content and is said whole, on as many lines as
- * it takes: a reason cut after four words with the rest behind a hover is a reason not given
- * (nothing needs a hover to be read). Its mark (a dot, or a spinner while a press is on its way)
- * stands on the words' x-height.
- */
-function StateLine({ state }: { readonly state: RepoState }) {
-  return (
-    <Text className="min-w-0" render={<p />} variant="note">
-      {stateSays(state) ? (
-        <span className="block text-pretty">
-          <StateWords state={state} />
-        </span>
-      ) : (
-        <CutText className="block truncate" text={state.line}>
-          <StateWords state={state} />
-        </CutText>
-      )}
-    </Text>
-  );
-}
 
 /** Where something stopped or needs the person: its line is said whole, never cut. */
 export const stateSays = (state: RepoState) => state.tone === "warn" || state.tone === "bad";

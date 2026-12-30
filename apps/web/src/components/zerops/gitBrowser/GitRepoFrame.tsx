@@ -1,14 +1,15 @@
 /**
- * Every page of a repository stands in this frame: where it is, its way to GitHub and how HQ
- * follows it, Clone and Download, which branch, tag or commit the pages read, and the pages' tabs.
+ * Every page of a repository stands in this frame: its one line (the way back, its name, Clone and
+ * Download), then its first line (which branch, tag or commit the pages read, the pages' tabs, its
+ * way to GitHub and its menu), then what its state asks of the person, as a row.
  */
 import type { GitBrowseView as GitBrowseState } from "@t3tools/client-runtime/data";
 import type { GitHome, GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   ArrowUpRightIcon,
   Code2Icon,
-  FolderGit2Icon,
   GitCompareArrowsIcon,
   GitPullRequestIcon,
   HistoryIcon,
@@ -45,12 +46,15 @@ import { GIT_VIEW_TABS, type GitView } from "./GitBrowseView";
 import { GitRefPicker } from "./GitRefPicker";
 import { GitWhen } from "./GitWhen";
 import { GitStorageFigure } from "./GitStorageFigure";
-import { RepositoryUpkeep } from "../github/RepositoryUpkeep";
+import { RepositoryUpkeep, type RepoStanding } from "../github/RepositoryUpkeep";
 import { GitHomeAgain } from "./GitAtCommit";
+import { RepoStandingContext } from "./repoStanding";
 import type { PickerChange } from "./GitRefPicker.logic";
 import { Text } from "~/components/ui/text";
 import { GitBrowserLink } from "./GitBrowserLink";
 import { InPhoneBar } from "../system/PhoneBar";
+import { GitHubIcon } from "~/components/Icons";
+import { PageRow, PageRows } from "~/components/settingsNext/pageRows";
 
 /** Facts supplied by the held home read; storage keeps its own existing control. */
 export function GitRepoFacts({
@@ -138,64 +142,32 @@ function ClonePopover({
   );
 }
 
+/**
+ * A repository page's one line: its way back, its name and Clone. Under a project the way back is
+ * the project (`back`); on our Git's own page, Code's trail above it.
+ */
 export function GitRepoHeading({
   appId,
   project,
   repo,
   actions,
-  where,
-  whereReading = false,
-  whereHref,
-  trail,
+  back,
 }: {
   readonly appId: string;
   readonly project: string;
   readonly repo: string;
   readonly actions?: ReactNode;
-  readonly where?: string | undefined;
-  /** Where it is kept is still read: its badge's room is held (beside a phone's title it wraps). */
-  readonly whereReading?: boolean | undefined;
-  /** Where's own page on its host (the GitHub repository), opened beside Mate. */
-  readonly whereHref?: string | undefined;
-  /** The way back where the page stands in another column (Settings › Code); else Code's trail. */
-  readonly trail?: ReactNode;
+  /** The page above it, as a link element, where the page stands under a project. */
+  readonly back?: ReactElement | undefined;
 }) {
   return (
     <PageHeader
       actions={actions}
-      lead={
-        <LogoTile size="lg">
-          <FolderGit2Icon />
-        </LogoTile>
-      }
-      line={`${project}’s ${repo === "group" ? "setup repository" : "repository"}`}
-      tag={
-        repo === "group" || where !== undefined || whereReading ? (
-          <span className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            {repo === "group" ? <Badge>Setup</Badge> : null}
-            {where === undefined ? (
-              whereReading ? (
-                <Skeleton aria-hidden="true" className="h-5 w-48" shape="pill" />
-              ) : null
-            ) : whereHref === undefined ? (
-              <Badge className="max-w-full">
-                <span className="min-w-0 truncate">{where}</span>
-              </Badge>
-            ) : (
-              <Badge
-                className="max-w-full"
-                render={<a href={whereHref} rel="noreferrer" target="_blank" />}
-              >
-                <span className="min-w-0 truncate">{where}</span>
-                <ArrowUpRightIcon aria-hidden="true" />
-              </Badge>
-            )}
-          </span>
-        ) : undefined
-      }
+      back={back}
+      tag={repo === "group" ? <Badge>Setup</Badge> : undefined}
       title={repo}
       trail={
-        trail ?? (
+        back === undefined ? (
           <InPhoneBar>
             <WorkspaceBreadcrumb ariaLabel="Repository">
               <WorkspaceBreadcrumbItem>
@@ -215,8 +187,77 @@ export function GitRepoHeading({
               </WorkspaceBreadcrumbItem>
             </WorkspaceBreadcrumb>
           </InPhoneBar>
+        ) : undefined
+      }
+    />
+  );
+}
+
+/**
+ * Where the repository's code also is, as a link that leaves Mate, at the end of its first line;
+ * its room held while that is read.
+ */
+function WhereLink({
+  where,
+  reading,
+  href,
+}: {
+  readonly where: string | undefined;
+  readonly reading: boolean;
+  readonly href: string | undefined;
+}) {
+  if (where === undefined)
+    return reading ? <Skeleton aria-hidden="true" className="h-5 w-32" shape="pill" /> : null;
+  return href === undefined ? (
+    <Text className="min-w-0 truncate" render={<span />} variant="description">
+      {where}
+    </Text>
+  ) : (
+    <Button
+      className="min-w-0"
+      render={<a href={href} rel="noreferrer" target="_blank" />}
+      size="sm"
+      variant="ghost"
+    >
+      <span className="min-w-0 truncate">{where}</span>
+      <ArrowUpRightIcon aria-hidden="true" />
+    </Button>
+  );
+}
+
+/**
+ * What the repository's state asks of the person, as a row: its words, how many changes wait for
+ * it where its link stopped, and its fix.
+ */
+export function RepoStandingRow({
+  standing,
+  openChanges,
+}: {
+  readonly standing: RepoStanding;
+  readonly openChanges: number | undefined;
+}) {
+  const waiting =
+    standing.holdsChanges && openChanges !== undefined && openChanges > 0
+      ? `${String(openChanges)} ${oneOrMany(openChanges, "change waits", "changes wait")} for it`
+      : null;
+  return (
+    <PageRow
+      fix={standing.fix}
+      lead={
+        <LogoTile>
+          <GitHubIcon />
+        </LogoTile>
+      }
+      line={
+        waiting === null && standing.note === null ? undefined : (
+          <>
+            {waiting}
+            {waiting !== null && standing.note !== null ? " · " : null}
+            {standing.note}
+          </>
         )
       }
+      title={standing.words}
     />
   );
 }
@@ -242,11 +283,14 @@ export function GitRepoTabs({
   openChanges,
   picker,
   onTab,
+  end,
 }: {
   readonly view: GitView;
   readonly openChanges: number | undefined;
   readonly picker: ReactNode;
   readonly onTab: (view: GitView) => void;
+  /** At the line's end: where its code also is, and the repository's menu. */
+  readonly end?: ReactNode;
 }) {
   const active = GIT_VIEW_TABS.find((tab) => tab.views.includes(view)) ?? GIT_VIEW_TABS[0]!;
   return (
@@ -274,6 +318,7 @@ export function GitRepoTabs({
           ))}
         </TabStrip>
       </div>
+      {end === undefined ? null : <div className="flex min-w-0 items-center gap-1">{end}</div>}
     </div>
   );
 }
@@ -310,17 +355,18 @@ export function GitRepoFrame({
   openChanges,
   banner,
   where,
-  whereReading,
+  whereReading = false,
   whereHref,
   children,
   onPick,
   onTab,
-  trail,
+  back,
 }: {
   readonly appId: string;
   readonly repo: string;
   readonly project: string;
-  readonly trail?: ReactNode;
+  /** The page above it, where the page stands under a project. */
+  readonly back?: ReactElement | undefined;
   readonly rev: string | undefined;
   readonly view: GitView;
   readonly home: GitBrowseState<GitHome>;
@@ -344,77 +390,79 @@ export function GitRepoFrame({
       repo={repo}
       homeStorage={about?.storage}
     >
-      {({ menu, status, storage, limit }) => (
-        <div className="flex min-w-0 flex-col gap-12">
-          <GitRepoHeading
-            appId={appId}
-            project={project}
-            repo={repo}
-            where={where}
-            whereReading={whereReading}
-            whereHref={whereHref}
-            trail={trail}
-            actions={
-              <div className="flex max-w-36 flex-wrap items-center justify-end gap-2 sm:max-w-none">
+      {({ menu, standing, storage, limit }) => {
+        const row =
+          standing === null ? null : (
+            <RepoStandingRow openChanges={openChanges} standing={standing} />
+          );
+        return (
+          <div className="flex min-w-0 flex-col gap-8">
+            <GitRepoHeading
+              appId={appId}
+              back={back}
+              project={project}
+              repo={repo}
+              actions={
                 <ClonePopover
                   appId={appId}
                   repo={repo}
                   project={project}
                   sha={home.state === "known" ? home.answer.sha : null}
                 />
-                {menu}
-              </div>
-            }
-          />
-          <div className="flex min-w-0 flex-col gap-5">
-            {status ??
-              (repo === "group" ? null : (
-                // The state line's room while the repository's row is read: it came 0.8 s late and
-                // pushed the page down.
-                <Loading label="Reading where it is kept">
-                  <div className="flex h-4 items-center">
-                    <Skeleton className="h-3 w-48" shape="pill" />
-                  </div>
-                </Loading>
-              ))}
-            {banner}
-            <GitRepoTabs
-              view={view}
-              openChanges={openChanges}
-              onTab={onTab}
-              picker={
-                <GitRefPicker
-                  appId={appId}
-                  repo={repo}
-                  label={readingLabel(home, rev)}
-                  kind={home.state === "known" ? home.answer.ref.kind : null}
-                  changes={changes}
-                  mounted={about?.remote != null}
-                  onPick={onPick}
-                />
               }
             />
-            {home.state === "known" ? <GitHomeAgain home={home} onHomeAgain={onHomeAgain} /> : null}
-            {view === "home" ? (
-              <GitRepoColumns
-                about={
-                  <GitRepoFacts
-                    about={about}
-                    reading={home.state === "unread"}
-                    storage={
-                      <GitStorageFigure limit={limit} storage={about?.storage} view={storage} />
-                    }
+            <div className="flex min-w-0 flex-col gap-4">
+              {banner}
+              <GitRepoTabs
+                view={view}
+                openChanges={openChanges}
+                onTab={onTab}
+                end={
+                  <>
+                    <WhereLink href={whereHref} reading={whereReading} where={where} />
+                    {menu}
+                  </>
+                }
+                picker={
+                  <GitRefPicker
+                    appId={appId}
+                    repo={repo}
+                    label={readingLabel(home, rev)}
+                    kind={home.state === "known" ? home.answer.ref.kind : null}
+                    changes={changes}
+                    mounted={about?.remote != null}
+                    onPick={onPick}
                   />
                 }
-              >
-                {children}
-              </GitRepoColumns>
-            ) : (
-              children
-            )}
+              />
+              {home.state === "known" ? (
+                <GitHomeAgain home={home} onHomeAgain={onHomeAgain} />
+              ) : null}
+              {/* On Changes it heads the changes it holds up; elsewhere it stands alone. */}
+              {row === null || view === "changes" ? null : <PageRows>{row}</PageRows>}
+              <RepoStandingContext value={view === "changes" ? row : null}>
+                {view === "home" ? (
+                  <GitRepoColumns
+                    about={
+                      <GitRepoFacts
+                        about={about}
+                        reading={home.state === "unread"}
+                        storage={
+                          <GitStorageFigure limit={limit} storage={about?.storage} view={storage} />
+                        }
+                      />
+                    }
+                  >
+                    {children}
+                  </GitRepoColumns>
+                ) : (
+                  children
+                )}
+              </RepoStandingContext>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      }}
     </RepositoryUpkeep>
   );
 }

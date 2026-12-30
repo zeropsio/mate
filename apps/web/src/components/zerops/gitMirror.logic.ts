@@ -85,11 +85,11 @@ export function githubSettingsOf(
   return github === null ? null : `https://github.com/${github}/settings`;
 }
 
-/** The project's Code settings with the named repository's GitHub picker open. */
+/** The project's page with the named repository's GitHub picker open. */
 export function githubConnectLocation(appId: string, repo: string) {
   return {
     to: "/group/$groupId/settings",
     params: { groupId: appId },
-    search: { tab: "code", mirror: appId, repo },
+    search: { mirror: appId, repo },
   } as const;
 }

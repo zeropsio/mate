@@ -22,7 +22,6 @@ import { Page } from "~/components/ui/page";
 import { Text } from "~/components/ui/text";
 import { RepositoryPageEnd } from "~/components/zerops/ZeropsRepositoryBrowser";
 import { repositoryChanges } from "~/components/zerops/ZeropsRepositoryBrowser.logic";
-import { repositoryWhere } from "~/components/zerops/ZeropsGitPage.logic";
 import { CodeStandingBanner } from "~/components/zerops/CodeStandingActions";
 import { GitHomeAgain } from "~/components/zerops/gitBrowser/GitAtCommit";
 import { GitDirectoryList } from "~/components/zerops/gitBrowser/GitDirectoryList";
@@ -172,14 +171,6 @@ function Harness() {
       appId="store"
       project={project}
       repo={repo}
-      where={repositoryWhere(
-        mateOnly
-          ? { updatedAt: ago(7) }
-          : {
-              ...existing.facts!,
-              remote: { ...existing.facts!.remote!, url: `https://github.com/acme/${repo}.git` },
-            },
-      )}
       actions={
         <div className="flex max-w-36 flex-wrap items-center justify-end gap-2 sm:max-w-none">
           {mateOnly ? null : (

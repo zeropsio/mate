@@ -37,7 +37,10 @@ export interface SettingsSearch extends RepositoryQuery {
   readonly github?: "requested" | "waiting";
 }
 
-/** Overview is the project's canonical address. Detail keys belong to their tab. */
+/**
+ * Overview is the project's canonical address. Detail keys belong to their tab. GitHub's way back
+ * (`mirror`) lands on the project's page, which lists its code.
+ */
 export function settingsSearch(raw: Record<string, unknown>, groupId?: string): SettingsSearch {
   const tabSearch = settingsTabSearch(raw);
   if (typeof raw.mirror !== "string" || raw.mirror.length === 0) return tabSearch;
@@ -45,7 +48,7 @@ export function settingsSearch(raw: Record<string, unknown>, groupId?: string): 
   const seen = raw["connect-seen"];
   // The route validates the envelope before its component can check the project id.
   return {
-    ...(groupId === undefined ? tabSearch : { tab: "code" }),
+    ...(groupId === undefined ? tabSearch : {}),
     mirror: raw.mirror,
     ...(typeof raw.repo === "string" && raw.repo.length > 0 ? { repo: raw.repo } : {}),
     ...(typeof seen === "string" ? { "connect-seen": seen } : {}),
@@ -76,7 +79,8 @@ function settingsTabSearch(raw: Record<string, unknown>): SettingsSearch {
     if (sub === undefined) return { tab, place: raw.place };
     return { tab, place: raw.place, sub, ...(sub === "addresses" ? addressesKeys(raw) : {}) };
   }
-  if (tab === "code" && filled(raw.repo)) {
+  if (tab === "code") {
+    if (!filled(raw.repo)) return {};
     // `tab` names a settings tab here, not the Git page's tab.
     const { tab: _settingsTab, ...gitRaw } = raw;
     const { tab: _tab, filter: _filter, appId: _appId, ...query } = validateGitSearch(gitRaw);
@@ -111,12 +115,7 @@ export function placePageLocation(groupId: string, place: string) {
   } as const;
 }
 
-/** The project's Code tab: its repositories and where each one's code is kept. */
-export function codeTabLocation(groupId: string) {
-  return { to: "/group/$groupId/settings", params: { groupId }, search: { tab: "code" } } as const;
-}
-
-/** A repository in our Git under the Code tab, on Changes while it has open changes. */
+/** A repository in our Git under the project, on Changes while it has open changes. */
 export function repositoryLocation(groupId: string, repo: string, query: RepositoryQuery = {}) {
   return {
     to: "/group/$groupId/settings",

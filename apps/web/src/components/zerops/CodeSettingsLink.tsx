@@ -1,10 +1,9 @@
 import { useRouter } from "@tanstack/react-router";
 
 import { appBasePath } from "~/basePath";
-import { codeTabLocation } from "../settingsNext/settingsNext.logic";
 import { InlineButton } from "../ui/button";
 
-/** The project's Code settings, from a card in a conversation that names something to do there. */
+/** The project's page, which lists its code, from a card in a conversation that names something to do there. */
 export function CodeSettingsLink({
   appId,
   words,
@@ -14,8 +13,8 @@ export function CodeSettingsLink({
 }) {
   // Without a router (a design page) it is a plain address; with one, a plain click is the app's own navigation.
   const router = useRouter({ warn: false });
-  const at = codeTabLocation(appId);
-  const href = `${appBasePath()}/group/${encodeURIComponent(appId)}/settings?tab=code`;
+  const at = { to: "/group/$groupId/settings", params: { groupId: appId } } as const;
+  const href = `${appBasePath()}/group/${encodeURIComponent(appId)}/settings`;
   return (
     <span data-origin-settings="">
       <InlineButton

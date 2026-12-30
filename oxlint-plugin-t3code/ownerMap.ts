@@ -2098,13 +2098,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "repository lines",
-    owner: [
-      `${PROJECTIONS}/project/repositoryLines.ts`,
-      `${PROJECTIONS}/project/index.ts`,
-      `${WEB}/components/settingsNext/code/code.logic.ts`,
-    ],
+    owner: [`${PROJECTIONS}/project/repositoryLines.ts`, `${PROJECTIONS}/project/index.ts`],
     answer: [
-      "codeRowLine",
       "RepositoryLinesRead",
       "RepositoryLine",
       "RepositoryLineParts",
@@ -2115,7 +2110,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "repositoriesTogether",
     ],
     derive: [],
-    read: "`repositoryLines` from the project door; Code's row joins it with storage and changes through `codeRowLine`",
+    read: "`repositoryLines` from the project door",
   },
   {
     concept: "preview wake",

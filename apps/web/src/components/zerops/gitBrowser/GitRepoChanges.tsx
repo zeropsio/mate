@@ -1,17 +1,21 @@
-/** Open changes held by the overview, with a way to their history. */
+/**
+ * Open changes held by the overview, one row each, under what the repository's state asks of the
+ * person where it holds them up, with a way to their history.
+ */
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
 import { LogoTile } from "~/components/ui/logo-tile";
-import { Section } from "~/components/ui/section";
 import { GitPullRequestIcon } from "lucide-react";
 import { Text } from "~/components/ui/text";
 import { repoRelationship } from "@t3tools/client-runtime/zerops/repoState";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { ZeropsGitChangeRow } from "../ZeropsGitChangeRow";
 import { repositoryChanges } from "../ZeropsRepositoryBrowser.logic";
+import { PageRows } from "~/components/settingsNext/pageRows";
 import { GitBrowserLink } from "./GitBrowserLink";
+import { useRepoStanding } from "./repoStanding";
 import type { GitRepoPageProps } from "./GitBrowseView";
 
 export function GitRepoChanges({
@@ -39,8 +43,9 @@ export function GitRepoChanges({
   // HQ lists only the changes Mates opened: a pull request a person opened on GitHub is only there.
   const { connectedGithub } = repoRelationship(repository?.facts);
   const pulls = connectedGithub === null ? null : `https://github.com/${connectedGithub}/pulls`;
+  const standing = useRepoStanding();
   return (
-    <Section title="Open changes" count={answer.kind === "read" ? changes.length : undefined}>
+    <div className="flex min-w-0 flex-col gap-3">
       {changesFailure === undefined ? (
         answer.kind === "read" && answer.stale ? (
           <Text variant="description">Showing the last read changes.</Text>
@@ -60,24 +65,24 @@ export function GitRepoChanges({
         </Failure>
       )}
       {answer.kind === "unread" ? <EmptyState size="line">Changes not read yet.</EmptyState> : null}
-      {changes.length > 0 ? (
-        <Card size="rows" variant="sheet">
-          <div className="flex flex-col gap-0.5">
-            {changes.map((change) => (
-              <ZeropsGitChangeRow
-                key={change.pull.number}
-                appId={appId}
-                change={change}
-                title={changeWorkTitle(change.pull)}
-                project={project}
-                onOpen={
-                  onOpenChange === undefined ? undefined : () => onOpenChange(change.pull.number)
-                }
-              />
-            ))}
-          </div>
-        </Card>
-      ) : answer.kind === "read" && !answer.stale ? (
+      {standing === null && changes.length === 0 ? null : (
+        <PageRows>
+          {standing}
+          {changes.map((change) => (
+            <ZeropsGitChangeRow
+              key={change.pull.number}
+              appId={appId}
+              change={change}
+              held={standing !== null}
+              title={changeWorkTitle(change.pull)}
+              onOpen={
+                onOpenChange === undefined ? undefined : () => onOpenChange(change.pull.number)
+              }
+            />
+          ))}
+        </PageRows>
+      )}
+      {changes.length > 0 ? null : answer.kind === "read" && !answer.stale ? (
         <Card variant="sheet">
           <EmptyState
             mark={
@@ -116,6 +121,6 @@ export function GitRepoChanges({
           </>
         )}
       </Text>
-    </Section>
+    </div>
   );
 }

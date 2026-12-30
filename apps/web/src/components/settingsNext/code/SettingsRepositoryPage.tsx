@@ -1,36 +1,68 @@
-import type { GitOverviewRepository } from "@t3tools/client-runtime/zerops";
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { gitOverview } from "@t3tools/client-runtime/zerops";
 import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useMemo } from "react";
 
-import { Crumbs } from "~/components/zerops/system";
+import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { ZeropsRepositoryBrowser } from "~/components/zerops/ZeropsRepositoryBrowser";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import { useMateNames } from "~/zerops/projectFlows";
 import { useChangeOffers } from "~/zerops/useChangeOffers";
 
+import { backToProject } from "../PageTop";
 import { repositoryLocation, type RepositoryQuery } from "../settingsNext.logic";
 
 /**
- * A repository's page in our Git, in the column under the Code tab (rule A): the project's tabs
- * stay above it, its trail leads back to Code, and its pages keep the settings address.
+ * A repository's page in our Git, under the project (`?tab=code&repo=`): its way back is the
+ * project, which lists its repositories, and its pages keep the project's address. It reads the
+ * project's repositories and the Mates' changes open on this one, as our Git's own page lists them.
  */
 export function SettingsRepositoryPage({
+  application,
   groupId,
   projectName,
   repo,
   query,
-  repository,
-  listed,
 }: {
+  readonly application: Pick<ApplicationPlaces, "flow">;
   readonly groupId: string;
   readonly projectName: string;
   readonly repo: string;
   readonly query: RepositoryQuery;
-  readonly repository: GitOverviewRepository | undefined;
-  readonly listed: ReadonlyArray<string> | undefined;
 }) {
   const navigate = useNavigate();
   const router = useRouter();
   const offersOf = useChangeOffers();
-  const toCode = () => {
-    void navigate({ to: "/group/$groupId/settings", params: { groupId }, search: { tab: "code" } });
+  const orgId = useAccountOrgId();
+  const { shown: repos } = useProjection(
+    projectRepositories,
+    orgId === null ? null : { orgId, appId: groupId },
+    UNREAD_REPOSITORIES,
+  );
+  const { flow } = application;
+  const mateName = useMateNames();
+  const changesKnown = flow?.changesKnown === true;
+  const repository = useMemo(
+    () =>
+      repos === undefined
+        ? undefined
+        : gitOverview({
+            apps: [
+              {
+                appId: groupId,
+                name: projectName,
+                repositories: repos,
+                changes: changesKnown ? (flow?.pullRequests ?? []) : [],
+                coverage: changesKnown ? "complete" : "unread",
+              },
+            ],
+            mateName: (projectId) => mateName.get(projectId),
+          })[0]?.repositories.find(({ name }) => name === repo),
+    [changesKnown, flow?.pullRequests, groupId, mateName, projectName, repo, repos],
+  );
+  const toProject = () => {
+    void navigate({ to: "/group/$groupId/settings", params: { groupId } });
   };
   return (
     <ZeropsRepositoryBrowser
@@ -39,9 +71,10 @@ export function SettingsRepositoryPage({
       appId={groupId}
       appListed
       appsKnown
+      back={backToProject(groupId)}
       hrefOf={(search) => router.buildLocation(repositoryLocation(groupId, repo, search)).href}
       key={repo}
-      onBack={toCode}
+      onBack={toProject}
       onNavigate={(search) => {
         void navigate(repositoryLocation(groupId, repo, search));
       }}
@@ -54,9 +87,8 @@ export function SettingsRepositoryPage({
       project={projectName}
       query={query}
       repo={repo}
-      repositories={listed}
+      repositories={repos?.map(({ name }) => name)}
       repository={repository}
-      trail={<Crumbs trail={[{ label: "Code", onClick: toCode }, { label: repo }]} />}
     />
   );
 }

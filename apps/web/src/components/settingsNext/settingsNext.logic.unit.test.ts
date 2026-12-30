@@ -3,14 +3,14 @@ import { expect, it } from "vite-plus/test";
 import { settingsSearch } from "./settingsNext.logic";
 
 // witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | return { tab, place: raw.place, sub, ...(sub === "addresses" ? addressesKeys(raw) : {}) }; → return { tab, place: raw.place, sub, ...addressesKeys(raw) };
-it("SNP1: The project address defaults to Overview, keeps detail keys on their tab and a sub-page only under its own Mate, place or repository, and routes a matching GitHub return to Code.", () => {
+it("SNP1: The project address defaults to Overview, keeps detail keys on their tab and a sub-page only under its own Mate, place or repository, and routes a matching GitHub return to the project's page.", () => {
   const cases = [
     [{}, {}],
     [{ tab: "overview" }, {}],
     [{ tab: "places" }, { tab: "places" }],
     [{ tab: "mates" }, { tab: "mates" }],
     [{ tab: "access" }, { tab: "access" }],
-    [{ tab: "code" }, { tab: "code" }],
+    [{ tab: "code" }, {}],
     [{ tab: "unknown" }, {}],
     [
       { tab: "places", place: "stage", domain: "x" },
@@ -29,7 +29,7 @@ it("SNP1: The project address defaults to Overview, keeps detail keys on their t
       { tab: "places", place: "stage" },
     ],
     [{ tab: "places", sub: "vault" }, { tab: "places" }],
-    [{ tab: "code", place: "stage", domain: "x" }, { tab: "code" }],
+    [{ tab: "code", place: "stage", domain: "x" }, {}],
     [{ tab: "places", domain: "x" }, { tab: "places" }],
     [
       { tab: "mates", mate: "theo" },
@@ -65,7 +65,7 @@ it("SNP1: The project address defaults to Overview, keeps detail keys on their t
   ] as const;
   for (const [address, result] of cases) expect(settingsSearch(address)).toEqual(result);
   const returned = { mirror: "g1", repo: "web", "connect-seen": "10", github: "waiting" };
-  expect(settingsSearch(returned, "g1")).toEqual({ tab: "code", ...returned });
+  expect(settingsSearch(returned, "g1")).toEqual(returned);
   expect(settingsSearch(returned, "g2")).toEqual({});
   expect(settingsSearch({ ...returned, tab: "places", place: "stage" }, "g2")).toEqual({
     tab: "places",

@@ -1,5 +1,5 @@
 import { defaultStringifySearch } from "@tanstack/react-router";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, type ReactElement, type ReactNode } from "react";
 import type { GitOverviewRepository } from "@t3tools/client-runtime/zerops";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { appBasePath } from "~/basePath";
@@ -21,7 +21,7 @@ function RepositoryGone({ onBack }: { readonly onBack: () => void }) {
     <EmptyState
       action={
         <Button variant="secondary" onClick={onBack}>
-          Back to Code
+          Go back
         </Button>
       }
       mark={
@@ -71,13 +71,13 @@ export function ZeropsRepositoryBrowser({
   query,
   onNavigate,
   onBack,
-  trail,
+  back,
   hrefOf: hrefIn,
 }: {
   readonly appId: string;
   readonly project: string;
-  /** Where the page stands in another column: its trail and its pages' addresses. */
-  readonly trail?: ReactNode;
+  /** The page above it, where it stands under a project; on our Git's own page, Code's trail. */
+  readonly back?: ReactElement | undefined;
   readonly hrefOf?: ((search: GitBrowseSearch) => string) | undefined;
   readonly repository?: GitOverviewRepository | undefined;
   readonly changesFailure?: string | undefined;
@@ -144,7 +144,7 @@ export function ZeropsRepositoryBrowser({
   if (state.kind !== "open") {
     return (
       <section className="flex min-w-0 flex-col gap-4" data-zerops-surface="repository-browser">
-        <GitRepoHeading appId={appId} project={project} repo={repo} trail={trail} />
+        <GitRepoHeading appId={appId} back={back} project={project} repo={repo} />
         <RepositoryPageEnd state={state} onBack={onBack} />
       </section>
     );
@@ -160,7 +160,7 @@ export function ZeropsRepositoryBrowser({
         appId={appId}
         repo={repo}
         project={project}
-        trail={trail}
+        back={back}
         rev={rev}
         view={view}
         home={home.view}

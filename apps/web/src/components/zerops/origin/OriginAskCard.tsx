@@ -4,7 +4,7 @@
  * through the organization's GitHub app, or in Mate, GitHub only followed. Both are answers, so
  * there is no Not now. A repository outside GitHub is only kept in Mate. Closing the sheet before
  * HQ mounts it leaves the ask open. Answered, its line says where the code is kept, who picked and
- * when, folded to its question and that line, with a small line saying the project's Code settings change it (Karel 12-20 16:55). Props only: the container reads the engine's record and HQ, and tells the engine the pick.
+ * when, folded to its question and that line, with a small line saying the project's page changes it (Karel 12-20 16:55). Props only: the container reads the engine's record and HQ, and tells the engine the pick.
  */
 import { CircleAlertIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -60,7 +60,7 @@ export interface OriginAskCardProps {
   readonly reach?: OriginAppReach | undefined;
   /** The sheet opened or closed: what it reads is asked only while it is open. */
   readonly onSheet?: ((open: boolean) => void) | undefined;
-  /** The application whose Code settings change the answer, linked beside an answered or a stopped line; `undefined` while HQ has not placed the Mate. */
+  /** The application whose page changes the answer, linked beside an answered or a stopped line; `undefined` while HQ has not placed the Mate. */
   readonly settings?: string | undefined;
   /** Whether HQ lets this person change the answer: a member reads who can, never a way to a page that offers them nothing. */
   readonly changeable?: boolean;
@@ -204,7 +204,7 @@ export function OriginAskCard({
                 // The repository's page behind it holds what lifts the stop.
                 action={
                   state.kind !== "failed" || settings === undefined ? undefined : changeable ? (
-                    <CodeSettingsLink appId={settings} words="Open Code settings" />
+                    <CodeSettingsLink appId={settings} words="Open the project" />
                   ) : (
                     <Text variant="note">An Owner or Admin can change it</Text>
                   )
@@ -244,8 +244,8 @@ export function OriginAskCard({
                         // The pick on GitHub HQ holds no mount of: the way on is connecting it there.
                         words={
                           originNotConnected(kept)
-                            ? "Connect it in Code settings"
-                            : "Change in Code settings"
+                            ? "Connect it on the project"
+                            : "Change it on the project"
                         }
                       />
                     ) : (

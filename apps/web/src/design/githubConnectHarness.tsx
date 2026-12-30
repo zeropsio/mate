@@ -29,7 +29,12 @@ import {
   type GithubConnectPickerViewProps,
 } from "~/components/zerops/github/GithubConnectPicker";
 import { RepositoryUpkeepView } from "~/components/zerops/github/RepositoryUpkeep";
-import { GitRepoHeading, GitRepoFacts } from "~/components/zerops/gitBrowser/GitRepoFrame";
+import {
+  GitRepoFacts,
+  GitRepoHeading,
+  RepoStandingRow,
+} from "~/components/zerops/gitBrowser/GitRepoFrame";
+import { PageRows } from "~/components/settingsNext/pageRows";
 import { GitStorageFigure } from "~/components/zerops/gitBrowser/GitStorageFigure";
 import { Button } from "~/components/ui/button";
 import type {
@@ -365,7 +370,7 @@ function Upkeep({ kind }: { readonly kind: string }) {
       }
       onSetUpGithub={nothing}
     >
-      {({ menu, status, storage, limit }) => (
+      {({ menu, standing, storage, limit }) => (
         <section className="grid w-180 gap-3 rounded-card border bg-card p-4" data-harness="upkeep">
           <GitRepoHeading
             appId="tea"
@@ -384,7 +389,11 @@ function Upkeep({ kind }: { readonly kind: string }) {
             about={null}
             storage={<GitStorageFigure limit={limit} storage={figure} view={storage} />}
           />
-          {status}
+          {standing === null ? null : (
+            <PageRows>
+              <RepoStandingRow openChanges={undefined} standing={standing} />
+            </PageRows>
+          )}
         </section>
       )}
     </RepositoryUpkeepView>
