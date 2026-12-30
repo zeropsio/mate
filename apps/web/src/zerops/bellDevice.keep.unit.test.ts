@@ -3,15 +3,16 @@ import type { HqBellDeviceRequest } from "@t3tools/shared/hqIntake";
 import { afterEach, expect, it } from "vite-plus/test";
 
 import { createMemoryStorage } from "../lib/storage";
+import { startAppShellWorker } from "../appShell/appShellClient";
 import { closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
 import { keepRingingHere, ringHere, ringHereAsAllowed, stopRingingHere } from "./bellDevice";
 import { ringer } from "./bellRingers";
 import { endKeptSessionsOf } from "./keptSessions";
 
-const originals = (["navigator", "window"] as const).map(
+const originals = (["navigator", "window", "document", "Notification"] as const).map(
   (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
 );
-const stub = (name: "navigator" | "window", value: unknown) =>
+const stub = (name: (typeof originals)[number][0], value: unknown) =>
   Object.defineProperty(globalThis, name, { configurable: true, value });
 const { locks } = navigator;
 const clock = Date.now;
@@ -39,6 +40,14 @@ it("CDS-BELL-OWN: A browser's subscription the open account does not keep ends w
   await keepRingingHere({} as HqApi);
   expect(ended).toBe(1);
 });
+
+/** HQ's id of a device: the first 16 bytes of its address's sha256. */
+async function idOf(address: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(address));
+  return [...new Uint8Array(digest, 0, 16)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 /** The iPhone app around the page, and an HQ that rings it. */
 function phone({ app = "app.example", refuses = false, answered = async () => {} } = {}) {
@@ -83,11 +92,7 @@ function phone({ app = "app.example", refuses = false, answered = async () => {}
       here.asked.push(request);
       await answered();
       if (refuses) throw new Error("no answer");
-      // The first 16 bytes of the address's sha256.
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(address));
-      const id = [...new Uint8Array(digest, 0, 16)]
-        .map((byte) => byte.toString(16).padStart(2, "0"))
-        .join("");
+      const id = await idOf(address);
       here.devices = [id];
       return id;
     },
@@ -276,5 +281,67 @@ it("CDS-BELL-OFF-STAYS: What the person pressed last stands whatever a load was 
     });
     await closeAccountLifetime();
     await expect.poll(() => here.on).toBe(false);
+  }
+});
+
+// witness: apps/web/src/zerops/bellDevice.ts | if (told && here.madeFor === null) return; → if (told) return;
+it("CDS-BELL-NEW-KEY: A browser that rings takes HQ's new key at its next load, however lately HQ heard of it, and is left as it is while the key stands; breaks: after HQ's key changes, nobody's browser rings for up to a day.", async () => {
+  let made = 0;
+  let held: { endpoint: string; options: object; toJSON: () => object } | null = null;
+  const pushManager = {
+    getSubscription: async () => held,
+    subscribe: async ({ applicationServerKey }: { applicationServerKey: Uint8Array }) => {
+      made += 1;
+      const endpoint = `https://push.example.com/${made}`;
+      return (held = Object.assign(
+        {
+          endpoint,
+          options: { applicationServerKey: applicationServerKey.buffer },
+          toJSON: () => ({ endpoint, keys: { p256dh: "p", auth: "a" } }),
+        },
+        {
+          unsubscribe: async () => {
+            held = null;
+            return true;
+          },
+        },
+      ));
+    },
+  };
+  const registration = { active: {}, pushManager };
+  const page = { localStorage: createMemoryStorage(), CustomEvent, PushManager: {} };
+  stub("window", Object.assign(new EventTarget(), page));
+  stub("navigator", {
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0",
+    locks,
+    serviceWorker: { getRegistration: async () => registration },
+  });
+  stub("document", { readyState: "loading" });
+  stub("Notification", { permission: "granted", requestPermission: async () => "granted" });
+  startAppShellWorker("app-shell");
+  const told: HqBellDeviceRequest[] = [];
+  let key = "AAAA";
+  const api = {
+    bell: async () => ({ key, iphone: null, devices: [] }),
+    keepBellDevice: async (request: HqBellDeviceRequest) => {
+      told.push(request);
+      return idOf(request.address);
+    },
+  } as unknown as HqApi;
+  try {
+    openAccountLifetime("ana");
+    expect(await ringHere(api, key)).toBe("on");
+    await keepRingingHere(api);
+    expect([made, told.length]).toEqual([1, 1]);
+    key = "BBBB";
+    const listed = await idOf("https://push.example.com/1");
+    const now = { ...api, bell: async () => ({ key, iphone: null, devices: [{ id: listed }] }) };
+    await keepRingingHere(now as unknown as HqApi);
+    expect([made, told[1]]).toEqual([
+      2,
+      expect.objectContaining({ address: "https://push.example.com/2", replaces: listed }),
+    ]);
+  } finally {
+    startAppShellWorker("none");
   }
 });

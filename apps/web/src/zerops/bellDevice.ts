@@ -140,10 +140,13 @@ async function upkeepHere(api: HqApi, open: () => boolean): Promise<void> {
   const ringing = held !== null && (await deviceId(held)) === kept.id;
   if (held !== null && !ringing && open()) await here.end();
   if (!(await allowedHere())) return;
-  if (ringing && Date.now() - kept.keptAtEpochMs < BELL_UPKEEP_MS) return;
+  const told = ringing && Date.now() - kept.keptAtEpochMs < BELL_UPKEEP_MS;
+  if (told && here.madeFor === null) return;
   const view = await api.bell();
   const key = open() ? here.keyIn(view) : null;
   if (key === null) return;
+  // HQ's new key rings no subscription made with another one, however lately HQ heard of it.
+  if (told && (await here.madeFor?.(key)) !== false) return;
   const upkeep = bellUpkeep({ kept, ringing, view, nowEpochMs: Date.now() });
   if (upkeep === "removed") return stopHere(api, open);
   await keepHere(api, key, open);

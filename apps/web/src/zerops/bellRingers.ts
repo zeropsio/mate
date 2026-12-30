@@ -38,6 +38,8 @@ export interface Ringer {
   readonly ask: () => Promise<NotificationPermission>;
   /** The address it takes pushes at now, `null` where it takes none. */
   readonly held: () => Promise<string | null>;
+  /** Whether what it holds takes pushes sent with `key`; `null` where no key was asked of it. */
+  readonly madeFor: ((key: string) => Promise<boolean>) | null;
   /** Has it take pushes sent with `key`; `null` where it could not. */
   readonly start: (key: string) => Promise<DeviceAddress | null>;
   /** It takes none from then on, whether or not HQ is told. */
@@ -107,6 +109,11 @@ const browser: Ringer = {
     typeof Notification === "undefined" ? "denied" : Notification.permission,
   ask: () => Notification.requestPermission(),
   held: async () => (await subscription())?.endpoint ?? null,
+  madeFor: async (key) => {
+    const held = (await subscription())?.options.applicationServerKey;
+    // A browser that names no key is asked again a day later, never made anew at every load.
+    return held == null || madeForKey(held, key);
+  },
   start: async (key) => {
     const worker = hasAppShellWorker()
       ? await runningAppShellWorker(navigator.serviceWorker, STEP_MS)
@@ -130,6 +137,7 @@ const phone = (bell: ShellBell): Ringer => ({
     if (address === null) throw new Error("The phone gave no address to ring");
     return address;
   },
+  madeFor: null,
   start: async () => {
     const address = await inTime(bell.turnOn(), STEP_MS);
     if (address === null) await bell.turnOff();
@@ -143,6 +151,7 @@ const silent: Ringer = {
   ...browser,
   keyIn: () => null,
   held: async () => null,
+  madeFor: null,
   start: async () => null,
   end: async () => undefined,
 };
