@@ -2,7 +2,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import { HqChange, HqChangeStanding } from "./hqChanges.ts";
-import { HqNavigationChange, HqNavigationReleaseOffer } from "./hqStream.ts";
+import { HqMoveOffersMessage, HqNavigationChange, HqNavigationReleaseOffer } from "./hqStream.ts";
 
 // witness: packages/shared/src/hqStream.ts | changeCount: Schema.Int, → changeCount: Schema.optionalKey(Schema.Int),
 it("SH43: An HQ release offer includes its change count even while the summary is pending", () => {
@@ -193,4 +193,17 @@ it("SH58: Change standing keeps the repository HQ names on a recheck and on a ve
     const standing = { draft: null, change };
     expect(read(standing)).toEqual(standing);
   }
+});
+
+// witness: packages/shared/src/hqStream.ts | services: Schema.optionalKey(HqMoveServices), → needs: Schema.optionalKey(HqMoveServices),
+it("SH-MOVESERVICES: A move offer keeps the declaration and service type for each destination", () => {
+  const services = { app: [{ hostname: "cache", type: "valkey@7.2", definition: "a".repeat(64) }] };
+  const message = {
+    type: "move-offers",
+    requestId: "move",
+    projectId: "project",
+    moveTo: { app: ["mate"] },
+    services,
+  };
+  expect(Schema.decodeUnknownSync(HqMoveOffersMessage)(message)).toEqual(message);
 });

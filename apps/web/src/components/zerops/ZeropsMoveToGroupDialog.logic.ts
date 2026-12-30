@@ -7,10 +7,16 @@
  * would refuse is no choice.
  */
 
-import type { ProjectNameCheck, ProjectNameProblem } from "@t3tools/client-runtime/data";
+import { serviceName } from "@t3tools/client-runtime/zerops/mateServiceAsks";
+import { listWords } from "@t3tools/shared/listWords";
+import type {
+  ProjectNameCheck,
+  ProjectNameProblem,
+  ProjectServices,
+} from "@t3tools/client-runtime/data";
 import { kindOfRole, type ZeropsEnvironmentRole } from "@t3tools/client-runtime/zerops";
 import type { heldOf } from "@t3tools/client-runtime/zerops/hq";
-import type { HqMoveRefusals, HqMoveTo } from "@t3tools/shared/hqOffers";
+import type { HqMoveRefusals, HqMoveTo, HqMoveServices } from "@t3tools/shared/hqOffers";
 
 /** An application, as the person sees it. */
 interface MoveApp {
@@ -118,7 +124,7 @@ interface MoveFormErrors {
   readonly role?: string;
 }
 
-export type MoveMembership =
+type MoveMembership =
   | { readonly kind: "none" }
   | { readonly kind: "group"; readonly appId: string; readonly role: ZeropsEnvironmentRole }
   | { readonly kind: "new"; readonly name: string; readonly role: ZeropsEnvironmentRole };
@@ -194,3 +200,50 @@ export function resolveMoveMembership(
   }
   return { kind: "group", appId: form.target, role: form.role };
 }
+
+export function moveReview(
+  membership: MoveMembership,
+  destination: string | undefined,
+  name: string,
+  offers: HqMoveServices | undefined,
+  live: ProjectServices,
+) {
+  const start = {
+    to: {
+      appId: membership.kind === "group" ? membership.appId : null,
+      kind: membership.kind === "none" ? ("mate" as const) : kindOfRole(membership.role),
+    },
+    ...(membership.kind === "new" ? { newApp: { name: membership.name } } : {}),
+  };
+  const unchanged = { start, reading: false, line: undefined };
+  if (
+    offers === undefined ||
+    membership.kind !== "group" ||
+    start.to.kind !== "mate" ||
+    destination === undefined
+  )
+    return unchanged;
+  const required = offers[membership.appId];
+  if (required?.length === 0) return unchanged;
+  if (!required || !live.live || !live.services || live.unavailableReason) {
+    return {
+      start,
+      reading: required !== undefined && live.unavailableReason === undefined,
+      line: `If ${destination}'s merged app needs a service ${name}'s project doesn't have, you'll be asked.`,
+    };
+  }
+  const present = new Set(live.services.map((service) => service.name));
+  const missing = required.filter(({ hostname }) => !present.has(hostname));
+  if (!missing.length) return unchanged;
+  const object = missing.length === 1 ? "it" : "them";
+  return {
+    start: {
+      ...start,
+      services: missing.map(({ hostname, definition }) => ({ hostname, definition })),
+    },
+    reading: false,
+    line: `${destination}'s merged app needs ${listWords(missing.map(serviceName))}, which ${name}'s project doesn't have. Moving creates ${object} there, and Zerops bills for ${object}.`,
+  };
+}
+
+export type MoveStart = ReturnType<typeof moveReview>["start"];

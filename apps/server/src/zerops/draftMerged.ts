@@ -11,11 +11,12 @@
  * describes the Draft in a thread of its own that ends with its crew, so the Mate conversation's
  * own handover wins. Each read of zcp's runs that lists them moves the wake to now, with its word,
  * once every main's preview of its repositories runs it or failed building it. The engine owns the
- * wake: it fires once, queues behind a busy or paused conversation, and starts nothing in one
- * archived since.
+ * wake. While a service needs permission, a separate note wakes the conversation once.
+ * The merge wake waits without a deadline for the build result.
  *
  * @module draftMerged
  */
+import { HELD_FOR_SEND } from "../engine/domain/state.ts";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -148,11 +149,12 @@ const namesChange = (resultText: string, appId: string, number: number): boolean
   return change?.appId === appId && change.number === number;
 };
 
-/** The Draft, main heads and commits that HQ answered for a wake still at its bound. */
+/** What the observer knows while the merge still awaits a result. */
 interface KnownDraft {
   readonly draft: MergedDraft;
   readonly heads: ReadonlyMap<string, string | null>;
   readonly answered: Set<string>;
+  readonly asking: boolean;
 }
 
 export const makeDraftMerged = (options: DraftMergedOptions) =>
@@ -190,6 +192,17 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
         return undefined;
       });
 
+    // Once the permission note fires, wakesOf no longer lists it. The merge wake still waits for the build.
+    const ask = (wake: Parameters<DraftMergedEngine["wake"]>[0]) =>
+      Effect.gen(function* () {
+        yield* engine.wake({ ...wake, dueAt: HELD_FOR_SEND });
+        const key = `${wake.key}/asks`;
+        if (!(yield* engine.wakeHeld(KIND, key))) {
+          const { rearm: _rearm, ...notice } = wake;
+          yield* engine.wake({ ...notice, key });
+        }
+      });
+
     const arm = (state: HqMateState, number: number) =>
       one.withPermits(1)(
         Effect.gen(function* () {
@@ -206,9 +219,10 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
             main: mainNameOf(merged, yield* options.mainBranches(state.appId)),
           };
           const heads = mainHeadsOf(state.repos);
-          const note = settledNote(draft, mainPreviewVerdict(draft, heads, yield* options.runs));
+          const verdict = mainPreviewVerdict(draft, heads, yield* options.runs);
+          const note = settledNote(draft, verdict);
           const now = yield* Clock.currentTimeMillis;
-          yield* engine.wake({
+          const wake = {
             conversationId: handing.conversationId,
             kind: KIND,
             key,
@@ -216,8 +230,16 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
             text: note ?? boundNote(draft),
             dueAt: note === undefined ? now + MAIN_PREVIEW_BOUND_MS : now,
             about: { appId: state.appId, number },
-          });
-          known.set(key, note === undefined ? { draft, heads, answered: new Set() } : "settled");
+          } as const;
+          const asking = verdict.kind === "asks";
+          if (asking) yield* ask(wake);
+          else yield* engine.wake(wake);
+          known.set(
+            key,
+            note === undefined || asking
+              ? { draft, heads, answered: new Set(), asking }
+              : "settled",
+          );
         }),
       );
 
@@ -267,6 +289,7 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
                 draft: { ...followedMergesOf(draft, state.repos), main: name },
                 heads: mainHeadsOf(state.repos),
                 answered: kept?.answered ?? new Set<string>(),
+                asking: kept?.asking ?? false,
               };
             });
           for (const wake of armed) {
@@ -294,18 +317,22 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
             const note = settledNote(entry.draft, verdict);
             if (note === undefined) continue;
             // `rearm`: a wake that fired at its bound meanwhile is never armed a second time.
-            const rearmed = yield* engine
-              .wake({
-                conversationId: wake.conversationId,
-                kind: KIND,
-                key: wake.key,
-                principal: wake.principal,
-                text: note,
-                dueAt: yield* Clock.currentTimeMillis,
-                about: of,
-                rearm: true,
-              })
-              .pipe(Effect.isSuccess);
+            const request = {
+              conversationId: wake.conversationId,
+              kind: KIND,
+              key: wake.key,
+              principal: wake.principal,
+              text: note,
+              dueAt: yield* Clock.currentTimeMillis,
+              about: of,
+              rearm: true,
+            } as const;
+            if (verdict.kind === "asks") {
+              if (!kept?.asking && (yield* ask(request).pipe(Effect.isSuccess)))
+                known.set(wake.key, { ...entry, asking: true });
+              continue;
+            }
+            const rearmed = yield* engine.wake(request).pipe(Effect.isSuccess);
             if (rearmed) known.set(wake.key, "settled");
           }
         }),

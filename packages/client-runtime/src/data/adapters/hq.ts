@@ -44,6 +44,7 @@ import {
   type HqRoomPerson,
   type HqStreamRequest,
 } from "@t3tools/shared/hqStream";
+import type { HqMoveServices, HqMoveTo, HqMoveRefusals } from "@t3tools/shared/hqOffers";
 import { accessEnded } from "../../zerops/hq/accessEnded.ts";
 import { makeHqPictureReads } from "./hqPictures.ts";
 import type { CompareQuery, CompareResponse, HqChange } from "@t3tools/shared/hqChanges";
@@ -215,8 +216,9 @@ export function classifyHqClose(code: number): StreamFault {
 
 /** What HQ says a Mate may be moved into, per application, as asked when the move opens. */
 export interface HqMoveOffers {
-  readonly moveTo: Readonly<Record<string, ReadonlyArray<string>>>;
-  readonly refused: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  readonly moveTo: HqMoveTo;
+  readonly refused: HqMoveRefusals;
+  readonly services?: HqMoveServices;
 }
 
 /**
@@ -1262,6 +1264,7 @@ export function hqNavigationLink(options: {
                 return yield* Deferred.succeed(waiting, {
                   moveTo: message.moveTo,
                   refused: message.refused ?? {},
+                  services: message.services ?? {},
                 });
               if (message.type === "compare")
                 return yield* Deferred.succeed(waiting, message.result);

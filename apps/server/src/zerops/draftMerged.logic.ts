@@ -101,9 +101,8 @@ export const followedMergesOf = (draft: MergedDraft, repos: HqMateState["repos"]
 };
 
 /**
- * Where a merged Draft's main's previews stand: each one of its repositories runs `main` since its
- * merge (`runs`), one failed building the Draft's own merge (`failed`), its repositories have none
- * (`none`), or they are still on their way (`waiting`), while zcp's runs could not be read too.
+ * Once the merged app runs the change, a request for services belongs to a later change.
+ * Until then, a request for permission takes precedence over a failed build or a manual hold.
  * A repository that runs elsewhere on the Mate and has no main's preview yet waits for its first:
  * an imported app's is born by the very merge, and zcp keeps what the Draft ran on until it runs.
  * A row runs the Draft when the commit of its active version holds it ({@link runsMainSince}), a
@@ -113,6 +112,7 @@ export const followedMergesOf = (draft: MergedDraft, repos: HqMateState["repos"]
  */
 export type MainPreviewVerdict =
   | { readonly kind: "runs"; readonly hosts: ReadonlyArray<string> }
+  | { readonly kind: "asks"; readonly services: ReadonlyArray<string> }
   | { readonly kind: "failed"; readonly hosts: ReadonlyArray<string> }
   | { readonly kind: "none" }
   /** Every repository it merged into is held off `main`: its main's preview keeps the version before. */
@@ -130,10 +130,7 @@ export const mainPreviewVerdict = (
 ): MainPreviewVerdict => {
   // Runs zcp could not tell are no word on them: never `none`.
   if (runs === undefined) return { kind: "waiting", unnamed: [] };
-  if (draft.merges.size === 0 && draft.held !== undefined && draft.held.length > 0)
-    return { kind: "held", repos: draft.held };
   const merged = runs.filter((run) => draft.merges.has(run.repo));
-  if (merged.length === 0) return { kind: "none" };
   const mains = merged.filter((run) => run.slot === "main");
   const unborn = merged.some((run) => !mains.some((main) => main.repo === run.repo));
   // The Mate's state names no merge order, so main is known as the Draft's merge and its head.
@@ -146,17 +143,27 @@ export const mainPreviewVerdict = (
       (run.state === "running" || run.state === "asleep" || run.state === "failed") &&
       since(run) === true,
   );
+  if (!unborn && ran.length === mains.length && ran.length > 0)
+    return { kind: "runs", hosts: ran.map((run) => run.host) };
+  const services = new Set(
+    runs.flatMap((run) =>
+      run.slot === "main" && (draft.merges.has(run.repo) || draft.held?.includes(run.repo))
+        ? (run.awaits ?? [])
+        : [],
+    ),
+  );
+  if (services.size > 0) return { kind: "asks", services: [...services] };
+  if (draft.merges.size === 0 && draft.held !== undefined && draft.held.length > 0)
+    return { kind: "held", repos: draft.held };
+  if (merged.length === 0) return { kind: "none" };
   const failed = mains.filter(
     (run) =>
       run.state === "failed" &&
       since(run) !== true &&
       run.failedCommit === draft.merges.get(run.repo),
   );
-  if (!unborn && ran.length + failed.length === mains.length) {
-    return failed.length === 0
-      ? { kind: "runs", hosts: ran.map((run) => run.host) }
-      : { kind: "failed", hosts: failed.map((run) => run.host) };
-  }
+  if (ran.length + failed.length === mains.length && !unborn)
+    return { kind: "failed", hosts: failed.map((run) => run.host) };
   return {
     kind: "waiting",
     unnamed: mains.flatMap((run) =>
@@ -225,6 +232,8 @@ export const settledNote = (
       const hosts = hostsLine(verdict.hosts);
       return `${named(draft)} merged, and ${mainPreview(hosts)} now runs it. Read ${addressOf(verdict.hosts)}, request the change's main routes there, one of each kind of page, and ${IF_PROMISED}. If a page fails, find out why and repair it now: ${REPAIR}. Then ${runsAt(draft, verdict.hosts)}; then one short line of what you saw there and, if a page failed, what failed and what you did about it. How you checked, such as a page that does not exist, stays out of it.${heldToo(draft)}`;
     }
+    case "asks":
+      return `${named(draft)} merged. The change itself is done. Do not create ${hostsLine(verdict.services)} or repair anything. Please ${opensWith(draft, ".")} Explain that the merged app here keeps its previous version until they allow Mate to create ${hostsLine(verdict.services)}. They can answer under Needs you.`;
     case "failed":
       return `${named(draft)} merged, but ${mainPreview(hostsLine(verdict.hosts))} failed to build it. Find out why and repair it now: ${REPAIR}. Then ${opensWith(draft, ", but the merged app failed to build it.")}, and one short line of what failed and what you did about it.`;
     case "held":

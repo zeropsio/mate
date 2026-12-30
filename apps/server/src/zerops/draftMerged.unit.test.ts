@@ -20,6 +20,7 @@ import {
   settledNote,
   type MainPreviewVerdict,
 } from "./draftMerged.logic.ts";
+import { parseZcpStatus } from "./ZeropsZcpStatus.ts";
 import { makeDraftMerged } from "./draftMerged.ts";
 
 const sha = (letter: string) => letter.repeat(40);
@@ -809,5 +810,109 @@ it.effect(
         },
         { afterBlip: true, silent: false, asks: 4, armed: ["app/12"] },
       );
+    }),
+);
+
+// witness: apps/server/src/zerops/draftMerged.logic.ts | draft.held?.includes(run.repo) → false
+it("RH-MERGEDASKS: Only a running merge takes precedence over a service request on its main runs, including held repositories", () => {
+  const draft = mergedDraftOf([change(12, sha("c"))], 12)!;
+  const waiting = { ...main("api", sha("b"), "running"), awaits: ["cache"] };
+  const failed = { ...main("api", sha("b"), "failed", "api", sha("c")), awaits: ["cache", "db"] };
+  const held = followedMergesOf(draft, [{ name: "api", mainHead: sha("c"), stageHead: sha("b") }]);
+  const draftRun = { ...preview("draft", "api"), awaits: ["db"] };
+  assert.deepStrictEqual(parseZcpStatus({ version: 1, runs: [draftRun] })?.runs, [
+    preview("draft", "api"),
+  ]);
+  const judge = (runs: HqRun[], subject = draft) =>
+    mainPreviewVerdict(subject, new Map(), parseZcpStatus({ version: 1, runs })?.runs);
+  assert.deepStrictEqual(judge([waiting, failed]), { kind: "asks", services: ["cache", "db"] });
+  assert.strictEqual(judge([failed]).kind, "asks");
+  assert.strictEqual(judge([waiting], held).kind, "asks");
+  assert.strictEqual(judge([{ ...waiting, commit: sha("c") }]).kind, "runs");
+  assert.strictEqual(judge([{ ...waiting, repo: "other" }, draftRun]).kind, "waiting");
+});
+
+// witness: apps/server/src/zerops/draftMerged.logic.ts | under Needs you → in Settings
+it("RH-MERGEDASKWORDS: The merge note leaves service creation to the person under Needs you and rules out repairs", () => {
+  const draft = mergedDraftOf([change(12, sha("c"))], 12)!;
+  const note = settledNote(draft, { kind: "asks", services: ["cache", "db"] }) ?? "";
+  for (const phrase of [
+    "merged",
+    "change itself is done",
+    "previous version",
+    "cache and db",
+    "under Needs you",
+    "Do not create",
+    "or repair anything",
+  ])
+    assert.include(note, phrase);
+});
+
+// witness: apps/server/src/zerops/draftMerged.ts | dueAt: HELD_FOR_SEND → dueAt: MAIN_PREVIEW_BOUND_MS
+it.effect(
+  "RH-MERGEDASKBOUND: A permission request replaces the repair deadline even when it arrives after the merge",
+  () =>
+    Effect.gen(function* () {
+      const fake = engineOf([handed(lead, 12)]);
+      let runs: HqRun[] = [main("api", sha("b"), "running")];
+      const observer = yield* makeDraftMerged({
+        engine: fake.engine,
+        mainBranches: onMain,
+        state: Effect.succeed(stateOf([change(12, sha("c"))])),
+        runs: Effect.sync(() => runs),
+      });
+      yield* observer.merged(12);
+      runs = [{ ...runs[0]!, awaits: ["cache"] }];
+      yield* observer.runsChanged;
+      yield* TestClock.adjust("2 days");
+      yield* observer.runsChanged;
+      const active = [...new Map(fake.armings.map((a) => [a.key, a])).values()];
+      assert.deepStrictEqual(
+        active.filter((a) => a.dueAt <= 2 * 86400000).map((a) => a.text.includes("Needs you")),
+        [true],
+      );
+      assert.strictEqual(fake.armings.filter((a) => a.dueAt === 0).length, 1);
+    }),
+);
+
+// witness: apps/server/src/zerops/draftMerged.ts | if (kept === "settled") continue; → if (kept === "settled" || kept?.asking) continue;
+it.effect(
+  "RH-MERGEDASKEND: After the permission note fires, the conversation hears the build result even across a restart",
+  () =>
+    Effect.gen(function* () {
+      for (const end of ["running", "failed"] as const) {
+        const fake = engineOf([handed(lead, 12)]);
+        let runs: HqRun[] = [{ ...main("api", sha("b"), "running"), awaits: ["cache"] }];
+        const make = makeDraftMerged({
+          engine: fake.engine,
+          mainBranches: onMain,
+          state: Effect.succeed(stateOf([change(12, sha("c"))])),
+          runs: Effect.sync(() => runs),
+        });
+        const observer = yield* make;
+        yield* observer.merged(12);
+        const ask = fake.armings.find((a) => a.dueAt === 0);
+        assert.include(ask?.text ?? "", "Needs you");
+        fake.fire(ask!.key);
+        const next = end === "failed" ? yield* make : observer;
+        yield* next.runsChanged;
+        runs = [main("api", sha("c"), "building")];
+        yield* next.runsChanged;
+        runs = [
+          end === "running"
+            ? main("api", sha("c"), end)
+            : main("api", sha("b"), end, "api", sha("c")),
+        ];
+        yield* next.runsChanged;
+        yield* next.runsChanged;
+        assert.deepStrictEqual(
+          fake.armings.filter((a) => a.dueAt === 0).map((a) => a.text.includes("Needs you")),
+          [true, false],
+        );
+        assert.include(
+          fake.armings.at(-1)!.text,
+          end === "running" ? "now runs it" : "failed to build it",
+        );
+      }
     }),
 );

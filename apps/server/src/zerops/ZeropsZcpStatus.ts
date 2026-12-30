@@ -211,6 +211,7 @@ const runAtDoor = (raw: unknown): unknown => {
   const keepWhere = (key: string, holds: (value: unknown) => boolean) => {
     if (key in kept && !holds(kept[key])) delete kept[key];
   };
+  if (slot !== "main") delete kept["awaits"];
   keepWhere("serviceId", isIdentity);
   keepWhere("appVersionId", (value) => slot !== "dev" && isIdentity(value));
   keepWhere("acquiredAt", (value) => slot === "dev" && isInstant(value));

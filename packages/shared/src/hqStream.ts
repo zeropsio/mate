@@ -28,7 +28,7 @@ import {
   OverviewThreads,
 } from "./mateLink.ts";
 import { RecipeTierResponse } from "./hqRecipe.ts";
-import { HqDecision } from "./hqOffers.ts";
+import { HqDecision, HqMoveTo, HqMoveRefusals, HqMoveServices } from "./hqOffers.ts";
 import { HqAppTask, HqSourceHealth } from "./hqIntake.ts";
 import { HqConnecting, HqPullRequest } from "./hqGithub.ts";
 import {
@@ -402,10 +402,9 @@ export const HqMoveOffersMessage = Schema.Struct({
   type: Schema.Literal("move-offers"),
   requestId: Schema.String,
   projectId: Schema.String,
-  moveTo: Schema.Record(Schema.String, Schema.Array(Schema.String)),
-  refused: Schema.optionalKey(
-    Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
-  ),
+  moveTo: HqMoveTo,
+  refused: Schema.optionalKey(HqMoveRefusals),
+  services: Schema.optionalKey(HqMoveServices),
 });
 export const HqMoveOffersError = Schema.Struct({
   type: Schema.Literal("move-offers-error"),

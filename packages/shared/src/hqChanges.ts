@@ -986,6 +986,9 @@ export const HqRun = Schema.Struct({
   role: Schema.optionalKey(Schema.Literals(["changed", "caller"])),
   commit: Schema.NullOr(Sha),
   failedCommit: Schema.optionalKey(Sha),
+  awaits: Schema.optionalKey(
+    Schema.Array(Schema.String.check(Schema.isMinLength(1))).check(Schema.isMaxLength(50)),
+  ),
   address: Schema.optionalKey(Schema.String),
   state: HqRunState,
   serviceId: Schema.optionalKey(RunIdentity),

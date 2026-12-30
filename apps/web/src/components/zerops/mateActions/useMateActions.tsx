@@ -55,7 +55,6 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   buildCanonicalGroupTree,
   hasMate,
-  kindOfRole,
   rankZeropsCandidateForListing,
   readZeropsMembership,
   renamedProjectName,
@@ -86,7 +85,7 @@ import {
   type MateMenuOffer,
 } from "./mateMenu.logic";
 import { useMateStates } from "./useMateStates";
-import type { HqMoveTo } from "@t3tools/shared/hqOffers";
+import type { HqMoveTo, HqMoveServices } from "@t3tools/shared/hqOffers";
 import { formatMateFace } from "@t3tools/shared/mateFaces";
 import { useMateOffers } from "~/zerops/useHqOffers";
 import { useAccountDataOptional, useDetailDemand } from "~/zerops/ZeropsAccountData";
@@ -115,7 +114,7 @@ import {
   moveAwaitsPlacement,
   moveChoices,
   movePlacementOf,
-  type MoveMembership,
+  type MoveStart,
   type MovePlacement,
 } from "../ZeropsMoveToGroupDialog.logic";
 import { resolveThreadRouteTarget } from "~/threadRoutes";
@@ -185,6 +184,7 @@ type MateDialog =
       readonly kind: "move";
       readonly candidate: ZeropsCandidatePresentation;
       readonly moveTo?: HqMoveTo;
+      readonly services?: HqMoveServices;
       readonly refused?: import("@t3tools/shared/hqOffers").HqMoveRefusals;
       readonly reading?: boolean;
       readonly readError?: string;
@@ -536,7 +536,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       const settle = (
         answer: Pick<
           Extract<MateDialog, { kind: "move" }>,
-          "moveTo" | "refused" | "readError" | "retryRead"
+          "moveTo" | "refused" | "services" | "readError" | "retryRead"
         >,
       ) => {
         if (!isCurrent() || attempt !== choiceRead.current.attempt) return;
@@ -777,7 +777,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
    * come asks HQ about the same start (`press`), sent again where it never arrived.
    */
   const move = useCallback(
-    (candidate: ZeropsCandidatePresentation, membership: MoveMembership) => {
+    (candidate: ZeropsCandidatePresentation, start: MoveStart) => {
       if (activeOrganization === null || writing.current.has(candidate.key)) return;
       const held = heldOf(candidate.project);
       const from = movePlacementOf(rowAppId(mateRows, candidate.project.id), held);
@@ -796,14 +796,6 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       setPress({ pending: true, error: null });
       const orgId = activeOrganization.id;
       const projectId = candidate.project.id;
-      const start = {
-        from,
-        to: {
-          appId: membership.kind === "group" ? membership.appId : null,
-          kind: membership.kind === "none" ? ("mate" as const) : kindOfRole(membership.role),
-        },
-        ...(membership.kind === "new" ? { newApp: { name: membership.name } } : {}),
-      };
       void write(
         candidate.key,
         async () => {
@@ -812,6 +804,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
             orgId,
             projectId,
             id,
+            from,
             ...start,
           }));
           const trouble = writeTrouble(progress, evidence);
@@ -1413,6 +1406,8 @@ export function useMateActions(input?: MateActionsInput): MateActions {
       ) : null}
       {dialog?.kind === "move" && movingCandidate !== undefined ? (
         <ZeropsMoveToGroupDialog
+          projectId={movingCandidate.project.id}
+          offers={hasMate(movingCandidate) ? (dialog.services ?? {}) : undefined}
           currentGroupId={movingAppId}
           currentRole={movingRole}
           choices={
@@ -1438,8 +1433,8 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           onOpenChange={(open) => {
             if (!open) close();
           }}
-          onSubmit={(membership) => {
-            move(movingCandidate, membership);
+          onSubmit={(start) => {
+            move(movingCandidate, start);
           }}
           open
           name={rowName(mateRows, movingCandidate.project.id)}

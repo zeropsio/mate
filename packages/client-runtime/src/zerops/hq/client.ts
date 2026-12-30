@@ -653,6 +653,7 @@ export interface HqProjectMoveStart {
   readonly from: HqPlacementSide;
   readonly to: HqPlacementSide;
   readonly newApp?: { readonly name: string };
+  readonly services?: ReadonlyArray<{ readonly hostname: string; readonly definition: string }>;
 }
 
 /**

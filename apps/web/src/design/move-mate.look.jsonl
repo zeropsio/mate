@@ -1,0 +1,6 @@
+["/design-move-mate.html?state=one&bare=1",".logs/look/move-mate-one-1440.png","--width","1440","--as","none","--wait","[data-zerops-surface=move-review]","--within","60s"]
+["/design-move-mate.html?state=one&bare=1",".logs/look/move-mate-one-390.png","--width","390","--as","none","--wait","[data-zerops-surface=move-review]","--within","60s"]
+["/design-move-mate.html?state=two&bare=1",".logs/look/move-mate-two-1440.png","--width","1440","--as","none","--wait","[data-zerops-surface=move-review]","--within","60s"]
+["/design-move-mate.html?state=two&bare=1",".logs/look/move-mate-two-390.png","--width","390","--as","none","--wait","[data-zerops-surface=move-review]","--within","60s"]
+["/design-move-mate.html?state=unknown&bare=1",".logs/look/move-mate-unknown-1440.png","--width","1440","--as","none","--wait","[data-zerops-surface=move-review]","--within","60s"]
+["/design-move-mate.html?state=unknown&bare=1",".logs/look/move-mate-unknown-390.png","--width","390","--as","none","--wait","[data-zerops-surface=move-review]","--within","60s"]

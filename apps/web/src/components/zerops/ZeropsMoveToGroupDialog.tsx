@@ -5,9 +5,13 @@
  */
 import type { ZeropsEnvironmentRole } from "@t3tools/client-runtime/zerops";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
+import type { HqMoveServices } from "@t3tools/shared/hqOffers";
+import type { ProjectServices } from "@t3tools/client-runtime/data";
+import { useProjectServices } from "~/zerops/accountData";
 import { useId, useState } from "react";
 
 import { Button } from "../ui/button";
+import { SpinnerOver } from "../ui/spinner";
 import { Checkbox } from "../ui/checkbox";
 import {
   Dialog,
@@ -23,21 +27,24 @@ import { RadioCard, RadioGroup } from "../ui/radio-group";
 import { environmentRoleLabel } from "./ZeropsGroupTree.logic";
 import {
   initialMoveForm,
+  moveReview,
   moveRolesFor,
   resolveMoveMembership,
   roleWithin,
   validateMoveForm,
   type MoveChoices,
-  type MoveMembership,
+  type MoveStart,
 } from "./ZeropsMoveToGroupDialog.logic";
 import { Text } from "~/components/ui/text";
 import { useProjectNames, type ProjectNames } from "~/zerops/useProjectNames";
 import { LeaveDialogContext } from "./gitBrowser/GitBrowserLink";
 import { ProjectNameProblem } from "./ProjectNameProblem";
 
-export function ZeropsMoveToGroupForm({
+function ZeropsMoveToGroupForm({
   name,
   names,
+  offers,
+  live,
   choices,
   currentGroupId,
   currentRole,
@@ -57,7 +64,10 @@ export function ZeropsMoveToGroupForm({
   readonly currentGroupId: string | undefined;
   readonly currentRole: ZeropsEnvironmentRole | undefined;
   readonly onCancel: () => void;
-  readonly onSubmit: (membership: MoveMembership) => void;
+  readonly onSubmit: (start: MoveStart) => void;
+  /** A Mate gets an empty map when HQ cannot say what the destinations need. */
+  readonly offers: HqMoveServices | undefined;
+  readonly live: ProjectServices;
   readonly pending?: boolean | undefined;
   readonly error?: string | null | undefined;
   readonly reading?: boolean | undefined;
@@ -86,7 +96,9 @@ export function ZeropsMoveToGroupForm({
     membership.role !== (currentRole ?? "dev");
   const destination =
     target === "new" ? newGroupName.trim() : choices.apps.find((app) => app.id === target)?.name;
+  const review = membership && moveReview(membership, destination, name, offers, live);
   const canSubmit =
+    !review?.reading &&
     !pending &&
     !reading &&
     readError === undefined &&
@@ -100,7 +112,7 @@ export function ZeropsMoveToGroupForm({
       onSubmit={(event) => {
         event.preventDefault();
         setSubmitted(true);
-        if (canSubmit && membership !== undefined) onSubmit(membership);
+        if (canSubmit && review) onSubmit(review.start);
       }}
     >
       <DialogHeader>
@@ -225,6 +237,7 @@ export function ZeropsMoveToGroupForm({
                 Its container stays in place. Its conversations and change history stay with {name}.
                 Open changes stay with their repository.
               </p>
+              {review?.line ? <p className="wrap-anywhere">{review.line}</p> : null}
               {changesRole ? (
                 <>
                   <p>
@@ -245,7 +258,7 @@ export function ZeropsMoveToGroupForm({
             </div>
           ) : null}
           <Text render={<p />} variant="description">
-            A move changes only where the Mate stands. It can't carry files or credentials over.
+            A move can't carry files or credentials over.
           </Text>
           {error !== null ? <p role="alert">{error}</p> : null}
         </div>
@@ -255,28 +268,44 @@ export function ZeropsMoveToGroupForm({
         <Button onClick={onCancel} type="button" variant="ghost">
           Cancel
         </Button>
-        <Button aria-busy={pending || undefined} disabled={!canSubmit} type="submit">
-          {pending ? "Moving…" : target === "none" ? "Leave the project" : "Move"}
+        <Button
+          aria-busy={pending || review?.reading || undefined}
+          disabled={!canSubmit}
+          type="submit"
+        >
+          <SpinnerOver waitsFor={review?.reading && !pending ? "Reading services" : undefined}>
+            {pending ? "Moving…" : target === "none" ? "Leave the project" : "Move"}
+          </SpinnerOver>
         </Button>
       </DialogFooter>
     </form>
   );
 }
 
-export function ZeropsMoveToGroupDialog({
+export function MoveMateView({
   open,
   onOpenChange,
   ...form
-}: Omit<Parameters<typeof ZeropsMoveToGroupForm>[0], "names"> & {
+}: Parameters<typeof ZeropsMoveToGroupForm>[0] & {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
-  const names = useProjectNames();
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogPopup className="max-w-md">
-        <ZeropsMoveToGroupForm {...form} names={names} />
+        <ZeropsMoveToGroupForm {...form} />
       </DialogPopup>
     </Dialog>
   );
+}
+
+export function ZeropsMoveToGroupDialog({
+  projectId,
+  ...form
+}: Omit<Parameters<typeof MoveMateView>[0], "live" | "names"> & { readonly projectId: string }) {
+  const names = useProjectNames();
+  const live = useProjectServices(
+    form.offers && Object.values(form.offers).some((list) => list.length) ? projectId : null,
+  );
+  return <MoveMateView {...form} names={names} live={live} />;
 }

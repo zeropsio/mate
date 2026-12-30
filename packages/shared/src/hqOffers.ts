@@ -47,6 +47,14 @@ export type HqOffers = Readonly<Record<string, HqDecision>>;
 export const HqMoveTo = Schema.Record(Schema.String, Schema.Array(Schema.String));
 export type HqMoveTo = typeof HqMoveTo.Type;
 
+export const HqMoveServices = Schema.Record(
+  Schema.String,
+  Schema.Array(
+    Schema.Struct({ hostname: Schema.String, type: Schema.String, definition: Schema.String }),
+  ),
+);
+export type HqMoveServices = typeof HqMoveServices.Type;
+
 export const HqMoveRefusals = Schema.Record(
   Schema.String,
   Schema.Record(Schema.String, Schema.String),

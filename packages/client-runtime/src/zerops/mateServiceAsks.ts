@@ -24,7 +24,7 @@ const words = {
   alreadyCreating: "It is already being created.",
 };
 
-function service({ hostname, type }: HqMateServiceAsk) {
+export function serviceName({ hostname, type }: Pick<HqMateServiceAsk, "hostname" | "type">) {
   if (!type) return hostname;
   const kind = serviceKindWords(type);
   return hostname.toLowerCase() === serviceKindWords(type.split("@")[0]!).toLowerCase()
@@ -45,7 +45,7 @@ export function mateServiceAsks(
   const state = open.length ? "open" : declined.length ? "declined" : "creating";
   const plural = selected.length > 1;
   const object = plural ? "them" : "it";
-  const services = listWords(selected.map(service));
+  const services = listWords(selected.map(serviceName));
   const changes = new Map(
     selected.flatMap(({ change }) => (change ? [[change.number, change.title] as const] : [])),
   );
@@ -57,7 +57,9 @@ export function mateServiceAsks(
   const failures =
     state === "creating"
       ? []
-      : selected.flatMap((ask) => (ask.failed ? [words.failure(service(ask), ask.failed)] : []));
+      : selected.flatMap((ask) =>
+          ask.failed ? [words.failure(serviceName(ask), ask.failed)] : [],
+        );
   const can =
     mate.answersServices === true &&
     selected.every(({ answer }) => answer === "asked" || answer === "not_now");
@@ -71,7 +73,7 @@ export function mateServiceAsks(
           words.cost(name, plural, object),
           words.meanwhile,
           !mate.answersServices && words.owner(name, object),
-          creating.length > 0 && words.creating(listWords(creating.map(service))),
+          creating.length > 0 && words.creating(listWords(creating.map(serviceName))),
         ]
           .filter(Boolean)
           .join(" ");
