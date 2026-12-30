@@ -21,6 +21,7 @@ import {
   draftWordsBack,
   messageMarks,
   readAttachmentsBack,
+  resumeReturnedBatch,
   sentIn,
   useWordsBackReadStore,
   wordsBackReading,
@@ -154,6 +155,7 @@ export function resumeWordsInBox(input: {
       back.taken !== true &&
       back.saidAgain !== true,
   );
+  resumeReturnedBatch(target, left.length > 0 ? left : input.back);
   if (left.length === 0) return;
   const drafts = useComposerDraftStore.getState();
   const draft = drafts.getComposerDraft(target);

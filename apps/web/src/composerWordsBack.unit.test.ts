@@ -15,11 +15,16 @@ import {
   wordsBackReading,
   type WordsBackRead,
 } from "./composerWordsBack";
-import { useComposerDraftStore } from "./composerDraftStore";
+import { saveComposerDrafts, useComposerDraftStore } from "./composerDraftStore";
+import {
+  keepWordsUntilStored,
+  letWordsGo,
+  resumeWordsInBox,
+  settleWordsInBox,
+} from "./composerWordsKept";
 import { wordsBackHere } from "./components/ChatView.logic";
 import { INLINE_FILE_PLACEHOLDER } from "./lib/composerFiles";
 import { INLINE_PICTURE_PLACEHOLDER, materializePicturePrompt } from "./lib/composerPictures";
-import { createMemoryStorage } from "./lib/storage";
 import {
   accountStorageKeyOf,
   closeAccountLifetime,
@@ -259,10 +264,19 @@ it("RP-WORDS-KEPT: A send asked for from elsewhere joins words the person had ty
 });
 
 const inBrowser = async (
-  run: (localStorage: ReturnType<typeof createMemoryStorage>) => Promise<void> | void,
+  run: (localStorage: Pick<Storage, "setItem">) => Promise<void> | void,
 ) => {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-  const localStorage = createMemoryStorage();
+  const values = new Map<string, string>();
+  const localStorage = {
+    get length() {
+      return values.size;
+    },
+    key: (index: number) => [...values.keys()][index] ?? null,
+    getItem: (name: string) => values.get(name) ?? null,
+    removeItem: (name: string) => void values.delete(name),
+    setItem: (name: string, value: string) => void values.set(name, value),
+  };
   Object.defineProperty(globalThis, "window", {
     configurable: true,
     value: Object.assign(new EventTarget(), { localStorage, CustomEvent }),
@@ -323,15 +337,12 @@ it("RP-WORDS-BATCH: Retrying one of two refusals leaves the other message and it
     for (const [index, message] of messages.entries())
       await landWordsBack(readOf(target, index + 1), pngOf(`${message.messageId}.png`), null);
     const other = messages[keep]!;
+    const pending = readOf(target, keep + 1, "file");
     expect(takeWordsOut(target, [messages[retry]!])).toBe(true);
-    expect(draftOf(target)?.prompt).toBe(`Check\n\n${other.messageId}\n${P}\n[File ${keep + 1}]`);
+    expect(draftOf(target)?.prompt).toBe(`Check\n\n${other.messageId}\n${P}\n[File 1]`);
     expect(draftOf(target)?.images.map(({ name }) => name)).toEqual([`${other.messageId}.png`]);
     expect(readsOf(target).map(({ name }) => name)).toEqual([`${other.messageId}.txt`]);
-    await landWordsBack(
-      readOf(target, keep + 1, "file"),
-      new File(["x"], `${other.messageId}.txt`),
-      null,
-    );
+    await landWordsBack(pending, new File(["x"], `${other.messageId}.txt`), null);
     expect(draftOf(target)?.prompt).toBe(`Check\n\n${other.messageId}\n${P}\n${F}`);
     expect(takeWordsOut(target, [other])).toBe(true);
   }
@@ -347,6 +358,82 @@ it("RP-WORDS-BATCH: Retrying one of two refusals leaves the other message and it
   expect(draftOf(edited)?.prompt).toBe(prompt);
   expect(readsOf(edited)).toHaveLength(4);
 });
+
+// witness: apps/web/src/composerWordsBack.ts | batch.length > 1 → batch.length > 2
+it("RP-WORDS-REOPEN: After a reload, retrying either saved refusal removes only its words and leaves edits alone", () =>
+  inBrowser(async () => {
+    const messages = ["first", "second"].map((messageId) => ({
+      messageId,
+      text: `Check\n\n${messageId}`,
+      withdrawn: false,
+      attachments: [],
+    }));
+    for (const [retry, edited, expected] of [
+      [0, false, "Check\n\nsecond"],
+      [1, false, "Check\n\nfirst"],
+      [0, true, "Check\n\nfirst\n\nCheck\n\nsecond!"],
+    ] as const) {
+      openAccountLifetime("words-back");
+      const target = conversation();
+      const conversationKey = `${target.environmentId}:${target.threadId}`;
+      const take = () => undefined;
+      const prompt = putWordsBack({ target, environmentId, messages });
+      if (edited) useComposerDraftStore.getState().setPrompt(target, prompt + "!");
+      keepWordsUntilStored(
+        messages.map(({ messageId }) => ({ target, conversationKey, messageId, take })),
+      );
+      settleWordsInBox();
+      await closeAccountLifetime();
+      openAccountLifetime("words-back");
+      const back = messages.map((message) => ({ ...message, taken: true as const }));
+      resumeWordsInBox({ target, environmentId, conversationKey, back, take });
+      expect(takeWordsOut(target, [back[retry]!])).toBe(!edited);
+      expect(draftOf(target)?.prompt).toBe(expected);
+    }
+  }));
+
+// witness: apps/web/src/composerWordsBack.ts | const label = renumbered[index] ?? mark; → const label = mark.startsWith("[File ") ? renumbered[index] ?? mark : mark;
+it("RP-WORDS-RENUMBER: After a partial retry and reload, each pending picture and file returns to its own message", () =>
+  inBrowser(async () => {
+    openAccountLifetime("words-back");
+    const target = conversation();
+    const conversationKey = `${target.environmentId}:${target.threadId}`;
+    const take = () => undefined;
+    const messages = ["first", "second", "third"].map((messageId) => ({
+      messageId,
+      withdrawn: false,
+      text: `${messageId}\n[Picture 1]\n[File 1]`,
+      attachments: stored(image(messageId), {
+        type: "file",
+        id: `${messageId}-file`,
+        name: `${messageId}.txt`,
+        mimeType: "text/plain",
+        sizeBytes: 1,
+      }),
+    }));
+    putWordsBack({ target, environmentId, messages });
+    keepWordsUntilStored(
+      messages.map(({ messageId }) => ({ target, conversationKey, messageId, take })),
+    );
+    const first = [messages[0]!];
+    letWordsGo(conversationKey, first);
+    expect(takeWordsOut(target, first)).toBe(true);
+    saveComposerDrafts();
+    await closeAccountLifetime();
+    openAccountLifetime("words-back");
+    resumeWordsInBox({ target, environmentId, conversationKey, back: messages, take });
+    expect(readsOf(target).map(({ name }) => name)).toEqual([
+      "second.png",
+      "second.txt",
+      "third.png",
+      "third.txt",
+    ]);
+    for (const read of readsOf(target).reverse())
+      await landWordsBack(read, new File(["x"], read.name), null);
+    expect(draftOf(target)?.prompt).toBe(`second\n${P}\n${F}\n\nthird\n${P}\n${F}`);
+    expect(draftOf(target)?.images.map(({ name }) => name)).toEqual(["second.png", "third.png"]);
+    expect(draftOf(target)?.files.map(({ name }) => name)).toEqual(["second.txt", "third.txt"]);
+  }));
 
 // witness: apps/web/src/composerWordsBack.ts | attachmentsMarked(draft.prompt) !== attachmentsMarked(words) || → false ||
 it("RP-WORDS-TAKENUP: Words that went back to a composer leave it, their pictures and aim with them, once a Try again says them; a draft the person changed since, or aimed at another Draft, stays whole; breaks: the message Try again sent still stands in the composer and is sent twice", async () => {

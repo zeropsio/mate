@@ -350,7 +350,7 @@ export function readAttachmentsBack(
 
 /** A line that is a picture's or a file's place, or its label. */
 const ATTACHMENT_LINE = new RegExp(
-  `^(?:${INLINE_PICTURE_PLACEHOLDER}|${INLINE_FILE_PLACEHOLDER}|\\[(?:Picture|File) \\d+\\])$`,
+  `^(?:${INLINE_PICTURE_PLACEHOLDER}|${INLINE_FILE_PLACEHOLDER}|\\[(?:Picture|File) (\\d+)\\])$`,
   "u",
 );
 
@@ -399,7 +399,8 @@ function attachmentsAsBack(
   attachments: ReadonlyArray<AttachmentBack>,
 ): boolean {
   const marksOf = (text: string) => text.split("\n").filter((line) => ATTACHMENT_LINE.test(line));
-  const named = marksOf(words).map((label) =>
+  const expected = marksOf(words);
+  const named = expected.map((label) =>
     attachments.find(
       ({ kind, n }) => (kind === "picture" ? pictureLabel(n) : fileLabel(n)) === label,
     ),
@@ -412,10 +413,34 @@ function attachmentsAsBack(
       const image = draft.images[picture++];
       return back !== undefined && image !== undefined && pictureAsBack(image, back);
     }
-    if (mark !== INLINE_FILE_PLACEHOLDER) return true;
+    if (mark !== INLINE_FILE_PLACEHOLDER) return mark === expected[index];
     const attached = draft.files[file++];
     return back !== undefined && attached !== undefined && sameFile(attached, back);
   });
+}
+
+export function resumeReturnedBatch(
+  target: ComposerThreadTarget,
+  back: ReadonlyArray<EngineWordsBack>,
+): void {
+  const key = composerTargetKey(target);
+  if (back.length < 2 || returnedBatches.has(key)) return;
+  const prompt = useComposerDraftStore.getState().getComposerDraft(target)?.prompt;
+  if (!prompt) return;
+  let held = attachmentsMarked(prompt);
+  const batch: EngineWordsBack[] = [];
+  for (const message of back.toReversed()) {
+    if (message.saidAgain) continue;
+    const part = attachmentsMarked(draftWordsBack([message], { pictures: 0, files: 0 }).words);
+    if (!part) continue;
+    batch.push(message);
+    if (held === part) {
+      if (batch.length > 1) returnedBatches.set(key, batch.reverse());
+      return;
+    }
+    if (!held.endsWith(`\n\n${part}`)) return;
+    held = held.slice(0, -part.length - 2);
+  }
 }
 
 /** Try again removes only the messages it sends from an unchanged draft. */
@@ -453,7 +478,7 @@ export function takeWordsOut(
   )
     return false;
   const remaining = returned.filter((item) => !retried(item));
-  const labels = new Set<string>();
+  const labels = new Map<string, number>();
   if (remaining.length === 0) {
     returnedBatches.delete(targetKey);
     drafts.clearComposerContent(target);
@@ -482,22 +507,31 @@ export function takeWordsOut(
         } else if (mark === INLINE_FILE_PLACEHOLDER) {
           const attached = draft.files[file++];
           if (keep && attached) files.push(attached.id);
-        } else if (keep && ATTACHMENT_LINE.test(mark)) labels.add(mark);
+        }
       }
     }
     if (picture !== draft.images.length || file !== draft.files.length) return false;
-    const prompt = withBoardBack("", remaining, kept.join("\n\n"));
+    const renumbered = draftWordsBack(remaining, { pictures: 0, files: 0 }).words.split("\n");
+    const heldLines = kept.join("\n\n").split("\n");
+    const promptLines = heldLines.map((mark, index) => {
+      const label = renumbered[index] ?? mark;
+      const n = ATTACHMENT_LINE.exec(label)?.[1];
+      if (n === undefined || !ATTACHMENT_LINE.exec(mark)?.[1]) return mark;
+      labels.set(mark, Number(n));
+      return label;
+    });
+    const prompt = withBoardBack("", remaining, promptLines.join("\n"));
     returnedBatches.set(targetKey, remaining);
     drafts.setPrompt(target, prompt);
     drafts.syncImages(target, images);
     drafts.syncFiles(target, files);
   }
   useWordsBackReadStore.setState((state) => ({
-    reads: state.reads.filter(
-      (read) =>
-        read.targetKey !== targetKey ||
-        labels.has(read.kind === "picture" ? pictureLabel(read.n) : fileLabel(read.n)),
-    ),
+    reads: state.reads.flatMap((read) => {
+      if (read.targetKey !== targetKey) return [read];
+      const n = labels.get(read.kind === "picture" ? pictureLabel(read.n) : fileLabel(read.n));
+      return n === undefined ? [] : [{ ...read, n }];
+    }),
   }));
   return true;
 }
@@ -564,10 +598,12 @@ export async function landWordsBack(
       read.kind === "picture" && original !== null
         ? await pictureWithOriginal(file, original)
         : undefined;
+    const current = useWordsBackReadStore.getState().reads.find((entry) => entry.id === read.id);
+    if (!current) return;
     const drafts = useComposerDraftStore.getState();
     const prompt = drafts.getComposerDraft(read.target)?.prompt ?? "";
     if (read.kind === "picture") {
-      const place = placeOfLabel(prompt, pictureLabel(read.n), INLINE_PICTURE_PLACEHOLDER);
+      const place = placeOfLabel(prompt, pictureLabel(current.n), INLINE_PICTURE_PLACEHOLDER);
       if (place === null) return;
       const image: ComposerImageAttachment = {
         type: "image",
@@ -582,7 +618,7 @@ export async function landWordsBack(
       drafts.insertImage(read.target, place.prompt, image, place.index);
       return;
     }
-    const place = placeOfLabel(prompt, fileLabel(read.n), INLINE_FILE_PLACEHOLDER);
+    const place = placeOfLabel(prompt, fileLabel(current.n), INLINE_FILE_PLACEHOLDER);
     if (place === null) return;
     const attached: ComposerFileAttachment = {
       type: "file",
