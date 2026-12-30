@@ -5,6 +5,8 @@
  */
 import {
   BrushIcon,
+  ChevronLeftIcon,
+  DownloadIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   EyeIcon,
@@ -14,10 +16,9 @@ import {
   LayersIcon,
   PlusIcon,
   LassoIcon,
-  MoonIcon,
   SlidersHorizontalIcon,
   SplineIcon,
-  SunIcon,
+  SunMoonIcon,
   Redo2Icon,
   ScanFaceIcon,
   SquareDashedIcon,
@@ -32,6 +33,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
 import { parseColor } from "~/components/ui/color.logic";
+import { Dot } from "~/components/ui/dot";
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { PictureFrame } from "~/components/ui/picture-frame";
@@ -69,6 +71,7 @@ import {
   type Adjustment,
   type CurvePoint,
 } from "./photoAdjust.logic";
+import type { Keep, WriteLayer } from "./photoPsd.logic";
 import type { SelectOp } from "./photoSelect.logic";
 import { modelSide, type SubjectModel } from "./photoSubject";
 import { startPhotoWork, type PhotoWork, type SelectMake } from "./photoWork";
@@ -77,6 +80,8 @@ interface Layer extends ScreenLayer {
   readonly name: string;
   /** An adjustment layer's settings. */
   readonly adjust?: Adjustment;
+  /** From a Photoshop file: what goes back into it untouched (a text layer's words, effects). */
+  readonly keep?: Keep;
 }
 
 /** How a new selection meets the one there is, by the keys held (as Photoshop's). */
@@ -86,6 +91,8 @@ const opOf = (e: { shiftKey: boolean; altKey: boolean }): SelectOp =>
 interface Picture {
   readonly w: number;
   readonly h: number;
+  /** What opening or writing its Photoshop file left out or shows otherwise. */
+  readonly notes: ReadonlyArray<string>;
   /** Bottom to top. */
   readonly layers: ReadonlyArray<Layer>;
 }
@@ -103,7 +110,7 @@ type Step =
       readonly after: ReadonlyArray<Layer>;
     };
 
-type Tool = "hand" | "wand" | "lasso" | "brush" | "clone" | "heal" | "dodge" | "burn";
+type Tool = "hand" | "wand" | "lasso" | "brush" | "clone" | "heal" | "tone";
 
 /** Undo keeps at most this much of what strokes covered, the oldest going first. */
 const KEPT_BYTES = 1024 * 1024 * 1024;
@@ -128,6 +135,8 @@ const stats = {
   /** CPU time of each drawn frame (ms). */
   draws: [] as Array<number>,
   log: [] as Array<string>,
+  /** The cut-out model's own answer, before the matte step. */
+  matte: null as { side: number; values: Float32Array } | null,
 };
 
 function Amount({
@@ -407,19 +416,6 @@ function LayerRow({
             </Tooltip>
             <PopoverPopup align="end" sideOffset={6}>
               <div className="flex w-56 flex-col gap-3">
-                {adjust?.kind === "curves" ? (
-                  <CurveEditor
-                    onPoints={(points, done) =>
-                      onLook({ adjust: { kind: "curves", points } }, done)
-                    }
-                    points={adjust.points}
-                  />
-                ) : adjust?.kind === "levels" ? (
-                  <LevelsEditor
-                    levels={adjust}
-                    onLevels={(levels, done) => onLook({ adjust: levels }, done)}
-                  />
-                ) : null}
                 <Amount
                   max={100}
                   min={0}
@@ -551,6 +547,7 @@ export function PhotoEditor() {
     softness: 0.6,
     exposure: 0.3,
     range: "midtones" as "shadows" | "midtones" | "highlights",
+    burn: false,
   });
   const toneRef = useRef(tone);
   const wandRef = useRef(wandHands);
@@ -561,6 +558,15 @@ export function PhotoEditor() {
   );
   const [featherBy, setFeatherBy] = useState(8);
   const nextMask = useRef(1);
+  // Masks' bytes (the card holds them too), for writing a Photoshop file.
+  const maskBytes = useRef(new Map<number, Uint8Array>());
+  // Layers painted on since they were opened: a kept text no longer matches their pixels.
+  const changed = useRef(new Set<number>());
+  const [writing, setWriting] = useState(false);
+  // The adjustment layer whose settings the layers card shows in its place.
+  const [editing, setEditing] = useState<number | null>(null);
+  // What the file left out stands in the layers card; until it is opened, a dot on its press says so.
+  const [notesSeen, setNotesSeen] = useState(true);
   const [active, setActive] = useState(0);
   const activeRef = useRef(0);
   useEffect(() => {
@@ -774,6 +780,7 @@ export function PhotoEditor() {
           size: { w: p.w, h: p.h },
           base: import.meta.env.BASE_URL,
         });
+        stats.matte = { side, values: got.matte };
         stats.log.push(
           `subject ${model} on ${got.on}: model ${Math.round(got.modelMs)} ms, matte ${Math.round(got.matteMs)} ms, all ${Math.round(performance.now() - t0)} ms`,
         );
@@ -811,10 +818,66 @@ export function PhotoEditor() {
       }
     const id = nextMask.current++;
     s.putMask(id, layer.w, layer.h, mask);
+    maskBytes.current.set(id, mask);
     changeLook((ls) => ls.map((l) => (l.key === layer.key ? { ...l, mask: id } : l)), true);
   }, [changeLook]);
 
   // ── Opening ──
+  // A Photoshop file: its layers on the card, what was left out said in the layers card.
+  const openPhotoshop = useCallback(
+    async (file: File) => {
+      const s = screen.current;
+      const w = work.current;
+      if (!s || !w) return;
+      const t0 = performance.now();
+      const opened = await w.openPsd(new Uint8Array(await file.arrayBuffer()));
+      const t1 = performance.now();
+      s.setPicture(opened.w, opened.h);
+      maskBytes.current.clear();
+      changed.current.clear();
+      const layers: Array<Layer> = opened.layers.map((l) => {
+        const key = nextKey.current++;
+        let mask: number | undefined;
+        if (l.mask) {
+          mask = nextMask.current++;
+          s.putMask(mask, l.w, l.h, l.mask);
+          maskBytes.current.set(mask, l.mask);
+        }
+        if (l.pixels) s.putLayer(key, l.w, l.h, l.pixels);
+        return {
+          key,
+          name: l.name,
+          visible: l.visible,
+          opacity: l.opacity,
+          blend: l.blend,
+          x: l.x,
+          y: l.y,
+          w: l.w,
+          h: l.h,
+          ...(mask === undefined ? {} : { mask }),
+          ...(l.adjust ? { adjust: l.adjust, adjusts: true as const } : {}),
+          ...(l.keep ? { keep: l.keep } : {}),
+        };
+      });
+      const next: Picture = { w: opened.w, h: opened.h, layers, notes: opened.notes };
+      setNotesSeen(opened.notes.length === 0);
+      undoList.current = [];
+      redoList.current = [];
+      setSteps({ back: 0, forward: 0 });
+      selection.current = null;
+      setSelected(false);
+      s.putSelection(null);
+      setActive(layers.findLast((l) => !l.adjust)?.key ?? 0);
+      show(next);
+      thumbOf(layers.filter((l) => !l.adjust).map((l) => l.key));
+      fitView(next);
+      stats.log.push(
+        `opened ${file.name}: ${layers.length} layers, read ${Math.round(t1 - t0)} ms, on the card ${Math.round(performance.now() - t1)} ms`,
+      );
+    },
+    [fitView, show, thumbOf],
+  );
+
   const open = useCallback(
     async (files: ReadonlyArray<File>) => {
       const s = screen.current;
@@ -822,6 +885,11 @@ export function PhotoEditor() {
       setOpening(true);
       setFailed(null);
       try {
+        const psdFile = files.find((f) => /\.psd$/iu.test(f.name));
+        if (psdFile) {
+          await openPhotoshop(psdFile);
+          return;
+        }
         const t0 = performance.now();
         const bitmaps = await Promise.all(
           files.map((f) =>
@@ -850,7 +918,12 @@ export function PhotoEditor() {
             h: b.height,
           };
         });
-        const next: Picture = { w, h, layers: [...(before?.layers ?? []), ...added] };
+        const next: Picture = {
+          w,
+          h,
+          notes: before?.notes ?? [],
+          layers: [...(before?.layers ?? []), ...added],
+        };
         if (fresh) {
           undoList.current = [];
           redoList.current = [];
@@ -869,8 +942,57 @@ export function PhotoEditor() {
         setOpening(false);
       }
     },
-    [fitView, show, thumbOf],
+    [fitView, openPhotoshop, show, thumbOf],
   );
+
+  // The picture as a Photoshop file, downloaded; what could not go in is said in the layers card.
+  const savePhotoshop = useCallback(async () => {
+    const p = picRef.current;
+    const s = screen.current;
+    const w = work.current;
+    if (!p || !s || !w || writing) return;
+    setWriting(true);
+    try {
+      const layers: Array<WriteLayer> = p.layers.map((l) => {
+        const read = l.adjust ? null : s.readLayer(l.key);
+        const mask = l.mask === undefined ? undefined : maskBytes.current.get(l.mask);
+        return {
+          name: l.name,
+          visible: l.visible,
+          opacity: l.opacity,
+          blend: l.blend,
+          x: l.x,
+          y: l.y,
+          w: l.w,
+          h: l.h,
+          changed: changed.current.has(l.key),
+          ...(read ? { pixels: read.pixels } : {}),
+          ...(mask ? { mask: mask.slice() } : {}),
+          ...(l.adjust ? { adjust: l.adjust } : {}),
+          ...(l.keep ? { keep: l.keep } : {}),
+        };
+      });
+      const written = await w.writePsd({ w: p.w, h: p.h, layers, composite: s.readPicture() });
+      const url = URL.createObjectURL(
+        new Blob([new Uint8Array(written.bytes)], { type: "image/vnd.adobe.photoshop" }),
+      );
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "picture.psd";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      const now = picRef.current;
+      if (now && written.notes.length > 0) {
+        show({ ...now, notes: [...now.notes, ...written.notes] });
+        setNotesSeen(false);
+      }
+      stats.log.push(`wrote ${written.bytes.length} bytes`);
+    } catch (error) {
+      setFailed(failureWords(error, "The Photoshop file could not be written"));
+    } finally {
+      setWriting(false);
+    }
+  }, [show, writing]);
 
   // An adjustment layer over the chosen one, the whole picture's size.
   const addAdjustment = useCallback(
@@ -1115,7 +1237,7 @@ export function PhotoEditor() {
             pen,
             from: offset.current ?? { dx: 0, dy: 0 },
           }
-        : tool === "dodge" || tool === "burn"
+        : tool === "tone"
           ? {
               size: toneRef.current.size,
               hardness: 1 - toneRef.current.softness,
@@ -1123,7 +1245,8 @@ export function PhotoEditor() {
               opacity: toneRef.current.exposure,
               color: [0, 0, 0],
               pen,
-              tone: { burn: tool === "burn", range: toneRef.current.range },
+              // ⌥ held: the other one, as in Photoshop.
+              tone: { burn: toneRef.current.burn !== e.altKey, range: toneRef.current.range },
             }
           : tool === "heal"
             ? {
@@ -1235,6 +1358,7 @@ export function PhotoEditor() {
         })
         .then((out) => {
           const region = s.putPixels(taken.key, taken.x, taken.y, taken.w, taken.h, out.pixels);
+          changed.current.add(taken.key);
           thumbOf([taken.key]);
           if (region) pushStep({ kind: "pixels", region });
           want();
@@ -1244,6 +1368,7 @@ export function PhotoEditor() {
     }
     if (d?.kind === "stroke") {
       const region = screen.current?.strokeEnd();
+      changed.current.add(d.layer.key);
       thumbOf([d.layer.key]);
       if (region) pushStep({ kind: "pixels", region });
       want();
@@ -1276,7 +1401,7 @@ export function PhotoEditor() {
       else if (!mod && e.key === "s") setTool("clone");
       else if (!mod && e.key === "j") setTool("heal");
       else if (!mod && e.key === "w") setTool("wand");
-      else if (!mod && e.key.toLowerCase() === "o") setTool(e.shiftKey ? "burn" : "dodge");
+      else if (!mod && e.key.toLowerCase() === "o") setTool("tone");
       else if (!mod && e.key === "l") setTool("lasso");
       else if (!mod && (e.key === "[" || e.key === "]")) {
         // The tip of the hand in use, a step larger or smaller.
@@ -1382,6 +1507,15 @@ export function PhotoEditor() {
   );
   const toneCard = (
     <>
+      <ToggleGroup
+        onValueChange={(v) => {
+          if (v[0] === "dodge" || v[0] === "burn") setTone({ ...tone, burn: v[0] === "burn" });
+        }}
+        value={[tone.burn ? "burn" : "dodge"]}
+      >
+        <Toggle value="dodge">Dodge</Toggle>
+        <Toggle value="burn">Burn</Toggle>
+      </ToggleGroup>
       <Amount
         max={800}
         min={4}
@@ -1474,6 +1608,9 @@ export function PhotoEditor() {
     </>
   );
   const rows = pic ? pic.layers.toReversed() : [];
+  const editingLayer = pic?.layers.find((l) => l.key === editing);
+  const setAdjust = (key: number, adjust: Adjustment, done: boolean) =>
+    changeLook((ls) => ls.map((l) => (l.key === key ? { ...l, adjust } : l)), done);
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-background text-foreground">
@@ -1505,7 +1642,7 @@ export function PhotoEditor() {
                 <EmptyMedia variant="icon">
                   <ImageUpIcon />
                 </EmptyMedia>
-                <EmptyTitle>Drop pictures here</EmptyTitle>
+                <EmptyTitle>Drop pictures or Photoshop files here</EmptyTitle>
               </EmptyHeader>
               <EmptyContent>
                 {failed ? <Text variant="error">{failed}</Text> : null}
@@ -1523,7 +1660,7 @@ export function PhotoEditor() {
         ) : null}
       </div>
       <input
-        accept="image/*"
+        accept="image/*,.psd"
         className="hidden"
         multiple
         onChange={(e) => {
@@ -1698,18 +1835,11 @@ export function PhotoEditor() {
           <ToolPress
             card={toneCard}
             current={tool}
-            icon={<SunIcon />}
-            name="Dodge"
+            icon={<SunMoonIcon />}
+            name="Dodge and burn"
+            tip="Dodge and burn · ⌥ for the other one"
             onTool={setTool}
-            tool="dodge"
-          />
-          <ToolPress
-            card={toneCard}
-            current={tool}
-            icon={<MoonIcon />}
-            name="Burn"
-            onTool={setTool}
-            tool="burn"
+            tool="tone"
           />
           <Separator className="mx-1 h-4" orientation="vertical" />
           <Tooltip>
@@ -1757,7 +1887,12 @@ export function PhotoEditor() {
               <MenuItem onClick={() => zoomTo(zoom / 2)}>Zoom out</MenuItem>
             </MenuPopup>
           </Menu>
-          <Popover>
+          <Popover
+            onOpenChange={(open) => {
+              if (open) setNotesSeen(true);
+              else setEditing(null);
+            }}
+          >
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -1768,64 +1903,120 @@ export function PhotoEditor() {
                   />
                 }
               >
-                <LayersIcon />
+                <span className="relative inline-flex">
+                  <LayersIcon />
+                  {notesSeen ? null : (
+                    <Dot
+                      aria-label="Something in the file is shown otherwise"
+                      corner="top-end"
+                      size="sm"
+                      tone="warning"
+                    />
+                  )}
+                </span>
               </TooltipTrigger>
-              <TooltipPopup>Layers</TooltipPopup>
+              <TooltipPopup>
+                {notesSeen ? "Layers" : "Layers · something in the file is shown otherwise"}
+              </TooltipPopup>
             </Tooltip>
             <PopoverPopup align="end" sideOffset={8}>
               <div className="flex w-80 flex-col gap-2">
-                <div className="flex max-h-96 flex-col overflow-y-auto">
-                  {rows.map((layer, i) => (
-                    <LayerRow
-                      active={layer.key === active}
-                      thumb={thumbs[layer.key]}
-                      bottom={i === rows.length - 1}
-                      key={layer.key}
-                      layer={layer}
-                      onLook={(change, done) =>
-                        changeLook(
-                          (ls) => ls.map((l) => (l.key === layer.key ? { ...l, ...change } : l)),
-                          done,
-                        )
-                      }
-                      onMove={(by) =>
-                        changeLook((ls) => {
-                          const list = [...ls];
-                          const at = list.findIndex((l) => l.key === layer.key);
-                          const to = at + by;
-                          if (to < 0 || to >= list.length) return ls;
-                          [list[at], list[to]] = [list[to]!, list[at]!];
-                          return list;
-                        }, true)
-                      }
-                      onPick={() => setActive(layer.key)}
-                      top={i === 0}
-                    />
-                  ))}
-                </div>
-                <Separator />
-                <div className="flex flex-wrap gap-1.5">
-                  <Button
-                    onClick={() => addAdjustment({ kind: "curves", points: FLAT_CURVE })}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    <SplineIcon />
-                    Curves
-                  </Button>
-                  <Button onClick={() => addAdjustment(PLAIN_LEVELS)} size="sm" variant="secondary">
-                    <SlidersHorizontalIcon />
-                    Levels
-                  </Button>
-                  <Button onClick={newLayer} size="sm" variant="secondary">
-                    <PlusIcon />
-                    New layer
-                  </Button>
-                  <Button onClick={() => fileInput.current?.click()} size="sm" variant="secondary">
-                    <ImageUpIcon />
-                    Add pictures
-                  </Button>
-                </div>
+                {editingLayer?.adjust ? (
+                  <>
+                    <div className="flex items-center gap-1.5">
+                      <Button onClick={() => setEditing(null)} size="sm" variant="ghost">
+                        <ChevronLeftIcon />
+                        Layers
+                      </Button>
+                      <Text className="min-w-0 flex-1" truncate variant="heading">
+                        {editingLayer.name}
+                      </Text>
+                    </div>
+                    {editingLayer.adjust.kind === "curves" ? (
+                      <CurveEditor
+                        onPoints={(points, done) =>
+                          setAdjust(editingLayer.key, { kind: "curves", points }, done)
+                        }
+                        points={editingLayer.adjust.points}
+                      />
+                    ) : (
+                      <LevelsEditor
+                        levels={editingLayer.adjust}
+                        onLevels={(levels, done) => setAdjust(editingLayer.key, levels, done)}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {pic?.notes.length ? (
+                      <div className="flex max-h-28 flex-col gap-0.5 overflow-y-auto">
+                        {pic.notes.map((n) => (
+                          <Text key={n} variant="note">
+                            {n}
+                          </Text>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="flex max-h-96 flex-col overflow-y-auto">
+                      {rows.map((layer, i) => (
+                        <LayerRow
+                          active={layer.key === active}
+                          thumb={thumbs[layer.key]}
+                          bottom={i === rows.length - 1}
+                          key={layer.key}
+                          layer={layer}
+                          onLook={(change, done) =>
+                            changeLook(
+                              (ls) =>
+                                ls.map((l) => (l.key === layer.key ? { ...l, ...change } : l)),
+                              done,
+                            )
+                          }
+                          onMove={(by) =>
+                            changeLook((ls) => {
+                              const list = [...ls];
+                              const at = list.findIndex((l) => l.key === layer.key);
+                              const to = at + by;
+                              if (to < 0 || to >= list.length) return ls;
+                              [list[at], list[to]] = [list[to]!, list[at]!];
+                              return list;
+                            }, true)
+                          }
+                          onPick={() => {
+                            setActive(layer.key);
+                            if (layer.adjust) setEditing(layer.key);
+                          }}
+                          top={i === 0}
+                        />
+                      ))}
+                    </div>
+                    <Separator />
+                    <div className="flex items-center justify-between gap-1.5">
+                      <Menu>
+                        <MenuTrigger render={<Button size="sm" variant="secondary" />}>
+                          <PlusIcon />
+                          New layer
+                        </MenuTrigger>
+                        <MenuPopup align="start">
+                          <MenuItem onClick={newLayer}>Empty</MenuItem>
+                          <MenuItem onClick={() => fileInput.current?.click()}>Picture</MenuItem>
+                          <MenuItem
+                            onClick={() => addAdjustment({ kind: "curves", points: FLAT_CURVE })}
+                          >
+                            Curves
+                          </MenuItem>
+                          <MenuItem onClick={() => addAdjustment(PLAIN_LEVELS)}>Levels</MenuItem>
+                        </MenuPopup>
+                      </Menu>
+                      <Button onClick={() => void savePhotoshop()} size="sm" variant="secondary">
+                        <SpinnerOver waitsFor={writing ? "Writing the file" : undefined}>
+                          <DownloadIcon />
+                          Download as PSD
+                        </SpinnerOver>
+                      </Button>
+                    </div>
+                  </>
+                )}
               </div>
             </PopoverPopup>
           </Popover>
