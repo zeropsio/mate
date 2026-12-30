@@ -11,6 +11,7 @@ import * as Schedule from "effect/Schedule";
 import { useEffect, useState } from "react";
 
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
+import { sendEndWords } from "~/components/chat/savedSendRecovery";
 import { sentIn } from "~/composerWordsBack";
 import { useAccountOrgId } from "./accountData";
 import { mateDecision } from "./mateDecision.logic";
@@ -94,7 +95,11 @@ export function useHeldWordsSend(held: HeldWords): void {
   const end = (step: Parameters<typeof endHeldWords>[1]) =>
     endHeldWords(held, step, {
       threadRef,
-      failure: write.act.view.failure,
+      failure:
+        write.act.view.failure ??
+        (ended === "never-arrived" || ended === "other-words"
+          ? (sendEndWords(ended) ?? null)
+          : null),
       open: () => {
         openMate({ projectId: held.projectId });
       },

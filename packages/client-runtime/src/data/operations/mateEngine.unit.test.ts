@@ -34,6 +34,7 @@ function rig(answers: ReadonlyArray<Effect.Effect<EngineCallResult, EngineCallEr
         return answers[calls.length - 1] ?? Effect.succeed(accepted);
       },
       receipt: () => Effect.succeed({ _tag: "None" }),
+      settle: () => Effect.succeed(null),
     },
   });
   return { store, operations, calls, record: () => store.state().operations.get("op-1") };

@@ -159,10 +159,10 @@ it("CDS-HELDWORDS-ID: words a closed tab was sending end by what their Mate says
   const lost = lostNow();
   expect(lost.commandId).toBe("command-1");
   expect(
-    (["asking", "taken", "refused", "unsaid"] as const).map((ended) =>
+    (["asking", "taken", "refused", "never-arrived", "unsaid"] as const).map((ended) =>
       heldWordsStep({ ...read, held: lost, ended }),
     ),
-  ).toEqual(["wait", "sent", "failed", "unsure"]);
+  ).toEqual(["wait", "sent", "failed", "failed", "unsure"]);
   const going = useHeldWords.getState().byProject["p-Una"]!;
   refuseHeldWords(going, { text: "For Una, today" });
   expect(lostNow().commandId).toBeUndefined();

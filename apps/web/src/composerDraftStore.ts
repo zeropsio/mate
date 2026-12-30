@@ -326,6 +326,7 @@ const PersistedPendingSend = Schema.Struct({
   ...persistedContentFields,
   about: Schema.optionalKey(MessageAbout),
   sendsBack: Schema.optionalKey(ChangeSendBack),
+  messageKeys: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 const isPersistedPendingSend = Schema.is(PersistedPendingSend);
 
@@ -406,6 +407,8 @@ interface ComposerSend {
   /** What it is about, and the Send back that goes once it is out (`ComposerAim`). */
   about?: MessageAbout;
   sendsBack?: ChangeSendBack;
+  /** The words as they went under this id (`messageKey`): its Mate says whether it has them. */
+  messageKeys?: ReadonlyArray<string>;
 }
 
 export interface ComposerThreadDraftState extends ComposerContent {
@@ -781,6 +784,8 @@ interface ComposerDraftStoreState {
   saveComposerSend: (threadRef: ComposerThreadTarget, send: ComposerSend) => void;
   /** A saved message goes again under another id: its words stand saved under that one. */
   renameComposerSend: (threadRef: ComposerThreadTarget, from: MessageId, to: MessageId) => void;
+  /** A saved message leaves with these words (`messageKey`), kept before it does. */
+  keyComposerSend: (threadRef: ComposerThreadTarget, messageId: MessageId, key: string) => void;
   settleComposerSend: (
     threadRef: ComposerThreadTarget,
     messageId: MessageId,
@@ -1897,11 +1902,12 @@ export function partializeComposerDraftStoreState(
       ...persistedComposerContent(draft),
       ...(draft.pendingSends?.length
         ? {
-            pendingSends: draft.pendingSends.map(({ messageId, content, about, sendsBack }) => ({
-              messageId,
-              ...persistedComposerContent(content),
-              ...(about === undefined ? {} : { about }),
-              ...(sendsBack === undefined ? {} : { sendsBack }),
+            pendingSends: draft.pendingSends.map((send) => ({
+              messageId: send.messageId,
+              ...persistedComposerContent(send.content),
+              ...(send.about === undefined ? {} : { about: send.about }),
+              ...(send.sendsBack === undefined ? {} : { sendsBack: send.sendsBack }),
+              ...(send.messageKeys === undefined ? {} : { messageKeys: [...send.messageKeys] }),
             })),
           }
         : {}),
@@ -2176,6 +2182,7 @@ function toHydratedThreadDraft(
             content: hydrateComposerContent(send),
             ...(send.about === undefined ? {} : { about: send.about }),
             ...(send.sendsBack === undefined ? {} : { sendsBack: send.sendsBack }),
+            ...(send.messageKeys === undefined ? {} : { messageKeys: send.messageKeys }),
             phase: "recovering",
           })),
         }
@@ -3543,8 +3550,31 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const key = resolveComposerDraftKey(state, threadRef);
             const current = key ? state.draftsByThreadKey[key] : undefined;
             if (!key || !current?.pendingSends) return state;
+            const pendingSends = current.pendingSends.map((send) => {
+              if (send.messageId !== from) return send;
+              // The keys are of the words that went under the old id.
+              const { messageKeys: _, ...words } = send;
+              return { ...words, messageId: to };
+            });
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [key]: { ...current, pendingSends },
+              },
+            };
+          });
+          flushComposerDrafts();
+        },
+        keyComposerSend: (threadRef, messageId, messageKey) => {
+          set((state) => {
+            const key = resolveComposerDraftKey(state, threadRef);
+            const current = key ? state.draftsByThreadKey[key] : undefined;
+            if (!key || !current?.pendingSends?.some((send) => send.messageId === messageId))
+              return state;
             const pendingSends = current.pendingSends.map((send) =>
-              send.messageId === from ? { ...send, messageId: to } : send,
+              send.messageId !== messageId || send.messageKeys?.includes(messageKey) === true
+                ? send
+                : { ...send, messageKeys: [...(send.messageKeys ?? []), messageKey] },
             );
             return {
               draftsByThreadKey: {

@@ -59,7 +59,51 @@ it("CS-RELOAD-TAKEN: A message its Mate took before the reload is done with, and
   expect(sentIn("env-ada:taken").delete("Fix the worker")).toBe(true);
 });
 
-// witness: apps/web/src/components/chat/savedSendRecovery.ts | for (const { send } of back.toReversed()) { → for (const { send } of back) {
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | sendEndWords(end), → undefined,
+it("E10.4: Words that never arrived, or changed on their way, come back after a reload saying so: beside a newer draft each on its own, alone into the composer; an older Mate's plain no says nothing; breaks: a message lost on its way stands there as if its person had never pressed Send", () => {
+  const ends = ["never-arrived", "other-words", "refused"] as const;
+  const page = reloaded("e10-beside", "Newer words", ["One", "Two", "Three"]);
+  const said = settleRecoveredSends(
+    page.thread,
+    ends.map((end, index) => ({ send: page.sends[index]!, end })),
+    untold,
+  );
+  expect(said).toBeUndefined();
+  expect(page.waiting().map(({ prompt, heldReason }) => [prompt, heldReason])).toEqual([
+    ["One", "It never arrived. Send it again."],
+    ["Two", "Not sent: this message changed on its way. Send it again."],
+    ["Three", undefined],
+  ]);
+  const alone = ends.map((end) => {
+    const one = reloaded(`e10-${end}`, "", ["Fix the worker"]);
+    const why = settleRecoveredSends(one.thread, [{ send: one.sends[0]!, end }], untold);
+    return [one.composer(), why];
+  });
+  expect(alone).toEqual([
+    ["Fix the worker", "It never arrived. Send it again."],
+    ["Fix the worker", "Not sent: this message changed on its way. Send it again."],
+    ["Fix the worker", undefined],
+  ]);
+});
+
+// witness: apps/web/src/composerDraftStore.ts | const { messageKeys: _, ...words } = send; → const words = send;
+it("E10.4-KEYS: A saved message keeps the words it left with under its id, once each, and none of them under another id; breaks: a Mate is asked about words that never went under that id, and says they changed", () => {
+  const page = reloaded("e10-keys", "", ["first"]);
+  const drafts = useComposerDraftStore.getState();
+  const keys = () =>
+    useComposerDraftStore
+      .getState()
+      .getComposerDraft(page.thread)
+      ?.pendingSends?.map(({ messageId, messageKeys }) => [messageId, messageKeys]);
+  const id = MessageId.make("first");
+  for (const key of ["a", "a", "b"]) drafts.keyComposerSend(page.thread, id, key);
+  drafts.keyComposerSend(page.thread, MessageId.make("unknown"), "c");
+  expect(keys()).toEqual([["first", ["a", "b"]]]);
+  drafts.renameComposerSend(page.thread, id, MessageId.make("first#again"));
+  expect(keys()).toEqual([["first#again", undefined]]);
+});
+
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | for (const { send, end } of back.toReversed()) { → for (const { send, end } of back) {
 it("CS-RELOAD-APART: Messages their Mate did not take before the reload stand each on its own in their order, beside a newer draft, stay saved, and go again under ids of their own; breaks: they were joined into the newer draft", () => {
   const page = reloaded("apart", "Newer words", ["Fix the worker", "And the footer"]);
   settleRecoveredSends(

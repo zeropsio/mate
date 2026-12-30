@@ -23,6 +23,7 @@ import {
   type EngineCallResult,
   type EngineContinueInput,
   type EngineSendInput,
+  type EngineSettleResult,
   type EngineReceiptResult,
   type EnvironmentId,
   type ChatFileAttachment,
@@ -38,11 +39,13 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import {
   EnvironmentNotRegisteredError,
   type EnvironmentRegistry,
 } from "../../../connection/registry.ts";
+import { EnvironmentSupervisor } from "../../../connection/supervisor.ts";
 import {
   EnvironmentRpcUnavailableError,
   request,
@@ -57,7 +60,7 @@ import {
   type EngineAcceptance,
   type EngineOperationTarget,
 } from "../mateEngine.ts";
-import { engineAgainId, engineResendId } from "@t3tools/shared/engineItems";
+import { engineAgainId, engineResendId, engineSteerMissed } from "@t3tools/shared/engineItems";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 const isPersonLocale = Schema.is(PersonLocale);
@@ -195,10 +198,31 @@ export interface EngineCallWire {
     conversationId: string,
     commandId: string,
   ) => Effect.Effect<EngineReceiptResult, EngineCallError>;
+  /**
+   * What the Mate answered a message, once and for good: an id that never reached it is closed.
+   * Null from a Mate that cannot say it (`PreparedConnection.settle`).
+   */
+  readonly settle: (
+    environmentId: string,
+    conversationId: string,
+    commandId: string,
+    messageKey?: string,
+  ) => Effect.Effect<EngineSettleResult | null, EngineCallError>;
 }
 
-/** What became of a message sent before. */
-export type SentMessageEnd = "taken" | "refused";
+/**
+ * What became of a message sent before: `never-arrived` and closed for good by asking, or its id
+ * went with `other-words` than those now asked about (`EngineSettleInput.messageKey`).
+ */
+export type SentMessageEnd = "taken" | "refused" | "never-arrived" | "other-words";
+
+type EngineSettled = Extract<EngineSettleResult, { readonly _tag: "Settled" }>;
+
+const settledEnd = (settled: EngineSettled): SentMessageEnd => {
+  if (settled.became === "done") return "taken";
+  if (settled.became === "never_arrived") return "never-arrived";
+  return settled.result.rejection.reason === "other-words" ? "other-words" : "refused";
+};
 
 export type EngineCommand = Parameters<EngineCallWire["call"]>[1];
 
@@ -346,6 +370,26 @@ export function makeEngineCallWire(
           protocol: PROTOCOL,
           conversationId: conversationId as never,
           commandId: commandId as never,
+        }),
+      ),
+    settle: (environmentId, conversationId, commandId, messageKey) =>
+      registry.run(
+        environmentId as EnvironmentId,
+        Effect.gen(function* () {
+          const supervisor = yield* EnvironmentSupervisor;
+          const peer = Option.getOrUndefined(yield* SubscriptionRef.get(supervisor.prepared));
+          if (peer === undefined)
+            return yield* new EnvironmentRpcUnavailableError({
+              environmentId: environmentId as EnvironmentId,
+              message: "This Mate is not connected yet.",
+            });
+          if (peer.settle !== true) return null;
+          return yield* request(WS_METHODS.engineSettle, {
+            protocol: PROTOCOL,
+            conversationId: conversationId as never,
+            commandId: commandId as never,
+            ...(messageKey === undefined ? {} : { messageKey }),
+          });
         }),
       ),
   };
@@ -564,8 +608,19 @@ export function makeMateEngineOperations(options: {
       );
     });
 
+  /** A Mate's stored end of a message, asked with `settle`; null from one that cannot say it. */
+  const settledAnswer = (target: EngineOperationTarget, commandId: string, messageKey?: string) =>
+    wire.settle(target.environmentId, target.conversationId, commandId, messageKey).pipe(
+      Effect.timeout(ENGINE_RECEIPT_WITHIN),
+      Effect.mapError(messageOf),
+      Effect.flatMap((answer) =>
+        answer?._tag === "Unserved" ? Effect.fail(answer.unserved.message) : Effect.succeed(answer),
+      ),
+      Effect.mapError((message) => new EngineOperationFailed({ outcome: "unresolved", message })),
+    );
+
   /**
-   * What the Mate answered a message, once and for good: this withdraw of no run goes under the
+   * As `settledAnswer`, from a Mate from before it: this withdraw of no run goes under the
    * message's own id, so one still on its way finds that id answered and is never taken.
    */
   const lastAnswer = (target: EngineOperationTarget, commandId: string) =>
@@ -607,14 +662,37 @@ export function makeMateEngineOperations(options: {
      * and one another tab sent again since is read from that send's receipt.
      */
     messageEnd: (
-      target: EngineOperationTarget & { readonly messageId: string },
+      target: EngineOperationTarget & {
+        readonly messageId: string;
+        /**
+         * The words as they went (`messageKey`), one for each time their pictures were uploaded
+         * anew; absent where they were saved before the key was.
+         */
+        readonly messageKeys?: ReadonlyArray<string> | undefined;
+      },
     ): Effect.Effect<SentMessageEnd, EngineOperationFailed> =>
       Effect.gen(function* () {
-        for (const id of [target.messageId, engineResendId(target.messageId)])
-          if ((yield* lastAnswer(target, id))._tag === "Accepted") return "taken";
+        let end: SentMessageEnd = "refused";
+        for (const id of [target.messageId, engineResendId(target.messageId)]) {
+          let said = yield* settledAnswer(target, id, target.messageKeys?.[0]);
+          for (const key of target.messageKeys?.slice(1) ?? [])
+            if (said !== null && settledEnd(said) === "other-words")
+              said = yield* settledAnswer(target, id, key);
+          end =
+            said !== null
+              ? settledEnd(said)
+              : (yield* lastAnswer(target, id))._tag === "Accepted"
+                ? "taken"
+                : "refused";
+          if (end === "taken") return end;
+          // Only a page from before `into` sent it on under a second id, once its steer was missed.
+          const missed =
+            said?.became === "refused" && engineSteerMissed(said.result.rejection.reason);
+          if (said !== null && !missed) break;
+        }
         for (let again = engineAgainId(target.messageId); ; again = engineAgainId(again)) {
           const sent = yield* storedAnswer(target, again);
-          if (sent === null) return "refused";
+          if (sent === null) return end;
           if (sent._tag === "Accepted") return "taken";
           if ((yield* storedAnswer(target, engineResendId(again)))?._tag === "Accepted")
             return "taken";

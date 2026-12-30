@@ -728,7 +728,11 @@ function ConversationView(props: ChatViewProps) {
   );
   const threadShell = useShownThreadShell(routeKind === "server" ? routeThreadRef : null);
   const serverThread = useThread(routeThreadRef, { waitForShell: draftThread !== null });
-  const newestRecovered = useSavedSendRecovery(routeThreadRef, savedSends, serverThread?.messages);
+  const { newestTaken: newestRecovered, back: recoveredBack } = useSavedSendRecovery(
+    routeThreadRef,
+    savedSends,
+    serverThread?.messages,
+  );
   const loadingServerThread = useMemo(
     () => (threadDetailLoading && threadShell ? buildLoadingThreadFromShell(threadShell) : null),
     [threadShell, threadDetailLoading],
@@ -2474,6 +2478,13 @@ function ConversationView(props: ChatViewProps) {
     },
     [activeServerThread, draftId, routeThreadKey, routeThreadRef],
   );
+  // Words a reload put back into the composer: their Mate said why they did not go.
+  const sayRecoveredBack = useEffectEvent((why: string) => {
+    setThreadError(routeThreadRef.threadId, why);
+  });
+  useEffect(() => {
+    if (recoveredBack !== null) sayRecoveredBack(recoveredBack.why);
+  }, [recoveredBack]);
 
   // `afterTurn`: work its turn left runs on (set below, once the view knows it): a Stop then
   // needs no running turn.

@@ -12,6 +12,7 @@ import {
   ENGINE_SEND_CONTEXT_LIMITS,
   OrchestrationDispatchCommandError,
   RunId,
+  type MessageAbout,
   type ConversationHeader,
   type ClientOrchestrationCommand,
   type DispatchResult,
@@ -21,6 +22,7 @@ import {
   type ProviderOptionSelection,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { messageKey } from "@t3tools/shared/engineItems";
 import { resolveSelectableModel } from "@t3tools/shared/model";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -144,6 +146,18 @@ export function engineGaveNoAnswer(failure: unknown): boolean {
  * pictures by reference and files by their upload id only.
  */
 const isReferenced = Schema.is(Schema.Union([ChatImageAttachment, ChatFileAttachment]));
+
+/** The words of a message as `engineStartTurn` sends them (`messageKey`). */
+export const turnMessageKey = (message: {
+  readonly text: string;
+  readonly attachments: ReadonlyArray<unknown>;
+  readonly about: MessageAbout | undefined;
+}) =>
+  messageKey({
+    text: message.text,
+    attachments: message.attachments.filter(isReferenced),
+    ...(message.about === undefined ? {} : { about: message.about }),
+  });
 
 const PICTURES_BY_REFERENCE =
   "Pictures reach this Mate once they are uploaded; send the words, then the pictures again.";

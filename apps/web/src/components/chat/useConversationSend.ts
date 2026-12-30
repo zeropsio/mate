@@ -18,7 +18,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
-import type { AgentRefusalSource } from "@t3tools/client-runtime/data";
+import { turnMessageKey, type AgentRefusalSource } from "@t3tools/client-runtime/data";
 import type {
   EngineSendWaiting,
   EngineWordsBack,
@@ -284,6 +284,7 @@ export function useConversationSend(input: ConversationSendInput) {
     getComposerAim,
     getComposerAimBack,
     renameComposerSend,
+    keyComposerSend,
     settleComposerSend,
     settleRuntimeMode,
   } = useComposerDraftStore.getState();
@@ -1091,6 +1092,15 @@ export function useConversationSend(input: ConversationSendInput) {
       const unconfirmedTimer = window.setTimeout(
         () => markUnconfirmed(true),
         UNCONFIRMED_SEND_AFTER_MS,
+      );
+      keyComposerSend(
+        routeThreadRef,
+        messageIdForSend,
+        turnMessageKey({
+          text: outgoingMessageText,
+          attachments: turnAttachmentsResult.value,
+          about: attemptIds?.about,
+        }),
       );
       const startResult = await startThreadTurn({
         environmentId,

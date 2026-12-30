@@ -50,15 +50,24 @@ export function useChecksSend(threadKey: string | undefined): boolean {
   });
 }
 
+/** Why words that came back did not go, where their Mate can tell it. */
+export const sendEndWords = (end: SentMessageEnd): string | undefined =>
+  end === "never-arrived"
+    ? "It never arrived. Send it again."
+    : end === "other-words"
+      ? "Not sent: this message changed on its way. Send it again."
+      : undefined;
+
 /**
  * Settles a conversation's saved messages, oldest first, by what became of each. One about a Draft
- * lands as it would have on the page that sent it, or comes back about it still.
+ * lands as it would have on the page that sent it, or comes back about it still. Returns why the
+ * one put back into the composer did not go: a message of its own says it itself.
  */
 export function settleRecoveredSends(
   threadRef: ScopedThreadRef,
   ended: ReadonlyArray<{ readonly send: SavedSend; readonly end: SentMessageEnd }>,
   sendBack: ReturnType<typeof useSendBack>,
-): void {
+): string | undefined {
   const drafts = useComposerDraftStore.getState();
   const back = ended.filter(({ end }) => end !== "taken");
   for (const { send, end } of ended) {
@@ -74,9 +83,9 @@ export function settleRecoveredSends(
   ) {
     drafts.settleComposerSend(threadRef, only.send.messageId, "restore");
     aimAgain(threadRef, only.send);
-    return;
+    return sendEndWords(only.end);
   }
-  for (const { send } of back.toReversed()) {
+  for (const { send, end } of back.toReversed()) {
     const { messageId, content, about, sendsBack } = send;
     drafts.settleComposerSend(threadRef, messageId, "failed");
     useQueuedMessageStore.getState().holdAtFront(
@@ -94,9 +103,10 @@ export function settleRecoveredSends(
         submissionIntent: "foreground",
         createdAt: new Date().toISOString(),
       },
-      undefined,
+      sendEndWords(end),
     );
   }
+  return undefined;
 }
 
 /**
@@ -179,19 +189,21 @@ export function letGoOfSent(
 
 /**
  * Asks the Mate what became of the conversation's messages sent before this page, until it can say.
- * Returns the newest one it took. A message held here goes once the conversation has it.
+ * Returns the newest one it took, and why the one back in the composer did not go. A message held
+ * here goes once the conversation has it.
  */
 export function useSavedSendRecovery(
   threadRef: ScopedThreadRef,
   sends: ReadonlyArray<SavedSend> | undefined,
   drawn: ReadonlyArray<{ readonly id: string }> | undefined,
-): string | null {
+): { readonly newestTaken: string | null; readonly back: { readonly why: string } | null } {
   const held = useQueuedMessages(scopedThreadKey(threadRef));
   const sendBack = useSendBack();
   useEffect(() => {
     if (drawn !== undefined) letGoOfSent(threadRef, held, drawn, sendBack);
   }, [threadRef, held, drawn, sendBack]);
   const [newestTaken, setNewestTaken] = useState<string | null>(null);
+  const [back, setBack] = useState<{ readonly why: string } | null>(null);
   const operations = useAtomValue(mateEngineHostAtom)?.operations;
   useEffect(() => {
     const recovering = sends?.filter(({ phase }) => phase === "recovering") ?? [];
@@ -201,14 +213,18 @@ export function useSavedSendRecovery(
     void Effect.runPromise(
       Effect.forEach(recovering, (send) =>
         operations
-          .messageEnd({ environmentId, conversationId, messageId: send.messageId })
+          .messageEnd({
+            ...{ environmentId, conversationId, messageId: send.messageId },
+            messageKeys: send.messageKeys,
+          })
           .pipe(Effect.map((end) => ({ send, end }))),
       ).pipe(Effect.retry(Schedule.spaced("5 seconds"))),
       { signal: asked.signal },
     ).then(
       (ended) => {
         if (asked.signal.aborted) return;
-        settleRecoveredSends(threadRef, ended, sendBack);
+        const why = settleRecoveredSends(threadRef, ended, sendBack);
+        if (why !== undefined) setBack({ why });
         const taken = ended.findLast(({ end }) => end === "taken");
         if (taken !== undefined) setNewestTaken(taken.send.messageId);
       },
@@ -216,5 +232,5 @@ export function useSavedSendRecovery(
     );
     return () => asked.abort();
   }, [operations, sendBack, sends, threadRef]);
-  return newestTaken;
+  return { newestTaken, back };
 }

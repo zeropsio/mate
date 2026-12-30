@@ -19,6 +19,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { turnMessageKey } from "@t3tools/client-runtime/data";
 import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -520,6 +521,11 @@ function LeftSendTo({
       createdAt,
     });
     if (goes.sentAsk !== null) receipts?.requested(environmentId, goes.sentAsk);
+    drafts.keyComposerSend(
+      threadRef,
+      messageId,
+      turnMessageKey({ text: message.outgoingText, attachments, about }),
+    );
     const result = await startTurn({
       environmentId,
       input: {
@@ -711,6 +717,11 @@ function LeftQueuedSendTo({
     });
     if (goes.sentAsk !== null) receipts?.requested(environmentId, goes.sentAsk);
     settleQueuedSend(threadKey, createLocalDispatchSnapshot(thread));
+    drafts.keyComposerSend(
+      threadRef,
+      messageId,
+      turnMessageKey({ text: words.outgoingText, attachments, about: goes.turn.about }),
+    );
     const result = await startTurn({
       environmentId,
       input: {

@@ -15,6 +15,7 @@
  *
  * @module zerops/heldWords
  */
+import type { SentMessageEnd } from "@t3tools/client-runtime/data";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { create } from "zustand";
 
@@ -248,7 +249,7 @@ export function heldWordsStep(input: {
    * What the Mate says became of the words it was sent before this page (`HeldWords.commandId`);
    * `unsaid` where they carry no id or it did not answer in time.
    */
-  readonly ended: "asking" | "taken" | "refused" | "unsaid";
+  readonly ended: "asking" | "unsaid" | SentMessageEnd;
   /** The write to its conversation, as its act says it (`ActView`), and whether one is held. */
   readonly act: {
     readonly pressed: boolean;
@@ -267,7 +268,7 @@ export function heldWordsStep(input: {
   if (held.sending === "lost") {
     if (input.ended === "asking") return "wait";
     if (input.ended === "taken") return "sent";
-    return input.ended === "refused" || held.refused !== undefined ? "failed" : "unsure";
+    return input.ended !== "unsaid" || held.refused !== undefined ? "failed" : "unsure";
   }
   if (held.sending === "yes") {
     // Taken, its act says nothing more and its end drops the words; a lost answer says its line.

@@ -5,6 +5,7 @@ import {
   ThreadId,
   type EngineCallResult,
   type EngineReceiptResult,
+  type EngineSettleResult,
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -55,6 +56,8 @@ function rig(
   answered: Readonly<Record<string, EngineCallResult>> = {},
   /** What the Mate's engine can do beyond its protocol. */
   can: { readonly sendInto?: true } = {},
+  /** Its stored end of a message by id and the words asked with; without it the Mate cannot say. */
+  settle?: (commandId: string, messageKey: string | undefined) => EngineSettleResult,
 ) {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -73,6 +76,8 @@ function rig(
             ? { _tag: "None" }
             : ({ _tag: "Found", result: answered[commandId] } as EngineReceiptResult),
         ),
+      settle: (_environmentId, _conversationId, commandId, messageKey) =>
+        Effect.succeed(settle?.(commandId, messageKey) ?? null),
     },
   });
   registry.set(mateEngineHostAtom, { store, operations } as unknown as MateEngineHost);
@@ -539,6 +544,69 @@ it.effect(
         const target = { environmentId: ENV, conversationId: "thread-ada" };
         expect(yield* operations.messageEnd({ ...target, messageId: "message-7" })).toBe(end);
         expect(calls.map(({ commandId }) => commandId)).toEqual(["message-7", "message-7#next"]);
+      }
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/mateEngine.ts | if (said !== null && settledEnd(said) === "other-words") → if (said === null)
+it.effect(
+  "E10-SETTLE: A Mate that can say it is asked for a message's stored end with the words as they went, and no withdraw is sent: taken, never arrived, changed on its way or refused; the second id is asked only after a missed steer; breaks: words the Mate has come back to be sent twice, or words it never had count as sent",
+  () =>
+    Effect.gen(function* () {
+      const settled = (became: string, result: unknown) =>
+        ({ _tag: "Settled", became, result }) as EngineSettleResult;
+      const no = (reason: string) =>
+        reason === "never-arrived"
+          ? settled("never_arrived", null)
+          : settled("refused", { _tag: "Rejected", rejection: { reason } });
+      const yes = settled("done", ACCEPTED);
+      const own = "message-7";
+      const next = "message-7#next";
+      const cases = [
+        [{ [own]: yes }, ["k1"], "taken", [[own, "k1"]]],
+        [{ [own]: no("never-arrived") }, ["k1"], "never-arrived", [[own, "k1"]]],
+        [{ [own]: no("other-words") }, ["k1"], "other-words", [[own, "k1"]]],
+        [{ [own]: no("wrong-agent") }, undefined, "refused", [[own, undefined]]],
+        // Its pictures went up anew before the second try: either time's words are the message.
+        [
+          { "message-7:k1": no("other-words"), "message-7:k2": yes },
+          ["k1", "k2"],
+          "taken",
+          [
+            [own, "k1"],
+            [own, "k2"],
+          ],
+        ],
+        [
+          { [own]: no("run-not-running"), [next]: yes },
+          ["k1"],
+          "taken",
+          [
+            [own, "k1"],
+            [next, "k1"],
+          ],
+        ],
+        [
+          { [own]: no("run-not-running"), [next]: no("never-arrived") },
+          ["k1"],
+          "never-arrived",
+          [
+            [own, "k1"],
+            [next, "k1"],
+          ],
+        ],
+      ] as const;
+      for (const [stored, messageKeys, end, asks] of cases) {
+        const asked: Array<readonly [string, string | undefined]> = [];
+        const says = stored as Readonly<Record<string, EngineSettleResult>>;
+        const { operations, calls } = rig(1, undefined, {}, {}, (id, key) => {
+          asked.push([id, key]);
+          return says[`${id}:${key}`] ?? says[id]!;
+        });
+        const target = { environmentId: ENV, conversationId: "thread-ada", messageId: own };
+        expect(yield* operations.messageEnd({ ...target, messageKeys })).toBe(end);
+        expect(asked).toEqual(asks);
+        expect(calls).toEqual([]);
       }
     }),
 );
