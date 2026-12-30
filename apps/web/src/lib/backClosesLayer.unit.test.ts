@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { RouterHistory } from "@tanstack/react-router";
-import { expect, it } from "vite-plus/test";
+import { expect, it, onTestFinished } from "vite-plus/test";
 
 import { backClosesLayer } from "./backClosesLayer";
 
@@ -61,6 +61,9 @@ it("WL-BACK-LAYER: The iPhone app keeps its back swipe while a layer stands open
 
 // witness: apps/web/src/lib/backClosesLayer.ts | && hasOwnEntry(layer) → && true
 it("WL-BACK-SAME-PAGE: Back in a phone's browser closes a menu and keeps the page, also when only the address's search would change; a dialog with a history entry of its own is left to the router; breaks: Back over a Mate's menu in Settings leaves the Mate.", () => {
+  const { matchMedia } = window;
+  // The files that follow share this window: left so, each of them would draw for less motion.
+  onTestFinished(() => void (window.matchMedia = matchMedia));
   window.matchMedia = () => ({ matches: true }) as MediaQueryList;
   history.location.pathname = window.location.pathname;
   let forward = 0;
