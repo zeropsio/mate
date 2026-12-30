@@ -69,7 +69,6 @@ export type HqApplicationVerb =
   | "add_stage"
   | "add_production"
   | "add_git_environment";
-export type HqApplicationOffers = { readonly [K in HqApplicationVerb]?: HqDecision };
 
 /**
  * The verb HQ admits every write to a repository's remote on: mirroring it through the GitHub app

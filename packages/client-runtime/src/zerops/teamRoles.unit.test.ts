@@ -3,7 +3,6 @@ import { expect, it } from "vite-plus/test";
 import {
   invitableTeamRoles,
   membershipLocks,
-  membershipOfTeamRole,
   presetMembership,
   roleCardMemberships,
   roleCardOf,
@@ -72,8 +71,9 @@ it("ZV69: Each team role is one membership: an owner is the organization's owner
     { role: "developer", membership: { roleCode: "NO_ACCESS", canCreateProjects: true } },
     { role: "guest", membership: { roleCode: "NO_ACCESS", canCreateProjects: false } },
   ] as const) {
-    expect(membershipOfTeamRole(role)).toEqual(membership);
-    expect(teamRoleOf(membership)).toBe(role);
+    const preset = presetMembership(role);
+    expect(preset).toMatchObject(membership);
+    expect(teamRoleOf(preset)).toBe(role);
   }
 });
 

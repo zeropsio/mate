@@ -65,9 +65,6 @@ const MEMBERSHIP: Readonly<Record<TeamRole, TeamMembership>> = {
   guest: { roleCode: "NO_ACCESS", canCreateProjects: false },
 };
 
-/** What a preset writes to the membership. */
-export const membershipOfTeamRole = (role: TeamRole): TeamMembership => MEMBERSHIP[role];
-
 /** The roles Zerops holds, as *Advanced* offers them: highest first. */
 export const ORG_ROLE_CODES = ["OWNER", "ADMIN", "BASIC_USER", "READ_ONLY", "NO_ACCESS"] as const;
 export type OrgRoleCode = (typeof ORG_ROLE_CODES)[number];
