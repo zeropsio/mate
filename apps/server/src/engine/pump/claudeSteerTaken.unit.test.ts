@@ -472,69 +472,121 @@ const deployingWith = (configDir: string) =>
   });
 const deploying = deployingWith("/nowhere/claude");
 
+const replySession = Effect.gen(function* () {
+  const feed = sdkFeed();
+  const adapter = yield* makeClaudeAdapter(yield* decodeClaudeSettings({}), {
+    environment: { CLAUDE_CONFIG_DIR: "/nowhere/claude" },
+    createQuery: fakeQuery(feed, []),
+  });
+  const threadId = ThreadId.make("placeholder");
+  const { events, tell } = yield* listening(adapter, feed);
+  yield* adapter.startSession({ threadId, runtimeMode: "full-access" });
+  return { adapter, threadId, feed, events, tell };
+});
+
+const placeholder = "No response requested.";
+const snapshot = (id: string, ...texts: string[]) =>
+  ({
+    type: "assistant",
+    uuid: id,
+    session_id: "native-1",
+    parent_tool_use_id: null,
+    message: {
+      id,
+      role: "assistant",
+      content: texts.map((text) => ({ type: "text", text })),
+    },
+  }) as unknown as SDKMessage;
+
+const textDelta = (text: string) =>
+  ({
+    type: "stream_event",
+    session_id: "native-1",
+    parent_tool_use_id: null,
+    event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } },
+  }) as unknown as SDKMessage;
+
+const replies = (events: ReadonlyArray<ProviderRuntimeEvent>) =>
+  events.flatMap((event) =>
+    event.type === "content.delta" && event.payload.streamKind === "assistant_text"
+      ? [event.payload.delta]
+      : [],
+  );
+
+const missingReplies = (events: ReadonlyArray<ProviderRuntimeEvent>) =>
+  events.filter(
+    (event) => event.type === "turn.completed" && event.payload.stopReason === "no_reply",
+  );
+
 // witness: apps/server/src/provider/claude/ClaudeAssistantText.ts | blocks.every(isPlaceholderBlock) → blocks.some(isPlaceholderBlock)
 it.live(
-  "PU-PLACEHOLDER-REPLY: Only a person's completed turn with nothing but placeholder text gets one notice",
+  "PU-PLACEHOLDER-REPLY: Only a completed prompt with nothing but placeholder text reports a missing reply",
   () =>
     Effect.gen(function* () {
-      const feed = sdkFeed();
-      const adapter = yield* makeClaudeAdapter(yield* decodeClaudeSettings({}), {
-        environment: { CLAUDE_CONFIG_DIR: "/nowhere/claude" },
-        createQuery: fakeQuery(feed, []),
-      });
-      const threadId = ThreadId.make("placeholder");
-      const { events, tell } = yield* listening(adapter, feed);
-      yield* adapter.startSession({ threadId, runtimeMode: "full-access" });
-      const placeholder = "No response requested.";
-      const notice = "The agent finished without a reply.";
-      for (const [id, texts, expected] of [
-        ["snapshot", [placeholder], [notice]],
-        ["stream", [placeholder], [notice]],
-        ["wake", [placeholder], []],
-        ["mixed", [placeholder, "Ready."], ["Ready."]],
-        ["multiple", ["(no content)", placeholder], [notice]],
-        ["empty", [], []],
+      const { adapter, threadId, feed, events, tell } = yield* replySession;
+      for (const [id, texts, missing] of [
+        ["snapshot", [placeholder], 1],
+        ["stream", [placeholder], 1],
+        ["wake", [placeholder], 0],
+        ["mixed", [placeholder, "Ready."], 0],
+        ["multiple", ["(no content)", placeholder], 1],
+        ["empty", [], 0],
       ] as const) {
         if (id !== "wake") {
           yield* adapter.sendTurn({ threadId, input: "Is it ready?", attachments: [] });
         }
         const start = events.length;
         if (id === "stream") {
-          for (const text of ["No response ", "requested."]) {
-            feed.push({
-              type: "stream_event",
-              session_id: "native-1",
-              parent_tool_use_id: null,
-              event: {
-                type: "content_block_delta",
-                index: 0,
-                delta: { type: "text_delta", text },
-              },
-            } as unknown as SDKMessage);
-          }
+          feed.push(textDelta("No response "));
+          feed.push(textDelta("requested."));
         }
-        yield* tell({
-          type: "assistant",
-          uuid: id,
-          session_id: "native-1",
-          parent_tool_use_id: null,
-          message: {
-            id,
-            role: "assistant",
-            content: texts.map((text) => ({ type: "text", text })),
-          },
-        } as unknown as SDKMessage);
-        const replies = () =>
-          events
-            .slice(start)
-            .flatMap((event) =>
-              event.type === "content.delta" && event.payload.streamKind === "assistant_text"
-                ? [event.payload.delta]
-                : [],
-            );
-        expect(replies(), id).toEqual(id === "mixed" ? ["Ready."] : []);
+        yield* tell(snapshot(id, ...texts));
+        const expected = id === "mixed" ? ["Ready."] : [];
+        expect(replies(events.slice(start)), id).toEqual(expected);
         yield* tell({ ...turnResult, result: texts.at(-1) ?? "" } as SDKMessage);
-        expect(replies(), id).toEqual(expected);
+        expect(replies(events.slice(start)), id).toEqual(expected);
+        expect(missingReplies(events.slice(start)), id).toHaveLength(missing);
+      }
+    }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
+);
+
+// witness: apps/server/src/provider/claude/ClaudeAssistantText.ts | block.responseId === undefined || block.responseId === responseId → turnState.responseId === undefined || block.responseId === responseId
+it.live(
+  "PU-REPLY-SNAPSHOT: A later response can answer after a placeholder without streaming either message",
+  () =>
+    Effect.gen(function* () {
+      const { adapter, threadId, events, tell } = yield* replySession;
+      yield* adapter.sendTurn({ threadId, input: "Is it ready?", attachments: [] });
+      yield* tell(snapshot("first", placeholder), snapshot("second", "Deployed."));
+      expect(replies(events)).toEqual(["Deployed."]);
+      yield* tell(turnResult);
+      expect(replies(events)).toEqual(["Deployed."]);
+      expect(missingReplies(events)).toHaveLength(0);
+    }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
+);
+
+// witness: apps/server/src/provider/claude/ClaudeSdkMessages.ts | isClaudePlaceholder(start) || CLAUDE_PLACEHOLDERS.some → CLAUDE_PLACEHOLDERS.some
+it.live(
+  "PU-PLACEHOLDER-SPACE: A newline keeps a streamed placeholder hidden until more words follow",
+  () =>
+    Effect.gen(function* () {
+      const { adapter, threadId, events, tell } = yield* replySession;
+      for (const suffix of ["", "Actually, it finished."]) {
+        const start = events.length;
+        yield* adapter.sendTurn({ threadId, input: "Is it ready?", attachments: [] });
+        yield* tell(textDelta(placeholder), textDelta("\n"));
+        expect(replies(events.slice(start))).toEqual([]);
+        const text = placeholder + "\n" + suffix;
+        if (suffix) {
+          yield* tell(textDelta(suffix));
+          expect(replies(events.slice(start))).toEqual([text]);
+        }
+        yield* tell(snapshot(`reply-${start}`, text), {
+          ...turnResult,
+          result: text,
+        } as SDKMessage);
+        expect(replies(events.slice(start))).toEqual(suffix ? [text] : []);
+        expect(missingReplies(events.slice(start))).toHaveLength(suffix ? 0 : 1);
       }
     }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
 );

@@ -106,6 +106,7 @@ export interface ClaudeTurnState {
 }
 
 export interface AssistantTextBlockState {
+  responseId: string | undefined;
   readonly itemId: string;
   readonly blockIndex: number;
   emittedTextDelta: boolean;

@@ -28,7 +28,7 @@ export const isClaudePlaceholder = (text: string): boolean =>
 /** What streamed so far could still become the placeholder. */
 export const isClaudePlaceholderPrefix = (text: string): boolean => {
   const start = text.trimStart();
-  return CLAUDE_PLACEHOLDERS.some((placeholder) => placeholder.startsWith(start));
+  return isClaudePlaceholder(start) || CLAUDE_PLACEHOLDERS.some((p) => p.startsWith(start));
 };
 
 export function streamKindFromDeltaType(deltaType: string): ClaudeTextStreamKind {

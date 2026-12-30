@@ -30,7 +30,7 @@ import {
 } from "./ClaudeFailures.ts";
 import type { ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
 import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
-import type { ClaudeAssistantText } from "./ClaudeAssistantText.ts";
+import { type ClaudeAssistantText, placeholderOnly } from "./ClaudeAssistantText.ts";
 import type { ClaudeToolCalls } from "./ClaudeToolCalls.ts";
 
 /** A turn's end, a turn Claude starts by itself, and the result that ends one. */
@@ -175,7 +175,12 @@ export const makeClaudeTurns = (
       context.inFlightTools.delete(index);
     }
 
-    if (status === "completed") yield* parts.assistantText.addNoticeForMissingReply(context);
+    const stopReason =
+      status === "completed" &&
+      (result?.stop_reason == null || result.stop_reason === "end_turn") &&
+      placeholderOnly(turnState)
+        ? "no_reply"
+        : result?.stop_reason;
     for (const block of turnState.assistantTextBlockOrder) {
       yield* completeAssistantTextBlock(context, block, {
         force: true,
@@ -201,7 +206,7 @@ export const makeClaudeTurns = (
       turnId: turnState.turnId,
       payload: {
         state: status,
-        ...(result?.stop_reason !== undefined ? { stopReason: result.stop_reason } : {}),
+        ...(stopReason !== undefined ? { stopReason } : {}),
         ...(result?.usage ? { usage: result.usage } : {}),
         ...(result?.modelUsage ? { modelUsage: result.modelUsage } : {}),
         ...(typeof result?.total_cost_usd === "number"

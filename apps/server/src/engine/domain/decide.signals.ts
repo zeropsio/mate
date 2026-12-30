@@ -27,6 +27,7 @@ import {
   contentDigest,
   crewCarriesOn,
   isRecordKeptAsk,
+  ownWords,
   runOfTurn,
   type KeptClose,
   type OpenItem,
@@ -441,6 +442,21 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       if (run.state === "sending") markStarted(b, run, null, signal.turn);
       const live = b.run(run.id);
       const end = turnEnd(live, signal.outcome, refusedBy(b, live), asleep(b.state, live));
+      if (
+        signal.outcome.kind === "completed" &&
+        signal.outcome.reason === "no_reply" &&
+        ownWords(live)
+      ) {
+        b.recordClosedItem(
+          {
+            kind: "note",
+            text: "The agent finished without a reply.",
+            streaming: false,
+            answer: false,
+          },
+          live.id,
+        );
+      }
       endRun(b, live, end, signal.source, undefined, endFacts(signal));
       if (end.kind === "usage-limit") limited(b, live, end.resetsAt);
       if (

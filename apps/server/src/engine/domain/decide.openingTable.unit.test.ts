@@ -412,6 +412,38 @@ const WAKES_TABLE = WAKES_BY.map(([name]) => {
   return [name, ...ANA_WAKES.map(() => mode)];
 });
 
+// witness: apps/server/src/engine/domain/decide.signals.ts | ownWords(live) → live.principal.kind === "person"
+it("ED-SCHEDULE-REPLY: A scheduled prompt stays silent after session replacement when only a placeholder comes back", () => {
+  for (const scheduled of [false, true]) {
+    const before = [...anaAtWork, schedules(false), ended(1), restart];
+    const next = admitted([...before, scheduled ? due() : send("Look again")]);
+    const sending = [...next, opens(next, "s2")];
+    expect(answer(sending)).toBe("sends on s2");
+    const sessionId = play(sending).state.session!.id;
+    const { events } = play([
+      ...sending,
+      sent(2),
+      {
+        _tag: "ProviderSignals",
+        sessionId,
+        signals: [
+          {
+            kind: "turn-ended",
+            turn: T(2),
+            outcome: { kind: "completed", reason: "no_reply" },
+            source: "agent",
+          },
+        ],
+      },
+    ]);
+    expect(events).toContainEqual(expect.objectContaining({ _tag: "RunEnded", runId: r(2) }));
+    const notes = events.flatMap((event) =>
+      event._tag === "ItemClosed" && event.body.kind === "note" ? [event.body.text] : [],
+    );
+    expect(notes).toEqual(scheduled ? [] : ["The agent finished without a reply."]);
+  }
+});
+
 // witness: apps/server/src/engine/domain/evolve.ts | return state.runs[fired.joins]; → return undefined;
 it("ED-WAKEOWN: What a wake starts, a prompt the agent set itself or a note of lost work, runs at most with the access of the person it was set for; breaks: Ana asked to be asked before each command, Bo chooses full access, and the prompt her agent left itself runs with full access", () => {
   const rows = WAKES_BY.map(([name, change]) => [

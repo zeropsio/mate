@@ -4,6 +4,7 @@ import {
   PROVIDER,
   type AssistantTextBlockState,
   type ClaudeSessionContext,
+  type ClaudeTurnState,
   type ClaudeAdapterKit,
   asRuntimeItemId,
   nativeProviderRefs,
@@ -16,6 +17,16 @@ import {
 
 const isPlaceholderBlock = (block: AssistantTextBlockState) =>
   !block.emittedTextDelta && isClaudePlaceholder(block.heldText || block.fallbackText);
+
+export const placeholderOnly = (turn: ClaudeTurnState) => {
+  const blocks = turn.assistantTextBlockOrder;
+  return (
+    turn.summarised === undefined &&
+    (!turn.synthetic || turn.messageTaken) &&
+    blocks.length > 0 &&
+    blocks.every(isPlaceholderBlock)
+  );
+};
 
 /** The Mate's streamed reply and thinking, block by block. */
 export const makeClaudeAssistantText = (kit: ClaudeAdapterKit) => {
@@ -35,7 +46,7 @@ export const makeClaudeAssistantText = (kit: ClaudeAdapterKit) => {
     }
 
     const existing = turnState.assistantTextBlocks.get(blockIndex);
-    if (existing && !existing.completionEmitted) {
+    if (existing && existing.responseId === turnState.responseId && !existing.completionEmitted) {
       if (existing.fallbackText.length === 0 && options?.fallbackText) {
         existing.fallbackText = options.fallbackText;
       }
@@ -46,6 +57,7 @@ export const makeClaudeAssistantText = (kit: ClaudeAdapterKit) => {
     }
 
     const block: AssistantTextBlockState = {
+      responseId: turnState.responseId,
       itemId: yield* randomUUIDv4,
       blockIndex,
       emittedTextDelta: false,
@@ -162,58 +174,27 @@ export const makeClaudeAssistantText = (kit: ClaudeAdapterKit) => {
     });
   });
 
-  const addNoticeForMissingReply = Effect.fn("addNoticeForMissingReply")(function* (
-    context: ClaudeSessionContext,
-  ) {
-    const turn = context.turnState;
-    if (!turn || turn.summarised !== undefined || (turn.synthetic && !turn.messageTaken)) return;
-    const blocks = turn.assistantTextBlockOrder;
-    if (blocks.length > 0 && blocks.every(isPlaceholderBlock)) {
-      yield* createSyntheticAssistantTextBlock(context, "The agent finished without a reply.");
-    }
-  });
-
   const backfillAssistantTextBlocksFromSnapshot = Effect.fn(
     "backfillAssistantTextBlocksFromSnapshot",
   )(function* (context: ClaudeSessionContext, message: SDKMessage) {
     const turnState = context.turnState;
-    if (!turnState) {
-      return;
-    }
+    if (!turnState || message.type !== "assistant") return;
 
-    const snapshotTextBlocks = extractAssistantTextBlocks(message);
-    if (snapshotTextBlocks.length === 0) {
-      return;
-    }
+    const texts = extractAssistantTextBlocks(message);
+    if (texts.length === 0) return;
 
-    const orderedBlocks = turnState.assistantTextBlockOrder.map((block) => ({
-      blockIndex: block.blockIndex,
-      block,
-    }));
-
-    for (const [position, text] of snapshotTextBlocks.entries()) {
-      const existingEntry = orderedBlocks[position];
-      const entry =
-        existingEntry ??
-        (yield* createSyntheticAssistantTextBlock(context, text).pipe(
-          Effect.map((created) => {
-            if (!created) {
-              return undefined;
-            }
-            orderedBlocks.push(created);
-            return created;
-          }),
-        ));
-      if (!entry) {
-        continue;
-      }
-
-      if (entry.block.fallbackText.length === 0) {
-        entry.block.fallbackText = text;
-      }
-
-      if (entry.block.streamClosed && !entry.block.completionEmitted) {
-        yield* completeAssistantTextBlock(context, entry.block, {
+    const responseId = message.message.id ?? message.uuid;
+    const blocks = turnState.assistantTextBlockOrder.filter(
+      (block) => block.responseId === undefined || block.responseId === responseId,
+    );
+    for (const [position, text] of texts.entries()) {
+      const block =
+        blocks[position] ?? (yield* createSyntheticAssistantTextBlock(context, text))?.block;
+      if (!block) continue;
+      block.responseId = responseId;
+      if (!block.fallbackText) block.fallbackText = text;
+      if (block.streamClosed && !block.completionEmitted) {
+        yield* completeAssistantTextBlock(context, block, {
           rawMethod: "claude/assistant",
           rawPayload: message,
         });
@@ -288,7 +269,6 @@ export const makeClaudeAssistantText = (kit: ClaudeAdapterKit) => {
   return {
     ensureAssistantTextBlock,
     completeAssistantTextBlock,
-    addNoticeForMissingReply,
     backfillAssistantTextBlocksFromSnapshot,
     emitReasoningSummaryDelta,
     backfillThinkingFromSnapshot,
