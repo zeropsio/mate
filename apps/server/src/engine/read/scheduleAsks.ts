@@ -64,12 +64,13 @@ export const readScheduleAsks = (conversation: ConversationId, held: SchedulePro
           json_extract(i.body_json, '$.takenBack') IS NOT NULL
           OR (json_extract(i.body_json, '$.movedTo') IS NOT NULL
             AND json_extract(i.body_json, '$.delivery.state') <> 'steered')
-          OR (json_extract(i.body_json, '$.delivery.state') = 'refused' AND EXISTS (
-            SELECT 1 FROM engine_run own JOIN engine_run turn ON turn.run_id =
-              CASE json_extract(own.end_json, '$.kind')
-                WHEN 'folded' THEN json_extract(own.end_json, '$.into') ELSE own.run_id END
-            WHERE own.run_id = i.run_id AND turn.state = 'ended' AND turn.started_at IS NULL
-              AND json_extract(turn.end_json, '$.kind') IN ('failed', 'stopped')))
+          OR (json_extract(i.body_json, '$.delivery.state') = 'refused' AND (
+            json_extract(i.body_json, '$.back') IS NOT NULL OR EXISTS (
+              SELECT 1 FROM engine_run own JOIN engine_run turn ON turn.run_id =
+                CASE json_extract(own.end_json, '$.kind')
+                  WHEN 'folded' THEN json_extract(own.end_json, '$.into') ELSE own.run_id END
+              WHERE own.run_id = i.run_id AND turn.state = 'ended' AND turn.started_at IS NULL
+                AND json_extract(turn.end_json, '$.kind') IN ('failed', 'stopped'))))
         ) AS gone
       FROM engine_item i INDEXED BY engine_item_by_rev
       LEFT JOIN engine_item_detail d ON d.item_id = i.item_id

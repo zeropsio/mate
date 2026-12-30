@@ -99,6 +99,39 @@ it.effect(
     }).pipe(Effect.provide(engineDatabase())),
 );
 
+// witness: apps/server/src/engine/read/scheduleAsks.ts | json_extract(i.body_json, '$.back') IS NOT NULL OR EXISTS ( → EXISTS (
+it.effect(
+  "RS-SCHEDULERETURN: A refused or stopped Not now in the agent's own turn reopens the proposal immediately; breaks: Needs you hides it until the composer takes the words back",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const notNow = "Not now: no schedule for “Tidy up”.";
+      yield* said(1, "note", asks("Tidy up"));
+      yield* said(2, "person", notNow, {
+        body: { delivery: { state: "queued", at: null, inTurn: true } },
+      });
+      yield* sql`
+        INSERT INTO engine_run (run_id, conversation_id, ordinal, seq, rev, trigger_json,
+          principal_json, state, maintenance, queued_at, started_at)
+        VALUES ('r', ${conversation}, 1, 1, 1, '{}', '{}', 'running', 0, 1, 2)
+      `;
+      const aside = yield* readScheduleAsks(conversation, NO_PROPOSALS);
+      assert.deepStrictEqual(names(aside), []);
+      for (const [index, back] of [
+        { why: "refused", by: null, at: 3 },
+        { why: "stopped", by: { kind: "person", subject: "other" }, at: 4 },
+      ].entries()) {
+        if (back.by !== null)
+          yield* sql`UPDATE engine_run SET state = 'ended', end_json = '{"kind":"stopped"}'`;
+        yield* said(3 + index, "person", notNow, {
+          id: 2,
+          body: { delivery: { state: "refused", at: back.at }, back },
+        });
+        assert.deepStrictEqual(names(yield* readScheduleAsks(conversation, aside)), ["Tidy up"]);
+      }
+    }).pipe(Effect.provide(engineDatabase())),
+);
+
 // witness: apps/server/src/engine/read/scheduleAsks.ts | COALESCE(d.body, json_extract(i.body_json, '$.text')) AS text → json_extract(i.body_json, '$.text') AS text
 it.effect(
   "RS-SCHEDULEWHOLE: A schedule at the end of a message longer than its record's body is read, and one shown inside a longer fence is none; breaks: a card waits in the conversation and no row says so, or a row leads to no card",
