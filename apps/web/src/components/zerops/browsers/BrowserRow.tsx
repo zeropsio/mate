@@ -25,6 +25,8 @@ export function BrowserRow({
   readonly windowOnly: boolean;
 }) {
   const ago = (at: string) => agoWords(at, now, { style: "sentence" });
+  const first = ago(row.firstUsedAt);
+  const last = ago(row.lastUsedAt);
   const { end } = reader;
   const name = browserName(row.name);
   const press = reader.presses.get(row.id);
@@ -40,8 +42,8 @@ export function BrowserRow({
       }
       description={
         <>
-          First used {ago(row.firstUsedAt)}
-          {row.own ? null : <>, last used {ago(row.lastUsedAt)}</>}
+          First used {first}
+          {row.own || last === first ? null : <>, last used {last}</>}
         </>
       }
       status={

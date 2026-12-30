@@ -346,11 +346,18 @@ export function ZeropsSessionProvider({
     readonly status: Exclude<ZeropsOrganizationStatus, "idle">;
   } | null>(null);
 
-  const { client, driver, prompts, signOut, signInMessage, startHq, watchHq } = useMemo(
-    () => makeSession(storage),
-    [storage],
-  );
+  const {
+    client,
+    driver,
+    prompts,
+    signOut,
+    signInMessage: readSignInMessage,
+    startHq,
+    watchHq,
+  } = useMemo(() => makeSession(storage), [storage]);
   const machine = useSyncExternalStore(driver.subscribe, driver.state);
+  // Read as a store: a bare call would be remembered with its unchanging function.
+  const signInMessage = useSyncExternalStore(driver.subscribe, readSignInMessage);
   const status = statusOf(machine);
   const retrying =
     (machine.status === "verifying" && machine.retry === true) ||
@@ -550,7 +557,7 @@ export function ZeropsSessionProvider({
       retrying,
       zeropsHq: prompts,
       signOut,
-      signInMessage: signInMessage(),
+      signInMessage,
     }),
     [
       activeOrganization,
