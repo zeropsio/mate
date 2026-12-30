@@ -1119,10 +1119,12 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
   // Sent again as it went: its card, or a person's own words.
   const sent = { text: facts.turn.text, card: facts.turn.card };
   const files = facts.turn.attachments;
+  // What waits by now was written after it; what went along with it, before.
+  const since = member.kept ?? [];
   keepAlong(b, member.handle, facts.turn);
   if (task !== undefined && isOpenTask(task.state)) {
     if (!takesTurn(task)) throw wrongState(`Piece ${task.number} is ${task.state}`);
-    continueTask(b, task, facts.turn.principal ?? as, sent, "continue", files);
+    continueTask(b, task, facts.turn.principal ?? as, sent, "continue", files, since);
   } else if (task === undefined) {
     sendTurn(
       b,
@@ -1132,6 +1134,8 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
       member.kind === "lead" ? "lead-message" : "message",
       null,
       files,
+      undefined,
+      since,
     );
   }
 };

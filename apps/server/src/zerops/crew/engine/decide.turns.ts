@@ -445,6 +445,8 @@ export const turnPrincipal = (
  *
  * The crew's own words for a crewmate it holds (`crewHolds`) start no turn and join none: they are
  * kept, and go with its next turn (`true`: kept). A person's words go whatever holds it.
+ *
+ * `since`: the kept words written after this turn's own, which goes again; they go behind it.
  */
 export const sendTurn = (
   b: Builder,
@@ -455,6 +457,7 @@ export const sendTurn = (
   taskId: string | null,
   attachments: ReadonlyArray<ChatAttachment> = [],
   steer?: RunId,
+  since: ReadonlyArray<KeptWords> = [],
 ): boolean => {
   const now = b.state.members[member.handle] ?? member;
   // Words into a builder's running turn carry their own asker: that turn settles whose it stays.
@@ -505,7 +508,9 @@ export const sendTurn = (
   const theirs = purpose === "task" && b.state.tasks[taskId ?? ""]?.source === "message";
   const older =
     bringsWords({ card: sent.card, purpose }) || theirs
-      ? along.filter((words) => words.said === "person" || words.said === "goal")
+      ? along.filter(
+          (words) => (words.said === "person" || words.said === "goal") && !since.includes(words),
+        )
       : [];
   const told = inOne([...older, own, ...along.filter((words) => !older.includes(words))]);
   if (fresh.session.running === null || fresh.session.principal === null) {
@@ -917,6 +922,7 @@ export const continueTask = (
   sent: { readonly text: string; readonly card: SentCard["card"] | null },
   purpose: DeliveryPurpose,
   attachments: ReadonlyArray<ChatAttachment> = [],
+  since: ReadonlyArray<KeptWords> = [],
 ): boolean => {
   const member = b.member(task.owner);
   if (!takesTurn(task)) {
@@ -957,5 +963,7 @@ export const continueTask = (
     purpose,
     moved.id,
     turn.attachments,
+    undefined,
+    since,
   );
 };

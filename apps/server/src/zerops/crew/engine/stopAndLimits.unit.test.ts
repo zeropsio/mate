@@ -1241,7 +1241,7 @@ it("CD-PUTOFF: A message the crewmate took and put off to a turn of its own goes
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (!whole && takes !== "nothing") { → if (!whole && takes !== "nothing" && !cutLeadMessage) {
-it("CD-LEADCUTSTEER: A message steered unread into the lead's turn on a person's words that a restart cut goes with the lead's next turn, once, whether the person continues the cut turn or writes on; breaks: the chat says the crew sends it again, and it waits for a press nobody was told of or is gone", () => {
+it("CD-LEADCUTSTEER: A message steered unread into the lead's turn on a person's words that a restart cut goes with the lead's next turn, once, after the cut turn's own words when the person continues it, and alone when they write on; breaks: the older words come last and undo the newer, or the chat says the crew sends it again, and it waits for a press nobody was told of or is gone", () => {
   const after = (continues: boolean) => {
     const w = new CrewWorld();
     w.apply(home(lead(), writer("backend", { login: "codex" })));
@@ -1255,10 +1255,10 @@ it("CD-LEADCUTSTEER: A message steered unread into the lead's turn on a person's
     const cutRow = w.state.attention.find((row) => row.operation !== undefined)!;
     if (continues) w.press({ _tag: "operationContinue", handle: "lead", operationId: cutRow.id });
     toLead(w, "Go on.");
-    return heardSince(w, "lead", before, ["And blue border", "Go on"]);
+    return heardSince(w, "lead", before, ["Make it red", "And blue border", "Go on"]);
   };
   expect([after(true), after(false)]).toEqual([
-    ["And blue border", "Go on"],
+    ["Make it red", "And blue border", "Go on"],
     ["And blue border", "Go on"],
   ]);
 });
