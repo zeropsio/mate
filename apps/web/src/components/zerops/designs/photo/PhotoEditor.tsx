@@ -164,7 +164,8 @@ function Amount({
   readonly max: number;
   readonly shown: string;
   readonly onValue: (value: number) => void;
-  readonly onDone?: () => void;
+  /** The value let go of: with keys, it comes in the same moment as the change. */
+  readonly onDone?: (value: number) => void;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -177,7 +178,7 @@ function Amount({
         max={max}
         min={min}
         onValueChange={(v) => onValue(Array.isArray(v) ? v[0]! : v)}
-        onValueCommitted={() => onDone?.()}
+        onValueCommitted={(v) => onDone?.(Array.isArray(v) ? v[0]! : v)}
         value={value}
       />
     </div>
@@ -379,7 +380,7 @@ function LevelsEditor({
       max={255}
       min={0}
       name={name}
-      onDone={() => onLevels(levels, true)}
+      onDone={(v) => onLevels({ ...levels, [key]: v / 255 }, true)}
       onValue={(v) => onLevels({ ...levels, [key]: v / 255 }, false)}
       shown={String(Math.round(levels[key] * 255))}
       value={Math.round(levels[key] * 255)}
@@ -392,7 +393,7 @@ function LevelsEditor({
         max={300}
         min={10}
         name="Midtones"
-        onDone={() => onLevels(levels, true)}
+        onDone={(v) => onLevels({ ...levels, gamma: v / 100 }, true)}
         onValue={(v) => onLevels({ ...levels, gamma: v / 100 }, false)}
         shown={levels.gamma.toFixed(2)}
         value={Math.round(levels.gamma * 100)}
