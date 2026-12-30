@@ -124,7 +124,7 @@ function MissingEnd({
         type: "warning",
         timeout: 0,
         data: { standing: true },
-        title: name,
+        title: `Is ${name} signed out?`,
         description: <BrowserActions name={name} press={press} end={() => void end?.(id)} />,
       }),
     );
