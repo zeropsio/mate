@@ -19,7 +19,9 @@ import {
   type OperationProgress,
   type StageStandings,
   UNREVIEWED_CANDIDATE,
+  vaultAtom,
   type VaultScopeRef,
+  type VaultView,
 } from "@t3tools/client-runtime/data";
 import {
   carriedMoved,
@@ -72,7 +74,7 @@ import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps
 import type { WorkTitleRow } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { boardCount } from "@t3tools/client-runtime/zerops/mateBar";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import {
   nextReleaseLinksOf,
@@ -86,7 +88,7 @@ import {
   type ReleaseEffectParts,
 } from "@t3tools/client-runtime/zerops/changeSites";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 
 import { useClientSettings } from "~/hooks/useSettings";
@@ -97,7 +99,7 @@ import {
   useHandedOverAnswer,
 } from "~/zerops/activity/useDeployAnswerFollowing";
 import { useAskMateToFix, type FixProblem } from "~/zerops/fixRequest";
-import { useProjection } from "~/zerops/accountData";
+import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import { placeRowsAtom } from "~/zerops/applicationFlow";
 import { useOpenAddStage } from "~/zerops/placeSheet";
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
@@ -408,6 +410,30 @@ export function vaultOutcome(
   }
 }
 
+function alreadyGiven(key: string, value: string): ReleaseValueWrite {
+  return value === "" ? { kind: "saved" } : { kind: "given", words: givenMeanwhile(key) };
+}
+
+export async function releaseValueRefused(
+  gap: ValueWriteHeld["gap"],
+  write: Exclude<ReturnType<typeof valueWriteOf>, { kind: "stands" }>,
+  refusal: Extract<VaultWriteOutcome, { ok: false }>,
+  refresh: (family: "projectVariables" | "serviceVariable") => Promise<VaultView | null>,
+): Promise<ReleaseValueWrite> {
+  const shared = gap.scope === "shared";
+  if (
+    write.kind === "add" &&
+    refusal.code === (shared ? "projectEnvDuplicateKey" : "userDataDuplicateKey")
+  ) {
+    const view = await refresh(shared ? "projectVariables" : "serviceVariable");
+    if (view !== null) {
+      const now = valueWriteOf(view, gap, write.value, write.sensitive);
+      if (now.kind === "stands" && now.given) return alreadyGiven(gap.key, write.value);
+    }
+  }
+  return { kind: "failed", words: refusal.message ?? "Zerops did not take it" };
+}
+
 function answeredDeploys(press: ReviewPress) {
   if (press.kind !== "done" || press.deploys === undefined) return undefined;
   const { jobs, note, planned } = press.deploys;
@@ -709,7 +735,9 @@ export function useReleaseSheetData({
     facts.tag,
     flow.release.permission?.allowed !== false,
   );
-  const orgId = useAccountOrgId();
+  const account = useAccountDataOptional();
+  const orgId = account?.orgId ?? null;
+  const registry = useContext(RegistryContext);
   const operations = useAccountOperationsOptional();
   useEffect(() => {
     if (receipt === undefined || operations === null) return;
@@ -903,16 +931,23 @@ export function useReleaseSheetData({
     const vaultWrite = valueWriteOf(vault, gap, value, hidden);
     // It has a value by now: added, unless the person typed another.
     if (vaultWrite.kind === "stands" && vaultWrite.given) {
-      if (value === "") return held({ kind: "saved" });
-      plan.vaultChanged();
-      return held({ kind: "given", words: givenMeanwhile(gap.key) });
+      if (value !== "") plan.vaultChanged();
+      return held(alreadyGiven(gap.key, value));
     }
     const write = async (): Promise<VaultSaved> => {
       if (vaultWrite.kind === "stands") return "written";
       plan.vaultChanged();
       const ended = await run({ kind: "vault-write", ...project, scope, write: vaultWrite });
       if (ended.ok) return "written";
-      held({ kind: "failed", words: ended.message ?? "Zerops did not take it" });
+      held(
+        await releaseValueRefused(gap, vaultWrite, ended, async (family) => {
+          const demand = { family, ownerId: productionProjectId };
+          account?.revalidate(demand);
+          return (await account?.readDetail(demand))
+            ? registry.get(vaultAtom(productionProjectId))
+            : null;
+        }),
+      );
       return ended.unsure === true ? "unsure" : "refused";
     };
     try {
