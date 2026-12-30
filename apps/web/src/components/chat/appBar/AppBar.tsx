@@ -34,12 +34,12 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import {
-  useCallback,
   createContext,
   use,
   useEffect,
   useRef,
   useState,
+  type ComponentProps,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -177,6 +177,13 @@ const keyboardOpens = (openType: string) => openType === "keyboard";
 /** The crews' card opens once the pointer rests on them, and stays while it crosses into it. */
 const CARD_OPENS_MS = 120;
 const CARD_CLOSES_MS = 160;
+
+/** How the crews' card stands: under what, on which side of it, and what it draws. */
+interface CrewsStand {
+  readonly align: "center" | "start";
+  readonly anchor: ComponentProps<typeof PopoverPopup>["anchor"];
+  readonly card: AppBarViewProps["crewPopover"];
+}
 
 const PLACE_PRESS = "group/place flex min-w-0";
 /** The Mate the reader is with keeps its name whole where names have room: the project's gives way. */
@@ -559,11 +566,27 @@ export function AppBarView({
   );
   const [tasksFrom, setTasksFrom] = useState<HTMLElement | null>(null);
   const [crewsOpen, setCrewsOpen] = useState(open === "crew");
-  const closeCrews = useCallback(() => setCrewsOpen(false), []);
+  const [crewsAt, setCrewsAt] = useState<HTMLElement | null>(null);
+  const crewsStand: CrewsStand = {
+    align: crewmate === null ? "center" : "start",
+    anchor: crewsAt,
+    card: crewPopover,
+  };
+  // The press that shuts the card may open a crewmate's conversation, which redraws the bar it
+  // hangs from and the card for that crewmate: it leaves from where it stood, as it was.
+  const [crewsLeft, setCrewsLeft] = useState<CrewsStand | null>(null);
+  const showCrews = (next: boolean) => {
+    const stood = crewsAt?.getBoundingClientRect();
+    if (crewsOpen && !next && stood !== undefined)
+      setCrewsLeft({ ...crewsStand, anchor: { getBoundingClientRect: () => stood } });
+    setCrewsOpen(next);
+  };
+  const closeCrews = () => showCrews(false);
+  const crewsShown = crewsOpen ? crewsStand : (crewsLeft ?? crewsStand);
   // Its tasks' New task dialog is written in too: a portal's input reaches the bar all the same.
   const onInput = useFoldsForAsk(tasksOpen || crewsOpen, () => {
     setTasksOpen(false);
-    setCrewsOpen(false);
+    closeCrews();
   });
   const crews = bar.crew;
   const onProjectPlace = here === "project";
@@ -616,7 +639,6 @@ export function AppBarView({
 
   // The Mate's crews after it, off the project's own pages; in a crewmate's conversation that
   // crewmate is its own place among them, and the parts around it open the one card.
-  const crewsRef = useRef<HTMLSpanElement>(null);
   const crewsCard = (part: ReactNode, place: CrewsPart) => (
     <PopoverTrigger
       aria-label={
@@ -642,10 +664,10 @@ export function AppBarView({
   );
   const crewPlace =
     mate === null || crews === null || onProjectPlace ? null : (
-      <Popover onOpenChange={setCrewsOpen} open={crewsOpen}>
+      <Popover onOpenChange={showCrews} open={crewsOpen}>
         <span
           className="flex shrink-0 items-center [--mark-ground:var(--place-switch-ground)] [--menu-ground:var(--place-switch-ground)]"
-          ref={crewsRef}
+          ref={setCrewsAt}
         >
           <CrewLights
             card={crewsCard}
@@ -676,8 +698,8 @@ export function AppBarView({
           />
         </span>
         <PopoverPopup
-          align={crewmate === null ? "center" : "start"}
-          anchor={crewsRef}
+          align={crewsShown.align}
+          anchor={crewsShown.anchor}
           collisionPadding={8}
           initialFocus={keyboardOpens}
           // Its list of what is planned may outgrow the window: it stays under the bar and scrolls.
@@ -685,7 +707,7 @@ export function AppBarView({
           padding="none"
           sideOffset={10}
         >
-          {crewPopover?.(closeCrews)}
+          {crewsShown.card?.(closeCrews)}
         </PopoverPopup>
       </Popover>
     );
