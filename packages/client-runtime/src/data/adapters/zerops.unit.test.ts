@@ -2474,6 +2474,91 @@ it.effect(
     }),
 );
 
+/** An organization's money as Zerops answers it: whether it is verified, a type's limits, its add-ons. */
+const readMoney = Effect.gen(function* () {
+  const store = makeAccountStore(AtomRegistry.make());
+  const zerops = { paid: false, addonsCounted: 1 };
+  const resource = (cpuCoreCount: number) => ({ cpuCoreCount, memoryGBytes: cpuCoreCount });
+  const answers = platform(
+    (path) =>
+      path === "/transaction-debit/search"
+        ? {
+            items: [{ totalPrice: 10, chargedDate: "2026-12-02T12:00:00Z" }],
+            totalHits: zerops.addonsCounted,
+          }
+        : { items: [] },
+    (path) => ({
+      status: 200,
+      body:
+        path === `/client/${ORG}`
+          ? { verifiedByTopUp: zerops.paid }
+          : {
+              serviceStackTypeVersionList: [
+                {
+                  status: "ACTIVE",
+                  config: {
+                    verticalAutoscaling: {
+                      minResource: resource(1),
+                      maxResource: resource(zerops.paid ? 8 : 3),
+                    },
+                    horizontalAutoscaling: { maxContainerCount: zerops.paid ? 10 : 3 },
+                  },
+                },
+              ],
+            },
+    }),
+  );
+  const fixture = fixtureWire((request) =>
+    request.path === "/client-status/search" ? Effect.succeed({ items: [] }) : answers(request),
+  );
+  const { fiber, link } = yield* running(store, fixture);
+  const read = () => readsOfState(store.state());
+  const asked = (path: string) => fixture.requests.filter((sent) => sent.path === path).length;
+  return {
+    link,
+    zerops,
+    verified: () => {
+      const fact = read().fact("organizationCredit", ORG);
+      return fact.kind === "known" ? fact.value.verified : fact.kind;
+    },
+    containers: () => {
+      const fact = read().fact("serviceTypeLimits", "nodejs");
+      return fact.kind === "known" ? fact.value.containers?.most : fact.kind;
+    },
+    addonsWhole: () => {
+      const fact = read().fact("organizationAddonSpend", ORG);
+      return fact.kind === "known" ? fact.value.complete : fact.kind;
+    },
+    addonReads: () => asked("/transaction-debit/search"),
+    balanceMoves: (credit: number) =>
+      fixture
+        .push(fixture.subscription("/client-status/search", "updateStream"), {
+          update: [{ id: `v-status-${String(credit)}`, clientId: ORG, credit }],
+        })
+        .pipe(Effect.andThen(settle)),
+    reopened: reopened(store, fixture),
+    stop: Fiber.interrupt(fiber),
+  };
+});
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | return detail === null && spec.sampled?.refreshOn !== undefined; → return detail === null && spec.sampled?.refreshOn !== undefined && spec.sampled.freshMs === null;
+it.effect(
+  "AD-PAIDAWAY: What a moved balance reads again is read again after the Zerops socket was lost too, however fresh it is; breaks: a person who paid while their connection was down stays on the free tier for an hour",
+  () =>
+    Effect.gen(function* () {
+      const money = yield* readMoney;
+      money.link.demandDetail({ family: "organizationCredit", ownerId: ORG });
+      money.link.demandDetail({ family: "clientStatus", ownerId: ORG });
+      yield* settle;
+      expect(money.verified()).toBe(false);
+      // The top-up lands while no socket is registered: Zerops replays no word of it.
+      money.zerops.paid = true;
+      yield* money.reopened;
+      expect(money.verified()).toBe(true);
+      yield* money.stop;
+    }),
+);
+
 /** A project's variables as Zerops' plain reads answer them, its services one read each. */
 const readVault = Effect.gen(function* () {
   const store = makeAccountStore(AtomRegistry.make());

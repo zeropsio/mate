@@ -504,7 +504,7 @@ export function zeropsNavigationLink(options: {
   /**
    * When each sampled detail was last read whole, across attempts: a new demand inside its
    * family's `freshMs` reads nothing. Our own write forgets it, and so does a push that says its
-   * value changed or, for one its pushes keep fresh, an attempt that ended, whatever ended it
+   * value changed or, for one a push reads again, an attempt that ended, whatever ended it
    * (Zerops replays nothing pushed while no socket was registered).
    */
   const sampledAt = new Map<ScopeKey, number>();
@@ -551,13 +551,11 @@ export function zeropsNavigationLink(options: {
   /** The sampled scopes a read stands for, or is under way for (`verifying`). */
   const sampledScopes = (): ReadonlyArray<ScopeKey> =>
     verifying === undefined ? [...sampledAt.keys()] : [...sampledAt.keys(), membershipScope];
-  /** Those of `scopes` that are sampled details their pushes keep fresh, each once. */
+  /** Those of `scopes` that are sampled details a push reads again, each once, whatever their age. */
   const pushKeptSamples = (scopes: Iterable<ScopeKey>) =>
     [...new Set(scopes)].filter((scope) => {
       const { spec, detail } = scopeListing(scope);
-      return (
-        detail === null && spec.sampled?.refreshOn !== undefined && spec.sampled.freshMs === null
-      );
+      return detail === null && spec.sampled?.refreshOn !== undefined;
     });
   /** A sampled detail whose value may have moved: read again now if demanded, else on its next demand. */
   const readSampledAgain = (scope: ScopeKey, demanded: ReadonlySet<ScopeKey>) => {
@@ -2018,7 +2016,7 @@ export function zeropsNavigationLink(options: {
     key,
     scopes,
     details: demands.scopes,
-    // A sampled detail its pushes keep fresh missed whatever was pushed while no socket was
+    // A sampled detail a push reads again missed whatever was pushed while no socket was
     // registered: it is read again under the next registration, after every end of an attempt.
     // The adapter's own end on a refusal of access counts too: the person's own frame may not
     // have come before it, and Zerops never pushes it again.
