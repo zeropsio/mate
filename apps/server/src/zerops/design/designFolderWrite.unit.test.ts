@@ -192,3 +192,40 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   30_000,
 );
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                   standing, →                   null,
+it.live(
+  "DG-FOLDERINPLACE: A script of Ana's conversation, at work since before her line, reads Shop's home page as it stands now, her line in it, and writes it back in place with a line of its own, twice: her line stands once and the script's two lines go in; breaks: every write of the script puts her line in again as its own, and the page holds it three times",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* juno;
+      yield* mate.words("cA", "Add two lines to the home page of the Shop design");
+      yield* mate.say({ type: "turn.started", threadId: "cA" });
+      const input = { command: "python3 /tmp/lines.py" };
+      yield* mate.call("cA", "i1", "Bash", "command_execution", input, false);
+      yield* mate.act((text) =>
+        text.replace("</body>", '<p class="absolute left-[40px] top-[300px]">Hers</p>\n</body>'),
+      );
+      yield* Effect.sleep("1 second");
+      const fs = yield* FileSystem.FileSystem;
+      for (const line of ["One", "Two"]) {
+        const now = yield* fs.readFileString(mate.at);
+        yield* fs.writeFileString(
+          mate.at,
+          now.replace(
+            "</body>",
+            `<p class="absolute left-[40px] top-[400px]">${line}</p>\n</body>`,
+          ),
+        );
+        yield* Effect.sleep("1 second");
+      }
+      yield* mate.call("cA", "i1", "Bash", "command_execution", input, true);
+      yield* Effect.sleep("3 seconds");
+      const end = yield* fs.readFileString(mate.at);
+      assert.deepStrictEqual(
+        ["Hers", "One", "Two"].map((words) => end.split(`>${words}<`).length - 1),
+        [1, 1, 1],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  30_000,
+);

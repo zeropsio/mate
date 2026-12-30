@@ -2054,6 +2054,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               : writer!.conversation === undefined &&
                 step.seat === me &&
                 !("by" in one && one.by !== undefined);
+          const standing = yield* idTextOf(there, record.folder[there]);
+          // A conversation's write in the design's folder is on the page as it saw it, or, edited
+          // where it stands (read and written back in place), on the folder's page before it,
+          // with what came there since: whichever needs fewer changes.
           const bases =
             was === undefined && writer !== undefined && person === undefined && aside === undefined
               ? [
@@ -2072,12 +2076,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                       )
                       .map(({ step }) => step),
                   ).file,
+                  standing,
                 ].flatMap((one) => (one === null ? [] : [one]))
               : yield* Effect.forEach(
                   on.filter(({ id }, _, all) => id !== null || all.every((one) => one.id === null)),
                   (held) => idTextOf(file, held),
                 );
-          const standing = yield* idTextOf(there, record.folder[there]);
           // A base short of ids for its elements is none: the write is said on the page as the
           // design holds it, with the design's ids (what its copy is given at its next put-in).
           const texts = basesNamed(there, bases, standing);
