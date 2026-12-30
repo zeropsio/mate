@@ -247,6 +247,8 @@ export interface Received {
   readonly in: string;
   /** Links the copy has and the computer does not take, with only files allowed there. */
   readonly links?: number;
+  /** Links this computer's system refused to make: Windows lets only an administrator or a developer. */
+  readonly unmade?: ReadonlyArray<string>;
 }
 
 /**
@@ -284,6 +286,7 @@ const lay = async (
     aside = `${CHANGED_HERE}/${stamp} ${n}`;
   }
   const kept: string[] = [];
+  const unmade = new Set<string>();
   const stands = new Map(brought);
   const old: Array<{ readonly to: string; readonly at: string }> = [];
   /** By its bytes and its time: one that came without its right to start is no change of the person's. */
@@ -355,10 +358,13 @@ const lay = async (
       let changing = false;
       const put = async (): Promise<boolean> => {
         if (head.link === undefined) return putWhereFree(staged, path);
-        // Windows lets only an administrator make one: the file it names is there by itself.
         return fs.symlink(head.link, path).then(
           () => true,
-          (error: NodeJS.ErrnoException) => error.code !== "EEXIST",
+          (error: NodeJS.ErrnoException) => {
+            if (error.code === "EPERM") unmade.add(to);
+            else if (error.code !== "EEXIST") throw error;
+            return unmade.has(to);
+          },
         );
       };
       // Somebody may save there again and again: each of theirs is kept.
@@ -374,6 +380,7 @@ const lay = async (
       if (!cut) stands.set(to, head);
     }
     if (!cut) for (const [to, head] of sent) stands.set(to, head);
+    for (const to of unmade) stands.delete(to);
     await fs.writeFile(`${list}.new`, JSON.stringify([...stands.values()]));
     await fs.rename(`${list}.new`, list);
     if (cut) throw new FilesCut("The copy was stopped, so only a part of it is there. Copy again.");
@@ -384,7 +391,7 @@ const lay = async (
       if (mine !== undefined && !(await asBrought(to, at, mine))) await keep(at, to);
     }
   }
-  return { kept, in: aside };
+  return { kept, in: aside, ...(unmade.size === 0 ? {} : { unmade: [...unmade] }) };
 };
 
 /** Copies take their places one after another. */

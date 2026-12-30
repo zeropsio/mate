@@ -331,6 +331,7 @@ const copy = async (target: Target): Promise<number> => {
     kept = [],
     in: aside,
     links = 0,
+    unmade = [],
   } = JSON.parse((await readAll(answered)).toString("utf8")) as Partial<Received>;
   session.close();
   console.log(
@@ -339,6 +340,13 @@ const copy = async (target: Target): Promise<number> => {
   if (links > 0) {
     console.log(
       `${links} ${links === 1 ? "link was" : "links were"} left out: with only files allowed there, the computer takes none.`,
+    );
+  }
+  if (unmade.length > 0) {
+    const names = unmade.slice(0, 20).join(", ");
+    const more = unmade.length > 20 ? ` and ${unmade.length - 20} more` : "";
+    console.log(
+      `Links the computer's system did not let the copy make, so they are missing there: ${names}${more}`,
     );
   }
   if (kept.length > 0) {

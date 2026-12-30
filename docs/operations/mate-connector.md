@@ -125,7 +125,8 @@ because a Mate's container cannot build it.
   the computer in their way is moved to `Changed here/<folder> <time>` in the Mate's folder, and the Mate is told. What
   stands in the way is taken out of it first and looked at there, and nothing is put over a file (`whole.ts`). A copy
   whose place changed after it was planned replaces nothing and asks for another. `computer get` leaves a file saved in
-  the Mate meanwhile and puts the computer's beside it. A file cut or rewritten while it is read fails the transfer; one that only grew comes as long as it was.
+  the Mate meanwhile and puts the computer's beside it. A link the computer's system refuses to make (Windows makes one only
+  for an administrator or a developer) is named to the Mate and tried again with the next copy. A file cut or rewritten while it is read fails the transfer; one that only grew comes as long as it was.
 - **A folder of the Mate has a copy of its own** on each computer. The first to use a name has it; another folder of that name gets a
   short id after it (`copyName.ts`).
 - **An app that runs is quit only when the Mate opened it itself**, from a build in its folder, and nobody took it over.

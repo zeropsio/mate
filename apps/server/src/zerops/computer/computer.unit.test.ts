@@ -5,7 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeStream from "node:stream";
 
-import { expect, it } from "@effect/vitest";
+import { expect, it, vi } from "@effect/vitest";
 import type { ZeropsComputerAct } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -299,6 +299,31 @@ it("YC-COPYMEANWHILE: A file saved on the computer while a copy is on its way st
     expect(NodeFS.readFileSync(NodePath.join(folder, third.in, "a.txt"), "utf8")).toBe(
       "more of theirs",
     );
+  }));
+
+// witness: apps/server/src/zerops/computer/host/files.ts | if (error.code === "EPERM") unmade.add(to); → if (error.code === "EPERM") return true;
+it("YC-LINKUNMADE: A link the computer's system refuses to make is told and tried again with the next copy, any other failure fails the copy; breaks: the Mate is told a copy is whole and the build there does not find the link", () =>
+  withFolder(async (folder) => {
+    const link: FileHead = { to: "current", size: 0, at: 5_000, mode: 0o777, link: "v1" };
+    const copy = () =>
+      receive(
+        folder,
+        "app",
+        NodeStream.Readable.from([headLine(link), headLine({ last: true, all: [link] })]),
+      );
+    const refusing = (code: string) =>
+      vi
+        .spyOn(NodeFS.promises, "symlink")
+        .mockRejectedValueOnce(Object.assign(new Error(code), { code }));
+    refusing("EPERM");
+    expect((await copy()).unmade).toEqual(["current"]);
+    expect(await plan(folder, "app", [link])).toEqual(["current"]);
+    refusing("ENOSPC");
+    expect(await copy().catch((error: Error) => error.message)).toBe("ENOSPC");
+    vi.restoreAllMocks();
+    expect((await copy()).unmade).toBeUndefined();
+    expect(NodeFS.readlinkSync(NodePath.join(folder, "app", "current"))).toBe("v1");
+    expect(await plan(folder, "app", [link])).toEqual([]);
   }));
 
 // witness: apps/server/src/zerops/computer/host/files.ts | return there.digest("hex") === went; → return true;
