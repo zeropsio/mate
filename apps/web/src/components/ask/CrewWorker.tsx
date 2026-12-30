@@ -14,8 +14,10 @@ import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerop
 import { CREW_TASK_WORDS, CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { ChevronDownIcon } from "lucide-react";
+import type { Parents, Root } from "mdast";
 import { type ReactNode, type SetStateAction, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import type { Plugin } from "unified";
 import { create } from "zustand";
 
 import { cn } from "~/lib/utils";
@@ -717,6 +719,30 @@ export function CrewPresses({
   );
 }
 
+const questionMarkdown: Plugin<[], Root> = () => (tree, file) => {
+  const source = file.toString();
+  function keepInline(parent: Parents) {
+    parent.children.forEach((node, index) => {
+      switch (node.type) {
+        case "paragraph":
+        case "strong":
+        case "emphasis":
+          return keepInline(node);
+        case "text":
+        case "inlineCode":
+        case "break":
+          return;
+        default:
+          parent.children[index] = {
+            type: "text",
+            value: source.slice(node.position?.start.offset, node.position?.end.offset),
+          };
+      }
+    });
+  }
+  keepInline(tree);
+};
+
 /**
  * The reader's part of the card while something of the crew waits on them: how its run ended,
  * where it did, then one block in the attention wash (the failed wash where the crew broke), set
@@ -771,12 +797,7 @@ export function CrewTurn({
               </p>
               {notice.about === undefined ? null : crew.reply?.kind === "answer" ? (
                 <div className="line-clamp-4 min-w-0 text-body text-pretty text-foreground">
-                  <ReactMarkdown
-                    allowedElements={["strong", "em", "code", "br", "p"]}
-                    unwrapDisallowed
-                  >
-                    {notice.about}
-                  </ReactMarkdown>
+                  <ReactMarkdown remarkPlugins={[questionMarkdown]}>{notice.about}</ReactMarkdown>
                 </div>
               ) : (
                 <p className="line-clamp-4 min-w-0 text-body text-pretty text-foreground">

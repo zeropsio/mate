@@ -60,9 +60,14 @@ const surfaces = (card: Parameters<typeof stillCrew>[0]) => {
 };
 
 // witness: apps/web/src/components/ask/CrewWorker.tsx | crew.reply?.kind === "answer" → crew.reply?.kind === "tell"
-it("AK-QUESTIONEMPHASIS: A crew card renders emphasis in the question and keeps its action heading plain; breaks: the reader sees Markdown punctuation around the words to decide on", () => {
+it("AK-QUESTIONEMPHASIS: A crew card renders question emphasis, preserves link destinations and choice numbers, and keeps its action heading plain; breaks: the reader cannot tell which endpoint or numbered choice to use", () => {
   const crew = stillCrew({ run: run("choice") }, FRAME)!;
-  const notice = { ...crew.notice!, words: "**Answer**", about: "Keep **the old copy**?" };
+  const notice = {
+    ...crew.notice!,
+    words: "**Answer**",
+    about:
+      "Keep **the old copy**? Use [this endpoint](https://example.test/v2)?\n\n1. Keep\n2. Replace",
+  };
   const html = renderToStaticMarkup(
     <Popover>
       <CrewAtTask
@@ -75,6 +80,9 @@ it("AK-QUESTIONEMPHASIS: A crew card renders emphasis in the question and keeps 
   );
   expect(html).toContain("**Answer**");
   expect(html).toContain("Keep <strong>the old copy</strong>?");
+  expect(html).toContain("Use [this endpoint](https://example.test/v2)?");
+  expect(html).toContain("1. Keep");
+  expect(html).toContain("2. Replace");
 });
 
 // witness: apps/web/src/components/ask/CrewChangeSheet.tsx |           {pressRefused(refused)} →           {null}
