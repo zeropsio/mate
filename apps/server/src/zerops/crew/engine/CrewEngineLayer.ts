@@ -2049,10 +2049,12 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
     /** The leases the Mate's conversations are bound to on `branch`, each alias once. */
     const mateCopies: CrewFront["mateCopies"] = (branch) =>
-      Effect.map(engine.leases, ({ leases }) => [
+      Effect.map(engine.conversations, ({ views }) => [
         ...new Set(
-          leases.flatMap(({ conversationId, lease }) =>
-            lease.branch === branch && !isCrewmateConversation(conversationId) ? [lease.alias] : [],
+          views.flatMap(({ conversationId, leases }) =>
+            isCrewmateConversation(conversationId)
+              ? []
+              : leases.flatMap((lease) => (lease.branch === branch ? [lease.alias] : [])),
           ),
         ),
       ]);

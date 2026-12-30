@@ -129,11 +129,7 @@ it.effect(
             complete: true,
             views: [{ conversationId, activeRun: null, hasLiveHelpers: true, leases }],
           }),
-          leases: Effect.succeed({
-            complete: true,
-            leases: leases.map((lease) => ({ conversationId, lease })),
-          }),
-        } as unknown as Pick<MateEngineService, "conversations" | "leases">;
+        } as unknown as Pick<MateEngineService, "conversations">;
         return inventoryWritersOf(engine, Effect.succeed([]));
       };
       const single = yield* writersFor(chatLeases.slice(0, 1));
@@ -145,6 +141,28 @@ it.effect(
         held,
         { ...other, holder: { conversationId } },
       ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/engineOverview.ts | view.leases.flatMap((lease): ReadonlyArray<InventoryBinding> => → (view.archived ? [] : view.leases).flatMap((lease): ReadonlyArray<InventoryBinding> =>
+it.effect(
+  "HI-LISTED: The list of chats alone says which chat holds a copy, an archived chat's too; breaks: every report of the copies loads each chat's record for what the list already holds",
+  () =>
+    Effect.gen(function* () {
+      const { repo, alias, branch } = lease;
+      const leases = [{ alias, pool: "devpool", repo, branch }];
+      const engine = {
+        conversations: Effect.succeed({
+          complete: true,
+          views: [
+            { conversationId, archived: true, activeRun: null, hasLiveHelpers: false, leases },
+          ],
+        }),
+        // Every chat's record, unread: the report does not wait on it.
+        leases: Effect.succeed({ complete: false, leases: [] }),
+      } as unknown as Pick<MateEngineService, "conversations">;
+      const writers = yield* inventoryWritersOf(engine, Effect.succeed([]));
+      expect(writers?.bindings).toEqual(bindings);
     }),
 );
 
@@ -160,8 +178,7 @@ it.effect(
         };
         const engine = {
           conversations: Effect.succeed(conversations),
-          leases: Effect.succeed({ complete: true, leases: [] }),
-        } as unknown as Pick<MateEngineService, "conversations" | "leases">;
+        } as unknown as Pick<MateEngineService, "conversations">;
         const snapshot = {
           run: { state, ...(draft === undefined ? {} : { draft }) },
           crewmates: [
@@ -196,8 +213,7 @@ it.effect(
     Effect.gen(function* () {
       const engine = {
         conversations: Effect.succeed({ complete: true, views: [] }),
-        leases: Effect.succeed({ complete: true, leases: [] }),
-      } as unknown as Pick<MateEngineService, "conversations" | "leases">;
+      } as unknown as Pick<MateEngineService, "conversations">;
       const old = { ...crew, branch: "crew/builder" };
       const holderOf = (crewId: string, state: string) => {
         const snapshot = {

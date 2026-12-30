@@ -69,25 +69,22 @@ import type {
 const ENGINE_PROJECT_ID = ProjectId.make("mate-engine");
 
 export function inventoryWritersOf(
-  engine: Pick<MateEngineService, "conversations" | "leases">,
+  engine: Pick<MateEngineService, "conversations">,
   crewSnapshots: Effect.Effect<ReadonlyArray<CrewSnapshot>>,
 ): Effect.Effect<InventoryWriters | undefined> {
   return Effect.gen(function* () {
-    const [conversations, bindings, snapshots] = yield* Effect.all([
-      engine.conversations,
-      engine.leases,
-      crewSnapshots,
-    ]);
-    if (!conversations.complete || !bindings.complete) return undefined;
+    const [conversations, snapshots] = yield* Effect.all([engine.conversations, crewSnapshots]);
+    if (!conversations.complete) return undefined;
     const running = new Set(
       conversations.views.flatMap((view) => (view.activeRun === null ? [] : [view.conversationId])),
     );
     return {
-      bindings: bindings.leases.flatMap(
-        ({ conversationId, lease }): ReadonlyArray<InventoryBinding> =>
+      bindings: conversations.views.flatMap((view) =>
+        view.leases.flatMap((lease): ReadonlyArray<InventoryBinding> =>
           lease.branch === null
             ? []
-            : [{ alias: lease.alias, conversationId, branch: lease.branch }],
+            : [{ alias: lease.alias, conversationId: view.conversationId, branch: lease.branch }],
+        ),
       ),
       runs: conversations.views.flatMap((view) => {
         const live = running.has(view.conversationId);

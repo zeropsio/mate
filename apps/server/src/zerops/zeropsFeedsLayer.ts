@@ -444,10 +444,9 @@ const DesignsLive = Layer.unwrap(
     return DesignsModule.layer({
       of: conversationOfThread,
       branchOf: (conversation) =>
-        Effect.map(
-          engine.leases,
-          ({ leases }) =>
-            leases.find((held) => held.conversationId === conversation)?.lease.branch ?? null,
+        engine.conversation(ConversationId.make(conversation)).pipe(
+          Effect.map((view) => view?.leases[0]?.branch ?? null),
+          Effect.catchTags({ ViewUnreadable: () => Effect.succeed(null) }),
         ),
       archived: engine.changes.pipe(
         Stream.filterEffect((id) =>
