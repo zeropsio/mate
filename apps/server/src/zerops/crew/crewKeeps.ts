@@ -53,8 +53,6 @@ const IN_THE_WAY =
   '  elif [ -d "$p" ] && [ ! -L "$p" ]; then [ -n "$(git ls-files --others -- ":(literal)$p" | head -n 1)" ] || continue\n' +
   '  elif stands "$p"; then ! held "$to" "$p" || continue\n' +
   "  else continue; fi\n" +
-  // A merge writes only what the other side changed: a file this side stopped tracking stays.
-  '  [ -z "$base" ] || ! git diff --quiet "$base" "$to" -- ":(literal)$p" || continue\n' +
   "  printf '\\t%s\\n' \"$at\"\n";
 
 /**
@@ -66,11 +64,14 @@ export const wayClear = (
   to: string | ShellVariable,
   how: "move" | "merge" = "move",
 ): string =>
-  `( cd ${root(at)} && base= && names=$(mktemp) || exit 1\n` +
+  `( cd ${root(at)} && names=$(mktemp) || exit 1\n` +
   "  trap 'rm -f \"$names\"' EXIT\n" +
-  (how === "merge" ? `  base=$(git merge-base HEAD ${word(to)}) || base=\n` : "") +
-  `  git diff -z --name-only --no-renames --diff-filter=A HEAD ${word(to)} > "$names" || exit 1\n` +
-  `  taken=$(${eachPath(["to", "base"], IN_THE_WAY, [word(to), '"$base"'])} < "$names") || exit 1\n` +
+  (how === "merge"
+    ? `  git merge-tree --write-tree HEAD ${word(to)} > "$names" || [ "$?" = 1 ] || exit 1\n` +
+      '  read -r tree < "$names" || exit 1\n'
+    : `  tree=${word(to)}\n`) +
+  '  git diff -z --name-only --no-renames --diff-filter=A HEAD "$tree" > "$names" || exit 1\n' +
+  `  taken=$(${eachPath(["to"], IN_THE_WAY, ['"$tree"'])} < "$names") || exit 1\n` +
   '  [ -n "$taken" ] || exit 0\n' +
   "  printf 'error: The following untracked working tree files would be overwritten by merge:\\n%s\\nPlease move or remove them first.\\n' \"$(printf '%s\\n' \"$taken\" | sort -u)\" >&2; exit 1 )";
 
@@ -186,20 +187,25 @@ export const dropSaved = (seat: CrewSeat): string =>
 /** Where a check's files stand aside: beside the copy, so moving them takes no space. */
 const asideOf = (name: string): string => `.aside-${name}`;
 
+const KEEP_PATH = 'case "$p" in */*) mkdir -p -- "$kept/${p%/*}" ;; esac && mv -- "$p" "$kept/$p"';
+
 /**
  * Moves the files set aside in `$aside` back into the copy the script stands in, and the folder goes
- * once none is left; `$stuck` names the rest. With `$over` a file that took a name since is replaced.
+ * once none is left; `$stuck` names the rest. A check keeps its conflicting output in `$kept`.
  */
 const PUT_BACK = `stuck=$(${eachPath(
-  ["aside", "over"],
+  ["aside", "kept"],
   '  p=${p%/}; from="$aside/files/$p"\n' +
     '  stands "$from" || continue\n' +
+    '  parent=$p; while [ "${parent%/*}" != "$parent" ]; do\n' +
+    '    parent=${parent%/*}; if [ -L "$parent" ]; then printf \'%s\\n\' "$p"; continue 2; fi\n' +
+    "  done\n" +
     '  if stands "$p"; then\n' +
-    '    if [ -z "$over" ] && [ -f "$from" ] && [ ! -L "$from" ] && [ ! -L "$p" ] && cmp -s "$from" "$p" && { if [ -x "$from" ]; then [ -x "$p" ]; else [ ! -x "$p" ]; fi; }; then rm -f -- "$from"; continue; fi\n' +
-    '    if [ -z "$over" ] || [ -d "$p" ] || [ -d "$from" ]; then printf \'%s\\n\' "$p"; continue; fi\n' +
+    '    if [ -z "$kept" ] && [ -f "$from" ] && [ -f "$p" ] && [ ! -L "$from" ] && [ ! -L "$p" ] && cmp -s "$from" "$p" && { if [ -x "$from" ]; then [ -x "$p" ]; else [ ! -x "$p" ]; fi; }; then rm -f -- "$from"; continue; fi\n' +
+    `    if [ -z "$kept" ] || ! { ${KEEP_PATH}; }; then printf '%s\\n' "$p"; continue; fi\n` +
     "  fi\n" +
-    '  case "$p" in */*) mkdir -p -- "${p%/*}" ;; esac && mv -f -- "$from" "$p" || printf \'%s\\n\' "$p"\n',
-  ['"$aside"', '"$over"'],
+    '  case "$p" in */*) mkdir -p -- "${p%/*}" ;; esac && mv -n -- "$from" "$p" && ! stands "$from" || printf \'%s\\n\' "$p"\n',
+  ['"$aside"', '"$kept"'],
 )} < "$aside/list") || stuck=all\n[ -n "$stuck" ] || rm -rf "$aside"\n`;
 
 /** In a copy: puts back what a check that was killed left aside; a check still running keeps its own. */
@@ -209,7 +215,7 @@ const putBackLeft = (name: string): string =>
   '  check=$(cat "$aside/check" 2>/dev/null)\n' +
   '  if [ -n "$check" ] && kill -0 "$check" 2>/dev/null && { [ ! -e "/proc/$check/cmdline" ] || grep -q crew-check-exit "/proc/$check/cmdline"; }; then continue; fi\n' +
   '  [ -f "$aside/list" ] || { rm -rf "$aside"; continue; }\n' +
-  "  over=\n" +
+  "  kept=\n" +
   PUT_BACK +
   "done\n";
 
@@ -242,15 +248,18 @@ export const setUntrackedAside = (seat: CrewSeat, failed: string): string =>
     '  p=${p%/}; stands "$p" || continue\n' +
       '  case "$p" in */*) mkdir -p -- "$aside/files/${p%/*}" ;; esac && mv -- "$p" "$aside/files/$p" || exit 1\n',
     ['"$aside"'],
-  )} < "$aside/list" || { over=\n${PUT_BACK}${failed}; }\n` +
+  )} < "$aside/list" || { kept=\n${PUT_BACK}${failed}; }\n` +
   "fi\n";
 
 /** Leaves in `$rewrote` the tracked files that no longer hold the commit's content, one a line. */
 export const putUntrackedBack =
   'if [ -n "$aside" ]; then\n' +
   "  rewrote=$(git -c core.quotePath=false diff --name-only HEAD)\n" +
-  "  over=yes\n" +
+  '  kept=; if [ -s "$aside/list" ]; then\n' +
+  '    common=$(git rev-parse --path-format=absolute --git-common-dir) && kept=$(mktemp -d "$common/crew-check.XXXXXX") || kept=\n' +
+  "  fi\n" +
   PUT_BACK +
+  '  [ -z "$kept" ] || rmdir "$kept" 2>/dev/null || printf \'\\nThe check kept its output in %s.\\n\' "$kept" >> "$log"\n' +
   "fi\n";
 
 /**
@@ -322,6 +331,11 @@ export const takeDirectoryAway = (seat: CrewSeat, branch: string): string => {
     `cd ${directory} && ${git("integration", ["read-tree", shellVariable("under")])} && ${git("integration", ["add", "--ignore-removal", "."])} &&\n` +
     "  whole=$(git write-tree) || exit 1\n" +
     `if [ "$under" = "$save" ]; then\n${ALL_FITTED}fi\n` +
+    'git ls-files -z --others --directory --no-empty-directory > "$scratch/left" || exit 1\n' +
+    'if [ -s "$scratch/left" ]; then\n' +
+    `  kept=$(mktemp -d "$directory"/${shellQuote(`crew-left-${laneName(seat)}.XXXXXX`)}) || exit 1\n` +
+    `  ${eachPath(["kept"], `  p=\${p%/}; ${KEEP_PATH} || exit 1\n`, ['"$kept"'])} < "$scratch/left" || exit 1\n` +
+    "fi\n" +
     '[ "$whole" != "$(git rev-parse "$tip^{tree}")" ] || exit 0\n' +
     'set --; [ -z "$save" ] || [ "$under" = "$save" ] || set -- -p "$save"\n' +
     `commit=$(${git("integration", ["commit-tree", shellVariable("whole"), "-p", shellVariable("tip")])} "$@" -m 'crew: files left where a copy stood') && ${git("integration", ["update-ref", shellVariable("ref"), shellVariable("commit")])}\n` +

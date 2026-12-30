@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import { putUntrackedBack, wayClear } from "./crewKeeps.ts";
 import { attemptRef, removeCopy, SAVE_LINE } from "./CrewWorkspace.ts";
 
 // witness: apps/server/src/zerops/crew/CrewWorkspace.ts | `refs/t3/crew/${(input.run ?? "manual").replace(/[^A-Za-z0-9._-]/g, "-")}/ → `refs/t3/crew/${input.run ?? "manual"}/
@@ -21,6 +22,39 @@ it("CM66: The person's discard of a started task keeps its attempt under a ref n
 it("CM-SAVETEMP: Two sweeps on one service that write the crew's save at once each write through a temp file of their own, so neither moves the other's away and fails", () => {
   expect(SAVE_LINE).toContain('tmp=$(mktemp "$save.XXXXXX") || exit 1');
   expect(SAVE_LINE).not.toContain('"$save.tmp"');
+});
+
+// witness: apps/server/src/zerops/crew/crewKeeps.ts | how === "merge" → how === "move"
+it("CM-MERGETREE: A merge checks the paths that Git puts in renamed directories before it can overwrite ignored files", () => {
+  for (const at of ["integration", { lane: { crew: "one", handle: "writer" } }] as const) {
+    const merge = wayClear(at, "incoming", "merge");
+    const preview = merge.indexOf('git merge-tree --write-tree HEAD incoming > "$names"');
+    const tree = merge.indexOf('read -r tree < "$names"');
+    expect(preview).toBeGreaterThan(0);
+    expect(tree).toBeGreaterThan(preview);
+    expect(merge.indexOf('--diff-filter=A HEAD "$tree"')).toBeGreaterThan(tree);
+    expect(wayClear(at, "incoming")).not.toContain("merge-tree");
+  }
+});
+
+// witness: apps/server/src/zerops/crew/crewKeeps.ts | ! { ${KEEP_PATH}; } → ! stands "$p"
+it("CM-CHECKOUTPUT: A check keeps output that took an untracked file's name and reports where it put it", () => {
+  const kept = putUntrackedBack.indexOf('mv -- "$p" "$kept/$p"');
+  expect(kept).toBeGreaterThan(0);
+  expect(putUntrackedBack.indexOf('mv -n -- "$from" "$p"')).toBeGreaterThan(kept);
+  expect(putUntrackedBack).toContain('"$kept" >> "$log"');
+});
+
+// witness: apps/server/src/zerops/crew/crewKeeps.ts | --others --directory --no-empty-directory → --others --exclude-standard --directory --no-empty-directory
+it("CM-LEFTFILES: If a copy loses its Git link, recreation keeps ignored files outside the copy even when the save matches its tip", () => {
+  const removal = removeCopy({ crew: "one", handle: "writer" });
+  const left = removal.indexOf("git ls-files -z --others --directory --no-empty-directory");
+  const kept = removal.indexOf('mv -- "$p" "$kept/$p"');
+  expect(left).toBeGreaterThan(removal.indexOf("add --ignore-removal ."));
+  expect(removal.indexOf('"$directory"/crew-left-one-writer.XXXXXX')).toBeGreaterThan(left);
+  expect(kept).toBeGreaterThan(left);
+  expect(removal.indexOf('[ "$whole" !=')).toBeGreaterThan(kept);
+  expect(removal.indexOf("mv .crew/one-writer .crew/.gone-one-writer")).toBeGreaterThan(kept);
 });
 
 // witness: apps/server/src/zerops/crew/CrewWorkspace.ts | stopLaneProcesses(laneDirectory(seat)) + → "" +
