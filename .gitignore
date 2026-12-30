@@ -47,3 +47,6 @@ node_modules/
 .claude/worktrees/
 
 # Local gate evidence must not become part of its own lane diff.
+
+# Cut-out model weights for the photo editor trial: never in git.
+apps/web/public/photo-models/
