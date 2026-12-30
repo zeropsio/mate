@@ -66,7 +66,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   branches with one base read that base once. CI and `MATE_CHECK_MEMORY=off` read both trees every time.
   The check counts each path HQ's client reads beside HQ's stream
   the same way, so a part of a page that asks HQ by itself is refused.
-  The clone check uses literal design state ids to distinguish rows in the kit's state manifests.
+  The clone check uses literal design state ids to distinguish rows in the kit's state manifests,
+  and the names of a long list to tell one register from another.
 - `scripts/data-paths-ledger.json` lists each gesture's crossings (engineering rules §2) and
   `scripts/check-data-paths.ts` holds it: a line grows only with a decision id of its own, and a
   change that removes a crossing lowers its line. The gesture's T1 case (`case`) compares what the

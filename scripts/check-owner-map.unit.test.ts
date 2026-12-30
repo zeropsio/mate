@@ -128,6 +128,22 @@ it("GA33: Design state ids distinguish rows in the clone check so a new state ca
   ]);
 });
 
+// witness: scripts/check-owner-map.ts | if (names.length >= cloneTokens / 4) names.forEach(preserve); → if (names.length < cloneTokens / 4) names.forEach(preserve);
+it("GA-REGISTERS: Two long lists of different names are no clone, while a copied list is; breaks: one more name in a register is refused because another register is as long", () => {
+  const list = (prefix: string) =>
+    `register([${Array.from({ length: 90 }, (_, index) => `${prefix}${index}`).join(", ")}]);`;
+  const sources = new Map([
+    [place, list("family")],
+    [project, list("call")],
+  ]);
+  expect(checkOwnerMap(inspectOwnerMap([], sources, []), empty)).toEqual([]);
+
+  sources.set(project, list("family"));
+  expect(checkOwnerMap(inspectOwnerMap([], sources, []), empty)).toEqual([
+    expect.stringContaining("Cross-file clone"),
+  ]);
+});
+
 // witness: scripts/check-owner-map.ts | if (finding.count > countFor(baseline[kind], key)) → if (finding.count >= countFor(baseline[kind], key))
 it("GA27: A ledgered clone keeps its allowance when one copy moves to another file", () => {
   const inspected = inspectOwnerMap([], copy, []);
