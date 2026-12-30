@@ -1,6 +1,6 @@
 /**
  * What the Mate may do on a connected computer, where the Mate knows levels: one row with what its
- * person allows, and Change that opens the boxes (`LevelRows`). Less takes effect at once. More is
+ * person allows, and Change that opens the boxes (`LevelRows`), then for how long (`LoanRow`). Less takes effect at once. More is
  * allowed on that computer only: its person pastes the line there and presses Return, so a tick here
  * opens the line and changes nothing else. The page draws the level the computer reports, never the
  * one just pressed.
@@ -20,7 +20,7 @@ import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { SpinnerOver } from "../ui/spinner";
 import { Text } from "../ui/text";
-import { type ComputerLevel, computerLevelOf, levelsOn } from "./computer.logic";
+import { type Allowing, type ComputerLevel, computerLevelOf, levelsOn } from "./computer.logic";
 import { ConnectSteps, type Others, OthersRow, YOURS } from "./ZeropsComputerConnect";
 import {
   AppsRow,
@@ -30,9 +30,10 @@ import {
   useComputerPress,
 } from "./ZeropsComputerDetail";
 import { LEVEL_TITLE, LevelRows } from "./ZeropsComputerLevels";
+import { type LoanOpened, LoanRow } from "./ZeropsComputerLoan";
 
-/** The line to paste for a level; without one it only connects again, with what is allowed there. */
-export type LinesFor = (level?: ComputerLevel) => ComputerLines | undefined;
+/** The line to paste for what the person allows; without that it only connects again, with what holds there. */
+export type LinesFor = (allowing?: Allowing) => ComputerLines | undefined;
 
 /** The levels up to this one, in one line: "Exchange files · use your programs, files and accounts". */
 const allOf = (system: ComputerSystem, level: ComputerLevel): string =>
@@ -72,7 +73,13 @@ export function MayDo({
   readonly linesFor: LinesFor;
   readonly onAct: ComputerAct;
   /** As a press left it: its boxes open, or more ticked and the line for it shown. */
-  readonly opened?: { readonly changing?: boolean; readonly raising?: ComputerLevel } | undefined;
+  readonly opened?:
+    | {
+        readonly changing?: boolean;
+        readonly raising?: ComputerLevel;
+        readonly lending?: LoanOpened;
+      }
+    | undefined;
 }) {
   const { allowed, apps, appsOffUnkept, name, system } = one.computer;
   const may = computerLevelOf(one.computer);
@@ -233,8 +240,15 @@ export function MayDo({
           <Text className="block px-2.5 pt-2" render={<p />} variant="remark">
             {`Allow it on ${name} itself. Until then ${level === "files" ? "it only exchanges files" : "nothing changes"}.`}
           </Text>
-          <ConnectSteps again={name} asks lines={linesFor(raising)} system={system} />
+          <ConnectSteps again={name} asks lines={linesFor({ level: raising })} system={system} />
         </Fold>
+        <LoanRow
+          linesFor={linesFor}
+          mateName={mateName}
+          onAct={onAct}
+          one={one}
+          opened={opened?.lending}
+        />
         <OthersRow
           filesOnly={level === "files" && raising === undefined}
           mateName={mateName}

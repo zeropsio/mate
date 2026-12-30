@@ -1,6 +1,6 @@
 # Installs the Zerops Mate Connector, which lets your Mate use this Windows PC as far as you allow. Mate
 # shows the whole line to paste in PowerShell, with what you chose there at its end:
-#   $MateLine = '<project>', '<host>', '<files|programs>', '<Mate>', '<code>'; irm https://mate.zerops.io/computer.ps1 | iex
+#   $MateLine = '<project>', '<host>', '<files|programs>', '<Mate>', '<code>', 'for=<this-work|always>'; irm https://mate.zerops.io/computer.ps1 | iex
 # A Mate that is not updated yet shows a line that passes the same words as arguments.
 #
 # It starts the connector, which asks your Mate to let this PC in: Mate shows it with the same code as
@@ -11,7 +11,7 @@
 if ($args) { $MateLine = $args }
 # A block of its own keeps these variables and functions out of the person's PowerShell window.
 & {
-[string]$Project, [string]$Mate, [string]$Level, [string]$Who, [string]$Code = $MateLine
+[string]$Project, [string]$Mate, [string]$Level, [string]$Who, [string]$Code, [string]$Lends = $MateLine
 if (-not $Mate) { $Mate = 'zcp' }
 $ErrorActionPreference = 'Stop'
 # From where Zerops' downloads are, not from the Mate: what holds a Mate to what you allow is never the Mate's.
@@ -70,6 +70,7 @@ try {
   $words = @($Project, $Mate)
   if ($Level) { $words += $Level; if ($Who) { $words += $Who } }
   if ($Code) { $words += $Code }
+  if ($Lends) { $words += $Lends }
   # It says itself why nothing was set up; its exit code stays in $LASTEXITCODE.
   Invoke-Program { & $node $program connect @words }
 } finally {

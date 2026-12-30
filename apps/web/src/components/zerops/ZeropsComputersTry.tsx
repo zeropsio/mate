@@ -19,10 +19,17 @@ export interface ComputersTried extends Omit<ComputersPageProps, "onAct"> {
 }
 
 /** What a computer says of itself after a press, as its program would. */
-function after(act: ComputerPress, now: number): Partial<PersonsComputer> {
+function after(
+  act: ComputerPress,
+  now: number,
+  { loan }: PersonsComputer,
+): Partial<PersonsComputer> {
   if (act.kind === "stop-all") return { stopped: now };
   if (act.kind === "go-on") return { stopped: undefined };
   if (act.kind === "files-only") return { level: "files", apps: "none", allowed: undefined };
+  if (act.kind === "lend-less") {
+    return { loan: { ...loan, kind: "work", before: undefined, at: now, until: now + 86_400_000 } };
+  }
   return act.kind === "apps" ? { apps: act.on ? "on" : "off" } : {};
 }
 
@@ -58,8 +65,10 @@ export function ComputersTry(page: ComputersTried) {
               ? {
                   ...one,
                   ...(act.kind === "move" ? { moves: undefined } : {}),
-                  ...(["apps", "go-on", "move"].includes(act.kind) ? {} : { runs: [] }),
-                  computer: { ...one.computer, ...after(act, page.now) },
+                  ...(["apps", "go-on", "move", "lend-less"].includes(act.kind)
+                    ? {}
+                    : { runs: [] }),
+                  computer: { ...one.computer, ...after(act, page.now, one.computer) },
                 }
               : one,
           ),

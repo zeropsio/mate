@@ -10,6 +10,7 @@ import type {
   ComputerView,
 } from "@t3tools/client-runtime/zerops/computers";
 import { idWhereNamedAlike } from "@t3tools/shared/computerNames";
+import { clockWords, type HourClock, sameDay } from "@t3tools/shared/dateWords";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 
 /**
@@ -63,6 +64,26 @@ export function computerLevelOf({ level = "before", apps }: ComputerView["comput
   return level === "files" || level === "before" ? level : "unknown";
 }
 
+/** For how long a person lends a computer: until the Mate's work there is over, or always. */
+export type HowLong = "work" | "always";
+const HOW_LONG_WORD: Record<HowLong, string> = { work: "for=this-work", always: "for=always" };
+
+/** What a person allows, as the line says it to the computer. */
+export interface Allowing {
+  readonly level?: ComputerLevel | undefined;
+  readonly howLong?: HowLong | undefined;
+}
+
+/** When a loan ends or ended: "14:20" today, "tomorrow 14:20", "yesterday 14:20", else with its date. */
+export function whenWords(at: number, now: number, clock: HourClock): string {
+  const day = 86_400_000;
+  const time = clockWords(at, "time", clock);
+  if (sameDay(at, now)) return time;
+  if (sameDay(at - day, now)) return `tomorrow ${time}`;
+  if (sameDay(at + day, now)) return `yesterday ${time}`;
+  return clockWords(at, "dayTime", clock);
+}
+
 /** Where the connecting line comes from and whose Mate it is for. */
 export interface LineFrom {
   /** Where this page itself was loaded from: the program on the computer comes from there too. */
@@ -86,14 +107,14 @@ const WHO = /^[\p{L}\p{N}][\p{L}\p{N} ().,_-]{0,79}$/u;
 
 /**
  * The line to paste, put together here, so what a person allows is what this page showed them and never
- * a Mate's own words. `level` is what the computer will ask them about; without one it keeps what it
- * has. `word` is what a computer the Mate doesn't know yet asks with, at the Mate's address. No line
+ * a Mate's own words. `allowing` is what the computer will ask them about; what it leaves out stays as
+ * it is there. `word` is what a computer the Mate doesn't know yet asks with, at the Mate's address. No line
  * where the Mate names another project than the page's, or anything a shell could read.
  */
 export function connectLines(
   mates: ComputerLines,
   { origin, projectId, mateName, projectName, mateAddress = "" }: LineFrom,
-  level?: ComputerLevel,
+  { level, howLong }: Allowing = {},
   word?: string,
 ): ComputerLines | undefined {
   const [, project, host = "zcp"] = MATES_LINE.exec(mates.mac) ?? [];
@@ -101,10 +122,12 @@ export function connectLines(
   if (word !== undefined && !(WORD.test(word) && MATE_ADDRESS.test(mateAddress))) return undefined;
   const whole = projectName === undefined ? mateName : `${mateName} (project ${projectName})`;
   const named = [whole, mateName].find((who) => WHO.test(who));
-  // The word stands last, so what is not said before it is said empty.
+  // What is not said before the word and for how long is said empty.
   const given = [level ?? "''", named === undefined || level === undefined ? "''" : `'${named}'`];
-  while (word === undefined && given.at(-1) === "''") given.pop();
+  if (word === undefined && howLong === undefined) while (given.at(-1) === "''") given.pop();
   if (word !== undefined) given.push(`'${mateAddress.replace(/\/+$/u, "")}/${word}'`);
+  // Last: a setup script from before it leaves it out, and the computer then asks for how long.
+  if (howLong !== undefined) given.push(HOW_LONG_WORD[howLong]);
   const allows = given.map((one) => ` ${one}`).join("");
   const elsewhere = origin !== DEFAULT_HOSTED_APP_URL;
   const unix = `curl -fsSL ${origin}/computer.sh | ${elsewhere ? `MATE_FROM=${origin} ` : ""}sh -s -- ${project} ${host}${allows}`;

@@ -49,6 +49,7 @@ import {
   type ComputerActed,
   type ComputerLevel,
   connectLines,
+  type HowLong,
   computerLevelOf,
   levelsOn,
   type LineFrom,
@@ -56,7 +57,8 @@ import {
 } from "./computer.logic";
 import { type AskPresses, AskRows, ComingRows } from "./ZeropsComputerAsks";
 import { ConnectSteps, type Others, OthersRow } from "./ZeropsComputerConnect";
-import { type ComputerPurpose, LevelRows, PurposeChoice } from "./ZeropsComputerLevels";
+import { LevelRows } from "./ZeropsComputerLevels";
+import { HowLongChoice, type LoanOpened } from "./ZeropsComputerLoan";
 import { type LinesFor, MayDo } from "./ZeropsComputerMay";
 import {
   CanDo,
@@ -88,9 +90,13 @@ export interface ComputersPageProps {
   readonly opened?: {
     readonly computer?: string;
     readonly connecting?: boolean;
-    readonly purpose?: ComputerPurpose;
     readonly level?: ComputerLevel;
-    readonly may?: { readonly changing?: boolean; readonly raising?: ComputerLevel };
+    readonly howLong?: HowLong;
+    readonly may?: {
+      readonly changing?: boolean;
+      readonly raising?: ComputerLevel;
+      readonly lending?: LoanOpened;
+    };
   };
 }
 
@@ -242,6 +248,7 @@ function Glance({ one }: { readonly one: ComputerView }) {
       </StateWord>
     );
   }
+  if (one.computer.loan?.over !== undefined) return <StateWord tone="neutral">Over</StateWord>;
   if (one.app !== undefined) {
     return <StateWord pulse tone="info">{`${appPlainName(one.app)} open`}</StateWord>;
   }
@@ -321,10 +328,8 @@ function Computers({
   const [picked, setPicked] = useState(opened?.computer);
   const [connecting, setConnecting] = useState(opened?.connecting === true);
   const [system, setSystem] = useState(firstSystem);
-  const [purpose, setPurpose] = useState(opened?.purpose);
-  const [ticked, setTicked] = useState<ComputerLevel>(
-    opened?.level ?? (opened?.purpose === "files" ? "files" : "programs"),
-  );
+  const [ticked, setTicked] = useState<ComputerLevel>(opened?.level ?? "files");
+  const [howLong, setHowLong] = useState(opened?.howLong);
   // Let in, and on its way here; another that asks then is one to decide about.
   const [letIn, setLetIn] = useState(false);
   const shown = shownComputer(computers, picked);
@@ -337,7 +342,12 @@ function Computers({
     const before = new Set(seen.split("\n"));
     const arrived = computers.find((one) => !before.has(one.id));
     setSeen(ids);
-    if (arrived !== undefined) setLetIn(false);
+    if (arrived !== undefined) {
+      setLetIn(false);
+      // What was chosen was for this one: the next starts with nothing chosen.
+      setTicked("files");
+      setHowLong(undefined);
+    }
     if (arrived !== undefined && connecting) {
       setConnecting(false);
       setPicked(arrived.id);
@@ -350,8 +360,8 @@ function Computers({
   // A Mate from before levels has its own line and its own words for what it can do.
   const levels = view.levels === true;
   const { entry } = view;
-  const linesFor: LinesFor = (allowed) =>
-    levels ? connectLines(connect, { ...lineFrom, mateName }, allowed, entry?.word) : connect;
+  const linesFor: LinesFor = (allowing) =>
+    levels ? connectLines(connect, { ...lineFrom, mateName }, allowing, entry?.word) : connect;
   // Apps ticked for a Mac are none on another system.
   const level = levelsOn(system).includes(ticked) ? ticked : "programs";
   const asks = entry?.asks.filter((ask) => ask.in !== true) ?? [];
@@ -381,8 +391,8 @@ function Computers({
         }}
       />
     );
-  // The step it stands in is drawn once the person said what for.
-  const inSteps = (invites || connecting) && purpose !== undefined;
+  // The step it stands in is drawn once the person said for how long.
+  const inSteps = (invites || connecting) && howLong !== undefined;
   // One let in before these steps were opened is no part of them.
   const comesInSteps = inSteps && letIn;
   const open = () => {
@@ -409,53 +419,34 @@ function Computers({
       <ConnectSteps
         code={{ asking, letIn, coming: comesInSteps ? coming : undefined }}
         choice={{
-          what: {
-            title: `What should ${mateName} do there?`,
+          may: {
+            title: `What may ${mateName} use?`,
             rows: (
-              <PurposeChoice
-                mateName={mateName}
-                onPurpose={(next) => {
-                  setPurpose(next);
-                  setTicked(next === "files" ? "files" : "programs");
-                }}
-                purpose={purpose}
-              />
+              <>
+                <LevelRows
+                  level={level}
+                  mateName={mateName}
+                  onLevel={setTicked}
+                  system={system}
+                  tight
+                />
+                <OthersRow filesOnly={level === "files"} mateName={mateName} others={others} />
+              </>
             ),
+            note:
+              level === "files" ? (
+                <Text render={<p />} variant="remark">
+                  Or drop files into the chat: that needs no setup.
+                </Text>
+              ) : undefined,
           },
-          note:
-            purpose === "files" ? (
-              <Text render={<p />} variant="remark">
-                Or drop files into the chat: that needs no setup.
-              </Text>
-            ) : undefined,
-          may:
-            purpose === undefined
-              ? undefined
-              : {
-                  title: `Choose what ${mateName} may do`,
-                  rows: (
-                    <>
-                      <LevelRows
-                        level={level}
-                        mateName={mateName}
-                        onLevel={(next) => {
-                          setTicked(next);
-                          if (next === "files") setPurpose("files");
-                          else if (purpose === "files") setPurpose("beside");
-                        }}
-                        system={system}
-                        tight
-                      />
-                      <OthersRow
-                        filesOnly={level === "files"}
-                        mateName={mateName}
-                        others={others}
-                      />
-                    </>
-                  ),
-                },
+          howLong: {
+            title: "For how long?",
+            rows: <HowLongChoice howLong={howLong} mateName={mateName} onHowLong={setHowLong} />,
+          },
+          made: howLong !== undefined,
         }}
-        lines={linesFor(level)}
+        lines={linesFor({ level, howLong })}
         onSystem={setSystem}
         system={system}
       />

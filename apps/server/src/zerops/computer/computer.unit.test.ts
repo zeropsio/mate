@@ -145,7 +145,7 @@ it("YC-SLOWLINE: A link is given up only when no byte came since the last two qu
   expect([1, 2, 3, 4, 4, 5, 5, 5].map(silent)).toEqual([...Array(7).fill(false), true]);
 });
 
-// witness: apps/server/src/zerops/computer/host/runs.ts | if (endedIn(file)) return → if (id === "") return
+// witness: apps/server/src/zerops/computer/host/runs.ts | if (endedIn(file)) { → if (id === "") {
 it("YC-RUNKEPT: What a finished run said is there after the program starts again, and what was cut off is not; breaks: a render ends while the Mate updates and its result is gone", () =>
   withFolder(async (dir) => {
     const said = Buffer.concat([

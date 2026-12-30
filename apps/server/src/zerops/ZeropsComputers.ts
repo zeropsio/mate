@@ -180,7 +180,6 @@ export const computersState = (
   unreadable: kept.unreadable,
   stops: true,
   levels: true,
-  loans: true,
   ...(entry === undefined ? {} : { entry }),
 });
 

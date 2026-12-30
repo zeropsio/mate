@@ -9,6 +9,7 @@ import {
   sameLine,
   computerLevelOf,
   makeWindowInput,
+  whenWords,
   shownComputer,
   type ComputerActed,
   type WindowRefusal,
@@ -172,7 +173,7 @@ const hosted = {
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | if (project === undefined || project !== projectId || !ORIGIN.test(origin)) return undefined; → if (project === undefined) return undefined;
 it("MN-LINE: The line to paste is put together by the page: its own address, the page's project and the level ticked, and there is none where the Mate names another project; breaks: a Mate's own words reach the person's terminal, or a computer is connected to someone else's project", () => {
-  expect(connectLines(matesOwn, hosted, "files")).toEqual({
+  expect(connectLines(matesOwn, hosted, { level: "files" })).toEqual({
     mac: "curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- Rw4yXuCE zcp files 'Juno (project juno-shop)'",
     linux:
       "curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- Rw4yXuCE zcp files 'Juno (project juno-shop)'",
@@ -184,45 +185,77 @@ it("MN-LINE: The line to paste is put together by the page: its own address, the
     "curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- Rw4yXuCE zcp",
   );
   // A page from another address has the program come from there too.
-  const near = connectLines(matesOwn, { ...hosted, origin: "http://localhost:5173" }, "apps");
+  const near = connectLines(
+    matesOwn,
+    { ...hosted, origin: "http://localhost:5173" },
+    { level: "apps" },
+  );
   expect(near?.mac).toContain(
     "http://localhost:5173/computer.sh | MATE_FROM=http://localhost:5173 sh",
   );
   expect(near?.windows).toMatch(/^\$env:MATE_FROM='http:\/\/localhost:5173'; \$MateLine = /u);
-  expect(connectLines(matesOwn, { ...hosted, projectId: "another" }, "files")).toBeUndefined();
-  expect(connectLines(matesOwn, { ...hosted, projectId: undefined }, "files")).toBeUndefined();
   expect(
-    connectLines({ ...matesOwn, mac: `${matesOwn.mac}; date` }, hosted, "files"),
+    connectLines(matesOwn, { ...hosted, projectId: "another" }, { level: "files" }),
+  ).toBeUndefined();
+  expect(
+    connectLines(matesOwn, { ...hosted, projectId: undefined }, { level: "files" }),
+  ).toBeUndefined();
+  expect(
+    connectLines({ ...matesOwn, mac: `${matesOwn.mac}; date` }, hosted, { level: "files" }),
   ).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | given = [level ?? "''", → given = [level ?? "",
-it("MN-COMPUTERLINE: The word a new computer asks with stands last in the line, behind the level and the name in their places, and there is no line where the Mate's address can't be told; breaks: the computer takes the word for a level, or its line ends in a refusal the page could have spared", () => {
+it("MN-COMPUTERLINE: The word a new computer asks with stands in the line behind the level and the name in their places, and there is no line where the Mate's address can't be told; breaks: the computer takes the word for a level, or its line ends in a refusal the page could have spared", () => {
   const word = "Zk3vQ8mT1xYb6Rc9LpW2dA";
   const at = { ...hosted, mateAddress: "https://juno.example.com/mate/" };
   const asks = `'https://juno.example.com/mate/${word}'`;
-  const whole = connectLines(matesOwn, at, "files", word);
+  const whole = connectLines(matesOwn, at, { level: "files" }, word);
   expect(whole?.mac).toMatch(new RegExp(` zcp files 'Juno \\(project juno-shop\\)' ${asks}$`, "u"));
   expect(whole?.windows).toContain(` 'zcp', 'files', 'Juno (project juno-shop)', ${asks}; irm `);
   expect(connectLines(matesOwn, at, undefined, word)?.linux).toContain(` zcp '' '' ${asks}`);
-  const nameless = connectLines(matesOwn, { ...at, mateName: "Ju'no" }, "apps", word);
+  const nameless = connectLines(matesOwn, { ...at, mateName: "Ju'no" }, { level: "apps" }, word);
   expect(nameless?.mac).toContain(` zcp apps '' ${asks}`);
-  expect(connectLines(matesOwn, hosted, "files", word)).toBeUndefined();
-  expect(connectLines(matesOwn, at, "files", "x'; date #aaaaaaaaaa")).toBeUndefined();
+  expect(connectLines(matesOwn, hosted, { level: "files" }, word)).toBeUndefined();
+  expect(connectLines(matesOwn, at, { level: "files" }, "x'; date #aaaaaaaaaa")).toBeUndefined();
   // The word changes by itself; what the person copied is still the line shown.
-  const later = connectLines(matesOwn, at, "files", "another-word-0123456789");
+  const later = connectLines(matesOwn, at, { level: "files" }, "another-word-0123456789");
   expect(sameLine(whole?.mac ?? "", later?.mac ?? "")).toBe(true);
   expect(sameLine(whole?.windows ?? "", later?.windows ?? "")).toBe(true);
-  expect(sameLine(whole?.mac ?? "", connectLines(matesOwn, at, "apps", word)?.mac ?? "")).toBe(
-    false,
-  );
+  expect(
+    sameLine(whole?.mac ?? "", connectLines(matesOwn, at, { level: "apps" }, word)?.mac ?? ""),
+  ).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | if (howLong !== undefined) given.push(HOW_LONG_WORD[howLong]); → given.push(HOW_LONG_WORD[howLong ?? "always"]);
+it("MN-LINELENT: The line says for how long once the person chose it and says nothing of it before, its place last; breaks: a computer nobody chose a time for is lent always", () => {
+  const at = { ...hosted, mateAddress: "https://juno.example.com/mate/" };
+  const word = "Zk3vQ8mT1xYb6Rc9LpW2dA";
+  const work = connectLines(matesOwn, at, { level: "programs", howLong: "work" }, word);
+  expect(work?.mac).toMatch(/\/Zk3vQ8mT1xYb6Rc9LpW2dA' for=this-work$/u);
+  expect(work?.windows).toContain(`${word}', 'for=this-work'; irm `);
+  const longer = connectLines(matesOwn, hosted, { howLong: "always" });
+  expect(longer?.mac).toMatch(/ zcp '' '' for=always$/u);
+  expect(longer?.windows).toContain("'zcp', '', '', 'for=always'; irm ");
+  for (const lines of [
+    connectLines(matesOwn, at, { level: "programs" }, word),
+    connectLines(matesOwn, hosted),
+  ])
+    expect(JSON.stringify(lines)).not.toContain("for=");
+  // Another time is another line: what was copied before is not the one shown.
+  const always = connectLines(matesOwn, at, { level: "programs", howLong: "always" }, word);
+  expect(sameLine(work?.mac ?? "", always?.mac ?? "")).toBe(false);
 });
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | .find((who) => WHO.test(who)) → .find((who) => who !== "")
 it("MN-LINENAME: A name with a letter a shell could read stays out of the line; breaks: a Mate named with a quote ends the line's own quotes in the person's terminal", () => {
-  const odd = connectLines(matesOwn, { ...hosted, mateName: "Ju'no" }, "programs");
+  const odd = connectLines(matesOwn, { ...hosted, mateName: "Ju'no" }, { level: "programs" });
   expect(odd?.mac).toMatch(/ programs$/u);
-  const oddProject = connectLines(matesOwn, { ...hosted, projectName: "a$b" }, "programs");
+  const oddProject = connectLines(
+    matesOwn,
+    { ...hosted, projectName: "a$b" },
+    { level: "programs" },
+  );
   expect(oddProject?.mac).toMatch(/ programs 'Juno'$/u);
 });
 
@@ -236,4 +269,14 @@ it("MN-LEVELREAD: The page reads what a computer allows as that computer says it
   expect(of({ level: "programs", apps: "none" })).toBe("programs");
   expect(of({ level: "programs", apps: "asking" })).toBe("apps");
   expect(of({ level: "folders", apps: "on" })).toBe("unknown");
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | if (sameDay(at - day, now)) return → if (false) return
+it("MN-LOANWHEN: The end of a loan is said by its day: today by the time alone, the days beside it by their name, another with its date; breaks: a loan that ends tomorrow reads as one that ends today", () => {
+  const now = new Date(2026, 11, 5, 14, 20).getTime();
+  const at = (day: number) => new Date(2026, 11, day, 16, 40).getTime();
+  expect(whenWords(at(5), now, "24-hour")).toBe("16:40");
+  expect(whenWords(at(6), now, "24-hour")).toBe("tomorrow 16:40");
+  expect(whenWords(at(4), now, "24-hour")).toBe("yesterday 16:40");
+  expect(whenWords(at(9), now, "24-hour")).toBe("Dec 9, 16:40");
 });

@@ -1,7 +1,5 @@
 /**
- * What a person lets a Mate do on a computer. First they say what for (`PurposeChoice`): use its
- * programs beside them, work on a computer set aside, or only exchange files. Then three boxes, each
- * saying what it opens (`LevelRows`): exchange files, use the person's programs, files and accounts,
+ * What a person lets a Mate do on a computer (`LevelRows`): three boxes, each saying what it opens: exchange files, use the person's programs, files and accounts,
  * see and use apps (a Mac only). Each box holds the ones before it, so a tick brings them along in
  * view and an untick takes back what stood on it. No text here names a program the person must have.
  */
@@ -13,14 +11,10 @@ import { cn } from "~/lib/utils";
 
 import { Checkbox } from "../ui/checkbox";
 import { LogoTile } from "../ui/logo-tile";
-import { RadioGroup, RadioRow } from "../ui/radio-group";
 import { Row } from "../ui/row";
 import { Text } from "../ui/text";
 import { type ComputerLevel, levelsOn } from "./computer.logic";
 import { YOURS } from "./ZeropsComputerConnect";
-
-/** What the person wants the computer for. */
-export type ComputerPurpose = "beside" | "own" | "files";
 
 /** A computer's levels as they stand, and what a tick asks for. */
 export interface LevelsShown {
@@ -36,62 +30,11 @@ export interface LevelsShown {
   /** Why the boxes don't move now. */
   readonly still?: string | undefined;
   readonly busy?: boolean;
-  /** Under the choice of what for, whose marks stand closer than the page's. */
+  /** Beside a choice whose marks stand closer than the page's. */
   readonly tight?: boolean;
   /** What apps still want from the person, in place of what they give. */
   readonly apps?: { readonly line: ReactNode; readonly control?: ReactNode } | undefined;
   readonly onLevel: (level: ComputerLevel) => void;
-}
-
-const PURPOSES: ReadonlyArray<ComputerPurpose> = ["beside", "own", "files"];
-
-/** What for: nothing is chosen until the person presses. */
-export function PurposeChoice({
-  mateName,
-  purpose,
-  onPurpose,
-}: {
-  readonly mateName: string;
-  readonly purpose: ComputerPurpose | undefined;
-  readonly onPurpose: (purpose: ComputerPurpose) => void;
-}) {
-  const words: Record<ComputerPurpose, { readonly title: string; readonly line: string }> = {
-    beside: {
-      title: "Use its programs while I work on it",
-      line: "Whatever you have there, in the background.",
-    },
-    own: {
-      title: "Work on a computer I set aside",
-      line: "Like a Mac mini. Best in an account made for this, without your own sign-ins.",
-    },
-    files: {
-      title: "Only exchange files with me",
-      line: `${mateName} runs nothing there.`,
-    },
-  };
-  return (
-    <RadioGroup
-      aria-label={`What should ${mateName} do there?`}
-      layout="list"
-      onValueChange={(next) => {
-        const picked = PURPOSES.find((one) => one === next);
-        if (picked !== undefined) onPurpose(picked);
-      }}
-      value={purpose ?? ""}
-    >
-      {PURPOSES.map((one) => (
-        <RadioRow
-          data-zerops-computer-purpose={one}
-          key={one}
-          line={words[one].line}
-          lineWraps
-          title={words[one].title}
-          titleWraps
-          value={one}
-        />
-      ))}
-    </RadioGroup>
-  );
 }
 
 export const LEVEL_TITLE: Record<ComputerLevel, string> = {

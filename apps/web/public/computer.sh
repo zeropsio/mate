@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the Zerops Mate Connector, which lets your Mate use this Mac or Linux machine as far as you
 # allow. Mate shows the whole line to paste, with what you chose there at its end:
-#   curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- <project> <host> <files|programs|apps> '<Mate>' <code>
+#   curl -fsSL https://mate.zerops.io/computer.sh | sh -s -- <project> <host> <files|programs|apps> '<Mate>' '<code>' for=<this-work|always>
 #
 # It starts the connector, which asks your Mate to let this computer in: Mate shows it with the same code
 # as here, and you press Connect there. The connector carries its own way into your project, so nothing
@@ -42,7 +42,7 @@ main() {
   trap 'exit 130' HUP INT TERM
   get_node
   get_program || fail "The Zerops Mate Connector could not be downloaded from get.zerops.io. Nothing changed. Paste the line again in a few minutes."
-  "$node" "$work/program.mjs" connect "$project" "${2:-zcp}" "${3:-}" "${4:-}" "${5:-}"
+  "$node" "$work/program.mjs" connect "$project" "${2:-zcp}" "${3:-}" "${4:-}" "${5:-}" "${6:-}"
 }
 
 # The live version, whole: latest.json names it with its digest.

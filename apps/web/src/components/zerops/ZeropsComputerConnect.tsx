@@ -149,14 +149,13 @@ export function ConnectSteps({
     readonly coming: ReactNode | undefined;
   };
   /**
-   * What the person chooses before the line: what for, then what the Mate may do on the system
-   * picked. The line and what follows wait for the second.
+   * What the person chooses before the line: what the Mate may do on the system picked, then for how
+   * long. The line and what follows are drawn once both are `made`.
    */
   readonly choice?: {
-    readonly what: { readonly title: string; readonly rows: ReactNode };
-    readonly may?: { readonly title: string; readonly rows: ReactNode } | undefined;
-    /** Said under what the person chose. */
-    readonly note?: ReactNode;
+    readonly may: { readonly title: string; readonly rows: ReactNode; readonly note?: ReactNode };
+    readonly howLong: { readonly title: string; readonly rows: ReactNode };
+    readonly made: boolean;
   };
 }) {
   const line = lines?.[system];
@@ -191,26 +190,24 @@ export function ConnectSteps({
   return (
     <ol className="m-0 flex list-none flex-col p-0" data-zerops-computer-steps={system}>
       {choice === undefined ? null : (
-        <Step n={1} state={choice.may === undefined ? "current" : "done"} title={choice.what.title}>
-          <div className="-mx-2.5 flex flex-col">{choice.what.rows}</div>
-          {choice.note}
-        </Step>
+        <>
+          <Step n={1} state={choice.made ? "done" : "current"} title={choice.may.title}>
+            {systems}
+            <div className="-mx-2.5 flex flex-col">{choice.may.rows}</div>
+            {choice.may.note}
+          </Step>
+          <Step n={2} state={choice.made ? "done" : "current"} title={choice.howLong.title}>
+            <div className="-mx-2.5 flex flex-col">{choice.howLong.rows}</div>
+          </Step>
+        </>
       )}
-      {choice?.may === undefined ? null : (
-        <Step n={2} state={waits || pasted ? "done" : "current"} title={choice.may.title}>
-          {systems}
-          <div className="-mx-2.5 flex flex-col">{choice.may.rows}</div>
-        </Step>
-      )}
-      {chosen && choice.may === undefined ? null : (
+      {choice?.made === false ? null : (
         <>
           <Step
             n={first}
-            state={waits || pasted ? "done" : chosen ? "todo" : "current"}
+            state={waits || pasted ? "done" : "current"}
             title={
-              onSystem === undefined || choice !== undefined
-                ? "Copy this line"
-                : "Copy the line for your system"
+              onSystem === undefined || chosen ? "Copy this line" : "Copy the line for your system"
             }
           >
             {again === undefined ? (
@@ -218,7 +215,7 @@ export function ConnectSteps({
                 Connect a computer only to a Mate you trust.
               </Text>
             ) : null}
-            {choice === undefined ? systems : null}
+            {chosen ? null : systems}
             {line === undefined ? (
               <Text data-zerops-computer-noline="" render={<p />} role="status" variant="error">
                 This page can't tell which project the line is for. Reload the page, then try again.
@@ -276,7 +273,8 @@ export function ConnectSteps({
           >
             {code === undefined ? null : (
               <Text render={<p />} variant="remark">
-                It asks there once more, and says what you allow. Then it shows up here by itself.
+                It asks there once more, and says what you allow and for how long. Then it shows up
+                here by itself.
               </Text>
             )}
             {waits || pasted ? (

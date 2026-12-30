@@ -67,16 +67,23 @@ const PLANS = run("Exporting the floor plans · AutoCAD", 2);
 const TRAINING = run("Training the model · graphics card", 47);
 const LAMP = run("Rendering the lamp · Blender", 3);
 
-const beside = { opened: { purpose: "beside" } } as const;
+const HOUR = 3_600_000;
+/** Lent two hours ago for one piece of work, and always. */
+const forWork = { kind: "work", by: "sam", at: NOW - 2 * HOUR, until: NOW + 22 * HOUR } as const;
+const always = { kind: "always", by: "sam", at: allowed.at } as const;
+const over = { ...forWork, at: NOW - 9 * HOUR, until: NOW + 15 * HOUR, over: NOW - 2 * HOUR };
+
+const beside = { opened: { level: "programs", howLong: "work" } } as const;
 const changing = { opened: { may: { changing: true } } } as const;
 
 export const computerLevelsFixtures: Record<(typeof states.states)[number]["id"], ComputersTried> =
   {
     new: page(levels()),
-    "new-files": page(levels(), { opened: { purpose: "files" } }),
+    "new-programs": page(levels(), { opened: { level: "programs" } }),
+    "new-files": page(levels(), { opened: { howLong: "always" } }),
     "new-mac": page(levels(), beside),
-    "new-mac-apps": page(levels(), { opened: { purpose: "beside", level: "apps" } }),
-    "new-own": page(levels(), { opened: { purpose: "own" } }),
+    "new-mac-apps": page(levels(), { opened: { level: "apps", howLong: "work" } }),
+    "new-always": page(levels(), { opened: { level: "programs", howLong: "always" } }),
     "new-windows": page(levels(), { ...beside, firstSystem: "windows" }),
     "new-linux": page(levels(), { ...beside, firstSystem: "linux" }),
     "new-shared": page(levels(), { ...beside, others: shared(["Petra N."]) }),
@@ -140,6 +147,41 @@ export const computerLevelsFixtures: Record<(typeof states.states)[number]["id"]
       { opened: { computer: "pc" } },
     ),
     "programs-unkept": page(levels(mac({ ...programs, apps: "off", appsOffUnkept: true }))),
+    "lent-work": page(levels(mac({ ...programs, loan: forWork }, { runs: [TESTS] }))),
+    "lent-change": page(levels(mac({ ...programs, loan: always })), {
+      opened: { may: { lending: "changing" } },
+    }),
+    "lent-longer": page(levels(mac({ ...programs, loan: forWork })), {
+      opened: { may: { lending: "always" } },
+    }),
+    "lent-before": page(levels(mac({ ...programs, loan: { kind: "always", before: true } }))),
+    "lent-over": page(levels(mac({ ...programs, loan: over }, { made: madeThere }))),
+    "lent-over-runs": page(levels(mac({ ...programs, loan: over }, { runs: [LAMP] }))),
+    "lent-over-windows": page(levels(one("pc", { ...studioPc, ...programs, loan: over }))),
+    "lent-over-linux": page(levels(one("box", { ...renderBox, ...programs, loan: over }))),
+    "lent-over-unread": page(levels(mac({ ...programs, loan: { kind: "work", over: 0 } }))),
+    "lent-over-stopped": page(
+      levels(mac({ ...programs, loan: over, stopped: NOW - HOUR, stoppedHere: true })),
+    ),
+    "lent-over-two": page(
+      levels(
+        mac({ ...programs, loan: always }, { runs: [LAMP] }),
+        one("pc", { ...studioPc, ...programs, loan: over }),
+      ),
+      { opened: { computer: "mac" } },
+    ),
+    "lent-away": page(
+      levels(
+        mac(
+          { ...programs, loan: { ...forWork, at: NOW - 30 * HOUR, until: NOW - 6 * HOUR } },
+          { presence: "away" },
+        ),
+      ),
+    ),
+    "lent-unheard": page(levels(mac({ ...programs, loan: always })), {
+      opened: { may: { lending: "changing" } },
+      onAct: () => Promise.resolve({ took: false }),
+    }),
     "before-mac": page(levels(mac({ level: "before", confined: true, apps: "on" }))),
     "before-mac-allow": page(levels(mac({ level: "before", confined: true })), {
       opened: { may: { raising: "programs" } },

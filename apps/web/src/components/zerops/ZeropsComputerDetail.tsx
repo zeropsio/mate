@@ -57,6 +57,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/toolt
 import {
   appPlainName,
   makeWindowInput,
+  whenWords,
   type ComputerActed,
   type ComputerMay,
   type WindowRefusal,
@@ -441,9 +442,52 @@ export function useComputerPress(onAct: ComputerAct, unheard: string) {
   return { busy, refused, press };
 }
 
+/** A computer of a system, spoken of from elsewhere, and where the connector stands on it. */
+const THERE: Record<ComputerSystem, { readonly called: string; readonly sign: string }> = {
+  mac: { called: "that Mac", sign: "from the Zerops Mate Connector in its menu bar" },
+  windows: { called: "that PC", sign: "from the Zerops Mate Connector beside its clock" },
+  linux: { called: "that computer", sign: "with mate-connector lend in its terminal" },
+};
+
+/** What the person lent it for is over: since when, and where it is lent again, which is only there. */
+function OverRow({
+  over,
+  now,
+  system,
+  mateName,
+  stopped,
+  running,
+}: {
+  /** 0 where the computer can't say when. */
+  readonly over: number;
+  readonly now: number;
+  readonly system: ComputerSystem;
+  readonly mateName: string;
+  /** Stopped too: lending it again ends both. */
+  readonly stopped: boolean;
+  readonly running: boolean;
+}) {
+  const clock = useHourClock();
+  const { called, sign } = THERE[system];
+  return (
+    <Row
+      data-zerops-computer-over=""
+      lead={
+        <LogoTile>
+          <ClockIcon />
+        </LogoTile>
+      }
+      line={`${stopped ? "" : "Nothing new starts there. "}Lend it again at ${called}, ${sign}.${stopped ? ` That lets ${mateName} go on too.` : ""}${running ? " What runs finishes." : ""}`}
+      lineWraps
+      title={over === 0 ? "Over" : `Over since ${whenWords(over, now, clock)}`}
+    />
+  );
+}
+
 /** The person stopped the Mate there: since when, and the press that lets it go on. */
 function StoppedRow({
   stopped,
+  there,
   now,
   system,
   mateName,
@@ -451,6 +495,8 @@ function StoppedRow({
 }: {
   /** The Stop, named by when it was pressed. */
   readonly stopped: number;
+  /** They pressed it at the computer itself. */
+  readonly there: boolean;
   readonly now: number;
   readonly system: ComputerSystem;
   readonly mateName: string;
@@ -487,10 +533,10 @@ function StoppedRow({
       }
       line={
         refused ??
-        `Nothing new starts there until you let it go on. What it changed or sent stays.${STAYS[system]}`
+        `Nothing new starts there until you let it go on, here or at ${THERE[system].called}. What it changed or sent stays.${STAYS[system]}`
       }
       lineWraps
-      title={`Stopped ${at}`}
+      title={`Stopped ${at}${there ? `, at ${THERE[system].called}` : ""}`}
     />
   );
 }
@@ -631,7 +677,8 @@ function GoAheadRow({
 
 /**
  * What goes on there right now, in one card: each thing running with its Stop, then the open app,
- * live. Stopped by the person, it says so first, with the press that lets the Mate go on; let to
+ * live. Stopped by the person, it says so first, with the press that lets the Mate go on; lent for a time
+ * that is over, it says that and where it is lent again; let to
  * click while they use the computer, it says that, with the press that ends it. With nothing going on
  * its one row says so; for a computer that is away it says when it comes back, with the way to connect
  * it again; while the Mate still looks for it, its shape.
@@ -665,7 +712,8 @@ function RightNow({
       if (refused !== undefined) setStops((held) => new Map(held).set(run, { refused }));
     });
   };
-  const { name, stopped } = one.computer;
+  const { name, stopped, loan } = one.computer;
+  const over = loan?.over;
   const away = one.presence === "away";
   const here = one.presence === "here";
   // Back and away again, it offers the way to connect it anew, folded.
@@ -681,6 +729,19 @@ function RightNow({
               onAct={onAct}
               stopped={stopped}
               system={one.computer.system}
+              there={one.computer.stoppedHere === true}
+            />
+          )}
+        </Fold>
+        <Fold show={here && over !== undefined}>
+          {over === undefined ? null : (
+            <OverRow
+              mateName={mateName}
+              now={now}
+              over={over}
+              stopped={stopped !== undefined}
+              running={one.runs.length > 0}
+              system={one.computer.system}
             />
           )}
         </Fold>
@@ -693,6 +754,7 @@ function RightNow({
           show={
             here &&
             stopped === undefined &&
+            over === undefined &&
             one.app === undefined &&
             one.computer.apps === "on" &&
             one.inUse &&
@@ -770,7 +832,13 @@ function RightNow({
           <MoveRow mateName={mateName} onAct={onAct} />
         </Fold>
         <Fold
-          show={here && stopped === undefined && one.app === undefined && one.runs.length === 0}
+          show={
+            here &&
+            stopped === undefined &&
+            over === undefined &&
+            one.app === undefined &&
+            one.runs.length === 0
+          }
         >
           <Row
             data-zerops-computer-quiet=""
@@ -794,7 +862,7 @@ function RightNow({
             title={level === "files" ? "Ready for files" : "Nothing running"}
           />
         </Fold>
-        <Fold show={here && one.app !== undefined}>
+        <Fold show={here && over === undefined && one.app !== undefined}>
           {/* What was typed for one app never goes to the next. */}
           <OpenApp key={one.app} mateName={mateName} onAct={onAct} one={one} />
         </Fold>

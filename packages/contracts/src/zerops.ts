@@ -1309,8 +1309,6 @@ export const ZeropsComputersState = Schema.Struct({
   stops: Schema.optional(Schema.Literal(true)),
   /** The Mate knows levels and `files-only`; from one before them the page offers no choice of a level. */
   levels: Schema.optional(Schema.Literal(true)),
-  /** The Mate knows `lend-less`. */
-  loans: Schema.optional(Schema.Literal(true)),
   /**
    * How a computer gets a way of its own into the project's network: the word its line carries, good
    * for one computer and a short time, and those that ask now. Absent from a Mate from before that.

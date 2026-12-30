@@ -82,9 +82,17 @@ because a Mate's container cannot build it.
   use programs, files and accounts, and on a Mac see and use apps. The choice lies beside the settings, outside the
   Mate's folder, and the program reads it before each run, open and press. A garbled or missing yes is a no.
 - **More is allowed only with Return in that computer's own terminal** (`host/connect.ts`), and the yes is kept with who and
-  when. Less, and Stop, come from anywhere: the page, the sign, the terminal. There a line that
+  when. Less, a shorter loan, and Stop come from anywhere: the page, the sign, the terminal. There a line that
   connects always ends with the question, and one on a connected computer asks when it gives more or ends something.
   Lowering ends what runs first.
+- **A computer is lent for this work or always** (`host/loan.ts`). The line carries what the person chose; one without
+  it asks in the terminal. _This work_ ends two hours after the Mate's last work there, a day after the yes at the
+  latest, sleep included. The computer counts it and keeps it in `loan.json` beside its settings, one for each project;
+  where the clock was moved, the sooner end holds. An unreadable record counts as over.
+- **The end of a loan takes away only the right to begin**, at the same door as Stop. What runs finishes and its result
+  waits there; the connection, its key and its place in the list stay. Lending again is done at that computer: its sign,
+  `mate-connector lend`, or a line from the page. The Mate can only make a loan shorter (`lend-less`).
+- **A computer connected before the choice of how long is lent always**, and its page and sign say so.
 - **Files only is a border**: nothing of the Mate's runs there, so nothing has to be held in. The program takes and gives
   plain files of one folder and refuses everything else with 409, which the Mate's `computer` turns into exit 77.
 - **Programs, files and accounts is no sandbox**, and the page, the question and the Mate's instructions say so. What the
@@ -99,7 +107,7 @@ because a Mate's container cannot build it.
   before the choice takes one program from its Mate, which then fetches the published one. One that still looks at
   `/computer/program.mjs` on the web finds a published one there (`scripts/connector-old-address.ts`).
 - **The sign** (`host/sign.ts`) stands in the Mac's menu bar and beside the clock on Windows, one for all projects: what each Mate
-  may do, what runs, Stop and "Let … go on". Windows may keep it under the arrow. Linux has no such place, so
+  may do and until when, what runs, Stop, "Let … go on" and lending again. Windows may keep it under the arrow. Linux has no such place, so
   `mate-connector` in a terminal says and does the same.
 - **An opened app is the person's own**, with their files and accounts. A run without a window goes on beside
   their work.
@@ -152,7 +160,7 @@ because a Mate's container cannot build it.
   one by one, then updates, and only then is the Stop confirmed.
 - **What the Mate runs keeps back while somebody is at the computer** (`host/beside.ts`): macOS's background class,
   taken off again five minutes after their last touch; a low priority on Windows and Linux.
-- **What a finished run said stays** in the program's `runs` for its next start, the newest 30. If the disk takes no more of
+- **What a finished run said stays** in the program's `runs` for its next start, for 30 days. If the disk takes no more of
   it, the run goes on, its reader is told that the rest is lost, and its end is known until the program starts again.
 - **The person sees and presses one thing.** The tab shows a window only while it is open, on this desktop or another, and the Mate works
   with its app, and a press goes into that window or nowhere (`host/window.ts`, `host/apps.ts`). Each picture names
