@@ -1927,8 +1927,8 @@ function ConversationView(props: ChatViewProps) {
   // The person's other Mates, named with `@`: the Mate hears which Mate is meant and how to ask it.
   // A crewmate's chat is written to the crewmate, and names none.
   const ownMate = useZeropsMate(environmentId);
-  // Put on board, from Send's menu or `/board`: a person's own Mate's chat (never a crewmate's, nor
-  // an automated Mate's), in an application whose Board the rule lets them put on.
+  // Put on board, from Send's menu or `/board`: a person's own Mate's chat (`null`: never in a
+  // crewmate's, nor an automated Mate's), in an application whose Board the rule lets them put on.
   const ownMateRow = useProjection(
     mateRow,
     admissionSignersOrgId === null ||
@@ -1942,9 +1942,11 @@ function ConversationView(props: ChatViewProps) {
   // A Mate named with `@` that works on this application is told as this Mate's colleague on it.
   const ownAppId = ownMateRow.application?.id;
   const boardMateProjectId =
-    ownMate.kind === "mate" && !ownMateAutomated && (activeThreadShell?.crew ?? null) === null
-      ? ownMate.mate.projectId
-      : undefined;
+    ownMateAutomated || (activeThreadShell?.crew ?? null) !== null
+      ? null
+      : ownMate.kind === "mate"
+        ? ownMate.mate.projectId
+        : undefined;
   // The composer's task entry: where the rule lets the person put from this Mate (never a
   // Reader), with who may take the task.
   const boardTask = useComposerBoardTask(boardMateProjectId);

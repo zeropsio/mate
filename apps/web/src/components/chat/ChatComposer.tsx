@@ -498,8 +498,8 @@ interface ChatComposerProps {
   /**
    * The conversation's Mate may put work on its application's Board (never a Reader's): the mode
    * chip offers a task (`~/zerops/composerTask`), and `/board` asks the Mate to write one
-   * (`boardCommandWords`). Absent or `null`: Chat alone; `"reading"`: not read yet, the chip's
-   * place held.
+   * (`boardCommandWords`). `null`: Chat alone; `"reading"`: not read yet, the chip's place held.
+   * Absent: a chat that never has one, whose toolbar holds no place for it, not even as it loads.
    */
   boardTask?: ComposerBoardTask | "reading" | null | undefined;
   /** The composer's environment is not connected: nothing can be sent. */

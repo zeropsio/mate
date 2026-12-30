@@ -36,16 +36,19 @@ export interface ComposerBoardTask {
 /**
  * The composer's task entry for Mate `mateProjectId`: where the Board's rule lets the person put from
  * it (never a Reader), with the application's Mates the person's list names as who may take it;
- * `null`: Chat alone; `"reading"` while what the person may do there is still read.
+ * `null`: Chat alone; `"reading"` while what the person may do there, or the Mate itself, is still
+ * read. A chat no task is ever put from (`mateProjectId` `null`) has no answer to wait for:
+ * `undefined`.
  */
 export function useComposerBoardTask(
-  mateProjectId: string | undefined,
-): ComposerBoardTask | "reading" | null {
-  const app = useMateRow(mateProjectId).application;
+  mateProjectId: string | null | undefined,
+): ComposerBoardTask | "reading" | null | undefined {
+  const app = useMateRow(mateProjectId ?? undefined).application;
   const putFrom = useBoardOffers(app?.id ?? null)?.putFrom;
-  const reading = useMateBoardPut(mateProjectId).kind === "reading";
+  const reading = useMateBoardPut(mateProjectId ?? undefined).kind === "reading";
   const faces = useMateFaces();
   return useMemo(() => {
+    if (mateProjectId === null) return undefined;
     if (reading) return "reading";
     if (app == null || mateProjectId === undefined || putFrom?.includes(mateProjectId) !== true)
       return null;
