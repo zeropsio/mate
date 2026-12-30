@@ -4975,6 +4975,11 @@ export function designOps(input: {
               ...[...needsOf(op), ...(op.op === "move" ? [op.from.parent] : [])].map(stampOf),
               ...(op.op === "move" ? placersOf(step, op.id) : []),
               ...(op.op === "make" ? droppersOf(step) : []),
+              // The place beside it, made by a step earlier in the order (A69: a box put right after
+              // one a colleague drew a second ago keeps that place, saved after it).
+              ...((op.op === "insert" || op.op === "move") && op.after !== null
+                ? [stampOf(op.after)].filter((made) => later(step, made))
+                : []),
               ...namedIn(op).map(stampOf),
             ]
       ).some((stamp) => {

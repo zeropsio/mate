@@ -824,6 +824,46 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(checked).toBeGreaterThan(1000);
   });
 
+  // witness: packages/shared/src/design/ops.ts |               ...((op.op === "insert" || op.op === "move") && op.after !== null →               ...(false
+  it("DSG-OPS-AFTERWAITS: A box put right after one a colleague drew a moment ago, not saved yet, waits for that one's save and then keeps its place beside it; breaks: Juno saves Ana's box first, before Mira's is saved, and it stands at the front of the page for good (A69)", () => {
+    const base = `<!doctype html>\n<html>\n<body>\n${["A", "C"].map((k) => `  <div data-k="${k}">${k}</div>\n`).join("")}</body>\n</html>\n`;
+    const [A] = [...idsOf(base, "p0").values()];
+    const his = step("mira.ben", 5, {
+      op: "insert",
+      id: "s:mira.ben:5:0",
+      parent: "body",
+      after: A!,
+      html: `<div data-k="M">M</div>`,
+    });
+    const hers = step("juno.ana", 6, {
+      op: "insert",
+      id: "s:juno.ana:6:0",
+      parent: "body",
+      after: "s:mira.ben:5:0",
+      html: `<div data-k="X">X</div>`,
+    });
+    const order = (text: string | undefined) =>
+      [...(text ?? "").matchAll(/data-k="(\w)"/gu)].map((match) => match[1]).join("");
+    const first = designOps({
+      project: new Map([[FILE, project(base)]]),
+      holds: new Map(),
+      known: [],
+      seat: "juno",
+      mine: [hers],
+      theirs: [his],
+    });
+    const savedHis = fileNow(FILE, project(base), [his]).file!;
+    const then = designOps({
+      project: new Map([[FILE, savedHis]]),
+      holds: new Map(),
+      known: [his],
+      seat: "juno",
+      mine: [hers],
+      theirs: [],
+    });
+    expect([first.waiting, order(then.save.get(FILE)?.text)]).toEqual([[hers], "AMXC"]);
+  });
+
   // witness: packages/shared/src/design/ops.ts |             [...it.took].some((id) => one.it.names.has(id))), →             false),
   it("DSG-OPS-SAVEGIVESTEXT: A save's text is what its carried steps give on its saved page, by the one fold every Mate that takes it in folds again: Ana's box put after one Mira's saved deletion took out, stamped after it, stands where that one stood; breaks: Juno's save puts it first while every other Mate reads it after A, the save's steps do not give its text and Juno's next steps wait for good (211, 1344)", () => {
     const base = `<!doctype html>\n<html>\n<body>\n${["A", "B", "C"].map((k) => `  <div data-k="${k}">${k}</div>\n`).join("")}</body>\n</html>\n`;
