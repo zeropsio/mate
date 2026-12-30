@@ -12,6 +12,7 @@ import { runsOf } from "@t3tools/shared/design/edit";
 import type { Box, DesignText, NodeId, WordRun } from "@t3tools/shared/design/model";
 import type { OpStep } from "@t3tools/shared/design/ops";
 import { readScreen } from "@t3tools/shared/design/tree";
+import { photoEditing, watchPhotoEditing } from "../pictures/PhotoEdit";
 import { clashWords, names, takenWords } from "./clashLines";
 import {
   fileSaid,
@@ -398,6 +399,14 @@ export function useSayHere(room: DesignRoom | undefined, stage: HTMLElement | nu
       was = state;
       say();
     });
+  }, [tell, store]);
+
+  // The photo whose editor this tab has open: one hand at a time, said by name and face.
+  useEffect(() => {
+    if (!tell) return;
+    const say = () => tell.want({ photo: photoEditing(store) });
+    say();
+    return watchPhotoEditing(say);
   }, [tell, store]);
 
   // What is selected and what is typed in, the words as they are typed.

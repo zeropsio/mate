@@ -60,6 +60,8 @@ const FILE_TRANSFER_PATHS: ReadonlySet<string> = new Set([
   "apps/web/src/components/zerops/designs/frame/runtime.ts",
   // A design's own pictures, read once for every frame's picture of a page.
   "apps/web/src/components/zerops/designs/stage/ownPictures.ts",
+  // A photo's files of a design (its picture, flat picture and tiles), read as its editor opens it.
+  "apps/web/src/components/zerops/designs/photo/photoKeep.ts",
 ]);
 const TEST_FILE_PATTERN =
   /(?:^|\/)(?:__tests__\/|__fixtures__\/|testing\/|[^/]+\.(?:test|spec|bench)\.[cm]?[jt]sx?$)/u;

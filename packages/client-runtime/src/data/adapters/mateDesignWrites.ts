@@ -22,6 +22,7 @@ import {
   type DesignFontsFound,
   type DesignFontTaken,
   type DesignPutAssetInput,
+  type DesignPutPhotoFileInput,
   type DesignTakeFontInput,
   type EnvironmentId,
   type ThreadId,
@@ -60,6 +61,26 @@ const sendDesignAsset = (
     .run(environmentId, request(WS_METHODS.designsPutAsset, input))
     // A picture up to 10 MB goes up the Mate's socket: twice a read's window.
     .pipe(Effect.timeout(STREAM_POLICY.baselineTimeoutMs * 2));
+
+/** A file of a photo's folder at Done, one a call: up to 10 MB as a picture. */
+const sendDesignPhotoFile = (
+  registry: EnvironmentRegistry["Service"],
+  environmentId: EnvironmentId,
+  input: DesignPutPhotoFileInput,
+) =>
+  registry
+    .run(environmentId, request(WS_METHODS.designsPutPhotoFile, input))
+    .pipe(Effect.timeout(STREAM_POLICY.baselineTimeoutMs * 2));
+
+export type DesignPhotoFileSend = (
+  environmentId: EnvironmentId,
+  input: DesignPutPhotoFileInput,
+) => ReturnType<typeof sendDesignPhotoFile>;
+
+export const designPhotoFileSend =
+  (registry: EnvironmentRegistry["Service"]): DesignPhotoFileSend =>
+  (environmentId, input) =>
+    sendDesignPhotoFile(registry, environmentId, input);
 
 export type DesignAssetSend = (
   environmentId: EnvironmentId,
@@ -196,6 +217,7 @@ export function makeDesignWrites(options: {
   readonly store: AccountStore;
   readonly send: DesignWriteSend;
   readonly sendAsset: DesignAssetSend;
+  readonly sendPhotoFile: DesignPhotoFileSend;
   readonly sendFonts: DesignFontsSend;
   readonly sendCopy: DesignCopySend;
   readonly sendVectorise: DesignVectoriseSend;
@@ -346,6 +368,32 @@ export function makeDesignWrites(options: {
   const putAsset = async (...put: Parameters<typeof putFile>): Promise<string> =>
     (await putFile(...put)).file;
 
+  /**
+   * One file of a photo's folder under its exact name, at Done; resolves once the Mate holds it
+   * (a tile it held already too). Refused: its words; never sent: said so, Done can go again.
+   */
+  const putPhotoFile = async (
+    key: MateDesignKey,
+    file: string,
+    base64: string,
+    writer: string | undefined,
+  ): Promise<void> => {
+    const answer = await answerOf(
+      options.sendPhotoFile(key.environmentId as EnvironmentId, {
+        path: key.path,
+        file,
+        base64,
+        ...(writer === undefined ? {} : { writer }),
+      }),
+    );
+    if (answer._tag === "Success") return;
+    const error = answer.failure;
+    if (neverLeft(error))
+      throw new Error("The Mate is not connected, so the photo was not put in.");
+    if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
+    throw new Error("The Mate's answer was lost: press Done again.");
+  };
+
   /** The open fonts a person means by what they typed; the Mate's own words when it cannot look. */
   const findFonts = async (
     environmentId: string,
@@ -459,6 +507,7 @@ export function makeDesignWrites(options: {
     write,
     putAsset,
     putFile,
+    putPhotoFile,
     findFonts,
     takeFont,
     copy,

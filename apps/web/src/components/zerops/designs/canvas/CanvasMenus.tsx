@@ -182,7 +182,7 @@ const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["front", "forward", "backward", "back", "place-freely"],
   ["flip-x", "flip-y"],
   ["picture-picture", "picture-drawing", "picture-another", "picture-cutout"],
-  ["picture-crop", "picture-shapes"],
+  ["picture-crop", "picture-shapes", "picture-photo"],
   ["library-take-in"],
   ["zoom-selection", "ask"],
 ];

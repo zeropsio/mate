@@ -83,6 +83,9 @@ export const flatFile = (folder: string, state: number) =>
 /** A tile's file: named by a digest of what it holds (hex), so the same pixels are one file. */
 export const tileFile = (folder: string, digest: string) => `${folder}/t-${digest}.png`;
 
+/** A photo's tile: no picture a person picks, only its editor reads it. */
+export const isPhotoTile = (file: string) => /\.photo\/t-[0-9a-f]+\.png$/u.test(file);
+
 /**
  * The number a new Done writes: one past the highest state the folder holds. Never one a state
  * has: an undo, History or a colleague's page may point at any of them.
@@ -338,4 +341,122 @@ export function readState(v: unknown): PhotoState | null {
   const layers = v["layers"].map(layerOf);
   if (layers.length === 0 || layers.some((l) => l === null)) return null;
   return { w: v["w"], h: v["h"], layers: layers as ReadonlyArray<SavedLayer> };
+}
+
+// ── Tiles as PNG files: a layer's pixels kept exactly, alpha straight ───────────────────────────
+// Written and read here with PNG's own row filter "sub" alone, so a tile reads back byte for
+// byte; the deflate and the inflate are the browser's (`CompressionStream`), done around these.
+
+const CRC = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+const crc32 = (bytes: Uint8Array) => {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+const putBe32 = (bytes: Uint8Array, at: number, v: number) => {
+  bytes[at] = (v >>> 24) & 255;
+  bytes[at + 1] = (v >>> 16) & 255;
+  bytes[at + 2] = (v >>> 8) & 255;
+  bytes[at + 3] = v & 255;
+};
+const be32At = (bytes: Uint8Array, at: number) =>
+  ((bytes[at]! << 24) | (bytes[at + 1]! << 16) | (bytes[at + 2]! << 8) | bytes[at + 3]!) >>> 0;
+
+/** A tile's rows as PNG filters them before the deflate: each row "sub"; `channels` 4 (RGBA) or 1 (grey). */
+export function pngRows(pixels: Uint8Array, w: number, h: number, channels: 1 | 4): Uint8Array {
+  const line = w * channels;
+  const out = new Uint8Array(h * (line + 1));
+  for (let y = 0; y < h; y++) {
+    const o = y * (line + 1);
+    const i = y * line;
+    out[o] = 1;
+    for (let x = 0; x < channels; x++) out[o + 1 + x] = pixels[i + x]!;
+    for (let x = channels; x < line; x++)
+      out[o + 1 + x] = (pixels[i + x]! - pixels[i + x - channels]!) & 255;
+  }
+  return out;
+}
+
+/** A PNG file of rows filtered by `pngRows` and deflated (zlib): its header, its data, its end. */
+export function pngFile(w: number, h: number, channels: 1 | 4, deflated: Uint8Array): Uint8Array {
+  const out = new Uint8Array(8 + 25 + 12 + deflated.length + 12);
+  out.set(PNG_SIGNATURE);
+  let at = 8;
+  const chunk = (name: string, data: Uint8Array) => {
+    putBe32(out, at, data.length);
+    for (let i = 0; i < 4; i++) out[at + 4 + i] = name.charCodeAt(i);
+    out.set(data, at + 8);
+    putBe32(out, at + 8 + data.length, crc32(out.subarray(at + 4, at + 8 + data.length)));
+    at += 12 + data.length;
+  };
+  const head = new Uint8Array(13);
+  putBe32(head, 0, w);
+  putBe32(head, 4, h);
+  head.set([8, channels === 4 ? 6 : 0, 0, 0, 0], 8);
+  chunk("IHDR", head);
+  chunk("IDAT", deflated);
+  chunk("IEND", new Uint8Array(0));
+  return out;
+}
+
+/** What a tile's PNG file holds before the inflate: its size, channels and deflated rows; null for another kind. */
+export function pngParts(
+  file: Uint8Array,
+): { w: number; h: number; channels: 1 | 4; deflated: Uint8Array } | null {
+  if (file.length < 33 || PNG_SIGNATURE.some((b, i) => file[i] !== b)) return null;
+  let w = 0,
+    h = 0,
+    channels: 1 | 4 | null = null;
+  const data: Array<Uint8Array> = [];
+  for (let at = 8; at + 12 <= file.length;) {
+    const size = be32At(file, at);
+    const name = String.fromCharCode(file[at + 4]!, file[at + 5]!, file[at + 6]!, file[at + 7]!);
+    const body = file.subarray(at + 8, at + 8 + size);
+    if (name === "IHDR") {
+      w = be32At(body, 0);
+      h = be32At(body, 4);
+      channels = body[8] === 8 && body[9] === 6 ? 4 : body[8] === 8 && body[9] === 0 ? 1 : null;
+    } else if (name === "IDAT") data.push(body);
+    at += 12 + size;
+  }
+  if (channels === null || w <= 0 || h <= 0 || data.length === 0) return null;
+  const deflated = new Uint8Array(data.reduce((n, d) => n + d.length, 0));
+  let at = 0;
+  for (const d of data) {
+    deflated.set(d, at);
+    at += d.length;
+  }
+  return { w, h, channels, deflated };
+}
+
+/** A tile's pixels from its inflated rows (`pngRows`, back); null for a filter this never writes. */
+export function pngPixels(
+  rows: Uint8Array,
+  w: number,
+  h: number,
+  channels: 1 | 4,
+): Uint8Array | null {
+  const line = w * channels;
+  if (rows.length !== h * (line + 1)) return null;
+  const out = new Uint8Array(h * line);
+  for (let y = 0; y < h; y++) {
+    const o = y * (line + 1);
+    const i = y * line;
+    const filter = rows[o];
+    if (filter !== 0 && filter !== 1) return null;
+    for (let x = 0; x < line; x++) {
+      const left = filter === 1 && x >= channels ? out[i + x - channels]! : 0;
+      out[i + x] = (rows[o + 1 + x]! + left) & 255;
+    }
+  }
+  return out;
 }

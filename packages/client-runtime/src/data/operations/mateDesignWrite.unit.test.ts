@@ -84,6 +84,7 @@ function rig(send: (sink: ReturnType<typeof makeMateDesignSink>) => ReturnType<D
       return send(sink);
     },
     sendAsset: () => Effect.die("no picture in this case"),
+    sendPhotoFile: () => Effect.die("no photo in this case"),
     sendFonts: {
       find: () => Effect.die("no font in this case"),
       take: () => Effect.die("no font in this case"),

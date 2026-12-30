@@ -7,6 +7,7 @@ import { codeKindOf, readCodeHead, type CodeHead } from "@t3tools/shared/design/
 import { createContext, useContext, useMemo } from "react";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { isPhotoTile } from "../photo/photoFolder.logic";
 
 export interface PaintDesign {
   /** The selected elements' screen; null when none stands selected. */
@@ -50,7 +51,11 @@ export function useSessionPaintDesign(): PaintDesign {
   const store = useDesignSessionStore();
   const files = useDesignSession((s) => s.files);
   const held = useDesignSession((s) => s.assets);
-  const assets = useMemo(() => [...held.keys()].toSorted(), [held]);
+  // A photo's tiles are no picture to paint with: only its editor reads them.
+  const assets = useMemo(
+    () => [...held.keys()].filter((file) => !isPhotoTile(file)).toSorted(),
+    [held],
+  );
   const screen = useDesignSession((s) =>
     s.selection.kind === "nodes"
       ? s.selection.screen

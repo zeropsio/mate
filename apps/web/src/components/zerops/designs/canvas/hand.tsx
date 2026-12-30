@@ -21,6 +21,7 @@ import { WhereIAm } from "../layers/WhereIAm";
 import { BringBackOffers } from "../people/BringBackOffers";
 import { MakePicture } from "../pictures/MakePicture";
 import { MakingBoxes } from "../pictures/MakingBoxes";
+import { PhotoEdit } from "../pictures/PhotoEdit";
 import { Vectorise } from "../pictures/Vectorise";
 import { usePageStillsMaker } from "../stage/stills";
 import { PageStillsContext } from "../stage/stillsContext";
@@ -77,6 +78,7 @@ const Pickers = () => (
     <BringPage />
     <PenPicker />
     <Vectorise />
+    <PhotoEdit />
   </>
 );
 

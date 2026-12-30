@@ -64,6 +64,7 @@ const PICTURE_ACT_IDS = [
   "picture-own",
   "picture-crop",
   "picture-shapes",
+  "picture-photo",
   "picture-picture",
   "picture-drawing",
   "picture-another",

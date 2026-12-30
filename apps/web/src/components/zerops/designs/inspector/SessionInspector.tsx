@@ -22,6 +22,7 @@ import { elementOrder, followNodes, nodeSource, readScreen } from "@t3tools/shar
 import { useMemo, useRef } from "react";
 
 import { LinkLine } from "../code/LinkLine";
+import { isPhotoTile } from "../photo/photoFolder.logic";
 import {
   screenBox,
   useDesignSession,
@@ -109,7 +110,10 @@ export function SessionInspector() {
       themes: themeAxes(theme.themes).find((each) => each.axis === "theme")?.values ?? [],
       axes: themeAxes(theme.themes).map((each) => each.axis),
       // The design's pictures: its font files are no picture to fill with (1.11).
-      assets: [...assets.keys()].filter((file) => !FONT_FILE.test(file)).toSorted(),
+      // Nor a photo's tiles: only its editor reads them.
+      assets: [...assets.keys()]
+        .filter((file) => !FONT_FILE.test(file) && !isPhotoTile(file))
+        .toSorted(),
       usedColors: used.colors,
       usedFonts: used.fonts,
     };

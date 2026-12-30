@@ -290,6 +290,8 @@ export interface RoomHere {
   readonly look?: RoomLook | null;
   /** The theme's value they drag while it goes. */
   readonly tone?: RoomTone | null;
+  /** The photo whose editor they have open: its folder (`assets/egret.photo`). */
+  readonly photo?: string | null;
 }
 
 /** The Mate a seat is at, as its face shows it. */
@@ -652,5 +654,7 @@ export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
   if (look) here.look = look;
   const tone = readTone(value.tone);
   if (tone) here.tone = tone;
+  const photo = short(value.photo, 300);
+  if (photo) here.photo = photo;
   return here;
 }

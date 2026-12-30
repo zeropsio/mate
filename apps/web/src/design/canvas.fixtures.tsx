@@ -648,13 +648,32 @@ export function memoryAssets(
 ): {
   readonly now: () => DesignSource["assets"];
   readonly put: DesignSource["putAsset"];
+  readonly putPhoto: NonNullable<DesignSource["putPhotoFile"]>;
 } {
   let assets: DesignSource["assets"] = new Map(
     [...(seed ?? [])].map(([name, url]) => [name, { revision: "seed", url }]),
   );
   let count = 0;
+  const dataOf = (bytes: Uint8Array, type: string) => {
+    let binary = "";
+    for (let at = 0; at < bytes.length; at += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+    }
+    return `data:${type};base64,${btoa(binary)}`;
+  };
   return {
     now: () => assets,
+    // A photo's file under its exact name, as a Mate takes it: a state there already is refused.
+    putPhoto: async (file, bytes) => {
+      if (file.endsWith(".webp") && assets.has(file))
+        throw new Error("This state of the photo is written already");
+      count += 1;
+      assets = new Map(assets).set(file, {
+        revision: `asset-${String(count)}`,
+        url: dataOf(bytes, file.endsWith(".png") ? "image/png" : "image/webp"),
+      });
+      changed();
+    },
     put: async (file) => {
       const name = `assets/${file.name.replace(/[^\w.-]+/gu, "-")}`;
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -1461,6 +1480,7 @@ export function canvasScene(
     order: FIXTURE_ORDER,
     write,
     putAsset: assets.put,
+    putPhotoFile: assets.putPhoto,
     // Open fonts as a Mate finds them: three families, and a take that answers after a moment.
     findFonts: async (query) =>
       OPEN_FONTS.filter((font) => font.family.toLowerCase().includes(query.toLowerCase())),

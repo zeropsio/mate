@@ -175,6 +175,11 @@ export interface DesignRead {
   readonly unsent?: typeof accountUnsentSteps;
   readonly putAsset: (file: File) => Promise<string>;
   /**
+   * One file of a photo's folder under its exact name (its editor's Done). Absent where nothing
+   * takes them: Edit photo is then not offered.
+   */
+  readonly putPhotoFile?: (file: string, bytes: Uint8Array) => Promise<void>;
+  /**
    * A font put in the design: its file's name there, and what the file says of itself where the
    * Mate read it. Absent where nothing reads fonts: a font is then called by its file's name.
    */
@@ -515,6 +520,15 @@ export function useDesign(
           ),
     [host, key, writer],
   );
+  const putPhotoFile = useCallback(
+    (file: string, bytes: Uint8Array) =>
+      host === null || key === null
+        ? Promise.reject(new Error("The Mate is not connected, so the photo was not put in."))
+        : base64Of(new File([bytes as BlobPart], file)).then((base64) =>
+            host.putPhotoFile(key, file, base64, writer),
+          ),
+    [host, key, writer],
+  );
   const putFont = useCallback(
     (file: File) =>
       host === null || key === null
@@ -647,6 +661,7 @@ export function useDesign(
       removedBy,
       write,
       putAsset,
+      putPhotoFile,
       putFont,
       findFonts,
       takeFont,
@@ -674,6 +689,7 @@ export function useDesign(
       copyFrom,
       pages,
       putAsset,
+      putPhotoFile,
       files,
       gone,
       putFont,

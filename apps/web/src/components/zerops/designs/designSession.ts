@@ -1199,6 +1199,11 @@ export interface DesignSessionActions {
   /** Puts a picture or font into the design; answers its file name. */
   readonly putAsset: (file: File) => Promise<string>;
   /**
+   * One file of a photo's folder under its exact name (the photo editor's Done); a flat picture
+   * is waited for as a picture put in is.
+   */
+  readonly putPhotoFile: (file: string, bytes: Uint8Array) => Promise<void>;
+  /**
    * Puts a font into the design: its file's name there, and what the file says of itself where
    * the Mate read it (`DesignSource.putFont`); a source that reads no fonts answers the name alone.
    */
@@ -5481,6 +5486,12 @@ export function createDesignSession(
         const name = await latest.putAsset(await lighterPicture(file));
         if (!get().assets.has(name)) set({ assetsComing: new Set(get().assetsComing).add(name) });
         return name;
+      },
+      putPhotoFile: async (file, bytes) => {
+        if (get().sourceState !== "live") throw awayWithFile();
+        if (!latest.putPhotoFile) throw new Error("This design keeps no photos.");
+        await latest.putPhotoFile(file, bytes);
+        if (!get().assets.has(file)) set({ assetsComing: new Set(get().assetsComing).add(file) });
       },
       putFont: async (file) => {
         if (get().sourceState !== "live") throw awayWithFile();

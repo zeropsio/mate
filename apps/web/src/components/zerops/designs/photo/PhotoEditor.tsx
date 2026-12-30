@@ -123,6 +123,17 @@ import {
 } from "./photoLayers.logic";
 import type { Note } from "./photoPsd.logic";
 import { NO_PHOTO_DRAWING, photoDraws } from "./photoDraws";
+import {
+  flatFile,
+  nextState,
+  stateIn,
+  TILE,
+  doneSends,
+  type PhotoState,
+} from "./photoFolder.logic";
+import { makePhotoBook, type PhotoBook, type PhotoInDesign } from "./photoInDesign";
+import { designFileBytes, dropKept, flatWebp, keptState, keptTile, tilePixels } from "./photoKeep";
+import { withState } from "./photoFolder.logic";
 import { startPhotoWork, type PhotoWork, type SelectMake } from "./photoWork";
 
 interface Layer extends ScreenLayer {
@@ -1067,10 +1078,14 @@ function LayerRow({
 }
 
 /** The editor where this browser draws layered photos; elsewhere it says it cannot, and offers nothing. */
-export function PhotoEditor() {
+/**
+ * The editor: on its own (the try-out page), or over a design's canvas on one of its pictures
+ * (`photo`), kept in this browser while it is open and put in the design at Done.
+ */
+export function PhotoEditor({ photo }: { readonly photo?: PhotoInDesign }) {
   const [draws] = useState(photoDraws);
   return draws ? (
-    <PhotoDesk />
+    <PhotoDesk photo={photo} />
   ) : (
     <div className="fixed inset-0 grid place-items-center bg-background text-foreground">
       <Empty>
@@ -1085,7 +1100,7 @@ export function PhotoEditor() {
   );
 }
 
-function PhotoDesk() {
+function PhotoDesk({ photo }: { readonly photo: PhotoInDesign | undefined }) {
   const stage = useRef<HTMLDivElement>(null);
   const gl = useRef<HTMLCanvasElement>(null);
   const over = useRef<HTMLCanvasElement>(null);
@@ -1093,7 +1108,8 @@ function PhotoDesk() {
   const screen = useRef<PhotoScreen | null>(null);
   const [pic, setPic] = useState<Picture | null>(null);
   const picRef = useRef<Picture | null>(null);
-  const [opening, setOpening] = useState(false);
+  // In a design it opens at once, from the page's picture.
+  const [opening, setOpening] = useState(photo !== undefined);
   const [failed, setFailed] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("brush");
   const toolRef = useRef(tool);
@@ -1423,27 +1439,63 @@ function PhotoDesk() {
   // ── History ──
   // How often each layer's pixels changed: Select an object reads a layer again once they have.
   const pixelsAt = useRef(new Map<number, number>());
-  const pushStep = useCallback((step: Step) => {
-    undoList.current.push(step);
-    for (const r of regionsOf(step))
-      pixelsAt.current.set(r.key, (pixelsAt.current.get(r.key) ?? 0) + 1);
-    for (const r of redoList.current.flatMap(regionsOf)) screen.current?.forget(r);
-    redoList.current = [];
-    while (
-      keptBytes([undoList.current, redoList.current]) > KEPT_BYTES &&
-      undoList.current.length > 1
-    ) {
-      const old = undoList.current.shift()!;
-      for (const r of regionsOf(old)) screen.current?.forget(r);
-    }
-    setSteps({ back: undoList.current.length, forward: 0 });
+  // In a design: the book of what changed since it was last kept, and a rest a second after a step.
+  const book = useRef<PhotoBook | null>(null);
+  const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resting = useRef<Promise<PhotoState | null>>(Promise.resolve(null));
+  const restNow = useCallback(() => {
+    if (restTimer.current) clearTimeout(restTimer.current);
+    restTimer.current = null;
+    const p = picRef.current;
+    const b = book.current;
+    if (!p || !b) return resting.current;
+    // One rest after another: each reads the squares as the one before left them.
+    resting.current = resting.current.then(() =>
+      b.rest(p.w, p.h, picRef.current?.layers ?? p.layers),
+    );
+    return resting.current;
   }, []);
+  const noted = useCallback(
+    (regions: ReadonlyArray<Region>) => {
+      const b = book.current;
+      if (!b) return;
+      b.touched(regions, (k) => {
+        const l = picRef.current?.layers.find(
+          (one) => one.key === k || (one.mask !== undefined && maskKey(one.mask) === k),
+        );
+        return l ? l.w : null;
+      });
+      if (restTimer.current) clearTimeout(restTimer.current);
+      restTimer.current = setTimeout(() => void restNow(), 1000);
+    },
+    [restNow],
+  );
+  const pushStep = useCallback(
+    (step: Step) => {
+      noted(regionsOf(step));
+      undoList.current.push(step);
+      for (const r of regionsOf(step))
+        pixelsAt.current.set(r.key, (pixelsAt.current.get(r.key) ?? 0) + 1);
+      for (const r of redoList.current.flatMap(regionsOf)) screen.current?.forget(r);
+      redoList.current = [];
+      while (
+        keptBytes([undoList.current, redoList.current]) > KEPT_BYTES &&
+        undoList.current.length > 1
+      ) {
+        const old = undoList.current.shift()!;
+        for (const r of regionsOf(old)) screen.current?.forget(r);
+      }
+      setSteps({ back: undoList.current.length, forward: 0 });
+    },
+    [noted],
+  );
   const travel = useCallback(
     (back: boolean) => {
       const p = picRef.current;
       const step = (back ? undoList.current : redoList.current).pop();
       if (!p || !step) return;
       (back ? redoList.current : undoList.current).push(step);
+      noted(regionsOf(step));
       setSteps({ back: undoList.current.length, forward: redoList.current.length });
       for (const r of regionsOf(step))
         pixelsAt.current.set(r.key, (pixelsAt.current.get(r.key) ?? 0) + 1);
@@ -1464,7 +1516,7 @@ function PhotoDesk() {
       };
       apply(step);
     },
-    [show, thumbOf, want],
+    [noted, show, thumbOf, want],
   );
 
   // A layer setting: shown at once; `done` makes it one step back.
@@ -1956,6 +2008,200 @@ function PhotoDesk() {
     },
     [fitView, openPhotoshop, show, sizeHealFor, thumbOf],
   );
+
+  // ── In a design: opened from the page's picture, Done puts it in ──
+  // The state the photo's folder held when it was opened: Done sends only what it did not.
+  const openedState = useRef<PhotoState | null>(null);
+  // Said in the editor's bar: the design holds the flat picture alone, a Done that failed, a
+  // picture changed meanwhile (with the flat picture that is put in, for Put mine).
+  const [photoLine, setPhotoLine] = useState<
+    | { readonly kind: "flat-only" }
+    | { readonly kind: "failed"; readonly words: string }
+    | { readonly kind: "changed"; readonly flat: string }
+    | null
+  >(null);
+  const [doneBusy, setDoneBusy] = useState(false);
+  // Opened from this browser's session: it holds work Done has not put in yet.
+  const resumed = useRef(false);
+  const openFromDesign = useCallback(
+    async (photo: PhotoInDesign) => {
+      const s = screen.current;
+      if (!s) return;
+      setOpening(true);
+      const { key } = photo;
+      const has = new Set(photo.files());
+      const load = async (file: string) => {
+        const url = photo.url(file);
+        if (url === null) throw new Error(`${file} is not in this design`);
+        return designFileBytes(url, file);
+      };
+      const bitmapOf = async (file: string) =>
+        createImageBitmap(new Blob([(await load(file)) as BlobPart]), {
+          premultiplyAlpha: "none",
+          colorSpaceConversion: "none",
+        });
+      try {
+        const inFolder =
+          key.from === null ? null : stateIn(await load(flatFile(key.folder, key.from)));
+        // This browser's session first: a tab that died opens where it was.
+        const kept = await keptState(key);
+        resumed.current = kept !== null;
+        let state = kept ?? inFolder;
+        const tiles = state?.layers.flatMap((l) => [...l.tiles, ...(l.mask ?? [])]) ?? [];
+        let flatOnly = false;
+        for (const t of tiles)
+          if (!has.has(t.file) && (await keptTile(key, t.file)) === null) {
+            // Copied without its tiles (into another design): its flat picture is all there is.
+            state = null;
+            flatOnly = true;
+            break;
+          }
+        openedState.current = flatOnly ? null : inFolder;
+        const b = makePhotoBook(s, key);
+        const stem = key.folder.slice(key.folder.lastIndexOf("/") + 1).replace(/\.photo$/u, "");
+        const layers: Array<Layer> = [];
+        let size: { w: number; h: number };
+        if (state === null) {
+          // A plain picture: one layer of it, its pixels the picture's own, kept as they are.
+          const bitmap = await bitmapOf(photo.src);
+          size = { w: bitmap.width, h: bitmap.height };
+          s.setPicture(size.w, size.h);
+          const k = nextKey.current++;
+          s.putLayer(k, size.w, size.h, bitmap);
+          await b.sourced(k, photo.src, size.w, size.h);
+          b.known(k);
+          layers.push({
+            key: k,
+            name: stem,
+            visible: true,
+            opacity: 1,
+            blend: "normal",
+            x: 0,
+            y: 0,
+            ...size,
+          });
+        } else {
+          size = { w: state.w, h: state.h };
+          s.setPicture(state.w, state.h);
+          for (const l of state.layers) {
+            const k = nextKey.current++;
+            const { tiles: own, mask: maskTiles, source, adjust, ...look } = l;
+            if (adjust) {
+              layers.push({ ...look, key: k, adjust, adjusts: true });
+              continue;
+            }
+            const put = async (target: number, tile: (typeof own)[number], grey: boolean) => {
+              const bytes = (await keptTile(key, tile.file)) ?? (await load(tile.file));
+              const read = await tilePixels(bytes);
+              if (!read) throw new Error(`${tile.file} is no tile`);
+              const rgba = grey
+                ? Uint8Array.from({ length: read.w * read.h * 4 }, (_, i) =>
+                    i % 4 === 3 ? 255 : read.pixels[i >> 2]!,
+                  )
+                : read.pixels;
+              const region = s.putPixels(
+                target,
+                tile.col * TILE,
+                tile.row * TILE,
+                read.w,
+                read.h,
+                rgba,
+              );
+              if (region) s.forget(region);
+              b.opened(target, l.w, tile.col, tile.row, tile.file);
+            };
+            if (source) {
+              s.putLayer(k, l.w, l.h, await bitmapOf(source));
+              await b.sourced(k, source, l.w, l.h);
+            } else s.putLayer(k, l.w, l.h);
+            for (const t of own) await put(k, t, false);
+            b.known(k);
+            let mask: number | undefined;
+            if (maskTiles) {
+              mask = nextMask.current++;
+              s.putMask(mask, l.w, l.h, new Uint8Array(l.w * l.h).fill(255));
+              for (const t of maskTiles) await put(maskKey(mask), t, true);
+              b.known(maskKey(mask));
+              thumbOf([maskKey(mask)]);
+            }
+            layers.push({ ...look, key: k, ...(mask === undefined ? {} : { mask }) });
+          }
+        }
+        book.current = b;
+        const next: Picture = { name: stem, ...size, notes: [], layers };
+        setActive(layers.findLast((l) => !l.adjust)?.key ?? 0);
+        show(next);
+        thumbOf(layers.filter((l) => !l.adjust).map((l) => l.key));
+        fitView(next);
+        sizeHealFor(next);
+        if (flatOnly) setPhotoLine({ kind: "flat-only" });
+      } catch (error) {
+        setFailed(failureWords(error, "The photo could not be opened"));
+      } finally {
+        setOpening(false);
+      }
+    },
+    [fitView, show, sizeHealFor, thumbOf],
+  );
+  const openedOnce = useRef(false);
+  useEffect(() => {
+    if (!photo || openedOnce.current) return;
+    openedOnce.current = true;
+    void openFromDesign(photo);
+  }, [openFromDesign, photo]);
+
+  // Done: what changed since it was opened goes into the photo's folder, one file after another,
+  // the flat picture last; then the page's picture is pointed at it, one step on the canvas. A
+  // file refused or a connection lost leaves the page as it was and the session here: Done again.
+  const done = useCallback(async () => {
+    const p = picRef.current;
+    const s = screen.current;
+    if (!photo || !p || !s || doneBusy) return;
+    if (undoList.current.length === 0 && redoList.current.length === 0 && !resumed.current) {
+      photo.leave();
+      return;
+    }
+    setDoneBusy(true);
+    setPhotoLine(null);
+    try {
+      const state = await restNow();
+      if (!state) throw new Error("The photo could not be kept");
+      const flatBytes = withState(await flatWebp(s.readPicture(), p.w, p.h), state);
+      if (!flatBytes) throw new Error("The flat picture could not be made");
+      const has = new Set(photo.files());
+      let n = nextState(photo.key.folder, has);
+      const sends = doneSends(openedState.current, state, flatFile(photo.key.folder, n), (f) =>
+        has.has(f),
+      );
+      for (const file of sends.slice(0, -1)) {
+        const bytes = await keptTile(photo.key, file);
+        if (!bytes) throw new Error(`${file} is not kept in this browser`);
+        await photo.put(file, bytes);
+      }
+      // A colleague's Done may have taken the number: the next one the folder shows free.
+      for (;;) {
+        try {
+          await photo.put(flatFile(photo.key.folder, n), flatBytes);
+          break;
+        } catch (error) {
+          const free = nextState(photo.key.folder, photo.files());
+          if (free <= n) throw error;
+          n = free;
+        }
+      }
+      const flat = flatFile(photo.key.folder, n);
+      await dropKept(photo.key);
+      if (!photo.point(flat, false)) {
+        setPhotoLine({ kind: "changed", flat });
+        return;
+      }
+      photo.leave();
+    } catch (error) {
+      setPhotoLine({ kind: "failed", words: failureWords(error, "The photo could not be put in") });
+    } finally {
+      setDoneBusy(false);
+    }
+  }, [doneBusy, photo, restNow]);
 
   // The picture as a Photoshop file, downloaded; what could not go in is said in the layers card.
   const savePhotoshop = useCallback(async () => {
@@ -3763,8 +4009,52 @@ function PhotoDesk() {
               </div>
             </PopoverPopup>
           </Popover>
+          {photo ? (
+            <>
+              <Separator className="mx-1 h-4" orientation="vertical" />
+              <Button disabled={!pic || doneBusy} onClick={() => void done()} size="sm">
+                <SpinnerOver waitsFor={doneBusy ? "Putting the photo in" : undefined}>
+                  Done
+                </SpinnerOver>
+              </Button>
+            </>
+          ) : null}
         </Toolbar>
       </div>
+      {photoLine ? (
+        <div className="pointer-events-none absolute inset-x-4 top-16 flex justify-end">
+          <Toolbar
+            aria-label="The photo in the design"
+            className="pointer-events-auto"
+            size="stage"
+          >
+            <Text variant={photoLine.kind === "failed" ? "error" : "note"}>
+              {photoLine.kind === "flat-only"
+                ? "This design holds the photo's flat picture only: its layers stayed where it came from"
+                : photoLine.kind === "failed"
+                  ? photoLine.words
+                  : "The page's picture was changed meanwhile; yours is in the design beside it"}
+            </Text>
+            {photoLine.kind === "changed" ? (
+              <>
+                <Button
+                  onClick={() => {
+                    photo?.point(photoLine.flat, true);
+                    photo?.leave();
+                  }}
+                  size="xs"
+                  variant="secondary"
+                >
+                  Put mine
+                </Button>
+                <Button onClick={() => photo?.leave()} size="xs" variant="ghost">
+                  Leave theirs
+                </Button>
+              </>
+            ) : null}
+          </Toolbar>
+        </div>
+      ) : null}
     </div>
   );
 }

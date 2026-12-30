@@ -6,12 +6,14 @@ import { lazy, Suspense } from "react";
 import { Spinner } from "~/components/ui/spinner";
 import { neededFile } from "~/lib/staleChunk";
 
+import type { PhotoInDesign } from "./photoInDesign";
+
 const LazyPhotoEditor = lazy(() =>
   neededFile(import("./PhotoEditor")).then((module) => ({ default: module.PhotoEditor })),
 );
 
-/** The editor, its spinner over the area it takes while its code comes. */
-export function OpenPhotoEditor() {
+/** The editor, its spinner over the area it takes while its code comes; `photo`: on a design's picture. */
+export function OpenPhotoEditor({ photo }: { readonly photo?: PhotoInDesign }) {
   return (
     <Suspense
       fallback={
@@ -20,7 +22,7 @@ export function OpenPhotoEditor() {
         </div>
       }
     >
-      <LazyPhotoEditor />
+      <LazyPhotoEditor {...(photo ? { photo } : {})} />
     </Suspense>
   );
 }

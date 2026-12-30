@@ -84,6 +84,7 @@ const JOIN_KEYS: Readonly<Record<JoinKind, string>> = {
   exclude: "⌥⇧X",
 };
 import { endCrop, startCrop } from "../paint/pictureActs";
+import { openPhotoEdit } from "../pictures/PhotoEdit";
 import { openVectorise } from "../pictures/Vectorise";
 import { noteSpot, putNote } from "./putNote";
 import { pickPictures } from "./pickPictures";
@@ -2451,6 +2452,17 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     run: (store) => {
       const picture = pictureElement(store.getState());
       if (picture) openVectorise(store, picture.screen, picture.node);
+    },
+  },
+  {
+    id: "picture-photo",
+    name: "Edit photo",
+    group: "Pictures",
+    keys: null,
+    can: (session) => session.mayEdit && pictureElement(session) !== null,
+    run: (store) => {
+      const picture = pictureElement(store.getState());
+      if (picture) openPhotoEdit(store, picture.screen, picture.node);
     },
   },
   {
