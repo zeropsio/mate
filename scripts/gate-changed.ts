@@ -810,6 +810,7 @@ const testsOnly = (path: string) =>
 
 /** Whether the paths can change what an opening of the web asks or draws, or how that is counted. */
 const changesOpenings = (paths: ReadonlyArray<string>, packages: ReadonlyArray<GatePackage>) =>
+  paths.includes(deployFile) ||
   paths.some(
     (path) => !testsOnly(path) && (path.startsWith("scripts/opening") || path === kitRenderScript),
   ) ||

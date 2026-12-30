@@ -73,6 +73,21 @@ it("GA66: A ship's gate runs the cheap checks scoped to its diff and leaves T1, 
   }
 });
 
+// witness: scripts/gate-changed.ts | paths.includes(deployFile) → false
+it("GA-OPENINGS-DEPLOY: A change to the root deployment file alone runs the openings count", () => {
+  const { root, select } = stageFixture();
+  try {
+    for (const [path, expected] of [
+      ["zerops.yml", true],
+      ["apps/app/zerops.yml", false],
+    ] as const) {
+      expect(select([path]).steps.some((stage) => stage.name === "openings count")).toBe(expected);
+    }
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // witness: scripts/gate-changed.ts | return changesOpenings(c.paths, c.packages) → return false
 it("GA-OPENINGS-SHIP: A ship counts the openings when its diff changes the web or what the web is made of, or the count itself, and never for a test or another application; breaks: a page that asks more is known only once main is red", () => {
   const { root } = stageFixture();

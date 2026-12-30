@@ -81,6 +81,17 @@ function runPackageProcess(
   });
 }
 
+export function packageUnitFiles(root: string, unitFiles: ReadonlyArray<string>) {
+  const packages = new Map<string, Set<string>>();
+  for (const file of unitFiles) {
+    const pkg = packageOf(root, file);
+    const files = packages.get(pkg) ?? new Set<string>();
+    files.add(NodePath.resolve(root, file));
+    packages.set(pkg, files);
+  }
+  return packages;
+}
+
 /**
  * Runs the unit files, every one by default, and collects each package's test and timing results,
  * and with `observed` what each unit loaded and read.
@@ -90,11 +101,7 @@ async function runUnits(
   unitFiles = readUnits(root).flatMap((unit) => unit.files),
   observed = false,
 ) {
-  const packages = new Map<string, string[]>();
-  for (const file of unitFiles) {
-    const pkg = packageOf(root, file);
-    packages.set(pkg, [...(packages.get(pkg) ?? []), NodePath.posix.relative(pkg, file)]);
-  }
+  const packages = packageUnitFiles(root, unitFiles);
   const timings: string[] = [];
   const evidence: UnitRunEvidence[] = [];
   if (!packages.size) return { cases: 0, green: true, timings, evidence };
@@ -104,7 +111,7 @@ async function runUnits(
   const ordered = [...packages].toSorted(([a], [b]) => a.localeCompare(b));
   // The packages run at once, so they share the host's workers instead of each taking them all.
   const shares = packageWorkerShares(
-    ordered.map(([, files]) => files.length),
+    ordered.map(([, files]) => files.size),
     testWorkerBudget("1", NodeOS.availableParallelism())!,
   );
   try {
@@ -124,20 +131,18 @@ async function runUnits(
           timing,
           reads,
         );
-        return { pkg, report, timing, reads, run };
+        return { pkg, files, report, timing, reads, run };
       }),
     );
-    for (const { pkg, report, timing, reads, run } of runs) {
+    for (const { pkg, files, report, timing, reads, run } of runs) {
       if (run.error) throw new Error(`T1 ${pkg}: ${run.error.message}`);
       if (run.status !== 0) green = false;
       if (NodeFS.existsSync(timing)) timings.push(NodeFS.readFileSync(timing, "utf8"));
       else if (
         run.status === 0 &&
         // A unit that names its own environment runs in no worker that reports.
-        unitFiles.some(
-          (file) =>
-            packageOf(root, file) === pkg &&
-            !NodeFS.readFileSync(NodePath.join(root, file), "utf8").includes("@vitest-environment"),
+        [...files].some(
+          (file) => !NodeFS.readFileSync(file, "utf8").includes("@vitest-environment"),
         )
       )
         throw new Error(`T1 ${pkg}: Vitest workers wrote no CPU report`);
@@ -147,6 +152,15 @@ async function runUnits(
         continue;
       }
       const decoded = decodeVitestReport(JSON.parse(NodeFS.readFileSync(report, "utf8")));
+      const reported = new Set(decoded.testResults.map((file) => file.name));
+      const missing = files.difference(reported);
+      const extra = reported.difference(files);
+      if (missing.size || extra.size) {
+        for (const file of missing) console.error(`T1 ${pkg}: Vitest omitted ${file}`);
+        for (const file of extra) console.error(`T1 ${pkg}: Vitest ran an unselected file ${file}`);
+        green = false;
+        continue;
+      }
       cases += decoded.testResults.reduce((sum, file) => sum + file.assertionResults.length, 0);
       if (reads && NodeFS.existsSync(reads) && NodeFS.existsSync(`${reads}.loads`))
         evidence.push({
@@ -227,8 +241,7 @@ async function runPackage(
       ...[project.setupFiles, project.globalSetup].flat(),
     ]),
   ];
-  const loads = files.map((file) => {
-    const unit = NodePath.resolve(file);
+  const loads = files.map((unit) => {
     const loaded = new Set(loadedFrom(unit));
     // The manifest and the TypeScript config of each package it loads say which files those are.
     const places = new Set<string>();

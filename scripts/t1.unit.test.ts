@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
 import { admittedUnit } from "./check-sentences.ts";
 import { packageWorkerShares } from "./lib/test-worker-budget.ts";
+import { packageUnitFiles } from "./t1.ts";
 import { replayWitnesses, wallClock, type StageRun, type VitestReport } from "./witness-replay.ts";
 
 // witness: scripts/witness-replay.ts | `${seen.message}; ${run.errors.join("; ")}` → seen.message
@@ -203,6 +204,18 @@ it("GA-REPLAY-BOUND: A mutated run is ended only past five times its file's unmu
     },
   ]);
 });
+// witness: scripts/t1.ts | files.add(NodePath.resolve(root, file)); → files.add(NodePath.posix.relative(pkg, file));
+it("GA-UNIT-FILES: T1 passes full paths so selecting one unit leaves out a file whose name ends with the same text", () => {
+  const root = NodePath.resolve(import.meta.dirname, "..");
+  const owner = "scripts/owner-map.unit.test.ts";
+  const check = "scripts/check-owner-map.unit.test.ts";
+  for (const selected of [[owner], [check], [owner, check]]) {
+    expect(packageUnitFiles(root, selected).get("scripts")).toEqual(
+      new Set(selected.map((file) => NodePath.join(root, file))),
+    );
+  }
+});
+
 // witness: scripts/lib/test-worker-budget.ts | Math.max(1, Math.min(count, Math.floor((workers * count) / total))), → workers,
 it("GA-WORKER-SHARES: The packages one T1 run tests at once share its workers by their file counts, each at least one and never more than its files; breaks: every package's Vitest sizes its pool to the whole host and one run starts several hosts' workers", () => {
   expect(packageWorkerShares([270, 146, 125, 18, 5, 2], 17)).toEqual([8, 4, 3, 1, 1, 1]);
