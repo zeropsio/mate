@@ -7,7 +7,7 @@
  *
  * @module ThreadNotificationCoordinator.logic
  */
-import type { EnvironmentId, MateAttention, ThreadId } from "@t3tools/contracts";
+import type { CrewAttentionKind, EnvironmentId, MateAttention, ThreadId } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import type { MateThreadKind } from "@t3tools/shared/mateLink";
 
@@ -158,6 +158,71 @@ export function attentionWatch(
 
 /** What rings: a chat of a Mate, or one of its crews' asks. */
 export type MateRing = ThreadRing | CrewRing;
+
+const crewPush: Readonly<Record<string, boolean>> = {
+  "usage-limit": false,
+  plan: true,
+  question: true,
+  chat: true,
+  "show-on-dev": false,
+  "ready-to-land": false,
+  "review-wait": true,
+  "landing-wait": true,
+  parked: true,
+  "agent-refused": true,
+  "cant-start": true,
+  conflict: true,
+  "check-failed": true,
+  "sent-back": true,
+  stalled: true,
+  "dependency-gone": true,
+  "dependency-elsewhere": false,
+  "nothing-planned": true,
+  "stands-still": true,
+  "finish-left": true,
+  interrupted: true,
+  "delivery-failed": false,
+  "copy-missing": true,
+  "conversation-copy": true,
+  "deploy-unreadable": true,
+  "draft-refused": false,
+  "draft-follow-refused": true,
+  "draft-copy-behind": false,
+} satisfies Record<CrewAttentionKind | "agent-refused" | "chat", boolean>;
+
+export function localAlert(
+  ring: MateRing,
+  {
+    foreground,
+    sameThread,
+    ringsHere,
+    inApp,
+    desktop,
+    permitted,
+    sound,
+  }: {
+    foreground: boolean;
+    sameThread: boolean;
+    ringsHere: boolean;
+    inApp: boolean;
+    desktop: boolean;
+    permitted: boolean;
+    sound: boolean;
+  },
+) {
+  const need = ring.kind === "crew" ? ring.wait.need : undefined;
+  const covered =
+    need !== undefined && crewPush[need.kind === "row" ? need.row : need.kind] === true;
+  const alerts = ringsHere ? ring.kind === "crew" && !covered : desktop;
+  const notice = foreground
+    ? inApp && !sameThread
+      ? "inApp"
+      : null
+    : alerts && ring.kind !== "completion" && permitted
+      ? "desktop"
+      : null;
+  return { notice, sound: sound && (!covered || notice !== null) };
+}
 
 /**
  * The look after `previous` at `mates`, and what rings for it. Nothing is known while `mates` is

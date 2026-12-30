@@ -35,6 +35,7 @@ import {
   unlockNotificationAudio,
 } from "../threadNotifications";
 import {
+  localAlert,
   attentionWatch,
   observedEnvironments,
   watchMates,
@@ -259,17 +260,21 @@ function MatesNotifications({
         askInFront();
         if (ring.kind === "crew") openCrewWait({ environmentId, threadId }, ring.wait);
       };
-      if (hasNotificationSound(mode)) {
+      const local = localAlert(ring, {
+        foreground: isTabShown() && document.hasFocus(),
+        sameThread: activeEnvironmentId === environmentId && activeThreadId === threadId,
+        ringsHere,
+        inApp: inAppNotificationsEnabled,
+        desktop: hasDesktopNotifications(mode),
+        permitted: typeof Notification !== "undefined" && Notification.permission === "granted",
+        sound: hasNotificationSound(mode),
+      });
+      if (local.sound) {
         void playNotificationSound(notice.sound, () =>
           hasNotificationSound(getClientSettings().notificationMode),
         );
       }
-      const foreground = isTabShown() && document.hasFocus();
-      if (
-        inAppNotificationsEnabled &&
-        foreground &&
-        (activeEnvironmentId !== environmentId || activeThreadId !== threadId)
-      ) {
+      if (local.notice === "inApp") {
         const { Icon } = notice;
         const toastId = noticeDoor.add({
           type: notice.type,
@@ -298,19 +303,7 @@ function MatesNotifications({
         });
         continue;
       }
-      // Where HQ rings, it rings the chats' own asks; a crew's is told by the open tab.
-      const alerts =
-        ring.kind === "crew"
-          ? ringsHere || hasDesktopNotifications(mode)
-          : hasDesktopNotifications(mode) && !ringsHere;
-      if (
-        !alerts ||
-        ring.kind === "completion" ||
-        foreground ||
-        typeof Notification === "undefined" ||
-        Notification.permission !== "granted"
-      )
-        continue;
+      if (local.notice !== "desktop") continue;
       try {
         const notification = new Notification(words.title, {
           ...(words.body === undefined ? {} : { body: words.body }),

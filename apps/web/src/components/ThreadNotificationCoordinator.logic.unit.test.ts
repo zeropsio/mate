@@ -10,6 +10,8 @@ import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { expect, it } from "vite-plus/test";
 
 import {
+  localAlert,
+  type MateRing,
   attentionWatch,
   watchMates,
   WORDS_WAIT_MS,
@@ -50,6 +52,77 @@ it("RPB-CREWRING: A crew's ask rings once when it comes, a finished piece once i
     return rings.flatMap((ring) => (ring.kind === "crew" ? [ring.key] : []));
   });
   expect(rung).toEqual([[], ["bo"], ["piece"], [], []]);
+});
+
+const crewRing = (need: WatchedCrewAsk["wait"]["need"]): MateRing => ({
+  ...ask("lead"),
+  kind: "crew",
+  projectId: "project",
+  name: "Mate",
+  environmentId: EnvironmentId.make("environment"),
+  mainThreadId: ThreadId.make("main"),
+  wait: { crewmate: { handle: "lead" }, need },
+});
+const background = {
+  foreground: false,
+  sameThread: false,
+  ringsHere: false,
+  inApp: true,
+  desktop: true,
+  permitted: true,
+  sound: true,
+};
+const quiet = { notice: null, sound: false };
+
+// witness: apps/web/src/components/ThreadNotificationCoordinator.logic.ts | ring.kind === "crew" && !covered → ring.kind === "crew"
+it("RPB-CREWPUSH: A registered background browser leaves covered crew asks and their sound to HQ", () => {
+  const registered = { ...background, ringsHere: true };
+  for (const [row, covered] of [
+    ["plan", true],
+    ["question", true],
+    ["agent-refused", true],
+    ["usage-limit", false],
+    ["show-on-dev", false],
+    ["ready-to-land", false],
+    ["dependency-elsewhere", false],
+    ["delivery-failed", false],
+    ["draft-refused", false],
+    ["draft-copy-behind", false],
+    ["unknown", false],
+    ["", false],
+  ] as const) {
+    const ring = crewRing({ kind: "row", rowId: "row", row });
+    expect(localAlert(ring, registered), row).toEqual(
+      covered ? quiet : { notice: "desktop", sound: true },
+    );
+  }
+  expect(localAlert(crewRing({ kind: "chat" }), registered)).toEqual(quiet);
+  expect(
+    localAlert(crewRing({ kind: "ready", taskId: "piece" }), { ...registered, desktop: false }),
+  ).toEqual({ notice: "desktop", sound: true });
+});
+
+// witness: apps/web/src/components/ThreadNotificationCoordinator.logic.ts | !covered : desktop; → !covered : desktop && !covered;
+it("RPB-CREWDESKTOP: Without push, a crew ask sounds only with a permitted desktop alert", () => {
+  const ring = crewRing({ kind: "chat" });
+  expect(localAlert(ring, background)).toEqual({ notice: "desktop", sound: true });
+  expect(localAlert(ring, { ...background, sound: false })).toEqual({
+    notice: "desktop",
+    sound: false,
+  });
+  expect(localAlert(ring, { ...background, permitted: false })).toEqual(quiet);
+  expect(localAlert(ring, { ...background, desktop: false })).toEqual(quiet);
+});
+
+// witness: apps/web/src/components/ThreadNotificationCoordinator.logic.ts | inApp && !sameThread → inApp && !sameThread && !ringsHere
+it("RPB-CREWFRONT: In front, a crew question sounds only with its in-app indication outside the current conversation", () => {
+  const ring = crewRing({ kind: "row", rowId: "row", row: "question" });
+  for (const ringsHere of [true, false]) {
+    const front = { ...background, foreground: true, ringsHere };
+    expect(localAlert(ring, front)).toEqual({ notice: "inApp", sound: true });
+    expect(localAlert(ring, { ...front, sameThread: true })).toEqual(quiet);
+    expect(localAlert(ring, { ...front, inApp: false })).toEqual(quiet);
+  }
 });
 
 const ada = EnvironmentId.make("ada");
