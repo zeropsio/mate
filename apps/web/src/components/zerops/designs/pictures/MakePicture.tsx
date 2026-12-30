@@ -27,7 +27,7 @@ import {
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { actById, pictureTarget, type CanvasActHost } from "../canvas/canvasActs";
-import type { DesignMade } from "../agent";
+import type { DesignMaker } from "../agent";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { MadeCard } from "./MadeCard";
 import {
@@ -111,7 +111,6 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
   const session = store.getState();
   const target = pictureTarget(session);
   const acts = PICTURE_ACT_IDS.flatMap((id) => {
-    if (made !== undefined && KEY_MAKES.has(id)) return [];
     const act = actById(id);
     return act && (act.offered?.(host, session) ?? true) && act.can(session) ? [act] : [];
   });
@@ -128,8 +127,14 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
       mate === undefined || host.agent === undefined
         ? { kind: "here" }
         : pictureRoute(mate, host.agent.pictures, host.agent.drawers);
-    // The key makes what an agent would be signed in for.
-    if (made !== undefined && route.kind === "sign-in") continue;
+    // The key makes it with no turn: this conversation's agent is not asked, nor a sign-in
+    // offered; another of the Mate's agents keeps its own group, for one ask.
+    if (
+      made !== undefined &&
+      KEY_MAKES.has(act.id) &&
+      (route.kind === "here" || route.kind === "sign-in")
+    )
+      continue;
     const key = groupOf(route);
     const group = groups.get(key) ?? { route, acts: [] };
     groups.set(key, { route, acts: [...group.acts, act] });
@@ -221,7 +226,7 @@ function MadeSurface({
   anchor,
   onClose,
 }: {
-  readonly made: DesignMade;
+  readonly made: DesignMaker;
   readonly kind: MadeKind;
   readonly act: MadeAct;
   readonly anchor: RefObject<HTMLButtonElement | null>;

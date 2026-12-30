@@ -70,9 +70,41 @@ function VoiceDays({
   readonly onDay: (day: string | null) => void;
 }) {
   const sums = days.map((at) => sumCalls(calls.filter((call) => call.day === at)));
-  const { max, ticks } = niceScale(Math.max(0, ...sums.map(({ usd }) => usd)), 3);
+  return (
+    <DayBars
+      day={day}
+      days={days.map((at, index) => {
+        const sum = sums[index]!;
+        return { day: at, usd: sum.usd, some: sum.calls > 0, words: howMuch(sum) };
+      })}
+      onDay={onDay}
+    />
+  );
+}
+
+/**
+ * A month's days as bars of what they cost, each a press that narrows what stands under it to
+ * that day; the one pressed keeps its ink and the others step back.
+ */
+export function DayBars({
+  days,
+  day,
+  onDay,
+}: {
+  readonly days: ReadonlyArray<{
+    readonly day: string;
+    readonly usd: number;
+    /** Anything that day, free or not. */
+    readonly some: boolean;
+    /** What the day held, for its press's name. */
+    readonly words: string;
+  }>;
+  readonly day: string | null;
+  readonly onDay: (day: string | null) => void;
+}) {
+  const { max, ticks } = niceScale(Math.max(0, ...days.map(({ usd }) => usd)), 3);
   const share = (usd: number) => (max === 0 ? 0 : usd / max);
-  const middle = days[Math.floor(days.length / 2)] ?? "";
+  const middle = days[Math.floor(days.length / 2)]?.day ?? "";
   return (
     <div className="flex flex-col gap-1">
       <div className="flex gap-2">
@@ -98,22 +130,21 @@ function VoiceDays({
             />
           ))}
           <div className="absolute inset-0 flex">
-            {days.map((at, index) => {
-              const sum = sums[index]!;
+            {days.map(({ day: at, usd, some, words }) => {
               const bar = (
                 <span
                   className={cn(
                     "absolute bottom-0 left-1/2 w-3/4 max-w-10 -translate-x-1/2 bg-(--color-series-1) transition-opacity duration-150",
                     day !== null && day !== at && "opacity-40",
                   )}
-                  style={{ height: `${String(share(sum.usd) * 100)}%` }}
+                  style={{ height: `${String(share(usd) * 100)}%` }}
                 />
               );
-              return sum.calls === 0 ? (
+              return !some ? (
                 <span className="flex-1" key={at} />
               ) : (
                 <Button
-                  aria-label={`${formatDayShort(at)}: ${formatUsd(sum.usd)}, ${howMuch(sum)}`}
+                  aria-label={`${formatDayShort(at)}: ${formatUsd(usd)}, ${words}`}
                   aria-pressed={day === at}
                   className="relative h-full min-w-0 flex-1"
                   key={at}
@@ -129,7 +160,9 @@ function VoiceDays({
       </div>
       <ChartAxis
         className="ms-16"
-        labels={[days[0] ?? "", middle, days.at(-1) ?? ""].map((at) => formatDayShort(at))}
+        labels={[days[0]?.day ?? "", middle, days.at(-1)?.day ?? ""].map((at) =>
+          formatDayShort(at),
+        )}
       />
     </div>
   );

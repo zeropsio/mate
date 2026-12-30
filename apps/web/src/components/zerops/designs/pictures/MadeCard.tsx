@@ -5,7 +5,13 @@
  * (`VoiceSetUp`): a member asks the Owners or brings their own, an Owner gives the organisation's.
  * Its press hands the make to the Mate (`designs.make`); the box shows it from then on.
  */
-import { useId, useState, type ReactElement, type ReactNode } from "react";
+import { oneOrMany } from "@t3tools/shared/listWords";
+import { useId, useState, type ReactNode } from "react";
+
+import {
+  organizationVoiceLink as organizationKeysLink,
+  yourVoiceLink as yourKeysLink,
+} from "~/components/voice/voicePlaces";
 
 import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
@@ -20,6 +26,7 @@ import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import {
   adminNamesOf,
   filmPrice,
+  keyMakerOf,
   madeStep,
   madeTitle,
   madeTroubleWords,
@@ -40,7 +47,6 @@ import {
 import type { VoiceWords } from "~/zerops/voice/voice.logic";
 
 import {
-  type KeyMaker,
   useVoiceKeyDraft,
   type VoiceKeyDraft,
   VoiceKeyField,
@@ -48,7 +54,7 @@ import {
 } from "../../../voice/voiceFields";
 
 /** What a press of Make hands the Mate. */
-export interface MadeAsk {
+export interface MakeRequest {
   readonly kind: MadeKind;
   readonly act: MadeAct;
   readonly model: string;
@@ -61,7 +67,7 @@ export interface MadeAsk {
 
 export interface MadePresses {
   /** Hands the make over; null once the Mate took it, else why not, in words. */
-  readonly make: (ask: MadeAsk) => Promise<string | null>;
+  readonly make: (ask: MakeRequest) => Promise<string | null>;
   /** Tries the key and keeps it; null once kept. */
   readonly saveKey: (
     provider: MediaProvider,
@@ -74,8 +80,6 @@ export interface MadePresses {
   readonly letIt: () => void;
   /** Asks HQ to check the key again, which costs nothing. */
   readonly check: () => void;
-  /** Settings › Voice and pictures, where a limit is raised. */
-  readonly settings: ReactElement;
 }
 
 /** A card as a design state shows it: typed, sent, refused, its key form open. */
@@ -101,11 +105,10 @@ export interface MadeCardProps {
   readonly draft?: MadeDraft | undefined;
 }
 
-const makerOf = (provider: MediaProvider): KeyMaker => ({
-  name: PROVIDER_NAMES[provider],
-  keys: PROVIDER_PAGES[provider].keys,
-  begins: provider === "openrouter" ? "sk-or-" : "sk-",
-});
+const ratioValue = (ratio: string): number => {
+  const [w, h] = ratio.split(":").map(Number);
+  return w !== undefined && h !== undefined && h > 0 ? w / h : 1;
+};
 
 /** A make's model: the first HQ offers that takes the act. */
 const modelsFor = (offer: MadeOffer, kind: MadeKind, act: MadeAct) =>
@@ -122,7 +125,9 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
   const film = kind === "film" ? (model as FilmModel | null) : null;
   const picture = kind === "picture" ? (model as PictureModel | null) : null;
   const [seconds, setSeconds] = useState(draft?.seconds ?? film?.seconds[1] ?? 6);
-  const [wide, setWide] = useState(picture?.ratios.find((each) => each !== ratio) ?? ratio);
+  // Wider is wider than the box: the shapes the model makes past the box's own.
+  const wider = (picture?.ratios ?? []).filter((each) => ratioValue(each) > ratioValue(ratio));
+  const [wide, setWide] = useState(wider[0] ?? ratio);
   const [sending, setSending] = useState(draft?.sending ?? false);
   const [refused, setRefused] = useState<string | null>(draft?.refused ?? null);
   const step = madeStep(offer, kind, keyOpen);
@@ -215,11 +220,11 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
         <ToggleGroup
           aria-label="Shape"
           onValueChange={([value]) => {
-            if (value !== undefined && picture.ratios.includes(value)) setWide(value);
+            if (value !== undefined && wider.includes(value)) setWide(value);
           }}
           value={[wide]}
         >
-          {picture.ratios.map((each) => (
+          {wider.map((each) => (
             <Toggle key={each} value={each}>
               {each}
             </Toggle>
@@ -230,6 +235,7 @@ export function MadeCard({ kind, act, offer, from, ratio, presses, draft }: Made
         <KeyStep
           draft={draft}
           films={step.films}
+          onBack={keyOpen ? () => setKeyOpen(false) : undefined}
           onSaved={() => setKeyOpen(false)}
           organization={offer.organization}
           presses={presses}
@@ -341,7 +347,7 @@ function FootLine({
     const told =
       offer.admin || offer.payer === "own" || trouble.reason === "over-limit"
         ? null
-        : `${adminNamesOf(offer)} ${offer.admins.length === 1 ? "has" : "have"} been told.`;
+        : `${adminNamesOf(offer)} ${oneOrMany(offer.admins.length, "has", "have")} been told.`;
     return (
       <Failure
         cause={[madeTroubleWords(offer, trouble), again ?? told].filter(Boolean).join(" ")}
@@ -433,7 +439,11 @@ function FootPresses({
   const mends = offer.admin || offer.payer === "own";
   if (trouble.reason === "over-limit")
     return mends ? (
-      <Button render={presses.settings} size="sm" variant="secondary">
+      <Button
+        render={offer.payer === "own" ? yourKeysLink : organizationKeysLink}
+        size="sm"
+        variant="secondary"
+      >
         Raise it
       </Button>
     ) : (
@@ -457,7 +467,7 @@ function FootPresses({
         size="sm"
         variant="secondary"
       >
-        {`Add credit at ${PROVIDER_NAMES[provider]} ↗`}
+        Add credit ↗
       </Button>
     </>
   );
@@ -471,7 +481,10 @@ function KeyStep({
   presses,
   draft,
   onSaved,
+  onBack,
 }: {
+  /** Back to the card as it stood, where the key was asked for by a press. */
+  readonly onBack?: (() => void) | undefined;
   readonly who: "everyone" | "me" | "choose";
   readonly films: boolean;
   readonly organization: string;
@@ -510,7 +523,7 @@ function KeyStep({
       <VoiceKeyField
         draft={key}
         {...(who === "me" ? { label: `Your own ${PROVIDER_NAMES[provider]} key` } : {})}
-        maker={makerOf(provider)}
+        maker={keyMakerOf(provider)}
       />
       {fixed !== "choose" ? null : (
         <div className="grid gap-1">
@@ -532,16 +545,29 @@ function KeyStep({
         <Text variant="note">
           {provider === "openai" ? "Pictures only: OpenAI makes no films." : null}
         </Text>
-        <Button
-          disabled={key.checking || key.typed.trim().length === 0}
-          onClick={save}
-          size="sm"
-          type="button"
-          variant="primary"
-        >
-          {key.checking ? <Spinner className="size-3.5" /> : null}
-          {key.checking ? "Checking…" : "Save and make"}
-        </Button>
+        <span className="flex gap-2">
+          {onBack === undefined ? null : (
+            <Button
+              disabled={key.checking}
+              onClick={onBack}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Back
+            </Button>
+          )}
+          <Button
+            disabled={key.checking || key.typed.trim().length === 0}
+            onClick={save}
+            size="sm"
+            type="button"
+            variant="primary"
+          >
+            {key.checking ? <Spinner className="size-3.5" /> : null}
+            {key.checking ? "Checking…" : "Save and make"}
+          </Button>
+        </span>
       </div>
     </div>
   );

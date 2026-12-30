@@ -39,7 +39,6 @@ import type {
   DesignSource,
   PagesWriting,
 } from "~/components/zerops/designs/source";
-import { idOfElement } from "~/components/zerops/designs/elementIds";
 
 export const DESIGN_PATH = "app/design/checkout";
 
@@ -1866,9 +1865,16 @@ export function canvasScene(
       if (!tree) return;
       unsubscribe();
       const nodes = [...tree.nodes.values()];
+      // Lasting ids stand in the file in document order (the body's own aside), as every Mate
+      // names them.
+      const order = nodes
+        .filter((node) => node.id !== tree.body)
+        .toSorted((a, b) => a.range[0] - b.range[0])
+        .map(({ id }) => id);
+      const ids = state.files.get("home.html")?.ids ?? [];
       making = build((pick, nth = 0) => {
         const node = nodes.filter(pick)[nth];
-        return node === undefined ? null : idOfElement(state, "home.html", node.id);
+        return node === undefined ? null : (ids[order.indexOf(node.id)] ?? null);
       });
       state.sync(sourceNow());
     });

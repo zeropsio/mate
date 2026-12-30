@@ -27,10 +27,10 @@ export interface DesignAgent {
    * The Mate's own maker on a key, with no agent turn: HQ's offer to this person and the presses
    * the card sends. Absent where the Mate does not answer `designs.make`.
    */
-  readonly made?: DesignMade | undefined;
+  readonly made?: DesignMaker | undefined;
 }
 
-export interface DesignMade {
+export interface DesignMaker {
   readonly offer: MadeOffer;
   readonly presses: MadePresses;
   /** A design state's card, open as it shows it. */

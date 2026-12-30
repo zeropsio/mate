@@ -27,6 +27,13 @@ export const PROVIDER_PAGES: Readonly<
   openai: { keys: OPENAI_KEYS_URL, credit: OPENAI_BILLING_URL },
 };
 
+/** Where a key of each provider is made and how its keys begin, for the field that takes one. */
+export const keyMakerOf = (provider: MediaProvider) => ({
+  name: PROVIDER_NAMES[provider],
+  keys: PROVIDER_PAGES[provider].keys,
+  begins: provider === "openrouter" ? "sk-or-" : "sk-",
+});
+
 export type MadeKind = "picture" | "film";
 
 /**
@@ -72,7 +79,7 @@ export type MadeTrouble =
     };
 
 /** A member's ask for pictures on the organisation's key. */
-export type MadeAsk =
+export type PicturesAsk =
   | { readonly state: "asked"; readonly at: string }
   | { readonly state: "not-now"; readonly by: string; readonly on: string };
 
@@ -109,7 +116,7 @@ export interface MadeOffer {
   readonly left?: { readonly usd: number; readonly of: number };
   readonly trouble?: MadeTrouble;
   /** The person's ask for the organisation's key, where none pays. */
-  readonly ask?: MadeAsk | null;
+  readonly ask?: PicturesAsk | null;
 }
 
 export const adminNamesOf = (offer: Pick<MadeOffer, "admins">): string => listSome(offer.admins);

@@ -3,7 +3,7 @@
  * Mira its Owner, Ana a member who presses on her own Mate and on Mira's. Every offer is invented,
  * its models' names and prices too: HQ's offer names them in the product.
  */
-import { designAgentOf, type DesignMade } from "~/components/zerops/designs/agent";
+import type { DesignAgent, DesignMaker } from "~/components/zerops/designs/agent";
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
 import type { MadeDraft } from "~/components/zerops/designs/pictures/MadeCard";
 import type { DesignMaking } from "~/components/zerops/designs/source";
@@ -11,6 +11,7 @@ import type { ScreenNode } from "@t3tools/shared/design/model";
 import type { MadeAct, MadeKind, MadeOffer } from "~/zerops/made/madeStanding";
 
 import { canvasScene } from "./canvas.fixtures";
+import { NOW } from "./time.fixtures";
 
 const ORGANIZATION = "Hearth & Hull";
 
@@ -129,7 +130,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const madeHost = (
   offer: MadeOffer,
   shown?: { kind: MadeKind; act: MadeAct; draft?: MadeDraft },
-): DesignMade => ({
+): DesignMaker => ({
   offer,
   presses: {
     make: () => wait(700).then(() => null),
@@ -138,29 +139,25 @@ const madeHost = (
     takeBack: () => {},
     letIt: () => {},
     check: () => {},
-    settings: <a href="#settings" />,
   },
   ...(shown === undefined ? {} : { shown }),
 });
 
 /** Claude behind the composer, Codex signed in beside it (`codex`), and the Mate's maker. */
-const agentWith = (made: DesignMade | undefined, codex = false) => ({
-  ...designAgentOf({
-    driver: "claudeAgent",
-    models: [],
-    drawers: codex
-      ? [
-          {
-            instanceId: "codex-ana",
-            name: "Codex",
-            driver: "codex",
-            model: "gpt-5.5",
-            switchable: true,
-          },
-        ]
-      : [],
-    severalAgents: codex,
-  }),
+const agentWith = (made: DesignMaker | undefined, codex = false): DesignAgent => ({
+  pictures: new Set(["drawing"]),
+  drawers: codex
+    ? [
+        {
+          instanceId: "codex-ana",
+          name: "Codex",
+          driver: "codex",
+          model: "gpt-5.5",
+          switchable: true,
+        },
+      ]
+    : [],
+  subagentModels: null,
   made,
 });
 
@@ -174,7 +171,7 @@ const MIRA = { kind: "person", id: "p-mira", name: "Mira", picture: null } as co
 
 /** Juno makes four pictures at once and a film, for Ana, Mira and its own agent. */
 const SEVERAL = (idOf: IdOf): ReadonlyArray<DesignMaking> => {
-  const now = Date.now();
+  const now = NOW;
   const at = (pick: typeof HERO, nth: number, making: Omit<DesignMaking, "screen" | "element">) => {
     const element = idOf(pick, nth);
     return element === null ? [] : [{ ...making, screen: "home.html", element }];
@@ -200,7 +197,7 @@ const FAILED = (idOf: IdOf): ReadonlyArray<DesignMaking> => {
             element,
             kind: "film" as const,
             by: ANA,
-            since: Date.now() - 300_000,
+            since: NOW - 300_000,
             failed: "OpenRouter could not make the film. Nothing was charged.",
           },
         ]),
@@ -213,7 +210,7 @@ const FAILED = (idOf: IdOf): ReadonlyArray<DesignMaking> => {
             element: room,
             kind: "picture" as const,
             by: ANA,
-            since: Date.now() - 30_000,
+            since: NOW - 30_000,
             failed: "OpenRouter refused these words. Nothing was charged.",
           },
         ]),
