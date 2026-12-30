@@ -21,6 +21,38 @@ import {
 /** The harness's clock: 2026-12-20 14:00 UTC. */
 export const FIXTURE_NOW = 1_797_775_200_000;
 
+function fixtureView(gate: MergedGateState) {
+  const count = "count" in gate ? gate.count : 0;
+  const line = count === 0 ? "" : `${count} merged.`;
+  const label =
+    gate.g === "releasing"
+      ? `Releasing ${gate.version}`
+      : gate.g === "failed"
+        ? `${gate.version} didn't go live`
+        : gate.g === "ready" || gate.g === "unknown"
+          ? `Ready to release ${gate.next}`
+          : gate.g === "noProduction"
+            ? gate.first.kind === "waits"
+              ? "Not ready to put live"
+              : "Ready to put live"
+            : gate.g === "noRelease" || gate.g === "noReleaser"
+              ? "Waiting for a release"
+              : "Nothing new to release";
+  return mergedGateView(
+    {
+      ...gate,
+      headline: {
+        label,
+        line,
+        tone: gate.g === "failed" ? "danger" : "neutral",
+        moving: gate.g === "releasing",
+      },
+    },
+    FIXTURE_NOW,
+    "24-hour",
+  );
+}
+
 /**
  * The Release button for one gate state, as the bar draws it now. `rollbacks`: by the tag each
  * roll back made, the release it goes back to.
@@ -29,7 +61,7 @@ export function gateRelease(
   gate: MergedGateState,
   rollbacks: Readonly<Record<string, string>> = {},
 ): MateBarRelease {
-  const release = mateBarRelease(gate, mergedGateView(gate, FIXTURE_NOW, "24-hour"), rollbacks);
+  const release = mateBarRelease(gate, fixtureView(gate), rollbacks);
   if (release === null) throw new Error(`gate ${gate.g} draws no Release button`);
   return release;
 }
@@ -38,7 +70,7 @@ export function gateRelease(
 export function gateSaid(
   gate: MergedGateState,
 ): Pick<MergedGateView, "head" | "detail"> & { readonly setUp: string | undefined } {
-  const view = mergedGateView(gate, FIXTURE_NOW, "24-hour");
+  const view = fixtureView(gate);
   if (view === null) throw new Error(`gate ${gate.g} says nothing`);
   return {
     head: view.head,

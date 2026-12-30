@@ -52,13 +52,13 @@ import {
   type GitReleaseReviewFacts,
   isReleaseTag,
   liveRelease,
-  releaseMoving,
+  RELEASE_CHECKING,
   runsNewerParts,
 } from "../../zerops/release.ts";
 import { productionCommit } from "../../zerops/serviceRun.ts";
 import {
   releaseOthersOf,
-  releaseOfferWords,
+  releaseAct,
   rollbackOthersOf,
   type ReleaseOthers,
 } from "../../zerops/appOffers.ts";
@@ -68,6 +68,10 @@ type ComparedCommits = MovedCommits & { readonly again?: (() => void) | undefine
 
 /** What *Release* offers on a project, when it is offered at all. */
 /** A release offer's counts with the titles it carries, from the application's detail where read. */
+type NavigationOffer = HqNavigationReleaseOffer & {
+  readonly next?: HqNavigationAppReleases["next"];
+  readonly summary: OfferSummary;
+};
 type OfferSummary = HqNavigationReleaseOffer["summary"] & {
   readonly subjects?: ReadonlyArray<string> | undefined;
   readonly more?: number | undefined;
@@ -106,10 +110,7 @@ export interface ZeropsReleaseOffer {
   readonly comparison: ReadonlyArray<ReleaseComparison>;
   /** What the tag would list — what the verb tags, so it matches what was shown. */
   readonly entries: ReadonlyArray<ReleaseEntry>;
-  /**
-   * The release tag on its way to production; Release waits for it. The offer's own word counts
-   * only for a release the list does not hold yet.
-   */
+  /** The release on its way, as navigation reports it. */
   readonly inFlight: string | undefined;
   /**
    * What pressing it would put live, per repository HQ compared (`movedCommits`): the commits
@@ -310,16 +311,7 @@ export function joinProjectFlows(input: {
   readonly running?: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   readonly review?: boolean | undefined;
   readonly navigationOffers?:
-    | Readonly<
-        Record<
-          string,
-          | (NonNullable<HqNavigationAppReleases["releaseOffer"]> & {
-              readonly summary: OfferSummary;
-            })
-          | null
-          | undefined
-        >
-      >
+    | Readonly<Record<string, NavigationOffer | null | undefined>>
     | undefined;
   /** Each group's stops, by its id, while HQ has told its environments. */
   readonly stops: ReadonlyMap<string, CanonicalGroupStops>;
@@ -534,7 +526,7 @@ function projectFlow(
     readonly rollbackBlocked: string | undefined;
     readonly live: ReleaseLive;
     readonly review?: boolean | undefined;
-    readonly navigationOffer?: HqNavigationAppReleases["releaseOffer"] | undefined;
+    readonly navigationOffer?: NavigationOffer | null | undefined;
   },
   /** Why the grant withholds each of the group's environments it withholds alone, by environment id. */
   withheld: ReadonlyMap<string, string>,
@@ -560,11 +552,8 @@ function projectFlow(
   });
   const runs = liveRelease(releaseList);
   const mixed = runsNewerParts(releaseList);
-  const offeredInFlight = navigation?.inFlight ?? undefined;
-  const inFlight =
-    offeredInFlight !== undefined && !releaseList.some((entry) => entry.tag === offeredInFlight)
-      ? offeredInFlight
-      : releaseList.find(releaseMoving)?.tag;
+  const next = navigation?.next;
+  const inFlight = next?.inFlight ?? undefined;
   // Known once HQ has told the environments: an application holds a production in whatever state
   // HQ records it, and one with none has nothing to release to, nor to roll back.
   const hasProduction =
@@ -636,18 +625,15 @@ function projectFlow(
     contentsKnown: live.moved?.state === "known",
     suggestion: "",
   };
-  // HQ's gate is the release's own standing, the same for everyone; whether this person may
-  // release is their own verdict (`permission`), and a refusal of it wins.
+  const review = releaseAct(next, "review_release");
   const ownerGate: ReleaseGate =
-    navigation === undefined
-      ? { allowed: false, reason: "Release offer is unknown." }
-      : navigation === null
-        ? { allowed: false, reason: "Checking what can be released…", waitingOn: WAITING_ON_OFFER }
-        : permission?.allowed === false
-          ? permission
-          : navigation.gate.allow
-            ? { allowed: true }
-            : { allowed: false, reason: releaseOfferWords(navigation) ?? "" };
+    next == null
+      ? { allowed: false, reason: RELEASE_CHECKING, waitingOn: WAITING_ON_OFFER }
+      : permission?.allowed === false
+        ? permission
+        : !review.allowed && (next.word === "nothing" || next.word === "nothing_here")
+          ? { ...review, nothing: true }
+          : review;
   // What a release still read waits on, named on the sheet instead of a bare wait.
   const waitingOn =
     records === undefined
@@ -707,7 +693,7 @@ function projectFlow(
             gate,
             suggestion: navigation?.suggestion ?? offer.suggestion,
             summary: navigation?.summary,
-            summaryRead: navigation?.summaryRead,
+            summaryRead: next?.summaryRead,
             comparisonFailure: live.moved?.state === "failed" ? live.moved : undefined,
             permission,
             others: releaseOthersOf(navigation),

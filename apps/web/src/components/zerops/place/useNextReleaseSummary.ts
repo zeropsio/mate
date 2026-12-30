@@ -1,3 +1,4 @@
+import { workForRelease } from "@t3tools/client-runtime/zerops/work/mergedGate";
 /**
  * The next release as every place sums it up (`nextReleaseSummary`): where it runs
  * (`nextReleaseLinksOf`), the version its slide makes, how many changes HQ's offer carries
@@ -42,14 +43,16 @@ export function useNextReleaseSummary(groupId: string): NextReleaseSummed {
   );
   const { standing, where } = useProjection(nextReleaseLinksOf, key, READING);
   const work = useAppWork(groupId);
-  const tag = useProjectRelease(groupId).suggestion ?? undefined;
+  const { suggestion, reading } = useProjectRelease(groupId);
+  const tag = suggestion ?? undefined;
+  const release = workForRelease(work.answer?.release, tag, reading);
   const faces = useMakerFaces(groupId);
   return useMemo(() => {
     const summary = nextReleaseSummary({
       standing,
-      carries: releaseOfferRows(work, undefined) ?? [],
+      carries: release === undefined ? [] : (releaseOfferRows(work, undefined) ?? []),
       tag,
     });
     return { where, summary, faces: faces(summary.kind === "waits" ? summary.makers : []) };
-  }, [faces, standing, tag, where, work]);
+  }, [faces, standing, tag, where, work, release]);
 }

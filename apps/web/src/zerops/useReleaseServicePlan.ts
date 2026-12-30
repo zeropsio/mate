@@ -1,3 +1,4 @@
+import { workForRelease } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import {
   hqReleaseReview,
   releaseReviewOwner,
@@ -83,8 +84,12 @@ function PreparedReview({ groupId }: { readonly groupId: string }) {
   const detail = useHeldHqAppDetail(appId);
   const marker = detail.live ? detail.releasePrepared : null;
   const work = useAppWork(marker == null ? null : appId);
-  const release = work.answer?.release;
-  const suggestion = release?.tag ?? flow?.release.suggestion;
+  const suggestion = flow?.release.suggestion;
+  const release = workForRelease(
+    work.answer?.release,
+    suggestion,
+    flow?.release.summaryRead === "pending",
+  );
   const version =
     flow === undefined || suggestion === undefined
       ? undefined
@@ -93,7 +98,9 @@ function PreparedReview({ groupId }: { readonly groupId: string }) {
           flow.releases.map((entry) => entry.tag),
         );
   const owner =
-    version?.error === undefined ? reviewOwner(flow, version?.tag, release?.candidate) : null;
+    version?.error === undefined && marker?.candidateKey === release?.candidate
+      ? reviewOwner(flow, version?.tag, release?.candidate)
+      : null;
   const demand = useAccountDataOptional()?.demandDetail;
   const candidateKey = marker?.candidateKey;
   const readAt = marker?.readAt;

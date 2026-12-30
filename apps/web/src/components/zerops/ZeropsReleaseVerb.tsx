@@ -11,7 +11,8 @@ import { usePutLiveStanding } from "~/zerops/putLive";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { useReleaseStandingAsk } from "~/zerops/useReleaseAsk";
 import { Button } from "../ui/button";
-import { offerWhileInFlight, releaseInFlightOf } from "./releaseOffer.logic";
+import { workForRelease } from "@t3tools/client-runtime/zerops/work/mergedGate";
+import { offerWhileInFlight } from "./releaseOffer.logic";
 
 /**
  * The next release of a group as HQ's navigation offers it (`projectRelease`): one offered state
@@ -24,7 +25,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
   const release = useProjectRelease(groupId);
   const ask = useReleaseStandingAsk(release);
   const workRelease = useAppWork(groupId || null).answer?.release;
-  const carriedKeys = workRelease?.carries;
+  const carriedKeys = workForRelease(workRelease, release.suggestion, release.reading)?.carries;
   // A roll back on its way opens its own sheet, as the app bar's Release does.
   const rollsBackTo = standing?.rollsBackTo;
   const onReview = useCallback(
@@ -42,9 +43,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
     () => (carriedKeys == null ? undefined : new Set(carriedKeys)),
     [carriedKeys],
   );
-  // On its way as the Merged gate reads it (`mergedGateOf`): the offer's, else the Work answer's,
-  // so no surface offers a second release, or says what one would take, while one runs.
-  const inFlight = releaseInFlightOf(release.inFlight, standing?.inFlight, workRelease?.inFlight);
+  const inFlight = release.inFlight ?? undefined;
   // A first Put live that runs is its release on its way, as the app bar's Release says it.
   const puttingLive = usePutLiveStanding(groupId).kind === "going";
   return {
@@ -55,7 +54,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
       pending.has(flowVerbKey({ kind: "release", groupId })),
     failed: release.failed ?? undefined,
     tag: release.suggestion ?? undefined,
-    carries: release.known ? release.count : undefined,
+    carries: release.known && !release.reading ? release.count : undefined,
     commits: release.commits,
     carried,
     inFlight,

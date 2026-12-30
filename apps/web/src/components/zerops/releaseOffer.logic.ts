@@ -12,16 +12,6 @@ export interface OfferSays {
 }
 
 /**
- * The release on its way as the Merged gate reads it (`mergedGateOf`): the offer's own, else the one
- * its Production stands in, else the application's Work answer's.
- */
-export function releaseInFlightOf(
-  ...sources: ReadonlyArray<string | null | undefined>
-): string | undefined {
-  return sources.find((tag): tag is string => tag != null);
-}
-
-/**
  * `puttingLive`: the application's first Put live runs (HQ's `put_live` operation going), so
  * its first release is on its way before HQ tags it: a Release then would be a second one.
  */

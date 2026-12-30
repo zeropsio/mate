@@ -1,3 +1,4 @@
+import { readyNext } from "../../zerops/__fixtures__/nextRelease.ts";
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
@@ -245,7 +246,7 @@ it("PJ-ONE-COMMIT-TWICE: Until its releases are read, Production is named by the
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts |       ? offeredInFlight →       ? undefined
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | const inFlight = next?.inFlight ?? undefined; → const inFlight = next?.tag;
 it("PJ51: Production is releasing exactly while HQ publishes the release on its way; an accepted release receipt, read again after HQ's rollout ended, never holds it", () => {
   const intent = {
     kind: "release" as const,
@@ -295,6 +296,16 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
           value: {
             id: "shop",
             problems: [],
+            next: ended
+              ? readyNext
+              : {
+                  ...readyNext,
+                  word: "releasing",
+                  inFlight: "v1.2.4",
+                  may: [
+                    { act: "review_release", not: "release_running", line: "Releasing v1.2.4…" },
+                  ],
+                },
             releaseOffer: {
               head: "a".repeat(40),
               suggestion: "v1.2.5",
@@ -346,7 +357,7 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
   f.registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts |       : releaseList.find(releaseMoving)?.tag; →       : releaseList[0]?.tag;
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | const inFlight = next?.inFlight ?? undefined; → const inFlight = releaseList[0]?.tag;
 it("PJ-HQ-LIVE: A recorded success ends the release even when Production has no matching service", () => {
   const f = fixture();
   const atom = f.store.data.project(projectFlow, key);
@@ -467,7 +478,7 @@ it("PJ173: A flow read without planning a release carries HQ's answer to whether
 });
 
 // witness: packages/client-runtime/src/data/families/hqNavigation.ts | row.releaseOffer === undefined → row.releaseOffer === null
-it("PJ374: An application's releases read that leaves its release offer unsaid keeps the release offered until HQ withdraws it", () => {
+it("PJ374: A missing next answer withdraws the act even when navigation retains the offer", () => {
   const { registry, store } = fixture("v0.1.0");
   const atom = store.data.project(projectFlow, key);
   const read = () => registry.get(atom)!;
@@ -502,7 +513,10 @@ it("PJ374: An application's releases read that leaves its release offer unsaid k
     fromRoot: false,
     repos: [],
   };
-  deliverReleases({ id: "shop", problems: [], releaseOffer: offer }, 2);
+  deliverReleases(
+    { id: "shop", problems: [], releaseOffer: offer, next: { ...readyNext, changes: 1 } },
+    2,
+  );
   const expected = {
     gate: { allowed: true },
     permission: { allowed: true },
@@ -535,7 +549,7 @@ it("PJ374: An application's releases read that leaves its release offer unsaid k
     value: { problems: [] },
   });
   expect(read().merged).toHaveLength(1);
-  expect(read().release).toMatchObject(expected);
+  expect(read().release).toMatchObject({ ...expected, gate: { allowed: false } });
 
   deliverReleases({ id: "shop", problems: [], releaseOffer: null }, 4);
   expect(read().release.gate.allowed).toBe(false);

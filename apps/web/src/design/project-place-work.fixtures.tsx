@@ -146,7 +146,6 @@ const history: PlaceRunsRead = {
   kind: "rows",
   rows: RELEASES.map((entry) => (
     <ReleaseRunRow
-      every={RELEASES}
       groupId="nursery"
       key={entry.tag}
       nameOf={nameOf}

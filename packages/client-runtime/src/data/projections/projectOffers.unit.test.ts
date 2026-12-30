@@ -75,3 +75,46 @@ it("PJ-WEB-ADD-STAGE: Add a Stage is gone where it is never the reader's, stays 
   expect(addStagePress(stage("not_project_admin"), git)).toEqual({ kind: "offered" });
   expect(addStagePress(undefined, undefined)).toEqual(UNREAD_PRESS);
 });
+
+import { AtomRegistry } from "effect/reactivity";
+import { failedNext, openOffer } from "../../zerops/__fixtures__/nextRelease.ts";
+import { makeAccountStore, readsOfState } from "../store.ts";
+import { hqAppReleasesScope, hqAppsScope } from "../families/hqNavigation.ts";
+import { releaseOfProject } from "./project/projectRelease.ts";
+
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | failed: failed ? (next.tag ?? null) : null, → failed: null,
+it("PJ-NEXTREVIEW: A failed headline keeps the next permitted review", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const key = { orgId: "org", appId: "app" };
+  const revision = { kind: "hq", incarnation: "test", revision: 1 } as const;
+  for (const [scope, row] of [
+    [
+      hqAppsScope(key.orgId),
+      { family: "hqApp", id: key.appId, revision, value: { id: key.appId, name: "App" } },
+    ],
+    [
+      hqAppReleasesScope(key.orgId),
+      {
+        family: "hqAppReleases",
+        id: key.appId,
+        revision,
+        value: { id: key.appId, releaseOffer: openOffer, next: failedNext, problems: [] },
+      },
+    ],
+  ] as const) {
+    store.dispatch({ kind: "baseline-begin", scope, generation: 0 });
+    store.dispatch({
+      kind: "baseline-commit",
+      scope,
+      generation: 0,
+      via: "hq-stream",
+      members: [key.appId],
+      rows: [row],
+    });
+  }
+  expect(releaseOfProject.derive(readsOfState(store.state()), key)).toMatchObject({
+    failed: "v0.9.0",
+    offered: true,
+    suggestion: "v1.0.0",
+  });
+});

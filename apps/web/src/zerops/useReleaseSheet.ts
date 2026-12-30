@@ -1,3 +1,4 @@
+import { workForRelease } from "@t3tools/client-runtime/zerops/work/mergedGate";
 /**
  * A release sheet's web owner: its account reads, operations, held review state, and the models
  * handed to the release and rollback surfaces. The surfaces draw these answers and read no
@@ -654,10 +655,17 @@ export function useReleaseSheetData({
   const work = useAppWork(flow.groupId);
   const { offered, halves } = useProjectRelease(flow.groupId);
   const { viewer, personOf, readerAt } = useReleaseSheetReader();
-  const releaseAnswer = work.answer?.release;
+  const suggestion = flow.release.suggestion;
+  const releaseAnswer = workForRelease(
+    work.answer?.release,
+    suggestion,
+    flow.release.summaryRead === "pending",
+  );
   const candidate = releaseAnswer?.candidate ?? undefined;
-  const suggestion = releaseAnswer?.tag ?? flow.release.suggestion;
-  const currentRows = useMemo(() => releaseOfferRows(work, flow), [flow, work]);
+  const currentRows = useMemo(
+    () => (releaseAnswer === undefined ? undefined : releaseOfferRows(work, flow)),
+    [flow, work, releaseAnswer],
+  );
   // What the reader sent, as the sheet showed it: HQ's reads are of the next offer from then on.
   const [sent, setSent] = useState<SentOffer>();
 
@@ -695,9 +703,6 @@ export function useReleaseSheetData({
     made: made ?? stoppedBefore,
     held: held ?? (stoppedBefore === undefined ? undefined : { tag: stoppedBefore }),
     press,
-    // The release on its way is the flow's one reading of it, the one production's line says
-    // (`ZeropsProjectFlow.release.inFlight`): HQ's offer, Work's answer included, can lag a
-    // release HQ already recorded and rolls out.
     inFlight: flow.release.inFlight,
     suggestion: chosen.tag ?? suggestion,
     releases: flow.releases,

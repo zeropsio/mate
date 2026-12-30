@@ -1,73 +1,33 @@
-/**
- * The Merged gate (docs/architecture/project-board.md §3.9): one named state of an application's
- * way to Production, from HQ's release offer (`projectRelease`) and its Work answer's release
- * (`appWork`), and the one rule from that state to what the gate and the pill draw of it.
- *
- * @module zerops/work/mergedGate
- */
+/** HQ supplies the headline and actions. Work identifies the changes in the last live release. */
 import { clockWords, sameDay, type HourClock } from "@t3tools/shared/dateWords";
 import type { ReleaseStep } from "@t3tools/shared/hqRelease";
-import type { HqReleaseRequest } from "@t3tools/shared/hqStream";
+import type { HqReleaseNext, HqReleaseRequest } from "@t3tools/shared/hqStream";
 import type { HqWork } from "@t3tools/shared/hqWork";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
+import { releaseAct } from "../appOffers.ts";
 import { PRODUCTION_MOVED_DETAIL, PRODUCTION_MOVED_HEAD } from "../movedAway.ts";
-import { RELEASE_STATUS_UNKNOWN, releaseUnknownWords } from "../release.ts";
+import {
+  RELEASE_CHECKING,
+  RELEASE_FROM_ROOT,
+  RELEASE_STATUS_UNKNOWN,
+  releaseUnknownWords,
+} from "../release.ts";
 import type { AskChoice } from "./mergeAsk.ts";
 import { carriedWords, type ReleaseCarried, type ReleaseCommits } from "../carriedWords.ts";
 
-/** HQ's release offer for the reader, as `projectRelease` reads it. */
 export interface MergedGateRelease {
-  readonly known: boolean;
-  readonly offered: boolean;
-  readonly refused: boolean;
-  /** It waits for Production's deploy key alone (`projectRelease.keyless`). */
-  readonly keyless?: true;
-  /** The reader may release here at all, whatever the next release waits for (`projectRelease.mayRelease`). */
-  readonly mayRelease: boolean;
-  /** HQ still reads what the next release carries (`projectRelease.reading`). */
-  readonly reading: boolean;
-  readonly count: number;
-  /** What it carries where that is no change (`projectRelease.commits`). */
-  readonly commits?: ReleaseCommits;
-  readonly inFlight: string | null;
+  readonly next?: HqReleaseNext | undefined;
   readonly suggestion: string | null;
-  readonly failed: string | null;
-  /** HQ cannot tell how that release ended (`projectRelease.failedUnknown`). */
-  readonly failedUnknown?: true;
-  readonly says: string | null;
-  /** HQ's open gate's words on each change it carries merged in only some of its repositories. */
-  readonly halves: string | null;
-  /** Who may release now, by Zerops user id; `null`: HQ names nobody. */
-  readonly releasers: ReadonlyArray<string> | null;
-  /** When each of them last released to Production, for those who did. */
-  readonly releasedBy?: ReadonlyArray<{ readonly id: string; readonly at: string }>;
-  /**
-   * Production runs a version HQ records no deploy of, so nobody can tell which merged changes it
-   * already has (`projectRelease.fromRoot`).
-   */
   readonly fromRoot: boolean;
-  /** Production is a project Zerops does not list to the reader (HQ's `hiddenEnvironments`). */
-  readonly hidden: boolean;
+  readonly merged: boolean;
   /** Another organization has Production now (`projectRelease.moved`). */
   readonly moved?: true;
-  /**
-   * Before a first Production: HQ's Put live verdict lets the reader make it now (navigation's
-   * `putLive`), which the first release does. Absent: HQ said nothing of it.
-   */
-  readonly putLive?: boolean;
-  /** That verdict refuses the reader on authority alone: the first release is someone else's to make. */
-  readonly putLiveByOthers?: boolean;
-  /** Nothing is merged for the first release to take (HQ's `nothing_merged`), whatever the count. */
-  readonly putLiveEmpty?: boolean;
-  /** A merged change waits, in a part Production runs or in one it leaves out, whatever the count. */
-  readonly merged: boolean;
-  /** Why that verdict waits for more than a merge or who releases, in HQ's words (`firstReleaseRefusal`). */
-  readonly putLiveSays?: string | null;
-  /** Who asked for this release, as HQ shows the reader. */
+  /** The reader may release, whatever the next release carries. */
+  readonly mayRelease?: boolean;
   readonly requests?: ReadonlyArray<HqReleaseRequest>;
-  /** The reader may not release and may ask for it. */
   readonly mayRequest?: boolean;
+  readonly known: boolean;
 }
 
 /** A person the gate names, by their Zerops user id and name; `you`: the reader. */
@@ -118,8 +78,10 @@ const NO_READER: MergedGateReader = { id: undefined, nameOf: () => undefined };
 
 type AfterMerge = "you" | ReadonlyArray<GatePerson> | null;
 
-/** The gate's one state. Facts only; no words. */
-export type MergedGateState =
+type Headline = Pick<HqReleaseNext, "label" | "line" | "tone" | "moving">;
+export type MergedGateState = { readonly headline?: Headline } & GateCard;
+
+type GateCard =
   /** HQ has not said of the application's next release. */
   | { readonly g: "unread" }
   /** No changes wait. If the gate is closed for another reason, HQ explains why in `says`. */
@@ -232,114 +194,106 @@ export type FirstReleaser =
       readonly releasers?: ReadonlyArray<GatePerson> | null;
     };
 
-/**
- * The gate's state from HQ's release offer for the reader and its Work answer's release: a release
- * on its way first, then a failed one, then where Production is, then whether the reader may go and,
- * where not, who can.
- */
+export function workForRelease(
+  release: HqWork["release"] | undefined,
+  suggestion: string | null | undefined,
+  pending: boolean,
+) {
+  return !pending && suggestion != null && release?.tag === suggestion ? release : undefined;
+}
+
 export function mergedGateOf(
   release: MergedGateRelease,
-  /** `undefined` where HQ has none to give; `"reading"` while its answer is still coming. */
-  work: Pick<HqWork, "release" | "live" | "phases"> | "reading" | undefined,
+  work: Pick<HqWork, "live" | "phases"> | undefined,
   reader: MergedGateReader = NO_READER,
 ): MergedGateState {
-  // The offer's count is of everything merged; only the Work answer says what of it Production runs.
-  // Said on the offer alone, a project with nothing to release opened on "9 changes wait".
-  if (work === "reading") return { g: "unread" };
+  if (release.moved === true)
+    return {
+      g: "outside",
+      moved: true,
+      headline: {
+        label: PRODUCTION_MOVED_HEAD,
+        line: PRODUCTION_MOVED_DETAIL,
+        tone: "neutral",
+        moving: false,
+      },
+    };
+  const next = release.next;
+  if (next === undefined)
+    return release.known
+      ? {
+          g: "reading",
+          runs: null,
+          yours: false,
+          headline: { label: RELEASE_CHECKING, line: "", tone: "info", moving: true },
+        }
+      : { g: "unread" };
   const person = (id: string): GatePerson => ({
     id,
     name: reader.nameOf(id) ?? "Someone",
     you: id === reader.id,
   });
-  if (!release.known && work === undefined && release.failed === null) return { g: "unread" };
-  if (release.moved === true) return { g: "outside", moved: true };
-  const count = release.count;
-  const carried = release.commits === undefined ? { count } : { count, commits: release.commits };
-  const runs = work?.live?.tag ?? null;
-  const afterMerge = (): AfterMerge =>
-    release.mayRelease ? "you" : (releasersOf(release)?.map(person) ?? null);
-  const asks = asksOf(release, reader, person);
-  const inFlight = release.inFlight ?? work?.release.inFlight ?? null;
-  if (inFlight !== null) return { g: "releasing", version: inFlight, count, runs };
-  if (release.failed !== null)
+  const review = releaseAct(next, "review_release").allowed;
+  const putLive = releaseAct(next, "put_live").allowed;
+  const count = next.summaryRead === "pending" ? 0 : next.changes;
+  const carried =
+    count === 0 && next.summaryRead === undefined && next.commits > 0
+      ? { count, commits: { count: next.commits, atLeast: false } }
+      : { count };
+  const runs = next.wentLive?.tag ?? null;
+  const people =
+    next.people?.filter(({ id }) => reader.nameOf(id) !== undefined).map(({ id }) => person(id)) ??
+    null;
+  const afterMerge: AfterMerge = release.mayRelease === true ? "you" : people;
+  const asks = review || putLive ? {} : asksOf(release, reader, person);
+  const headline = { label: next.label, line: next.line, tone: next.tone, moving: next.moving };
+  const base = { headline, runs, ...carried, ...asks };
+  if ((next.word === "failed" || next.word === "unknown") && next.tag !== undefined)
     return {
+      ...base,
       g: "failed",
-      version: release.failed,
-      ...(release.failedUnknown === true ? { unknown: true as const } : {}),
-      runs,
-      next: release.offered ? release.suggestion : null,
-      ...carried,
-      ...asks,
+      version: next.tag,
+      next: review ? release.suggestion : null,
+      ...(next.word === "unknown" ? { unknown: true as const } : {}),
     };
-  if (release.hidden) return { g: "hidden", count };
-  // HQ's Work opens the gate to a reader who may release while its offer still refuses them: the
-  // offer is from before the merge the Work counts, and the next one says what waits.
-  const behind =
-    release.mayRelease &&
-    release.refused &&
-    release.keyless !== true &&
-    work?.release.gate === "open";
-  if (release.reading || behind) return { g: "reading", runs, yours: release.mayRelease };
-  switch (work?.release.reason) {
-    case "first-setup":
-      return { g: "noProduction", count, first: firstReleaseOf(release, count, person), ...asks };
-    case "outside-production":
-      return { g: "outside" };
-    case "pending":
-      return { g: "reading", runs, yours: release.mayRelease };
-    case "nothing-merged":
-    case "nothing-new":
-      // Production runs its latest landed release: the gate says that release, and the changes it took.
-      return work?.live == null
-        ? { g: "nothing", runs, afterMerge: afterMerge() }
-        : {
-            g: "released",
-            afterMerge: afterMerge(),
-            version: work.live.tag,
-            count: work.phases.live?.length ?? 0,
-            at: work.live.at,
-          };
-    default:
-      break;
-  }
-  if (release.offered && release.fromRoot)
+  if (next.word === "releasing" && next.tag !== undefined)
+    return { ...base, g: "releasing", version: next.tag };
+  if (review)
     return {
-      g: "unknown",
+      ...base,
+      g: release.fromRoot ? "unknown" : "ready",
       next: release.suggestion,
-      ...carried,
-      runs,
-      halves: release.halves,
-      ...asks,
+      halves: next.halves.join(" · ") || null,
     };
-  if (release.offered)
-    return {
-      g: "ready",
-      next: release.suggestion,
-      ...carried,
-      runs,
-      halves: release.halves,
-      ...asks,
-    };
-  const closed = work?.release.gate === "closed" || release.keyless === true;
-  if (closed && release.refused && release.says !== null) {
-    const says = release.says;
-    return count === 0
-      ? { g: "nothing", runs, says }
-      : { g: "noRelease", closed: true, count, runs, says, releasers: null, ...asks };
+  if (next.word === "outside") return { g: "outside", headline };
+  if (putLive || next.word === "first_ready" || next.word === "first_waits") {
+    const first: FirstReleaser = putLive
+      ? { kind: "yours", empty: !release.merged }
+      : next.word === "first_waits"
+        ? { kind: "waits", empty: false, says: next.line, releasers: people }
+        : next.people?.length === 0
+          ? { kind: "nobody" }
+          : { kind: "theirs", releasers: people };
+    return { ...base, g: "noProduction", first };
   }
-  if (!release.refused || count === 0) return { g: "nothing", runs, afterMerge: afterMerge() };
-  const releasers = releasersOf(release)?.map(person) ?? null;
-  if (releasers?.length === 0) return { g: "noReleaser", count, runs, ...asks };
-  return { g: "noRelease", count, says: release.says, releasers, runs, ...asks };
-}
-
-/** Who may release, by id: whoever released here last first, then as HQ sorts them. */
-function releasersOf(release: MergedGateRelease): ReadonlyArray<string> | null {
-  if (release.releasers === null) return null;
-  const at = new Map(release.releasedBy?.map((each) => [each.id, each.at]));
-  return release.releasers.toSorted((left, right) =>
-    (at.get(right) ?? "").localeCompare(at.get(left) ?? ""),
-  );
+  if (next.word === "ready") {
+    if (next.people?.length === 0) return { ...base, g: "noReleaser" };
+    return { ...base, g: "noRelease", says: next.line, releasers: people };
+  }
+  if (next.word === "hidden") return { g: "hidden", headline, count };
+  if (next.word === "reading") return { ...base, g: "reading", yours: false };
+  if (next.word === "nothing" && next.wentLive !== undefined && next.tag === next.wentLive.tag)
+    return {
+      g: "released",
+      headline,
+      afterMerge,
+      version: next.wentLive.tag,
+      at: next.wentLive.at,
+      count: work?.live?.tag === next.wentLive.tag ? (work.phases.live?.length ?? 0) : 0,
+    };
+  // Held for another reason, a merge alone lets nobody release.
+  const open = next.word === "nothing" || next.word === "nothing_here";
+  return { ...base, g: "nothing", says: next.line, ...(open ? { afterMerge } : {}) };
 }
 
 type AskedOfRequest = HqReleaseRequest["asked"][number];
@@ -351,9 +305,8 @@ function asksOf(
   reader: MergedGateReader,
   person: (id: string) => GatePerson,
 ): GateAsks {
-  if (release.offered || release.putLive === true) return {};
   const own = release.requests?.find(({ by }) => by === reader.id);
-  const choices = choicesOf(release, own, reader, person);
+  const choices = release.mayRequest ? choicesOf(release, own, reader, person) : [];
   if (own !== undefined)
     return {
       request: {
@@ -384,10 +337,11 @@ function choicesOf(
   reader: MergedGateReader,
   person: (id: string) => GatePerson,
 ): ReadonlyArray<AskChoice> {
-  const at = new Map(release.releasedBy?.map((each) => [each.id, each.at]));
-  const last = releasersOf(release)?.find((id) => at.has(id));
-  return (releasersOf(release) ?? [])
-    .flatMap((id) => {
+  const people = release.next?.people ?? [];
+  const at = new Map(people.map(({ id, released }) => [id, released]));
+  const last = people.find(({ released }) => released !== undefined)?.id;
+  return people
+    .flatMap(({ id }) => {
       const asked = own?.asked.find((each) => each.id === id);
       if (id === reader.id || reader.nameOf(id) === undefined) return [];
       if (asked !== undefined && owesAnswer(asked)) return [];
@@ -419,28 +373,7 @@ export function releaseAskOf(
 ): "asked" | "may" | undefined {
   const own = release.requests?.find(({ by }) => by === reader);
   if (own?.asked.some(owesAnswer) === true) return "asked";
-  return release.mayRequest === true || own !== undefined ? "may" : undefined;
-}
-
-/** Who makes the first release (`FirstReleaser`): HQ's Put live verdict first, then its releasers. */
-function firstReleaseOf(
-  release: MergedGateRelease,
-  count: number,
-  person: (id: string) => GatePerson,
-): FirstReleaser {
-  // HQ's start takes it: the count may leave out changes outside production's setup.
-  if (release.putLive === true) return { kind: "yours", empty: !release.merged };
-  // Refused, nothing merged comes before any can't (HQ answers permission first): there is no
-  // first release yet for anyone.
-  const empty = release.putLiveEmpty ?? count === 0;
-  if (release.putLiveByOthers !== true) {
-    const says = empty ? null : (release.putLiveSays ?? null);
-    return says === null ? { kind: "waits", empty } : { kind: "waits", empty, says };
-  }
-  const releasers = releasersOf(release)?.map(person) ?? null;
-  if (empty) return { kind: "waits", empty, releasers };
-  if (releasers?.length === 0) return { kind: "nobody" };
-  return { kind: "theirs", releasers };
+  return release.mayRequest === true ? "may" : undefined;
 }
 
 /**
@@ -816,7 +749,7 @@ export interface MergedGateView {
   readonly detail: string | null;
   /** With nothing new to release: Production itself, and the version it runs since when. */
   readonly production?: { readonly head: string; readonly detail: string };
-  readonly tone: "neutral" | "info" | "ok" | "danger";
+  readonly tone: "neutral" | "info" | "ok" | "warning" | "danger";
   /** `null`: the gate offers no press from the pill, which then stands no Release segment. */
   readonly pill: MergedGatePill | null;
   readonly presses: ReadonlyArray<{
@@ -833,14 +766,6 @@ const releasePill = (next: string): MergedGatePill => ({
   pulse: false,
   press: "release",
 });
-
-const changes = (count: number): string => oneOrMany(count, "1 change", `${String(count)} changes`);
-
-/** A line, then what the release carries where HQ counted any. */
-const withCarried = (line: string, { count, commits }: ReleaseCarried): string => {
-  const words = carriedWords(count, commits);
-  return words === null ? line : `${line} · ${words}`;
-};
 
 /** What nobody can tell of a release that takes all of `main`. */
 const someLive = ({ count, commits }: ReleaseCarried): string => {
@@ -870,29 +795,8 @@ export function whoCan(
   };
 }
 
-/** A gate's line with HQ's words on what merged in only some repositories after it, where it names any. */
-const withHalves = (line: string, halves: string | null): string =>
-  halves === null ? line : `${line} · ${halves}`;
-
-/** What merged work waiting for someone else's release says. */
-const waiting = (count: number): string => `${changes(count)} merged, waiting for a release`;
-
-/**
- * What a first release waits for while nothing is merged: the one thing the person can do then. What
- * putting it live creates is said only beside its press (Karel 12-21 17:41: "proč mi tady cpeš něco o
- * produkci, když … ani nemůže nic udělat").
- */
 const MERGE_FIRST = "Merge a change into main first";
-/** What a release takes where nobody can tell which merged changes Production already has. */
 const EVERYTHING_GOES = "Everything merged goes live";
-/** How much a first release takes, where the count names any. */
-const firstTakes = (count: number): string | null =>
-  count === 0 ? null : `${changes(count)} merged`;
-/**
- * The first release's head, the same for every reader: the line says whether it is theirs to make.
- * It is its own step, since it creates Production: its head, line and press say Put live.
- */
-const FIRST_HEAD = "Ready to put live";
 
 /** How long a landed release reads as just released: a day; after it, the gate says what Production runs. */
 const RELEASED_FOR_MS = 24 * 60 * 60 * 1000;
@@ -906,117 +810,79 @@ export function mergedGateView(
   nowMs: number,
   clock: HourClock,
 ): MergedGateView | null {
+  if (gate.g === "unread") return null;
+  const headline = gate.headline;
+  if (headline === undefined) return null;
+  const view: MergedGateView = {
+    head: headline.label,
+    detail: headline.line || null,
+    tone: headline.tone === "success" ? "ok" : headline.tone,
+    pill: null,
+    presses: [],
+  };
+  const reads = { nowMs, clock };
   switch (gate.g) {
-    case "unread":
-      return null;
-    case "nothing":
-      return {
-        head: gate.says ?? "Nothing new to release",
-        detail: gate.runs === null ? null : `Production runs ${gate.runs}`,
-        tone: "neutral",
-        pill: null,
-        presses: [],
-      };
-    case "reading":
-      return {
-        head: "Reading what the next release carries…",
-        detail: gate.runs === null ? null : `Production runs ${gate.runs}`,
-        tone: "neutral",
-        pill: null,
-        presses: [],
-      };
     case "released": {
-      const landed = gate.at === null ? Number.NaN : Date.parse(gate.at);
-      const since = Number.isNaN(landed) ? null : clockWords(landed, "dayTime", clock);
-      const production =
-        since === null
-          ? {}
-          : { production: { head: "Production", detail: `${gate.version} live since ${since}` } };
-      if (!(nowMs - landed <= RELEASED_FOR_MS)) {
-        const nothing = mergedGateView({ g: "nothing", runs: gate.version }, nowMs, clock);
-        return nothing === null ? null : { ...nothing, ...production };
-      }
+      const landed = Date.parse(gate.at ?? "");
+      if (Number.isNaN(landed)) return view;
+      const since = clockWords(landed, "dayTime", clock);
       return {
-        head: withCarried(`${gate.version} is live`, gate),
-        detail: `In Production since ${clockWords(landed, "dayTime", clock)}`,
-        ...production,
-        tone: "ok",
-        // The pill names Production's version already: it stands no Release segment.
-        pill: null,
-        presses: [],
+        ...view,
+        ...(nowMs - landed <= RELEASED_FOR_MS ? { tone: "ok" as const } : {}),
+        detail: `${gate.version} went live ${since}, and nothing was merged since.`,
+        production: { head: "Production", detail: `${gate.version} live since ${since}` },
       };
     }
+    case "ready":
     case "unknown": {
       const next = gate.next ?? "the next version";
       return {
-        head: `Ready to release ${next}`,
-        detail: withHalves(`${EVERYTHING_GOES} · ${someLive(gate)}`, gate.halves),
-        tone: "neutral",
+        ...view,
+        detail:
+          gate.g === "unknown"
+            ? [RELEASE_FROM_ROOT, gate.halves].filter(Boolean).join(" · ")
+            : view.detail,
         pill: releasePill(next),
         presses: [{ press: "release", label: `Release ${next}…`, primary: true }],
       };
     }
-    case "hidden":
+    case "noProduction":
+    case "noRelease":
+    case "noReleaser": {
+      const first = gate.g === "noProduction";
+      if (first && gate.first.kind === "yours")
+        return { ...view, presses: [{ press: "setUp", label: FIRST_PRESS, primary: true }] };
+      const people =
+        gate.g === "noRelease"
+          ? gate.releasers
+          : first && gate.first.kind === "theirs"
+            ? gate.first.releasers
+            : null;
+      const can = whoCan(people);
+      const act = first ? PUT_LIVE : "release";
       return {
-        head: "You can't see Production",
+        ...view,
         detail:
-          gate.count === 0
-            ? "What it runs is hidden from you · an Owner can give you access"
-            : `What it runs and whether these ${changes(gate.count)} went out are hidden from you · an Owner can give you access`,
-        tone: "neutral",
-        pill: null,
-        presses: [],
-      };
-    case "ready": {
-      const next = gate.next ?? "the next version";
-      return {
-        head: `Ready to release ${next}`,
-        detail: joined(carriedWords(gate.count, gate.commits), gate.halves),
-        tone: "neutral",
-        pill: releasePill(next),
-        presses: [{ press: "release", label: `Release ${next}…`, primary: true }],
+          askedWords(gate.request, reads, act) ??
+          (can === null ? view.detail : `${can.words} can ${act}.`),
       };
     }
-    case "noRelease": {
-      const can = whoCan(gate.releasers);
-      return {
-        head: waiting(gate.count),
-        detail:
-          (gate.closed ? gate.says : null) ??
-          askedWords(gate.request, { nowMs, clock }) ??
-          (can === null ? gate.says : `${can.words} can release`),
-        tone: "neutral",
-        pill: null,
-        presses: [],
-      };
-    }
-    case "noReleaser":
-      return {
-        head: waiting(gate.count),
-        detail: askedWords(gate.request, { nowMs, clock }) ?? "An Owner or Admin can release",
-        tone: "neutral",
-        pill: null,
-        presses: [],
-      };
     case "releasing":
       return {
-        ...releasingWords(gate.version, gate.runs),
-        tone: "info",
-        pill: { word: `Releasing ${gate.version}`, tone: "info", pulse: true, press: "log" },
+        ...view,
+        detail: gate.runs === null ? view.detail : `${staysOn(gate.runs)}.`,
+        pill: { word: headline.label, tone: "info", pulse: headline.moving, press: "log" },
         presses: [{ press: "log", label: "Show the log", primary: false }],
       };
     case "failed":
       return {
-        head: didntLandWords(gate),
+        ...view,
         detail: joined(
-          gate.runs === null ? null : `Production still runs ${gate.runs}`,
-          gate.next === null
-            ? askedWords(gate.request, { nowMs, clock })
-            : withCarried(`You can release ${gate.next} once it's fixed`, gate),
+          gate.runs === null ? null : `Production still runs ${gate.runs}.`,
+          askedWords(gate.request, reads) ?? view.detail,
         ),
-        tone: "danger",
         pill: {
-          word: gate.unknown === true ? RELEASE_STATUS_UNKNOWN : `${gate.version} failed`,
+          word: gate.unknown ? RELEASE_STATUS_UNKNOWN : `${gate.version} failed`,
           tone: "danger",
           pulse: false,
           press: "log",
@@ -1028,52 +894,7 @@ export function mergedGateView(
             : [{ press: "release" as const, label: `Release ${gate.next}…`, primary: true }]),
         ],
       };
-    case "noProduction":
-      // Production comes with the first release, which Put live makes; nothing is released
-      // before something is merged. The count may leave out changes outside production's setup,
-      // so HQ's Put live verdict, not the count, says whether the first release waits.
-      if (gate.first.kind === "yours")
-        return {
-          head: FIRST_HEAD,
-          detail: firstTakes(gate.count),
-          tone: "neutral",
-          pill: null,
-          // The first release is its own step, Put live: it creates Production, which its sentence says.
-          presses: [{ press: "setUp", label: FIRST_PRESS, primary: true }],
-        };
-      const empty = gate.first.kind === "waits" && gate.first.empty;
-      // HQ's why, where the first release waits for more than a merge: the setup not merged, …
-      const says = gate.first.kind === "waits" ? (gate.first.says ?? null) : null;
-      return {
-        head: empty
-          ? "Nothing to release yet"
-          : says === null
-            ? FIRST_HEAD
-            : "Not ready to put live",
-        detail: empty
-          ? MERGE_FIRST
-          : (says ??
-            askedWords(gate.request, { nowMs, clock }, PUT_LIVE) ??
-            firstTakes(gate.count)),
-        tone: "neutral",
-        pill: null,
-        presses: [],
-      };
-    case "outside":
-      if (gate.moved === true)
-        return {
-          head: PRODUCTION_MOVED_HEAD,
-          detail: PRODUCTION_MOVED_DETAIL,
-          tone: "neutral",
-          pill: null,
-          presses: [],
-        };
-      return {
-        head: "Production runs outside Mate",
-        detail: "These go live with your own deploy; the Board can't say what Production runs",
-        tone: "neutral",
-        pill: null,
-        presses: [],
-      };
+    default:
+      return view;
   }
 }

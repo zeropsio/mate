@@ -1,3 +1,4 @@
+import { readyNext } from "../../zerops/__fixtures__/nextRelease.ts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 import type { HqOperation } from "../../zerops/hq/client.ts";
@@ -446,7 +447,11 @@ function navigationStore() {
     });
     event(store, scope, { kind: "baseline-committed" });
   };
-  const app = (releaseOffer: HqAppReleasesValue["releaseOffer"], revision: number) => {
+  const app = (
+    releaseOffer: HqAppReleasesValue["releaseOffer"],
+    revision: number,
+    next: HqAppReleasesValue["next"] = readyNext,
+  ) => {
     const at = { kind: "hq", incarnation: "test", revision } as const;
     commit(hqAppsScope(ORG), {
       family: "hqApp",
@@ -458,7 +463,7 @@ function navigationStore() {
       family: "hqAppReleases",
       id: appId,
       revision: at,
-      value: { id: appId, releaseOffer, problems: [] },
+      value: { id: appId, releaseOffer, next, problems: [] },
     });
   };
   /** What HQ runs on the application itself: its deletion, its rename, or nothing. */
@@ -566,68 +571,30 @@ it("PJ-DELETING-NO-RELEASE: An application HQ deletes offers no release, neither
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | offered: offer.gate.allow && offer.inFlight === null, → offered: offer.inFlight === null,
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | const offered = releaseAct(next, "review_release").allowed; → const offered = offer.gate.allow;
 it("PJ232: The release offer reads navigation's offer, its count and HQ's gate, while no application's Work is held; breaks: the menu and the overview say no release is ready unless every application's Work is held, or offer one HQ's gate refuses", () => {
   const { store, app } = navigationStore();
   const offered = () => releaseOffers.derive(readsOfState(store.state()), ORG);
   app(releaseOffer, 1);
   expect(offered()).toEqual([[appId, { count: 2 }]]);
-  app({ ...releaseOffer, gate: { allow: false, reason: "Nothing new to release." } }, 2);
+  app(releaseOffer, 2, { ...readyNext, word: "nothing", may: [] });
   expect(offered()).toEqual([]);
   expect(readsOfState(store.state()).stream(workScope).demanded).toBe(false);
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | ? { commits: { count: offer.summary.total, atLeast: offer.summary.atLeast } } → ? {}
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | ? { commits: { count: next.commits, atLeast: false } } → ? {}
 it("PJ-RELEASE-OF-COMMITS: A release HQ offers with commits and no change says how many commits it carries, and one HQ's gate refuses says none; breaks: a project's card invites to release 0 changes", () => {
   const { store, app } = navigationStore();
   const offered = () => releaseOffers.derive(readsOfState(store.state()), ORG);
   const pushed = { ...releaseOffer, summary: { total: 1, changeCount: 0, atLeast: false } };
-  app(pushed, 1);
+  app(pushed, 1, { ...readyNext, changes: 0, commits: 1 });
   expect(offered()).toEqual([[appId, { count: 0, commits: { count: 1, atLeast: false } }]]);
-  app({ ...pushed, gate: { allow: false, reason: "nothing-new" } }, 2);
+  app(pushed, 2, { ...readyNext, changes: 0, word: "nothing", may: [] });
   const read = projectRelease.derive(readsOfState(store.state()), { orgId: ORG, appId });
   expect(read.commits).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | : (releaseOfferWords(offer) ?? null), → : offer.gate.reason,
-it("PJ306: The release offer says its gate in the web's words from HQ's codes: an open one HQ counts from the root says a release takes all of main, a closed one says why, naming the release under way or what Production runs and the repositories the merged changes are in, and a reader HQ refuses reads that refusal; breaks: the Board offers Release without saying it takes all of main, or hides why HQ offers none", () => {
-  const { store, app } = navigationStore();
-  const read = () => projectRelease.derive(readsOfState(store.state()), { orgId: ORG, appId });
-  const closed = (reason: string) => ({ allow: false, reason }) as const;
-  app({ ...releaseOffer, fromRoot: true }, 1);
-  expect(read()).toMatchObject({
-    offered: true,
-    says: "Mate can't tell which of these Production already has · a release takes everything merged",
-  });
-  const says: ReadonlyArray<[HqAppReleasesValue["releaseOffer"], string]> = [
-    [
-      { ...releaseOffer, gate: closed("nothing-new"), runs: ["dakar"], elsewhere: ["firma"] },
-      "Production runs only dakar · the merged changes are in firma, which it does not run.",
-    ],
-    [
-      { ...releaseOffer, gate: closed("nothing-new"), elsewhere: ["firma", "zeta"] },
-      "The merged changes are in firma and zeta, which Production does not run.",
-    ],
-    [{ ...releaseOffer, gate: closed("nothing-new") }, "Production already runs what is merged."],
-    [{ ...releaseOffer, gate: closed("in-flight"), inFlight: "v1.4.0" }, "Releasing v1.4.0…"],
-    [
-      { ...releaseOffer, gate: closed("first-setup") },
-      "No Production yet: putting the app live makes it.",
-    ],
-    [
-      { ...releaseOffer, gate: closed("not_releaser") },
-      "You need more than Read access to production to release.",
-    ],
-  ];
-  says.forEach(([offer, words], index) => {
-    app(offer, index + 2);
-    expect(read()).toMatchObject({ refused: true, says: words });
-  });
-  app(releaseOffer, 9);
-  expect(read()).toMatchObject({ offered: true, says: null });
-});
-
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | }).kind === "untold", → }).kind !== "ours",
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | next.untold.includes(name) → true
 it("PJ-UNTOLD: Where HQ counts a release from the root, only a Production that runs a version HQ records no deploy of leaves untold what it already has: one that runs nothing yet has none of it, a part HQ put there is told, and while Zerops' services are read nothing is claimed; breaks: a fresh Production's first release says some of its changes may be live already", () => {
   const production = (live: ReadonlyArray<string>) => {
     const job = {
@@ -683,7 +650,10 @@ it("PJ-UNTOLD: Where HQ counts a release from the root, only a Production that r
     runs: Readonly<Record<string, string | null>> | undefined,
   ) => {
     const { store, app } = navigationStore();
-    app({ ...releaseOffer, fromRoot: true }, 1);
+    app(releaseOffer, 1, {
+      ...readyNext,
+      untold: ["web", "api"].filter((name) => !live.includes(name)),
+    });
     start(store, hqAppDeploysScope(ORG));
     store.dispatch({
       kind: "baseline-commit",
@@ -710,6 +680,10 @@ it("PJ-UNTOLD: Where HQ counts a release from the root, only a Production that r
             projectId: "prod",
             name,
             status: "ACTIVE",
+            serviceStackTypeInfo: {
+              serviceStackTypeName: "Node.js",
+              serviceStackTypeCategory: "USER",
+            },
             activeAppVersion: version === null ? null : { id: version },
           })),
         ),
@@ -729,36 +703,19 @@ it("PJ-UNTOLD: Where HQ counts a release from the root, only a Production that r
   expect(read([], { web: "by-hand" })).toBe(true);
   expect(read(["web"], { web: "v1", api: null })).toBe(false);
   expect(read(["web"], { web: "v1", api: "by-hand" })).toBe(true);
+  expect(read([], { other: "by-hand" })).toBe(false);
   expect(read([], undefined)).toBe(false);
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |     halves: halves ?? null, →     halves: null,
-it("PJ-HALVES: An open gate's HQ words on a change merged in only some of its repositories are read as its halves, past HQ's from-root note, and said after the web's from-root words; breaks: \"#2 merged in dakar, not in firma\" is dropped where HQ counts from the root, or read as the from-root note", () => {
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | const halves = next.halves.join(" · ") || null; → const halves = offer.gate.reason ?? null;
+it("PJ-HALVES: The review lists only the partial merges that HQ names", () => {
   const { store, app } = navigationStore();
+  const half = "#2 merged in web, not in api";
+  app(releaseOffer, 1, { ...readyNext, halves: [half] });
   const read = () => projectRelease.derive(readsOfState(store.state()), { orgId: ORG, appId });
-  const half = "#2 merged in dakar, not in firma";
-  const hqNote =
-    "Mate can't tell which of these Production already has · a release takes all of main";
-  app(
-    {
-      ...releaseOffer,
-      fromRoot: true,
-      repos: [],
-      gate: { allow: true, reason: `${hqNote} · ${half}` },
-    },
-    1,
-  );
-  expect(read()).toMatchObject({
-    offered: true,
-    halves: half,
-    says: `${RELEASE_FROM_ROOT} · ${half}`,
-  });
+  expect(read()).toMatchObject({ halves: half, says: half });
   app({ ...releaseOffer, gate: { allow: true, reason: half } }, 2);
-  expect(read()).toMatchObject({ offered: true, halves: half, says: half });
-  app({ ...releaseOffer, fromRoot: true, gate: { allow: true, reason: hqNote } }, 3);
-  expect(read()).toMatchObject({ halves: null, says: RELEASE_FROM_ROOT });
-  app({ ...releaseOffer, fromRoot: true, gate: { allow: true, reason: RELEASE_FROM_ROOT } }, 4);
-  expect(read()).toMatchObject({ halves: null, says: RELEASE_FROM_ROOT });
+  expect(read()).toMatchObject({ halves: null, says: null });
 });
 
 // witness: packages/client-runtime/src/data/projections/appWork.ts | if (change === null || detail.read !== "read") continue; → if (change === null || detail.read === "read") continue;

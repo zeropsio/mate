@@ -64,6 +64,7 @@ const releasesRecordFields: Record<Exclude<keyof ReleasesRecord, "asks">, true> 
   id: true,
   releaseOffer: true,
   putLive: true,
+  next: true,
   problems: true,
 };
 const releasesFields: ReadonlySet<string> = new Set(Object.keys(releasesRecordFields));

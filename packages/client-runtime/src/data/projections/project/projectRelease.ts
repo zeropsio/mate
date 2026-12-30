@@ -6,7 +6,7 @@
  *
  * @module data/projections/project/projectRelease
  */
-import type { HqReleaseRequest } from "@t3tools/shared/hqStream";
+import type { HqReleaseNext, HqReleaseRequest } from "@t3tools/shared/hqStream";
 
 import type { DetailDemand } from "../../demand.ts";
 import {
@@ -17,26 +17,17 @@ import {
 import { PROJECT_SERVICES } from "../../families/service.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
-import { placeCreations, productionMoved, releasesNow, waitsForKey } from "../placeOperations.ts";
-import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
+import { placeCreations, productionMoved, releasesNow } from "../placeOperations.ts";
 import { linkKeys } from "../../model.ts";
 import { serviceStands } from "../../../zerops/platformStatus.ts";
 import { isRuntimeService } from "../../../zerops/topology.ts";
 import { projectListingScope, projectServices } from "../services.ts";
-import {
-  firstReleaseByOthers,
-  firstReleaseEmpty,
-  firstReleaseRefusal,
-  openGateHalves,
-  releaseOfferWords,
-} from "../../../zerops/appOffers.ts";
-import { summarizeEnvironmentServices } from "../../../zerops/environmentSummary.ts";
+import { releaseAct } from "../../../zerops/appOffers.ts";
 import type { ReleaseCarried, ReleaseCommits } from "../../../zerops/carriedWords.ts";
-import { RELEASE_FROM_ROOT } from "../../../zerops/release.ts";
-import { serviceRun } from "../../../zerops/serviceRun.ts";
+import { RELEASE_CHECKING, RELEASE_FROM_ROOT } from "../../../zerops/release.ts";
 
 export interface ProjectReleaseRead {
-  /** HQ said of the application's next release (its `releaseOffer` is present). */
+  readonly next?: HqReleaseNext;
   readonly known: boolean;
   /** HQ's gate lets the reader release now and no release is on its way. */
   readonly offered: boolean;
@@ -52,19 +43,12 @@ export interface ProjectReleaseRead {
   readonly firstProduction: boolean;
   /** HQ's Put live verdict lets the reader start it now (navigation's `putLive`). */
   readonly putLive: boolean;
-  /** That verdict refuses the reader on authority alone: the first release is someone else's (`firstReleaseByOthers`). */
-  readonly putLiveByOthers: boolean;
-  /** Before Production, nothing is merged for the first release (HQ's `nothing_merged`). */
-  readonly putLiveEmpty: boolean;
   /**
    * A merged change waits for a release, in a part Production runs or in one it leaves out
    * (`repos`), which `count` does not tell. An application's own setup is none: HQ's Put live
    * verdict lets the reader take it alone, with no work of anyone's waiting.
    */
   readonly merged: boolean;
-  /** Why that verdict waits for more than a merge or who releases, in words (`firstReleaseRefusal`); `null` otherwise. */
-  readonly putLiveSays: string | null;
-  /** How many changes the next release carries (HQ's `summary.changeCount`). */
   readonly count: number;
   /** What a release HQ's gate opens carries where that is no change (HQ's `summary.total`). */
   readonly commits?: ReleaseCommits;
@@ -74,28 +58,13 @@ export interface ProjectReleaseRead {
   readonly suggestion: string | null;
   /** The tag of Production's last release when it ended without landing, for every reader. */
   readonly failed: string | null;
-  /** HQ cannot tell how that release ended. */
-  readonly failedUnknown?: true;
   /**
-   * HQ holds a release's rollout in Production, whatever its state (`productionRollout`): a
+   * HQ holds a release's rollout in Production, whatever its state: a
    * release reached it, so its first review is past.
    */
   readonly rolledOut: boolean;
-  /**
-   * HQ's gate in words (`releaseOfferWords`): why it is closed, or what an open one is read with:
-   * where nobody can tell what Production has (`fromRoot`), a release taking all of main, then its `halves`; `null` otherwise.
-   */
   readonly says: string | null;
-  /**
-   * HQ's open gate's words on each change it carries merged in only some of its repositories
-   * (`openGateHalves`): "#5 merged in web, not in api"; `null` where it names none.
-   */
   readonly halves: string | null;
-  /**
-   * Who may release now (HQ's `releasers`, Zerops user ids); `[]`: nobody; `null`: HQ names
-   * nobody.
-   */
-  readonly releasers: ReadonlyArray<string> | null;
   /**
    * The maker of the Put live under way (HQ's `madeBy`), whose release it makes while it
    * makes production; `null` while none runs.
@@ -107,12 +76,8 @@ export interface ProjectReleaseRead {
    * has nothing (`productionUntold`).
    */
   readonly fromRoot: boolean;
-  /** Zerops does not list Production to the reader (HQ's `hiddenEnvironments`). */
-  readonly hidden: boolean;
   /** Another organization has Production now (HQ's `production_elsewhere`): nothing is released to it. */
   readonly moved?: true;
-  /** When each of `releasers` last released to Production (HQ's `releasedBy`). */
-  readonly releasedBy?: ReadonlyArray<{ readonly id: string; readonly at: string }>;
   /** Who asked for this release, as HQ shows the reader (`HqReleaseRequest`); absent for none. */
   readonly requests?: ReadonlyArray<HqReleaseRequest>;
   /** The reader may not release and may ask for it (HQ's `mayRequest`). */
@@ -127,10 +92,7 @@ const UNREAD: ProjectReleaseRead = {
   reading: false,
   firstProduction: false,
   putLive: false,
-  putLiveByOthers: false,
-  putLiveEmpty: true,
   merged: false,
-  putLiveSays: null,
   count: 0,
   inFlight: null,
   suggestion: null,
@@ -138,10 +100,8 @@ const UNREAD: ProjectReleaseRead = {
   rolledOut: false,
   says: null,
   halves: null,
-  releasers: null,
   putLiveBy: null,
   fromRoot: false,
-  hidden: false,
 };
 
 /** A listing held through a reconnect can show the last versions but cannot confirm Live. */
@@ -167,51 +127,38 @@ export function runningRuntimes(read: ProjectionReads, orgId: string, projectId:
       );
 }
 
-/** The application's Production in Zerops, by its project, with the services HQ's jobs brief says went live. */
-function zeropsProduction(read: ProjectionReads, appId: string) {
+function untoldProject(read: ProjectionReads, appId: string) {
+  const next = releasesNow(read, appId)?.next;
+  if (!next?.untold.length || !releaseAct(next, "review_release").allowed) return undefined;
+  if (knownStructure(read, appId)?.hiddenEnvironments?.some(({ tier }) => tier === "production"))
+    return undefined;
   for (const environment of knownAppDeploys(read, appId)?.environments ?? [])
     if (environment.tier === "production" && environment.target.kind === "zerops")
-      return {
-        projectId: environment.target.projectId,
-        services: "services" in environment ? (environment.services ?? []) : [],
-      };
+      return environment.target.projectId;
   return undefined;
 }
 
-/**
- * Whether Production runs a version HQ records no deploy of, so what it already has cannot be told.
- * Zerops says what each of its services runs: one that runs nothing has no change yet. While they
- * are read, nothing is claimed; where Production is no Zerops project, or Zerops does not answer
- * for it, HQ's word stands.
- */
-function productionUntold(read: ProjectionReads, orgId: string, appId: string): boolean {
-  const production = zeropsProduction(read, appId);
-  if (production === undefined) return true;
-  const { services, unavailableReason } = read.derived(projectServices, {
-    orgId,
-    projectId: production.projectId,
-  });
-  if (services === undefined) return unavailableReason !== undefined;
-  const deploys = new Map(production.services.map((entry) => [entry.service, entry]));
-  const own = new Set(
-    summarizeEnvironmentServices(services).deployable.map(({ serviceId }) => serviceId),
-  );
-  return services.some(
-    ({ id, name, activeAppVersion: active }) =>
-      own.has(id) &&
-      serviceRun({
-        activeVersionId: active == null || active.source === "NONE" ? null : active.id,
-        appVersionName: active?.name ?? undefined,
-        deploy: deploys.get(name),
-      }).kind === "untold",
+function productionUntold(
+  read: ProjectionReads,
+  orgId: string,
+  appId: string,
+  next: HqReleaseNext,
+) {
+  const projectId = untoldProject(read, appId);
+  if (projectId === undefined) return false;
+  const running = runningRuntimes(read, orgId, projectId);
+  if (!running?.size) return false;
+  const { services } = read.derived(projectServices, { orgId, projectId });
+  return (
+    services?.some(
+      ({ id, name, activeAppVersion }) =>
+        running.has(id) &&
+        next.untold.includes(name) &&
+        activeAppVersion?.id != null &&
+        activeAppVersion.source !== "NONE",
+    ) ?? false
   );
 }
-
-/** HQ offers the release from the root: whether Production is untold is Zerops' to say. */
-const offeredFromRoot = (read: ProjectionReads, appId: string): boolean => {
-  const offer = releasesNow(read, appId)?.releaseOffer;
-  return offer?.gate.allow === true && offer.fromRoot;
-};
 
 function releaseOf(read: ProjectionReads, orgId: string, appId: string): ProjectReleaseRead {
   const app = read.fact("hqApp", appId);
@@ -219,11 +166,10 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
   // offered: `known` says which.
   if (app.kind !== "known") return UNREAD;
   const releases = releasesNow(read, appId);
-  const rollout = read.derived(productionRollout, appId);
-  const failed = rolloutFailed(rollout) ? (rollout?.tag ?? null) : null;
-  const failedUnknown =
-    rollout?.standing === "not_known" ? { failedUnknown: true as const } : undefined;
-  const rolledOut = rollout !== undefined;
+  const rolledOut =
+    knownAppDeploys(read, appId)?.environments?.some(
+      (entry) => entry.tier === "production" && "release" in entry && entry.release != null,
+    ) ?? false;
   const structure = knownStructure(read, appId);
   // Production's own creation (`application.places`); a Put live that runs: not stopped,
   // waiting on its maker, or ended at a review.
@@ -234,55 +180,53 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
     operation.needs === undefined
       ? (operation.madeBy ?? null)
       : null;
-  const hidden =
-    structure?.hiddenEnvironments?.some(
-      ({ tier, elsewhere }) => tier === "production" && elsewhere !== true,
-    ) ?? false;
   const offer = releases?.releaseOffer;
-  if (offer == null)
-    return failed === null && !rolledOut && putLiveBy === null && !hidden
-      ? UNREAD
-      : { ...UNREAD, failed, ...failedUnknown, rolledOut, putLiveBy, hidden };
-  const halves = openGateHalves(offer);
-  const fromRoot = offeredFromRoot(read, appId) && productionUntold(read, orgId, appId);
+  if (offer == null) return { ...UNREAD, rolledOut, putLiveBy };
+  const next = releases?.next;
+  if (next == null)
+    return {
+      ...UNREAD,
+      known: true,
+      rolledOut,
+      putLiveBy,
+      refused: true,
+      reading: true,
+      says: RELEASE_CHECKING,
+      firstProduction: operation?.kind === "put_live",
+    };
+  const offered = releaseAct(next, "review_release").allowed;
+  const reading = next.summaryRead === "pending";
+  const failed = next.word === "failed" || next.word === "unknown";
+  const halves = next.halves.join(" · ") || null;
+  const fromRoot = productionUntold(read, orgId, appId, next);
   return {
+    next,
     known: true,
-    offered: offer.gate.allow && offer.inFlight === null,
-    refused: !offer.gate.allow,
-    ...(waitsForKey(offer.gate) ? { keyless: true as const } : {}),
+    offered,
+    refused: !offered,
     mayRelease: offer.releaser.allow,
-    reading: !offer.gate.allow && offer.gate.code === "pending",
-    firstProduction: !offer.gate.allow && offer.gate.code === "first-setup",
-    putLive: releases?.putLive?.allow === true,
-    putLiveByOthers: firstReleaseByOthers(releases?.putLive),
-    putLiveEmpty: firstReleaseEmpty(releases?.putLive, offer.summary.changeCount),
-    putLiveSays: firstReleaseRefusal(releases?.putLive),
-    merged: offer.summary.changeCount > 0 || offer.repos.some(({ changeCount }) => changeCount > 0),
-    count: offer.summary.changeCount,
-    ...(offer.gate.allow && offer.summary.changeCount === 0 && offer.summary.total > 0
-      ? { commits: { count: offer.summary.total, atLeast: offer.summary.atLeast } }
+    reading,
+    firstProduction: next.word === "first_ready" || next.word === "first_waits",
+    putLive: releaseAct(next, "put_live").allowed,
+    merged:
+      !reading && (next.changes > 0 || offer.repos.some(({ changeCount }) => changeCount > 0)),
+    count: reading ? 0 : next.changes,
+    ...(!reading && next.changes === 0 && next.commits > 0
+      ? { commits: { count: next.commits, atLeast: false } }
       : {}),
-    inFlight: offer.inFlight,
+    inFlight: next.inFlight,
     suggestion: offer.suggestion,
-    failed,
-    ...failedUnknown,
+    failed: failed ? (next.tag ?? null) : null,
     rolledOut,
-    says: offer.gate.allow
-      ? [fromRoot ? RELEASE_FROM_ROOT : undefined, halves]
-          .filter((words) => words !== undefined)
-          .join(" · ") || null
-      : (releaseOfferWords(offer) ?? null),
-    halves: halves ?? null,
-    releasers: offer.releasers ?? null,
+    says: offered
+      ? [fromRoot ? RELEASE_FROM_ROOT : null, halves].filter(Boolean).join(" · ") || null
+      : next.line,
+    halves,
     putLiveBy,
     fromRoot,
-    hidden,
     ...(productionMoved(read, appId) ? { moved: true as const } : {}),
-    ...(offer.releasedBy === undefined ? {} : { releasedBy: offer.releasedBy }),
-    ...(offer.requests === undefined || offer.requests.length === 0
-      ? {}
-      : { requests: offer.requests }),
-    ...(offer.mayRequest === true ? { mayRequest: true as const } : {}),
+    ...(offer.requests?.length ? { requests: offer.requests } : {}),
+    ...(releaseAct(next, "ask_release").allowed ? { mayRequest: true as const } : {}),
   };
 }
 
@@ -298,10 +242,10 @@ export const releaseOfProject = {
   derive: (read, { orgId, appId }) => releaseOf(read, orgId, appId),
   equals: sameValue,
   demand: (read, { appId }): ReadonlyArray<DetailDemand> => {
-    const production = offeredFromRoot(read, appId) ? zeropsProduction(read, appId) : undefined;
-    return production === undefined
+    const projectId = untoldProject(read, appId);
+    return projectId === undefined
       ? []
-      : [{ family: "service", listing: PROJECT_SERVICES, ownerId: production.projectId }];
+      : [{ family: "service", listing: PROJECT_SERVICES, ownerId: projectId }];
   },
   /** What a surface draws before an account or an organization is in view. */
 } satisfies Projection<{ readonly orgId: string; readonly appId: string }, ProjectReleaseRead>;
@@ -322,7 +266,7 @@ export const offeredReleases: Projection<
   derive: (read, orgId) =>
     read.members(hqAppReleasesScope(orgId)).ids.flatMap((appId) => {
       const release = releaseOf(read, orgId, appId);
-      return release.offered ? [[appId, carriedOf(release)] as const] : [];
+      return release.offered && !release.reading ? [[appId, carriedOf(release)] as const] : [];
     }),
   equals: sameValue,
 };
@@ -344,6 +288,7 @@ export interface ReleaseWaits extends ReleaseCarried {
  * and a Put live that would replace that production is no release waiting.
  */
 function releaseWaitsOf(release: ProjectReleaseRead): ReleaseWaits | undefined {
+  if (release.reading) return undefined;
   if (release.offered) return carriedOf(release);
   return release.firstProduction && release.putLive && release.putLiveBy === null && release.merged
     ? { count: release.count, first: true }

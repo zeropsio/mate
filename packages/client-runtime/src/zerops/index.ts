@@ -230,8 +230,6 @@ export {
   releaseInFlightReason,
   RELEASE_CHECKING,
   releaseCandidate,
-  RELEASE_FROM_ROOT,
-  RELEASE_NO_PRODUCTION,
   RELEASE_NOTHING_MERGED,
   RELEASE_NOTHING_NEW_ON_MAIN,
   type ReleaseComparison,

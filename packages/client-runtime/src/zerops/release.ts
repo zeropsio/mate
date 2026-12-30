@@ -293,6 +293,7 @@ export type ReleaseGate =
        * diagnostics (`release-waiting`); never a person's words.
        */
       readonly waitingOn?: string;
+      readonly nothing?: true;
     };
 
 /** Nothing is on `main` to release — a group whose Mates have landed nothing. */
@@ -304,30 +305,16 @@ export const RELEASE_NOTHING_MERGED = RELEASE_GATE_WORDS["nothing-merged"];
  * where *nothing* moved is not a release.
  */
 export const RELEASE_NOTHING_NEW_ON_MAIN = RELEASE_GATE_WORDS["nothing-new"];
-/**
- * What is merged since the last release changes only recipe tiers other than Production's (a
- * `nothing-new` gate with the offer's `otherTiers`): nothing to release now. It doesn't say the next
- * release takes it along, because none carries a new value of a variable Production already holds.
- */
-export const RELEASE_OTHER_TIERS =
-  "What's merged since the last release changes nothing Production runs.";
 /** The owner's nothing-to-release verdict, in its existing words, for every review surface. */
 export function releaseNothingReason(gate: ReleaseGate | undefined): string | undefined {
   if (gate === undefined || gate.allowed) return undefined;
   return gate.reason === RELEASE_NOTHING_MERGED ||
     gate.reason === RELEASE_NOTHING_NEW_ON_MAIN ||
-    gate.reason === RELEASE_OTHER_TIERS
+    gate.nothing === true
     ? gate.reason
     : undefined;
 }
-/** A release is a production's: an application with none has nothing to release to. */
-export const RELEASE_NO_PRODUCTION = RELEASE_GATE_WORDS["first-setup"];
-/**
- * HQ records nothing some Production part runs (its offer's `fromRoot`): beside an open gate, what
- * nobody can tell and what a release takes.
- */
-export const RELEASE_FROM_ROOT =
-  "Mate can't tell which of these Production already has · a release takes everything merged";
+export const RELEASE_FROM_ROOT = "Everything merged goes live. Some of these may be live already.";
 /** Who may release is not known yet: HQ's rule has nothing to be asked over. */
 export const RELEASE_CHECKING = "Checking what can be released…";
 /** A release tagged and not yet running: another tag now would be a second release of it. */

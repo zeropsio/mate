@@ -773,11 +773,7 @@ export const ZEROPS_NO_CREDENTIAL =
 /** What anything asked of the organization's HQ says where its official HQ is not open here. */
 export const HQ_NOT_OPEN = "This organization is not open here.";
 
-/**
- * The Board's release gate closed (`HqGateReason`), in words: a release offer's gate, a release
- * press HQ refuses. A release under way and merged changes Production does not run say more where
- * the offer names them (`releaseOfferWords`).
- */
+/** Reasons HQ gives when it refuses a release press. */
 export const RELEASE_GATE_WORDS: { readonly [R in HqGateReason]: string } = {
   // A way forward, not a dead end: Production comes with the first release.
   "first-setup": "No Production yet: putting the app live makes it.",

@@ -1,4 +1,4 @@
-import type { ReleaseRollout } from "@t3tools/shared/hqRelease";
+import { readyNext, openOffer, failedNext } from "../../zerops/__fixtures__/nextRelease.ts";
 import * as Effect from "effect/Effect";
 import { it } from "@effect/vitest";
 import { expect } from "vite-plus/test";
@@ -236,44 +236,16 @@ const read = readOf(rows);
 
 const navigation = (state: AccountState) => hqNavigation.derive(readsOfState(state), ORG);
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |       : { ...UNREAD, failed, ...failedUnknown, rolledOut, putLiveBy, hidden }; →       : { ...UNREAD, rolledOut, putLiveBy, hidden };
-it("PJ276: A failed release reads failed to everyone who sees the project, whoever pressed it and whether or not a next release is offered; breaks: the pill hides a failed release from a colleague, or once HQ offers nothing to release", () => {
-  const release = {
-    id: "rollout",
-    tag: "v1.0.0",
-    state: "failed",
-    standing: { word: "failed", at: null, why: null, parts: [] },
-    endedAt: "2026-12-03T08:00:00Z",
-    leftOut: [],
-    requestedBy: "colleague",
-    failed: [],
-    steps: [],
-    jobs: [],
-  } satisfies ReleaseRollout;
-  const app = hqAppDeploysFamily.hq!.decode(
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | next.word === "failed" || next.word === "unknown" → next.word === "failed"
+it("PJ276: A release with an unknown outcome keeps its own tag when review is refused", () => {
+  const value = hqAppReleasesFamily.hq!.decode(
     {
       id: "shop",
-      name: "Shop",
-      asks: {},
-      environments: [
-        {
-          id: "prod",
-          tier: "production",
-          name: "Production",
-          target: { kind: "zerops", projectId: "prod" },
-          sources: ["release"],
-          order: 1,
-          keyHeld: true,
-          keyInvalid: false,
-          services: [],
-          inFlight: false,
-          creationsFailed: [],
-          release,
-          birth: null,
-        },
-      ],
+      problems: [],
+      releaseOffer: openOffer,
+      next: { ...failedNext, word: "unknown", may: [] },
     },
-    "deploys:shop",
+    "releases:shop",
   )!;
   const state = apply(read, [
     ...membershipInputs("BASIC_USER"),
@@ -283,14 +255,15 @@ it("PJ276: A failed release reads failed to everyone who sees the project, whoev
       scopes: generations,
       reset: false,
       rows: [
-        { family: "hqAppDeploys", id: "shop", value: app, revision: { ...revision, revision: 2 } },
+        { family: "hqAppReleases", id: "shop", value, revision: { ...revision, revision: 2 } },
       ],
       removals: [],
     },
   ]);
-  expect(projectRelease.derive(readsOfState(state), { orgId: ORG, appId: "shop" }).failed).toBe(
-    "v1.0.0",
-  );
+  expect(projectRelease.derive(readsOfState(state), { orgId: ORG, appId: "shop" })).toMatchObject({
+    failed: failedNext.tag,
+    offered: false,
+  });
 });
 
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | return [[id, { work, linked }]]; → return [[id, { work: value.person?.mine === true ? work : { ...work, lines: work.lines.filter((line) => line.change !== undefined) }, linked }]];
@@ -1021,6 +994,12 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
           ],
         },
         putLive,
+        next: {
+          ...readyNext,
+          word: "first_ready",
+          changes: changeCount,
+          may: [putLive.allow ? { act: "put_live" } : { act: "put_live", not: putLive.code }],
+        },
       },
       "releases:shop",
     )!;

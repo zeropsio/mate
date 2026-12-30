@@ -1,6 +1,5 @@
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import {
-  RELEASE_NO_PRODUCTION,
   type AppRecipe,
   type CanonicalGroupStops,
   type GroupEnvironmentRowInput,
@@ -58,7 +57,16 @@ const GROUPS = [
 function join(input: {
   readonly running?: ReadonlyMap<string, ReadonlySet<string>>;
   readonly navigationOffers?:
-    | Readonly<Record<string, HqNavigationAppReleases["releaseOffer"] | undefined>>
+    | Readonly<
+        Record<
+          string,
+          | (NonNullable<HqNavigationAppReleases["releaseOffer"]> & {
+              next?: HqNavigationAppReleases["next"];
+            })
+          | null
+          | undefined
+        >
+      >
     | undefined;
   readonly review?: boolean;
   readonly stops?: ReadonlyMap<string, CanonicalGroupStops>;
@@ -77,7 +85,7 @@ function join(input: {
       g1: {
         head: null,
         suggestion: "v0.1.0",
-        gate: { allow: false, reason: RELEASE_NO_PRODUCTION },
+        gate: { allow: false, reason: "No Production yet." },
         inFlight: null,
         summary: { total: 0, changeCount: 0, atLeast: false },
         releaser: { allow: true },
@@ -176,6 +184,7 @@ it("PJ52: Nothing is offered for release against a production the grant withhold
         head: GROUP_MAIN,
         suggestion: "v0.1.1",
         inFlight: null,
+        next: readyNext,
         gate: { allow: true },
         summary: {
           total: 1,
@@ -247,6 +256,7 @@ it("PJ-EMPTYOFFER: An offer whose production setup names no part to deploy close
         head: GROUP_MAIN,
         suggestion: "v0.1.1",
         inFlight: null,
+        next: readyNext,
         gate: { allow: true },
         summary: {
           total: 1,
@@ -338,6 +348,7 @@ const GIT_READY = GIT_REPOS.slice(0, 2).map((repo) => ({
 const GIT_OFFER = {
   head: "9".repeat(40),
   suggestion: "v0.1.1",
+  next: readyNext,
   gate: { allow: true },
   inFlight: null,
   summary: { total: 1, changeCount: 1, atLeast: false },
@@ -587,8 +598,8 @@ it("PJ-KEPT-RELEASE: A kept record without failure gives no stale act", () => {
     onItsWay: { since: GIT_AT },
     standing: { ...kept.standing!, word: "rolling" },
   };
-  expect(read(moving, live)?.release.inFlight).toBe(kept.tag);
-  expect(read({ ...kept, standing: moving.standing }, live)?.release.inFlight).toBe(kept.tag);
+  expect(read(moving, live)?.releases[0]?.standing).toBe("rolling");
+  expect(read({ ...kept, standing: moving.standing }, live)?.releases[0]?.standing).toBe("rolling");
 });
 
 // witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | running?.has(service.serviceId) === true → true
@@ -706,4 +717,20 @@ it("PJ-WHOLE-RELEASE: One service at another version prevents a whole-release Li
       became: { ...made.became!, word: "future", label: "Checking", line: "Checking the release." },
     }),
   ).toMatchObject({ word: "Checking", line: "Checking the release." });
+});
+
+import { readyNext, failedNext, openOffer } from "../../zerops/__fixtures__/nextRelease.ts";
+
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | summaryRead: next?.summaryRead, → summaryRead: navigation?.summaryRead,
+it("PJ-NEXTFLOW: A failed headline keeps the next permitted review", () => {
+  const read = (next: HqNavigationAppReleases["next"]) =>
+    join({ navigationOffers: { g1: { ...openOffer, next } } }).get("g1")!.release;
+  expect(read(failedNext)).toMatchObject({ suggestion: "v1.0.0", gate: { allowed: true } });
+  const denied = {
+    ...failedNext,
+    summaryRead: "pending",
+    may: [{ act: "review_release", not: "reading", line: "Reading." }],
+  } as const;
+  expect(read(denied)).toMatchObject({ gate: { allowed: false }, summaryRead: "pending" });
+  expect(read(undefined).gate.allowed).toBe(false);
 });

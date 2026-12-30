@@ -13,6 +13,7 @@ import { GIT_PREFLIGHT_PENDING, gitPreflightOfTag, gitTagPushes } from "../../ze
 import { makeHqApi } from "../../zerops/hq/client.ts";
 import { changeReviewActions, changeReviewReceipt } from "../../zerops/changeAct.ts";
 import { changeReviewLook } from "../../zerops/draftLook.ts";
+import { readyNext } from "../../zerops/__fixtures__/nextRelease.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import {
   CHANGE_LINK,
@@ -272,6 +273,7 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
         repos: [],
       },
     },
+    nextReleases: { shop: { ...readyNext, changes: 1 } },
   });
   detail(store, {
     releases: { kind: "releases", value: [] },

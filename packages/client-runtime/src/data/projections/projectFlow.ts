@@ -263,6 +263,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     };
     const releases = releasesNow(read, appId);
     const permission = releaserOf(releases, mergers);
+    const offer = withDetailTitles(releases?.releaseOffer, detail.releaseSummary);
     const placedProduction = environments?.find(({ tier }) => tier === "production");
     const rollbackBlocked =
       placedProduction === undefined
@@ -285,7 +286,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
           : undefined,
       groups: [{ groupId: appId }],
       navigationOffers: {
-        [appId]: withDetailTitles(releases?.releaseOffer, detail.releaseSummary),
+        [appId]: offer == null ? offer : { ...offer, next: releases?.next },
       },
       stops: new Map(stops === undefined ? [] : [[appId, stops]]),
       releases: new Map(detail.releases === undefined ? [] : [[appId, detail.releases]]),

@@ -49,6 +49,7 @@ import {
   withoutUnknownStandingOffers,
 } from "./hqChanges.ts";
 import { EnvironmentBirth, HqDeployOutcome, HqPushOutcome } from "./hqDeploys.ts";
+import { Says } from "./says.ts";
 import { Release, ReleaseRollout, HqReleaseTarget, TierStop } from "./hqRelease.ts";
 import { HqWorkAsk, HqWorkRow } from "./hqWork.ts";
 
@@ -1153,6 +1154,36 @@ export const HqReleaseRequest = Schema.Struct({
   ),
 });
 export type HqReleaseRequest = typeof HqReleaseRequest.Type;
+export const HqReleaseNext = Schema.Struct({
+  ...Says.fields,
+  tag: Schema.optionalKey(Schema.String),
+  wentLive: Schema.optionalKey(Schema.Struct({ tag: Schema.String, at: Schema.String })),
+  untold: Schema.Array(Schema.String),
+  changes: Schema.Int,
+  commits: Schema.Int,
+  repos: Schema.Array(Schema.String),
+  halves: Schema.Array(Schema.String),
+  people: Schema.NullOr(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        released: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  ),
+  because: Schema.Array(Schema.Struct({})),
+  summaryRead: Schema.optionalKey(Schema.Literal("pending")),
+  inFlight: Schema.NullOr(Schema.String),
+  may: Schema.Array(
+    Schema.Struct({
+      act: Schema.String,
+      not: Schema.optionalKey(Schema.String),
+      line: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+export type HqReleaseNext = typeof HqReleaseNext.Type;
+
 /** Compact navigation offer; review contents and service entries remain in detail. */
 export const HqNavigationReleaseOffer = Schema.Struct({
   problems: Schema.optionalKey(Schema.Array(HqProblem)),
@@ -1454,6 +1485,7 @@ export const HqNavigationAppReleases = Schema.Struct({
   id: Schema.String,
   /** The reader's release offer; null where the reader reaches none of its projects. */
   releaseOffer: HqNavigationRelease,
+  next: Schema.optionalKey(Schema.NullOr(HqReleaseNext)),
   /**
    * Whether this reader may start Put live, by the verdict its start is decided by: a closed
    * one's `reason` is the sentence a person reads (who can put it live, or that nothing is merged

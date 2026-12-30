@@ -14,6 +14,12 @@ const commits = { count: 1, atLeast: false };
 it("MN-RELEASE-COMMITS: A release that carries commits and no change counts its commits on the card, the menu, the app bar, the Board and the next release alike; breaks: a surface invites to release 0 changes", () => {
   const gate = {
     g: "ready",
+    headline: {
+      label: "Ready to release v0.1.7",
+      line: "1 commit merged.",
+      tone: "neutral",
+      moving: false,
+    },
     next: "v0.1.7",
     count: 0,
     commits,
@@ -45,7 +51,7 @@ it("MN-RELEASE-COMMITS: A release that carries commits and no change counts its 
     null,
     "1 commit waits for production",
     "2 changes wait for production",
-    "1 commit",
+    "1 commit merged.",
     "1 commit ready for you to release",
     { kind: "ready", title: "1 commit ready for production", facts: [], verb: "Review release" },
     "1 commit waiting for production",

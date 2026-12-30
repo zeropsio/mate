@@ -1,6 +1,6 @@
 /**
  * The Merged gate's state for an application (docs/architecture/project-board.md §3.9), from HQ's
- * release offer (`projectRelease`) and its Work answer (`appWork`); `mergedGateOf` decides it.
+ * navigation headline, with membership from the matching live release.
  *
  * @module data/projections/project/mergedGate
  */
@@ -25,15 +25,11 @@ export const gateOfMerged: Projection<
   derive: (read, key) => {
     const people = zeropsPeople(read, key.orgId);
     const work = read.derived(appWork, key);
-    return mergedGateOf(
-      read.derived(releaseOfProject, key),
-      work.answer ?? (work.unavailable ? undefined : "reading"),
-      {
-        id: zeropsViewerId(read, key.orgId),
-        nameOf: (userId) => people.get(userId)?.called,
-        pictureOf: (userId) => people.get(userId)?.avatarUrl,
-      },
-    );
+    return mergedGateOf(read.derived(releaseOfProject, key), work.answer ?? undefined, {
+      id: zeropsViewerId(read, key.orgId),
+      nameOf: (userId) => people.get(userId)?.called,
+      pictureOf: (userId) => people.get(userId)?.avatarUrl,
+    });
   },
   equals: sameValue,
   demand: (read, key) => [

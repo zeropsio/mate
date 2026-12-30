@@ -145,6 +145,19 @@ export function releasesNow(read: ProjectionReads, appId: string): HqAppReleases
   }
   return {
     ...releases,
+    ...(releases.next == null
+      ? {}
+      : {
+          next: {
+            ...releases.next,
+            word: "held",
+            label: "Can't release yet",
+            line: PROJECT_BEING_DELETED,
+            tone: "warning" as const,
+            moving: false,
+            may: [],
+          },
+        }),
     releaseOffer: offer == null ? offer : { ...offer, gate: HELD, mayRequest: false },
     ...(putLive === undefined ? {} : { putLive: HELD }),
   };
