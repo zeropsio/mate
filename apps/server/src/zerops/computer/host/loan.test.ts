@@ -127,6 +127,7 @@ it("YC-LOANNOTED: The first work of a loan does not begin where the computer can
 
 // witness: apps/server/src/zerops/computer/host/loan.ts | (used !== undefined && used.of < loan.at) || →
 // witness: apps/server/src/zerops/computer/host/loan.ts | || now - loan.at < NEW_MS; → ;
+// witness: apps/server/src/zerops/computer/host/loan.ts | const NEW_MS = 30 * 60_000; → const NEW_MS = 10 * 60_000;
 it("YC-LOANANEW: A loan nobody worked in yet is lent for its day, also where the program first starts well after the yes, and the note of the loan before counts for nothing; breaks: a computer lent anew is over two hours later though its Mate never came", () => {
   const mac = computer();
   mac.lends("work");
@@ -139,7 +140,8 @@ it("YC-LOANANEW: A loan nobody worked in yet is lent for its day, also where the
   expect(loan.open()).toBe(true);
   const other = computer();
   other.lends("work");
-  other.passes(60_000);
+  // The question may stand for twenty minutes, and its time counts.
+  other.passes(25 * 60_000);
   const first = other.starts();
   other.passes(LOAN_QUIET_MS);
   expect(first.open()).toBe(true);

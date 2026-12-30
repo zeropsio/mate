@@ -579,7 +579,7 @@ const MOVE_UNREAD = "Zerops did not say whether this computer is let in. Try aga
 const MOVE_NOT_IN = "Zerops has not let this computer in yet, so nothing changed. Try again.";
 const NO_GO_AHEAD = "Your Mate can't click there now, so nothing changed.";
 /** What the agent is told once it handed on the person's word. */
-const goAheadWords = (heard: HandsHeard, name: string) => {
+export const goAheadWords = (heard: HandsHeard, name: string) => {
   if (heard === "away") {
     return { text: `${name} does not answer now, so nothing changed.`, isError: true };
   }
@@ -595,7 +595,7 @@ const goAheadWords = (heard: HandsHeard, name: string) => {
         isError: false,
       }
     : {
-        text: `Not taken on ${name}: after they said this they ended it, or apps are not allowed there now. Ask them again.`,
+        text: `Not taken on ${name}: ${heard.why ?? "after they said this they ended it, or apps are not allowed there now. Ask them again."}`,
         isError: true,
       };
 };
@@ -910,8 +910,10 @@ export const layer = Layer.effect(
                   if (!(error instanceof ComputerAnswer) || error.status === 503) return "away";
                   // It never got there, so what held there still does.
                   if (isRefused(error)) return "away";
-                  // Stopped there, or only files.
-                  return error.status === 404 ? "too-old" : { held: false };
+                  // Stopped there, over, or only files.
+                  return error.status === 404
+                    ? "too-old"
+                    : { held: false, ...(error.status === 409 ? { why: error.message } : {}) };
                 },
               ),
             ),

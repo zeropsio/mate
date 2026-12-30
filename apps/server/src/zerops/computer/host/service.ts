@@ -104,13 +104,26 @@ const programIn = (service: Service): number | "unsure" | undefined => {
   } catch {
     return undefined;
   }
-  if (service.system === "windows") return "unsure";
-  const said = NodeChildProcess.spawnSync("ps", ["-ww", "-o", "command=", "-p", String(pid)], {
-    encoding: "utf8",
-    timeout: 5_000,
-  });
-  if (said.error !== undefined) return "unsure";
-  return said.stdout.includes(`run ${service.root}`) ? pid : undefined;
+  const windows = service.system === "windows";
+  const said = NodeChildProcess.spawnSync(
+    windows ? "powershell.exe" : "ps",
+    windows
+      ? [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `[Console]::OutputEncoding = [Text.Encoding]::UTF8; (Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`,
+        ]
+      : ["-ww", "-o", "command=", "-p", String(pid)],
+    { encoding: "utf8", timeout: 15_000, windowsHide: true },
+  );
+  // Windows shows nothing of a process of somebody else's.
+  if (said.error !== undefined || (windows && said.stdout.trim() === "")) return "unsure";
+  // Windows puts a folder with a space in its name in quotes.
+  const line = said.stdout.replaceAll('"', "");
+  if (line.includes(`run ${service.root}`)) return pid;
+  // One that runs a project from another spelling of this folder may still be it.
+  return windows && line.includes(" run ") ? "unsure" : undefined;
 };
 
 const END_WAIT_MS = 10_000;

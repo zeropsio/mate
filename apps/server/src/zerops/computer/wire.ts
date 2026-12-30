@@ -66,6 +66,8 @@ export interface HandsAsked {
 }
 /** Answered only once the hands there go by it. */
 export interface HandsAnswer {
+  /** Why the computer refused it, in its own words to the Mate. */
+  readonly why?: string;
   /** Whether it holds now: never where the person stopped the Mate after they said it. */
   readonly held: boolean;
   /** How long the Mate has left the apps there alone since. */

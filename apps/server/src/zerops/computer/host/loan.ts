@@ -55,7 +55,7 @@ const usedIn = (root: string): Used | undefined => {
   }
 };
 /** A loan younger than this that nothing was noted of has only just begun. */
-const NEW_MS = 10 * 60_000;
+const NEW_MS = 30 * 60_000;
 const put = (file: string, words: string) => {
   NodeFS.writeFileSync(`${file}.new`, words, { mode: 0o600 });
   NodeFS.renameSync(`${file}.new`, file);

@@ -183,6 +183,10 @@ describe("what stands around a call", () => {
     expect(told([stopped])).not.toMatch(/you may use|you see/u);
     expect(told([stopped], "cs")).toContain("zastavil tě tam a nic tam nesmíš");
     expect(told([stopped], "cs")).not.toMatch(/smíš používat|vidíš a ovládáš/u);
+    const over = mac({ takesGoAhead: true }, { loan: { kind: "work", over: 1 }, apps: "on" });
+    expect(told([over])).toContain("until they lend it again, at that computer");
+    expect(told([over], "cs")).toContain("dokud ti ho u toho počítače zase nepůjčí");
+    expect(told([over])).not.toMatch(/you may use|you see|Let it click/u);
     // Their word that it may click now is told while it holds, and never of a computer that stopped it.
     const takes = { takesGoAhead: true };
     const goesOn = { ...takes, goAhead: {} };

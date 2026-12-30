@@ -546,7 +546,8 @@ const run = async (root: string): Promise<void> => {
   const follow = async (): Promise<number> => {
     const [before, now] = [gave, allowed.now()];
     gave = now;
-    if (before.apps && !now.apps) void apps?.setAllowed(false);
+    // Also what macOS still asks for: a yes to it comes too late.
+    if (!now.apps && (before.apps || now.level !== before.level)) void apps?.setAllowed(false);
     if (now.level === before.level) return 0;
     if (now.level !== "files") noteRan(root);
     // The next one reaches as far as is allowed now.

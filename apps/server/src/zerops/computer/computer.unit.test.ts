@@ -57,6 +57,7 @@ import {
   NOT_OWN_WORK,
   NOT_OWN_WORK_WORDS,
   OUT,
+  OVER_WORDS,
   piece,
   readFiles,
 } from "./wire.ts";
@@ -80,6 +81,7 @@ import { ZeropsComputerEntry } from "../ZeropsComputerEntry.ts";
 import {
   computersState,
   drawPreview,
+  goAheadWords,
   layer as computersLayer,
   make,
   pressOf,
@@ -709,6 +711,14 @@ it("YC-LABEL: A run the Mate gave no name shows the program a person would name;
 });
 
 const connect = { mac: "m", windows: "w", linux: "l" };
+
+// witness: apps/server/src/zerops/ZeropsComputers.ts | ${heard.why ?? → ${
+it("YC-HANDSWHY: A go-ahead the computer refused hands on the computer's own reason; breaks: the loan is over and the Mate asks the person for clicks instead of the computer", () => {
+  expect(goAheadWords({ held: false, why: OVER_WORDS }, "Studio").text).toBe(
+    `Not taken on Studio: ${OVER_WORDS}`,
+  );
+  expect(goAheadWords({ held: false }, "Studio").text).toContain("Ask them again");
+});
 
 // witness: apps/server/src/zerops/computer/record.ts | unreadable: files.includes("unreadable"), → unreadable: false,
 it("YC-UNREADABLE: A computer whose record cannot be read is never left out unsaid; breaks: the tab tells a person to connect the computer they have connected", () => {

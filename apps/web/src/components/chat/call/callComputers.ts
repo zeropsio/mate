@@ -46,6 +46,7 @@ const WORDS = {
     },
     lastSaid: (what: string) => `jak řekl naposledy a mohlo se to změnit: ${what}`,
     stopped: "zastavil tě tam a nic tam nesmíš, dokud tě na té stránce zase nepustí",
+    over: "půjčil ti ho na čas a ten skončil, nic nového tam nezačneš, dokud ti ho u toho počítače zase nepůjčí",
     runs: (what: string) => `běží tam ${what}`,
     open: (app: string) => `naposledy jsi tam otevřel aplikaci ${app}`,
   },
@@ -77,6 +78,7 @@ const WORDS = {
     lastSaid: (what: string) => `as it last said, and that may have changed: ${what}`,
     stopped:
       "they stopped you there, and you may do nothing until they let you go on, on that page",
+    over: "they lent it to you for a time and that is over: you start nothing there until they lend it again, at that computer",
     runs: (what: string) => `running there: ${what}`,
     open: (app: string) => `the app you opened there last: ${app}`,
   },
@@ -91,7 +93,7 @@ function computerWords(
   reads: PictureFor,
 ): string {
   const words = WORDS[reads === "cs" ? "cs" : "en"];
-  const { apps, settingUp, stopped, system } = one.computer;
+  const { apps, loan, settingUp, stopped, system } = one.computer;
   const level = computerLevelOf(one.computer);
   // Seeing apps is allowed on top of programs, and holds only once the system lets it.
   const may = level === "apps" ? "programs" : level;
@@ -100,21 +102,23 @@ function computerWords(
     .filter(({ startedAt }) => reads === "head" || at - startedAt >= LASTS_MS)
     .slice(0, RUNS_TOLD)
     .map(({ label }) => short(label));
-  // A stop closes everything there, whatever was allowed before it.
+  // A stop and the end of a loan close everything there, whatever was allowed before.
   const allowed =
     stopped !== undefined
       ? words.stopped
-      : [
-          words.may[may],
-          ...(level === "files" || level === "unknown" || asks === "none" || asks === "off"
-            ? []
-            : [words.apps[asks]]),
-          ...(one.goAhead !== undefined
-            ? [words.now]
-            : asks === "on" && one.takesGoAhead === true
-              ? [words.waits]
-              : []),
-        ].join(", ");
+      : loan?.over !== undefined
+        ? words.over
+        : [
+            words.may[may],
+            ...(level === "files" || level === "unknown" || asks === "none" || asks === "off"
+              ? []
+              : [words.apps[asks]]),
+            ...(one.goAhead !== undefined
+              ? [words.now]
+              : asks === "on" && one.takesGoAhead === true
+                ? [words.waits]
+                : []),
+          ].join(", ");
   return [
     `"${short(computerName(one, all))}" (${SYSTEMS[system]})`,
     words[one.presence],
