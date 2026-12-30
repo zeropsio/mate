@@ -171,7 +171,7 @@ it("ED-BEHIND-LATE-BOOT: A restart after the limit's reset still lets the cut wo
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.queue.ts | state.queue.find((id) => !waitsBehindCutWork(state, id)) → undefined
+// witness: apps/server/src/engine/domain/decide.queue.ts | state.queue.find((id) => !newWorkWaits(state, id)) → undefined
 it("ED-NEVER-BEHIND: Another Mate's answer and HQ's word on checks reach the Mate as they came, before the cut work and past a comment waiting ahead of them; breaks: the cut work waits for an answer that waits for it", () => {
   for (const word of [answer, check]) {
     const { text } = word.command as { readonly text: string };

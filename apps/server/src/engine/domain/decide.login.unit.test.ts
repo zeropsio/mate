@@ -127,6 +127,26 @@ it("ED-LOGINOWNTURN: A message still being admitted never goes into a turn the a
   expect(meets(ana, "ana")).toEqual({ joined: true, steered: true });
 });
 
+// witness: apps/server/src/engine/domain/decide.send.ts | if (target === undefined) refuseOverWork(b); → refuseOverWork(b);
+it("ED-SEND-OVERWORK: A message into the turn at work goes in though an agent picked before waits for the next turn and background work runs; breaks: the person's words are refused over work they do not touch", () => {
+  const state = play([
+    says("first", ana),
+    prepared(1, on("ana")),
+    opened(1, { login: "ana", steer: true }),
+    sent(1),
+  ]).state;
+  const session = { ...state.session!, instanceId: "first" };
+  const pick = { instanceId: "second", driver: "other", model: "m", resumes: false };
+  const into = (text: string, settings = {}) => ({
+    command: send(text, { into: "auto", ...settings }),
+    by: ana,
+  });
+  const picked = [into("look", { settings: { on: pick } }), work("running")];
+  const { decision, effects } = play([...picked, into("and the menu")], { ...state, session });
+  expect(decision._tag).toBe("Accept");
+  expect(asked({ effects })).toEqual(["provider.steer"]);
+});
+
 // witness: apps/server/src/engine/domain/decide.steer.ts | instanceId: b.state.session?.instanceId ?? b.state.agent?.instanceId ?? null, → instanceId: b.state.agent?.instanceId ?? null,
 it("ED-SEND-LOGIN: Send checks the writer on the running session even after an agent change and keeps another signer's message and unsupported pictures for their own turn", () => {
   const writer = { kind: "person", subject: "zerops-user:writer" } as const;

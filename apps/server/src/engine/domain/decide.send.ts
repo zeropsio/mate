@@ -67,7 +67,6 @@ export const send = (
   const before = b.state.agent?.instanceId;
   applyTurnSettings(b, command.settings);
   const pickedAnother = before !== undefined && b.state.agent?.instanceId !== before;
-  refuseOverWork(b);
   // A press that goes on with the run that broke off joins it: it works on what that run did.
   const continues =
     command.continues === undefined ? undefined : continuable(b.state, command.continues);
@@ -82,6 +81,8 @@ export const send = (
   );
   const taskId = takenBrief(b, from);
   const target = from.kind !== "mate" && taskId === undefined ? sendTarget(b, command) : undefined;
+  // Only a turn of its own may need another session; the one at work takes these words as it is.
+  if (target === undefined) refuseOverWork(b);
   if (target !== undefined) {
     const { run, sessionId } = target;
     const words = run.awaitsMessage ? told : steerWords(b.state, run, told);

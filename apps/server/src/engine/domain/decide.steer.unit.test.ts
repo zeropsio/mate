@@ -579,6 +579,25 @@ it("ED-INTURN-ORDER: A message sent while an earlier one still waits in the agen
   expect(play([...meets, prepared(2), more]).decision._tag).toBe("Accept");
 });
 
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (crewCarriesOn(state) && !here && run.admittedAt !== null) return undefined; →
+it("ED-CREW-STOPPED: A crewmate's message stopped as its session opens is not given back to its author, for its crew keeps it and says it again; breaks: the words stand in the author's box and go to the crewmate too", () => {
+  const crewmate = {
+    command: {
+      _tag: "AssignAgent",
+      agent: {
+        instanceId: "claudeAgent",
+        driver: "claudeAgent",
+        model: null,
+        profile: { kind: "crewmate", id: "backend", name: "Backend" },
+      },
+    } as Command,
+    by: { kind: "engine" } as const,
+  };
+  const { state } = play([crewmate, send("carry on"), prepared(1), stop(1)]);
+  expect(state.runs[r(1)]?.personBody).toMatchObject({ delivery: { state: "refused" } });
+  expect(state.runs[r(1)]?.personBody?.back).toBeUndefined();
+});
+
 // witness: apps/server/src/engine/domain/decide.runs.ts | else if (crewSends || answerCarried(b, run) !== undefined) → else if (answerCarried(b, run) !== undefined)
 it("ED-INTURN-CREW: A crewmate's message still waiting in its agent's own turn is not queued by the engine when a limit or a restart ends that turn, for its crew sends it again; breaks: the crewmate gets the same message twice", () => {
   const crewmate = {
@@ -602,7 +621,7 @@ it("ED-INTURN-CREW: A crewmate's message still waiting in its agent's own turn i
   expect(play([...meets, bgEnded()]).state.runs[r(3)]?.text).toBe("carry on");
 });
 
-// witness: apps/server/src/engine/domain/decide.restart.ts | waitsInTurn(run) ? { reason } : { reason, resentAfter: "a server restart" }, → { reason, resentAfter: "a server restart" },
+// witness: apps/server/src/engine/domain/decide.restart.ts | waitsInTurn(run) ? { reason } : { reason, resentAfter: RESTARTED } → { reason, resentAfter: RESTARTED }
 it("ED-INTURN-RESTART: A message a restart meets waiting in the agent's own turn goes again as itself, with no word that it may have come before; breaks: the agent is told it may have had words that never left", () => {
   const { state } = play([...idle, send("carry on"), selfTurn(), restarted]);
   expect(state.runs[r(2)]).toMatchObject({ personBody: { delivery: { state: "queued" } } });

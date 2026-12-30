@@ -216,7 +216,7 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
       run.trigger.kind === "person" &&
       run.personBody?.delivery.state === "unknown"
     ) {
-      const back = run.end === null ? undefined : wordsBack(run, run.end, b.now);
+      const back = run.end === null ? undefined : wordsBack(b.state, run, run.end, b.now);
       updatePerson(b, run, "refused", undefined, back);
     }
     admitNext(b);

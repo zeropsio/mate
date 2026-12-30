@@ -497,12 +497,19 @@ export const updatePerson = (
  * had them: while it waited, was let in, or on its way and proven not to have arrived. A press that
  * goes on with a run (Try again) says nothing of its own: the message it went on with stays back.
  */
-export const wordsBack = (run: RunRecord, end: RunEnd, at: number): PersonBody["back"] => {
+export const wordsBack = (
+  state: ConversationState,
+  run: RunRecord,
+  end: RunEnd,
+  at: number,
+): PersonBody["back"] => {
   // In the agent's own turn its run began, and its words are still here (`waitsInTurn`).
   const here = waitsInTurn(run);
   if (!ownWords(run) || run.joins !== null || (!here && run.startedAt !== null)) return undefined;
   if (end.kind === "failed") return { why: "refused", by: null, at };
   if (end.kind !== "stopped") return undefined;
+  // A crew that stops its crewmate keeps what its agent had not read, and says it again itself.
+  if (crewCarriesOn(state) && !here && run.admittedAt !== null) return undefined;
   if (end.by.kind !== "person" && end.by.kind !== "mate") return undefined;
   const author =
     end.by.kind === "person" &&
@@ -533,7 +540,7 @@ export const endRun = (
       crewCarriesOn(b.state) && (end.kind === "usage-limit" || end.kind === "cut-by-restart");
     if (stopped) {
       const by = end.kind === "stopped" ? end.by : (run.stopAsked?.by ?? ENGINE);
-      const back = wordsBack(run, { kind: "stopped", by }, b.now);
+      const back = wordsBack(b.state, run, { kind: "stopped", by }, b.now);
       updatePerson(b, run, "refused", "it was stopped first", back);
     } else if (crewSends || answerCarried(b, run) !== undefined) updatePerson(b, run, "refused");
     else moveOutOfTurn(b, run);
@@ -588,7 +595,7 @@ export const endRun = (
       run,
       said,
       undefined,
-      said === "refused" ? wordsBack(run, end, b.now) : undefined,
+      said === "refused" ? wordsBack(b.state, run, end, b.now) : undefined,
     );
   }
   if (stopped) forgetUndrawn(b, "the person stopped its run");

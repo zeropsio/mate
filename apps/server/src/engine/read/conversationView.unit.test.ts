@@ -1388,6 +1388,9 @@ it.effect(
         { word: "stopping", may: [] },
         { word: "starting", may: ["withdraw"] },
       ]);
+      expect(yield* walk([{ _tag: "Send", text: "/compact", maintenance: true }])).toMatchObject([
+        { word: "starting", may: ["stop"] },
+      ]);
       expect(yield* walk([...working, helperWorks(1), ended()])).toMatchObject([
         { word: "helpers", runsOn: nowWorking, may: ["stop"] },
       ]);
@@ -1472,7 +1475,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/engine/read/stands.ts | continuationOff(state, wake) === null → !state.archived
+// witness: apps/server/src/engine/read/stands.ts | continuesCut(state, wake) → wake.kind === "restart-continuation" && !state.archived
 it.effect("RS-CUTSTOP: Archive or Stop suppresses a pending restart before its wake fires", () =>
   Effect.gen(function* () {
     const cut = [...working, boot()];
@@ -1599,7 +1602,7 @@ const answerNote = {
   answer: true,
 } as const;
 
-// witness: apps/server/src/engine/domain/evolve.ts | text: answerPreview(body.text) → text: maskSecrets(body.text).slice(0, 280)
+// witness: apps/server/src/engine/domain/evolve.ts | text: answerPreview(body.text), → text: maskSecrets(body.text).slice(0, 280),
 it.effect(
   "RS-DESTINATION: The overview quotes the whole answer as masked plain words before shortening it; breaks: a private download link reaches HQ",
   () =>
@@ -1791,7 +1794,7 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
-// witness: apps/server/src/engine/domain/evolve.ts | importedEnd: { → ignoredEnd: {
+// witness: apps/server/src/engine/domain/evolve.ts | ? { runId: event.runId, text: answerPreview(body.text) } → ? null
 it.effect(
   "RS-HISTORYEND: A V1 answer opens with the same masked words in the row and header; breaks: a completed conversation opens as new",
   () =>

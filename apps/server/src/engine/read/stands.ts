@@ -361,18 +361,21 @@ export function standsOf(
   }
   const withdraw = (run: RunRecord): May[] =>
     withdrawal(run) ? [{ act: "withdraw", basis: run.id }] : [];
-  if (active?.state === "admitted")
+  if (active?.state === "admitted") {
+    const back = withdraw(active);
     return answer(
       "starting",
       "Starting…",
       "Starting the agent.",
       "mate",
       working,
-      withdraw(active),
+      // Words that are nobody's to take back, a brief's or another Mate's, are only stopped.
+      back.length > 0 ? back : stop,
       active.principal,
       active.admittedAt,
       "info",
     );
+  }
   if (queued)
     return answer(
       "queued",

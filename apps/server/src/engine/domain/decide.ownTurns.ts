@@ -178,7 +178,7 @@ export const admittedInTurn = (b: StepBuilder, run: RunRecord, refusal: string |
   // Its turn's end gives the words back (`endRun`).
   if (run.stopAsked !== null) return;
   if (preparedForAgent(b, run) && refusal !== null) {
-    const back = wordsBack(run, { kind: "failed", reason: refusal, next: null }, b.now);
+    const back = wordsBack(b.state, run, { kind: "failed", reason: refusal, next: null }, b.now);
     return updatePerson(b, run, "refused", refusal, back);
   }
   if (session === null || session.id !== run.sessionId || b.state.closing !== null) return;
