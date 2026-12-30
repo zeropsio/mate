@@ -18,7 +18,6 @@ import { CodeSettingsLink } from "../CodeSettingsLink";
 import { OriginGithubSheet, type OriginGithubProps } from "./OriginGithubSheet";
 import { originAskQuestion } from "@t3tools/shared/askWords";
 import {
-  type OriginAskSaid,
   originAskSubject,
   originKeptWords,
   originNotConnected,
@@ -52,8 +51,7 @@ export interface OriginAskCardProps {
   readonly keeps?: boolean;
   /** Its presses are HQ's: an Owner or Admin answers from a conversation they only read. */
   readonly readerPresses?: boolean;
-  /** Tells the engine the pick; `null` once it took it, else why not. */
-  readonly onAnswer: (outcome: OriginAskSaid) => Promise<string | null>;
+  readonly onAnswer: () => Promise<string | null>;
   /** Whether GitHub shows the repository to anyone: a private one is given access on GitHub. */
   readonly visibility?: OriginVisibility | undefined;
   /** Whether the organization's GitHub apps reach the repository now (`originAppReach`). */
@@ -105,9 +103,9 @@ export function OriginAskCard({
     onSheet?.(sheet);
   }, [onSheet, sheet]);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const answer = async (outcome: OriginAskSaid) => {
+  const answer = async () => {
     setRefusal(null);
-    setRefusal(await onAnswer(outcome));
+    setRefusal(await onAnswer());
   };
   const repository = githubName(ask.url);
   const waiting = state.kind === "waiting";
@@ -148,7 +146,7 @@ export function OriginAskCard({
   const inMate = {
     label: "Keep the code in Mate",
     onPress: () => {
-      if (byMember || details.inMate || github === undefined) void answer("declined");
+      if (byMember || details.inMate || github === undefined) void answer();
       else {
         setPick("declined");
         setSheet(true);
@@ -322,7 +320,7 @@ export function OriginAskCard({
               onClose={() => setSheet(false)}
               returned={back?.github ?? null}
               carry={carried !== null}
-              onKeep={() => onAnswer("declined")}
+              onKeep={onAnswer}
               pick={pick}
             />
           </DialogPopup>

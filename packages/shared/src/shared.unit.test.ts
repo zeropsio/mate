@@ -1696,3 +1696,14 @@ it("SH-SAYS: HQ's answer to where a thing stands is read with a word nobody met,
     { ...said, tone: "danger" },
   ]);
 });
+
+// witness: packages/shared/src/mateLink.ts | origin: Schema.optionalKey(RepoOrigin), →
+it("SH-ORIGINASK: Mate state retains the current origin and accepts repositories with no origin or an older answer", () => {
+  const origin = { url: "https://github.com/example/web", mode: "github", main: "paused" };
+  const repos = [
+    { name: "web", mainHead: null, origin },
+    { name: "api", mainHead: null, origin: null },
+    { name: "job", mainHead: null },
+  ];
+  expect(decodeMateState({ mate: { ...mate, repos } }).mate.repos).toEqual(repos);
+});

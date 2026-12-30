@@ -8,7 +8,12 @@ import {
   MIRROR_ASK_ACTIVITY_KIND,
   type MirrorAskActivityPayload,
 } from "@t3tools/client-runtime/data";
-import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
+import { originAskAnswer, originOutcome } from "../origin/originAsk.logic";
+import type {
+  ExecutionEnvironmentCapabilities,
+  OrchestrationThreadActivity,
+  TurnId,
+} from "@t3tools/contracts";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
@@ -139,6 +144,20 @@ export function mirrorRemote(
 ): string | null {
   const remote = repos?.find((entry) => entry.name === repo)?.remote;
   return hqMirrors(remote) ? remote.url : null;
+}
+
+export function mirrorAskAnswer(
+  repo: string,
+  repos: ReadonlyArray<RepoListEntry> | undefined,
+  capabilities: ExecutionEnvironmentCapabilities | undefined,
+  now: number,
+): string | null {
+  const url = mirrorRemote(repo, repos);
+  if (url === null) return null;
+  const outcome = originOutcome({ repo, url }, repos, now);
+  return originAskAnswer("open", null, outcome, { kind: "none" }, capabilities) === "connected"
+    ? url
+    : null;
 }
 
 /**

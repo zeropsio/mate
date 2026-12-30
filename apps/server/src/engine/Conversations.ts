@@ -96,6 +96,7 @@ export interface ConversationsShape {
    * its person, resumed or settled, or a crew commit asked for work or recorded its outcome.
    */
   readonly turnChanges: Stream.Stream<void>;
+  readonly originOpened: Stream.Stream<void>;
   /** The conversation whose run ended, each time one does. */
   readonly runEnds: Stream.Stream<ConversationId>;
   /** People and the wire: the accepted result, or why it was refused. */
@@ -197,6 +198,7 @@ const makeConversations = Effect.fn("makeConversations")(function* (
   const updateHold = yield* makeUpdateHold;
   const inventoryChanges = yield* PubSub.unbounded<"writers" | "settled">();
   const runEnds = yield* PubSub.unbounded<ConversationId>();
+  const originOpened = yield* PubSub.sliding<void>(1);
   const turnChanges = yield* PubSub.unbounded<void>();
   /** Whether a run or a crew's work works may have moved: the turn reads again. */
   const turnMoved = Effect.asVoid(PubSub.publish(turnChanges, undefined));
@@ -309,6 +311,11 @@ const makeConversations = Effect.fn("makeConversations")(function* (
       yield* watchCommit(sql, owner, events);
       for (const event of events) {
         if (event._tag === "RunEnded") yield* PubSub.publish(runEnds, owner);
+        if (
+          event._tag === "RequestOpened" &&
+          (event.ask.kind === "origin" || event.ask.kind === "mirror")
+        )
+          yield* PubSub.publish(originOpened, undefined);
         if (
           event._tag === "RunEnded" ||
           (event._tag === "ItemClosed" &&
@@ -456,6 +463,7 @@ const makeConversations = Effect.fn("makeConversations")(function* (
     updateHold,
     inventoryChanges: Stream.fromPubSub(inventoryChanges),
     turnChanges: Stream.fromPubSub(turnChanges),
+    originOpened: Stream.fromPubSub(originOpened),
     runEnds: Stream.fromPubSub(runEnds),
     ask: (envelope) =>
       updateAdmission.run(envelope.command._tag, conversations.ask(envelope)).pipe(

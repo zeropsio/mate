@@ -1,13 +1,14 @@
 /**
  * The conversation's watch over its open mirror asks, drawn or not: their cards may stand far
- * above the end, unmounted by the list. HQ showing an asked repository's remote — set from the
- * card, the project's page or anywhere else — tells the engine connected, once per request. Back
+ * above the end, unmounted by the list. Only older Mates need the tab to report a completed copy. Back
  * from GitHub's install page for an asked repository, the conversation shows that ask's card, whose picker marks what
  * the trip added. Draws nothing itself.
  */
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useEnvironment } from "~/state/environments";
+import { useNowMs } from "~/zerops/useNowMs";
 import { useThreadDetail } from "~/state/entities";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useMateRow } from "~/zerops/useMateRow";
@@ -21,7 +22,7 @@ import {
   mirrorAskRowId,
   mirrorOpenAsks,
   mirrorOpenAsksKey,
-  mirrorRemote,
+  mirrorAskAnswer,
   seenRepo,
 } from "./mirrorAsk.logic";
 
@@ -49,16 +50,18 @@ function Watch({
   const { application } = useMateRow(location?.projectId ?? mate?.projectId);
   const detail = useHqAppDetail(application?.id ?? null);
   const repos = detail.live ? detail.repos : undefined;
+  const capabilities = useEnvironment(environmentId)?.serverConfig?.environment.capabilities;
+  const now = useNowMs(false);
   const tell = useTellMirror(environmentId, threadRef);
 
   // HQ's remote answers each open ask once, unless the person's Not now is on its way.
   useEffect(() => {
     for (const ask of open) {
-      const remote = mirrorRemote(ask.repo, repos);
+      const remote = mirrorAskAnswer(ask.repo, repos, capabilities, now);
       if (remote === null || mirrorDeclinePending(ask.requestId)) continue;
       void tell(ask.requestId, { outcome: "connected", url: remote }, true);
     }
-  }, [open, repos, tell]);
+  }, [capabilities, now, open, repos, tell]);
 
   // Back from GitHub's install page, the asked repository's card is shown, once, its picker told
   // what GitHub answered.

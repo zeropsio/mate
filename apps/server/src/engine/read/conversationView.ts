@@ -777,11 +777,7 @@ export interface ConversationOriginAsks {
   readonly complete: boolean;
 }
 
-/**
- * The conversations holding an open origin or mirror ask an origin told of `repo` at `url` may
- * answer (`originMayAnswer`), from their records alone (an `origin` delivery from HQ answers them), and whether every record was read.
- */
-export const readOriginAsks = (repo: string, url: string | null) =>
+export const readOriginAsks = (repo: string | undefined, url: string | null) =>
   Effect.gen(function* () {
     const conversations = yield* Conversations;
     const asking: Array<ConversationId> = [];
@@ -797,7 +793,13 @@ export const readOriginAsks = (repo: string, url: string | null) =>
         ),
       );
       if (requests === undefined) complete = false;
-      else if (requests.some((request) => originMayAnswer(request, repo, url)))
+      else if (
+        requests.some((request) =>
+          repo === undefined
+            ? request.origin !== undefined || request.mirror !== undefined
+            : originMayAnswer(request, repo, url),
+        )
+      )
         asking.push(conversationId);
     }
     return { conversationIds: asking, complete } satisfies ConversationOriginAsks;

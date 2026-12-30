@@ -928,6 +928,10 @@ export const LinkedMate = Schema.Struct({
 });
 export type LinkedMate = typeof LinkedMate.Type;
 
+const RepoOrigin = Schema.NullOr(
+  Schema.Struct({ url: Schema.String, mode: Schema.String, main: Schema.String }),
+);
+
 /**
  * What the Mate reads of HQ's `GET /api/mate/state` answer: the application, its changes, each of
  * its repositories with `main`'s head (`repos`, `null` before a first commit), who asked for its
@@ -943,6 +947,7 @@ export const MateStateAnswer = Schema.Struct({
       Schema.Struct({
         name: RepoName,
         mainHead: Schema.NullOr(Sha),
+        origin: Schema.optionalKey(RepoOrigin),
         /**
          * The commit the Mate's main's preview of the repository runs as HQ names it: `mainHead`
          * while it follows main, the pinned commit while held, `null` held with none pinned or
@@ -1267,9 +1272,7 @@ export const KeyLinkDown = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("origin"),
     repo: Schema.String,
-    origin: Schema.NullOr(
-      Schema.Struct({ url: Schema.String, mode: Schema.String, main: Schema.String }),
-    ),
+    origin: RepoOrigin,
     delivery: DeliveryId,
   }),
   /**

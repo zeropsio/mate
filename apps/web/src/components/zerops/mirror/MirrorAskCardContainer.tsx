@@ -1,10 +1,8 @@
 /**
  * A mirror ask as the conversation draws it: the engine's record of the request, the application
  * HQ places the Mate in, and HQ's repository facts, with the GitHub picker while it waits and Not
- * now, which tells the engine declined. The conversation's watch (`MirrorAskWatch`) tells the
- * engine connected once HQ shows the remote, and offers the ask to the indicator. The card's
- * state is the engine's record and HQ's remote; this tab holds only an answer still on its way
- * (`mirrorAnswers`), which the record outranks once it says so.
+ * now, which tells the engine declined. The conversation's watch reports copies to older Mates.
+ * The card reads the engine's record, HQ's remote and this tab's pending answer.
  */
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
@@ -12,6 +10,7 @@ import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { use, useMemo } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
+import { useEnvironment } from "~/state/environments";
 import { useThreadDetail } from "~/state/entities";
 import { useAnsweredAt } from "../../ask/answeredAt";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
@@ -33,6 +32,7 @@ import {
   mirrorAskFromKey,
   mirrorAskKey,
   mirrorAskState,
+  mirrorAskAnswer,
   mirrorRemote,
   mirrorStopped,
 } from "./mirrorAsk.logic";
@@ -86,11 +86,13 @@ function MirrorAsk({
   const { pending, refusal } = useMirrorAnswer(requestId);
   const tell = useTellMirror(environmentId, threadRef);
   const notNow = () => void tell(requestId, { outcome: "declined" });
-  const retry = () =>
-    void tell(
-      requestId,
-      remote === null ? { outcome: "declined" } : { outcome: "connected", url: remote },
-    );
+  const capabilities = useEnvironment(environmentId)?.serverConfig?.environment.capabilities;
+  const due =
+    refusal?.outcome === "connected" ? mirrorAskAnswer(ask.repo, repos, capabilities, now) : null;
+  const retry = () => {
+    if (refusal?.outcome === "declined") notNow();
+    else if (due !== null) void tell(requestId, { outcome: "connected", url: due });
+  };
 
   // It waits on the person while open with no remote: the organization's apps are read then.
   const waits = ask.state === "open" && remote === null;
@@ -132,7 +134,7 @@ function MirrorAsk({
       state={mirrorAskState({
         state: ask.state,
         pending,
-        refusal,
+        refusal: refusal?.outcome === "connected" && due === null ? null : (refusal?.words ?? null),
         remote,
         stopped: mirrorStopped(ask.repo, repos, now, mateName),
         refused:

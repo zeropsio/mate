@@ -201,10 +201,14 @@ export interface MateEngineService {
    */
   readonly leases: Effect.Effect<ConversationLeases>;
   /**
-   * The conversations holding an open origin or mirror ask an origin of `repo` at `url` may
-   * answer, from their records alone (HQ's `origin` delivery answers them), and whether every record was read.
+   * Without a repository, list all conversations with open origin or mirror asks.
+   * With one, list those that its origin may answer.
    */
-  readonly originAsks?: (repo: string, url: string | null) => Effect.Effect<ConversationOriginAsks>;
+  readonly originAsks?: (
+    repo: string | undefined,
+    url: string | null,
+  ) => Effect.Effect<ConversationOriginAsks>;
+  readonly originOpened?: Stream.Stream<void>;
   /** The open asks for a value, of one conversation or of every one, from their records alone. */
   readonly valueAsks?: (
     only?: ConversationId,

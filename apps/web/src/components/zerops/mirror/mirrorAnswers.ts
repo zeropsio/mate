@@ -20,7 +20,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 interface MirrorAnswer {
   readonly pending: MirrorAskPending;
   /** The engine's refusal of the last answer, in its words. */
-  readonly refusal: string | null;
+  readonly refusal: { readonly outcome: MirrorSaid["outcome"]; readonly words: string } | null;
 }
 
 /** How the person, or HQ's remote, answered: never a token. */
@@ -69,10 +69,13 @@ export function useTellMirror(environmentId: EnvironmentId, threadRef: ScopedThr
       if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
       setAnswer(requestId, {
         pending: null,
-        refusal: failureWords(
-          squashAtomCommandFailure(result),
-          "The Mate did not take the answer.",
-        ),
+        refusal: {
+          outcome: said.outcome,
+          words: failureWords(
+            squashAtomCommandFailure(result),
+            "The Mate did not take the answer.",
+          ),
+        },
       });
     },
     [answerMirrorAsk, environmentId, threadRef.threadId],

@@ -151,13 +151,13 @@ it("ED3: An origin ask the person answered stays as the person answered it", () 
     {
       _tag: "Answer",
       requestId: requestId(r(1), 1),
-      answer: { outcome: "connected" },
-      summary: "Kept on GitHub",
+      answer: { outcome: "declined" },
+      summary: "Kept in Mate",
     },
     settledOrigin(KILN, "withdrawn"),
   ]);
-  expect(of(log, "RequestAnswered")).toMatchObject([{ summary: "Kept on GitHub" }]);
-  expect(of(log, "RequestClosed")).toEqual([]);
+  expect(of(log, "RequestAnswered")).toMatchObject([{ summary: "Kept in Mate" }]);
+  expect(of(log, "RequestClosed")).toMatchObject([{ state: "declined" }]);
 });
 
 const mirror = (repo: string): RequestAsk => ({ kind: "mirror", repo, reason: null });
@@ -308,7 +308,7 @@ const answeredEffects = (url: string, outcome: "connected" | "declined") => {
   return decided.step.effects.map(({ kind, payload }) => ({ kind, payload }));
 };
 
-// witness: apps/server/src/engine/domain/decide.asks.ts | const tellsZcp = outcome === "declined" && !onGithubAddress(request.origin.url); → const tellsZcp = false;
+// witness: apps/server/src/engine/domain/decide.asks.ts | const tellsZcp = !onGithubAddress(request.origin.url); → const tellsZcp = false;
 it("ED-ORIGINTELL: the person keeping an address outside GitHub in Mate tells zcp (origin.answered with the asked repository and address), since HQ records no origin there; an address on GitHub, kept in Mate or on GitHub, tells zcp nothing, as HQ's record ends that ask; breaks: zcp's ask outside GitHub holds the parts' birth forever", () => {
   const GITLAB = "https://gitlab.com/acme/kiln";
   expect(answeredEffects(GITLAB, "declined")).toContainEqual({
@@ -368,4 +368,42 @@ it("ED-ORIGINTOLDFIRST: the person keeping an address outside GitHub in Mate wak
     settled(cause, "origin.answered", { result: { outcome: "refused", code: "ask_differs" } }),
   ]);
   expect(refused.after[0]?.text).toContain("zcp refused it: ask_differs");
+});
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | if (outcome.kind === "connected") return; →
+it("ED-ORIGINCLIENT: An older tab cannot settle a copying or refused repository and HQ's completed copy answers each ask once", () => {
+  for (const ask of [origin("app"), mirror("app")]) {
+    const steps: Command[] = [
+      askedAny(ask),
+      told("app", "github", "copying"),
+      {
+        _tag: "Answer",
+        requestId: requestId(r(1), 1),
+        answer:
+          ask.kind === "mirror" ? { outcome: "connected", url: KILN } : { outcome: "connected" },
+        summary: "",
+      },
+      told("app", "github", "refused"),
+      told("app", "github", "stopped"),
+    ];
+    const waiting = play([...running, ...steps]);
+    expect(of(waiting.log, "RequestAnswered")).toEqual([]);
+    const answerWake = ask.kind === "mirror" ? "mirror-answer" : ORIGIN_ANSWER_WAKE;
+    expect(of(waiting.log, "WakeArmed").some((wake) => wake.kind === answerWake)).toBe(false);
+    const copied = told("app", "github");
+    const settled = ended([...steps, copied, copied]);
+    expect(settled.answered).toHaveLength(1);
+    expect(settled.woken.filter((kind) => kind === answerWake)).toHaveLength(1);
+    expect(
+      ended([
+        ...steps,
+        {
+          _tag: "Answer",
+          requestId: requestId(r(1), 1),
+          answer: { outcome: "declined" },
+          summary: "",
+        },
+      ]).closed,
+    ).toEqual(["declined"]);
+  }
 });

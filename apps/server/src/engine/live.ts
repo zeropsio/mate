@@ -798,6 +798,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           ).pipe(Effect.as({ leases: [], complete: false })),
         ),
       ),
+      originOpened: conversations.originOpened,
       originAsks: (repo, url) =>
         readOriginAsks(repo, url).pipe(
           Effect.provideService(Conversations, conversations),

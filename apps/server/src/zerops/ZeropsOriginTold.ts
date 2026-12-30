@@ -23,15 +23,17 @@ import {
   type Rejection,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import type { KeyLinkDown } from "@t3tools/shared/mateLink";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+import type { HqMateState, KeyLinkDown } from "@t3tools/shared/mateLink";
 
 type OriginDelivery = Omit<Extract<KeyLinkDown, { type: "origin" }>, "type">;
 
 /** What the answer reads and does: the Mate engine's `originAsks`, `deliver` and `unkeptRefusal`. */
 export interface OriginToldDeps {
-  /** The conversations whose open asks an origin of `repo` at `url` may answer; whether all were read. */
+  /** Without a repository, check for any open origin or mirror ask before reading HQ. */
   readonly asks: (
-    repo: string,
+    repo: string | undefined,
     url: string | null,
   ) => Effect.Effect<{
     readonly conversationIds: ReadonlyArray<ConversationId>;
@@ -86,3 +88,56 @@ export const makeOriginTold =
       }
       return recorded;
     });
+
+export interface OriginRecoveryDeps extends OriginToldDeps {
+  readonly opened: Stream.Stream<void>;
+  readonly current: Effect.Effect<Pick<HqMateState, "repos"> | null>;
+}
+
+export const makeOriginRecovery = Effect.fnUntraced(function* (
+  deps: OriginRecoveryDeps,
+  fresh: Effect.Effect<string>,
+) {
+  const tell = makeOriginTold(deps);
+  const recover = Effect.gen(function* () {
+    const asks = yield* deps.asks(undefined, null);
+    if (asks.conversationIds.length === 0) return asks.complete;
+    const state = yield* deps.current;
+    if (state === null) return false;
+    let complete = asks.complete;
+    for (const { name, origin } of state.repos) {
+      if (origin == null) continue;
+      const recorded = yield* tell({
+        repo: name,
+        origin,
+        delivery: yield* fresh,
+      });
+      if (!recorded) complete = false;
+    }
+    return complete;
+  });
+
+  // One read covers every ask already open. An ask that opens during it needs another read.
+  const checks = yield* Queue.sliding<void>(1);
+  const open = Effect.asVoid(Queue.offer(checks, undefined));
+  let retry = false;
+  yield* deps.opened.pipe(
+    Stream.runForEach(() => open),
+    Effect.forkScoped,
+  );
+  yield* Effect.gen(function* () {
+    yield* Queue.take(checks);
+    retry = false;
+    if (!(yield* recover)) retry = true;
+  }).pipe(Effect.forever, Effect.forkScoped);
+  return {
+    open,
+    ping: Effect.suspend(() => (retry ? open : Effect.void)),
+    delivery: (frame: OriginDelivery) =>
+      Effect.tap(tell(frame), (recorded) =>
+        Effect.sync(() => {
+          if (!recorded) retry = true;
+        }),
+      ),
+  };
+});

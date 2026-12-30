@@ -195,7 +195,7 @@ import { ZeropsOffboarding } from "./ZeropsOffboarding.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { makeDraftMerged, type DraftMerged } from "./draftMerged.ts";
 import { makeAskedValues, mainRunsKey } from "./ZeropsAskedValues.ts";
-import { makeOriginTold } from "./ZeropsOriginTold.ts";
+import { makeOriginRecovery, type OriginRecoveryDeps } from "./ZeropsOriginTold.ts";
 import { makeBoardPut } from "./ZeropsBoardPut.ts";
 import { makeVaultRestarted } from "./ZeropsVaultRestarted.ts";
 import { ZeropsTasks } from "./ZeropsTasks.ts";
@@ -463,13 +463,7 @@ interface ZeropsHqLinkOptions {
    * checked again (`ZeropsAskedValues`). It returns at once. None: they are not.
    */
   readonly valuesMoved?: Effect.Effect<void>;
-  /**
-   * Answers the open asks HQ's origin of a repository settles (`ZeropsOriginTold`); true once the
-   * delivery may be acked. None: the delivery is left unacked, as a Mate before it leaves it.
-   */
-  readonly originTold?: (
-    told: Omit<Extract<KeyLinkDown, { type: "origin" }>, "type">,
-  ) => Effect.Effect<boolean>;
+  readonly origins?: OriginRecoveryDeps;
   /**
    * Answers the board ask HQ's `board-put` names (`ZeropsBoardPut`); true once the delivery may be
    * acked. None: the delivery is left unacked, as a Mate before it leaves it.
@@ -843,6 +837,10 @@ export const makeZeropsHqLink = (
   options: ZeropsHqLinkOptions,
 ): Effect.Effect<ZeropsHqLink["Service"], never, Scope.Scope | SqlClient.SqlClient> =>
   Effect.gen(function* () {
+    const origins =
+      options.origins === undefined
+        ? undefined
+        : yield* makeOriginRecovery(options.origins, options.deliveryId);
     // Whether a link is up: from a link's decoded welcome to that link's end.
     const up = yield* SubscriptionRef.make(false);
     const keyVerdict = yield* SubscriptionRef.make<KeyVerdict | undefined>(undefined);
@@ -1490,6 +1488,7 @@ export const makeZeropsHqLink = (
           Effect.flatMap((untold) => (untold ? send({ type: "key-refused" }) : Effect.void)),
           Effect.andThen(SubscriptionRef.set(up, true)),
           Effect.andThen(namesOrganization(frame.usage)),
+          Effect.andThen(origins?.open ?? Effect.void),
           Effect.andThen(options.welcomed?.(frame.admission) ?? Effect.void),
           Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)),
           Effect.andThen(Deferred.succeed(answered, undefined)),
@@ -1513,7 +1512,10 @@ export const makeZeropsHqLink = (
       const receive = (frame: KeyLinkDown): Effect.Effect<void> => {
         switch (frame.type) {
           case "ping":
-            return send({ type: "pong" }).pipe(Effect.andThen(usage?.ping ?? Effect.void));
+            return send({ type: "pong" }).pipe(
+              Effect.andThen(origins?.ping ?? Effect.void),
+              Effect.andThen(usage?.ping ?? Effect.void),
+            );
           case "welcome":
             return opening(frame);
           case "owner":
@@ -1608,7 +1610,7 @@ export const makeZeropsHqLink = (
             // conversation could not record, or a record unread, is told again on the next link.
             const { repo, origin, delivery } = frame;
             const told = (
-              options.originTold?.({ repo, origin, delivery }) ?? Effect.succeed(false)
+              origins?.delivery({ repo, origin, delivery }) ?? Effect.succeed(false)
             ).pipe(Effect.flatMap((recorded) => (recorded ? ackDelivery(delivery) : Effect.void)));
             return Effect.asVoid(Effect.forkChild(told, { startImmediately: true }));
           }
@@ -2342,11 +2344,13 @@ export const layer = (
         ...(engine.originAsks === undefined
           ? {}
           : {
-              originTold: makeOriginTold({
+              origins: {
                 asks: engine.originAsks,
+                opened: engine.originOpened ?? Stream.empty,
+                current: hqState.current,
                 deliver: engine.deliver,
                 unkept: unkeptRefusal,
-              }),
+              },
             }),
         boardPut: makeBoardPut({ owner: owner.owner, deliver: engine.deliver }),
         made: makes.delivered,
@@ -2368,7 +2372,7 @@ export const layer = (
           kept: Option.fromNullishOr(linkValues.kept.chief),
         })).heard,
         automation,
-        mateRecord: (yield* ZeropsMateState).current,
+        mateRecord: hqState.current,
         tasks: yield* ZeropsTasks,
         crewsHold: crew.heldTasks ?? NO_HELD_TASKS,
         crewsLetGo: crew.letGoOfTask ?? NOTHING_TO_LET_GO,

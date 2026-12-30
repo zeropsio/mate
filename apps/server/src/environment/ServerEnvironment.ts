@@ -103,6 +103,7 @@ const makeServerEnvironmentCapabilities = (
     settingsKeybindings: true,
     settingsEdits: true,
     originTold: true,
+    originOnAsk: true,
     boardPutTold: true,
     vaultRestartedTold: true,
     pageRead: true,

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import type { HqFollowing, RepoListEntry } from "@t3tools/shared/hqChanges";
 
+import { mirrorAskAnswer } from "../mirror/mirrorAsk.logic";
 import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifetime";
 import { markOriginTrip, originTripBack, takeOriginTrip } from "../github/githubTripPress";
 import {
@@ -204,13 +205,13 @@ it("OASK-PART-FAILED: Where one of several asked repositories was not brought in
 // witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |   return bringing.kind === "kept" ? "declined" : null; →   return null;
 it("OASK-LEFT-OPEN: An ask still open once HQ brought the code into Mate, or holds it on GitHub, is answered from any open card, whoever pressed, and not while the code is on its way; breaks: the card says kept while the Mate waits for an answer nobody gives", () => {
   const mounting = { kind: "mounting" } as const;
-  expect(originAskAnswer("open", null, mounting, { kind: "kept" })).toBe("declined");
-  expect(originAskAnswer("open", null, { kind: "copied" }, { kind: "none" })).toBe("connected");
-  expect(originAskAnswer("open", null, mounting, { kind: "running", since: AT })).toBe(null);
-  expect(originAskAnswer("declined", null, mounting, { kind: "kept" })).toBe(null);
+  expect(originAskAnswer("open", null, mounting, { kind: "kept" }, {})).toBe("declined");
+  expect(originAskAnswer("open", null, { kind: "copied" }, { kind: "none" }, {})).toBe("connected");
+  expect(originAskAnswer("open", null, mounting, { kind: "running", since: AT }, {})).toBe(null);
+  expect(originAskAnswer("declined", null, mounting, { kind: "kept" }, {})).toBe(null);
 });
 
-// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |     listed?.find(({ name }) => originConnected({ url, repo: name }, listed))?.name ?? →     undefined ??
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | sameAddress(remote.url, url), → false,
 it("OASK-HELD-ELSEWHERE: An address connected to a repository the ask does not name is that repository's, open and answered alike; breaks: the card says Not on GitHub and asks to connect again what the project's Code already connected", () => {
   const listed = [{ name: "webdev" } as never, wired("apidev")];
   for (const state of ["open", "connected"] as const) {
@@ -218,4 +219,48 @@ it("OASK-HELD-ELSEWHERE: An address connected to a repository the ask does not n
     expect(group.holder(listed)).toBe("apidev");
     expect(group.outcome(listed, 0)).toEqual({ kind: "copied" });
   }
+});
+
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | capabilities.originOnAsk === true → false
+it("OASK-SERVERWORD: Only a Mate without recovery needs the tab to report a completed copy or follow after its descriptor arrives", async () => {
+  for (const [capabilities, fallback] of [
+    [{ originOnAsk: true }, false],
+    [undefined, false],
+    [{ originTold: true }, true],
+    [{}, true],
+  ] as const) {
+    const copied = wired("app");
+    const copying = { ...copied, mirror: { ...copied.mirror!, syncedAt: null } };
+    const paused = { ...copying, mirror: { ...copying.mirror, divergedSince: AT } };
+    const refused = { ...copying, remote: { ...copied.remote!, pauseReason: "main_refused" } };
+    for (const row of [copied, paused]) {
+      expect(mirrorAskAnswer("app", [row], capabilities, 0)).toBe(
+        fallback ? copied.remote!.url : null,
+      );
+    }
+    for (const row of [copying, refused]) {
+      expect(mirrorAskAnswer("app", [row], capabilities, 0)).toBeNull();
+    }
+    for (const kind of ["copied", "paused"] as const) {
+      expect(originAskAnswer("open", null, { kind }, { kind: "none" }, capabilities)).toBe(
+        fallback ? "connected" : null,
+      );
+    }
+    expect(
+      originAskAnswer("open", null, { kind: "mounting" }, { kind: "kept" }, capabilities),
+    ).toBe(fallback ? "declined" : null);
+  }
+  expect(await keepInMate("https://git.example/web", undefined, async () => "heard")).toBe("heard");
+});
+
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | hqMirrors(remote) && → remote?.via === "app" &&
+it("OASK-OR-HOLDER-STOPPED: A stopped repository keeps its own reconnect card and releases the address for another ask", () => {
+  const entry = wired("api");
+  const stopped = { ...entry, remote: { ...entry.remote!, invalidSince: AT } };
+  const group = (name: string) =>
+    originAskGroup(originAsksFromKey(originAsksKey([ask("r", name)])));
+  expect(group("web").holder([stopped])).toBe("web");
+  expect(group("api").holder([stopped])).toBe("api");
+  expect(group("api").outcome([stopped], 0).kind).toBe("stopped");
+  expect(group("web").holder([stopped, wired("job")])).toBe("job");
 });

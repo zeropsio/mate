@@ -17,6 +17,7 @@ import {
   itemId,
   runId,
 } from "./engine.ts";
+import { ExecutionEnvironmentCapabilities } from "./environment.ts";
 import { EngineAnswer, EngineConversationFrame } from "./engineWire.ts";
 import { ReviewDiffFileContentsInput, ReviewDiffPreviewInput } from "./review.ts";
 import { MateMessage, mateMessageItemOf, mateMessageNoticeHeading } from "./mateMessage.ts";
@@ -615,4 +616,11 @@ it("CT-COMPUTERACTED: A press on the person's computer is answered by why it was
     true,
     true,
   ]);
+});
+
+// witness: packages/contracts/src/environment.ts | originOnAsk: Schema.optionalKey(Schema.Boolean), →
+it("CT-ORIGINASK: A Mate can advertise recovery of open repository asks independently of origin deliveries", () => {
+  const read = Schema.decodeUnknownSync(ExecutionEnvironmentCapabilities);
+  expect(read({ originTold: true }).originOnAsk).toBeUndefined();
+  expect(read({ originOnAsk: true }).originOnAsk).toBe(true);
 });

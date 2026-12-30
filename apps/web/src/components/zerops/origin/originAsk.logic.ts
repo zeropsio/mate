@@ -9,7 +9,11 @@ import {
   ORIGIN_ASK_ACTIVITY_KIND,
   type OriginAskActivityPayload,
 } from "@t3tools/client-runtime/data";
-import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
+import type {
+  ExecutionEnvironmentCapabilities,
+  OrchestrationThreadActivity,
+  TurnId,
+} from "@t3tools/contracts";
 import type { HqFollowing, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { type HqRemoteRefusal, remoteRefusalWords } from "@t3tools/shared/hqGitTargets";
 
@@ -18,6 +22,7 @@ import type { GitMirrorAppEntry, GitMirrorApps } from "~/zerops/useGitMirrorApps
 
 import {
   githubName,
+  hqMirrors,
   mirrorDivergedSince,
   repoState,
 } from "@t3tools/client-runtime/zerops/repoState";
@@ -300,7 +305,9 @@ export function originAskAnswer(
   said: OriginAskSaid | null,
   outcome: OriginOutcome,
   bringing: OriginBringing,
+  capabilities: ExecutionEnvironmentCapabilities | undefined,
 ): OriginAskSaid | null {
+  if (capabilities === undefined || capabilities.originOnAsk === true) return null;
   if (state !== "open" || said !== null) return null;
   if (outcome.kind === "copied" || outcome.kind === "paused") return "connected";
   return bringing.kind === "kept" ? "declined" : null;
@@ -963,7 +970,12 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
       : [...new Set(asks.filter((ask) => ask.state === "connected").map((ask) => ask.repo))];
   const holderOf = (listed: Parameters<typeof originOutcome>[1]) =>
     kept.find((repo) => originConnected({ url, repo }, listed)) ??
-    listed?.find(({ name }) => originConnected({ url, repo: name }, listed))?.name ??
+    listed?.find(
+      ({ remote }) =>
+        hqMirrors(remote) &&
+        (remote.githubState ?? "present") === "present" &&
+        sameAddress(remote.url, url),
+    )?.name ??
     kept[0] ??
     first?.repo ??
     "";

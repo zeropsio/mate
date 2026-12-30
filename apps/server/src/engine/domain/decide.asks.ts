@@ -857,14 +857,16 @@ export const answerOrigin = (
       "An origin asked of the person is answered kept on GitHub or in Mate, never with a token.",
     );
   }
+  // Older tabs send connected before HQ confirms the copy.
+  if (outcome === "connected") return;
   // Outside GitHub HQ records no origin: the card's Keep in Mate is the only record, and zcp
   // hears it from here (zcp mate-contract "The origin tell"), so its ask of the address ends. The
   // agent wakes only once zcp's answer is in (`originToldSettled`): woken before, its next
   // origin step is refused as unanswered.
-  const tellsZcp = outcome === "declined" && !onGithubAddress(request.origin.url);
+  const tellsZcp = !onGithubAddress(request.origin.url);
   const held = answerOnCard(b, request, {
-    declined: outcome === "declined",
-    summary: outcome === "connected" ? "Kept on GitHub" : "Kept in Mate",
+    declined: true,
+    summary: "Kept in Mate",
     tell: { wake: ORIGIN_ANSWER_WAKE, text: originAnswerWords(request.origin, outcome) },
     ...(tellsZcp ? { held: true as const } : {}),
   });
@@ -938,9 +940,10 @@ export const answerMirror = (
       "A repository asked to be connected to GitHub is answered connected at its address or declined, never with a token.",
     );
   }
+  if (outcome.kind === "connected") return;
   answerOnCard(b, request, {
-    declined: outcome.kind === "declined",
-    summary: outcome.kind === "connected" ? `Connected to ${outcome.url}` : "Declined",
+    declined: true,
+    summary: "Declined",
     tell: { wake: MIRROR_ANSWER_WAKE, text: mirrorAnswerWords(request.mirror, outcome) },
   });
 };

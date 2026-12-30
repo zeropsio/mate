@@ -4,8 +4,8 @@
  * repository asks once for each —, the application HQ places the Mate in (whose repositories the
  * GitHub app mounts) and the pick — on GitHub once HQ mounts every asked repository, from the
  * card's sheet or anywhere else, or in Mate on its press, which HQ carries out as its own operation
- * for each repository asked, with or without this tab. HQ tells the Mate either itself, and any
- * open card too: an older Mate hears it only there. The card's state is the engine's records, HQ's mount and HQ's
+ * for each repository asked, with or without this tab. Only an older Mate needs the card to report the result.
+ * The card's state is the engine's records, HQ's mount and HQ's
  * record of the follow; this tab holds only a pick still on its way to them.
  */
 import {
@@ -18,6 +18,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
+import { useEnvironment } from "~/state/environments";
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useMateCommand, useMateOfEnvironment } from "~/zerops/accountEnvironments";
@@ -148,7 +149,6 @@ function AskCard({
   });
   const tell = useCallback(
     async (outcome: OriginAskSaid): Promise<string | null> => {
-      // The sheet's production and HQ's record both answer connected: the engine hears it once.
       if (pendingRef.current === outcome) return null;
       // A reader has no say in the Mate's conversation: HQ's own word reaches the Mate.
       if (!inConversation) return null;
@@ -169,33 +169,29 @@ function AskCard({
     },
     [answerOriginAsk, environmentId, inConversation, open, threadRef.threadId],
   );
-  const onAnswer = useCallback(
-    async (outcome: OriginAskSaid): Promise<string | null> => {
-      if (outcome === "connected") return tell(outcome);
-      // The press answers at once: the card says HQ brings the code in, from HQ's record once it
-      // shows the start.
-      setPending(outcome);
-      const refused = await keepInMate(
-        ask.url,
-        follow === undefined
-          ? undefined
-          : async (url) => {
-              try {
-                // Each repository the asks name, but one brought in already, follows the one
-                // address. The branch the ask named comes in as main: the code asked for.
-                await follow(originLeft(detail.follows, repos, asked, ask), url, ask.ref);
-                return null;
-              } catch (cause) {
-                return cause instanceof OperationStopped ? cause.message : FOLLOW_UNSURE;
-              }
-            },
-        () => tell(outcome),
-      );
-      if (pendingRef.current === null) setPending(null);
-      return refused;
-    },
-    [ask, asked, detail.follows, follow, repos, tell],
-  );
+  const onAnswer = useCallback(async (): Promise<string | null> => {
+    // The press answers at once: the card says HQ brings the code in, from HQ's record once it
+    // shows the start.
+    setPending("declined");
+    const refused = await keepInMate(
+      ask.url,
+      follow === undefined
+        ? undefined
+        : async (url) => {
+            try {
+              // Each repository the asks name, but one brought in already, follows the one
+              // address. The branch the ask named comes in as main: the code asked for.
+              await follow(originLeft(detail.follows, repos, asked, ask), url, ask.ref);
+              return null;
+            } catch (cause) {
+              return cause instanceof OperationStopped ? cause.message : FOLLOW_UNSURE;
+            }
+          },
+      () => tell("declined"),
+    );
+    if (pendingRef.current === null) setPending(null);
+    return refused;
+  }, [ask, asked, detail.follows, follow, repos, tell]);
   const now = useNowMs();
   const outcome = group.outcome(repos, now);
   // The one repository that keeps its code on the address (item 10), while HQ does not mount it.
@@ -209,9 +205,8 @@ function AskCard({
     first,
     repos?.find((entry) => entry.name === first),
   );
-  // HQ mounting the asked repository, from the sheet or anywhere else, or bringing its code into
-  // Mate, answers once here, from any open card: a Mate HQ told already takes it as settled.
-  const due = originAskAnswer(ask.state, pending, outcome, bringing);
+  const capabilities = useEnvironment(environmentId)?.serverConfig?.environment.capabilities;
+  const due = originAskAnswer(ask.state, pending, outcome, bringing, capabilities);
   const answered = useRef(false);
   // The Mate did not take the answer HQ's record gave: the card says so, with a press to tell it
   // again (item 3), never a fold to "Kept on GitHub" the Mate never heard.
@@ -323,7 +318,7 @@ function AskCard({
       visibility={visibility}
       reach={reached}
       untold={
-        untold === null
+        untold === null || due !== untold.outcome
           ? undefined
           : { words: untold.words, onAgain: () => tellDue(untold.outcome) }
       }
