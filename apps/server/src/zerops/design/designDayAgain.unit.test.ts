@@ -255,3 +255,52 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(layer)),
   40_000,
 );
+
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |         if (copy !== undefined && now.text === null && there !== file) { →         if (false) {
+it.live(
+  "DG-REMOVEDAPART: An agent writes whole a page another conversation renamed to dawn.html, which came into its copy unread, and renames it: its own page, kept apart under a free name, goes to dusk.html, the other's dawn.html stays and is in its copy again, and it is told at its next words that dawn.html was not deleted; breaks: its copy and the design differ on dawn.html and the agent believes the page gone",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const mate = yield* juno;
+      const copyOf = (c: string) => mate.inCopy.replace("/c1/", `/${c}/`).replace("/home.html", "");
+      const design = mate.inDesign.replace("/home.html", "");
+      const turnOf = (c: string, act: Effect.Effect<void, PlatformError.PlatformError>) =>
+        Effect.gen(function* () {
+          yield* mate.project.copyFor(c, ["summit"], false);
+          yield* act;
+          yield* Effect.sleep("1500 millis");
+          yield* mate.project.turnEnded(c);
+          yield* Effect.sleep("1000 millis");
+        });
+      yield* turnOf("c2", fs.rename(`${copyOf("c2")}/home.html`, `${copyOf("c2")}/dawn.html`));
+      // Its copy is made after the rename: dawn.html comes in, unread.
+      yield* turnOf("c1", Effect.void);
+      yield* turnOf(
+        "c1",
+        Effect.gen(function* () {
+          yield* fs.writeFileString(`${copyOf("c1")}/dawn.html`, DAY.replace(">Peaks<", ">Mine<"));
+          yield* Effect.sleep("1500 millis");
+          yield* fs.rename(`${copyOf("c1")}/dawn.html`, `${copyOf("c1")}/dusk.html`);
+        }),
+      );
+      const { kept } = yield* mate.project.copyFor("c1", ["summit"], false);
+      assert.deepStrictEqual(
+        [
+          (yield* fs.readDirectory(design)).toSorted(),
+          (yield* fs.readDirectory(copyOf("c1"))).toSorted(),
+          (yield* mate.read(`${design}/dusk.html`)).includes(">Mine<"),
+          kept,
+        ],
+        [
+          ["dawn.html", "design.json", "dusk.html"],
+          ["dawn.html", "design.json", "dusk.html"],
+          true,
+          [
+            "dawn.html was not deleted: another conversation of yours changed it since it last came into your copy.",
+          ],
+        ],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  40_000,
+);

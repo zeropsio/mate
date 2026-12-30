@@ -2477,6 +2477,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           });
         });
 
+      /** Whose steps stand against its write, as its conversation is told them. */
+      const toldNames = (who: ReadonlyArray<DesignBy>) =>
+        // A Mate no record here names (a page with no hand known) is nobody to name.
+        who.flatMap((one) =>
+          one.kind !== "mate"
+            ? [one.name]
+            : one.id === me
+              ? [OWN_CONVERSATION]
+              : matesCalled.has(one.id)
+                ? [one.name]
+                : [],
+        );
       /** Whose newer values its write changed, said at its next words, once a page. */
       const toldOver = ({ there, over }: Taken) =>
         Effect.gen(function* () {
@@ -2541,23 +2553,30 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             // Its conversation is told at its next words, once a page, the names joined.
             const key = (yield* keysNow).get(end.there);
             if (copy !== undefined && end.said !== null && key != null)
-              notIn[key] = keptJoin(
-                notIn[key],
-                // A Mate no record here names (a page with no hand known) is nobody to name.
-                end.said.who.flatMap((one) =>
-                  one.kind !== "mate"
-                    ? [one.name]
-                    : one.id === me
-                      ? [OWN_CONVERSATION]
-                      : matesCalled.has(one.id)
-                        ? [one.name]
-                        : [],
-                ),
-                now.text === null,
-              );
+              notIn[key] = keptJoin(notIn[key], toldNames(end.said.who), now.text === null);
             break;
           default:
             return absurd(end);
+        }
+        // Its removal of a name whose page it wrote under another name (kept apart, `nameOf`)
+        // takes that page of its own; another's page standing under the name stays, comes into
+        // its copy again at the next put-in, and is said as any removal refused.
+        if (copy !== undefined && now.text === null && there !== file) {
+          const key = (yield* keysNow).get(file);
+          const last = steps.findLast(({ step }) => step.file === file);
+          if (key != null) {
+            notIn[key] = keptJoin(
+              notIn[key],
+              last === undefined
+                ? []
+                : toldNames([whoseStep(last, (mate) => matesCalled.get(mate) ?? "Another Mate")]),
+              true,
+            );
+            delete inCopy[file];
+            delete known[file];
+            delete knownAt[file];
+            delete pages[file];
+          }
         }
         // Nothing changed in the place: nothing is recorded of it.
         if (end.held === undefined) continue;
