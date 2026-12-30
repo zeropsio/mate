@@ -173,16 +173,32 @@ function wantsOf(state: DesignSessionState, scale: number) {
       box.x + box.width / 2 - middle.x,
       box.y + Math.min(box.height, viewport.height / view.zoom) / 2 - middle.y,
     );
-    // Far out a picture from as many pixels as the page stands on serves (`stillNeed`).
-    return [{ screen, width, away, ...(far ? { enough: Math.min(Math.ceil(across), most) } : {}) }];
+    const seen =
+      box.x * view.zoom + view.x < viewport.width &&
+      (box.x + box.width) * view.zoom + view.x > 0 &&
+      box.y * view.zoom + view.y < viewport.height &&
+      (box.y + box.height) * view.zoom + view.y > 0;
+    return [
+      {
+        screen,
+        width,
+        away,
+        // Far out a picture from as many pixels as the page stands on serves (`stillNeed`).
+        ...(far ? { enough: Math.min(Math.ceil(across), most) } : {}),
+        ...(seen ? { seen: true as const } : {}),
+      },
+    ];
   });
   const leaving = (screen: string) =>
     state.framed.includes(screen) && !state.live.includes(screen) ? 0 : 1;
   return wants
     .toSorted((a, b) => leaving(a.screen) - leaving(b.screen) || a.away - b.away)
-    .map(({ screen, width, enough }) =>
-      enough === undefined ? { screen, width } : { screen, width, enough },
-    );
+    .map(({ screen, width, enough, seen }) => ({
+      screen,
+      width,
+      ...(enough === undefined ? {} : { enough }),
+      ...(seen === undefined ? {} : { seen }),
+    }));
 }
 
 export function StageCanvas() {

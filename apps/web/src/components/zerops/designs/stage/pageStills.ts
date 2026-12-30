@@ -38,6 +38,8 @@ export interface PageStills {
        * absent, only one of `width` is.
        */
       readonly enough?: number;
+      /** In sight now: its first picture comes before any page out of sight is laid out. */
+      readonly seen?: true;
     }>,
   ) => void;
   /** Told when a still of a screen comes, is replaced or goes, or its page will not load. */

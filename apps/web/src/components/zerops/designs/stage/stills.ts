@@ -432,6 +432,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     readonly screen: string;
     readonly width: number;
     readonly enough?: number;
+    readonly seen?: true;
   }> = [];
   let inputs: StillInputs | null = null;
   /** Each screen's page as last asked: what it is made from, a name of its own, composed once asked. */
@@ -649,7 +650,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   };
 
   /** Lays the page out in a worker for its height alone; its picture is drawn in a later turn. */
-  const lay = async (
+  const layOut = async (
     screen: string,
     page: NonNullable<ReturnType<typeof pageOf>>,
     worker: number,
@@ -1014,24 +1015,13 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     let sharper = false;
     /** The soonest a live page's held-back picture is due. */
     let resting = Infinity;
-    // Every wanted page's height first, laid out in a frame without its picture: the boxes stand
-    // at their true sizes while the pictures, which wait for photos and easing, come after.
-    for (const want of wants) {
-      if (making.has(want.screen) || kept.has(want.screen) || recalling.has(want.screen)) continue;
-      if (state.heights.has(want.screen) || state.frame(want.screen)) continue;
-      const page = pageOf(state, want.screen);
-      if (!page || laid.get(want.screen) === page.key) continue;
-      if (recall(want.screen, page)) continue;
-      const worker = idle.values().next();
-      if (worker.done || workers.length - idle.size >= allowed) return;
-      idle.delete(worker.value);
-      laid.set(want.screen, page.key);
-      void lay(want.screen, page, worker.value);
-    }
-    // Every wanted page's first picture before any sharper one.
-    for (const pass of ["first", "sharper"] as const) {
+    /**
+     * Starts one pass's pictures, nearest first (of the pages in sight only, `seen`); true when no
+     * frame is free or the budget is full, and what is left waits for one to end.
+     */
+    const draw = (pass: "first" | "sharper", seen: boolean): boolean => {
       for (const want of wants) {
-        if (making.has(want.screen)) continue;
+        if (making.has(want.screen) || (seen && want.seen !== true)) continue;
         if (!kept.has(want.screen)) {
           const page = pageOf(state, want.screen);
           if (page && recall(want.screen, page)) continue;
@@ -1046,7 +1036,8 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         const asked = { screen: want.screen, width: need.width };
         // Beside what is held and being made, within the budget: past it one at a time, the next
         // asked again as one ends.
-        if (making.size > 0 && held() + bytesAt(state, want.screen, need.width) > budget()) return;
+        if (making.size > 0 && held() + bytesAt(state, want.screen, need.width) > budget())
+          return true;
         if (need.live) {
           // Leaving (its frame given up, or about to be), it is made at once.
           const wait =
@@ -1061,7 +1052,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
           continue;
         }
         const worker = idle.values().next();
-        if (worker.done || workers.length - idle.size >= allowed) return;
+        if (worker.done || workers.length - idle.size >= allowed) return true;
         idle.delete(worker.value);
         void run(asked, need.page, worker.value, false);
         // One page composed and sent a frame: the canvas's own frame keeps its time.
@@ -1069,9 +1060,36 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
           cancelAnimationFrame(nextFrame);
           nextFrame = requestAnimationFrame(pump);
         }
-        return;
+        return true;
       }
-    }
+      return false;
+    };
+    /**
+     * Lays out the wanted pages (of those in sight, or of the rest) for their height alone, in a
+     * frame without their picture: the boxes stand at their true sizes while the pictures, which
+     * wait for photos and easing, come after. True when no frame is free.
+     */
+    const lay = (seen: boolean): boolean => {
+      for (const want of wants) {
+        if ((want.seen === true) !== seen) continue;
+        if (making.has(want.screen) || kept.has(want.screen) || recalling.has(want.screen))
+          continue;
+        if (state.heights.has(want.screen) || state.frame(want.screen)) continue;
+        const page = pageOf(state, want.screen);
+        if (!page || laid.get(want.screen) === page.key) continue;
+        if (recall(want.screen, page)) continue;
+        const worker = idle.values().next();
+        if (worker.done || workers.length - idle.size >= allowed) return true;
+        idle.delete(worker.value);
+        laid.set(want.screen, page.key);
+        void layOut(want.screen, page, worker.value);
+      }
+      return false;
+    };
+    // What is in sight first, its heights and then its first pictures; then the rest's heights.
+    if (lay(true) || draw("first", true) || lay(false)) return;
+    // Every wanted page's first picture before any sharper one.
+    if (draw("first", false) || draw("sharper", false)) return;
     // Sharper pictures wait for the view to rest, a live page's for its drawing to: asked again then.
     if ((sharper && !rested()) || resting < Infinity) {
       clearTimeout(restTimer);
@@ -1136,9 +1154,12 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       wants = next.map((want) => {
         const width = widths.get(want.screen) ?? want.width;
         // The budget may give less than is enough: then what it gives is.
-        return want.enough === undefined
-          ? { screen: want.screen, width }
-          : { screen: want.screen, width, enough: Math.min(want.enough, width) };
+        return {
+          screen: want.screen,
+          width,
+          ...(want.enough === undefined ? {} : { enough: Math.min(want.enough, width) }),
+          ...(want.seen === true ? { seen: true as const } : {}),
+        };
       });
       const at = performance.now();
       for (const want of next) {
