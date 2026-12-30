@@ -21,7 +21,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
 import { sheetFootPresses } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { crewShownReview } from "~/zerops/useCrewTaskSheet";
-import { sheetFilesOpen, sheetFoldsOpen } from "./ZeropsChangeReview.logic.ts";
+import { changeReadReason, sheetFilesOpen, sheetFoldsOpen } from "./ZeropsChangeReview.logic.ts";
 import {
   crewLandCommand,
   releaseChangeRows,
@@ -789,6 +789,20 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
   expect(keyRenewFailureWords(owner)).not.toBe(operationFailureWords(owner, "deploy_key"));
   expect(keyRenewFailureWords(other)).not.toBe(operationFailureWords(other, "deploy_key"));
   expect(keyRenewFailureWords(key)).toBe(operationFailureWords(key, "deploy_key"));
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return read.reason.trim() || "No answer right now."; → return undefined;
+it("RV-READREASON: An unavailable change explains a refused or unanswered read separately from a missing change; breaks: a reader sees only Change unavailable when access could not be checked", () => {
+  const unanswered = "Access could not be checked.";
+  const refused = "You have no access to that project.";
+  const cases = [
+    [{ kind: "reading" }, undefined],
+    [{ kind: "gone" }, "This change is gone, or you can no longer reach it."],
+    [{ kind: "refused", reason: refused }, refused],
+    [{ kind: "unavailable", reason: unanswered }, unanswered],
+    [{ kind: "unavailable", reason: "" }, "No answer right now."],
+  ] as const;
+  for (const [read, why] of cases) expect(changeReadReason(read)).toBe(why);
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |       facts.draft && →       true &&

@@ -24,7 +24,12 @@ import {
   type ChangeSheetSideAsk,
   type ChangeSheetTarget,
 } from "~/zerops/useChangeSheet";
-import type { OfferedBack } from "~/zerops/sendBack";
+import {
+  sendBackNoteKey,
+  setSendBackNote,
+  useSendBackNotes,
+  type OfferedBack,
+} from "~/zerops/sendBack";
 import { useOpenNextRelease } from "~/zerops/putLive";
 import { useOpenReview } from "~/zerops/review";
 import { useCheckGithub, type CheckGithubSaid } from "~/zerops/useCheckGithub";
@@ -91,7 +96,12 @@ import { PullRequestLinks } from "../system/ChangeFacts";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
-import { sheetFilesOpen, sheetFoldsOpen, versionTime } from "./ZeropsChangeReview.logic";
+import {
+  changeReadReason,
+  sheetFilesOpen,
+  sheetFoldsOpen,
+  versionTime,
+} from "./ZeropsChangeReview.logic";
 import { changesScreens, ReviewScreens } from "../designs/app/ReviewScreens";
 import { actPress, pressRoute } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { githubConnectLocation, githubSettingsOf, repoPageLocation } from "../gitMirror.logic";
@@ -160,6 +170,7 @@ function LinkedChangeReview({
         frame={frame}
         known={{ appId: target.groupId, face, shape }}
         reading={read.kind === "reading"}
+        readReason={changeReadReason(read)}
         onReadAgain={read.kind === "reading" ? undefined : sheet.readAgain}
       />
     );
@@ -418,6 +429,7 @@ export interface ChangeReviewViewProps {
   readonly frame?: ReviewFrame | undefined;
   readonly trail?: ReactNode;
   readonly reading?: boolean | undefined;
+  readonly readReason?: string | undefined;
   /**
    * What the page holds of the change before its record is read: its application, and its token's
    * face (number, HQ's Work title and stop). The reading sheet stands in the read one's shape.
@@ -528,7 +540,6 @@ function SendBackField({
 }: {
   readonly mateName: string;
   readonly disabled: boolean;
-  /** The person's words, held by the sheet so a refused send keeps them. */
   readonly text: string;
   readonly onText: (text: string) => void;
   readonly onSend: (note: string) => void;
@@ -616,7 +627,11 @@ export function ChangeReviewView({
   // holds the offer as it stood when pressed, so a send names the revision the person read, and a
   // newer offer takes a fresh press; the note outlives a refused send.
   const [sendingBack, setSendingBack] = useState<OfferedWrite | null>(null);
-  const [backNote, setBackNote] = useState("");
+  const orgId = useAccountOrgId();
+  const noteKey = sendBackNoteKey(sendingBack ?? undefined, orgId);
+  const backNote = useSendBackNotes((notes) =>
+    noteKey === undefined ? "" : (notes.get(noteKey)?.text ?? ""),
+  );
   // Tell the crew…'s field, while a crew's run works in it: open once pressed, closed once sent.
   const [tellingCrew, setTellingCrew] = useState(false);
   const crewWords = useReplyDraft();
@@ -723,12 +738,21 @@ export function ChangeReviewView({
         frame={frame === "page" ? "page" : "sheet"}
         trail={props.trail}
         foot={
-          props.onReadAgain === undefined ? undefined : (
-            <div>
-              <Button onClick={props.onReadAgain} size="sm">
-                Read again
-              </Button>
-            </div>
+          props.readReason === undefined && props.onReadAgain === undefined ? undefined : (
+            <>
+              {props.readReason === undefined ? null : (
+                <Text render={<p />} role="status" variant="error">
+                  {props.readReason}
+                </Text>
+              )}
+              {props.onReadAgain === undefined ? null : (
+                <div>
+                  <Button onClick={props.onReadAgain} size="sm">
+                    Read again
+                  </Button>
+                </div>
+              )}
+            </>
           )
         }
         onClose={props.onClose}
@@ -820,8 +844,8 @@ export function ChangeReviewView({
     setConfirmation(offeredDrop);
     setInitialConfirm(false);
   }
-  // Sent back, the Draft offers it no more: the note was delivered (or the Draft moved on).
-  if (offeredSendBack === undefined && sendingBack === null && backNote !== "") setBackNote("");
+  if (sendingBack !== null && noteKey !== sendBackNoteKey(offeredSendBack, orgId))
+    setSendingBack(null);
   const drop = offeredDrop === undefined ? undefined : (confirmation ?? undefined);
   const dropConfirmation = drop === undefined ? undefined : verdict.dropConfirmation(drop);
   const readout = props.files?.readout ?? verdict.readout;
@@ -1064,13 +1088,13 @@ export function ChangeReviewView({
           )}
         </div>
       ) : null}
-      {sendingBack === null || moved ? null : (
+      {sendingBack === null || noteKey === undefined || moved ? null : (
         <SendBackField
           disabled={writeDisabled}
           mateName={mateName}
           onCancel={() => {
             setSendingBack(null);
-            setBackNote("");
+            setSendBackNote(noteKey, "");
           }}
           onSend={(note) => {
             const { write } = sendingBack;
@@ -1078,7 +1102,7 @@ export function ChangeReviewView({
             if (write.kind === "send-back-draft")
               pressWrite({ ...sendingBack, write: { ...write, note } });
           }}
-          onText={setBackNote}
+          onText={(text) => setSendBackNote(noteKey, text)}
           text={backNote}
         />
       )}

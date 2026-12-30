@@ -36,6 +36,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useAccountDataOptional, useProjection } from "./accountData";
 import { useAccountOperationsOptional, type ChangePressed } from "./accountOperations";
+import { sendBackAnswer } from "./sendBack";
 
 const UNPRESSED = Atom.make<OperationProgress>({ stage: "unknown" });
 const UNENDED = Atom.make<OperationEnd>(null);
@@ -235,7 +236,9 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
     retrying.current = true;
     setStarting(true);
     try {
+      const answered = sendBackAnswer(request.action, orgId);
       await operations.askAgain(request.id);
+      answered?.(operations.readProgress(request.id));
     } catch {
       setLast({ outcome: { kind: "unanswered", reason: undefined }, press: request.action.press });
     } finally {
@@ -323,7 +326,9 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
     setAcknowledged(undefined);
     setLast(undefined);
     try {
-      await operations.press(intent);
+      const answered = sendBackAnswer(next, orgId);
+      const { progress } = await operations.press(intent);
+      answered?.(progress);
     } catch {
       setRequest(null);
       sending.current = false;

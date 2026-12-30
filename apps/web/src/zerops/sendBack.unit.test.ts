@@ -1,7 +1,14 @@
 import type { OperationProgress } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
-import { sendBackOf, sendBackUntilAnswered } from "./sendBack";
+import {
+  sendBackAnswer,
+  sendBackNoteKey,
+  sendBackOf,
+  sendBackUntilAnswered,
+  setSendBackNote,
+  useSendBackNotes,
+} from "./sendBack";
 
 const refused = (code: string): OperationProgress => ({
   stage: "refused",
@@ -55,6 +62,42 @@ it("CDS-SENDBACKOVER: A change that moved on or was sent back already says nothi
       }),
     );
   expect(said).toEqual([undefined, undefined]);
+});
+
+// witness: apps/web/src/zerops/sendBack.ts | link.number, heads, expectedText → link.number, heads
+it("CDS-SENDBACKNOTE: Reopening Send back restores the note for that change and revision until cancelled or sent; breaks: leaving the review loses the note or shows it on another revision", () => {
+  const link = { appId: "app-1", number: 7 };
+  const expectedHeads = { web: "a".repeat(40), api: "b".repeat(40) };
+  const write = { kind: "send-back-draft" as const, link, expectedHeads, expectedText: "v1" };
+  const key = (revision = write, org = "org-1") =>
+    sendBackNoteKey({ press: "send-back", write: revision }, org)!;
+  const text = "  Keep the heading.\n";
+  setSendBackNote(key(), text);
+  const notes = useSendBackNotes.getState();
+  for (const other of [
+    key(write, "org-2"),
+    key({ ...write, link: { ...link, number: 8 } }),
+    key({ ...write, expectedHeads: { ...expectedHeads, web: "c".repeat(40) } }),
+    key({ ...write, expectedText: "v2" }),
+  ]) {
+    expect(notes.get(other)).toBeUndefined();
+  }
+  const { web, api } = expectedHeads;
+  expect(notes.get(key({ ...write, expectedHeads: { api, web } }))?.text).toBe(text);
+  const send = () =>
+    sendBackAnswer({ press: "send-back", write: { ...write, note: text.trim() } }, "org-1")!;
+  send()(refused("forbidden"));
+  expect(useSendBackNotes.getState().get(key())?.text).toBe(text);
+  const accepted = { stage: "accepted", operationId: "op-1" } as const;
+  const answered = send();
+  setSendBackNote(key(), "Keep both headings.");
+  answered(accepted);
+  expect(useSendBackNotes.getState().get(key())?.text).toBe("Keep both headings.");
+  setSendBackNote(key(), "");
+  expect(useSendBackNotes.getState().has(key())).toBe(false);
+  setSendBackNote(key(), text);
+  send()(accepted);
+  expect(useSendBackNotes.getState().has(key())).toBe(false);
 });
 
 // witness: apps/web/src/zerops/sendBack.ts |   if (write.kind !== "send-back-draft") return undefined; →

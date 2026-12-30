@@ -9,11 +9,12 @@ import { shownHqNavigationAtom, type OperationProgress } from "@t3tools/client-r
 import { changeReviewReceipt, type ReviewAction } from "@t3tools/client-runtime/zerops";
 import { CHANGE_PRESS_WORDS } from "@t3tools/client-runtime/zerops/work/changePress";
 import { useCallback, useContext, useEffect, useRef } from "react";
+import { create } from "zustand";
 
 import type { ChangeSendBack } from "~/composerDraftStore";
 import { noticeDoor } from "~/lib/notices";
 
-import { captureAccountLifetime } from "./accountLifetime";
+import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
 import { useAccountOperationsOptional } from "./accountOperations";
 
 /** What a change's offers hold beside the person's words, as its surfaces hand it on. */
@@ -30,6 +31,39 @@ export function sendBackOf(
   const { kind, link, expectedHeads, expectedText } = write;
   const { appId, number } = link;
   return { kind, orgId, link: { appId, number }, expectedHeads, expectedText };
+}
+
+export const useSendBackNotes = create<ReadonlyMap<string, { readonly text: string }>>(
+  () => new Map(),
+);
+onAccountLifetimeClose(() => useSendBackNotes.setState(new Map(), true));
+
+export function sendBackNoteKey(offer: OfferedBack | undefined, orgId: string | null) {
+  if (offer === undefined || !("write" in offer) || offer.write.kind !== "send-back-draft")
+    return undefined;
+  const { link, expectedHeads, expectedText } = offer.write;
+  const heads = Object.entries(expectedHeads).sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify([orgId, link.appId, link.number, heads, expectedText]);
+}
+
+export function setSendBackNote(key: string, text: string) {
+  const notes = new Map(useSendBackNotes.getState());
+  if (text === "") notes.delete(key);
+  else notes.set(key, { text });
+  useSendBackNotes.setState(notes, true);
+}
+
+export function sendBackAnswer(offer: OfferedBack, orgId: string | null | undefined) {
+  if (!("write" in offer) || offer.write.kind !== "send-back-draft" || orgId == null)
+    return undefined;
+  const key = sendBackNoteKey(offer, orgId);
+  if (key === undefined) return undefined;
+  const draft = useSendBackNotes.getState().get(key);
+  if (draft === undefined || draft.text.trim() !== offer.write.note) return undefined;
+  return (progress: OperationProgress) => {
+    if (progress.stage !== "accepted" && changeReviewReceipt(progress).kind !== "read") return;
+    if (useSendBackNotes.getState().get(key) === draft) setSendBackNote(key, "");
+  };
 }
 
 /** The change moved on, or was sent back already (from another tab, before a reload): nothing to say. */
