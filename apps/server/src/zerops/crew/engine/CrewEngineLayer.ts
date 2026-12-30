@@ -1401,11 +1401,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const io = (error: { readonly message: string }) => refuse("io", error.message);
 
         /**
-         * Whether landed work went out (`CrewReads.shipped`), told to the crew to keep per task. Read
-         * when the crew's landed work is read — its boot, a feed opened, *Ask to ship* — never on a
-         * cadence, and only the landings `landingsToRead` bounds: a landing read as shipped is not
-         * read again, one read as not shipped is. A host that cannot be read says nothing of its
-         * landings, and the others' answers are told all the same.
+         * Read what shipped at boot, when a feed opens, on *Ask to ship* and after a Draft handover.
+         * If a host cannot answer, the crew still records the other hosts' answers.
          */
         const readShipped = (landings: ReturnType<typeof landingsToRead>) =>
           Effect.gen(function* () {
@@ -1462,25 +1459,31 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           Semaphore.withPermitsIfAvailable(landsGate, 1)(readLandsNow),
           scope,
         );
+        const readShippedNow = (selection: "all" | "handover") =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis;
+            yield* readShipped(landingsToRead(yield* state, now, selection));
+          }).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("crew: what shipped was not read", cause),
+            ),
+          );
         // A run of the Mate's own ended: read after any read under way, which may predate its move.
         yield* landsMoves(engine.runEnds).pipe(
-          Stream.runForEach(() => Semaphore.withPermits(landsGate, 1)(readLandsNow)),
+          Stream.runForEach(() =>
+            Effect.all(
+              [
+                Semaphore.withPermits(landsGate, 1)(readLandsNow),
+                Semaphore.withPermits(shippedGate, 1)(readShippedNow("handover")),
+              ],
+              { concurrency: "unbounded", discard: true },
+            ),
+          ),
           Effect.forkIn(scope),
         );
 
         const readShippedOnce = Effect.forkIn(
-          Semaphore.withPermitsIfAvailable(
-            shippedGate,
-            1,
-          )(
-            Effect.gen(function* () {
-              yield* readShipped(landingsToRead(yield* state, yield* Clock.currentTimeMillis));
-            }).pipe(
-              Effect.catchCause((cause) =>
-                Effect.logWarning("crew: what shipped was not read", cause),
-              ),
-            ),
-          ),
+          Semaphore.withPermitsIfAvailable(shippedGate, 1)(readShippedNow("all")),
           scope,
         );
         const writerHosts = (current: CrewState) => [

@@ -18,6 +18,7 @@ const SHIP_READ_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const landingsToRead = (
   state: CrewState,
   nowMs: number,
+  selection: "all" | "handover" = "all",
 ): ReadonlyMap<string, ReadonlyArray<TaskRecord>> => {
   const byHost = new Map<string, Array<TaskRecord>>();
   for (const task of tasksInOrder(state)) {
@@ -27,6 +28,11 @@ export const landingsToRead = (
     const host = task.landedHost;
     // A landing folded from a log written before the engine kept its host names none, as absent.
     if (host === null || host === undefined) continue;
+    if (selection === "handover") {
+      if (task.handTo === undefined || task.runId !== null) continue;
+      const member = state.members[task.owner];
+      if (member?.host !== host || member.pool === null) continue;
+    }
     byHost.set(host, [...(byHost.get(host) ?? []), task]);
   }
   return new Map(

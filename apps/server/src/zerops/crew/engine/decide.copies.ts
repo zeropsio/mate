@@ -19,6 +19,7 @@ import {
   type CrewState,
   type MemberRecord,
 } from "./state.ts";
+import { landingsToRead } from "./shipReads.ts";
 import { type Builder, laneEnvironmentOf } from "./decide.step.ts";
 
 export const createLane = (b: Builder, member: MemberRecord): void => {
@@ -110,7 +111,7 @@ export const acquireCopy = (b: Builder, member: MemberRecord): void => {
 
 /**
  * A pool writer needs its copy while its crew works: a run starting or on, or a piece of its own
- * still open (its work lives in the copy). Nothing else holds a pool's copy.
+ * still open. A landed piece can still delay release while its Draft is pushed.
  */
 const copyNeeded = (state: CrewState, member: MemberRecord): boolean =>
   isAtWork(state) || openTaskOf(state, member.handle) !== undefined;
@@ -164,6 +165,7 @@ export const askAgainForCopies = (b: Builder): void => {
  * A lease refused, or waited for, while the crew worked leaves no copy to give back.
  */
 export const giveBackIdleCopies = (b: Builder): void => {
+  let handovers: ReturnType<typeof landingsToRead> | undefined;
   for (const member of membersInOrder(b.state)) {
     if (member.kind !== "writer" || member.pool === null || copyNeeded(b.state, member)) continue;
     const state = member.lane?.state;
@@ -181,6 +183,8 @@ export const giveBackIdleCopies = (b: Builder): void => {
     ) {
       continue;
     }
+    handovers ??= landingsToRead(b.state, b.now, "handover");
+    if (handovers.has(member.host)) continue;
     b.emit({
       _tag: "CrewmateUpdated",
       handle: member.handle,

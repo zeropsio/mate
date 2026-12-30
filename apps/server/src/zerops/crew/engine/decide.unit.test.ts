@@ -8525,6 +8525,26 @@ it("CD167: Once such a piece landed with no run on, the Mate's main conversation
   expect([handed(undefined, false).length, handed("mate-main", true).length]).toEqual([0, 0]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.copies.ts | if (handovers.has(member.host)) continue; → if (handovers.has(member.handle)) continue;
+it("CD-COPYDRAFT: A builder keeps its pool copy until the landing from a direct message reaches the remote, then gives it back", () => {
+  const w = new CrewWorld().apply(home(writer("backend", { pool: "apppool", host: "apppool-1" })));
+  toBuilder(w, "backend", "Show the pot size.", "main");
+  w.start("backend");
+  finish(w, "backend");
+  w.poolLends = false;
+  w.settle("crew.land", "backend", LANDED);
+  const releasing = () => w.pending("crew.copy.release", "backend") !== undefined;
+  expect(releasing()).toBe(false);
+  for (const [commit, shipped, release] of [
+    [COMMIT, false, false],
+    ["a".repeat(40), true, false],
+    [COMMIT, true, true],
+  ] as const) {
+    w.tell({ _tag: "ShippedRead", read: [{ taskId: w.task(1).id, commit, shipped }] });
+    expect(releasing()).toBe(release);
+  }
+});
+
 // witness: apps/server/src/zerops/crew/engine/evolve.ts | const createdAt = state.applied === null ? event.at : state.applied.createdAt; → const createdAt = event.at;
 it("CD168: A crew says when it was created, its first apply, and a later apply or a crewmate's removal keeps that time; breaks: the crew's set-up says it was created at its last save", () => {
   const w = new CrewWorld();
