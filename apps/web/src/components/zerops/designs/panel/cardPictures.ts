@@ -14,6 +14,7 @@ import { composeFrame, composeInputsOf, SHOWN_AS_DESIGNED } from "../frame/compo
 import type { DesignSource } from "../source";
 import { holdPagePicture, pageContentKey, pagePicture } from "../stage/pagePictures";
 import { pageBytes } from "../stage/ownPictures";
+import { retakeAfter } from "../stage/stillNeed";
 import { encodedPicture } from "../stage/pictureEncoder";
 import { makeWorker } from "../stage/stills";
 import { onAccountLifetimeClose } from "~/zerops/accountLifetime";
@@ -29,9 +30,6 @@ const CARD_WIDTH = 480;
 const BYTES_WAIT_MS = 4000;
 /** How long a picture replaced stays readable: past the fade of the one that took its place. */
 const GONE_AFTER_MS = 1000;
-/** When a card's page drawn before its faces or pictures came is drawn again: then twice as late. */
-const RETAKE_FIRST_MS = 1000;
-const RETAKE_MOST_MS = 30_000;
 /** How long the frames stay once nothing is asked: a list at rest holds none. */
 const RESTS_AFTER_MS = 8000;
 
@@ -196,7 +194,7 @@ export function useCardPicture(
           return;
         }
         // Drawn before its faces or pictures came: shown for now, drawn again later each time
-        // until it is drawn with them in, however long that takes.
+        // until it is drawn with them in or `retakeAfter` gives up.
         const askFor = (times: number) => {
           const asking: Ask = {
             content,
@@ -210,11 +208,9 @@ export function useCardPicture(
             done: (picture, settled) => {
               if (picture !== null) show(content, picture);
               else if (times === 0 && !left) setFailed(text);
-              if (settled || left) return;
-              again = setTimeout(
-                () => askFor(times + 1),
-                Math.min(RETAKE_MOST_MS, RETAKE_FIRST_MS * 2 ** times),
-              );
+              const after = retakeAfter(times);
+              if (settled || left || after === null) return;
+              again = setTimeout(() => askFor(times + 1), after);
             },
           };
           ask = asking;

@@ -31,7 +31,14 @@ import type { PageStill, PageStills } from "./pageStills";
 import { looseThingOf } from "@t3tools/shared/design/loose";
 import { paperShown } from "../canvas/loosePages";
 import { groundOf, pageTheme } from "./ground";
-import { FAILS_GIVEN_UP, PICTURE_BYTES, pictureFailed, stillNeed, stillWidths } from "./stillNeed";
+import {
+  FAILS_GIVEN_UP,
+  PICTURE_BYTES,
+  pictureFailed,
+  retakeAfter,
+  stillNeed,
+  stillWidths,
+} from "./stillNeed";
 import { watchViewMoving } from "./viewMoving";
 import { holdPagePicture, pageContentKey, pagePicture } from "./pagePictures";
 import { encodedPicture } from "./pictureEncoder";
@@ -58,12 +65,6 @@ const HELD_WIDTH = 256;
 const LAY_WAIT_MS = 1500;
 /** How long the design rests before its pages' new pictures are written for the browser's memory. */
 const KEPT_AFTER_REST_MS = 4000;
-/**
- * When a page's picture taken before its faces or pictures came is taken again: first after this,
- * then twice as late each time, never later than `RETAKE_MOST_MS`.
- */
-const RETAKE_FIRST_MS = 1000;
-const RETAKE_MOST_MS = 30_000;
 /** The longest a page waits for the browser's memory before a frame draws it. */
 const RECALL_WAIT_MS = 120;
 /**
@@ -392,7 +393,7 @@ async function exportStill(
   state: DesignSession,
   screen: string,
   width: number,
-): Promise<(FrameStill & { readonly holds: number }) | null> {
+): Promise<(FrameStill & { readonly holds: number; readonly settled: true }) | null> {
   try {
     const drawn = await drawScreen(state, screen, null);
     const blob = await rasterize(drawn, width / Math.max(1, drawn.width), "image/png");
@@ -401,6 +402,9 @@ async function exportStill(
       bitmap,
       page: { width: drawn.width, height: drawn.height },
       whole: drawn.missing.length === 0,
+      // The export's frame draws once its faces are ready and every picture is decoded, with no
+      // wait of its own that ends sooner (`exportRuntime`'s `settled`): never taken before they came.
+      settled: true,
       holds: drawn.holds,
     };
   } catch {
@@ -460,7 +464,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   const trueHeights = new Set<string>();
   /**
    * Pages whose picture was taken before every face and picture was in, by the page it showed and
-   * how many times: taken again, later each time, until one is (`retakeLater`), however long.
+   * how many times: taken again, later each time, until one is or `retakeAfter` gives up.
    */
   const retakes = new Map<
     string,
@@ -485,13 +489,13 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       times,
       due: false,
     };
-    entry.timer = setTimeout(
-      () => {
+    const after = retakeAfter(times);
+    // Given up, the entry stays: a sharper picture of the same page asks no new round.
+    if (after !== null)
+      entry.timer = setTimeout(() => {
         entry.due = true;
         pump();
-      },
-      Math.min(RETAKE_MOST_MS, RETAKE_FIRST_MS * 2 ** times),
-    );
+      }, after);
     retakes.set(screen, entry);
   };
   /** Pages looked for in the browser's memory, by the page asked for: each page once. */

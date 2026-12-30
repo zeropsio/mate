@@ -64,6 +64,17 @@ export function stillWidths(
   return widths;
 }
 
+/**
+ * When a page's picture taken before its faces or pictures came is taken again, `times` retakes
+ * after the first: 1, 2, 4, 8 and 16 s later; null after that, and the picture it has stands. A page
+ * that never settles (a face that never answers) is never taken for good: one of 100,000 boxes cost
+ * its frame 1 to 3.5 s a take.
+ */
+const RETAKE_FIRST_MS = 1000;
+const RETAKES = 5;
+export const retakeAfter = (times: number): number | null =>
+  times < RETAKES ? RETAKE_FIRST_MS * 2 ** times : null;
+
 /** A page whose picture failed this many times for the same text owes nothing more. */
 export const FAILS_GIVEN_UP = 2;
 
