@@ -2154,7 +2154,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             ),
           updateFacts,
           readFiles: Effect.forkIn(probeDevHosts.pipe(Effect.ignore), scope).pipe(
-            Effect.andThen(Effect.map(home.read(crewId), (files) => ({ crewId, files }))),
+            Effect.andThen(home.read(crewId).pipe(Semaphore.withPermits(homeWrites, 1))),
+            Effect.map((files) => ({ crewId, files })),
           ),
           writeFiles,
           runWithStartGate,

@@ -405,10 +405,12 @@ export function makeMateFeeds(options: {
       typeof crew === "object" && crew !== null && "briefVersion" in crew
         ? crew.briefVersion
         : undefined;
-    if (typeof crewId !== "string" || typeof version !== "number") return;
+    if (typeof crewId !== "string") return;
     const at = `${environmentId}\u0000${crewId}`;
     const had = briefVersions.get(at);
-    briefVersions.set(at, version);
+    if (typeof version === "number") briefVersions.set(at, version);
+    else if (crew === null) briefVersions.delete(at);
+    else return;
     if (had !== undefined && had !== version)
       held
         .get(mateFeedScope({ family: "mateCrewFiles", environmentId, input: { crewId } }))

@@ -284,6 +284,65 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/mateFeeds.ts | else if (crew === null) briefVersions.delete(at); → else if (crew === null) return;
+it.effect(
+  "AD-CREW-REMOVED: When another tab removes an applied crew, the open editor reads its files again once",
+  () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const store = makeAccountStore(registry);
+      const frames = yield* SubscriptionRef.make(1);
+      const crewId = "crew2";
+      const scope = { environmentId: "mate", input: { crewId } };
+      const filesKey = { ...scope, family: "mateCrewFiles" } as const;
+      const home = [{ path: "crew.yaml", content: "name: A" }];
+      let files = home;
+      let reads = 0;
+      const feeds = makeMateFeeds({
+        store,
+        wire: {
+          open: (opened) =>
+            opened.family === "mateCrewFiles"
+              ? Stream.suspend(() => {
+                  reads += 1;
+                  return Stream.fromIterable<MateFeedEvent>([
+                    { kind: "session" },
+                    { kind: "value", value: { crewId, files } },
+                  ]);
+                })
+              : Stream.concat(
+                  Stream.fromIterable<MateFeedEvent>([{ kind: "session" }]),
+                  SubscriptionRef.changes(frames).pipe(
+                    Stream.map((seq): MateFeedEvent => ({
+                      kind: "value",
+                      value: { crewId, seq, crew: seq === 1 ? { briefVersion: 1 } : null } as never,
+                    })),
+                  ),
+                ),
+        },
+      });
+      const releaseFiles = feeds.hold(filesKey);
+      const releaseCrew = feeds.hold({ ...scope, family: "mateCrew" });
+      for (const [seq, expected, count] of [
+        [1, home, 1],
+        [2, [], 2],
+        [3, [], 2],
+      ] as const) {
+        files = [...expected];
+        yield* SubscriptionRef.set(frames, seq);
+        yield* settle;
+        const read = mateFeed("mateCrewFiles").derive(readsOfState(store.state()), filesKey);
+        expect(read).toMatchObject({ state: "known", value: { files: expected } });
+        expect(reads).toBe(count);
+      }
+      releaseCrew();
+      releaseFiles();
+      feeds.close();
+      store.close();
+      registry.dispose();
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/mateFeeds.ts | if (had !== undefined && had !== version) → if (false)
 it.effect(
   "AD-BRIEF-MOVED: A crew's files are read again when its feed says a new brief version, and not for a frame that keeps it; breaks: after a Board Take onto a crew wrote its brief on the Mate, the open editor keeps the old brief and its next save puts the old title back",
