@@ -234,7 +234,15 @@ it("RPB-BROWSERRING: Only a background desktop app rings once per browser questi
   let wordsMatch = true;
   let click = () => {};
   let focused = false;
-  const makeWindow = () =>
+  const memory = () => {
+    const kept = new Map<string, string>();
+    return () => ({
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    });
+  };
+  const own = memory();
+  const makeWindow = (kept = memory()) =>
     browserNotifications(
       (words, press) => {
         shown.push(words.tag);
@@ -249,8 +257,9 @@ it("RPB-BROWSERRING: Only a background desktop app rings once per browser questi
       () => {
         focused = true;
       },
+      kept,
     );
-  const watch = makeWindow();
+  const watch = makeWindow(own);
   const other = makeWindow();
   const question = { id: "one", name: "Phone", code: "019067" };
   const enabled = { desktop: true, alerts: true, foreground: false, push: false };
@@ -275,6 +284,10 @@ it("RPB-BROWSERRING: Only a background desktop app rings once per browser questi
   await new Promise((resolve) => setImmediate(resolve));
   await expect.poll(() => shown).toEqual(["browser:one", "browser:two"]);
   watch([], enabled);
+  const reloaded = makeWindow(own);
+  reloaded([question], enabled);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  reloaded([], enabled);
   expect(wordsMatch).toBe(true);
   expect(closed).toEqual(shown);
 });

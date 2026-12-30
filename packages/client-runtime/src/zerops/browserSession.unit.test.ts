@@ -33,7 +33,7 @@ function page(initial: BrowserStanding | null = null, restored: Held | null = nu
   const state = {
     press: async (_init: RequestInit) => new Response(null, { status: 204 }),
     beforeRead: async () => {},
-    key: known.key,
+    key: known.key as string | null,
     now: 0,
     ended: 0,
     deleted: 0,
@@ -49,6 +49,7 @@ function page(initial: BrowserStanding | null = null, restored: Held | null = nu
       }),
     kept: () => kept,
     standing: standing.read,
+    stand: standing.keep,
     close: () => socket.close(4401),
     doors,
     used,
@@ -71,7 +72,7 @@ function page(initial: BrowserStanding | null = null, restored: Held | null = nu
       browser: {
         userId: "person",
         key: async () => state.key,
-        prove: async () => ({ proof: true, key: state.key }),
+        prove: async () => (state.key === null ? {} : { proof: true, key: state.key }),
         standing,
         ended: () => {
           state.ended++;
@@ -305,7 +306,7 @@ it("ZV-LISTDOWN: A failed or timed out browser list leaves the unnamed session u
   }
 });
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | const check = visible ? null : browserToCheck(standing(), heldKey); → const check = null;
+// witness: packages/client-runtime/src/zerops/hq/client.ts | const check = visible ? null : browserToCheck(before, heldKey); → const check = null;
 it("ZV-RELOADDOUBT: A kept unnamed session of a doubted browser is checked before it shows its key", async () => {
   const p = page(doubted, old);
   const api = p.load();
@@ -355,8 +356,8 @@ it("ZV-NATURALEND: A known browser proves itself directly after natural expiry a
   expect(expired.ended).toBe(0);
 });
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | if (session !== held) return; → if (session === null) return;
-it("ZV-STALEPROOF: A late proof cannot replace the session opened after a socket closed", async () => {
+// witness: packages/client-runtime/src/zerops/hq/client.ts | if (late) void send( → if (!late) void send(
+it("ZV-STALEPROOF: A late proof cannot replace the session opened after a socket closed and withdraws the browser it made", async () => {
   const p = page(known, old);
   const answer = Promise.withResolvers<Response>();
   const door = p.door;
@@ -366,6 +367,11 @@ it("ZV-STALEPROOF: A late proof cannot replace the session opened after a socket
   await api.openScopeSocket(listen, signal);
   await api.structure();
   expect(p.doors).toHaveLength(1);
+  const withdrawn: string[] = [];
+  p.press = async (init) => {
+    withdrawn.push(init.method + " " + new Headers(init.headers).get("Authorization"));
+    return new Response(null, { status: 204 });
+  };
   p.close();
   await api.structure();
   const replacement = p.kept();
@@ -373,11 +379,12 @@ it("ZV-STALEPROOF: A late proof cannot replace the session opened after a socket
     Response.json({
       session: "late",
       expiresAt: "1970-01-01T01:00:00Z",
-      browser: { id: "other", known: true },
+      browser: { id: "phone", known: true },
     }),
   );
   await api.structure();
   await api.structure();
+  expect(withdrawn).toEqual(["DELETE Bearer late"]);
   expect(p.kept() === replacement).toBe(true);
   expect(p.standing()).toEqual(known);
 });
@@ -488,6 +495,35 @@ it("ZV-BROWSERPROOF: Confirm and sign out renew an unproven session once and a s
       expect(calls).toEqual([true, true]);
     }
   }
+});
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | saved.id === id && key === saved.key → key === saved.key
+it("ZV-TABKEY: A kept session of the browser before a new key proves itself though another tab already did", async () => {
+  const p = page(known, { ...old, browserId: known.id });
+  p.key = "new";
+  p.beforeRead = async () => p.stand({ id: "phone", known: false, key: "new", at: 2 });
+  p.list = async () => Response.json({ known: false, browsers: [{ id: "phone" }] });
+  p.door = async (token) => replacement(token);
+  const api = p.load();
+  await api.structure();
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(p.doors).toEqual([
+    [true, false],
+    [true, true],
+  ]);
+  expect(api.thisBrowser()?.id).toBe("phone");
+  expect(p.ended).toBe(0);
+});
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | if (list === "unread" || !heldKey) return answer; → if (list === "unread") return answer;
+it("ZV-KEYSTALL: A browser whose key does not come stays in unnamed and keeps its doubt", async () => {
+  const p = page(doubted);
+  p.key = null;
+  const api = p.load();
+  await api.structure();
+  expect(p.doors).toEqual([[false, false]]);
+  expect(p.standing()).toEqual(doubted);
+  expect(p.ended).toBe(0);
 });
 
 // witness: packages/client-runtime/src/zerops/hq/browserStanding.ts | known < 100 → known <= 100

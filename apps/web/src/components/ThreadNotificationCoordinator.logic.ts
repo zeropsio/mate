@@ -294,11 +294,31 @@ export function holdFrontWindow() {
 type BrowserQuestion = { id: string; code: string; name: string | undefined };
 type BrowserAlerts = { desktop: boolean; alerts: boolean; push: boolean; foreground: boolean };
 
+const RUNG = "mate:browser-questions-rung";
+
+function readRung(memory: () => Pick<Storage, "getItem">): readonly string[] {
+  try {
+    return (memory().getItem(RUNG) ?? "").split(" ").filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function keepRung(memory: () => Pick<Storage, "setItem">, seen: ReadonlySet<string>) {
+  try {
+    memory().setItem(RUNG, [...seen].slice(-50).join(" "));
+  } catch {
+    // Without storage a reload may ring once more.
+  }
+}
+
 export function browserNotifications(
   show: (words: Ring, click: () => void) => { close: () => void },
   focus: () => void,
+  /** The window's own memory: a reload while the question stands does not ring it again. */
+  memory: () => Pick<Storage, "getItem" | "setItem">,
 ) {
-  const seen = new Set<string>();
+  const seen = new Set(readRung(memory));
   const open = new Map<string, () => void>();
   return (
     questions: readonly BrowserQuestion[],
@@ -314,6 +334,7 @@ export function browserNotifications(
     for (const { id, name, code } of questions) {
       if (seen.has(id)) continue;
       seen.add(id);
+      keepRung(memory, seen);
       if (!enabled) continue;
       const words = browserRing(id, name, code);
       const done = Promise.withResolvers<void>();

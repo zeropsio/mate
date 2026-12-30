@@ -223,7 +223,7 @@ it("ZV-WINDOWKEY: A refused open, a clone failure or an aborted write leaves a w
   }
 });
 
-// witness: packages/client-runtime/src/zerops/hq/browserStanding.ts | kept && kept.at > seenAt → false && kept
+// witness: packages/client-runtime/src/zerops/hq/browserStanding.ts | kept.at > seenAt && → false &&
 it("ZV-TABSTANDING: A tab judges by the standing another tab of the browser got later, and one it forgot stays forgotten", () => {
   const kept = new Map<string, string>();
   const shared = {
@@ -235,6 +235,9 @@ it("ZV-TABSTANDING: A tab judges by the standing another tab of the browser got 
   slept.keep({ id: "before", known: true, key: "key", at: 1 });
   used.keep({ id: "after", known: false, key: "key", at: 2 });
   expect(slept.read()?.id).toBe("after");
+  used.keep({ id: "window", known: false, key: "another", at: 3 });
+  expect(slept.read()?.id).toBe("after");
+  used.keep({ id: "after", known: false, key: "key", at: 2 });
   slept.forget();
   expect(slept.read()).toBeNull();
 });

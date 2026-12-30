@@ -2438,7 +2438,7 @@ export function makeHqApi(input: {
     if (changed) for (const listener of listeners) listener();
   };
   let needsProof = false;
-  let restoredKey: Promise<string | null> | undefined;
+  let restored: { readonly id: string; readonly key: Promise<string | null> } | undefined;
 
   /** The session the account kept, presented before any sign-in; null when it keeps none. */
   const restore = (): Promise<string> | null => {
@@ -2447,7 +2447,8 @@ export function makeHqApi(input: {
     expiresAtMs = kept.expiresAtMs;
     needsProof = browser !== undefined;
     session = Promise.resolve(kept.token);
-    restoredKey = kept.browserId && kept.browserId === standing()?.id ? browser?.key() : undefined;
+    const id = kept.browserId;
+    restored = browser && id && id === standing()?.id ? { id, key: browser.key() } : undefined;
     return session;
   };
 
@@ -2552,8 +2553,9 @@ export function makeHqApi(input: {
       end();
       throw hqAccountChanged();
     }
-    if (list === "unread") return answer;
-    const verdict = missingBrowser(check, list.browsers, heldKey ?? null, now());
+    // Without its key in time the page knows no verdict: it stays in unnamed and asks again on the next load.
+    if (list === "unread" || !heldKey) return answer;
+    const verdict = missingBrowser(check, list.browsers, heldKey, now());
     if (verdict === "ended") {
       end();
       return signedOut();
@@ -2597,11 +2599,16 @@ export function makeHqApi(input: {
     if (pending) return pending;
     needsProof = false;
     // An unnamed session shows no key before HQ's list says this browser was not signed out.
-    const check = visible ? null : browserToCheck(standing(), heldKey);
+    const before = standing();
+    const check = visible ? null : browserToCheck(before, heldKey);
     const renewing = enterDoor(token, check !== null)
       .then((answer) => (check === null ? answer : checked(answer, check)))
       .then((answer) => {
-        if (session !== held) return;
+        if (session !== held) {
+          const late = replacementWithdrawal(before, answer, answer.proofKey, now(), origin);
+          if (late) void send(input.fetch, late.url, late.init).catch(() => undefined);
+          return;
+        }
         remember(answer);
         if (answer.session !== token) {
           session = Promise.resolve(answer.session);
@@ -2624,11 +2631,12 @@ export function makeHqApi(input: {
     unproven.delete(held);
     if (session !== held || !needsProof) return;
     needsProof = false;
-    if (!restoredKey) return void renew(held, token);
-    void restoredKey.then((key) => {
+    if (!restored) return void renew(held, token);
+    const { id } = restored;
+    void restored.key.then((key) => {
       if (session !== held || visible || renewals.has(held)) return;
       const saved = standing();
-      if (saved && key === saved.key) {
+      if (saved && saved.id === id && key === saved.key) {
         show(saved);
       } else void renew(held, token, key);
     });

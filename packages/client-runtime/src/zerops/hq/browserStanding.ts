@@ -51,10 +51,10 @@ export function readStanding(
 export function browserStanding(storage: KeptSessionStorage, address: string) {
   let current: BrowserStanding | null = null;
   let seenAt = -Infinity;
-  /** Another tab's later answer replaces this one's; without storage this page's own stays. */
+  /** A later answer for the same key, another tab's, replaces this one; without storage this page's own stays. */
   const read = () => {
     const kept = readStanding(storage, address);
-    if (kept && kept.at > seenAt) {
+    if (kept && kept.at > seenAt && (!current || kept.key === current.key)) {
       current = kept;
       seenAt = kept.at;
     }
@@ -117,7 +117,7 @@ export function replacementWithdrawal(
     standing.key !== key ||
     !id ||
     standing.id === id ||
-    now - standing.at >= 60 * DAY_MS
+    now - standing.at >= 59 * DAY_MS
   )
     return null;
   return {

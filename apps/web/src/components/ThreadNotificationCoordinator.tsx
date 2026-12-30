@@ -384,7 +384,12 @@ function useBrowserNotifications(alerts: boolean, push: boolean) {
   const { questions } = useNewBrowsers();
   const desktop = typeof window !== "undefined" && window.desktopBridge !== undefined;
   const watch = useMemo(
-    () => browserNotifications(showBrowserNotification, () => window.focus()),
+    () =>
+      browserNotifications(
+        showBrowserNotification,
+        () => window.focus(),
+        () => window.sessionStorage,
+      ),
     [],
   );
   useEffect(() => {
