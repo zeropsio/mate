@@ -87,8 +87,7 @@ export interface StageSheetModel {
 
 const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING = "The project has no setup files for a Stage yet: ask the Mate to add them.";
-export const SETUP_UNREADABLE =
-  "Mate can't read the setup files right now. It tries again by itself.";
+export const SETUP_UNREADABLE = "Mate can't read the setup files right now.";
 export const SETUP_TOO_LARGE =
   "The project's setup files are too large for Mate to read. Its Mate can make them smaller.";
 /** HQ refused the press because the files moved: the sheet now draws the ones it answered with. */

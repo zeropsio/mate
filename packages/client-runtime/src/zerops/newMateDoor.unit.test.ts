@@ -52,6 +52,15 @@ it("ZV23: A project whose recipe cannot be read takes no Mate, not even its firs
   });
 });
 
+// witness: packages/client-runtime/src/zerops/newMateDoor.ts | setup files can't be read right now. → setup files can't be read right now. Mate tries again by itself.
+it("ZV-RECIPE-UNREADABLE: When setup files cannot be read, New Mate offers Try again without promising an automatic retry; breaks: a person waits for a retry that may never happen", () => {
+  for (const mates of [[CLEO], []])
+    expect(newMateDoor({ ...doorInput, recipe: "unreadable", mates })).toMatchObject({
+      reason: expect.not.stringMatching(/by itself|automatically/i),
+      action: { kind: "retry", label: "Try again" },
+    });
+});
+
 // witness: packages/client-runtime/src/zerops/newMateDoor.ts | too large for Mate to read. → out of reach.
 it("ZV-RECIPE-TOO-LARGE: A project whose setup files are too large to read says so and offers no second try, even for its first Mate; breaks: Try again is offered for a read that ends the same way every time", () => {
   for (const mates of [[CLEO], []])

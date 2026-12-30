@@ -102,7 +102,7 @@ export function newMateDoor(input: {
     case "unreadable":
       return {
         kind: "closed",
-        reason: `${crewPossessive(groupName)} setup files can't be read right now. Mate tries again by itself.`,
+        reason: `${crewPossessive(groupName)} setup files can't be read right now.`,
         action: { kind: "retry", label: "Try again", busy: input.rereading },
       };
     case "too_large":

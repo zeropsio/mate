@@ -164,7 +164,7 @@ export const STAGE_HOLDS_SAID = {
   otherStage: "Waits until Stage 2 is up.",
   otherSetup: "Waits for another change on this project to finish.",
   setupMissing: "The project has no setup files for a Stage yet: ask the Mate to add them.",
-  unreadable: "Mate can't read the setup files right now. It tries again by itself.",
+  unreadable: "Mate can't read the setup files right now.",
   tooLarge:
     "The project's setup files are too large for Mate to read. Its Mate can make them smaller.",
   moved: "The setup files changed. Here is what the Stage gets now.",

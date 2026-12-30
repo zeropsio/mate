@@ -137,7 +137,7 @@ it("CDS-STAGE-WHY-UNREAD: Add a Stage says whether the setup files are being rea
   });
   expect(holds).toEqual([
     ["Reading how the project runs…", true],
-    ["Mate can't read the setup files right now. It tries again by itself.", true],
+    ["Mate can't read the setup files right now.", true],
     [
       "The project's setup files are too large for Mate to read. Its Mate can make them smaller.",
       true,
