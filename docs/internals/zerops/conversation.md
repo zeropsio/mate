@@ -19,6 +19,11 @@ where a test sentence names that row, and updates the row in the same commit.
 
 ## Rules, newest first
 
+- What a person drew on a picture goes with it: an upload belongs to the file it was made of, so a
+  picture edited in another tab uploads again; one edited after Send, or back in the composer after
+  a refusal, stays there; one left before its copy was made gets it from the next composer.
+  _Why:_ The agent got the picture without the marks, or the marks were cleared with what was sent.
+  _Held by:_ CDS-OTHERTAB-PICTURE, CS-EDITED-WHILE-UPLOADING, RP-WORDS-TAKENUP, CP-LEFTPREPARING.
 - A slash command reaches the agent alone: the brief for an agent that takes over and a note of lost
   work wait for the message after it (`hearsWhere`). _Why:_ words before it make it ordinary words,
   so Compact context after a switch started work. _Held by:_ ED-COMMAND-BRIEF, ED-COMMAND-NOTE.

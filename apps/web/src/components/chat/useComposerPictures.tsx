@@ -177,6 +177,9 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
   const decoding = useRef(new Map<string, Promise<ImageBitmap>>());
   const tokens = useRef(new Map<string, number>());
   const timers = useRef(new Map<string, number>());
+  // The token of the copy being made of each picture.
+  const copying = useRef(new Map<string, number>());
+  const mounted = useRef(true);
   // The draft each picture belongs to: its copy lands there and it leaves
   // from there, whichever Mate is on screen by then.
   const owners = useRef(new Map<string, DraftTarget>());
@@ -336,6 +339,7 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
         settleCopy(id);
         return;
       }
+      copying.current.set(id, token);
       let copy: Awaited<ReturnType<typeof fitPictureCopy<Blob>>>;
       try {
         const size = { width: picture.sourceWidth, height: picture.sourceHeight };
@@ -368,10 +372,13 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
           crop?.close();
         }
       } catch {
-        if (tokens.current.get(id) !== token) return;
+        // Leaving the composer lets its bitmaps go: the next one on this draft makes the copy.
+        if (tokens.current.get(id) !== token || !mounted.current) return;
         settleCopy(id);
         latest.current.onError(`'${source.name}' could not be prepared, so it goes as it was.`);
         return;
+      } finally {
+        if (copying.current.get(id) === token) copying.current.delete(id);
       }
       const now = imageOf(id);
       if (
@@ -702,6 +709,15 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
     }
   }, [decode, input.draftTarget, input.images, makeCopy, updateImage]);
 
+  // A picture left before its copy was made waits in its draft for the composer that opens it next.
+  useEffect(() => {
+    for (const { id, picture } of input.images) {
+      if (!picture?.preparing || timers.current.has(id)) continue;
+      const copy = copying.current.get(id);
+      if (copy === undefined || copy !== tokens.current.get(id)) void makeCopy(id);
+    }
+  }, [input.images, makeCopy]);
+
   // What a picture held goes when it leaves its own draft, whichever draft is
   // on screen: another Mate's coming into view is no picture leaving.
   useEffect(() => {
@@ -720,14 +736,16 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
     return useComposerDraftStore.subscribe(forgetGone);
   }, [supersede, targetOf]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       for (const timer of timers.current.values()) window.clearTimeout(timer);
+      timers.current.clear();
       for (const bitmap of bitmaps.current.values()) bitmap.close();
       bitmaps.current.clear();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const sync = useCallback(
     (pictureIds: ReadonlyArray<string>, prompt: string): string | null => {
