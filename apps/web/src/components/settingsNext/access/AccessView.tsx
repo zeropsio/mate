@@ -5,8 +5,8 @@ import type {
   ProjectPerson,
 } from "@t3tools/client-runtime/zerops/projectPeople";
 import { Link } from "@tanstack/react-router";
-import { PlusIcon, SearchIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ChevronLeftIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { AccessOperationRow } from "~/components/settings/AccessOperationRow";
 import { Button } from "~/components/ui/button";
@@ -65,7 +65,8 @@ interface GrantActions {
  * presses, then everybody once, as chips that say something only where a person reaches less or
  * more than the rest (`accessEveryone`), invitations with their state. A chip opens what that
  * person has on each place and, for who may change it, the same menu and writes a place's own
- * people have. A view of `projectAccess`: presses arrive only where HQ offers them.
+ * people have. For who may add people, a quiet Add after the chips opens the members who reach none
+ * of the project, each picked into the same card. A view of `projectAccess`: presses arrive only where HQ offers them.
  */
 export function AccessView({
   access,
@@ -184,7 +185,11 @@ function AccessRequests({
   );
 }
 
-/** Everybody, each once, with the find field over a long list and what a change of theirs said. */
+/**
+ * Everybody, each once, with the find field over a long list and what a change of theirs said. For
+ * who may add people, a quiet Add after them opens the members who reach none of the project; the
+ * find field finds those too, after the others.
+ */
 function Everyone({
   people,
   actions,
@@ -196,19 +201,26 @@ function Everyone({
 }) {
   const everyone = useMemo(() => accessEveryone(people), [people]);
   const [query, setQuery] = useState("");
-  const shown = everyone.filter(({ person }) => findsPerson(person, query));
-  // Two people of one name are told apart by their e-mail.
-  const namesakes = new Set(
-    everyone
-      .map(({ person }) => person.name)
-      .filter((name, index, names) => names.indexOf(name) !== index),
+  const linked = people.places.some(({ view }) => view.kind === "people" && view.invite);
+  const inside = everyone.filter(({ person }) => person !== null);
+  // Only who may add people is shown whom they could add.
+  const outside =
+    linked && actions !== undefined ? everyone.filter(({ person }) => person === null) : [];
+  const finding = query.trim() !== "";
+  const shown = (finding ? [...inside, ...outside] : inside).filter(({ face }) =>
+    findsPerson(face, query),
   );
+  // Two people of one name are told apart by their e-mail.
+  const names = everyone.map(({ face }) => face.name);
+  const namesakes = new Set(names.filter((name, index) => names.indexOf(name) !== index));
+  const labelOf = ({ face }: AccessEveryone) =>
+    namesakes.has(face.name) && face.email !== null ? face.email : face.name;
   // What a refusal said, by the person and the place it was about.
   const said = Object.entries(actions?.troubles ?? {}).flatMap(([key, line]) => {
     const place = people.places.find(({ projectId }) => key.startsWith(`${projectId}:`));
     if (place === undefined) return [];
     const who = key.slice(place.projectId.length + 1);
-    const person = everyone.find((one) => one.key === who)?.person.name;
+    const person = everyone.find((one) => one.key === who)?.face.name;
     return [
       {
         key,
@@ -216,43 +228,37 @@ function Everyone({
       },
     ];
   });
-  const linked = people.places.some(({ view }) => view.kind === "people" && view.invite);
+  const card = (one: AccessEveryone) => (
+    <PersonCard
+      actions={actions}
+      busy={activeChanges.has(one.face.userId)}
+      everyone={one}
+      linked={linked}
+    />
+  );
   return (
     <div className="grid min-w-0 gap-4">
-      {everyone.length < FIND_FROM ? null : (
-        <InputGroup>
-          <InputGroupAddon>
-            <SearchIcon />
-          </InputGroupAddon>
-          <InputGroupInput
-            aria-label="Find a person"
-            onChange={(event) => setQuery(event.currentTarget.value)}
-            placeholder="Find a person"
-            type="search"
-            value={query}
-          />
-        </InputGroup>
-      )}
-      {shown.length === 0 ? (
+      {inside.length < FIND_FROM ? null : <FindPerson onChange={setQuery} value={query} />}
+      {shown.length === 0 && (finding || outside.length === 0) ? (
         <Text render={<p />} variant="description">
-          {query.trim() === "" ? "Nobody has access yet." : `Nobody matches “${query.trim()}”.`}
+          {finding ? `Nobody matches “${query.trim()}”.` : "Nobody has access yet."}
         </Text>
       ) : (
         <ul aria-label="Who has access" className="m-0 flex list-none flex-wrap gap-2 p-0">
           {shown.map((one) => (
             <PersonChip
-              actions={actions}
-              busy={activeChanges.has(one.person.userId)}
+              busy={activeChanges.has(one.face.userId)}
+              card={card(one)}
               everyone={one}
               key={one.key}
-              label={
-                namesakes.has(one.person.name) && one.person.email !== null
-                  ? one.person.email
-                  : one.person.name
-              }
-              linked={linked}
+              label={labelOf(one)}
             />
           ))}
+          {outside.length === 0 || finding ? null : (
+            <li className="flex">
+              <AddPerson card={card} everyone={everyone} labelOf={labelOf} outside={outside} />
+            </li>
+          )}
         </ul>
       )}
       {said.map(({ key, line }) => (
@@ -262,32 +268,54 @@ function Everyone({
   );
 }
 
-/** One person: their face, name and what sets them apart; pressed, what they reach on each place. */
+function FindPerson({
+  value,
+  onChange,
+}: {
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}) {
+  return (
+    <InputGroup>
+      <InputGroupAddon>
+        <SearchIcon />
+      </InputGroupAddon>
+      <InputGroupInput
+        aria-label="Find a person"
+        onChange={(event) => onChange(event.currentTarget.value)}
+        placeholder="Find a person"
+        type="search"
+        value={value}
+      />
+    </InputGroup>
+  );
+}
+
+/** One person: their face, name and what sets them apart; pressed, their card. */
 function PersonChip({
-  everyone: { person, places, note },
+  everyone: { face, person, note },
   label,
   busy,
-  linked,
-  actions,
+  card,
 }: {
   readonly everyone: AccessEveryone;
   readonly label: string;
-  /** HQ is changing their access: their menus are held. */
+  /** HQ is changing their access. */
   readonly busy: boolean;
-  /** Their own Team page opens from here. */
-  readonly linked: boolean;
-  readonly actions: GrantActions | undefined;
+  readonly card: ReactNode;
 }) {
-  const word = busy ? "Saving…" : person.pending ? "Invited" : note;
+  const word = busy ? "Saving…" : person !== null && face.pending ? "Invited" : note;
   return (
-    // An invitation is a person not here yet: drawn faint.
-    <li className={cn("flex min-w-0 max-w-full", person.pending && "opacity-70")}>
+    // An invitation, or somebody who reaches none of it, is drawn faint.
+    <li
+      className={cn("flex min-w-0 max-w-full", (face.pending || person === null) && "opacity-70")}
+    >
       <Popover>
         <PopoverTrigger
           render={<Button className="max-w-full" shape="round" size="bar" variant="secondary" />}
         >
           <span className="-ms-2 flex">
-            <PersonAvatar name={person.name} picture={person.avatarUrl} size={24} />
+            <PersonAvatar name={face.name} picture={face.avatarUrl} size={24} />
           </span>
           <span className="truncate" data-part="name">
             {label}
@@ -299,38 +327,156 @@ function PersonChip({
           )}
         </PopoverTrigger>
         <PopoverPopup align="start" padding="compact" width="lg">
-          <div className="grid gap-2">
-            <div className="flex items-start gap-3 px-1">
-              <PersonAvatar name={person.name} picture={person.avatarUrl} size={32} />
-              <HoverCard person={person} />
-            </div>
-            <ul aria-label={`What ${person.name} reaches`} className="m-0 grid list-none p-0">
-              {places.map((place) => (
-                <PlaceLevel
-                  actions={actions}
-                  busy={busy}
-                  key={place.projectId}
-                  name={person.name}
-                  place={place}
-                />
-              ))}
-            </ul>
-            {linked ? (
-              <Button
-                className="justify-self-start"
-                render={
-                  <Link params={{ clientUserId: person.key }} to="/settings/team/$clientUserId" />
-                }
-                size="sm"
-                variant="ghost"
-              >
-                Open {person.name}’s page
-              </Button>
-            ) : null}
-          </div>
+          {card}
         </PopoverPopup>
       </Popover>
     </li>
+  );
+}
+
+/** Who a person is and their level on each place, with the menus and adding of who may change it. */
+function PersonCard({
+  everyone: { key, face, person, places },
+  busy,
+  linked,
+  actions,
+}: {
+  readonly everyone: AccessEveryone;
+  /** HQ is changing their access: their menus are held. */
+  readonly busy: boolean;
+  /** Their own Team page opens from here. */
+  readonly linked: boolean;
+  readonly actions: GrantActions | undefined;
+}) {
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-start gap-3 px-1">
+        <PersonAvatar name={face.name} picture={face.avatarUrl} size={32} />
+        {person === null ? (
+          <div className="grid min-w-0 gap-0.5">
+            <Text render={<span />} variant="heading">
+              {face.name}
+            </Text>
+            {face.email === null || face.email === face.name ? null : (
+              <Text render={<span />} variant="note">
+                {face.email}
+              </Text>
+            )}
+            <Text render={<span />} variant="note">
+              {face.pending ? `${face.role}, invited` : face.role}
+            </Text>
+          </div>
+        ) : (
+          <HoverCard person={person} />
+        )}
+      </div>
+      <ul aria-label={`What ${face.name} reaches`} className="m-0 grid list-none p-0">
+        {places.map((place) => (
+          <PlaceLevel
+            actions={actions}
+            busy={busy}
+            key={place.projectId}
+            name={face.name}
+            place={place}
+          />
+        ))}
+      </ul>
+      {linked ? (
+        <Button
+          className="justify-self-start"
+          render={<Link params={{ clientUserId: key }} to="/settings/team/$clientUserId" />}
+          size="sm"
+          variant="ghost"
+        >
+          Open {face.name}’s page
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * After the chips: the members who reach none of the project, a find field over a long list;
+ * picking one opens the card their chip would, where access is given place by place.
+ */
+function AddPerson({
+  outside,
+  everyone,
+  labelOf,
+  card,
+}: {
+  readonly outside: ReadonlyArray<AccessEveryone>;
+  /** Everybody: a person picked stays shown once they are given access. */
+  readonly everyone: ReadonlyArray<AccessEveryone>;
+  readonly labelOf: (one: AccessEveryone) => string;
+  readonly card: (one: AccessEveryone) => ReactNode;
+}) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const shown = outside.filter(({ face }) => findsPerson(face, query));
+  const one = picked === null ? undefined : everyone.find(({ key }) => key === picked);
+  return (
+    <Popover
+      onOpenChange={(open) => {
+        if (open) return;
+        setPicked(null);
+        setQuery("");
+      }}
+    >
+      <PopoverTrigger
+        aria-label="Give someone in the organization access"
+        render={<Button shape="round" size="bar" variant="ghost" />}
+      >
+        <PlusIcon aria-hidden="true" />
+        Add
+      </PopoverTrigger>
+      <PopoverPopup align="start" padding="compact" width="lg">
+        {one === undefined ? (
+          <div className="grid gap-2">
+            {outside.length < FIND_FROM ? null : <FindPerson onChange={setQuery} value={query} />}
+            {shown.length === 0 ? (
+              <Text className="px-1" render={<p />} variant="description">
+                {`Nobody matches “${query.trim()}”.`}
+              </Text>
+            ) : (
+              <ul aria-label="Members without access" className="m-0 grid list-none p-0">
+                {shown.map((other) => (
+                  <li key={other.key}>
+                    <Row
+                      lead={
+                        <PersonAvatar
+                          name={other.face.name}
+                          picture={other.face.avatarUrl}
+                          size={24}
+                        />
+                      }
+                      line={other.face.pending ? `${other.face.role}, invited` : other.face.role}
+                      onPress={() => setPicked(other.key)}
+                      pressable
+                      size="sm"
+                      title={labelOf(other)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <div className="grid gap-1">
+            <Button
+              className="justify-self-start"
+              onClick={() => setPicked(null)}
+              size="sm"
+              variant="ghost"
+            >
+              <ChevronLeftIcon aria-hidden="true" />
+              Everyone without access
+            </Button>
+            {card(one)}
+          </div>
+        )}
+      </PopoverPopup>
+    </Popover>
   );
 }
 

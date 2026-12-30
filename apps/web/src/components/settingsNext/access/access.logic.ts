@@ -3,6 +3,7 @@ import {
   BADGE_WORDS,
   type AccessCandidate,
   type ChipLevel,
+  type PersonFace,
   type ProjectPerson,
 } from "@t3tools/client-runtime/zerops/projectPeople";
 
@@ -24,18 +25,26 @@ export interface PlaceReach {
   readonly candidate: AccessCandidate | undefined;
 }
 
+/** Who a person on the access page is: a member, joined or invited. */
+export type AccessFace = PersonFace & { readonly pending: boolean };
+
 /** A person once on the access page, with what they reach on each place. */
 export interface AccessEveryone {
+  /** Their membership id. */
   readonly key: string;
-  /** Who they are, as their first place's chip says it. */
-  readonly person: ProjectPerson;
+  readonly face: AccessFace;
+  /** Their first place's chip; `null` for a member who reaches none of the project. */
+  readonly person: ProjectPerson | null;
   readonly places: ReadonlyArray<PlaceReach>;
   /**
    * Where they reach less or more than the rest, in a few words ("Not Production", "Only Stage,
-   * Mira", "Edit"); `null` where they reach what everybody does.
+   * Mira", "Edit", "No access"); `null` where they reach what everybody does.
    */
   readonly note: string | null;
 }
+
+/** What a member who reaches none of the project's places is said to have. */
+const NO_ACCESS = "No access";
 
 /** Their levels on the places they see; a project hidden from them is not reached. */
 const reachedOf = (places: ReadonlyArray<PlaceReach>) =>
@@ -99,7 +108,8 @@ function levelWords(
 /**
  * Everybody who reaches one of the project's places, each once: who they are, what they have on each
  * place, and where that differs from the rest. The reader first, then everyone joined by name,
- * then invitations.
+ * then invitations; then the members who reach none of it, each once (`person` `null`), whom
+ * access can be given.
  */
 export function accessEveryone(people: People): ReadonlyArray<AccessEveryone> {
   const byKey = new Map<string, ProjectPerson>();
@@ -122,7 +132,13 @@ export function accessEveryone(people: People): ReadonlyArray<AccessEveryone> {
     }));
   const rows = [...byKey.values()].map((person) => ({ person, places: placesOf(person.key) }));
   const usual = usualLevel(rows.map(({ places }) => places));
-  return rows
+  const outside = new Map<string, AccessCandidate>();
+  for (const { view } of people.places)
+    if (view.kind === "people")
+      for (const candidate of view.candidates)
+        if (!byKey.has(candidate.clientUserId) && !outside.has(candidate.clientUserId))
+          outside.set(candidate.clientUserId, candidate);
+  const inside = rows
     .map(({ person, places }): AccessEveryone => {
       const reached = reachedOf(places);
       const note = [
@@ -132,18 +148,34 @@ export function accessEveryone(people: People): ReadonlyArray<AccessEveryone> {
           readable,
         ),
       ].filter((part) => part !== undefined);
-      return { key: person.key, person, places, note: note.length === 0 ? null : note.join(" · ") };
+      return {
+        key: person.key,
+        face: person,
+        person,
+        places,
+        note: note.length === 0 ? null : note.join(" · "),
+      };
     })
     .toSorted(
       (a, b) =>
-        Number(b.person.you) - Number(a.person.you) ||
-        Number(a.person.pending) - Number(b.person.pending) ||
-        a.person.name.localeCompare(b.person.name),
+        Number(b.person?.you === true) - Number(a.person?.you === true) ||
+        Number(a.face.pending) - Number(b.face.pending) ||
+        a.face.name.localeCompare(b.face.name),
     );
+  const others = [...outside.values()]
+    .toSorted((a, b) => a.name.localeCompare(b.name))
+    .map((candidate): AccessEveryone => ({
+      key: candidate.clientUserId,
+      face: candidate,
+      person: null,
+      places: placesOf(candidate.clientUserId),
+      note: NO_ACCESS,
+    }));
+  return [...inside, ...others];
 }
 
 /** Whether a person matches what was typed in the find field: their name or e-mail, any case. */
-export const findsPerson = (person: ProjectPerson, query: string) => {
+export const findsPerson = (person: PersonFace, query: string) => {
   const needle = query.trim().toLocaleLowerCase();
   return (
     needle === "" ||
