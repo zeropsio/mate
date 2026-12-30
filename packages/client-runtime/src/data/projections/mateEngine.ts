@@ -2990,7 +2990,27 @@ export const engineRows: Projection<string, ReadonlyArray<ConversationRow>> = {
 const observed = (read: ProjectionReads, conversationKey: EngineConversationKey): boolean =>
   read.demanded(engineConversationScopes(conversationKey).conversation);
 
-/** The turn of each conversation of a Mate the account holds, by conversation id. */
+/** The turn of one conversation the account holds, or null while it observes none of its records. */
+export const engineHeldTurn: Projection<EngineConversationKey, HeldTurn | null> = {
+  name: "engineHeldTurn",
+  keyOf: engineConversationId,
+  equals: sameValue,
+  derive: (read, at) => {
+    if (!observed(read, at)) return null;
+    const conversationKey = engineConversationId(at);
+    const conversation = read.fact("mateEngineConversation", conversationKey);
+    if (conversation.kind !== "known") return null;
+    return {
+      ...cardsOf(read, conversationKey, conversation.value.header).turn,
+      archived: conversation.value.header.archived === true,
+    };
+  },
+};
+
+/**
+ * The turn of each conversation of a Mate the account holds, by conversation id. Each is read
+ * apart: a busy conversation's items derive no other's cards.
+ */
 export const engineHeldTurns: Projection<string, Readonly<Record<string, HeldTurn>>> = {
   name: "engineHeldTurns",
   keyOf: (environmentId) => environmentId,
@@ -3000,15 +3020,9 @@ export const engineHeldTurns: Projection<string, Readonly<Record<string, HeldTur
     for (const id of read.index("engineRowsOf", engineRowsKey(environmentId))) {
       const row = read.fact("mateEngineRow", id);
       if (row.kind !== "known") continue;
-      const at = { environmentId, conversationId: row.value.conversationId };
-      if (!observed(read, at)) continue;
-      const conversationKey = engineConversationId(at);
-      const conversation = read.fact("mateEngineConversation", conversationKey);
-      if (conversation.kind !== "known") continue;
-      turns[row.value.conversationId] = {
-        ...cardsOf(read, conversationKey, conversation.value.header).turn,
-        archived: conversation.value.header.archived === true,
-      };
+      const { conversationId } = row.value;
+      const turn = read.derived(engineHeldTurn, { environmentId, conversationId });
+      if (turn !== null) turns[conversationId] = turn;
     }
     return turns;
   },

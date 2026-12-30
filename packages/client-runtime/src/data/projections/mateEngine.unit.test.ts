@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import * as Option from "effect/Option";
+import { AtomRegistry } from "effect/reactivity";
 import type { ConversationRow, Item, Request, RunRecord } from "@t3tools/contracts";
 import {
   engineConversationId,
@@ -10,7 +11,7 @@ import {
 } from "../families/mateEngine.ts";
 import { emptyAccount, type AccountState, type Revision } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
-import { readsOfState } from "../store.ts";
+import { makeAccountStore, readsOfState } from "../store.ts";
 import {
   callItem,
   engineHeader,
@@ -22,6 +23,7 @@ import {
   workItem,
 } from "../__fixtures__/mateEngine.ts";
 import {
+  engineHeldTurns,
   engineRows,
   engineRunCards,
   engineSendStandingOf,
@@ -1823,4 +1825,82 @@ it("PJ-ANSWEREDBY: A question's answer carries the person who gave it, and names
     )?.activities.find((activity) => activity.kind === "user-input.resolved")?.payload;
   expect(answeredBy({ kind: "person", subject: "user-ben" })).toMatchObject({ by: "user-ben" });
   expect(answeredBy({ kind: "mate", projectId: "p" })).not.toHaveProperty("by");
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const turn = read.derived(engineHeldTurn, { environmentId, conversationId }); → const turn = engineHeldTurn.derive(read, { environmentId, conversationId });
+it("PJ-HELDAPART: A new turn in one held conversation leaves the turn of another as it was, never read again; breaks: each word of a busy conversation reads through every record of a long one held beside it", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const scopesOf = (conversationId: string) =>
+    Object.values(engineConversationScopes({ environmentId: ENV, conversationId }));
+  const deliver = (conversationId: string, rows: ReadonlyArray<Row>) =>
+    store.dispatch({
+      kind: "delivery",
+      via: "mate-direct",
+      scopes: [...scopesOf(conversationId), engineRowsScope(ENV)].map((scope) => ({
+        scope,
+        generation: 0,
+      })),
+      reset: false,
+      partial: true,
+      rows,
+      removals: [],
+    });
+  const runRow = (run: RunRecord): Row => ({
+    family: "mateEngineRun",
+    id: engineFactId(ENV, run.id),
+    value: { ...run, environmentId: ENV },
+    revision: revision(run.rev),
+  });
+  for (const conversationId of ["quiet", "busy"]) {
+    for (const scope of scopesOf(conversationId))
+      store.dispatch({
+        kind: "stream",
+        key: scope,
+        now: 0,
+        event: { kind: "demand", demanded: true },
+      });
+    deliver(conversationId, [
+      {
+        family: "mateEngineConversation",
+        id: engineConversationId({ environmentId: ENV, conversationId }),
+        value: {
+          environmentId: ENV,
+          header: engineHeader(conversationId, { latestRunId: engineRun(conversationId, 1).id }),
+          window: { oldestOrdinal: 1, earlier: false },
+        },
+        revision: revision(1),
+      },
+      {
+        family: "mateEngineRow",
+        id: engineFactId(ENV, conversationId),
+        value: { ...engineRow(ENV, conversationId), environmentId: ENV },
+        revision: revision(1),
+      },
+      runRow(engineRun(conversationId, 1)),
+    ]);
+  }
+  const atom = store.data.project(engineHeldTurns, ENV);
+  const stop = registry.mount(atom);
+  const before = registry.get(atom);
+  expect(Object.keys(before).toSorted()).toEqual(["busy", "quiet"]);
+  deliver("busy", [
+    {
+      family: "mateEngineConversation",
+      id: engineConversationId({ environmentId: ENV, conversationId: "busy" }),
+      value: {
+        environmentId: ENV,
+        header: engineHeader("busy", { latestRunId: engineRun("busy", 2).id }),
+        window: { oldestOrdinal: 1, earlier: false },
+      },
+      revision: revision(50),
+    },
+    runRow(engineRun("busy", 2)),
+  ]);
+  const after = registry.get(atom);
+  expect(after["busy"]).not.toEqual(before["busy"]);
+  expect(after["quiet"]).toBe(before["quiet"]);
+  stop();
+  store.close();
+  registry.dispose();
 });
