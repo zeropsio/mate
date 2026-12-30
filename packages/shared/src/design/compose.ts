@@ -3,6 +3,7 @@
  * The canvas, the picture an agent takes and every export use this one page, so they cannot differ.
  */
 import { html, serialize, type DefaultTreeAdapterTypes } from "parse5";
+import { pageMotionScript } from "./motion.ts";
 
 import type { NodeId } from "./model.ts";
 import {
@@ -121,6 +122,12 @@ export interface ComposeInput {
   };
   /** Put at the end of the body as its own script: the canvas's frame runtime. */
   readonly script?: string;
+  /**
+   * A canvas's page, which stands still once it has run in, until its host lets it move: its
+   * timers, frames and clock held by a prelude before its first script (`pageMotion`). Play, a
+   * shared page and an export move.
+   */
+  readonly held?: boolean;
   /** The theme of `theme.css` the page shows (`dark`); none shows the base. */
   readonly showTheme?: string | null;
   /** The value shown of each other axis the theme names (`{ brand: "kiln" }`); none: its base. */
@@ -609,6 +616,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     `<html${attributesText(htmlAttributes)}>`,
     "<head>",
     '<meta charset="utf-8">',
+    ...(input.held === true ? [`<script>${pageMotionScript()}</script>`] : []),
     `<meta name="viewport" content="${escapeAttribute(viewport)}">`,
     `<title>${escapeText(head_.title)}</title>`,
     ...(input.built === undefined

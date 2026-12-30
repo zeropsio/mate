@@ -9,6 +9,7 @@
  * `frameRuntime` is sent as its own source text: it must reference nothing outside itself.
  */
 import { deviceHeight } from "@t3tools/shared/design/format";
+import { MOTION_KEY, type MotionControl } from "@t3tools/shared/design/motion";
 import { choosesWhole } from "./fieldChoice";
 import { heardWords } from "./heardWords";
 import { newIn } from "./newIn";
@@ -119,7 +120,22 @@ function frameRuntime(
   wholeChosen: typeof choosesWhole,
   drawnAnew: typeof newIn,
   queueWalks: typeof walkQueue,
+  motionKey: string,
 ) {
+  // The page's own timers and clock stand still while it is held (`pageMotion`, first in its
+  // head); the runtime's never do: it answers the canvas while the page stands.
+  const motion = (window as unknown as Record<symbol, MotionControl | undefined>)[
+    Symbol.for(motionKey)
+  ];
+  const setTimeout = motion?.native.setTimeout ?? window.setTimeout.bind(window);
+  const clearTimeout = motion?.native.clearTimeout ?? window.clearTimeout.bind(window);
+  const requestAnimationFrame =
+    motion?.native.requestAnimationFrame ?? window.requestAnimationFrame.bind(window);
+  const cancelAnimationFrame =
+    motion?.native.cancelAnimationFrame ?? window.cancelAnimationFrame.bind(window);
+  const performance = {
+    now: motion?.native.now ?? window.performance.now.bind(window.performance),
+  };
   const own = document.currentScript;
   // Every message says which version of the screen's text the page was when it was sent.
   const post = (message: object) =>
@@ -186,10 +202,112 @@ function frameRuntime(
     "[data-mate-place-shown]{display:inline-block;min-width:32px;min-height:24px;outline:1px dashed #0077cc;outline-offset:-1px;border-radius:4px;background:rgb(0 119 204/0.06);vertical-align:middle}";
   document.head.append(hitStyle);
 
+  /** Held: it stands still until the canvas lets it move (`sleep`), once it has run in. */
   let asleep = false;
+  /** The canvas's word: the page moves (`sleep` false); until it says, it stands once run in. */
+  let mayMove = false;
+  /** How many of the page's own timers had run as it was let go (`MotionControl.ran`). */
+  let ranAtWake = motion?.ran() ?? 0;
+  /** What it held as it was held, played again as it is let go. */
+  const stood = new Set<Animation>();
+  const stoodVideos = new Set<HTMLVideoElement>();
+  /**
+   * Everything that moves for good stands where it is: an endless animation, a playing video. One
+   * that ends (an easing, a fade in) ends by itself: what stands is its settled look.
+   */
+  const standStill = () => {
+    for (const animation of document.getAnimations()) {
+      if (animation.playState !== "running") continue;
+      if (animation.effect?.getComputedTiming().endTime !== Infinity) continue;
+      animation.pause();
+      stood.add(animation);
+    }
+    for (const video of document.querySelectorAll("video")) {
+      if (video.paused || video.ended) continue;
+      video.pause();
+      stoodVideos.add(video);
+    }
+  };
+  // Held, an animation the page's styles start (its sheet built late, an element come in) stands
+  // as it starts.
+  document.addEventListener(
+    "animationstart",
+    () => {
+      if (asleep) standStill();
+    },
+    true,
+  );
+  const moveOn = () => {
+    for (const animation of stood) animation.play();
+    stood.clear();
+    for (const video of stoodVideos) void video.play().catch(() => undefined);
+    stoodVideos.clear();
+  };
+  /**
+   * A page runs in before it stands: from its load it runs free (what a timer or a frame lets in
+   * comes in), and after a change while held what the change starts runs (`MotionControl.admit`),
+   * until nothing of its own ran and no animation that ends was under way for `SETTLE_MS`, at most
+   * `RUN_IN_MS` after it began; a slider never settles and stands where it is then. A picture is
+   * taken once it has (`drawStill`).
+   */
+  const RUN_IN_MS = 2000;
+  const SETTLE_MS = 300;
+  const RUN_IN_LOOK_MS = 50;
+  let runIn: {
+    end: number;
+    quiet: number;
+    ran: number;
+    readonly change: boolean;
+    readonly done: () => void;
+  } | null = null;
+  let runInDone: Promise<void> = Promise.resolve();
+  const easingUnderWay = () =>
+    document.getAnimations().some((animation) => {
+      if (animation.playState !== "running") return false;
+      return animation.effect?.getComputedTiming().endTime !== Infinity;
+    });
+  const runInFor = (change: boolean) => {
+    const now = performance.now();
+    if (runIn) {
+      runIn.end = now + RUN_IN_MS;
+      runIn.quiet = now;
+      return;
+    }
+    let done = () => {};
+    runInDone = new Promise<void>((resolve) => (done = resolve));
+    runIn = { end: now + RUN_IN_MS, quiet: now, ran: motion?.ran() ?? 0, change, done };
+    if (change) motion?.admit();
+    setTimeout(lookRunIn, RUN_IN_LOOK_MS);
+  };
+  const endRunIn = () => {
+    const ended = runIn;
+    if (!ended) return;
+    runIn = null;
+    if (ended.change) motion?.close();
+    // Run in from its load, it stands now, unless the canvas lets it move.
+    if (!ended.change && !mayMove) {
+      asleep = true;
+      motion?.hold();
+    }
+    if (asleep) standStill();
+    void tellMoves();
+    ended.done();
+  };
+  const lookRunIn = () => {
+    if (!runIn) return;
+    const now = performance.now();
+    const ran = motion?.ran() ?? 0;
+    if (ran !== runIn.ran || easingUnderWay()) {
+      runIn.ran = ran;
+      runIn.quiet = now;
+    }
+    if (now - runIn.quiet >= SETTLE_MS || now >= runIn.end) endRunIn();
+    else setTimeout(lookRunIn, RUN_IN_LOOK_MS);
+  };
+  // A canvas's page (`pageMotion` before its scripts) runs in from its load.
+  if (motion) runInFor(false);
   /** The version of the screen's text this page now is (0: the page it loaded). */
   let version = 0;
-  let waiting: MorphMessage | null = null;
   let watched: string[] = [];
   let lastBoxes = "";
   let lastHeight = -1;
@@ -1301,6 +1419,8 @@ function frameRuntime(
     // frame out of view gets no animation frames, so this goes on a timer.
     setTimeout(() => {
       groundPage();
+      // Held, what the change starts runs in, and what moves for good stands then.
+      if (asleep) runInFor(true);
       post({ kind: "drawn" });
       // Its fonts came before it was drawn (\`morphWhenFonts\`): as tall as it stands.
       post({ kind: "laid", height: laidHeight() });
@@ -1898,7 +2018,7 @@ function frameRuntime(
     for (const [element, kept] of arranged) {
       if (moving.has(element) || kept.timer !== null) continue;
       (element as HTMLElement).style.setProperty("translate", "0px 0px", "important");
-      kept.timer = window.setTimeout(() => restoreArranged(element), 220);
+      kept.timer = setTimeout(() => restoreArranged(element), 220);
     }
     followFor(260);
   };
@@ -3625,6 +3745,8 @@ function frameRuntime(
     piece?: { x: number; y: number; width: number; height: number; scale: number },
   ) => {
     if (!drawsItself) return null;
+    // Its picture is of the page as it stands once it has run in.
+    await runInDone;
     if (frame) {
       const stands = (now: number, given: number) => Math.abs(now - given) < 1;
       await until(
@@ -3827,7 +3949,8 @@ function frameRuntime(
     const message = data.message;
     switch (message.kind) {
       case "morph":
-        if (asleep) waiting = { ...(message as unknown as MorphMessage), animate: false };
+        // Held, each write still shows, drawn without easing.
+        if (asleep) morphWhenFonts({ ...(message as unknown as MorphMessage), animate: false });
         // A press's look just set is painted first; its page, which holds the same values, comes
         // in after that paint.
         else if (pressedPainting) pressedPage = message as unknown as MorphMessage;
@@ -4047,18 +4170,32 @@ function frameRuntime(
         document.documentElement.toggleAttribute("data-mate-frames", message.on === true);
         break;
       case "sleep":
-        asleep = message.asleep === true;
-        // Nobody watches a walk out of view: its page stands whole by the time anybody looks.
-        if (asleep) settleWalk();
-        for (const animation of document.getAnimations()) {
-          if (asleep) animation.pause();
-          else animation.play();
+        mayMove = message.asleep !== true;
+        // Running in from its load: it stands as it ends, or moves on now if it may.
+        if (runIn && !runIn.change) {
+          if (mayMove) endRunIn();
+          break;
         }
-        if (!asleep && waiting) {
-          const next = waiting;
-          waiting = null;
-          morphWhenFonts(next);
+        if (asleep === !mayMove) break;
+        if (runIn) endRunIn();
+        asleep = !mayMove;
+        // A walk stands whole where it ends; the page stands where it is, and goes on from there.
+        if (asleep) {
+          settleWalk();
+          const animated = document
+            .getAnimations()
+            .some((animation) => animation.playState === "running");
+          standStill();
+          motion?.hold();
+          // It moved while it was let go: what it shows now is drawn anew, and pictured so.
+          if (animated || (motion?.ran() ?? 0) !== ranAtWake) post({ kind: "drawn" });
+        } else {
+          ranAtWake = motion?.ran() ?? 0;
+          moveOn();
+          motion?.release();
         }
+        // Whether it moves for good, as it is now: held, nothing does.
+        void tellMoves();
         break;
     }
   });
@@ -4207,4 +4344,4 @@ function frameRuntime(
 }
 
 /** The runtime as a page's script. */
-export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)}, ${pictures.picturesFirst.toString()}, ${pictures.classLook.toString()}, ${heardWords.toString()}, ${deviceHeight.toString()}, ${choosesWhole.toString()}, ${newIn.toString()}, ${walkQueue.toString()});`;
+export const FRAME_RUNTIME = `(${frameRuntime.toString()})(${JSON.stringify(FRAME_PROTOCOL)}, ${JSON.stringify(LOOK_PROPERTIES)}, ${pictures.picturesFirst.toString()}, ${pictures.classLook.toString()}, ${heardWords.toString()}, ${deviceHeight.toString()}, ${choosesWhole.toString()}, ${newIn.toString()}, ${walkQueue.toString()}, ${JSON.stringify(MOTION_KEY)});`;

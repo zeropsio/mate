@@ -1,6 +1,7 @@
 /**
- * Which screens' shaders move: a browser keeps only so many WebGL contexts at once, so at most
- * `LIVE_SCREENS` pages move, the ones largest on screen; every other page shows its still. Each
+ * Which screens' shaders move: only on a page that may move (`pagesMoving`), and as a browser keeps
+ * only so many WebGL contexts at once, at most `LIVE_SCREENS` pages, the ones largest on screen;
+ * every other page shows its still. Each
  * page is also told how many device pixels a CSS pixel takes as shown, so a far-out view draws few,
  * and a page out of view draws its still small. The page under the pointer is told where it is.
  * None moves while the canvas rests (`REST_MS`).
@@ -9,6 +10,8 @@ import type { ToPaint } from "@t3tools/shared/design/shaders/runtime";
 import { useEffect } from "react";
 
 import { screenBox, type DesignSessionStore } from "../designSession";
+import { pagesMovePreference } from "../designPreferences";
+import { pagesMoving } from "../stage/pageMoves";
 
 /** The most pages whose shaders move at once. */
 const LIVE_SCREENS = 12;
@@ -64,9 +67,10 @@ export function usePaintBudget(store: DesignSessionStore) {
         const bottom = Math.min(viewport.height, (box.y + box.height) * view.zoom + view.y);
         shown.push({ screen, area: Math.max(0, right - left) * Math.max(0, bottom - top) });
       }
+      const moves = pagesMoving(state, pagesMovePreference.read());
       const live = new Set(
         shown
-          .filter((each) => each.area > 0)
+          .filter((each) => each.area > 0 && moves.has(each.screen))
           .toSorted((a, b) => b.area - a.area)
           .slice(0, LIVE_SCREENS)
           .map((each) => each.screen),
@@ -158,14 +162,18 @@ export function usePaintBudget(store: DesignSessionStore) {
         state.places !== previous.places ||
         state.viewport !== previous.viewport ||
         state.files !== previous.files ||
-        state.screens !== previous.screens
+        state.screens !== previous.screens ||
+        state.selection !== previous.selection ||
+        state.hover?.screen !== previous.hover?.screen
       ) {
         if (state.files !== previous.files || state.view !== previous.view) stir();
         queue();
       }
     });
+    const stopPreference = pagesMovePreference.subscribe(queue);
     return () => {
       stop();
+      stopPreference();
       if (restTimer !== null) clearTimeout(restTimer);
       window.removeEventListener("message", onMessage);
       window.removeEventListener("pointermove", onPointer);

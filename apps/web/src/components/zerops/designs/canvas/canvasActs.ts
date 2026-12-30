@@ -101,6 +101,7 @@ import { BRING_PAGE_ACT } from "../io/BringPage";
 import { PLAY_ACTS } from "../io/playing";
 import { actIn, TOOL_ACTS, ZOOM_ACTS } from "./viewActs";
 import { layoutGuidesShown, rulersShown } from "./aids/aidsShown";
+import { pagesMovePreference } from "../designPreferences";
 import { intersects, lieOf, readsReversed, unionOf } from "./geometry";
 import { unwrapEdits, wrapEdits } from "./wrapPlaced";
 import {
@@ -2580,6 +2581,15 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     keys: "⌃G",
     can: always,
     run: () => layoutGuidesShown.toggle(),
+  },
+  {
+    // Every page near the view moves, not only the one in hand (`pagesMoving`).
+    id: "pages-move",
+    name: "Let pages move",
+    group: "View",
+    keys: null,
+    can: always,
+    run: () => void pagesMovePreference.write(!pagesMovePreference.read()),
   },
   {
     id: "layers",

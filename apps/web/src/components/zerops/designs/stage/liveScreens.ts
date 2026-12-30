@@ -22,7 +22,8 @@ export interface LiveAsk {
   readonly held: ReadonlyArray<string>;
   /**
    * Seen live and in sight, with no picture of what they show (none made, or the page cannot give
-   * one), or something in them moves for good (a picture would stand still): they keep their frame.
+   * one), or something in them moves for good while they may move (`pagesMoving`): they keep their
+   * frame.
    */
   readonly unpictured: ReadonlyArray<string>;
   /**

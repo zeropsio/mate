@@ -178,7 +178,11 @@ export type ToFrame =
    * the canvas) and those of these instances (the one selected).
    */
   | { readonly kind: "places"; readonly all: boolean; readonly nodes: ReadonlyArray<NodeId> }
-  /** Out of view: animations stop and changes wait; the page stays drawn. */
+  /**
+   * Whether the page stands still (`pagesMoving`): its endless animations, videos, timers, frames
+   * and clock held where they are, a change still drawn (without easing) and run in; a frame runs in
+   * from its load and then stands until told it moves.
+   */
   | { readonly kind: "sleep"; readonly asleep: boolean }
   /**
    * Somebody draws in the design: a component used before it is drawn stands as a calm empty

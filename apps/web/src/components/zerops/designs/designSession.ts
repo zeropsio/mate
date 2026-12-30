@@ -746,7 +746,10 @@ export interface DesignSessionState {
    * comes meanwhile is not in it, so the stage shows every page's own picture over them.
    */
   readonly zoomHeld: boolean;
-  /** Pages whose frame said something moves in them for good: live while in sight (`liveScreens`). */
+  /**
+   * Pages whose frame said something moves in them for good: live while in sight and they may move
+   * (`pagesMoving`, `liveScreens`).
+   */
   readonly moving: ReadonlySet<string>;
   /** Pages an act asked to be live (`wake`, `keepAwake`) and still works on, once for each ask. */
   readonly woken: ReadonlyArray<string>;

@@ -38,6 +38,12 @@ export const layersShownPreference = storedValue(
  */
 export const onSystemPreference = storedValue("t3code:design-on-system", Schema.Boolean, true);
 
+/**
+ * Whether every page near the view moves ("Let pages move"), not only the one in hand: this
+ * person's own on this device, off until they turn it on.
+ */
+export const pagesMovePreference = storedValue("t3code:design-pages-move", Schema.Boolean, false);
+
 /** Whether the rulers stand along the canvas's top and left (⇧R): off until the person shows them. */
 export const rulersShownPreference = storedValue(
   "t3code:design-rulers-shown",

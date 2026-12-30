@@ -223,7 +223,7 @@ export function storedValue<Value, Encoded>(
     return [useMemo(() => decodeValue(raw), [decodeValue, raw]), update];
   }
 
-  return { read, write, useValue: useStoredValue };
+  return { read, write, subscribe, useValue: useStoredValue };
 }
 
 /** Values also read before an account opens keep their browser-wide text format. */

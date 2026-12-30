@@ -212,6 +212,9 @@ export const composeFrame = (
     built,
     marked: true,
     script: FRAME_RUNTIME,
+    // It runs in from its load, then stands until the canvas lets it move (`useFrameMotion`): a
+    // picture is of its settled look.
+    held: true,
     showTheme: shown.theme,
     showVariant: shown.variant,
     showAxes: shown.axes,

@@ -27,7 +27,6 @@ import { takeKeys } from "~/lib/surfaceKeys";
 import { useShallow } from "zustand/react/shallow";
 
 import type { ComposeTailwind } from "@t3tools/shared/design/compose";
-import type { Box } from "@t3tools/shared/design/model";
 import { elementOrder } from "@t3tools/shared/design/tree";
 import { designFileKind, nextPageName } from "@t3tools/shared/design/format";
 
@@ -68,6 +67,7 @@ import {
   useDesignSession,
   useDesignSessionStore,
   type DesignSessionStore,
+  type FramePort,
   heldPageBox,
 } from "../designSession";
 import {
@@ -120,7 +120,8 @@ import { useVersionSteps, useVersionsSelected } from "../versions/KeepVersion";
 import { JoinedShapes } from "../paint/JoinedShapes";
 import { LibraryGone } from "../libraries/LibraryPress";
 import { libraryStanding } from "../libraries/library.logic";
-import { leftView, useKeptView } from "../designPreferences";
+import { leftView, pagesMovePreference, useKeptView } from "../designPreferences";
+import { pagesMoving } from "../stage/pageMoves";
 import { designNameOf } from "../panel/designPointing";
 import { designTailwind } from "../panel/designTailwind";
 import { CanvasAskContext, CanvasMateContext } from "./canvasAsk";
@@ -964,7 +965,7 @@ function CanvasStage({
   useFollowingFit(store);
   useGiveWay(store, stage);
   useWritingHoldsView(store, stage);
-  useFrameSleep(store);
+  useFrameMotion(store);
   usePaintBudget(store);
   useSelectionLooks(store);
 
@@ -2126,54 +2127,53 @@ function useFrameWatching(store: DesignSessionStore) {
   }, [store]);
 }
 
-/** Screens well out of view stop their motion; they keep their picture and wake before they show. */
-function useFrameSleep(store: DesignSessionStore) {
+/**
+ * Each frame told whether its page moves (`pagesMoving`): every frame runs in from its load and then
+ * stands, and the page in hand, or every page near the view while "Let pages move" is on, moves.
+ */
+function useFrameMotion(store: DesignSessionStore) {
   useEffect(() => {
-    const asleep = new Set<string>();
+    /** What each frame was last told, by its port: a frame made anew is told at once. */
+    const told = new WeakMap<FramePort, boolean>();
     let queued = false;
     const update = () => {
       queued = false;
       const state = store.getState();
-      const { view, viewport } = state;
-      // One viewport of margin on every side: a screen wakes before it comes into view.
-      const area: Box = {
-        x: -view.x / view.zoom - viewport.width / view.zoom,
-        y: -view.y / view.zoom - viewport.height / view.zoom,
-        width: (viewport.width * 3) / view.zoom,
-        height: (viewport.height * 3) / view.zoom,
-      };
+      const moving = pagesMoving(state, pagesMovePreference.read());
       for (const screen of state.screens) {
-        const box = screenBox(state, screen);
-        if (!box) continue;
-        // The screen holding the selection stays awake: the inspector reads it as it changes.
-        const held = state.selection.kind === "nodes" && state.selection.screen === screen;
-        const out =
-          !held &&
-          (box.x > area.x + area.width ||
-            box.x + box.width < area.x ||
-            box.y > area.y + area.height ||
-            box.y + box.height < area.y);
-        if (out === asleep.has(screen)) continue;
         const port = state.frame(screen);
         if (!port) continue;
-        port.post({ kind: "sleep", asleep: out });
-        if (out) asleep.add(screen);
-        else asleep.delete(screen);
+        const asleep = !moving.has(screen);
+        if (told.get(port) === asleep) continue;
+        port.post({ kind: "sleep", asleep });
+        told.set(port, asleep);
       }
     };
-    return store.subscribe((state, previous) => {
-      if (
-        state.view === previous.view &&
-        state.places === previous.places &&
-        state.viewport === previous.viewport &&
-        state.selection === previous.selection
-      ) {
-        return;
-      }
+    const queue = () => {
       if (queued) return;
       queued = true;
       requestAnimationFrame(update);
+    };
+    queue();
+    const stopPreference = pagesMovePreference.subscribe(queue);
+    const stop = store.subscribe((state, previous) => {
+      if (
+        state.view !== previous.view ||
+        state.places !== previous.places ||
+        state.viewport !== previous.viewport ||
+        state.selection !== previous.selection ||
+        state.hover?.screen !== previous.hover?.screen ||
+        state.editingText !== previous.editingText ||
+        state.drag !== previous.drag ||
+        state.framed !== previous.framed ||
+        state.painted !== previous.painted
+      )
+        queue();
     });
+    return () => {
+      stop();
+      stopPreference();
+    };
   }, [store]);
 }
 

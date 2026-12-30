@@ -12,6 +12,7 @@
  * host lets only a few pages move at once, because a browser keeps only so many contexts.
  */
 import { CODE_SCRIPT_TYPE } from "./code.ts";
+import { MOTION_KEY, type MotionControl } from "../motion.ts";
 import type {
   PageCanvas,
   PageElement,
@@ -58,13 +59,21 @@ function paintRuntime(
   prelude: string,
   codeType: string,
   moving: boolean,
+  motionKey: string,
 ): void {
   const flag = page as unknown as { __matePaint?: boolean };
   if (flag.__matePaint) return;
   flag.__matePaint = true;
   const { document, CSS, performance } = page;
+  // Drawn by the browser's own frames even while the page is held (`pageMotion`): a held page's
+  // shader still draws its still; its time is the page's, which stands while it is held.
+  const pageMotion = (page as unknown as Record<symbol, MotionControl | undefined>)[
+    Symbol.for(motionKey)
+  ];
   const requestAnimationFrame = (callback: (now: number) => void) =>
-    page.requestAnimationFrame(callback);
+    pageMotion
+      ? pageMotion.native.requestAnimationFrame(callback)
+      : page.requestAnimationFrame(callback);
   const isNode = (value: unknown): value is PageNode =>
     typeof value === "object" && value !== null && "nodeType" in value;
 
@@ -733,4 +742,4 @@ function paintRuntime(
  * otherwise they show stills until the host says they may move.
  */
 export const paintRuntimeScript = (moving: boolean): string =>
-  `(${paintRuntime.toString()})(window, ${makeShaderPainter.toString()}, ${JSON.stringify(SHADER_PRELUDE)}, ${JSON.stringify(CODE_SCRIPT_TYPE)}, ${moving});`;
+  `(${paintRuntime.toString()})(window, ${makeShaderPainter.toString()}, ${JSON.stringify(SHADER_PRELUDE)}, ${JSON.stringify(CODE_SCRIPT_TYPE)}, ${moving}, ${JSON.stringify(MOTION_KEY)});`;

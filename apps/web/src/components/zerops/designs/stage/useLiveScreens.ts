@@ -17,6 +17,8 @@ import { showsEmptyBlocks } from "./emptyBlocks";
 import { HandedFrames } from "../frame/ScreenFrame";
 import type { PageStills } from "./pageStills";
 import { PageStillsContext } from "./stillsContext";
+import { pagesMovePreference } from "../designPreferences";
+import { pagesMoving } from "./pageMoves";
 
 /** The view holds this long before the pages it shows go live. */
 const VIEW_RESTS_MS = 150;
@@ -129,17 +131,19 @@ export function useLiveScreens(store: DesignSessionStore) {
       const state = store.getState();
       for (const screen of state.framed) framedOnce.add(screen);
       const seen = seenOf(state);
+      const moves = pagesMoving(state, pagesMovePreference.read());
       state.setLive(
         liveScreens({
           held: heldOf(state),
           // In sight with no picture at all, or framed with none of it as it is now (an old one,
-          // or it changes still), one whose picture could not be made, or something in it moves: a
-          // picture would stand still, or for another page. A page with an old picture and no
-          // frame shows that picture until its new one comes. The largest first.
+          // or it changes still), one whose picture could not be made, or something in it moves
+          // and may move now (`pagesMoving`): a picture would stand still, or for another page. A
+          // page with an old picture and no frame shows that picture until its new one comes. The
+          // largest first.
           unpictured: [...seen]
             .filter(
               ([screen]) =>
-                state.moving.has(screen) ||
+                (state.moving.has(screen) && moves.has(screen)) ||
                 (stills === null
                   ? framedOnce.has(screen)
                   : (stills.isNow(screen) === false &&
@@ -197,9 +201,11 @@ export function useLiveScreens(store: DesignSessionStore) {
     });
     // A picture that comes lets a page that kept its frame for want of one go back to it.
     const stopStills = stills?.subscribe(() => settleAtRest());
+    const stopPreference = pagesMovePreference.subscribe(settle);
     return () => {
       stop();
       stopStills?.();
+      stopPreference();
       clearTimeout(viewTimer);
       clearTimeout(pointerTimer);
     };

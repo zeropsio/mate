@@ -676,6 +676,10 @@
       "types": "./src/design/compose.ts",
       "import": "./src/design/compose.ts"
     },
+    "./design/motion": {
+      "types": "./src/design/motion.ts",
+      "import": "./src/design/motion.ts"
+    },
     "./design/parts": {
       "types": "./src/design/parts.ts",
       "import": "./src/design/parts.ts"
