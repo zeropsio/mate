@@ -81,25 +81,6 @@ it("CM-READERLOOKS: A reader whose agent has the platform's tools is told to loo
   ]).toEqual([true, true, false, true]);
 });
 
-// witness: apps/server/src/zerops/crew/crewPrompt.ts | ...(crewTools ? [PERSON_DECIDES, COMPUTER_IS_THE_MATES] : []), → ...(crewTools ? [PERSON_DECIDES] : []),
-it("CM-COMPUTER: Every crewmate with crew tools is told the person's computer is the Mate's, asked once with the exact command and what to bring back, and one without them is not sent to a tool it lacks; breaks: a builder searches its own machine for the person's computer, or asks for a film in several turns", () => {
-  const told = (kind: "lead" | "reader", crewTools: boolean) =>
-    crewSessionContext({
-      member: { handle: kind, kind },
-      brief: { title: "Pricing", text: "Ship the pricing page.", doneWhen: [] },
-      briefVersion: 1,
-      job: JOB,
-      jobVersion: 1,
-      memory: false,
-      crewTools,
-    }).includes("The person's own computer");
-  expect([told("lead", true), told("reader", true), told("reader", false)]).toEqual([
-    true,
-    true,
-    false,
-  ]);
-});
-
 const writerPrompt = (runsApp: boolean): string =>
   crewSessionContext({
     member: {
@@ -118,6 +99,35 @@ const writerPrompt = (runsApp: boolean): string =>
     jobVersion: 1,
     memory: false,
   });
+
+// witness: apps/server/src/zerops/crew/crewPrompt.ts | kind === "writer" ? COMPUTER_OF_A_BUILDER : COMPUTER_OF_OTHERS → COMPUTER_OF_OTHERS
+it("CM-COMPUTER: A builder is told how it uses the person's computer itself, a lead and a reader that a builder does it for them, and one without crew tools nothing of it; breaks: a builder times a 3D page in a container, or a reviewer calls a command it does not have", () => {
+  const told = (kind: "lead" | "reader", crewTools: boolean) =>
+    crewSessionContext({
+      member: { handle: kind, kind },
+      brief: { title: "Pricing", text: "Ship the pricing page.", doneWhen: [] },
+      briefVersion: 1,
+      job: JOB,
+      jobVersion: 1,
+      memory: false,
+      crewTools,
+    });
+  const says = (prompt: string) => [
+    prompt.includes("computer copy"),
+    prompt.includes("The person's own computer"),
+  ];
+  expect([
+    says(writerPrompt(true)),
+    says(told("lead", true)),
+    says(told("reader", true)),
+    says(told("reader", false)),
+  ]).toEqual([
+    [true, true],
+    [false, true],
+    [false, true],
+    [false, false],
+  ]);
+});
 
 // witness: apps/server/src/zerops/crew/crewPrompt.ts | const MATE_GIVES_READER = mateGives(""); → const MATE_GIVES_READER = "";
 it("CM-MATEGIVES: A builder and a reader are told their Mate gives them what is closed to them, in the words the refusals use; breaks: a reviewer asks the person for a file its Mate can open", () => {

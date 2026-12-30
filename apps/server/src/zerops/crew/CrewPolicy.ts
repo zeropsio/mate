@@ -345,6 +345,30 @@ const decideRead = (
   return refused ? deny(refused) : allow;
 };
 
+/**
+ * A path as a builder's commands see it, from `at` (its copy's root) or by the name it has on the
+ * copy's service, as the Mate's machine has it mounted.
+ */
+const asMounted = (lane: CrewLane, named: string, at = lane.mountDir): string =>
+  isWithin(named, lane.remoteDir)
+    ? `${lane.mountDir}${named.slice(lane.remoteDir.length)}`
+    : named.startsWith("/")
+      ? named
+      : `${at}/${named}`;
+
+/** That path where it stays inside the builder's copy, through a link too, or nothing. */
+const inCopyPath = (
+  ctx: LiveGateContext,
+  lane: CrewLane,
+  named: string,
+  at?: string,
+): string | undefined => {
+  const path = absolutePath("/", asMounted(lane, named, at));
+  return isWithin(path, lane.mountDir) && isWithin(ctx.realpath(path), ctx.realpath(lane.mountDir))
+    ? path
+    : undefined;
+};
+
 /** A picture a crewmate's browser kept: its name holds that session's id, which nobody else is told. */
 const BROWSER_PICTURE = /^\/tmp\/crew-browser-[^/]+\.png$/u;
 
@@ -359,15 +383,10 @@ export const crewmateShows = (
 ): { readonly path: string } | { readonly refused: string } => {
   if (ctx.kind === "deny-all") return { refused: "This crew conversation is retired." };
   const { lane } = ctx.member;
-  const inCopy =
-    lane === undefined || named === ""
-      ? named
-      : isWithin(named, lane.remoteDir)
-        ? `${lane.mountDir}${named.slice(lane.remoteDir.length)}`
-        : named.startsWith("/")
-          ? named
-          : `${lane.mountDir}/${named}`;
-  const paths = resolvePaths(ctx, inCopy);
+  const paths = resolvePaths(
+    ctx,
+    lane === undefined || named === "" ? named : asMounted(lane, named),
+  );
   if (paths === undefined) return { refused: "Give the picture's absolute path." };
   if (BROWSER_PICTURE.test(paths.lexical) && BROWSER_PICTURE.test(paths.real)) {
     return { path: paths.real };
@@ -1050,6 +1069,10 @@ export const crewExactCommandRule = (ctx: GateContext): string | undefined => {
     "",
     laneCommand(ctx, lane, "npm run build"),
     "",
+    "A command for the person's own computer is one line by itself, from a folder of your copy by its whole path, with single quotes around every word that holds more than letters, digits and ./-:",
+    "",
+    `cd ${shellQuote(lane.mountDir)} && computer run --as 'Building the app' 'npm run build'`,
+    "",
     // The card's one command is the same rule's (`claimTurnPayload`): the gate takes it as written.
     claim === undefined
       ? "One exception: a turn that shows your work on dev, or gives the dev service back, runs the one command its card names, exactly as the card writes it."
@@ -1105,6 +1128,60 @@ const addressedPayload = (
   return { payload: line ?? rest.map(shellQuote).join(" "), rest };
 };
 
+/**
+ * What a builder may do on the person's own computer: send its folder there, run in it and bring
+ * files back. An app on the person's screen, and the connection itself, are the Mate's.
+ */
+const COMPUTER_WORDS: ReadonlySet<string> = new Set([
+  "help",
+  "status",
+  "copy",
+  "run",
+  "get",
+  "list",
+  "runs",
+  "wait",
+  "stop",
+]);
+
+const COMPUTER_FORM =
+  "Run it from a folder of your copy, as one command by itself: cd <folder> && computer <word> …, with the whole line for that computer in single quotes: computer run --as \"Measuring the menu\" 'node measure.mjs | tail -40'. What follows it here goes in a command of its own.";
+
+/** Whether a command is the Mate's `computer`, as one runs it: by itself, or in a folder first. */
+const COMPUTER_COMMAND = /^\s*(?:cd\s+(\S+|'[^']*'|"[^"]*")\s*&&\s*)?computer(\s[\s\S]*)?$/u;
+
+/**
+ * A builder's command for the person's computer. It runs on the Mate's machine, which no other
+ * command of a crewmate's does, so it goes as plain words, each quoted anew: nothing in it is the
+ * Mate's shell's to act on. It works on the folder it stands in, so it stands in the builder's copy,
+ * and brings files back only there.
+ */
+const decideComputer = (
+  ctx: LiveGateContext,
+  lane: CrewLane,
+  [command, folder = ".", line = ""]: ReadonlyArray<string | undefined>,
+  args: Record<string, unknown>,
+): GateDecision => {
+  const call = shellWords(line);
+  const at = inCopyPath(ctx, lane, shellWords(folder)?.[0] ?? "/");
+  if (call === undefined || at === undefined) return askRewrite(COMPUTER_FORM);
+  const [word = "help", ...rest] = call;
+  if (!COMPUTER_WORDS.has(word)) {
+    return deny(
+      `computer ${word} is the Mate's: it is about the person's screen or the connection. ${MATE_CAN}`,
+    );
+  }
+  if (word === "get") {
+    const to = (rest[0] === "--on" ? rest.slice(2) : rest)[1];
+    if (to !== undefined && inCopyPath(ctx, lane, to, at) === undefined) {
+      return deny(`Bring it back into your copy, ${lane.mountDir}/, in a folder git ignores.`);
+    }
+  }
+  const plain = `cd ${shellQuote(at)} && computer ${call.map(shellQuote).join(" ")}`.trimEnd();
+  // As it is where it is that already, so a driver that cannot rewrite a call runs it too.
+  return plain === command ? allow : { kind: "allow", updatedInput: { ...args, command: plain } };
+};
+
 const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): GateDecision => {
   const { lane } = ctx.member;
   if (ctx.member.kind !== "writer" || lane === undefined) {
@@ -1112,6 +1189,8 @@ const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): Gat
   }
   const form = `Run a command as zcp run ${lane.host} <command>, a shell line as zcp run ${lane.host} sh -c '<line>', to no other host and with no options: it runs in your copy. A plain command runs there too.`;
   const command = typeof args.command === "string" ? args.command : "";
+  const computer = COMPUTER_COMMAND.exec(command);
+  if (computer !== null) return decideComputer(ctx, lane, computer, args);
   const claimCommand = claimTurnCommand(ctx, lane);
   const addressed = addressedPayload(command, lane);
   if (addressed === "refused") return askRewrite(form);

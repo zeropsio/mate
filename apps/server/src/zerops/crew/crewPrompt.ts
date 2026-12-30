@@ -19,7 +19,7 @@
  *
  * @module crewPrompt
  */
-import type { MatePersona } from "@t3tools/contracts";
+import type { CrewMemberKind, MatePersona } from "@t3tools/contracts";
 import type { CrewBrief } from "@t3tools/shared/crewHome";
 
 import { personaInstructions } from "../../personaInstructions.ts";
@@ -75,8 +75,17 @@ const MATE_GIVES_WRITER = `${mateGives(
 const PERSON_DECIDES =
   "- A question for the person is a decision in their words, never plumbing: no lease, no variable reference such as ${…}, no internal guard or tool name. Never offer them an answer that is an action someone must take on a copy.";
 
-const COMPUTER_IS_THE_MATES =
-  "- The person's own computer (a film, a measurement or an app that needs its screen or graphics card) is the Mate's to use, never yours or the person's to run: ask the Mate once, with crew_report blocked and needs \"mate\", giving the exact command to run there and what to bring back. A container has no graphics card: it draws a 3D page slowly, and its times say nothing of a real one. Check there once that such a page runs, and get its pictures and times from the Mate.";
+/** Why a look or a time comes from the person's computer: what a container has none of. */
+const NO_GRAPHICS_CARD =
+  "A container has no graphics card: it draws a 3D page slowly, and its times say nothing of a real one. Check there once that such a page runs, and take its pictures and times from the person's computer.";
+
+/** A builder uses the person's computer as the Mate does: with files and commands, never its screen. */
+const COMPUTER_OF_A_BUILDER =
+  `- The person's own computer, where one is connected, is there for a film, a measurement or a build that needs it. computer status says which there is and what is allowed. From a folder of your copy, cd <folder> && computer copy sends that folder there, computer run --as "<a few words>" '<command>' runs a command in it, and computer get <path> <folder of your copy that git ignores> brings a file back; computer help says the rest. ${NO_GRAPHICS_CARD} ` +
+  "Two measurements at once spoil each other: look with computer runs first, and stop only a run of yours. The person sees each run by its name and can stop it: then, or where it is refused, go on without it and say so in your report. An app on its screen is the Mate's to open.";
+
+/** The lead and a reader run nothing: a builder's report or the Mate brings them what they need. */
+const COMPUTER_OF_OTHERS = `- The person's own computer runs nothing for you: a builder measures and films its work there, so ask for that in its piece or your review, and look at the pictures its report shows. For what no builder can do there, such as an app on its screen, ask the Mate once, with crew_report blocked and needs "mate", giving the exact command and what to bring back. ${NO_GRAPHICS_CARD}`;
 
 /** A progress report wakes nobody: what cannot wait for the piece's end says so. */
 const TELL_LEAD =
@@ -198,21 +207,22 @@ const leadRules = (handle: string, platformTools: boolean): ReadonlyArray<string
 ];
 
 const commonRules = (
+  kind: CrewMemberKind,
   memory: boolean,
   crewTools: boolean,
-  answeredByLead: boolean,
-  handoffs: boolean,
 ): ReadonlyArray<string> => [
   "- Your context is compacted automatically; do not stop early. Files are the truth: re-read a file before you edit or judge it.",
-  ...(crewTools ? [PERSON_DECIDES, COMPUTER_IS_THE_MATES] : []),
-  ...(answeredByLead && crewTools
+  ...(crewTools
+    ? [PERSON_DECIDES, kind === "writer" ? COMPUTER_OF_A_BUILDER : COMPUTER_OF_OTHERS]
+    : []),
+  ...(kind !== "lead" && crewTools
     ? [
         "- When the lead's answer leaves you only waiting for another piece, report progress with its number in after and end your turn: its landing starts your next one. When it leaves your question open, report blocked again with crew_report: it then goes to the person. Never end a turn silently while a question of yours is open.",
       ]
     : []),
   ...(memory && crewTools
     ? [
-        handoffs
+        keepsHandoffs(kind)
           ? "- Record decisions and lessons with crew_memory as you go. A handoff belongs to a piece: write it once a piece of yours is open, never before."
           : "- Record decisions and lessons with crew_memory as you go.",
       ]
@@ -241,7 +251,7 @@ export const crewSessionContext = (input: CrewPromptInput): string => {
     "# Crew rules",
     "",
     ...rules,
-    ...commonRules(input.memory, crewTools, member.kind !== "lead", keepsHandoffs(member.kind)),
+    ...commonRules(member.kind, input.memory, crewTools),
     "",
     `# Brief v${input.briefVersion}: ${input.brief.title}`,
     "",

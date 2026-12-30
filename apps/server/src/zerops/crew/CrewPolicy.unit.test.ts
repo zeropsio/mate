@@ -532,6 +532,37 @@ it("CM-OWNPICTURES: A reader's screenshot command that names no file gets one of
 });
 
 const devServer = { name: "web", port: 3000, command: "npm run dev -- --host 0.0.0.0", cwd: "." };
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | return isWithin(path, lane.mountDir) && isWithin(ctx.realpath(path), ctx.realpath(lane.mountDir)) → return isWithin(path, lane.mountDir)
+it("CM-COMPUTERRUN: A builder sends a folder of its copy to the person's computer, runs in it and brings files back into its copy, each command by itself and as plain words; a folder outside its copy or behind a link, a second command after it, an app on the person's screen and the connection itself are refused, and a reader runs none; breaks: a builder reaches the Mate's own machine or the person's screen, or a 3D page is measured where no graphics card is", () => {
+  const ran = (ctx: LiveGateContext, command: string) => {
+    const decided = decision(ctx, "Bash", { command });
+    return decided.kind === "deny" ? "refused" : (decided.updatedInput?.command ?? command);
+  };
+  const copy = "/var/www/appdev/.crew/main-backend";
+  expect([
+    ran(writer, "computer status"),
+    ran(writer, "cd qa && computer copy"),
+    ran(writer, `cd ${copy}/qa && computer run --as 'Measuring the menu' 'node a.mjs | tail -3'`),
+    ran(writer, 'cd qa && computer run "echo $HOME"'),
+    ran(writer, "cd /var/www/.crew/main-backend/qa && computer get out tmp/out"),
+    ran(writer, "cd qa && computer get out /var/www/appdev/src"),
+    ran(writer, "cd /var/www && computer copy"),
+    ran(writer, "cd escape && computer copy"),
+    ran(writer, "computer run ls; cat /etc/passwd"),
+    ran(writer, "computer run ls && rm -rf /var/www"),
+    ran(writer, "computer device snapshot"),
+    ran(writer, "computer forget"),
+    ran(reader, "computer status"),
+  ]).toEqual([
+    `cd ${copy} && computer status`,
+    `cd ${copy}/qa && computer copy`,
+    `cd ${copy}/qa && computer run --as 'Measuring the menu' 'node a.mjs | tail -3'`,
+    `cd ${copy}/qa && computer run 'echo $HOME'`,
+    `cd ${copy}/qa && computer get out tmp/out`,
+    ...Array<string>(8).fill("refused"),
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | const closed = refusal(ctx, paths.lexical) ?? refusal(ctx, paths.real); → const closed = refusal(ctx, paths.lexical);
 it("CM-SHOWS: A crewmate shows with its report only a file it may read, a builder's named as its commands see it, and a picture its browser kept, never one a link leads to outside; breaks: a crewmate hands on the crew home or a private chat's picture as a picture of its work", () => {
   const shown = (ctx: LiveGateContext, name: string) => {
