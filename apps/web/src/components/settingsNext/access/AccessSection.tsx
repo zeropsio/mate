@@ -1,5 +1,5 @@
-import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { projectAccessOf } from "@t3tools/client-runtime/data/projectAccess";
+import { PlusIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { TeamInvitation } from "~/components/settings/TeamInvitePage";
@@ -10,8 +10,8 @@ import {
   DialogPopup,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { ProjectMergingLimit } from "~/components/zerops/projectMerging/ProjectMerging";
-import { openMains } from "~/components/zerops/projectMerging/projectMerging.logic";
+import { Button } from "~/components/ui/button";
+import { PageBody } from "~/components/ui/page";
 import {
   ADD_TROUBLE,
   type AccessChoice,
@@ -24,26 +24,25 @@ import {
 } from "@t3tools/client-runtime/zerops/projectPeople";
 import type { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
 import { useTeamOffers } from "~/zerops/usePlatformCapabilities";
-import type { AppMergers } from "~/zerops/useAppMergers";
-import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import type { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
+
+import { backToProject, PageTop } from "../PageTop";
 
 import { placeKey } from "./access.logic";
 import { AccessView } from "./AccessView";
 import { useProjectAccessReads } from "./useProjectAccess";
 
+/** Who has access, a page under the project (`?tab=access`): its one press is Invite. */
 export function AccessSection({
   accessChanges,
   groupId,
   requests,
-  repos,
 }: {
   readonly accessChanges: ReturnType<typeof useAccessChanges>;
   readonly groupId: string;
   readonly requests: ReturnType<typeof useReadAccessRequests>;
-  readonly repos: ProjectRepositories["shown"];
 }) {
-  const { merging, base, places, availability, editAccess } = useProjectAccessReads(groupId);
+  const { base, places, availability, editAccess } = useProjectAccessReads(groupId);
   const { invite } = useTeamOffers();
   const [inviting, setInviting] = useState(false);
   const { changes, onContinue, onDelete, saving, sending, start, troubles, writable } =
@@ -89,10 +88,7 @@ export function AccessSection({
     );
 
   const asks = requests.available;
-  const limits = merging.save !== undefined;
   const invites = invite && writable;
-  const mergers = merging.people;
-  const mergingEditable = merging.editable;
   const access = useMemo(
     () =>
       projectAccessOf(
@@ -102,11 +98,10 @@ export function AccessSection({
           changes,
           sending: [...sending, ...requests.sending],
           editAccess,
-          merging: { people: mergers, editable: mergingEditable },
           people: { ...base, projects: places },
           requests: requests.read,
         },
-        { grants: writable, requests: asks, merging: limits, invite: invites },
+        { grants: writable, requests: asks, invite: invites },
       ),
     [
       asks,
@@ -116,9 +111,6 @@ export function AccessSection({
       editAccess,
       groupId,
       invites,
-      limits,
-      mergers,
-      mergingEditable,
       places,
       requests.read,
       requests.sending,
@@ -128,14 +120,22 @@ export function AccessSection({
   );
 
   return (
-    <>
+    <PageBody data-zerops-surface="project-access-page">
+      <PageTop
+        back={backToProject(groupId)}
+        name="Who has access"
+        press={
+          access.canInvite && access.people.kind !== "reading" ? (
+            <Button onClick={() => setInviting(true)} size="sm" variant="secondary">
+              <PlusIcon aria-hidden="true" />
+              Invite
+            </Button>
+          ) : undefined
+        }
+      />
       <AccessView
         access={access}
-        {...(merging.save === undefined
-          ? {}
-          : { merging: <MergingChoices groupId={groupId} merging={merging} repos={repos} /> })}
         {...(requests.available ? { requestActions: requests } : {})}
-        {...(invite && writable ? { onInvite: () => setInviting(true) } : {})}
         {...(writable
           ? { grantActions: { onChoose, onAdd, onContinue, onDelete, saving, troubles } }
           : {})}
@@ -157,19 +157,6 @@ export function AccessSection({
           </DialogPopup>
         </Dialog>
       ) : null}
-    </>
+    </PageBody>
   );
-}
-
-function MergingChoices({
-  groupId,
-  merging,
-  repos,
-}: {
-  readonly groupId: string;
-  readonly merging: AppMergers;
-  readonly repos: ProjectRepositories["shown"];
-}) {
-  const rules = useRepoGovernance(groupId).of;
-  return <ProjectMergingLimit merging={merging} open={openMains(repos, rules)} />;
 }

@@ -1,6 +1,6 @@
 /**
  * Who reaches one place of an app, read only: faces with their level there, and the link to
- * change it in that place's section of the app's Access tab (`#access-<projectId>`). A place's
+ * change it on the app's Who has access page. A place's
  * own page and a grouped Mate's *Access* draw it.
  */
 import type { ReactNode } from "react";

@@ -3,23 +3,13 @@ import { expect, it } from "vite-plus/test";
 import { harbor, otherProject, owner, waiting } from "./project/__fixtures__/projectAccess.ts";
 import { projectAccessOf, type ProjectAccessFacts } from "./project/projectAccess.ts";
 
-const presses = { grants: true, requests: true, merging: true, invite: true };
+const presses = { grants: true, requests: true, invite: true };
 const harborRequests = harbor.requests;
 
 function openRequests() {
   if (harborRequests.state !== "known") throw new Error("Harbor has two open requests");
   return harborRequests.requests;
 }
-
-// witness: packages/client-runtime/src/data/projections/project/projectAccess.ts | return name === undefined ? [] : [name]; → return [];
-it("PJ332: Who merges and releases names the people HQ limits it to, and says everyone where HQ limits nobody; breaks: a limit reads as a count nobody can check, or as everyone", () => {
-  const words = (people: ProjectAccessFacts["merging"]["people"]) =>
-    projectAccessOf({ ...owner, merging: { people, editable: true } }, presses).merging.words;
-  expect(words(["bo", "eli"])).toBe("Only Bo and Eli merge and release");
-  expect(words(["bo", "nobody-listed"])).toBe("Only Bo and 1 other person merge and release");
-  expect(words(null)).toBe("Everyone working here can merge and release");
-  expect(words(undefined)).toBeUndefined();
-});
 
 // witness: packages/client-runtime/src/zerops/accessTable.ts | count: view.rows.length, → count: view.rows.flatMap(({ cells }) => cells.filter(({ level }) => level !== "none")).length,
 it("PJ333: The people count counts each person once, whether a role or grants on several places reach them; breaks: a person given two places is counted twice", () => {
@@ -150,7 +140,7 @@ it("PJ340: Access waits for the request read and the people together, so a reque
 it("PJ341: A project's access counts nobody while HQ has not named its places, so the people its grants bring in are counted in the first count it shows; breaks: the Access card shows the organization's people by role, then takes them back", () => {
   const unnamed = projectAccessOf(
     { ...owner, availability: "reading" },
-    { grants: false, requests: false, merging: false, invite: false },
+    { grants: false, requests: false, invite: false },
   );
   expect(unnamed.people.kind).toBe("reading");
 });

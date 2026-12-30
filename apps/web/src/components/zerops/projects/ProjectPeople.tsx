@@ -560,7 +560,6 @@ export function PlaceAccess({
           <InlineButton
             render={
               <Link
-                hash={`access-${projectId}`}
                 onClick={onLeave}
                 params={{ groupId }}
                 search={{ tab: "access" }}
@@ -649,23 +648,12 @@ export function useOthersAtWork(
   );
 }
 
-/** The way to a grouped Mate's column on its app's access, where Read only is given. */
-export function ProjectAccessButton({
-  groupId,
-  projectId,
-}: {
-  readonly groupId: string;
-  readonly projectId: string;
-}) {
+/** The way to its app's Who has access page, where Read only is given. */
+export function ProjectAccessButton({ groupId }: { readonly groupId: string }) {
   return (
     <Button
       render={
-        <Link
-          hash={`access-${projectId}`}
-          params={{ groupId }}
-          search={{ tab: "access" }}
-          to="/group/$groupId/settings"
-        />
+        <Link params={{ groupId }} search={{ tab: "access" }} to="/group/$groupId/settings" />
       }
       size="sm"
       variant="secondary"

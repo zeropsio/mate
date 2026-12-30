@@ -41,8 +41,6 @@ import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
 import { projectMates } from "@t3tools/client-runtime/data/projections/mate";
 import type { HqNavigationRead, AppEnvironmentsRead } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
-import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 import { AccessSection } from "../settingsNext/access/AccessSection";
 import { Text } from "../ui/text";
@@ -498,22 +496,9 @@ function spendLine(limits: {
 
 /** Who has access, in the page's Manage access dialog: the project's Access section. */
 function ProjectAccess({ groupId }: { readonly groupId: string }) {
-  const orgId = useAccountOrgId();
   const accessChanges = useAccessChanges();
   const requests = useReadAccessRequests(true, accessChanges.changes);
-  const { shown: repos } = useProjection(
-    projectRepositories,
-    orgId === null ? null : { orgId, appId: groupId },
-    UNREAD_REPOSITORIES,
-  );
-  return (
-    <AccessSection
-      accessChanges={accessChanges}
-      groupId={groupId}
-      repos={repos}
-      requests={requests}
-    />
-  );
+  return <AccessSection accessChanges={accessChanges} groupId={groupId} requests={requests} />;
 }
 
 const NO_ROUTE_NAVIGATION = Atom.make<HqNavigationRead>({

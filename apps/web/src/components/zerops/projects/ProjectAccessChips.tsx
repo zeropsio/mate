@@ -103,8 +103,6 @@ interface ProjectAccessChipsProps {
   readonly label?: string;
   /** Drawn as a card section with its own heading; `false` where the host names it. */
   readonly heading?: boolean;
-  /** The section's anchor: a place's own page links to it (`#access-<projectId>`). */
-  readonly id?: string;
   /** People whose access HQ is changing anywhere in the organization. */
   readonly activeChanges?: ReturnType<typeof activeAccessChangeTargets>;
   /** What a change's refusal said, by chip key; `add` for adding people. */
@@ -139,7 +137,6 @@ export function ProjectAccessChips({
   view,
   label = "Project access",
   heading = true,
-  id,
   activeChanges,
   troubles,
   onChoose,
@@ -161,7 +158,6 @@ export function ProjectAccessChips({
   return (
     <section
       aria-label={label}
-      {...(id === undefined ? {} : { id })}
       className={heading ? CARD_SECTION : rows ? "grid gap-1.5" : "grid gap-1.5 pb-3"}
     >
       {heading ? <SectionHeader level={3} size="panel" title={label} /> : null}
@@ -434,7 +430,7 @@ function AccessRow({ person, busy, linked, onChoose }: AccessPersonProps) {
  * A choice from a person's ⋮, asked first where it takes the viewer's own access down: `choose`
  * for the menu, and `asking`, the question, to draw beside it.
  */
-function useAskFirst(
+export function useAskFirst(
   person: ProjectPerson,
   busy: boolean,
   onChoose: ((choice: AccessChoice) => void) | undefined,
@@ -467,7 +463,7 @@ function useAskFirst(
 }
 
 /** Who someone is: full name, e-mail and role — then what they may do here. */
-function HoverCard({ person }: { readonly person: ProjectPerson }) {
+export function HoverCard({ person }: { readonly person: ProjectPerson }) {
   return (
     <div className="grid min-w-45 gap-0.5 px-0.5 py-1 text-left">
       <span className="text-body leading-4.5 font-semibold">{person.name}</span>
@@ -488,7 +484,7 @@ function HoverCard({ person }: { readonly person: ProjectPerson }) {
 }
 
 /** A person's ⋮: the levels they may be given, theirs checked, then the way out. */
-function ChipMenu({
+export function ChipMenu({
   change,
   name,
   busy,

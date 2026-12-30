@@ -62,7 +62,6 @@ export const owner: ProjectAccessFacts = {
   },
   requests: { state: "known", requests: [] },
   changes: [],
-  merging: { people: ["bo", "eli"], editable: true },
 };
 
 /** The same project read by the person given it: HQ offers them nothing to change. */
@@ -74,7 +73,6 @@ export const developer: ProjectAccessFacts = {
     viewerUserId: "horejsi-prsi",
     viewer: { membershipId: "horejsi-prsi", roleCode: "NO_ACCESS" },
   },
-  merging: { people: null, editable: false },
 };
 
 const harborGrantees = [
@@ -173,7 +171,6 @@ export const harbor: ProjectAccessFacts = {
       },
     },
   },
-  merging: { people: [], editable: true },
 };
 
 /** HQ waits on the reader to finish giving Quinn the read access asked for. */
@@ -197,8 +194,8 @@ export const otherProject: AccessOperationRow = {
   projectIds: ["another-place"],
 };
 
-const EVERY_PRESS = { grants: true, requests: true, merging: true, invite: true };
-const NO_PRESS = { grants: false, requests: false, merging: false, invite: false };
+const EVERY_PRESS = { grants: true, requests: true, invite: true };
+const NO_PRESS = { grants: false, requests: false, invite: false };
 
 /** The Access tab's answers over these facts: an Owner's with every press, a reader's with none. */
 export const accessAnswers = {

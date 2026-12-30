@@ -7,10 +7,7 @@ type Props = ComponentProps<typeof AccessView>;
 
 const noWrite = async () => {};
 
-/** The words the merge limit's own choices unfold with; the product unfolds `ProjectMergingLimit`. */
-export const MERGING_CHOICES = "Choose who merges and releases here.";
-
-/** An Owner's Access tab: every press HQ offers them. */
+/** An Owner's access page: every press HQ offers them. */
 function asOwner(access: Props["access"]): Props {
   return {
     access,
@@ -29,8 +26,6 @@ function asOwner(access: Props["access"]): Props {
       decline: noWrite,
       retry: noWrite,
     },
-    onInvite: noWrite,
-    merging: MERGING_CHOICES,
   };
 }
 

@@ -4,7 +4,7 @@ export default {
   states: [
     {
       id: "mateweb-access",
-      label: "Who opens each place, a merge limit, as an Owner",
+      label: "Everybody once, as an Owner",
       shows: "ready",
     },
     { id: "mateweb-developer-access", label: "The same project as a Developer", shows: "ready" },

@@ -1,6 +1,4 @@
 import { projectOffers } from "@t3tools/client-runtime/data";
-import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
-import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeftIcon, FolderXIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -86,11 +84,6 @@ function ProjectSettings({
     tab === "access" || tab === "overview",
     accessChanges.changes,
   );
-  const { shown: repos } = useProjection(
-    projectRepositories,
-    orgId === null ? null : { orgId, appId: groupId },
-    UNREAD_REPOSITORIES,
-  );
   if (application.groupRead === "unavailable")
     return <ProjectNotHere failure={application.readFailure} />;
   return (
@@ -145,12 +138,7 @@ function ProjectSettings({
         />
       ) : null}
       {tab === "access" ? (
-        <AccessSection
-          accessChanges={accessChanges}
-          groupId={groupId}
-          repos={repos}
-          requests={requests}
-        />
+        <AccessSection accessChanges={accessChanges} groupId={groupId} requests={requests} />
       ) : null}
       {tab === "links" ? <LinksSection groupId={groupId} /> : null}
       {tab === "settings" ? (

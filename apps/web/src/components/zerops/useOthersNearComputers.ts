@@ -10,7 +10,7 @@ import { useOthersAtWork } from "./projects/ProjectPeople";
  */
 export function useOthersNearComputers(environmentId: EnvironmentId): {
   readonly names: ReadonlyArray<string> | "unreadable" | undefined;
-  readonly access: { readonly groupId: string; readonly projectId: string } | undefined;
+  readonly access: { readonly groupId: string } | undefined;
   /** The Mate's own project and the name of the one it belongs to, as HQ has them. */
   readonly projectId: string | undefined;
   readonly projectName: string | undefined;
@@ -22,6 +22,6 @@ export function useOthersNearComputers(environmentId: EnvironmentId): {
     names,
     projectId,
     projectName: project,
-    access: groupId === undefined || projectId === undefined ? undefined : { groupId, projectId },
+    access: groupId === undefined || projectId === undefined ? undefined : { groupId },
   };
 }

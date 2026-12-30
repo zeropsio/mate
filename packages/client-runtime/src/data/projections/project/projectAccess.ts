@@ -1,31 +1,26 @@
 /**
- * Who reaches a project and how, in the Access tab's words: who opens each of its places, as one
- * chip editor per place, how many people that is, who merges and releases, the read
- * requests that wait, and the access changes HQ runs here. HQ owns every write offer: a press is
+ * Who reaches a project and how, in the access page's words: who opens each of its places, as one
+ * chip editor per place, how many people that is, the read requests that wait, and the access changes HQ runs here. HQ owns every write offer: a press is
  * offered only where its offer stands (`projectOffers.editAccess`, `readAccess`); a
  * write still checks its maker at HQ.
  *
- * Pure: the member list, the places' grants, the offers, the requests, the changes and who merges
- * arrive read.
+ * Pure: the member list, the places' grants, the offers, the requests and the changes arrive read.
  *
  * @module data/projections/project/projectAccess
  */
 import { accessTable, reachedPeople, type AccessTableView } from "../../../zerops/accessTable.ts";
-import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   changeConcerns,
   projectPeople,
   type ProjectPeopleInput,
   type ProjectPeopleView,
 } from "../../../zerops/projectPeople.ts";
-import type { MergersPeople } from "../../operations/hqMergers.ts";
 import {
   accessOperationWithdrawal,
   activeAccessChangeTargets,
   type AccessOperationRow,
 } from "../accessOperations.ts";
 import type { ReadAccessRead } from "../readAccess.ts";
-import { peopleOfMembers } from "../zeropsPeople.ts";
 
 export interface ProjectAccessFacts {
   readonly appId: string;
@@ -35,11 +30,6 @@ export interface ProjectAccessFacts {
   readonly changes: ReadonlyArray<AccessOperationRow>;
   /** The people whose change this tab is sending, before HQ holds it. */
   readonly sending?: ReadonlyArray<string>;
-  /** Who merges, as HQ limits it: `people` `undefined` while unread, `null` for everyone. */
-  readonly merging: {
-    readonly people: MergersPeople | undefined;
-    readonly editable: boolean | undefined;
-  };
   /** HQ offers the reader to decide who reaches the project (`projectOffers`); unread: `undefined`. */
   readonly editAccess: boolean | undefined;
 }
@@ -48,7 +38,6 @@ export interface ProjectAccessFacts {
 export interface ProjectAccessPresses {
   readonly grants: boolean;
   readonly requests: boolean;
-  readonly merging: boolean;
   readonly invite: boolean;
 }
 
@@ -57,23 +46,6 @@ function projectReadRequests(projectIds: ReadonlyArray<string>, read: ReadAccess
   return read.state === "known"
     ? read.requests.filter(({ projectId }) => projectIds.includes(projectId))
     : [];
-}
-
-/**
- * Who merges and releases, in one sentence: everyone, or the people HQ limits it to by name (a
- * person the member list does not name is counted, not named).
- */
-function mergingWords(people: MergersPeople, names: ReadonlyMap<string, string>): string {
-  if (people === null) return "Everyone working here can merge and release";
-  if (people.length === 0) return "Only the Owner and Admins merge and release";
-  const named = people.flatMap((userId) => {
-    const name = names.get(userId);
-    return name === undefined ? [] : [name];
-  });
-  const others = people.length - named.length;
-  const rest =
-    others === 0 ? [] : [`${String(others)} ${oneOrMany(others, "other person", "other people")}`];
-  return `Only ${listWords([...named, ...rest])} merge and release`;
 }
 
 type AccessTable = Extract<AccessTableView, { readonly kind: "table" }>;
@@ -110,7 +82,7 @@ function accessPlaces(
 
 /** The project's access as its tab and the Overview say it, scoped to this project. */
 export function projectAccessOf(facts: ProjectAccessFacts, presses: ProjectAccessPresses) {
-  const { people, appId, availability, changes, requests, merging, editAccess } = facts;
+  const { people, appId, availability, changes, requests, editAccess } = facts;
   const mayOffer = editAccess === true && availability === "known";
   const canOfferGrants = mayOffer && presses.grants;
   const canOfferRequests = mayOffer && presses.requests;
@@ -159,14 +131,9 @@ export function projectAccessOf(facts: ProjectAccessFacts, presses: ProjectAcces
     : table.kind === "table"
       ? accessPlaces(table, people, canOfferGrants ? people.viewer : undefined)
       : table;
-  const canChangeMerging =
-    mayOffer && presses.merging && merging.editable === true && merging.people !== undefined;
   const canRecover =
     canOfferGrants &&
     relevantChanges.some((operation) => accessOperationWithdrawal(operation) !== null);
-  const names = new Map(
-    [...peopleOfMembers(people.members.list)].map(([userId, { called }]) => [userId, called]),
-  );
   return {
     people: peopleView,
     canInvite: availability === "known" && presses.invite,
@@ -179,13 +146,6 @@ export function projectAccessOf(facts: ProjectAccessFacts, presses: ProjectAcces
     })),
     activeChanges,
     canRecover,
-    merging: {
-      /** `undefined` while HQ has not said who merges. */
-      words: merging.people === undefined ? undefined : mergingWords(merging.people, names),
-      /** Only the people HQ names merge; `undefined` while HQ has not said. */
-      limited: merging.people === undefined ? undefined : merging.people !== null,
-      canChange: canChangeMerging,
-    },
   };
 }
 
