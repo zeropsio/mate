@@ -41,7 +41,12 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { ServerConfig } from "../config.ts";
-import { readComputerRecords, writeComputerRecord } from "./computer/attach.ts";
+import {
+  keptComputer,
+  makeKeptReader,
+  readComputerRecords,
+  writeComputerRecord,
+} from "./computer/attach.ts";
 import { type GoAheadGiven, type HandsHeard, makeGoAheads } from "./computer/goAheads.ts";
 import {
   ask,
@@ -675,12 +680,13 @@ export const layer = Layer.effect(
           session.close();
         }
       });
-    /** A computer is one of those the Mate keeps, never a path the caller made up. */
+    /**
+     * A computer is one of those the Mate keeps, never a path the caller made up. One whose record
+     * can't be read is still one of them, so it is the computer itself that says what became of it.
+     */
     const whenKept = <A>(id: string, unknown: A, effect: Effect.Effect<A>) =>
       Effect.suspend(() =>
-        readComputerRecords(paths).computers.some((record) => record.id === id)
-          ? effect
-          : Effect.succeed(unknown),
+        keptComputer(paths, id) === undefined ? Effect.succeed(unknown) : effect,
       );
     const noteKey = (id: string, key: string) =>
       Effect.sync(() => {
@@ -696,7 +702,7 @@ export const layer = Layer.effect(
         config.zerops?.hostname ?? "zcp",
       ),
       entry,
-      readKept: Effect.sync(() => readComputerRecords(paths)),
+      readKept: Effect.sync(makeKeptReader(paths)),
       watch: watchFolder(paths.dir),
       openLink: (id) =>
         Effect.acquireRelease(

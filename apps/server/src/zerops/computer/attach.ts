@@ -7,6 +7,7 @@
  * @module computer/attach
  */
 import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import * as NodeHttp2 from "node:http2";
 import * as NodeNet from "node:net";
 import type * as NodeStream from "node:stream";
@@ -64,6 +65,31 @@ export const readComputerRecords = (paths: ComputerPaths): KeptComputers => {
       .filter((name) => name.endsWith(".json"))
       .map((name) => readComputerRecord(paths.record(name.slice(0, -".json".length)))),
   );
+};
+
+/** One of them by its id, which may be anything a caller sent: never a path out of the folder. */
+export const keptComputer = (paths: ComputerPaths, id: string): KeptComputer => {
+  if (NodePath.basename(id) !== id) return undefined;
+  let names: ReadonlyArray<string>;
+  try {
+    names = NodeFS.readdirSync(paths.dir);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? undefined : "unreadable";
+  }
+  return names.includes(`${id}.json`) ? readComputerRecord(paths.record(id)) : undefined;
+};
+
+/** Reads them all each time; one whose record can't be read any more stays as it was last read. */
+export const makeKeptReader = (paths: ComputerPaths): (() => KeptComputers) => {
+  let last: ReadonlyArray<ComputerRecord> = [];
+  return () => {
+    const read = readComputerRecords(paths);
+    const unread = read.unreadable
+      ? last.filter(({ id }) => keptComputer(paths, id) === "unreadable")
+      : [];
+    last = keptComputers([...read.computers, ...unread]).computers;
+    return { ...read, computers: last };
+  };
 };
 
 /** Whose each of the Mate's computers is, and whose each key let in, which may have no computer yet. */

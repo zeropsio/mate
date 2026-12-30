@@ -91,6 +91,9 @@ export const makeGoAheads = (options: {
           yield* Effect.sleep(AWAY_AGAIN);
         }
       });
+    /** Goes on to its end also when whoever asked for it is gone, as a page closed right after a press. */
+    const toItsEnd = <A>(asked: Effect.Effect<A>) =>
+      asked.pipe(Effect.forkIn(scope), Effect.flatMap(Fiber.join));
     /** Nothing of it is said again from here on. */
     const stop = (which: (one: Held) => boolean) =>
       Effect.gen(function* () {
@@ -129,7 +132,7 @@ export const makeGoAheads = (options: {
           { concurrency: "unbounded" },
         );
         return heard.every((yes) => yes);
-      });
+      }).pipe(toItsEnd);
 
     const say = (one: Held) =>
       Effect.gen(function* () {
@@ -184,7 +187,7 @@ export const makeGoAheads = (options: {
           one.fiber = yield* Effect.forkIn(again(one), scope);
           yield* options.changed;
           return heard;
-        }),
+        }).pipe(toItsEnd),
       end: (computer) =>
         Effect.gen(function* () {
           endedAt.set(computer, yield* Clock.currentTimeMillis);

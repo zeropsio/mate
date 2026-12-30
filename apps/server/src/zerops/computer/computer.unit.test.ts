@@ -13,6 +13,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
@@ -1322,6 +1323,69 @@ it.live(
         said.map(() => true),
       );
       expect(said).toHaveLength(5);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/computer/attach.ts | return names.includes(`${id}.json`) ? readComputerRecord(paths.record(id)) : undefined; → const one = readComputerRecord(paths.record(id)); return one === "unreadable" ? undefined : one;
+it.live(
+  "YC-UNREADEND: A computer whose record can't be read any more stays on the page with its yes, and its end waits for the computer; breaks: End says it is over while the Mate types on, or the computer goes from the page with the only End",
+  () =>
+    Effect.gen(function* () {
+      const folder = NodeFS.mkdtempSync("/tmp/yr-");
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => NodeFS.rmSync(folder, { recursive: true, force: true })),
+      );
+      const paths = computerPaths(folder);
+      NodeFS.mkdirSync(paths.dir, { recursive: true });
+      NodeFS.writeFileSync(paths.record(kept.id), JSON.stringify(kept));
+      let hears = true;
+      const socket = NodeHttp2.createServer().on("stream", (stream, headers) => {
+        const known = hears && headers[":path"] === "/hands";
+        stream.respond({ ":status": known ? 200 : 503 });
+        stream.end(known ? JSON.stringify({ held: true }) : "");
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(() => socket.close()));
+      yield* Effect.promise(
+        () => new Promise<void>((resolve) => socket.listen(paths.socket(kept.id), resolve)),
+      );
+      yield* Effect.gen(function* () {
+        const service = yield* ZeropsComputers;
+        const press = (act: ZeropsComputerAct) =>
+          service.act({ computer: kept.id, act, readsAnswer: true });
+        const states = yield* Effect.map(
+          service.subscribe({}),
+          Stream.filter((event) => event.type === "state"),
+        );
+        const shown = yield* Effect.forkScoped(
+          states.pipe(
+            Stream.filter(({ unreadable }) => unreadable),
+            Stream.runHead,
+          ),
+        );
+        // A word given in the very moment the Mate started counts as from before it.
+        yield* Effect.sleep("5 millis");
+        expect(yield* press({ kind: "go-ahead", on: true })).toBeUndefined();
+        NodeFS.writeFileSync(paths.record(kept.id), "{");
+        const state = Option.getOrThrow(yield* Fiber.join(shown));
+        expect(state.computers).toMatchObject([{ id: kept.id, goAhead: {} }]);
+        hears = false;
+        const end = press({ kind: "go-ahead", on: false });
+        expect((yield* end)?.refused).toContain("did not answer");
+        expect((yield* press({ kind: "stop-all" }))?.refused).toContain("did not answer");
+        hears = true;
+        expect(yield* end).toBeUndefined();
+        NodeFS.rmSync(paths.record(kept.id));
+        expect((yield* press({ kind: "stop-all" }))?.drop).toBe(true);
+      }).pipe(
+        Effect.provide(
+          computersLayer.pipe(
+            Layer.provide(
+              Layer.mock(ZeropsComputerEntry)({ shown: Effect.undefined, changes: Stream.empty }),
+            ),
+            Layer.provide(ServerConfig.layerTest(folder, folder)),
+          ),
+        ),
+      );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

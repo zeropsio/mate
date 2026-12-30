@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import type * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -172,6 +173,37 @@ describe("the person's word to click and type while they use their computer", ()
           expect(new Set(told.map(({ id }) => id)).size).toBe(1);
           expect(told.every(({ seconds }) => seconds > 0)).toBe(true);
           expect(told[0]?.conversation).toBe("chat");
+        }),
+      ),
+  );
+
+  // witness: apps/server/src/zerops/computer/goAheads.ts | Effect.forkIn(scope), Effect.flatMap(Fiber.join) → Effect.flatMap(Effect.succeed)
+  it.effect(
+    "YC-LEFTEND: An end the page did not wait for is asked for until the computer heard it, and a yes it did not wait for can be ended; breaks: they press End and close the tab, and the Mate may type on while the page never says it is over",
+    () =>
+      run(
+        Effect.gen(function* () {
+          let holds = false;
+          const goAheads = yield* makeGoAheads({
+            tell: (_computer, { seconds }) =>
+              Effect.sleep("2 seconds").pipe(
+                Effect.andThen(Effect.sync(() => void (holds = seconds > 0))),
+                Effect.as({ held: seconds > 0 }),
+              ),
+            changed: Effect.void,
+          });
+          const left = (press: Effect.Effect<unknown>) =>
+            Effect.gen(function* () {
+              const page = yield* Effect.forkChild(press);
+              yield* TestClock.adjust("1 second");
+              yield* Fiber.interrupt(page);
+              yield* TestClock.adjust("1 second");
+            });
+          yield* TestClock.adjust("1 second");
+          yield* left(goAheads.give({ computer: "mac", at: 1_000 }));
+          expect([holds, goAheads.shown("mac")]).toEqual([true, {}]);
+          yield* left(goAheads.end("mac"));
+          expect([holds, goAheads.shown("mac")]).toEqual([false, undefined]);
         }),
       ),
   );
