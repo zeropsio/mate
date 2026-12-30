@@ -1,6 +1,14 @@
-import { expect, it } from "@effect/vitest";
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeSqlite from "node:sqlite";
 
-import { databaseStep } from "./mateUpdateDatabase.ts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+
+import { databaseStep, prepareDatabaseForMigrations } from "./mateUpdateDatabase.ts";
 
 const known = { main: 66, engine: 14 };
 const candidate = true;
@@ -101,3 +109,37 @@ it("RH-ATTEMPT: under the loader a server meeting a newer database restores only
     }),
   ).toEqual({ kind: "none" });
 });
+
+// witness: apps/server/src/zerops/mateUpdateDatabase.ts | if (isUnfinished(name)) yield* fs.remove(path.join(directory, name), { force: true }); → if (isUnfinished(name)) continue;
+it.effect(
+  "RH-UNFINISHEDCOPY: Every start removes the snapshot copies an earlier attempt was killed in the middle of, SQLite's journal beside them too, and keeps the finished snapshot; breaks: a killed attempt's copy fills the disk until the next migration has no room for its own",
+  () =>
+    Effect.gen(function* () {
+      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mate-snapshots-"));
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => NodeFS.rmSync(root, { recursive: true, force: true })),
+      );
+      const dbPath = NodePath.join(root, "state.sqlite");
+      const db = new NodeSqlite.DatabaseSync(dbPath);
+      db.exec("CREATE TABLE main_chain (migration_id INTEGER); INSERT INTO main_chain VALUES (67)");
+      db.close();
+      for (const name of [
+        "state.sqlite.snapshot-65-0~7.ab12cd34.b.tmp",
+        "state.sqlite.snapshot-65-0~7.ab12cd34.b.tmp-journal",
+        "state.sqlite.snapshot-60-0",
+        "other.tmp",
+      ])
+        NodeFS.writeFileSync(NodePath.join(root, name), "bytes");
+      // Newer than the server and without its own snapshot: this start drops no finished one.
+      yield* prepareDatabaseForMigrations(
+        dbPath,
+        { main: 66, engine: 0 },
+        { main: "main_chain", engine: "engine_chain" },
+      );
+      expect(NodeFS.readdirSync(root).sort()).toEqual([
+        "other.tmp",
+        "state.sqlite",
+        "state.sqlite.snapshot-60-0",
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

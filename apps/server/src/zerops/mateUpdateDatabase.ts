@@ -10,7 +10,8 @@
  * committed migration is never undone by a later restore. A candidate's retry after one chain
  * migrated keeps the snapshot from before it. A snapshot belongs only to a candidate zcp has not
  * committed, so any other boot that restores nothing drops every snapshot left: a candidate that
- * stopped before migrating leaves none for a later retry or restore to mistake for its own.
+ * stopped before migrating leaves none for a later retry or restore to mistake for its own. Every
+ * boot first removes the unfinished copies of a server that was killed while it wrote one.
  *
  * Under the release loader (rev 7 C3) a snapshot also names the attempt that took it, and a server
  * meeting a newer database restores only the snapshot of the attempt C2 `abandoned.attempt`
@@ -158,15 +159,35 @@ const appliedId = (db: RawDatabase, table: string): number => {
   return Number(row?.id ?? 0);
 };
 
-/** The snapshot keys kept beside `dbPath`. */
-const listSnapshots = Effect.fn("listSnapshots")(function* (dbPath: string) {
+/** A snapshot being written: `VACUUM INTO`'s copy, and the journal SQLite keeps beside it. */
+const UNFINISHED = ".tmp";
+const isUnfinished = (name: string) =>
+  name.endsWith(UNFINISHED) || name.endsWith(`${UNFINISHED}-journal`);
+
+/** The names of the snapshot files beside `dbPath`, finished or not, and their common prefix. */
+const snapshotFiles = Effect.fn("snapshotFiles")(function* (dbPath: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const prefix = path.basename(dbPath) + SNAPSHOT_INFIX;
   const names = yield* fs.readDirectory(path.dirname(dbPath));
-  return names
-    .filter((name) => name.startsWith(prefix) && !name.endsWith(".tmp"))
-    .map((name) => name.slice(prefix.length));
+  return { prefix, names: names.filter((name) => name.startsWith(prefix)) };
+});
+
+/** The snapshot keys kept beside `dbPath`. */
+const listSnapshots = Effect.fn("listSnapshots")(function* (dbPath: string) {
+  const { prefix, names } = yield* snapshotFiles(dbPath);
+  return names.filter((name) => !isUnfinished(name)).map((name) => name.slice(prefix.length));
+});
+
+/** Removes the copies left by a server killed while it wrote its snapshot. */
+const removeUnfinishedSnapshots = Effect.fn("removeUnfinishedSnapshots")(function* (
+  dbPath: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const directory = path.dirname(dbPath);
+  for (const name of (yield* snapshotFiles(dbPath)).names)
+    if (isUnfinished(name)) yield* fs.remove(path.join(directory, name), { force: true });
 });
 
 /**
@@ -180,6 +201,7 @@ export const prepareDatabaseForMigrations = Effect.fn("prepareDatabaseForMigrati
 ) {
   const fs = yield* FileSystem.FileSystem;
   if (!(yield* fs.exists(dbPath))) return;
+  yield* removeUnfinishedSnapshots(dbPath);
   const attempt = loaderAttempt();
   const db = yield* Effect.promise(() => openRaw(dbPath));
   const snapshotFile = (key: string) => `${dbPath}${SNAPSHOT_INFIX}${key}`;
@@ -195,8 +217,7 @@ export const prepareDatabaseForMigrations = Effect.fn("prepareDatabaseForMigrati
         : { loader: { attempt: attempt.id, abandoned: abandonedAttempt(attempt.statePath) } }),
     });
     if (decided.kind === "snapshot") {
-      const temporary = `${snapshotFile(decided.at)}.tmp`;
-      yield* fs.remove(temporary, { force: true });
+      const temporary = `${snapshotFile(decided.at)}${UNFINISHED}`;
       // VACUUM INTO writes a consistent copy of the database, the WAL's commits included.
       db.exec(`VACUUM INTO '${temporary.replaceAll("'", "''")}'`);
       yield* fs.rename(temporary, snapshotFile(decided.at));
