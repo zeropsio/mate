@@ -16,6 +16,8 @@ import { openCodeKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { Atom } from "effect/reactivity";
 import { Suspense, useState, type ReactNode } from "react";
 
+import { appLazy } from "~/lib/appChunks";
+
 import {
   LazyMateAccessSelect,
   McpPanel,
@@ -29,15 +31,14 @@ import { PageBody } from "~/components/ui/page";
 import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { AutomatedAgentSettingsRow } from "~/components/zerops/AutomatedAgentSettingsRow";
-import { FollowSettingsFold } from "~/components/zerops/FollowSettings";
-import { ZeropsAgentSettings, useMateAgentLeft } from "~/components/zerops/ZeropsAgentSettings";
+import { FollowSettings } from "~/components/zerops/FollowSettings";
+import { useMateAgentLeft } from "~/components/zerops/mateAgentLeft";
 import { PlaceAddressesPage } from "~/components/zerops/addresses/PlaceAddressesPage";
 import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
 import { MateMainPreview, MateWorkRow } from "~/components/zerops/place/MateMainPreview";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PersonAvatar } from "~/components/zerops/primitives";
 import { mateSpent } from "~/components/zerops/project/projectPage.logic";
-import { MateProjectAccess } from "~/components/zerops/ZeropsProjectAccessDialog";
 import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
 import { useMateSetUpPress } from "~/components/zerops/useMateSetUpPress";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
@@ -100,6 +101,18 @@ const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undef
 const NO_CARDS = Atom.make<MateCardsRead>({ read: "reading", cards: [], whoseTogether: undefined });
 const NO_PAGE = Atom.make<MatePageFacts>({ version: undefined });
 const NO_SETTINGS = Atom.make(null);
+/** The Agents page's code loads when it is first opened: the project's own page never draws it. */
+/** Who reaches the Mate's project: its Settings page alone draws it, so its code waits for it. */
+const LazyMateProjectAccess = appLazy(() =>
+  import("~/components/zerops/ZeropsProjectAccessDialog").then((module) => ({
+    default: module.MateProjectAccess,
+  })),
+);
+const LazyMateAgents = appLazy(() =>
+  import("~/components/zerops/ZeropsAgentSettings").then((module) => ({
+    default: module.ZeropsAgentSettings,
+  })),
+);
 /** A Vault row's what while whether the reader reads its values is not known yet. */
 const READING = <Loading label="Reading" quiet shape="line" />;
 
@@ -484,17 +497,26 @@ function ExistingMatePage({
     return (
       <PageBody data-mate-page="agents">
         {automatedKey === undefined ? (
-          <ZeropsAgentSettings
-            environmentId={agentEnvironment}
-            face={<MateFace {...face} size={20} state="idle" />}
-            mateName={name}
-            openAgentSignIn={signIn.openFor}
-            orgId={orgId ?? undefined}
-            projectId={projectId}
-            signInDemanded={standing.kind === "needs-sign-in" && standing.canSignIn}
-            top={top("agents")}
-            writable={reach.writable}
-          />
+          <Suspense
+            fallback={
+              <>
+                {top("agents")(null)}
+                <Loading label="Reading agents" shape="rows" />
+              </>
+            }
+          >
+            <LazyMateAgents
+              environmentId={agentEnvironment}
+              face={<MateFace {...face} size={20} state="idle" />}
+              mateName={name}
+              openAgentSignIn={signIn.openFor}
+              orgId={orgId ?? undefined}
+              projectId={projectId}
+              signInDemanded={standing.kind === "needs-sign-in" && standing.canSignIn}
+              top={top("agents")}
+              writable={reach.writable}
+            />
+          </Suspense>
         ) : (
           <>
             {top("agents")(null)}
@@ -692,9 +714,11 @@ function ExistingMatePage({
           </PageRows>
         )}
         <MateAsksSetting name={name} projectId={projectId} />
-        <FollowSettingsFold level={{ level: "mate", projectId }} />
+        <FollowSettings level={{ level: "mate", projectId }} />
         <Section title="Who has access">
-          <MateProjectAccess name={name} projectId={projectId} />
+          <Suspense fallback={<Loading label="Reading who has access" shape="words" />}>
+            <LazyMateProjectAccess name={name} projectId={projectId} />
+          </Suspense>
         </Section>
         {offers.delete === undefined ? null : (
           <PageRows>

@@ -11,6 +11,7 @@ import {
   type ServerProvider,
   type ZeropsAgentAuthSnapshot,
   type ZeropsAgentId,
+  type ZeropsLoginAccount,
   type ZeropsLoginAddInput,
   type ZeropsLoginKind,
   type ZeropsUserId,
@@ -18,8 +19,13 @@ import {
 import { EllipsisIcon, PlusIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
-import { type AgentLimitClock, useAgentLimitClock } from "~/components/chat/agentUsageLimit";
-import { PageRow, PageRows } from "~/components/settingsNext/pageRows";
+import {
+  agentPlanLeft,
+  type AgentLimitClock,
+  useAgentLimitClock,
+} from "~/components/chat/agentUsageLimit";
+import { accountName } from "~/components/chat/ModelPickerAccounts.logic";
+import { PageRows } from "~/components/settingsNext/pageRows";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -37,8 +43,8 @@ import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { extraLoginSignsOut, type LoginActOf, type LoginActStatus } from "~/zerops/loginAct.logic";
-import { AccountQuota, AccountWho, accountLeft } from "./accounts/AccountRow";
-import { AgentLine, AgentSettingsRow, AgentTile } from "./AgentSettingsRow";
+import { AccountRow } from "./accounts/AccountRow";
+import { AgentSettingsRow, AgentRowTile } from "./AgentSettingsRow";
 import type { OpenZeropsAgentSignIn } from "./useZeropsAgentSignInDialog";
 import {
   agentRowView,
@@ -128,6 +134,12 @@ export function ZeropsAgentAuthCard({
   readonly top?: ((press: ReactNode) => ReactNode) | undefined;
 }) {
   const [addingLogin, setAddingLogin] = useState<ZeropsAgentId | null>(null);
+  // A Claude API key is added here: the selector's "Claude API key" row leads to this page.
+  const [addingKind, setAddingKind] = useState<ZeropsLoginKind>("subscription");
+  const adding = (agentId: ZeropsAgentId, kind: ZeropsLoginKind = "subscription") => {
+    setAddingKind(kind);
+    setAddingLogin(agentId);
+  };
   const clock = useAgentLimitClock();
   const rows = agentsInCatalogueOrder(snapshot.agents).map((agent) => {
     const id = agent.agentId;
@@ -162,7 +174,7 @@ export function ZeropsAgentAuthCard({
   const signed = rows.filter((row) => !unsigned.includes(row));
   const opens = (agentId: ZeropsAgentId) =>
     actions?.addLogin !== undefined && signed.some(({ id }) => id === agentId)
-      ? () => setAddingLogin(agentId)
+      ? () => adding(agentId)
       : () => actions?.signIn(agentId);
   const add =
     actions === undefined ? null : (
@@ -180,6 +192,9 @@ export function ZeropsAgentAuthCard({
               {ZEROPS_AGENT_NAMES[id]}
             </MenuItem>
           ))}
+          {actions.addLogin !== undefined && rows.some(({ id }) => id === "claude-code") ? (
+            <MenuItem onClick={() => adding("claude-code", "apiKey")}>Claude API key</MenuItem>
+          ) : null}
         </MenuPopup>
       </Menu>
     );
@@ -191,21 +206,22 @@ export function ZeropsAgentAuthCard({
         return (
           <Section data-agent-id={id} key={id} title={ZEROPS_AGENT_NAMES[id]}>
             <PageRows>
-              <AccountLine
+              <PageAccount
                 agentId={id}
                 badges={
                   provider !== undefined && provider.instanceId === accounts.working
                     ? accounts.face
                     : undefined
                 }
-                fix={view.tone !== undefined || FIXES.has(view.action)}
+                quota={view.tone === undefined && !FIXES.has(view.action)}
                 line={crewRunsLine(view.line, defaults)}
                 provider={provider}
+                remembered={defaults?.account}
                 runs={defaults}
                 title={defaults?.title ?? ZEROPS_AGENT_NAMES[id]}
                 tone={view.tone}
                 clock={clock}
-                end={
+                control={
                   actions &&
                   view.action && (
                     <AgentControl
@@ -215,7 +231,7 @@ export function ZeropsAgentAuthCard({
                       actions={actions}
                       primary={id === primary}
                       pending={status?.pending ?? false}
-                      onAddLogin={() => setAddingLogin(id)}
+                      onAddLogin={() => adding(id)}
                     />
                   )
                 }
@@ -256,7 +272,7 @@ export function ZeropsAgentAuthCard({
                       actions={actions}
                       primary={id === primary}
                       pending={status?.pending ?? false}
-                      onAddLogin={() => setAddingLogin(id)}
+                      onAddLogin={() => adding(id)}
                     />
                   )
                 }
@@ -270,6 +286,7 @@ export function ZeropsAgentAuthCard({
       {addingLogin !== null && actions?.addLogin !== undefined && (
         <AddLoginDialog
           agentId={addingLogin}
+          initialKind={addingKind}
           error={actions.addLoginError}
           available={actions.available}
           onAdd={actions.addLogin}
@@ -294,50 +311,66 @@ const FIXES: ReadonlySet<AgentRowView["action"]> = new Set([
 ]);
 
 /**
- * One account: its address and plan (its login's name where its agent names no address), then
- * what is left of it, or where it asks something or is under way, what its standing says.
+ * One account on the page, as the selector says it (`AccountRow`): its address and plan (as its
+ * login last said them once its sign-in ended, else its login's name), what is left of it, or where
+ * it asks something or is under way, what its standing says; its agent's tile before it.
  */
-function AccountLine({
+function PageAccount({
   agentId,
   provider,
+  remembered,
   title,
   line,
   tone,
-  fix,
+  quota,
   runs,
   badges,
-  end,
+  control,
   clock,
 }: {
   readonly agentId: ZeropsAgentId;
   readonly provider: ServerProvider | undefined;
+  readonly remembered: ZeropsLoginAccount | undefined;
   readonly title: string;
   readonly line: string | undefined;
   readonly tone?: "warning" | "danger" | undefined;
-  /** The standing's line goes before its quota. */
-  readonly fix: boolean;
+  /** What is left of it says how it stands: nothing asks anything of the person. */
+  readonly quota: boolean;
   readonly runs?: CrewRunsOn | undefined;
   readonly badges?: ReactNode;
-  readonly end?: ReactNode;
+  readonly control?: ReactNode;
   readonly clock: AgentLimitClock;
 }) {
-  const left = fix ? null : accountLeft(provider?.usageLimits, clock);
+  const name =
+    provider === undefined
+      ? { who: remembered?.email ?? title, plan: remembered?.plan }
+      : accountName({ displayName: title, snapshot: provider }, remembered);
+  const plan = quota && provider !== undefined ? agentPlanLeft(provider, clock) : null;
   const runsOn = runs === undefined ? undefined : crewRunsLine(undefined, runs);
-  const also = runsOn === undefined ? [] : [runsOn];
   return (
-    <PageRow
-      badges={badges}
-      end={end}
-      lead={<AgentTile agentId={agentId} />}
-      line={
-        left === null ? (
-          <AgentLine line={line} tone={tone} />
-        ) : (
-          <AccountQuota also={also} left={left} />
-        )
-      }
-      title={<AccountWho address={provider?.auth.email ?? title} plan={provider?.auth.label} />}
-    />
+    <div className="px-2.5 py-1">
+      <AccountRow
+        address={name.who}
+        badges={badges}
+        control={control ?? null}
+        id={provider?.instanceId ?? title}
+        lead={<AgentRowTile agentId={agentId} />}
+        left={
+          plan === null
+            ? null
+            : {
+                ...plan,
+                every:
+                  runsOn === undefined
+                    ? plan.every
+                    : [...plan.every, { id: "runs", words: runsOn }],
+              }
+        }
+        line={line}
+        lineTone={tone === "danger" ? "failed" : tone === "warning" ? "attention" : undefined}
+        plan={name.plan}
+      />
+    </div>
   );
 }
 
@@ -405,12 +438,12 @@ function ExtraLoginRow({
       ]
     : [];
   const said = failure ?? (standing.phase === "none" ? undefined : standing.label);
-  const left = said === undefined ? accountLeft(provider?.usageLimits, clock) : null;
-  const runs = crewRunsLine(undefined, login);
   return (
-    <PageRow
+    <PageAccount
+      agentId={login.agent}
       badges={badges}
-      end={
+      clock={clock}
+      control={
         offers.length === 1 ? (
           <Button disabled={disabled} onClick={offers[0]?.press} size="sm" variant="secondary">
             {offers[0]?.label}
@@ -435,20 +468,13 @@ function ExtraLoginRow({
           </Menu>
         ) : undefined
       }
-      lead={<AgentTile agentId={login.agent} />}
-      line={
-        left === null ? (
-          <AgentLine
-            line={crewRunsLine(said ?? signer, login)}
-            tone={failure === undefined ? undefined : "danger"}
-          />
-        ) : (
-          <AccountQuota also={runs === undefined ? [] : [runs]} left={left} />
-        )
-      }
-      title={
-        <AccountWho address={provider?.auth.email ?? login.title} plan={provider?.auth.label} />
-      }
+      line={crewRunsLine(said ?? signer, login)}
+      provider={provider}
+      quota={said === undefined}
+      remembered={login.account}
+      runs={login}
+      title={login.title}
+      tone={failure === undefined ? undefined : "danger"}
     />
   );
 }
@@ -572,18 +598,20 @@ function AgentControl({
 /** Adding an account names the login. The sign-in dialog handles the provider's steps. */
 function AddLoginDialog({
   agentId,
+  initialKind,
   error,
   available,
   onAdd,
   onClose,
 }: {
   readonly agentId: ZeropsAgentId;
+  readonly initialKind: ZeropsLoginKind;
   readonly error: string | undefined;
   readonly available: boolean;
   readonly onAdd: (input: ZeropsLoginAddInput) => Promise<boolean>;
   readonly onClose: () => void;
 }) {
-  const [kind, setKind] = useState<ZeropsLoginKind>("subscription");
+  const [kind, setKind] = useState<ZeropsLoginKind>(initialKind);
   const [label, setLabel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [pending, setPending] = useState(false);

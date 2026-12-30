@@ -6,7 +6,7 @@ import { Link } from "@tanstack/react-router";
 
 import { Row } from "../ui/row";
 import { Text } from "../ui/text";
-import { AccountRow, type AccountRowProps } from "./ModelPickerAccountRow";
+import { AccountRow, type AccountRowProps } from "~/components/zerops/accounts/AccountRow";
 import type { AddWay, PickerAgent } from "./ModelPickerAccounts.logic";
 import { AgentMark, ModelPickerAgentRow, ModelPickerStepHead } from "./ModelPickerAgents";
 

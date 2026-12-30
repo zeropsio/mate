@@ -9,7 +9,7 @@ import { LogoTile } from "~/components/ui/logo-tile";
 import { ZeropsAgentLogo } from "./ZeropsAgentLogo";
 
 /** An agent's mark, on the tile every row of a Mate's Agents page leads with. */
-export function AgentTile({ agentId }: { readonly agentId: ZeropsAgentId | "opencode" }) {
+export function AgentRowTile({ agentId }: { readonly agentId: ZeropsAgentId | "opencode" }) {
   return (
     <LogoTile size="md">
       {agentId === "opencode" ? (
@@ -22,7 +22,7 @@ export function AgentTile({ agentId }: { readonly agentId: ZeropsAgentId | "open
 }
 
 /** An agent row's line, its dot where it asks something, red where it failed. */
-export function AgentLine({
+function AgentLine({
   line,
   tone,
 }: {
@@ -53,7 +53,7 @@ export function AgentSettingsRow({
   return (
     <PageRow
       end={control === null || control === false ? undefined : control}
-      lead={<AgentTile agentId={agentId} />}
+      lead={<AgentRowTile agentId={agentId} />}
       line={<AgentLine line={line} tone={tone} />}
       title={agentId === "opencode" ? "OpenCode" : ZEROPS_AGENT_NAMES[agentId]}
     />

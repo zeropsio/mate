@@ -48,7 +48,7 @@ import { mateSettingsLocation } from "../settingsNext/mates/mates.logic";
 import { useMateSettingsLocation } from "../settingsNext/mates/useMateSettingsLocation";
 import { agentPlanLeft, type AgentLimitClock } from "./agentUsageLimit";
 import type { ModelPickerAgentPanels } from "./ModelListPanel";
-import type { AccountRowProps } from "./ModelPickerAccountRow";
+import type { AccountRowProps } from "~/components/zerops/accounts/AccountRow";
 
 /** One agent as the picker lists it: its accounts in the picker's order, and the one it opens on. */
 export interface PickerAgent {
@@ -119,7 +119,7 @@ const isApiKey = (snapshot: ServerProvider): boolean => snapshot.auth.type === "
  * Whose account an instance is, as its row names it: its address and plan as its agent reports
  * them, else as its login last said (`remembered`, once its sign-in ended); a key by its name.
  */
-function accountName(
+export function accountName(
   entry: Pick<ProviderInstanceEntry, "displayName" | "snapshot">,
   remembered: ZeropsLoginAccount | undefined,
 ): { readonly who: string; readonly plan: string | undefined } {
