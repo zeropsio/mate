@@ -325,7 +325,7 @@ export function MateHowItWorks({
             <Row
               control={access}
               fieldUnder
-              line="What your Mate does without asking you, from its next message, in all its chats."
+              line="What your Mate does without asking, in all chats."
               size="sm"
               title="Access"
             />
