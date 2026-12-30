@@ -5,6 +5,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -151,5 +152,61 @@ it.effect(
       expect(yield* read).toEqual(["former", account("former")]);
       yield* homes.commit(target, (move) => move);
       expect(yield* read).toEqual(["next", account("next")]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/zeropsSignIns.ts | kept.reason === "invalid-document" → true
+it.effect(
+  "RH-READ-FAULT: A failed read preserves other signers and a failed clear leaves the former credential in place across restart",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped();
+      const file = `${dir}/sign-ins.json`;
+      const before = yield* signInStoreAt(dir);
+      yield* before.save("codex", { by: FORMER });
+      yield* before.save("claude-code", { by: NEXT });
+      let readDenied = true;
+      let writeDenied = true;
+      const fail = (method: string) =>
+        Effect.fail(
+          PlatformError.systemError({ _tag: "PermissionDenied", module: "FileSystem", method }),
+        );
+      const store = yield* signInStoreAt(dir).pipe(
+        Effect.provideService(FileSystem.FileSystem, {
+          ...fs,
+          readFileString: (name, encoding) =>
+            readDenied && name === file
+              ? fail("readFileString")
+              : fs.readFileString(name, encoding),
+          rename: (from, to) => (to === file && writeDenied ? fail("rename") : fs.rename(from, to)),
+        }),
+      );
+      let moved = false;
+      const result = yield* Effect.result(
+        store.save(
+          "codex",
+          { by: NEXT },
+          Effect.sync(() => {
+            moved = true;
+          }),
+        ),
+      );
+      const restarted = yield* signInStoreAt(dir);
+      expect([result._tag, moved, (yield* restarted.load)["codex"]?.by]).toEqual([
+        "Failure",
+        false,
+        FORMER,
+      ]);
+      writeDenied = false;
+      expect((yield* Effect.result(store.save("codex", { by: NEXT })))._tag).toBe("Failure");
+      expect(yield* (yield* signInStoreAt(dir)).load).toEqual(yield* before.load);
+      readDenied = false;
+      expect(yield* store.load).toEqual(yield* before.load);
+      yield* store.save("codex", { by: NEXT });
+      expect(yield* (yield* signInStoreAt(dir)).load).toEqual({
+        codex: { by: NEXT },
+        "claude-code": { by: NEXT },
+      });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

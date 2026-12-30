@@ -8,6 +8,8 @@ import {
 } from "@t3tools/contracts";
 import { turnRefusal } from "@t3tools/shared/zeropsAgentAuth";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -585,4 +587,116 @@ it.effect(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
     );
   },
+);
+
+const keyLogins = (hold: "save" | "remove") =>
+  Effect.gen(function* () {
+    const started = yield* Deferred.make<void>();
+    const resume = yield* Deferred.make<void>();
+    const pause = Effect.andThen(Deferred.succeed(started, undefined), Deferred.await(resume));
+    const store = yield* memorySignInStore();
+    const first = ZeropsUserId.make("u-first");
+    const next = ZeropsUserId.make("u-next");
+    const instances: Record<string, ProviderInstanceConfig> = {};
+    const changes = yield* Queue.unbounded<Readonly<Record<string, ProviderInstanceConfig>>>();
+    const homes = new Set<string>();
+    const fs = FileSystem.makeNoop({
+      makeDirectory: (path) =>
+        Effect.sync(() => {
+          homes.add(path);
+        }),
+      readFileString: () => Effect.succeed("{}"),
+      writeFileString: () => Effect.void,
+      remove: (path) =>
+        Effect.andThen(
+          hold === "remove" ? pause : Effect.void,
+          Effect.sync(() => {
+            homes.delete(path);
+          }),
+        ),
+    });
+    const logins = yield* ZeropsLogins.make({
+      homeDir: "/test",
+      isZeropsEnvironment: true,
+      readInstances: Effect.sync(() => ({ ...instances })),
+      instanceChanges: Stream.fromQueue(changes),
+      editInstances: (decide) =>
+        Effect.gen(function* () {
+          const [edit, answer] = yield* decide(instances);
+          if (edit?.kind === "add") instances[edit.instanceId] = edit.instance;
+          if (edit?.kind === "remove") delete instances[edit.instanceId];
+          yield* Queue.offer(changes, { ...instances });
+          return [{ ...instances }, answer] as const;
+        }),
+      signIns: {
+        ...store,
+        save: (id, record, move) =>
+          Effect.andThen(
+            hold === "save" && record?.by === first ? pause : Effect.void,
+            store.save(id, record, move),
+          ),
+      },
+      readSigners: store.load.pipe(
+        Effect.map((all) =>
+          Object.fromEntries(Object.entries(all).map(([id, record]) => [id, record.by])),
+        ),
+      ),
+      verify: () => Effect.die("Unexpected key check"),
+      watch: () => ({ dispose: () => {} }),
+    }).pipe(Effect.provideService(FileSystem.FileSystem, fs));
+    const add = (by: ZeropsUserId, apiKey: string) =>
+      logins.add(
+        { agent: "claude-code", kind: "apiKey", label: "work", apiKey },
+        zeropsSubjectOf(by),
+      );
+    return {
+      logins,
+      homes,
+      next,
+      started: Deferred.await(started),
+      resume: Deferred.succeed(resume, undefined),
+      original: add(first, "fake-first-key"),
+      replacement: add(next, "fake-next-key"),
+    };
+  });
+
+// witness: apps/server/src/zerops/ZeropsLogins.ts | yield* signIns.save(id, { by }); → yield* sync(next); yield* signIns.save(id, { by });
+it.effect(
+  "RH-KEY-REUSE: A key appears only with its signer and a delayed save cannot name a replacement under the same label",
+  () =>
+    Effect.gen(function* () {
+      const keys = yield* keyLogins("save");
+      const original = yield* keys.original.pipe(Effect.forkScoped);
+      yield* keys.started;
+      yield* TestClock.adjust("1 millis");
+      const visible = yield* keys.logins.latest;
+      const reuse = yield* keys.logins
+        .forget("claudeAgent-work")
+        .pipe(Effect.andThen(keys.replacement), Effect.forkScoped);
+      yield* TestClock.adjust("1 millis");
+      yield* keys.resume;
+      const { id } = yield* Fiber.join(original);
+      expect(yield* Fiber.join(reuse)).toEqual({ id });
+      expect(yield* keys.logins.latest).toMatchObject([{ id, signedInBy: keys.next }]);
+      expect(visible).toEqual([]);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsLogins.ts | writeLock.withPermits(1)( → Effect.suspend(() =>
+it.effect(
+  "RH-KEY-HOME: Removing a key leaves the home of a new key added under the same label intact",
+  () =>
+    Effect.gen(function* () {
+      const keys = yield* keyLogins("remove");
+      const { id } = yield* keys.original;
+      const removal = yield* keys.logins.forget(id).pipe(Effect.forkScoped);
+      yield* keys.started;
+      const replacement = yield* keys.replacement.pipe(Effect.forkScoped);
+      yield* TestClock.adjust("1 millis");
+      yield* keys.resume;
+      yield* Fiber.join(removal);
+      expect(yield* Fiber.join(replacement)).toEqual({ id });
+      const login = yield* keys.logins.resolve(id);
+      expect(login && keys.homes.has(login.home)).toBe(true);
+    }).pipe(Effect.scoped),
 );

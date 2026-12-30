@@ -142,8 +142,8 @@ const withoutOther = (all: SignIns, key: string, by?: ZeropsUserId): SignIns => 
 
 /** Where a record outlives the process; `write` answers whether it was kept. */
 interface Keep<A> {
-  /** `undefined` when something is kept that cannot be read. */
-  readonly read: Effect.Effect<A | undefined>;
+  /** A malformed document names nobody. A failed read leaves the contents unknown. */
+  readonly read: Effect.Effect<A | undefined | "unavailable">;
   readonly write: (all: A) => Effect.Effect<boolean>;
 }
 
@@ -190,8 +190,9 @@ const lastFile = <A extends string>(at: string, what: string, word: Schema.Codec
   });
 
 /**
- * The `what` as one JSON file at `at`, replaced whole in one rename. A missing file is `empty`;
- * an unreadable one is logged and reads as `undefined`; a failed write is logged.
+ * The `what` as one JSON file at `at`, replaced whole in one rename. A missing file is `empty`,
+ * a malformed one reads as `undefined` and one that could not be read as `unavailable`, both
+ * logged; a failed write is logged.
  */
 const keptFile = <A>(at: string, what: string, codec: Schema.Codec<A, string>, empty: A) =>
   Effect.gen(function* () {
@@ -200,7 +201,7 @@ const keptFile = <A>(at: string, what: string, codec: Schema.Codec<A, string>, e
     return {
       read: readKept(at, Schema.decodeUnknownOption(codec)).pipe(
         Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.flatMap((kept) => {
+        Effect.flatMap((kept): Keep<A>["read"] => {
           switch (kept.kind) {
             case "read":
               return Effect.succeed(kept.value);
@@ -209,7 +210,7 @@ const keptFile = <A>(at: string, what: string, codec: Schema.Codec<A, string>, e
             case "unreadable":
               return Effect.logWarning(`zerops sign-ins: ${what} unreadable`, {
                 reason: kept.reason,
-              }).pipe(Effect.as(undefined));
+              }).pipe(Effect.as(kept.reason === "invalid-document" ? undefined : "unavailable"));
           }
         }),
       ),
@@ -239,19 +240,36 @@ export const memorySignInStore = (
   organizationKeep: LastKeep<string> = lastNotKept,
 ) =>
   Effect.gen(function* () {
-    /** What a restart would read; `undefined` while that is not known. */
     let onDisk = yield* keep.read;
-    const kept = yield* Ref.make<SignIns>(onDisk ?? {});
+    const kept = yield* Ref.make<SignIns>(onDisk === "unavailable" ? {} : (onDisk ?? {}));
     const offboardedOwner = yield* Ref.make(yield* ownerKeep.read);
     const organization = yield* Ref.make(yield* organizationKeep.read);
-    const owed = yield* Ref.make<ReadonlyArray<OwedSignOut>>((yield* owedKeep.read) ?? []);
+    const outstanding = yield* owedKeep.read;
+    const owed = yield* Ref.make<ReadonlyArray<OwedSignOut>>(
+      outstanding === "unavailable" ? [] : (outstanding ?? []),
+    );
     // One write at a time, in the order the sign-ins were kept.
     const writes = yield* Semaphore.make(1);
     const moved = yield* PubSub.unbounded<void>();
     const told = PubSub.publish(moved, undefined);
     // A read waits for a move under way: a hand-over that ended a sign-in meanwhile finds its signer.
     const current = writes.withPermits(1)(Ref.get(kept));
-    const records = Effect.map(current, recordsOf);
+    const recover = Effect.gen(function* () {
+      if (onDisk !== "unavailable") return onDisk;
+      const found = yield* keep.read;
+      if (found !== "unavailable") {
+        yield* Ref.set(kept, found ?? {});
+        onDisk = found;
+        yield* told;
+      }
+      return found;
+    });
+    const snapshot = Effect.suspend(() =>
+      onDisk === "unavailable"
+        ? writes.withPermits(1)(Effect.andThen(recover, Ref.get(kept)))
+        : current,
+    );
+    const records = Effect.map(snapshot, recordsOf);
     const write = (all: SignIns) =>
       keep.write(all).pipe(
         Effect.tap((written) =>
@@ -260,20 +278,22 @@ export const memorySignInStore = (
           }),
         ),
       );
+    const unavailable = () =>
+      new ZeropsAgentLoginError({
+        reason: "unavailable",
+        detail: "This Mate could not save who signs in, so the login stays as it was. Try again.",
+      });
     const save: SignInStore["save"] = (key, record, move = Effect.void) =>
       writes.withPermits(1)(
         Effect.gen(function* () {
+          const known = yield* recover;
+          if (known === "unavailable") return yield* unavailable();
           const before = yield* Ref.get(kept);
           const cleared = withoutOther(before, key, record?.by);
-          const known = onDisk;
           if (known === undefined || withoutOther(known, key, record?.by) !== known) {
-            // An unreadable file names no signer to clear: a failed write of it refuses no sign-in.
+            // A malformed document cannot authorise a former signer.
             if (!(yield* write(cleared)) && known !== undefined) {
-              return yield* new ZeropsAgentLoginError({
-                reason: "unavailable",
-                detail:
-                  "This Mate could not save who signs in, so the login stays as it was. Try again.",
-              });
+              return yield* unavailable();
             }
           }
           yield* Ref.set(kept, cleared);
@@ -298,6 +318,7 @@ export const memorySignInStore = (
     const clear: SignInStore["clear"] = (key) =>
       writes.withPermits(1)(
         Effect.gen(function* () {
+          if ((yield* recover) === "unavailable") return;
           const before = yield* Ref.get(kept);
           const next = withoutOther(before, key);
           if (next === before) return;
@@ -325,7 +346,7 @@ export const memorySignInStore = (
     return {
       load: Effect.map(records, activeRecords),
       lastSigners: Effect.map(records, lastSignersOf),
-      signedAt: Effect.map(current, (all) =>
+      signedAt: Effect.map(snapshot, (all) =>
         Object.fromEntries(Object.entries(all).map(([key, { at }]) => [key, at])),
       ),
       accounts: Effect.map(current, (all) =>

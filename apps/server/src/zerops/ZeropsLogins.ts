@@ -545,7 +545,7 @@ export interface ZeropsLoginsOptions {
   /** The configured provider instances, secrets materialized (`ServerSettingsService.getSettings`). */
   readonly readInstances: Effect.Effect<Instances, ServerSettingsError>;
   /** Every later change to them. */
-  readonly instanceChanges: Stream.Stream<Instances>;
+  readonly instanceChanges: Stream.Stream<unknown>;
   /**
    * Makes the one edit `decide` answers for the instances as they are, with no other settings
    * write in between. Answers the instances after it.
@@ -756,6 +756,7 @@ export const make = (options: ZeropsLoginsOptions) =>
         const login = (yield* Ref.get(logins)).find((entry) => entry.id === id);
         if (login === undefined) return;
         const generation = generations.get(id) ?? 0;
+        const watcher = watchers.get(id);
         const before = (yield* Ref.get(facts))[id] ?? UNKNOWN_FACTS;
         const present = login.kind === "apiKey" ? false : yield* probeCredential(login);
         const credPresent = present ?? before.credPresent;
@@ -770,6 +771,7 @@ export const make = (options: ZeropsLoginsOptions) =>
         }
         // A check belongs to the login home and credential generation it started with.
         if (
+          watchers.get(id) !== watcher ||
           generations.get(id) !== generation ||
           !(yield* Ref.get(logins)).some((entry) => entry.id === id && entry.home === login.home)
         )
@@ -844,14 +846,13 @@ export const make = (options: ZeropsLoginsOptions) =>
         }
         for (const login of next) {
           if (!watchers.has(login.id)) {
-            watchers.set(
-              login.id,
-              watch(mateLoginCredentialPath(login), login.home, () => {
-                generations.set(login.id, (generations.get(login.id) ?? 0) + 1);
-                pending.add(login.id);
-                Queue.offerUnsafe(checks, undefined);
-              }),
-            );
+            const handle = watch(mateLoginCredentialPath(login), login.home, () => {
+              if (watchers.get(login.id) !== handle) return;
+              generations.set(login.id, (generations.get(login.id) ?? 0) + 1);
+              pending.add(login.id);
+              Queue.offerUnsafe(checks, undefined);
+            });
+            watchers.set(login.id, handle);
             const present = login.kind === "apiKey" ? false : yield* probeCredential(login);
             const initialFacts =
               present === undefined
@@ -886,18 +887,26 @@ export const make = (options: ZeropsLoginsOptions) =>
       );
     }
 
-    // Unreadable settings list nothing until their next change.
-    yield* sync(
-      yield* readInstances.pipe(
-        Effect.catch((cause) =>
-          Effect.logWarning("zerops logins: could not read the settings", { cause }).pipe(
-            Effect.as<Instances>({}),
-          ),
+    // A settings change can wait behind a later edit. Read the current instances under the same lock.
+    const refresh = readInstances.pipe(
+      Effect.flatMap(sync),
+      Effect.catch((cause) =>
+        Effect.logWarning("zerops logins: could not read the settings", { cause }),
+      ),
+      writeLock.withPermits(1),
+    );
+    // Settings that cannot be read at the start list the default logins until their next change.
+    yield* readInstances.pipe(
+      Effect.catch((cause) =>
+        Effect.logWarning("zerops logins: could not read the settings", { cause }).pipe(
+          Effect.as<Instances>({}),
         ),
       ),
+      Effect.flatMap(sync),
+      writeLock.withPermits(1),
     );
     yield* instanceChanges.pipe(
-      Stream.runForEach(sync),
+      Stream.runForEach(() => refresh),
       Effect.catchCause((cause) =>
         Effect.logWarning("zerops logins: settings changes stopped", { cause }),
       ),
@@ -924,20 +933,6 @@ export const make = (options: ZeropsLoginsOptions) =>
     const resolve = (id: string) =>
       Ref.get(logins).pipe(Effect.map((current) => current.find((login) => login.id === id)));
 
-    /** A settings file that cannot be read or written is a defect, not a refusal. */
-    const write = <A>(
-      decide: (current: Instances) => Effect.Effect<readonly [ProviderInstanceEdit | null, A]>,
-    ) =>
-      writeLock.withPermits(1)(
-        Effect.gen(function* () {
-          const [next, result] = yield* editInstances(decide).pipe(Effect.orDie);
-          // Listed at once: the sign-in that follows an add resolves the new
-          // id before the settings' own change arrives.
-          yield* sync(next);
-          return result;
-        }),
-      );
-
     const add: ZeropsLogins["Service"]["add"] = (input, subject) =>
       Effect.gen(function* () {
         const agent = input.agent;
@@ -961,7 +956,7 @@ export const make = (options: ZeropsLoginsOptions) =>
                 : "An account signs in through its agent's own login, not with a key.",
           });
         }
-        const added = yield* write<AddedLogin>((current) =>
+        const [next, added] = yield* editInstances<AddedLogin>((current) =>
           Effect.gen(function* () {
             const id = makeExtraLoginId({ ...input, agent }, new Set(Object.keys(current)));
             // The home exists before the instance does, so the driver and the
@@ -989,41 +984,43 @@ export const make = (options: ZeropsLoginsOptions) =>
             if (Result.isFailure(freed)) return [null, Result.fail(freed.failure)] as const;
             return [{ kind: "add", instanceId, instance }, Result.succeed({ id })] as const;
           }),
-        );
+        ).pipe(Effect.orDie);
         const { id } = yield* Effect.fromResult(added);
         const by = zeropsUserIdOf(subject);
         if (input.kind === "apiKey" && signIns !== undefined && by !== undefined) {
           yield* signIns.save(id, { by });
-          yield* publish;
         }
+        yield* sync(next);
         return { id };
-      });
+      }).pipe(writeLock.withPermits(1));
 
     const forget: ZeropsLogins["Service"]["forget"] = (id) =>
-      Effect.gen(function* () {
-        const login = yield* resolve(id);
-        if (login === undefined) {
-          return yield* new ZeropsAgentLoginError({
-            reason: "unknown-login",
-            detail: "No such login on this project.",
-          });
-        }
-        yield* write((current) => {
-          const driver = current[id]?.driver;
-          const instanceId = ProviderInstanceId.make(id);
-          return Effect.succeed([
-            driver === undefined ? null : { kind: "remove", instanceId, driver },
-            id,
-          ] as const);
-        });
-        yield* fs
-          .remove(login.home, { recursive: true, force: true })
-          .pipe(
+      writeLock.withPermits(1)(
+        Effect.gen(function* () {
+          const login = yield* resolve(id);
+          if (login === undefined) {
+            return yield* new ZeropsAgentLoginError({
+              reason: "unknown-login",
+              detail: "No such login on this project.",
+            });
+          }
+          const [next] = yield* editInstances((current) => {
+            const driver = current[id]?.driver;
+            const instanceId = ProviderInstanceId.make(id);
+            return Effect.succeed([
+              driver === undefined ? null : { kind: "remove", instanceId, driver },
+              undefined,
+            ] as const);
+          }).pipe(Effect.orDie);
+          yield* sync(next);
+          yield* fs.remove(login.home, { recursive: true, force: true }).pipe(
+            Effect.uninterruptible,
             Effect.catch((cause) =>
               Effect.logWarning("zerops logins: could not remove a login's home", { id, cause }),
             ),
           );
-      });
+        }),
+      );
 
     const forgetUnused: ZeropsLogins["Service"]["forgetUnused"] = (id) =>
       Effect.gen(function* () {
@@ -1085,9 +1082,7 @@ export const layer = Layer.effect(
       isZeropsEnvironment: isZeropsEnvironment(config),
       homeDir: config.homeDir,
       readInstances: settings.getSettings.pipe(Effect.map((current) => current.providerInstances)),
-      instanceChanges: settings.streamChanges.pipe(
-        Stream.map((current) => current.providerInstances),
-      ),
+      instanceChanges: settings.streamChanges,
       editInstances: (decide) =>
         settings
           .updateSettingsFrom((current) =>
