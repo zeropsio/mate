@@ -236,11 +236,15 @@ it("YC-LINEREAD: Only a line as the page writes it is taken, and the question na
     workspace: "/Users/eva/ZeropsMate/P1",
     may: { level: "programs", apps: true },
     connects: false,
+    lent: "Always, until you stop it.",
     ends: true,
   } as const;
-  expect(questionFor(asked)).toBe(
-    `\n${who} will be able to use this Mac's programs, files and accounts as eva, also while you're away.
+  expect(questionFor({ ...asked, first: "This changed here meanwhile." })).toBe(
+    `\nThis changed here meanwhile.
+
+${who} will be able to use this Mac's programs, files and accounts as eva, also while you're away.
 It will also see and use apps: macOS asks you for that itself.
+For how long, as now: Always, until you stop it.
 What it runs here now ends.
 Press Return to allow it, or Ctrl+C to leave everything as it is.`,
   );
@@ -249,10 +253,12 @@ Press Return to allow it, or Ctrl+C to leave everything as it is.`,
     system: "windows",
     may: { level: "files", apps: false },
     connects: true,
+    lends: { kind: "always", at: 5 },
     ends: false,
   });
   expect(files).toBe(
     `\n${who} will only exchange files with this PC, in /Users/eva/ZeropsMate/P1. It can't run anything here.
+For how long: always, until you stop it on this PC or in Mate.
 Press Enter to connect this PC, or Ctrl+C to leave everything as it is.`,
   );
   expect(questionFor({ ...asked, may: { level: "before", apps: false } })).toContain("as before");

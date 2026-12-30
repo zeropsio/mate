@@ -61,8 +61,8 @@ because a Mate's container cannot build it.
   the terminal says so. One that is away and has to be let in again starts clean, whether its person took it
   away or the Mate is in a new container: the Mate says so to the line, which takes the old connection and all it allowed
   off the computer before its question. The page says for as long as the computer is not here
-  that the last step is Return there. **On a connected computer a line only changes what the Mate may do**: it waits for
-  nobody and leaves the way alone. Such a computer moves only by Switch.
+  that the last step is Return there. **On a connected computer a line only changes what the Mate may do, and for how long**: it
+  waits for nobody and leaves the way alone. Such a computer moves only by Switch.
 - **The way is one file** (`way/way.json`) with one writer (`take` in `host/way.ts`): what Zerops says to this key, and
   the Mate's address outside the project, which the computer asks when the project no longer lets it in. That is how one
   forgotten while it was off learns it and removes itself.
@@ -90,10 +90,17 @@ because a Mate's container cannot build it.
   latest, sleep included. The computer counts it and notes the last work in `loan-used.json`, one for each project;
   where the clock was moved, the sooner end holds. An unreadable choice counts as over. The first work of a loan does
   not begin where it can't be noted.
-- **What was said is the state: one file, `allowed.json`**, with the level, apps, the yes and the loan. It is replaced
-  whole by one rename and read before each act, so a Return is saved whole or changes nothing, and the terminal says
-  which. Less from the page or the sign holds in memory at once; where the disk refuses it, the program writes its Stop
-  instead, so it starts again stopped. A computer from before goes by its older files until anything is chosen there;
+- **What was said is the state: one file, `allowed.json`**, with the level, apps, the yes and the loan, replaced whole by
+  one rename. **One writes it at a time.** The running program reads it at its start and from then on alone writes it,
+  from what it holds in memory: less from the page or the sign holds there at once, and where the disk refuses it, the
+  program writes its Stop instead, so it starts again stopped.
+- **A line in the terminal writes only once the program has ended** (`host/line.ts`). Its question shows the whole state
+  Return sets: what the Mate may do, apps, and for how long. After Return it holds `line.pid`, ends the program and reads
+  once more: where something else holds now than it showed, or the last change could not be saved, it says so and asks
+  again. A program that does not end leaves everything as it was, and the terminal says so. One that starts while a line
+  writes ends at once, and what keeps it running tries again. So a line that sets anything ends what runs, as its question
+  says; lending again at the sign or by `mate-connector lend` ends nothing.
+- **What came before `allowed.json`.** A computer from before goes by its older files until anything is chosen there;
   the first `allowed.json` ends them. An older connector started after that finds none of them and exchanges files
   only; once it ran, the newer one starts with nothing lent, for a person could only take away there.
 - **The end of a loan takes away only the right to begin**, at the same door as Stop. What runs finishes and its result

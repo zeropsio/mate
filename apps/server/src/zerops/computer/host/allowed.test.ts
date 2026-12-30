@@ -89,9 +89,8 @@ it("YC-MAYREAD: What cannot be read is files only and not lent, also where the f
   expect(allowedIn(root)).toEqual(NOTHING);
 });
 
-// witness: apps/server/src/zerops/computer/host/allowed.ts | takeBack?.(); → void takeBack;
 // witness: apps/server/src/zerops/computer/host/allowed.ts | NodeFS.renameSync(`${file}.new`, file); → NodeFS.renameSync(`${file}.new`, file); endBefore(root); throw new Error("");
-it.each(["allowed.json.new", "loan-used.json.new", "allowed.json"])(
+it.each(["allowed.json.new", "allowed.json"])(
   "YC-ONERETURN: A Return is saved whole, or all is as it was, now and at every later start (%s refused); breaks: the terminal says that nothing changed and the Mate has the programs, or has the computer for ever",
   (refused) => {
     const roots = [before(), said(files), said({ ...files, loan: work() })];
@@ -105,25 +104,20 @@ it.each(["allowed.json.new", "loan-used.json.new", "allowed.json"])(
         expect(() => save(root, { ...all, loan: { ...work(), at: 7 } })).toThrow();
         expect([allowedIn(root), loanIn(root)]).toEqual([was, lent]);
       } else {
-        const noted = NodePath.join(root, "loan-used.json");
-        NodeFS.writeFileSync(noted, "of the loan before");
         expect(() => save(root, { ...all, loan: work() })).toThrow();
-        expect(NodeFS.readFileSync(noted, "utf8")).toBe("of the loan before");
       }
       frees();
       expect([allowedIn(root), loanIn(root)]).toEqual([was, lent]);
-      const start = makeAllowed(root);
-      expect([start.now(), loanIn(root)]).toEqual([was, lent]);
+      expect([makeAllowed(root).now(), loanIn(root)]).toEqual([was, lent]);
       save(root, all);
-      expect(may(start.now())).toEqual(["programs", true]);
+      expect(may(makeAllowed(root).now())).toEqual(["programs", true]);
     }
   },
 );
 
-// witness: apps/server/src/zerops/computer/host/allowed.ts | held = { state, instead }; → void instead;
-// witness: apps/server/src/zerops/computer/host/allowed.ts | nextStart.lacks("less", true);\n      return false; → return false;
-// witness: apps/server/src/zerops/computer/host/allowed.ts | if (held !== undefined && wordsOf(fileOf(root)) !== held.instead) free(); →
-it("YC-MAYLESS: Less holds at once where the disk refuses it, a start before the disk took it begins stopped, and only a newer Return ends it; breaks: the person takes the programs back on a full disk and the Mate has them again after a restart", () => {
+// witness: apps/server/src/zerops/computer/host/allowed.ts | state = { ...state, ...change }; → void change;
+// witness: apps/server/src/zerops/computer/host/allowed.ts | nextStart.lacks("less", true);\n    return false; → return false;
+it("YC-MAYLESS: Less holds at once where the disk refuses it, and a start before the disk took it begins stopped; breaks: the person takes the programs back on a full disk and the Mate has them again after a restart", () => {
   for (const change of [
     { level: "files", apps: false, yes: undefined },
     { apps: false },
@@ -144,13 +138,31 @@ it("YC-MAYLESS: Less holds at once where the disk refuses it, a start before the
       undefined,
       undefined,
     ]);
-    const again = refuses(root, "allowed.json.new");
-    allowed.less(NOTHING);
-    again();
-    save(root, all);
-    expect(may(allowed.now())).toEqual(["programs", true]);
-    expect(stoppedIn(root)).toBeUndefined();
   }
+});
+
+// witness: apps/server/src/zerops/computer/host/allowed.ts | state = { ...state, ...change }; → state = { ...allowedIn(root), ...change };
+// witness: apps/server/src/zerops/computer/host/allowed.ts | let state = allowedIn(root); → let state: Allowed = { ...allowedIn(root), level: "programs" };
+it("YC-MAYMEMORY: Less is reckoned from what the program holds, not from a file that cannot be read just then, and where its start could read none it is files only; breaks: the person shortens a loan and the Mate loses its programs, or a damaged file gives them back", () => {
+  const root = said(all);
+  const allowed = makeAllowed(root);
+  const file = NodePath.join(root, "allowed.json");
+  const blocked = NodePath.join(root, "allowed.json.new");
+  NodeFS.rmSync(file);
+  NodeFS.mkdirSync(NodePath.join(file, "in"), { recursive: true });
+  expect(allowed.shorten(9)).toBe(false);
+  expect(allowed.now()).toMatchObject({ level: "programs", apps: true, loan: { at: 9 } });
+  NodeFS.rmSync(file, { recursive: true });
+  expect([allowed.settle(), NodeFS.existsSync(blocked)]).toEqual([true, false]);
+  expect(allowedIn(root)).toMatchObject({ level: "programs", apps: true, loan: { at: 9 } });
+  NodeFS.writeFileSync(file, "{");
+  const unread = makeAllowed(root);
+  expect([unread.now(), unread.less({ apps: false }), unread.now()]).toEqual([
+    NOTHING,
+    true,
+    NOTHING,
+  ]);
+  expect(allowedIn(root)).toMatchObject({ level: "files", apps: false });
 });
 
 // witness: apps/server/src/zerops/computer/host/stop.ts | if (wrote !== undefined && wordsIn(root) === wrote) → if (true)
@@ -179,7 +191,7 @@ it("YC-UNSAVEDSTOP: The stop for the next start goes only with what it stood for
   expect(stoppedIn(root)).toBeUndefined();
 });
 
-// witness: apps/server/src/zerops/computer/host/allowed.ts | } else if (waitsFromBefore(root)) more({}); → } else more({});
+// witness: apps/server/src/zerops/computer/host/allowed.ts | else if (waitsFromBefore(root)) keep(state); → else keep(state);
 it("YC-MAYBEFORE: A computer from before goes on as it was, lent always, until its person chooses once; breaks: an update takes a computer from its Mate, or gives it more", () => {
   const words = JSON.stringify(yes);
   const cases: ReadonlyArray<readonly [string, ReturnType<typeof may>]> = [
@@ -195,6 +207,7 @@ it("YC-MAYBEFORE: A computer from before goes on as it was, lent always, until i
   ];
   for (const [root, was] of cases) {
     const allowed = makeAllowed(root);
+    allowed.begin();
     expect(may(allowed.now())).toEqual(was);
     expect(loanIn(root)).toEqual({ kind: "always", before: true });
     expect(NodeFS.existsSync(NodePath.join(root, "allowed.json"))).toBe(false);
@@ -219,7 +232,9 @@ it("YC-CHOICETAKEN: What a line from before left for the next start is taken by 
   for (const kept of [{}, was]) {
     for (const [waits, level, apps] of cases) {
       const root = before({ ...kept, "chosen.json": waits }, { levels: true });
-      const now = makeAllowed(root).now();
+      const start = makeAllowed(root);
+      start.begin();
+      const now = start.now();
       expect(may(now)).toEqual([level, apps]);
       expect(now.yes).toEqual(level === "programs" ? newer : undefined);
       // macOS is asked only for what is new.
@@ -240,7 +255,7 @@ const olderFinds = (root: string) => {
 };
 
 // witness: apps/server/src/zerops/computer/host/allowed.ts |   endBefore(root);\n}; → };
-// witness: apps/server/src/zerops/computer/host/allowed.ts |     endBefore(root);\n  } else → } else
+// witness: apps/server/src/zerops/computer/host/allowed.ts | if (words !== undefined) endBefore(root); → if (words !== undefined) void 0;
 it("YC-OLDERAFTER: An older connector that starts after the first choice finds files only, whatever was chosen, for it knows no end; a file the disk keeps leaves the new one in charge and goes at a later start; breaks: a Mate not updated yet has a computer always that its person lent for two hours", () => {
   const kept = {
     "programs-allowed": JSON.stringify(yes),
@@ -261,12 +276,15 @@ it("YC-OLDERAFTER: An older connector that starts after the first choice finds f
   expect(may(makeAllowed(root).now())).toEqual(["files", false]);
   frees();
   NodeFS.writeFileSync(file, JSON.stringify(yes));
-  expect(may(makeAllowed(root).now())).toEqual(["files", false]);
+  const start = makeAllowed(root);
+  start.begin();
+  expect(may(start.now())).toEqual(["files", false]);
   expect(olderFinds(root)).toBe("files");
 });
 
 // witness: apps/server/src/zerops/computer/host/allowed.ts | return !start.goesByIt && start.since > at; → return false;
-// witness: apps/server/src/zerops/computer/host/allowed.ts | held = { state: NOTHING, instead: words }; → void NOTHING;
+// witness: apps/server/src/zerops/computer/host/allowed.ts | if (older) less(NOTHING); → void NOTHING;
+// witness: apps/server/src/zerops/computer/host/service.ts | older() ? "" : → false ? "" :
 it("YC-OLDERBETWEEN: Where an older connector ran here since the last choice, the new one begins with files only and lent to nobody; breaks: what the person took away while the older one ran is back after the update", () => {
   const root = said(all);
   const pid = NodePath.join(root, "run.pid");
@@ -275,15 +293,22 @@ it("YC-OLDERBETWEEN: Where an older connector ran here since the last choice, th
   expect(may(allowedIn(root))).toEqual(["programs", true]);
   NodeFS.writeFileSync(pid, `${process.ppid} ${Date.now() + 1_000}`);
   expect(allowedIn(root)).toEqual(NOTHING);
-  makeAllowed(root);
-  writePid(root, "run");
+  const start = makeAllowed(root);
+  const tellStart = writePid(root, "run", start.older);
+  // One that ends right here leaves it for the next.
+  expect([start.now(), allowedIn(root)]).toEqual([NOTHING, NOTHING]);
+  tellStart();
+  expect(NodeFS.readFileSync(pid, "utf8")).not.toContain("allowed");
+  start.begin();
+  tellStart();
+  expect(NodeFS.readFileSync(pid, "utf8")).toContain("allowed");
   expect(allowedIn(root)).toEqual(NOTHING);
   expect(makeLoan(root, { said: () => allowedIn(root).loan }).open()).toBe(false);
   save(root, all);
   expect(may(allowedIn(root))).toEqual(["programs", true]);
 });
 
-// witness: apps/server/src/zerops/computer/host/allowed.ts | if (always !== undefined) return less( → if (loan !== undefined) return less(
+// witness: apps/server/src/zerops/computer/host/allowed.ts | loan?.kind === "always" ? loan.by : undefined → loan?.by
 it("YC-LOANSHORTER: From elsewhere a loan only gets shorter, one for this work never starts anew, and one the disk takes no word of holds at once; breaks: the Mate asks for more time and has it", () => {
   for (const loan of [always, "before"] as const) {
     const root = said({ ...all, loan });

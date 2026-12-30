@@ -121,8 +121,11 @@ export const questionFor = (input: {
   readonly may: Allows;
   /** It connects the computer, which now is not. */
   readonly connects: boolean;
-  /** For how long Return lends it, from when; nothing where that stays as it is. */
+  /** For how long Return lends it, from when; nothing where that stays as it is, which is `lent`. */
   readonly lends?: { readonly kind: LoanKind; readonly at: number } | undefined;
+  readonly lent: string;
+  /** Told before all else: what became different since the person read it last. */
+  readonly first?: string;
   /** Something of the Mate's runs there now, and Return ends it. */
   readonly ends: boolean;
 }): string => {
@@ -134,9 +137,12 @@ export const questionFor = (input: {
     before: `${who} will work here as before, in ${workspace}, with this ${called}'s programs as ${input.account}. That's where it works, not a lock on your other files.`,
   }[may.level];
   return [
+    ...(input.first === undefined ? [] : [`\n${input.first}`]),
     `\n${does}`,
     ...(may.apps ? ["It will also see and use apps: macOS asks you for that itself."] : []),
-    ...(input.lends === undefined ? [] : [lendWords(input.lends.kind, input.lends.at, called)]),
+    input.lends === undefined
+      ? `For how long, as now: ${input.lent}`
+      : lendWords(input.lends.kind, input.lends.at, called),
     ...(input.ends ? ["What it runs here now ends."] : []),
     `Press ${keyOf(input.system)} to ${input.connects ? `connect this ${called}` : "allow it"}, or Ctrl+C to leave everything as it is.`,
   ].join("\n");

@@ -35,12 +35,16 @@ export const stoppedIn = (root: string): number | undefined => {
   return words === undefined ? undefined : Number(words.split(" ")[0]) || 1;
 };
 const HERE = " here";
+/** Whether that Stop only stands for a change the disk did not take. */
+export const unsavedIn = (root: string): boolean => wordsIn(root)?.endsWith(UNSAVED) === true;
 
-/** An answer on its way to the Mate. */
+/** What a Mate asked for, on its way. */
 interface Lent {
   readonly close: (code: number) => void;
   /** Asked at each piece whether it may still leave this computer. */
   write?: (...piece: never[]) => boolean;
+  /** The same for each piece that comes in. */
+  push?: (...piece: never[]) => boolean;
   readonly on: (event: "close", gone: () => void) => unknown;
 }
 
@@ -121,10 +125,11 @@ export const makeStop = (
     lend: (one: Lent, overStop = false) => {
       const kept = overStop ? read : lent;
       kept.add(one);
-      const write = one.write?.bind(one);
-      if (write !== undefined) {
-        one.write = (...piece) => {
-          if (isLent()) return write(...piece);
+      for (const way of ["write", "push"] as const) {
+        const goes = one[way]?.bind(one);
+        if (goes === undefined) continue;
+        one[way] = (...piece) => {
+          if (isLent()) return goes(...piece);
           one.close(NodeHttp2.constants.NGHTTP2_INTERNAL_ERROR);
           return false;
         };

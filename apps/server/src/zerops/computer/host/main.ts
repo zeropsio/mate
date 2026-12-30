@@ -49,7 +49,6 @@ import {
   type Allowed,
   allowedIn,
   dropAllowed,
-  goesByIt,
   loanIn,
   makeAllowed,
   noteRan,
@@ -83,6 +82,7 @@ import {
 } from "./connect.ts";
 import { inside, type Reach, serveFiles } from "./files.ts";
 import { keep } from "./keeper.ts";
+import { type Line, lineWrites, takeLine } from "./line.ts";
 import { keepLink } from "./link.ts";
 import { RELEASE } from "./release.ts";
 import { anyRuns, makeRuns } from "./runs.ts";
@@ -92,6 +92,7 @@ import { screenOf } from "./screen.ts";
 import {
   APP_IN_USE,
   bringWaiting,
+  endProgram,
   install,
   joinKeeper,
   KEEPER,
@@ -118,7 +119,7 @@ import {
   takePressed,
   writePart,
 } from "./sign.ts";
-import { makeNextStart, makeStop, stoppedIn } from "./stop.ts";
+import { makeNextStart, makeStop, stoppedIn, unsavedIn } from "./stop.ts";
 import { type LoanKind, makeLoan } from "./loan.ts";
 import {
   addressOf,
@@ -301,6 +302,10 @@ const run = async (root: string): Promise<void> => {
   const nextStart = makeNextStart(root);
   // Before this start is written down: an older connector's here is known by it.
   const allowed = makeAllowed(root, nextStart);
+  const tellStart = writePid(root, "run", allowed.older);
+  // A line writes here, or wrote since: whatever keeps this running starts it again (`line.ts`).
+  if (lineWrites(root) || !allowed.stands()) NodeProcess.exit(0);
+  allowed.begin();
   let settings = readSettings(root);
   // Ends here when it moved: the one the keeper started goes on.
   if (joinKeeper(serviceOf(root, settings.project))) NodeProcess.exit(LEFT_FOR_GOOD);
@@ -310,7 +315,7 @@ const run = async (root: string): Promise<void> => {
     writeSettings(root, { ...readSettings(root), ...next });
   };
   const listedAs = startedByApp(root) ? APP_NAME : undefined;
-  writePid(root, "run");
+  tellStart();
   nameStarter(serviceOf(root, settings.project));
   const level = () => allowed.now().level;
   const place = placeOf(root, settings, level());
@@ -555,7 +560,11 @@ const run = async (root: string): Promise<void> => {
   /** Cuts what the end of a loan ends and says so, and lets the apps start once it is lent again. */
   let lent = "";
   const lookAtLoan = () => {
-    if (stop.look() && stop.why() === undefined) apps?.goOn();
+    if (stop.look()) {
+      if (stop.why() === undefined) apps?.goOn();
+      // What was made meanwhile had no name while nobody lent it.
+      if (watching.size > 0) void lookForMade();
+    }
     const now = JSON.stringify(loan.now());
     if (now === lent) return;
     lent = now;
@@ -755,7 +764,7 @@ const run = async (root: string): Promise<void> => {
     const route = `${headers[":method"]} /${first}`;
     void follow().catch(console.error);
     const goesOn = stop.admit();
-    /** Whether the Mate may run or open something here, read from the disk each time it is asked. */
+    /** Whether the Mate may run or open something here, asked anew right where it would. */
     const may = () => goesOn() && level() !== "files";
     /** The same right where the Mate acts, which is work of its own: to ask alone is none. */
     const acts = (mayNow = may) => mayNow() && loan.works();
@@ -978,7 +987,11 @@ const run = async (root: string): Promise<void> => {
   // What a Mate ran here before the person took that back, and outlived the program, ends now.
   if (level() === "files") void runs.stopEach(FILES_ONLY_WORDS).then(changed);
   else noteRan(root);
-  if (allowed.now().asksMac) void apps?.setAllowed(true);
+  // Once: a person who told macOS no is not asked at every start.
+  if (allowed.now().asksMac) {
+    allowed.more({ asksMac: undefined });
+    void apps?.setAllowed(true);
+  }
   for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => leave(0));
   // The keeper is gone, and the next one starts a program of its own.
   process.on("disconnect", () => leave(0));
@@ -1080,18 +1093,30 @@ const hasPlace = (root: string, host: string): boolean =>
   readSettings(root).host === host &&
   linkOf(root)?.state !== "elsewhere";
 
+const programOf = (root: string) => NodePath.join(root, "program.mjs");
+const placeProgram = (root: string) => {
+  const program = programOf(root);
+  if (program === PROGRAM) return;
+  NodeFS.copyFileSync(PROGRAM, `${program}.new`);
+  NodeFS.renameSync(`${program}.new`, program);
+};
+
 /**
  * Puts the program and its settings in place, then what Return `said`, which is one file and the last to
- * be written before the start: where any of it cannot be saved, nothing changed. Then starts it and waits
- * until the Mate has this computer. One at its work that `stays` is left at it, and takes a new PATH once
- * that ends.
+ * be written before the start: where any of it cannot be saved, nothing changed. It is said by a `line` that
+ * ended the program. Then starts it and waits until the Mate has this computer. One at its work that `stays`
+ * is left at it, and takes a new PATH once that ends.
  */
 const setUp = async (
   root: string,
   given: Pick<Settings, "project" | "host" | "through" | "levels" | "loans" | "from" | "who">,
-  { stays, said }: { readonly stays: boolean; readonly said?: Allowed | undefined },
+  {
+    stays,
+    said,
+    line,
+  }: { readonly stays: boolean; readonly said?: Allowed | undefined; readonly line?: Line },
 ): Promise<void> => {
-  const program = NodePath.join(root, "program.mjs");
+  const program = programOf(root);
   const set = () => (NodeFS.existsSync(settingsFile(root)) ? readSettings(root) : undefined);
   const before = set();
   const workspace = workspaceOf(given.project);
@@ -1106,10 +1131,7 @@ const setUp = async (
       if (before === undefined && NodeFS.existsSync(workspace)) noteRan(root);
       if (before === undefined) dropAllowed(root);
       NodeFS.mkdirSync(workspace, { recursive: true });
-      if (program !== PROGRAM) {
-        NodeFS.copyFileSync(PROGRAM, `${program}.new`);
-        NodeFS.renameSync(`${program}.new`, program);
-      }
+      placeProgram(root);
       writeSettings(root, {
         ...set(),
         ...given,
@@ -1119,7 +1141,11 @@ const setUp = async (
         path,
       });
     }
-    if (said !== undefined) save(root, said);
+    if (said !== undefined) {
+      if (line?.mine() !== true) throw new Error("It took too long.");
+      save(root, said);
+    }
+    line?.leave();
   } catch (error) {
     console.error(error);
     // Without its settings nothing starts here, so a computer that was not connected is not.
@@ -1157,7 +1183,7 @@ const setUp = async (
     if (stops !== undefined) console.log(stops);
     if (stoppedIn(root) !== undefined) {
       console.log(
-        "You stopped your Mate here, and it stays stopped. Let it go on in Your computers in Mate.",
+        "Your Mate is stopped here, and stays so. Let it go on in Your computers in Mate.",
       );
     }
     if (SYSTEM === "linux") {
@@ -1191,6 +1217,9 @@ const lentNow = (root: string): string => {
 const unsavedWords = (root: string, who = "Your Mate", first = false): string => {
   const unsaved = "This computer couldn't save what you chose. Its disk may be full.";
   if (first) return `${unsaved} Nothing is lent, and this computer is not connected.`;
+  // Only the next start goes by that Stop, and only the program knows what it holds until then.
+  if (unsavedIn(root) && programRuns(root))
+    return `${unsaved} Nothing changed. What holds is in Your computers in Mate.`;
   if (stoppedIn(root) !== undefined)
     return `${unsaved} Nothing changed: ${who} stays stopped here.`;
   if (loanIn(root).over !== undefined) return `${unsaved} Nothing changed. ${lentNow(root)}`;
@@ -1282,7 +1311,13 @@ const READ_MS = 20 * 60_000;
 
 const allowsIn = (root: string): Allows | undefined =>
   NodeFS.existsSync(settingsFile(root)) ? allowedIn(root) : undefined;
-const loanWords = (root: string) => JSON.stringify(allowedIn(root).loan);
+const NOT_SAVED = "What you chose is not saved.";
+const AGAIN = "Then paste the line again.";
+const UNSAVED_WORDS = "The last change here could not be saved. Return sets all of this anew.";
+
+/** All a Return goes by: what is allowed, for how long, and the Stop. Where it changed, the person reads it anew. */
+const holdsIn = (root: string) =>
+  JSON.stringify([allowsIn(root), stoppedIn(root), unsavedIn(root)]);
 
 /**
  * The line from the page. On a computer that is connected it changes only what its Mate may do, and waits
@@ -1314,7 +1349,17 @@ const connect = async (given: Connecting): Promise<void> => {
   let ends = false;
   let howLong = given.lends;
   let shownAt = Date.now();
-  let stood = loanWords(root);
+  /** What held at the last look, and whether something else did before it. */
+  let stood: string | undefined;
+  let meanwhile = false;
+  let ready = false;
+  let writes: Line | undefined;
+  /** While a person reads, the program goes on by what holds. */
+  const letGo = () => {
+    writes?.leave();
+    writes = undefined;
+  };
+  process.on("exit", letGo);
   const unanswered = () =>
     end(
       `${changedBy(way?.tookOff === true)} This has to be answered with ${keyOf(SYSTEM)} in this computer's own terminal.`,
@@ -1323,33 +1368,44 @@ const connect = async (given: Connecting): Promise<void> => {
     const now = allowsIn(root);
     // Taken away in Mate while the question stood.
     if (known && way?.tookOff !== true && now === undefined) return end(GONE_WORDS);
+    const holds = holdsIn(root);
+    meanwhile ||= stood !== undefined && holds !== stood;
+    stood = holds;
+    // The person said less than the disk could take: what it was, nobody knows any more.
+    const unsaved = unsavedIn(root);
     const { chosen, asks } = chosenBy(choice, now);
     const may = chosen ?? now;
     if (may === undefined) throw new Error("A line on a new computer always chooses.");
     // A line from before loans leaves one that holds as it is. Whoever chooses anything at a computer from
     // before chooses this too: only one its person never spoke to stays always without being asked.
-    const held = now === undefined ? NOTHING : allowedIn(root);
-    const unsaid = held.loan === "before" ? chosen !== undefined : loanIn(root).over !== undefined;
+    const had = now === undefined ? NOTHING : allowedIn(root);
+    const loan = loanIn(root);
+    const chooses = chosen !== undefined || howLong !== undefined || way !== undefined;
+    const unsaid =
+      had.loan === "before"
+        ? chosen !== undefined
+        : loan.over !== undefined || (unsaved && chooses);
     if (howLong === undefined && (now === undefined || unsaid)) {
+      letGo();
       const typed = await typedAt(SYSTEM, () => console.log(howLongFor(who, SYSTEM, Date.now())));
       if (typed === undefined) return unanswered();
       howLong = howLongOf(typed);
       continue;
     }
-    if (Date.now() - shownAt > READ_MS || loanWords(root) !== stood) {
+    if (Date.now() - shownAt > READ_MS) {
       shownAt = Date.now();
-      stood = loanWords(root);
       answered = undefined;
     }
     const lends = howLong && { kind: howLong, by: account, at: shownAt };
-    // One at its work that knows no loans would not hold to it, so it ends for this one.
-    const knows = lends === undefined || !worksNow(root) || goesByIt(root);
-    const stays = way === undefined && chosen === undefined && hasPlace(root, host) && knows;
+    const stays =
+      way === undefined && chosen === undefined && lends === undefined && hasPlace(root, host);
     // One at its work keeps its program. Any other gets this one, which dials by a tunnel of its own.
-    if (way === undefined && hasWay(root) && !(stays && worksNow(root))) {
+    if (!ready && way === undefined && hasWay(root) && !(stays && worksNow(root))) {
       trustSystem();
       const key = await makeWay({ root, system: SYSTEM, from: addressOf(from) && from }).ready();
       if (typeof key !== "string") return end(key.words);
+      ready = true;
+      continue;
     }
     ends ||= !stays && worksNow(root);
     const question = questionFor({
@@ -1360,15 +1416,27 @@ const connect = async (given: Connecting): Promise<void> => {
       may,
       connects: way !== undefined,
       lends,
+      lent: lentNow(root),
       ends,
+      ...(unsaved && chooses
+        ? { first: UNSAVED_WORDS }
+        : meanwhile && now !== undefined
+          ? {
+              first: `This changed here meanwhile. ${allowedNow(root, workspaceOf(project))} ${lentNow(root)}`,
+            }
+          : {}),
     });
-    const asksNow = way !== undefined || asks || ends || lends !== undefined;
-    // Asked again where Return would now do more than the person read.
-    if (asksNow && question !== answered) {
-      if (!(await pressedReturn(SYSTEM, () => console.log(question)))) {
-        return unanswered();
-      }
-      answered = question;
+    const asksNow =
+      way !== undefined ||
+      asks ||
+      ends ||
+      lends !== undefined ||
+      (chosen !== undefined && (meanwhile || unsaved));
+    // Asked again where Return would now do more than the person read, or from something else than they read.
+    if (asksNow && `${holds}${question}` !== answered) {
+      letGo();
+      if (!(await pressedReturn(SYSTEM, () => console.log(question)))) return unanswered();
+      answered = `${holds}${question}`;
       continue;
     }
     // One that stays at its work keeps what it may do. A computer from before stays as it was until its
@@ -1383,12 +1451,30 @@ const connect = async (given: Connecting): Promise<void> => {
             yes:
               may.level !== "programs"
                 ? undefined
-                : anew || held.yes === undefined
+                : anew || had.yes === undefined
                   ? { by: account, at: Date.now() }
-                  : held.yes,
-            asksMac: (may.apps && (!held.apps || held.asksMac)) || undefined,
-            loan: lends ?? held.loan,
+                  : had.yes,
+            asksMac: (may.apps && (!had.apps || had.asksMac)) || undefined,
+            loan: lends ?? had.loan,
           };
+    // Only once the program ended for sure is what holds read for the last time, right above.
+    if (said !== undefined && writes === undefined) {
+      try {
+        // First: whatever keeps an older connector running starts one that knows of the line.
+        if (now !== undefined) placeProgram(root);
+        else NodeFS.mkdirSync(root, { recursive: true, mode: 0o700 });
+        writes = takeLine(root);
+      } catch (error) {
+        console.error(error);
+        if (known && now !== undefined && allowsIn(root) === undefined) return end(GONE_WORDS);
+        return end(unsavedWords(root, who, now === undefined));
+      }
+      if (writes === undefined) return end(`${NOT_SAVED} Another line is at work here. ${AGAIN}`);
+      if (!endProgram(serviceOf(root, project))) {
+        return end(`${NOT_SAVED} The connector here did not stop. Restart this computer. ${AGAIN}`);
+      }
+      continue;
+    }
     way?.take();
     return setUp(
       root,
@@ -1401,7 +1487,7 @@ const connect = async (given: Connecting): Promise<void> => {
         // Until what Return says is saved, that reads as nothing lent.
         ...(now === undefined ? { levels: true, loans: true } : {}),
       },
-      { stays, said },
+      { stays, said, ...(writes === undefined ? {} : { line: writes }) },
     );
   }
 };

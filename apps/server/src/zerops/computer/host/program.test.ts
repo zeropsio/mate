@@ -39,11 +39,13 @@ import {
   STOPPED_WORDS,
   UNNOTED_WORDS,
 } from "../wire.ts";
-import { type Allowed, allowedIn, GOES_BY_IT, goesByIt, loanIn, save } from "./allowed.ts";
+import { type Allowed, allowedIn, GOES_BY_IT, loanIn, save } from "./allowed.ts";
 import { type Loan, LOAN_MOST_MS } from "./loan.ts";
+import { takeLine } from "./line.ts";
 import { LEFT_FOR_GOOD } from "./service.ts";
 import { writeSettings } from "./settings.ts";
 import { partsIn } from "./sign.ts";
+import { stoppedIn } from "./stop.ts";
 import { digestOf } from "./update.ts";
 
 const repository = NodeURL.fileURLToPath(new URL("../../../../../../", import.meta.url));
@@ -564,6 +566,20 @@ const atQuestion = async (there: Awaited<ReturnType<typeof overVpn>>, ...words: 
 const saidIn = (root: string) =>
   NodeFS.existsSync(NodePath.join(root, "allowed.json")) ? allowedIn(root) : undefined;
 const lend = (root: string, loan: Loan) => save(root, { ...allowedIn(root), loan });
+/** Said while no program runs, as a line says it. */
+const restarts = async (mac: ReturnType<typeof computer>, says: () => void) => {
+  await mac.stop();
+  NodeFS.rmSync(NodePath.join(mac.root, "link.json"), { force: true });
+  says();
+  void mac.start();
+  const session = await mac.link();
+  // A line goes by what the program wrote of its link, which is a moment later.
+  await vi.waitFor(() => {
+    const { state } = JSON.parse(NodeFS.readFileSync(NodePath.join(mac.root, "link.json"), "utf8"));
+    expect(state).toBe("connected");
+  }, 10_000);
+  return session;
+};
 const always: Loan = { kind: "always", by: "eva", at: 5 };
 const APPS: Allowed = { level: "programs", apps: true, yes: { by: "eva", at: 1 } };
 
@@ -599,7 +615,7 @@ it("YC-RETURNATONCE: A press before the question is no answer, Return writes all
 });
 
 // witness: apps/server/src/zerops/computer/host/main.ts | chosen === undefined && lends === undefined && !anew → chosen === undefined && lends === undefined
-it("YC-LASTRETURN: Of two lines at their questions the later Return holds, and one that names no choice leaves what its question said, whatever a line cut before the first start left; breaks: the Mate gets apps or programs from a line its person answered otherwise since", async () => {
+it("YC-LASTRETURN: Of two lines at their questions the later one asks again before it holds, and one that names no choice leaves what its question said, whatever a line cut before the first start left; breaks: the Mate gets apps or programs from a line its person answered otherwise since", async () => {
   const there = await overVpn();
   const { mac } = there;
   await goesAway(there);
@@ -612,6 +628,9 @@ it("YC-LASTRETURN: Of two lines at their questions the later Return holds, and o
     lines[second] = await atQuestion(there, second);
     lines[first]?.presses();
     await lines[first]?.ended;
+    expect(saidIn(mac.root)).toMatchObject({ level: first });
+    lines[second]?.presses();
+    await lines[second]?.shows("This changed here meanwhile.");
     expect(saidIn(mac.root)).toMatchObject({ level: first });
     lines[second]?.presses();
     await lines[second]?.ended;
@@ -684,7 +703,7 @@ it("YC-ENDEDHERE: A computer connected meanwhile, or by another VPN, loses nothi
   }
 }, 60_000);
 
-// witness: apps/server/src/zerops/computer/host/main.ts | const stays = way === undefined && chosen === undefined → const stays = false
+// witness: apps/server/src/zerops/computer/host/main.ts | way === undefined && chosen === undefined && lends === undefined && hasPlace(root, host); → false;
 it("YC-LINEHERE: On a computer that is connected a line waits for nobody: with nothing new chosen it leaves the Mate's work alone, and one that would end it asks first; breaks: an hour of work is lost to a line pasted for something else, or the terminal waits for a press the page does not show", async () => {
   const { mac, session, says, kept, code } = await overVpn();
   const { id } = await runs(session, "sleep 300");
@@ -704,7 +723,7 @@ it("YC-LINEHERE: On a computer that is connected a line waits for nobody: with n
   expect(left.map((one) => one.id)).toEqual([id]);
 });
 
-// witness: apps/server/src/zerops/computer/host/main.ts | const stays = way === undefined && chosen === undefined → const stays = chosen === undefined
+// witness: apps/server/src/zerops/computer/host/main.ts | way === undefined && chosen === undefined && lends === undefined && hasPlace(root, host); → chosen === undefined && lends === undefined && hasPlace(root, host);
 it("YC-AWAYENDS: A line that connects a computer again says whose it is and that what its Mate runs there ends; breaks: the old program is left at its work and never finds the way, or an hour of work ends without a word", async () => {
   const there = await overVpn();
   const { mac, session, says, way, kept, code } = there;
@@ -853,7 +872,7 @@ it.each(["before", "after"])(
   },
 );
 
-// witness: apps/server/src/zerops/computer/host/main.ts | if (way === undefined && hasWay(root) && !(stays && worksNow(root))) { → if (false) {
+// witness: apps/server/src/zerops/computer/host/main.ts | if (!ready && way === undefined && hasWay(root) && !(stays && worksNow(root))) { → if (false) {
 it("YC-PASTEWAY: A line pasted on a connected computer puts its program in only once that has its tunnel there; breaks: one failed download cuts off a computer that worked", async () => {
   const mac = computer("programs");
   NodeFS.mkdirSync(NodePath.join(mac.root, "way"), { recursive: true });
@@ -898,7 +917,7 @@ it("YC-HERE: Stop pressed on the computer itself ends what runs and holds, and o
   expect((await output(session, (await runs(session, "echo again")).id)).said).toBe("again");
 });
 
-// witness: apps/server/src/zerops/computer/host/main.ts | if (!(await pressedReturn(SYSTEM, () => console.log(question)))) { → if ((await pressedReturn(SYSTEM, () => console.log(question))) === undefined) {
+// witness: apps/server/src/zerops/computer/host/main.ts | if (!(await pressedReturn(SYSTEM, () => console.log(question)))) return unanswered(); → await pressedReturn(SYSTEM, () => console.log(question));
 it("YC-RETURN: More is allowed only with Return in the computer's own terminal: without one the line changes nothing; breaks: a script pastes the line and allows a Mate the person's programs", async () => {
   const mac = computer("files", undefined, { bySsh: true });
   void mac.start();
@@ -993,7 +1012,7 @@ it("YC-LOANIDLE: Reading what a run left is work of the Mate's, a page's own pic
   expect(last()).toBeGreaterThan(0);
 });
 
-// witness: apps/server/src/zerops/computer/host/allowed.ts | if (always !== undefined) return less( → if (always === "x") return less(
+// witness: apps/server/src/zerops/computer/host/allowed.ts | { loan: { kind: "work", by: always, at } } → { loan: { kind: "always", by: always, at } }
 it("YC-LOANLESS: Its Mate makes a loan shorter and never longer, also by asking twice or by any word a computer is lent with; breaks: a Mate keeps a computer for ever that was lent for one piece of work", async () => {
   const mac = computer("programs");
   lend(mac.root, { kind: "always", by: "eva", at: 5 });
@@ -1032,9 +1051,8 @@ it("YC-LOANASBEFORE: A computer connected before anyone was asked for how long s
 
 // witness: apps/server/src/zerops/computer/host/main.ts | if (howLong === undefined && (now === undefined || unsaid)) { → if (false) {
 it("YC-LOANASKED: A line that says no length asks for one in the terminal, takes nothing but the two answers, and lends only at the Return after; breaks: a line without a choice lends the computer all the same", async () => {
-  const { mac, session, code } = await overVpn();
-  lentFor(mac.root, -1_000);
-  await isOver(session);
+  const { mac, code } = await overVpn();
+  await isOver(await restarts(mac, () => lentFor(mac.root, -1_000)));
   expect(await mac.pastes(code)).toMatchObject({
     code: 1,
     said: expect.stringContaining("Nothing changed"),
@@ -1052,27 +1070,32 @@ it("YC-LOANASKED: A line that says no length asks for one in the terminal, takes
   expect(loanIn(mac.root).over).toBeUndefined();
 }, 60_000);
 
-// witness: apps/server/src/zerops/computer/host/main.ts | loan: lends ?? held.loan, → loan: held.loan,
-it("YC-LOANSTAYS: A new length alone leaves the Mate's work and what it may do as they are; breaks: an hour of work ends because the person lent the computer for longer", async () => {
-  const { mac, session, code } = await overVpn();
-  lend(mac.root, { kind: "work", by: "eva", at: Date.now() });
-  const { id } = await runs(session, "sleep 30");
+// witness: apps/server/src/zerops/computer/host/main.ts | loan: lends ?? had.loan, → loan: had.loan,
+it("YC-LOANSTAYS: A new length alone leaves what the Mate may do as it is, and says first that what runs ends; breaks: the person lends the computer for longer and gives a right with it, or an hour of work ends without a word", async () => {
+  const { mac, code } = await overVpn();
+  const session = await restarts(mac, () =>
+    lend(mac.root, { kind: "work", by: "eva", at: Date.now() }),
+  );
+  await runs(session, "sleep 30");
   const line = await mac.opens("for=always", code);
   await line.shows("For how long: always");
+  await line.shows("runs here now ends.");
+  await line.shows("programs, files and accounts");
   line.presses();
   expect(await line.ended).toMatchObject({ code: 0, said: expect.stringContaining("Always") });
   expect(allowedIn(mac.root)).toMatchObject({
     level: "programs",
-    yes: { by: "eva", at: 1 },
+    apps: false,
     loan: { kind: "always" },
   });
-  expect((await stateOf(session)).runs.map((one) => one.id)).toEqual([id]);
+  // The question said all of it, so the yes is this Return's.
+  expect(allowedIn(mac.root).yes?.at).toBeGreaterThan(1);
 }, 60_000);
 
 // witness: apps/server/src/zerops/computer/host/main.ts | return end(unsavedWords(root, given.who, before === undefined)); → void before;
 // witness: apps/server/src/zerops/computer/host/main.ts | return `${unsaved} Nothing changed: ${who} stays stopped here.`; → void who;
 it("YC-RETURNUNSAVED: A Return the computer can't save changes nothing, and the terminal says what holds: as before, over, stopped, or on a new computer nothing lent and not connected; breaks: the person walks away from a computer they believe they took back", async () => {
-  const { mac, session, code, says, way } = await overVpn();
+  const { mac, code, says, way } = await overVpn();
   const unsaved = async (words: ReadonlyArray<string>, file = "allowed.json.new") => {
     const blocked = NodePath.join(mac.root, file);
     NodeFS.mkdirSync(blocked, { recursive: true });
@@ -1090,20 +1113,21 @@ it("YC-RETURNUNSAVED: A Return the computer can't save changes nothing, and the 
     NodeFS.rmSync(blocked, { recursive: true });
     return said;
   };
-  lend(mac.root, always);
+  let session = await restarts(mac, () => lend(mac.root, always));
   const { id } = await runs(session, "sleep 60");
-  for (const part of ["allowed.json.new", "program.mjs.new", "settings.json.new"]) {
+  for (const part of ["program.mjs.new", "line.pid", "allowed.json.new", "settings.json.new"]) {
     const holds = await unsaved(["files", "for=this-work"], part);
     expect(holds).toContain("Nothing changed: Juno (project juno-shop) may use it as before.");
     expect(holds).toContain("Always, until you stop it.");
     expect(holds).toContain("press Stop in Your computers in Mate");
+    if (part === "program.mjs.new" || part === "line.pid") {
+      // Nothing ended yet.
+      expect((await stateOf(session)).runs.map((one) => one.id)).toEqual([id]);
+    } else session = await restarts(mac, () => {});
   }
-  // Its settings are as they were, so what goes on there goes on.
-  expect((await stateOf(session)).runs.map((one) => one.id)).toEqual([id]);
-  lentFor(mac.root, -1_000);
-  await isOver(session);
+  await isOver(await restarts(mac, () => lentFor(mac.root, -1_000)));
   expect(await unsaved(["for=always"])).toContain("Its time here is over");
-  NodeFS.writeFileSync(NodePath.join(mac.root, "stopped"), "5");
+  await restarts(mac, () => NodeFS.writeFileSync(NodePath.join(mac.root, "stopped"), "5"));
   expect(await unsaved(["for=always"])).toContain("stays stopped here");
   // As on a new computer.
   await mac.stop();
@@ -1120,7 +1144,7 @@ it("YC-RETURNUNSAVED: A Return the computer can't save changes nothing, and the 
 }, 120_000);
 
 // witness: apps/server/src/zerops/computer/host/main.ts | endHand();\n    changed(); → changed();
-it("YC-LESSNOW: Less said at the computer while its Mate works there holds for the very next word: no file from elsewhere, nothing runs on; breaks: a Mate set to files only still takes the person's documents until a restart", async () => {
+it("YC-LESSNOW: Less said while its Mate works there holds for the very next word: no file from elsewhere, nothing runs on; breaks: a Mate set to files only still takes the person's documents until a restart", async () => {
   const mac = computer("programs");
   save(mac.root, { ...APPS, loan: always });
   void mac.start();
@@ -1131,8 +1155,7 @@ it("YC-LESSNOW: Less said at the computer while its Mate works there holds for t
   const takes = () => ask(session, "GET", `/get?path=${encodeURIComponent(mine)}`).then(readAll);
   expect((await takes()).toString()).toContain("mine");
   const { id } = await runs(session, "sleep 60");
-  // As a line writes it, which this program hears of only by reading.
-  save(mac.root, { level: "files", apps: false, loan: always });
+  expect(await filesOnly(mac.socket)).toMatchObject({ kept: true });
   expect(await takes().then(String, () => "refused")).not.toContain("mine");
   await listed(session);
   expect(await takes().then(String, () => "refused")).not.toContain("mine");
@@ -1141,6 +1164,7 @@ it("YC-LESSNOW: Less said at the computer while its Mate works there holds for t
 }, 60_000);
 
 // witness: apps/server/src/zerops/computer/host/main.ts | const mayName = () => loan.open(); → const mayName = () => true;
+// witness: apps/server/src/zerops/computer/host/main.ts | nobody lent it.\n      if (watching.size > 0) void lookForMade(); → nobody lent it.
 it("YC-LOANNAMES: What appears in the Mate's folder after the end of a loan is not told until it is lent again; breaks: the Mate goes on learning what the person makes there", async () => {
   const mac = computer("programs");
   lentFor(mac.root, 3_000);
@@ -1153,8 +1177,8 @@ it("YC-LOANNAMES: What appears in the Mate's folder after the end of a loan is n
   void ask(session, "GET", "/events").catch(() => undefined);
   await new Promise((resolve) => setTimeout(resolve, 1_500));
   expect(JSON.stringify((await stateOf(session)).made)).not.toContain("made-after");
-  lend(mac.root, always);
-  void ask(session, "GET", "/events").catch(() => undefined);
+  const here = [mac.file, "here", NodePath.dirname(mac.root), "lend"];
+  expect(NodeChildProcess.spawnSync(process.execPath, here).status).toBe(0);
   await vi.waitFor(
     async () => expect(JSON.stringify((await stateOf(session)).made)).toContain("made-after"),
     10_000,
@@ -1194,4 +1218,98 @@ it("YC-LESSUNSAVED: Less from the page holds at once where the disk refuses it, 
   const again = await mac.link();
   expect((await stateOf(again)).computer.stopped).toBeDefined();
   expect(await refusal(runs(again, "true"))).toMatchObject({ message: STOPPED_WORDS });
+}, 60_000);
+
+// witness: apps/server/src/zerops/computer/host/main.ts | if (asksNow && `${holds}${question}` !== answered) { → if (asksNow && answered === undefined) {
+it("YC-RETURNMEANWHILE: What its Mate or the page takes away while a line stands at its question is told and asked anew before Return sets anything; breaks: the person takes the computer back on the phone and the Return they pressed before gives it away again", async () => {
+  const { mac, code } = await overVpn();
+  await restarts(mac, () => save(mac.root, { level: "files", apps: false, loan: always }));
+  const line = await mac.opens("programs", code);
+  await line.shows("For how long, as now: Always");
+  expect(await lendLess(mac.socket)).toEqual({ kept: true });
+  line.presses();
+  await line.shows("This changed here meanwhile.");
+  await line.shows("For how long, as now: For this work");
+  expect(allowedIn(mac.root)).toMatchObject({ level: "files", loan: { kind: "work" } });
+  line.presses();
+  expect(await line.ended).toMatchObject({ code: 0 });
+  expect(allowedIn(mac.root)).toMatchObject({ level: "programs", loan: { kind: "work" } });
+}, 60_000);
+
+// witness: apps/server/src/zerops/computer/host/main.ts | loan.over !== undefined || (unsaved && chooses); → loan.over !== undefined;
+it("YC-RETURNLOST: Where the computer could not save less, a later line on one part says so, asks for how long anew and leaves the Mate stopped; breaks: a loan the person shortened on a full disk is always again once they change something else", async () => {
+  const { mac, code } = await overVpn();
+  const session = await restarts(mac, () => save(mac.root, { ...APPS, loan: always }));
+  await runs(session, "sleep 300");
+  const blocked = NodePath.join(mac.root, "allowed.json.new");
+  const line = await mac.opens("files", code);
+  await line.shows("Press ");
+  NodeFS.mkdirSync(blocked);
+  expect(await lendLess(mac.socket)).toEqual({ kept: false });
+  // It ends before the disk took it.
+  await mac.stop();
+  NodeFS.rmdirSync(blocked);
+  line.presses();
+  await line.shows("Type 1 or 2");
+  line.types("1");
+  await line.shows("The last change here could not be saved");
+  line.presses();
+  expect(await line.ended).toMatchObject({ code: 0, said: expect.stringContaining("is stopped") });
+  expect(allowedIn(mac.root)).toMatchObject({ level: "files", loan: { kind: "work" } });
+  expect(stoppedIn(mac.root)).toBeDefined();
+}, 60_000);
+
+// witness: apps/server/src/zerops/computer/host/main.ts | if (!endProgram(serviceOf(root, project))) { → if (void endProgram(serviceOf(root, project))) {
+it("YC-RETURNRUNNING: Where the connector does not stop, Return saves nothing and says so; breaks: the program writes what it holds over what the person just chose", async () => {
+  const { mac, code } = await overVpn();
+  await mac.stop();
+  save(mac.root, { ...APPS, loan: always });
+  const stays = NodeChildProcess.spawn(process.execPath, [
+    "-e",
+    'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000); console.log("up")',
+  ]);
+  ends.push(() => stays.kill("SIGKILL"));
+  await new Promise((resolve) => stays.stdout.once("data", resolve));
+  NodeFS.writeFileSync(
+    NodePath.join(mac.root, "run.pid"),
+    `${stays.pid} ${Date.now()} ${GOES_BY_IT}`,
+  );
+  const line = await mac.opens("files", "for=this-work", code);
+  await line.shows("Press ");
+  line.presses();
+  expect(await line.ended).toMatchObject({
+    code: 1,
+    said: expect.stringContaining("What you chose is not saved."),
+  });
+  expect(allowedIn(mac.root)).toMatchObject({ level: "programs", loan: always });
+  expect(NodeFS.existsSync(NodePath.join(mac.root, "line.pid"))).toBe(false);
+}, 60_000);
+
+// witness: apps/server/src/zerops/computer/host/main.ts | if (lineWrites(root) || !allowed.stands()) NodeProcess.exit(0); →
+// witness: apps/server/src/zerops/computer/host/line.ts | if (lineWrites(root)) return undefined; →
+// witness: apps/server/src/zerops/computer/host/line.ts | Math.abs(Date.now() - since) > LEFT_MS → false
+it("YC-ONEWRITER: While a line writes, neither the program nor another line does, and a mark left behind stops nobody; breaks: the system starts the program again in the middle, and it writes back what the person just took away", async () => {
+  const mac = computer("programs");
+  const line = takeLine(mac.root);
+  expect([line?.mine(), takeLine(mac.root)]).toEqual([true, undefined]);
+  expect(await mac.start()).toBe(0);
+  line?.leave();
+  NodeFS.writeFileSync(
+    NodePath.join(mac.root, "line.pid"),
+    `${process.pid} ${Date.now() - 90_000}`,
+  );
+  expect(line?.mine()).toBe(false);
+  void mac.start();
+  expect((await stateOf(await mac.link())).computer.level).toBe("programs");
+  const next = takeLine(mac.root);
+  expect(next?.mine()).toBe(true);
+}, 60_000);
+
+// witness: apps/server/src/zerops/computer/host/main.ts | allowed.more({ asksMac: undefined }); →
+it("YC-MACASKEDONCE: macOS is asked for apps at the first start after the yes and not at each one; breaks: a person who told macOS no is asked again every morning", async () => {
+  const mac = computer("programs");
+  save(mac.root, { ...APPS, asksMac: true, loan: always });
+  void mac.start();
+  await mac.link();
+  expect(allowedIn(mac.root)).toEqual({ ...APPS, asksMac: undefined, loan: always });
 }, 60_000);

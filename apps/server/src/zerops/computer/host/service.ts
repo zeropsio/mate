@@ -36,13 +36,21 @@ const MARK_EVERY_MS = 1_000;
 
 /**
  * Says which process runs here, and since when: after a restart its number is someone else's.
- * A clock set forward reads as a restart, so the running process renews what it said.
+ * A clock set forward reads as a restart, so the running process renews what it said. `older`: what an older
+ * connector's start here means is not saved yet. Gives what says it anew.
  */
-export const writePid = (root: string, name: "run" | "supervise") => {
+export const writePid = (
+  root: string,
+  name: "run" | "supervise",
+  older: () => boolean = () => false,
+): (() => void) => {
   const file = NodePath.join(root, `${name}.pid`);
   // Whole or not at all: a full disk leaves the one before it.
   const mark = () => {
-    NodeFS.writeFileSync(`${file}.new`, `${process.pid} ${Date.now()} ${GOES_BY_IT}`);
+    NodeFS.writeFileSync(
+      `${file}.new`,
+      `${process.pid} ${Date.now()}${older() ? "" : ` ${GOES_BY_IT}`}`,
+    );
     NodeFS.renameSync(`${file}.new`, file);
   };
   mark();
@@ -55,6 +63,7 @@ export const writePid = (root: string, name: "run" | "supervise") => {
       console.error(error);
     }
   }, MARK_EVERY_MS).unref();
+  return mark;
 };
 
 /** Whether a project's program runs here now, whatever keeps it running. */
@@ -78,6 +87,56 @@ export const runningPid = (file: string): number | undefined => {
   } catch {
     return undefined;
   }
+};
+
+/**
+ * The program's process here; `unsure` where one lives and nobody can say whether it is that. An older
+ * connector does not renew what it said, so after a clock set forward only the system knows.
+ */
+const programIn = (service: Service): number | "unsure" | undefined => {
+  const file = NodePath.join(service.root, "run.pid");
+  const known = runningPid(file);
+  if (known !== undefined) return known;
+  const { pid } = markIn(file);
+  if (pid <= 0 || pid === process.pid) return undefined;
+  try {
+    process.kill(pid, 0);
+  } catch {
+    return undefined;
+  }
+  if (service.system === "windows") return "unsure";
+  const said = NodeChildProcess.spawnSync("ps", ["-ww", "-o", "command=", "-p", String(pid)], {
+    encoding: "utf8",
+    timeout: 5_000,
+  });
+  if (said.error !== undefined) return "unsure";
+  return said.stdout.includes(`run ${service.root}`) ? pid : undefined;
+};
+
+const END_WAIT_MS = 10_000;
+/** Ends it as the system does, and says whether it is gone for sure. */
+const ends = (pid: number): boolean => {
+  try {
+    process.kill(pid);
+    for (const since = Date.now(); Date.now() - since < END_WAIT_MS;) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      process.kill(pid, 0);
+    }
+    return false;
+  } catch (error) {
+    // No such process: it ended.
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") return true;
+    console.error(error);
+    return false;
+  }
+};
+/**
+ * Ends the program here, and says whether none is left for sure. What keeps it running starts it again:
+ * who needs it gone holds the line (`line.ts`).
+ */
+export const endProgram = (service: Service): boolean => {
+  const pid = programIn(service);
+  return pid === undefined || (pid !== "unsure" && ends(pid));
 };
 
 const run = (file: string, args: ReadonlyArray<string>): boolean =>
@@ -533,15 +592,17 @@ export const uninstall = (service: Service, forgotten = false): void => {
   // What keeps it running ends by itself, told by how this ends (`LEFT_FOR_GOOD`): on Windows a
   // program goes down with the one that started it.
   if (forgotten) return;
-  for (const name of ["supervise.pid", "run.pid"]) {
-    const file = NodePath.join(service.root, name);
-    const pid = runningPid(file);
-    NodeFS.rmSync(file, { force: true });
-    if (pid === undefined) continue;
-    try {
-      process.kill(pid);
-    } catch {
-      // It ended already.
-    }
+  const keeps = NodePath.join(service.root, "supervise.pid");
+  const pid = runningPid(keeps);
+  NodeFS.rmSync(keeps, { force: true });
+  try {
+    if (pid !== undefined) process.kill(pid);
+  } catch {
+    // It ended already.
   }
+  const program = programIn(service);
+  // First: the next one writes its own.
+  NodeFS.rmSync(NodePath.join(service.root, "run.pid"), { force: true });
+  // Gone before the next one reads what it leaves.
+  if (typeof program === "number") ends(program);
 };

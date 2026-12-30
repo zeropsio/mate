@@ -125,6 +125,26 @@ it("YC-LOANNOTED: The first work of a loan does not begin where the computer can
   expect(stoppedIn(mac.root)).toBeUndefined();
 });
 
+// witness: apps/server/src/zerops/computer/host/loan.ts | (used !== undefined && used.of < loan.at) || →
+// witness: apps/server/src/zerops/computer/host/loan.ts | || now - loan.at < NEW_MS; → ;
+it("YC-LOANANEW: A loan nobody worked in yet is lent for its day, also where the program first starts well after the yes, and the note of the loan before counts for nothing; breaks: a computer lent anew is over two hours later though its Mate never came", () => {
+  const mac = computer();
+  mac.lends("work");
+  mac.starts().works();
+  mac.passes(HOUR);
+  mac.lends("work");
+  mac.passes(HOUR);
+  const loan = mac.starts();
+  mac.passes(LOAN_QUIET_MS);
+  expect(loan.open()).toBe(true);
+  const other = computer();
+  other.lends("work");
+  other.passes(60_000);
+  const first = other.starts();
+  other.passes(LOAN_QUIET_MS);
+  expect(first.open()).toBe(true);
+});
+
 // witness: apps/server/src/zerops/computer/host/loan.ts | if (now.wall < expected - SLACK_MS) → if (false)
 it.each(["running", "restarted"])(
   "YC-LOANCLOCK: A clock set back gives no more time, the program %s; breaks: whoever sets the clock keeps the loan",
@@ -147,7 +167,7 @@ it.each(["running", "restarted"])(
   },
 );
 
-// witness: apps/server/src/zerops/computer/host/loan.ts | else last = loan.at; → void 0;
+// witness: apps/server/src/zerops/computer/host/loan.ts | else if (!anew) last = loan.at; →
 it("YC-LOANUNREAD: A loan that cannot be read is over, and one whose note is lost counts two hours from the yes; breaks: a damaged file gives the Mate more time", () => {
   const mac = computer();
   mac.lends("always");
@@ -162,7 +182,8 @@ it("YC-LOANUNREAD: A loan that cannot be read is over, and one whose note is los
   expect(mac.starts().open()).toBe(false);
 });
 
-// witness: apps/server/src/zerops/computer/host/stop.ts | if (isLent()) return write(...piece); → return write(...piece);
+// witness: apps/server/src/zerops/computer/host/stop.ts | if (isLent()) return goes(...piece); → if (way === "push" || isLent()) return goes(...piece);
+// witness: apps/server/src/zerops/computer/host/stop.ts | if (isLent()) return goes(...piece); → if (way === "write" || isLent()) return goes(...piece);
 // witness: apps/server/src/zerops/computer/host/stop.ts | if (before && !wasLent) for → if (false) for
 it("YC-LOANCUTS: The end of a loan cuts what lives by the link once, says so to the Mate and is no Stop; breaks: the Mate watches a window or takes a file after its time", () => {
   const mac = computer();
@@ -181,12 +202,23 @@ it("YC-LOANCUTS: The end of a loan cuts what lives by the link once, says so to 
     write: (piece: string) => sent.push(piece) > 0,
   });
   stop.lend(pieces, true);
-  expect(pieces.write("before")).toBe(true);
+  const came: string[] = [];
+  const incoming = Object.assign(answer("incoming"), {
+    push: (piece: string) => came.push(piece) > 0,
+  });
+  stop.lend(incoming);
+  expect([pieces.write("before"), incoming.push("before")]).toEqual([true, true]);
   expect([early(), stop.look(), cut]).toEqual([true, false, []]);
   mac.passes(LOAN_MOST_MS);
   // It ended a moment ago and nobody looked yet.
   expect([pieces.write("after"), sent, cut.splice(0)]).toEqual([false, ["before"], ["pieces 2"]]);
+  expect([incoming.push("after"), came, cut.splice(0)]).toEqual([
+    false,
+    ["before"],
+    ["incoming 2"],
+  ]);
   pieces.emit("close");
+  incoming.emit("close");
   const asked = stop.admit();
   stop.look();
   stop.look();

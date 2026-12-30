@@ -3,7 +3,7 @@
  * For how long the Mate may use this computer. `always` holds until the person ends it; `work` ends two
  * hours after the Mate's last work here, a day after the yes at the latest, and the computer's sleep
  * counts. Who lends and what holds is `allowed.ts`; this counts it. What is noted of it stands beside
- * (`loan-used.json`), from the yes on: where that is lost, two hours count from the yes. Its end takes
+ * (`loan-used.json`), by the program alone: where that is lost, two hours count from the yes. Its end takes
  * away the right to begin something, never the connection or what runs.
  *
  * @module computer/host/loan
@@ -46,27 +46,19 @@ export const loanOf = (said: unknown): Loan | undefined => {
   const known = kind === "work" || kind === "always";
   return known && typeof by === "string" && typeof at === "number" ? { kind, by, at } : undefined;
 };
-const usedOf = (root: string, of: number): Used | undefined => {
+const usedIn = (root: string): Used | undefined => {
   try {
     const used = JSON.parse(wordsOf(usedFile(root)) ?? "") as Used;
-    return used.of === of && typeof used.seen === "number" ? used : undefined;
+    return typeof used.of === "number" && typeof used.seen === "number" ? used : undefined;
   } catch {
     return undefined;
   }
 };
+/** A loan younger than this that nothing was noted of has only just begun. */
+const NEW_MS = 10 * 60_000;
 const put = (file: string, words: string) => {
   NodeFS.writeFileSync(`${file}.new`, words, { mode: 0o600 });
   NodeFS.renameSync(`${file}.new`, file);
-};
-
-/** Notes that a loan said at `at` begins with no work yet; gives what puts back what was noted before. */
-export const beginNote = (root: string, at: number): (() => void) => {
-  if (usedOf(root, at) !== undefined) return () => {};
-  const before = wordsOf(usedFile(root));
-  put(usedFile(root), JSON.stringify({ of: at, seen: at, back: 0 } satisfies Used));
-  return () => {
-    if (before !== undefined) put(usedFile(root), before);
-  };
 };
 
 export interface LoanOptions {
@@ -131,7 +123,8 @@ export const makeLoan = (
     nextStart?.lacks("work", false);
     return true;
   };
-  const take = (found: Loan | "before" | undefined) => {
+  /** `first`: this program found it at its start. */
+  const take = (found: Loan | "before" | undefined, first: boolean) => {
     last = over = undefined;
     back = 0;
     unnoted = false;
@@ -144,20 +137,22 @@ export const makeLoan = (
     loan = found === "before" ? BEFORE : found;
     if (loan.kind === "always") return;
     const now = wall();
-    const used = usedOf(root, loan.at);
-    if (used !== undefined) {
+    const used = usedIn(root);
+    const anew = !first || (used !== undefined && used.of < loan.at) || now - loan.at < NEW_MS;
+    if (used?.of === loan.at) {
       ({ last, over } = used);
       back = Math.max(used.back, used.seen - now, 0);
     } else if (loan.at > now + SLACK_MS) over = 0;
     // Its note is lost, and with it when the Mate worked last.
-    else last = loan.at;
+    else if (!anew) last = loan.at;
   };
   const look = (): number => {
     const found = said();
     const words = JSON.stringify(found) ?? "";
     if (words !== read) {
+      const first = read === undefined;
       read = words;
-      take(found);
+      take(found, first);
     }
     const now = clock();
     if (loan.kind === "always" || over !== undefined) return now;
