@@ -63,7 +63,8 @@ export function mateServiceAsks(
   const can =
     mate.answersServices === true &&
     selected.every(({ answer }) => answer === "asked" || answer === "not_now");
-  const asks = selected.map(({ id }) => id);
+  // HQ takes 50 in one answer; the rest stay asked.
+  const asks = selected.map(({ id }) => id).slice(0, 50);
   const title = words.title(name, services);
   const remark =
     state === "creating"

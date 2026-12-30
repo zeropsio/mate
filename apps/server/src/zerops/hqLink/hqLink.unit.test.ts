@@ -2867,6 +2867,7 @@ it.effect(
                       conversationId: ConversationId.make("chat"),
                       key: "app/12",
                       principal: { kind: "person" as const, subject: "user" },
+                      dueAt: 0,
                     },
                   ]),
                 wake: ({ dueAt }) => Effect.sync(() => void due.push(dueAt)),

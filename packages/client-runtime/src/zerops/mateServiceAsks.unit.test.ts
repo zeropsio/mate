@@ -77,6 +77,12 @@ it("ZV-ASKIDS: Both presses cover only unanswered ids, then Create covers declin
   expect(ask([])).toBeUndefined();
 });
 
+// witness: packages/client-runtime/src/zerops/mateServiceAsks.ts | .slice(0, 50) → .slice(0)
+it("ZV-ASKMANY: One press answers the fifty asks HQ takes at once, the rest stay asked; breaks: HQ refuses the answer to fifty-one", () => {
+  const serviceAsks = Array.from({ length: 51 }, (_, at) => ({ ...cache, id: String(at) }));
+  expect(mateServiceAsks({ ...own, serviceAsks }, "Wren")?.create?.asks).toHaveLength(50);
+});
+
 // witness: packages/client-runtime/src/zerops/serviceTypeWords.ts | return unsaid || type.startsWith("swarm") → return unsaid
 it('ZV-POOLWORDS: A pool reads as a container pool with no version; breaks: a person is asked to allow "apppool (swarm 1)"', () => {
   expect(serviceName({ hostname: "apppool", type: "swarm@1" })).toBe("apppool (Container pool)");

@@ -305,8 +305,9 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         readonly wake_id: string;
         readonly owner_conversation_id: string;
         readonly principal_json: string;
+        readonly due_at: number;
       }>`
-        SELECT wake_id, owner_conversation_id, principal_json FROM engine_wake
+        SELECT wake_id, owner_conversation_id, principal_json, due_at FROM engine_wake
         WHERE kind = ${kind} AND state = 'armed'
       `.pipe(
         Effect.flatMap((rows) =>
@@ -318,6 +319,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
                 conversationId,
                 key: row.wake_id.startsWith(prefix) ? row.wake_id.slice(prefix.length) : "",
                 principal,
+                dueAt: row.due_at,
               };
             }),
           ),

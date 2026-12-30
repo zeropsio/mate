@@ -135,6 +135,7 @@ const engineOf = (
             key: request.key,
             armed: true,
             principal: request.principal,
+            dueAt,
             text: request.text,
           });
           armings.push({
@@ -149,8 +150,8 @@ const engineOf = (
         }),
       wakesOf: () =>
         Effect.sync(() =>
-          [...wakes.values()].flatMap(({ conversationId, key, armed, principal }) =>
-            armed ? [{ conversationId, key, principal }] : [],
+          [...wakes.values()].flatMap(({ conversationId, key, armed, principal, dueAt }) =>
+            armed ? [{ conversationId, key, principal, dueAt }] : [],
           ),
         ),
       wakeHeld: (_kind: string, key: string) =>
@@ -875,7 +876,46 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/draftMerged.ts | if (kept === "settled") continue; → if (kept === "settled" || kept?.asking) continue;
+// witness: apps/server/src/zerops/draftMerged.ts | if (held) yield* bounded(entry.draft); → if (held) void bounded;
+// witness: apps/server/src/zerops/draftMerged.ts | if (held && !runs.some( → if (!held && !runs.some(
+it.effect(
+  "RH-MERGEDASKANSWERED: Once the person allowed the service, the merge has its bound again, also after a restart that no longer finds the Draft in HQ; breaks: a merge whose permission ended waits for a word that never comes",
+  () =>
+    Effect.gen(function* () {
+      for (const listed of [true, false]) {
+        const fake = engineOf([handed(lead, 12)]);
+        let changes = [change(12, sha("c"))];
+        let runs: HqRun[] = [{ ...main("api", sha("b"), "running"), awaits: ["cache"] }];
+        const make = makeDraftMerged({
+          engine: fake.engine,
+          mainBranches: onMain,
+          state: Effect.sync(() => stateOf(changes)),
+          runs: Effect.sync(() => runs),
+        });
+        let observer = yield* make;
+        yield* observer.merged(12);
+        if (!listed) {
+          changes = [change(13, sha("d"))];
+          observer = yield* make;
+        }
+        yield* observer.runsChanged;
+        const before = fake.armings.length;
+        // A later merge's build fails: never this merge's own word.
+        runs = [main("api", sha("b"), "failed", "api", sha("d"))];
+        yield* observer.runsChanged;
+        yield* observer.runsChanged;
+        const after = fake.armings.slice(before);
+        assert.deepStrictEqual(
+          after.map((a) => a.dueAt),
+          [MAIN_PREVIEW_BOUND_MS],
+        );
+        assert.include(after[0]!.text, "within 30 minutes");
+        assert.isTrue(after[0]!.text.startsWith(listed ? '#12 "' : "#12 merged"));
+      }
+    }),
+);
+
+// witness: apps/server/src/zerops/draftMerged.ts | if (kept === "settled") continue; → if (kept === "settled" || wake.dueAt === HELD_FOR_SEND) continue;
 it.effect(
   "RH-MERGEDASKEND: After the permission note fires, the conversation hears the build result even across a restart",
   () =>

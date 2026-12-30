@@ -112,6 +112,7 @@ export interface KeptWake {
   readonly conversationId: ConversationId;
   readonly key: string;
   readonly principal: Principal;
+  readonly dueAt: number;
 }
 
 /** A finished call as its record keeps it: where it ran, for whom, what it was given and answered. */

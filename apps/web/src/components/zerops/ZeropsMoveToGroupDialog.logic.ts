@@ -245,20 +245,22 @@ export function moveReview(
     return {
       start,
       reading: required !== undefined && live.unavailableReason === undefined,
-      line: `If ${destination}'s merged app needs a service ${name}'s project doesn't have, you'll be asked.`,
+      line: `If ${destination}'s merged app needs a service ${name}'s project doesn't have, ${name}'s owner will be asked.`,
     };
   }
   const present = new Set(live.services.map((service) => service.name));
   const missing = required.filter(({ hostname }) => !present.has(hostname));
   if (!missing.length) return unchanged;
-  const object = missing.length === 1 ? "it" : "them";
+  // HQ takes 50 with a move; the rest are asked for after it.
+  const allowed = missing.slice(0, 50);
+  const object = allowed.length === 1 ? "it" : "them";
   return {
     start: {
       ...start,
-      services: missing.map(({ hostname, definition }) => ({ hostname, definition })),
+      services: allowed.map(({ hostname, definition }) => ({ hostname, definition })),
     },
     reading: false,
-    line: `${destination}'s merged app needs ${listWords(missing.map(serviceName))}, which ${name}'s project doesn't have. Moving creates ${object} there, and Zerops bills for ${object}.`,
+    line: `${destination}'s merged app needs ${listWords(allowed.map(serviceName))}, which ${name}'s project doesn't have. Moving creates ${object} there, and Zerops bills for ${object}.`,
   };
 }
 

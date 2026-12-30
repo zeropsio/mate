@@ -16,7 +16,8 @@ export const MAIN_PREVIEW_BOUND_MS = 30 * 60_000;
 /** A merged Draft as its wake reads it: its number, title and its merge in each repository. */
 export interface MergedDraft {
   readonly number: number;
-  readonly title: string;
+  /** Absent where HQ no longer lists the Draft: its note names the number alone. */
+  readonly title?: string | undefined;
   readonly merges: ReadonlyMap<string, string>;
   /**
    * The repositories whose main's preview the Mate holds off `main` (`followedMergesOf`): their
@@ -207,7 +208,10 @@ const runsAt = (draft: MergedDraft, hosts: ReadonlyArray<string>) =>
     ? `${opensWith(draft, " and runs at [this address](<its public address>).")} (without "at …" when it has no public address)`
     : `${opensWith(draft, " and runs:")} and each public address as a link, named by what it serves (web, api)`;
 
-const named = (draft: MergedDraft) => `#${String(draft.number)} "${draft.title}"`;
+const named = (draft: MergedDraft) =>
+  draft.title === undefined
+    ? `#${String(draft.number)}`
+    : `#${String(draft.number)} "${draft.title}"`;
 
 const hostsLine = (hosts: ReadonlyArray<string>) =>
   hosts.length === 1 ? hosts[0]! : `${hosts.slice(0, -1).join(", ")} and ${hosts.at(-1)!}`;
@@ -233,7 +237,7 @@ export const settledNote = (
       return `${named(draft)} merged, and ${mainPreview(hosts)} now runs it. Read ${addressOf(verdict.hosts)}, request the change's main routes there, one of each kind of page, and ${IF_PROMISED}. If a page fails, find out why and repair it now: ${REPAIR}. Then ${runsAt(draft, verdict.hosts)}; then one short line of what you saw there and, if a page failed, what failed and what you did about it. How you checked, such as a page that does not exist, stays out of it.${heldToo(draft)}`;
     }
     case "asks":
-      return `${named(draft)} merged. The change itself is done. Do not create ${hostsLine(verdict.services)} or repair anything. Please ${opensWith(draft, ".")} Explain that the merged app here keeps its previous version until they allow Mate to create ${hostsLine(verdict.services)}. They can answer under Needs you.`;
+      return `${named(draft)} merged. The change itself is done. Do not create ${hostsLine(verdict.services)} or repair anything. Please ${opensWith(draft, ".")} Explain that the merged app here keeps its previous version until they allow Mate to create ${hostsLine(verdict.services)}. They can answer under Needs you, or on the merged app itself if they already chose Not now.`;
     case "failed":
       return `${named(draft)} merged, but ${mainPreview(hostsLine(verdict.hosts))} failed to build it. Find out why and repair it now: ${REPAIR}. Then ${opensWith(draft, ", but the merged app failed to build it.")}, and one short line of what failed and what you did about it.`;
     case "held":

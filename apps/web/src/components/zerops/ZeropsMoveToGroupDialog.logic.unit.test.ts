@@ -31,7 +31,8 @@ it("MN-MOVESTAYS: The project a Mate is in already is nothing to move to, anothe
 
 // witness: apps/web/src/components/zerops/ZeropsMoveToGroupDialog.logic.ts | !live.live → false
 it("MN-MOVEUNKNOWN: Move waits for a complete live listing and grants nothing for an unknown destination, new project, detach or Stage", () => {
-  const line = "If Shop's merged app needs a service Lark's project doesn't have, you'll be asked.";
+  const line =
+    "If Shop's merged app needs a service Lark's project doesn't have, Lark's owner will be asked.";
   const partial = moveReview(group, "Shop", "Lark", one.offers, { ...one.live, live: false });
   expect(partial).toMatchObject({ reading: true, line });
   expect(review(unknown)).toMatchObject({ reading: false, line });
@@ -62,7 +63,18 @@ it("MN-MOVEUNKNOWN: Move waits for a complete live listing and grants nothing fo
   expect(review(unknown).start).not.toHaveProperty("services");
 });
 
-// witness: apps/web/src/components/zerops/ZeropsMoveToGroupDialog.logic.ts | services: missing.map → services: required.map
+// witness: apps/web/src/components/zerops/ZeropsMoveToGroupDialog.logic.ts | missing.slice(0, 50) → missing
+it("MN-MOVEMANY: A move allows the fifty services HQ takes and names no more; breaks: HQ refuses the move of a Mate that lacks fifty-one", () => {
+  const app = Array.from({ length: 51 }, (_, at) => ({
+    ...one.offers.app[0]!,
+    hostname: `cache${at}`,
+  }));
+  const many = moveReview(group, "Shop", "Lark", { app }, one.live);
+  expect("services" in many.start && many.start.services).toHaveLength(50);
+  expect(many.line).not.toContain("cache50");
+});
+
+// witness: apps/web/src/components/zerops/ZeropsMoveToGroupDialog.logic.ts | services: allowed.map → services: required.map
 it("MN-MOVEGRANT: The move start grants only the declarations shown at the press as live services change", () => {
   const cache = { hostname: "cache", definition: "a".repeat(64) };
   const db = { hostname: "postgresql", definition: "b".repeat(64) };

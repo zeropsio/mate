@@ -892,7 +892,10 @@ export function mergedCardLinks(
     // It runs before its address is there: main is still on its way.
     if (!mains.some((run) => run.state === "running" && awaitsAddress(run.host))) return NO_LINKS;
   }
-  if (main.standing === "held" && (told || !landed)) return NO_LINKS;
+  // Only a missing service holds a merge no main runs, and a run that awaits one says so.
+  const needsService =
+    main.standing === "held" && mains.every((run) => (run.awaits?.length ?? 0) > 0);
+  if (main.standing === "held" && !needsService && (told || !landed)) return NO_LINKS;
   // Its copies by their change's number, else a dev copy that still runs the head that merged.
   const heads = new Map(
     change.repos.map(({ repo, head, landedHead }) => [repo, landedHead ?? head]),
@@ -920,6 +923,8 @@ export function mergedCardLinks(
     if (kept.some(({ address, mark }) => address !== undefined && mark === "running")) return copy;
     return opensMain ? { kind: "copy", place: "main", parts: atMain } : NO_LINKS;
   }
+  // Nothing builds until the person allows it: its copy opens, without a word on main's build.
+  if (needsService) return answers ? copy : NO_LINKS;
   if (main.standing === "failed") return { ...copy, main: "failed" };
   const builds = mains.some(
     (run) => run.state === "building" && (run.commit === null || since(run) === false),

@@ -734,6 +734,18 @@ it("ZV-MERGEDWAIT: A merged change with no copy left says main builds only while
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/changeSites.ts | if (needsService) return answers ? copy : NO_LINKS; → if (needsService) return NO_LINKS;
+it("ZV-MERGEDNEEDS: A merged change whose main waits for a service keeps the copy that works, without saying main builds; breaks: nothing of a merged change opens until its person allows a service", () => {
+  const preview = copyRun("preview", { change: 15 });
+  const waiting = { ...mainRun(older, "running"), awaits: ["cache"] };
+  const open = [["running", "preview-a001-3000.prg1.zerops.app", undefined]];
+  expect([
+    mergedLinks([waiting], [preview], "held"),
+    mergedLinks([], [preview], "held"),
+    mergedLinks([waiting], [], "held"),
+  ]).toEqual([["preview", undefined, open], ["preview", undefined, open], "none"]);
+});
+
 // witness: packages/client-runtime/src/zerops/changeSites.ts |         ? run.slot === "dev" && run.commit !== null && run.commit === heads.get(run.repo) →         ? run.slot === "dev"
 it("ZV-MERGEDCOPY: A merged change's own copy is the run that names it, else a dev copy that still runs the head that merged; another change's copy and one reset to other code are never its own; breaks: a merged card opens the next change's Draft", () => {
   const before = [mainRun(older, "running")];
