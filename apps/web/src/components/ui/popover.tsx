@@ -1,6 +1,7 @@
 "use client";
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+import { createContext, use, useEffect, useRef, type RefObject } from "react";
 
 import { cn } from "~/lib/utils";
 import { FOOT_PLACE, FOOT_SCRIM, FOOT_SURFACE, FootBar } from "~/components/ui/sheet";
@@ -8,7 +9,40 @@ import { gatedPortal } from "~/components/ui/portal-gate";
 
 const PopoverPortal = gatedPortal(PopoverPrimitive.Portal);
 
-const Popover = PopoverPrimitive.Root;
+type PopoverActionsRef = RefObject<PopoverPrimitive.Root.Actions | null>;
+const PopoverActions = createContext<PopoverActionsRef | null>(null);
+
+function Popover<Payload>(props: PopoverPrimitive.Root.Props<Payload>) {
+  const ownRef = useRef<PopoverPrimitive.Root.Actions | null>(null);
+  const actionsRef = props.actionsRef ?? ownRef;
+  return (
+    <PopoverActions value={actionsRef}>
+      <PopoverPrimitive.Root {...props} actionsRef={actionsRef} />
+    </PopoverActions>
+  );
+}
+
+/**
+ * A press inside a frame (a page a Mate published, an app's preview) is that frame's own: this
+ * window hears only that the focus went there. For an open popover it is a press outside it, and
+ * closes it as one anywhere else on the page does. Mounted with what the popover holds.
+ */
+function ClosesOnFramePress() {
+  const actionsRef = use(PopoverActions);
+  const here = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const closeOutside = () => {
+      const focused = document.activeElement;
+      const popup = here.current?.closest("[data-slot=popover-popup]");
+      // One kept mounted while closed has nothing to close.
+      if (!popup?.hasAttribute("data-open") || !(focused instanceof HTMLIFrameElement)) return;
+      if (!popup.contains(focused)) actionsRef?.current?.close();
+    };
+    window.addEventListener("blur", closeOutside);
+    return () => window.removeEventListener("blur", closeOutside);
+  }, [actionsRef]);
+  return <span hidden ref={here} />;
+}
 
 /**
  * One popover for several triggers: its root and each trigger name the handle, and the popup stands
@@ -212,6 +246,7 @@ function PopoverPopup({
           data-slot="popover-popup"
           {...props}
         >
+          <ClosesOnFramePress />
           {foot ? <FootBar /> : null}
           <div
             className={cn(
