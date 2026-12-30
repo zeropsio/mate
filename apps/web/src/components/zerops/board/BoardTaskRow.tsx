@@ -7,9 +7,12 @@ import { boardAnswerState, pastLimitWords } from "./boardAsk.logic";
  * while its Mate asks the person who put it, the question with a field to answer it
  * (`BoardTaskQuestion`); and the box a task's words to its Mate are written in (`AnswerField`).
  */
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
 import { ArrowUpIcon } from "lucide-react";
-import { useState, type ReactNode, type Ref } from "react";
+import { useEffect, type ReactNode, type Ref } from "react";
 
+import { useAccountOrgId } from "~/zerops/accountData";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
@@ -138,6 +141,7 @@ function TaskAnswer({
   return (
     <AnswerField
       key={wait.at}
+      wait={wait}
       fieldRef={fieldRef}
       label="Your answer"
       max={max}
@@ -149,12 +153,16 @@ function TaskAnswer({
     />
   );
 }
+
+const answerDraft = Atom.family((_question: string) => Atom.make("").pipe(Atom.keepAlive));
+
 /**
  * The message box a task's words to its Mate are written in, as a conversation's are: they reach
  * the Mate as a message, so they are written like one. Text only: HQ carries them as words. Enter
  * sends, Shift+Enter starts a new line; then where they stand: sent, or refused in HQ's words.
  */
 export function AnswerField({
+  wait,
   label,
   placeholder,
   sendLabel,
@@ -166,6 +174,7 @@ export function AnswerField({
   autoFocus = false,
   onEscape,
 }: {
+  readonly wait: TaskAnswer;
   readonly label: string;
   readonly placeholder: string;
   readonly sendLabel: string;
@@ -180,9 +189,15 @@ export function AnswerField({
   /** Esc in the box, where it closes. */
   readonly onEscape?: (() => void) | undefined;
 }) {
-  const [text, setText] = useState("");
+  const orgId = useAccountOrgId();
+  const draft = answerDraft(JSON.stringify([orgId, wait.appId, wait.taskId, wait.at]));
+  const text = useAtomValue(draft);
+  const setText = useAtomSet(draft);
   // One question takes one answer: once HQ has it, the box is empty and closed.
   const taken = state.kind === "sent";
+  useEffect(() => {
+    if (taken) setText("");
+  }, [taken, setText]);
   const closed = taken || state.kind === "sending";
   const over = taken ? null : pastLimitWords(text.trim().length, max, "an answer");
   const ready = !closed && text.trim() !== "" && over === null;

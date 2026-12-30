@@ -177,16 +177,23 @@ it("TI-KEPT-NEXT: What a person types while an earlier write is under way stays 
 });
 
 const ASKED = "2026-12-30T01:00:00Z";
-const answer = (action: Parameters<typeof boardAnswerState>[0], onSend: (text: string) => void) =>
-  createElement(AnswerField, {
+const answer = (
+  action: Parameters<typeof boardAnswerState>[0],
+  onSend: (text: string) => void,
+  wait = { appId: "app", taskId: "task", at: ASKED },
+) => {
+  const props = {
+    wait,
     label: "Your answer",
     placeholder: "Answer Sol…",
     sendLabel: "Send the answer",
     sent: "Sent.",
-    state: boardAnswerState(action, ASKED),
+    state: boardAnswerState(action, wait.at),
     max: BOARD_MESSAGE_MAX,
     onSend,
-  });
+  };
+  return createElement(AnswerField, props);
+};
 const press = (host: HTMLElement) =>
   act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Send the answer"]')?.click());
 
@@ -215,6 +222,39 @@ it("TI-ANSWER-KEPT: An answer to a Mate's question stays in its box until HQ has
       ["failed", "Use the blue one.", false],
       ["done", "", true],
     ]);
+  });
+});
+
+// witness: apps/web/src/components/zerops/board/BoardTaskRow.tsx | wait.taskId, wait.at → wait.taskId
+it("TI-ANSWER-RETURN: Leaving the page keeps an unfinished answer for its own Board question until it is sent or erased; breaks: returning to the question loses the draft or shows another answer", async () => {
+  await inPage(async (host, show) => {
+    const first = { appId: "app", taskId: "first", at: ASKED };
+    const box = () => fieldOf(host, "Your answer")!;
+    const open = (wait = first) => show(answer(undefined, () => {}, wait));
+    await open();
+    const words = "  Keep both.\n";
+    await type(box(), words);
+    await show(createElement("div"));
+    await open();
+    expect(box().value).toBe(words);
+    for (const other of [
+      { ...first, taskId: "second" },
+      { ...first, at: "2026-12-30T02:00:00Z" },
+    ]) {
+      await open(other);
+      expect(box().value).toBe("");
+      await type(box(), "Discard this.");
+      await type(box(), "");
+      await open();
+      expect(box().value).toBe(words);
+      await open(other);
+      expect(box().value).toBe("");
+    }
+    const done = { kind: "done", verb: "task-message", askedAt: ASKED } as const;
+    await show(answer(done, () => {}, first));
+    await show(createElement("div"));
+    await open();
+    expect(box().value).toBe("");
   });
 });
 
