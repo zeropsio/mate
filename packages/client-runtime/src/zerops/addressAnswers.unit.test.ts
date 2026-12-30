@@ -109,7 +109,7 @@ it("ZV458: An active runtime with no app version is empty.", () => {
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | case "stopping": →
+// witness: packages/client-runtime/src/data/projections/place/addressAnswers.ts | return "stopping"; → return "unknown";
 it("ZV-STOPPING: A Preview, Stage or Production address stays closed while its service is stopping, even with a live route.", () => {
   for (const { address, runtime } of [
     ...runtimeAddresses,
@@ -120,7 +120,7 @@ it("ZV-STOPPING: A Preview, Stage or Production address stays closed while its s
       services: { [address.projectId]: [{ ...runtime, status: "STOPPING" }] },
     });
     expect(isOpen({ place: address.place, state: "live", answers }), address.place).toBe(false);
-    expect(answers, address.place).toBe("stopped");
+    expect(answers, address.place).toBe("stopping");
   }
 });
 
@@ -426,7 +426,7 @@ it("ZV-UNREAD-VERSION: While the service row leaves its version unread, the Brow
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | ? [...line, "stopped"] → ? line
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | ? [...line, answers] → ? line
 it("ZV465: A stopped Preview keeps its placement line and adds its stopped state.", () => {
   for (const [version, line] of placedPreviews) {
     const stopped = firstPreview({ ...activePreview, status: "STOPPED" }, version)[0]?.line;

@@ -223,7 +223,12 @@ export type FirstReleaser =
   | { readonly kind: "yours"; readonly empty: boolean }
   | { readonly kind: "theirs"; readonly releasers: ReadonlyArray<GatePerson> | null }
   | { readonly kind: "nobody" }
-  | { readonly kind: "waits"; readonly empty: boolean; readonly says?: string };
+  | {
+      readonly kind: "waits";
+      readonly empty: boolean;
+      readonly says?: string;
+      readonly releasers?: ReadonlyArray<GatePerson> | null;
+    };
 
 /**
  * The gate's state from HQ's release offer for the reader and its Work answer's release: a release
@@ -421,11 +426,12 @@ function firstReleaseOf(
   // Refused, nothing merged comes before any can't (HQ answers permission first): there is no
   // first release yet for anyone.
   const empty = release.putLiveEmpty ?? count === 0;
-  if (empty || release.putLiveByOthers !== true) {
+  if (release.putLiveByOthers !== true) {
     const says = empty ? null : (release.putLiveSays ?? null);
     return says === null ? { kind: "waits", empty } : { kind: "waits", empty, says };
   }
   const releasers = releasersOf(release)?.map(person) ?? null;
+  if (empty) return { kind: "waits", empty, releasers };
   if (releasers?.length === 0) return { kind: "nobody" };
   return { kind: "theirs", releasers };
 }
@@ -630,7 +636,7 @@ export function releaseAfterMerge(gate: MergedGateState | undefined): string | n
       break;
     case "noProduction":
       if (gate.first.kind === "yours") releaser = "you";
-      if (gate.first.kind === "theirs") releaser = gate.first.releasers;
+      if ("releasers" in gate.first) releaser = gate.first.releasers ?? null;
       break;
     default:
       return null;

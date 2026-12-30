@@ -254,6 +254,38 @@ it("WSA-RELEASERBEFOREMERGE: Before Merge the Production step names who can rele
   }
 });
 
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts | if (empty) return { kind: "waits", empty, releasers }; → if (empty) return { kind: "waits", empty };
+it("WSA-FIRSTMERGE: Before the first merge, Production names who can put the app live while the release still waits.", () => {
+  for (const [releasers, expected] of [
+    [["u-1"], "Reviewer"],
+    [[], null],
+    [null, null],
+  ] as const) {
+    const releaseGate = mergedGateOf(
+      {
+        ...open,
+        ...refused,
+        merged: false,
+        count: 0,
+        putLive: false,
+        putLiveByOthers: true,
+        putLiveEmpty: true,
+        releasers,
+      },
+      { ...work("first-setup"), live: null },
+      { ...reader, nameOf: (id) => (id === "u-1" ? "Reviewer" : undefined) },
+    );
+    const tips = phaseTips(
+      { mate: { id: "m", name: "mate", tint: "violet" } },
+      1,
+      { number: 7, app: "app", appProduction: "none", releaseGate },
+      [],
+    );
+    expect(tips[3]?.foot?.match(/(\w+) can put it live/u)?.[1] ?? null).toBe(expected);
+    expect(releaseCardLine(releaseGate, READS)?.who).toBe("Merge a change into main first");
+  }
+});
+
 /** What the gate says, offers and puts in the pill, for Mara. */
 function gateFor(release: Partial<MergedGateRelease>) {
   const view = mergedGateView(

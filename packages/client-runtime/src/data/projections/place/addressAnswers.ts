@@ -84,6 +84,7 @@ export function serviceAnswers(
     case "running":
       return "serves";
     case "stopping":
+      return "stopping";
     case "stopped":
       return "stopped";
     case "empty":

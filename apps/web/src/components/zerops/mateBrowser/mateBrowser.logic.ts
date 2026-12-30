@@ -159,12 +159,12 @@ export const DRAFT_AWAY_WORDS = {
  * one is said with "yet" (`closedAddressMessage`), nothing of it having run there.
  */
 export const closedAddressRan = (address: AppAddress): boolean =>
-  address.mate?.stopped === true || address.answers === "stopped";
+  address.mate?.stopped === true || address.answers === "stopping" || address.answers === "stopped";
 
 function closedAddressMessage(address: AppAddress): string {
   // Its Mate stopped, nothing of it serves or wakes until the Mate starts: said of the Mate.
   if (address.mate?.stopped === true) return `${mateStoppedWords(address.mate.name)}.`;
-  if (address.answers === "stopped") return `${address.tab} is stopped.`;
+  if (closedAddressRan(address)) return `${address.tab} is ${address.answers}.`;
   if (address.state !== "live") return `${address.key} isn’t answering yet.`;
   if (address.kind === "preview" && address.mate !== undefined) {
     const detail = address.line.slice(1).join(" · ");

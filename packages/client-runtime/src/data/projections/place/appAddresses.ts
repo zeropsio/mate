@@ -434,8 +434,9 @@ function answerLine(
   line: ReadonlyArray<string>,
 ): ReadonlyArray<string> {
   if (sleep !== undefined) return [...line, sleep];
-  return (version.role === "preview" || version.role === "main") && answers === "stopped"
-    ? [...line, "stopped"]
+  return (version.role === "preview" || version.role === "main") &&
+    (answers === "stopping" || answers === "stopped")
+    ? [...line, answers]
     : line;
 }
 

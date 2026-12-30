@@ -419,6 +419,44 @@ it("MB-SWITCH: A person viewing an unlisted Dev page can switch to Stage even wh
   expect(switchOffered([stage, stageApi], stage.url)).toBe(true);
 });
 
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | `${address.tab} is ${address.answers}.` → `${address.tab} is stopped.`
+it("MB-STOPPING: A closed Preview says it is stopping until its service has stopped.", () => {
+  const { project, route, runtime } = previewStageRead;
+  for (const [status, word] of [
+    ["STOPPING", "stopping"],
+    ["STOPPED", "stopped"],
+  ] as const) {
+    const { browserAddresses } = placeAddressLines({
+      places: [],
+      mates: [
+        {
+          projectId: project.id,
+          name: "Test",
+          sites: [
+            {
+              kind: "preview",
+              change: 7,
+              part: previewStageRead.placement.part,
+              has: undefined,
+              service: route.service,
+              url: route.url,
+            },
+          ],
+          deployments: new Map(),
+        },
+      ],
+      services: { [project.id]: [{ ...runtime, status }] },
+      formatMoment: () => undefined,
+    });
+    const preview = browserAddresses[0]!;
+    expect(browserView(browserAddresses, route.url, "ready", application)).toMatchObject({
+      kind: "closed-address",
+      message: `${preview.tab} is ${word}.`,
+    });
+    expect(preview.line.at(-1)).toBe(word);
+  }
+});
+
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts |   if (address.mate?.stopped === true) return `${mateStoppedWords(address.mate.name)}.`; →   if (address.mate?.stopped === false) return `${mateStoppedWords(address.mate.name)}.`;
 it("MB-MATESTOPPED: A stopped Mate's Preview, opened in the browser, says its Mate is stopped, never that the Preview is or that nothing runs on it yet; breaks: a stopped Mate's Preview reads as a stopped part a wake would start", () => {
   const preview: AppAddress = {

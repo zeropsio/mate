@@ -6,8 +6,8 @@ import { PHASE_WORDS } from "./phaseWords.ts";
 export type AddressPlace = keyof typeof PHASE_WORDS;
 /** A place's address, a crewmate's copy, or a Mate's own dev copy whatever it holds (`MateDevSite`). */
 export type AddressKind = AddressPlace | "crew" | "dev";
-/** Whether an address's service serves, is unread, holds nothing or is stopped (`addressAnswers`). */
-export type Answers = "serves" | "unknown" | "empty" | "stopped";
+/** Whether an address's service serves, is unread, holds nothing, is stopping or has stopped (`addressAnswers`). */
+export type Answers = "serves" | "unknown" | "empty" | "stopping" | "stopped";
 
 /**
  * A preview of a Mate that wakes previews, or a Draft's dev copy of a Mate that wakes dev copies,
