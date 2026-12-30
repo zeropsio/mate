@@ -23,8 +23,51 @@ const WORK_SIDE = 1024;
 const RADIUS = 6;
 const EPS = 1e-3;
 
+/**
+ * What the model is sure of, and what it is not sure of but touches it: a thin leg or a beak's tip
+ * comes back at a third or a half, and would fall off a cut at one half. Grown from the sure part
+ * over everything above `FAINT` that touches it, and lifted to sure by `FULL`; faint patches that
+ * touch nothing sure go.
+ */
+const SURE = 0.6;
+const FAINT = 0.1;
+const FULL = 0.45;
+
+export function growMatte(matte: Float32Array, mw: number, mh: number): Float32Array {
+  const reached = new Uint8Array(mw * mh);
+  const stack: Array<number> = [];
+  for (let i = 0; i < matte.length; i++)
+    if (matte[i]! >= SURE) {
+      reached[i] = 1;
+      stack.push(i);
+    }
+  while (stack.length > 0) {
+    const i = stack.pop()!;
+    const x = i % mw,
+      y = (i / mw) | 0;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx,
+          ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= mw || ny >= mh) continue;
+        const j = ny * mw + nx;
+        if (reached[j] || matte[j]! < FAINT) continue;
+        reached[j] = 1;
+        stack.push(j);
+      }
+  }
+  const out = new Float32Array(matte.length);
+  for (let i = 0; i < out.length; i++) {
+    if (!reached[i]) continue;
+    const t = Math.min(1, Math.max(0, (matte[i]! - FAINT) / (FULL - FAINT)));
+    out[i] = t * t * (3 - 2 * t);
+  }
+  return out;
+}
+
 /** The subject as a mask the layer's size, a byte a pixel. */
-export function refineMatte({ pixels, w, h, matte, mw, mh }: MatteInput): Uint8Array {
+export function refineMatte({ pixels, w, h, matte: answer, mw, mh }: MatteInput): Uint8Array {
+  const matte = growMatte(answer, mw, mh);
   const k = Math.min(1, WORK_SIDE / Math.max(w, h));
   const sw = Math.max(1, Math.round(w * k));
   const sh = Math.max(1, Math.round(h * k));
