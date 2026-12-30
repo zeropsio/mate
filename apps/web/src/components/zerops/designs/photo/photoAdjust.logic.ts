@@ -1,6 +1,8 @@
 /**
- * Adjustment layers' tables: curves and levels as 256 values for what is under the layer, which
- * the screen reads in its adjustment pass, and the dodge and burn arithmetic's tone weights. Pure.
+ * Layers of light: curves and levels as tables of 256 values for what is under the layer, which
+ * the screen reads in its adjustment pass; hue and saturation as three amounts the screen works
+ * itself; the grey a press picks for the curves; what is under a layer counted for its histogram.
+ * Pure.
  */
 
 export type CurvePoint = readonly [number, number];
@@ -11,6 +13,15 @@ export type Adjustment =
       readonly points: ReadonlyArray<CurvePoint>;
       /** Red, green and blue's own curves, before the one for all (from a Photoshop file). */
       readonly channels?: ReadonlyArray<ReadonlyArray<CurvePoint>>;
+    }
+  | {
+      readonly kind: "hue";
+      /** Turned round the colour wheel, −180…180°. */
+      readonly hue: number;
+      /** Less or more colourful, −1 (grey) … 1 (twice). */
+      readonly saturation: number;
+      /** Towards black or white, −1…1. */
+      readonly lightness: number;
     }
   | {
       readonly kind: "levels";
@@ -36,6 +47,13 @@ export const FLAT_CURVE: ReadonlyArray<CurvePoint> = [
   [0, 0],
   [1, 1],
 ];
+
+export const PLAIN_HUE: Extract<Adjustment, { kind: "hue" }> = {
+  kind: "hue",
+  hue: 0,
+  saturation: 0,
+  lightness: 0,
+};
 
 export const PLAIN_LEVELS: Extract<Adjustment, { kind: "levels" }> = {
   kind: "levels",
@@ -109,7 +127,7 @@ const levelsValues = (l: LevelsValues): Float32Array => {
  * The adjustment's table: 256 × RGBA bytes, what each value becomes in red, green and blue by
  * their own curves (alike when there are none), and in alpha the one for all, applied after them.
  */
-export function adjustmentTable(a: Adjustment): Uint8Array {
+export function adjustmentTable(a: Exclude<Adjustment, { kind: "hue" }>): Uint8Array {
   const all = a.kind === "curves" ? curveValues(a.points) : levelsValues(a);
   const own = (c: number): Float32Array | null => {
     if (a.kind === "curves") {
@@ -126,4 +144,66 @@ export function adjustmentTable(a: Adjustment): Uint8Array {
     out[i * 4 + 3] = Math.round(all[i]! * 255);
   }
   return out;
+}
+
+/** What is under a layer, counted: how much of it stands at each of 256 values, by light and by channel. */
+export interface Histogram {
+  /** Light (Rec. 709), red, green, blue. */
+  readonly light: Float32Array;
+  readonly red: Float32Array;
+  readonly green: Float32Array;
+  readonly blue: Float32Array;
+}
+
+/**
+ * The histogram of straight RGBA pixels, each counted as much as it shows (its alpha) and as
+ * `weight` lets it (a layer's mask, a byte a pixel).
+ */
+export function histogramOf(pixels: Uint8Array, weight: Uint8Array | null): Histogram {
+  const light = new Float32Array(256),
+    red = new Float32Array(256),
+    green = new Float32Array(256),
+    blue = new Float32Array(256);
+  const n = pixels.length / 4;
+  for (let i = 0; i < n; i++) {
+    const k = pixels[i * 4 + 3]! * (weight ? weight[i]! : 255);
+    if (k === 0) continue;
+    const r = pixels[i * 4]!,
+      g = pixels[i * 4 + 1]!,
+      b = pixels[i * 4 + 2]!;
+    red[r]! += k;
+    green[g]! += k;
+    blue[b]! += k;
+    light[Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b)]! += k;
+  }
+  return { light, red, green, blue };
+}
+
+/**
+ * Curves that make `colour` (0…1 each, as it stands under the layer) a grey of the same light: each
+ * channel's own curve a straight line from black, steeper or flatter by as much as that channel is
+ * off. A colour cast of the light is a gain on each channel, which a straight line takes away in
+ * the dark and the light alike (a bent curve only near the colour picked). The curve for all is
+ * kept.
+ */
+export function greyCurves(
+  curves: Extract<Adjustment, { kind: "curves" }>,
+  colour: readonly [number, number, number],
+): Extract<Adjustment, { kind: "curves" }> {
+  const grey = 0.2126 * colour[0] + 0.7152 * colour[1] + 0.0722 * colour[2];
+  return {
+    ...curves,
+    channels: colour.map((v): ReadonlyArray<CurvePoint> => {
+      const k = grey / Math.max(1 / 255, v);
+      return k <= 1
+        ? [
+            [0, 0],
+            [1, k],
+          ]
+        : [
+            [0, 0],
+            [1 / k, 1],
+          ];
+    }),
+  };
 }

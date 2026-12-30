@@ -23,6 +23,8 @@ import {
   Redo2Icon,
   MousePointerClickIcon,
   MoveIcon,
+  PaletteIcon,
+  PipetteIcon,
   SquareDashedIcon,
   WandSparklesIcon,
   StampIcon,
@@ -70,9 +72,13 @@ import {
   adjustmentTable,
   curveValues,
   FLAT_CURVE,
+  greyCurves,
+  histogramOf,
+  PLAIN_HUE,
   PLAIN_LEVELS,
   type Adjustment,
   type CurvePoint,
+  type Histogram,
 } from "./photoAdjust.logic";
 import type { Keep, WriteLayer } from "./photoPsd.logic";
 import type { SelectOp } from "./photoSelect.logic";
@@ -332,14 +338,73 @@ function PlasterIcon() {
   );
 }
 
-/** A curve's points on a square: a press adds a point, a drag moves it, out of the square removes it. */
-function CurveEditor({
-  points,
-  onPoints,
+/** The channels a curve has: the one for all, then red, green and blue's own. */
+const CHANNELS = ["RGB", "Red", "Green", "Blue"] as const;
+type Channel = (typeof CHANNELS)[number];
+
+/**
+ * What is under a layer of light, counted, as an area behind its curve or its levels: by light, or
+ * by the channel shown. Its height is the count's, a few lone peaks cut off.
+ */
+function HistogramArea({
+  histogram,
+  channel,
+  size,
+  height,
 }: {
-  readonly points: ReadonlyArray<CurvePoint>;
-  readonly onPoints: (points: ReadonlyArray<CurvePoint>, done: boolean) => void;
+  readonly histogram: Histogram | null;
+  readonly channel: Channel;
+  readonly size: number;
+  readonly height: number;
 }) {
+  const path = useMemo(() => {
+    if (!histogram) return null;
+    const bins =
+      channel === "Red"
+        ? histogram.red
+        : channel === "Green"
+          ? histogram.green
+          : channel === "Blue"
+            ? histogram.blue
+            : histogram.light;
+    const top = bins.toSorted((a, b) => b - a)[3] ?? 0;
+    if (top <= 0) return null;
+    const pts = Array.from(
+      bins,
+      (v, i) => `L${(i / 255) * size},${height * (1 - Math.min(1, v / top))}`,
+    );
+    return `M0,${height} ${pts.join(" ")} L${size},${height} Z`;
+  }, [channel, height, histogram, size]);
+  return path ? <path className="fill-foreground/10" d={path} /> : null;
+}
+
+/** The ink of a channel's own curve. */
+const INK: Readonly<Record<Channel, string>> = {
+  RGB: "stroke-foreground",
+  Red: "stroke-destructive",
+  Green: "stroke-success",
+  Blue: "stroke-info",
+};
+
+/**
+ * A curve's points on a square: a press adds a point, a drag moves it, out of the square removes
+ * it. Above it the channel it shows and the grey picker; behind it what is under the layer.
+ */
+function CurveEditor({
+  curves,
+  histogram,
+  picking,
+  onPick,
+  onCurves,
+}: {
+  readonly curves: Extract<Adjustment, { kind: "curves" }>;
+  readonly histogram: Histogram | null;
+  /** The grey picker waits for a press on the picture. */
+  readonly picking: boolean;
+  readonly onPick: (on: boolean) => void;
+  readonly onCurves: (curves: Extract<Adjustment, { kind: "curves" }>, done: boolean) => void;
+}) {
+  const [channel, setChannel] = useState<Channel>("RGB");
   const box = useRef<SVGSVGElement>(null);
   const held = useRef<number | null>(null);
   const S = 208;
@@ -348,83 +413,187 @@ function CurveEditor({
     return [(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height];
   };
   const clamp = (v: number) => Math.min(1, Math.max(0, v));
-  const values = useMemo(() => curveValues(points), [points]);
-  const path = useMemo(
-    () =>
-      Array.from(values, (v, i) => `${i === 0 ? "M" : "L"}${(i / 255) * S},${(1 - v) * S}`).join(
-        " ",
-      ),
-    [values],
+  const c = CHANNELS.indexOf(channel);
+  const own = (k: number) => (k === 0 ? curves.points : (curves.channels?.[k - 1] ?? FLAT_CURVE));
+  const points = own(c);
+  const onPoints = (next: ReadonlyArray<CurvePoint>, done: boolean) =>
+    onCurves(
+      c === 0
+        ? { ...curves, points: next }
+        : {
+            ...curves,
+            channels: [1, 2, 3].map((k) => (k === c ? next : own(k))),
+          },
+      done,
+    );
+  const pathOf = (pts: ReadonlyArray<CurvePoint>) =>
+    Array.from(
+      curveValues(pts),
+      (v, i) => `${i === 0 ? "M" : "L"}${(i / 255) * S},${(1 - v) * S}`,
+    ).join(" ");
+  // The other channels' own curves stand faint behind, when they bend.
+  const others = [0, 1, 2, 3].filter(
+    (k) => k !== c && !(own(k).length === 2 && own(k)[0]![1] === 0 && own(k)[1]![1] === 1),
   );
   return (
-    <PictureFrame size="control">
-      <svg
-        aria-label="Curve"
-        className="block touch-none"
-        height={S}
-        onPointerDown={(e) => {
-          const [x, y] = at(e);
-          let k = points.findIndex(([px, py]) => Math.hypot(px - x, py - y) < 0.06);
-          if (k < 0) {
-            const next = [...points, [clamp(x), clamp(y)] as const].toSorted((a, b) => a[0] - b[0]);
-            k = next.findIndex(([px]) => px === clamp(x));
-            onPoints(next, false);
-          }
-          held.current = k;
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => {
-          const k = held.current;
-          if (k === null) return;
-          const [x, y] = at(e);
-          const ends = k === 0 || k === points.length - 1;
-          // An inner point dragged out of the square goes; the ends stay at their edges.
-          if (!ends && (y < -0.08 || y > 1.08)) {
-            held.current = null;
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <ToggleGroup
+          onValueChange={(v) => {
+            const next = CHANNELS.find((x) => x === v[0]);
+            if (next) setChannel(next);
+          }}
+          value={[channel]}
+        >
+          {CHANNELS.map((x) => (
+            <Toggle key={x} value={x}>
+              {x}
+            </Toggle>
+          ))}
+        </ToggleGroup>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label="Pick a grey"
+                aria-pressed={picking}
+                data-pressed={picking ? "" : undefined}
+                onClick={() => onPick(!picking)}
+                size="icon-sm"
+                variant="ghost"
+              />
+            }
+          >
+            <PipetteIcon />
+          </TooltipTrigger>
+          <TooltipPopup>Pick a grey · press what should have no colour</TooltipPopup>
+        </Tooltip>
+      </div>
+      <PictureFrame size="control">
+        <svg
+          aria-label="Curve"
+          className="block touch-none"
+          height={S}
+          onPointerDown={(e) => {
+            const [x, y] = at(e);
+            let k = points.findIndex(([px, py]) => Math.hypot(px - x, py - y) < 0.06);
+            if (k < 0) {
+              const next = [...points, [clamp(x), clamp(y)] as const].toSorted(
+                (a, b) => a[0] - b[0],
+              );
+              k = next.findIndex(([px]) => px === clamp(x));
+              onPoints(next, false);
+            }
+            held.current = k;
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const k = held.current;
+            if (k === null) return;
+            const [x, y] = at(e);
+            const ends = k === 0 || k === points.length - 1;
+            // An inner point dragged out of the square goes; the ends stay at their edges.
+            if (!ends && (y < -0.08 || y > 1.08)) {
+              held.current = null;
+              onPoints(
+                points.filter((_, i) => i !== k),
+                false,
+              );
+              return;
+            }
+            const lo = k === 0 ? 0 : points[k - 1]![0] + 0.01;
+            const hi = k === points.length - 1 ? 1 : points[k + 1]![0] - 0.01;
+            const nx = k === 0 ? 0 : k === points.length - 1 ? 1 : Math.min(hi, Math.max(lo, x));
             onPoints(
-              points.filter((_, i) => i !== k),
+              points.map((p, i): CurvePoint => (i === k ? [nx, clamp(y)] : p)),
               false,
             );
-            return;
-          }
-          const lo = k === 0 ? 0 : points[k - 1]![0] + 0.01;
-          const hi = k === points.length - 1 ? 1 : points[k + 1]![0] - 0.01;
-          const nx = k === 0 ? 0 : k === points.length - 1 ? 1 : Math.min(hi, Math.max(lo, x));
-          onPoints(
-            points.map((p, i): CurvePoint => (i === k ? [nx, clamp(y)] : p)),
-            false,
-          );
-        }}
-        onPointerUp={() => {
-          held.current = null;
-          onPoints(points, true);
-        }}
-        ref={box}
-        viewBox={`0 0 ${S} ${S}`}
-        width={S}
-      >
-        <path className="stroke-border" d={`M0,${S} L${S},0`} fill="none" strokeDasharray="4 4" />
-        <path className="stroke-foreground" d={path} fill="none" strokeWidth={2} />
-        {points.map(([x, y]) => (
-          <circle
-            className="fill-background stroke-foreground"
-            cx={x * S}
-            cy={(1 - y) * S}
-            key={x.toFixed(4)}
-            r={5}
-            strokeWidth={2}
-          />
-        ))}
-      </svg>
-    </PictureFrame>
+          }}
+          onPointerUp={() => {
+            held.current = null;
+            onPoints(points, true);
+          }}
+          ref={box}
+          viewBox={`0 0 ${S} ${S}`}
+          width={S}
+        >
+          <HistogramArea channel={channel} height={S} histogram={histogram} size={S} />
+          <path className="stroke-border" d={`M0,${S} L${S},0`} fill="none" strokeDasharray="4 4" />
+          {others.map((k) => (
+            <path
+              className={`${INK[CHANNELS[k]!]} opacity-40`}
+              d={pathOf(own(k))}
+              fill="none"
+              key={k}
+              strokeWidth={1}
+            />
+          ))}
+          <path className={INK[channel]} d={pathOf(points)} fill="none" strokeWidth={2} />
+          {points.map(([x, y]) => (
+            <circle
+              className={`fill-background ${INK[channel]}`}
+              cx={x * S}
+              cy={(1 - y) * S}
+              key={x.toFixed(4)}
+              r={5}
+              strokeWidth={2}
+            />
+          ))}
+        </svg>
+      </PictureFrame>
+    </>
+  );
+}
+
+/** Hue, saturation and lightness, each a slider; the whole picture under it, or what its mask lets. */
+function HueEditor({
+  hue,
+  onHue,
+}: {
+  readonly hue: Extract<Adjustment, { kind: "hue" }>;
+  readonly onHue: (hue: Extract<Adjustment, { kind: "hue" }>, done: boolean) => void;
+}) {
+  const signed = (v: number) => (v > 0 ? `+${v}` : String(v));
+  return (
+    <>
+      <Amount
+        max={180}
+        min={-180}
+        name="Hue"
+        onDone={(v) => onHue({ ...hue, hue: v }, true)}
+        onValue={(v) => onHue({ ...hue, hue: v }, false)}
+        shown={`${signed(hue.hue)}°`}
+        value={hue.hue}
+      />
+      <Amount
+        max={100}
+        min={-100}
+        name="Saturation"
+        onDone={(v) => onHue({ ...hue, saturation: v / 100 }, true)}
+        onValue={(v) => onHue({ ...hue, saturation: v / 100 }, false)}
+        shown={signed(Math.round(hue.saturation * 100))}
+        value={Math.round(hue.saturation * 100)}
+      />
+      <Amount
+        max={100}
+        min={-100}
+        name="Lightness"
+        onDone={(v) => onHue({ ...hue, lightness: v / 100 }, true)}
+        onValue={(v) => onHue({ ...hue, lightness: v / 100 }, false)}
+        shown={signed(Math.round(hue.lightness * 100))}
+        value={Math.round(hue.lightness * 100)}
+      />
+    </>
   );
 }
 
 function LevelsEditor({
   levels,
+  histogram,
   onLevels,
 }: {
   readonly levels: Extract<Adjustment, { kind: "levels" }>;
+  readonly histogram: Histogram | null;
   readonly onLevels: (levels: Extract<Adjustment, { kind: "levels" }>, done: boolean) => void;
 }) {
   const slider = (name: string, key: "inBlack" | "inWhite" | "outBlack" | "outWhite") => (
@@ -438,8 +607,38 @@ function LevelsEditor({
       value={Math.round(levels[key] * 255)}
     />
   );
+  const W = 208,
+    H = 64;
+  // Where black, the midtones and white take from, over what is under the layer.
+  const mid = levels.inBlack + (levels.inWhite - levels.inBlack) * 0.5 ** levels.gamma;
   return (
     <>
+      <PictureFrame size="control">
+        <svg
+          aria-label="What is under it"
+          className="block"
+          height={H}
+          viewBox={`0 0 ${W} ${H}`}
+          width={W}
+        >
+          <HistogramArea channel="RGB" height={H} histogram={histogram} size={W} />
+          {(
+            [
+              ["black", levels.inBlack],
+              ["midtones", mid],
+              ["white", levels.inWhite],
+            ] as const
+          ).map(([name, v]) => (
+            <path
+              className="stroke-foreground"
+              d={`M${v * W},0 L${v * W},${H}`}
+              key={name}
+              strokeDasharray={name === "midtones" ? "3 3" : undefined}
+              strokeWidth={1}
+            />
+          ))}
+        </svg>
+      </PictureFrame>
       {slider("Black", "inBlack")}
       <Amount
         max={300}
@@ -790,6 +989,8 @@ function LayerRow({
           adjust ? (
             adjust.kind === "curves" ? (
               <SplineIcon />
+            ) : adjust.kind === "hue" ? (
+              <PaletteIcon />
             ) : (
               <SlidersHorizontalIcon />
             )
@@ -898,10 +1099,36 @@ export function PhotoEditor() {
   const [writing, setWriting] = useState(false);
   // The adjustment layer whose settings the layers card shows in its place.
   const [editing, setEditing] = useState<number | null>(null);
+  // What the layer of light in the card works on, counted for its histogram, and small for the grey
+  // picker; `look` says which state of the layers under it it was read from.
+  const [under, setUnder] = useState<{
+    key: number;
+    look: string;
+    histogram: Histogram;
+    small: { w: number; h: number; pixels: Uint8Array; weight: Uint8Array | null };
+  } | null>(null);
+  // The layer of light whose grey picker waits for a press on the picture. The layers card stays
+  // open through that press, which also ends the waiting: `keepCard` holds until the next press.
+  const [picking, setPickingState] = useState<number | null>(null);
+  const pickingRef = useRef<number | null>(null);
+  const keepCard = useRef(false);
+  const setPicking = useCallback((key: number | null) => {
+    pickingRef.current = key;
+    if (key !== null) keepCard.current = true;
+    setPickingState(key);
+  }, []);
+  useEffect(() => {
+    const first = () => {
+      if (pickingRef.current === null) keepCard.current = false;
+    };
+    window.addEventListener("pointerdown", first, { capture: true });
+    return () => window.removeEventListener("pointerdown", first, { capture: true });
+  }, []);
   // What the file left out stands in the layers card; until it is opened, a dot on its press says so.
   const [notesSeen, setNotesSeen] = useState(true);
   // The layers card is open: ⌫ there deletes the layer chosen in it.
   const layersOpen = useRef(false);
+  const [layersCard, setLayersCard] = useState(false);
   const [active, setActive] = useState(0);
   // The layer in hand and what it paints; and the one under the pointer, outlined before a press.
   const [held, setHeld] = useState<{ key: number; box: OwnBox } | null>(null);
@@ -1036,10 +1263,17 @@ export function PhotoEditor() {
       picRef.current = next;
       setPic(next);
       for (const l of next.layers)
-        if (l.adjust) screen.current?.putTable(l.key, adjustmentTable(l.adjust));
-      // A mask turned off is kept, not used.
+        if (l.adjust && l.adjust.kind !== "hue")
+          screen.current?.putTable(l.key, adjustmentTable(l.adjust));
+      // A mask turned off is kept, not used; a hue and saturation layer's amounts go with it.
       screen.current?.setLayers(
-        standing(next.layers).map((l) => (l.maskOff ? { ...l, mask: undefined } : l)),
+        standing(next.layers).map((l) => {
+          const a = l.adjust;
+          const hue = a?.kind === "hue" ? { hsl: [a.hue, a.saturation, a.lightness] as const } : {};
+          return l.maskOff || a?.kind === "hue"
+            ? { ...l, ...hue, ...(l.maskOff ? { mask: undefined } : {}) }
+            : l;
+        }),
       );
       want();
     },
@@ -1052,6 +1286,28 @@ export function PhotoEditor() {
     const i = ls?.findIndex((l) => l.key === key) ?? -1;
     return ls && i >= 0 ? standing(ls)[i] : undefined;
   }, []);
+
+  // What the layer of light in the card works on is read again after every step, and only then: a
+  // pull (of its own curve, or of a layer under it) is one step when it lets go, so nothing is read
+  // while it pulls.
+  useEffect(() => {
+    if (editing === null) return;
+    const look = `${steps.back} ${steps.forward}`;
+    if (under?.key === editing && under.look === look) return;
+    let gone = false;
+    const t0 = performance.now();
+    void screen.current?.under(editing, 640).then((small) => {
+      if (gone || !small) return;
+      const t1 = performance.now();
+      setUnder({ key: editing, look, histogram: histogramOf(small.pixels, small.weight), small });
+      stats.log.push(
+        `under ${small.w} × ${small.h}: read ${Math.round(t1 - t0)} ms, counted ${Math.round(performance.now() - t1)} ms`,
+      );
+    });
+    return () => {
+      gone = true;
+    };
+  }, [editing, steps, under]);
 
   // The picture never leaves the screen: at least `KEEP` of it (or half, when it is smaller) stays
   // in view on each side, however far it is moved or wherever it is zoomed.
@@ -1742,7 +1998,10 @@ export function PhotoEditor() {
       }
       const layer: Layer = {
         key,
-        name: uniqueName(adjust.kind === "curves" ? "Curves" : "Levels", p.layers),
+        name: uniqueName(
+          { curves: "Curves", levels: "Levels", hue: "Hue and saturation" }[adjust.kind],
+          p.layers,
+        ),
         visible: true,
         opacity: 1,
         blend: "normal",
@@ -2346,10 +2605,43 @@ export function PhotoEditor() {
     want();
   };
 
+  // The grey picker's press: what the layer of light works on there (a few pixels, averaged) made
+  // a grey by its channels' own curves. The card stays open.
+  const pickGrey = (at: { x: number; y: number }) => {
+    const p = picRef.current;
+    const layer = p?.layers.find((l) => l.key === picking);
+    if (!p || !under || under.key !== picking || layer?.adjust?.kind !== "curves") return;
+    const { w, h, pixels, weight } = under.small;
+    const cx = Math.floor((at.x * w) / p.w),
+      cy = Math.floor((at.y * h) / p.h);
+    let r = 0,
+      g = 0,
+      b = 0,
+      n = 0;
+    for (let y = cy - 1; y <= cy + 1; y++)
+      for (let x = cx - 1; x <= cx + 1; x++) {
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        const i = y * w + x;
+        const k = pixels[i * 4 + 3]! * (weight ? weight[i]! : 255);
+        r += pixels[i * 4]! * k;
+        g += pixels[i * 4 + 1]! * k;
+        b += pixels[i * 4 + 2]! * k;
+        n += k;
+      }
+    // Nothing it works on there: the press picks nothing.
+    if (n === 0) return;
+    setAdjust(layer.key, greyCurves(layer.adjust, [r / n / 255, g / n / 255, b / n / 255]), true);
+    setPicking(null);
+  };
+
   const onDown = (e: React.PointerEvent) => {
     const p = picRef.current;
     const s = screen.current;
     if (!p || !s || e.button !== 0) return;
+    if (picking !== null) {
+      pickGrey(toPicture(e));
+      return;
+    }
     // A press that closes an open card only closes it: one press, one outcome.
     if (
       document.querySelector(
@@ -3068,13 +3360,15 @@ export function PhotoEditor() {
         style={{
           cursor: !pic
             ? "default"
-            : tool === "hand"
-              ? "grab"
-              : tool === "move"
-                ? "default"
-                : tool === "wand" || tool === "lasso" || tool === "pick"
-                  ? "crosshair"
-                  : "none",
+            : picking !== null
+              ? "crosshair"
+              : tool === "hand"
+                ? "grab"
+                : tool === "move"
+                  ? "default"
+                  : tool === "wand" || tool === "lasso" || tool === "pick"
+                    ? "crosshair"
+                    : "none",
         }}
       >
         <canvas className="absolute inset-0 size-full" ref={gl} />
@@ -3363,11 +3657,16 @@ export function PhotoEditor() {
             </MenuPopup>
           </Menu>
           <Popover
-            onOpenChange={(open) => {
+            onOpenChange={(open, details) => {
+              // While the grey picker waits, a press on the picture picks and the card stays.
+              if (!open && keepCard.current && details.reason === "outside-press") return;
               // Closed and opened again, the card stands as it was left.
               if (open) setNotesSeen(true);
               layersOpen.current = open;
+              setLayersCard(open);
+              if (!open) setPicking(null);
             }}
+            open={layersCard}
           >
             <Tooltip>
               <TooltipTrigger
@@ -3410,13 +3709,20 @@ export function PhotoEditor() {
                     </div>
                     {editingLayer.adjust.kind === "curves" ? (
                       <CurveEditor
-                        onPoints={(points, done) =>
-                          setAdjust(editingLayer.key, { kind: "curves", points }, done)
-                        }
-                        points={editingLayer.adjust.points}
+                        curves={editingLayer.adjust}
+                        histogram={under?.key === editingLayer.key ? under.histogram : null}
+                        onCurves={(curves, done) => setAdjust(editingLayer.key, curves, done)}
+                        onPick={(on) => setPicking(on ? editingLayer.key : null)}
+                        picking={picking === editingLayer.key}
+                      />
+                    ) : editingLayer.adjust.kind === "hue" ? (
+                      <HueEditor
+                        hue={editingLayer.adjust}
+                        onHue={(hue, done) => setAdjust(editingLayer.key, hue, done)}
                       />
                     ) : (
                       <LevelsEditor
+                        histogram={under?.key === editingLayer.key ? under.histogram : null}
                         levels={editingLayer.adjust}
                         onLevels={(levels, done) => setAdjust(editingLayer.key, levels, done)}
                       />
@@ -3488,6 +3794,9 @@ export function PhotoEditor() {
                             Curves
                           </MenuItem>
                           <MenuItem onClick={() => addAdjustment(PLAIN_LEVELS)}>Levels</MenuItem>
+                          <MenuItem onClick={() => addAdjustment(PLAIN_HUE)}>
+                            Hue and saturation
+                          </MenuItem>
                         </MenuPopup>
                       </Menu>
                       <Button onClick={() => void savePhotoshop()} size="sm" variant="secondary">

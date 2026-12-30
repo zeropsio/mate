@@ -372,6 +372,21 @@ function adjustmentOf(a: NonNullable<PsdLayer["adjustment"]>): { adjust: Adjustm
       },
     };
   }
+  if (a.type === "hue/saturation") {
+    // Only the change for all colours is shown; a range of its own, or colouring, is left out.
+    const own = [a.reds, a.yellows, a.greens, a.cyans, a.blues, a.magentas].some(
+      (r) => r && (r.hue !== 0 || r.saturation !== 0 || r.lightness !== 0),
+    );
+    if (a.colorize || own) return null;
+    return {
+      adjust: {
+        kind: "hue",
+        hue: a.master?.hue ?? 0,
+        saturation: (a.master?.saturation ?? 0) / 100,
+        lightness: (a.master?.lightness ?? 0) / 100,
+      },
+    };
+  }
   if (a.type === "levels") {
     const values = (c: LevelsChannel | undefined) => ({
       inBlack: (c?.shadowInput ?? 0) / 255,
@@ -460,16 +475,25 @@ export function writePsd(
                 type: "curves",
                 channels: [l.adjust.points, ...(l.adjust.channels ?? [])].map((c) => c.map(point)),
               }
-            : {
-                type: "levels",
-                channels: [l.adjust, ...(l.adjust.channels ?? [])].map((c) => ({
-                  shadowInput: Math.round(c.inBlack * 255),
-                  highlightInput: Math.round(c.inWhite * 255),
-                  midtoneInput: c.gamma,
-                  shadowOutput: Math.round(c.outBlack * 255),
-                  highlightOutput: Math.round(c.outWhite * 255),
-                })),
-              },
+            : l.adjust.kind === "hue"
+              ? {
+                  type: "hue/saturation",
+                  master: {
+                    hue: Math.round(l.adjust.hue),
+                    saturation: Math.round(l.adjust.saturation * 100),
+                    lightness: Math.round(l.adjust.lightness * 100),
+                  },
+                }
+              : {
+                  type: "levels",
+                  channels: [l.adjust, ...(l.adjust.channels ?? [])].map((c) => ({
+                    shadowInput: Math.round(c.inBlack * 255),
+                    highlightInput: Math.round(c.inWhite * 255),
+                    midtoneInput: c.gamma,
+                    shadowOutput: Math.round(c.outBlack * 255),
+                    highlightOutput: Math.round(c.outWhite * 255),
+                  })),
+                },
       };
     }
     if (l.keep?.text) {

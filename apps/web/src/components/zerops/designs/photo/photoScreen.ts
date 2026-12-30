@@ -27,8 +27,13 @@ export interface ScreenLayer {
   readonly turn?: number | undefined;
   /** Its mask (`putMask`): white shows the layer, black hides it, placed as the layer is. */
   readonly mask?: number | undefined;
-  /** An adjustment layer: it has no pixels and changes what is under it by its table (`putTable`). */
+  /**
+   * An adjustment layer: it has no pixels and changes what is under it by its table (`putTable`),
+   * or by `hsl`.
+   */
   readonly adjusts?: true | undefined;
+  /** A hue and saturation layer's turn (degrees), saturation and lightness (−1…1 each). */
+  readonly hsl?: readonly [number, number, number] | undefined;
   /**
    * It works only on the layer below (photoLayers.logic `standing`): drawn onto that layer alone,
    * which keeps its own alpha, before the two go onto what is under them as that layer does.
@@ -140,6 +145,15 @@ export interface PhotoScreen {
   placed(
     layer: ScreenLayer,
   ): { x: number; y: number; w: number; h: number; pixels: Uint8Array } | null;
+  /**
+   * What the layer `key` works on, as the picture has it now, small (`side` px the long way): what
+   * is under it (only the layer below, when it works only on that one), and how much its mask lets
+   * it work at each pixel. Read back without waiting on the card.
+   */
+  under(
+    key: number,
+    side: number,
+  ): Promise<{ w: number; h: number; pixels: Uint8Array; weight: Uint8Array | null } | null>;
   /** Draws if anything changed; answers the CPU time it took (ms), 0 when idle. */
   draw(): number;
   /** The whole picture at 100 % (straight RGBA, top row first). */
@@ -244,6 +258,37 @@ vec3 blendRgb(int m, vec3 b, vec3 s) {
   if (m == 25) return setLumW(b, lumW(s));
   return clamp(vec3(sep(m, b.r, s.r), sep(m, b.g, s.g), sep(m, b.b, s.b)), 0.0, 1.0);
 }
+// Hue, saturation and lightness (HSL's): a colour turned round the wheel by a.x degrees, its
+// saturation times 1 + a.y (a grey stays grey), then towards white or black by a.z.
+vec3 toHsl(vec3 c) {
+  float mx = max(max(c.r, c.g), c.b), mn = min(min(c.r, c.g), c.b);
+  float l = (mx + mn) * 0.5, d = mx - mn;
+  if (d <= 0.0) return vec3(0.0, 0.0, l);
+  float s = l > 0.5 ? d / (2.0 - mx - mn) : d / (mx + mn);
+  float h = mx == c.r ? (c.g - c.b) / d + (c.g < c.b ? 6.0 : 0.0) : mx == c.g ? (c.b - c.r) / d + 2.0 : (c.r - c.g) / d + 4.0;
+  return vec3(h / 6.0, s, l);
+}
+float hue1(float p, float q, float t) {
+  t = fract(t);
+  if (t < 1.0 / 6.0) return p + (q - p) * 6.0 * t;
+  if (t < 0.5) return q;
+  if (t < 2.0 / 3.0) return p + (q - p) * (2.0 / 3.0 - t) * 6.0;
+  return p;
+}
+vec3 fromHsl(vec3 h) {
+  if (h.y <= 0.0) return vec3(h.z);
+  float q = h.z < 0.5 ? h.z * (1.0 + h.y) : h.z + h.y - h.z * h.y;
+  float p = 2.0 * h.z - q;
+  return vec3(hue1(p, q, h.x + 1.0 / 3.0), hue1(p, q, h.x), hue1(p, q, h.x - 1.0 / 3.0));
+}
+vec3 hueSat(vec3 c, vec3 a) {
+  vec3 h = toHsl(c);
+  h.x += a.x / 360.0;
+  h.y = clamp(h.y * (1.0 + a.y), 0.0, 1.0);
+  vec3 o = fromHsl(h);
+  o = a.z >= 0.0 ? o + (1.0 - o) * a.z : o * (1.0 + a.z);
+  return clamp(o, 0.0, 1.0);
+}
 // s onto b alone, b's alpha kept: a layer working only on the layer below; s.a is its coverage.
 vec4 atop(int m, vec4 b, vec4 s) {
   if (b.a <= 0.0 || s.a <= 0.0) return b;
@@ -312,6 +357,9 @@ uniform sampler2D uLayerMask;
 uniform bool uMaskStroke;
 uniform bool uAdjust;
 uniform sampler2D uTable;
+// A hue and saturation layer: its amounts instead of a table.
+uniform bool uHue;
+uniform vec3 uHsl;
 // Onto the layer below alone (atop).
 uniform bool uClip;
 out vec4 frag;
@@ -341,7 +389,14 @@ void main() {
   if (cov <= 0.0) { frag = d; return; }
   vec4 s;
   if (uAdjust) {
-    // An adjustment layer: what is under it, through its table.
+    // An adjustment layer: what is under it, through its table or turned by its amounts.
+    if (uHue) {
+      s = vec4(hueSat(d.rgb, uHsl), uClip ? 1.0 : d.a);
+      s.a *= lm * cov * uOpacity;
+      vec4 o = uClip ? atop(uMode, d, s) : over(uMode, d, s);
+      frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
+      return;
+    }
     vec4 d8 = floor(d * 255.0 + 0.5);
     // Each channel through its own table, then through the one for all (in alpha).
     float r1 = texelFetch(uTable, ivec2(int(d8.r), 0), 0).r;
@@ -770,10 +825,12 @@ export function createPhotoScreen(
     const u = layerProg.u;
     if (l.adjusts) {
       const table = tables.get(l.key);
-      if (!table) return false;
+      if (!table && !l.hsl) return false;
       gl.bindFramebuffer(gl.FRAMEBUFFER, to.fb);
       bind(0, from.tex);
-      bind(5, table);
+      bind(5, table ?? null);
+      gl.uniform1i(u("uHue"), l.hsl ? 1 : 0);
+      if (l.hsl) gl.uniform3f(u("uHsl"), ...l.hsl);
       const small = v.scale * ownScale(l) < 1;
       const onMask = l.mask !== undefined && stroke?.key === maskKey(l.mask);
       if (onMask && small && stroke!.maskStale) {
@@ -874,7 +931,7 @@ export function createPhotoScreen(
       while (order[end]?.clip) end++;
       const on = order
         .slice(i + 1, end)
-        .filter((c) => c.visible && c.opacity > 0 && (!c.adjusts || tables.has(c.key)));
+        .filter((c) => c.visible && c.opacity > 0 && (!c.adjusts || c.hsl || tables.has(c.key)));
       const at = i;
       i = end - 1;
       if (l.clip || !l.visible || l.opacity <= 0) continue;
@@ -942,6 +999,32 @@ export function createPhotoScreen(
     gl.deleteTexture(small.tex);
     dirty = true;
     return pixels;
+  };
+
+  // A target's pixels into a buffer on the card, read once the card says it is done: no stall.
+  const readLater = (fb: WebGLFramebuffer, w: number, h: number) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, w * h * 4, gl.STREAM_READ);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    return async () => {
+      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
+      gl.flush();
+      for (;;) {
+        await new Promise((done) => setTimeout(done, 16));
+        const state = gl.clientWaitSync(fence, 0, 0);
+        if (state === gl.ALREADY_SIGNALED || state === gl.CONDITION_SATISFIED) break;
+      }
+      gl.deleteSync(fence);
+      const pixels = new Uint8Array(w * h * 4);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      gl.deleteBuffer(buf);
+      return pixels;
+    };
   };
 
   const keep = (key: number, x: number, y: number, w: number, h: number): Kept | null => {
@@ -1314,6 +1397,57 @@ export function createPhotoScreen(
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       gl.deleteBuffer(buf);
       return { w, h, pixels };
+    },
+    async under(key, side) {
+      const i = order.findIndex((l) => l.key === key);
+      const layer = order[i];
+      if (!layer) return null;
+      let from = 0;
+      if (layer.clip) {
+        from = i - 1;
+        while (from > 0 && order[from]!.clip) from--;
+      }
+      const k = Math.min(1, side / Math.max(picture.w, picture.h));
+      const w = Math.max(1, Math.round(picture.w * k));
+      const h = Math.max(1, Math.round(picture.h * k));
+      const v = { scale: k, x: 0, y: 0 };
+      const was = order;
+      gl.bindVertexArray(emptyVao);
+      // The rows of what is read run from the bottom: turned when they come.
+      order = was.slice(from, i);
+      const below = readLater(compose(w, h, v, [0, 0, w, h]).fb, w, h);
+      let mask: (() => Promise<Uint8Array>) | null = null;
+      if (layer.mask !== undefined) {
+        order = [
+          {
+            ...layer,
+            key: maskKey(layer.mask),
+            visible: true,
+            opacity: 1,
+            blend: "normal",
+            mask: undefined,
+            clip: false,
+            adjusts: undefined,
+          },
+        ];
+        mask = readLater(compose(w, h, v, [0, 0, w, h]).fb, w, h);
+      }
+      order = was;
+      dirty = true;
+      const flip = (raw: Uint8Array) => {
+        const out = new Uint8Array(raw.length);
+        for (let y = 0; y < h; y++)
+          out.set(raw.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+        return out;
+      };
+      const pixels = flip(await below());
+      const m = mask ? flip(await mask()) : null;
+      const weight = m
+        ? Uint8Array.from({ length: w * h }, (_, j) =>
+            Math.round((m[j * 4]! * m[j * 4 + 3]!) / 255),
+          )
+        : null;
+      return { w, h, pixels, weight };
     },
     placed(layer) {
       const t = layers.get(layer.key);
