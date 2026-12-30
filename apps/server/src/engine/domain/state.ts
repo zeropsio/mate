@@ -13,7 +13,6 @@ import type {
   ItemActor,
   ItemBody,
   ItemId,
-  PersonAttachment,
   Principal,
   ProviderApprovalOption,
   ProviderInteractionMode,

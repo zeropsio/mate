@@ -4,7 +4,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { INLINE_PICTURE_PLACEHOLDER } from "../../lib/composerPictures";
@@ -38,9 +38,14 @@ function open() {
 }
 
 // witness: apps/web/src/components/chat/useComposerPictures.tsx | if (copy === undefined || copy !== tokens.current.get(id)) void makeCopy(id); →
-it("CP-LEFTPREPARING: A picture whose composer closed before its copy was made gets the copy from the composer opened next; breaks: it says it is still preparing for good, or goes without what was drawn on it", async () => {
+it("CS-LEFTPREPARING: A picture whose composer closed before its copy was made gets the copy from the composer opened next; breaks: it says it is still preparing for good, or goes without what was drawn on it", async () => {
   const decoded: Array<(bitmap: unknown) => void> = [];
-  vi.stubGlobal("createImageBitmap", () => new Promise((resolve) => decoded.push(resolve)));
+  const real = Reflect.get(globalThis, "createImageBitmap");
+  Reflect.set(
+    globalThis,
+    "createImageBitmap",
+    () => new Promise<unknown>((resolve) => decoded.push(resolve)),
+  );
   const source = new File(["pasted"], "shot.png", { type: "image/png" });
   const crop = { x: 0, y: 0, w: 20, h: 10 };
   useComposerDraftStore.getState().insertImage(
@@ -65,7 +70,7 @@ it("CP-LEFTPREPARING: A picture whose composer closed before its copy was made g
           return width;
         },
       });
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      for (let step = 0; step < 20; step += 1) await Promise.resolve();
     });
 
   const leave = open();
@@ -78,5 +83,5 @@ it("CP-LEFTPREPARING: A picture whose composer closed before its copy was made g
   await settle(1, 20);
   expect(images()[0]?.picture).toMatchObject({ preparing: false, asPasted: true });
   leaveAgain();
-  vi.unstubAllGlobals();
+  Reflect.set(globalThis, "createImageBitmap", real);
 });

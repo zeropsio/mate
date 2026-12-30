@@ -118,7 +118,7 @@ it("ED83: Work its session lost wakes the Mate once, naming the work, and wakes 
   expect(Object.values(crewmate.state.wakes).map((wake) => wake.kind)).not.toContain("lost-work");
 });
 
-// witness: apps/server/src/engine/domain/decide.lostWork.ts | if (notes.length === 0 || run.maintenance) return words; → if (notes.length === 0 || !run.maintenance) return words;
+// witness: apps/server/src/engine/domain/decide.lostWork.ts | if (notes.length === 0 || !hearsWhere(run)) return words; → if (notes.length === 0 || hearsWhere(run)) return words;
 it("ED84: A person's message already waiting carries the note of lost work, with no wake of its own", () => {
   const rows = [
     [...running, work("w1", SLEEP), send("next"), ended(1), recovered()],

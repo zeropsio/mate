@@ -12,7 +12,6 @@ import {
   requestOpened,
   running,
   send,
-  sent,
   settled,
   signal,
   stop,
