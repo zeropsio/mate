@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import { BrowserCode } from "~/components/ui/browser-code";
 import { noticeDoor } from "~/lib/notices";
 import type { useNewBrowsers } from "~/zerops/browsers";
-import { Button } from "~/components/ui/button";
 import { SpinnerOver } from "~/components/ui/spinner";
 import {
   browserName,
@@ -120,19 +119,15 @@ function MissingEnd({
         timeout: 0,
         data: { standing: true },
         title: `We can't tell yet if ${name} is signed out`,
-        description: (
-          <Button
-            className="justify-self-end"
-            size="sm"
-            variant="secondary"
-            disabled={press.state === "ending"}
-            onClick={() => void end?.(id)}
-          >
+        actionProps: {
+          children: (
             <SpinnerOver waitsFor={press.state === "ending" ? "Signing out" : undefined}>
               Try again
             </SpinnerOver>
-          </Button>
-        ),
+          ),
+          disabled: press.state === "ending",
+          onClick: () => void end?.(id),
+        },
       }),
     );
     return () => {
