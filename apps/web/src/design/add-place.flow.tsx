@@ -288,6 +288,7 @@ const PLAN_ALMANAC: ReadonlyArray<PlanService> = [
     managed: true,
     haOffered: true,
     servers: 3,
+    variantMemory: { single: 0.25, ha: 1 },
     limits: PAID,
   },
   {
@@ -330,6 +331,7 @@ const PLAN_MANY: ReadonlyArray<PlanService> = [
     managed: true,
     haOffered: true,
     servers: 3,
+    variantMemory: { single: 0.25, ha: 1 },
     limits: PAID,
   },
   {
@@ -390,6 +392,7 @@ const PLAN_CROWDED: ReadonlyArray<PlanService> = [
     managed: true,
     haOffered: true,
     servers: 3,
+    variantMemory: { single: 0.25, ha: 1 },
     limits: PAID,
   },
   {
