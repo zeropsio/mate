@@ -67,8 +67,9 @@ export const wayClear = (
   `( cd ${root(at)} && names=$(mktemp) || exit 1\n` +
   "  trap 'rm -f \"$names\"' EXIT\n" +
   (how === "merge"
-    ? `  git merge-tree --write-tree HEAD ${word(to)} > "$names" || [ "$?" = 1 ] || exit 1\n` +
-      '  read -r tree < "$names" || exit 1\n'
+    ? // Git before 2.38 writes no merge's tree; the other side names every file the merge can bring.
+      `  if git merge-tree --write-tree HEAD ${word(to)} > "$names" 2>/dev/null || [ "$?" = 1 ]; then read -r tree < "$names" || exit 1\n` +
+      `  else tree=${word(to)}; fi\n`
     : `  tree=${word(to)}\n`) +
   '  git diff -z --name-only --no-renames --diff-filter=A HEAD "$tree" > "$names" || exit 1\n' +
   `  taken=$(${eachPath(["to"], IN_THE_WAY, ['"$tree"'])} < "$names") || exit 1\n` +
@@ -259,7 +260,7 @@ export const putUntrackedBack =
   '    common=$(git rev-parse --path-format=absolute --git-common-dir) && kept=$(mktemp -d "$common/crew-check.XXXXXX") || kept=\n' +
   "  fi\n" +
   PUT_BACK +
-  '  [ -z "$kept" ] || rmdir "$kept" 2>/dev/null || printf \'\\nThe check kept its output in %s.\\n\' "$kept" >> "$log"\n' +
+  '  [ -z "$kept" ] || rmdir "$kept" 2>/dev/null || { { printf \'The check kept its output in %s.\\n\\n\' "$kept"; cat "$log"; } > "$log.kept" && mv -f "$log.kept" "$log"; }\n' +
   "fi\n";
 
 /**

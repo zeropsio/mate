@@ -46,6 +46,7 @@ const SHIMS: Record<string, string> = {
   tar: 'case "$1" in -x*) [ ! -e "$FAULTS/full-disk" ] || exit 2 ;; esac\nexec "$REAL_tar" "$@"',
   mv: 'if [ -e "$FAULTS/full-disk" ]; then echo "mv: No space left on device" >&2; exit 1; fi\nexec "$REAL_mv" "$@"',
   git:
+    'case "$*" in *"merge-tree --write-tree"*) if [ -e "$FAULTS/old-git" ]; then echo "fatal: unknown rev --write-tree" >&2; exit 128; fi ;; esac\n' +
     '"$REAL_git" "$@"; code=$?\n' +
     'case "$*" in *"worktree add"*) if [ -e "$FAULTS/killed-after-add" ]; then rm "$FAULTS/killed-after-add"; kill -9 0; fi\n' +
     'if [ -e "$FAULTS/place-taken" ]; then rm "$FAULTS/place-taken"; mkdir -p .crew/one-ada; echo late words > .crew/one-ada/late.txt; fi ;; esac\n' +
@@ -346,6 +347,34 @@ const cells: ReadonlyArray<Cell> = [
       const answer = yield* said(w.integration.mergeIn(KEY));
       expect(answer).toContain("local.env");
       return `${answer.split(":")[0]}, ${w.read(`${COPY}/local.env`).trim()}`;
+    }),
+  },
+  {
+    id: "MERGEIN-OLDGIT-IGNORED",
+    state: "ignored file your tree adds, Git writes no merge's tree",
+    event: "your tree is merged into a copy",
+    answer: "failed, mine",
+    play: Effect.gen(function* () {
+      const w = yield* seated;
+      w.fault("old-git");
+      w.put(`${COPY}/local.env`, "mine\n");
+      w.commit({ "local.env": "theirs\n" }, "main moved");
+      const answer = yield* said(w.integration.mergeIn(KEY));
+      expect(answer).toContain("local.env");
+      return `${answer.split(":")[0]}, ${w.read(`${COPY}/local.env`).trim()}`;
+    }),
+  },
+  {
+    id: "MERGEIN-OLDGIT-CLEAR",
+    state: "nothing in the way, Git writes no merge's tree",
+    event: "your tree is merged into a copy",
+    answer: "merged, theirs",
+    play: Effect.gen(function* () {
+      const w = yield* seated;
+      w.fault("old-git");
+      w.commit({ "note.txt": "theirs\n" }, "main moved");
+      const answer = yield* said(w.integration.mergeIn(KEY));
+      return `${answer.split(":")[0]}, ${w.read(`${COPY}/note.txt`).trim()}`;
     }),
   },
   {

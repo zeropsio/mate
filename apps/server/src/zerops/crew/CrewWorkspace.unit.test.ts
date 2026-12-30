@@ -42,7 +42,7 @@ it("CM-CHECKOUTPUT: A check keeps output that took an untracked file's name and 
   const kept = putUntrackedBack.indexOf('mv -- "$p" "$kept/$p"');
   expect(kept).toBeGreaterThan(0);
   expect(putUntrackedBack.indexOf('mv -n -- "$from" "$p"')).toBeGreaterThan(kept);
-  expect(putUntrackedBack).toContain('"$kept" >> "$log"');
+  expect(putUntrackedBack).toContain('"$kept"; cat "$log"; } > "$log.kept"');
 });
 
 // witness: apps/server/src/zerops/crew/crewKeeps.ts | --others --directory --no-empty-directory → --others --exclude-standard --directory --no-empty-directory
