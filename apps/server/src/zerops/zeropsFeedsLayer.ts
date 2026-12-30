@@ -55,6 +55,7 @@ import { layer as agentDrawsLayer } from "./design/agentDraws.ts";
 import { DesignLink, layer as designLinkLayer } from "./design/designLink.ts";
 import { tellDesignHands } from "./design/designHandsTold.ts";
 import * as DesignsModule from "./design/Designs.ts";
+import * as DesignMakesModule from "./design/designMakesLayer.ts";
 import * as ZeropsMatePeersModule from "./ZeropsMatePeers.ts";
 import * as ZeropsGitRemoteProbeModule from "./ZeropsGitRemoteProbe.ts";
 import * as ZeropsLifecycle from "./ZeropsLifecycle.ts";
@@ -265,6 +266,48 @@ const LoaderZcpFollowLive = Layer.effectDiscard(
 ).pipe(Layer.provide(LoaderStateLive), Layer.provide(MateEngineLive));
 
 /**
+ * The project's designs and those found in the working copies, one watch per design however many
+ * viewers. A design goes in the Draft of the conversation that draws it, by the branch of the copy
+ * the engine says that conversation holds. One instance, memoized by reference: the hands told to
+ * the rooms read what its calls write (`DesignHandsLive`).
+ */
+const DesignsLive = Layer.unwrap(
+  Effect.gen(function* () {
+    const engine = yield* MateEngine;
+    return DesignsModule.layer({
+      of: conversationOfThread,
+      branchOf: (conversation) =>
+        engine.conversation(ConversationId.make(conversation)).pipe(
+          Effect.map((view) => view?.leases[0]?.branch ?? null),
+          Effect.catchTags({ ViewUnreadable: () => Effect.succeed(null) }),
+        ),
+      archived: engine.changes.pipe(
+        Stream.filterEffect((id) =>
+          engine.conversation(id).pipe(
+            Effect.map((view) => view?.archived === true),
+            // Unreadable now: its next move asks again.
+            Effect.catchTags({ ViewUnreadable: () => Effect.succeed(false) }),
+          ),
+        ),
+      ),
+    });
+  }),
+).pipe(
+  Layer.provide(MateEngineLive),
+  Layer.provide(agentDrawsLayer),
+  Layer.provide(designLinkLayer),
+);
+
+/**
+ * The Mate's makes on a key (`DesignMakes`): the designs' presses, HQ's `made` delivery on the
+ * link and every thread's `make_media` share one list. One instance, memoized by reference.
+ */
+const DesignMakesLive = DesignMakesModule.layer.pipe(
+  Layer.provide(MateEngineLive),
+  Layer.provide(DesignsLive),
+);
+
+/**
  * The Mate's one link to its HQ (SPEC §3.4): its overview up — its chats, its logins as the
  * agent-auth feed reads them, its crew and its update line, each the same instance the merge below
  * runs, memoized by reference — beside it its attention, and its state down. The setup reads the state it brings. The crew
@@ -278,6 +321,7 @@ const ZeropsHqLinkLive = Layer.unwrap(
   Layer.provide(ZeropsZcpStatusModule.layer),
   // The designs' side is the designs' own layer, below: one instance between them.
   Layer.provide(designLinkLayer),
+  Layer.provide(DesignMakesLive),
   Layer.provide(ProcessRunner.layer),
   Layer.provide(ZeropsCrewLive),
   Layer.provide(providerInstancesLayer),
@@ -450,39 +494,6 @@ const GoAheadVerbLive = Layer.effectDiscard(
 ).pipe(Layer.provide(MateEngineLive));
 
 /**
- * The project's designs and those found in the working copies, one watch per design however many
- * viewers. A design goes in the Draft of the conversation that draws it, by the branch of the copy
- * the engine says that conversation holds. One instance, memoized by reference: the hands told to
- * the rooms read what its calls write (`DesignHandsLive`).
- */
-const DesignsLive = Layer.unwrap(
-  Effect.gen(function* () {
-    const engine = yield* MateEngine;
-    return DesignsModule.layer({
-      of: conversationOfThread,
-      branchOf: (conversation) =>
-        engine.conversation(ConversationId.make(conversation)).pipe(
-          Effect.map((view) => view?.leases[0]?.branch ?? null),
-          Effect.catchTags({ ViewUnreadable: () => Effect.succeed(null) }),
-        ),
-      archived: engine.changes.pipe(
-        Stream.filterEffect((id) =>
-          engine.conversation(id).pipe(
-            Effect.map((view) => view?.archived === true),
-            // Unreadable now: its next move asks again.
-            Effect.catchTags({ ViewUnreadable: () => Effect.succeed(false) }),
-          ),
-        ),
-      ),
-    });
-  }),
-).pipe(
-  Layer.provide(MateEngineLive),
-  Layer.provide(agentDrawsLayer),
-  Layer.provide(designLinkLayer),
-);
-
-/**
  * Who of the Mate draws in each design, told to the design's rooms while the link to HQ tells
  * hands: the link's own `DesignLink` instance and the designs' (`DesignsLive`), each memoized by
  * reference.
@@ -615,6 +626,7 @@ const liveLayer = Layer.mergeAll(
   ZeropsMatePeersModule.layer,
   // The project's designs and those found in the working copies (`DesignsLive`).
   DesignsLive,
+  DesignMakesLive,
 ).pipe(
   // Startup's one read of why running turns were interrupted, over the same own-key reader.
   Layer.provideMerge(ZeropsRestartReadModule.layer),

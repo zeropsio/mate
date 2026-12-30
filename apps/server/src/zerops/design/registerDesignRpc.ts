@@ -10,6 +10,7 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type { RpcAdmit } from "../../RpcUpdateAdmission.ts";
 import type { ZeropsFrameCheck } from "../ZeropsFrameCheck.ts";
 import type { Designs } from "./Designs.ts";
+import type { DesignMakes } from "./designMakesLayer.ts";
 
 type DesignRpcTag =
   | typeof WS_METHODS.subscribeDesigns
@@ -32,7 +33,12 @@ type DesignRpcTag =
   | typeof WS_METHODS.designsPageFraming
   | typeof WS_METHODS.designsHistory
   | typeof WS_METHODS.designsPast
-  | typeof WS_METHODS.designsBringBack;
+  | typeof WS_METHODS.designsBringBack
+  | typeof WS_METHODS.subscribeDesignMaking
+  | typeof WS_METHODS.designsMadeOffer
+  | typeof WS_METHODS.designsMake
+  | typeof WS_METHODS.designsMadeRead
+  | typeof WS_METHODS.designsMadePlaced;
 
 type DesignRpc = Extract<RpcGroup.Rpcs<typeof WsRpcGroup>, { readonly _tag: DesignRpcTag }>;
 
@@ -42,6 +48,7 @@ type DesignRpcHandlers = {
 
 export const registerDesignRpc = (deps: {
   readonly designs: Designs["Service"];
+  readonly makes: DesignMakes["Service"];
   readonly frameCheck: ZeropsFrameCheck["Service"];
   readonly admit: RpcAdmit;
   /** The signed-in caller: whose hand a write is. */
@@ -89,6 +96,25 @@ export const registerDesignRpc = (deps: {
       deps.admit(
         WS_METHODS.designsBringBack,
         Effect.as(deps.designs.bringBack(input, by(input.writer)), {}),
+      ),
+    // A press makes as the signed-in person: their own key pays only for their own presses.
+    [WS_METHODS.subscribeDesignMaking]: (input) => deps.makes.making(input.path, userId ?? null),
+    [WS_METHODS.designsMadeOffer]: (input) =>
+      deps.admit(WS_METHODS.designsMadeOffer, deps.makes.offer(input.kind, userId ?? null)),
+    [WS_METHODS.designsMake]: (input) =>
+      deps.admit(
+        WS_METHODS.designsMake,
+        deps.makes.make(
+          input,
+          userId === undefined ? null : { id: userId, name: input.writer ?? "Someone" },
+        ),
+      ),
+    [WS_METHODS.designsMadeRead]: (input) =>
+      deps.admit(WS_METHODS.designsMadeRead, Effect.as(deps.makes.read(input.path, input.id), {})),
+    [WS_METHODS.designsMadePlaced]: (input) =>
+      deps.admit(
+        WS_METHODS.designsMadePlaced,
+        Effect.as(deps.makes.placed(input.path, input.id), {}),
       ),
   } satisfies DesignRpcHandlers;
 };

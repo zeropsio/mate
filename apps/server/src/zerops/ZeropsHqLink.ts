@@ -1,3 +1,4 @@
+import { DesignMakes } from "./design/designMakesLayer.ts";
 import { type ConnectionSubject, ZeropsConnections } from "./ZeropsConnections.ts";
 import { ZeropsTicketDoor } from "./ZeropsTicketDoor.ts";
 import { awaitUpdateCommitted } from "../update/UpdateCandidate.ts";
@@ -449,6 +450,13 @@ interface ZeropsHqLinkOptions {
    */
   readonly boardPut?: (
     put: Omit<Extract<KeyLinkDown, { type: "board-put" }>, "type">,
+  ) => Effect.Effect<boolean>;
+  /**
+   * Takes a picture or video HQ made for the Mate (`DesignMakes.delivered`): its file into its
+   * design and box; true once the delivery may be acked, which says the file was taken.
+   */
+  readonly made?: (
+    made: Omit<Extract<KeyLinkDown, { type: "made" }>, "type">,
   ) => Effect.Effect<boolean>;
   /**
    * Answers the vault or secret ask HQ's `vault-restarted` names (`ZeropsVaultRestarted`); true
@@ -1522,6 +1530,14 @@ export const makeZeropsHqLink = (
             );
             return Effect.asVoid(Effect.forkChild(told, { startImmediately: true }));
           }
+          case "made": {
+            // Fetched, written and put in its box off the frame loop; one not taken is told again.
+            const { type: _, ...made } = frame;
+            const taken = (options.made?.(made) ?? Effect.succeed(false)).pipe(
+              Effect.flatMap((took) => (took ? ackDelivery(frame.delivery) : Effect.void)),
+            );
+            return Effect.asVoid(Effect.forkChild(taken, { startImmediately: true }));
+          }
           case "vault-restarted": {
             // Told to its conversation off the frame loop, as the person who saved; one the
             // conversation could not record, or told before the owner was heard, is told again.
@@ -2196,6 +2212,7 @@ export const layer = (
               }),
             }),
         boardPut: makeBoardPut({ owner: owner.owner, deliver: engine.deliver }),
+        made: (yield* DesignMakes).delivered,
         vaultRestarted: makeVaultRestarted({
           owner: owner.owner,
           projectId: zerops.projectId,

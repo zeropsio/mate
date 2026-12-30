@@ -73,7 +73,15 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { HttpServer } from "effect/http";
 
+import { applyEdit } from "@t3tools/shared/design/edit";
 import { FONT_FILE } from "@t3tools/shared/design/fonts";
+import {
+  newPictureEdits,
+  newVideoEdits,
+  pictureTargetOf,
+  type PictureTarget,
+} from "@t3tools/shared/design/pictures";
+import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 
 import { signFolderAddress } from "../../assets/AssetAccess.ts";
 import { makeSendLanes } from "../../sendLanes.ts";
@@ -309,6 +317,42 @@ export interface DesignsShape {
     input: DesignBringPageInput,
     by: DesignBy | null,
   ) => Effect.Effect<DesignBrought, DesignError>;
+  /**
+   * A box of a page a picture or video can be made into, by its lasting id: what it holds now (a
+   * picture's file, or none); refused where the design is only looked at or the box is gone.
+   */
+  readonly madeTarget: (
+    path: string,
+    screen: string,
+    element: string,
+  ) => Effect.Effect<PictureTarget, DesignError>;
+  /** One of a design's own pictures, every byte: what a make starts from. */
+  readonly assetBytes: (
+    path: string,
+    file: string,
+  ) => Effect.Effect<{ readonly bytes: Uint8Array; readonly mimeType: string }, DesignError>;
+  /**
+   * A made file put in the design as `name` (`assets/<words>-<make>`, its kind's extension added),
+   * once: a delivery told again finds it there and keeps it. Answers its name.
+   */
+  readonly putMade: (
+    path: string,
+    name: string,
+    bytes: Uint8Array,
+    by: DesignBy | null,
+  ) => Effect.Effect<string, DesignError>;
+  /**
+   * A made file put in its box as this Mate's own write, the edits a canvas makes for a file put in
+   * by hand (`newPictureEdits`, `newVideoEdits`); `gone` where the box is no longer there, or no
+   * longer takes one. Nothing where the box holds the file already.
+   */
+  readonly placeMade: (input: {
+    readonly path: string;
+    readonly screen: string;
+    readonly element: string;
+    readonly file: string;
+    readonly kind: "picture" | "video";
+  }) => Effect.Effect<"placed" | "gone", DesignError>;
   /** Takes a picture of a page of the web into the design's assets, its boxes inside it. */
   readonly takePicture: (
     input: DesignTakePictureInput,
@@ -1934,6 +1978,143 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     return { file, ...(font === null ? {} : { font }) };
   });
 
+  /** A page's text as this Mate shows it, with its elements' lasting ids; none where not held. */
+  const shownPage = (designPath: string, screen: string) =>
+    Effect.gen(function* () {
+      const name = projectName(designPath);
+      if (project === undefined || name === null) return yield* failure("unwritable", LOOK_ONLY);
+      yield* locate(designPath);
+      const held = yield* project.designs.heldText(name, screen);
+      if (Option.isNone(held)) return yield* failure("not_found", "The page is not there");
+      const [shown] = project.designs.shownFiles(name, [{ file: screen, text: held.value }]);
+      if (shown === undefined || shown.ids.length === 0)
+        return yield* failure("not_now", "The page is being written: try again in a moment");
+      return { text: held.value, ids: shown.ids };
+    });
+
+  /** The element of a lasting id in a page's text, as a tree reads it; none where it is gone. */
+  const elementIn = (text: string, ids: ReadonlyArray<string>, element: string) => {
+    const tree = readScreen(text);
+    const order = elementOrder(tree);
+    const at = ids.indexOf(element);
+    const id = order.length === ids.length && at >= 0 ? order[at] : undefined;
+    const node = id === undefined ? undefined : tree.nodes.get(id);
+    return node === undefined ? null : { tree, node };
+  };
+
+  const madeTarget = Effect.fn("Designs.madeTarget")(function* (
+    designPath: string,
+    screen: string,
+    element: string,
+  ) {
+    const { text, ids } = yield* shownPage(designPath, screen);
+    const found = elementIn(text, ids, element);
+    const target = found === null ? null : pictureTargetOf(found.node);
+    if (target === null)
+      return yield* failure("not_found", "The box is not there any more, or holds other things");
+    return target;
+  });
+
+  const assetBytes = Effect.fn("Designs.assetBytes")(function* (designPath: string, file: string) {
+    const relative = file.replace(/^\.\//u, "");
+    if (!isDesignAssetFile(relative) || !relative.startsWith("assets/"))
+      return yield* failure("not_a_design_file", "Only a picture of the design's own is made from");
+    const { folder } = yield* locate(designPath);
+    const bytes = yield* fs
+      .readFile(path.join(folder, relative))
+      .pipe(Effect.mapError(() => failure("not_found", "The picture is not in the design")));
+    const extension = sniffAsset(bytes);
+    if (extension === null || !["png", "jpg", "jpeg", "webp", "gif"].includes(extension))
+      return yield* failure("not_a_design_file", "Only a picture is made from");
+    return { bytes, mimeType: `image/${extension === "jpg" ? "jpeg" : extension}` };
+  });
+
+  const putMade = Effect.fn("Designs.putMade")(function* (
+    designPath: string,
+    name: string,
+    bytes: Uint8Array,
+    by: DesignBy | null,
+  ) {
+    if (bytes.length > DESIGN_ASSET_MAX_BYTES)
+      return yield* failure(
+        "too_large",
+        `It came ${(bytes.length / 1_000_000).toFixed(1)} MB: a picture, video or font goes in up to 10 MB`,
+      );
+    const extension = sniffAsset(bytes);
+    if (extension === null)
+      return yield* failure("not_a_design_file", "What came is no picture or video");
+    if (project !== undefined && projectName(designPath) === null)
+      return yield* failure("unwritable", LOOK_ONLY);
+    const { folder } = yield* locate(designPath);
+    const file = name.endsWith(`.${extension}`) ? name : `${name}.${extension}`;
+    if (!isDesignAssetFile(file) || !file.startsWith("assets/"))
+      return yield* failure(
+        "outside_workspace",
+        "A made file goes straight in the design's assets/",
+      );
+    const there = yield* Effect.option(fs.readFile(path.join(folder, file)));
+    if (Option.isSome(there)) return file;
+    yield* lockOf(folder).withPermits(1)(
+      Effect.gen(function* () {
+        const wrote = yield* disk.write(folder, [{ file, base: null, bytes }], "person");
+        if (wrote._tag === "conflict")
+          return yield* failure("unwritable", "The file could not be written");
+        yield* drew(designPath, by, new Map([[file, bytes]]));
+      }),
+    );
+    yield* poke(folder);
+    return file;
+  });
+
+  const placeMade = Effect.fn("Designs.placeMade")(function* (input: {
+    readonly path: string;
+    readonly screen: string;
+    readonly element: string;
+    readonly file: string;
+    readonly kind: "picture" | "video";
+  }) {
+    // Read and written apart: a write between the two refuses the base, and the box is found again.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const { text, ids } = yield* shownPage(input.path, input.screen);
+      const found = elementIn(text, ids, input.element);
+      if (found === null) return "gone" as const;
+      const target = pictureTargetOf(found.node);
+      if (target === null) {
+        // A video put in already stands in the box: a delivery told again changes nothing.
+        const holds = found.node.children.some(
+          (child) => found.tree.nodes.get(child)?.attributes.get("src") === input.file,
+        );
+        return holds ? ("placed" as const) : ("gone" as const);
+      }
+      if (target.kind !== "box" && target.file === input.file) return "placed" as const;
+      const edits =
+        input.kind === "picture"
+          ? newPictureEdits([found.node], input.file)
+          : newVideoEdits(found.tree, found.node, input.file);
+      let next = text;
+      for (const edit of edits) {
+        const applied = applyEdit(next, edit);
+        if (applied === null) return "gone" as const;
+        next = applied.text;
+      }
+      const { folder } = yield* locate(input.path);
+      // The server's own write, as its rows in design.json are: the record takes it as this Mate's.
+      const result = yield* lockOf(folder).withPermits(1)(
+        applyEdits(
+          folder,
+          [{ file: input.screen, base: revisionOf(encoder.encode(text)), text: next }],
+          "server",
+        ),
+      );
+      if (result._tag === "written") {
+        yield* watched.get(folder)?.wrote(result.files, [], null) ?? Effect.void;
+        yield* poke(folder);
+        return "placed" as const;
+      }
+    }
+    return yield* failure("not_now", "The page kept changing: the file is in the design's assets");
+  });
+
   /** Said wherever the open fonts' sources do not answer: nothing else of a design depends on them. */
   const fontsAway = () => failure("not_now", "Open fonts cannot be reached from this Mate");
   const openFonts = options.fonts
@@ -2898,6 +3079,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     bringPage,
     takePicture,
     readPage,
+    madeTarget,
+    assetBytes,
+    putMade,
+    placeMade,
   });
 });
 

@@ -105,6 +105,7 @@ import {
 import { registerZeropsRpc } from "./zerops/registerZeropsRpc.ts";
 import { registerDesignRpc } from "./zerops/design/registerDesignRpc.ts";
 import * as DesignsModule from "./zerops/design/Designs.ts";
+import { DesignMakes } from "./zerops/design/designMakesLayer.ts";
 import { registerVoiceRpc } from "./voice/registerVoiceRpc.ts";
 import { ZeropsMateAttention } from "./zerops/ZeropsMateAttention.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
@@ -222,6 +223,7 @@ const makeWsRpcLayer = (
       const threadFileWrites = Option.getOrUndefined(yield* Effect.serviceOption(ThreadFileWrites));
       const crew = yield* CrewEngine;
       const designs = yield* DesignsModule.Designs;
+      const makes = yield* DesignMakes;
       const admit = rpcAdmitOf(updateAdmission);
       const opensFolder = callerFolders(callerReach, review);
 
@@ -346,6 +348,7 @@ const makeWsRpcLayer = (
         }),
         ...registerDesignRpc({
           designs,
+          makes,
           frameCheck: zeropsFrameCheck,
           admit,
           subject: currentSession.subject,
