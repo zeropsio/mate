@@ -443,14 +443,15 @@ export const EngineRecordPageHeightResult = Schema.Union([
 ]);
 export type EngineRecordPageHeightResult = typeof EngineRecordPageHeightResult.Type;
 
-export const EngineReceiptInput = Schema.Struct({
-  ...protocol,
-  conversationId: ConversationId,
-  commandId: CommandId,
-});
+const call = { ...protocol, conversationId: ConversationId, commandId: CommandId };
+export const EngineReceiptInput = Schema.Struct(call);
 export type EngineReceiptInput = typeof EngineReceiptInput.Type;
 
-const call = { ...protocol, conversationId: ConversationId, commandId: CommandId };
+export const EngineSettleInput = Schema.Struct({
+  ...call,
+  messageKey: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))),
+});
+export type EngineSettleInput = typeof EngineSettleInput.Type;
 
 /**
  * What the agent hears with a person's message that the person did not type — the changes merged
@@ -754,6 +755,20 @@ export const EngineReceiptResult = Schema.Union([
   Schema.TaggedStruct("Unserved", { unserved: Unserved }),
 ]);
 export type EngineReceiptResult = typeof EngineReceiptResult.Type;
+
+export const EngineSettleResult = Schema.Union([
+  Schema.TaggedStruct("Settled", {
+    became: Schema.Literal("done"),
+    result: CommandResult.members[0],
+  }),
+  Schema.TaggedStruct("Settled", {
+    became: Schema.Literal("refused"),
+    result: CommandResult.members[1],
+  }),
+  Schema.TaggedStruct("Settled", { became: Schema.Literal("never_arrived"), result: Schema.Null }),
+  Schema.TaggedStruct("Unserved", { unserved: Unserved }),
+]);
+export type EngineSettleResult = typeof EngineSettleResult.Type;
 
 /** A page of records: older groups, or a run's items. */
 export const EnginePage = Schema.Union([

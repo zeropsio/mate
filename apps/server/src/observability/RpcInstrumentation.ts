@@ -125,6 +125,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.engineReadDetail]: "engine",
   [WS_METHODS.engineRecordPageHeight]: "engine",
   [WS_METHODS.engineReceipt]: "engine",
+  [WS_METHODS.engineSettle]: "engine",
   [WS_METHODS.engineSend]: "engine",
   [WS_METHODS.engineStop]: "engine",
   [WS_METHODS.engineContinue]: "engine",

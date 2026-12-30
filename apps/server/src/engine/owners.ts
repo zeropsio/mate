@@ -54,6 +54,8 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 export type DraftOf<E> = DistributiveOmit<E, keyof EventHeader>;
 
 export interface OwnerEnvelope<C> {
+  /** The wire binds the request before it resolves settings or replaces uploads with claimed copies. */
+  readonly requestKey?: string;
   readonly commandId: CommandId;
   /** The owner's id: a conversation's, or `crew/main`. */
   readonly conversationId: ConversationId;
@@ -93,6 +95,7 @@ export interface Domain<
    * shape the build hashes (`scripts/lib/state-shapes.ts`), the key of the snapshot it reads.
    */
   readonly stateEpoch: string;
+  readonly requestKey?: (principal: Principal, command: C) => string;
   readonly initial: (owner: ConversationId) => S;
   readonly decide: (state: S, envelope: OwnerEnvelope<C>, now: number) => OwnerDecision<D>;
   readonly evolve: (state: S, event: E) => S;

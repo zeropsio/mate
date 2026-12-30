@@ -36,6 +36,7 @@ import {
 import type { Command, EventDraft } from "../domain/command.ts";
 import { conversationDomain } from "../conversationDomain.ts";
 import { readTaskTake, readUnbegunTakes } from "./takenTaskHolds.ts";
+import { receiptsOf } from "./receipts.ts";
 import { builtShape } from "./builtShapes.ts";
 import { dropSentRunOfItem } from "./runSent.ts";
 import type { ConversationState } from "../domain/state.ts";
@@ -216,7 +217,6 @@ interface EventRow {
   readonly payload_json: string;
 }
 
-const decodeResultJson = Schema.decodeUnknownEffect(Schema.fromJsonString(CommandResult));
 const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 
 const decodeRowFields = (row: EventRow) =>
@@ -322,6 +322,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
   // A load is the boot's long work when a history is folded: each page folded is its progress.
   const boot = yield* Effect.serviceOption(ServerCommandReadiness);
   const folded = Option.isSome(boot) ? boot.value.advance : Effect.void;
+  const receipts = receiptsOf(sql);
   const storeError = (operation: string) => (cause: unknown) =>
     isEngineStoreError(cause) ? cause : new EngineStoreError({ operation, cause });
 
@@ -362,18 +363,19 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
         wakesChanged: false,
       });
 
+      const requestKey =
+        envelope.requestKey ??
+        // An owner that names no key delivers from sources whose id alone says what it is: a replay
+        // of one may carry fresher particulars.
+        domain.requestKey?.(envelope.principal, envelope.command);
       const reserved = yield* sql`
-        INSERT INTO engine_receipt (conversation_id, command_id, status, at)
-        VALUES (${c}, ${envelope.commandId}, 'pending', ${now})
+        INSERT INTO engine_receipt (conversation_id, command_id, status, at, request_key)
+        VALUES (${c}, ${envelope.commandId}, 'pending', ${now}, ${requestKey ?? null})
         ON CONFLICT DO NOTHING
         RETURNING command_id
       `;
       if (reserved.length === 0) {
-        const [stored] = yield* sql<{ readonly result_json: string }>`
-          SELECT result_json FROM engine_receipt
-          WHERE conversation_id = ${c} AND command_id = ${envelope.commandId}
-        `;
-        return unchanged(yield* decodeResultJson(stored!.result_json), true);
+        return unchanged((yield* receipts.read(envelope, requestKey))!, true);
       }
 
       if (decision._tag === "Reject") {

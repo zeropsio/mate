@@ -1,5 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import {
+  CommandId,
+  ChatImageAttachment,
   type ConversationAgent,
   EngineConversationFrame,
   type EngineSubscribeInput,
@@ -10,6 +12,7 @@ import {
   ProviderInstanceId,
   RequestId,
   RunId,
+  runId,
   ZeropsUserId,
   zeropsSubjectOf,
 } from "@t3tools/contracts";
@@ -21,6 +24,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { mapToRuntimeEvents } from "../../provider/Layers/CodexAdapter.ts";
 import { makeEngineWorld, mate } from "../testing/pump/engineWorld.ts";
+import { makeEngineWire } from "./EngineWire.ts";
+import { PicturesRefused } from "../ports.ts";
 import { ServedConversationFrame } from "./sentWindow.ts";
 
 const agent: ConversationAgent = {
@@ -76,6 +81,79 @@ const inWorld = Effect.gen(function* () {
   );
   return { world, subscribe, opens, forget, kept };
 });
+
+// witness: apps/server/src/engine/wire/EngineWire.ts | !duplicate → true
+it.effect(
+  "EW-CLAIM: A send that loses its claim to settlement or a repeat releases only its own copy and retries after upload removal hear the winner",
+  () =>
+    Effect.gen(function* () {
+      const { world } = yield* inWorld;
+      const winner = (yield* world.engine).wire;
+      const picture = ChatImageAttachment.make({
+        type: "image",
+        id: "upload",
+        name: "screen.png",
+        mimeType: "image/png",
+        sizeBytes: 30,
+      });
+      const message = (id: string) => ({
+        protocol: 1,
+        conversationId: mate,
+        commandId: CommandId.make(id),
+        text: "ship",
+        attachments: [picture],
+      });
+      const released: string[] = [];
+      for (const id of ["closed", "repeat", "removed", "missed"]) {
+        const input = message(id);
+        let removed = false;
+        const wire = yield* world.within(
+          makeEngineWire({
+            pictures: {
+              claim: () =>
+                Effect.gen(function* () {
+                  if (removed) return yield* new PicturesRefused({ message: "removed" });
+                  removed = true;
+                  if (id === "closed") yield* winner.settle(input, caller).pipe(Effect.orDie);
+                  if (id === "repeat" || id === "removed")
+                    yield* winner.send(input, caller).pipe(Effect.orDie);
+                  if (id === "removed") return yield* new PicturesRefused({ message: "removed" });
+                  return [{ ...picture, id }];
+                }),
+              release: (copies) =>
+                Effect.sync(() => {
+                  for (const copy of copies) released.push(copy.id);
+                }),
+            },
+          }),
+        );
+        if (id === "missed") {
+          const missed = yield* wire.steer({ ...input, runId: runId(mate, 2) }, caller);
+          expect(missed).toMatchObject({ rejection: { reason: "run-not-running" } });
+          const fallback = message("missed#next");
+          const sent = yield* winner.send(fallback, caller);
+          expect(sent._tag).toBe("Accepted");
+          expect(yield* wire.send(fallback, caller)).toEqual(sent);
+          continue;
+        }
+        const result = yield* wire.send(input, caller);
+        expect(result).toMatchObject(
+          id === "closed" ? { rejection: { reason: "never-arrived" } } : { _tag: "Accepted" },
+        );
+        expect(yield* wire.send(input, caller)).toEqual(result);
+        if (id !== "closed")
+          expect(yield* wire.send({ ...input, text: "changed" }, caller)).toMatchObject({
+            rejection: { reason: "other-words" },
+          });
+      }
+      expect(released).toEqual(["closed", "repeat", "missed"]);
+      const queued = runId(mate, 2);
+      expect(
+        yield* winner.stop({ ...message(queued), withdraw: true, runId: queued }, caller),
+      ).toMatchObject({ rejection: { reason: "never-arrived" } });
+      expect((yield* world.runs).find((run) => run.run_id === queued)?.state).toBe("queued");
+    }),
+);
 
 // witness: apps/server/src/engine/wire/budget.ts | requests: records.requests, → requests: records.requests.map((r) => r.ask.kind === "approval" ? { ...r, ask: { ...r.ask, detail: cutUtf8(r.ask.detail, ENGINE_WIRE_BUDGETS.itemBytes) } } : r),
 it.effect(

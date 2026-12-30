@@ -34,6 +34,17 @@ outside action before executing it; reconcile uncertain work by its identity rat
 repeating it. A receipt lives as long as its sender can tell its command again: the boot deletes
 the receipts of commands that only a sender living in the previous process could tell.
 
+- A command id belongs to one owner. Repeating the same act as the same principal returns its receipt.
+  A different request gets `other-words` and leaves the receipt intact. Receipts without keys answer by id.
+  Send and Steer share one message key across routes. After upload and before claim, hash the UTF-8
+  compact JSON array `[text, attachments, about ?? null]` with SHA-256 and use lowercase hex.
+  Keep exact text and attachment order. Each attachment contributes `[type, id, sourceAttachmentId ?? null]`.
+  Sort object keys recursively. Settings and notes can change independently.
+- If the Mate advertises `settle`, a sender can close an uncertain id with `engine.settle`.
+  Include the saved `messageKey` when available. The first receipt decides between `done`, `refused`
+  and `never_arrived`. The last closes the id even across restart. A late send hears `never-arrived`.
+  A read of `engine.receipt` never closes an id. Older pages close it by withdrawing the id itself.
+
 - When a Mate advertises `sendInto`, one Send keeps its command id across a turn ending.
   The actor applies settings once. With `into: auto` it steers into a suitable running or waiting
   turn and otherwise queues the message. With `into: queue` it requests a separate turn.

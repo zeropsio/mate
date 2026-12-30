@@ -9,6 +9,7 @@
  *
  * @module engine/domain/command
  */
+import type { OwnerEnvelope } from "../owners.ts";
 import type {
   BootId,
   CallRecord,
@@ -16,7 +17,6 @@ import type {
   MateRestart,
   ChatImageAttachment,
   ConversationAgent,
-  CommandId,
   CrewCard,
   CommandResult,
   ConversationId,
@@ -32,7 +32,6 @@ import type {
   MateSettledNoticeItem,
   ItemFrom,
   MessageAbout,
-  Principal,
   RecordedCrewSeam,
   ProviderInteractionMode,
   ProviderOptionSelection,
@@ -625,13 +624,9 @@ export type Command =
 
 export type CommandTag = Command["_tag"];
 
-export interface Envelope {
+export type Envelope = OwnerEnvelope<Command> & {
   readonly wokenHelper?: boolean;
-  readonly commandId: CommandId;
-  readonly conversationId: ConversationId;
-  readonly principal: Principal;
-  readonly command: Command;
-}
+};
 
 type HeaderKey = "v" | "conversationId" | "seq" | "at" | "commandId";
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;

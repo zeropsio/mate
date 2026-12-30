@@ -46,7 +46,6 @@ import { ConversationId, RunId, type BootId } from "@t3tools/contracts";
 
 import { Conversations } from "./Conversations.ts";
 import { conversationDomain } from "./conversationDomain.ts";
-import { RECOVERED_COMMAND_PREFIX } from "./domain/ids.ts";
 import { tailOf } from "./domain/state.ts";
 import { makeEffectWorker } from "./outbox/EffectWorker.ts";
 import { OwnerDomains } from "./owners.ts";
@@ -127,14 +126,12 @@ export const bootEngine = (bootId: BootId) =>
     // Every sender of the previous process is gone: the receipts only such a sender could look up
     // again go before anything is loaded or told (this boot's own `Recovered` included).
     const registered = Option.getOrElse(yield* Effect.serviceOption(OwnerDomains), () => []);
-    const processPrefixes = [
-      RECOVERED_COMMAND_PREFIX,
-      ...[conversationDomain, ...registered].flatMap((domain) => domain.processCommandPrefixes),
-    ];
     const receiptsAt = yield* Clock.currentTimeMillis;
     yield* sql`
       DELETE FROM engine_receipt WHERE ${sql.or(
-        processPrefixes.map((prefix) => sql`substr(command_id, 1, ${prefix.length}) = ${prefix}`),
+        conversations.processPrefixes.map(
+          (prefix) => sql`substr(command_id, 1, ${prefix.length}) = ${prefix}`,
+        ),
       )}
     `.pipe(Effect.mapError((cause) => new EngineStoreError({ operation: "boot", cause })));
     const planAt = yield* Clock.currentTimeMillis;

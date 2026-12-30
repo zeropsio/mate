@@ -32,6 +32,7 @@ const unservedWire: EngineWireShape = {
   readRun: refused,
   readDetail: refused,
   receipt: refused,
+  settle: refused,
   recordPageHeight: refused,
   send: refused,
   stop: refused,

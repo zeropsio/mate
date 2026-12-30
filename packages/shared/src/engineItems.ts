@@ -5,6 +5,25 @@
  * Pure: no I/O.
  */
 
+import type { EngineSendInput } from "@t3tools/contracts";
+import { usageDigest as digest } from "./agentUsage.ts";
+
+/** Send and Steer name the same message before the server claims its uploads. */
+export const messageKey = ({
+  text,
+  attachments,
+  about,
+}: Pick<EngineSendInput, "text" | "attachments" | "about">) =>
+  digest([
+    text,
+    (attachments ?? []).map((file) => [
+      file.type,
+      file.id,
+      file.type === "image" ? (file.sourceAttachmentId ?? null) : null,
+    ]),
+    about ?? null,
+  ]);
+
 const RESENT = "#next";
 
 /**

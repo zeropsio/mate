@@ -36,12 +36,15 @@ class EngineDecideFailed extends Schema.TaggedError<EngineDecideFailed>()("Engin
   cause: Schema.Defect(),
 }) {}
 
-export type Accepted = Extract<CommandResult, { _tag: "Accepted" }>;
+export type Accepted = Extract<CommandResult, { _tag: "Accepted" }> & {
+  readonly duplicate: boolean;
+};
+type Reply = { readonly result: CommandResult; readonly duplicate: boolean };
 export type StepFailure = EngineStoreError | EngineDecideFailed;
 
 interface Mail<C> {
   readonly envelope: OwnerEnvelope<C>;
-  readonly reply: Deferred.Deferred<CommandResult, StepFailure>;
+  readonly reply: Deferred.Deferred<Reply, StepFailure>;
 }
 
 /** An owner's actor: its one writer. */
@@ -137,7 +140,7 @@ export const makeOwnerActor = Effect.fn("makeOwnerActor")(function* <
     }
     if (committed.outboxChanged) yield* signals.effects.ring;
     if (committed.wakesChanged) yield* signals.wakes.ring;
-    return committed.result;
+    return { result: committed.result, duplicate: committed.duplicate };
   });
 
   yield* Queue.take(mailbox).pipe(
@@ -156,7 +159,7 @@ export const makeOwnerActor = Effect.fn("makeOwnerActor")(function* <
 
   const submit = (envelope: OwnerEnvelope<C>) =>
     Effect.gen(function* () {
-      const reply = yield* Deferred.make<CommandResult, StepFailure>();
+      const reply = yield* Deferred.make<Reply, StepFailure>();
       yield* Queue.offer(mailbox, { envelope, reply });
       return yield* Deferred.await(reply);
     });
@@ -165,13 +168,13 @@ export const makeOwnerActor = Effect.fn("makeOwnerActor")(function* <
     conversationId,
     ask: (envelope) =>
       submit(envelope).pipe(
-        Effect.flatMap((result) =>
+        Effect.flatMap(({ result, duplicate }) =>
           result._tag === "Accepted"
-            ? Effect.succeed(result)
+            ? Effect.succeed({ ...result, duplicate })
             : Effect.fail(new CommandRejected({ rejection: result.rejection })),
         ),
       ),
-    tell: submit,
+    tell: (envelope) => submit(envelope).pipe(Effect.map(({ result }) => result)),
     subscribe: PubSub.subscribe(published),
     state: Ref.get(state),
     afterCommit: Effect.suspend(() => receipt),

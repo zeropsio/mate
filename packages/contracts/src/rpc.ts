@@ -21,6 +21,8 @@ import {
   EngineReadRunInput,
   EngineReceiptInput,
   EngineReceiptResult,
+  EngineSettleInput,
+  EngineSettleResult,
   EngineRowsFrame,
   EngineSendInput,
   EngineSteerInput,
@@ -390,6 +392,7 @@ export const WS_METHODS = {
   engineReadRun: "engine.readRun",
   engineReadDetail: "engine.readDetail",
   engineReceipt: "engine.receipt",
+  engineSettle: "engine.settle",
   engineRecordPageHeight: "engine.recordPageHeight",
   engineSend: "engine.send",
   engineStop: "engine.stop",
@@ -1460,6 +1463,12 @@ const WsEngineReceiptRpc = Rpc.make(WS_METHODS.engineReceipt, {
   error: Schema.Union([EngineWireError, EnvironmentAuthorizationError]),
 });
 
+const WsEngineSettleRpc = Rpc.make(WS_METHODS.engineSettle, {
+  payload: EngineSettleInput,
+  success: EngineSettleResult,
+  error: Schema.Union([EngineWireError, EnvironmentAuthorizationError]),
+});
+
 const WsEngineSendRpc = Rpc.make(WS_METHODS.engineSend, {
   payload: EngineSendInput,
   success: EngineCallResult,
@@ -1659,6 +1668,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsEngineReadDetailRpc,
   WsEngineRecordPageHeightRpc,
   WsEngineReceiptRpc,
+  WsEngineSettleRpc,
   WsEngineSendRpc,
   WsEngineStopRpc,
   WsEngineContinueRpc,

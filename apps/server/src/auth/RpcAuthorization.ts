@@ -287,6 +287,7 @@ const RPC_ACCESS = {
   // it writes to the Mate's conversation store.
   [WS_METHODS.engineRecordPageHeight]: { scope: AuthOrchestrationReadScope, door: "operate" },
   [WS_METHODS.engineReceipt]: { scope: AuthOrchestrationReadScope, door: "read" },
+  [WS_METHODS.engineSettle]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.engineSend]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.engineStop]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.engineContinue]: { scope: AuthOrchestrationOperateScope, door: "operate" },

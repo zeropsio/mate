@@ -2331,6 +2331,8 @@ export type RotateSession = typeof RotateSession.Type;
 const rejectionReasons = [
   "archived",
   "empty-message",
+  "other-words",
+  "never-arrived",
   "unknown-run",
   "run-ended",
   "run-not-running",

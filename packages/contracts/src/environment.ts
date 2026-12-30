@@ -77,6 +77,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       on older servers, which refuse it, so a client asks none there. */
   wordsBack: Schema.optionalKey(Schema.Boolean),
   sendInto: Schema.optionalKey(Schema.Boolean),
+  settle: Schema.optionalKey(Schema.Boolean),
   /** Server's settings write takes `keybindings` (shortcuts to remove and one to set) and writes
       them in the same request. Absent on older servers, which drop them, so a client writes the
       shortcuts after the settings, as requests of their own. */

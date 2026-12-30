@@ -989,12 +989,6 @@ export const makeRecords = Effect.gen(function* () {
         JOIN engine_event e ON e.conversation_id = ${conversation} AND e.seq = stood.opened_seq
         ORDER BY stood.rev, stood.opened_seq
       `,
-    /** The stored receipt of a command; none while it is unsettled or was never taken. */
-    receipt: (conversation: ConversationId, commandId: string) =>
-      sql<{ readonly result_json: string | null }>`
-        SELECT result_json FROM engine_receipt
-        WHERE conversation_id = ${conversation} AND command_id = ${commandId}
-      `.pipe(Effect.map((rows) => rows[0]?.result_json ?? null)),
   };
 });
 

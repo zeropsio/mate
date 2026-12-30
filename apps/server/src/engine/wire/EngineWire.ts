@@ -25,7 +25,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
-  CommandResult,
+  type EngineSettleInput,
+  type EngineSettleResult,
   ConversationHeader,
   ENGINE_WIRE_BUDGETS,
   EngineWireError,
@@ -69,6 +70,8 @@ import {
   type Principal,
 } from "@t3tools/contracts";
 
+import { messageKey } from "@t3tools/shared/engineItems";
+import { agentRequestKey, commandKey, messageRequestKey, receiptsOf } from "../store/receipts.ts";
 import { ProviderService } from "../../provider/Services/ProviderService.ts";
 import { standsOf } from "../read/stands.ts";
 import { atHead } from "../read/atHead.ts";
@@ -142,6 +145,10 @@ export interface EngineWireShape {
   readonly readDetail: (
     input: EngineReadDetailInput,
   ) => Effect.Effect<EngineDetail, EngineWireError>;
+  readonly settle: (
+    input: EngineSettleInput,
+    caller: WireCaller,
+  ) => Effect.Effect<EngineSettleResult, EngineWireError>;
   readonly receipt: (
     input: EngineReceiptInput,
   ) => Effect.Effect<EngineReceiptResult, EngineWireError>;
@@ -294,7 +301,7 @@ const unfitContext = (input: {
       )
     : Effect.void;
 
-const decodeResult = Schema.decodeUnknownEffect(Schema.fromJsonString(CommandResult));
+const person = (caller: WireCaller): Principal => ({ kind: "person", subject: caller.subject });
 
 /**
  * Where a person's send came from, as the person item keeps it (`ItemFrom`): a task they took from
@@ -1158,13 +1165,14 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       }).pipe(Effect.catch(wireError(UNREADABLE)));
     };
 
+    const receipts = receiptsOf(sql);
     const receipt: EngineWireShape["receipt"] = (input) => {
       const refused = protocolRefusal(input.protocol);
       if (refused !== undefined) return Effect.succeed({ _tag: "Unserved", unserved: refused });
       return Effect.gen(function* () {
-        const stored = yield* records.receipt(input.conversationId, input.commandId);
+        const stored = yield* receipts.read(input);
         if (stored === null) return { _tag: "None" } as const;
-        return { _tag: "Found", result: yield* decodeResult(stored) } as const;
+        return { _tag: "Found", result: stored } as const;
       }).pipe(Effect.catch(wireError(UNREADABLE)));
     };
 
@@ -1181,25 +1189,127 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
         );
     };
 
-    /** A person's command, under the client's id: the receipt, a refusal by the engine's rules. */
+    const refusal = ({ protocol, conversationId, commandId }: EngineReceiptInput) => {
+      const refused = protocolRefusal(protocol);
+      if (refused !== undefined) return { _tag: "Unserved", unserved: refused } as const;
+      if (conversations.kindOf(conversationId) !== "conversation")
+        return { _tag: "Rejected", rejection: { reason: "not-a-conversation" } } as const;
+      if (conversations.processPrefixes.some((prefix) => commandId.startsWith(prefix)))
+        return {
+          _tag: "Rejected",
+          rejection: {
+            reason: "unknown",
+            detail: "This command id belongs to the engine. Send it again.",
+          },
+        } as const;
+      return undefined;
+    };
+
+    const close = (
+      input: EngineSettleInput,
+      caller: WireCaller,
+    ): Effect.Effect<EngineCallResult, EngineWireError> => {
+      const refused = refusal(input);
+      if (refused) return Effect.succeed(refused);
+      return receipts
+        .settle(
+          input,
+          input.messageKey === undefined
+            ? undefined
+            : messageRequestKey(person(caller), input.messageKey),
+        )
+        .pipe(Effect.catch(wireError(UNTAKEN)));
+    };
+
+    const settle: EngineWireShape["settle"] = (input, caller) =>
+      close(input, caller).pipe(
+        Effect.map((result): EngineSettleResult => {
+          if (result._tag === "Unserved") return result;
+          if (result._tag === "Accepted") return { _tag: "Settled", became: "done", result };
+          if (result.rejection.reason === "never-arrived")
+            return { _tag: "Settled", became: "never_arrived", result: null };
+          return { _tag: "Settled", became: "refused", result };
+        }),
+      );
+
     const command = (
-      protocol: number,
-      conversationId: ConversationId,
-      commandId: CommandId,
+      input: EngineReceiptInput,
       caller: WireCaller,
       body: Command,
+      requestKey?: string,
+      release?: Effect.Effect<void>,
     ): Effect.Effect<EngineCallResult, EngineWireError> => {
-      const refused = protocolRefusal(protocol);
-      if (refused !== undefined) return Effect.succeed({ _tag: "Unserved", unserved: refused });
-      const principal: Principal = { kind: "person", subject: caller.subject };
-      return conversations.ask({ commandId, conversationId, principal, command: body }).pipe(
-        Effect.map((accepted): EngineCallResult => accepted),
-        Effect.catchTags({
-          CommandRejected: (rejected) =>
-            Effect.succeed<EngineCallResult>({ _tag: "Rejected", rejection: rejected.rejection }),
-        }),
-        Effect.catch(wireError(UNTAKEN)),
+      const refused = refusal(input);
+      if (refused) return Effect.succeed(refused);
+      const { commandId, conversationId } = input;
+      return conversations
+        .ask({
+          commandId,
+          conversationId,
+          principal: person(caller),
+          command: body,
+          ...(requestKey === undefined ? {} : { requestKey }),
+        })
+        .pipe(
+          // An interrupted caller cannot know whether the mailbox committed its copies.
+          Effect.onExit((exit) => {
+            if (!release) return Effect.void;
+            if (Exit.isSuccess(exit)) {
+              const { duplicate } = exit.value;
+              return !duplicate ? Effect.void : release;
+            }
+            return Cause.hasInterrupts(exit.cause) ? Effect.void : release;
+          }),
+          Effect.map(({ duplicate: _, ...accepted }): EngineCallResult => accepted),
+          Effect.catchTags({
+            CommandRejected: (rejected) =>
+              Effect.succeed<EngineCallResult>({ _tag: "Rejected", rejection: rejected.rejection }),
+          }),
+          Effect.catch(wireError(UNTAKEN)),
+        );
+    };
+
+    const beforePreparation = (
+      input: EngineReceiptInput,
+      key: string,
+      prepare: () => Effect.Effect<EngineCallResult, EngineWireError>,
+    ) => {
+      const refused = refusal(input);
+      if (refused) return Effect.succeed(refused);
+      return receipts.read(input, key).pipe(
+        Effect.catch(wireError(UNREADABLE)),
+        Effect.flatMap((stored) => (stored === null ? prepare() : Effect.succeed(stored))),
       );
+    };
+
+    const withAgent = (
+      input: EngineReceiptInput,
+      caller: WireCaller,
+      act: "ChooseAgent" | "Continue",
+      asked: NonNullable<EngineContinueInput["on"]>,
+    ) => {
+      const key = agentRequestKey(person(caller), act, asked);
+      return beforePreparation(input, key, () =>
+        Effect.gen(function* () {
+          const on = yield* agentPick(input.conversationId, asked);
+          if (on._tag === "Rejected") return on;
+          return yield* command(
+            input,
+            caller,
+            act === "Continue" ? { _tag: act, on: on.pick } : { _tag: act, ...on.pick },
+            key,
+          );
+        }).pipe(Effect.catch(wireError(UNTAKEN))),
+      );
+    };
+
+    const withMessage = (
+      input: EngineSendInput | EngineSteerInput,
+      caller: WireCaller,
+      prepare: (key: string) => Effect.Effect<EngineCallResult, EngineWireError>,
+    ) => {
+      const key = messageRequestKey(person(caller), messageKey(input));
+      return beforePreparation(input, key, () => Effect.andThen(unfitContext(input), prepare(key)));
     };
 
     /**
@@ -1223,51 +1333,45 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
      * already answered returns its receipt and claims nothing again.
      */
     const withPictures = (
-      protocol: number,
-      conversationId: ConversationId,
-      commandId: CommandId,
+      input: EngineReceiptInput,
       caller: WireCaller,
       pictures: ReadonlyArray<ChatAttachment>,
       body: (claimed: ReadonlyArray<ChatAttachment>) => Command,
+      checkedKey?: string,
     ): Effect.Effect<EngineCallResult, EngineWireError> => {
       const claims = options.pictures;
-      if (claims === undefined || pictures.length === 0 || protocolRefusal(protocol) !== undefined)
-        return command(protocol, conversationId, commandId, caller, body(pictures));
-      return Effect.gen(function* () {
-        const stored = yield* records
-          .receipt(conversationId, commandId)
-          .pipe(Effect.catch(wireError(UNREADABLE)));
-        if (stored !== null)
-          return yield* decodeResult(stored).pipe(Effect.catch(wireError(UNREADABLE)));
-        const claimed = yield* claims.claim(conversationId, pictures).pipe(
-          Effect.map((held) => ({ held }) as const),
-          Effect.catchTags({
-            PicturesRefused: (refused) => Effect.succeed({ refused: refused.message } as const),
-          }),
-        );
-        if ("refused" in claimed)
-          return {
-            _tag: "Rejected",
-            rejection: { reason: "attachment-refused", detail: claimed.refused },
-          } satisfies EngineCallResult;
-        // A claim is let go only on the step's own word that it did not take the call: its
-        // refusal, or a failure. An interruption (the caller let go, the socket closed) says
-        // nothing of the step, which commits once it is in the conversation's mailbox: releasing
-        // then could delete the pictures of a message that is sent. A claim whose step never ran
-        // stays as orphan copies; nothing sweeps claimed copies (the stale-upload sweep reads
-        // pending uploads only).
-        return yield* command(protocol, conversationId, commandId, caller, body(claimed.held)).pipe(
-          Effect.onExit((exit) =>
-            Exit.isSuccess(exit)
-              ? exit.value._tag === "Accepted"
-                ? Effect.void
-                : claims.release(claimed.held)
-              : Cause.hasInterrupts(exit.cause)
-                ? Effect.void
-                : claims.release(claimed.held),
-          ),
-        );
-      });
+      if (claims === undefined || pictures.length === 0)
+        return command(input, caller, body(pictures), checkedKey);
+      const key = checkedKey ?? commandKey(person(caller), body(pictures));
+      const claim = () =>
+        Effect.gen(function* () {
+          const claimed = yield* claims.claim(input.conversationId, pictures).pipe(
+            Effect.map((held) => ({ held }) as const),
+            Effect.catchTags({
+              PicturesRefused: (refused) => Effect.succeed({ refused: refused.message } as const),
+            }),
+          );
+          if ("refused" in claimed) {
+            const stored = yield* receipts
+              .read(input, key)
+              .pipe(Effect.catch(wireError(UNREADABLE)));
+            return (
+              stored ??
+              ({
+                _tag: "Rejected",
+                rejection: { reason: "attachment-refused", detail: claimed.refused },
+              } satisfies EngineCallResult)
+            );
+          }
+          return yield* command(
+            input,
+            caller,
+            body(claimed.held),
+            key,
+            claims.release(claimed.held),
+          );
+        });
+      return checkedKey === undefined ? beforePreparation(input, key, claim) : claim();
     };
 
     return {
@@ -1279,25 +1383,23 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       readDetail,
       recordPageHeight,
       receipt,
+      settle,
       send: (input, caller) =>
         // A crewmate's chat takes a person's message through its crew (`zerops.crew.command`),
         // which routes it to the crewmate's task; never straight into its conversation.
-        Effect.andThen(
-          unfitContext(input),
+        withMessage(input, caller, (key) =>
           conversations.state(input.conversationId).pipe(
             Effect.map((state) => state.agent?.profile.kind === "crewmate"),
             Effect.orElseSucceed(() => false),
             Effect.flatMap((crewmate) =>
-              crewmate && protocolRefusal(input.protocol) === undefined
+              crewmate
                 ? Effect.succeed<EngineCallResult>({
                     _tag: "Rejected",
                     rejection: { reason: "unknown", detail: CREWMATE_SENDS },
                   })
                 : withSettings(input.conversationId, input.settings, (settings) =>
                     withPictures(
-                      input.protocol,
-                      input.conversationId,
-                      input.commandId,
+                      input,
                       caller,
                       input.attachments ?? [],
                       (claimed) => ({
@@ -1322,50 +1424,41 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                         ...(input.continues === undefined ? {} : { continues: input.continues }),
                         from: sendFrom(input),
                       }),
+                      key,
                     ),
                   ),
             ),
           ),
         ),
       stop: (input, caller) =>
-        command(
-          input.protocol,
-          input.conversationId,
-          input.commandId,
-          caller,
-          input.work !== undefined
-            ? { _tag: "StopWork", itemId: input.work }
-            : input.withdraw === true && input.itemId !== undefined
-              ? { _tag: "TakeBack", itemId: input.itemId }
-              : input.withdraw === true && input.runId !== undefined
-                ? { _tag: "Withdraw", runId: input.runId }
-                : {
-                    _tag: "Stop",
-                    ...(input.runId === undefined ? {} : { runId: input.runId }),
-                    ...(input.expectTurnId === undefined
-                      ? {}
-                      : { expectTurnId: input.expectTurnId }),
-                    ...(input.waiting === undefined ? {} : { waiting: input.waiting }),
-                  },
-        ),
+        // Older pages withdraw the message id itself to close an unanswered send.
+        input.withdraw === true &&
+        input.work === undefined &&
+        input.itemId === undefined &&
+        input.runId === String(input.commandId)
+          ? close(input, caller)
+          : command(
+              input,
+              caller,
+              input.work !== undefined
+                ? { _tag: "StopWork", itemId: input.work }
+                : input.withdraw === true && input.itemId !== undefined
+                  ? { _tag: "TakeBack", itemId: input.itemId }
+                  : input.withdraw === true && input.runId !== undefined
+                    ? { _tag: "Withdraw", runId: input.runId }
+                    : {
+                        _tag: "Stop",
+                        ...(input.runId === undefined ? {} : { runId: input.runId }),
+                        ...(input.expectTurnId === undefined
+                          ? {}
+                          : { expectTurnId: input.expectTurnId }),
+                        ...(input.waiting === undefined ? {} : { waiting: input.waiting }),
+                      },
+            ),
       continue: (input, caller) =>
-        Effect.gen(function* () {
-          if (input.on === undefined) {
-            return yield* command(input.protocol, input.conversationId, input.commandId, caller, {
-              _tag: "Continue",
-            });
-          }
-          const refused = protocolRefusal(input.protocol);
-          if (refused !== undefined) {
-            return { _tag: "Unserved", unserved: refused } satisfies EngineCallResult;
-          }
-          const on = yield* agentPick(input.conversationId, input.on);
-          if (on._tag === "Rejected") return on;
-          return yield* command(input.protocol, input.conversationId, input.commandId, caller, {
-            _tag: "Continue",
-            on: on.pick,
-          });
-        }).pipe(Effect.catch(wireError(UNTAKEN))),
+        input.on === undefined
+          ? command(input, caller, { _tag: "Continue" })
+          : withAgent(input, caller, "Continue", input.on),
       answer: (input, caller) => {
         const answer = input.answer;
         if (answer.kind === "unknown" && protocolRefusal(input.protocol) === undefined) {
@@ -1382,9 +1475,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
           answer.kind === "input" ? (answer.attachmentsByQuestionId ?? {}) : {},
         );
         return withPictures(
-          input.protocol,
-          input.conversationId,
-          input.commandId,
+          input,
           caller,
           byQuestion.flatMap(([, pictures]) => pictures),
           (claimed) => {
@@ -1453,19 +1544,16 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
         );
       },
       dismiss: (input, caller) =>
-        command(input.protocol, input.conversationId, input.commandId, caller, {
+        command(input, caller, {
           _tag: "Dismiss",
           requestId: input.requestId,
         }),
       // Pictures are claimed into the asset store as a send's are, before the engine is told.
       steer: (input, caller) =>
-        Effect.andThen(
-          unfitContext(input),
+        withMessage(input, caller, (key) =>
           withSettings(input.conversationId, input.settings, (settings) =>
             withPictures(
-              input.protocol,
-              input.conversationId,
-              input.commandId,
+              input,
               caller,
               input.attachments ?? [],
               (claimed) => ({
@@ -1486,26 +1574,27 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                 ...(input.forBoard === true ? { board: true as const } : {}),
                 ...(input.fromCall === true ? { call: true as const } : {}),
               }),
+              key,
             ),
           ),
         ),
       switchModel: (input, caller) =>
-        command(input.protocol, input.conversationId, input.commandId, caller, {
+        command(input, caller, {
           _tag: "SwitchModel",
           model: input.model,
           ...(input.options === undefined ? {} : { options: input.options }),
         }),
       setArchived: (input, caller) =>
-        command(input.protocol, input.conversationId, input.commandId, caller, {
+        command(input, caller, {
           _tag: input.archived ? "Archive" : "Unarchive",
         }),
       setRuntimeMode: (input, caller) =>
-        command(input.protocol, input.conversationId, input.commandId, caller, {
+        command(input, caller, {
           _tag: "SetRuntimeMode",
           runtimeMode: input.runtimeMode,
         }),
       prepareSession: (input, caller) =>
-        command(input.protocol, input.conversationId, input.commandId, caller, {
+        command(input, caller, {
           _tag: "PrepareSession",
         }).pipe(
           Effect.tap((answer) =>
@@ -1514,19 +1603,6 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
               : Effect.void,
           ),
         ),
-      // The instance names its driver, and whether its sessions resume the current agent's.
-      assignAgent: (input, caller) =>
-        Effect.gen(function* () {
-          const refused = protocolRefusal(input.protocol);
-          if (refused !== undefined) {
-            return { _tag: "Unserved", unserved: refused } satisfies EngineCallResult;
-          }
-          const on = yield* agentPick(input.conversationId, input);
-          if (on._tag === "Rejected") return on;
-          return yield* command(input.protocol, input.conversationId, input.commandId, caller, {
-            _tag: "ChooseAgent",
-            ...on.pick,
-          });
-        }).pipe(Effect.catch(wireError(UNTAKEN))),
+      assignAgent: (input, caller) => withAgent(input, caller, "ChooseAgent", input),
     } satisfies EngineWireShape;
   });

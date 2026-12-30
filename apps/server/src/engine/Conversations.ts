@@ -41,6 +41,7 @@ import {
 } from "./ConversationActor.ts";
 import { MateServing, TurnsAsked } from "./ports.ts";
 import type { Envelope } from "./domain/command.ts";
+import { RECOVERED_COMMAND_PREFIX } from "./domain/ids.ts";
 import { conversationDomain } from "./conversationDomain.ts";
 import { activeRun, closedByKey, runOfTurn, type ConversationState } from "./domain/state.ts";
 import {
@@ -128,6 +129,7 @@ export interface ConversationsShape {
    * nothing, so the boot leaves it to its first use.
    */
   readonly refolds: Effect.Effect<ReadonlyArray<OwnerFold>, EngineStoreError>;
+  readonly processPrefixes: readonly string[];
   /** The kind that owns an id; none when no registered kind does. */
   readonly kindOf: (owner: ConversationId) => OwnerKind | undefined;
   /** A registered kind's typed door: its own commands, state and events. */
@@ -496,6 +498,10 @@ const makeConversations = Effect.fn("makeConversations")(function* (
       Effect.provideService(SqlClient.SqlClient, sql),
       Effect.mapError((cause) => new EngineStoreError({ operation: "refolds", cause })),
     ),
+    processPrefixes: [
+      RECOVERED_COMMAND_PREFIX,
+      ...[conversationDomain, ...registered].flatMap((domain) => domain.processCommandPrefixes),
+    ],
     kindOf: (owner) => domainOf(owner)?.kind,
     owner: (domain) => handleFor(domain as AnyDomain),
   });

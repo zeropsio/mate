@@ -7,6 +7,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
+  CommandId,
+  RunId,
+  ChatImageAttachment,
   ConversationAgent,
   ConversationId,
   effectId,
@@ -50,6 +53,7 @@ import {
   ownersToFold,
   snapshotKey,
 } from "./EngineStore.ts";
+import { makeEngineWorld, mate } from "../testing/pump/engineWorld.ts";
 import { prefold } from "./prefold.ts";
 import Migration0018 from "./Migrations/0018_EngineSnapshot.ts";
 import * as NodeSqliteClient from "../../persistence/NodeSqliteClient.ts";
@@ -391,22 +395,175 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/store/EngineStore.ts | if (reserved.length === 0) { → if (reserved.length < 0) {
+// witness: apps/server/src/engine/store/receipts.ts | stored.request_key !== requestKey → false
 it.effect(
-  "ES-IDCLOSED: A withdraw of no run under a message's id closes that id, and the message coming after it is refused and writes nothing; breaks: a message still on its way when its person sent its words again reached the agent twice",
+  "ES-WORDS: Only the same person repeating the same message gets its receipt, even if the route, settings or agent notes change",
   () =>
     Effect.gen(function* () {
       const store = yield* makeEngineStore();
-      const closing = envelope({ _tag: "Withdraw", runId: r(9) }, { id: "client-7" });
-      const late = envelope(send("once"), { id: "client-7" });
-      const closed = yield* drive(store, initialState(conversation), [closing]);
+      const picture = ChatImageAttachment.make({
+        type: "image",
+        id: "upload",
+        name: "screen.png",
+        mimeType: "image/png",
+        sizeBytes: 30,
+      });
+      const about = { kind: "change", number: 1, appId: "app" } as const;
+      const message = {
+        _tag: "Send",
+        text: "ship",
+        into: "auto",
+        from: { kind: "aimed", about },
+        attachments: [picture],
+      } as const;
+      const first = envelope(message);
+      const { state, last } = yield* drive(store, initialState(conversation), [first]);
+      expect(last?.result._tag).toBe("Accepted");
       const before = yield* counts;
-      const arrived = yield* drive(store, closed.state, [late]);
-      expect({ result: arrived.last?.result, rows: yield* counts }).toEqual({
-        result: { _tag: "Rejected", rejection: { reason: "unknown-run" } },
-        rows: before,
+      const repeat = (command: Command, principal = first.principal) =>
+        drive(store, state, [{ ...first, command, principal }]).pipe(
+          Effect.map((step) => step.last?.result),
+        );
+      const conflict = { _tag: "Rejected", rejection: { reason: "other-words" } };
+      expect(yield* repeat(message, { kind: "person", subject: "other" })).toMatchObject(conflict);
+      for (const changed of [
+        { _tag: "Archive" },
+        { ...message, text: "ship " },
+        { ...message, from: { kind: "aimed", about: { ...about, number: 2 } } },
+        { ...message, attachments: [{ ...picture, id: "replacement" }] },
+        { ...message, attachments: [{ ...picture, sourceAttachmentId: "original" }] },
+      ] satisfies Command[])
+        expect(yield* repeat(changed)).toMatchObject(conflict);
+      expect(
+        yield* repeat({
+          ...message,
+          into: "queue",
+          context: ["new"],
+          settings: { runtimeMode: "full-access" },
+        }),
+      ).toEqual(last?.result);
+      expect(
+        yield* repeat({
+          _tag: "Steer",
+          runId: r(8),
+          text: "ship",
+          attachments: [picture],
+          about: { appId: "app", number: 1, kind: "change" },
+        }),
+      ).toEqual(last?.result);
+      expect(yield* counts).toEqual(before);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/store/receipts.ts | stored.request_key !== null → true
+it.effect(
+  "ES-OLDKEY: Old receipts still answer by id, a crew delivery repeats once, and equal messages with separate ids both arrive",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const old = envelope(send("first"));
+      const first = yield* drive(store, initialState(conversation), [old]);
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`UPDATE engine_receipt SET request_key = NULL WHERE command_id = ${old.commandId}`;
+      const again = yield* drive(store, first.state, [{ ...old, command: send("edited") }]);
+      expect(again.last?.result).toEqual(first.last?.result);
+      const second = yield* drive(store, first.state, [send("first")]);
+      expect(second.last?.result).toMatchObject({ _tag: "Accepted", runId: r(2) });
+      const withdraw = envelope({ _tag: "Withdraw", runId: r(2) });
+      const withdrawn = yield* drive(store, second.state, [withdraw]);
+      expect(withdrawn.last?.result._tag).toBe("Accepted");
+      expect(
+        (yield* drive(store, withdrawn.state, [
+          { ...withdraw, command: { _tag: "Withdraw", runId: r(1) } },
+        ])).last?.result,
+      ).toMatchObject({ rejection: { reason: "other-words" } });
+      const delivery = envelope(send("work"), { by: { kind: "crew", startedBy: "author" } });
+      const crew = yield* drive(store, withdrawn.state, [delivery]);
+      expect(crew.last?.result._tag).toBe("Accepted");
+      const repeated = yield* drive(store, crew.state, [delivery]);
+      expect(repeated.last).toMatchObject({
+        result: crew.last?.result,
+        duplicate: true,
+        events: [],
       });
     }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/store/receipts.ts | ON CONFLICT DO NOTHING → ON CONFLICT DO UPDATE SET result_json = excluded.result_json
+it.effect(
+  "ES-IDCLOSED: Settlement or a withdraw of no run closes the message id across boot unless the message already arrived",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "claudeAgent" });
+      yield* world.boot;
+      const caller = { subject: "author", environmentId: "env", epoch: 1 };
+      const input = (id: string) => ({
+        conversationId: mate,
+        commandId: CommandId.make(id),
+        protocol: 1,
+        text: "ship",
+      });
+      const late = input("late");
+      const early = input("early");
+      const wire = (yield* world.engine).wire;
+      const pending = envelope(send(late.text), {
+        id: late.commandId,
+        conversation: mate,
+        by: { kind: "person", subject: caller.subject },
+      });
+      const state = initialState(mate);
+      const held = { state, envelope: pending, decision: decide(state, pending, T0), now: T0 };
+      expect(held.decision._tag).toBe("Accept");
+      expect(yield* wire.receipt(late)).toEqual({ _tag: "None" });
+      expect(yield* wire.settle(late, caller)).toEqual({
+        _tag: "Settled",
+        became: "never_arrived",
+        result: null,
+      });
+      const won = yield* wire.send(early, caller);
+      expect(won._tag).toBe("Accepted");
+      const legacy = (id: string) => ({
+        ...input(id),
+        withdraw: true as const,
+        runId: RunId.make(id),
+      });
+      expect(yield* wire.stop(legacy("early"), caller)).toEqual(won);
+      expect(yield* wire.stop(legacy("late#next"), caller)).toMatchObject({
+        rejection: { reason: "never-arrived" },
+      });
+      yield* world.kill;
+      yield* world.boot;
+      const restarted = (yield* world.engine).wire;
+      const store = yield* world.within(makeEngineStore());
+      expect(yield* store.commit(held)).toMatchObject({
+        duplicate: true,
+        events: [],
+        result: { rejection: { reason: "never-arrived" } },
+      });
+      for (const id of ["late", "late#next"]) {
+        expect(yield* restarted.send(input(id), caller)).toMatchObject({
+          rejection: { reason: "never-arrived" },
+        });
+      }
+      const messageKey = "b3b42cc1c3d91d96dcacf330fbee6e3b84915e63a9ba1322bcdbb55d8de1f30a";
+      expect(
+        yield* restarted.settle({ ...early, messageKey: "0".repeat(64) }, caller),
+      ).toMatchObject({ became: "refused", result: { rejection: { reason: "other-words" } } });
+      expect(
+        yield* restarted.settle({ ...early, messageKey }, { ...caller, subject: "other" }),
+      ).toMatchObject({ became: "refused", result: { rejection: { reason: "other-words" } } });
+      expect(yield* restarted.settle({ ...early, messageKey }, caller)).toEqual({
+        _tag: "Settled",
+        became: "done",
+        result: won,
+      });
+      for (const id of ["recover:reserved", "signals:reserved"]) {
+        expect(yield* restarted.settle(input(id), caller)).toMatchObject({ became: "refused" });
+        expect(yield* restarted.send(input(id), caller)).toMatchObject({ _tag: "Rejected" });
+        expect(yield* restarted.receipt(input(id))).toEqual({ _tag: "None" });
+      }
+      expect(yield* world.runs).toHaveLength(1);
+    }),
 );
 
 // witness: apps/server/src/engine/store/EngineStore.ts | seq: head + index + 1, → seq: head + index + 2,
