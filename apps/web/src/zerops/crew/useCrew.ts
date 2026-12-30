@@ -627,9 +627,7 @@ const NO_CREWS_HELD = Atom.make((): ReadonlyMap<string, MateCrewsHeld> => new Ma
  * The crews of each Mate in `projectIds` whose HQ overview says it has one, each from its own feed
  * (`useCrewsOfMate`), by project. Only those Mates' environments are held, while this is shown.
  */
-export function useMateCrewsHeld(
-  projectIds: ReadonlyArray<string>,
-): ReadonlyMap<string, MateCrewsHeld> {
+export function useMateCrewsHeld(projectIds: ReadonlyArray<string>) {
   const overviews = useMateCrews(projectIds);
   const scope = JSON.stringify(
     [...overviews].flatMap(([projectId, { crew, environmentId }]) =>
@@ -660,5 +658,5 @@ export function useMateCrewsHeld(
       for (const release of releases) release();
     };
   }, [environments, sources]);
-  return useAtomValue(crews);
+  return { overviews, held: useAtomValue(crews) };
 }

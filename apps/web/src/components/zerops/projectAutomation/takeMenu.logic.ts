@@ -87,7 +87,7 @@ export function takeMenu(input: {
   readonly working: (projectId: string) => boolean;
   /** Whether Zerops lists a Mate stopped (`matesStopped`). */
   readonly stopped: (projectId: string) => boolean;
-  /** Each Mate's made crews, in their order; absent: none known. */
+  /** An empty list confirms that the Mate has no crews. An absent list is still unread. */
   readonly crewsOf: (projectId: string) => ReadonlyArray<TakeCrew> | undefined;
 }): TakeMenu {
   const listed = input.takeInto.map((projectId) => {
@@ -98,12 +98,12 @@ export function takeMenu(input: {
       face: input.faceOf(projectId),
       busy: input.working(projectId),
       off: stopped ? MATE_STOP_WORDS.stopped : null,
-      crews: stopped ? [] : (input.crewsOf(projectId) ?? []),
+      crews: stopped ? [] : input.crewsOf(projectId),
     };
   });
   const mates = listed.map((mate) => ({
     ...mate,
-    crews: mate.crews.map((crew) => ({
+    crews: (mate.crews ?? []).map((crew) => ({
       crewId: crew.crewId,
       name: crew.name,
       start: { _tag: "start" as const, ...crewStartOptions(crew.meter, crew.hasLead) },
@@ -111,7 +111,12 @@ export function takeMenu(input: {
     })),
   }));
   const [only] = mates;
-  if (mates.length === 1 && only !== undefined && only.off === null && only.crews.length === 0)
+  if (
+    mates.length === 1 &&
+    only !== undefined &&
+    only.off === null &&
+    listed[0]?.crews?.length === 0
+  )
     return { kind: "press", mate: only };
   return { kind: "menu", mates };
 }

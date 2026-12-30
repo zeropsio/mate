@@ -41,51 +41,49 @@ export interface TakeCrew {
   readonly hasLead: boolean;
 }
 
-/** The crews of each Mate in `projectIds` that HQ says has one, by project. */
 export function useBoardTakeCrews(
   projectIds: ReadonlyArray<string>,
 ): ReadonlyMap<string, ReadonlyArray<TakeCrew>> {
-  const held = useMateCrewsHeld(projectIds);
+  const { held, overviews } = useMateCrewsHeld(projectIds);
   const configs = useServerConfigs();
-  return useMemo(
-    () =>
-      new Map(
-        [...held].map(([projectId, { environmentId, crews }]) => [
-          projectId,
-          crews.flatMap(({ crewId, crew }): ReadonlyArray<TakeCrew> => {
-            const { snapshot } = crew;
-            if (snapshot === null || snapshot.status !== "applied" || snapshot.crew === null)
-              return [];
-            const meter = crewMetered(
-              snapshot.crewmates.map((row) => row.login.id),
-              configs.get(environmentId)?.providers,
-            );
-            return [
-              {
-                crewId,
-                name: snapshot.crew.name,
-                line: crewTabLine({
-                  mode: "shown",
-                  seats: snapshot.crewmates,
-                  atWork: crewRunActive(snapshot.run) || snapshot.starting !== undefined,
-                  upNext:
-                    snapshot.upNext === undefined ? undefined : (snapshot.upNext.task ?? null),
-                  copies: crewCopies(snapshot.crewmates),
-                  crewId,
-                  needs: snapshot.attention,
-                  crewmates: snapshot.crewmates,
-                }),
-                current: crew.current,
-                held: snapshot.landing?.refusal ?? null,
-                meter,
-                hasLead: snapshot.crewmates.some((row) => row.kind === "lead"),
-              },
-            ];
-          }),
-        ]),
-      ),
-    [configs, held],
-  );
+  return useMemo(() => {
+    const result = new Map<string, ReadonlyArray<TakeCrew>>();
+    for (const [projectId, { status }] of overviews) {
+      if (status === "off" || status === "none") result.set(projectId, []);
+    }
+    for (const [projectId, { environmentId, crews }] of held) {
+      const listed = crews.flatMap(({ crewId, crew }): ReadonlyArray<TakeCrew> => {
+        const { snapshot } = crew;
+        if (snapshot === null || snapshot.status !== "applied" || snapshot.crew === null) return [];
+        const meter = crewMetered(
+          snapshot.crewmates.map((row) => row.login.id),
+          configs.get(environmentId)?.providers,
+        );
+        return [
+          {
+            crewId,
+            name: snapshot.crew.name,
+            line: crewTabLine({
+              mode: "shown",
+              seats: snapshot.crewmates,
+              atWork: crewRunActive(snapshot.run) || snapshot.starting !== undefined,
+              upNext: snapshot.upNext === undefined ? undefined : (snapshot.upNext.task ?? null),
+              copies: crewCopies(snapshot.crewmates),
+              crewId,
+              needs: snapshot.attention,
+              crewmates: snapshot.crewmates,
+            }),
+            current: crew.current,
+            held: snapshot.landing?.refusal ?? null,
+            meter,
+            hasLead: snapshot.crewmates.some((row) => row.kind === "lead"),
+          },
+        ];
+      });
+      if (listed.length > 0) result.set(projectId, listed);
+    }
+    return result;
+  }, [configs, held, overviews]);
 }
 
 /**
@@ -98,7 +96,7 @@ export function useCrewOnTask(
   readonly id: string;
   readonly holder: { readonly projectId: string } | null;
 }) => CrewOnTask | null {
-  const held = useMateCrewsHeld(projectIds);
+  const { held } = useMateCrewsHeld(projectIds);
   return useMemo(() => crewOnTaskOf(held), [held]);
 }
 
@@ -115,7 +113,7 @@ export function useCrewOnTaskSheet(task: {
 }): CrewOnTaskSheetHeld | null {
   const projectId = task.holder?.projectId ?? null;
   const projectIds = useMemo(() => (projectId === null ? [] : [projectId]), [projectId]);
-  const held = useMateCrewsHeld(projectIds);
+  const { held } = useMateCrewsHeld(projectIds);
   return useMemo(() => {
     const mate = projectId === null ? undefined : held.get(projectId);
     if (mate === undefined) return null;

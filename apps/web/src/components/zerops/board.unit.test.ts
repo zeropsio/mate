@@ -1504,7 +1504,21 @@ it("MN-TAKESTOPPED: Take lists a stopped Mate of the reader's off, with Stopped 
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |       crews: stopped ? [] : (input.crewsOf(projectId) ?? []), →       crews: stopped ? [] : (input.crewsOf(projectId) ?? []).filter((crew) => offOf(crew) === null),
+// witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |     listed[0]?.crews?.length === 0 →     (listed[0]?.crews?.length ?? 0) === 0
+it("MN-TAKEREADING: Take opens the menu until the only running Mate confirms it has no crews; breaks: an early press assigns the task before the reader can choose a crew", () => {
+  const kind = (crews: ReadonlyArray<TakeCrew> | undefined) =>
+    takeMenu({
+      takeInto: ["only"],
+      mateName: (projectId) => projectId,
+      faceOf: () => undefined,
+      working: () => false,
+      stopped: () => false,
+      crewsOf: () => crews,
+    }).kind;
+  expect([kind(undefined), kind([])]).toEqual(["menu", "press"]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |       crews: stopped ? [] : input.crewsOf(projectId), →       crews: stopped ? [] : input.crewsOf(projectId)?.filter((crew) => offOf(crew) === null),
 it("MN505: A Backlog task's Take lists under each of the reader's Mates every crew it has, those that cannot be given a task now (no lead, at work, up next, setting up, unread, or a start the Mate would refuse) listed off, and is a plain press only for one Mate with no crew at all; breaks: one Mate's Take is a plain press or a menu by what its crews are doing, or offers a crew whose work would land outside main", () => {
   const crew = (
     crewId: string,
@@ -1541,6 +1555,7 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates every cr
       crew("held", free, { held: "appdev is on Draft #3" }),
     ],
     quill: [crew("busy", { kind: "work" })],
+    moss: [],
   };
   const menuOf = (takeInto: ReadonlyArray<string>) => {
     const menu = takeMenu({
