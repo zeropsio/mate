@@ -627,7 +627,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (yield* crewTake(main.conversationId, person)) return → if (false) return
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (yield* Effect.uninterruptible(crewTake(main.conversationId, person))) → if (false)
 it.effect(
   "RH-TAKE-CREW: A taken task whose Take names a crew goes to that crew as the owner, from the main conversation, and starts no turn there; one the crew refused is the main conversation's own; breaks: a Board Take onto a crew also runs the task in the main conversation, or a refused crew leaves the taken task with nobody on it",
   () =>
