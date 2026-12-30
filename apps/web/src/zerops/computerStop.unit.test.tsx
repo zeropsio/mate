@@ -1,11 +1,34 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vite-plus/test";
 
+import { Switch } from "~/components/ui/switch";
 import type { ComputerActed } from "~/components/zerops/computer.logic";
-import { ComputerActivity } from "~/components/zerops/ZeropsComputerDetail";
-import { one, renderBox } from "~/design/your-computer.fixtures";
+import { AppsRow, ComputerActivity } from "~/components/zerops/ZeropsComputerDetail";
+import { macBook, one, renderBox } from "~/design/your-computer.fixtures";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
+// witness: apps/web/src/components/zerops/ZeropsComputerDetail.tsx | {refused === undefined ? null : ( → {refused !== undefined ? null : (
+it("YC-APPSREFUSED: The apps switch keeps its reported state and shows why a change was refused until the next press", async () => {
+  const refused = "This computer is no longer connected.";
+  for (const apps of ["off", "on"] as const) {
+    let answer: ComputerActed = { took: true, refused };
+    let drawn!: ReactTestRenderer;
+    act(() => {
+      drawn = create(
+        <AppsRow onAct={() => Promise.resolve(answer)} one={one("mac", { ...macBook, apps })} />,
+      );
+    });
+    const toggle = () => drawn.root.findByType(Switch);
+    const press = () => act(async () => toggle().props.onCheckedChange(apps === "off"));
+    await press();
+    expect(toggle().props.checked).toBe(apps === "on");
+    expect(JSON.stringify(drawn.toJSON())).toContain(refused);
+    answer = { took: true };
+    await press();
+    expect(JSON.stringify(drawn.toJSON())).not.toContain(refused);
+  }
+});
 
 const run = { id: "r1", label: "Rendering", startedAt: 0 };
 

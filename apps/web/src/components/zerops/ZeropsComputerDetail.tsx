@@ -1073,12 +1073,11 @@ const YOUR_APPS =
 
 /** Seeing and using apps on a Mac: how it stands, what the system still wants, and the press for it. */
 export function useAppsAsk(one: ComputerView, onAct: ComputerAct) {
-  // The switch waits from its press until the Mate took it; the state that follows says the rest.
-  const [turning, setTurning] = useState(false);
-  const setApps = (on: boolean) => {
-    setTurning(true);
-    void onAct({ kind: "apps", on }).finally(() => setTurning(false));
-  };
+  const { busy: turning, refused, press } = useComputerPress(
+    onAct,
+    "No answer about app access. Try again.",
+  );
+  const setApps = (on: boolean) => press({ kind: "apps", on });
   const {
     apps,
     appsOffUnkept,
@@ -1110,12 +1109,21 @@ export function useAppsAsk(one: ComputerView, onAct: ComputerAct) {
   const asks = here && ((apps === "asking" && !settingUp) || apps === "blocked");
   const waiting = turning || (here && apps === "asking");
   return {
-    line: asks ? (
-      <Badge dot tone="warning" wrap>
-        {line}
-      </Badge>
-    ) : (
-      line
+    line: (
+      <>
+        {asks ? (
+          <Badge dot tone="warning" wrap>
+            {line}
+          </Badge>
+        ) : (
+          line
+        )}
+        {refused === undefined ? null : (
+          <Text className="block" role="alert" variant="error">
+            {refused}
+          </Text>
+        )}
+      </>
     ),
     waiting,
     again:
