@@ -128,14 +128,6 @@ export function gitDeliveryOf(
 ): GitDelivery | undefined {
   if (environment.target.kind !== "git") return undefined;
   const { target } = environment;
-  // HQ still reads the branch of an unresolved push it has not ended: that push is on its way.
-  const jobs = environment.jobs
-    .filter((job): job is HqPushNavigationJob => job.kind === "push")
-    .map((job) =>
-      job.state === "unresolved" && job.endedAt === null
-        ? { ...job, state: "submitting" as const }
-        : job,
-    );
   const belongs = (release: Release) =>
     release.state === "approved" &&
     release.target === "git" &&
@@ -156,7 +148,15 @@ export function gitDeliveryOf(
       : undefined;
   };
   const lastPushed = new Map<string, string>();
-  for (const job of jobs) {
+  const jobs: HqPushNavigationJob[] = [];
+  for (const job of environment.jobs) {
+    if (job.kind !== "push") continue;
+    if (job.state === "unresolved" && job.endedAt === null) {
+      jobs.push({ ...job, state: "submitting" });
+      continue;
+    }
+    if (job.state === "unresolved" && lastPushed.has(job.service)) continue;
+    jobs.push(job);
     const receipt = confirmed(job);
     if (receipt !== undefined && !lastPushed.has(job.service))
       lastPushed.set(job.service, receipt.after);
@@ -207,7 +207,6 @@ export function gitDeliveryOf(
   }
   const pushed = repositories.filter((repo) => repo.confirmed !== undefined).length;
   const total = repositories.length;
-  // A push that ended unresolved still blocks: its commit may be on the branch.
   const blocker =
     jobs.find((job) => job.state === "unresolved") ??
     jobs.find((job) => job.state === "submitting") ??

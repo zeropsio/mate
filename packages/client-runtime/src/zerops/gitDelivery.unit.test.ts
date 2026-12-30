@@ -130,6 +130,36 @@ it("ZV-GIT-STAGE-REMOTES: A Git Stage waits only for the repositories HQ says it
   }).toEqual({ delivers: ["pushed", 1, 1, false], unread: "checking" });
 });
 
+// witness: packages/client-runtime/src/zerops/gitDelivery.ts | job.state === "unresolved" && lastPushed.has(job.service) → job.state === "unresolved" && lastPushed.has(job.sha)
+it("ZV-GIT-PUSH-COVERED: Only a newer confirmed push to the same repository clears an ended uncertain push for release", () => {
+  const sent = pushed("api", "v1.0.0");
+  const lost: HqPushNavigationJob = {
+    ...sent,
+    sha: BEFORE,
+    state: "unresolved",
+    evidence: {
+      attempt: { ...sent.evidence!.attempt!, sha: BEFORE, before: null, phase: "recovering" },
+      nextActor: "person",
+      nextAction: "Check main.",
+    },
+  };
+  const api = pushed("api", release.tag);
+  const web = pushed("web", release.tag);
+  for (const [jobs, standing, allowed] of [
+    [[api, web, lost], "pushed", true],
+    [[web, lost], "unresolved", false],
+    [[web, lost, api], "unresolved", false],
+    [[api, web, { ...lost, endedAt: null }], "pushing", false],
+  ] as const) {
+    const delivery = gitDeliveryOf(environment(jobs), { releases: [release] })!;
+    expect([delivery.release.allowed, delivery.standing, delivery.activeVersion]).toEqual([
+      allowed,
+      standing,
+      allowed ? undefined : lost.ref,
+    ]);
+  }
+});
+
 // witness: packages/client-runtime/src/zerops/gitDelivery.ts | job.state === "unresolved" && job.endedAt === null → false
 it("ZV-GIT-PUSH-OPEN: A push whose branch HQ still reads is on its way, and one that ended unresolved is not known; breaks: a push HQ is still finding out about reads as one that ended", () => {
   const read = (endedAt: string | null) => {
