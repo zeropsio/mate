@@ -1,9 +1,9 @@
 /**
- * A project's public links, its Links page under the project: everything a Mate or a person put at
- * a link anyone may open without signing in, newest first. Each its title, who made it, until when it
+ * A project's public links, its page under the project: everything a Mate or a person put at a link
+ * anyone may open without signing in, newest first. Each its title, who made it, until when it
  * opens, and Copy; to whoever may push to the project's code, Extend and Turn off, which asks once.
  */
-import { CalendarPlusIcon, Link2Icon } from "lucide-react";
+import { CalendarPlusIcon, LinkIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { linkMakerWords } from "~/zerops/appLinks.logic";
@@ -11,22 +11,15 @@ import type { LinkMaker, LinkRowView, LinksPageView } from "~/zerops/useAppLinks
 
 import { MateFace, PersonAvatar } from "../../zerops/primitives";
 import { Button } from "../../ui/button";
-import { Card } from "../../ui/card";
 import { CopyButton } from "../../ui/copy-button";
-import { EmptyState } from "../../ui/empty";
 import { Failure } from "../../ui/failure";
-import { List } from "../../ui/list";
 import { Loading } from "../../ui/loading";
 import { LogoTile } from "../../ui/logo-tile";
-import { Row } from "../../ui/row";
-import { Section } from "../../ui/section";
+import { PageBody } from "../../ui/page";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { TurnOffLink } from "../../zerops/TurnOffLink";
-
-/** What the page is for, under its title. */
-const LINKS_LINE =
-  "Anyone with a link can open what is behind it, without signing in. A link opens for 90 days after it was made or last changed.";
+import { PageRow, PageRows } from "../pageRows";
 
 /** Who made a link: their face, as every surface draws a Mate or a person. */
 function MakerFace({ maker }: { readonly maker: LinkMaker }) {
@@ -55,10 +48,10 @@ function LinkRow({
 }) {
   const held = row.busy !== null || may !== true;
   return (
-    <div className="grid min-w-0 gap-1 py-1" data-zerops-link={row.id}>
-      <Row
-        control={
-          <div className="flex items-center gap-1">
+    <div className="grid min-w-0" data-zerops-link={row.id}>
+      <PageRow
+        end={
+          <span className="flex items-center gap-1">
             <CopyButton label={`the link of ${row.title}`} value={row.url} />
             {may === false ? null : (
               <>
@@ -71,15 +64,14 @@ function LinkRow({
                 <TurnOffLink busy={row.busy === "withdraw"} disabled={held} onTurnOff={onTurnOff} />
               </>
             )}
-          </div>
+          </span>
         }
         lead={<MakerFace maker={row.maker} />}
         line={`${linkMakerWords(row.maker)} · ${row.until}`}
-        lineWraps
         title={row.title}
       />
       {row.alert === null ? null : (
-        <div className="px-3">
+        <div className="ps-16 pe-5 pb-2.5">
           <Failure cause={row.alert} role="alert" size="line" />
         </div>
       )}
@@ -87,6 +79,7 @@ function LinkRow({
   );
 }
 
+/** The project's public links under its page's one line: the rows, or how to make one. */
 export function LinksView({
   view,
   onExtend,
@@ -99,16 +92,11 @@ export function LinksView({
   readonly onAgain: () => void;
 }) {
   return (
-    <Section
-      {...(view.kind === "known" && view.rows.length > 0 ? { count: view.rows.length } : {})}
-      data-zerops-surface="project-links"
-      line={LINKS_LINE}
-      title="Public links"
-    >
+    <PageBody data-zerops-surface="project-links">
       {view.kind === "reading" ? (
-        <Card size="rows">
+        <PageRows>
           <Loading count={2} label="Reading the project's links" />
-        </Card>
+        </PageRows>
       ) : view.kind === "failed" ? (
         <Failure
           action={
@@ -119,44 +107,42 @@ export function LinksView({
           cause={view.words}
           size="line"
         />
-      ) : view.rows.length === 0 ? (
-        <Card variant="well">
-          <EmptyState
-            mark={
-              <LogoTile>
-                <Link2Icon />
-              </LogoTile>
-            }
-            size="list"
-          >
-            No public links. Make one beside a page's title in a conversation, or ask your Mate for
-            one.
-          </EmptyState>
-        </Card>
       ) : (
-        <Card size="rows">
-          <List>
-            {view.rows.map((row) => (
-              <LinkRow
-                key={row.id}
-                may={view.may}
-                onExtend={() => {
-                  onExtend(row);
-                }}
-                onTurnOff={() => {
-                  onTurnOff(row);
-                }}
-                row={row}
+        <div className="grid min-w-0 gap-3">
+          <PageRows>
+            {view.rows.length === 0 ? (
+              <PageRow
+                lead={
+                  <LogoTile>
+                    <LinkIcon />
+                  </LogoTile>
+                }
+                line="Make one beside a page's title in a conversation, or ask your Mate"
+                title={<span className="text-muted-foreground">No public links yet</span>}
               />
-            ))}
-          </List>
-        </Card>
+            ) : (
+              view.rows.map((row) => (
+                <LinkRow
+                  key={row.id}
+                  may={view.may}
+                  onExtend={() => {
+                    onExtend(row);
+                  }}
+                  onTurnOff={() => {
+                    onTurnOff(row);
+                  }}
+                  row={row}
+                />
+              ))
+            )}
+          </PageRows>
+          {view.stale ? (
+            <Text render={<p />} variant="note">
+              The links could not be read again just now: these are the last ones read.
+            </Text>
+          ) : null}
+        </div>
       )}
-      {view.kind === "known" && view.stale ? (
-        <Text render={<p />} variant="note">
-          The links could not be read again just now: these are the last ones read.
-        </Text>
-      ) : null}
-    </Section>
+    </PageBody>
   );
 }
