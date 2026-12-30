@@ -36,7 +36,9 @@ it("SNM-ENTRIES-EVIDENCE: A failed read or a gap in watching never says that nob
       "Nothing is kept here yet.",
     ],
   });
+  expect(feed("deployed-by-person")).toMatchObject({ who: undefined });
   expect(feed("nobody")).toMatchObject({
+    who: undefined,
     notices: [expect.stringContaining("Nobody came in since")],
   });
   expect(feed("new-owner")).toMatchObject({
@@ -55,41 +57,37 @@ it("SNM-ENTRIES-WORDS: Visits distinguish a known end, presence and last sightin
   const team = { actor: { kind: "operator" }, unknownWho: false } as const;
   const person = { actor: { kind: "person", userId: "river" }, unknownWho: false } as const;
   const cases: [Partial<HqMateEntryRow>, string, string | null, string?][] = [
-    [{}, "Somebody came in", "Over SSH, for 4 minutes. We don't know who."],
-    [
-      { id: "here", endedAt: null },
-      "Somebody is in now",
-      "Over SSH, since 14:02. We don't know who.",
-    ],
+    [{}, "Somebody came in", "Over SSH, for 4 minutes."],
+    [{ id: "here", endedAt: null }, "Somebody is in now", "Over SSH, since 14:02."],
     [
       { id: "here", at: "2026-01-02T14:02:00", endedAt: null },
       "Somebody is in now",
-      "Over SSH, since 2 January 14:02. We don't know who.",
+      "Over SSH, since 2 January 14:02.",
     ],
     [
       { endedAt: null, seenAt: "2026-01-03T14:20:00" },
       "Somebody came in",
-      "Over SSH, last seen 14:20. We don't know who.",
+      "Over SSH, last seen 14:20.",
     ],
     [
       { endedAt: null, seenAt: "2026-01-04T03:16:00" },
       "Somebody came in",
-      "Over SSH, at least until 4 January 3:16. We don't know who.",
+      "Over SSH, at least until 4 January 3:16.",
     ],
     [
       { way: "future", endedAt: at },
       "Somebody came in",
-      "By a way we can't name, for under a minute. We don't know who.",
+      "By a way we can't name, for under a minute.",
     ],
     [
       { way: "code", endedAt: "2026-01-03T15:07:00" },
       "Somebody came in",
-      "In VS Code, for 1 hour 5 minutes. We don't know who.",
+      "In VS Code, for 1 hour 5 minutes.",
     ],
     [
       { way: "zerops", endedAt: "2026-01-05T14:02:00" },
       "Somebody came in",
-      "From Zerops, for 2 days. We don't know who.",
+      "From Zerops, for 2 days.",
     ],
     [{ action: "mate_knocked" }, "Something in this project tried to get in", "It did not get in."],
     [
@@ -107,7 +105,7 @@ it("SNM-ENTRIES-WORDS: Visits distinguish a known end, presence and last sightin
     [
       { action: "mate_variables_changed", subjectLabel: "hidden" },
       "Somebody changed a variable at Zerops",
-      "We don't know who.",
+      null,
     ],
     [
       { ...person, action: "mate_variables_changed", now: "project" },
@@ -167,6 +165,7 @@ it("SNM-ENTRIES-WORDS: Visits distinguish a known end, presence and last sightin
     "24-hour",
   );
   expect(result).toMatchObject({
+    who: "Zerops doesn't tell us who came in, so those visits say “Somebody”.",
     lines: cases.map(([, title, line, outcome]) => ({ title, line, outcome: outcome ?? null })),
   });
 });

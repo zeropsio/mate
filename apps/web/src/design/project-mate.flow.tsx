@@ -160,7 +160,7 @@ export function MateFlowView({
         whose={record.whose}
         entries={
           record.whose === "Yours" ? (
-            <MateEntriesView {...mateEntriesFixtures.older} section />
+            <MateEntriesView {...mateEntriesFixtures.full} section />
           ) : undefined
         }
         asks={

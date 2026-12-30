@@ -13,7 +13,9 @@ it("SNM-ENTRIES-PAGE: The owner's Mate page links its newest three visits and at
   expect(renderToStaticMarkup(stateElement(project, "xyz-reader-mate-toby"))).not.toContain(
     "sub=entries",
   );
+  expect(owner).not.toContain("Zerops doesn&#x27;t tell us");
   const page = renderToStaticMarkup(stateElement(entries, "older"));
+  expect(page).toContain("Zerops doesn&#x27;t tell us");
   expect(page).toContain("Nobody watched");
   expect(page).toContain("Show older");
   expect(renderToStaticMarkup(stateElement(entries, "colleague"))).toContain("Only this Mate");

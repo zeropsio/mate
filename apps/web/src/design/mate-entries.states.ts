@@ -2,6 +2,10 @@ export default {
   title: "Who came in",
   area: "Settings",
   states: [
+    { id: "full", label: "Page · One of each kind" },
+    { id: "section-full", label: "Section · One of each kind" },
+    { id: "new-owner-visits", label: "Page · A new owner with earlier visits" },
+    { id: "section-new-owner-visits", label: "Section · A new owner with earlier visits" },
     { id: "visitor-ssh", label: "Page · A visit over SSH" },
     { id: "section-visitor-ssh", label: "Section · A visit over SSH" },
     { id: "visitor-zerops", label: "Page · A visit from Zerops" },

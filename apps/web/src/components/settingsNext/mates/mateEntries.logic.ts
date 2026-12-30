@@ -76,7 +76,6 @@ function entryWords(
   const who = unknown ? "Somebody" : activityWho(actor, names);
   const face: ActivityFace =
     unknown || action === "mate_knocked" ? { kind: "somebody" } : activityFace(actor, names);
-  const note = unknown ? "We don't know who." : null;
   function row(title: string, line: string | null, outcome: string | null = null, here = false) {
     const heading = formatDayHeading(at, now);
     return {
@@ -87,6 +86,7 @@ function entryWords(
       line,
       outcome,
       here,
+      nameless: unknown && action === "mate_entered",
       knock: action === "mate_knocked",
       gap: action === "mate_unwatched",
       time: time(at),
@@ -108,7 +108,7 @@ function entryWords(
             : `at least until ${date(seen)} ${time(seen)}`;
       return row(
         `${who} ${present ? "is in now" : "came in"}`,
-        `${sentence(way!)}, ${when}.${note ? " " + note : ""}`,
+        `${sentence(way!)}, ${when}.`,
         null,
         present,
       );
@@ -129,10 +129,10 @@ function entryWords(
     case "mate_variables_changed":
       return row(
         `${who} changed ${entry.now === "project" ? "the project's variables" : "a variable"} at Zerops`,
-        note,
+        null,
       );
     case "mate_deployed":
-      return row(`${who} deployed to this Mate at Zerops`, note);
+      return row(`${who} deployed to this Mate at Zerops`, null);
     case "diagnostic_session":
     case "operator_entry": {
       if (action === "operator_entry" && !endedAt)
@@ -259,6 +259,10 @@ export function mateEntriesFeed(
       watchedSince && nobodySince !== watchedSince
         ? `Kept since ${from(watchedSince)}.`
         : undefined,
+    // Said once for the list: a visit names nobody, and a row repeating that would say nothing new.
+    who: lines.some((line) => line.nameless)
+      ? "Zerops doesn't tell us who came in, so those visits say “Somebody”."
+      : undefined,
     foot: changed
       ? `Visits by Mate's team are listed from ${from(ownedFrom)}, when this Mate became yours.`
       : undefined,

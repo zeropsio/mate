@@ -18,6 +18,10 @@ export default defineFlow(states, {
   view: InColumn,
   frame: "page",
   states: {
+    full: { ...mateEntriesFixtures["full"], section: false },
+    "section-full": { ...mateEntriesFixtures["full"], section: true },
+    "new-owner-visits": { ...mateEntriesFixtures["new-owner-visits"], section: false },
+    "section-new-owner-visits": { ...mateEntriesFixtures["new-owner-visits"], section: true },
     "visitor-ssh": { ...mateEntriesFixtures["visitor-ssh"], section: false },
     "section-visitor-ssh": { ...mateEntriesFixtures["visitor-ssh"], section: true },
     "visitor-zerops": { ...mateEntriesFixtures["visitor-zerops"], section: false },

@@ -90,7 +90,27 @@ const visits = [
   { ...knock, at: minutesAgo(1500) },
   { ...gap, at: minutesAgo(3000), endedAt: minutesAgo(2996) },
 ];
+const river = { actor: { kind: "person", userId: "river" }, unknownWho: false } as const;
+const inside = { ...visitor, id: "inside", at: minutesAgo(12), endedAt: null };
+/** One of each kind, over three days; the last visit of ours is from before the hand-over below. */
+const full: readonly HqMateEntryRow[] = [
+  inside,
+  { ...team, at: minutesAgo(60), endedAt: minutesAgo(48), why: "An agent did not start" },
+  { ...visitor, ...river, id: "deploy", action: "mate_deployed", at: minutesAgo(110) },
+  { ...visitor, ...river, id: "variable", action: "mate_variables_changed", at: minutesAgo(112) },
+  { ...gap, at: minutesAgo(150), endedAt: minutesAgo(138) },
+  { ...visitor, id: "terminal", way: "zerops", at: minutesAgo(1500), endedAt: minutesAgo(1488) },
+  { ...knock, at: minutesAgo(1560) },
+  { ...visitor, id: "code", way: "code", at: minutesAgo(1700), endedAt: minutesAgo(1625) },
+  { ...team, id: "earlier", at: minutesAgo(1800), endedAt: minutesAgo(1797), why: null },
+  { ...visitor, id: "first", at: minutesAgo(2900), endedAt: minutesAgo(2896) },
+];
 export const mateEntriesFixtures = {
+  full: known(full, { inNow: [inside.id] }),
+  "new-owner-visits": known(
+    full.filter(({ id }) => id !== "earlier"),
+    { inNow: [inside.id], ownedFrom: minutesAgo(100) },
+  ),
   "visitor-ssh": known([visitor]),
   "visitor-zerops": known([{ ...visitor, way: "zerops" }]),
   "visitor-in-now": known([{ ...visitor, endedAt: null }], { inNow: [visitor.id] }),

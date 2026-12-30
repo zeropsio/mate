@@ -138,6 +138,13 @@ export function MateEntriesView({
     <EntryRow key={line.key} section={section} projectId={projectId} line={line} />
   );
   const kept = feed.state === "known" ? feed.kept : undefined;
+  const about = (feed.state === "known" ? [feed.kept, feed.who] : [])
+    .filter((words) => words !== undefined)
+    .map((words) => (
+      <span key={words} className="block">
+        {words}
+      </span>
+    ));
   const status =
     feed.state === "reading" ? (
       <Loading shape="rows" count={3} label={title} />
@@ -178,7 +185,10 @@ export function MateEntriesView({
     );
   }
   return (
-    <SettingsSubPage line={kept} trail={[{ label: name, onClick: back }, { label: title }]}>
+    <SettingsSubPage
+      line={about.length ? about : undefined}
+      trail={[{ label: name, onClick: back }, { label: title }]}
+    >
       {feed.state === "failed" ? (
         status
       ) : feed.state !== "known" ? (
