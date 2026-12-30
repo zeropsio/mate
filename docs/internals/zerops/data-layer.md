@@ -556,6 +556,10 @@ that answer, ordered after every read begun before it, and reads nothing again. 
   encoding. The link applies HQ's deliveries in the order they arrive. Callers own the wait
   budget. Expiry leaves the write accepted with reflection unconfirmed.
 
+- HQ owns each task source’s standing. Navigation carries the GitHub intake. The one-time settings
+  reads refresh on entry and after a write. If HQ omits `stands`, only an explicit delivery failure
+  or Slack signature refusal gives evidence. Silence leaves the source’s standing unknown.
+
 - HQ owns the Board's task state. Its `boardRevision` in Navigation signals a committed task
   move and drives the Board re-read (`zeropsio/mate-hq:spec/protocol.md`, The Board's view).
   A Board held from a read at the revision Navigation holds now is not read again when a screen

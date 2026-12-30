@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import { AtomRegistry } from "effect/reactivity";
 import type { HqIntakeView, HqWebhookView } from "@t3tools/shared/hqIntake";
 import type { HqGithubManifestView } from "@t3tools/shared/hqGithub";
+import { hqAppBoardScope, hqAppsScope } from "../families/hqNavigation.ts";
 import { appIntake } from "../projections/hqAutomation.ts";
 import { taskSourceSetting } from "../projections/hqTaskSources.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
@@ -28,6 +29,7 @@ function account(automation: Partial<AutomationApi>, taskSources: Partial<TaskSo
   const sources = makeTaskSourceSettings({ store, api: hqOf(taskSources), makeId });
   return {
     settings,
+    store,
     sources,
     records: () =>
       JSON.stringify([...store.state().facts.values(), ...store.state().operations.values()]),
@@ -158,4 +160,55 @@ it("AD65: A webhook's or an intake's secret shows only while the screen that mad
   reopenedIntake();
   reopenedWebhooks();
   hq.close();
+});
+
+// witness: packages/client-runtime/src/data/projections/hqAutomation.ts | !sameValue(board.revision, reveal.value.before) → sameValue(board.revision, reveal.value.before)
+it("AD-INTAKEREPLACED: A later removal in navigation retires the intake answer even when the save answers last.", async () => {
+  const saved = Promise.withResolvers<HqIntakeView>();
+  const hq = account({ setIntake: () => saved.promise }, {});
+  const release = hq.settings.holdIntake(APP);
+  const publish = (revision: number, taking: boolean) => {
+    const order = { kind: "hq", incarnation: "navigation", revision } as const;
+    hq.store.dispatch({
+      kind: "delivery",
+      via: "hq-stream",
+      reset: revision === 1,
+      scopes: [
+        { scope: hqAppsScope(APP.orgId), generation: 0 },
+        { scope: hqAppBoardScope(APP.orgId), generation: 0 },
+      ],
+      rows: [
+        { family: "hqApp", id: APP.appId, revision: order, value: { id: APP.appId } },
+        {
+          family: "hqAppBoard",
+          id: APP.appId,
+          revision: order,
+          value: {
+            id: APP.appId,
+            intake: taking ? { repo: "owner/repo", label: "mate", waiting: 0, health: null } : null,
+          },
+        },
+      ],
+      removals: [],
+    });
+  };
+  try {
+    publish(1, false);
+    const setting = hq.settings.setIntake(APP, "owner/repo", "mate", null);
+    publish(2, true);
+    publish(3, false);
+    saved.resolve({
+      appId: APP.appId,
+      repo: "owner/repo",
+      label: "mate",
+      public: false,
+      webhookUrl: "url",
+      hook: { kind: "made" },
+    });
+    await setting;
+    expect(hq.intake()).toBeNull();
+  } finally {
+    release();
+    hq.close();
+  }
 });

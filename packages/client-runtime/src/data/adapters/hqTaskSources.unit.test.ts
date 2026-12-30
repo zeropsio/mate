@@ -613,3 +613,37 @@ it("AD-SCHEDULE-READ: If the list fails after HQ accepts a schedule, the card ke
     cards.close();
   }
 });
+
+// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | spec.family === "hqAppWebhooks" → spec.family === "hqAppSchedules"
+it("AD-SOURCEOPEN: Entering Task sources reads a replacement webhook even while another view holds the old list.", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const hook = {
+    id: "a",
+    name: "Alerts",
+    url: "https://example.test/a",
+    createdAt: "2026-12-30T14:05:00.000Z",
+  };
+  let current = hook;
+  const sources = makeTaskSourceSettings({
+    store,
+    api: hqOf({ webhooks: async () => [current] }),
+    makeId: () => "request",
+  });
+  const family = "hqAppWebhooks";
+  const live = () => streamOf(store.state(), settingScope(family, APP)).phase === "live";
+  const release = sources.demandApp(family, APP);
+  try {
+    await until(store, live);
+    current = { ...hook, id: "b", url: "https://example.test/b" };
+    const leave = sources.demandApp(family, APP);
+    await until(store, live);
+    expect(readsOfState(store.state()).fact(family, settingId(APP))).toMatchObject({
+      value: [current],
+    });
+    leave();
+  } finally {
+    release();
+    sources.close();
+    store.close();
+  }
+});

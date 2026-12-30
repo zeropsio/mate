@@ -426,7 +426,6 @@ it("TI-LABEL-RESERVED: The label HQ itself puts on an issue that waits for an an
         choices: ["northwind/shop"],
         reposRead: true,
         read: { intake: null, action: { kind: "idle" }, answer: null },
-        down: null,
         onSet: () => void (sent += 1),
         onStop: () => {},
         onReadAgain: undefined,

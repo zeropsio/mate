@@ -2,8 +2,9 @@
  * What Settings › Zerops › HQ says of automated Mates: the organization's API key — set or not,
  * never its value — and, per application, where its automated Mates take tasks from.
  */
-import type { SourceDown } from "@t3tools/client-runtime/data/projections/project";
-import type { HqAiKeyView, HqIntakeView } from "@t3tools/shared/hqIntake";
+import { dayWords } from "@t3tools/shared/dateWords";
+import type { Says } from "@t3tools/shared/says";
+import type { HqAiKeyView, HqIntakeView, HqSourceHealth } from "@t3tools/shared/hqIntake";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
 
 import { type NameOf, sealedWords } from "./automationSettings.logic";
@@ -23,6 +24,8 @@ export function intakeLine(intake: Pick<HqNavigationIntake, "repo" | "label" | "
   const line = `Takes issues labelled “${intake.label}” from ${intake.repo}`;
   return intake.public === true ? `${line}, a public repository` : line;
 }
+
+type SourceDown = Pick<HqSourceHealth, "since" | "cause">;
 
 /** Why a source is down, as a sentence's tail; one place for every source's causes. */
 const HEALTH_CAUSE: Record<Extract<SourceDown["cause"], string>, string> = {
@@ -51,6 +54,40 @@ export function sourceDownLine(
   if (down === null) return null;
   const why = typeof down.cause === "string" ? ` — ${HEALTH_CAUSE[down.cause]}` : "";
   return `Down since ${day(down.since)}${why}.`;
+}
+
+export function sourceReading(
+  source: Pick<HqIntakeView, "approval" | "stands"> & { readonly health?: HqSourceHealth | null },
+  kind: "webhook" | "channel" | "github" = "github",
+  refusal?: Pick<Says, "label" | "line" | "tone">,
+) {
+  const { stands, approval, health } = source;
+  const down = stands === undefined && health?.state === "down" ? health : null;
+  const status =
+    stands ??
+    refusal ??
+    (down === null
+      ? {
+          label: "Unknown",
+          line: "It is unknown whether anything has come from it.",
+          tone: "neutral" as const,
+        }
+      : {
+          label: "Down",
+          line: sourceDownLine(down, (iso) => dayWords(iso, "dayYear")),
+          tone: "warning" as const,
+        });
+  const policy =
+    approval === "all"
+      ? "Every ask waits for an Owner or Admin."
+      : approval === "outside"
+        ? "Asks from outside the team wait for an Owner or Admin."
+        : approval !== "none"
+          ? null
+          : kind === "webhook"
+            ? "Every ask starts at once."
+            : "Team members’ asks start at once. Other asks are refused.";
+  return { label: status.label, line: status.line, tone: status.tone, policy };
 }
 
 /**

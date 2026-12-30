@@ -31,6 +31,8 @@ import { Meter } from "../ui/meter";
 import { Radio, RadioGroup } from "../ui/radio-group";
 import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
+import { SourceReading } from "./SourceReading";
+import { sourceReading } from "./automatedMatesSettings.logic";
 import { HeldRoom, pressWords, settingDay, WITHHELD, working } from "./automationParts";
 import { connectedByLine, type NameOf, NOBODY_NAMED } from "./automationSettings.logic";
 import {
@@ -66,10 +68,9 @@ import {
   modelPriceWords,
   replaceKeysReady,
   SLACK_NEW_APP,
-  SLACK_SIGNATURE_REFUSED,
   slackChannelsLine,
   slackManifestApp,
-  slackSignatureRefused,
+  slackRefusal,
   taskLimitWrite,
   taskSourceProblem,
   type TaskLimitField,
@@ -156,7 +157,7 @@ function sourceLine<T>(
   read: { readonly action: Parameters<typeof taskSourceProblem>[0] },
   setting: SettingValue<T>,
   purpose: string,
-  connected: (held: T) => string | null,
+  connected: (held: T) => ReactNode,
   what: string,
 ): ReactNode {
   const problem = taskSourceProblem(read.action);
@@ -243,7 +244,8 @@ export function SlackSettingsView({
   // Connected, nothing is left to do here but manage it: each project's channel is set on its page.
   const [open, setOpen] = useOpenUntil(view?.connected ?? null, defaultOpen, false);
   const close = () => setOpen(false);
-  const refused = view !== null && slackSignatureRefused(view);
+  const refusal = view === null ? undefined : slackRefusal(view);
+  const refused = refusal !== undefined;
   return (
     <IntegrationRow
       action={
@@ -256,25 +258,26 @@ export function SlackSettingsView({
           setting={setting}
         />
       }
-      line={
-        refused && taskSourceProblem(read.action) === null ? (
-          <AttentionLine>{SLACK_SIGNATURE_REFUSED}</AttentionLine>
-        ) : (
-          sourceLine(
-            read,
-            setting,
-            "Mention Mate in a project's channel to start a task",
-            (held) =>
-              !held.connected || held.workspace === null ? null : `${held.workspace} workspace`,
-            "the Slack app",
-          )
-        )
-      }
+      line={sourceLine(
+        read,
+        setting,
+        "Mention Mate in a project's channel to ask for a task",
+        (held) =>
+          !held.connected ? null : refusal ? (
+            <AttentionLine>{refusal.line}</AttentionLine>
+          ) : (
+            <>
+              {held.workspace === null ? null : `${held.workspace} workspace`}
+              <SourceReading reading={sourceReading(held)} />
+            </>
+          ),
+        "the Slack app",
+      )}
       mark={<SlackMark />}
       open={open && view !== null}
       state={
         refused
-          ? { kind: "refused", words: "Messages refused" }
+          ? { kind: "refused", words: refusal.label }
           : sourceState(setting, (held) => held.connected)
       }
       setting={AUTOMATION_ROWS.slack}

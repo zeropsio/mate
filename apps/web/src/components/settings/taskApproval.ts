@@ -3,7 +3,7 @@
  * wait for an owner's or admin's Accept before a Mate takes one. The values are HQ's
  * `HqTaskApproval` by shape, so a write that sends one checks them against the wire.
  */
-export type TaskApproval = "all" | "outside" | "none";
+type TaskApproval = "all" | "outside" | "none";
 
 export const APPROVAL_CHOICES: ReadonlyArray<{
   readonly value: TaskApproval;

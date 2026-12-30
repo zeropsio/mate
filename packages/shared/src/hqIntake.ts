@@ -44,7 +44,16 @@ export const HqIntakeRequest = Schema.Struct({
 });
 export type HqIntakeRequest = typeof HqIntakeRequest.Type;
 
+export const HqTaskApproval = Schema.Literals(["all", "outside", "none"]);
+export type HqTaskApproval = typeof HqTaskApproval.Type;
+
+export const taskSourceFields = {
+  approval: Schema.optionalKey(HqTaskApproval),
+  stands: Schema.optionalKey(Says),
+};
+
 export const HqIntakeView = Schema.Struct({
+  ...taskSourceFields,
   appId: Schema.String,
   repo: Schema.String,
   label: Schema.String,
@@ -106,6 +115,7 @@ export const HqSlackConnectRequest = Schema.Struct({
 export type HqSlackConnectRequest = typeof HqSlackConnectRequest.Type;
 
 export const HqSlackView = Schema.Struct({
+  stands: Schema.optionalKey(Says),
   connected: Schema.Boolean,
   /** The workspace the bot token belongs to, once connected. */
   workspace: Schema.NullOr(Schema.String),
@@ -141,6 +151,7 @@ export const HqChannelRequest = Schema.Struct({ channelId: TrimmedNonEmptyString
 export type HqChannelRequest = typeof HqChannelRequest.Type;
 
 export const HqChannelView = Schema.Struct({
+  ...taskSourceFields,
   appId: Schema.String,
   channelId: Schema.String,
   /** The channel's name, without `#`. */
@@ -174,14 +185,6 @@ export const HqSourceHealth = Schema.Struct({
 });
 export type HqSourceHealth = typeof HqSourceHealth.Type;
 
-/**
- * Which of a source's tasks wait for an Owner's or Admin's Accept before a Mate takes one: `all`,
- * every task; `outside`, a task from someone outside the application's team; `none`, none, and
- * nobody outside the team may ask (`mate-hq spec/protocol.md` § Approval).
- */
-export const HqTaskApproval = Schema.Literals(["all", "outside", "none"]);
-export type HqTaskApproval = typeof HqTaskApproval.Type;
-
 /** An application's Discord channel, set with its approval; absent, the channel keeps its own. */
 export const HqDiscordChannelRequest = Schema.Struct({
   channelId: TrimmedNonEmptyString,
@@ -192,7 +195,6 @@ export type HqDiscordChannelRequest = typeof HqDiscordChannelRequest.Type;
 /** An application's Discord channel, and which of its tasks wait for approval. */
 export const HqDiscordChannelView = Schema.Struct({
   ...HqChannelView.fields,
-  approval: HqTaskApproval,
   /**
    * The source's health from the bot's last post or edit of a task's message there; null before
    * any attempt and after another channel is set.
@@ -239,6 +241,7 @@ export const HqWebhookRequest = Schema.Struct({ name: TrimmedNonEmptyString });
 export type HqWebhookRequest = typeof HqWebhookRequest.Type;
 
 export const HqWebhookView = Schema.Struct({
+  ...taskSourceFields,
   id: Schema.String,
   name: Schema.String,
   url: Schema.String,

@@ -35,21 +35,18 @@ export function sectionState(setting: SettingValue<unknown>): SectionState {
   }
 }
 
-/** What the Slack card says while Slack's events are refused for their signature. */
-export const SLACK_SIGNATURE_REFUSED =
-  "Slack's messages are refused: the signing secret does not match. Replace it.";
-
-/**
- * Whether Slack's events are refused for their signature now: the last refusal is later than the
- * last event HQ took. ISO instants of one shape compare as text.
- */
-export function slackSignatureRefused(
-  view: Pick<HqSlackView, "connected" | "eventsRefusedAt" | "eventsAcceptedAt">,
-): boolean {
+export function slackRefusal(view: HqSlackView) {
+  if (view.stands !== undefined) return view.stands.word === "refused" ? view.stands : undefined;
   const refused = view.eventsRefusedAt;
-  if (!view.connected || refused === null) return false;
+  if (!view.connected || refused === null) return undefined;
   const accepted = view.eventsAcceptedAt;
-  return accepted === null || refused > accepted;
+  return accepted === null || refused > accepted
+    ? {
+        label: "Refused",
+        tone: "warning" as const,
+        line: "Slack's messages are refused: the signing secret does not match. Replace it.",
+      }
+    : undefined;
 }
 
 const inviteWords = (bot: string | null) => `Invite @${bot ?? "Mate"} to a channel first.`;

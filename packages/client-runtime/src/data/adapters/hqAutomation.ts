@@ -23,7 +23,7 @@ import {
   makeAutomationExecutor,
   type AutomationWrites,
 } from "../operations/executors/hqAutomation.ts";
-import type { AccountStore } from "../store.ts";
+import { readsOfState, type AccountStore } from "../store.ts";
 import { commitOwn, makeSettingsReads, type SettingRead } from "./hqSettingsReads.ts";
 
 type AutomationApi = AutomationWrites & Pick<HqApi, "aiKeys">;
@@ -68,8 +68,17 @@ export function makeAutomationSettings(options: {
   ) => {
     if (!closed) commitOwn(store, family, scope, id, value);
   };
-  const publish = (key: IntakeKey, requestId: string, view: HqIntakeView | null) =>
-    commit("hqIntakeReveal", intakeRevealScope(key), intakeId(key), { requestId, view });
+  const publish = (key: IntakeKey, requestId: string, view: HqIntakeView | null) => {
+    const id = intakeId(key);
+    const read = readsOfState(store.state());
+    const held = read.fact("hqIntakeReveal", id);
+    if (view !== null && (held.kind !== "known" || held.value.requestId !== requestId)) return;
+    const before =
+      view === null || held.kind !== "known"
+        ? store.state().facts.get(`hqAppBoard:${key.appId}`)?.revision
+        : held.value.before;
+    commit("hqIntakeReveal", intakeRevealScope(key), id, { requestId, view, before });
+  };
   // ── the writes ────────────────────────────────────────────────────────────────────────────
   const values = new Map<string, string>();
   const operations = makeOperations({

@@ -254,6 +254,14 @@ export function makeTaskSourceSettings(options: {
   };
   const demandFollowed = (spec: SettingRead<TaskSourceSetting>, key: SettingKey) => {
     const release = reads.demand(spec);
+    if (
+      spec.family === "hqAppWebhooks" ||
+      spec.family === "hqAppDiscord" ||
+      spec.family === "hqAppSlack" ||
+      spec.family === "hqSlack" ||
+      spec.family === "hqDiscord"
+    )
+      reads.opened(spec);
     const signature =
       spec.family === "hqAppTasks" && "appId" in key
         ? () => boardMoves(key)

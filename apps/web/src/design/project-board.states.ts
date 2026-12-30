@@ -28,7 +28,11 @@ export default {
       label: "No task, and changes this build could not read",
     },
     { id: "board-denied", shows: "read", label: "HQ refuses the project to the reader" },
-    { id: "sources-admin", shows: "read", label: "Owner with GitHub issues and a schedule" },
+    {
+      id: "sources-admin",
+      shows: "read",
+      label: "Owner with a new intake, two webhooks and a schedule",
+    },
     { id: "sources-reader", shows: "read", label: "Task sources without edit access" },
     { id: "sources-none-admin", shows: "read", label: "Owner choosing the first task source" },
   ],

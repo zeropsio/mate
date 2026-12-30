@@ -29,7 +29,7 @@ import {
 } from "./mateLink.ts";
 import { RecipeTierResponse } from "./hqRecipe.ts";
 import { HqDecision, HqMoveTo, HqMoveRefusals, HqMoveServices } from "./hqOffers.ts";
-import { HqAppTask, HqSourceHealth } from "./hqIntake.ts";
+import { HqAppTask, HqSourceHealth, taskSourceFields } from "./hqIntake.ts";
 import { HqConnecting, HqPullRequest } from "./hqGithub.ts";
 import {
   CompareQuery,
@@ -1181,6 +1181,7 @@ export const HqNavigationRelease = Schema.NullOr(HqNavigationReleaseOffer);
 
 /** An application's intake as its menu reads it: where its tasks come from, and how many wait. */
 export const HqNavigationIntake = Schema.Struct({
+  ...taskSourceFields,
   repo: Schema.String,
   label: Schema.String,
   waiting: Schema.Int,

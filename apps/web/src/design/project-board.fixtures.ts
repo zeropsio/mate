@@ -18,10 +18,14 @@ import type { ComponentProps } from "react";
 
 import type { BoardPage } from "~/components/zerops/projectAutomation/BoardPage";
 import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
-import type { SourceRow } from "~/components/zerops/projectAutomation/projectAutomation.logic";
+import {
+  sourceRows,
+  type SourceRow,
+} from "~/components/zerops/projectAutomation/projectAutomation.logic";
 import type { BoardRow } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type states from "./project-board.states";
+import { neverHeard, sourceHooks } from "./taskSources.fixtures";
 import {
   matePlacement,
   openWorkOf,
@@ -303,6 +307,8 @@ const intake = {
   label: "mate",
   waiting: 1,
   health: null,
+  stands: neverHeard,
+  approval: "outside",
 } satisfies HqNavigationIntake;
 const schedule = {
   id: "weekly-summary",
@@ -375,7 +381,7 @@ function sourceCommits(configured: boolean): ReadonlyArray<Commit> {
     },
     { suffix: "app-slack", family: "hqAppSlack", value: { channel: null } },
     { suffix: "app-discord", family: "hqAppDiscord", value: { channel: null } },
-    { suffix: "app-webhooks", family: "hqAppWebhooks", value: [] },
+    { suffix: "app-webhooks", family: "hqAppWebhooks", value: configured ? sourceHooks : [] },
     { suffix: "app-schedules", family: "hqAppSchedules", value: configured ? [schedule] : [] },
   ] as const;
   return reads.map(({ suffix, ...row }) => ({
@@ -475,24 +481,15 @@ const readerBoard = {
     onReadAgain: ignore,
     onOpen: ignore,
   },
-  sources: [
-    {
-      kind: "github",
-      key: "github",
-      title: "GitHub issues labelled",
-      label: intake.label,
-      detail: intake.repo,
-      meta: `${String(intake.waiting)} waiting`,
-    },
-    {
-      kind: "schedule",
-      key: `schedule:${schedule.id}`,
-      id: schedule.id,
-      title: schedule.name,
-      detail: `Every Monday ${schedule.rule.at}`,
-      meta: null,
-    },
-  ],
+  sources: sourceRows({
+    intake,
+    slack: { state: "withheld" },
+    discord: { state: "withheld" },
+    schedules: { state: "withheld" },
+    webhooks: { state: "withheld" },
+    slackConnected: undefined,
+    discordConnected: undefined,
+  }).rows,
 } satisfies ReaderBoardProps;
 
 export const projectBoardFixtures = {

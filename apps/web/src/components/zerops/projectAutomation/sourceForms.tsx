@@ -12,10 +12,9 @@ import type {
   AppSetting,
   TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
-import { APPROVAL_CHOICES, type TaskApproval } from "../../settings/taskApproval";
-import type { SourceDown } from "@t3tools/client-runtime/data/projections/project";
+import { APPROVAL_CHOICES } from "../../settings/taskApproval";
+import { SourceReading } from "../../settings/SourceReading";
 import type {
-  HqChannelView,
   HqIntakeView,
   HqScheduleRequest,
   HqScheduleRule,
@@ -42,23 +41,23 @@ import {
   pressWords,
   Problem,
   PublicChoice,
-  settingDay,
   TextField,
   working,
 } from "../../settings/automationParts";
 import {
   intakeAnswerLine,
   intakeLine,
-  sourceDownLine,
+  sourceReading,
 } from "../../settings/automatedMatesSettings.logic";
 import {
   channelLine,
+  type slackRefusal,
   scheduleLine,
   scheduleNextLine,
 } from "../../settings/taskSourcesSettings.logic";
 import { emptied, useOwnWrite } from "../../settings/useOwnWrite";
 import { tasksWaitingWords } from "../SidebarMateRow.logic";
-import { slackChannelForm } from "./projectAutomation.logic";
+import { slackChannelForm, webhookDisplay } from "./projectAutomation.logic";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 
@@ -68,16 +67,6 @@ type Controls<F extends AppSetting> = TaskSourceControls<F>;
 const BLOCKED_LABEL = "mate:blocked";
 
 // ── GitHub issues ───────────────────────────────────────────────────────────────────────────
-
-/** A source's line where it is down; nothing while it delivers. */
-function SourceDownLine({ line }: { readonly line: string | null }) {
-  if (line === null) return null;
-  return (
-    <Text render={<p />} variant="error" data-zerops-source-health="down">
-      {line}
-    </Text>
-  );
-}
 
 /** One application's intake: where it takes tasks from, or the choice of where, from what is read. */
 export function AppIntakeView({
@@ -91,7 +80,6 @@ export function AppIntakeView({
   onStop,
   onReadAgain,
   githubApp,
-  down,
 }: {
   readonly appId: string;
   readonly name: string;
@@ -103,8 +91,6 @@ export function AppIntakeView({
   readonly reposFailure?: string | undefined;
   readonly onReadAgain?: (() => void) | undefined;
   readonly read: AppIntakeRead;
-  /** Whether its GitHub issue source is down (`project.intakeDown`). */
-  readonly down: SourceDown | null;
   /** `takesPublic`: it takes a public repository's issues too. */
   readonly onSet: (repo: string, label: string, takesPublic: boolean) => void;
   readonly onStop: () => void;
@@ -145,7 +131,7 @@ export function AppIntakeView({
               Stop taking tasks
             </Button>
           </div>
-          <SourceDownLine line={sourceDownLine(down, settingDay)} />
+          <SourceReading reading={sourceReading(read.intake)} />
         </IntakeRoom>
       ) : !reposRead && reposFailure !== undefined ? (
         <IntakeRoom choice>
@@ -226,6 +212,9 @@ export function AppIntakeView({
           <PublicChoice checked={takesPublic} id={publicId} onChange={setTakesPublic} />
         </form>
       )}
+      {read.intake == null && read.answer !== null && (
+        <SourceReading reading={sourceReading(read.answer)} />
+      )}
       {read.answer === null ? null : <IntakeAnswer answer={read.answer} githubApp={githubApp} />}
       {problem === null ? null : (
         <Text render={<p />} variant="error" role="alert">
@@ -266,12 +255,11 @@ export function AppChannelView({
   controls,
   source,
   choices,
-  down = null,
+  refusal,
 }: {
   readonly controls: Controls<"hqAppSlack" | "hqAppDiscord">;
   readonly source: "slack" | "discord";
-  /** Whether Discord's channel is down (`project.discordDown`); Slack answers no health. */
-  readonly down?: SourceDown | null;
+  readonly refusal?: ReturnType<typeof slackRefusal>;
   /** Slack's: the channels the bot is in, picked from; without them, an ID is typed. */
   readonly choices?: TaskSourceControls<"hqSlackChannels">;
 }) {
@@ -289,7 +277,7 @@ export function AppChannelView({
         <Problem read={read} />
       </>
     );
-  const held: (HqChannelView & { readonly approval?: TaskApproval }) | null = setting.held.channel;
+  const held = setting.held.channel;
   const form =
     choices === undefined
       ? ({ kind: "type", invite: null } as const)
@@ -317,8 +305,9 @@ export function AppChannelView({
               {pressWords(read.action, ["channel-stop"], "Stop")}
             </Button>
           </div>
-          {"approval" in held ? (
-            <div className="grid w-96 gap-1.5">
+          <SourceReading reading={sourceReading(held, "channel", refusal)} />
+          {source === "discord" && held.approval !== undefined ? (
+            <div className="grid w-full max-w-96 gap-1.5">
               <Label htmlFor={approvalId}>Tasks from outside the team</Label>
               <Select
                 disabled={busy}
@@ -352,7 +341,6 @@ export function AppChannelView({
               </Text>
             </div>
           ) : null}
-          <SourceDownLine line={sourceDownLine(down, settingDay)} />
         </IntakeRoom>
       ) : form.kind === "type" ? (
         <div className="grid gap-2">
@@ -459,6 +447,7 @@ export function AppWebhooksView({
   const own = useOwnWrite(read.action);
   const setting = read.setting;
   const busy = working(read.action);
+  const { made, listed } = webhookDisplay(read);
   return (
     <>
       {setting.state !== "known" ? (
@@ -485,7 +474,7 @@ export function AppWebhooksView({
               {pressWords(read.action, ["webhook-make"], "Make webhook")}
             </Button>
           </form>
-          {read.revealed === null ? null : <WebhookMade view={read.revealed} />}
+          {made === null ? null : <WebhookMade view={made} listed={listed} />}
           {setting.held.length === 0 ? null : (
             <ul className="grid gap-1.5" data-zerops-surface="settings-webhooks-list">
               {setting.held.map((hook) => (
@@ -500,7 +489,7 @@ export function AppWebhooksView({
               ))}
             </ul>
           )}
-          <WebhookCall shown={read.revealed ?? setting.held[0]} />
+          <WebhookCall shown={made ?? setting.held[0]} />
         </>
       )}
       <Problem read={read} />
@@ -508,12 +497,13 @@ export function AppWebhooksView({
   );
 }
 
-function WebhookMade({ view }: { readonly view: HqWebhookView }) {
+function WebhookMade({ view, listed }: { readonly view: HqWebhookView; readonly listed: boolean }) {
   return (
     <div className="grid gap-1.5" data-zerops-surface="settings-webhook-made">
       <p className="text-caption text-foreground">
         {`${view.name} is made. Its secret is shown once: keep it where the caller signs with it.`}
       </p>
+      {!listed && <SourceReading reading={sourceReading(view, "webhook")} />}
       <NamedCopyLine name="URL" value={view.url} />
       {view.secret === undefined ? null : <NamedCopyLine name="Secret" value={view.secret} />}
     </div>
@@ -570,12 +560,17 @@ function WebhookLine({
   readonly onDelete: () => void;
 }) {
   return (
-    <li className="flex min-w-0 items-center gap-3">
-      <span className="w-24 shrink-0 truncate text-caption text-foreground">{hook.name}</span>
-      <CopyLine className="flex-1" label={`${hook.name}'s URL`} value={hook.url} />
-      <Button disabled={busy} onClick={onDelete} size="sm" variant="ghost">
-        Delete
-      </Button>
+    <li className="grid min-w-0 gap-1">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="w-24 shrink-0 wrap-anywhere text-caption text-foreground">
+          {hook.name}
+        </span>
+        <CopyLine className="flex-1" label={`${hook.name}'s URL`} value={hook.url} />
+        <Button disabled={busy} onClick={onDelete} size="sm" variant="ghost">
+          Delete
+        </Button>
+      </div>
+      <SourceReading reading={sourceReading(hook, "webhook")} />
     </li>
   );
 }

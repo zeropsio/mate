@@ -100,6 +100,7 @@ import type { BoardFace } from "~/zerops/useBoardTasks";
 import type { TakeCrew } from "~/zerops/crew/useBoardCrewGive";
 import { takeMenu } from "~/components/zerops/projectAutomation/takeMenu.logic";
 import { isModeState, MergingHarness } from "./projectMergingFixtures";
+import { sourceHooks, neverHeard } from "./taskSources.fixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -882,6 +883,13 @@ const SCHEDULE = {
   rule: { every: "week" as const, day: 1, at: "09:00", timeZone: "Europe/Prague" },
   nextAt: "2026-10-19T07:00:00.000Z",
 };
+const madeHook = {
+  ...sourceHooks[0],
+  id: "w3",
+  name: "Sentry",
+  url: "https://example.test/w3",
+  stands: neverHeard,
+};
 const SOURCES = (waiting: number) =>
   sourceRows({
     intake: { repo: SHOP, label: "mate", waiting, health: null },
@@ -892,12 +900,19 @@ const SOURCES = (waiting: number) =>
     slackConnected: true,
     discordConnected: true,
   });
-/** Seven sources, Discord not connected to the organization. */
-const SEVEN = sourceRows({
-  intake: { repo: SHOP, label: "mate", waiting: 1, health: null },
+/** Eight sources, Discord not connected to the organization. */
+const EIGHT = sourceRows({
+  intake: {
+    repo: SHOP,
+    label: "mate",
+    waiting: 1,
+    health: null,
+    approval: "outside",
+    stands: neverHeard,
+  },
   slack: known({ channel: { appId: "plant-shop", channelId: "C042", channel: "shop-requests" } }),
   discord: known({ channel: { appId: "plant-shop", channelId: "D7", channel: "greenhouse" } }),
-  webhooks: known([{ id: "w1" }, { id: "w2" }]),
+  webhooks: known(sourceHooks),
   schedules: known([
     SCHEDULE,
     {
@@ -1316,7 +1331,7 @@ const STATES: ReadonlyArray<{
   {
     id: "task-sources",
     title: "Task sources: the Board's page for them, each source a row, Add… offering every kind",
-    view: <TaskSourcesView admin={ADMIN} onBoard={nothing} sources={SEVEN} />,
+    view: <TaskSourcesView admin={ADMIN} onBoard={nothing} sources={EIGHT} />,
   },
   {
     id: "task-sources-none",
@@ -1607,7 +1622,7 @@ const STATES: ReadonlyArray<{
   },
   {
     id: "sources",
-    title: "Several sources: seven, one not connected",
+    title: "Several sources: eight, one not connected",
     view: <Automation board={board([SORT, IMAGES], "$6.44 of $50")} />,
   },
   {
@@ -3233,7 +3248,6 @@ function SourceFormFor({ kind }: { readonly kind: SourceKind }) {
       ) : kind === "github" ? (
         <ul className="grid">
           <AppIntakeView
-            down={null}
             appId="tea-shop"
             choices={["acme/tea-shop"]}
             name="Tea Shop"
@@ -3259,23 +3273,10 @@ function SourceFormFor({ kind }: { readonly kind: SourceKind }) {
         />
       ) : kind === "webhook" ? (
         <AppWebhooksView
-          controls={controls(
-            known([
-              {
-                id: "w1",
-                name: "Sentry",
-                url: "https://hq-acme.zerops.app/api/intake/webhook/w1",
-                createdAt: "2026-10-17T09:00:00.000Z",
-              },
-            ]),
-            {
-              id: "w1",
-              name: "Sentry",
-              url: "https://hq-acme.zerops.app/api/intake/webhook/w1",
-              secret: ["whsec", "4f9a", "sentry", "c7e2"].join("_"),
-              createdAt: "2026-10-17T09:00:00.000Z",
-            },
-          )}
+          controls={controls(known([...sourceHooks, madeHook]), {
+            ...madeHook,
+            secret: ["whsec", "4f9a", "sentry", "c7e2"].join("_"),
+          })}
           name="Tea Shop"
         />
       ) : (

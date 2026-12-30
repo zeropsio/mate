@@ -2,11 +2,13 @@
  * A project's Automation section, in words: its pool of automated Mates — each with what it is
  * on — and the sources its tasks come from, one row each, from what is read of them.
  */
-import { oneOrMany } from "@t3tools/shared/listWords";
-import type { SettingValue } from "@t3tools/client-runtime/data";
+import { sourceReading } from "../../settings/automatedMatesSettings.logic";
+import type { SettingValue, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type {
   HqChannelView,
+  HqWebhookView,
+  HqIntakeView,
   HqScheduleRule,
   HqScheduleView,
   HqSlackChannels,
@@ -14,7 +16,7 @@ import type {
 import type { MateMarkState } from "@t3tools/shared/brand";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
 
-import { slackChannelChoices } from "../../settings/taskSourcesSettings.logic";
+import { slackChannelChoices, type slackRefusal } from "../../settings/taskSourcesSettings.logic";
 import { mateAutomatedLine, type MateAutomationLine } from "../SidebarMateRow.logic";
 
 /**
@@ -60,7 +62,7 @@ export const SOURCES_WORDS = {
 /** What every source's row says. */
 interface SourceWords {
   readonly key: string;
-  /** What it is: "GitHub issues labelled", "#support", "2 webhooks", a schedule's name. */
+  readonly reading?: ReturnType<typeof sourceReading>;
   readonly title: string;
   /** Where or when: its repository, "Slack", "Every Monday 09:00"; `null` where its title says all. */
   readonly detail: string | null;
@@ -101,13 +103,28 @@ function scheduleWhen(rule: HqScheduleRule): string {
   return `${when} ${rule.at}`;
 }
 
+export function webhookDisplay({
+  setting,
+  revealed,
+  action,
+}: TaskSourceSettingValue<"hqAppWebhooks">) {
+  if (setting.state !== "known" || revealed === null) return { setting, made: null, listed: false };
+  const listed = setting.held.some((hook) => hook.id === revealed.id);
+  if (listed) return { setting, made: revealed, listed };
+  const pending = action.verb === "webhook-make" && (action.kind === "working" || setting.stale);
+  if (!pending) return { setting, made: null, listed };
+  const { secret: _secret, ...hook } = revealed;
+  return { setting: { ...setting, held: [...setting.held, hook] }, made: revealed, listed };
+}
+
 export interface SourceReads {
   /** HQ's navigation's intake: `undefined` while not read, `null` where none. */
-  readonly intake: HqNavigationIntake | null | undefined;
+  readonly intake: HqNavigationIntake | HqIntakeView | null | undefined;
   readonly slack: SettingValue<{ readonly channel: HqChannelView | null }>;
   readonly discord: SettingValue<{ readonly channel: HqChannelView | null }>;
-  readonly webhooks: SettingValue<ReadonlyArray<{ readonly id: string }>>;
+  readonly webhooks: SettingValue<ReadonlyArray<HqWebhookView>>;
   readonly schedules: SettingValue<ReadonlyArray<HqScheduleView>>;
+  readonly refusal?: ReturnType<typeof slackRefusal>;
   /** Whether the organization has Slack / Discord connected; `undefined` while not known. */
   readonly slackConnected: boolean | undefined;
   readonly discordConnected: boolean | undefined;
@@ -133,8 +150,9 @@ export function sourceRows(reads: SourceReads): {
       kind: "github",
       title: "GitHub issues labelled",
       label: intake.label,
+      reading: sourceReading(intake),
       detail: intake.repo,
-      meta: intake.waiting > 0 ? `${String(intake.waiting)} waiting` : null,
+      meta: "waiting" in intake && intake.waiting > 0 ? `${String(intake.waiting)} waiting` : null,
     });
   const channel = (
     kind: "slack" | "discord",
@@ -158,6 +176,11 @@ export function sourceRows(reads: SourceReads): {
       detail: kind === "slack" ? "Slack" : "Discord",
       meta: null,
       disconnected: connected === false,
+      reading: sourceReading(
+        setting.held.channel,
+        "channel",
+        kind === "slack" ? reads.refusal : undefined,
+      ),
     });
   };
   channel("slack", reads.slack, reads.slackConnected);
@@ -171,16 +194,16 @@ export function sourceRows(reads: SourceReads): {
       detail: null,
       meta: null,
     });
-  if (reads.webhooks.state === "known" && reads.webhooks.held.length > 0) {
-    const count = reads.webhooks.held.length;
-    rows.push({
-      key: "webhook",
-      kind: "webhook",
-      title: oneOrMany(count, "1 webhook", `${String(count)} webhooks`),
-      detail: null,
-      meta: null,
-    });
-  }
+  if (reads.webhooks.state === "known")
+    for (const hook of reads.webhooks.held)
+      rows.push({
+        key: `webhook:${hook.id}`,
+        kind: "webhook",
+        title: hook.name,
+        detail: "Webhook",
+        meta: null,
+        reading: sourceReading(hook, "webhook"),
+      });
   if (reads.schedules.state === "failed")
     rows.push({
       key: "failed:schedule",

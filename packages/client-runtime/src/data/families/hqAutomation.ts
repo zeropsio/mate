@@ -5,7 +5,7 @@
  * or the URL and secret to paste, held only while the screen that set it stays open.
  */
 import type { HqAiKeyView, HqIntakeView } from "@t3tools/shared/hqIntake";
-import type { LinkKey, ScopeKey } from "../model.ts";
+import type { LinkKey, Revision, ScopeKey } from "../model.ts";
 import type { FamilySpec } from "./spec.ts";
 
 export interface AiKeysKey {
@@ -31,6 +31,7 @@ export const aiKeyRequestScope = (key: AiKeysKey): ScopeKey =>
 
 /** The latest intake set from this screen, and HQ's answer to it once given. */
 interface IntakeReveal {
+  readonly before: Revision | undefined;
   readonly requestId: string;
   readonly view: HqIntakeView | null;
 }

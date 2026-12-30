@@ -55,10 +55,8 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { usePutBackInLine } from "~/zerops/useComposerTask";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { orgMateRows, projectMates } from "@t3tools/client-runtime/data/projections/mate";
-import {
-  projectDiscordDown,
-  projectIntakeDown,
-} from "@t3tools/client-runtime/data/projections/project";
+import { slackRefusal } from "../../settings/taskSourcesSettings.logic";
+import { SourceReading } from "../../settings/SourceReading";
 import { Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
 
@@ -78,6 +76,7 @@ import {
   poolMateLine,
   poolMateMark,
   sourceRows,
+  webhookDisplay,
   type SourceKind,
 } from "./projectAutomation.logic";
 import { SpendMeterLine } from "./SpendMeterLine";
@@ -290,7 +289,6 @@ function useAutomatedMatePool(groupId: string) {
 const WITHHELD = { state: "withheld" } as const;
 
 const NO_MATES = Atom.make<ReturnType<typeof projectMates.derive>>(undefined);
-const NO_SOURCE_DOWN = Atom.make<ReturnType<typeof projectIntakeDown.derive>>(null);
 
 /**
  * The pool: the project's automated Mates, as HQ places them, each with what it is on; and what
@@ -614,10 +612,6 @@ function AdminSources({
   const webhooks = useAppTaskSource("hqAppWebhooks", groupId);
   const schedules = useAppTaskSource("hqAppSchedules", groupId);
   const github = useGithubApp();
-  const orgId = useAccountOrgId();
-  const appKey = orgId === null ? null : { orgId, appId: groupId };
-  const intakeDown = useProjection(projectIntakeDown, appKey, NO_SOURCE_DOWN);
-  const discordDown = useProjection(projectDiscordDown, appKey, NO_SOURCE_DOWN);
   // The app GitHub tells Mate through about the intake's repository.
   const reaching = appReaching(
     github.read.setting.state === "known" ? github.read.setting.held : null,
@@ -643,24 +637,31 @@ function AdminSources({
         ? orgDiscord.read.setting.held.connected
         : undefined,
   };
+  const refusal =
+    orgSlack.read.setting.state === "known" ? slackRefusal(orgSlack.read.setting.held) : undefined;
   const sources = sourceRows({
-    intake: intake.read.intake,
+    refusal,
+    intake: intake.read.intake === null ? intake.read.answer : intake.read.intake,
     slack: slack.read.setting,
     discord: discord.read.setting,
-    webhooks: webhooks.read.setting,
+    webhooks: webhookDisplay(webhooks.read).setting,
     schedules: schedules.read.setting,
     slackConnected: connected.slack,
     discordConnected: connected.discord,
   });
+  if (open === null && sources.reading && sources.rows.length === 0)
+    return <Loading label="Reading task sources" />;
   const openSettings = () => {
     void navigate({ to: AUTOMATION_SETTINGS });
   };
   const choices = onGithub ?? [];
   const form = (kind: SourceKind) => {
     const missing = connectionMissing(kind, connected);
-    if (missing !== null)
+    if (missing !== null) {
+      const reading = sources.rows.find((row) => row.kind === kind)?.reading;
       return (
         <div className="grid gap-3">
+          {reading && <SourceReading reading={reading} />}
           <p className="text-body text-foreground">{missing}</p>
           <div>
             <Button onClick={openSettings} size="sm" variant="secondary">
@@ -669,6 +670,7 @@ function AdminSources({
           </div>
         </div>
       );
+    }
     switch (kind) {
       case "github":
         return (
@@ -676,7 +678,6 @@ function AdminSources({
             <AppIntakeView
               appId={groupId}
               choices={choices}
-              down={intakeDown}
               githubApp={githubApp}
               name={name}
               onSet={intake.set}
@@ -687,9 +688,16 @@ function AdminSources({
           </ul>
         );
       case "slack":
-        return <AppChannelView choices={slackChannels} controls={slack} source="slack" />;
+        return (
+          <AppChannelView
+            choices={slackChannels}
+            controls={slack}
+            refusal={refusal}
+            source="slack"
+          />
+        );
       case "discord":
-        return <AppChannelView controls={discord} down={discordDown} source="discord" />;
+        return <AppChannelView controls={discord} source="discord" />;
       case "webhook":
         return <AppWebhooksView controls={webhooks} name={name} />;
       case "schedule":

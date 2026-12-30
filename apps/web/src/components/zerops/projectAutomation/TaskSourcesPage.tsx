@@ -20,6 +20,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
+import { SourceReading } from "../../settings/SourceReading";
 import { GitHubIcon } from "../../Icons";
 import { Button } from "../../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
@@ -66,12 +67,12 @@ const SOURCE_FORM_WORDS: Record<
   },
   discord: {
     title: "Take tasks from a Discord channel",
-    description: "`/mate` in the channel starts a task in a thread the bot opens.",
+    description: "Use /mate in the channel to ask for a task.",
   },
   webhook: {
     title: "Webhooks",
     description:
-      "Anything that can send a signed request starts a task: POST JSON with title and body, signed with the webhook's secret.",
+      "Send a POST request with a JSON title and body. Sign it with the webhook's secret.",
   },
   schedule: {
     title: "Schedules",
@@ -195,7 +196,7 @@ export function TaskSourcesView({
           // No source yet: the page says so and what one does, then the kinds to pick from.
           <div className="flex flex-col gap-3 px-3 pt-0.5 pb-2">
             <Text className="m-0 max-w-[76ch]" render={<p />} variant="description">
-              {admin === undefined ? "None yet." : SOURCES_WORDS.none}
+              {sources.withheld ? "No sources visible." : SOURCES_WORDS.none}
             </Text>
             {admin === undefined ? null : (
               <div className="flex flex-wrap gap-2">
@@ -278,6 +279,7 @@ function SourceRowView({
         ) : line === "" ? null : (
           <span className={BOARD_ROW.meta}>{line}</span>
         )}
+        {row.reading && <SourceReading reading={row.reading} />}
       </span>
       {admin === undefined || failed || disconnected ? null : (
         <ChevronRightIcon

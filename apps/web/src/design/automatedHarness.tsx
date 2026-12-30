@@ -159,6 +159,14 @@ const TAKING: AppIntakeRead = {
 };
 /** HQ's last comment on one of its issues found the repository's access lost. */
 const DOWN = { since: "2026-12-08T10:00:00.000Z", cause: "access-lost" } as const;
+function downIntake(
+  cause: "access-lost" | "repository-archived" | "repository-gone" | "disconnected",
+): AppIntakeRead {
+  return {
+    ...TAKING,
+    intake: { ...TAKING.intake!, health: { state: "down", since: DOWN.since, cause } },
+  };
+}
 const PASTE: AppIntakeRead = {
   ...TAKING,
   answer: {
@@ -248,7 +256,6 @@ function Harness() {
             />
             <ul className="grid gap-4 px-3 pb-3 sm:px-4">
               <AppIntakeView
-                down={null}
                 appId="tea-shop"
                 choices={["acme/tea-shop"]}
                 name="Tea Shop"
@@ -258,7 +265,6 @@ function Harness() {
                 reposRead
               />
               <AppIntakeView
-                down={null}
                 appId="tea-shop-paste"
                 choices={["acme/tea-shop"]}
                 name="Tea Shop — set, to paste"
@@ -268,7 +274,6 @@ function Harness() {
                 reposRead
               />
               <AppIntakeView
-                down={null}
                 appId="tea-shop-made"
                 choices={["acme/tea-shop"]}
                 name="Tea Shop — set, webhook made"
@@ -278,47 +283,42 @@ function Harness() {
                 reposRead
               />
               <AppIntakeView
-                down={DOWN}
                 appId="tea-shop-down"
                 choices={["acme/tea-shop"]}
                 name="Tea Shop — set, down"
                 onSet={nothing}
                 onStop={nothing}
-                read={TAKING}
+                read={downIntake(DOWN.cause)}
                 reposRead
               />
               <AppIntakeView
-                down={{ since: DOWN.since, cause: "repository-archived" }}
                 appId="tea-shop-repository-archived"
                 choices={["acme/tea-shop"]}
                 name="Tea Shop — down, repository archived"
                 onSet={nothing}
                 onStop={nothing}
-                read={TAKING}
+                read={downIntake("repository-archived")}
                 reposRead
               />
               <AppIntakeView
-                down={{ since: DOWN.since, cause: "repository-gone" }}
                 appId="tea-shop-repository-gone"
                 choices={["acme/tea-shop"]}
                 name="Tea Shop — down, repository gone"
                 onSet={nothing}
                 onStop={nothing}
-                read={TAKING}
+                read={downIntake("repository-gone")}
                 reposRead
               />
               <AppIntakeView
-                down={{ since: DOWN.since, cause: "disconnected" }}
                 appId="tea-shop-disconnected"
                 choices={["acme/tea-shop"]}
                 name="Tea Shop — down, disconnected"
                 onSet={nothing}
                 onStop={nothing}
-                read={TAKING}
+                read={downIntake("disconnected")}
                 reposRead
               />
               <AppIntakeView
-                down={null}
                 appId="shop-front"
                 choices={[]}
                 name="Shop Front — its repositories not read"
@@ -330,7 +330,6 @@ function Harness() {
                 reposRead={false}
               />
               <AppIntakeView
-                down={null}
                 appId="notes"
                 choices={[]}
                 name="Notes — no GitHub mirror"
@@ -446,7 +445,6 @@ function Harness() {
                     },
                   }),
                 )}
-                down={{ since: DOWN.since, cause: "bot-removed" }}
                 source="discord"
               />
             </ul>

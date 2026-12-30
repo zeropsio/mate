@@ -8,7 +8,6 @@
 import type { RepoListEntry, RepoRole } from "@t3tools/shared/hqChanges";
 import type { HqAppRepositories } from "@t3tools/shared/hqStream";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
-import type { HqSourceHealth } from "@t3tools/shared/hqIntake";
 import type { HqBoardCard } from "@t3tools/shared/hqStream";
 import type { DesignSummary } from "@t3tools/contracts";
 
@@ -33,8 +32,6 @@ import { setupOfProject } from "./projectSetup.ts";
 import { productionOfProject } from "./projectProduction.ts";
 import { pressProgress, type PressProgress } from "./pressProgress.ts";
 import { repositoryLinesOf, type RepositoryLinesRead } from "./repositoryLines.ts";
-import { intakeDownOfProject } from "./projectIntakeDown.ts";
-import { discordDownOfProject } from "./projectDiscordDown.ts";
 import { sitesOfApplication, type ProjectSitesRead } from "./projectSites.ts";
 import {
   changeHeldRead,
@@ -139,15 +136,6 @@ export const repositoryPress: Projection<
 > = pressProgress;
 
 export const projectSetup: Projection<HqAppKey, ReadonlyArray<HqOperation>> = setupOfProject;
-/** A down task source: since the attempt that took it down, and why, where HQ names it. */
-export interface SourceDown {
-  readonly since: string;
-  readonly cause: HqSourceHealth["cause"];
-}
-/** Whether its GitHub issue source is down, since when and why (`project.intakeDown`). */
-export const projectIntakeDown: Projection<HqAppKey, SourceDown | null> = intakeDownOfProject;
-/** Whether its Discord channel is down, since when and why (`project.discordDown`). */
-export const projectDiscordDown: Projection<HqAppKey, SourceDown | null> = discordDownOfProject;
 /** Each application whose next release HQ offers the reader, with what it carries. */
 export const releaseOffers: Projection<
   string,
