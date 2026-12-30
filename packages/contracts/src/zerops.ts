@@ -1654,8 +1654,8 @@ export class ZeropsGrantExtensionError extends Schema.TaggedError<ZeropsGrantExt
 ) {}
 
 /**
- * `zerops.grant.extend` decided nothing: HQ left the Mate's question about the ticket unanswered.
- * The connection keeps the grant it has, and a fresh ticket may extend it while that grant lasts.
+ * `zerops.grant.extend` left the grant unchanged. A fresh ticket may extend the connection
+ * while it remains open, even after the grant expires.
  */
 export class ZeropsGrantExtensionUnansweredError extends Schema.TaggedError<ZeropsGrantExtensionUnansweredError>()(
   "ZeropsGrantExtensionUnansweredError",

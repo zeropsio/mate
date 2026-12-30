@@ -2,7 +2,7 @@
 import { expect, it } from "@effect/vitest";
 import * as PlatformNodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ZeropsUserId } from "@t3tools/contracts";
+import { WS_METHODS, ZeropsUserId } from "@t3tools/contracts";
 import * as NodeCrypto from "node:crypto";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -20,6 +20,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
 import { makeHqKeyAnswer } from "../zerops/hqKeyHttp.ts";
+import { registerZeropsRpc, type RegisterZeropsRpcDeps } from "../zerops/registerZeropsRpc.ts";
 import * as Connections from "../zerops/ZeropsConnections.ts";
 import { resolveZeropsEnvironment } from "../zerops/ZeropsEnvironment.ts";
 import {
@@ -526,6 +527,34 @@ const entered = (
     if (opened.kind !== "admitted") throw new Error("the opener's ticket opened no connection");
     return { connections, door, stateAsked, closed, connectionId: opened.connection.connectionId };
   });
+
+// witness: apps/server/src/zerops/registerZeropsRpc.ts | while this connection remains open → while the grant lasts
+it.effect(
+  "AU-EXTEND-RETRY: An unanswered extension tells callers to present a fresh ticket while the connection remains open, even after grant expiry",
+  () =>
+    Effect.gen(function* () {
+      const { connections, connectionId } = yield* entered(
+        { state: DOWN },
+        { opener: SIGNED_IN, before: DOWN, after: DOWN },
+      );
+      const extend = registerZeropsRpc({
+        zeropsConnections: connections,
+        connectionId,
+      } as RegisterZeropsRpcDeps)[WS_METHODS.zeropsExtendGrant];
+      for (const ticket of ["before", "after"]) {
+        if (ticket === "after") yield* pass(901);
+        const answer = yield* Effect.result(
+          extend({ ticket }, undefined as never) as Effect.Effect<unknown, unknown>,
+        );
+        expect(answer).toMatchObject({
+          failure: {
+            _tag: "ZeropsGrantExtensionUnansweredError",
+            message: expect.stringContaining("fresh ticket while this connection remains open"),
+          },
+        });
+      }
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
 
 // witness: apps/server/src/zerops/ZeropsConnections.ts | if (silent && canStay(connection)) { → if (false) {
 it.effect(

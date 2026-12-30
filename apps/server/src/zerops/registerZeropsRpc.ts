@@ -186,7 +186,8 @@ const runZeropsExtendGrant = (
     const extended = yield* deps.zeropsConnections.extend(deps.connectionId, input.ticket);
     if (extended.kind === "unanswered") {
       return yield* new ZeropsGrantExtensionUnansweredError({
-        message: "HQ left the ticket unanswered; present a fresh one while the grant lasts.",
+        message:
+          "The ticket went unanswered. Present a fresh ticket while this connection remains open.",
       });
     }
     if (extended.kind === "refused") {
