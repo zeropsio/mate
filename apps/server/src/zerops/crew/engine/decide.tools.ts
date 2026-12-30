@@ -718,7 +718,7 @@ const propose = (
   const run = runningRun(b.state);
   const state = initialTaskState({
     source: "lead",
-    leadAsksFirst: run?.leadAsksFirst === true,
+    leadAsksFirst: runOn(b.state)?.leadAsksFirst === true,
   });
   const created = new Map<string, TaskRecord>();
   for (const [index, task] of plan.entries()) {

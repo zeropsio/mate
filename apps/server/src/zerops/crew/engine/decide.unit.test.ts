@@ -3114,6 +3114,25 @@ it("CD-PAUSEDPLAN: A piece planned while the run is paused is the run's as one p
   expect(Object.values(w.state.tasks).map((task) => task.runId)).toEqual([run]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | leadAsksFirst: runOn(b.state)?.leadAsksFirst === true, → leadAsksFirst: run?.leadAsksFirst === true,
+it("CD-PAUSEDAPPROVAL: Pieces planned during a pause still wait for approval if the crew asks first", () => {
+  for (const [settings, expected] of [
+    [{ leadAsksFirst: true }, "proposed"],
+    [{}, "queued"],
+  ] as const) {
+    const w = new CrewWorld();
+    w.apply({ ...home(lead(), writer("backend")), ...settings });
+    w.press({ _tag: "start", ...OPTIONS }, OTHER);
+    w.quiet();
+    w.press({ _tag: "pause", runId: w.state.run!.id });
+    w.tool("lead", {
+      tool: "propose",
+      plan: [{ owner: "backend", title: "HUD", brief: "Draw the HUD." }],
+    });
+    expect([w.state.run?.state, w.task(1).state]).toEqual(["paused", expected]);
+  }
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | readers.length > 0 && → readers.length > 1 &&
 it("CD-READERREVIEWS: A crew with a reader has every writer's piece its lead plans reviewed: a plan whose writer's piece no reader's piece reviews, even beside a reader's piece that reviews \"none\", is refused and nothing is planned, and the piece planned with its review is taken; breaks: the person fills the Reviews seat and a piece goes into the Mate's code that its reader never saw", () => {
   const w = new CrewWorld();
@@ -3293,7 +3312,7 @@ it("CD100: Starting a new crew from its card starts the lead on the saved goal w
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.tools.ts |     leadAsksFirst: run?.leadAsksFirst === true, →     leadAsksFirst: run?.leadAsksFirst !== true,
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts |     leadAsksFirst: runOn(b.state)?.leadAsksFirst === true, →     leadAsksFirst: runOn(b.state)?.leadAsksFirst !== true,
 it("CD109: Starting Crew setup with a goal sends that goal to the lead once, and the pieces the lead plans go to its builders without waiting for the person's Accept; breaks: every crew's plan waits on an Accept the person already gave when they started the crew", () => {
   const w = new CrewWorld();
   const definition = home(lead(), writer("backend"));
