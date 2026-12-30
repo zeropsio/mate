@@ -254,6 +254,34 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(after.save.get(FILE)!.text).toContain("<p>Go</p>");
   });
 
+  // witness: packages/shared/src/design/ops.ts |         from.some((word) => one.words.has(word) && !to.has(word)) →         false
+  it('DSG-OPS-TYPEDOVER: Ana writes over the heading, Ben writes over her words, Ana undoes: Ben\'s words stand whole and her undo is said not taken back, by Ben; where he wrote over only a part of hers, his word stands whole the same; where he only typed on after her words, her undo goes and his word stands; breaks: the heading reads her old words torn through his, "By Ben1 picture benheadline1"', () => {
+    const heading = start.ids.get(0)!;
+    const typed = (seat: string, clock: number, from: string, to: string): OpStep => ({
+      ...step(seat, clock, { op: "runs", id: heading, from: [from], to: [to] }),
+    });
+    const ana = typed("juno.ana", 3, "Hi", "Ana0 anaheadline0");
+    const undo = step("juno.ana", 5, { op: "undo", of: { seat: "juno.ana", clock: 3 } });
+    const words = (ben: OpStep) => {
+      const now = fileNow(FILE, start, [ana, ben, undo]);
+      return {
+        line: /<h3[^>]*>([^<]*)<\/h3>/u.exec(now.file!.text)?.[1],
+        by: now.lost
+          .filter(({ op }) => op.op === "undo")
+          .map(({ by, line }) => `${by?.seat ?? ""} ${line === heading ? "heading" : ""}`),
+      };
+    };
+    expect([
+      words(typed("mira.ben", 4, "Ana0 anaheadline0", "Ben1 benheadline1")),
+      words(typed("mira.ben", 4, "Ana0 anaheadline0", "Ana0 benX")),
+      words(typed("mira.ben", 4, "Ana0 anaheadline0", "Ana0 anaheadline0 benY")),
+    ]).toEqual([
+      { line: "Ben1 benheadline1", by: ["mira.ben heading"] },
+      { line: "Ana0 benX", by: ["mira.ben heading"] },
+      { line: "Hi benY", by: [] },
+    ]);
+  });
+
   // witness: packages/shared/src/design/ops.ts |     if (leavesNothing(step)) return false; →     if (false) return false;
   it("DSG-OPS-GONEPAGE: My box put in after another Mate's thing my Mate has heard nothing of, on a page that stands nowhere, and my undo of it go: nothing of the box stands anywhere, and the save holds no byte of them; breaks: the two wait for good on a step nobody will ever send, and my Mate says saving to the end", () => {
     const GONE = "rectangle.html";
