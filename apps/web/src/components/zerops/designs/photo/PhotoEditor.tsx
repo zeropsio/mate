@@ -14,6 +14,10 @@ import {
   LayersIcon,
   PlusIcon,
   LassoIcon,
+  MoonIcon,
+  SlidersHorizontalIcon,
+  SplineIcon,
+  SunIcon,
   Redo2Icon,
   ScanFaceIcon,
   SquareDashedIcon,
@@ -21,7 +25,7 @@ import {
   StampIcon,
   Undo2Icon,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -44,6 +48,7 @@ import { Separator } from "~/components/ui/separator";
 import { Slider } from "~/components/ui/slider";
 import { Spinner, SpinnerOver } from "~/components/ui/spinner";
 import { Switch } from "~/components/ui/switch";
+import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -56,12 +61,22 @@ import {
   type ScreenLayer,
   type ScreenView,
 } from "./photoScreen";
+import {
+  adjustmentTable,
+  curveValues,
+  FLAT_CURVE,
+  PLAIN_LEVELS,
+  type Adjustment,
+  type CurvePoint,
+} from "./photoAdjust.logic";
 import type { SelectOp } from "./photoSelect.logic";
 import { modelSide, type SubjectModel } from "./photoSubject";
 import { startPhotoWork, type PhotoWork, type SelectMake } from "./photoWork";
 
 interface Layer extends ScreenLayer {
   readonly name: string;
+  /** An adjustment layer's settings. */
+  readonly adjust?: Adjustment;
 }
 
 /** How a new selection meets the one there is, by the keys held (as Photoshop's). */
@@ -88,7 +103,7 @@ type Step =
       readonly after: ReadonlyArray<Layer>;
     };
 
-type Tool = "hand" | "wand" | "lasso" | "brush" | "clone" | "heal";
+type Tool = "hand" | "wand" | "lasso" | "brush" | "clone" | "heal" | "dodge" | "burn";
 
 /** Undo keeps at most this much of what strokes covered, the oldest going first. */
 const KEPT_BYTES = 1024 * 1024 * 1024;
@@ -222,6 +237,131 @@ function PlasterIcon() {
   );
 }
 
+/** A curve's points on a square: a press adds a point, a drag moves it, out of the square removes it. */
+function CurveEditor({
+  points,
+  onPoints,
+}: {
+  readonly points: ReadonlyArray<CurvePoint>;
+  readonly onPoints: (points: ReadonlyArray<CurvePoint>, done: boolean) => void;
+}) {
+  const box = useRef<SVGSVGElement>(null);
+  const held = useRef<number | null>(null);
+  const S = 208;
+  const at = (e: React.PointerEvent): CurvePoint => {
+    const r = box.current!.getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height];
+  };
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  const values = useMemo(() => curveValues(points), [points]);
+  const path = useMemo(
+    () =>
+      Array.from(values, (v, i) => `${i === 0 ? "M" : "L"}${(i / 255) * S},${(1 - v) * S}`).join(
+        " ",
+      ),
+    [values],
+  );
+  return (
+    <PictureFrame size="control">
+      <svg
+        aria-label="Curve"
+        className="block touch-none"
+        height={S}
+        onPointerDown={(e) => {
+          const [x, y] = at(e);
+          let k = points.findIndex(([px, py]) => Math.hypot(px - x, py - y) < 0.06);
+          if (k < 0) {
+            const next = [...points, [clamp(x), clamp(y)] as const].toSorted((a, b) => a[0] - b[0]);
+            k = next.findIndex(([px]) => px === clamp(x));
+            onPoints(next, false);
+          }
+          held.current = k;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          const k = held.current;
+          if (k === null) return;
+          const [x, y] = at(e);
+          const ends = k === 0 || k === points.length - 1;
+          // An inner point dragged out of the square goes; the ends stay at their edges.
+          if (!ends && (y < -0.08 || y > 1.08)) {
+            held.current = null;
+            onPoints(
+              points.filter((_, i) => i !== k),
+              false,
+            );
+            return;
+          }
+          const lo = k === 0 ? 0 : points[k - 1]![0] + 0.01;
+          const hi = k === points.length - 1 ? 1 : points[k + 1]![0] - 0.01;
+          const nx = k === 0 ? 0 : k === points.length - 1 ? 1 : Math.min(hi, Math.max(lo, x));
+          onPoints(
+            points.map((p, i): CurvePoint => (i === k ? [nx, clamp(y)] : p)),
+            false,
+          );
+        }}
+        onPointerUp={() => {
+          held.current = null;
+          onPoints(points, true);
+        }}
+        ref={box}
+        viewBox={`0 0 ${S} ${S}`}
+        width={S}
+      >
+        <path className="stroke-border" d={`M0,${S} L${S},0`} fill="none" strokeDasharray="4 4" />
+        <path className="stroke-foreground" d={path} fill="none" strokeWidth={2} />
+        {points.map(([x, y]) => (
+          <circle
+            className="fill-background stroke-foreground"
+            cx={x * S}
+            cy={(1 - y) * S}
+            key={x.toFixed(4)}
+            r={5}
+            strokeWidth={2}
+          />
+        ))}
+      </svg>
+    </PictureFrame>
+  );
+}
+
+function LevelsEditor({
+  levels,
+  onLevels,
+}: {
+  readonly levels: Extract<Adjustment, { kind: "levels" }>;
+  readonly onLevels: (levels: Extract<Adjustment, { kind: "levels" }>, done: boolean) => void;
+}) {
+  const slider = (name: string, key: "inBlack" | "inWhite" | "outBlack" | "outWhite") => (
+    <Amount
+      max={255}
+      min={0}
+      name={name}
+      onDone={() => onLevels(levels, true)}
+      onValue={(v) => onLevels({ ...levels, [key]: v / 255 }, false)}
+      shown={String(Math.round(levels[key] * 255))}
+      value={Math.round(levels[key] * 255)}
+    />
+  );
+  return (
+    <>
+      {slider("Black", "inBlack")}
+      <Amount
+        max={300}
+        min={10}
+        name="Midtones"
+        onDone={() => onLevels(levels, true)}
+        onValue={(v) => onLevels({ ...levels, gamma: v / 100 }, false)}
+        shown={levels.gamma.toFixed(2)}
+        value={Math.round(levels.gamma * 100)}
+      />
+      {slider("White", "inWhite")}
+      {slider("Output black", "outBlack")}
+      {slider("Output white", "outWhite")}
+    </>
+  );
+}
+
 function LayerRow({
   layer,
   thumb,
@@ -240,11 +380,12 @@ function LayerRow({
   readonly bottom: boolean;
   readonly onPick: () => void;
   readonly onLook: (
-    change: Partial<Pick<Layer, "visible" | "opacity" | "blend" | "mask">>,
+    change: Partial<Pick<Layer, "visible" | "opacity" | "blend" | "mask" | "adjust">>,
     done: boolean,
   ) => void;
   readonly onMove: (by: 1 | -1) => void;
 }) {
+  const adjust = layer.adjust;
   return (
     <Row
       control={
@@ -266,6 +407,19 @@ function LayerRow({
             </Tooltip>
             <PopoverPopup align="end" sideOffset={6}>
               <div className="flex w-56 flex-col gap-3">
+                {adjust?.kind === "curves" ? (
+                  <CurveEditor
+                    onPoints={(points, done) =>
+                      onLook({ adjust: { kind: "curves", points } }, done)
+                    }
+                    points={adjust.points}
+                  />
+                ) : adjust?.kind === "levels" ? (
+                  <LevelsEditor
+                    levels={adjust}
+                    onLevels={(levels, done) => onLook({ adjust: levels }, done)}
+                  />
+                ) : null}
                 <Amount
                   max={100}
                   min={0}
@@ -335,11 +489,19 @@ function LayerRow({
         </div>
       }
       lead={
-        <PictureFrame className="size-full" size="mark" waiting={thumb === undefined}>
-          {thumb === undefined ? null : (
-            <img alt="" className="size-full object-contain" src={thumb} />
-          )}
-        </PictureFrame>
+        adjust ? (
+          adjust.kind === "curves" ? (
+            <SplineIcon />
+          ) : (
+            <SlidersHorizontalIcon />
+          )
+        ) : (
+          <PictureFrame className="size-full" size="mark" waiting={thumb === undefined}>
+            {thumb === undefined ? null : (
+              <img alt="" className="size-full object-contain" src={thumb} />
+            )}
+          </PictureFrame>
+        )
       }
       controlStays
       onPress={onPick}
@@ -384,6 +546,13 @@ export function PhotoEditor() {
     >
   >({ clone: { at: null, offset: null }, heal: { at: null, offset: null } });
   const [wandHands, setWandHands] = useState({ tolerance: 32, contiguous: true });
+  const [tone, setTone] = useState({
+    size: 200,
+    softness: 0.6,
+    exposure: 0.3,
+    range: "midtones" as "shadows" | "midtones" | "highlights",
+  });
+  const toneRef = useRef(tone);
   const wandRef = useRef(wandHands);
   const [selected, setSelected] = useState(false);
   const selection = useRef<Uint8Array | null>(null);
@@ -398,6 +567,7 @@ export function PhotoEditor() {
     brushRef.current = brush;
     retouchRef.current = retouch;
     wandRef.current = wandHands;
+    toneRef.current = tone;
     activeRef.current = active;
   });
   const [steps, setSteps] = useState({ back: 0, forward: 0 });
@@ -420,21 +590,20 @@ export function PhotoEditor() {
   const thumbOf = useCallback((keys: ReadonlyArray<number>) => {
     const s = screen.current;
     if (!s) return;
-    const next: Record<number, string> = {};
-    for (const key of keys) {
-      const t = s.thumbnail(key, 104);
-      if (!t) continue;
-      const c = document.createElement("canvas");
-      c.width = t.w;
-      c.height = t.h;
-      c.getContext("2d")?.putImageData(
-        new ImageData(Uint8ClampedArray.from(t.pixels), t.w, t.h),
-        0,
-        0,
-      );
-      next[key] = c.toDataURL();
-    }
-    setThumbs((was) => ({ ...was, ...next }));
+    for (const key of keys)
+      void s.thumbnail(key, 104).then((t) => {
+        if (!t) return;
+        const c = document.createElement("canvas");
+        c.width = t.w;
+        c.height = t.h;
+        c.getContext("2d")?.putImageData(
+          new ImageData(Uint8ClampedArray.from(t.pixels), t.w, t.h),
+          0,
+          0,
+        );
+        const url = c.toDataURL();
+        setThumbs((was) => ({ ...was, [key]: url }));
+      });
   }, []);
   const want = useCallback(() => {
     if (frameWanted.current) return;
@@ -463,6 +632,8 @@ export function PhotoEditor() {
     (next: Picture) => {
       picRef.current = next;
       setPic(next);
+      for (const l of next.layers)
+        if (l.adjust) screen.current?.putTable(l.key, adjustmentTable(l.adjust));
       screen.current?.setLayers(next.layers);
       want();
     },
@@ -701,6 +872,33 @@ export function PhotoEditor() {
     [fitView, show, thumbOf],
   );
 
+  // An adjustment layer over the chosen one, the whole picture's size.
+  const addAdjustment = useCallback(
+    (adjust: Adjustment) => {
+      const p = picRef.current;
+      if (!p) return;
+      const key = nextKey.current++;
+      const layer: Layer = {
+        key,
+        name: adjust.kind === "curves" ? "Curves" : "Levels",
+        visible: true,
+        opacity: 1,
+        blend: "normal",
+        x: 0,
+        y: 0,
+        w: p.w,
+        h: p.h,
+        adjusts: true,
+        adjust,
+      };
+      changeLook((ls) => {
+        const at = ls.findIndex((l) => l.key === activeRef.current);
+        return at < 0 ? [...ls, layer] : [...ls.slice(0, at + 1), layer, ...ls.slice(at + 1)];
+      }, true);
+    },
+    [changeLook],
+  );
+
   const newLayer = useCallback(() => {
     const p = picRef.current;
     const s = screen.current;
@@ -794,7 +992,9 @@ export function PhotoEditor() {
         ? brushRef.current.size
         : tool === "clone"
           ? retouchRef.current.cloneSize
-          : retouchRef.current.healSize;
+          : tool === "heal"
+            ? retouchRef.current.healSize
+            : toneRef.current.size;
     // Where clone and heal take from: under the cross.
     const own = tool === "clone" || tool === "heal" ? sources.current[tool] : null;
     const from = own?.offset
@@ -915,24 +1115,34 @@ export function PhotoEditor() {
             pen,
             from: offset.current ?? { dx: 0, dy: 0 },
           }
-        : tool === "heal"
+        : tool === "dodge" || tool === "burn"
           ? {
-              size: r.healSize,
-              hardness: 0.75,
+              size: toneRef.current.size,
+              hardness: 1 - toneRef.current.softness,
               flow: 1,
-              opacity: 0.45,
-              color: [0.45, 0.45, 0.5],
+              opacity: toneRef.current.exposure,
+              color: [0, 0, 0],
               pen,
-              marks: true,
+              tone: { burn: tool === "burn", range: toneRef.current.range },
             }
-          : {
-              size: b.size,
-              hardness: 1 - b.softness,
-              flow: b.flow,
-              opacity: b.opacity,
-              color: rgbOf(b.paint),
-              pen,
-            };
+          : tool === "heal"
+            ? {
+                size: r.healSize,
+                hardness: 0.75,
+                flow: 1,
+                opacity: 0.45,
+                color: [0.45, 0.45, 0.5],
+                pen,
+                marks: true,
+              }
+            : {
+                size: b.size,
+                hardness: 1 - b.softness,
+                flow: b.flow,
+                opacity: b.opacity,
+                color: rgbOf(b.paint),
+                pen,
+              };
     s.strokeBegin(layer.key, brushNow);
     const first = penOf(e.nativeEvent, layer);
     const { walk, dabs } = startWalk(brushNow, first);
@@ -1066,6 +1276,7 @@ export function PhotoEditor() {
       else if (!mod && e.key === "s") setTool("clone");
       else if (!mod && e.key === "j") setTool("heal");
       else if (!mod && e.key === "w") setTool("wand");
+      else if (!mod && e.key.toLowerCase() === "o") setTool(e.shiftKey ? "burn" : "dodge");
       else if (!mod && e.key === "l") setTool("lasso");
       else if (!mod && (e.key === "[" || e.key === "]")) {
         // The tip of the hand in use, a step larger or smaller.
@@ -1167,6 +1378,38 @@ export function PhotoEditor() {
           onCheckedChange={(contiguous) => setWandHands({ ...wandHands, contiguous })}
         />
       </label>
+    </>
+  );
+  const toneCard = (
+    <>
+      <Amount
+        max={800}
+        min={4}
+        name="Size"
+        onValue={(v) => setTone({ ...tone, size: v })}
+        shown={`${tone.size} px`}
+        value={tone.size}
+      />
+      <Amount
+        max={100}
+        min={1}
+        name="Exposure"
+        onValue={(v) => setTone({ ...tone, exposure: v / 100 })}
+        shown={`${Math.round(tone.exposure * 100)} %`}
+        value={Math.round(tone.exposure * 100)}
+      />
+      <ToggleGroup
+        onValueChange={(v) => {
+          const range = v[0];
+          if (range === "shadows" || range === "midtones" || range === "highlights")
+            setTone({ ...tone, range });
+        }}
+        value={[tone.range]}
+      >
+        <Toggle value="shadows">Shadows</Toggle>
+        <Toggle value="midtones">Midtones</Toggle>
+        <Toggle value="highlights">Highlights</Toggle>
+      </ToggleGroup>
     </>
   );
   const healCard = (
@@ -1452,6 +1695,22 @@ export function PhotoEditor() {
             onTool={setTool}
             tool="heal"
           />
+          <ToolPress
+            card={toneCard}
+            current={tool}
+            icon={<SunIcon />}
+            name="Dodge"
+            onTool={setTool}
+            tool="dodge"
+          />
+          <ToolPress
+            card={toneCard}
+            current={tool}
+            icon={<MoonIcon />}
+            name="Burn"
+            onTool={setTool}
+            tool="burn"
+          />
           <Separator className="mx-1 h-4" orientation="vertical" />
           <Tooltip>
             <TooltipTrigger
@@ -1545,7 +1804,19 @@ export function PhotoEditor() {
                   ))}
                 </div>
                 <Separator />
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    onClick={() => addAdjustment({ kind: "curves", points: FLAT_CURVE })}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    <SplineIcon />
+                    Curves
+                  </Button>
+                  <Button onClick={() => addAdjustment(PLAIN_LEVELS)} size="sm" variant="secondary">
+                    <SlidersHorizontalIcon />
+                    Levels
+                  </Button>
                   <Button onClick={newLayer} size="sm" variant="secondary">
                     <PlusIcon />
                     New layer

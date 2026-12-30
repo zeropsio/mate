@@ -22,6 +22,8 @@ export interface ScreenLayer {
   readonly h: number;
   /** Its mask (`putMask`): white shows the layer, black hides it. */
   readonly mask?: number | undefined;
+  /** An adjustment layer: it has no pixels and changes what is under it by its table (`putTable`). */
+  readonly adjusts?: true;
 }
 
 /** Picture pixels to screen (CSS) pixels: `screen = picture × scale + (x, y)`. */
@@ -87,12 +89,21 @@ export interface PhotoScreen {
   putSelection(mask: Uint8Array | null): void;
   /** A layer mask, a byte a layer pixel, for `ScreenLayer.mask`. */
   putMask(id: number, width: number, height: number, mask: Uint8Array): void;
+  /** An adjustment layer's table: 256 bytes, what each value under it becomes. */
+  putTable(key: number, table: Uint8Array): void;
   /** A layer's pixels, straight RGBA, top row first. */
   readLayer(key: number): { w: number; h: number; pixels: Uint8Array } | null;
   /** A layer squeezed to exactly `w` × `h` (a model's input), straight RGBA, top row first. */
   squeeze(key: number, w: number, h: number): Uint8Array | null;
   /** A layer at most `size` px a side, straight RGBA, top row first. */
-  thumbnail(key: number, size: number): { w: number; h: number; pixels: Uint8Array } | null;
+  /**
+   * A layer at most `size` px a side, straight RGBA, top row first; read back without waiting on
+   * the card (a fence, looked at between frames), so no frame stalls for it.
+   */
+  thumbnail(
+    key: number,
+    size: number,
+  ): Promise<{ w: number; h: number; pixels: Uint8Array } | null>;
   /** Draws if anything changed; answers the CPU time it took (ms), 0 when idle. */
   draw(): number;
   /** The whole picture at 100 % (straight RGBA, top row first). */
@@ -219,9 +230,21 @@ uniform vec4 uBrush;
 uniform bool uHasSel;
 uniform sampler2D uSel;
 uniform vec2 uPicture;
+// 0 paint, 1 dodge, 2 burn; uRange 0 shadows, 1 midtones, 2 highlights.
+uniform int uTone;
+uniform int uRange;
+// Dodge and burn: the tones of the range moved towards white or black, as far as e (0…1).
+vec3 toned(vec3 c, float e) {
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float w = uRange == 0 ? (1.0 - l) * (1.0 - l) : uRange == 2 ? l * l : 1.0 - (2.0 * l - 1.0) * (2.0 * l - 1.0);
+  float k = clamp(e * w, 0.0, 1.0);
+  return uTone == 1 ? c + (1.0 - c) * k * 0.6 : c * (1.0 - k * 0.6);
+}
 // The selection at a picture pixel: a hand works only inside it.
 float selAt(vec2 at) { return uHasSel ? texelFetch(uSel, ivec2(clamp(at, vec2(0.0), uPicture - 1.0)), 0).r : 1.0; }
 vec4 stroked(vec4 p, float m, vec4 paint) {
+  // Dodge and burn: however often the stroke passes, a pixel moves at most its exposure, from where it was.
+  if (uTone > 0) return vec4(toned(p.rgb, min(m, 1.0) * uBrush.a), p.a);
   return over(0, p, vec4(paint.rgb, min(m, 1.0) * uBrush.a * paint.a));
 }
 `;
@@ -239,6 +262,8 @@ uniform vec3 uView;
 uniform vec4 uRect;
 uniform bool uHasLayerMask;
 uniform sampler2D uLayerMask;
+uniform bool uAdjust;
+uniform sampler2D uTable;
 out vec4 frag;
 ${BLEND_GLSL}
 ${STROKE_GLSL}
@@ -250,7 +275,19 @@ void main() {
   float cov = clamp(0.5 - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0)) * uView.x, 0.0, 1.0);
   if (cov <= 0.0) { frag = d; return; }
   vec2 uv = lp / uRect.zw;
-  vec4 s = texture(uSrc, uv);
+  vec4 s;
+  if (uAdjust) {
+    // An adjustment layer: what is under it, through its table.
+    vec4 d8 = floor(d * 255.0 + 0.5);
+    s = vec4(texelFetch(uTable, ivec2(int(d8.r), 0), 0).r, texelFetch(uTable, ivec2(int(d8.g), 0), 0).r,
+      texelFetch(uTable, ivec2(int(d8.b), 0), 0).r, d.a);
+    if (uHasLayerMask) s.a *= texture(uLayerMask, uv).r;
+    s.a *= cov * uOpacity;
+    vec4 o = over(uMode, d, s);
+    frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
+    return;
+  }
+  s = texture(uSrc, uv);
   if (uStroke) {
     vec4 paint = uClone ? texture(uSrc, uv + vec2(uFrom) / uRect.zw) : vec4(uBrush.rgb, 1.0);
     s = stroked(s, texture(uMask, uv).r * selAt(lp + uRect.xy), paint);
@@ -492,6 +529,7 @@ export function createPhotoScreen(
   const layers = new Map<number, LayerTex>();
   const kept = new Map<Region, Kept>();
   const masks = new Map<number, WebGLTexture>();
+  const tables = new Map<number, WebGLTexture>();
   let selection: WebGLTexture | null = null;
   let order: ReadonlyArray<ScreenLayer> = [];
   let picture = { w: 1, h: 1 };
@@ -528,6 +566,9 @@ export function createPhotoScreen(
     gl.uniform1i(u("uMask"), 2);
     gl.uniform1i(u("uClone"), on && stroke?.brush.from ? 1 : 0);
     gl.uniform2i(u("uFrom"), stroke?.brush.from?.dx ?? 0, stroke?.brush.from?.dy ?? 0);
+    const tone = on ? stroke?.brush.tone : undefined;
+    gl.uniform1i(u("uTone"), tone ? (tone.burn ? 2 : 1) : 0);
+    gl.uniform1i(u("uRange"), tone ? ["shadows", "midtones", "highlights"].indexOf(tone.range) : 1);
     gl.uniform1i(u("uSel"), 3);
     gl.uniform1i(u("uHasSel"), on && selection ? 1 : 0);
     gl.uniform2f(u("uPicture"), picture.w, picture.h);
@@ -556,8 +597,28 @@ export function createPhotoScreen(
     gl.uniform1i(u("uLayerMask"), 4);
     gl.uniform2f(u("uTarget"), w, h);
     gl.uniform3f(u("uView"), v.scale, v.x, v.y);
+    gl.uniform1i(u("uTable"), 5);
     for (const l of order) {
       if (!l.visible || l.opacity <= 0) continue;
+      if (l.adjusts) {
+        const table = tables.get(l.key);
+        if (!table) continue;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, next.fb);
+        bind(0, cur.tex);
+        bind(5, table);
+        brushUniforms(u, false);
+        const lm = l.mask === undefined ? undefined : masks.get(l.mask);
+        gl.uniform1i(u("uHasLayerMask"), lm ? 1 : 0);
+        bind(4, lm ?? null);
+        gl.uniform1i(u("uAdjust"), 1);
+        gl.uniform1i(u("uMode"), modeOf(l.blend));
+        gl.uniform1f(u("uOpacity"), l.opacity);
+        gl.uniform4f(u("uRect"), l.x, l.y, l.w, l.h);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        [cur, next] = [next, cur];
+        continue;
+      }
+      gl.uniform1i(u("uAdjust"), 0);
       const t = layers.get(l.key);
       if (!t) continue;
       if (t.stale && v.scale < 1) {
@@ -892,6 +953,16 @@ export function createPhotoScreen(
       masks.set(id, tex);
       dirty = true;
     },
+    putTable(key, table) {
+      let tex = tables.get(key);
+      if (!tex) {
+        tex = texture(256, 1, gl.R8, 1, true);
+        tables.set(key, tex);
+      }
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RED, gl.UNSIGNED_BYTE, table);
+      dirty = true;
+    },
     readLayer(key) {
       const t = layers.get(key);
       if (!t) return null;
@@ -905,13 +976,50 @@ export function createPhotoScreen(
       if (!t) return null;
       return shrink(t, w, h);
     },
-    thumbnail(key, side) {
+    async thumbnail(key, side) {
       const t = layers.get(key);
       if (!t) return null;
       const k = Math.min(1, side / Math.max(t.w, t.h));
       const w = Math.max(1, Math.round(t.w * k));
       const h = Math.max(1, Math.round(t.h * k));
-      return { w, h, pixels: shrink(t, w, h) };
+      if (t.stale) {
+        gl.bindTexture(gl.TEXTURE_2D, t.tex);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        t.stale = false;
+      }
+      const small = target(w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, small.fb);
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(thumbProg.p);
+      gl.uniform1i(thumbProg.u("uSrc"), 1);
+      gl.uniform2f(thumbProg.u("uSize"), w, h);
+      bind(1, t.tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.bindVertexArray(emptyVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // Into a buffer on the card, read once the card says it is done: no stall.
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, w * h * 4, gl.STREAM_READ);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
+      gl.flush();
+      gl.deleteFramebuffer(small.fb);
+      gl.deleteTexture(small.tex);
+      dirty = true;
+      for (;;) {
+        await new Promise((done) => setTimeout(done, 16));
+        const state = gl.clientWaitSync(fence, 0, 0);
+        if (state === gl.ALREADY_SIGNALED || state === gl.CONDITION_SATISFIED) break;
+      }
+      gl.deleteSync(fence);
+      const pixels = new Uint8Array(w * h * 4);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      gl.deleteBuffer(buf);
+      return { w, h, pixels };
     },
     readPicture() {
       const { w, h } = picture;

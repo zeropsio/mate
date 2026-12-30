@@ -20,6 +20,8 @@ export interface Brush {
   readonly from?: { readonly dx: number; readonly dy: number };
   /** Heal: the stroke only marks the place; the screen shows it and takes it out at the end. */
   readonly marks?: true;
+  /** Dodge or burn instead of paint: `opacity` is the exposure, the most a pixel moves in a stroke. */
+  readonly tone?: { readonly burn: boolean; readonly range: "shadows" | "midtones" | "highlights" };
 }
 
 export interface PenPoint {
