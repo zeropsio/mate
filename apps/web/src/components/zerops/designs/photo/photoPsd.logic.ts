@@ -40,13 +40,44 @@ export interface Keep {
   readonly effects?: PsdLayer["effects"];
 }
 
+/** One kind of thing left out or shown otherwise, with the layers or groups it is on. */
+export interface Note {
+  /** The same kind is one note, however often a file is written. */
+  readonly kind: string;
+  readonly line: string;
+  readonly names: ReadonlyArray<string>;
+}
+
+const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+const layersCount = (n: number) => many(n, "layer", "layers");
+const groupsCount = (n: number) => many(n, "group", "groups");
+
+/** What one file meets: each kind said once, with a count and the names it is on, in the order met. */
+function noteBook() {
+  const kinds = new Map<string, { line: (n: number) => string; names: Array<string> }>();
+  return {
+    /** A kind for the whole file. */
+    say(line: string) {
+      if (!kinds.has(line)) kinds.set(line, { line: () => line, names: [] });
+    },
+    /** A kind met on `name`; `line` says it for however many. */
+    on(kind: string, line: (n: number) => string, name: string) {
+      const k = kinds.get(kind) ?? { line, names: [] };
+      kinds.set(kind, k);
+      k.names.push(name);
+    },
+    notes: (): Array<Note> =>
+      [...kinds].map(([kind, k]) => ({ kind, line: k.line(k.names.length), names: k.names })),
+  };
+}
+
 export interface Opened {
   readonly w: number;
   readonly h: number;
   /** Bottom to top. */
   readonly layers: ReadonlyArray<OpenedLayer>;
-  /** What the editor leaves out or shows otherwise, a line each. */
-  readonly notes: ReadonlyArray<string>;
+  /** What the editor leaves out or shows otherwise, a line a kind. */
+  readonly notes: ReadonlyArray<Note>;
   /** Photoshop's own picture of the whole, when the file has one. */
   readonly composite?: Uint8Array;
 }
@@ -127,8 +158,6 @@ initializeCanvas(
     ({ width, height, data: new Uint8ClampedArray(width * height * 4) }) as ImageData,
 );
 
-const quoted = (name: string | undefined) => `“${name || "Layer"}”`;
-
 export function openPsd(bytes: Uint8Array): Opened {
   let psd: Psd;
   try {
@@ -145,10 +174,9 @@ export function openPsd(bytes: Uint8Array): Opened {
     throw error;
   }
   const bits = psd.bitsPerChannel ?? 8;
-  const notes: Array<string> = [];
-  const say = (line: string) => {
-    if (!notes.includes(line)) notes.push(line);
-  };
+  const book = noteBook();
+  const say = book.say;
+  const on = book.on;
   if (bits === 16) say("16-bit colours brought down to 8-bit");
   if (bits === 32) say("32-bit colours brought down to 8-bit");
   if (psd.colorMode === 4) say("CMYK colours shown as RGB, roughly");
@@ -172,24 +200,40 @@ export function openPsd(bytes: Uint8Array): Opened {
           (c) => c.adjustment || (c.blendMode && c.blendMode !== "normal"),
         );
         if (blend !== "pass-through" && (blend !== "normal" || inside))
-          say(
-            `Group ${quoted(name)} works as pass through here: what is in it reaches what is under it`,
+          on(
+            "group-pass",
+            (n) =>
+              `${groupsCount(n)} work as pass through here: what is in them reaches what is under them`,
+            name,
           );
-        if (l.mask?.imageData) say(`Mask on group ${quoted(name)} left out`);
-        if (l.effects) say(`Effects on group ${quoted(name)} left out`);
+        if (l.mask?.imageData) on("group-mask", (n) => `Masks on ${groupsCount(n)} left out`, name);
+        if (l.effects) on("group-effects", (n) => `Effects on ${groupsCount(n)} left out`, name);
         walk(l.children, { visible, opacity });
         continue;
       }
-      if (l.clipping) say(`Clipping of ${quoted(name)} left out`);
-      if (l.vectorMask) say(`Vector mask on ${quoted(name)} left out`);
-      if (l.effects) say(`Effects on ${quoted(name)} kept for Photoshop, not shown`);
-      if (l.placedLayer) say(`Smart object ${quoted(name)} is pixels here`);
-      if (l.text) say(`Text in ${quoted(name)} is pixels here, its words kept for Photoshop`);
+      if (l.clipping) on("clipping", (n) => `Clipping on ${layersCount(n)} left out`, name);
+      if (l.vectorMask)
+        on("vector-mask", (n) => `Vector masks on ${layersCount(n)} left out`, name);
+      if (l.effects)
+        on(
+          "effects",
+          (n) => `Effects on ${layersCount(n)} are kept for Photoshop, not shown here`,
+          name,
+        );
+      if (l.placedLayer)
+        on("smart", (n) => `${many(n, "smart object is", "smart objects are")} pixels here`, name);
+      if (l.text)
+        on(
+          "text",
+          (n) => `Text on ${layersCount(n)} is pixels here, its words kept for Photoshop`,
+          name,
+        );
       if (l.fillOpacity !== undefined && l.fillOpacity < 1)
-        say(`Fill of ${quoted(name)} taken as its opacity`);
+        on("fill", (n) => `Fill of ${layersCount(n)} taken as opacity`, name);
       let blend = BLENDS[l.blendMode ?? "normal"];
       if (!blend || blend === "pass-through") {
-        if (l.blendMode && l.blendMode !== "normal") say(`${quoted(name)} blends as normal here`);
+        if (l.blendMode && l.blendMode !== "normal")
+          on("blend", (n) => `${many(n, "layer blends", "layers blend")} as normal here`, name);
         blend = "normal";
       }
       const x = l.left ?? 0;
@@ -210,8 +254,10 @@ export function openPsd(bytes: Uint8Array): Opened {
       if (l.adjustment) {
         const adjust = adjustmentOf(l.adjustment);
         if (!adjust) {
-          say(
-            `Adjustment ${quoted(name)} (${ADJUSTMENT_NAMES[l.adjustment.type] ?? l.adjustment.type}) left out`,
+          on(
+            "adjustment",
+            (n) => `${many(n, "adjustment", "adjustments")} left out`,
+            `${name} (${ADJUSTMENT_NAMES[l.adjustment.type] ?? l.adjustment.type})`,
           );
           continue;
         }
@@ -230,7 +276,8 @@ export function openPsd(bytes: Uint8Array): Opened {
         });
         continue;
       }
-      if (l.vectorFill && !l.imageData) say(`Fill layer ${quoted(name)} left out`);
+      if (l.vectorFill && !l.imageData)
+        on("fill-layer", (n) => `${many(n, "fill layer", "fill layers")} left out`, name);
       if (!l.imageData || w <= 0 || h <= 0) continue;
       const mask = l.mask && !l.mask.disabled ? maskOf(l.mask, x, y, w, h, bits) : undefined;
       layers.push({
@@ -260,7 +307,13 @@ export function openPsd(bytes: Uint8Array): Opened {
       pixels: composite,
     });
   }
-  return { w: psd.width, h: psd.height, layers, notes, ...(composite ? { composite } : {}) };
+  return {
+    w: psd.width,
+    h: psd.height,
+    layers,
+    notes: book.notes(),
+    ...(composite ? { composite } : {}),
+  };
 }
 
 /** A layer mask the layer's size: the file's mask rectangle in it, its default colour round it. */
@@ -359,8 +412,8 @@ export function writePsd(
   h: number,
   layers: ReadonlyArray<WriteLayer>,
   composite: Uint8Array,
-): { bytes: Uint8Array; notes: ReadonlyArray<string> } {
-  const notes: Array<string> = [];
+): { bytes: Uint8Array; notes: ReadonlyArray<Note> } {
+  const book = noteBook();
   const children: Array<PsdLayer> = layers.map((l): PsdLayer => {
     const base: PsdLayer = {
       name: l.name,
@@ -396,7 +449,12 @@ export function writePsd(
       };
     }
     if (l.keep?.text) {
-      if (l.changed) notes.push(`Text in ${quoted(l.name)} written as pixels: it was painted on`);
+      if (l.changed)
+        book.on(
+          "text-painted",
+          (n) => `Text on ${layersCount(n)} written as pixels: it was painted on`,
+          l.name,
+        );
     }
     return {
       ...base,
@@ -438,7 +496,7 @@ export function writePsd(
   };
   return {
     bytes: writePsdUint8Array(psd, { generateThumbnail: false, noBackground: true }),
-    notes,
+    notes: book.notes(),
   };
 }
 

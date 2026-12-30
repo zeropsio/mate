@@ -1,7 +1,7 @@
 // The page's side of the editor's worker (`photo.worker.ts`).
 import type { HealInput, HealOutput } from "./photoHeal.logic.ts";
 import type { Cut } from "./photoMatte.logic.ts";
-import type { Opened, WriteLayer } from "./photoPsd.logic.ts";
+import type { Note, Opened, WriteLayer } from "./photoPsd.logic.ts";
 import type { SelectOp, Size } from "./photoSelect.logic.ts";
 
 /** How a selection is made, before it meets the one there is. */
@@ -87,7 +87,7 @@ export type WorkReply =
       readonly id: number;
       readonly kind: "writePsd";
       readonly bytes: Uint8Array;
-      readonly notes: ReadonlyArray<string>;
+      readonly notes: ReadonlyArray<Note>;
     }
   | { readonly id: number; readonly kind: "failed"; readonly error: string };
 
@@ -100,7 +100,7 @@ export interface PhotoWork {
   openPsd(bytes: Uint8Array): Promise<Opened>;
   writePsd(
     input: Extract<WorkRequest, { kind: "writePsd" }>["input"],
-  ): Promise<{ bytes: Uint8Array; notes: ReadonlyArray<string> }>;
+  ): Promise<{ bytes: Uint8Array; notes: ReadonlyArray<Note> }>;
   close(): void;
 }
 

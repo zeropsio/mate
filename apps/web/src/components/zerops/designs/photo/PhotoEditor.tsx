@@ -75,6 +75,7 @@ import type { Keep, WriteLayer } from "./photoPsd.logic";
 import type { SelectOp } from "./photoSelect.logic";
 import { MODEL_SIDE } from "./photoSubject";
 import type { Cut } from "./photoMatte.logic";
+import type { Note } from "./photoPsd.logic";
 import { startPhotoWork, type PhotoWork, type SelectMake } from "./photoWork";
 
 interface Layer extends ScreenLayer {
@@ -93,7 +94,7 @@ interface Picture {
   readonly w: number;
   readonly h: number;
   /** What opening or writing its Photoshop file left out or shows otherwise. */
-  readonly notes: ReadonlyArray<string>;
+  readonly notes: ReadonlyArray<Note>;
   /** Bottom to top. */
   readonly layers: ReadonlyArray<Layer>;
 }
@@ -179,6 +180,29 @@ function Amount({
         onValueCommitted={() => onDone?.()}
         value={value}
       />
+    </div>
+  );
+}
+
+/** One kind of thing a Photoshop file has that is shown otherwise; the layers it is on, on a press. */
+function NoteLine({ note }: { readonly note: Note }) {
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <Text variant="note">{note.line}</Text>
+      {note.names.length > 0 ? (
+        <Popover>
+          <PopoverTrigger render={<Button size="xs" variant="ghost-muted" />}>Which</PopoverTrigger>
+          <PopoverPopup align="end" sideOffset={4}>
+            <div className="flex max-h-60 w-56 flex-col gap-0.5 overflow-y-auto">
+              {[...Map.groupBy(note.names, (name) => name)].map(([name, same]) => (
+                <Text key={name} variant="note">
+                  {same.length > 1 ? `${name} ×${same.length}` : name}
+                </Text>
+              ))}
+            </div>
+          </PopoverPopup>
+        </Popover>
+      ) : null}
     </div>
   );
 }
@@ -1021,7 +1045,8 @@ export function PhotoEditor() {
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       const now = picRef.current;
       if (now && written.notes.length > 0) {
-        show({ ...now, notes: [...now.notes, ...written.notes] });
+        const fresh = new Set(written.notes.map((n) => n.kind));
+        show({ ...now, notes: [...now.notes.filter((n) => !fresh.has(n.kind)), ...written.notes] });
         setNotesSeen(false);
       }
       stats.log.push(`wrote ${written.bytes.length} bytes`);
@@ -1983,11 +2008,9 @@ export function PhotoEditor() {
                 ) : (
                   <>
                     {pic?.notes.length ? (
-                      <div className="flex max-h-28 flex-col gap-0.5 overflow-y-auto">
+                      <div className="flex flex-col gap-0.5">
                         {pic.notes.map((n) => (
-                          <Text key={n} variant="note">
-                            {n}
-                          </Text>
+                          <NoteLine key={n.kind} note={n} />
                         ))}
                       </div>
                     ) : null}
