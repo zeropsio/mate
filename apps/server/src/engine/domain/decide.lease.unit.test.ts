@@ -92,7 +92,7 @@ const opened = (run: number): Command => ({
       driver: "claude",
       model: null,
       nativeRef: "native-1",
-      capabilities: { steer: false },
+      capabilities: { steer: false, selfTurns: true },
     },
   },
 });
@@ -163,6 +163,14 @@ it("ED154: Every lease the conversation's agent acquires binds the conversation 
     sent(1),
     bind(webpool4),
     ended(1),
+    signal({
+      kind: "work-upserted",
+      work: "checks",
+      origin: turn(1),
+      workKind: "shell",
+      status: "completed",
+      betweenTurns: true,
+    }),
     ownTurn,
     bind(webpool5),
     signal({

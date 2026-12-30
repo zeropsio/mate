@@ -179,7 +179,7 @@ const begun = (conversation: ConversationId, ordinal: number): ReadonlyArray<Com
       driver: "claude",
       model: null,
       nativeRef: "native-1",
-      capabilities: { steer: false },
+      capabilities: { steer: false, selfTurns: true },
     }),
     settled(run, "provider.send", { providerTurnId: `t${ordinal}` }),
   ];
@@ -715,6 +715,21 @@ it("ED-RELEASESTOPS: A taken task HQ stops or puts back while its Mate is at wor
   ).toEqual([runId(chat, 1)]);
 });
 
+const checksFinished = (chat: ConversationId, ordinal: number): Command => ({
+  _tag: "ProviderSignals",
+  sessionId: s1,
+  signals: [
+    {
+      kind: "work-upserted",
+      work: "checks",
+      origin: runId(chat, ordinal) as string as TurnHandle,
+      workKind: "shell",
+      status: "completed",
+      betweenTurns: true,
+    },
+  ],
+});
+
 const ownTurn: Command = {
   _tag: "ProviderSignals",
   sessionId: s1,
@@ -729,7 +744,10 @@ it("ED-RELEASESELF: Putting a task back interrupts the agent's own turn only whe
   const release: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 2) };
   const brief = take("task-7");
   const rows = [
-    { steps: [...started(chat, 2), turnEnded(chat, 2)], interrupts: [runId(chat, 3)] },
+    {
+      steps: [...started(chat, 2), turnEnded(chat, 2), checksFinished(chat, 2)],
+      interrupts: [runId(chat, 3)],
+    },
     { steps: [loginRefused(chat, 2)], interrupts: [] },
   ];
   for (const { steps, interrupts } of rows) {
@@ -747,6 +765,56 @@ it("ED-RELEASESELF: Putting a task back interrupts the agent's own turn only whe
   }
 });
 
+// witness: apps/server/src/engine/domain/evolve.ts | taskId: event.joinsLatest === true ? null : → taskId: event.joinsLatest === true && previousRun?.startedAt === null ? null :
+it("ED-RELEASEREMINDER: Putting a task back leaves an earlier one-shot reminder running whether it starts before or after release", () => {
+  const chat = ConversationId.make("chat");
+  const schedule: Command = {
+    _tag: "ProviderSignals",
+    sessionId: s1,
+    signals: [
+      {
+        kind: "item-closed",
+        turn: runId(chat, 1) as string as TurnHandle,
+        key: "cron",
+        body: {
+          kind: "call",
+          step: "tool",
+          tool: { name: "CronCreate" },
+          words: null,
+          state: "done",
+          endedAt: T0,
+        },
+        data: {
+          toolName: "CronCreate",
+          input: { cron: "0 * * * *", prompt: "Look again", recurring: false },
+          result: { content: "Scheduled one-shot task job1 (hourly)" },
+        },
+      },
+    ],
+  };
+  const fire: Command = { _tag: "WakeFired", wakeId: wakeId(chat, "agent-schedule", "job1") };
+  const release: Command = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 2) };
+  const rows = [
+    [release, fire, ownTurn],
+    [ownTurn, release, fire],
+  ];
+  for (const steps of rows) {
+    const { state, effects, refused } = atWork(chat, { _tag: "Send", text: "Remind me." }, [
+      schedule,
+      turnEnded(chat, 1),
+      take("task-7"),
+      ...started(chat, 2),
+      turnEnded(chat, 2),
+      ...steps,
+    ]);
+    expect(refused).toEqual([]);
+    expect(state.firedWake?.joins).toBe(runId(chat, 1));
+    expect(effects.filter((effect) => effect.kind === "provider.interrupt")).toEqual([]);
+    expect(state.activeRunId).toBe(runId(chat, 3));
+    expect(state.runs[runId(chat, 3)]).toMatchObject({ joins: runId(chat, 2), taskId: null });
+  }
+});
+
 // witness: apps/server/src/engine/domain/decide.ownTurns.ts | taskActedFor(b.state, b.run(joined.joins)) === null → taskActedFor(b.state, b.run(run)) === null
 it("ED-RETAKESELF: A late turn of the released take stops before the new brief starts", () => {
   const chat = ConversationId.make("chat");
@@ -754,6 +822,7 @@ it("ED-RETAKESELF: A late turn of the released take stops before the new brief s
     turnEnded(chat, 1),
     { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(chat, 1) },
     { ...take("task-7"), takenFromHq: true, take: 2 },
+    checksFinished(chat, 1),
     ownTurn,
   ];
   const { state, effects } = atWork(chat, take("task-7"), steps);

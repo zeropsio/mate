@@ -302,11 +302,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         askedBy: event.askedBy ?? null,
         trigger: event.trigger,
         joins: event.joins,
-        // An agent's own turn knows nothing of a brief that never reached it.
-        taskId:
-          event.joinsLatest === true && previousRun?.startedAt === null
-            ? null
-            : (previousRun?.taskId ?? null),
+        taskId: event.joinsLatest === true ? null : (previousRun?.taskId ?? null),
         principal: event.principal,
         maintenance: event.maintenance,
         text: event.text,
