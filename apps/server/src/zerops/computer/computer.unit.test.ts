@@ -5,11 +5,13 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeStream from "node:stream";
 
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it, vi } from "@effect/vitest";
 import type { ZeropsComputerAct } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
@@ -65,7 +67,16 @@ import {
 } from "./record.ts";
 import { openWhole, putWhereFree } from "./whole.ts";
 import type { WindowMessage } from "./windowWire.ts";
-import { computersState, make, pressOf, screenPoint } from "../ZeropsComputers.ts";
+import { ServerConfig } from "../../config.ts";
+import { ZeropsComputerEntry } from "../ZeropsComputerEntry.ts";
+import {
+  computersState,
+  layer as computersLayer,
+  make,
+  pressOf,
+  screenPoint,
+  ZeropsComputers,
+} from "../ZeropsComputers.ts";
 
 const computer: ComputerRecord["computer"] = {
   name: "Studio",
@@ -1253,6 +1264,37 @@ it.effect(
       yield* press;
       expect(pressed).toEqual([undefined, "Mail", undefined, "Mail"]);
     }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputers.ts | (read) => (read === "not-answered" ? { refused: STOP_UNKNOWN } : undefined), → () => undefined,
+it.live.each([
+  { kind: "stop", run: "r1" },
+  { kind: "apps", on: false },
+] as const)(
+  "YC-UNANSWERED: A press ($kind) that never reached the computer says so; breaks: the page takes it for done while the run goes on, or apps stay allowed there",
+  (act) =>
+    Effect.gen(function* () {
+      const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mate-unanswered-"));
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => NodeFS.rmSync(folder, { recursive: true, force: true })),
+      );
+      const paths = computerPaths(folder);
+      NodeFS.mkdirSync(paths.dir, { recursive: true });
+      NodeFS.writeFileSync(paths.record(kept.id), JSON.stringify(kept));
+      const acted = yield* Effect.flatMap(ZeropsComputers, (service) =>
+        service.act({ computer: kept.id, act, readsAnswer: true }),
+      ).pipe(
+        Effect.provide(
+          computersLayer.pipe(
+            Layer.provide(
+              Layer.mock(ZeropsComputerEntry)({ shown: Effect.undefined, changes: Stream.empty }),
+            ),
+            Layer.provide(ServerConfig.layerTest(folder, folder)),
+          ),
+        ),
+      );
+      expect(acted?.refused).toContain("The computer did not answer");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 // witness: apps/server/src/zerops/ZeropsComputers.ts | Stream.fromEffect(looked ? look : left) → Stream.fromEffect(look)

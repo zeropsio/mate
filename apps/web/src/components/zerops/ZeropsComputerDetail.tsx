@@ -206,12 +206,15 @@ function RunRow({
   run,
   now,
   busy,
+  refused,
   stop = "Stop",
   onStop,
 }: {
   readonly run: ComputerRun;
   readonly now: number;
   readonly busy: boolean;
+  /** Why the last press did not stop it. */
+  readonly refused: string | undefined;
   /** What its press says: one of several ways to stop on a page that has them. */
   readonly stop?: string | undefined;
   readonly onStop: () => void;
@@ -237,7 +240,11 @@ function RunRow({
           <Spinner aria-hidden="true" role="presentation" />
         </LogoTile>
       }
-      line={`Running for ${elapsedWords(Math.max(0, now - run.startedAt), { style: "clock", notation: "units" })}`}
+      line={
+        refused ??
+        `Running for ${elapsedWords(Math.max(0, now - run.startedAt), { style: "clock", notation: "units" })}`
+      }
+      lineWraps={refused !== undefined}
       title={run.label}
     />
   );
@@ -413,6 +420,10 @@ function OpenApp({
   );
 }
 
+/** Why a press did not go through; `unheard` where the Mate itself did not take it. */
+const whyNot = ({ took, refused }: ComputerActed, unheard: string): string | undefined =>
+  refused ?? (took ? undefined : unheard);
+
 /**
  * A press its row or button waits for: busy until the Mate answered, then why it did not go through.
  * `unheard` is said where the Mate itself did not take it.
@@ -424,7 +435,7 @@ export function useComputerPress(onAct: ComputerAct, unheard: string) {
     setBusy(true);
     setRefused(undefined);
     void onAct(act)
-      .then((acted) => setRefused(acted.refused ?? (acted.took ? undefined : unheard)))
+      .then((acted) => setRefused(whyNot(acted, unheard)))
       .finally(() => setBusy(false));
   };
   return { busy, refused, press };
@@ -641,19 +652,17 @@ function RightNow({
   readonly onAct: ComputerAct;
 }) {
   const now = useSecondsNowMs(one.runs.length > 0);
-  // A Stop pressed stays busy until its run leaves the list, or until the Mate refused it.
-  const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
+  // A Stop pressed stays busy until its run leaves the list, or until the computer or the Mate kept it back.
+  const [stops, setStops] = useState<ReadonlyMap<string, "busy" | { readonly refused: string }>>(
+    () => new Map(),
+  );
   const [again, setAgain] = useState(false);
   const runs = useLingering(one.runs);
   const stop = (run: string) => {
-    setStopping((held) => new Set(held).add(run));
-    void onAct({ kind: "stop", run }).then(({ took }) => {
-      if (took) return;
-      setStopping((held) => {
-        const next = new Set(held);
-        next.delete(run);
-        return next;
-      });
+    setStops((held) => new Map(held).set(run, "busy"));
+    void onAct({ kind: "stop", run }).then((acted) => {
+      const refused = whyNot(acted, `${mateName} did not answer. Try again.`);
+      if (refused !== undefined) setStops((held) => new Map(held).set(run, { refused }));
     });
   };
   const { name, stopped } = one.computer;
@@ -729,17 +738,21 @@ function RightNow({
             )}
           </Fold>
         </Fold>
-        {runs.rows.map(({ item: run, here: running, joined }) => (
-          <Fold arrives={joined} key={run.id} onGone={() => runs.drop(run.id)} show={running}>
-            <RunRow
-              busy={stopping.has(run.id)}
-              now={now}
-              onStop={() => stop(run.id)}
-              run={run}
-              stop={level === undefined ? undefined : "Stop this"}
-            />
-          </Fold>
-        ))}
+        {runs.rows.map(({ item: run, here: running, joined }) => {
+          const pressed = stops.get(run.id);
+          return (
+            <Fold arrives={joined} key={run.id} onGone={() => runs.drop(run.id)} show={running}>
+              <RunRow
+                busy={pressed === "busy"}
+                now={now}
+                onStop={() => stop(run.id)}
+                refused={pressed === "busy" ? undefined : pressed?.refused}
+                run={run}
+                stop={level === undefined ? undefined : "Stop this"}
+              />
+            </Fold>
+          );
+        })}
         <Fold show={here && one.updateWaits === true}>
           <Row
             data-zerops-computer-update-waits=""

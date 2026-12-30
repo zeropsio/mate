@@ -539,6 +539,7 @@ const STOP_LEFT = "Something there has not ended yet. Press Stop again.";
 const STOP_UNSAVED =
   "Stopped now, but the computer couldn't save that, so a restart may let your Mate go on. Its disk may be full.";
 /** Under a choice of only files. */
+const APPS_UNKNOWN = "The computer did not answer, so this may not have changed there. Try again.";
 const FILES_ONLY_UNKNOWN = "The computer did not answer, so nothing changed for sure. Try again.";
 const FILES_ONLY_OLD =
   "The connector there can't do this yet. Paste the line on that computer again, with only files.";
@@ -575,6 +576,12 @@ const goAheadWords = (heard: HandsHeard, name: string) => {
 const NO_ANSWER: Pressed = {
   refused: "The computer did not answer. Look at the window before you try again.",
   drop: true,
+};
+
+/** What the computer itself answered; a link that broke on the way is no answer. */
+const bySelf = (error: unknown): ComputerAnswer => {
+  if (error instanceof ComputerAnswer && error.status < 500) return error;
+  throw error;
 };
 
 const PREVIEW_SIDE = 640;
@@ -777,8 +784,11 @@ export const layer = Layer.effect(
                   },
                 );
               case "stop":
-                return Effect.asVoid(
-                  once(id, (session) => askJson(session, "DELETE", `/runs/${act.run}`)),
+                return Effect.map(
+                  once(id, (session) =>
+                    askJson(session, "DELETE", `/runs/${act.run}`).catch(bySelf),
+                  ),
+                  (read) => (read === "not-answered" ? { refused: STOP_UNKNOWN } : undefined),
                 );
               case "apps":
                 return Effect.map(
@@ -786,16 +796,16 @@ export const layer = Layer.effect(
                     askJson(session, "POST", "/apps", { on: act.on, mate: act.mate }).then(
                       () => undefined,
                       // Allowed there and nowhere else: the page says so where it was pressed.
-                      (error: unknown) =>
-                        error instanceof ComputerAnswer && error.status === 409
-                          ? error.message
-                          : undefined,
+                      (error: unknown) => {
+                        const said = bySelf(error);
+                        return said.status === 409 ? said.message : undefined;
+                      },
                     ),
                   ),
-                  (read) =>
-                    read === "not-answered" || read.answer === undefined
-                      ? undefined
-                      : { refused: read.answer },
+                  (read) => {
+                    const refused = read === "not-answered" ? APPS_UNKNOWN : read.answer;
+                    return refused === undefined ? undefined : { refused };
+                  },
                 );
               case "click":
               case "text": {
