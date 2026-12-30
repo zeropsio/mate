@@ -168,6 +168,14 @@ it("ED-ASKED-FIREDREPORT: A finished result still answers the ask that started i
   expect(scene.state.firedWake).toBeNull();
 });
 
+// witness: apps/server/src/engine/domain/evolve.ts | trigger.cause === "agent-schedule" ? null : state.firedWake → trigger.cause === "agent-schedule" ? state.firedWake : state.firedWake
+it("ED-ASKED-FIREDALONE: A schedule that ran in a turn of its own leaves the next finished work its asker; breaks: a person's background result is refused for a schedule long over", () => {
+  const at = T0 + 3_600_000;
+  const scene = play([...running, schedule, ended(), restart, fired("agent-schedule", "job1", at)]);
+  expect(asked(scene, 2)).toBeNull();
+  expect(scene.state.firedWake).toBeNull();
+});
+
 // witness: apps/server/src/engine/domain/askedBy.ts | if (!fromWork) return null; → if (fromWork) return null;
 it("ED-ASKED-4: Finished work carries its asker only when it woke the agent", () => {
   expect(asked(play([...due, self("1")]), 2)).toBe("owner");

@@ -237,6 +237,8 @@ export interface MateEngineService {
   readonly conversation: (
     id: ConversationId,
   ) => Effect.Effect<ConversationView | undefined, ViewUnreadable>;
+  /** The one person all of a conversation's work is for now, its helpers' included; none: nobody. */
+  readonly worksFor: (id: ConversationId) => Effect.Effect<string | null>;
   /** The conversation whose record moved, each time it does: its view may have changed. */
   readonly changes: Stream.Stream<ConversationId>;
   /**

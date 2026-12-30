@@ -108,6 +108,7 @@ export function askedNow(
 
 interface Run {
   readonly id: string;
+  readonly joins: string | null;
   readonly askedBy: string | null;
   readonly trigger: RunTrigger;
   readonly principal: Principal;
@@ -225,11 +226,13 @@ export function mergeTurns(
       entries.some((t) => t.run === run.id && t.to === null && (t.why !== "self" || why === "self"))
     )
       return;
+    // A result of work that somebody else's words reached is nobody's, as that work was.
+    const mixed = why === "self" && entries.some((t) => t.run === run.joins && t.for === null);
     entries.push({
       run: run.id,
       from,
       to: null,
-      for: restricted ? null : run.askedBy || null,
+      for: restricted || mixed ? null : run.askedBy || null,
       why,
     });
   };
@@ -431,6 +434,10 @@ export const makeTurnsAsked = (stateDir: string) =>
       );
     };
     return {
+      openFor: (id: string) =>
+        read(fs, turnsPath(stateDir, id)).pipe(
+          Effect.match({ onSuccess: openFor, onFailure: () => null }),
+        ),
       hasWokenHelper: (id: string) => [...(tracked.get(id)?.values() ?? [])].some((h) => h.woken),
       send: <E>(
         id: string,

@@ -27,6 +27,7 @@ const yes = { theirs: true };
 const no = (why: string) => ({ theirs: false, why });
 const running = {
   id: "a",
+  joins: null,
   askedBy: "one",
   state: "running",
   startedAt: 1100,
@@ -299,7 +300,7 @@ it.effect(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/zerops/computer/turnsAsked.ts | restricted ? null : run.askedBy → run.askedBy
+// witness: apps/server/src/zerops/computer/turnsAsked.ts | restricted || mixed ? null : run.askedBy → run.askedBy
 it.effect(
   "YC-SERVING-FILED: A separate turn during a send has no asker and the message's own turn has its sender",
   () =>
@@ -841,6 +842,61 @@ it.effect(
         yield* h.end;
         yield* h.next;
       }
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/computer/turnsAsked.ts | for: restricted || mixed ? null → for: restricted ? null
+it.effect(
+  "YC-HELPER-RESULT: The turn a helper's result opens is nobody's once somebody else's words reached that helper, and its person's otherwise",
+  () =>
+    Effect.gen(function* () {
+      for (const reached of [true, false]) {
+        const h = yield* helperWorld;
+        yield* h.owner;
+        yield* h.task("running");
+        yield* h.end;
+        yield* h.schedule;
+        if (reached) yield* h.hand();
+        yield* h.end;
+        yield* h.task("completed");
+        yield* h.world.advance(10);
+        yield* h.world.agent((agent, thread) =>
+          agent.emit("turn.started", thread, {
+            turnId: "background",
+            raw: {
+              source: "claude.sdk.message",
+              method: "claude/synthetic-turn-start",
+              payload: {},
+            },
+          }),
+        );
+        yield* h.committed;
+        expect(yield* h.turns).toContainEqual(
+          expect.objectContaining({ to: null, why: "self", for: reached ? null : "ana" }),
+        );
+      }
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/computer/turnsAsked.ts | return open.every((turn) => turn.for === person) ? person : null; → return person;
+it.effect(
+  "YC-WORKSFOR: The Mate works for a person only while every open turn is theirs, a helper's among them",
+  () =>
+    Effect.gen(function* () {
+      const h = yield* helperWorld;
+      const worksFor = (yield* h.world.engine).worksFor(mate);
+      expect(yield* worksFor).toBeNull();
+      yield* h.owner;
+      yield* h.task("running");
+      expect(yield* worksFor).toBe("ana");
+      yield* h.end;
+      yield* h.schedule;
+      expect(yield* worksFor).toBeNull();
+      yield* h.task("completed");
+      yield* h.task("running", "second");
+      yield* h.end;
+      yield* h.owner;
+      expect(yield* worksFor).toBeNull();
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 

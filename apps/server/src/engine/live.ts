@@ -50,7 +50,13 @@ import { Conversations } from "./Conversations.ts";
 import { bootEngine } from "./EngineBoot.ts";
 import * as EngineSignalsModule from "./EngineSignals.ts";
 import * as EffectsModule from "./effects/index.ts";
-import { AgentDesignWrites, AgentWorkspace, MessagePictures, ProviderUsageFeed } from "./ports.ts";
+import {
+  AgentDesignWrites,
+  AgentWorkspace,
+  MessagePictures,
+  ProviderUsageFeed,
+  TurnsAsked,
+} from "./ports.ts";
 import * as LiveBusModule from "./LiveBus.ts";
 import {
   DeliveryUnrecorded,
@@ -139,6 +145,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const live = yield* LiveBusModule.LiveBus;
     const usageFeed = yield* Effect.serviceOption(ProviderUsageFeed);
     const designWrites = yield* Effect.serviceOption(AgentDesignWrites);
+    const turnsAsked = yield* Effect.serviceOption(TurnsAsked);
     const sql = yield* SqlClient.SqlClient;
     const pump = yield* TurnPumpModule.TurnPump;
     const context = yield* Effect.context<
@@ -759,6 +766,8 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const opened = yield* PubSub.sliding<ConversationId>(64);
 
     return MateEngine.of({
+      worksFor: (id) =>
+        Option.isSome(turnsAsked) ? turnsAsked.value.openFor(id) : Effect.succeed(null),
       ...(updateDrain === undefined ? {} : { updateDrain }),
       wire: {
         ...wire,

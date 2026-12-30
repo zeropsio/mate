@@ -1883,9 +1883,12 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const run = view?.activeRun ?? null;
             const current = yield* state;
             const by = run === null ? null : turnPrincipalOf(run.principal, run.trigger);
+            // A helper of other work may be the caller: what is asked is only for whom all of it is.
+            const askedBy =
+              conversationId === undefined ? null : yield* engine.worksFor(conversationId);
             const decided = crewMatePress(
               verb,
-              by === null ? null : { ...by, askedBy: run?.askedBy ?? null },
+              by === null ? null : { ...by, askedBy },
               isAtWork(current) ? (current.starting?.run.id ?? current.run?.id ?? null) : null,
               mateAsksOf(current),
             );

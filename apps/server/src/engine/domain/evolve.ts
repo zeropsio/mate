@@ -351,6 +351,9 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         queue: [...state.queue, run.id],
         nextRunOrdinal: Math.max(state.nextRunOrdinal, event.ordinal + 1),
         latestRunId: run.id,
+        // The schedule's own run took it: nothing that finishes later came with it.
+        firedWake:
+          trigger.kind === "wake" && trigger.cause === "agent-schedule" ? null : state.firedWake,
         interactionMode:
           event.trigger.kind === "person" ? run.interactionMode : state.interactionMode,
       };

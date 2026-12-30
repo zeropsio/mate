@@ -418,7 +418,13 @@ export const turnPrincipal = (
 ): Principal => {
   if (member.kind === "lead") {
     const run = runOn(state);
-    return run === undefined || run.askedBy === askerOf(by) ? by : withAsker(by, null);
+    // An answer it heard travels with this turn: from a piece of somebody else's, it mixes the turn.
+    const mixed = Object.values(state.tasks).some(
+      ({ number, askedBy }) =>
+        (askedBy ?? null) !== askerOf(by) &&
+        state.lead.heard.some((heard) => heard.number === number),
+    );
+    return !mixed && (run === undefined || run.askedBy === askerOf(by)) ? by : withAsker(by, null);
   }
   const task = taskId === null ? openTaskOf(state, member.handle) : state.tasks[taskId];
   return task === undefined ? by : withAsker(by, task.askedBy ?? null);

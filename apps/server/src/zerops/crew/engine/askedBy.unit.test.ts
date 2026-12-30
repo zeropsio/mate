@@ -324,6 +324,60 @@ it("CD-CR-ASKED-19: What nobody's piece wakes the lead for is nobody's, and so i
   expect(report?._tag === "Send" && report.principal).toMatchObject({ askedBy: null });
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | return !mixed && (run === undefined → return (run === undefined
+it("CD-CR-ASKED-22: A lead's turn that brings a colleague's answer is nobody's, whichever piece wakes it; breaks: their decision reaches the owner's computer through the next piece the lead gives", () => {
+  const w = new CrewWorld().apply(home(lead(), reader("review"), reader("check")));
+  w.press(start);
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: ["review", "check"].map((owner) => ({
+      owner,
+      title: owner,
+      brief: "Read it",
+      reviews: "none" as const,
+    })),
+  });
+  w.end("lead");
+  w.run("review");
+  w.run("check");
+  w.tool("review", {
+    tool: "report",
+    input: { status: "blocked", summary: "Which?", question: "Which?" },
+  });
+  w.end("review");
+  w.advance(LEAD_WAKE_SPACING_MS);
+  for (const due of w.armed("lead-wake")) w.fire("lead-wake", due.key);
+  w.run("lead");
+  w.end("lead");
+  w.press({ _tag: "answer", handle: "review", taskId: w.task(1).id, text: "The Mac" }, OTHER);
+  expect(w.state.lead.heard).toHaveLength(1);
+  w.tool("check", {
+    tool: "report",
+    input: { status: "blocked", summary: "And?", question: "And?" },
+  });
+  w.end("check");
+  w.advance(LEAD_WAKE_SPACING_MS);
+  for (const due of w.armed("lead-wake")) w.fire("lead-wake", due.key);
+  expect(w.state.lead.heard).toHaveLength(0);
+  expect(w.task(2).askedBy).toBe("user-1");
+  expect(runAs(w.lastTurnAs("lead"))).toBeNull();
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | const principal = withAsker(active.principal, null); → const { principal } = active;
+it("CD-CR-ASKED-23: A colleague's words in the turn of a lead with no run on leave what it hands on to nobody; breaks: they reach the owner's builder through the lead", () => {
+  const w = world();
+  newTask(w, "review", "Read it");
+  w.run("review");
+  w.press(said("lead"));
+  w.run("lead");
+  w.press(said("lead"), OTHER);
+  expect(w.task(1).askedBy).toBe("user-1");
+  w.tool("lead", { tool: "message", input: { handle: "review", text: "Do it so" } });
+  expect(w.task(1).askedBy).toBeNull();
+  expect(steered(w.lastTurnAs("review"))).toBeNull();
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | mixAsker(b, task, askerOf(as)); → void as;
 it("CD-CR-ASKED-20: Another person's change to a piece that waits leaves it to nobody; breaks: a colleague writes the brief the owner's computer runs", () => {
   const w = world();

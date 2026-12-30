@@ -418,6 +418,8 @@ export class TurnsAsked extends Context.Service<
   TurnsAsked,
   {
     readonly hasWokenHelper: (id: ConversationId) => boolean;
+    /** The one person every open turn is for, a helper's among them; none: nobody. */
+    readonly openFor: (id: ConversationId) => Effect.Effect<string | null>;
     readonly send: <E>(
       id: ConversationId,
       run: string,

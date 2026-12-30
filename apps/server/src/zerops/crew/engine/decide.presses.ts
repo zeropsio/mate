@@ -682,7 +682,15 @@ const wordsFor = (b: Builder, handle: string, by: Principal): void => {
     return;
   }
   const run = runOn(b.state);
-  if (run === undefined) return;
+  if (run === undefined) {
+    // Without a run the lead's turn alone says whose it is: another asker's words leave it nobody's.
+    const { active } = member;
+    if (active !== null && askerOf(active.principal) !== asker) {
+      const principal = withAsker(active.principal, null);
+      b.emit({ _tag: "CrewmateUpdated", handle, set: { active: { ...active, principal } } });
+    }
+    return;
+  }
   const current = run.askedBy ?? null;
   if (asker === current) return;
   // Its running turn stays a mixture, so what it plans is nobody's until that turn is over.

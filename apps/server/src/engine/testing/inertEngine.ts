@@ -50,6 +50,7 @@ export const inertMateEngine: MateEngineService = {
   boot: () => Effect.succeed(Effect.void),
   conversations: Effect.succeed({ views: [], unread: [], complete: true }),
   leases: Effect.succeed({ leases: [], complete: true }),
+  worksFor: () => Effect.succeed(null),
   conversation: () => Effect.succeed(undefined),
   assetContext: () => Effect.succeed(undefined),
   changes: Stream.empty,
