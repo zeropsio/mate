@@ -8,7 +8,7 @@ import * as NodePath from "node:path";
 import * as NodeStream from "node:stream";
 
 import { anyRuns, makeRuns } from "./host/runs.ts";
-import { END, ERR, makePieceReader, OUT, parseEnd } from "./wire.ts";
+import { END, ERR, makePieceReader, OUT, parseEnd, piece } from "./wire.ts";
 
 const alive = (pid: number) => {
   try {
@@ -116,6 +116,39 @@ it("YC-LONGRUNKEPT: A run's result is kept by when it ended, also where many tha
     expect(kept.has(render)).toBe(true);
     expect(await read(kept, render)).toMatchObject(result);
   }
+  NodeFS.rmSync(dir, { recursive: true, force: true });
+});
+
+// witness: apps/server/src/zerops/computer/host/runs.ts | if (!old && together → if (together
+it("YC-MONTHKEPT: What the Mate did stays 30 days with its name, the newest 30 longer, and an older one goes; breaks: a busy evening leaves nothing of the morning, or a year of output fills the disk", () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "yc-month-"));
+  const ended = Buffer.concat([
+    piece(OUT, Buffer.from("hi")),
+    piece(END, Buffer.from('{"code":0}')),
+  ]);
+  const day = 86_400;
+  const put = (id: string, daysAgo: number) => {
+    NodeFS.writeFileSync(NodePath.join(dir, id), ended);
+    NodeFS.writeFileSync(NodePath.join(dir, `${id}.group`), '{"label":"Server","startedAt":1}');
+    const at = Date.now() / 1000 - daysAgo * day;
+    NodeFS.utimesSync(NodePath.join(dir, id), at, at);
+  };
+  put("0000000a", 31);
+  put("0000000b", 29);
+  for (let n = 0; n < 30; n += 1) put(`000001${String(n).padStart(2, "0")}`, n === 0 ? 28 : 1);
+  const runs = makeRuns({
+    system: "linux",
+    dir,
+    env: () => ({}),
+    held: (command) => command,
+    changed: () => {},
+  });
+  expect([runs.has("0000000a"), runs.has("0000000b"), runs.has("00000100")]).toEqual([
+    false,
+    true,
+    true,
+  ]);
+  expect(NodeFS.readdirSync(dir)).toHaveLength(62);
   NodeFS.rmSync(dir, { recursive: true, force: true });
 });
 

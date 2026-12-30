@@ -11,6 +11,8 @@ struct Press: Decodable {
 struct Mate: Decodable {
   let title: String
   let line: String
+  /// None from a program from before them, whose one line is all it says.
+  let lines: [String]?
   let presses: [Press]
 }
 struct Words: Decodable {
@@ -47,7 +49,7 @@ final class Sign: NSObject, NSMenuDelegate {
     menu.removeAllItems()
     for one in words.mates {
       add(one.title)
-      add(one.line)
+      for line in one.lines ?? [one.line] { add(line) }
       for press in one.presses { add(press.label, #selector(pressed), press.says) }
       menu.addItem(.separator())
     }

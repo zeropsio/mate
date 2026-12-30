@@ -179,6 +179,9 @@ export const describeComputer = (
   if (computer.stopped !== undefined) {
     return `${who} is connected, but the person stopped you there. Do not try again: they let you go on in Your computers, in the side panel.`;
   }
+  if (computer.loan?.over !== undefined) {
+    return `${who} is connected, but the person lent it to you for a time and that is over. Do not try again: they lend it again at that computer, where Your computers, in the side panel, shows how. What you still run there goes on, and its result waits for you until then.`;
+  }
   if (computer.level === "files") {
     const ending = computer.levelEnding ? " What ran there before still ends." : "";
     return `${who} is connected, and the person lets you only exchange files with it: computer copy, computer get and computer list work, nothing can run or open there.${ending} If the work needs more, ask them: Your computers, in the side panel, shows how they allow it at that computer.`;

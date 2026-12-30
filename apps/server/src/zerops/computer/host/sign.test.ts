@@ -15,11 +15,13 @@ const facts = {
   level: "programs",
   apps: false,
   stopped: undefined,
-  runs: [],
-  app: undefined,
+  loan: { kind: "always" },
+  doing: [],
+  now: Date.now(),
 } as const;
+const run = { label: "npm test", startedAt: new Date().setHours(9, 5, 0, 0) };
 
-// witness: apps/server/src/zerops/computer/host/sign.ts | runs.length > 0 → false
+// witness: apps/server/src/zerops/computer/host/sign.ts | doing.length > 0 → false
 it("YS-SIGNWORDS: The sign says what the Mate may do here, what it runs, and that a stopped one still ends something; breaks: the person walks away from a computer that says nothing runs while it does", () => {
   expect(signPart(facts)).toMatchObject({
     title: "Juno (project shop) can use this PC's programs, files and accounts",
@@ -29,17 +31,52 @@ it("YS-SIGNWORDS: The sign says what the Mate may do here, what it runs, and tha
   expect(signPart({ ...facts, level: "files" }).title).toBe(
     "Juno (project shop) can only exchange files with this PC",
   );
-  expect(signPart({ ...facts, runs: ["npm test"], app: "Numbers" })).toMatchObject({
+  const doing = [{ label: "Using Numbers", startedAt: run.startedAt }, run];
+  expect(signPart({ ...facts, doing })).toMatchObject({
     line: "2 things running",
+    lines: [
+      "Now: Using Numbers, since 09:05",
+      "Now: npm test, since 09:05",
+      "Always, until you stop it",
+    ],
     presses: [{ pressed: { act: "end-runs" } }, { pressed: { act: "stop" } }],
   });
   expect(signPart({ ...facts, away: "Not connected." }).line).toBe("Not connected.");
   const stopped = { ...facts, stopped: 5 };
-  expect(signPart({ ...stopped, runs: ["npm test"] }).line).toContain("still ending");
+  expect(signPart({ ...stopped, doing: [run] }).line).toContain("still ending");
   expect(signPart(stopped)).toMatchObject({
     line: "Nothing new starts here. What it changed or sent stays. What it left in the background may still run.",
     presses: [{ pressed: { act: "go-on", stopped: 5 } }],
   });
+});
+
+// witness: apps/server/src/zerops/computer/host/sign.ts | ...(over === undefined ? {} : { lends: true }) → ...{}
+it("YS-SIGNLOAN: The sign says until when the Mate may use the computer, that its work is over with one press to lend it again, and where it is stopped too, both with one press for both; breaks: the person lets it go on and nothing starts", () => {
+  const today = new Date().setHours(16, 40, 0, 0);
+  const now = today + 3_600_000;
+  const until = today + 21 * 3_600_000 + 40 * 60_000;
+  const lent = { ...facts, now, loan: { kind: "work", until } };
+  expect(signPart(lent).lines).toEqual([
+    "Nothing running.",
+    "For this work, until tomorrow 14:20 at the latest",
+  ]);
+  const over = { ...lent, loan: { kind: "work", until, over: today } };
+  expect(signPart({ ...over, doing: [run] })).toMatchObject({
+    title: "Juno (project shop)'s work here is over since 16:40",
+    presses: [
+      { label: "Lend it again", pressed: { act: "lend" } },
+      { pressed: { act: "end-runs" } },
+      { pressed: { act: "stop" } },
+    ],
+  });
+  expect(signPart({ ...over, stopped: 5 })).toMatchObject({
+    lines: [expect.any(String), "Its work here is over since 16:40, too."],
+    presses: [{ pressed: { act: "go-on", stopped: 5, lends: true } }],
+  });
+  expect(signPart({ ...facts, loan: { kind: "always", before: true } }).presses).toMatchObject([
+    { pressed: { act: "heard" } },
+    { pressed: { act: "stop" } },
+  ]);
 });
 
 const folderOf = (projects: Readonly<Record<string, string>>) => {

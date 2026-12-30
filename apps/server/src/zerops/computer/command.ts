@@ -170,4 +170,9 @@ export const COMPUTER_HELP = `computer - work on the person's own computers: a M
   it printed (on Windows, what a run left in the background may go on); everything else is refused with 77 until they let you go on in Your computers. Do not
   try again, and do not work around it: ask them.
 
+  The person may lend you a computer for one piece of work: until two hours after what you last did
+  there, and a day at the most. Then everything is refused with 77, also reading a run's output, and
+  what was on its way is cut. What you run there goes on, and computer wait <id> reads its result once
+  they lend it again, which they do at that computer: ask them.
+
   computer forget            End the connection and remove it from there; the files stay.`;

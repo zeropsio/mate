@@ -274,6 +274,23 @@ export const filesOnly = async (socket: string): Promise<Stopped | "too old" | u
   }
 };
 
+/** Turns always into this work only there; answered as `filesOnly` is. */
+export const lendLess = async (
+  socket: string,
+): Promise<Pick<Stopped, "kept"> | "too old" | undefined> => {
+  const session = await openLink(socket);
+  if (session === undefined) return undefined;
+  const late = setTimeout(() => session.destroy(), STOP_WAIT_MS);
+  try {
+    return await askJson<Pick<Stopped, "kept">>(session, "POST", "/lend-less", {});
+  } catch (error) {
+    return error instanceof ComputerAnswer && error.status === 404 ? "too old" : undefined;
+  } finally {
+    clearTimeout(late);
+    session.close();
+  }
+};
+
 /** Longer than the computer itself waits for what it ends, and than an update takes. */
 const STOP_WAIT_MS = 45_000;
 const OLD_ENDS_MS = 8_000;

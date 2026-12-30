@@ -68,6 +68,7 @@ import {
   NOT_ALLOWED_EXIT,
   NOT_OWN_WORK,
   NOT_OWN_WORK_WORDS,
+  OVER_WORDS,
   parseEnd,
   PICTURE,
   readFiles,
@@ -202,6 +203,12 @@ const follow = async (target: Target, first: Session, id: string): Promise<RunEn
           if (error instanceof ComputerAnswer && error.status === 404) {
             throw new ComputerFailure(
               `The computer has no output for run ${id}. Its result is unknown.`,
+            );
+          }
+          if (error instanceof ComputerAnswer && error.status === 409) {
+            throw new ComputerFailure(
+              `${error.message} Once it is, computer wait${target.on} ${id} reads on.`,
+              NOT_ALLOWED_EXIT,
             );
           }
           return undefined;
@@ -500,15 +507,17 @@ const picture = async (target: Target, out: string): Promise<number> => {
     : screenshot(target, out);
 };
 
-/** What was on its way is cut when the person stops the Mate there: that is why, not a bad link. */
+/** What was on its way is cut when the person stops the Mate there or the loan ends: that is why, not a bad link. */
 const unlessStopped = async (target: Target, coming: Promise<number>): Promise<number> => {
   try {
     return await coming;
   } catch (error) {
     const session = await openLink(target.socket);
     const state = session && askJson<HostState>(session, "GET", "/state");
-    if ((await state?.catch(() => undefined))?.computer.stopped === undefined) throw error;
-    throw new ComputerFailure(STOPPED_WORDS, NOT_ALLOWED_EXIT);
+    const computer = (await state?.catch(() => undefined))?.computer;
+    if (computer?.stopped !== undefined) throw new ComputerFailure(STOPPED_WORDS, NOT_ALLOWED_EXIT);
+    if (computer?.loan?.over !== undefined) throw new ComputerFailure(OVER_WORDS, NOT_ALLOWED_EXIT);
+    throw error;
   }
 };
 

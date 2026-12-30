@@ -45,7 +45,10 @@ function Set-Words($now) {
   $mates = @($now.mates)
   for ($mate = 0; $mate -lt $mates.Count; $mate++) {
     Add-Words $mates[$mate].title
-    Add-Words $mates[$mate].line
+    # None from a program from before them, whose one line is all it says.
+    $lines = $mates[$mate].lines
+    if ($null -eq $lines) { $lines = $mates[$mate].line }
+    foreach ($line in @($lines)) { Add-Words $line }
     foreach ($press in @($mates[$mate].presses)) { Add-Press $press.label $press.says }
     [void]$menu.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
   }

@@ -19,6 +19,8 @@ export interface Settings {
   readonly path: string;
   /** This computer asks its person what the Mate may do (`level.ts`); absent on one from before. */
   readonly levels?: boolean;
+  /** It asks its person for how long, too (`loan.ts`); absent on one from before. */
+  readonly loans?: boolean;
   /** The Mate as the person knew it when they pasted the line; absent from before levels. */
   readonly who?: string;
   /** The web the line came from, when that is not the live one; a dev server has the program too. */

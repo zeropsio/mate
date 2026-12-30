@@ -141,7 +141,7 @@ const onMac = async (
       },
       goAhead,
       untouched: async () => (NodeFS.existsSync(present) ? 0 : 90),
-      stopped: () => false,
+      closed: () => undefined,
       keep: () => {},
       changed: () => {
         if (made.state().apps === "on") resolve(made);

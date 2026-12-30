@@ -53,6 +53,7 @@ import {
   askJson,
   ComputerAnswer,
   filesOnly,
+  lendLess,
   forgetComputer,
   isRefused,
   openCurrentLink,
@@ -179,6 +180,7 @@ export const computersState = (
   unreadable: kept.unreadable,
   stops: true,
   levels: true,
+  loans: true,
   ...(entry === undefined ? {} : { entry }),
 });
 
@@ -286,8 +288,12 @@ export const make = (options: ZeropsComputersOptions) =>
           yield* Stream.runForEach(link.states, (state) =>
             Effect.gen(function* () {
               const app = state.computer.apps === "on" ? state.app : undefined;
-              // Stopped at the computer itself, or its apps turned off there, no word holds any more.
-              if (state.computer.stopped !== undefined || state.computer.apps !== "on") {
+              // Stopped or over at the computer itself, or its apps turned off there, no word holds any more.
+              if (
+                state.computer.stopped !== undefined ||
+                state.computer.loan?.over !== undefined ||
+                state.computer.apps !== "on"
+              ) {
                 yield* goAheads.over(id);
               }
               // First, so that no picture of the app before stands under this one.
@@ -552,6 +558,11 @@ const FILES_ONLY_OLD =
 const FILES_ONLY_LEFT = "Your Mate can start nothing there now, but something has not ended yet.";
 const FILES_ONLY_UNSAVED =
   "Only files now, but the computer couldn't save that, so a restart may bring programs back. Its disk may be full.";
+const LEND_LESS_UNKNOWN = "The computer did not answer, so it may still be lent always. Try again.";
+const LEND_LESS_OLD =
+  "The connector there can't do this yet. It updates itself once nothing runs there; then try again.";
+const LEND_LESS_UNSAVED =
+  "Only for this work now, but the computer couldn't save that, so a restart may lend it always again. Its disk may be full.";
 const GO_ON_UNKNOWN = "The computer did not answer. Try again.";
 /** Under a computer that is to get a way of its own. */
 const MOVE_UNKNOWN = "The computer did not answer, so nothing changed. Try again.";
@@ -784,6 +795,15 @@ export const layer = Layer.effect(
                     if (came === "too old") return { refused: FILES_ONLY_OLD };
                     if (came.left > 0) return { refused: FILES_ONLY_LEFT, stopHolds: true };
                     return came.kept ? undefined : { refused: FILES_ONLY_UNSAVED, stopHolds: true };
+                  },
+                );
+              case "lend-less":
+                return Effect.map(
+                  Effect.promise(() => lendLess(paths.socket(id))),
+                  (came) => {
+                    if (came === undefined) return { refused: LEND_LESS_UNKNOWN };
+                    if (came === "too old") return { refused: LEND_LESS_OLD };
+                    return came.kept ? undefined : { refused: LEND_LESS_UNSAVED, stopHolds: true };
                   },
                 );
               case "go-on":

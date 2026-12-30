@@ -157,6 +157,10 @@ export const STOPPED_CODE = 130;
 export const STOPPED_WORDS =
   "The person stopped your work on this computer. Do not try again: they let you go on in Your computers, in the side panel.";
 
+/** How the Mate is told that the person lent this computer for a time, and that is over. */
+export const OVER_WORDS =
+  "The person lent you this computer for a time, and that is over. It stays connected and nothing was deleted; what you still run there goes on, and its result waits for you. Do not try again: ask them to lend it to you again, which they do at that computer.";
+
 /** How the Mate is told that the person ended one thing there, and nothing more. */
 export const ENDED_HERE_WORDS =
   "The person ended this on their computer. Ask them before you start it there again.";

@@ -713,7 +713,7 @@ it("YC-NOTSTARTED: Apps that do not start on an allowed Mac are off until the pe
         allowed: true,
         screen: { take: async () => true, done: () => {}, driven: () => 0 },
         goAhead: makeGoAhead(),
-        stopped: () => false,
+        closed: () => undefined,
         keep: (allowed) => answers.push(allowed),
         changed: () => {
           if (apps.state().apps === "off") resolve();
@@ -893,7 +893,7 @@ it("YC-STOPHOLDS: A Stop holds over a restart and the line pasted again until th
     expect([first.admit()(), before()]).toEqual([true, false]);
   }));
 
-// witness: apps/server/src/zerops/computer/host/stop.ts | const at = held === undefined ? presses : undefined; → const at = presses;
+// witness: apps/server/src/zerops/computer/host/stop.ts | const at = held === undefined && isLent() ? presses : undefined; → const at = presses;
 it("YC-STOPEARLY: What was asked for while the person's Stop held never acts, also once they let the Mate go on; breaks: a refused run starts by itself later", () =>
   withFolder(async (root) => {
     const stop = makeStop(root);
@@ -903,7 +903,7 @@ it("YC-STOPEARLY: What was asked for while the person's Stop held never acts, al
     expect([asked(), stop.admit()()]).toEqual([false, true]);
   }));
 
-// witness: apps/server/src/zerops/computer/host/stop.ts | for (const one of lent) one.close → for (const one of [] as Lent[]) one.close
+// witness: apps/server/src/zerops/computer/host/stop.ts | for (const one of which) one.close → for (const one of [] as Lent[]) one.close
 it("YC-STOPCUTS: Stop cuts a picture the Mate still waits for and files on their way; breaks: the Mate gets a picture of a window the person opened after Stop", () =>
   withFolder(async (root) => {
     const cut: string[] = [];
@@ -1069,6 +1069,17 @@ it("YC-TOLD: The Mate is told that the person stopped it on a computer; breaks: 
     computers: [reported({ id: "mac", computer: { ...computer, stopped: 5 } }, true)],
   });
   expect(text).toContain("the person stopped you there");
+});
+
+// witness: apps/server/src/zerops/computer/record.ts | if (computer.loan?.over !== undefined) { → if (false) {
+it("YC-TOLDOVER: The Mate is told that a loan is over, that nothing was ended by it and where it is lent again; breaks: it calls the computer broken, or says its work there was lost", () => {
+  const over = { ...computer, loan: { kind: "work", at: 1, until: 9, over: 5 } };
+  const { text } = renderComputerStatus({
+    connect,
+    computers: [reported({ id: "mac", computer: over }, true)],
+  });
+  expect(text).toContain("lent it to you for a time and that is over");
+  expect(text).toContain("goes on");
 });
 
 // witness: apps/server/src/zerops/computer/host/beside.ts | priority <= BACKGROUND_PRIORITY !== background → priority > BACKGROUND_PRIORITY

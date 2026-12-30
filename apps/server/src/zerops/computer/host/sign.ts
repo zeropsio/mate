@@ -13,23 +13,35 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type * as NodeStream from "node:stream";
 
-import type { ZeropsComputerLevel, ZeropsComputerSystem } from "@t3tools/contracts";
+import type {
+  ZeropsComputerLevel,
+  ZeropsComputerLoan,
+  ZeropsComputerSystem,
+} from "@t3tools/contracts";
 
+import { whenOf } from "./loan.ts";
 import { toolsIn } from "./macTools.ts";
 import { connectedIn, programRuns, runningPid } from "./service.ts";
 import { WINDOWS_SIGN } from "./signWindows.ts";
 
-/** What a person can press there. `goOn` names the Stop it ends, as the page's does. */
+/**
+ * What a person can press there. `go-on` names the Stop it ends, as the page's does, and `lends` where the
+ * loan was over beside it. `heard`: they read that a computer from before loans stays lent always.
+ */
 export type PressedHere =
   | { readonly act: "stop" }
   | { readonly act: "end-runs" }
-  | { readonly act: "go-on"; readonly stopped: number };
+  | { readonly act: "go-on"; readonly stopped: number; readonly lends?: true }
+  | { readonly act: "lend" }
+  | { readonly act: "heard" };
 
 /** One Mate's part of the sign, in words ready to show. */
 export interface SignPart {
   readonly who: string;
   readonly title: string;
   readonly line: string;
+  /** All it says under its title, for what draws more than the one `line`; none from a program from before loans. */
+  readonly lines?: ReadonlyArray<string>;
   readonly presses: ReadonlyArray<{ readonly label: string; readonly pressed: PressedHere }>;
 }
 
@@ -39,9 +51,12 @@ export interface SignFacts {
   readonly level: ZeropsComputerLevel;
   readonly apps: boolean;
   readonly stopped: number | undefined;
-  /** What runs here, by its label, and the app that is open. */
-  readonly runs: ReadonlyArray<string>;
-  readonly app: string | undefined;
+  readonly loan: ZeropsComputerLoan;
+  /** What goes on here, by its label and when it began, an app it uses among it. */
+  readonly doing: ReadonlyArray<{ readonly label: string; readonly startedAt: number }>;
+  /** The computer could not save that it was lent again. */
+  readonly unlent?: boolean;
+  readonly now: number;
   /** Why its Mate does not reach it now, where the person can do something about it. */
   readonly away?: string | undefined;
 }
@@ -59,12 +74,28 @@ const short = (words: string): string => {
   return one.length > LONGEST ? `${one.slice(0, LONGEST - 1)}…` : one;
 };
 const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
-const clock = (at: number): string => {
-  const time = new Date(at);
-  return [time.getHours(), time.getMinutes()]
-    .map((part) => String(part).padStart(2, "0"))
-    .join(":");
-};
+/** More than these would push the presses away. */
+const MOST_DOING = 3;
+const doingLines = (doing: SignFacts["doing"], now: number): ReadonlyArray<string> => [
+  ...doing
+    .slice(0, MOST_DOING)
+    .map(({ label, startedAt }) => `Now: ${short(label)}, since ${whenOf(startedAt, now)}`),
+  ...(doing.length > MOST_DOING ? [`and ${doing.length - MOST_DOING} more`] : []),
+];
+/** How long it may, in the words of the page. */
+export const lentWords = (
+  loan: ZeropsComputerLoan,
+  system: ZeropsComputerSystem,
+  now: number,
+): ReadonlyArray<string> =>
+  loan.before
+    ? [
+        `Always, as before: nobody asked you for how long yet.`,
+        `To lend ${HERE[system]} for one piece of work, copy a new line in Mate.`,
+      ]
+    : loan.kind === "always"
+      ? ["Always, until you stop it"]
+      : [`For this work, until ${whenOf(loan.until ?? now, now)} at the latest`];
 
 export const signPart = ({
   who,
@@ -72,24 +103,52 @@ export const signPart = ({
   level,
   apps,
   stopped,
-  runs,
-  app,
+  loan,
+  doing,
+  unlent = false,
+  now,
   away,
 }: SignFacts): SignPart => {
   // The project tells two Mates of one name apart; once is enough.
   const name = who.replace(/ \(project .*\)$/u, "");
+  const over = loan.over;
+  const isOver = `work here is over${over ? ` since ${whenOf(over, now)}` : ""}`;
+  const failed = unlent
+    ? [`${sentence(HERE[system])} couldn't save that, so it stays over. Its disk may be full.`]
+    : [];
+  const endRuns =
+    doing.length === 0
+      ? []
+      : [{ label: "Stop what runs now", pressed: { act: "end-runs" } as const }];
+  const stop = { label: `Stop ${name} here`, pressed: { act: "stop" } } as const;
   if (stopped !== undefined) {
+    const line =
+      doing.length > 0
+        ? "What it started here is still ending."
+        : `Nothing new starts here. What it changed or sent stays.${STAYS[system]}`;
     return {
       who,
-      title: `${sentence(who)}: stopped at ${clock(stopped)}`,
-      line:
-        runs.length > 0
-          ? "What it started here is still ending."
-          : `Nothing new starts here. What it changed or sent stays.${STAYS[system]}`,
-      presses: [{ label: `Let ${name} go on`, pressed: { act: "go-on", stopped } }],
+      title: `${sentence(who)}: stopped at ${whenOf(stopped, now)}`,
+      line,
+      lines: [line, ...(over === undefined ? [] : [`Its ${isOver}, too.`]), ...failed],
+      presses: [
+        {
+          label: `Let ${name} go on`,
+          pressed: { act: "go-on", stopped, ...(over === undefined ? {} : { lends: true }) },
+        },
+      ],
     };
   }
-  const doing = [...(app === undefined ? [] : [`Using ${app}`]), ...runs];
+  if (over !== undefined) {
+    const line = "Nothing new starts here until you lend it again. It stays connected.";
+    return {
+      who,
+      title: `${sentence(who)}'s ${isOver}`,
+      line,
+      lines: [...doingLines(doing, now), line, ...failed],
+      presses: [{ label: "Lend it again", pressed: { act: "lend" } }, ...endRuns, stop],
+    };
+  }
   const title = {
     before: `${who} can run programs on ${HERE[system]}, from its own folder`,
     files: `${who} can only exchange files with ${HERE[system]}`,
@@ -102,13 +161,16 @@ export const signPart = ({
       doing.length === 0
         ? (away ?? "Nothing running.")
         : doing.length === 1
-          ? `Now: ${short(doing[0]!)}`
+          ? `Now: ${short(doing[0]!.label)}`
           : `${doing.length} things running`,
+    lines: [
+      ...(doing.length === 0 ? [away ?? "Nothing running."] : doingLines(doing, now)),
+      ...lentWords(loan, system, now),
+    ],
     presses: [
-      ...(doing.length === 0
-        ? []
-        : [{ label: "Stop what runs now", pressed: { act: "end-runs" } as const }]),
-      { label: `Stop ${name} here`, pressed: { act: "stop" } },
+      ...(loan.before ? [{ label: "Keep it always", pressed: { act: "heard" } as const }] : []),
+      ...endRuns,
+      stop,
     ],
   };
 };
@@ -130,11 +192,17 @@ const read = <A>(file: string): A | undefined => {
 };
 
 export const writePart = (root: string, part: SignPart): void => put(partFile(root), part);
+/** Whether the program that runs there knows loans, by what it wrote last. */
+export const saysLoan = (root: string): boolean =>
+  read<SignPart>(partFile(root))?.lines !== undefined;
 export const press = (root: string, pressed: PressedHere): void => put(pressedFile(root), pressed);
 
 const isPressed = (value: unknown): value is PressedHere => {
   const { act, stopped } = (value ?? {}) as { act?: unknown; stopped?: unknown };
-  return act === "stop" || act === "end-runs" || (act === "go-on" && typeof stopped === "number");
+  return (
+    ["stop", "end-runs", "lend", "heard"].includes(String(act)) ||
+    (act === "go-on" && typeof stopped === "number")
+  );
 };
 /** What was pressed since the last look, once. */
 export const takePressed = (root: string): PressedHere | undefined => {
@@ -173,10 +241,11 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
     all.some((one) => one !== part && one.who.toLowerCase() === part.who.toLowerCase())
       ? id(part)
       : `'${part.who}'`;
-  if (act !== "" && act !== "stop" && act !== "go-on") {
+  if (!["", "stop", "go-on", "lend"].includes(act)) {
     console.error("mate-connector                shows what your Mate may do here and has running");
     console.error("mate-connector stop [Mate]    stops it here");
     console.error("mate-connector go-on [Mate]   lets it go on");
+    console.error("mate-connector lend [Mate]    lends it this computer again");
     return 64;
   }
   const meant = all.filter(
@@ -191,15 +260,22 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
     return 1;
   }
   // Stop takes from all; what gives back is said for one.
-  const waiting = meant.filter(({ presses }) => presses.some((one) => one.pressed.act === "go-on"));
-  if (act === "go-on" && waiting.length > 1) {
-    console.error("More than one is stopped here. Say which one goes on:");
-    for (const part of waiting) console.error(`  mate-connector go-on ${named(part)}`);
+  const gives = act === "go-on" || act === "lend";
+  const means = ({ pressed }: SignPart["presses"][number]) =>
+    pressed.act === act || (act === "lend" && pressed.act === "go-on" && pressed.lends === true);
+  const waiting = gives ? meant.filter(({ presses }) => presses.some(means)) : [];
+  if (waiting.length > 1) {
+    console.error(
+      act === "lend"
+        ? "The work of more than one is over here. Say which one you lend it to:"
+        : "More than one is stopped here. Say which one goes on:",
+    );
+    for (const part of waiting) console.error(`  mate-connector ${act} ${named(part)}`);
     return 64;
   }
   let left = 0;
-  for (const part of act === "go-on" && waiting.length === 1 ? waiting : meant) {
-    const pressed = part.presses.find((one) => one.pressed.act === act)?.pressed;
+  for (const part of waiting.length === 1 ? waiting : meant) {
+    const pressed = part.presses.find(means)?.pressed;
     if (pressed !== undefined) press(part.root, pressed);
     let now: SignPart = part;
     for (const since = Date.now(); pressed !== undefined && now.title === part.title;) {
@@ -210,11 +286,13 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
       await new Promise((resolve) => setTimeout(resolve, 200));
       now = read<SignPart>(partFile(part.root)) ?? part;
     }
-    console.log(`${now.title}\n  ${now.line}`);
-    if (now.presses.some((one) => one.pressed.act === "go-on")) {
-      console.log(
-        `  To let it go on: mate-connector go-on${all.length > 1 ? ` ${named(part)}` : ""}`,
-      );
+    console.log([now.title, ...(now.lines ?? [now.line])].join("\n  "));
+    const to = all.length > 1 ? ` ${named(part)}` : "";
+    for (const { pressed } of now.presses) {
+      if (pressed.act === "go-on") console.log(`  To let it go on: mate-connector go-on${to}`);
+      if (pressed.act === "lend") console.log(`  To lend it again: mate-connector lend${to}`);
+      // They read it now, and are told no second time.
+      if (pressed.act === "heard" && act === "") press(part.root, pressed);
     }
   }
   if (left > 0) console.error("The connector did not answer, so this may not have changed.");
@@ -248,9 +326,10 @@ export const takeSign = (folder: string): boolean => {
 };
 
 /** For the drawing: each line says back what it does, so words that changed meanwhile mix nothing up. */
-const drawn = ({ title, line, presses, root }: ReturnType<typeof partsIn>[number]) => ({
+const drawn = ({ title, line, lines, presses, root }: ReturnType<typeof partsIn>[number]) => ({
   title,
   line,
+  ...(lines === undefined ? {} : { lines }),
   presses: presses.map(({ label, pressed }) => ({
     label,
     says: JSON.stringify({ project: NodePath.basename(root), pressed }),

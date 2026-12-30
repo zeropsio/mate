@@ -1,6 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off
 /**
- * The line a person pastes in this computer's terminal says what their Mate may do here, and Return in
+ * The line a person pastes in this computer's terminal says what their Mate may do here and for how long, and Return in
  * that terminal is their yes: the one place where more is allowed. The program that listens to the Mate
  * has no way to it. A line that had to wait to be let in asks last, so its Return is always the person's
  * newest word. On a computer that is connected, less than before needs no question, and a line that names
@@ -15,6 +15,7 @@ import * as NodeTty from "node:tty";
 import type { ZeropsComputerLevel, ZeropsComputerSystem } from "@t3tools/contracts";
 
 import type { Chosen } from "./level.ts";
+import { LOAN_MOST_MS, type LoanKind, whenOf } from "./loan.ts";
 import { mateAddress } from "./way.ts";
 
 export interface Connecting {
@@ -22,6 +23,8 @@ export interface Connecting {
   readonly host: string;
   /** `apps` is programs and apps; none leaves a computer that is connected already as it is. */
   readonly choice: "files" | "programs" | "apps" | undefined;
+  /** For how long; none in a line from before it was asked. */
+  readonly lends?: LoanKind;
   /** The Mate as the person knows it; none in a line that connects a computer again. */
   readonly who: string | undefined;
   /** Where the Mate is asked to let this computer in, and the line's word; none in a line from before them. */
@@ -29,6 +32,11 @@ export interface Connecting {
 }
 
 const CHOICES = ["files", "programs", "apps"] as const;
+/** Known by its shape too, so that any place before it may be left out. */
+const LENDS: Readonly<Record<string, LoanKind>> = {
+  "for=this-work": "work",
+  "for=always": "always",
+};
 const WHO = /^[\p{L}\p{N}][\p{L}\p{N} ().,_-]{0,79}$/u;
 
 /** `<address>/<word>`, known by its shape: any place after the host may be left out before it. */
@@ -42,7 +50,10 @@ const readAsks = (said: string): Connecting["asks"] => {
 export const readConnecting = (words: ReadonlyArray<string>): Connecting | undefined => {
   const [project = "", host = "", ...rest] = words;
   const asks = rest.map(readAsks).find((one) => one !== undefined);
-  const [said = "", who = ""] = rest.filter((one) => !/^https?:/.test(one));
+  const howLong = rest.find((one) => one.startsWith("for="));
+  const lends = howLong === undefined ? undefined : LENDS[howLong];
+  if (howLong !== undefined && lends === undefined) return undefined;
+  const [said = "", who = ""] = rest.filter((one) => !/^(https?:|for=)/.test(one));
   if (asks === undefined && rest.some((one) => /^https?:/.test(one))) return undefined;
   // Both go into paths, and the host into a command.
   if (!/^[\w-]{1,64}$/.test(project) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(host)) return undefined;
@@ -54,6 +65,7 @@ export const readConnecting = (words: ReadonlyArray<string>): Connecting | undef
     host: `${host}.zerops`,
     choice,
     who: WHO.test(who) ? who : undefined,
+    ...(lends === undefined ? {} : { lends }),
     ...(asks === undefined ? {} : { asks }),
   };
 };
@@ -86,6 +98,23 @@ export const keyOf = (system: ZeropsComputerSystem): string =>
 
 const CALLED = { mac: "Mac", windows: "PC", linux: "computer" } as const;
 
+/** What a loan is, told in the terminal before its Return. */
+const lendWords = (kind: LoanKind, at: number, called: string): string =>
+  kind === "always"
+    ? `For how long: always, until you stop it on this ${called} or in Mate.`
+    : `For how long: this work. It ends 2 hours after its last work here, ${whenOf(at + LOAN_MOST_MS, at)} at the latest.`;
+
+/** What a line that says no such thing asks first. */
+export const howLongFor = (who: string, system: ZeropsComputerSystem, at: number): string =>
+  [
+    `\nFor how long may ${who} use this ${CALLED[system]}?`,
+    `  1  For this work: until 2 hours after its last work here, ${whenOf(at + LOAN_MOST_MS, at)} at the latest`,
+    "  2  Always, until you stop it",
+    `Type 1 or 2 and press ${keyOf(system)}, or Ctrl+C to leave everything as it is.`,
+  ].join("\n");
+export const howLongOf = (typed: string | undefined): LoanKind | undefined =>
+  typed?.trim() === "1" ? "work" : typed?.trim() === "2" ? "always" : undefined;
+
 /** The whole of what Return does, in the words of the page the person came from. */
 export const questionFor = (input: {
   readonly who: string;
@@ -96,6 +125,8 @@ export const questionFor = (input: {
   readonly may: Allows;
   /** It connects the computer, which now is not. */
   readonly connects: boolean;
+  /** For how long Return lends it, from when; nothing where that stays as it is. */
+  readonly lends?: { readonly kind: LoanKind; readonly at: number } | undefined;
   /** Something of the Mate's runs there now, and Return ends it. */
   readonly ends: boolean;
 }): string => {
@@ -109,6 +140,7 @@ export const questionFor = (input: {
   return [
     `\n${does}`,
     ...(may.apps ? ["It will also see and use apps: macOS asks you for that itself."] : []),
+    ...(input.lends === undefined ? [] : [lendWords(input.lends.kind, input.lends.at, called)]),
     ...(input.ends ? ["What it runs here now ends."] : []),
     `Press ${keyOf(input.system)} to ${input.connects ? `connect this ${called}` : "allow it"}, or Ctrl+C to leave everything as it is.`,
   ].join("\n");
@@ -117,15 +149,21 @@ export const questionFor = (input: {
 /** What came in before the question was there is no answer to it. */
 const QUIET_MS = 300;
 
-/**
- * Asks, and says whether the person at this terminal pressed Return and nothing else; a script or a pipe
- * never did, and neither did a Return pressed before the question was there.
- */
+/** Asks, and says whether the person at this terminal pressed Return and nothing else. */
 export const pressedReturn = async (
   system: ZeropsComputerSystem,
   ask: () => void,
-): Promise<boolean> => {
-  if (system === "windows") return pressedEnter(ask);
+): Promise<boolean> => (await typedAt(system, ask)) === "";
+
+/**
+ * Asks, and gives what the person at this terminal typed before Return. A script or a pipe never did, and
+ * what was typed before the question was there is no answer.
+ */
+export const typedAt = async (
+  system: ZeropsComputerSystem,
+  ask: () => void,
+): Promise<string | undefined> => {
+  if (system === "windows") return typedOnWindows(ask);
   const { O_RDONLY, O_NONBLOCK } = NodeFS.constants;
   try {
     const early = NodeFS.openSync("/dev/tty", O_RDONLY | O_NONBLOCK);
@@ -141,20 +179,20 @@ export const pressedReturn = async (
   try {
     const terminal = NodeFS.openSync("/dev/tty", "r");
     try {
-      return readLine(terminal) === "";
+      return readLine(terminal);
     } finally {
       NodeFS.closeSync(terminal);
     }
   } catch {
-    return false;
+    return undefined;
   }
 };
 
 /** Windows has no way to read only what waits already: it is read until nothing more comes. */
-const pressedEnter = async (ask: () => void): Promise<boolean> => {
+const typedOnWindows = async (ask: () => void): Promise<string | undefined> => {
   if (!NodeTty.isatty(0)) {
     ask();
-    return false;
+    return undefined;
   }
   const { stdin } = NodeProcess;
   const next = (withinMs?: number) =>
@@ -175,7 +213,7 @@ const pressedEnter = async (ask: () => void): Promise<boolean> => {
     stdin.resume();
     while ((await next(QUIET_MS)) !== undefined);
     ask();
-    return /^\r?\n$/.test((await next()) ?? "");
+    return /^([^\r\n]*)\r?\n$/.exec((await next()) ?? "")?.[1];
   } finally {
     stdin.pause();
   }

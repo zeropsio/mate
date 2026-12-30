@@ -37,6 +37,7 @@ import {
   type HostMade,
   type HostState,
   MORE_THERE_WORDS,
+  OVER_WORDS,
   piece,
   type Press,
   socketOf,
@@ -60,9 +61,12 @@ import {
   chosenBy,
   type Connecting,
   keyOf,
+  howLongFor,
+  howLongOf,
   pressedReturn,
   questionFor,
   readConnecting,
+  typedAt,
 } from "./connect.ts";
 import { inside, type Reach, serveFiles } from "./files.ts";
 import { keep } from "./keeper.ts";
@@ -104,8 +108,28 @@ import {
   writePid,
 } from "./service.ts";
 import { readSettings, type Settings, settingsFile, writeSettings } from "./settings.ts";
-import { here, keepSign, type PressedHere, signPart, takePressed, writePart } from "./sign.ts";
+import {
+  here,
+  keepSign,
+  lentWords,
+  type PressedHere,
+  saysLoan,
+  signPart,
+  takePressed,
+  writePart,
+} from "./sign.ts";
 import { makeStop, stoppedIn } from "./stop.ts";
+import {
+  dropLeft,
+  leaveLoan,
+  lend,
+  type Loan,
+  loanIn,
+  type LoanKind,
+  loanWords,
+  makeLoan,
+  takeLoan,
+} from "./loan.ts";
 import {
   addressOf,
   CHECK_WORDS,
@@ -298,6 +322,7 @@ const run = async (root: string): Promise<void> => {
   nameStarter(serviceOf(root, settings.project));
   const level = makeLevel(root);
   const asksMac = takeChosen(root, level, allowed);
+  takeLoan(root);
   const place = placeOf(root, settings, level.now());
   const stopSharing = SYSTEM === "mac" && placeTools(root);
   const held = canConfine(place, NodeProcess.execPath, settingsFile(root));
@@ -313,7 +338,10 @@ const run = async (root: string): Promise<void> => {
   const env = () => (level.now() === "programs" ? ownEnv(settings) : runEnv(settings, place));
   const about = describe();
   const way = makeWay({ root, system: SYSTEM, from: settings.from });
-  const stop = makeStop(root);
+  /** Something of the Mate's runs here or is on its way. */
+  let goes = () => false;
+  const loan = makeLoan(root, { works: () => goes() });
+  const stop = makeStop(root, loan);
   const goAhead = makeGoAhead();
   const screen = screenOf(settings.project);
   let made: ReadonlyArray<HostMade> = [];
@@ -416,12 +444,14 @@ const run = async (root: string): Promise<void> => {
           allowed: allowed.now(),
           screen,
           goAhead,
-          stopped: () => stop.held() !== undefined,
+          closed: stop.why,
           keep: allowed.set,
           changed,
           granted: () => macAsked(root),
         })
       : undefined;
+
+  goes = () => stop.lends() || runs.running().length > 0;
 
   /** What the person allows here, as the page says it. */
   const levelNow = () => {
@@ -443,6 +473,8 @@ const run = async (root: string): Promise<void> => {
       computer: {
         ...about,
         ...(stopped === undefined ? {} : { stopped }),
+        ...(stop.here() ? { stoppedHere: true as const } : {}),
+        loan: loan.now(),
         system: SYSTEM,
         confined: held && level.now() !== "programs",
         apps: seen?.apps ?? "none",
@@ -484,41 +516,79 @@ const run = async (root: string): Promise<void> => {
   }, IN_USE_EVERY_MS).unref();
 
   /** The person's Stop, wherever they pressed it. */
-  const stopAll = async () => {
-    const kept = stop.press();
+  const stopAll = async (here = false) => {
+    const kept = stop.press(here);
     apps?.halt();
     changed();
     return { left: await runs.stopEach(STOPPED_WORDS), kept };
   };
   const goOn = (named: number): string | undefined => {
     const refused = stop.goOn(named);
-    if (refused === undefined) apps?.goOn();
+    if (refused === undefined && stop.why() === undefined) apps?.goOn();
     changed();
     return refused;
   };
+  /** The person lends it once more, for this work from now. */
+  let unlent = false;
+  const lendHere = (kind: LoanKind) => {
+    try {
+      lend(root, { kind, by: NodeOS.userInfo().username, at: Date.now() });
+      unlent = false;
+    } catch (error) {
+      console.error(error);
+      unlent = true;
+    }
+  };
+  /** Cuts what the end of a loan ends and says so, and lets the apps start once it is lent again. */
+  let lent = "";
+  const lookAtLoan = () => {
+    if (stop.look() && stop.why() === undefined) apps?.goOn();
+    const now = JSON.stringify(loan.now());
+    if (now === lent) return;
+    lent = now;
+    changed();
+  };
   /** What the person pressed on this computer itself. */
   const pressedHere = async (pressed: PressedHere): Promise<void> => {
-    if (pressed.act === "stop") await stopAll();
+    if (pressed.act === "stop") await stopAll(true);
+    if (pressed.act === "lend" || (pressed.act === "go-on" && pressed.lends)) lendHere("work");
+    if (pressed.act === "heard" && loan.now().before) lendHere("always");
     if (pressed.act === "go-on") goOn(pressed.stopped);
+    lookAtLoan();
     if (pressed.act === "end-runs") {
       apps?.halt();
       await runs.stopEach(ENDED_HERE_WORDS);
-      if (stop.held() === undefined) apps?.goOn();
+      if (stop.why() === undefined) apps?.goOn();
     }
     changed();
   };
   let part = "";
   let away: string | undefined;
+  /** The app it uses, and since when. */
+  let using: { readonly app: string; readonly startedAt: number } | undefined;
   const tellSign = () => {
     const { app } = apps?.state() ?? {};
+    if (app !== using?.app) using = app === undefined ? undefined : { app, startedAt: Date.now() };
     const now = signPart({
       who: settings.who ?? "your Mate",
       system: SYSTEM,
       level: level.now(),
       apps: allowed.now(),
       stopped: stop.held(),
-      runs: runs.running().map(({ label }) => label),
-      app: app && NodePath.basename(app, ".app"),
+      loan: loan.now(),
+      doing: [
+        ...(using === undefined
+          ? []
+          : [
+              {
+                label: `Using ${NodePath.basename(using.app, ".app")}`,
+                startedAt: using.startedAt,
+              },
+            ]),
+        ...runs.running(),
+      ],
+      unlent,
+      now: Date.now(),
       away,
     });
     if (JSON.stringify(now) === part) return;
@@ -526,6 +596,7 @@ const run = async (root: string): Promise<void> => {
     part = JSON.stringify(now);
   };
   setInterval(() => {
+    lookAtLoan();
     tryWrite(tellSign);
     const pressed = takePressed(root);
     if (pressed !== undefined) void pressedHere(pressed).catch(console.error);
@@ -619,7 +690,8 @@ const run = async (root: string): Promise<void> => {
   look();
   setInterval(look, NEXT_EVERY_MS).unref();
   setInterval(() => {
-    if (allowed.unkept() || level.unkept()) {
+    if (allowed.unkept() || level.unkept() || loan.unkept()) {
+      loan.settle();
       allowed.settle();
       level.settle();
       changed();
@@ -673,7 +745,12 @@ const run = async (root: string): Promise<void> => {
     const goesOn = stop.admit();
     /** Whether the Mate may run or open something here, read from the disk each time it is asked. */
     const may = () => goesOn() && level.now() !== "files";
-    const refuse = () => answer(stream, goesOn() ? FILES_ONLY_WORDS : STOPPED_WORDS, STOPPED);
+    const refuse = () =>
+      answer(
+        stream,
+        stop.why() ?? (level.now() === "files" ? FILES_ONLY_WORDS : STOPPED_WORDS),
+        STOPPED,
+      );
     if (CUT_BY_A_START.has(first) || part === "input") {
       busy.add(stream);
       stream.on("close", () => {
@@ -750,6 +827,11 @@ const run = async (root: string): Promise<void> => {
       changed();
       return answer(stream, { left, kept: !level.unkept() });
     }
+    if (route === "POST /lend-less") {
+      const kept = loan.shorten();
+      lookAtLoan();
+      return answer(stream, { kept });
+    }
     if (route === "POST /go-on") {
       const refused = goOn((await readJson<{ stopped: number }>(stream)).stopped);
       return answer(stream, refused === undefined ? {} : { refused });
@@ -765,6 +847,9 @@ const run = async (root: string): Promise<void> => {
     }
     if (first === "runs" && !runs.has(id)) return answer(stream, "No such run.", 404);
     if (route === "GET /runs") {
+      // Read also after a Stop, whose end is in it.
+      if (!loan.open()) return answer(stream, OVER_WORDS, STOPPED);
+      stop.lend(stream, true);
       stream.respond({ ":status": 200 });
       await runs.follow(id, Number(url.searchParams.get("from") ?? 0), stream);
       stream.end();
@@ -772,7 +857,8 @@ const run = async (root: string): Promise<void> => {
     }
     if (route === "DELETE /runs") return answer(stream, runs.stop(id));
     if (route === "PUT /runs" && part === "input") {
-      if (level.now() === "files") return refuse();
+      if (!may()) return refuse();
+      stop.lend(stream);
       const input = runs.input(id);
       if (input !== undefined) stream.pipe(input);
       stream.on("end", () => answer(stream, true));
@@ -838,10 +924,11 @@ const run = async (root: string): Promise<void> => {
       if (own) apps?.work();
       const no = own ? apps?.refused() : undefined;
       if (no !== undefined) return answer(stream, no, STOPPED);
+      if (!loan.open()) return answer(stream, OVER_WORDS, STOPPED);
       const app = apps?.state().apps === "on" ? apps.state().app : undefined;
       if (apps === undefined || app === undefined) return answer(stream, "No app is open.", 404);
       stream.respond({ ":status": 200 });
-      if (own) stop.lend(stream);
+      stop.lend(stream, !own);
       const kind = own ? looks : pictures;
       kind.add(stream);
       stream.on("close", () => kind.delete(stream));
@@ -979,7 +1066,7 @@ const hasPlace = (root: string, host: string): boolean =>
  */
 const setUp = async (
   root: string,
-  given: Pick<Settings, "project" | "host" | "through" | "levels" | "from" | "who">,
+  given: Pick<Settings, "project" | "host" | "through" | "levels" | "loans" | "from" | "who">,
   { stays, chosen }: { readonly stays: boolean; readonly chosen?: Chosen | undefined },
 ): Promise<void> => {
   const program = NodePath.join(root, "program.mjs");
@@ -1025,6 +1112,12 @@ const setUp = async (
     if (Date.now() - heldSince < SETTLED_MS) continue;
     console.log(`\nConnected. The ${APP_NAME} is running.`);
     console.log(allowedNow(root, workspace, chosen));
+    if (readSettings(root).loans) {
+      const loan = loanIn(root);
+      console.log(
+        loan.over === undefined ? `${lentWords(loan, SYSTEM, Date.now()).join(" ")}.` : NOT_LENT,
+      );
+    }
     if (!kept) {
       console.log("After a restart, connect this computer again from Your computers in Mate.");
     }
@@ -1139,6 +1232,11 @@ const letIn = async (
   return { take: () => way.take(got, asks.mate), tookOff };
 };
 
+/** A question that stands longer asks again: its loan counts from when it was read. */
+const READ_MS = 20 * 60_000;
+const NOT_LENT =
+  "This computer couldn't save what you chose, so nothing was lent. Its disk may be full.";
+
 const allowsIn = (root: string): Allows | undefined =>
   NodeFS.existsSync(settingsFile(root))
     ? { level: levelIn(root), apps: allowedIn(root) }
@@ -1147,7 +1245,7 @@ const allowsIn = (root: string): Allows | undefined =>
 /**
  * The line from the page. On a computer that is connected it changes only what its Mate may do, and waits
  * for nobody. Any other is let in first and asked last: what Return says is written whole and at once, so
- * the last Return holds. Whether the Mate still lets it in, the connector learns by itself (`forgotten`).
+ * the last Return holds, and so is for how long: a computer whose loan is over, or a new one, always hears it. Whether the Mate still lets it in, the connector learns by itself (`forgotten`).
  */
 const connect = async (given: Connecting): Promise<void> => {
   const { project, host, asks: line, choice } = given;
@@ -1172,6 +1270,13 @@ const connect = async (given: Connecting): Promise<void> => {
   const account = NodeOS.userInfo().username;
   let answered: string | undefined;
   let ends = false;
+  let howLong = given.lends;
+  let shownAt = Date.now();
+  let stood = loanWords(root);
+  const unanswered = () =>
+    end(
+      `${changedBy(way?.tookOff === true)} This has to be answered with ${keyOf(SYSTEM)} in this computer's own terminal.`,
+    );
   while (true) {
     const now = allowsIn(root);
     // Taken away in Mate while the question stood.
@@ -1179,7 +1284,23 @@ const connect = async (given: Connecting): Promise<void> => {
     const { chosen, asks } = chosenBy(choice, now, choiceWaits(root));
     const may = chosen ?? now;
     if (may === undefined) throw new Error("A line on a new computer always chooses.");
-    const stays = way === undefined && chosen === undefined && hasPlace(root, host);
+    // A line from before loans leaves one that holds as it is.
+    if (howLong === undefined && (now === undefined || loanIn(root).over !== undefined)) {
+      const typed = await typedAt(SYSTEM, () => console.log(howLongFor(who, SYSTEM, Date.now())));
+      if (typed === undefined) return unanswered();
+      howLong = howLongOf(typed);
+      continue;
+    }
+    if (Date.now() - shownAt > READ_MS || loanWords(root) !== stood) {
+      shownAt = Date.now();
+      stood = loanWords(root);
+      answered = undefined;
+    }
+    const lends: Loan | undefined =
+      howLong === undefined ? undefined : { kind: howLong, by: account, at: shownAt };
+    // One at its work that knows no loans would not hold to it, so it ends for this one.
+    const knows = lends === undefined || !worksNow(root) || saysLoan(root);
+    const stays = way === undefined && chosen === undefined && hasPlace(root, host) && knows;
     // One at its work keeps its program. Any other gets this one, which dials by a tunnel of its own.
     if (way === undefined && hasWay(root) && !(stays && worksNow(root))) {
       trustSystem();
@@ -1194,15 +1315,14 @@ const connect = async (given: Connecting): Promise<void> => {
       workspace: workspaceOf(project),
       may,
       connects: way !== undefined,
+      lends,
       ends,
     });
-    const asksNow = way !== undefined || asks || ends;
+    const asksNow = way !== undefined || asks || ends || lends !== undefined;
     // Asked again where Return would now do more than the person read.
     if (asksNow && question !== answered) {
       if (!(await pressedReturn(SYSTEM, () => console.log(question)))) {
-        return end(
-          `${changedBy(way?.tookOff === true)} This has to be answered with ${keyOf(SYSTEM)} in this computer's own terminal.`,
-        );
+        return unanswered();
       }
       answered = question;
       continue;
@@ -1212,7 +1332,14 @@ const connect = async (given: Connecting): Promise<void> => {
       answered !== undefined && may.level !== "before"
         ? saidYes({ level: may.level, apps: may.apps }, { by: account, at: Date.now() })
         : chosen;
-    if (answered !== undefined || said !== undefined) leaveChosen(root, said);
+    try {
+      if (lends !== undefined) (stays ? lend : leaveLoan)(root, lends);
+      if (answered !== undefined || said !== undefined) leaveChosen(root, said);
+    } catch (error) {
+      console.error(error);
+      tryWrite(() => dropLeft(root));
+      return end(`${NOT_LENT} ${changedBy(way?.tookOff === true)}`);
+    }
     way?.take();
     return setUp(
       root,
@@ -1223,6 +1350,7 @@ const connect = async (given: Connecting): Promise<void> => {
         who,
         from: addressOf(from) && from,
         ...(now === undefined ? { levels: true } : {}),
+        ...(lends === undefined ? {} : { loans: true }),
       },
       { stays, chosen: said },
     );

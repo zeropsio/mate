@@ -1156,6 +1156,24 @@ export type ZeropsComputerApps = typeof ZeropsComputerApps.Type;
 export const ZeropsComputerLevel = Schema.Literals(["before", "files", "programs"]);
 export type ZeropsComputerLevel = typeof ZeropsComputerLevel.Type;
 
+/**
+ * For how long the person lent the computer. `always`: until they end it. `work`: until two hours after
+ * the Mate's last work there, and never past `until`. Only at the computer is it lent anew.
+ */
+export const ZeropsComputerLoan = Schema.Struct({
+  /** Text, so that a word from a newer connector closes nobody's list. */
+  kind: Schema.String,
+  /** Who lent it, by their name on the computer, and when. */
+  by: Schema.optional(Schema.String),
+  at: Schema.optional(Schema.Number),
+  until: Schema.optional(Schema.Number),
+  /** When it ended; 0 where the computer cannot say. The connection stays. */
+  over: Schema.optional(Schema.Number),
+  /** Connected before anyone was asked for how long, so it goes on as it was. */
+  before: Schema.optional(Schema.Literal(true)),
+});
+export type ZeropsComputerLoan = typeof ZeropsComputerLoan.Type;
+
 export const ZeropsComputer = Schema.Struct({
   name: Schema.String,
   system: ZeropsComputerSystem,
@@ -1191,6 +1209,10 @@ export const ZeropsComputer = Schema.Struct({
   ran: Schema.optional(Schema.Boolean),
   /** The person stopped the Mate there, by the name of that Stop: nothing starts until they let it. */
   stopped: Schema.optional(Schema.Number),
+  /** They pressed it at the computer itself. */
+  stoppedHere: Schema.optional(Schema.Literal(true)),
+  /** Absent from a connector from before loans, which is lent always. */
+  loan: Schema.optional(ZeropsComputerLoan),
 });
 export type ZeropsComputer = typeof ZeropsComputer.Type;
 
@@ -1287,6 +1309,8 @@ export const ZeropsComputersState = Schema.Struct({
   stops: Schema.optional(Schema.Literal(true)),
   /** The Mate knows levels and `files-only`; from one before them the page offers no choice of a level. */
   levels: Schema.optional(Schema.Literal(true)),
+  /** The Mate knows `lend-less`. */
+  loans: Schema.optional(Schema.Literal(true)),
   /**
    * How a computer gets a way of its own into the project's network: the word its line carries, good
    * for one computer and a short time, and those that ask now. Absent from a Mate from before that.
@@ -1346,7 +1370,8 @@ const ComputerPressedOn = Schema.optionalKey(
  * What the person presses in the tab, on one computer. `click` and `text` go to the open app,
  * `stop` ends a run, `stop-all` ends everything and lets nothing start until `go-on`, which names
  * the Stop the person saw. `files-only` ends everything and leaves the Mate only its folder there;
- * more is allowed again only at the computer. `go-ahead` lets it click and type while the person uses the
+ * more is allowed again only at the computer. `lend-less` turns always into this work only, and nothing
+ * here lends for longer. `go-ahead` lets it click and type while the person uses the
  * computer, or ends that. `apps` asks on the computer to let the Mate see and use apps (or takes that
  * back), `move` puts it on a way of its own, whose key the person has let in; `forget` ends the
  * connection from both sides. `let-in` and `refuse` are of a key, which `computer` then is: the person
@@ -1375,6 +1400,7 @@ export const ZeropsComputerAct = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("go-on"), stopped: Schema.Number }),
   Schema.Struct({ kind: Schema.Literal("go-ahead"), on: Schema.Boolean }),
   Schema.Struct({ kind: Schema.Literal("files-only") }),
+  Schema.Struct({ kind: Schema.Literal("lend-less") }),
   Schema.Struct({ kind: Schema.Literal("move") }),
   Schema.Struct({ kind: Schema.Literal("let-in") }),
   Schema.Struct({ kind: Schema.Literal("refuse") }),
@@ -1393,7 +1419,7 @@ export type ZeropsComputerActInput = typeof ZeropsComputerActInput.Type;
 
 /**
  * `zerops.computer.act`'s answer: why the computer took neither the click nor the words, nor a Stop, a
- * go-on or `files-only`, in a sentence. Nothing says only that it was not kept back: the computer may be away, or
+ * go-on, `files-only` or `lend-less`, in a sentence. Nothing says only that it was not kept back: the computer may be away, or
  * the Mate from before this answer.
  */
 export const ZeropsComputerActed = Schema.Union([
@@ -1401,7 +1427,7 @@ export const ZeropsComputerActed = Schema.Union([
     refused: Schema.String,
     /** Words not to be sent again: their window is gone, or they may have gone in already. */
     drop: Schema.optionalKey(Schema.Literal(true)),
-    /** What it says is about a Stop, or a `files-only`, that holds all the same. */
+    /** What it says is about a Stop, a `files-only` or a `lend-less` that holds all the same. */
     stopHolds: Schema.optionalKey(Schema.Literal(true)),
   }),
   Schema.Void,

@@ -32,6 +32,7 @@ import {
   type Press,
   type Pressed,
   STOPPED_CODE,
+  OVER_WORDS,
   STOPPED_WORDS,
 } from "../wire.ts";
 import {
@@ -271,8 +272,8 @@ export interface AppsOptions {
   readonly goAhead: GoAhead;
   /** Seconds since anybody touched the Mac; macOS says it where this is left out. */
   readonly untouched?: () => Promise<number | undefined>;
-  /** The person's Stop holds: nothing that drives apps runs. */
-  readonly stopped: () => boolean;
+  /** Why nothing may be begun here now, in words for the Mate: the person's Stop, or a loan that is over. */
+  readonly closed: () => string | undefined;
   /** Keeps the person's answer. */
   readonly keep: (allowed: boolean) => void;
   readonly changed: () => void;
@@ -381,11 +382,11 @@ export const makeApps = (options: AppsOptions) => {
     if (lacking.length > 0) return say("blocked", lacking);
     options.granted();
     // Allowed and ready as far as it goes: the rest starts once the person lets the Mate go on.
-    if (options.stopped()) return say("on");
+    if (options.closed() !== undefined) return say("on");
     say("setting-up");
     const { code } = await hands.ask({ do: "apps" }, 30);
     if (mine !== turn) return;
-    if (code === 0 || options.stopped()) return say("on");
+    if (code === 0 || options.closed() !== undefined) return say("on");
     // The page now says that this Mac asks before it turns on, so no later start may turn it on unasked.
     console.error("What uses the apps did not start.");
     turnOff();
@@ -551,8 +552,11 @@ export const makeApps = (options: AppsOptions) => {
     return isFront((await output("/usr/bin/lsappinfo", ["info", front])).stdout, name);
   };
 
+  const closedWords = () => options.closed() ?? STOPPED_WORDS;
+  /** What a Stop cut answers as ended; what the loan's end did not let begin was only refused. */
+  const closedCode = () => (closedWords() === OVER_WORDS ? NOT_ALLOWED_EXIT : STOPPED_CODE);
   const refusedNow = (may: () => boolean, notStopped: () => boolean): string | undefined =>
-    notStopped() ? (refused() ?? (may() ? undefined : ENDED_HERE_WORDS)) : STOPPED_WORDS;
+    notStopped() ? (refused() ?? (may() ? undefined : ENDED_HERE_WORDS)) : closedWords();
 
   /** Opens an app, or a page in one, and says why where it did not. */
   const openApp = async (
@@ -597,7 +601,7 @@ export const makeApps = (options: AppsOptions) => {
     options.screen.done(false);
     const opened = stdout.trim().split("\n").at(-1);
     const now = code === 0 && opened ? (await running(build)).others : [];
-    if (!may()) return { code: STOPPED_CODE, words: refused() ?? STOPPED_WORDS };
+    if (!may()) return { code: closedCode(), words: refused() ?? closedWords() };
     if (code === 0 && opened) {
       for (const pid of now) if (!others.includes(pid)) mine.add(pid);
       work(opened);
@@ -799,7 +803,11 @@ export const makeApps = (options: AppsOptions) => {
       const window = pickWindow(windows.filter((one) => one.onscreen));
       const gone = pressRefused(press, shown, window, picturedWindow);
       if (!may()) {
-        const why = notStopped() ? "Apps are turned off there now" : "This computer is stopped";
+        const why = notStopped()
+          ? "Apps are turned off there now"
+          : closedWords() === OVER_WORDS
+            ? "Your Mate's work on this computer is over"
+            : "This computer is stopped";
         return back({ refused: `${why}, so nothing was pressed.`, drop: true });
       }
       if (gone !== undefined) return back({ refused: gone, drop: true });
@@ -939,7 +947,7 @@ export const makeApps = (options: AppsOptions) => {
         await hands.ask({ do: "back" }, ASK_SECONDS);
         options.screen.done(drove);
       }
-      if (!notStopped()) return finish(to, STOPPED_CODE, STOPPED_WORDS);
+      if (!notStopped()) return finish(to, closedCode(), closedWords());
       if (!may()) return finish(to, NOT_ALLOWED_EXIT, refused() ?? ENDED_HERE_WORDS);
       if (failed === undefined) return finish(to, 0);
       const { at, code, why } = failed;

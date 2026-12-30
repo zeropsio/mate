@@ -26,8 +26,11 @@ import type { ZeropsComputerRun, ZeropsComputerSystem } from "@t3tools/contracts
 import { END, ERR, hasEnd, OUT, piece, type RunEnd, STOPPED_CODE } from "../wire.ts";
 import type { Command } from "./confine.ts";
 
-/** Finished runs whose output is kept, so a call that lost its connection still reads the end. */
+/** What the Mate did here stays this long after it ended, and the newest ones however old they are. */
+const KEPT_MS = 30 * 24 * 3_600_000;
 const KEPT_RUNS = 30;
+/** All together keep no more than this; past it the oldest go sooner, never the newest ones. */
+const KEPT_TOGETHER_BYTES = 2 * 1024 * 1024 * 1024;
 /** Past this much, a run's output is no longer kept: a program that prints without end fills no disk. */
 const KEPT_BYTES = 512 * 1024 * 1024;
 
@@ -46,6 +49,8 @@ interface Run {
   /** How it ended, once the run itself did: its file has this when the run is over. */
   last?: Buffer;
   over: boolean;
+  /** When it was over. */
+  endedAt?: number;
   stopped: boolean;
   /** The disk refused its end, so only `last` has it. */
   unsaved?: boolean;
@@ -54,7 +59,7 @@ interface Run {
   readonly waiting: Set<() => void>;
 }
 
-/** What a start after a crash knows a run by that still goes on; its file's time is when it was seen last. */
+/** What a later start knows a run by; while it goes on, its file's time is when it was seen last. */
 interface Note {
   readonly group: number;
   readonly label: string;
@@ -211,6 +216,15 @@ const sameGroup = (group: number, seenAt: number): boolean => {
   });
 };
 
+/** Nothing for one that ended before its note was kept. */
+const noteIn = (file: string): Partial<Note> | undefined => {
+  try {
+    return JSON.parse(NodeFS.readFileSync(noteOf(file), "utf8")) as Partial<Note>;
+  } catch {
+    return undefined;
+  }
+};
+
 /** The runs from before this program started, the oldest first; what it cut off goes. */
 const foundIn = (dir: string): ReadonlyArray<Run> =>
   NodeFS.readdirSync(dir)
@@ -221,7 +235,10 @@ const foundIn = (dir: string): ReadonlyArray<Run> =>
         if (!id.includes(".")) {
           const { size, mtimeMs } = NodeFS.statSync(file);
           const run = { id, file, size, stopped: false, waiting: new Set<() => void>() };
-          if (endedIn(file)) return [{ ...run, startedAt: mtimeMs, label: "", over: true }];
+          if (endedIn(file)) {
+            const { label = "", startedAt = mtimeMs } = noteIn(file) ?? {};
+            return [{ ...run, startedAt, endedAt: mtimeMs, label, over: true }];
+          }
           const note = JSON.parse(NodeFS.readFileSync(noteOf(file), "utf8")) as Note;
           if (sameGroup(note.group, NodeFS.statSync(noteOf(file)).mtimeMs)) {
             return [{ ...run, ...note, last: endOf({ code: 1 }, RESULT_LOST), over: false }];
@@ -234,7 +251,7 @@ const foundIn = (dir: string): ReadonlyArray<Run> =>
       NodeFS.rmSync(noteOf(file), { force: true });
       return [];
     })
-    .sort((a, b) => a.startedAt - b.startedAt);
+    .sort((a, b) => (a.endedAt ?? a.startedAt) - (b.endedAt ?? b.startedAt));
 
 /** Writes at `at`, the file's end, whole or not at all: after a piece cut in the middle nothing can be read. */
 const writeWhole = (file: number, bytes: Uint8Array, at: number): boolean => {
@@ -289,23 +306,32 @@ export const makeRuns = (options: RunsOptions) => {
   NodeFS.mkdirSync(options.dir, { recursive: true });
   const runs = new Map(foundIn(options.dir).map((run) => [run.id, run]));
 
+  /** Drops what is past its time; the runs that are over stand by when they ended, the oldest first. */
+  const tidy = () => {
+    const over = [...runs.values()].filter((one) => one.over);
+    let together = over.reduce((all, one) => all + one.size, 0);
+    for (const one of over.slice(0, Math.max(0, over.length - KEPT_RUNS))) {
+      const old = Date.now() - (one.endedAt ?? one.startedAt) > KEPT_MS;
+      if (!old && together <= KEPT_TOGETHER_BYTES) return;
+      together -= one.size;
+      runs.delete(one.id);
+      NodeFS.rmSync(one.file, { force: true });
+      NodeFS.rmSync(noteOf(one.file), { force: true });
+    }
+  };
   /** The one way a run becomes over: its file says so where the disk takes it, and so does the computer. */
   const finish = (run: Run) => {
     run.over = true;
+    run.endedAt = Date.now();
     if (run.log !== undefined) NodeFS.closeSync(run.log);
     if (run.last !== undefined) {
       if (saveEnd(run, run.last)) run.size += run.last.length;
       else run.unsaved = true;
     }
-    NodeFS.rmSync(noteOf(run.file), { force: true });
     // Last of those kept: the oldest end goes first, however long its run was.
     runs.delete(run.id);
     runs.set(run.id, run);
-    const over = [...runs.values()].filter((one) => one.over);
-    for (const one of over.slice(0, Math.max(0, over.length - KEPT_RUNS))) {
-      runs.delete(one.id);
-      NodeFS.rmSync(one.file, { force: true });
-    }
+    tidy();
     options.changed();
   };
   /** Whether anything of it goes on: a computer with one is at work, and Stop ends it. */
@@ -323,11 +349,13 @@ export const makeRuns = (options: RunsOptions) => {
       console.error(error);
     }
   };
+  tidy();
   let notedAt = Date.now();
   setInterval(() => {
     const now = [...runs.values()].filter(going);
     if (Date.now() - notedAt < NOTE_EVERY_MS) return;
     notedAt = Date.now();
+    tidy();
     for (const run of now) note(run);
   }, LOOK_EVERY_MS).unref();
 
