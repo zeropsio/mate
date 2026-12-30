@@ -96,6 +96,7 @@ function ProjectSettings({
           addresses={{ domain: search.domain, intent: search.intent }}
           groupId={groupId}
           place={search.place}
+          access={{ accessChanges, requests }}
           sub={placeSubPages.find((id) => id === search.sub)}
         />
       ) : null}

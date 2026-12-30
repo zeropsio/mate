@@ -25,8 +25,8 @@ export function productionRemovalSaid(production: {
     : `${project} stays in Zerops as it is and keeps serving; Mate stops releasing to it.`;
   return {
     line: production.deleteProject
-      ? "Its Zerops project, services and data go with it"
-      : "Its Zerops project stays in Zerops",
+      ? "Its services and their data go with it"
+      : "Its services keep running on the Platform",
     // Its page's Remove row says the one word its head and its row on the project say (§1).
     going: PRODUCTION_REMOVAL_WORDS.removing,
     name: production.project ?? "Production",

@@ -188,7 +188,7 @@ it("CDS-STAGE-NAMED: a new Stage starts with a real name, Stage for the first an
 // witness: apps/web/src/zerops/stage.logic.ts |   const goes = whole → const goes = !whole
 it("CDS-STAGE-REMOVAL: a Stage's removal says in its row and its delete dialog what goes with it, its project with its services and data only where HQ created it, and what stays; breaks: an adopted Stage's dialog says its project goes", () => {
   expect(stageRemovalSaid({ name: "Demo", project: "almanac-demo", deleteProject: true })).toEqual({
-    line: "Its Zerops project, services and data go with it",
+    line: "Its services and their data go with it",
     going: "Being removed",
     name: "Demo",
     words: {

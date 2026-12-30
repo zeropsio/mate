@@ -1,5 +1,5 @@
 import type { PlaceRowsRead } from "@t3tools/client-runtime/data/projections/place";
-import type { ReactElement } from "react";
+import type { ReactElement, ComponentProps } from "react";
 
 import { Loading } from "~/components/ui/loading";
 import { PageBody } from "~/components/ui/page";
@@ -8,6 +8,7 @@ import { ProjectVaultPanel } from "~/components/zerops/vault/VaultPanelContainer
 import { useProjectVault } from "~/zerops/useProjectVault";
 import { useAccountDataOptional } from "~/zerops/accountData";
 
+import type { PlaceAccessPeople } from "../access/AccessSection";
 import { PageTop } from "../PageTop";
 import { PlacePageLink } from "../SettingsSubPage";
 import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
@@ -27,6 +28,7 @@ export function PlaceSubPage({
   rows,
   sub,
   addresses,
+  access,
 }: {
   readonly groupId: string;
   /** The place's key in the URL (`placeAnswers`). */
@@ -34,9 +36,11 @@ export function PlaceSubPage({
   readonly rows: PlaceRowsRead;
   readonly sub: PlaceSubPageId;
   readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
+  readonly access: ComponentProps<typeof PlaceAccessPeople>["reads"];
 }) {
   const orgId = useAccountDataOptional()?.orgId ?? null;
-  if (sub === "settings") return <PlaceSettingsPage groupId={groupId} place={place} rows={rows} />;
+  if (sub === "settings")
+    return <PlaceSettingsPage access={access} groupId={groupId} place={place} rows={rows} />;
   const page = placeSubPage(rows.read, rows.rows, place);
   if (page.kind === "missing") return <ToProject groupId={groupId} />;
   const back = (

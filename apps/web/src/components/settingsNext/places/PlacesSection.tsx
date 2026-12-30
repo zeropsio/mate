@@ -1,8 +1,10 @@
+import type { ComponentProps } from "react";
 import { useAtomValue } from "@effect/atom-react";
 
 import { placeRowsAtom } from "~/zerops/applicationFlow";
 import { useFrontDoorAsk } from "~/zerops/frontDoorAsk";
 
+import type { PlaceAccessPeople } from "../access/AccessSection";
 import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
 import { PlacePage, ToProject } from "./PlacePage";
 import { PlaceSubPage } from "./PlaceSubPage";
@@ -17,19 +19,29 @@ export function PlacesSection({
   place,
   sub,
   addresses,
+  access,
 }: {
   readonly groupId: string;
   readonly place?: string | undefined;
   /** One of the place's pages below its page. */
   readonly sub?: PlaceSubPageId | undefined;
   readonly addresses: Pick<SettingsSearch, "domain" | "intent">;
+  /** The project's access reads, which a place's settings changes access through. */
+  readonly access: ComponentProps<typeof PlaceAccessPeople>["reads"];
 }) {
   const frontDoor = useFrontDoorAsk(groupId);
   const rows = useAtomValue(placeRowsAtom(groupId, frontDoor.asker));
   if (place === undefined) return <ToProject groupId={groupId} />;
   if (sub !== undefined)
     return (
-      <PlaceSubPage addresses={addresses} groupId={groupId} rows={rows} place={place} sub={sub} />
+      <PlaceSubPage
+        access={access}
+        addresses={addresses}
+        groupId={groupId}
+        place={place}
+        rows={rows}
+        sub={sub}
+      />
     );
   return <PlacePage groupId={groupId} place={place} rows={rows} />;
 }

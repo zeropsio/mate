@@ -348,8 +348,8 @@ export function stageRemovalSaid(stage: {
     : `${project} stays in Zerops as it is; Mate stops deploying to it.`;
   return {
     line: whole
-      ? "Its Zerops project, services and data go with it"
-      : "Its Zerops project stays in Zerops",
+      ? "Its services and their data go with it"
+      : "Its services keep running on the Platform",
     // Its page's Remove row says the one word its head and its row on the project say (§1), unless
     // its Mate's deletion waits for a person.
     going:

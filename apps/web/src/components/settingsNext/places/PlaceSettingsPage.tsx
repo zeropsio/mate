@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import type { PlaceRowsRead } from "@t3tools/client-runtime/data/projections/place";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { ArrowUpRightIcon } from "lucide-react";
@@ -6,11 +7,11 @@ import { Loading } from "~/components/ui/loading";
 import { PageBody } from "~/components/ui/page";
 import { Section } from "~/components/ui/section";
 import { ProductionPageRemoval } from "~/components/zerops/ProductionRemoval";
-import { ProjectAccess } from "~/components/zerops/projects/ProjectPeople";
 import { StageBuildSettings } from "~/components/zerops/stage/StageBuildSettings";
 import { StageRemoval } from "~/components/zerops/stage/StageRemoval";
 import { useStageRecord } from "~/zerops/useStageSettings";
 
+import { PlaceAccessPeople } from "../access/AccessSection";
 import { PageTop } from "../PageTop";
 import { PageRow, PageRows } from "../pageRows";
 import { PlacePageLink } from "../SettingsSubPage";
@@ -23,6 +24,7 @@ import { placePageName, placeRowOf } from "./places.logic";
  * A Git Stage, which has no Zerops project, has only what removes it.
  */
 export function PlaceSettingsPage({
+  access,
   groupId,
   place,
   rows,
@@ -31,6 +33,7 @@ export function PlaceSettingsPage({
   /** The place's key in the URL (`placeAnswers`), or its HQ environment's id. */
   readonly place: string;
   readonly rows: PlaceRowsRead;
+  readonly access: ComponentProps<typeof PlaceAccessPeople>["reads"];
 }) {
   const { row, page } = placeRowOf(rows.rows, place);
   const key = page ?? place;
@@ -51,12 +54,7 @@ export function PlaceSettingsPage({
           {stage === undefined ? null : <StageBuildSettings appId={groupId} stage={stage} />}
           {projectId === undefined ? null : (
             <Section title="Who has access">
-              <ProjectAccess
-                heading={false}
-                kind={row.kind === "production" ? "production" : "stage"}
-                name={row.name}
-                projectId={projectId}
-              />
+              <PlaceAccessPeople groupId={groupId} projectId={projectId} reads={access} />
             </Section>
           )}
           <PageRows>

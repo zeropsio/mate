@@ -114,10 +114,8 @@ function PlaceFacts({
       : null,
     NO_CONTAINERS,
   );
-  const domains =
-    addresses.state === "reading" && addresses.domains.length === 0
-      ? undefined
-      : addresses.domains.length;
+  // No number where there is none: a place without a domain of its own counts nothing.
+  const domains = addresses.domains.length === 0 ? undefined : addresses.domains.length;
   return (
     <TierStopDelete projectId={projectId}>
       {(actionOf) => (
@@ -269,7 +267,8 @@ export function PlacePageView({
           />,
         ];
   return (
-    <PageBody className="min-w-0" data-place-page={row.kind}>
+    // What holds nothing (no line runs now, no read failed) takes no room in the page's rhythm.
+    <PageBody className="min-w-0 *:empty:hidden" data-place-page={row.kind}>
       {top}
       {work?.notes}
       <PlaceRuns

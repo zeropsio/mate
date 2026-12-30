@@ -28,6 +28,7 @@ import { usePlaceSites } from "~/components/zerops/place/PlaceSites";
 import { ChangeAge } from "~/components/zerops/system/ChangeFacts";
 import { RELEASE_ROW_WORDS } from "~/components/zerops/ZeropsReleaseRows";
 import { releaseRowTone } from "~/components/zerops/ZeropsProjectRow.logic";
+import { useIsMobile } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import type { StageDeployRow } from "~/zerops/stage.logic";
 import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
@@ -109,6 +110,28 @@ export function FailedWords({ children }: { readonly children: ReactNode }) {
   return <span className="text-status-failed-text">{children}</span>;
 }
 
+/**
+ * On a phone what a row says beside its title (who made it, when) stands under it, the title
+ * taking the row's width, before what the row says besides.
+ */
+function UnderTitle({
+  faces,
+  when,
+  line,
+}: {
+  readonly faces: ReactNode;
+  readonly when: string | undefined;
+  readonly line?: ReactNode;
+}) {
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+      {faces}
+      {when === undefined ? null : <span>{when}</span>}
+      {line === undefined || line === null ? null : <span className="min-w-0">{line}</span>}
+    </span>
+  );
+}
+
 /** The time at a row's end, on one edge down the list. */
 function RowWhen({ children }: { readonly children: ReactNode }) {
   return (
@@ -183,6 +206,8 @@ export function ReleaseRunRow({
   const rolledBackBy =
     release.rollbackOf === undefined || release.by === undefined ? undefined : nameOf?.(release.by);
   const failedWord = tone === "failed" ? RELEASE_DIDNT_GO_LIVE : release.word;
+  const phone = useIsMobile();
+  const moment = when(releaseMoment(release));
   const line =
     release.verdict === "refused" && release.detail !== undefined ? (
       over ? (
@@ -209,47 +234,60 @@ export function ReleaseRunRow({
       <PageRow
         below={below}
         end={
-          <>
-            <FaceStack faces={summary.faces} />
-            <span className="relative flex items-center justify-end">
-              <span
-                className={cn(
-                  backTo &&
-                    "transition-opacity duration-150 motion-reduce:transition-none pointer-fine:group-focus-within/release:opacity-0 pointer-fine:group-hover/release:opacity-0",
-                  rollingBack && "opacity-0",
-                )}
-              >
-                <RowWhen>{when(releaseMoment(release))}</RowWhen>
-              </span>
-              {backTo ? (
+          // On a phone its way back is its sheet's, which the row opens: the row stays clean.
+          phone ? (
+            <RowOpens />
+          ) : (
+            <>
+              <FaceStack faces={summary.faces} />
+              <span className="relative flex items-center justify-end">
                 <span
                   className={cn(
-                    "absolute end-0 z-2 flex transition-opacity duration-150 motion-reduce:transition-none",
-                    !rollingBack &&
-                      "pointer-events-none opacity-0 group-focus-within/release:pointer-events-auto group-focus-within/release:opacity-100 group-hover/release:pointer-events-auto group-hover/release:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
+                    backTo &&
+                      "transition-opacity duration-150 motion-reduce:transition-none pointer-fine:group-focus-within/release:opacity-0 pointer-fine:group-hover/release:opacity-0",
+                    rollingBack && "opacity-0",
                   )}
-                  data-zerops-surface="release-roll-back"
                 >
-                  <Button
-                    disabled={rollingBack}
-                    onClick={(event) => {
-                      onRollBack(release.tag, event.currentTarget);
-                    }}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    {rollingBack ? flowVerbLabel("roll-back", true) : `Roll back to ${release.tag}`}
-                  </Button>
+                  <RowWhen>{moment}</RowWhen>
                 </span>
-              ) : null}
-            </span>
-            <RowOpens />
-          </>
+                {backTo ? (
+                  <span
+                    className={cn(
+                      "absolute end-0 z-2 flex transition-opacity duration-150 motion-reduce:transition-none",
+                      !rollingBack &&
+                        "pointer-events-none opacity-0 group-focus-within/release:pointer-events-auto group-focus-within/release:opacity-100 group-hover/release:pointer-events-auto group-hover/release:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
+                    )}
+                    data-zerops-surface="release-roll-back"
+                  >
+                    <Button
+                      disabled={rollingBack}
+                      onClick={(event) => {
+                        onRollBack(release.tag, event.currentTarget);
+                      }}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      {rollingBack
+                        ? flowVerbLabel("roll-back", true)
+                        : `Roll back to ${release.tag}`}
+                    </Button>
+                  </span>
+                ) : null}
+              </span>
+              <RowOpens />
+            </>
+          )
         }
         lead={
           <RunMark tone={live ? "success" : tone === "failed" && !over ? "danger" : undefined} />
         }
-        line={line}
+        line={
+          phone ? (
+            <UnderTitle faces={<FaceStack faces={summary.faces} />} line={line} when={moment} />
+          ) : (
+            line
+          )
+        }
         render={
           <button
             onClick={(event) => {
@@ -283,15 +321,18 @@ export function ChangeRunRow({
   readonly onOpen: ((from: HTMLElement) => void) | undefined;
   readonly below?: ReactNode;
 }) {
+  const phone = useIsMobile();
+  const faces = <FaceStack faces={face === undefined ? [] : [face]} />;
   const row = {
     below,
     end: (
       <>
-        <FaceStack faces={face === undefined ? [] : [face]} />
-        <RowWhen>{when(change.mergedAt)}</RowWhen>
+        {phone ? null : faces}
+        {phone ? null : <RowWhen>{when(change.mergedAt)}</RowWhen>}
         {onOpen === undefined ? null : <RowOpens />}
       </>
     ),
+    line: phone ? <UnderTitle faces={faces} when={when(change.mergedAt)} /> : undefined,
     lead: <RunMark tone={mark} />,
     title: changeWorkTitle(change),
   };
@@ -322,12 +363,23 @@ export function StageDeployRunRow({
   readonly mark?: "success" | undefined;
   readonly below?: ReactNode;
 }) {
+  const phone = useIsMobile();
+  const age = row.at === null ? undefined : <ChangeAge at={row.at} />;
   return (
     <PageRow
       below={below}
-      end={row.at === null ? undefined : <ChangeAge at={row.at} />}
+      end={phone ? undefined : age}
       lead={<RunMark tone={mark} />}
-      line={row.line}
+      line={
+        phone ? (
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+            {age}
+            <span className="min-w-0">{row.line}</span>
+          </span>
+        ) : (
+          row.line
+        )
+      }
       title={row.title}
     />
   );

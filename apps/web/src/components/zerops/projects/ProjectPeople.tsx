@@ -597,23 +597,22 @@ function usePlaceAccessPeople({
   return { view, summary };
 }
 
-/** One project's access, changed here: a Mate on its own's *Project access…*, a place's settings. */
+/** A Mate on its own's access, changed here: its *Project access…*. */
 export function ProjectAccess({
   projectId,
   name,
-  kind = "mate",
   heading = true,
 }: {
   readonly projectId: string;
   readonly name?: string;
-  /** What the project is; a Mate's by default. */
-  readonly kind?: RoleProjectKind;
   /** Drawn with its own heading; `false` where the host names the section. */
   readonly heading?: boolean;
 }) {
   const projects = useMemo(
-    () => [{ projectId, kind, mate: kind === "mate", ...(name === undefined ? {} : { name }) }],
-    [kind, name, projectId],
+    () => [
+      { projectId, kind: "mate" as const, mate: true, ...(name === undefined ? {} : { name }) },
+    ],
+    [name, projectId],
   );
   const { access, lines } = useProjectAccess(projects);
   return (

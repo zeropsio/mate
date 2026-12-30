@@ -3,6 +3,8 @@ import { PlusIcon } from "lucide-react";
 import { useMemo } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Failure } from "~/components/ui/failure";
+import { Loading } from "~/components/ui/loading";
 import { PageBody } from "~/components/ui/page";
 import {
   ADD_TROUBLE,
@@ -20,24 +22,23 @@ import type { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 import { backToProject, PageTop } from "../PageTop";
 
 import { placeKey } from "./access.logic";
-import { AccessView } from "./AccessView";
+import { AccessPeople, AccessView } from "./AccessView";
 import { useProjectInvite } from "./useProjectInvite";
 import { useProjectAccessReads } from "./useProjectAccess";
 
-/** Who has access, a page under the project (`?tab=access`): its one press is Invite. */
-export function AccessSection({
-  accessChanges,
-  groupId,
-  requests,
-}: {
-  readonly accessChanges: ReturnType<typeof useAccessChanges>;
-  readonly groupId: string;
-  readonly requests: ReturnType<typeof useReadAccessRequests>;
-}) {
+/**
+ * The project's access as `projectAccess` answers it, with the presses that change it (a level or
+ * the way out for one person on one place, people added to a place) for who may: the access page's
+ * and a place's settings' one source.
+ */
+function useAccessAnswer(
+  groupId: string,
+  { accessChanges, requests }: AccessReads,
+  invites: boolean,
+) {
   const { base, places, availability, editAccess } = useProjectAccessReads(groupId);
   const { changes, onContinue, onDelete, saving, sending, start, troubles, writable } =
     accessChanges;
-  const invitation = useProjectInvite(groupId, writable);
   const members = base.members.list;
   // A Mate of their own stays theirs, as HQ names its owner: no change here touches it.
   const ownedBy = (userId: string | undefined, projectId: string) =>
@@ -79,7 +80,6 @@ export function AccessSection({
     );
 
   const asks = requests.available;
-  const invites = invitation.open !== undefined;
   const access = useMemo(
     () =>
       projectAccessOf(
@@ -109,7 +109,31 @@ export function AccessSection({
       writable,
     ],
   );
+  const grantActions = writable
+    ? { onChoose, onAdd, onContinue, onDelete, saving, troubles }
+    : undefined;
+  return { access, grantActions };
+}
 
+/** What the project's access is read from: its changes under way and its asks. */
+type AccessReads = Pick<Parameters<typeof AccessSection>[0], "accessChanges" | "requests">;
+
+/** Who has access, a page under the project (`?tab=access`): its one press is Invite. */
+export function AccessSection({
+  accessChanges,
+  groupId,
+  requests,
+}: {
+  readonly accessChanges: ReturnType<typeof useAccessChanges>;
+  readonly groupId: string;
+  readonly requests: ReturnType<typeof useReadAccessRequests>;
+}) {
+  const invitation = useProjectInvite(groupId, accessChanges.writable);
+  const { access, grantActions } = useAccessAnswer(
+    groupId,
+    { accessChanges, requests },
+    invitation.open !== undefined,
+  );
   return (
     <PageBody data-zerops-surface="project-access-page">
       <PageTop
@@ -127,11 +151,38 @@ export function AccessSection({
       <AccessView
         access={access}
         {...(requests.available ? { requestActions: requests } : {})}
-        {...(writable
-          ? { grantActions: { onChoose, onAdd, onContinue, onDelete, saving, troubles } }
-          : {})}
+        {...(grantActions === undefined ? {} : { grantActions })}
       />
       {invitation.dialog}
     </PageBody>
+  );
+}
+
+/**
+ * Who has access to one place of the project, on its settings: the access page's chips for that
+ * place alone, a word only where somebody's level differs; a chip opens their level here, changed
+ * as on the access page, and Add gives somebody access to it.
+ */
+export function PlaceAccessPeople({
+  groupId,
+  projectId,
+  reads,
+}: {
+  readonly groupId: string;
+  readonly projectId: string;
+  /** The project's access changes and asks, read once for every page under it. */
+  readonly reads: AccessReads;
+}) {
+  const { access, grantActions } = useAccessAnswer(groupId, reads, false);
+  const { people } = access;
+  if (people.kind === "reading")
+    return <Loading className="h-20" label="Reading who has access" shape="area" />;
+  if (people.kind === "unreadable") return <Failure cause={people.line} size="line" />;
+  return (
+    <AccessPeople
+      actions={grantActions}
+      activeChanges={access.activeChanges}
+      people={{ ...people, places: people.places.filter((place) => place.projectId === projectId) }}
+    />
   );
 }

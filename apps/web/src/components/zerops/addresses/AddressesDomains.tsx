@@ -154,9 +154,7 @@ function HostLink({ host, url }: { readonly host: string; readonly url: string }
       render={<a href={url} rel="noreferrer" target="_blank" />}
       tone="plain"
     >
-      <span className="min-w-0 truncate">
-        <RealName>{host}</RealName>
-      </span>
+      <span className="min-w-0 truncate">{host}</span>
       <ArrowUpRightIcon aria-hidden="true" className="opacity-60" />
     </InlineButton>
   );
@@ -594,7 +592,7 @@ function DomainRow({
           live ? (
             <HostLink host={domain.domainName} url={domain.url} />
           ) : (
-            <RealName className="min-w-0 [overflow-wrap:anywhere]">{domain.domainName}</RealName>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{domain.domainName}</span>
           )
         }
       />

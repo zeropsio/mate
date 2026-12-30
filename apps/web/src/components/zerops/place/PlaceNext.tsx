@@ -10,6 +10,7 @@ import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { LogoTile } from "~/components/ui/logo-tile";
+import { useIsMobile } from "~/hooks/useMediaQuery";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import type { ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 import { FailedWords, RunMark } from "~/components/settingsNext/places/PlaceRuns";
@@ -49,7 +50,18 @@ export function PlaceNextRelease({
   /** While one is on its way, what merged after it waits for the next (`laterChangesLine`). */
   readonly later?: string | undefined;
 }) {
+  const phone = useIsMobile();
   const title = release.tag ?? LINK_WORDS.release(undefined);
+  // On a phone who made them stands under the title, which takes the row's width.
+  const faced = (words: string | undefined) =>
+    phone && faces.length > 0 ? (
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+        <FaceStack faces={faces} />
+        {words === undefined ? null : <span>{words}</span>}
+      </span>
+    ) : (
+      words
+    );
   const counted = count === undefined ? undefined : changesWords(count);
   const rocket = (
     <LogoTile>
@@ -59,9 +71,9 @@ export function PlaceNextRelease({
   if (!release.offered && !release.releasing)
     return (
       <PageRow
-        end={<FaceStack faces={faces} />}
+        end={phone ? undefined : <FaceStack faces={faces} />}
         lead={rocket}
-        line={said([counted, release.reason, creates])}
+        line={faced(said([counted, release.reason, creates]))}
         title={title}
       />
     );
@@ -100,13 +112,16 @@ export function PlaceNextRelease({
   return (
     <PageRow
       end={
-        <>
-          <FaceStack faces={faces} />
-          {press}
-        </>
+        phone ? undefined : (
+          <>
+            <FaceStack faces={faces} />
+            {press}
+          </>
+        )
       }
+      fix={phone ? press : undefined}
       lead={rocket}
-      line={said([counted, ...view.facts, creates])}
+      line={faced(said([counted, creates]))}
       title={title}
     />
   );
@@ -131,25 +146,31 @@ export function PlaceChangesWait({
   readonly children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const phone = useIsMobile();
+  const review = (
+    <Button
+      onClick={(event) => {
+        onReview(event.currentTarget);
+      }}
+      size="sm"
+    >
+      Review
+    </Button>
+  );
   return (
     <>
       <PageRow
         end={
           <>
-            <FaceStack faces={faces} />
-            <Button
-              onClick={(event) => {
-                onReview(event.currentTarget);
-              }}
-              size="sm"
-            >
-              Review
-            </Button>
+            {phone ? null : <FaceStack faces={faces} />}
+            {phone ? null : review}
             <span className={open ? "rotate-180" : undefined}>
               <RowUnfolds />
             </span>
           </>
         }
+        fix={phone ? review : undefined}
+        line={phone && faces.length > 0 ? <FaceStack faces={faces} /> : undefined}
         lead={
           <LogoTile>
             <SquareKanbanIcon />

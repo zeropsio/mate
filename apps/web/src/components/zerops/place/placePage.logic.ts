@@ -130,12 +130,11 @@ export function changesWaitingForStage(
 export function stageNextTitle(
   open: ReadonlyArray<Pick<FlowPullRequest, "number">>,
   waiting: ReadonlySet<number>,
-  stage: string,
 ): string {
   const said = (count: number) => `${String(count)} ${oneOrMany(count, "change", "changes")}`;
   const asking = open.filter(({ number }) => waiting.has(number)).length;
   // Ready to merge is the merger's word, and HQ asks the merger: a change no ask names is open.
-  return asking > 0 ? `${said(asking)} waiting on you for ${stage}` : `${said(open.length)} open`;
+  return asking > 0 ? `${said(asking)} wait for you` : `${said(open.length)} open`;
 }
 
 /**

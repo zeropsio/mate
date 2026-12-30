@@ -798,7 +798,7 @@ function usePlaceWork({
         if (first !== undefined)
           openReview({ kind: "change", groupId, number: first.number }, { from });
       }}
-      title={stageNextTitle(reviewed, asked, placeName)}
+      title={stageNextTitle(reviewed, asked)}
     >
       {changeRows}
     </PlaceChangesWait>

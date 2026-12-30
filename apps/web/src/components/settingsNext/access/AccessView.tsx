@@ -103,7 +103,7 @@ export function AccessView({
       ) : people.kind === "unreadable" ? (
         <Failure cause={people.line} size="line" />
       ) : (
-        <Everyone actions={grantActions} activeChanges={access.activeChanges} people={people} />
+        <AccessPeople actions={grantActions} activeChanges={access.activeChanges} people={people} />
       )}
       {access.changes.length === 0 ? null : (
         <Card aria-label="Access changes" render={<ul role="list" />} size="rows">
@@ -190,7 +190,7 @@ function AccessRequests({
  * who may add people, a quiet Add after them opens the members who reach none of the project; the
  * find field finds those too, after the others.
  */
-function Everyone({
+export function AccessPeople({
   people,
   actions,
   activeChanges,

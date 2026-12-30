@@ -21,6 +21,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { PartMark } from "~/components/zerops/addresses/PartMark";
+import { useIsMobile } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 
 import { PageRow, PageRows } from "../pageRows";
@@ -153,7 +154,7 @@ function ServiceResource({
  * stopped, the mark and word every stopped part wears, with why HQ stopped it in its tooltip where
  * HQ did; nothing where nothing is metered (the core, a storage, what no service holds).
  */
-function ServiceLine({ row }: { readonly row: BandServiceRow }) {
+function ServiceLine({ row, phone }: { readonly row: BandServiceRow; readonly phone: boolean }) {
   if (row.stopped) {
     const stopped = (
       <span className="flex min-w-0 items-center gap-2" data-place-service-stopped="">
@@ -174,9 +175,20 @@ function ServiceLine({ row }: { readonly row: BandServiceRow }) {
   }
   const usage = row.usage;
   if (usage === undefined) return null;
+  // On a phone the three stand on one line: one close to full says it alone.
+  const full =
+    usage === "waiting"
+      ? []
+      : RESOURCE_METRICS.filter(({ key }) => resourceMeter(usage[key]).tone !== "neutral");
+  const metrics = phone && full.length > 0 ? full : RESOURCE_METRICS;
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-1 max-sm:gap-x-3">
-      {RESOURCE_METRICS.map((metric) => (
+    <span
+      className={cn(
+        "flex min-w-0 items-center gap-x-6 gap-y-1",
+        phone ? "flex-nowrap gap-x-3" : "flex-wrap",
+      )}
+    >
+      {metrics.map((metric) => (
         <ServiceResource key={metric.key} metric={metric} trend={row.trend} usage={usage} />
       ))}
     </span>
@@ -201,6 +213,13 @@ function ServiceRow({
       ? undefined
       : row.usage.containers;
   const opens = row.kind !== undefined && row.mark !== "core";
+  const phone = useIsMobile();
+  const cost =
+    row.cents === undefined ? undefined : (
+      <span className="text-body text-foreground tabular-nums" data-place-service-spend="">
+        {formatCents(row.cents)}
+      </span>
+    );
   const shown = {
     badges:
       row.why !== undefined && !row.stopped ? (
@@ -221,11 +240,7 @@ function ServiceRow({
         {action?.press === undefined ? null : (
           <span className="relative z-2 flex">{action.press}</span>
         )}
-        {row.cents === undefined ? null : (
-          <span className="text-body text-foreground tabular-nums" data-place-service-spend="">
-            {formatCents(row.cents)}
-          </span>
-        )}
+        {phone ? null : cost}
         {opens ? (
           <ArrowUpRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
         ) : (
@@ -234,7 +249,9 @@ function ServiceRow({
       </>
     ),
     lead: <ServiceMarkTile mark={row.mark} size="md" />,
-    line: <ServiceLine row={row} />,
+    line: <ServiceLine phone={phone} row={row} />,
+    // On a phone its cost stands on its name's line.
+    reach: phone ? cost : undefined,
     title:
       row.kind === undefined ? (
         row.name
