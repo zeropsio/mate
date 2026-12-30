@@ -68,16 +68,15 @@ function attemptErrorOf(cause: unknown): ConnectionAttemptError {
   return new ConnectionTransientError({ reason: "remote-unavailable", detail, hqWords: detail });
 }
 
-/**
- * An extension's refusal ends its connection's extending: past `attemptErrorOf`'s blocks, any answer
- * of HQ's that says no (`403`), but not `mate_not_connected`, which a next ask may find linked again.
- */
+const ticketRefused = (cause: HqError): boolean =>
+  cause.kind === "refused" && cause.code.trim() !== "" && !/^http_\d{3}$/u.test(cause.code);
+
 function extensionErrorOf(cause: unknown): ConnectionAttemptError {
   const verdict = attemptErrorOf(cause);
   if (
     verdict._tag === "ConnectionTransientError" &&
     cause instanceof HqError &&
-    cause.kind === "refused" &&
+    ticketRefused(cause) &&
     cause.code !== "mate_not_connected"
   ) {
     return new ConnectionBlockedError({ reason: "permission", detail: cause.message });
@@ -101,7 +100,7 @@ const SILENCE_HOLDS_MS = 400_000;
 /** Whose silence left an ask open; null where HQ answered it, or it never left a browser offline. */
 const silentOf = (cause: unknown, online: boolean): Unanswered["by"] | null =>
   !(cause instanceof HqError) ||
-  cause.kind === "refused" ||
+  ticketRefused(cause) ||
   cause.code === "no_session" ||
   (cause.code === "network" && !online)
     ? null

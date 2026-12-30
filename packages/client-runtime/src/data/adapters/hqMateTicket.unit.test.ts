@@ -2,7 +2,7 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 
-import { HqError, type HqMateTicket } from "../../zerops/hq/client.ts";
+import { HqError, type HqMateTicket, makeHqApi } from "../../zerops/hq/client.ts";
 import { ZEROPS_READ_ONLY_DOOR_REASON } from "../../zerops/mateAccess.ts";
 import { mateTicketIssuer } from "./hqMateTicket.ts";
 
@@ -42,6 +42,46 @@ it.effect(
           new HqError({ kind: "refused", code: "mate_not_found", message: "v3" }),
         ),
       ).toEqual(blocked("not-found"));
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hqMateTicket.ts | ticketRefused(cause) && → cause.kind === "refused" &&
+it.effect(
+  "AD-EXTENSION: An HTML 403 leaves grant extensions unanswered while a coded refusal stops them",
+  () =>
+    Effect.gen(function* () {
+      const mate = { orgId: "v1", projectId: "v2" };
+      for (const [response, expected] of [
+        [() => new Response("<html>Forbidden</html>", { status: 403 }), "ConnectionTransientError"],
+        [() => Response.json({ code: "forbidden" }, { status: 403 }), "ConnectionBlockedError"],
+      ] as const) {
+        let now = 0;
+        const api = makeHqApi({
+          reloadRequired: () => {},
+          address: "https://hq.invalid",
+          orgId: mate.orgId,
+          fetch: async () => response(),
+          accessToken: () => Promise.reject(new Error("no door")),
+          openSocket: () => {
+            throw new Error("no socket");
+          },
+          now: () => now,
+          kept: {
+            read: () => ({ token: "session", expiresAtMs: Number.MAX_SAFE_INTEGER }),
+            keep: () => {},
+            forget: () => {},
+          },
+        });
+        const issuer = mateTicketIssuer(() => api, () => now);
+        const failure = yield* Effect.flip(issuer.extend(mate));
+        expect(failure._tag).toBe(expected);
+        if (expected === "ConnectionTransientError") {
+          now = 60_000;
+          expect(yield* Effect.flip(issuer.extend(mate))).toMatchObject({
+            unanswered: { by: "hq", sinceMs: 0 },
+          });
+        }
+      }
     }),
 );
 
