@@ -19,6 +19,9 @@ where a test sentence names that row, and updates the row in the same commit.
 
 ## Rules, newest first
 
+- A question whose answer the agent did not take before its session ended is asked again on its card,
+  and the turn waits for it. _Why:_ The card read as answered while the agent went on without it.
+  _Held by:_ ED-ANSWERCUT-ASKS
 - A plan an agent writes with its own plan tool is its message: it stands in the conversation whole
   and once, where it was proposed, before the words the agent closes with and whatever step follows
   it. The person answers in the conversation; there is no approve button, and the next message runs

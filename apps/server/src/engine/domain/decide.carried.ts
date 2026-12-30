@@ -31,6 +31,21 @@ export const reopenCarried = (b: StepBuilder, carried: OpenRequest, reason: stri
   });
 };
 
+/**
+ * The answers to `run`'s questions whose agent never said it took them, as its session ends: each
+ * question is open again, so it is asked again as one never answered is.
+ */
+export const reopenUntaken = (b: StepBuilder, run: RunRecord): ReadonlyArray<OpenRequest> => {
+  // One answered by message goes on with that message.
+  const untaken = Object.values(b.state.answering).filter(
+    (request) =>
+      request.runId === run.id && request.dismissible !== true && isAskedAgainByMessage(request),
+  );
+  for (const request of untaken)
+    reopenCarried(b, request, "The session ended before the agent took the answer.");
+  return untaken;
+};
+
 /** The ends that take the session a question waits in, not the person's or the agent's choice. */
 export const SESSION_ENDS: ReadonlySet<RunEnd["kind"]> = new Set(["cut-by-restart", "crashed"]);
 
@@ -48,6 +63,7 @@ export const afterCut = (answer: string): string =>
   `Your session restarted while your question waited; the person did not decline it. Their answer:\n\n${answer}`;
 
 export const endRunRequests = (b: StepBuilder, run: RunRecord, end: RunEnd): void => {
+  if (SESSION_ENDS.has(end.kind)) reopenUntaken(b, run);
   for (const request of Object.values(b.state.requests)) {
     if (request.runId !== run.id || request.byHelper === true || isRecordKeptAsk(request)) continue;
     b.emit({ _tag: "RequestClosed", runId: run.id, requestId: request.id, state: "lapsed" });

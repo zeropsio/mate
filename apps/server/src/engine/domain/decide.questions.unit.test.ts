@@ -527,6 +527,36 @@ it("ED-ANSWERCUT: A restart expires an unstarted or interrupted approval without
   expect(lapsed(play([...answering, confirmed, recovered()]).log)).toEqual([]);
 });
 
+// witness: apps/server/src/engine/domain/decide.carried.ts | if (SESSION_ENDS.has(end.kind)) reopenUntaken(b, run); → if (false) reopenUntaken(b, run);
+it("ED-ANSWERCUT-ASKS: A question whose answer the agent did not take before a restart or a crash is asked again by message, holds the cut turn and takes the answer on the next one; breaks: the card shows the answer as given while the agent goes on without it", () => {
+  const answering = [...proofRunning, waitedAsk, answeredByMessage];
+  const again = requestId(r(1), 2);
+  const unstarted = { ...recovered(), unstartedEffects: [respond] };
+  for (const cut of [[recovered([respond])], [unstarted], [timedOut, recovered()]]) {
+    const { state, log } = play([...answering, ...cut]);
+    expect(state.answering).toEqual({});
+    expect(state.requests).toMatchObject({ [again]: { kind: "question", dismissible: true } });
+    expect(state.runs[r(1)]?.end).toMatchObject({
+      kind: "cut-by-restart",
+      notContinued: "its question waits for your answer",
+    });
+    expect(
+      log.some((event) => event._tag === "WakeArmed" && event.kind === "restart-continuation"),
+    ).toBe(false);
+    const { decision } = play([{ ...answeredByMessage, requestId: again } as Command], state);
+    expect(decision._tag).toBe("Accept");
+  }
+  const exited = play([...answering, signal({ kind: "session-exited", reason: "exit 137" })]);
+  expect(exited.state.requests).toMatchObject({ [again]: { dismissible: true } });
+  const taken = settled(requestId(r(1), 1), "provider.respond", { kind: "ok" });
+  expect(play([...answering, taken, recovered()]).state.requests).toEqual({});
+  const stopped = play([...answering, { _tag: "Stop" }, recovered([respond])]);
+  expect(stopped.state.requests).toEqual({});
+  expect(
+    play([...proofRunning, helperAsk, answeredByMessage, recovered([respond])]).state.requests,
+  ).toEqual({});
+});
+
 // witness: apps/server/src/engine/domain/decide.questions.ts | request.byHelper === true || request.runId === state.activeRunId → request.runId === state.activeRunId
 it("ED-ANSWERHELPER: A helper can still take an answer after the turn ends, until the driver resolves it or the session ends", () => {
   const answering = [...proofRunning, helperAsk, answeredByMessage];

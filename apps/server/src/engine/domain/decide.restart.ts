@@ -13,7 +13,7 @@ import {
 import { activeRun, crewCarriesOn, type ConversationState, type RunRecord } from "./state.ts";
 import { endsWithServer, type StepBuilder, isLive } from "./decide.step.ts";
 import { sessionClosed } from "./decide.sessions.ts";
-import { reopenCarried, waitsOnQuestion } from "./decide.carried.ts";
+import { reopenCarried, reopenUntaken, waitsOnQuestion } from "./decide.carried.ts";
 import { settleDriverAnswer } from "./decide.questions.ts";
 import { saysUnheard, unheardRun, waitsInTurn } from "./decide.queue.ts";
 import {
@@ -21,6 +21,7 @@ import {
   admitNext,
   dispatch,
   endRun,
+  markWaiting,
   sendAgain,
   updatePerson,
 } from "./decide.runs.ts";
@@ -116,6 +117,12 @@ export const recovered = (
 ): void => {
   // Read before the close itself is recorded cut, which ends the closing.
   const closedByStop = b.state.closing?.reason === "stop";
+  const answered = activeRun(b.state);
+  if (answered !== undefined && answered.stopAsked === null) {
+    const [asks] = reopenUntaken(b, answered);
+    // Its run waits on it once more: it is not continued without the answer.
+    if (asks !== undefined && answered.state === "running") markWaiting(b, answered, asks.id);
+  }
   const neverSent = new Set<string>();
   const steers: Array<readonly [EffectId, string]> = [];
   const listed = new Set([...cutEffects, ...unstartedEffects]);
