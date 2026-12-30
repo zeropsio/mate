@@ -219,7 +219,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | if (lastReadable === undefined && keys.size > 0) return Effect.void; →
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | if (lastReadable === undefined && keys.size > 0) { → if (lastReadable === undefined && keys.size > 9) {
 it.effect(
   "YC-ADDRESSRESTART: A restart keeps the file until Zerops answers or the last key is taken back",
   () =>
@@ -233,6 +233,56 @@ it.effect(
       const { paths, service } = yield* entryOver(world, first.paths);
       expect(addresses(paths)).toEqual({ addresses: ["10.0.0.5", "fda0::5"] });
       yield* service.refuse(MINE);
+      expect(addresses(paths)).toEqual({ addresses: [] });
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | (endedAt(paths, key) ?? -1) >= written → written < 0
+it.effect(
+  "YC-ADDRESSUNKNOWN: After a restart, one of two keys taken back while Zerops is silent leaves no address until its next list; breaks: the watcher skips a computer nobody lets in any more",
+  () =>
+    Effect.gen(function* () {
+      const world = withAddresses();
+      const first = yield* entryOver(world);
+      for (const key of [MINE, THEIRS]) {
+        yield* first.ask(key, yield* first.word);
+        yield* first.press(key);
+      }
+      yield* first.service.wayOf(MINE);
+      const both = { addresses: ["10.0.0.5", "10.0.0.6", "fda0::5", "fda0::6"] };
+      expect(addresses(first.paths)).toEqual(both);
+      world.up = false;
+      const { paths, service, changed } = yield* entryOver(world, first.paths);
+      yield* changed;
+      yield* TestClock.adjust("1 second");
+      expect(addresses(paths)).toEqual(both);
+      endKey(paths, MINE);
+      yield* changed;
+      yield* TestClock.adjust("1 second");
+      expect(addresses(paths)).toEqual({ addresses: [] });
+      world.up = true;
+      yield* service.wayOf(THEIRS);
+      expect(addresses(paths)).toEqual({ addresses: ["10.0.0.6", "fda0::6"] });
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsComputerEntry.ts | takenOff.add(key); → void key;
+it.effect(
+  "YC-ADDRESSTAKENOFF: A key taken off Zerops and let in again has no address before Zerops lists it once more",
+  () =>
+    Effect.gen(function* () {
+      const world = withAddresses();
+      const { service, paths, word, ask, press, changed } = yield* entryOver(world);
+      yield* ask(MINE, yield* word);
+      yield* press(MINE);
+      yield* service.wayOf(MINE);
+      expect(addresses(paths)).toEqual({ addresses: ["10.0.0.5", "fda0::5"] });
+      world.silentAfterRemoval = true;
+      yield* service.refuse(MINE);
+      yield* changed;
+      yield* TestClock.adjust("1 second");
+      yield* ask(MINE, yield* word);
+      yield* service.letIn(MINE);
       expect(addresses(paths)).toEqual({ addresses: [] });
     }),
 );

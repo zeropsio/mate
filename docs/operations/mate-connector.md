@@ -50,7 +50,8 @@ because a Mate's container cannot build it.
   in the project's VPN until somebody removes it in Zerops.
 - Beside `computers/`, `computer-addresses.json` lists the private addresses unique to computers that the person let in
   and Zerops lists. The container's watcher in `zeropsio/mate-loader` skips connections from those addresses.
-  If the file is absent, every connection counts.
+  If the file is absent, every connection counts. A key removed in Zerops by hand, not here, leaves it with the Mate's
+  next read of the list, within the hour.
 - **A computer connected over the computer's VPN stays on it** until its person presses Switch in the page. It takes the new way only once that reached the Mate, so a failed one leaves the connection and what the
   Mate may do as they were.
 - **A pasted line waits first and asks last** (`connect` in `host/main.ts`). A computer that is not connected is let in

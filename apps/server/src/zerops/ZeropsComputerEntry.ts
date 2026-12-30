@@ -116,16 +116,26 @@ export const make = (options: EntryOptions) =>
     let lastList: unknown;
     // A removal clears the page's list. The watcher still needs the other computers' addresses.
     let lastReadable: unknown;
+    /** Keys taken off Zerops since that list. */
+    const takenOff = new Set<string>();
     const warned = new Set<string>();
     const saveAddresses = Effect.suspend(() => {
       const file = paths.addresses;
       try {
         const decisions = decidedKeys(paths);
         const keys = new Set(
-          decisions.flatMap(({ key, decided }) => (isLetIn(decided) ? [key] : [])),
+          decisions.flatMap(({ key, decided }) =>
+            isLetIn(decided) && !takenOff.has(key) ? [key] : [],
+          ),
         );
-        if (lastReadable === undefined && keys.size > 0) return Effect.void;
         const exists = NodeFS.existsSync(file);
+        if (lastReadable === undefined && keys.size > 0) {
+          // Whose address is whose is not known yet: a key ended since the file was written takes all of them.
+          const written = exists ? Math.floor(NodeFS.statSync(file).mtimeMs) : Infinity;
+          if (!decisions.some(({ key }) => (endedAt(paths, key) ?? -1) >= written)) {
+            return Effect.void;
+          }
+        }
         if (!exists && decisions.length === 0) return Effect.void;
         const previous = exists
           ? Option.getOrUndefined(decodeAddresses(NodeFS.readFileSync(file, "utf8")))?.addresses
@@ -208,6 +218,7 @@ export const make = (options: EntryOptions) =>
               if (wayIn(body, "") !== "unreadable") {
                 lastList = body;
                 lastReadable = body;
+                takenOff.clear();
               }
             }
             yield* saveAddresses;
@@ -269,7 +280,6 @@ export const make = (options: EntryOptions) =>
         // A press that never reached Zerops lets nobody in later.
         if (isLetIn(decided) && !listedNow && !kept.has(key) && now() - decided.at >= TAKEN_MS) {
           endKey(paths, key, now());
-          yield* saveAddresses;
         }
         if (decided !== "ended" || !listedNow) continue;
         again = true;
@@ -277,6 +287,7 @@ export const make = (options: EntryOptions) =>
           Effect.gen(function* () {
             if (decidedOn(paths, key) !== "ended") return body;
             yield* options.remove(key);
+            takenOff.add(key);
             // The next yes to this key is not to show by the list from before.
             lastList = undefined;
             return yield* read(0);
