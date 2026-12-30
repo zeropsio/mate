@@ -14,6 +14,7 @@ import {
   LayersIcon,
   PlusIcon,
   Redo2Icon,
+  StampIcon,
   Undo2Icon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -25,6 +26,7 @@ import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
 import { parseColor } from "~/components/ui/color.logic";
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import { PictureFrame } from "~/components/ui/picture-frame";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Row } from "~/components/ui/row";
 import {
@@ -36,7 +38,7 @@ import {
 } from "~/components/ui/select";
 import { Separator } from "~/components/ui/separator";
 import { Slider } from "~/components/ui/slider";
-import { Spinner } from "~/components/ui/spinner";
+import { Spinner, SpinnerOver } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -49,6 +51,7 @@ import {
   type ScreenLayer,
   type ScreenView,
 } from "./photoScreen";
+import { startPhotoWork, type PhotoWork } from "./photoWork";
 
 interface Layer extends ScreenLayer {
   readonly name: string;
@@ -69,7 +72,7 @@ type Step =
       readonly after: ReadonlyArray<Layer>;
     };
 
-type Tool = "hand" | "brush";
+type Tool = "hand" | "brush" | "clone" | "heal";
 
 /** Undo keeps at most this much of what strokes covered, the oldest going first. */
 const KEPT_BYTES = 1024 * 1024 * 1024;
@@ -138,7 +141,9 @@ function ToolPress({
   icon,
   onTool,
   card,
+  tip,
 }: {
+  readonly tip?: string;
   readonly tool: Tool;
   readonly current: Tool;
   readonly name: string;
@@ -172,7 +177,7 @@ function ToolPress({
         >
           {icon}
         </TooltipTrigger>
-        <TooltipPopup>{name}</TooltipPopup>
+        <TooltipPopup>{tip ?? name}</TooltipPopup>
       </Tooltip>
       {card === undefined ? null : (
         <PopoverPopup align="start" sideOffset={8}>
@@ -183,8 +188,27 @@ function ToolPress({
   );
 }
 
+/** Heal's sign: a plaster across, its pad in the middle. */
+function PlasterIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth={2}
+      viewBox="0 0 24 24"
+    >
+      <rect height="9" rx="4.5" transform="rotate(-45 12 12)" width="20" x="2" y="7.5" />
+      <rect height="6" rx="1" transform="rotate(-45 12 12)" width="6" x="9" y="9" />
+    </svg>
+  );
+}
+
 function LayerRow({
   layer,
+  thumb,
   active,
   top,
   bottom,
@@ -193,6 +217,8 @@ function LayerRow({
   onMove,
 }: {
   readonly layer: Layer;
+  /** The layer small, as a picture's address. */
+  readonly thumb: string | undefined;
   readonly active: boolean;
   readonly top: boolean;
   readonly bottom: boolean;
@@ -283,14 +309,19 @@ function LayerRow({
           </Tooltip>
         </div>
       }
+      lead={
+        <PictureFrame className="size-full" size="mark" waiting={thumb === undefined}>
+          {thumb === undefined ? null : (
+            <img alt="" className="size-full object-contain" src={thumb} />
+          )}
+        </PictureFrame>
+      }
       onPress={onPick}
+      picked={active}
       pressProps={active ? { "aria-current": "true" } : {}}
       size="sm"
-      title={
-        <span className={active ? "font-medium" : layer.visible ? "" : "text-muted-foreground"}>
-          {layer.name}
-        </span>
-      }
+      thumbnail
+      title={<span className={layer.visible ? "" : "text-muted-foreground"}>{layer.name}</span>}
     />
   );
 }
@@ -313,10 +344,19 @@ export function PhotoEditor() {
     paint: "#f2c94c",
   });
   const brushRef = useRef(brush);
+  const [retouch, setRetouch] = useState({ cloneSize: 120, cloneSoftness: 0.5, healSize: 60 });
+  const retouchRef = useRef(retouch);
+  const [healing, setHealing] = useState(false);
+  const [thumbs, setThumbs] = useState<Readonly<Record<number, string>>>({});
+  const work = useRef<PhotoWork | null>(null);
+  // Clone and heal take from where ⌥ was pressed; the first stroke after fixes the distance.
+  const source = useRef<{ x: number; y: number } | null>(null);
+  const offset = useRef<{ dx: number; dy: number } | null>(null);
   const [active, setActive] = useState(0);
   const activeRef = useRef(0);
   useEffect(() => {
     brushRef.current = brush;
+    retouchRef.current = retouch;
     activeRef.current = active;
   });
   const [steps, setSteps] = useState({ back: 0, forward: 0 });
@@ -335,6 +375,26 @@ export function PhotoEditor() {
     if (ms > 0) stats.draws.push(ms);
     for (const at of waitingEvents.current.splice(0)) stats.answers.push(t - at);
   }, []);
+  // The layers' small pictures, after their pixels changed.
+  const thumbOf = useCallback((keys: ReadonlyArray<number>) => {
+    const s = screen.current;
+    if (!s) return;
+    const next: Record<number, string> = {};
+    for (const key of keys) {
+      const t = s.thumbnail(key, 104);
+      if (!t) continue;
+      const c = document.createElement("canvas");
+      c.width = t.w;
+      c.height = t.h;
+      c.getContext("2d")?.putImageData(
+        new ImageData(Uint8ClampedArray.from(t.pixels), t.w, t.h),
+        0,
+        0,
+      );
+      next[key] = c.toDataURL();
+    }
+    setThumbs((was) => ({ ...was, ...next }));
+  }, []);
   const want = useCallback(() => {
     if (frameWanted.current) return;
     frameWanted.current = true;
@@ -352,6 +412,7 @@ export function PhotoEditor() {
       over.current!.height = Math.round(r.height * devicePixelRatio);
       want();
     };
+    work.current ??= startPhotoWork();
     const ro = new ResizeObserver(fit);
     ro.observe(stage.current!);
     return () => ro.disconnect();
@@ -419,10 +480,11 @@ export function PhotoEditor() {
       setSteps({ back: undoList.current.length, forward: redoList.current.length });
       if (step.kind === "pixels") {
         screen.current?.swap(step.region);
+        thumbOf([step.region.key]);
         want();
       } else show({ ...p, layers: back ? step.before : step.after });
     },
-    [show, want],
+    [show, thumbOf, want],
   );
 
   // A layer setting: shown at once; `done` makes it one step back.
@@ -487,6 +549,7 @@ export function PhotoEditor() {
         }
         setActive(added.at(-1)!.key);
         show(next);
+        thumbOf(added.map((l) => l.key));
         if (fresh) fitView(next);
         stats.log.push(
           `opened ${files.length} in ${Math.round(t1 - t0)} ms decode, ${Math.round(performance.now() - t1)} ms to the card`,
@@ -497,7 +560,7 @@ export function PhotoEditor() {
         setOpening(false);
       }
     },
-    [fitView, show],
+    [fitView, show, thumbOf],
   );
 
   const newLayer = useCallback(() => {
@@ -518,8 +581,9 @@ export function PhotoEditor() {
       h: p.h,
     };
     changeLook((ls) => [...ls, layer], true);
+    thumbOf([key]);
     setActive(key);
-  }, [changeLook]);
+  }, [changeLook, thumbOf]);
 
   // ── Hands on the picture ──
   const toPicture = (e: { clientX: number; clientY: number }) => {
@@ -529,7 +593,13 @@ export function PhotoEditor() {
   };
   const drag = useRef<
     | { kind: "pan"; x: number; y: number; vx: number; vy: number }
-    | { kind: "stroke"; layer: Layer; brush: Brush; walk: Walk }
+    | {
+        kind: "stroke";
+        layer: Layer;
+        brush: Brush;
+        walk: Walk;
+        box: { x0: number; y0: number; x1: number; y1: number };
+      }
     | null
   >(null);
   const spaceHeld = useRef(false);
@@ -542,9 +612,35 @@ export function PhotoEditor() {
     g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     g.clearRect(0, 0, c.width, c.height);
     const p = pointer.current;
-    if (!p || tool !== "brush" || spaceHeld.current) return;
+    if (!p || tool === "hand" || spaceHeld.current) return;
+    const v = view.current;
+    const size =
+      tool === "brush"
+        ? brushRef.current.size
+        : tool === "clone"
+          ? retouchRef.current.cloneSize
+          : retouchRef.current.healSize;
+    // Where clone and heal take from: under the cross.
+    const from = offset.current
+      ? { x: p.x + offset.current.dx * v.scale, y: p.y + offset.current.dy * v.scale }
+      : source.current && tool !== "brush"
+        ? { x: source.current.x * v.scale + v.x, y: source.current.y * v.scale + v.y }
+        : null;
+    if (from && tool !== "brush") {
+      g.beginPath();
+      g.moveTo(from.x - 7, from.y);
+      g.lineTo(from.x + 7, from.y);
+      g.moveTo(from.x, from.y - 7);
+      g.lineTo(from.x, from.y + 7);
+      g.strokeStyle = "rgba(0,0,0,0.55)";
+      g.lineWidth = 2.5;
+      g.stroke();
+      g.strokeStyle = "rgba(255,255,255,0.9)";
+      g.lineWidth = 1;
+      g.stroke();
+    }
     g.beginPath();
-    g.arc(p.x, p.y, Math.max(2, (brushRef.current.size * view.current.scale) / 2), 0, Math.PI * 2);
+    g.arc(p.x, p.y, Math.max(2, (size * v.scale) / 2), 0, Math.PI * 2);
     g.strokeStyle = "rgba(0,0,0,0.55)";
     g.lineWidth = 1.5;
     g.stroke();
@@ -580,6 +676,13 @@ export function PhotoEditor() {
     const p = picRef.current;
     const s = screen.current;
     if (!p || !s || e.button !== 0) return;
+    // A press that closes an open card only closes it: one press, one outcome.
+    if (
+      document.querySelector(
+        '[data-slot="popover-popup"],[data-slot="menu-popup"],[data-slot="select-popup"]',
+      )
+    )
+      return;
     e.currentTarget.setPointerCapture(e.pointerId);
     watchFrames();
     if (tool === "hand" || spaceHeld.current) {
@@ -593,20 +696,63 @@ export function PhotoEditor() {
       return;
     }
     const layer = p.layers.find((l) => l.key === activeRef.current);
-    if (!layer || !layer.visible) return;
+    if (!layer || !layer.visible || healing) return;
+    const at = toPicture(e);
+    if ((tool === "clone" || tool === "heal") && e.altKey) {
+      source.current = at;
+      offset.current = null;
+      drawOver();
+      return;
+    }
+    if (tool === "clone" && !source.current) return;
+    if (source.current && !offset.current)
+      offset.current = {
+        dx: Math.round(source.current.x - at.x),
+        dy: Math.round(source.current.y - at.y),
+      };
     const b = brushRef.current;
-    const brushNow: Brush = {
-      size: b.size,
-      hardness: 1 - b.softness,
-      flow: b.flow,
-      opacity: b.opacity,
-      color: rgbOf(b.paint),
-      pressureSize: e.pointerType === "pen",
-    };
+    const r = retouchRef.current;
+    const pen = e.pointerType === "pen";
+    const brushNow: Brush =
+      tool === "clone"
+        ? {
+            size: r.cloneSize,
+            hardness: 1 - r.cloneSoftness,
+            flow: 1,
+            opacity: 1,
+            color: [0, 0, 0],
+            pen,
+            from: offset.current!,
+          }
+        : tool === "heal"
+          ? {
+              size: r.healSize,
+              hardness: 0.75,
+              flow: 1,
+              opacity: 0.45,
+              color: [0.45, 0.45, 0.5],
+              pen,
+              marks: true,
+            }
+          : {
+              size: b.size,
+              hardness: 1 - b.softness,
+              flow: b.flow,
+              opacity: b.opacity,
+              color: rgbOf(b.paint),
+              pen,
+            };
     s.strokeBegin(layer.key, brushNow);
-    const { walk, dabs } = startWalk(brushNow, penOf(e.nativeEvent, layer));
+    const first = penOf(e.nativeEvent, layer);
+    const { walk, dabs } = startWalk(brushNow, first);
     s.strokeDabs(dabs);
-    drag.current = { kind: "stroke", layer, brush: brushNow, walk };
+    drag.current = {
+      kind: "stroke",
+      layer,
+      brush: brushNow,
+      walk,
+      box: { x0: first.x, y0: first.y, x1: first.x, y1: first.y },
+    };
     waitingEvents.current.push(e.timeStamp);
     want();
   };
@@ -620,11 +766,15 @@ export function PhotoEditor() {
       waitingEvents.current.push(e.timeStamp);
     } else if (d?.kind === "stroke") {
       const evs = e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent];
-      const { walk, dabs } = walkOn(
-        d.brush,
-        d.walk,
-        (evs.length > 0 ? evs : [e.nativeEvent]).map((ev) => penOf(ev, d.layer)),
-      );
+      const pts = (evs.length > 0 ? evs : [e.nativeEvent]).map((ev) => penOf(ev, d.layer));
+      for (const q of pts)
+        d.box = {
+          x0: Math.min(d.box.x0, q.x),
+          y0: Math.min(d.box.y0, q.y),
+          x1: Math.max(d.box.x1, q.x),
+          y1: Math.max(d.box.y1, q.y),
+        };
+      const { walk, dabs } = walkOn(d.brush, d.walk, pts);
       d.walk = walk;
       screen.current?.strokeDabs(dabs);
       waitingEvents.current.push(e.timeStamp);
@@ -636,8 +786,36 @@ export function PhotoEditor() {
   const onUp = () => {
     const d = drag.current;
     drag.current = null;
+    if (d?.kind === "stroke" && d.brush.marks) {
+      // Heal: the marked place goes to the worker with the pixels round it, and comes back healed.
+      const s = screen.current;
+      const radius = Math.max(d.box.x1 - d.box.x0, d.box.y1 - d.box.y0) / 2 + d.brush.size / 2;
+      const from = offset.current;
+      const pad = Math.ceil(from ? Math.hypot(from.dx, from.dy) + d.brush.size : radius * 4.3 + 4);
+      const taken = s?.strokeTake(pad);
+      want();
+      if (!s || !taken || !work.current) return;
+      setHealing(true);
+      void work.current
+        .heal({
+          pixels: taken.pixels,
+          w: taken.w,
+          h: taken.h,
+          mask: taken.mask,
+          ...(from ? { source: from } : {}),
+        })
+        .then((out) => {
+          const region = s.putPixels(taken.key, taken.x, taken.y, taken.w, taken.h, out.pixels);
+          thumbOf([taken.key]);
+          if (region) pushStep({ kind: "pixels", region });
+          want();
+        })
+        .finally(() => setHealing(false));
+      return;
+    }
     if (d?.kind === "stroke") {
       const region = screen.current?.strokeEnd();
+      thumbOf([d.layer.key]);
       if (region) pushStep({ kind: "pixels", region });
       want();
     }
@@ -666,11 +844,16 @@ export function PhotoEditor() {
       } else if (e.key === " ") spaceHeld.current = true;
       else if (!mod && e.key === "h") setTool("hand");
       else if (!mod && e.key === "b") setTool("brush");
-      else if (!mod && (e.key === "[" || e.key === "]"))
-        setBrush((b) => ({
-          ...b,
-          size: Math.max(2, Math.min(800, Math.round(b.size * (e.key === "]" ? 1.25 : 0.8)))),
-        }));
+      else if (!mod && e.key === "s") setTool("clone");
+      else if (!mod && e.key === "j") setTool("heal");
+      else if (!mod && (e.key === "[" || e.key === "]")) {
+        // The tip of the hand in use, a step larger or smaller.
+        const grow = (n: number) =>
+          Math.max(2, Math.min(800, Math.round(n * (e.key === "]" ? 1.25 : 0.8))));
+        if (tool === "clone") setRetouch((r) => ({ ...r, cloneSize: grow(r.cloneSize) }));
+        else if (tool === "heal") setRetouch((r) => ({ ...r, healSize: grow(r.healSize) }));
+        else setBrush((b) => ({ ...b, size: grow(b.size) }));
+      }
     };
     const up = (e: KeyboardEvent) => {
       if (e.key === " ") spaceHeld.current = false;
@@ -681,7 +864,7 @@ export function PhotoEditor() {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [travel]);
+  }, [tool, travel]);
 
   // The trial's driver reads the measures and the picture as the card composed it.
   useEffect(() => {
@@ -720,6 +903,37 @@ export function PhotoEditor() {
   });
 
   const b = brush;
+  const rt = retouch;
+  const cloneCard = (
+    <>
+      <Amount
+        max={800}
+        min={2}
+        name="Size"
+        onValue={(v) => setRetouch({ ...rt, cloneSize: v })}
+        shown={`${rt.cloneSize} px`}
+        value={rt.cloneSize}
+      />
+      <Amount
+        max={100}
+        min={0}
+        name="Softness"
+        onValue={(v) => setRetouch({ ...rt, cloneSoftness: v / 100 })}
+        shown={`${Math.round(rt.cloneSoftness * 100)} %`}
+        value={Math.round(rt.cloneSoftness * 100)}
+      />
+    </>
+  );
+  const healCard = (
+    <Amount
+      max={400}
+      min={4}
+      name="Size"
+      onValue={(v) => setRetouch({ ...rt, healSize: v })}
+      shown={`${rt.healSize} px`}
+      value={rt.healSize}
+    />
+  );
   const brushCard = (
     <>
       <Amount
@@ -848,6 +1062,28 @@ export function PhotoEditor() {
             onTool={setTool}
             tool="brush"
           />
+          <ToolPress
+            card={cloneCard}
+            current={tool}
+            icon={<StampIcon />}
+            name="Clone"
+            tip="Clone · ⌥ click where to take from"
+            onTool={setTool}
+            tool="clone"
+          />
+          <ToolPress
+            card={healCard}
+            current={tool}
+            icon={
+              <SpinnerOver waitsFor={healing ? "Healing" : undefined}>
+                <PlasterIcon />
+              </SpinnerOver>
+            }
+            name="Heal"
+            tip="Heal · ⌥ click where to take from, or it finds a place"
+            onTool={setTool}
+            tool="heal"
+          />
           <Separator className="mx-1 h-4" orientation="vertical" />
           <Tooltip>
             <TooltipTrigger
@@ -915,6 +1151,7 @@ export function PhotoEditor() {
                   {rows.map((layer, i) => (
                     <LayerRow
                       active={layer.key === active}
+                      thumb={thumbs[layer.key]}
                       bottom={i === rows.length - 1}
                       key={layer.key}
                       layer={layer}

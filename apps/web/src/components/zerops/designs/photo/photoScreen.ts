@@ -39,6 +39,17 @@ export interface Region {
   readonly bytes: number;
 }
 
+/** A box of a layer, read out. */
+export interface Taken {
+  readonly key: number;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly pixels: Uint8Array;
+  readonly mask: Uint8Array;
+}
+
 export interface PhotoScreen {
   setPicture(width: number, height: number): void;
   /** A layer's texture, with `pixels` in it or clear. */
@@ -53,9 +64,25 @@ export interface PhotoScreen {
   strokeDabs(dabs: ReadonlyArray<Dab>): void;
   /** Puts the stroke into its layer; answers what it covered, as it was (null: nothing). */
   strokeEnd(): Region | null;
+  /**
+   * Ends a marking stroke (heal): its layer's pixels round what it marked, `pad` more on each
+   * side, and the marks, a byte a pixel; nothing is put in.
+   */
+  strokeTake(pad: number): Taken | null;
+  /** Puts `pixels` into a layer's box; answers the box as it was, for undo. */
+  putPixels(
+    key: number,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    pixels: Uint8Array,
+  ): Region | null;
   /** Puts `region` back; it then holds what it replaced (undo, then redo, with the same one). */
   swap(region: Region): void;
   forget(region: Region): void;
+  /** A layer at most `size` px a side, straight RGBA, top row first. */
+  thumbnail(key: number, size: number): { w: number; h: number; pixels: Uint8Array } | null;
   /** Draws if anything changed; answers the CPU time it took (ms), 0 when idle. */
   draw(): number;
   /** The whole picture at 100 % (straight RGBA, top row first). */
@@ -171,13 +198,16 @@ vec4 over(int m, vec4 b, vec4 s) {
 }
 `;
 
-// A brush stroke over its layer's pixel: the stroke's colour at the mask's coverage (at most the opacity).
+// A brush stroke over its layer's pixel: its paint (the brush's colour, or for a clone the layer
+// itself from elsewhere) at the mask's coverage, at most the opacity.
 const STROKE_GLSL = `
 uniform bool uStroke;
+uniform bool uClone;
+uniform ivec2 uFrom;
 uniform sampler2D uMask;
 uniform vec4 uBrush;
-vec4 stroked(vec4 p, float m) {
-  return over(0, p, vec4(uBrush.rgb, min(m, 1.0) * uBrush.a));
+vec4 stroked(vec4 p, float m, vec4 paint) {
+  return over(0, p, vec4(paint.rgb, min(m, 1.0) * uBrush.a * paint.a));
 }
 `;
 
@@ -204,7 +234,10 @@ void main() {
   if (cov <= 0.0) { frag = d; return; }
   vec2 uv = lp / uRect.zw;
   vec4 s = texture(uSrc, uv);
-  if (uStroke) s = stroked(s, texture(uMask, uv).r);
+  if (uStroke) {
+    vec4 paint = uClone ? texture(uSrc, uv + vec2(uFrom) / uRect.zw) : vec4(uBrush.rgb, 1.0);
+    s = stroked(s, texture(uMask, uv).r, paint);
+  }
   s.a *= cov * uOpacity;
   vec4 o = over(uMode, d, s);
   frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
@@ -221,7 +254,8 @@ ${BLEND_GLSL}
 ${STROKE_GLSL}
 void main() {
   ivec2 p = uAt + ivec2(gl_FragCoord.xy);
-  vec4 o = stroked(texelFetch(uSrc, p, 0), texelFetch(uMask, p, 0).r);
+  vec4 paint = uClone ? texelFetch(uSrc, clamp(p + uFrom, ivec2(0), textureSize(uSrc, 0) - 1), 0) : vec4(uBrush.rgb, 1.0);
+  vec4 o = stroked(texelFetch(uSrc, p, 0), texelFetch(uMask, p, 0).r, paint);
   frag = vec4(q8(o.r), q8(o.g), q8(o.b), q8(o.a));
 }`;
 
@@ -248,6 +282,26 @@ void main() {
   float d = length(vAt);
   float a = vA * (1.0 - smoothstep(uHard, 1.0, d));
   frag = vec4(a, 0.0, 0.0, a);
+}`;
+
+// The stroke mask as bytes, for healing on the CPU.
+const MASK_OUT = `#version 300 es
+precision highp float;
+uniform sampler2D uMask;
+uniform ivec2 uAt;
+out vec4 frag;
+void main() {
+  frag = vec4(min(texelFetch(uMask, uAt + ivec2(gl_FragCoord.xy), 0).r, 1.0), 0.0, 0.0, 1.0);
+}`;
+
+// A layer small, for its row in the layers card.
+const THUMB = `#version 300 es
+precision highp float;
+uniform sampler2D uSrc;
+uniform vec2 uSize;
+out vec4 frag;
+void main() {
+  frag = texture(uSrc, gl_FragCoord.xy / uSize);
 }`;
 
 const PRESENT = `#version 300 es
@@ -337,6 +391,8 @@ export function createPhotoScreen(
   const mergeProg = program(FULL, MERGE);
   const dabProg = program(DAB_VERTEX, DAB);
   const presentProg = program(FULL, PRESENT);
+  const maskOutProg = program(FULL, MASK_OUT);
+  const thumbProg = program(FULL, THUMB);
   const emptyVao = gl.createVertexArray();
   const dabVao = gl.createVertexArray();
   const dabBuf = gl.createBuffer();
@@ -415,6 +471,8 @@ export function createPhotoScreen(
     brush: Brush;
     mask: WebGLTexture;
     maskFb: WebGLFramebuffer;
+    /** Its smaller levels are behind its dabs. */
+    maskStale: boolean;
     box: { x0: number; y0: number; x1: number; y1: number } | null;
   } | null = null;
 
@@ -433,6 +491,8 @@ export function createPhotoScreen(
   const brushUniforms = (u: (n: string) => WebGLUniformLocation | null, on: boolean) => {
     gl.uniform1i(u("uStroke"), on ? 1 : 0);
     gl.uniform1i(u("uMask"), 2);
+    gl.uniform1i(u("uClone"), on && stroke?.brush.from ? 1 : 0);
+    gl.uniform2i(u("uFrom"), stroke?.brush.from?.dx ?? 0, stroke?.brush.from?.dy ?? 0);
     if (on && stroke) {
       const [r, g, b] = stroke.brush.color;
       gl.uniform4f(u("uBrush"), r, g, b, stroke.brush.opacity);
@@ -473,7 +533,18 @@ export function createPhotoScreen(
         gl.TEXTURE_MIN_FILTER,
         v.scale < 1 && !t.stale ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
       );
+      if (stroke?.key === l.key && v.scale < 1 && stroke.maskStale) {
+        gl.bindTexture(gl.TEXTURE_2D, stroke.mask);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        stroke.maskStale = false;
+      }
       brushUniforms(u, stroke?.key === l.key);
+      if (stroke?.key === l.key)
+        gl.texParameteri(
+          gl.TEXTURE_2D,
+          gl.TEXTURE_MIN_FILTER,
+          v.scale < 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+        );
       gl.uniform1i(u("uMode"), modeOf(l.blend));
       gl.uniform1f(u("uOpacity"), l.opacity);
       gl.uniform4f(u("uRect"), l.x, l.y, l.w, l.h);
@@ -552,11 +623,17 @@ export function createPhotoScreen(
       const t = layers.get(key);
       if (!t) return;
       if (stroke && (stroke.key !== key || !stroke.mask)) this.strokeEnd();
-      const mask = texture(t.w, t.h, halfFloat ? gl.R16F : gl.R8, 1, false);
+      const mask = texture(
+        t.w,
+        t.h,
+        halfFloat ? gl.R16F : gl.R8,
+        Math.floor(Math.log2(Math.max(t.w, t.h))) + 1,
+        false,
+      );
       const maskFb = framebuffer(mask);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      stroke = { key, brush, mask, maskFb, box: null };
+      stroke = { key, brush, mask, maskFb, maskStale: true, box: null };
     },
     strokeDabs(dabs) {
       const t = stroke && layers.get(stroke.key);
@@ -577,6 +654,7 @@ export function createPhotoScreen(
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
       const b = dabsBox(dabs)!;
+      stroke.maskStale = true;
       const s = stroke.box;
       stroke.box = s
         ? {
@@ -587,6 +665,53 @@ export function createPhotoScreen(
           }
         : b;
       dirty = true;
+    },
+    strokeTake(pad) {
+      const s = stroke;
+      stroke = null;
+      dirty = true;
+      if (!s) return null;
+      const t = layers.get(s.key);
+      let taken: Taken | null = null;
+      if (t && s.box) {
+        const x0 = Math.max(0, s.box.x0 - pad);
+        const y0 = Math.max(0, s.box.y0 - pad);
+        const w = Math.min(t.w, s.box.x1 + pad) - x0;
+        const h = Math.min(t.h, s.box.y1 + pad) - y0;
+        const pixels = new Uint8Array(w * h * 4);
+        // A layer's framebuffer rows are its rows from the top, so this reads top first.
+        gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+        gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        const scratch = target(w, h);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, scratch.fb);
+        gl.viewport(0, 0, w, h);
+        gl.useProgram(maskOutProg.p);
+        gl.uniform1i(maskOutProg.u("uMask"), 2);
+        gl.uniform2i(maskOutProg.u("uAt"), x0, y0);
+        bind(2, s.mask);
+        gl.bindVertexArray(emptyVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        const raw = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, raw);
+        const mask = new Uint8Array(w * h);
+        for (let i = 0; i < mask.length; i++) mask[i] = raw[i * 4]!;
+        gl.deleteFramebuffer(scratch.fb);
+        gl.deleteTexture(scratch.tex);
+        taken = { key: s.key, x: x0, y: y0, w, h, pixels, mask };
+      }
+      gl.deleteFramebuffer(s.maskFb);
+      gl.deleteTexture(s.mask);
+      return taken;
+    },
+    putPixels(key, x, y, w, h, pixels) {
+      const t = layers.get(key);
+      if (!t) return null;
+      const region = keep(key, x, y, w, h);
+      gl.bindTexture(gl.TEXTURE_2D, t.tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      t.stale = true;
+      dirty = true;
+      return region;
     },
     strokeEnd() {
       const s = stroke;
@@ -665,6 +790,35 @@ export function createPhotoScreen(
       bind(0, pic.tex);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return performance.now() - t0;
+    },
+    thumbnail(key, side) {
+      const t = layers.get(key);
+      if (!t) return null;
+      const k = Math.min(1, side / Math.max(t.w, t.h));
+      const w = Math.max(1, Math.round(t.w * k));
+      const h = Math.max(1, Math.round(t.h * k));
+      if (t.stale) {
+        gl.bindTexture(gl.TEXTURE_2D, t.tex);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        t.stale = false;
+      }
+      const small = target(w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, small.fb);
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(thumbProg.p);
+      gl.uniform1i(thumbProg.u("uSrc"), 1);
+      gl.uniform2f(thumbProg.u("uSize"), w, h);
+      bind(1, t.tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.bindVertexArray(emptyVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const pixels = new Uint8Array(w * h * 4);
+      // The small target's rows run from the layer's top, as the layer's own do.
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      gl.deleteFramebuffer(small.fb);
+      gl.deleteTexture(small.tex);
+      dirty = true;
+      return { w, h, pixels };
     },
     readPicture() {
       const { w, h } = picture;

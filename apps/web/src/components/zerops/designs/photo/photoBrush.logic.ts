@@ -14,8 +14,12 @@ export interface Brush {
   readonly opacity: number;
   /** Straight sRGB 0…1. */
   readonly color: readonly [number, number, number];
-  /** Pressure makes the tip smaller (a pen); a mouse presses fully. */
-  readonly pressureSize: boolean;
+  /** A pen: its pressure makes the tip smaller and each dab lighter; a mouse presses fully. */
+  readonly pen: boolean;
+  /** Clone: the paint is the layer itself, from this far away (whole pixels). */
+  readonly from?: { readonly dx: number; readonly dy: number };
+  /** Heal: the stroke only marks the place; the screen shows it and takes it out at the end. */
+  readonly marks?: true;
 }
 
 export interface PenPoint {
@@ -42,13 +46,16 @@ export interface Walk {
 /** A tip's width as a share of the gap between dabs. */
 const SPACING = 0.12;
 
+const flowAt = (brush: Brush, pressure: number) =>
+  brush.flow * (brush.pen ? Math.max(0.05, pressure) : 1);
+
 const radiusAt = (brush: Brush, pressure: number) =>
-  Math.max(0.5, (brush.size / 2) * (brush.pressureSize ? Math.max(0.05, pressure) : 1));
+  Math.max(0.5, (brush.size / 2) * (brush.pen ? Math.max(0.05, pressure) : 1));
 
 export function startWalk(brush: Brush, at: PenPoint): { walk: Walk; dabs: Array<Dab> } {
   return {
     walk: { last: at, carry: 0 },
-    dabs: [{ x: at.x, y: at.y, r: radiusAt(brush, at.pressure), a: brush.flow }],
+    dabs: [{ x: at.x, y: at.y, r: radiusAt(brush, at.pressure), a: flowAt(brush, at.pressure) }],
   };
 }
 
@@ -79,7 +86,12 @@ export function walkOn(
       carry = 0;
       const t = s / len;
       const at = last.pressure + (p.pressure - last.pressure) * t;
-      dabs.push({ x: last.x + dx * t, y: last.y + dy * t, r: radiusAt(brush, at), a: brush.flow });
+      dabs.push({
+        x: last.x + dx * t,
+        y: last.y + dy * t,
+        r: radiusAt(brush, at),
+        a: flowAt(brush, at),
+      });
     }
     last = p;
   }
