@@ -2576,6 +2576,25 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | if (scopeListing(scope).detail === null && phase === "live") return revalidateScope(scope); →
+it.effect(
+  "AD-RETRYPARTIAL: A person's Try again reads a sampled value again though its last answer arrived, once a press; breaks: Spending says it holds only part of the charges and Try again asks nothing for an hour",
+  () =>
+    Effect.gen(function* () {
+      const money = yield* readMoney;
+      const demand = { family: "organizationAddonSpend", ownerId: ORG } as const;
+      money.zerops.addonsCounted = 2;
+      money.link.demandDetail(demand);
+      yield* settle;
+      expect([money.addonsWhole(), money.addonReads()]).toEqual([false, 1]);
+      money.zerops.addonsCounted = 1;
+      money.link.retryDetail(demand);
+      yield* settle;
+      expect([money.addonsWhole(), money.addonReads()]).toEqual([true, 2]);
+      yield* money.stop;
+    }),
+);
+
 /** A project's variables as Zerops' plain reads answer them, its services one read each. */
 const readVault = Effect.gen(function* () {
   const store = makeAccountStore(AtomRegistry.make());

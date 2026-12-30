@@ -2037,6 +2037,9 @@ export function zeropsNavigationLink(options: {
     owedRead: (demand) => owedAfresh.get(detailScopeOf(orgId, demand))?.read ?? null,
     retryDetail: (demand) => {
       const scope = detailScopeOf(orgId, demand);
+      const { phase } = streamOf(store.state(), scope);
+      // A sampled value that arrived may be a part of the whole, and nothing but the ask reads it again.
+      if (scopeListing(scope).detail === null && phase === "live") return revalidateScope(scope);
       forgetSample(scope);
       tellScope(scope, { kind: "manual-retry" });
     },
