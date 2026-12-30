@@ -2,11 +2,12 @@
 
 import type { AutomationAction } from "@t3tools/client-runtime/data";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
-import { BOARD_MESSAGE_MAX } from "@t3tools/shared/hqIntake";
+import { BOARD_BRIEF_MAX, BOARD_MESSAGE_MAX } from "@t3tools/shared/hqIntake";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
+import { BoardPlanCardView } from "../zerops/board/BoardPlanCard";
 import { AnswerField } from "../zerops/board/BoardTaskRow";
 import { boardAnswerState } from "../zerops/board/boardAsk.logic";
 import {
@@ -228,6 +229,51 @@ it("TI-ANSWER-LIMIT: An answer past what HQ takes says by how much and is not se
     await type(fieldOf(host, "Your answer")!, `${"a".repeat(8_000)} `);
     await press(host);
     expect([sent, host.querySelector('[role="alert"]')]).toEqual([1, null]);
+  });
+});
+
+// witness: apps/web/src/components/zerops/board/BoardPlanCard.tsx | !ready || over → !ready
+it("TI-PLAN-LIMIT: A plan's title or brief past what HQ takes is kept whole, says by how much, and holds Put on board and Try again until it fits; breaks: the end of a long pasted brief is gone without a word", async () => {
+  await inPage(async (host, show) => {
+    const puts: string[] = [];
+    const page = (title: string, brief: string, failed: boolean) =>
+      createElement(BoardPlanCardView, {
+        requestId: "plan",
+        appName: "Shop",
+        mateName: "Sol",
+        tasks: [{ key: "a", title, brief, after: null, task: null }],
+        state: failed ? { kind: "failed", words: "No." } : { kind: "waiting" },
+        editable: true,
+        ready: true,
+        onTitle: () => {},
+        onBrief: () => {},
+        onPut: () => void puts.push(brief),
+        onNotNow: () => {},
+        put: false,
+      });
+    const pressed = (words: string) =>
+      act(async () =>
+        [...host.querySelectorAll("button")].find((one) => one.textContent === words)?.click(),
+      );
+    const alert = () => host.querySelector('li [role="alert"]')?.textContent;
+    const long = "a".repeat(BOARD_BRIEF_MAX + 2);
+    await show(page("Sell cards", long, false));
+    await pressed("Edit");
+    const brief = fieldOf(host, "Brief of task 1")!;
+    expect([brief.value.length, brief.maxLength]).toEqual([BOARD_BRIEF_MAX + 2, -1]);
+    expect(fieldOf(host, "Title of task 1")?.maxLength).toBe(-1);
+    expect(alert()).toBe("2 characters past the 8,000 a brief holds.");
+    await pressed("Put on board");
+    await show(page("Sell cards", long, true));
+    await pressed("Try again");
+    await show(page("a".repeat(121), "Do it.", true));
+    expect(alert()).toBe("1 character past the 120 a title holds.");
+    await pressed("Try again");
+    expect(puts).toEqual([]);
+    await show(page("Sell cards", "Do it.", true));
+    expect(alert()).toBeUndefined();
+    await pressed("Try again");
+    expect(puts).toEqual(["Do it."]);
   });
 });
 

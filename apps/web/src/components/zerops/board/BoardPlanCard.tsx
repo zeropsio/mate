@@ -19,6 +19,7 @@ import { Input } from "../../ui/input";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { PUT_ON_BOARD } from "./BoardAskCard";
+import { pastLimitWords } from "./boardAsk.logic";
 import { BoardTaskRowView } from "./BoardTaskRow";
 
 /** One task of the plan as its card draws it. */
@@ -76,6 +77,12 @@ export function BoardPlanCardView({
   const fields = editable && (editing || state.kind === "failed");
   const told = state.kind === "done" || state.kind === "notNow" || state.kind === "replaced";
   const rows = told && put;
+  const overs = tasks.map(
+    ({ title, brief }) =>
+      pastLimitWords(title.trim().length, BOARD_TITLE_MAX, "a title") ??
+      pastLimitWords(brief.trim().length, BOARD_BRIEF_MAX, "a brief"),
+  );
+  const over = overs.some((words) => words !== null);
   const list = (form: "fields" | "read" | "rows") => (
     <ol className="m-0 grid min-w-0 list-none gap-2 p-0">
       {tasks.map((task, at) => (
@@ -94,18 +101,21 @@ export function BoardPlanCardView({
                 <Input
                   aria-label={`Title of task ${String(at + 1)}`}
                   disabled={held}
-                  maxLength={BOARD_TITLE_MAX}
                   onChange={(event) => onTitle(at, event.target.value)}
                   value={task.title}
                 />
                 <Textarea
                   aria-label={`Brief of task ${String(at + 1)}`}
                   disabled={held}
-                  maxLength={BOARD_BRIEF_MAX}
                   onChange={(event) => onBrief(at, event.target.value)}
                   size="sm"
                   value={task.brief}
                 />
+                {overs[at] == null ? null : (
+                  <Text render={<p />} role="alert" variant="error">
+                    {overs[at]}
+                  </Text>
+                )}
               </>
             ) : form === "rows" && task.task !== null ? (
               <BoardTaskRowView {...task.task} after={task.after} />
@@ -144,7 +154,7 @@ export function BoardPlanCardView({
               state.kind === "failed" ? (
                 // A refusal that a resend will not change has its way out beside Try again.
                 <span className="flex items-center gap-2">
-                  <Button onClick={onPut} size="md" variant="secondary">
+                  <Button disabled={over} onClick={onPut} size="md" variant="secondary">
                     Try again
                   </Button>
                   <Button onClick={onNotNow} size="md" variant="ghost">
@@ -165,7 +175,7 @@ export function BoardPlanCardView({
                 </Button>
               ) : undefined
             }
-            main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
+            main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready || over }}
             state={state}
           />
         }

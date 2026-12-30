@@ -33,7 +33,7 @@ export function boardAnswerState(write: TaskWriteAction | undefined, at: string)
 export const pastLimitWords = (length: number, max: number, what: string): string | null =>
   length <= max
     ? null
-    : `${(length - max).toLocaleString("en")} characters past the ${max.toLocaleString("en")} ${what} holds.`;
+    : `${oneOrMany(length - max, "1 character", `${(length - max).toLocaleString("en")} characters`)} past the ${max.toLocaleString("en")} ${what} holds.`;
 
 /** Where a board ask stands in the timeline: the run card it was asked in, and the task it put. */
 export interface BoardAskPlace {
