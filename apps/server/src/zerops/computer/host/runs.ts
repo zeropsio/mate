@@ -248,6 +248,17 @@ const writeWhole = (file: number, bytes: Uint8Array, at: number): boolean => {
   return false;
 };
 
+/** What a run's file takes of its output: each piece until it has `most` bytes, then once that the rest is missing. */
+export const upTo = (most: number) => {
+  let told = false;
+  return (kind: number, bytes: Uint8Array, size: number): Buffer | undefined => {
+    if (size <= most) return piece(kind, bytes);
+    if (told) return undefined;
+    told = true;
+    return piece(ERR, Buffer.from("\n[The rest of this output is not kept.]\n"));
+  };
+};
+
 const saveEnd = (run: Run, last: Buffer): boolean => {
   try {
     const file = NodeFS.openSync(run.file, "r+");
@@ -343,17 +354,12 @@ export const makeRuns = (options: RunsOptions) => {
       stopped: false,
       waiting: new Set(),
     };
-    let full = false;
+    const kept = upTo(KEPT_BYTES);
     let lost = false;
     const add = (kind: number, bytes: Uint8Array) => {
       if (lost) return;
-      if (kind !== END && run.size > KEPT_BYTES) {
-        if (full) return;
-        full = true;
-        add(ERR, Buffer.from("\n[The rest of this output is not kept.]\n"));
-        return;
-      }
-      const written = piece(kind, bytes);
+      const written = kept(kind, bytes, run.size);
+      if (written === undefined) return;
       if (!writeWhole(log, written, run.size)) {
         lost = true;
         return;

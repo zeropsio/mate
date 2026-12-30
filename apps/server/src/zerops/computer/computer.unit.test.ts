@@ -22,7 +22,7 @@ import { filesOf, newestMade, plan, receive, wanted } from "./host/files.ts";
 import { allowedIn, makeAllowed } from "./host/allowed.ts";
 import { ruleIn } from "./host/macApp.ts";
 import { placeTools, toolsIn } from "./host/macTools.ts";
-import { labelOf, makeRuns, powershellFile } from "./host/runs.ts";
+import { labelOf, makeRuns, powershellFile, upTo } from "./host/runs.ts";
 import { makeGoAhead } from "./host/goAhead.ts";
 import { makeScreen } from "./host/screen.ts";
 import {
@@ -147,6 +147,24 @@ it("YC-RUNKEPT: What a finished run said is there after the program starts again
     expect(runs.has("ended")).toBe(true);
     expect(runs.has("cut")).toBe(false);
   }));
+
+// witness: apps/server/src/zerops/computer/host/runs.ts | told = true; → told = false;
+it("YC-OUTPUTLIMIT: A run that prints more than is kept says so once, after what is kept; breaks: a long render's output stops in the middle and reads as all of it", () => {
+  const kept = upTo(10);
+  let size = 0;
+  const words: string[] = [];
+  for (const text of ["line 1\n", "line 2\n", "line 3\n", "line 4\n"]) {
+    const written = kept(OUT, Buffer.from(text), size);
+    if (written === undefined) continue;
+    size += written.length;
+    words.push(
+      ...makePieceReader()
+        .push(written)
+        .map(({ bytes }) => bytes.toString()),
+    );
+  }
+  expect(words).toEqual(["line 1\n", "\n[The rest of this output is not kept.]\n"]);
+});
 
 // witness: apps/server/src/zerops/computer/host/files.ts | kept.push(as); → kept.length = 0;
 it("YC-COPYKEEPS: A copy that is cut changes nothing on the computer, and a whole one moves what the person changed there aside; breaks: a person's edits are gone after the Mate's next copy", () =>
