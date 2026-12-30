@@ -507,7 +507,18 @@ export function standsOf(
     );
   }
   if (end?.kind === "stopped")
-    return answer("stopped", "Stopped", "Work stopped.", "nobody", null, [], end.by, at);
+    return answer(
+      "stopped",
+      "Stopped",
+      (last && state.runs[last.id]?.endSource) === "stop-unanswered"
+        ? "The agent did not answer the Stop, so its session was closed."
+        : "Work stopped.",
+      "nobody",
+      null,
+      [],
+      end.by,
+      at,
+    );
   const peer = state.awaits.find((wait) => now - wait.at < MATE_ANSWER_WAIT_MS);
   if (peer && end?.kind === "completed")
     return answer(

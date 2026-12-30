@@ -316,10 +316,12 @@ export type TurnEndSource = typeof TurnEndSource.Type;
 
 /**
  * Who said the run ended: the bridge's word for its turn, or the engine inferring it from a
- * restart or from an effect that failed for good.
+ * restart or from an effect that failed for good. `stop-unanswered`: the agent let its time to answer
+ * a Stop pass, and the engine closed its session.
  */
 export const RunEndSource = forwardCompatibleLiterals([
   ...TURN_END_SOURCES,
+  "stop-unanswered",
   "inferred-from-restart",
   "inferred-from-effect",
 ]);

@@ -1585,6 +1585,34 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/engine/read/stands.ts | (last && state.runs[last.id]?.endSource) === "stop-unanswered" → last === undefined
+it.effect(
+  "RS-STOP-UNANSWERED: A stop its agent did not answer says so where the conversation stands, and any other stop says only that work stopped; breaks: a person reads that their Stop worked while the agent had to be closed",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const { state } = yield* drive(store, initialState(conversation), [
+        ...working,
+        { _tag: "Stop", expectTurnId: r(1), waiting: [] },
+        signal({
+          kind: "turn-ended",
+          turn: turn(1),
+          outcome: { kind: "interrupted" },
+          source: "stop-confirmed",
+        }),
+      ]);
+      const run = state.runs[r(1)]!;
+      expect(run.end?.kind).toBe("stopped");
+      const lineOf = (endSource: typeof run.endSource) =>
+        headerOf({ ...state, runs: { ...state.runs, [r(1)]: { ...run, endSource } } }).stands?.says
+          .line;
+      expect(lineOf("stop-confirmed")).toBe("Work stopped.");
+      expect(lineOf("stop-unanswered")).toBe(
+        "The agent did not answer the Stop, so its session was closed.",
+      );
+    }).pipe(Effect.provide(engine)),
+);
+
 const attentionOf = (view: NonNullable<Effect.Success<ReturnType<typeof readConversationView>>>) =>
   mateAttentionOf([engineChatOf(view)], undefined, {
     environmentId,
