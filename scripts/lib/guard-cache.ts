@@ -44,7 +44,14 @@ const decodeExport = Schema.decodeUnknownSync(
 const decodeConfig = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
-      jsPlugins: Schema.optional(Schema.Array(Schema.String)),
+      jsPlugins: Schema.optional(
+        Schema.Array(
+          Schema.Union([
+            Schema.String,
+            Schema.Struct({ name: Schema.String, specifier: Schema.String }),
+          ]),
+        ),
+      ),
       options: Schema.optional(
         Schema.Struct({
           typeAware: Schema.optional(Schema.Boolean),
@@ -629,7 +636,15 @@ export const hashGuardContext = (options: {
     throw new Error("Per-file guard caching requires AST-only lint configuration");
   }
   for (const plugin of config.jsPlugins ?? []) {
-    if (typeof plugin !== "string") throw new Error("Unsupported guard plugin configuration");
+    if (typeof plugin !== "string") {
+      // The plugin vite-plus adds itself: its path holds its version, and the config above holds the path.
+      if (
+        packageAt(options.cwd, plugin.name) === undefined ||
+        !plugin.specifier.includes("/.pnpm/")
+      )
+        throw new Error("Unsupported guard plugin configuration");
+      continue;
+    }
     visitModule(NodePath.resolve(options.cwd, plugin));
   }
   return hash.digest("hex");
