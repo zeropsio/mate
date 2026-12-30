@@ -13,7 +13,7 @@ import * as NodeNet from "node:net";
 import { endKey } from "./entry.ts";
 import { type ComputerPaths, decodeComputerRecord } from "./record.ts";
 import type { HostState } from "./wire.ts";
-import { WINDOW } from "./wire.ts";
+import { NOT_OWN_WORK, WINDOW } from "./wire.ts";
 
 /** The program this release runs on the computer, packed beside the server's own bundle. */
 const PROGRAM = new URL("./computer-program.mjs", import.meta.url);
@@ -75,6 +75,10 @@ export class ComputerAnswer extends Error {
     this.status = status;
   }
 }
+
+/** Whether the computer's socket refused whoever asked, which says nothing about the computer. */
+export const isRefused = (error: unknown): boolean =>
+  error instanceof ComputerAnswer && error.status === NOT_OWN_WORK;
 
 /** The computer says why as a JSON string; the Mate reads the sentence, not its quotes. */
 export const saidWhy = (body: string): string => {
@@ -211,14 +215,18 @@ export interface CurrentLink {
   readonly state: HostState;
 }
 
-/** A session with what the computer says of itself now; a link that dropped says nothing. */
+/**
+ * A session with what the computer says of itself now; a link that dropped says nothing. A refusal
+ * throws, because the computer is here.
+ */
 const openStated = async (socket: string): Promise<CurrentLink | undefined> => {
   const session = await openLink(socket);
   if (session === undefined) return undefined;
   try {
     return { session, state: await askJson<HostState>(session, "GET", "/state") };
-  } catch {
+  } catch (error) {
     session.close();
+    if (isRefused(error)) throw error;
     return undefined;
   }
 };

@@ -148,6 +148,10 @@ export const IN_USE_EXIT = 75;
 /** How one ends that the person does not let the Mate do: worth asking them, not another try. */
 export const NOT_ALLOWED_EXIT = 77;
 
+/** How a computer's socket answers whoever is not the Mate's own service. */
+export const NOT_OWN_WORK = 403;
+export const NOT_OWN_WORK_WORDS = "not this Mate's own work";
+
 /** How something the person stopped ends, whatever the program itself answered: never as a success. */
 export const STOPPED_CODE = 130;
 export const STOPPED_WORDS =

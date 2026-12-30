@@ -36,6 +36,8 @@ export const ExecErrorReason = Schema.Literals([
   "unavailable",
   /** The command could not be started at all. */
   "spawn_failed",
+  /** The command could not be moved out of the Mate's own service, so it was not started. */
+  "not_set_apart",
   /** The deadline asked for is outside what this environment allows. */
   "invalid_timeout",
 ]);

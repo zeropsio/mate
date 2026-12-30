@@ -112,6 +112,11 @@ because a Mate's container cannot build it.
 - **Only the Mate's owner writes to it and has its terminal**, but whoever enters its server through Zerops reaches the
   computer from there. Read only on the project keeps people out of the server, but not the organization's Owners and
   Admins. The page says both where a computer is connected.
+- **A computer answers its Mate's own service**: what the agent, its crew and the owner's terminal in Mate run. At the
+  computer's socket the Mate asks the system which unit the caller runs in (`computer/ownWork.ts`) and refuses any
+  other, and one it cannot tell, with "not this Mate's own work" (403, exit 77). An operator's command through HQ runs
+  in a unit of its own (`setApart.ts`) and does not run where it cannot (`not_set_apart`). It is a
+  rule between honest programs, not a lock.
 - **A connected computer is its person's.** The Mate's record of it names the owner who connected it. The pass that ends
   the personal sign-ins of an owner who left (`ZeropsOffboarding.ts`) forgets their computers too, on both sides; a
   computer that is away is let go when it comes back. A record that names nobody is not judged: that computer stays

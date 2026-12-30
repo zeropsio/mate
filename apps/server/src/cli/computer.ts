@@ -66,6 +66,8 @@ import {
   landsAt,
   makePieceReader,
   NOT_ALLOWED_EXIT,
+  NOT_OWN_WORK,
+  NOT_OWN_WORK_WORDS,
   parseEnd,
   PICTURE,
   readFiles,
@@ -73,6 +75,7 @@ import {
   STOPPED_CODE,
   STOPPED_WORDS,
 } from "../zerops/computer/wire.ts";
+import { cgroupHere, isOwnWork } from "../zerops/computer/ownWork.ts";
 import { copyName } from "../zerops/computer/copyName.ts";
 import { openWhole } from "../zerops/computer/whole.ts";
 import { makeWindowReader } from "../zerops/computer/windowWire.ts";
@@ -570,6 +573,8 @@ const runComputer = async (args: ReadonlyArray<string>, baseDir: string): Promis
     }
     case "forget": {
       const { record } = target();
+      // It ends here first, also while the computer is away and no socket could refuse.
+      if (!isOwnWork(cgroupHere())) throw new ComputerFailure(NOT_OWN_WORK_WORDS, NOT_ALLOWED_EXIT);
       const wasHere = await forgetComputer(paths, record.id);
       console.log(
         wasHere
@@ -625,7 +630,7 @@ const runReportingFailure = async (
     if (!(cause instanceof ComputerFailure) && !(cause instanceof ComputerAnswer)) throw cause;
     console.error(cause.message);
     if (cause instanceof ComputerFailure) return cause.exitCode;
-    if (cause.status === 409) return NOT_ALLOWED_EXIT;
+    if (cause.status === 409 || cause.status === NOT_OWN_WORK) return NOT_ALLOWED_EXIT;
     return cause.status === 503 ? AWAY_EXIT : 1;
   }
 };

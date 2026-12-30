@@ -27,6 +27,7 @@ import * as PlatformError from "effect/PlatformError";
 
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import { NotSetApart } from "./setApart.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 
 /** Applied when the caller names no deadline. */
@@ -110,7 +111,9 @@ export const runExecCommand = Effect.fn("Zerops.exec.run")(function* (
       })),
       Effect.catchTags({
         ProcessSpawnError: (cause) =>
-          Effect.fail(new ExecError({ reason: "spawn_failed", detail: cause.message })),
+          cause.cause instanceof NotSetApart
+            ? Effect.fail(new ExecError({ reason: "not_set_apart", detail: cause.cause.message }))
+            : Effect.fail(new ExecError({ reason: "spawn_failed", detail: cause.message })),
         // The child started and ended without an exit code: a signal ended it, or it was stopped
         // when its output could not be read. Its output is not carried on the failure.
         ProcessReadError: (cause) =>

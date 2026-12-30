@@ -49,6 +49,7 @@ import {
   ComputerAnswer,
   filesOnly,
   forgetComputer,
+  isRefused,
   openCurrentLink,
   packedDigest,
   updateWaits,
@@ -699,7 +700,13 @@ export const layer = Layer.effect(
       watch: watchFolder(paths.dir),
       openLink: (id) =>
         Effect.acquireRelease(
-          Effect.promise(() => openCurrentLink(paths.socket(id))),
+          Effect.promise(() =>
+            openCurrentLink(paths.socket(id)).catch((error: unknown) => {
+              // Refused, the link is of no use to this server; the next change of the record asks again.
+              if (isRefused(error)) return undefined;
+              throw error;
+            }),
+          ),
           (link) => Effect.sync(() => link?.session.destroy()),
         ).pipe(
           Effect.map((link): ComputerLink | undefined => {

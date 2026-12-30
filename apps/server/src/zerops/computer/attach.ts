@@ -1,8 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
 /**
  * The Mate's end of a computer's link: `computer attach`, run by the computer over ssh. Its stdin and
- * stdout are the link; everything else in the container reaches the computer through the socket it
- * serves, for as long as the link holds.
+ * stdout are the link; the Mate's own service reaches the computer through the socket it serves, for as
+ * long as the link holds, and nothing else in the container does (`ownWork.ts`).
  *
  * @module computer/attach
  */
@@ -15,6 +15,7 @@ import { isComputerKey } from "@t3tools/shared/computerKey";
 
 import { askJson, endComputer, sendAway } from "./client.ts";
 import { decidedKeys, decidedOn, endKey, endYesOf, isLetIn } from "./entry.ts";
+import { cgroupOfPeer, isOwnWork } from "./ownWork.ts";
 import {
   type ComputerPaths,
   type ComputerRecord,
@@ -29,6 +30,8 @@ import {
   forward,
   type Hello,
   type HostState,
+  NOT_OWN_WORK,
+  NOT_OWN_WORK_WORDS,
   SESSION_WINDOW,
   socketOf,
   watchLink,
@@ -161,7 +164,8 @@ export const linkOut = (): NodeStream.Writable => new NodeNet.Socket({ fd: 1, re
 /**
  * Serves the link until it ends; resolves with how to exit. A computer is the person's who let its key
  * in, and one over a VPN `owner`'s, as HQ named them when it was claimed. Once somebody else is named, it
- * leaves; so does one whose key nobody let in, or was taken back.
+ * leaves; so does one whose key nobody let in, or was taken back. `cgroupOf` says who opened a
+ * connection to the socket.
  */
 export const attach = async (
   hello: Hello,
@@ -169,6 +173,7 @@ export const attach = async (
   owner: () => string | null | undefined,
   input: NodeStream.Readable,
   output: NodeStream.Writable,
+  cgroupOf: (connection: NodeNet.Socket) => Promise<string | undefined> = cgroupOfPeer,
 ): Promise<number> => {
   const claimedFor = hello.claim ? owner() : undefined;
   const link = await socketOf(input, output);
@@ -186,9 +191,22 @@ export const attach = async (
   const socket = paths.socket(hello.id);
 
   const server = NodeHttp2.createServer({ settings: { initialWindowSize: WINDOW } });
+  const ownWork = new WeakMap<object, Promise<boolean>>();
+  let asking = Promise.resolve(false);
+  // Before the server's own listener, which takes the connection and makes its session at once.
+  server.prependListener("connection", (connection: NodeNet.Socket) => {
+    asking = cgroupOf(connection).then(isOwnWork, () => false);
+  });
+  server.on("session", (from) => ownWork.set(from, asking));
   server.on("stream", (stream, headers) => {
     stream.on("error", () => {});
-    forward(session, stream, headers);
+    void Promise.resolve(stream.session && ownWork.get(stream.session)).then((own) => {
+      if (stream.closed || stream.destroyed) return;
+      if (own === true) return forward(session, stream, headers);
+      stream.resume();
+      stream.respond({ ":status": NOT_OWN_WORK });
+      stream.end(JSON.stringify(NOT_OWN_WORK_WORDS));
+    });
   });
   server.on("sessionError", () => {});
   // The newest link is the computer's: an older one that has not noticed its end yet loses its name.

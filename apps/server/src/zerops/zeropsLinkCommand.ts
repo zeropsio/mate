@@ -24,6 +24,7 @@ import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { runExecCommand } from "./ExecService.ts";
 import { commandOutputParts, partsResult } from "./linkCommandParts.logic.ts";
+import { setApart } from "./setApart.ts";
 
 /** The UTF-8 bytes `text` adds to a frame as a JSON string, its quotes left out. */
 const jsonBytes = (text: string): number => linkFrameBytes(JSON.stringify(text)) - 2;
@@ -91,11 +92,12 @@ const sendInParts = (
 
 /**
  * Answers each `command` HQ sends. Its id is recorded before it runs, so a repeat heard while it
- * still runs answers `duplicate` as well. One log line per command, never its arguments or output.
+ * still runs answers `duplicate` as well. The command runs apart from the Mate's service, or not at
+ * all (`setApart.ts`). One log line per command, never its arguments or output.
  */
 export const makeLinkCommands = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
-  const runner = yield* ProcessRunner.ProcessRunner;
+  const runner = setApart(yield* ProcessRunner.ProcessRunner);
   const heard = new Set<string>();
   return (
     frame: LinkCommandDown,

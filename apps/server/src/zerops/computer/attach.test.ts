@@ -9,10 +9,10 @@ import { ZeropsUserId } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 
 import { attach, leaveWithPerson, readComputerRecords, writeComputerRecord } from "./attach.ts";
-import { endComputer } from "./client.ts";
+import { askJson, endComputer, openCurrentLink, openLink, type Session } from "./client.ts";
 import { decidedOn, endKey, letKeyIn } from "./entry.ts";
 import { type ComputerRecord, computerPaths } from "./record.ts";
-import { ATTACH_ELSEWHERE, ATTACH_FORGOTTEN, type Hello } from "./wire.ts";
+import { ATTACH_ELSEWHERE, ATTACH_FORGOTTEN, type Hello, NOT_OWN_WORK_WORDS } from "./wire.ts";
 
 const MINE = Buffer.alloc(32, 1).toString("base64");
 const THEIRS = Buffer.alloc(32, 2).toString("base64");
@@ -32,7 +32,12 @@ const RECORD: ComputerRecord = { id: "0123456789abcdef", computer, person: EVA, 
 const comes = async (
   paths: ReturnType<typeof computerPaths>,
   owner: string,
-  more: { readonly hello?: Partial<Hello>; readonly said?: () => void } = {},
+  more: {
+    readonly hello?: Partial<Hello>;
+    readonly said?: () => void;
+    readonly cgroupOf?: () => Promise<string | undefined>;
+    readonly here?: () => Promise<void>;
+  } = {},
 ): Promise<number | "stays"> => {
   const host = NodeHttp2.createServer();
   host.on("stream", (stream) => {
@@ -46,11 +51,12 @@ const comes = async (
   const link = NodeNet.connect(port, "127.0.0.1");
   link.on("error", () => {});
   const hello = { project: "P1", id: RECORD.id, claim: true, ...more.hello };
-  const ended = attach(hello, paths, () => owner, link, link);
+  const ended = attach(hello, paths, () => owner, link, link, more.cgroupOf);
   const came = await Promise.race([
     ended,
     new Promise<"stays">((resolve) => setTimeout(() => resolve("stays"), 1_000)),
   ]);
+  await more.here?.();
   link.destroy();
   listening.close();
   await ended.catch(() => {});
@@ -94,6 +100,61 @@ it("YC-WHOSEYES: A computer with a key of its own is the person's who let that k
     await leaveWithPerson(paths, { id: MINE, person: EVA });
     expect(kept()).toEqual([]);
     expect(decidedOn(paths, MINE)).toMatchObject({ person: JAN });
+  } finally {
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// witness: apps/server/src/zerops/computer/attach.ts | if (own === true) return forward(session, stream, headers); → if (own !== undefined) return forward(session, stream, headers);
+it("YC-OWNWORK: A computer's socket answers what runs in the Mate's own service, before a loader and with one, and refuses an operator's command, a shell over ssh, a program with a name like the Mate's and whoever the system does not name; breaks: a command run to help in a Mate works on its owner's computer, or the Mate's agent cannot", async () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join("/tmp", "yo-"));
+  const paths = computerPaths(dir);
+  const slot = "/system.slice/system-mate\\x2dserver.slice/mate-server@a.service";
+  let cgroup: string | undefined;
+  let reached = 0;
+  const cgroupOf = () =>
+    cgroup === "broken" ? Promise.reject(new Error()) : Promise.resolve(cgroup);
+  const answered = async (from: string | undefined) => {
+    cgroup = from;
+    const session = (await openLink(paths.socket(RECORD.id))) as Session;
+    const before = reached;
+    try {
+      const said = await askJson<{ computer: object }>(session, "GET", "/state").then(
+        (state) => state.computer,
+        (error: Error) => error.message,
+      );
+      return { said, reached: reached - before };
+    } finally {
+      session.close();
+    }
+  };
+  const here = async () => {
+    for (const own of [
+      slot,
+      `${slot}/turn`,
+      "/system.slice/system-zerops.slice/zerops@mate.service",
+    ]) {
+      expect(await answered(`0::${own}\n`), own).toEqual({ said: computer, reached: 1 });
+    }
+    for (const other of [
+      "0::/system.slice/mate-command-812.scope\n",
+      "0::/system.slice/zerops-zembed.service\n",
+      "0::/system.slice/system-zerops.slice/zerops@vscode.service\n",
+      "0::/user.slice/mate-server@a.service\n",
+      "0::/system.slice/mate-command-812.scope/mate-server@a.service\n",
+      "0::/\n",
+      "",
+      undefined,
+      "broken",
+    ]) {
+      expect(await answered(other), other).toEqual({ said: NOT_OWN_WORK_WORDS, reached: 0 });
+    }
+    // It is here: whoever asks is told why, never that it is away.
+    await expect(openCurrentLink(paths.socket(RECORD.id))).rejects.toThrow(NOT_OWN_WORK_WORDS);
+  };
+  try {
+    letKeyIn(paths, MINE, { name: "Studio", system: "linux", person: EVA, at: 0 });
+    expect(await comes(paths, EVA, { cgroupOf, here, said: () => (reached += 1) })).toBe("stays");
   } finally {
     NodeFS.rmSync(dir, { recursive: true, force: true });
   }
