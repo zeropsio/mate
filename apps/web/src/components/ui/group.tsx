@@ -6,7 +6,9 @@ import { cn } from "~/lib/utils";
 import { Separator } from "./separator";
 
 const groupVariants = cva(
-  "flex w-fit *:focus-visible:z-1 has-[>[data-slot=group]]:gap-2 *:has-focus-visible:z-1",
+  // What closes the seam between two members is laid over them: in a button's own row it would
+  // take a gap and push the words off its middle.
+  "flex w-fit *:data-slot:before:absolute *:focus-visible:z-1 has-[>[data-slot=group]]:gap-2 *:has-focus-visible:z-1",
   {
     defaultVariants: {
       orientation: "horizontal",
