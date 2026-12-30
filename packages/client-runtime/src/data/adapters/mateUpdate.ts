@@ -15,6 +15,7 @@ import { request } from "../../rpc/client.ts";
 import { linkUp } from "../../rpc/link.ts";
 import { updateAvailabilityScope, updateRequestScope } from "../families/mateUpdate.ts";
 import { streamOf, type Row } from "../reducer.ts";
+import type { OperationRecord } from "../model.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
 import { STREAM_POLICY, type StreamEvent } from "../streamMachine.ts";
 import { makeOperations } from "../operations/coordinator.ts";
@@ -86,6 +87,11 @@ export interface MateUpdateHost {
   readonly observe: (environmentId: EnvironmentId, server: UpdateServer | null) => void;
   readonly close: () => void;
 }
+/** Whether an Update still waits for its end: the Mate neither refused it nor ended it. */
+const underWay = (record: OperationRecord) =>
+  record.receipt?.acceptance.kind !== "refused" &&
+  (record.receipt === null || record.receipt.outcome.kind === "pending");
+
 export function makeMateUpdates(options: {
   readonly store: AccountStore;
   readonly wire: ReturnType<typeof makeMateUpdateWire>;
@@ -132,12 +138,7 @@ export function makeMateUpdates(options: {
     const ref = reads.fact("mateUpdateRequest", environmentId);
     if (ref.kind !== "known" || ref.value.requestId === null) return;
     const record = store.state().operations.get(ref.value.requestId);
-    if (
-      record?.intent.kind !== "mate-update" ||
-      record.receipt?.acceptance.kind === "refused" ||
-      (record.receipt !== null && record.receipt.outcome.kind !== "pending")
-    )
-      return;
+    if (record?.intent.kind !== "mate-update" || !underWay(record)) return;
     const server = observed === undefined ? updateServer(reads, environmentId) : observed;
     if (server === null) return;
     const loader = server.update?.loader;
@@ -208,11 +209,7 @@ export function makeMateUpdates(options: {
     for (const environmentId of reads.index("mateUpdateRequests", "all")) observe(environmentId);
     for (const [requestId, release] of demands) {
       const record = store.state().operations.get(requestId);
-      if (
-        record?.receipt !== null &&
-        record?.receipt !== undefined &&
-        (record.receipt.acceptance.kind === "refused" || record.receipt.outcome.kind !== "pending")
-      ) {
+      if (record !== undefined && !underWay(record)) {
         demands.delete(requestId);
         release();
       }
@@ -231,12 +228,7 @@ export function makeMateUpdates(options: {
       const previous = readsOfState(store.state()).fact("mateUpdateRequest", environmentId);
       if (previous.kind === "known" && previous.value.requestId !== null) {
         const record = store.state().operations.get(previous.value.requestId);
-        if (
-          record === undefined ||
-          (record.receipt?.acceptance.kind !== "refused" &&
-            (record.receipt === null || record.receipt.outcome.kind === "pending"))
-        )
-          return;
+        if (record === undefined || underWay(record)) return;
       }
       if (checks.has(environmentId)) return;
       const requestId = options.makeId();
@@ -275,12 +267,7 @@ export function makeMateUpdates(options: {
       const latest = readsOfState(store.state()).fact("mateUpdateRequest", environmentId);
       if (latest.kind === "known" && latest.value.requestId !== null) {
         const record = store.state().operations.get(latest.value.requestId);
-        if (
-          record === undefined ||
-          record.receipt === null ||
-          record.receipt.outcome.kind === "pending"
-        )
-          return Promise.resolve(undefined);
+        if (record === undefined || underWay(record)) return Promise.resolve(undefined);
         publish(updateRequestScope(environmentId), {
           family: "mateUpdateRequest",
           id: environmentId,

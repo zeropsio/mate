@@ -165,6 +165,37 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/mateUpdate.ts | record.receipt?.acceptance.kind !== "refused" && → true &&
+it("AD-REFUSEDCHECK: After an Update its Mate refused, the page's check reads the release source again and the next Update is sent; breaks: Try again, which checks before it asks, does nothing for the rest of the session", async () => {
+  const sends: string[] = [];
+  let checks = 0;
+  const { host, read } = setup({
+    wire: {
+      update: (_, requestId) =>
+        Effect.suspend(() => {
+          sends.push(requestId);
+          return sends.length === 1
+            ? Effect.fail(
+                new ZeropsMateUpdateError({ reason: "zcp-not-found", message: "No zcp here." }),
+              )
+            : Effect.succeed(updated);
+        }),
+      check: () => Effect.sync(() => (checks++, available)),
+    },
+  });
+  await host.update(env, server, "2");
+  expect(read().state).toEqual({ phase: "failed", action: "update", message: "No zcp here." });
+  expect(await host.check(env)).toEqual(available);
+  expect(checks).toBe(1);
+  await host.update(env, server, "2");
+  expect(sends).toHaveLength(2);
+  expect(read().state).toEqual({ phase: "updating", to: "2" });
+  // An Update still under way keeps the check back.
+  expect(await host.check(env)).toBeUndefined();
+  expect(checks).toBe(1);
+  host.close();
+});
+
 // witness: packages/client-runtime/src/data/projections/mateUpdate.ts | const installed = result?.installed ?? record.intent.targets; → const installed = record.intent.targets;
 it("AD-ENDVERSION: An Update that ended names the version the Mate's loader installed, also when a newer one came out after the question, and says when there was nothing newer; breaks: the page names a version the Mate does not run, or a press that installed nothing reads as an update", async () => {
   const before = "0.16.1240";
