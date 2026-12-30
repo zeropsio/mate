@@ -112,9 +112,11 @@ export const signPart = ({
   // The project tells two Mates of one name apart; once is enough.
   const name = who.replace(/ \(project .*\)$/u, "");
   const over = loan.over;
-  const isOver = `work here is over${over ? ` since ${whenOf(over, now)}` : ""}`;
+  const since = over ? ` since ${whenOf(over, now)}` : "";
   const failed = unlent
-    ? [`${sentence(HERE[system])} couldn't save that, so it stays over. Its disk may be full.`]
+    ? [
+        `${sentence(HERE[system])} couldn't save that, so it is still not lent. Its disk may be full.`,
+      ]
     : [];
   const endRuns =
     doing.length === 0
@@ -130,7 +132,7 @@ export const signPart = ({
       who,
       title: `${sentence(who)}: stopped at ${whenOf(stopped, now)}`,
       line,
-      lines: [line, ...(over === undefined ? [] : [`Its ${isOver}, too.`]), ...failed],
+      lines: [line, ...(over === undefined ? [] : [`Also no longer lent${since}.`]), ...failed],
       presses: [
         {
           label: `Let ${name} go on`,
@@ -143,7 +145,7 @@ export const signPart = ({
     const line = "Nothing new starts here until you lend it again. It stays connected.";
     return {
       who,
-      title: `${sentence(who)}'s ${isOver}`,
+      title: `${sentence(HERE[system])} is no longer lent to ${who}${since}`,
       line,
       lines: [...doingLines(doing, now), line, ...failed],
       presses: [{ label: "Lend it again", pressed: { act: "lend" } }, ...endRuns, stop],
@@ -267,7 +269,7 @@ export const here = async (folder: string, words: ReadonlyArray<string>): Promis
   if (waiting.length > 1) {
     console.error(
       act === "lend"
-        ? "The work of more than one is over here. Say which one you lend it to:"
+        ? "There is more than one to lend it to again. Say which one:"
         : "More than one is stopped here. Say which one goes on:",
     );
     for (const part of waiting) console.error(`  mate-connector ${act} ${named(part)}`);

@@ -1126,7 +1126,7 @@ it("YC-RETURNUNSAVED: A Return the computer can't save changes nothing, and the 
     } else session = await restarts(mac, () => {});
   }
   await isOver(await restarts(mac, () => lentFor(mac.root, -1_000)));
-  expect(await unsaved(["for=always"])).toContain("Its time here is over");
+  expect(await unsaved(["for=always"])).toContain("It is no longer lent");
   await restarts(mac, () => NodeFS.writeFileSync(NodePath.join(mac.root, "stopped"), "5"));
   expect(await unsaved(["for=always"])).toContain("stays stopped here");
   // As on a new computer.

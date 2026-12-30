@@ -103,7 +103,9 @@ export function LoanRow({
       return loan.before ? "Connected before Mate asked for how long." : undefined;
     // Here, Right now says it is over, and where it is lent again.
     if (isOver)
-      return here || over === 0 ? undefined : `Over since ${whenWords(over, now, clock)}.`;
+      return here || over === 0
+        ? undefined
+        : `No longer lent since ${whenWords(over, now, clock)}.`;
     if (until === undefined) return undefined;
     const when = whenWords(until, now, clock);
     return until <= now

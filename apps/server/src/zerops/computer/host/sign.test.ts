@@ -51,7 +51,7 @@ it("YS-SIGNWORDS: The sign says what the Mate may do here, what it runs, and tha
 });
 
 // witness: apps/server/src/zerops/computer/host/sign.ts | ...(over === undefined ? {} : { lends: true }) → ...{}
-it("YS-SIGNLOAN: The sign says until when the Mate may use the computer, that its work is over with one press to lend it again, and where it is stopped too, both with one press for both; breaks: the person lets it go on and nothing starts", () => {
+it("YS-SIGNLOAN: The sign says until when the Mate may use the computer, that it is no longer lent with one press to lend it again, and where it is stopped too, both with one press for both; breaks: the person lets it go on and nothing starts", () => {
   const today = new Date().setHours(16, 40, 0, 0);
   const now = today + 3_600_000;
   const until = today + 21 * 3_600_000 + 40 * 60_000;
@@ -66,7 +66,7 @@ it("YS-SIGNLOAN: The sign says until when the Mate may use the computer, that it
   );
   const over = { ...lent, loan: { kind: "work", until, over: today } };
   expect(signPart({ ...over, doing: [run] })).toMatchObject({
-    title: "Juno (project shop)'s work here is over since 16:40",
+    title: "This PC is no longer lent to Juno (project shop) since 16:40",
     presses: [
       { label: "Lend it again", pressed: { act: "lend" } },
       { pressed: { act: "end-runs" } },
@@ -74,7 +74,7 @@ it("YS-SIGNLOAN: The sign says until when the Mate may use the computer, that it
     ],
   });
   expect(signPart({ ...over, stopped: 5 })).toMatchObject({
-    lines: [expect.any(String), "Its work here is over since 16:40, too."],
+    lines: [expect.any(String), "Also no longer lent since 16:40."],
     presses: [{ pressed: { act: "go-on", stopped: 5, lends: true } }],
   });
   expect(signPart({ ...facts, loan: { kind: "always", before: true } }).presses).toMatchObject([

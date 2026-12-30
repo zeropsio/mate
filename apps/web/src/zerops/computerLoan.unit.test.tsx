@@ -98,6 +98,7 @@ it("YC-LOANOVERPAGE: A computer whose loan is over says so and where it is lent 
       />,
     );
   const quiet = page([]);
+  expect(said(quiet)).toContain("No longer lent since");
   expect(said(quiet)).toContain("Lend it again at that Mac");
   expect(said(quiet)).not.toContain("Nothing running");
   expect(quiet.root.findAllByType("button")).toEqual([]);

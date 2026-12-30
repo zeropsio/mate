@@ -492,7 +492,7 @@ function OverRow({
         </>
       }
       lineWraps
-      title={over === 0 ? "Over" : `Over since ${whenWords(over, now, clock)}`}
+      title={over === 0 ? "No longer lent" : `No longer lent since ${whenWords(over, now, clock)}`}
     />
   );
 }

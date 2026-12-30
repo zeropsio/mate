@@ -1214,7 +1214,7 @@ const lentNow = (root: string): string => {
   const loan = loanIn(root);
   return loan.over === undefined
     ? `${lentWords(loan, SYSTEM, Date.now())[0]!.replace(/\.$/, "")}.`
-    : "Its time here is over: nothing new starts until you lend it again.";
+    : "It is no longer lent: nothing new starts until you lend it again.";
 };
 const STAYS_STOPPED =
   "Your Mate is stopped here, and stays so. Let it go on in Your computers in Mate.";

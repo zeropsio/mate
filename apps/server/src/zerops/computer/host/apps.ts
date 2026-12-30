@@ -810,7 +810,7 @@ export const makeApps = (options: AppsOptions) => {
         const why = notStopped()
           ? "Apps are turned off there now"
           : closedWords() === OVER_WORDS
-            ? "Your Mate's work on this computer is over"
+            ? "This computer is no longer lent to your Mate"
             : "This computer is stopped";
         return back({ refused: `${why}, so nothing was pressed.`, drop: true });
       }

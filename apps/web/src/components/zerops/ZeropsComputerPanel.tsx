@@ -248,7 +248,8 @@ function Glance({ one }: { readonly one: ComputerView }) {
       </StateWord>
     );
   }
-  if (one.computer.loan?.over !== undefined) return <StateWord tone="neutral">Over</StateWord>;
+  if (one.computer.loan?.over !== undefined)
+    return <StateWord tone="neutral">No longer lent</StateWord>;
   if (one.app !== undefined) {
     return <StateWord pulse tone="info">{`${appPlainName(one.app)} open`}</StateWord>;
   }
