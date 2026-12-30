@@ -76,6 +76,28 @@ it("SW-BELL-MERGE: An ask to merge leads to that change in its organization, one
   expect(ringOf({ ...asked, number: undefined }).path).toBe("/");
 });
 
+// witness: apps/web/src/appShell/bell.logic.ts | if (kind === "computerClosed") → if (kind === "computer")
+it("SW-BELL-COMPUTER: A computer that closed leads to the person's computers in its own Mate and organization, one notification per Mate; breaks: a browser says a Mate is waiting, and its press shows nothing to let in.", () => {
+  const closed = {
+    title: "Basil can't use your computer",
+    body: "Somebody connected to its server",
+    kind: "computerClosed",
+    orgId: "org-2",
+    projectId: "project-1",
+    mate: "Basil",
+    reason: "mate_entered",
+  };
+  const ring = ringOf(closed);
+  expect(ring).toEqual({
+    title: "Basil can't use your computer",
+    body: "Somebody connected to its server",
+    tag: "computers:project-1",
+    path: "/org/org-2/computers/project-1",
+  });
+  expect(organizationInPath(ring.path)).toBe("org-2");
+  expect(ringOf({ ...closed, projectId: undefined }).path).toBe("/");
+});
+
 // witness: apps/web/src/appShell/bell.logic.ts | if (kind === "continue") → if (kind === "goOn")
 it("SW-BELL-CONTINUE: An operation that waits for its person leads to what waits in its organization; breaks: its press opens another organization, or a page that does not show it.", () => {
   expect(

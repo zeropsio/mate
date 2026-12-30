@@ -20,5 +20,7 @@ export default defineFlow<
     "conversation-not-a-member": { subject: "conversation", member: false, email },
     "release-ask-opening": { subject: "release-ask", member: true, email },
     "release-ask-not-a-member": { subject: "release-ask", member: false, email },
+    "computers-opening": { subject: "computers", member: true, email },
+    "computers-not-a-member": { subject: "computers", member: false, email },
   },
 });

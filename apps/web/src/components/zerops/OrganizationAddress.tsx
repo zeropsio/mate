@@ -9,13 +9,14 @@ import { Spinner } from "../ui/spinner";
 import { StatusPage } from "../ui/status-page";
 import { organizationAddressVerdict } from "./organizationAddress.logic";
 
-/** What an address naming an organization opens there: home, what waits for the person, a conversation, a release request or a change to merge. */
+/** What an address naming an organization opens there: home, what waits for the person, a conversation, a release request, a change to merge or the person's computers in a Mate. */
 export type OrganizationAddressTarget =
   | { readonly kind: "home" }
   | { readonly kind: "needs-you" }
   | { readonly kind: "conversation"; readonly environmentId: string; readonly threadId: string }
   | { readonly kind: "release-ask"; readonly appId: string }
-  | { readonly kind: "merge-ask"; readonly appId: string; readonly number: number };
+  | { readonly kind: "merge-ask"; readonly appId: string; readonly number: number }
+  | { readonly kind: "computers"; readonly projectId: string };
 
 /**
  * Opens an address that names its organization from outside the app (HQ's link to one it just
@@ -53,6 +54,7 @@ export function OrganizationAddress({
   const appId = target.kind === "release-ask" ? target.appId : null;
   const mergeAppId = target.kind === "merge-ask" ? target.appId : null;
   const mergeNumber = target.kind === "merge-ask" ? target.number : null;
+  const computersOf = target.kind === "computers" ? target.projectId : null;
   const needsYou = target.kind === "needs-you";
   const askPlace = usePressedAsk(verdict === "open" ? appId : null);
 
@@ -79,6 +81,15 @@ export function OrganizationAddress({
           });
         return;
       }
+      if (computersOf !== null) {
+        void navigate({
+          to: "/mate/$projectId",
+          params: { projectId: computersOf },
+          search: { see: "computers" },
+          replace: true,
+        });
+        return;
+      }
       if (needsYou) {
         void navigate({ to: "/zerops", search: { show: "waiting" }, replace: true });
         return;
@@ -97,6 +108,7 @@ export function OrganizationAddress({
   }, [
     appId,
     askPlace,
+    computersOf,
     environmentId,
     membershipId,
     mergeAppId,
@@ -132,6 +144,11 @@ const WORDS = {
   conversation: {
     opening: "Opening the conversation…",
     refused: "You can't open this conversation",
+    because: () => "It is in an organization you are not a member of.",
+  },
+  computers: {
+    opening: "Opening your computers…",
+    refused: "You can't open this",
     because: () => "It is in an organization you are not a member of.",
   },
   "merge-ask": {

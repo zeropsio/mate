@@ -12,7 +12,7 @@ const SEES_MESSAGE = "mate-bell-sees";
 export interface Ring {
   readonly title: string;
   readonly body: string;
-  /** One per conversation (the open page's own tag), per application's release, per browser or per organization's operations. */
+  /** One per conversation (the open page's own tag), per application's release, per browser, per Mate's computers or per organization's operations. */
   readonly tag: string;
   /** Where the press leads, under the app's root. */
   readonly path: string;
@@ -37,6 +37,10 @@ const releaseAskPath = (orgId: string, appId: string) =>
 /** A change somebody asks to be merged, in its organization: `routes/org.$orgId.merge-ask.$appId.$number.tsx`. */
 const mergeAskPath = (orgId: string, appId: string, number: number) =>
   `/org/${encodeURIComponent(orgId)}/merge-ask/${encodeURIComponent(appId)}/${String(number)}`;
+
+/** The person's computers in their Mate: `routes/org.$orgId.computers.$projectId.tsx`. */
+const computersPath = (orgId: string, projectId: string) =>
+  `/org/${encodeURIComponent(orgId)}/computers/${encodeURIComponent(projectId)}`;
 
 const needsYouPath = (orgId: string) => `/org/${encodeURIComponent(orgId)}/needs-you`;
 
@@ -87,6 +91,10 @@ function leadsTo(said: Readonly<Record<string, unknown>>): Pick<Ring, "tag" | "p
           tag: `merge-ask:${appId}:${String(number)}`,
           path: mergeAskPath(orgId, appId, number),
         };
+  if (kind === "computerClosed")
+    return typeof said.projectId !== "string"
+      ? null
+      : { tag: `computers:${said.projectId}`, path: computersPath(orgId, said.projectId) };
   if (kind === "continue") return { tag: `continue:${orgId}`, path: needsYouPath(orgId) };
   if (kind === "wait") return typeof tag !== "string" ? null : { tag, path: needsYouPath(orgId) };
   if (typeof environmentId !== "string" || typeof threadId !== "string") return null;

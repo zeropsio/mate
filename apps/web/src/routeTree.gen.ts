@@ -53,6 +53,7 @@ import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$e
 import { Route as ChatGroupGroupIdIndexRouteImport } from './routes/_chat.group.$groupId.index'
 import { Route as ServiceStackServiceIdDeployAppVersionIdRouteImport } from './routes/service-stack.$serviceId.deploy.$appVersionId'
 import { Route as OrgOrgIdReleaseAskAppIdRouteImport } from './routes/org.$orgId.release-ask.$appId'
+import { Route as OrgOrgIdComputersProjectIdRouteImport } from './routes/org.$orgId.computers.$projectId'
 import { Route as OrgOrgIdEnvironmentIdThreadIdRouteImport } from './routes/org.$orgId.$environmentId.$threadId'
 import { Route as ChatMateNewBirthIdRouteImport } from './routes/_chat.mate.new.$birthId'
 import { Route as ChatGroupGroupIdSettingsRouteImport } from './routes/_chat.group.$groupId.settings'
@@ -285,6 +286,12 @@ const OrgOrgIdReleaseAskAppIdRoute = OrgOrgIdReleaseAskAppIdRouteImport.update({
   path: '/org/$orgId/release-ask/$appId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrgOrgIdComputersProjectIdRoute =
+  OrgOrgIdComputersProjectIdRouteImport.update({
+    id: '/org/$orgId/computers/$projectId',
+    path: '/org/$orgId/computers/$projectId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const OrgOrgIdEnvironmentIdThreadIdRoute =
   OrgOrgIdEnvironmentIdThreadIdRouteImport.update({
     id: '/org/$orgId/$environmentId/$threadId',
@@ -378,6 +385,7 @@ export interface FileRoutesByFullPath {
   '/group/$groupId/settings': typeof ChatGroupGroupIdSettingsRoute
   '/mate/new/$birthId': typeof ChatMateNewBirthIdRoute
   '/org/$orgId/$environmentId/$threadId': typeof OrgOrgIdEnvironmentIdThreadIdRoute
+  '/org/$orgId/computers/$projectId': typeof OrgOrgIdComputersProjectIdRoute
   '/org/$orgId/release-ask/$appId': typeof OrgOrgIdReleaseAskAppIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
   '/group/$groupId/': typeof ChatGroupGroupIdIndexRoute
@@ -431,6 +439,7 @@ export interface FileRoutesByTo {
   '/group/$groupId/settings': typeof ChatGroupGroupIdSettingsRoute
   '/mate/new/$birthId': typeof ChatMateNewBirthIdRoute
   '/org/$orgId/$environmentId/$threadId': typeof OrgOrgIdEnvironmentIdThreadIdRoute
+  '/org/$orgId/computers/$projectId': typeof OrgOrgIdComputersProjectIdRoute
   '/org/$orgId/release-ask/$appId': typeof OrgOrgIdReleaseAskAppIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
   '/group/$groupId': typeof ChatGroupGroupIdIndexRoute
@@ -486,6 +495,7 @@ export interface FileRoutesById {
   '/_chat/group/$groupId/settings': typeof ChatGroupGroupIdSettingsRoute
   '/_chat/mate/new/$birthId': typeof ChatMateNewBirthIdRoute
   '/org/$orgId/$environmentId/$threadId': typeof OrgOrgIdEnvironmentIdThreadIdRoute
+  '/org/$orgId/computers/$projectId': typeof OrgOrgIdComputersProjectIdRoute
   '/org/$orgId/release-ask/$appId': typeof OrgOrgIdReleaseAskAppIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
   '/_chat/group/$groupId/': typeof ChatGroupGroupIdIndexRoute
@@ -541,6 +551,7 @@ export interface FileRouteTypes {
     | '/group/$groupId/settings'
     | '/mate/new/$birthId'
     | '/org/$orgId/$environmentId/$threadId'
+    | '/org/$orgId/computers/$projectId'
     | '/org/$orgId/release-ask/$appId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
     | '/group/$groupId/'
@@ -594,6 +605,7 @@ export interface FileRouteTypes {
     | '/group/$groupId/settings'
     | '/mate/new/$birthId'
     | '/org/$orgId/$environmentId/$threadId'
+    | '/org/$orgId/computers/$projectId'
     | '/org/$orgId/release-ask/$appId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
     | '/group/$groupId'
@@ -648,6 +660,7 @@ export interface FileRouteTypes {
     | '/_chat/group/$groupId/settings'
     | '/_chat/mate/new/$birthId'
     | '/org/$orgId/$environmentId/$threadId'
+    | '/org/$orgId/computers/$projectId'
     | '/org/$orgId/release-ask/$appId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
     | '/_chat/group/$groupId/'
@@ -673,6 +686,7 @@ export interface RootRouteChildren {
   ProjectsProjectKeyDeleteRoute: typeof ProjectsProjectKeyDeleteRoute
   OrgOrgIdIndexRoute: typeof OrgOrgIdIndexRoute
   OrgOrgIdEnvironmentIdThreadIdRoute: typeof OrgOrgIdEnvironmentIdThreadIdRoute
+  OrgOrgIdComputersProjectIdRoute: typeof OrgOrgIdComputersProjectIdRoute
   OrgOrgIdReleaseAskAppIdRoute: typeof OrgOrgIdReleaseAskAppIdRoute
   ServiceStackServiceIdDeployAppVersionIdRoute: typeof ServiceStackServiceIdDeployAppVersionIdRoute
   OrgOrgIdMergeAskAppIdNumberRoute: typeof OrgOrgIdMergeAskAppIdNumberRoute
@@ -988,6 +1002,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdReleaseAskAppIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/org/$orgId/computers/$projectId': {
+      id: '/org/$orgId/computers/$projectId'
+      path: '/org/$orgId/computers/$projectId'
+      fullPath: '/org/$orgId/computers/$projectId'
+      preLoaderRoute: typeof OrgOrgIdComputersProjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/org/$orgId/$environmentId/$threadId': {
       id: '/org/$orgId/$environmentId/$threadId'
       path: '/org/$orgId/$environmentId/$threadId'
@@ -1146,6 +1167,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsProjectKeyDeleteRoute: ProjectsProjectKeyDeleteRoute,
   OrgOrgIdIndexRoute: OrgOrgIdIndexRoute,
   OrgOrgIdEnvironmentIdThreadIdRoute: OrgOrgIdEnvironmentIdThreadIdRoute,
+  OrgOrgIdComputersProjectIdRoute: OrgOrgIdComputersProjectIdRoute,
   OrgOrgIdReleaseAskAppIdRoute: OrgOrgIdReleaseAskAppIdRoute,
   ServiceStackServiceIdDeployAppVersionIdRoute:
     ServiceStackServiceIdDeployAppVersionIdRoute,

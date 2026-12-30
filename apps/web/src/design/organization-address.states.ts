@@ -14,5 +14,10 @@ export default {
       label: "A pressed release request asks HQ whether it still waits",
     },
     { id: "release-ask-not-a-member", label: "The person left the release request's organization" },
+    {
+      id: "computers-opening",
+      label: "A pressed notification of a closed computer opens the Mate's organization first",
+    },
+    { id: "computers-not-a-member", label: "The person left the Mate's organization" },
   ],
 } as const;
