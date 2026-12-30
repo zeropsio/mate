@@ -127,21 +127,12 @@ export const wakeFired = (
     }
     case "agent-schedule":
       return agentScheduleFired(b, id, wake);
-    case "lost-work": {
-      // The note of a person's Stop only ever goes with a message.
-      if (id === stoppedWorkWakeId(b)) return;
-      if (b.state.archived || crewCarriesOn(b.state)) return;
-      // A message waiting to go carries the note: held for it, never a run of its own.
-      if (runPending(b.state)) return rearmLostWork(b, wake, HELD_FOR_SEND);
-      startFromWake(b, wake.kind, id, wake);
-      return;
-    }
+    case "lost-work":
     case MCP_READY:
     case CARD_UNDRAWN:
-      if (b.state.archived || crewCarriesOn(b.state)) return;
-      // At work, or a message on its way: the note goes with the next message, never a turn of
-      // its own beside the person's; it fires again once the conversation is at rest.
-      if (b.state.activeRunId !== null || runPending(b.state)) {
+      if (crewCarriesOn(b.state) || id === stoppedWorkWakeId(b)) return;
+      if (b.state.archived) return rearmLostWork(b, wake, HELD_FOR_SEND);
+      if (runPending(b.state) || (wake.kind !== "lost-work" && b.state.activeRunId !== null)) {
         return rearmLostWork(b, wake, HELD_FOR_SEND);
       }
       startFromWake(b, wake.kind, id, wake);

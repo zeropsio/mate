@@ -207,6 +207,39 @@ const mcpRuns = (scene: ReturnType<typeof play>) =>
 const cardDue = (scene: ReturnType<typeof play>) =>
   scene.log.findLast((event) => event._tag === "WakeArmed" && event.kind === "mcp-ready");
 
+// witness: apps/server/src/engine/domain/decide.wakes.ts | if (b.state.archived) return rearmLostWork(b, wake, HELD_FOR_SEND); → if (b.state.archived) return;
+it("ED-ARCHIVEDNOTES: Notes about lost work, ready connectors and undrawn cards wait through an archive and reach the agent once on return", () => {
+  const rows = [
+    { kind: "lost-work", key: "note", text: lostNote(`“${SLEEP}”`) },
+    { kind: "mcp-ready", key: "proposal-1", text: MCP_NOTE },
+    { kind: "card-undrawn", key: "note", text: "Draw the card again." },
+  ];
+  for (const { kind, key, text } of rows) {
+    const id = wakeId(conversation, kind, key);
+    const archived = [
+      ...running,
+      ended(1),
+      { _tag: "ArmWake", kind, key, text, dueAt: T0 } as const,
+      { _tag: "Archive" } as const,
+      fired(kind, key, T0),
+    ];
+    const { state } = play(archived);
+    expect(state.archived).toBe(true);
+    expect(state.runs[r(2)]).toBeUndefined();
+    expect(state.wakes[id]).toMatchObject({ dueAt: HELD_FOR_SEND, text });
+
+    const reopen = { command: { _tag: "Unarchive" }, at: T0 + 1_000 } as const;
+    const back = [...archived, reopen];
+    expect(play(back).state.wakes[id]).toMatchObject({ dueAt: reopen.at });
+    expect(sendText(play([...back, fired(kind, key, reopen.at), prepared(2)]))).toEqual([text]);
+    const next = [...back, send("next"), prepared(2)];
+    expect(sendText(play(next))).toEqual([`${text}\n\nnext`]);
+    expect(play([...next, sent(2)]).state.wakes[id]).toBeUndefined();
+    const cancelled = play([...archived, { _tag: "CancelWake", wakeId: id }, reopen]);
+    expect(cancelled.state.wakes[id]).toBeUndefined();
+  }
+});
+
 // witness: apps/server/src/engine/domain/decide.lostWork.ts | ...cardNotes(b)].filter( → ...cardNotes(b).filter((wake) => wake.dueAt === HELD_FOR_SEND)].filter(
 it("ED-MCPREADY: A finished MCP card wakes a Mate at rest once with its note, goes with a person's message already waiting instead, fired or not, and wakes nothing in an archived conversation; breaks: the Mate answers the card beside the person's message, or twice", () => {
   const atRest = play([...running, ended(1), cardFinished, cardFired, prepared(2)]);
