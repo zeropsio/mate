@@ -219,6 +219,32 @@ it.live(
   60_000,
 );
 
+// witness: apps/server/src/zerops/design/ProjectDesigns.ts |                   ...(whole →                   ...(true
+it.live(
+  "DG-ANEWCHANGED: Ana's saved card whose class Juno's agent changes in place for Ben, never having read the page, with every element left standing, is told to her as changed by Juno after her, never as her page written anew; breaks: she reads that her page was written anew and looks for it in History while it stands with one class changed",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* juno;
+      yield* mate.words("c3", "Make the card on app-designs/design/shop q0 red", AS_BEN);
+      yield* mate.writes("c3", {
+        "q0.html": page('<div class="card red">Her card</div>\n'),
+      });
+      yield* mate.toldOf("q0.html");
+      assert.deepStrictEqual(
+        mate.clashes.map(({ file, kind, anew, after, who, lost }) => [
+          file,
+          kind,
+          anew,
+          after,
+          who.map(({ name }) => name),
+          lost.map(({ name }) => name),
+        ]),
+        [["q0.html", "both", undefined, true, ["Juno"], ["Ana"]]],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  60_000,
+);
+
 // witness: apps/server/src/zerops/design/designRecord.ts |     ? !/<body[\s>]/iu.test(text) →     ? false
 it.live(
   "DG-EMPTYMAKE: A new page an agent's write leaves empty (its file opened, its text still to come) is no page: its turn ends with the empty file still in its copy and none in the design, and the text it writes next is the page's make, its elements its own; breaks: the empty file is made a page, the text after it goes in as changes that fold to a page with nothing in it, and the agent's words stand nowhere",

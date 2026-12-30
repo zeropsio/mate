@@ -3747,7 +3747,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const clashes = [
         ...lostNotes(fresh, handOf, nameOf, tookBack, mate),
         ...lostNotes(builtOn, handOf, nameOf, tookBack, mate, true),
-        ...anew.flatMap(({ file, who, person }): ReadonlyArray<DesignClash> =>
+        // Written whole, the page is said anew; only changed, every element standing, it is said
+        // as changed after her (`wroteWhole`).
+        ...anew.flatMap(({ file, who, whole, person }): ReadonlyArray<DesignClash> =>
           person === undefined
             ? []
             : [
@@ -3755,8 +3757,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   file,
                   of: "all",
                   label: "",
-                  kind: "gone",
-                  anew: true,
+                  ...(whole
+                    ? { kind: "gone" as const, anew: true as const }
+                    : { kind: "both" as const, after: true as const }),
                   who: [who],
                   lost: [person],
                 },
