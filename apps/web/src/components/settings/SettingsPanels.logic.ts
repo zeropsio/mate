@@ -16,11 +16,25 @@ import {
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
 
+import type { ZeropsMateIdentity } from "../../zerops/mateIdentities";
+
 export function generalSettingsEnvironment(
   selected: EnvironmentId | null,
   primary: EnvironmentId | null,
+  directory: ReadonlyMap<EnvironmentId, Pick<ZeropsMateIdentity, "projectId" | "connected"> | null>,
+  readOnly: ReadonlySet<string>,
 ) {
-  return selected ?? primary;
+  const preferred = selected ?? primary;
+  const projectId = preferred === null ? undefined : directory.get(preferred)?.projectId;
+  if (projectId === undefined || !readOnly.has(projectId)) return preferred;
+
+  let fallback: EnvironmentId | null = null;
+  for (const [id, mate] of directory) {
+    if (mate?.projectId === undefined || readOnly.has(mate.projectId)) continue;
+    if (mate.connected) return id;
+    fallback ??= id;
+  }
+  return fallback ?? preferred;
 }
 
 export function generalSettingsTarget(
@@ -30,15 +44,24 @@ export function generalSettingsTarget(
     readonly serverConfig: { readonly settings: ServerSettings } | null;
   } | null,
   operate: boolean,
+  name: string | undefined,
 ) {
-  if (
-    !operate ||
-    environment?.connection.phase !== "connected" ||
-    environment.serverConfig === null
-  ) {
-    return null;
+  if (name === undefined) return { editable: null, refusal: "Open a Mate to edit its settings." };
+  if (!operate) return { editable: null, refusal: `${name} is read-only.` };
+  if (environment?.connection.phase !== "connected") {
+    return { editable: null, refusal: `${name} isn’t connected.` };
   }
-  return { environmentId: environment.environmentId, settings: environment.serverConfig.settings };
+  if (environment.serverConfig === null) {
+    return { editable: null, refusal: `Settings for ${name} haven’t loaded yet.` };
+  }
+  return {
+    editable: {
+      environmentId: environment.environmentId,
+      settings: environment.serverConfig.settings,
+    },
+    name,
+    refusal: null,
+  };
 }
 
 export function hasChangedBackgroundActivitySettings(

@@ -3,8 +3,8 @@ import { expect, it } from "vite-plus/test";
 
 import { generalSettingsEnvironment, generalSettingsTarget } from "./SettingsPanels.logic";
 
-// witness: apps/web/src/components/settings/SettingsPanels.logic.ts | return selected ?? primary; → return primary;
-it("TI-BACKGROUND-TARGET: General settings use the last opened environment for background checks even without a primary environment", () => {
+// witness: apps/web/src/components/settings/SettingsPanels.logic.ts | const preferred = selected ?? primary; → const preferred = primary;
+it("TI-BACKGROUND-TARGET: General prefers the last opened writable environment even without a primary environment", () => {
   const selected = EnvironmentId.make("selected");
   const primary = EnvironmentId.make("primary");
   for (const [last, local, expected] of [
@@ -13,11 +13,29 @@ it("TI-BACKGROUND-TARGET: General settings use the last opened environment for b
     [null, primary, primary],
     [null, null, null],
   ] as const) {
-    expect(generalSettingsEnvironment(last, local)).toBe(expected);
+    expect(generalSettingsEnvironment(last, local, new Map(), new Set())).toBe(expected);
   }
 });
 
-// witness: apps/web/src/components/settings/SettingsPanels.logic.ts | !operate || environment?.connection.phase → environment?.connection.phase
+// witness: apps/web/src/components/settings/SettingsPanels.logic.ts | !readOnly.has(projectId) → readOnly.has(projectId)
+it("TI-SETTINGS-FALLBACK: If the last opened Mate is read-only, General holds a writable Mate even before it connects", () => {
+  const last = EnvironmentId.make("last");
+  const other = EnvironmentId.make("other");
+  for (const [connected, readOnly, expected] of [
+    [false, ["last"], other],
+    [true, ["last"], other],
+    [true, ["last", "other"], last],
+    [true, [], last],
+  ] as const) {
+    const directory = new Map([
+      [last, { projectId: "last", connected: true }],
+      [other, { projectId: "other", connected }],
+    ]);
+    expect(generalSettingsEnvironment(last, null, directory, new Set(readOnly))).toBe(expected);
+  }
+});
+
+// witness: apps/web/src/components/settings/SettingsPanels.logic.ts | if (!operate) → if (operate)
 it("TI-BACKGROUND-ACCESS: Background checks can change only on a connected environment with settings and operate access", () => {
   const environmentId = EnvironmentId.make("selected");
   const settings = DEFAULT_SERVER_SETTINGS;
@@ -27,12 +45,22 @@ it("TI-BACKGROUND-ACCESS: Background checks can change only on a connected envir
     serverConfig: { settings },
   } as const;
   for (const [environment, operate, expected] of [
-    [connected, true, { environmentId, settings }],
-    [connected, false, null],
-    [{ ...connected, connection: { phase: "offline" } }, true, null],
-    [{ ...connected, serverConfig: null }, true, null],
-    [null, true, null],
+    [connected, true, { editable: { environmentId, settings }, name: "selected", refusal: null }],
+    [connected, false, { editable: null, refusal: "selected is read-only." }],
+    [
+      { ...connected, connection: { phase: "offline" } },
+      true,
+      { editable: null, refusal: "selected isn’t connected." },
+    ],
+    [
+      { ...connected, serverConfig: null },
+      true,
+      { editable: null, refusal: "Settings for selected haven’t loaded yet." },
+    ],
+    [null, true, { editable: null, refusal: "Open a Mate to edit its settings." }],
   ] as const) {
-    expect(generalSettingsTarget(environment, operate)).toEqual(expected);
+    expect(generalSettingsTarget(environment, operate, environment?.environmentId)).toEqual(
+      expected,
+    );
   }
 });

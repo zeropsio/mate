@@ -36,7 +36,8 @@ import {
 } from "../../hooks/useSettings";
 import { useEnvironment, usePrimaryEnvironmentId } from "../../state/environments";
 import { useLastRouteEnvironmentId, useMateHeld } from "../../zerops/accountEnvironments";
-import { useMateReach } from "../../zerops/useMateReadOnly";
+import { useMateReach, useReadOnlyMates } from "../../zerops/useMateReadOnly";
+import { useZeropsMateDirectory } from "../../zerops/useZeropsMates";
 import { expressClientId } from "../express/expressSdk";
 import { askConfirm } from "../../confirmDialog";
 import { cn, isMacPlatform } from "../../lib/utils";
@@ -163,16 +164,29 @@ function backgroundActivityProfileSettings(profile: BackgroundActivityProfile) {
 }
 
 function useGeneralSettings() {
-  const id = generalSettingsEnvironment(useLastRouteEnvironmentId(), usePrimaryEnvironmentId());
+  const directory = useZeropsMateDirectory();
+  const readOnly = useReadOnlyMates();
+  const id = generalSettingsEnvironment(
+    useLastRouteEnvironmentId(),
+    usePrimaryEnvironmentId(),
+    directory,
+    readOnly,
+  );
   useMateHeld(id);
   const environment = useEnvironment(id);
-  const target = generalSettingsTarget(environment, useMateReach(id).operate);
-  return { ...useSettingsForTarget(target), target };
+  const mate = id === null ? null : directory.get(id);
+  const { operate } = useMateReach(id);
+  const target = generalSettingsTarget(
+    environment,
+    operate && (mate?.projectId === undefined || !readOnly.has(mate.projectId)),
+    mate?.name ?? environment?.label,
+  );
+  return { ...useSettingsForTarget(target.editable), target };
 }
 
 export function useSettingsRestore(onRestored?: () => void) {
   const { appearanceMode, setAppearanceMode } = useTheme();
-  const { settings, updateSettings } = useGeneralSettings();
+  const { settings, updateSettings, target } = useGeneralSettings();
 
   const isBackgroundActivityDirty = hasChangedBackgroundActivitySettings(settings);
 
@@ -237,9 +251,10 @@ export function useSettingsRestore(onRestored?: () => void) {
 
   const restoreDefaults = useCallback(async () => {
     if (changedSettingLabels.length === 0) return;
+    const scope = target.refusal ?? `Changes to Mate settings affect only ${target.name}.`;
     const confirmed = await askConfirm({
       title: "Restore default settings?",
-      description: `This will reset: ${changedSettingLabels.join(", ")}.`,
+      description: `This will reset ${changedSettingLabels.join(", ")}. ${scope}`,
       confirm: "Restore defaults",
       tone: "destructive",
     });
@@ -284,7 +299,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       fontSizeTerminal: DEFAULT_UNIFIED_SETTINGS.fontSizeTerminal,
     });
     onRestored?.();
-  }, [changedSettingLabels, onRestored, setAppearanceMode, updateSettings]);
+  }, [changedSettingLabels, onRestored, setAppearanceMode, target, updateSettings]);
 
   return {
     changedSettingLabels,
@@ -295,9 +310,11 @@ export function useSettingsRestore(onRestored?: () => void) {
 function BackgroundActivityAdvancedDialog({
   settings,
   updateSettings,
+  name,
   open,
   onOpenChange,
 }: {
+  readonly name: string | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 } & ReturnType<typeof useSettingsForTarget>) {
@@ -312,9 +329,7 @@ function BackgroundActivityAdvancedDialog({
       <DialogPopup className="max-w-xl">
         <DialogHeader>
           <DialogTitle>Check in the background</DialogTitle>
-          <DialogDescription>
-            How often the Mate you last opened refreshes what it shows.
-          </DialogDescription>
+          <DialogDescription>How often {name} refreshes what it shows.</DialogDescription>
         </DialogHeader>
         <DialogPanel>
           <Card className="overflow-hidden">
@@ -1224,15 +1239,17 @@ function ServerSettingsRow({
 }: ComponentProps<typeof SettingsRow> & {
   readonly target: ReturnType<typeof generalSettingsTarget>;
 }) {
-  return target === null ? (
+  return target.refusal === null ? (
     <SettingsRow
       {...row}
-      description="No Mate available to edit"
-      control={null}
-      resetAction={null}
+      title={
+        <>
+          {row.title} ({target.name})
+        </>
+      }
     />
   ) : (
-    <SettingsRow {...row} />
+    <SettingsRow {...row} description={target.refusal} control={null} resetAction={null} />
   );
 }
 
@@ -1426,6 +1443,7 @@ export function GeneralSettingsPanel() {
                 value={resolvedBackgroundActivity.profile}
               />
               <BackgroundActivityAdvancedDialog
+                name={target.name}
                 settings={settings}
                 updateSettings={updateSettings}
                 open={backgroundActivityDialogOpen}
