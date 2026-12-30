@@ -114,10 +114,14 @@ export const cancelIdle = (b: StepBuilder): void => {
   }
 };
 
+export const mayKeepBusySession = (reason: SessionCloseReason): boolean =>
+  reason === "idle" || reason === "tools";
+
 /** Asks the session to close; nothing goes into it until it has. */
 export const closeSession = (b: StepBuilder, reason: SessionCloseReason): void => {
-  const session = b.state.session;
-  if (session === null || b.state.closing !== null) return;
+  const { session, closing } = b.state;
+  if (session === null) return;
+  if (closing !== null && !(reason === "signed-out" && mayKeepBusySession(closing.reason))) return;
   const effect = b.effect("session.close", session.id, session.closeAttempts + 1, null, {
     sessionId: session.id,
     reason,

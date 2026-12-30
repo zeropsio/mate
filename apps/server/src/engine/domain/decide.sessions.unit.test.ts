@@ -137,6 +137,24 @@ it("ED-WRITINGNOT: Writing starts nothing in a conversation that never ran, is a
 
 const replaceTools = { _tag: "ReplaceTools" } as const;
 
+// witness: apps/server/src/engine/domain/decide.sessions.ts | reason === "signed-out" && mayKeepBusySession(closing.reason) → reason === "signed-out" && closing.reason === "tools"
+it("ED-SIGNOUTBUSY: Signing out closes a busy session even when an idle or tools check keeps it", () => {
+  const signOut = { _tag: "CloseSession", reason: "signed-out" } as const;
+  for (const check of [fired("session-idle", "s1", T0 + SESSION_IDLE_MS), replaceTools]) {
+    const asked = play([...running, turnEnded, check, signOut]);
+    expect(asked.effects).toMatchObject([
+      { kind: "session.close", payload: { sessionId: "s1", reason: "signed-out" } },
+    ]);
+    const kept = play(
+      [signOut, settled("s1", "session.close", { kind: "ok", value: { kept: true } })],
+      asked.state,
+    );
+    expect(kept.state.closing?.effectId).toBe(asked.effects[0]!.effectId);
+    const closed = play([settled("s1", "session.close", { kind: "ok" }, 2)], kept.state);
+    expect(closed.state.session).toBeNull();
+  }
+});
+
 // witness: apps/server/src/engine/domain/decide.sessions.ts | if (b.state.queue.length > 0 || b.state.activeRunId !== null) return; → if (b.state.queue.length > 0) return;
 it("ED-TOOLS: Replaced tools close a session at rest at once and a busy one only after its turn ends, never under it", () => {
   const atRest = play([...running, turnEnded, replaceTools]);

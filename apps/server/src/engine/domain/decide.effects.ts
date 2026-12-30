@@ -16,7 +16,13 @@ import type {
 
 import { activeRun, type ConversationState, type RunRecord } from "./state.ts";
 import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
-import { armIdle, closeSession, PREPARED_IDLE_MS, sessionClosed } from "./decide.sessions.ts";
+import {
+  armIdle,
+  closeSession,
+  mayKeepBusySession,
+  PREPARED_IDLE_MS,
+  sessionClosed,
+} from "./decide.sessions.ts";
 import { asleep, asleepEnd } from "./decide.asleep.ts";
 import { reopenCarried } from "./decide.carried.ts";
 import { openSteer, reportsPickup, runOfSteer, waitsInTurn } from "./decide.queue.ts";
@@ -356,7 +362,7 @@ const sessionCloseSettled = (
 ): void => {
   if (closing === null) return admitNext(b);
   const kept =
-    (closing.reason === "idle" || closing.reason === "tools") &&
+    mayKeepBusySession(closing.reason) &&
     outcome.kind === "ok" &&
     typeof outcome.value === "object" &&
     outcome.value !== null &&
