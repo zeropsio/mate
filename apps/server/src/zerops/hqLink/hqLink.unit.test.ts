@@ -41,12 +41,16 @@ import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 import * as Random from "effect/Random";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { sqliteWithEngineTables } from "../../engine/testing/fixtures.ts";
+import { makeRecords } from "../../engine/wire/records.ts";
+import { beginLoaderAttempt, commitUpdateCandidate } from "../../update/UpdateCandidate.ts";
 import { inertMateEngine } from "../../engine/testing/inertEngine.ts";
 import { ProcessRunner } from "../../processRunner.ts";
 import { makeDraftMerged } from "../draftMerged.ts";
@@ -58,7 +62,13 @@ import inventoryFixture from "../hqInventory/inventory.fixture.json" with { type
 import { make as makeZeropsCli, type ZcpInventory } from "../ZeropsCli.ts";
 import type { TaskLink } from "../ZeropsTasks.ts";
 import type { UsageLane, UsageLink } from "../../usage/UsageLink.ts";
-import { hqKeyOf, type LinkSocket, lookupIpv6, makeZeropsHqLink } from "../ZeropsHqLink.ts";
+import {
+  hqKeyOf,
+  type LinkSocket,
+  lookupIpv6,
+  makeZeropsHqLink,
+  readLinkStore,
+} from "../ZeropsHqLink.ts";
 import { type LinkValues, memoryLinkValues } from "../ZeropsLinkValues.ts";
 import {
   type AttentionEvent,
@@ -289,6 +299,7 @@ const rig = (
     /** The down values the Mate kept, shared across rigs that stand for one Mate's restarts. */
     readonly values?: LinkValues;
     readonly run?: string;
+    readonly store?: string | undefined;
     readonly signIns?: Parameters<typeof makeZeropsHqLink>[0]["signIns"];
     readonly signInAttempts?: Parameters<typeof makeZeropsHqLink>[0]["signInAttempts"];
     readonly mateState?: Parameters<typeof makeZeropsHqLink>[0]["mateState"];
@@ -379,6 +390,7 @@ const rig = (
         : { observeCredential: options.observeCredential }),
       values,
       run: options.run ?? RUN,
+      store: options.store,
       ...(options.signIns === undefined ? {} : { signIns: options.signIns }),
       ...(options.signInAttempts === undefined ? {} : { signInAttempts: options.signInAttempts }),
       ...(options.mateState === undefined ? {} : { mateState: options.mateState }),
@@ -421,6 +433,100 @@ const linked = (sockets: ReadonlyArray<FakeSocket>, index: number) =>
     yield* TestClock.adjust(Duration.zero);
     return socket;
   });
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | ...(options.store === undefined ? {} : { store: options.store }), → ...{},
+it.effect("HL-STORE: The first committed hello names the engine store that holds the message", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`INSERT INTO engine_work_message VALUES ('ask', '{}')`;
+    const { sockets } = yield* rig({ store: yield* readLinkStore });
+    const origin = yield* (yield* makeRecords).origin;
+    expect((yield* opened(sockets, 0)).sent[0]).toEqual({ ...hello("zk-1"), store: origin });
+  }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | ...(options.store === undefined ? {} : { store: options.store }), → ...(options.store === undefined || admitted !== undefined ? {} : { store: options.store }),
+it.effect(
+  "HL-STORE-REDIAL: A redial keeps the store read before the first dial even if the origin becomes unreadable",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* readLinkStore;
+      const { sockets } = yield* rig({ store });
+      const first = yield* linked(sockets, 0);
+      yield* sql`DROP TABLE engine_origin`;
+      first.closeWith(1012);
+      const next = yield* opened(sockets, 1);
+      expect(next.sent[0]).toHaveProperty("store", store);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | const run = options.run; → const run = options.store ?? options.run;
+it.effect("HL-STORE-RUN: A new run on the same database keeps its store name", () =>
+  Effect.gen(function* () {
+    const origin = yield* (yield* makeRecords).origin;
+    for (const run of [RUN, "run-2"]) {
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const { sockets } = yield* rig({ run, store: yield* readLinkStore });
+          expect((yield* opened(sockets, 0)).sent[0]).toMatchObject({ run, store: origin });
+        }),
+      );
+    }
+  }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | return isLinkStore(origin) ? origin : undefined; → return isLinkStore(origin) ? origin : "0000000000000000";
+it.effect(
+  "HL-STORE-UNKNOWN: An empty, malformed or unreadable origin leaves the hello without a store and the link opens",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const check = Effect.gen(function* () {
+        const { sockets, link } = yield* rig({ store: yield* readLinkStore });
+        const socket = yield* linked(sockets, 0);
+        expect(socket.sent[0]).toEqual(hello("zk-1"));
+        expect(yield* link.standing).toMatchObject({ kind: "linked" });
+      }).pipe(Effect.scoped);
+      for (const value of [
+        "",
+        "none",
+        "ABCDEF0123456789",
+        "0123456789abcde",
+        "0123456789abcdef0",
+        "0123456789abcdeg",
+      ]) {
+        yield* sql`UPDATE engine_origin SET origin = ${value}`;
+        yield* check;
+      }
+      yield* sql`DELETE FROM engine_origin`;
+      yield* check;
+      yield* sql`DROP TABLE engine_origin`;
+      yield* check;
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | yield* awaitUpdateCommitted; → yield* Effect.void;
+it.effect(
+  "HL-STORE-CANDIDATE: A candidate with the database open waits for commitment before its first dial",
+  () =>
+    Effect.gen(function* () {
+      beginLoaderAttempt({
+        id: "12.ab12cd34.a",
+        kind: "candidate",
+        slot: "a",
+        watchdogFd: undefined,
+        statePath: undefined,
+      });
+      const store = yield* readLinkStore;
+      const { sockets } = yield* rig({ store });
+      yield* TestClock.adjust(Duration.zero);
+      const before = sockets.length;
+      commitUpdateCandidate(0);
+      expect(before).toBe(0);
+      expect((yield* opened(sockets, 0)).sent[0]).toHaveProperty("store", store);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
 
 const ZCP_READ_AT = "2026-11-29T08:00:00Z";
 const NEXT_ZCP_READ_AT = "2026-11-29T08:00:01Z";
@@ -3686,6 +3792,7 @@ it.effect(
       const { sockets } = yield* rig({
         overview: () => summary,
         operator: () => operator!,
+        store: "3a69b0c41f762d85",
         run: "3f9b2c1e-7a4d-4e8f-9b6a-2d1c0e5f4a3b",
       });
       const socket = yield* linked(sockets, 0);

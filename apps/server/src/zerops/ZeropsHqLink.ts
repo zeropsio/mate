@@ -110,6 +110,7 @@ import {
   LinkUsageSender,
   type UpValueKind,
   KeyLinkUp,
+  LinkStore,
   type KeyNotAdmitted,
   type HqMateState,
   KEY_UNRESOLVED,
@@ -172,6 +173,7 @@ import {
 } from "./hqOverview/mateOverviewFeed.ts";
 import { emptySummaryOutbox, summaryFrameOf } from "./hqOverview/summaryOutbox.ts";
 import { hasSetupMarker, readServiceVariableKeys } from "./zeropsSetupMarker.ts";
+import { makeRecords } from "../engine/wire/records.ts";
 import { MateEngine, unkeptRefusal } from "../engine/MateEngine.ts";
 import { chatsSource, inventoryWritersOf } from "./engineOverview.ts";
 import { composeInventory, type InventoryWriters } from "./hqInventory/composeInventory.ts";
@@ -364,6 +366,14 @@ interface InventorySource {
   readonly changes: Stream.Stream<"refresh" | "writers" | "settled">;
 }
 
+const isLinkStore = Schema.is(LinkStore);
+
+export const readLinkStore = Effect.gen(function* () {
+  const records = yield* makeRecords;
+  const origin = yield* records.origin.pipe(Effect.orElseSucceed(() => undefined));
+  return isLinkStore(origin) ? origin : undefined;
+});
+
 interface ZeropsHqLinkOptions {
   readonly closeForBrowser?: Effect.Effect<void>;
   /** Where the update drain asks HQ's policy: this link installs its ask from its welcome. */
@@ -425,6 +435,7 @@ interface ZeropsHqLinkOptions {
   readonly values?: Pick<LinkValues, "acked" | "holdOwner" | "holdChief" | "held">;
   /** This server run, one per process, named in every hello. */
   readonly run: string;
+  readonly store?: string | undefined;
   /** The sign-ins this server watched, each a `signed-in` delivery (`ZeropsSignIns`). */
   readonly signIns?: Pick<SignInStore, "lastSigners" | "signedAt" | "changes">;
   /** The attempts at a sign-in that ended, each a `sign-in-ended` delivery until HQ acknowledges it. */
@@ -1065,6 +1076,7 @@ export const makeZeropsHqLink = (
         serviceId: options.serviceId,
         origin,
         run,
+        ...(options.store === undefined ? {} : { store: options.store }),
         acked,
         ...(Option.isSome(observeFingerprint)
           ? { observeFingerprint: observeFingerprint.value }
@@ -2074,6 +2086,7 @@ export const layer = (
       // flip among them) are never read.
       const attention = yield* ZeropsMateAttention;
       const engine = yield* MateEngine;
+      const store = yield* readLinkStore;
       const cli = yield* ZeropsCli;
       const chats = chatsSource(
         engine,
@@ -2234,6 +2247,7 @@ export const layer = (
         // HQ's `owner` value is where the Mate learns whose it is: the one source behind `ZeropsMateOwner`.
         owner: owner.named,
         values: linkValues,
+        store,
         run: yield* secureRandom.uuidV4().pipe(Effect.orDie),
         deliveryId: secureRandom.uuidV4().pipe(Effect.orDie),
         signIns,

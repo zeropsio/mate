@@ -1042,6 +1042,8 @@ export const LinkCommandResultUp = Schema.Union([
 ]);
 export type LinkCommandResultUp = typeof LinkCommandResultUp.Type;
 
+export const LinkStore = Schema.String.check(Schema.isPattern(/^[0-9a-f]{16}$/u));
+
 export const KeyLinkUp = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("hello"),
@@ -1051,6 +1053,7 @@ export const KeyLinkUp = Schema.Union([
     origin: Schema.String.check(Schema.isMinLength(1)),
     /** The Mate server's run: one per server process; HQ's `acked` names what it holds of it. */
     run: LinkRun,
+    store: Schema.optionalKey(LinkStore),
     /** The version of each down value the Mate holds (`DownValueKind`). */
     acked: LinkVersions,
     /** What the Observe credential the Mate holds is, never its secret: HQ mints none while it names a live one. */

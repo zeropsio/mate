@@ -7,7 +7,12 @@ import * as NodeSqlite from "node:sqlite";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
 
+import { ENGINE_MIGRATIONS_TABLE, KNOWN_ENGINE_MIGRATION_ID } from "../engine/store/migrations.ts";
+import { engineDatabase } from "../engine/testing/fixtures.ts";
+import { makeRecords } from "../engine/wire/records.ts";
+import { beginLoaderAttempt } from "../update/UpdateCandidate.ts";
 import { databaseStep, prepareDatabaseForMigrations } from "./mateUpdateDatabase.ts";
 
 const known = { main: 66, engine: 14 };
@@ -142,4 +147,77 @@ it.effect(
         "state.sqlite.snapshot-60-0",
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+const engineFile = Effect.gen(function* () {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mate-engine-"));
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => NodeFS.rmSync(root, { recursive: true, force: true })),
+  );
+  return NodePath.join(root, "state.sqlite");
+});
+
+// witness: apps/server/src/zerops/mateUpdateDatabase.ts | yield* fs.rename(snapshotFile(step.from), dbPath); → yield* fs.remove(snapshotFile(step.from));
+it.effect(
+  "RH-STORE-RESTORE: An abandoned update restores the engine origin and its work together",
+  () =>
+    Effect.gen(function* () {
+      const file = yield* engineFile;
+      const tables = { main: "main_chain", engine: ENGINE_MIGRATIONS_TABLE };
+      const engine = KNOWN_ENGINE_MIGRATION_ID;
+      const origin = yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`CREATE TABLE main_chain (migration_id INTEGER)`;
+        yield* sql`INSERT INTO main_chain VALUES (1)`;
+        yield* sql`INSERT INTO engine_work_message VALUES ('ask', '{}')`;
+        return yield* (yield* makeRecords).origin;
+      }).pipe(Effect.provide(engineDatabase(file)));
+      const statePath = file + ".json";
+      const attempt = { id: "7.ab12cd34.b", slot: "b", watchdogFd: undefined, statePath };
+      beginLoaderAttempt({ ...attempt, kind: "candidate" });
+      yield* prepareDatabaseForMigrations(file, { main: 2, engine }, tables);
+      const db = new NodeSqlite.DatabaseSync(file);
+      db.exec(
+        "INSERT INTO main_chain VALUES (2); DELETE FROM engine_work_message; DELETE FROM engine_origin",
+      );
+      db.close();
+      NodeFS.writeFileSync(
+        statePath,
+        JSON.stringify({
+          schema: 1,
+          phase: "starting",
+          zcpGeneration: 1,
+          policy: "auto",
+          enabled: true,
+          abandoned: { attempt: attempt.id },
+        }),
+      );
+      beginLoaderAttempt({ ...attempt, id: "8.ab12cd34.a", slot: "a", kind: "committed" });
+      yield* prepareDatabaseForMigrations(file, { main: 1, engine }, tables);
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        expect(yield* (yield* makeRecords).origin).toBe(origin);
+        expect(yield* sql`SELECT message_id FROM engine_work_message`).toEqual([
+          { message_id: "ask" },
+        ]);
+      }).pipe(Effect.provide(engineDatabase(file)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/engine/store/Migrations/0007_EngineWire.ts | lower(hex(randomblob(8))) → '0000000000000000'
+it.effect(
+  "RH-STORE-FRESH: Each fresh migrated file has its own origin before its first message",
+  () =>
+    Effect.gen(function* () {
+      const fresh = Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        expect(yield* sql`SELECT message_id FROM engine_work_message`).toEqual([]);
+        const origin = yield* (yield* makeRecords).origin;
+        expect(origin).toMatch(/^[a-f0-9]{16}$/u);
+        return origin;
+      });
+      const first = yield* fresh.pipe(Effect.provide(engineDatabase(yield* engineFile)));
+      const second = yield* fresh.pipe(Effect.provide(engineDatabase(yield* engineFile)));
+      expect(second).not.toBe(first);
+    }),
 );
