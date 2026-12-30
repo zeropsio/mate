@@ -502,6 +502,32 @@ it("HO26: A turn due at a run's end, the agent's word on a value the person answ
   }
 });
 
+// witness: apps/server/src/engine/read/conversationRow.ts | ${mateMessageVerb(from)} → answered
+it.effect(
+  "HO-NOANSWER: The conversation subject and overview title say when the sender did not answer",
+  () =>
+    Effect.gen(function* () {
+      const from = { projectId: "p", projectName: "", mateName: "Sender" };
+      for (const [end, verb, text] of [
+        ["declined", "did not answer", "The sender was removed before it could answer."],
+        ["answered", "answered", "The work is ready."],
+      ] as const) {
+        const latestAsk = {
+          text,
+          at: T("2026-10-07T10:05:00.000Z"),
+          mateMessage: { id: "reply", kind: "answer", inReplyTo: "ask", from, end },
+        } as const;
+        const chats = chatsSource(liveEngine([view({ latestAsk })]), Effect.succeed(source));
+        const { conversations, threads } = yield* chats.current;
+        const title = `Sender ${verb}: ${text}`;
+        assert.deepStrictEqual(
+          [conversations[0]?.subject, threads[0]?.shell.title],
+          [title, title],
+        );
+      }
+    }),
+);
+
 // witness: apps/server/src/zerops/engineOverview.ts | if (view.archived || view.agent?.profile.kind === "crewmate") { → if (view.agent?.profile.kind === "crewmate") {
 it.effect(
   "HO27: In mate mode the chats carry the engine's own rows of the person's conversations at the Mate's revision, an archived or a crewmate's conversation left out, and the engine's newest protocol",

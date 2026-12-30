@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vite-plus/test";
-import { conversationAsked, seesMessage } from "../appShell/bell.logic";
+import { conversationAsked, openMessage, seesMessage } from "../appShell/bell.logic";
 import { hearWorker } from "../appShell/notificationPress";
 import { coverConversation, hidesConversation, mayFold } from "./inFront";
 
@@ -34,6 +34,21 @@ it("CDS-PANELCOVER: A sheet or a maximized panel hides the conversation at any w
   for (const [surface, mobile, maximized, hidden] of table) {
     expect(hidesConversation(surface, mobile, maximized)).toBe(hidden);
   }
+});
+
+// witness: apps/web/src/zerops/inFront.ts | reveal && useInFront.subscribe(reveal) → reveal
+it("CDS-PANELPRESS: Pressing a notification reveals the open conversation only while the panel covers it", () => {
+  const path = "/org/o/env/talk";
+  const maximize: (restore: () => void) => () => void = coverConversation;
+  const restored: string[] = [];
+  const uncover = maximize(() => restored.push("terminal"));
+  const press = () => {
+    hearWorker({ data: openMessage(path), ports: [] }, () => {});
+    return restored.splice(0);
+  };
+  const covered = press();
+  uncover();
+  expect([covered, press()]).toEqual([["terminal"], []]);
 });
 
 // witness: apps/web/src/zerops/inFront.ts | covers === 0 && → covers >= 0 &&

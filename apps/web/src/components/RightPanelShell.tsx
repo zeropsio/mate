@@ -114,6 +114,7 @@ export function usePanelAlone(): boolean {
 export function PreviewPanelShell(props: {
   mode: PreviewPanelMode;
   maximized?: boolean;
+  onRevealConversation?: (() => void) | undefined;
   /** The panel takes the row and its sibling stands at its own width beside it (a design). */
   wide?: boolean;
   /**
@@ -164,7 +165,12 @@ export function PreviewPanelShell(props: {
     props.aloneWhereNarrow === true &&
     rowWidth !== undefined &&
     !designFitsBeside(rowWidth);
-  useCoversConversation(isInline && !props.aside, "inline", props.maximized || alone);
+  useCoversConversation(
+    isInline && !props.aside,
+    "inline",
+    props.maximized || alone,
+    props.onRevealConversation,
+  );
   usePanelSpread(
     hostRef,
     isInline && props.maximized === true,

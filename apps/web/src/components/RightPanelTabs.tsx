@@ -82,6 +82,7 @@ import { Text } from "~/components/ui/text";
 interface RightPanelTabsProps {
   mode: PreviewPanelMode;
   maximized?: boolean;
+  onRevealConversation?: (() => void) | undefined;
   /** Forwarded to PreviewPanelShell: it takes the row, the conversation at its own width beside it. */
   wide?: boolean;
   /** Forwarded to PreviewPanelShell so this surface persists its own width. */
@@ -1011,6 +1012,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
   return (
     <PreviewPanelShell
       mode={props.mode}
+      onRevealConversation={props.onRevealConversation}
       {...(props.maximized !== undefined ? { maximized: props.maximized } : {})}
       {...(props.wide === true ? { wide: true } : {})}
       {...(props.widthStorageKey !== undefined ? { widthStorageKey: props.widthStorageKey } : {})}

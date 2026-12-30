@@ -3326,7 +3326,7 @@ function ConversationView(props: ChatViewProps) {
   );
   // An ask the canvas writes is seen landing: while its design has the whole row, the conversation
   // comes back, or takes it, before the message box is focused.
-  const designAsks = useCallback(() => {
+  const revealConversation = useCallback(() => {
     // The sheet covers the conversation whole: it steps off, as for a helper's ask, and the
     // panel's toggle brings the design back as it was.
     if (shouldUseRightPanelSheet) flushSync(closePreviewPanel);
@@ -5934,7 +5934,7 @@ function ConversationView(props: ChatViewProps) {
                     mate={pageMateName}
                     // Said on the tab only where the banner over the composer is out of sight.
                     mateAway={rightPanelMaximized || sheetWide ? mateAwayLine : null}
-                    onAsks={designAsks}
+                    onAsks={revealConversation}
                     working={isWorking}
                     writable={reach.operate}
                     path={"path" in activeRightPanelSurface ? activeRightPanelSurface.path : null}
@@ -6046,6 +6046,7 @@ function ConversationView(props: ChatViewProps) {
         maximized={rightPanelMaximized}
         wide={designShown}
         aside={panelAside}
+        onRevealConversation={revealConversation}
         surfaces={rightPanelState.surfaces}
         activeSurfaceId={activeRightPanelSurface?.id ?? null}
         pendingSurfaceIds={pendingFileSurfaceIds}

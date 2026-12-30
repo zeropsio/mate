@@ -23,9 +23,11 @@ export const askInFront = () => useInFront.setState(({ asks }) => ({ asks: asks 
 let covers = 0;
 
 /** Something lies over the conversation until the returned way back is taken. */
-export function coverConversation(): () => void {
+export function coverConversation(reveal?: () => void): () => void {
   covers += 1;
+  const unsubscribe = reveal && useInFront.subscribe(reveal);
   return () => {
+    unsubscribe?.();
     covers -= 1;
   };
 }
@@ -40,9 +42,10 @@ export function useCoversConversation(
   open: boolean,
   surface: Surface = "menu",
   maximized = false,
+  reveal?: () => void,
 ): void {
   const hides = hidesConversation(surface, useIsMobile(), maximized) && open;
-  useLayoutEffect(() => (hides ? coverConversation() : undefined), [hides]);
+  useLayoutEffect(() => (hides ? coverConversation(reveal) : undefined), [hides, reveal]);
 }
 
 /** Whether this page shows the conversation, `<environment>/<thread>`, with nothing over it. */
