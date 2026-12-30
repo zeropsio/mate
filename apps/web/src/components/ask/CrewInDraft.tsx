@@ -102,6 +102,7 @@ export function CrewTellField({
   return (
     <>
       <CrewTell
+        draftScope={read.crew.draftScope}
         draftState={draftState}
         lead={crew.lead?.id ?? ""}
         name={crew.lead?.name ?? crew.name}

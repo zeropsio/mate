@@ -2,8 +2,10 @@ import { useState } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vite-plus/test";
 
+import { FRAME, run } from "~/design/crew-task.fixtures";
+import { stillCrew } from "~/components/ask/__fixtures__/crewTask";
 import type { CrewCardActions, CrewCardReply } from "~/components/ask/crewOnCard.logic";
-import { CrewReplyField, CrewTell, useReplyDraft } from "~/components/ask/CrewWorker";
+import { CrewPresses, CrewReplyField, CrewTell, useReplyDraft } from "~/components/ask/CrewWorker";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -66,6 +68,76 @@ it("AK-ANSWERKEPT: An answer typed to a crewmate stays in its field after it is 
   const sent = field.stands();
   field.taken();
   expect([sent.words, field.stands().words]).toEqual(["Use the blue one", ""]);
+});
+
+// witness: apps/web/src/components/ask/CrewWorker.tsx | draftScope={crew.draftScope} → draftScope={undefined}
+it("AK-REPLYRETURN: Reopening a crew question restores its own unsent words until the answer is accepted or erased; breaks: closing the sheet or list loses the reply or shows it on another question", () => {
+  let taken: (() => void) | undefined;
+  const actions: CrewCardActions = {
+    onPress: () => {},
+    onReply: (_reply, _text, accept) => {
+      taken = accept;
+    },
+    onMenu: () => {},
+    onPiece: () => {},
+    faces: FRAME.faces,
+  };
+  const open = (crewId: string, question: string) => {
+    const input = run("question");
+    const snapshot = input.crew!;
+    const card = {
+      ...input,
+      environmentId: "env",
+      crew: {
+        ...snapshot,
+        crewId,
+        attention: snapshot.attention.map((row) =>
+          crewId === "older" ? { ...row, at: question } : { ...row, replyKey: question },
+        ),
+      },
+    };
+    const crew = stillCrew({ run: card }, FRAME)!;
+    let drawn!: ReactTestRenderer;
+    act(() => {
+      drawn = create(<CrewPresses actions={actions} crew={crew} />);
+    });
+    const field = () => drawn.root.findByType("input").props;
+    return {
+      words: String(field().value),
+      type: (value: string) =>
+        act(() => {
+          const typed = { value };
+          field().onChange({ target: typed, currentTarget: typed, nativeEvent: {} });
+        }),
+      send: () =>
+        act(() => drawn.root.findByType("form").props.onSubmit({ preventDefault: () => {} })),
+      close: () => act(() => drawn.unmount()),
+    };
+  };
+  const drafts = [
+    ["one", "first", "Keep it"],
+    ["two", "first", "Replace it"],
+    ["one", "second", "Wait"],
+    ["older", "2026-09-27T09:55:00.000Z", "First"],
+    ["older", "2026-09-27T09:56:00.000Z", "Next"],
+  ] as const;
+  for (const [crew, key, words] of drafts) {
+    const field = open(crew, key);
+    expect(field.words).toBe("");
+    field.type(words);
+    field.close();
+  }
+  for (const [crew, key, words] of drafts) {
+    const field = open(crew, key);
+    expect(field.words).toBe(words);
+    if (key === "first") field.send();
+    else field.type("");
+    field.close();
+    if (key === "first") act(() => taken?.());
+    const cleared = open(crew, key);
+    expect(cleared.words).toBe("");
+    cleared.close();
+  }
 });
 
 // witness: apps/web/src/components/ask/CrewWorker.tsx | onReply(sent, text, () => { → (onDone(), onReply)(sent, text, () => {

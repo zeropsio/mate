@@ -328,17 +328,18 @@ export function replyUnderPress(
   };
 }
 
+export const replyIdentity = (reply: CrewCardReply) =>
+  JSON.stringify([reply.kind, reply.handle, reply.taskId, reply.replyKey, reply.questionAt]);
+
 /** Both answer the one question, or tell the one lead. */
 export const sameReply = (one: CrewCardReply, other: CrewCardReply): boolean =>
-  one.kind === other.kind &&
-  one.handle === other.handle &&
-  one.taskId === other.taskId &&
-  one.replyKey === other.replyKey;
+  replyIdentity(one) === replyIdentity(other);
 
 /** What the reader writes on the card: a crewmate's question answered, or its lead told. */
 export interface CrewCardReply {
   /** What it answers (`CrewAttention.replyKey`); a Mate on an older version sends none. */
   readonly replyKey?: string | undefined;
+  readonly questionAt?: string;
   /** `answer` a question's reply; `tell` words for a lead that stopped short. */
   readonly kind: "answer" | "tell";
   readonly handle: string;
@@ -388,6 +389,7 @@ export type CrewLineEnd =
 
 /** The crew as a task's lifecycle card draws it. */
 export interface CrewOnCard {
+  readonly draftScope?: string | undefined;
   readonly name: string;
   /** Nobody has the task yet: no stop of its path is lit. */
   readonly offered: boolean;
@@ -1033,6 +1035,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   const idle = run.phase === "unavailable" || run.phase === "elsewhere";
   const drawn: CrewOnCard = {
     ...base(name),
+    draftScope: run.draftScope,
     // A start that was refused, or that no crew can take, left the task with nobody: no stop is
     // lit until it starts.
     offered: run.phase === "refused" || idle,
@@ -1146,6 +1149,9 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
         : {
             kind: "answer",
             ...run.reply,
+            ...(run.reply.replyKey === undefined && run.questionAt !== undefined
+              ? { questionAt: run.questionAt }
+              : {}),
             placeholder:
               run.reply.choices.length === 0 ? CREW_PROCESS_WORDS.answerField : "Something else…",
           },

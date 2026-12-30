@@ -59,6 +59,24 @@ const surfaces = (card: Parameters<typeof stillCrew>[0]) => {
   };
 };
 
+// witness: apps/web/src/components/ask/CrewWorker.tsx | crew.reply?.kind === "answer" → crew.reply?.kind === "tell"
+it("AK-QUESTIONEMPHASIS: A crew card renders emphasis in the question and keeps its action heading plain; breaks: the reader sees Markdown punctuation around the words to decide on", () => {
+  const crew = stillCrew({ run: run("choice") }, FRAME)!;
+  const notice = { ...crew.notice!, words: "**Answer**", about: "Keep **the old copy**?" };
+  const html = renderToStaticMarkup(
+    <Popover>
+      <CrewAtTask
+        actions={actions}
+        crew={{ ...crew, notice }}
+        refused={null}
+        task={{ mark: null, title: FRAME.task, onOpen: () => {} }}
+      />
+    </Popover>,
+  );
+  expect(html).toContain("**Answer**");
+  expect(html).toContain("Keep <strong>the old copy</strong>?");
+});
+
 // witness: apps/web/src/components/ask/CrewChangeSheet.tsx |           {pressRefused(refused)} →           {null}
 it("AK-SHEETREFUSAL: A press on a crew the Mate refused says why once on the crew's sheet and on its list in the Mate's bar, under the answer's field where the crew asks; breaks: an answer to an earlier question is refused there in silence and the reader presses again", () => {
   const asks = surfaces({ run: run("choice") });

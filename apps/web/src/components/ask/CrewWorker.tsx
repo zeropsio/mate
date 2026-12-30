@@ -14,9 +14,12 @@ import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerop
 import { CREW_TASK_WORDS, CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { ChevronDownIcon } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, type SetStateAction, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import { create } from "zustand";
 
 import { cn } from "~/lib/utils";
+import { onAccountLifetimeClose } from "~/zerops/accountLifetime";
 import { AnimatedHeight } from "../AnimatedHeight";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
 import { Button, InlineButton } from "../ui/button";
@@ -35,6 +38,7 @@ import {
   type CrewCardPress,
   type CrewCardReply,
   type CrewPressUnderWay,
+  replyIdentity,
   sameReply,
   replyUnderPress,
   type CrewOnCard,
@@ -456,12 +460,52 @@ export function CrewPressButton({
   );
 }
 
-/**
- * The words being written and what they were begun on. The surface around the field holds them, so
- * they stay when the question goes and another comes.
- */
-export const useReplyDraft = () =>
-  useState<{ readonly reply: CrewCardReply; readonly text: string } | null>(null);
+type ReplyDraft = { readonly reply: CrewCardReply; readonly text: string };
+
+const useDrafts = create<{ drafts: ReadonlyMap<string, ReplyDraft> }>(() => ({
+  drafts: new Map(),
+}));
+
+onAccountLifetimeClose(() => {
+  useDrafts.setState({ drafts: new Map() });
+});
+
+const draftKey = (scope: string, reply: CrewCardReply) => `${scope}:${replyIdentity(reply)}`;
+
+export const useReplyDraft = () => ({
+  local: useState<ReplyDraft | null>(null),
+  pinned: useState<{ readonly scope: string; readonly key: string } | null>(null),
+});
+
+function useFieldDraft(
+  state: ReturnType<typeof useReplyDraft>,
+  scope: string | undefined,
+  reply: CrewCardReply,
+) {
+  const [pinned, pin] = state.pinned;
+  const draft = useDrafts(({ drafts }) => {
+    if (scope === undefined) return null;
+    const begun = pinned?.scope === scope ? drafts.get(pinned.key) : undefined;
+    return begun ?? drafts.get(draftKey(scope, reply)) ?? null;
+  });
+  const [local, setLocal] = state.local;
+  const setDraft = (change: SetStateAction<ReplyDraft | null>, target = draft?.reply ?? reply) => {
+    if (scope === undefined) return setLocal(change);
+    const editing = typeof change !== "function";
+    const key = draftKey(scope, editing && change !== null ? change.reply : target);
+    useDrafts.setState(({ drafts }) => {
+      const current = drafts.get(key) ?? null;
+      const next = editing ? change : change(current);
+      if (next === current) return { drafts };
+      const updated = new Map(drafts);
+      if (next === null) updated.delete(key);
+      else updated.set(key, next);
+      return { drafts: updated };
+    });
+    if (editing) pin(change === null ? null : { scope, key });
+  };
+  return [scope === undefined ? local : draft, setDraft] as const;
+}
 
 /**
  * What the reader writes on the card, as every Mate's question card takes it: a press per choice
@@ -471,13 +515,15 @@ export function CrewReplyField({
   reply,
   onReply,
   draftState,
+  draftScope,
 }: {
+  readonly draftScope?: string | undefined;
   readonly draftState?: ReturnType<typeof useReplyDraft> | undefined;
   readonly reply: CrewCardReply;
   readonly onReply: CrewCardActions["onReply"];
 }) {
   const local = useReplyDraft();
-  const [draft, setDraft] = draftState ?? local;
+  const [draft, setDraft] = useFieldDraft(draftState ?? local, draftScope, reply);
   const text = draft?.text ?? "";
   const answer = text.trim();
   // The whole field is selected: what comes over it is a new answer, to the question shown now.
@@ -502,8 +548,9 @@ export function CrewReplyField({
           onClick={() =>
             onReply(reply, choice, () =>
               // Words begun on another question are not this answer's: they stay.
-              setDraft((current) =>
-                current !== null && sameReply(current.reply, reply) ? null : current,
+              setDraft(
+                (current) => (current !== null && sameReply(current.reply, reply) ? null : current),
+                reply,
               ),
             )
           }
@@ -568,10 +615,12 @@ export function CrewTell({
   pressing,
   onReply,
   onDone,
+  draftScope,
   draftState,
 }: {
   /** The lead's handle; `name` is what the field calls it, the crew's own name without a lead. */
   readonly lead: string;
+  readonly draftScope?: string | undefined;
   readonly name: string;
   readonly pressing: CrewPressUnderWay | null;
   readonly onReply: CrewCardActions["onReply"];
@@ -587,6 +636,7 @@ export function CrewTell({
   };
   return (
     <CrewReplyField
+      draftScope={draftScope}
       draftState={draftState}
       onReply={(sent, text, taken) =>
         onReply(sent, text, () => {
@@ -627,7 +677,12 @@ export function CrewPresses({
   return (
     <div className="grid min-w-0 gap-2.5" data-crew-presses="">
       {crew.reply === null ? null : (
-        <CrewReplyField draftState={draftState} onReply={actions.onReply} reply={crew.reply} />
+        <CrewReplyField
+          draftScope={crew.draftScope}
+          draftState={draftState}
+          onReply={actions.onReply}
+          reply={crew.reply}
+        />
       )}
       {/* Several stopped pieces: each says why on its own row, its press beside it, under it on a phone. */}
       {told.length === 0 ? null : (
@@ -714,7 +769,16 @@ export function CrewTurn({
               >
                 {notice.words}
               </p>
-              {notice.about === undefined ? null : (
+              {notice.about === undefined ? null : crew.reply?.kind === "answer" ? (
+                <div className="line-clamp-4 min-w-0 text-body text-pretty text-foreground">
+                  <ReactMarkdown
+                    allowedElements={["strong", "em", "code", "br", "p"]}
+                    unwrapDisallowed
+                  >
+                    {notice.about}
+                  </ReactMarkdown>
+                </div>
+              ) : (
                 <p className="line-clamp-4 min-w-0 text-body text-pretty text-foreground">
                   {notice.about}
                 </p>

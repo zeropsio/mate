@@ -67,6 +67,7 @@ export type CrewRunViewer =
     };
 
 export interface CrewRunCardInput {
+  readonly environmentId?: string;
   /**
    * The card's ask: the run is this card's while it names it. `null` stands for no card: the
    * crew's current run and its start, whichever card named them (`crewRunNow`).
@@ -312,6 +313,8 @@ interface CrewRunReply {
 }
 
 export interface CrewRunCard {
+  readonly draftScope?: string | undefined;
+  readonly questionAt?: string | undefined;
   readonly phase: CrewRunPhase;
   /** Its frame is not current: the card says what it last said, and nothing on it works. */
   readonly unseen?: true | undefined;
@@ -637,7 +640,13 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     };
   });
   const unseen = input.current === false ? ({ unseen: true } as const) : {};
+  const need = waits === null ? undefined : crew?.attention.find((row) => row.id === waits.needId);
   const base: StandingCard = {
+    questionAt: need?.at,
+    draftScope:
+      input.environmentId === undefined || crew === null
+        ? undefined
+        : JSON.stringify([input.environmentId, crew.crewId, ownRun?.id]),
     phase,
     ...unseen,
     phaseWords,
@@ -992,7 +1001,6 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       waits?.kind !== "unfinished"
     )
       return null;
-    const need = crew?.attention.find((row) => row.id === waits.needId);
     if (need?.handle == null) return null;
     return {
       handle: need.handle,
@@ -1015,7 +1023,6 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
    * Not now after it; a held login's, its move first, its own agent after it.
    */
   function rowActs() {
-    const need = crew?.attention.find((row) => row.id === waits?.needId);
     return need === undefined ? [] : needCommands(need);
   }
 

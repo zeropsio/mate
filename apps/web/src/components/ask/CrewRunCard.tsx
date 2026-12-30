@@ -423,6 +423,7 @@ function useCrewRunSurface({
         };
   const card = share(
     derive({
+      environmentId,
       crew: snapshot,
       working,
       current: told,
