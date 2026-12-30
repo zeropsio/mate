@@ -19,6 +19,7 @@ import { useServerConfigs } from "~/state/entities";
 import { useMateCommand } from "~/zerops/accountEnvironments";
 import { crewCommands } from "~/zerops/crew/crewCommands";
 import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
+import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { useAgentLimitClock } from "../../chat/agentUsageLimit";
 import { crewOpenLogins, type CrewOpenLogin } from "./crewLimit.logic";
@@ -32,6 +33,7 @@ export function useCrewOpenLogins(
   const providers =
     (environmentId === null ? undefined : configs.get(environmentId)?.providers) ?? NO_PROVIDERS;
   const agentAuth = useZeropsAgentAuth(environmentId);
+  const viewerSubject = useZeropsSessionOptional()?.user?.id;
   const clock = useAgentLimitClock();
   return useMemo(() => {
     const availability = resolveZeropsProviderAvailability({
@@ -40,13 +42,14 @@ export function useCrewOpenLogins(
         driverKind: provider.driver,
       })),
       agentAuth,
+      viewerSubject,
     });
     return crewOpenLogins(
       providers,
       (instanceId) => isZeropsInstanceRunnable(availability, instanceId),
       clock.now,
     );
-  }, [agentAuth, clock.now, providers]);
+  }, [agentAuth, clock.now, providers, viewerSubject]);
 }
 
 /**

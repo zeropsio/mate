@@ -39,6 +39,7 @@ import {
 } from "../../zerops/agentAvailability.ts";
 import {
   agentSignInStanding,
+  loginFor,
   mateAgentAuthSnapshot,
   refusedLoginName,
   type AgentSignInStanding,
@@ -496,6 +497,7 @@ export function resolveZeropsProviderAvailability(input: {
     readonly driverKind: string;
   }>;
   readonly agentAuth: Known<ZeropsAgentAuthSnapshot> | undefined;
+  readonly viewerSubject: ZeropsUserId | undefined;
 }): ReadonlyMap<ProviderInstanceId, ZeropsAgentAvailability> | undefined {
   if (input.agentAuth === undefined) return undefined;
   // Native availability retains its existing ownership path; web consumes auth facts only.
@@ -507,7 +509,7 @@ export function resolveZeropsProviderAvailability(input: {
     verification: agent.verification,
     registration: agent.registration,
     state: agent.state,
-    loginPhase: agent.login?.phase,
+    loginPhase: loginFor(agent.login, input.viewerSubject)?.phase,
   });
   const authRead =
     input.agentAuth.state === "known"
@@ -525,7 +527,7 @@ export function resolveZeropsProviderAvailability(input: {
     const auth = classifyZeropsAgentAuth(agent.value).kind;
     if (auth === "authorized") return { kind: "ready" };
     if (auth === "registering") return { kind: "registering" };
-    return resolveZeropsAgentAvailability({ agent, viewerSubject: undefined });
+    return resolveZeropsAgentAvailability({ agent, viewerSubject: input.viewerSubject });
   };
   for (const entry of input.entries) {
     const login = loginReads(entry.instanceId);

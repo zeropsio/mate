@@ -1544,8 +1544,9 @@ function ConversationView(props: ChatViewProps) {
       resolveZeropsProviderAvailability({
         entries: providerInstanceEntries,
         agentAuth: zeropsAgentAuthRead,
+        viewerSubject: zeropsViewerSubject,
       }),
-    [providerInstanceEntries, zeropsAgentAuthRead],
+    [providerInstanceEntries, zeropsAgentAuthRead, zeropsViewerSubject],
   );
   const zeropsIsAgentRunnable = useCallback(
     (instanceId: ProviderInstanceId) =>

@@ -19,6 +19,7 @@ import { Button } from "~/components/ui/button";
 import { useAgentLoginCancel } from "~/zerops/useAgentLoginCancel";
 import type { OpenZeropsAgentSignIn } from "../zerops/useZeropsAgentSignInDialog";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
+import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { ZeropsAgentPickerPanel } from "../zerops/ZeropsAgentPickerPanel";
@@ -118,6 +119,7 @@ export function useMateAgentPicker(
   providers: ReadonlyArray<ServerProvider> | undefined,
 ): { readonly panel: ModelPickerAgentPanels; readonly dialog: ReactNode } {
   const agentAuth = useZeropsAgentAuth(environmentId);
+  const viewerSubject = useZeropsSessionOptional()?.user?.id;
   const availability = useMemo(
     () =>
       resolveZeropsProviderAvailability({
@@ -126,8 +128,9 @@ export function useMateAgentPicker(
           driverKind: provider.driver,
         })),
         agentAuth,
+        viewerSubject,
       }),
-    [agentAuth, providers],
+    [agentAuth, providers, viewerSubject],
   );
   const signIn = useZeropsAgentSignInDialog(environmentId);
   const panel = useAgentPickerPanel({ environmentId, availability, onSignIn: signIn.openFor });

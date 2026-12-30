@@ -54,6 +54,7 @@ import { crewPressFailedWords, useCrewCommand } from "~/zerops/crew/useCrewComma
 import { useCrewHome } from "~/zerops/crew/useCrewHome";
 import { useCrewPools } from "~/zerops/crew/useCrewPools";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
+import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { CREW_DEFAULT_LOGIN, crewDevHosts } from "../zerops/crew/CrewEditors.logic";
@@ -138,6 +139,7 @@ function CrewAskCard({
   const catalog = useServerConfigs().get(environmentId)?.providers;
   const providers = catalog ?? NO_PROVIDERS;
   const agentAuth = useZeropsAgentAuth(environmentId);
+  const viewerSubject = useZeropsSessionOptional()?.user?.id;
   // Whose plan is used up, and until when as the reader reads it.
   const limitClock = useAgentLimitClock();
   // Which logins may run, as the model picker reads them: an installed agent signed out may not.
@@ -149,8 +151,9 @@ function CrewAskCard({
           driverKind: provider.driver,
         })),
         agentAuth,
+        viewerSubject,
       }),
-    [agentAuth, providers],
+    [agentAuth, providers, viewerSubject],
   );
   // The crew that holds this card (its run's, its start's, its report's, the one it made), else
   // the one it offers among the Mate's crews: a card a crew took is never an offer again.

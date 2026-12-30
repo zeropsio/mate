@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import * as DateTime from "effect/DateTime";
 import {
   ProviderDriverKind,
   ProviderInstanceId,
@@ -9,7 +10,11 @@ import {
 } from "@t3tools/contracts";
 import type { Known } from "../../zerops/knowledge/index.ts";
 import { zeropsAgentUnavailableReason } from "../../zerops/agentLogin.ts";
-import { admissionRefusalWords, agentAdmission } from "./agentAdmission.ts";
+import {
+  admissionRefusalWords,
+  agentAdmission,
+  resolveZeropsProviderAvailability,
+} from "./agentAdmission.ts";
 // witness: packages/client-runtime/src/data/projections/agentAdmission.ts | const providerAuth = spent === undefined ? null : classifyZeropsAgentAuth(spent.agent).kind; → const providerAuth = spent === undefined ? null : classifyZeropsAgentAuth({ ...spent.agent, providerAuth: "unknown" }).kind;
 it("PJ68: Only a proved failed provider login asks for sign-in: an unknown or an authenticated one does not", () => {
   for (const providerAuth of ["unknown", "authenticated", "unauthenticated"] as const) {
@@ -209,6 +214,36 @@ const login = (patch: Partial<ZeropsLogin> & Pick<ZeropsLogin, "id">): ZeropsLog
   token: false,
   ...patch,
 });
+
+// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | loginFor(agent.login, input.viewerSubject)?.phase → agent.login?.phase
+it("PJ-PICKERLOGIN: The model picker offers a fresh sign-in when another member started authorization", () => {
+  const viewerSubject = ZeropsUserId.make("viewer");
+  const extra = ProviderInstanceId.make("claudeAgent-work");
+  const entries = [provider.instanceId, extra].map((instanceId) => ({
+    instanceId,
+    driverKind: provider.driver,
+  }));
+  const other = ZeropsUserId.make("other");
+  const attempt = { phase: "awaiting-browser", startedAt: DateTime.makeUnsafe(0) } as const;
+  for (const [main, work, expected] of [
+    [other, viewerSubject, ["needs-sign-in", "signing-in"]],
+    [viewerSubject, other, ["signing-in", "needs-sign-in"]],
+    [undefined, undefined, ["signing-in", "signing-in"]],
+  ] as const) {
+    const input = {
+      entries,
+      viewerSubject,
+      agentAuth: known({
+        available: true,
+        agents: [{ ...signedOut.value.agents[0], login: { ...attempt, startedBy: main } }],
+        logins: [login({ id: extra, login: { ...attempt, startedBy: work } })],
+      }),
+    };
+    const availability = resolveZeropsProviderAvailability(input);
+    expect(entries.map(({ instanceId }) => availability?.get(instanceId)?.kind)).toEqual(expected);
+  }
+});
+
 // witness: packages/client-runtime/src/data/projections/agentAdmission.ts | source.loginId === attention.loginKey → source.loginId !== attention.loginKey
 it("PJ102: A refusal is explained on the login whose id it names, never on another login by the same label or words; breaks: one login's sign-in prompt claims another login's refusal, or a renamed login loses its own", () => {
   const work = ProviderInstanceId.make("claudeAgent-work");
