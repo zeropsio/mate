@@ -44,7 +44,7 @@ it("ZV129: System services are left out of a project's topology but zcp never is
 });
 
 // witness: packages/client-runtime/src/zerops/topology.ts |   usage.cores.limit === 0 && usage.memoryGb.limit === 0; →   usage.diskGb.limit === 0;
-it("TOPO-GRANT: A service whose containers were granted no CPU and no memory runs nothing, whatever its status says, and one granted some that uses none does run; breaks: a production that answers 502 stands in its list as 0 CPU, as if it were idle", () => {
+it("ZV-GRANT: A service whose containers were granted no CPU and no memory runs nothing, whatever its status says, and one granted some that uses none does run; breaks: a production that answers 502 stands in its list as 0 CPU, as if it were idle", () => {
   const usage = (cores: number, memory: number) => ({
     containers: 1,
     cores: { used: 0, limit: cores },
