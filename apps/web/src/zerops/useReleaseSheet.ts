@@ -1265,6 +1265,7 @@ export function useReleaseSheetData({
     appId: flow.groupId,
     releasePress,
     reviewOwner: plan.waitKey,
+    reviewSelection: plan.request?.selection,
     onRelease,
     /** A held release pressed: it says why. */
     onReleaseHeld: () => setAskedWhy(true),

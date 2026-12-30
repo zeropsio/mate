@@ -419,6 +419,9 @@ export type ReleaseConfirmation =
       readonly owner: string | null | undefined;
       readonly hash: string;
       readonly gaps: ReleaseSheetServicePlan["vault"]["gaps"];
+      readonly byHand: ReleaseSheetServicePlan["byHand"];
+      readonly selection: readonly string[] | undefined;
+      readonly tag: string;
     }
   | { readonly tag: string; readonly live: string | undefined; readonly plan: RollbackPlan };
 

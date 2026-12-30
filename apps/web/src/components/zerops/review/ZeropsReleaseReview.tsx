@@ -400,6 +400,7 @@ export interface ReleaseReviewViewProps {
   /** Whether it may release now (`releasePressState`): its slide and its press read this one answer. */
   readonly releasePress: ReleasePressState;
   readonly reviewOwner?: string | null | undefined;
+  readonly reviewSelection?: readonly string[] | undefined;
   readonly onRelease: () => void;
   /** A held Release pressed: it says why (`releaseSaid`). */
   readonly onReleaseHeld?: (() => void) | undefined;
@@ -1204,7 +1205,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const unread = offered && (reading || props.servicePlanFailure !== undefined);
   const plan = unread ? undefined : props.servicePlan;
   // Before the press, HQ's review; once pressed, what the release records.
-  const effects = releaseEffectsSaid(offered ? { plan } : { effects: props.effects, plan });
+  const effects = releaseEffectsSaid(offered ? { plan, tag } : { effects: props.effects, plan });
   const tagsAhead = offered || (props.tags?.recorded === undefined && plan !== undefined);
   const tagLines = tagsAhead
     ? releaseTagsSaid({ tag: props.tag, pushes: plan?.tags })
@@ -1552,7 +1553,14 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       confirmation={
         plan === undefined
           ? undefined
-          : { owner: props.reviewOwner, hash: plan.hash, gaps: plan.vault.gaps }
+          : {
+              owner: props.reviewOwner,
+              tag,
+              selection: props.reviewSelection,
+              hash: plan.hash,
+              gaps: plan.vault.gaps,
+              byHand: plan.byHand,
+            }
       }
       steps={steps}
       tag={tag}

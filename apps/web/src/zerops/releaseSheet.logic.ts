@@ -121,7 +121,10 @@ export type ReleaseSheetEffects = FlowRelease["effects"] | undefined;
 type RecordedEffect = NonNullable<ReleaseSheetEffects>[number];
 
 /** What HQ's plan of a release or a rollback says it does to Production, as far as a sheet says it. */
-type EffectsPlan = Pick<ReleaseSheetServicePlan, "operations" | "containers" | "notCarried"> & {
+type EffectsPlan = Pick<
+  ReleaseSheetServicePlan,
+  "operations" | "containers" | "notCarried" | "byHand"
+> & {
   readonly vault?: Pick<ReleaseSheetServicePlan["vault"], "state" | "buildMisses">;
 };
 
@@ -349,7 +352,7 @@ export interface ReleaseEffects {
  */
 export function releaseEffectsSaid(
   input:
-    | { readonly plan: EffectsPlan | undefined }
+    | { readonly plan: EffectsPlan | undefined; readonly tag?: string }
     | {
         readonly effects: ReadonlyArray<RecordedEffect> | undefined;
         /** The plan it was pressed with, where this reader pressed it: what each addition costs. */
@@ -380,7 +383,13 @@ export function releaseEffectsSaid(
       },
     ];
   });
+  const tag = "tag" in input ? input.tag : undefined;
+  const replacements = tag === undefined ? [] : (plan?.byHand ?? []);
   const lines = [
+    ...replacements.map(({ service, serviceId }) => ({
+      key: `replace-${serviceId}`,
+      words: `${service} runs a version put there by hand. This release replaces it with ${tag}.`,
+    })),
     ...(effects ?? []).flatMap((effect): ReadonlyArray<SettingLine> => {
       if (effect.kind !== "settings" || effect.changes === undefined) return [];
       const { line } = effect;
@@ -447,7 +456,7 @@ export function rollbackEffectsSaid(read: RollbackPlanRead) {
   const effects = releaseEffectsSaid({ plan });
   const kept = (plan?.leftByHand ?? []).map((service) => ({
     key: `kept-${service}`,
-    words: `${service} keeps the version set by hand.`,
+    words: `Roll back leaves ${service} on the version put there by hand.`,
   }));
   return {
     ...effects,

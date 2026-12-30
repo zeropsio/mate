@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { Slider } from "@base-ui/react/slider";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
+import { ReleaseReviewView } from "~/components/zerops/review/ZeropsReleaseReview";
 import { ReleaseSlide } from "~/components/zerops/review/ReleaseCard";
 
 const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -25,7 +26,7 @@ it("CDS-RELEASE-SLIDE: Replacing the shown plan during a slide returns the handl
     createElement(ReleaseSlide, {
       tag: "v1.0.0",
       held,
-      confirmation: { owner, hash, gaps },
+      confirmation: { owner, hash, gaps, tag: "v1.0.0", byHand: [], selection: undefined },
       run: undefined,
       onRelease: () => sent++,
     });
@@ -52,6 +53,55 @@ it("CDS-RELEASE-SLIDE: Replacing the shown plan during a slide returns the handl
   }
   drag();
   act(() => drawn.update(slide("two", "b", [gap])));
+  release();
+  expect(sent).toBe(1);
+  act(() => drawn.unmount());
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | byHand: plan.byHand, → byHand: undefined,
+it("CDS-HAND-TURN: A different version put there by hand during a slide needs a fresh slide even under the same review owner", () => {
+  let sent = 0;
+  const review = (activeVersionId: string) =>
+    createElement(ReleaseReviewView, {
+      project: { name: "test", board: 0, onProject() {}, onBoard() {}, onAccess() {} },
+      reader: { person: { id: "reader", name: "reader" }, now: 0, clock: () => "" },
+      tag: "v1.0.0",
+      gate: { allowed: true },
+      permission: { allowed: true },
+      rows: [],
+      untold: [],
+      hasStage: false,
+      services: ["api"],
+      replaces: { kind: "unnamed" },
+      outcome: { kind: "offered" },
+      press: { kind: "idle" },
+      fixer: undefined,
+      now: 0,
+      releasePress: { kind: "ready" },
+      reviewOwner: "one",
+      servicePlan: {
+        hash: "a".repeat(64),
+        vault: { state: "known", gaps: [] },
+        operations: [{ kind: "deploy", service: "api", sha: "b".repeat(40) }],
+        tags: [],
+        byHand: [{ service: "api", serviceId: "a", activeVersionId }],
+      },
+      onRelease: () => sent++,
+      onFix() {},
+      onClose() {},
+    });
+  let drawn!: ReactTestRenderer;
+  act(() => {
+    drawn = create(review("first"));
+  });
+  const control = () => drawn.root.findByType(Slider.Root).props;
+  const drag = () => act(() => control().onValueChange(100, { reason: "drag" }));
+  const release = () => act(() => control().onValueCommitted(100, { reason: "drag" }));
+  drag();
+  act(() => drawn.update(review("second")));
+  release();
+  expect(sent).toBe(0);
+  drag();
   release();
   expect(sent).toBe(1);
   act(() => drawn.unmount());

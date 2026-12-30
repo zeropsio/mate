@@ -492,6 +492,15 @@ const SettingsOperation = Schema.Struct({
  * nothing: its `hash` is `""`, and its plan is never approved (S18a).
  */
 export const ReleaseServicePlan = Schema.Struct({
+  byHand: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        service: Schema.NonEmptyString,
+        serviceId: Schema.NonEmptyString,
+        activeVersionId: Schema.NonEmptyString,
+      }),
+    ),
+  ),
   readAt: Schema.optionalKey(Schema.String),
   candidateKey: Schema.optionalKey(Schema.String),
   vault: ReleaseVault,

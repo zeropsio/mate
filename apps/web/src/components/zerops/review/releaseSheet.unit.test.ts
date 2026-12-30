@@ -35,6 +35,7 @@ import {
   type ReleaseSheetServicePlan,
   valuesAdded,
 } from "~/zerops/releaseSheet.logic";
+import { ReleaseEffectsSaid } from "./ReleaseEffects";
 import { ReleaseReviewView, RollbackReviewView } from "./ZeropsReleaseReview.tsx";
 
 const decodePlan = Schema.decodeUnknownSync(ReleaseServicePlan);
@@ -105,6 +106,41 @@ function rollbackMarkup(plan: Parameters<typeof rollbackEffectsSaid>[0]): string
   });
   return renderToStaticMarkup(view);
 }
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | plan?.byHand ?? [] → plan?.byHand?.slice(0, 1) ?? []
+it("RV-HAND-LINE: Before the slide each service that runs a version put there by hand says which tag replaces it or that Roll back leaves it alone", () => {
+  const api = { service: "api", serviceId: "a", activeVersionId: "v1" };
+  const web = { service: "web", serviceId: "w", activeVersionId: "v2" };
+  const review = (tag: string, byHand: readonly (typeof api)[]) => {
+    const plan = decodePlan({
+      hash: "b".repeat(64),
+      vault: { state: "known", gaps: [] },
+      operations: byHand.map(({ service }) => ({ kind: "deploy", service, sha: "a".repeat(40) })),
+      tags: [],
+      byHand,
+    });
+    return renderToStaticMarkup(
+      createElement(ReleaseEffectsSaid, { effects: releaseEffectsSaid({ plan, tag }) }),
+    );
+  };
+  const prepared = review("v1.0.0", [api, web]);
+  for (const service of ["api", "web"]) {
+    expect(prepared).toContain(
+      `${service} runs a version put there by hand. This release replaces it with v1.0.0.`,
+    );
+  }
+  const edited = review("v1.0.1", [web]);
+  expect(edited).toContain(
+    "web runs a version put there by hand. This release replaces it with v1.0.1.",
+  );
+  expect(edited).not.toContain("api");
+  expect(review("v1.0.1", [])).not.toContain("by hand");
+  const rollback = rollbackMarkup({
+    state: "known",
+    plan: { operations: [], containers: [], leftByHand: ["api"] },
+  });
+  expect(rollback).toContain("Roll back leaves api on the version put there by hand.");
+});
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | const effects = releaseEffectsSaid({ plan }); → const effects = releaseEffectsSaid({ plan: undefined });
 it("RV-ROLLBACKCOUNT: A roll back's sheet says before its press how many containers each service it turns will have, in a release's words, and that it couldn't be read where HQ's plan failed; breaks: going back to an older release drops the app from 2 to 4 containers to 1 and nothing on the sheet says so", () => {
