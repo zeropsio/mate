@@ -41,6 +41,7 @@ import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Statement from "effect/sql/Statement";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -48,6 +49,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Random from "effect/Random";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as NodeSqliteClient from "../../persistence/NodeSqliteClient.ts";
 import { sqliteWithEngineTables } from "../../engine/testing/fixtures.ts";
 import { makeRecords } from "../../engine/wire/records.ts";
 import { beginLoaderAttempt, commitUpdateCandidate } from "../../update/UpdateCandidate.ts";
@@ -62,13 +64,7 @@ import inventoryFixture from "../hqInventory/inventory.fixture.json" with { type
 import { make as makeZeropsCli, type ZcpInventory } from "../ZeropsCli.ts";
 import type { TaskLink } from "../ZeropsTasks.ts";
 import type { UsageLane, UsageLink } from "../../usage/UsageLink.ts";
-import {
-  hqKeyOf,
-  type LinkSocket,
-  lookupIpv6,
-  makeZeropsHqLink,
-  readLinkStore,
-} from "../ZeropsHqLink.ts";
+import { hqKeyOf, type LinkSocket, lookupIpv6, makeZeropsHqLink } from "../ZeropsHqLink.ts";
 import { type LinkValues, memoryLinkValues } from "../ZeropsLinkValues.ts";
 import {
   type AttentionEvent,
@@ -272,7 +268,7 @@ const admit = (socket: FakeSocket, values: Readonly<Record<string, number>> = {}
 };
 
 /** A link over a fake HQ, a socket per connect, the project's key `zk-1` unless a test takes it. */
-const rig = (
+const engineRig = (
   options: {
     /** The container holds no key until the test gives it one. */
     readonly keyless?: boolean;
@@ -299,7 +295,6 @@ const rig = (
     /** The down values the Mate kept, shared across rigs that stand for one Mate's restarts. */
     readonly values?: LinkValues;
     readonly run?: string;
-    readonly store?: string | undefined;
     readonly signIns?: Parameters<typeof makeZeropsHqLink>[0]["signIns"];
     readonly signInAttempts?: Parameters<typeof makeZeropsHqLink>[0]["signInAttempts"];
     readonly mateState?: Parameters<typeof makeZeropsHqLink>[0]["mateState"];
@@ -390,7 +385,6 @@ const rig = (
         : { observeCredential: options.observeCredential }),
       values,
       run: options.run ?? RUN,
-      store: options.store,
       ...(options.signIns === undefined ? {} : { signIns: options.signIns }),
       ...(options.signInAttempts === undefined ? {} : { signInAttempts: options.signInAttempts }),
       ...(options.mateState === undefined ? {} : { mateState: options.mateState }),
@@ -414,6 +408,10 @@ const rig = (
     return { link, key, values, changes, sockets, dials, reads, writeStore };
   });
 
+const emptyDatabase = NodeSqliteClient.layer({ filename: ":memory:" });
+const rig = (options?: Parameters<typeof engineRig>[0]) =>
+  engineRig(options).pipe(Effect.provide(emptyDatabase));
+
 /** Opens the newest socket the link made, on the test's clock. */
 const opened = (sockets: ReadonlyArray<FakeSocket>, index: number) =>
   Effect.gen(function* () {
@@ -434,41 +432,51 @@ const linked = (sockets: ReadonlyArray<FakeSocket>, index: number) =>
     return socket;
   });
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | ...(options.store === undefined ? {} : { store: options.store }), → ...{},
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | const store = yield* readLinkStore; → const store = undefined;
 it.effect("HL-STORE: The first committed hello names the engine store that holds the message", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`INSERT INTO engine_work_message VALUES ('ask', '{}')`;
-    const { sockets } = yield* rig({ store: yield* readLinkStore });
+    const { sockets } = yield* engineRig();
     const origin = yield* (yield* makeRecords).origin;
     expect((yield* opened(sockets, 0)).sent[0]).toEqual({ ...hello("zk-1"), store: origin });
   }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | ...(options.store === undefined ? {} : { store: options.store }), → ...(options.store === undefined || admitted !== undefined ? {} : { store: options.store }),
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | ...(store === undefined ? {} : { store }), → ...(store === undefined || admitted !== undefined ? {} : { store }),
 it.effect(
   "HL-STORE-REDIAL: A redial keeps the store read before the first dial even if the origin becomes unreadable",
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const store = yield* readLinkStore;
-      const { sockets } = yield* rig({ store });
-      const first = yield* linked(sockets, 0);
-      yield* sql`DROP TABLE engine_origin`;
-      first.closeWith(1012);
-      const next = yield* opened(sockets, 1);
-      expect(next.sent[0]).toHaveProperty("store", store);
+      const store = yield* (yield* makeRecords).origin;
+      let reads = 0;
+      yield* Effect.gen(function* () {
+        const { sockets } = yield* engineRig();
+        const first = yield* linked(sockets, 0);
+        expect(reads).toBe(1);
+        yield* sql`DROP TABLE engine_origin`;
+        first.closeWith(1012);
+        const next = yield* opened(sockets, 1);
+        expect(next.sent[0]).toHaveProperty("store", store);
+        expect(reads).toBe(1);
+      }).pipe(
+        Effect.provideService(Statement.CurrentTransformer, (statement) => {
+          if (statement.compile()[0].includes("FROM engine_origin")) reads++;
+          return Effect.succeed(statement);
+        }),
+      );
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | const run = options.run; → const run = options.store ?? options.run;
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | const run = options.run; → const run = store ?? options.run;
 it.effect("HL-STORE-RUN: A new run on the same database keeps its store name", () =>
   Effect.gen(function* () {
     const origin = yield* (yield* makeRecords).origin;
     for (const run of [RUN, "run-2"]) {
       yield* Effect.scoped(
         Effect.gen(function* () {
-          const { sockets } = yield* rig({ run, store: yield* readLinkStore });
+          const { sockets } = yield* engineRig({ run });
           expect((yield* opened(sockets, 0)).sent[0]).toMatchObject({ run, store: origin });
         }),
       );
@@ -483,7 +491,7 @@ it.effect(
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const check = Effect.gen(function* () {
-        const { sockets, link } = yield* rig({ store: yield* readLinkStore });
+        const { sockets, link } = yield* engineRig();
         const socket = yield* linked(sockets, 0);
         expect(socket.sent[0]).toEqual(hello("zk-1"));
         expect(yield* link.standing).toMatchObject({ kind: "linked" });
@@ -511,6 +519,7 @@ it.effect(
   "HL-STORE-CANDIDATE: A candidate with the database open waits for commitment before its first dial",
   () =>
     Effect.gen(function* () {
+      yield* Effect.addFinalizer(() => Effect.sync(() => beginLoaderAttempt(undefined)));
       beginLoaderAttempt({
         id: "12.ab12cd34.a",
         kind: "candidate",
@@ -518,8 +527,8 @@ it.effect(
         watchdogFd: undefined,
         statePath: undefined,
       });
-      const store = yield* readLinkStore;
-      const { sockets } = yield* rig({ store });
+      const store = yield* (yield* makeRecords).origin;
+      const { sockets } = yield* engineRig();
       yield* TestClock.adjust(Duration.zero);
       const before = sockets.length;
       commitUpdateCandidate(0);
@@ -845,7 +854,7 @@ const keyRig = Effect.gen(function* () {
     attention: Stream.never,
     run: RUN,
     reconnectDelaysMs: [20],
-  });
+  }).pipe(Effect.provide(emptyDatabase));
   const socket = yield* Queue.take(connected);
   socket.emit("open");
   yield* TestClock.adjust(Duration.zero);
@@ -1803,6 +1812,25 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (!recheck && "refusal" in heard && !refused?.dead) refused = undefined; →
+it.effect("HL-PROJECT-WIDE: If restored access is too wide, the Mate waits for a changed key", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const zerops = askedZerops(() => true);
+      const { sockets, writeStore } = yield* rig({ zeropsTakesKey: zerops.zeropsTakesKey });
+      (yield* opened(sockets, 0)).closeWith(4403, "key_without_project");
+      yield* nextDial(sockets, 1);
+      (yield* opened(sockets, 1)).closeWith(4403, "key_too_wide");
+      yield* TestClock.adjust(Duration.hours(1));
+      expect(zerops.askedAt).toHaveLength(1);
+      expect(sockets).toHaveLength(2);
+      yield* writeStore;
+      yield* TestClock.adjust(Duration.zero);
+      expect(sockets).toHaveLength(3);
+    }),
+  ),
+);
+
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | wait = Math.min(wait * 2, REFUSED_ASK_BOUND_MS); → wait = wait * 2;
 it.effect(
   "HL-REFUSED-BACK: A Mate whose key Zerops refused asks Zerops after 1, 2, 4, 8 and then every ten minutes, dials HQ on none of those refusals, and once Zerops takes the key dials HQ once and is linked within ten minutes; breaks: a Mate Zerops refused by mistake stays out until somebody hands it over",
@@ -1853,7 +1881,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | refused = { count: (refused?.count ?? 0) + 1, revision: mark }; → refused = { count: 1, revision: mark };
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | count: (refused?.count ?? 0) + 1, → count: 1,
 it.effect(
   "HL-REFUSED-HQ: Where Zerops takes the key and HQ refuses it, or admits it and refuses it soon after, HQ's own reason stands and the dials double to one an hour; breaks: a key only HQ refuses knocks on HQ every minute",
   () =>
@@ -2261,20 +2289,27 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | !closedOnKey && → true &&
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (recheck) yield* stopAsking; → if (dead) yield* stopAsking;
 it.effect(
   "HL-REFUSED-ONE-ASKER: Once HQ closed on a refused key the Mate asks Zerops about it on one schedule, at most twelve times in the first hour; breaks: every Mate with a dead key asks Zerops twice as often for good",
   () =>
-    Effect.forEach([true, false], (heardItself) =>
+    Effect.forEach(["reported", "unreported", "projectless"], (cause) =>
       Effect.scoped(
         Effect.gen(function* () {
           const { reader, sockets, zerops } = yield* keyRig;
           hearWelcome(sockets[0]!, ADMISSION_A);
           yield* TestClock.adjust(Duration.zero);
           zerops.status = 401;
-          if (heardItself) yield* requestWithMateKey(reader, () => Effect.succeed({ status: 401 }));
+          if (cause !== "unreported")
+            yield* requestWithMateKey(reader, () => Effect.succeed({ status: 401 }));
           yield* TestClock.adjust(Duration.zero);
-          sockets[0]!.closeWith(4401, "key_refused");
+          if (cause === "projectless") {
+            sockets[0]!.closeWith(1006);
+            yield* TestClock.adjust(Duration.seconds(1));
+            (yield* opened(sockets, 1)).closeWith(4403, "key_without_project");
+          } else {
+            sockets[0]!.closeWith(4401, "key_refused");
+          }
           yield* TestClock.adjust(Duration.hours(1));
           assert.isAtLeast(zerops.asked, 6);
           assert.isAtMost(zerops.asked, 12);
@@ -3789,10 +3824,11 @@ it.effect(
       const { summary, operator } = Option.getOrThrow(yield* feed.report);
       expect(summary.identity.computers).toEqual({ protocol: 1 });
       expect(operator?.computers).toEqual({ days: 3, byKind: { visit: 4 } });
-      const { sockets } = yield* rig({
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`UPDATE engine_origin SET origin = '3a69b0c41f762d85'`;
+      const { sockets } = yield* engineRig({
         overview: () => summary,
         operator: () => operator!,
-        store: "3a69b0c41f762d85",
         run: "3f9b2c1e-7a4d-4e8f-9b6a-2d1c0e5f4a3b",
       });
       const socket = yield* linked(sockets, 0);
@@ -3827,7 +3863,7 @@ it.effect(
         held[name] = written ? text : yield* fs.readFileString(path);
       }
       expect(frames).toStrictEqual(held);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    }).pipe(Effect.scoped, Effect.provide([NodeServices.layer, sqliteWithEngineTables])),
 );
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | const UNREACHED_FAST_MS = 60_000; → const UNREACHED_FAST_MS = 0;
@@ -3896,7 +3932,7 @@ it.effect(
           attention: Stream.never,
           run: RUN,
           reconnectDelaysMs: [20],
-        });
+        }).pipe(Effect.provide(emptyDatabase));
         yield* TestClock.adjust(Duration.millis(100));
         expect(sockets).toHaveLength(1);
         sockets[0]!.failDial("getaddrinfo ENOTFOUND hq.test");

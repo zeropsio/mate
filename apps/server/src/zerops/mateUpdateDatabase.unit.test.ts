@@ -174,6 +174,7 @@ it.effect(
       }).pipe(Effect.provide(engineDatabase(file)));
       const statePath = file + ".json";
       const attempt = { id: "7.ab12cd34.b", slot: "b", watchdogFd: undefined, statePath };
+      yield* Effect.addFinalizer(() => Effect.sync(() => beginLoaderAttempt(undefined)));
       beginLoaderAttempt({ ...attempt, kind: "candidate" });
       yield* prepareDatabaseForMigrations(file, { main: 2, engine }, tables);
       const db = new NodeSqlite.DatabaseSync(file);

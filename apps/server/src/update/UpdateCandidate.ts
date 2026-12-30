@@ -26,14 +26,16 @@ export interface LoaderAttempt {
 }
 
 let attempt: LoaderAttempt | undefined;
+let landedAt: number | undefined;
 
 let opened: () => void = () => {};
 let openedAt: Promise<void> = Promise.resolve();
 
 /** The gate passed on a loader's attempt: a candidate attempt is a candidate boot until commit. */
-export const beginLoaderAttempt = (passed: LoaderAttempt): void => {
+export const beginLoaderAttempt = (passed: LoaderAttempt | undefined): void => {
   attempt = passed;
-  candidate = passed.kind === "candidate";
+  landedAt = undefined;
+  candidate = passed?.kind === "candidate";
   if (candidate)
     openedAt = new Promise<void>((resolve) => {
       opened = resolve;
@@ -123,8 +125,6 @@ export const markLoaderReady = loaderReadiness.mark;
 
 /** Whether this process is a candidate nobody has committed yet. */
 export const isUpdateCandidate = (): boolean => candidate;
-
-let landedAt: number | undefined;
 
 /** When this process's update landed (epoch ms); absent when it did not start on an update. */
 export const updateLandedAt = (): number | undefined => landedAt;
