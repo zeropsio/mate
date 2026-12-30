@@ -705,7 +705,8 @@ export function hqNavigationLink(options: {
     withdrawn = false,
   ) => {
     const prepared = preparedReviews.get(scope);
-    if (prepared && retry === "manual-retry") prepared.pending = false;
+    if (prepared && retry === "manual-retry")
+      preparedReviews.set(scope, { readAt: prepared.readAt, pending: false });
     refresh.add(scope);
     const { phase } = streamOf(store.state(), scope);
     const reading =
@@ -1394,12 +1395,17 @@ export function hqNavigationLink(options: {
           const prepared = preparedReviews.get(scope);
           const ahead = prepared?.pending === true;
           if (prepared) prepared.pending = false;
-          return (
+          const read =
             wire.releaseReview?.(request, ahead) ??
-            Effect.fail({
+            Effect.fail<StreamFault>({
               outcome: "definitive-refusal",
               message: "Production operations can't be reviewed yet.",
-            })
+            });
+          if (!prepared || !ahead) return read;
+          return Effect.onInterrupt(read, () =>
+            Effect.sync(() => {
+              if (preparedReviews.get(scope) === prepared) prepared.pending = true;
+            }),
           );
         },
         metadata: (request) =>
@@ -1726,20 +1732,22 @@ export function hqNavigationLink(options: {
       const { review, ownerId } = demand;
       if (demand.family === "hqReleaseReview" && review !== undefined) {
         const now = linkClock?.currentTimeMillisUnsafe() ?? Effect.runSync(Clock.currentTimeMillis);
+        const held = readsOfState(store.state()).fact(
+          "hqReleaseReview",
+          releaseReviewId(orgId, ownerId),
+        );
         if (review !== "open") {
           const request = releaseReviewRequest(ownerId);
           if (request?.request.candidateKey !== review.candidateKey) return () => {};
           const release = demands.hold(scope);
           if (preparedReviews.get(scope)?.readAt !== review.readAt) {
-            preparedReviews.set(scope, { readAt: review.readAt, pending: true });
-            refreshDetail(scope, now, "input-changed");
+            const heldAt = held.kind === "known" ? Date.parse(held.value.plan.readAt ?? "") : NaN;
+            const pending = !(heldAt >= Date.parse(review.readAt));
+            preparedReviews.set(scope, { readAt: review.readAt, pending });
+            if (pending) refreshDetail(scope, now, "input-changed");
           }
           return release;
         }
-        const held = readsOfState(store.state()).fact(
-          "hqReleaseReview",
-          releaseReviewId(orgId, ownerId),
-        );
         const release = demands.hold(scope);
         if (held.kind === "known" && streamOf(store.state(), scope).phase !== "baselining") {
           const { readAt } = held.value.plan;

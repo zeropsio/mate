@@ -3146,6 +3146,77 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/hq.ts | preparedReviews.get(scope) === prepared → false
+it.effect(
+  "AD-REVIEW-CUT: A read ahead cut before its answer asks for the prepared plan again, and the person's own read never does",
+  () =>
+    Effect.gen(function* () {
+      const calls: boolean[] = [];
+      let answer: Effect.Effect<ReleaseServicePlan, StreamFault> = Effect.never;
+      const { fixture, link, store, fiber } = yield* opened("org", {
+        releaseReview: (_, prepared) => {
+          calls.push(prepared);
+          return answer;
+        },
+      });
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* settle;
+      const demand = reviewDemand();
+      const hold = () => link.demandDetail({ ...demand, review: marker });
+      const cut = hold();
+      yield* settle;
+      cut();
+      yield* settle;
+      const again = hold();
+      yield* settle;
+      expect(calls).toEqual([true, true]);
+      answer = Effect.succeed(reviewed("a", marker.readAt));
+      link.retryDetail(demand);
+      yield* settle;
+      expect(calls).toEqual([true, true, false]);
+      expect(
+        hqReleaseReview.derive(readsOfState(store.state()), {
+          orgId: "org",
+          owner: demand.ownerId,
+        }),
+      ).toMatchObject({ kind: "ready" });
+      again();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | heldAt >= Date.parse(review.readAt) → heldAt > Date.parse(review.readAt)
+it.effect("AD-REVIEW-OWN: The marker of the plan the sheet already holds asks nothing", () =>
+  Effect.gen(function* () {
+    const calls: boolean[] = [];
+    const { fixture, link, fiber } = yield* opened("org", {
+      releaseReview: (_, prepared) => {
+        calls.push(prepared);
+        return Effect.succeed(reviewed("a", "1970-01-01T00:00:05Z"));
+      },
+    });
+    yield* fixture.send(scopeReady(NAVIGATION));
+    yield* settle;
+    const demand = reviewDemand();
+    const close = link.demandDetail({ ...demand, review: "open" });
+    yield* settle;
+    const hold = (readAt: string) =>
+      link.demandDetail({ ...demand, review: { ...marker, readAt } });
+    const own = hold("1970-01-01T00:00:05Z");
+    yield* settle;
+    expect(calls).toEqual([false]);
+    const newer = hold("1970-01-01T00:00:06Z");
+    yield* settle;
+    expect(calls).toEqual([false, true]);
+    close();
+    own();
+    newer();
+    link.stop();
+    yield* Fiber.interrupt(fiber);
+  }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/hq.ts | now - Date.parse(readAt) >= 30_000 → now - Date.parse(readAt) > 30_000
 it.effect(
   "AD-REVIEW-OPEN: A sheet opens on the prepared plan and at thirty seconds rereads behind it, keeping it on silence and replacing it on answer or refusal",
