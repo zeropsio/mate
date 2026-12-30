@@ -90,8 +90,9 @@ export class ZeropsMateUpdate extends Context.Service<
     /**
      * `zerops.mate.update`'s verb (§2.9 MU-2): runs `zcp mate update`, which decides what
      * updating and restarting mean for this container, then re-reads {@link check} once it
-     * updated. A failed update (a non-zero exit with zcp's answer) is a normal answer; zcp
-     * absent, not answering or past its time fails with {@link ZeropsMateUpdateError}.
+     * updated. A failed update (a non-zero exit with zcp's answer, or a request that the loader's
+     * inbox did not take) is a normal answer; zcp absent, not answering or past its time fails
+     * with {@link ZeropsMateUpdateError}.
      */
     readonly update: (
       input: ZeropsMateUpdateInput,
@@ -261,11 +262,13 @@ export const make = (options: ZeropsMateUpdateOptions) =>
         yield* to.request({ id: request, kind: "update", targets });
         return { request, accepted: true } as const;
       }).pipe(
+        // Nothing started: an answer with its error, since a failed call reads as a lost answer.
         Effect.catchTags({
           LoaderRequestNotWritten: (error) =>
-            new ZeropsMateUpdateError({
-              reason: "zcp-failed",
-              message: `The update loader didn't take the request: ${error.why}`,
+            Effect.succeed({
+              action: "none" as const,
+              restarted: false,
+              error: `The update loader didn't take the request: ${error.why}`,
             }),
         }),
       );

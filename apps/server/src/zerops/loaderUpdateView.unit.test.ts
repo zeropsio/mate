@@ -8,6 +8,7 @@ import * as Stream from "effect/Stream";
 import { expect, it } from "@effect/vitest";
 
 import {
+  LoaderRequestNotWritten,
   writeLoaderRequest,
   type LoaderInboxRequest,
   type LoaderState,
@@ -133,6 +134,33 @@ it.effect(
         action: "updated",
       });
       expect(written).toHaveLength(2);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | action: "none" as const, → action: "updated" as const,
+it.effect(
+  "RH-NOTWRITTEN: A person's Update whose request could not be written into the loader's inbox is answered as an update that did nothing, with the write's error; breaks: the page takes the definite refusal for a lost answer and says Updating until the loader ran twice",
+  () =>
+    Effect.gen(function* () {
+      const crossed: LoaderStateRead = { kind: "read", state: state() };
+      const service = yield* makeMateUpdate({
+        cli: {
+          mateStatus: () => Effect.die("zcp mate status was not asked"),
+          mateUpdate: () => Effect.die("zcp mate update was not asked"),
+        },
+        isZeropsEnvironment: true,
+        loader: {
+          current: Effect.succeed(crossed),
+          changes: Stream.make(crossed),
+          newRequestId: Effect.succeed("unused"),
+          request: () => new LoaderRequestNotWritten({ why: "ENOSPC: no space left on device" }),
+        },
+      });
+      expect(yield* service.update({ request: "browser-1" })).toEqual({
+        action: "none",
+        restarted: false,
+        error: "The update loader didn't take the request: ENOSPC: no space left on device",
+      });
     }).pipe(Effect.scoped),
 );
 
