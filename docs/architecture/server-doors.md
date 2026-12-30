@@ -72,8 +72,15 @@ everybody. A new call that takes a path from its caller asks `callerFolders`.
 The Mate's terminal is its operator's: all nine calls stand behind the operate door. Others with
 Full access to the project enter the server through Zerops's own terminal and SSH, which the Mate
 does not decide; whoever does can copy a sign-in kept there. A hand-over ends the former owner's view and what runs in the terminals they opened; a refused key
-ends the view alone (`AU-HANDOVER`, `AU-TERMINAL-HANDOVER`). A Mate nobody owns yet is operated by
-whoever may claim it, terminal included, until someone does.
+ends the view alone (`AU-HANDOVER`, `AU-TERMINAL-HANDOVER`). A terminal's stored output is the person's who opened it,
+by their id in its file's name (`terminalPlace`), and an open reads only its caller's own: a new owner
+begins empty (`TM-OWNER-EMPTY`, `TM-OWNER-STILLRUNS`). An output stored before it carried an id is
+shown to nobody and stays on the disk (`TM-OWNER-BEFORE`). In the moment HQ tells the running server
+of a new owner, everyone else's terminals end and the output stored under their ids is deleted
+(`TerminalsOfOwner`, `TM-OWNER-GONE`); what fails to go stays, read by nobody. A start deletes nothing,
+and no file, shell history or conversation ever goes with it. A Mate nobody owns yet is operated by
+whoever may claim it, terminal included, until someone does: they share a terminal while it runs
+(`TM-OWNER-CLAIM`).
 
 ### What the read door reads
 

@@ -8,6 +8,7 @@ import { withStreamWindows } from "./RpcStreamWindow.ts";
 import { RpcUpdateAdmission, rpcAdmitOf } from "./RpcUpdateAdmission.ts";
 import { ZeropsSetup } from "./zerops/ZeropsSetup.ts";
 import { hqKeyOf, ZeropsHqLink } from "./zerops/ZeropsHqLink.ts";
+import { ZeropsMateOwner } from "./zerops/ZeropsMateOwner.ts";
 import { mateActingChanges, mateActingOf } from "./zerops/mateActing.ts";
 import { ThreadFileWrites } from "./zerops/ThreadFileWrites.ts";
 import * as Duration from "effect/Duration";
@@ -26,6 +27,7 @@ import {
   SessionSubject,
   WS_METHODS,
   zeropsSubjectOf,
+  zeropsUserIdOf,
 } from "@t3tools/contracts";
 import { HttpRouter, HttpServerRequest, HttpServerRespondable } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
@@ -194,6 +196,7 @@ const makeWsRpcLayer = (
       const zeropsSetup = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsSetup));
       // A Mate's own server starts its stand-up; absent where no Zerops layer runs.
       const zeropsAgentLogin = yield* ZeropsAgentLoginModule.ZeropsAgentLogin;
+      const mateOwner = yield* Effect.serviceOption(ZeropsMateOwner);
       const zeropsLogins = yield* ZeropsLoginsModule.ZeropsLogins;
       // The MCP tab's servers; absent where no Zerops layer runs.
       const mcpServers = yield* Effect.serviceOption(McpServers);
@@ -350,6 +353,11 @@ const makeWsRpcLayer = (
         ...registerTerminalRpc({
           terminalManager,
           currentSessionId,
+          person: zeropsUserIdOf(SessionSubject.make(currentSession.subject)),
+          owner: Option.match(mateOwner, {
+            onNone: () => Effect.succeed(undefined),
+            onSome: ({ owner }) => owner,
+          }),
           isTheirs: (threadId) =>
             zeropsAgentLogin.terminalIsFor(threadId, SessionSubject.make(currentSession.subject)),
           admit,

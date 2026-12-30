@@ -1,5 +1,6 @@
 import {
   type AuthSessionId,
+  type ZeropsUserId,
   type TerminalMetadataStreamEvent,
   TerminalSessionLookupError,
   WS_METHODS,
@@ -12,6 +13,7 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Stream from "effect/Stream";
 
 import type { RpcAdmit } from "../RpcUpdateAdmission.ts";
+import type { MateOwner } from "../zerops/ZeropsMateOwner.ts";
 import type * as TerminalManager from "./Manager.ts";
 import { terminalOutputStream } from "./OutputProtocol.ts";
 
@@ -38,6 +40,10 @@ let nextTerminalViewer = 0;
 interface RegisterTerminalRpcDeps {
   readonly terminalManager: TerminalManager.TerminalManager["Service"];
   readonly currentSessionId: AuthSessionId;
+  /** Who the caller is signed in as; none outside a Zerops Mate. */
+  readonly person: ZeropsUserId | undefined;
+  /** Whom HQ names the Mate's owner, asked at each open. */
+  readonly owner: Effect.Effect<MateOwner>;
   /** Whether the caller may act on the thread's terminals: a running agent sign-in's is its person's alone. */
   readonly isTheirs: (threadId: string) => boolean;
   readonly admit: RpcAdmit;
@@ -46,6 +52,8 @@ interface RegisterTerminalRpcDeps {
 export const registerTerminalRpc = ({
   terminalManager,
   currentSessionId,
+  person,
+  owner,
   isTheirs,
   admit,
 }: RegisterTerminalRpcDeps) => {
@@ -61,22 +69,28 @@ export const registerTerminalRpc = ({
         ? act
         : Effect.fail(new TerminalSessionLookupError({ threadId, terminalId })),
     );
+  const asOpener = <Input, A, E>(
+    input: Input,
+    act: (input: Input & TerminalManager.TerminalOpener) => Effect.Effect<A, E>,
+  ) =>
+    Effect.flatMap(owner, (named) =>
+      act({
+        ...input,
+        openedBy: currentSessionId,
+        person,
+        owns: person !== undefined && person === named,
+      }),
+    );
   nextTerminalViewer += 1;
   const viewerId = `${currentSessionId}:${nextTerminalViewer}`;
   return {
     [WS_METHODS.terminalOpen]: (input) =>
-      admit(
-        WS_METHODS.terminalOpen,
-        ifTheirs(input, terminalManager.open({ ...input, openedBy: currentSessionId })),
-      ),
+      admit(WS_METHODS.terminalOpen, ifTheirs(input, asOpener(input, terminalManager.open))),
     [WS_METHODS.terminalAttach]: (input) =>
       terminalOutputStream(
         (listener, registerCleanup) =>
-          terminalManager.attachStream(
-            { ...input, openedBy: currentSessionId },
-            listener,
-            registerCleanup,
-            viewerId,
+          asOpener(input, (opened) =>
+            terminalManager.attachStream(opened, listener, registerCleanup, viewerId),
           ),
         (listener, registerCleanup) =>
           terminalManager.resyncStream(input, listener, registerCleanup, viewerId),
@@ -88,12 +102,9 @@ export const registerTerminalRpc = ({
     [WS_METHODS.terminalClear]: (input) =>
       admit(WS_METHODS.terminalClear, ifTheirs(input, terminalManager.clear(input))),
     [WS_METHODS.terminalRestart]: (input) =>
-      admit(
-        WS_METHODS.terminalRestart,
-        ifTheirs(input, terminalManager.restart({ ...input, openedBy: currentSessionId })),
-      ),
+      admit(WS_METHODS.terminalRestart, ifTheirs(input, asOpener(input, terminalManager.restart))),
     [WS_METHODS.terminalClose]: (input) =>
-      admit(WS_METHODS.terminalClose, ifTheirs(input, terminalManager.close(input))),
+      admit(WS_METHODS.terminalClose, ifTheirs(input, terminalManager.close({ ...input, person }))),
     [WS_METHODS.subscribeTerminalEvents]: (_input) =>
       terminalOutputStream(terminalManager.subscribe),
     [WS_METHODS.subscribeTerminalMetadata]: (_input) =>

@@ -34,6 +34,7 @@ import {
   type TerminalSessionStatus,
   type TerminalSummary,
   type TerminalWriteInput,
+  type ZeropsUserId,
 } from "@t3tools/contracts";
 import { makeKeyedCoalescingWorker } from "@t3tools/shared/KeyedCoalescingWorker";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
@@ -64,7 +65,9 @@ import {
 } from "../observability/Metrics.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { expandHomePath } from "../pathExpansion.ts";
+import type { MateOwner } from "../zerops/ZeropsMateOwner.ts";
 import * as PtyAdapter from "./PtyAdapter.ts";
+import { placedName, type TerminalPerson, terminalPart } from "./terminalPlace.ts";
 
 export { TerminalError };
 
@@ -207,7 +210,9 @@ export class TerminalManager extends Context.Service<
      *
      * When `terminalId` is omitted, closes all sessions for the thread.
      */
-    readonly close: (input: TerminalCloseInput) => Effect.Effect<void, TerminalError>;
+    readonly close: (
+      input: TerminalCloseInput & TerminalOpener,
+    ) => Effect.Effect<void, TerminalError>;
 
     /**
      * Close a thread's terminals that wait at an idle shell prompt. A terminal
@@ -230,6 +235,12 @@ export class TerminalManager extends Context.Service<
       sessionId: AuthSessionId,
       terminal?: { readonly threadId: string; readonly terminalId: string },
     ) => Effect.Effect<number>;
+
+    /**
+     * Close every terminal opened for a person who is not the Mate's owner, with its stored output.
+     * Whose the Mate is, is read again before each one; while nobody is named, none is another's.
+     */
+    readonly closeOthers: (owner: Effect.Effect<MateOwner>) => Effect.Effect<void>;
 
     /**
      * Subscribe to terminal runtime events with a direct callback.
@@ -292,6 +303,10 @@ interface ShellCandidate {
 /** The session a terminal's process is opened for; the process ends with it (`terminalsEndWithSession.ts`). */
 export interface TerminalOpener {
   readonly openedBy?: AuthSessionId | undefined;
+  /** Who that session is signed in as: whose the terminal's stored output is (`terminalPlace`). */
+  readonly person?: ZeropsUserId | undefined;
+  /** The Mate is that person's: another's terminal is ended, not shared, when they open it. */
+  readonly owns?: boolean | undefined;
 }
 
 interface TerminalStartInput extends TerminalOpenInput, TerminalOpener {
@@ -308,6 +323,8 @@ interface TerminalSessionState {
   pid: number | null;
   /** The session that opened the running process; null for one the server opened. */
   openedBy: AuthSessionId | null;
+  /** The person it was opened for; null for the server's own. */
+  person: TerminalPerson;
   history: BoundedTerminalHistory;
   pendingHistoryControlSequence: string;
   pendingProcessEvents: Array<PendingProcessEvent | undefined>;
@@ -333,6 +350,8 @@ interface TerminalSessionState {
 }
 
 interface PersistHistoryRequest {
+  /** Whose the output is. */
+  person: TerminalPerson;
   history: BoundedTerminalHistory;
   immediate: boolean;
 }
@@ -1559,16 +1578,17 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
       }
     });
 
-  const historyPath = (threadId: string, terminalId: string) => {
+  const historyPath = (person: TerminalPerson, threadId: string, terminalId: string) => {
     const threadPart = toSafeThreadId(threadId);
-    if (terminalId === DEFAULT_TERMINAL_ID) {
-      return path.join(logsDir, `${threadPart}.log`);
-    }
-    return path.join(logsDir, `${threadPart}_${toSafeTerminalId(terminalId)}.log`);
+    const name =
+      terminalId === DEFAULT_TERMINAL_ID
+        ? `${threadPart}.log`
+        : `${threadPart}_${toSafeTerminalId(terminalId)}.log`;
+    return path.join(logsDir, placedName(person, name));
   };
 
-  const legacyHistoryPath = (threadId: string) =>
-    path.join(logsDir, `${legacySafeThreadId(threadId)}.log`);
+  const legacyHistoryPath = (person: TerminalPerson, threadId: string) =>
+    path.join(logsDir, placedName(person, `${legacySafeThreadId(threadId)}.log`));
 
   const readManagerState = SynchronizedRef.get(managerStateRef);
 
@@ -1733,7 +1753,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
     merge: (current, next) => {
       if (closedHistories.has(next.history)) return current;
       if (closedHistories.has(current.history)) return next;
-      return { history: next.history, immediate: current.immediate || next.immediate };
+      return { ...next, immediate: current.immediate || next.immediate };
     },
     process: Effect.fn("terminal.persistHistoryWorker")(function* (sessionKey, request) {
       if (closedHistories.has(request.history)) return;
@@ -1754,7 +1774,10 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
 
       // Read the history once the write may start, so a write that waited takes its newest text.
       yield* Effect.suspend(() =>
-        fileSystem.writeFileString(historyPath(threadId, terminalId), request.history.value()),
+        fileSystem.writeFileString(
+          historyPath(request.person, threadId, terminalId),
+          request.history.value(),
+        ),
       ).pipe(
         historyWrites.withPermits(1),
         Effect.catch((error) =>
@@ -1769,13 +1792,11 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
   });
 
   // Runs for every output chunk; a span each would flood the trace file.
-  const queuePersist = Effect.fnUntraced(function* (
-    threadId: string,
-    terminalId: string,
-    history: BoundedTerminalHistory,
-  ) {
+  const queuePersist = Effect.fnUntraced(function* (session: TerminalSessionState) {
+    const { threadId, terminalId, person, history } = session;
     if (closedHistories.has(history)) return;
     yield* persistWorker.enqueue(toSessionKey(threadId, terminalId), {
+      person,
       history,
       immediate: false,
     });
@@ -1792,11 +1813,11 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
   });
 
   const persistHistory = Effect.fn("terminal.persistHistory")(function* (
-    threadId: string,
-    terminalId: string,
-    history: BoundedTerminalHistory,
+    session: TerminalSessionState,
   ) {
+    const { threadId, terminalId, person, history } = session;
     yield* persistWorker.enqueue(toSessionKey(threadId, terminalId), {
+      person,
       history,
       immediate: true,
     });
@@ -1828,10 +1849,11 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
   });
 
   const readHistory = Effect.fn("terminal.readHistory")(function* (
+    person: TerminalPerson,
     threadId: string,
     terminalId: string,
   ) {
-    const nextPath = historyPath(threadId, terminalId);
+    const nextPath = historyPath(person, threadId, terminalId);
     if (
       yield* fileSystem
         .exists(nextPath)
@@ -1866,7 +1888,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
       return new BoundedTerminalHistory(historyLineLimit, "", historyByteLimit);
     }
 
-    const legacyPath = legacyHistoryPath(threadId);
+    const legacyPath = legacyHistoryPath(person, threadId);
     if (
       !(yield* fileSystem
         .exists(legacyPath)
@@ -1908,10 +1930,11 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
   });
 
   const deleteHistory = Effect.fn("terminal.deleteHistory")(function* (
+    person: TerminalPerson,
     threadId: string,
     terminalId: string,
   ) {
-    yield* fileSystem.remove(historyPath(threadId, terminalId), { force: true }).pipe(
+    yield* fileSystem.remove(historyPath(person, threadId, terminalId), { force: true }).pipe(
       Effect.catch((error) =>
         Effect.logWarning("failed to delete terminal history", {
           threadId,
@@ -1921,7 +1944,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
       ),
     );
     if (terminalId === DEFAULT_TERMINAL_ID) {
-      yield* fileSystem.remove(legacyHistoryPath(threadId), { force: true }).pipe(
+      yield* fileSystem.remove(legacyHistoryPath(person, threadId), { force: true }).pipe(
         Effect.catch((error) =>
           Effect.logWarning("failed to delete terminal history", {
             threadId,
@@ -1941,12 +1964,14 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
       .readDirectory(logsDir, { recursive: false })
       .pipe(Effect.orElseSucceed(() => [] as Array<string>));
     yield* Effect.forEach(
-      entries.filter(
-        (name) =>
+      entries.filter((stored) => {
+        const name = terminalPart(stored);
+        return (
           name === `${toSafeThreadId(threadId)}.log` ||
           name === `${legacySafeThreadId(threadId)}.log` ||
-          name.startsWith(threadPrefix),
-      ),
+          name.startsWith(threadPrefix)
+        );
+      }),
       (name) =>
         fileSystem.remove(path.join(logsDir, name), { force: true }).pipe(
           Effect.catch((error) =>
@@ -2150,7 +2175,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
 
       if (action.type === "output") {
         if (action.history !== null) {
-          yield* queuePersist(action.threadId, action.terminalId, action.history);
+          yield* queuePersist(session);
         }
 
         yield* publishEvent({
@@ -2275,6 +2300,8 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
       session.status = "starting";
       session.startupError = null;
       session.openedBy = input.openedBy ?? null;
+      // What another's shell printed was cleared before this one starts.
+      session.person = input.person ?? null;
       session.cwd = input.cwd;
       session.worktreePath = input.worktreePath ?? null;
       session.cols = input.cols;
@@ -2394,7 +2421,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
   const closeSession = Effect.fn("terminal.closeSession")(function* (
     threadId: string,
     terminalId: string,
-    deleteHistoryOnClose: boolean,
+    deleteHistoryOf: ReadonlyArray<TerminalPerson>,
     // Its opener's connection ended: viewers still attached open a new shell instead of closing.
     reason?: "openerLeft",
   ) {
@@ -2404,7 +2431,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
 
     if (Option.isSome(session)) {
       yield* stopProcess(session.value);
-      yield* persistHistory(threadId, terminalId, session.value.history);
+      yield* persistHistory(session.value);
       closedHistories.add(session.value.history);
     }
 
@@ -2429,9 +2456,22 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
       });
     }
 
-    if (deleteHistoryOnClose) {
-      yield* deleteHistory(threadId, terminalId);
-    }
+    for (const person of new Set(deleteHistoryOf))
+      yield* deleteHistory(person, threadId, terminalId);
+  });
+
+  /**
+   * Ends another person's terminal before someone looks at it, so what they then see is their own.
+   * One still running is shared on a Mate nobody owns; to its owner it is a former owner's. What it
+   * stored stays: only a change of owner deletes (`TerminalsOfOwner`).
+   */
+  const endAnothers = Effect.fn("terminal.endAnothers")(function* (
+    input: { readonly threadId: string; readonly terminalId: string } & TerminalOpener,
+  ) {
+    const session = Option.getOrUndefined(yield* getSession(input.threadId, input.terminalId));
+    if (session === undefined || session.person === null || input.person === undefined) return;
+    if (session.person === input.person || (session.process !== null && !input.owns)) return;
+    yield* closeSession(input.threadId, input.terminalId, [], "openerLeft");
   });
 
   // Two unchanged snapshots cover children forked just after the first snapshot.
@@ -2655,7 +2695,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
     const existing = yield* getSession(input.threadId, terminalId);
     if (Option.isNone(existing)) {
       yield* flushPersist(input.threadId, terminalId);
-      const history = yield* readHistory(input.threadId, terminalId);
+      const history = yield* readHistory(input.person ?? null, input.threadId, terminalId);
       if (start.notice !== null) history.append(start.notice);
       const cols = input.cols ?? DEFAULT_OPEN_COLS;
       const rows = input.rows ?? DEFAULT_OPEN_ROWS;
@@ -2667,6 +2707,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
         status: "starting",
         pid: null,
         openedBy: null,
+        person: null,
         history,
         pendingHistoryControlSequence: "",
         pendingProcessEvents: [],
@@ -2707,6 +2748,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
           rows,
           ...(input.env ? { env: input.env } : {}),
           openedBy: input.openedBy,
+          person: input.person,
         },
         "started",
       );
@@ -2736,7 +2778,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
       liveSession.pendingProcessEvents = [];
       liveSession.pendingProcessEventIndex = 0;
       liveSession.processEventDrainRunning = false;
-      yield* persistHistory(liveSession.threadId, liveSession.terminalId, liveSession.history);
+      yield* persistHistory(liveSession);
     } else if (liveSession.status === "exited" || liveSession.status === "error") {
       liveSession.runtimeEnv = nextRuntimeEnv;
       liveSession.worktreePath = nextWorktreePath;
@@ -2745,7 +2787,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
       liveSession.pendingProcessEvents = [];
       liveSession.pendingProcessEventIndex = 0;
       liveSession.processEventDrainRunning = false;
-      yield* persistHistory(liveSession.threadId, liveSession.terminalId, liveSession.history);
+      yield* persistHistory(liveSession);
     }
 
     if (!liveSession.process) {
@@ -2760,6 +2802,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
           rows: targetRows,
           ...(input.env ? { env: input.env } : {}),
           openedBy: input.openedBy,
+          person: input.person,
         },
         "started",
       );
@@ -2777,10 +2820,12 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
   });
 
   const open: TerminalManager["Service"]["open"] = (input) =>
-    withThreadLock(input.threadId, openLocked(input));
+    withThreadLock(input.threadId, Effect.andThen(endAnothers(input), openLocked(input)));
 
   // Runs under the stream's thread lock.
-  const openOrAttachForStream = Effect.fnUntraced(function* (input: TerminalAttachInput) {
+  const openOrAttachForStream = Effect.fnUntraced(function* (
+    input: TerminalAttachInput & TerminalOpener,
+  ) {
     const terminalId = input.terminalId;
     const existing = yield* getSession(input.threadId, terminalId);
 
@@ -3004,7 +3049,12 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
     listener,
     registerCleanup,
     viewerId,
-  ) => streamSession(input, openOrAttachForStream(input), listener, registerCleanup, viewerId);
+  ) =>
+    // Before the stream listens: the end of another's terminal is not news of this one.
+    Effect.andThen(
+      withThreadLock(input.threadId, endAnothers(input)),
+      streamSession(input, openOrAttachForStream(input), listener, registerCleanup, viewerId),
+    );
 
   const resyncStream: TerminalManager["Service"]["resyncStream"] = (
     input,
@@ -3167,7 +3217,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
         session.pendingProcessEventIndex = 0;
         session.processEventDrainRunning = false;
         const eventStamp = advanceEventSequence(session);
-        yield* persistHistory(input.threadId, terminalId, session.history);
+        yield* persistHistory(session);
         yield* publishEvent({
           type: "cleared",
           threadId: input.threadId,
@@ -3200,6 +3250,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
             status: "starting",
             pid: null,
             openedBy: null,
+            person: null,
             history: new BoundedTerminalHistory(historyLineLimit, "", historyByteLimit),
             pendingHistoryControlSequence: "",
             pendingProcessEvents: [],
@@ -3244,7 +3295,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
         session.pendingProcessEvents = [];
         session.pendingProcessEventIndex = 0;
         session.processEventDrainRunning = false;
-        yield* persistHistory(input.threadId, terminalId, session.history);
+        yield* persistHistory(session);
         yield* startSession(
           session,
           {
@@ -3256,6 +3307,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
             rows,
             ...(input.env ? { env: input.env } : {}),
             openedBy: input.openedBy,
+            person: input.person,
           },
           "restarted",
         );
@@ -3268,14 +3320,21 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
       input.threadId,
       Effect.gen(function* () {
         if (input.terminalId) {
-          yield* closeSession(input.threadId, input.terminalId, input.deleteHistory === true);
+          const { threadId, terminalId } = input;
+          const opened = Option.getOrUndefined(yield* getSession(threadId, terminalId));
+          const own = input.person ?? null;
+          yield* closeSession(
+            threadId,
+            terminalId,
+            input.deleteHistory === true ? [own, opened?.person ?? own] : [],
+          );
           return;
         }
 
         const threadSessions = yield* sessionsForThread(input.threadId);
         yield* Effect.forEach(
           threadSessions,
-          (session) => closeSession(input.threadId, session.terminalId, false),
+          (session) => closeSession(input.threadId, session.terminalId, []),
           { discard: true },
         );
 
@@ -3316,7 +3375,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
                 result.hasRunningSubprocess ||
                 terminalActivityMark(session) !== marks.get(session.terminalId)
                   ? Effect.void
-                  : closeSession(input.threadId, session.terminalId, false),
+                  : closeSession(input.threadId, session.terminalId, []),
               ),
             ),
           { discard: true },
@@ -3349,7 +3408,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
           Effect.gen(function* () {
             const current = yield* getSession(threadId, terminalId);
             if (Option.isNone(current) || current.value.openedBy !== sessionId) return false;
-            yield* closeSession(threadId, terminalId, false, "openerLeft");
+            yield* closeSession(threadId, terminalId, [], "openerLeft");
             return true;
           }),
         ).pipe(
@@ -3363,6 +3422,25 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
         ),
       );
       return closed.filter(Boolean).length;
+    });
+
+  const closeOthers: TerminalManager["Service"]["closeOthers"] = (owner) =>
+    Effect.gen(function* () {
+      yield* Effect.forEach(
+        [...(yield* readManagerState).sessions.values()],
+        ({ threadId, terminalId }) =>
+          withThreadLock(
+            threadId,
+            Effect.gen(function* () {
+              const session = Option.getOrUndefined(yield* getSession(threadId, terminalId));
+              const named = yield* owner;
+              if (session === undefined || session.person === null) return;
+              if (typeof named !== "string" || session.person === named) return;
+              yield* closeSession(threadId, terminalId, [session.person], "openerLeft");
+            }),
+          ),
+        { discard: true },
+      );
     });
 
   let updateFenced = false;
@@ -3418,6 +3496,7 @@ const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(function* (
     close,
     closeIdle,
     closeOpenedBy,
+    closeOthers,
     subscribe,
     subscribeMetadata,
   });

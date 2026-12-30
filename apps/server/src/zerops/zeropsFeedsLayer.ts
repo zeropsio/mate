@@ -24,6 +24,7 @@ import { layer as providerInstancesLayer } from "../spi/providerInstances.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { conversationOfThread, conversationRowOf, MateEngine } from "../engine/MateEngine.ts";
 import { engineLayer, installRequeueVerb, prefoldEngine } from "../engine/layer.ts";
+import * as TerminalsOfOwnerModule from "../terminal/TerminalsOfOwner.ts";
 import { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import { WorkspaceEntries } from "../workspace/WorkspaceEntries.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
@@ -545,6 +546,8 @@ const liveLayer = Layer.mergeAll(
     Layer.provide(ZeropsProjectSignersModule.layer),
     Layer.provide(ZeropsSignerStandingModule.layer),
   ),
+  // A former owner's terminals and their stored output go when the Mate changes hands.
+  TerminalsOfOwnerModule.layer,
   // The voice key this Mate kept before HQ did, handed to it once.
   VoiceKeyMoveModule.layer,
   ZeropsTurnAdmissionLive,
