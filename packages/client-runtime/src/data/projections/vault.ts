@@ -8,7 +8,7 @@
  *
  * @module data/projections/vault
  */
-import { serviceStands } from "../../zerops/platformStatus.ts";
+import { bareStatus, serviceStands } from "../../zerops/platformStatus.ts";
 import { isZcpService, mateContainerOf } from "../../zerops/containerAddress.ts";
 import { isManagedDataService, isRuntimeService } from "../../zerops/topology.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
@@ -441,7 +441,9 @@ export const vault: Projection<VaultKey, VaultView> = {
         })),
         startedAt: ref.kind === "runtime" ? (startedAt.get(ref.serviceId) ?? null) : null,
         running:
-          ref.kind === "runtime" && ["running", "changing"].includes(serviceStands(service.status)),
+          ref.kind === "runtime" &&
+          (["running", "changing"].includes(serviceStands(service.status)) ||
+            bareStatus(service.status) === "STARTING"),
         deploying: ref.kind === "runtime" && deployments.service(ref.serviceId).kind === "running",
       };
     };

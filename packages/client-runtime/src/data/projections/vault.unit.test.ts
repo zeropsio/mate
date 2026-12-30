@@ -621,6 +621,53 @@ it("PJ-VAULTCHANGING: A save restarts a reader that is just restarting, whose co
   expect(plan("STOPPED")).toEqual({ restart: ["appstage"], notRunning: ["appdev"] });
 });
 
+// witness: packages/client-runtime/src/data/projections/vault.ts | bareStatus(service.status) === "STARTING" → bareStatus(service.status) === "RESTARTING"
+it("PJ-VAULTSTARTING: A save restarts a reader that is starting and skips one still being created; breaks: an app that already read its environment keeps the old value", () => {
+  const start = {
+    id: "start",
+    projectId: PROJECT,
+    actionName: "stack.start",
+    serviceStackIds: ["s-app"],
+    started: T(16),
+  };
+  const readers = answered(SERVICES_SCOPE, "serviceVariable", [
+    entry("s-app", "LOG", "${LOG_LEVEL}"),
+    entry("s-stage", "LOG", "${LOG_LEVEL}"),
+  ]);
+  for (const [starting, creating] of [
+    ["STARTING", "NEW"],
+    ["STARTING", "CREATING"],
+    ["SERVICE_STARTING", "SERVICE_CREATING"],
+  ] as const) {
+    const view = viewOf(
+      liveZerops({
+        running: [start],
+        projects: [{ id: PROJECT }],
+        services: [
+          { ...runtime("s-app", "appdev"), status: starting },
+          { ...runtime("s-stage", "appstage"), status: creating },
+        ],
+      }),
+      membershipInputs("ADMIN"),
+      sharedAnswer,
+      readers,
+    );
+    const { id, key } = valueOf(view, "shared", "LOG_LEVEL");
+    expect(
+      vaultRestarts(view, [
+        {
+          scope: { kind: "shared" },
+          write: { kind: "update", id, key, value: "debug", sensitive: false, from: null },
+        },
+      ]),
+    ).toEqual({
+      restart: [{ serviceId: "s-app", hostname: "appdev" }],
+      notRunning: [{ serviceId: "s-stage", hostname: "appstage" }],
+      deploying: [],
+    });
+  }
+});
+
 // witness: packages/client-runtime/src/data/projections/vault.ts | deployments.service(ref.serviceId).kind → deployments.project.kind
 it("PJ-VAULTDEPLOY: A Vault save defers a running reader's restart only while its own build or deploy runs", () => {
   const app = { serviceId: "s-app", hostname: "appdev" };
