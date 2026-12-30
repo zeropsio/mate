@@ -491,7 +491,7 @@ it("YC-GETWHOLE: A file brought back changes its own place only, and only once i
     expect(NodeFS.readFileSync(at("releases/film.mov"), "utf8")).toBe("new");
   }));
 
-// witness: apps/server/src/zerops/computer/whole.ts | now.mtimeMs === before.mtimeMs → now.mtimeMs > 0
+// witness: apps/server/src/zerops/computer/whole.ts | NodeFS.lstatSync(place, { throwIfNoEntry: false })?.ctimeMs === before?.ctimeMs → true
 it("YC-GETMEANWHILE: A file saved in the Mate while the computer's is on its way stays, and both are there; breaks: an edit of the last minute is gone under a file that took a minute to come", () =>
   withFolder(async (folder) => {
     const at = (name: string) => NodePath.join(folder, name);

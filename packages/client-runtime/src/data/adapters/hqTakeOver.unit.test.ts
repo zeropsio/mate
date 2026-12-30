@@ -76,7 +76,13 @@ function page(left: () => HqTakeOverList["items"]) {
     host,
     navigation,
     rows,
-    shows: (wanted: ReadonlyArray<string>) => expect.poll(rows, { timeout: 2_000 }).toEqual(wanted),
+    shows: async (wanted: ReadonlyArray<string>) => {
+      await expect
+        .poll(rows, { timeout: 2_000 })
+        .toEqual(wanted)
+        .catch(() => undefined);
+      expect(rows()).toEqual(wanted);
+    },
     close: () => {
       host.close();
       registry.dispose();
