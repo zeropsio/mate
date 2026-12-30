@@ -329,6 +329,62 @@ it("CDS-LATEPUSH: Once HQ's restarts are over, a restart Zerops has not pushed i
   }
 });
 
+// witness: apps/web/src/zerops/accountOperations.ts | PROCESSES_AGAIN_MS[retries++] → PROCESSES_AGAIN_MS[retries]
+it("CDS-RESTARTUNKNOWN: A queued restart stops blocking the service with its outcome unknown if history stays unavailable; breaks: the service never offers Restart again", async () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  for (const input of liveZerops({ running: [] })) store.dispatch(input);
+  const operations = accountOperations(store, registry, {
+    ...kitExecutors,
+    zerops: { ...kitExecutors.zerops, readProcessesAfresh: async () => null },
+  });
+  const web = { serviceId: "s-web", hostname: "web" };
+  store.dispatch({
+    kind: "operation-recorded",
+    requestId: "press",
+    intent: {
+      kind: "start-vault-restarts",
+      orgId: ORG,
+      projectId: "p1",
+      followed: true,
+      start: {
+        id: "second",
+        serviceIds: [web.serviceId],
+        writes: { serviceIds: [], shared: true },
+        keys: ["K"],
+      },
+    },
+    sentAt: Date.parse("2026-12-21T10:00:00Z"),
+  });
+  const later = globalThis.setTimeout;
+  const clear = globalThis.clearTimeout;
+  const waits = new Set<() => void>();
+  globalThis.setTimeout = ((run: () => void) => {
+    waits.add(run);
+    return run;
+  }) as unknown as typeof later;
+  globalThis.clearTimeout = ((run: () => void) => waits.delete(run)) as unknown as typeof clear;
+  try {
+    let result: unknown = "waiting";
+    void operations
+      .untilServiceRestarts(ORG, "p1", "second", [web], new Set(), true)
+      .then((read) => (result = read));
+    for (let turn = 0; turn < 12; turn++) {
+      const [next] = waits;
+      if (next !== undefined) {
+        waits.delete(next);
+        next();
+      }
+      await Promise.resolve();
+    }
+    expect(result).toBe("unknown");
+    expect(store.state().operations.get("press")?.dismissed).toBe(true);
+  } finally {
+    globalThis.clearTimeout = clear;
+    globalThis.setTimeout = later;
+  }
+});
+
 /** Service `web` of `p1` while HQ runs one save's restarts after another's: what the second save's wait says. */
 const behindAnother = async (
   walk: (told: {

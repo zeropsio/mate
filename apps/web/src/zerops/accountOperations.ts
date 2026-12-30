@@ -59,7 +59,7 @@ export type PressIntent = OperationIntent | ((requestId: string) => OperationInt
 type OperationIntent = Parameters<Operations["submit"]>[0];
 
 /** How long until a project's processes that could not be read are asked for again. */
-const PROCESSES_AGAIN_MS = 5_000;
+const PROCESSES_AGAIN_MS = [10_000, 60_000, 300_000];
 
 /** One change a press acts on, in its organization. */
 interface PressedChange {
@@ -203,7 +203,7 @@ export interface AccountOperations {
    * service's restart after `before` or HQ's navigation no longer shows them: they run on at HQ
    * whether this waits or not. `behind` another save's restarts (`restartsWatched`), or once
    * navigation shows such, only its own count. Their start is let go with it. The caller holds the
-   * project's history.
+   * project's history. If the history read times out or retries run out, the result is unknown.
    */
   readonly untilServiceRestarts: <Service extends RestartedService>(
     orgId: string,
@@ -212,7 +212,7 @@ export interface AccountOperations {
     services: ReadonlyArray<Service>,
     before: ReadonlySet<string>,
     behind: boolean,
-  ) => Promise<ServiceRestartsRead<Service>>;
+  ) => Promise<ServiceRestartsRead<Service> | "unknown">;
   /** HQ's restarts as the mark `requestId` that their values are written found them. */
   readonly restartsMarked: (requestId: string) => HqOperation | undefined;
   /** Where a creation's steps stand now, read off their operations (`creationSteps`). */
@@ -338,18 +338,37 @@ export function accountOperations(
       let seen = false;
       // Zerops may push a restart a minute after it ran, so a restart it has not shown counts as not
       // done only once its processes were read again after HQ's restarts ended.
-      let asked = false;
+      let asked: symbol | undefined;
+      let retries = 0;
       let read = false;
       let again: ReturnType<typeof setTimeout> | undefined;
       let ended = false;
       const cancels: Array<() => void> = [];
+      const finish: typeof resolve = (said) => {
+        ended = true;
+        for (const cancel of cancels) cancel();
+        clearTimeout(clock);
+        clearTimeout(again);
+        for (const requestId of followedStartsOf(readsOfState(store.state()), {
+          orgId,
+          projectId,
+          id,
+        }))
+          store.dispatch({ kind: "operation-dismissed", requestId });
+        resolve(said);
+      };
       const check = () => {
         if (ended) return;
         const shown = registry.get(shownAtom);
         const open = registry.get(openAtom);
+        if (shown === "shown" || (!seen && open !== undefined)) {
+          clearTimeout(again);
+          retries = 0;
+          asked = undefined;
+          read = false;
+        }
         if (shown === "shown") {
           seen = true;
-          asked = read = false;
         } else if (!seen && open !== undefined) {
           behind = true;
           if (another?.id !== open.id) another = { id: open.id, over: restartsOver() };
@@ -359,20 +378,29 @@ export function accountOperations(
             ...another.over,
             ...restartsOfRunning(processes ?? [], another.over),
           ]);
-          late = asked = read = false;
+          late = false;
           clearTimeout(clock);
           clock = undefined;
         } else if ((seen || late) && !asked) {
-          asked = true;
+          const request = Symbol();
+          asked = request;
+          again = setTimeout(() => finish("unknown"), 60_000);
           void executors.zerops.readProcessesAfresh(orgId, projectId).then((release) => {
-            if (release === null) {
-              again = setTimeout(() => {
-                asked = false;
-                check();
-              }, PROCESSES_AGAIN_MS);
+            if (ended || asked !== request) {
+              release?.();
               return;
             }
-            read = asked;
+            clearTimeout(again);
+            if (release === null) {
+              const delay = PROCESSES_AGAIN_MS[retries++];
+              if (delay === undefined) return finish("unknown");
+              again = setTimeout(() => {
+                asked = undefined;
+                check();
+              }, delay);
+              return;
+            }
+            read = true;
             check();
             release();
           });
@@ -385,17 +413,7 @@ export function accountOperations(
           read,
         );
         if (said.running || (behind && !read)) return;
-        ended = true;
-        for (const cancel of cancels) cancel();
-        clearTimeout(clock);
-        clearTimeout(again);
-        for (const requestId of followedStartsOf(readsOfState(store.state()), {
-          orgId,
-          projectId,
-          id,
-        }))
-          store.dispatch({ kind: "operation-dismissed", requestId });
-        resolve(said);
+        finish(said);
       };
       const arm = () =>
         setTimeout(() => {

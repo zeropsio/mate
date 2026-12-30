@@ -19,6 +19,7 @@ type Service = VaultRestarts["restart"][number];
 export interface NotRestarted {
   readonly hostname: string;
   readonly reason: string;
+  readonly unknown?: true;
 }
 
 /** How restarts ended: the ones done, and the first that failed with the ones not tried after it. */
@@ -138,7 +139,9 @@ export const restartingWords = (services: ReadonlyArray<Service | string>): stri
 
 /** A restart that failed: "app didn't restart: <Zerops' words>". */
 export const notRestartedWords = (failed: NotRestarted): string =>
-  `${failed.hostname} didn't restart: ${failed.reason.replace(/\.$/u, "")}`;
+  failed.unknown
+    ? `${failed.hostname}'s restart is unconfirmed. ${failed.reason}`
+    : `${failed.hostname} didn't restart: ${failed.reason.replace(/\.$/u, "")}`;
 
 /** Why a service's restart is not done; one nobody can say the end of is never called failed. */
 export function restartFailureWords(

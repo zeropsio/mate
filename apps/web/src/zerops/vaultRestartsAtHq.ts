@@ -65,6 +65,7 @@ export interface VaultRestartsEnded {
   readonly failed: {
     readonly hostname: string;
     readonly reason: string;
+    readonly unknown?: true;
     readonly left: ReadonlyArray<Service>;
   } | null;
   /** Why HQ was not told of a saved value, which it goes on counting as missing; `null` once told. */
@@ -307,6 +308,15 @@ export async function restartReadersAtHq(
       before,
       behind,
     );
+    if (ended === "unknown") {
+      failed = joinFailed(failed, {
+        hostname: first.hostname,
+        reason: "Process history is unavailable",
+        unknown: true,
+        left: services,
+      });
+      continue;
+    }
     restarted.push(...ended.restarted);
     failed = joinFailed(failed, ended.failed);
     onPart(ended.restarted);
