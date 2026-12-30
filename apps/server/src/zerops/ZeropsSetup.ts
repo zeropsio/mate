@@ -25,6 +25,7 @@
  */
 import {
   agentIdForProviderInstance,
+  CommandId,
   ConversationId,
   type MatePersona,
   type ModelSelection,
@@ -488,6 +489,17 @@ const makeZeropsSetup = Effect.gen(function* () {
   /** Whether the conversation has heard from the person. */
   const spokenIn = (view: ConversationView | undefined) => view?.lastPerson != null;
 
+  const restoreForSetup = (conversationId: ConversationId, startedBy: ZeropsUserId) =>
+    Effect.gen(function* () {
+      const result = yield* engine.deliver(
+        conversationId,
+        { _tag: "Unarchive" },
+        CommandId.make(`standup-restore:${yield* crypto.uuidV4()}`),
+        { kind: "standup", startedBy },
+      );
+      return result._tag === "Accepted";
+    });
+
   /** The project's default model, where a V1 project still holds one; none on a new Mate. */
   const projectDefault = projection.getActiveProjectByWorkspaceRoot(config.cwd).pipe(
     Effect.map((found) => Option.getOrUndefined(found)?.defaultModelSelection ?? null),
@@ -633,6 +645,9 @@ const makeZeropsSetup = Effect.gen(function* () {
       }
       const sent = yield* Effect.gen(function* () {
         yield* takePersona;
+        if (pressed && main?.archived) {
+          if (!(yield* restoreForSetup(conversationId, decision.userId))) return false;
+        }
         if (!(yield* engine.assignAgent(conversationId, decision.agent))) {
           return false;
         }
@@ -759,6 +774,7 @@ const makeZeropsSetup = Effect.gen(function* () {
               )?.instanceId === own.instanceId
             : mayRun.includes(agentId));
         if (!runs) return false;
+        if (main?.archived && !(yield* restoreForSetup(conversationId, userId))) return false;
       } else {
         const agent = mainConversationAgent({
           conversation: main,

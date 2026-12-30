@@ -31,19 +31,39 @@ const makeMate = Effect.gen(function* () {
   yield* Migration0056;
   const wakes: Array<{ readonly key: string; readonly startedBy: string }> = [];
   const runs = new Map<string, "refused" | "completed">();
-  const facts = { signedIn: true, agentTaken: true, wakesRead: true, spoken: false };
+  const facts = {
+    signedIn: true,
+    agentTaken: true,
+    wakesRead: true,
+    spoken: false,
+    archived: false,
+  };
   const hq = { reached: Effect.void, answers: Effect.void as Effect.Effect<void> };
   const engine = MateEngine.of({
     ...inertMateEngine,
     conversations: Effect.sync(
       () =>
         ({
-          views: facts.spoken ? [{ conversationId: "main", lastPerson: { at: 1 } }] : [],
+          views:
+            facts.spoken || facts.archived
+              ? [
+                  {
+                    conversationId: "main",
+                    archived: facts.archived,
+                    lastPerson: facts.spoken ? { at: 1 } : null,
+                  },
+                ]
+              : [],
           unread: [],
           complete: true,
         }) as never,
     ),
-    assignAgent: () => Effect.sync(() => facts.agentTaken),
+    deliver: (id, command) =>
+      Effect.sync(() => {
+        if (id === "main" && command._tag === "Unarchive") facts.archived = false;
+        return { _tag: "Accepted", seq: 1 } as const;
+      }),
+    assignAgent: () => Effect.sync(() => facts.agentTaken && !facts.archived),
     wake: (asked) =>
       Effect.sync(() => {
         const startedBy = asked.principal.kind === "standup" ? asked.principal.startedBy : "";
@@ -258,6 +278,29 @@ it.effect(
         }),
       );
       expect(mate.wakes).toHaveLength(1);
+    }).pipe(Effect.provide(database)),
+);
+
+// witness: apps/server/src/zerops/ZeropsSetup.ts | if (pressed && main?.archived) { → if (!pressed && main?.archived) {
+it.effect(
+  "RH-STANDUPRESTORE: Only Try again restores the archived main conversation before sending setup; breaks: a restart reopens the conversation or the retry never starts",
+  () =>
+    Effect.gen(function* () {
+      const mate = yield* makeMate;
+      yield* mate.claimed(ANA);
+      mate.facts.archived = true;
+      yield* mate.start((setup) =>
+        Effect.gen(function* () {
+          expect(mate.facts.archived).toBe(true);
+          expect(yield* mate.row).toEqual({ user: ANA, source: "server:failed" });
+          for (const signedIn of [false, true]) {
+            mate.facts.signedIn = signedIn;
+            expect(yield* setup.retry(ANA)).toBe(true);
+            expect(mate.facts.archived).toBe(!signedIn);
+            expect(mate.wakes.map(({ startedBy }) => startedBy)).toEqual(signedIn ? [ANA] : []);
+          }
+        }),
+      );
     }).pipe(Effect.provide(database)),
 );
 
