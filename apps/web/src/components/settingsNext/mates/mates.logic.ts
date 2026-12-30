@@ -74,7 +74,7 @@ export function mateSettingsTarget(
 }
 
 /** A Mate still being born: HQ holds its birth and no Mate stands in its project yet. */
-export function isComingMate(member: MenuMate): boolean {
+function isComingMate(member: MenuMate): boolean {
   return member.birth !== null && member.placement?.mate == null;
 }
 

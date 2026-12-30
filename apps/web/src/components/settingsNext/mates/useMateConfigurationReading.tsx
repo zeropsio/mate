@@ -48,7 +48,7 @@ import {
 import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { useHeldZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
 
-import { isComingMate, settingsMateRowReading } from "./mates.logic";
+import { settingsMateRowReading } from "./mates.logic";
 
 /** A project's held row (`useHeldCandidate`); undefined where none is held. */
 type HeldCandidate = ReturnType<typeof useHeldCandidate>;
@@ -77,7 +77,6 @@ export function useComingMateReading(member: ProjectMate) {
     chip,
     line: reading?.row,
     birthId: birth?.id,
-    reading: settingsMateRowReading(chip, member.visibility, undefined, member.automated),
   };
 }
 
@@ -253,68 +252,9 @@ function useSettingsMateRowReading(
   };
 }
 
-/** A Mate as its Mates row reads it: its name, its face and its row's reading, placed or coming. */
-type MateRowRead =
-  | ({
-      readonly coming: false;
-      /** Its held row, whose menu offers its stopped operation's presses. */
-      readonly candidate: HeldCandidate;
-    } & ReturnType<typeof useSettingsMateRowReading>)
-  | ({ readonly coming: true } & Pick<
-      ReturnType<typeof useComingMateReading>,
-      "name" | "face" | "chip" | "reading"
-    >);
-
-/**
- * One of the project's Mates read as its Mates row reads it, placed or still coming, handed to
- * `children`; a Mate neither placed nor coming hands none. The Mates tab, Dev on Places and the
- * Overview's Mates door read each Mate through it, so each says the same of it.
- */
-export function MateRowReading({
-  member,
-  children,
-}: {
-  readonly member: ProjectMate;
-  readonly children: (read: MateRowRead | undefined) => ReactNode;
-}) {
-  if (isComingMate(member))
-    return <ComingMateRowReading member={member}>{children}</ComingMateRowReading>;
-  if (member.projectId === null) return <>{children(undefined)}</>;
-  return (
-    <PlacedMateRowReading member={member} projectId={member.projectId}>
-      {children}
-    </PlacedMateRowReading>
-  );
-}
-
-function ComingMateRowReading({
-  member,
-  children,
-}: {
-  readonly member: ProjectMate;
-  readonly children: (read: MateRowRead) => ReactNode;
-}) {
-  const { name, face, chip, reading } = useComingMateReading(member);
-  return <>{children({ coming: true, name, face, chip, reading })}</>;
-}
-
 /** The project's held row, as every Mate surface reads it. */
 export function useHeldCandidate(projectId: string) {
   return useHeldZeropsDetailCandidates().find((row) => row.project.id === projectId);
-}
-
-function PlacedMateRowReading({
-  member,
-  projectId,
-  children,
-}: {
-  readonly member: ProjectMate;
-  readonly projectId: string;
-  readonly children: (read: MateRowRead) => ReactNode;
-}) {
-  const candidate = useHeldCandidate(projectId);
-  const read = useSettingsMateRowReading(member, projectId, candidate);
-  return <>{children({ coming: false, candidate, ...read })}</>;
 }
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
