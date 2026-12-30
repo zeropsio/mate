@@ -325,7 +325,7 @@ export function placeStandingLine(
     : { ...line, tier: place.kind, title: environmentTitle("stage", place.name), address };
 }
 
-/** A place by its own name: a Mate's main preview is "<Mate>’s app", or its stop's word unnamed. */
+/** A place by its own name: a Mate's main preview is "<Mate>'s app", or its stop's word unnamed. */
 function placeName({ place, mate }: Pick<AppAddress, "place" | "mate">): string {
   if (place !== "main") return PLACE_WORDS[place];
   return mate === undefined ? PHASE_WORDS.main : MAIN_PREVIEW_WORDS.title(mate.name);

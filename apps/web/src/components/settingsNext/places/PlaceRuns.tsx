@@ -92,7 +92,7 @@ export function PlaceRuns({
   );
 }
 
-/** A row's mark: green while it runs, red where it failed, an empty seat for what ran. */
+/** A row's mark where nothing under it says how it stands: green while it runs, red where it failed, an empty seat for what ran. */
 export function RunMark({
   tone,
 }: {
@@ -279,7 +279,16 @@ export function ReleaseRunRow({
           )
         }
         lead={
-          <RunMark tone={live ? "success" : tone === "failed" && !over ? "danger" : undefined} />
+          <RunMark
+            // What runs is marked by its app's buttons under it; without one the row marks itself.
+            tone={
+              live && below === undefined
+                ? "success"
+                : tone === "failed" && !over
+                  ? "danger"
+                  : undefined
+            }
+          />
         }
         line={
           phone ? (
@@ -309,14 +318,12 @@ export function ReleaseRunRow({
 export function ChangeRunRow({
   change,
   face,
-  mark,
   when,
   onOpen,
   below,
 }: {
   readonly change: FlowPullRequest;
   readonly face: ZeropsReviewMate | undefined;
-  readonly mark?: "success" | undefined;
   readonly when: (at: string | undefined) => string | undefined;
   readonly onOpen: ((from: HTMLElement) => void) | undefined;
   readonly below?: ReactNode;
@@ -333,7 +340,7 @@ export function ChangeRunRow({
       </>
     ),
     line: phone ? <UnderTitle faces={faces} when={when(change.mergedAt)} /> : undefined,
-    lead: <RunMark tone={mark} />,
+    lead: <RowSeat />,
     title: changeWorkTitle(change),
   };
   return onOpen === undefined ? (
@@ -356,11 +363,9 @@ export function ChangeRunRow({
 /** What a branch Stage runs of one repository, as HQ's selection records it: no row opens. */
 export function StageDeployRunRow({
   row,
-  mark,
   below,
 }: {
   readonly row: StageDeployRow;
-  readonly mark?: "success" | undefined;
   readonly below?: ReactNode;
 }) {
   const phone = useIsMobile();
@@ -369,7 +374,7 @@ export function StageDeployRunRow({
     <PageRow
       below={below}
       end={phone ? undefined : age}
-      lead={<RunMark tone={mark} />}
+      lead={<RowSeat />}
       line={
         phone ? (
           <span className="flex min-w-0 flex-wrap items-center gap-x-2">

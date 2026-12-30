@@ -867,8 +867,6 @@ function usePlaceWork({
     view.version === undefined ? undefined : (
       <PlaceRunTiles environmentId={stop.id} groupId={groupId} />
     );
-  // A Stage behind its source runs an older change than its newest row: no row is marked running.
-  const behind = follow?.behind === true;
 
   // The releases Production may go back to, each with its way back on its row.
   const backTo = new Set(rollBackTags(releases));
@@ -943,12 +941,7 @@ function usePlaceWork({
       ? {
           kind: "rows",
           rows: stageDeploys.map((row, index) => (
-            <StageDeployRunRow
-              below={index === 0 ? tiles : undefined}
-              key={row.key}
-              mark={index === 0 && !behind && tiles !== undefined ? "success" : undefined}
-              row={row}
-            />
+            <StageDeployRunRow below={index === 0 ? tiles : undefined} key={row.key} row={row} />
           )),
           empty: <PageRow key="none" lead={<RunMark />} title="Nothing deployed here yet" />,
         }
@@ -963,7 +956,6 @@ function usePlaceWork({
                   change={change}
                   face={mates.get(change.mateProjectId)}
                   key={String(change.number)}
-                  mark={index === 0 && !behind && tiles !== undefined ? "success" : undefined}
                   onOpen={(from) => {
                     openReview({ kind: "change", groupId, number: change.number }, { from });
                   }}

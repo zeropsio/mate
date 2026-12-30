@@ -15,7 +15,7 @@ import {
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { mateStoppedWords } from "@t3tools/client-runtime/zerops/mateWord";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
-import { ChevronRightIcon, SquareKanbanIcon } from "lucide-react";
+import { ChevronRightIcon, GlobeIcon, SquareKanbanIcon } from "lucide-react";
 import { Atom } from "effect/reactivity";
 import { countWords } from "@t3tools/shared/listWords";
 import { useContext, useMemo, type ReactNode } from "react";
@@ -30,7 +30,7 @@ import { Row } from "~/components/ui/row";
 import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
 import { useMateTaskCounts } from "~/components/chat/appBar/projectTaskReads";
-import { PageRow, RowOpens, RowSeat } from "~/components/settingsNext/pageRows";
+import { PageRow, RowOpens } from "~/components/settingsNext/pageRows";
 import { Dot } from "~/components/ui/dot";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -279,26 +279,25 @@ export function MateMainPreview({
   );
 }
 
-/** Its mark in the row's seat, by how it stands. */
+/**
+ * The mark before its line, where the line says something is going on: that it runs is its app's
+ * button's to say, a failure is said in red, and what is stopped or not there yet in its words.
+ */
 function standingMark(read: MainPreviewRead): ReactNode {
   switch (read.standing) {
-    case "reading":
-      return null;
-    case "none":
-    case "stopped":
-      return <Dot hollow tone="neutral" />;
     case "creating":
     case "building":
       return <Spinner size="xs" />;
     case "needs":
     case "behind":
       return <Dot tone="warning" />;
+    case "reading":
+    case "none":
+    case "stopped":
     case "failed":
-      return <Dot tone="danger" />;
     case "unknown":
-      return <Dot tone="neutral" />;
     case "current":
-      return <Dot tone="success" />;
+      return null;
   }
 }
 
@@ -335,8 +334,17 @@ function standingLine(read: MainPreviewRead, project: string | undefined): React
   }
 }
 
+/** What stands before a Mate's own app, wherever its row is drawn. */
+export function MateAppTile() {
+  return (
+    <LogoTile>
+      <GlobeIcon />
+    </LogoTile>
+  );
+}
+
 /**
- * "<Mate>’s app" on its page: always the top card's row after its work, whatever its state. Behind
+ * "<Mate>'s app" on its page: always the top card's row after its work, whatever its state. Behind
  * it offers Update, the dark press, beside its buttons; asked for services, what it asks stands
  * under its words with its presses; an Update that failed says why in red in its line's place.
  */
@@ -379,14 +387,17 @@ function MainPreviewRow({
           </Button>
         ) : undefined
       }
-      lead={<RowSeat>{standingMark(read)}</RowSeat>}
+      lead={<MateAppTile />}
       line={
         read.standing === "reading" ? (
           <Loading className="flex h-5 items-center" label="Reading" quiet shape="line" />
         ) : update.trouble !== null && !read.services ? (
           <span className="text-status-failed-text">{update.trouble}</span>
         ) : (
-          standingLine(read, project)
+          <span className="inline-flex min-w-0 items-center gap-2">
+            {standingMark(read)}
+            {standingLine(read, project)}
+          </span>
         )
       }
       title={

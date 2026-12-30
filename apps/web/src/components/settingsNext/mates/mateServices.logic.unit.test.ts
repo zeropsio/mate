@@ -51,7 +51,7 @@ it("SNM-ROLES: A Mate's services say first what each is for the Mate, its comput
   ).toEqual([
     ["Theo's computer", "computer", "v0.9.1", "Running"],
     ["Draft pool", "pool", "weatherpool", "Asleep"],
-    ["Theo’s app", "runtime", "weatherstage", "Running"],
+    ["Theo's app", "runtime", "weatherstage", "Running"],
     ["Other", "storage", undefined, undefined],
   ]);
 });
@@ -128,7 +128,7 @@ it("SNM-PREVIEWS: A Mate's services name the one a change's Preview runs in by t
   );
   expect(lines.map(({ name, detail }) => [name, detail])).toEqual([
     ["Draft pool", "apppool"],
-    ["Theo’s app", "appstage"],
+    ["Theo's app", "appstage"],
     ["Preview of #5", "appc5"],
     ["db", undefined],
   ]);

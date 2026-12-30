@@ -5,7 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { PageRow, RowOpens, RowSeat } from "~/components/settingsNext/pageRows";
+import { PageRow, RowOpens } from "~/components/settingsNext/pageRows";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 import { InlineButton } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
@@ -18,10 +18,10 @@ import { placeLineView } from "../system/PlaceLine.logic";
 import { RunMeter } from "../system/RunMeter";
 
 /**
- * A place as one of the project page's rows (`PageRow`): its dot in the mark's seat — green runs,
- * amber behind or missing a value, red failed, blue under way, hollow where nothing runs — its
- * name, and beside it what it runs and when (`says`, else its version and facts); what is not calm
- * stands on the line under the name, a failure's reason in red, a run with its meter. A phone says
+ * A place as one of the project page's rows (`PageRow`): its name at the card's edge, with no mark of
+ * its own — that it runs is its app's buttons' to say, each with its dot — and beside the name what it runs and when (`says`, else its version and facts); what is not calm
+ * stands on the line under the name: a failure's reason in red, what is behind or missing after an
+ * amber dot, a run with its meter. A phone says
  * what it runs on that line where nothing else stands there. Its doors are what is reached from it
  * most (on a phone, words on its name's line), its fix stands before them (under its words on a
  * phone), and its app's tiles take a line of their own under its words.
@@ -50,7 +50,7 @@ export function ProjectPlaceRow({
   readonly trailing?: ReactNode;
   /** What a calm place runs and when (`VersionSays`), in place of its version and facts. */
   readonly says?: ReactNode;
-  /** A Stage behind what it builds from, in words: an amber dot. */
+  /** A Stage behind what it builds from, in words, after an amber dot. */
   readonly behind?: string | undefined;
   /** The row's press where it opens no place's page: a run's steps. */
   readonly onOpen?: (() => void) | undefined;
@@ -72,7 +72,10 @@ export function ProjectPlaceRow({
         });
   const drawsTiles = tiles !== undefined && tiles !== null;
   const address = drawsTiles || sited || sites !== undefined ? undefined : view.address;
-  const [versionWord, ...releaseFacts] = view.addressLine.slice(1);
+  // The branch of the merged code is no fact a person reads: its version and time are.
+  const [versionWord, ...releaseFacts] = view.addressLine
+    .slice(1)
+    .filter((word) => word !== "main");
   const facts = [
     ...(versionWord === undefined ? [] : [versionWord]),
     ...releaseFacts,
@@ -103,11 +106,14 @@ export function ProjectPlaceRow({
         )}
       </span>
     );
+  const tone = behind === undefined ? view.tone : "warning";
   const note = behind ?? view.pill?.word;
   const running = line.run !== undefined || line.clock !== undefined;
   const said =
     note === undefined && !running ? undefined : (
       <span className="flex min-w-0 items-center gap-x-2">
+        {tone === "warning" ? <Dot tone="warning" /> : null}
+        {tone === "info" && !running ? <Dot pulse tone="info" /> : null}
         {note === undefined ? null : (
           <span className={cn("min-w-0", view.tone === "danger" && "text-status-failed-text")}>
             {note}
@@ -122,8 +128,6 @@ export function ProjectPlaceRow({
         )}
       </span>
     );
-  const tone = behind === undefined ? view.tone : "warning";
-  const label = behind ?? view.pill?.word ?? view.state ?? view.facts[0] ?? view.title;
   return (
     <div data-zerops-place={line.kind} data-zerops-place-line="row">
       <PageRow
@@ -131,15 +135,6 @@ export function ProjectPlaceRow({
         below={sites}
         end={press === undefined ? undefined : <RowOpens />}
         fix={drawsTiles ? tiles : undefined}
-        lead={
-          <RowSeat>
-            {tone === "neutral" ? (
-              <Dot aria-label={label} hollow />
-            ) : (
-              <Dot aria-label={label} pulse={tone === "info"} tone={tone} />
-            )}
-          </RowSeat>
-        }
         line={said ?? (phone ? standing : undefined)}
         onPress={press}
         reach={trailing ?? undefined}

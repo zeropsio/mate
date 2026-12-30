@@ -1130,7 +1130,7 @@ const PageFrame = memo(function PageFrame(props: {
         }}
       >
         <span className="flex min-w-0 flex-1">
-          {/* Which copy it is (Wren’s app, Draft #12) is its tooltip: the head says only the side. */}
+          {/* Which copy it is (Wren's app, Draft #12) is its tooltip: the head says only the side. */}
           <Tip label={side.copy} side="bottom">
             <span className="truncate font-medium text-foreground">{SIDE_HEAD[frame.side]}</span>
           </Tip>

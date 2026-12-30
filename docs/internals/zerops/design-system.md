@@ -180,11 +180,12 @@ One word for each thing:
   how its part stands and its address. Draft, Preview,
   a Mate's app and Stage are never a tile's word. On the project page a place's row spreads its tiles on one line
   under its name, whole names, then **+N**, with **Manage domains** and **Vault** at its end; a Mate's row holds its
-  front door alone. A place's own page has its tiles once, on one line under the row of what runs. On the overview
+  front door alone. A place, a release and a Mate's app that run carry no dot of their own: their app's buttons have it;
+  a mark stands before a row's line only where that line says something is wrong or under way. A place's own page has its tiles once, on one line under the row of what runs. On the overview
   card Production's and Stage's **Sites** is one door, the same quiet button beside **Vault**, whose pop holds the
   row of tiles and one row to its full home, the place's domains page.
   The next release is everything merged and not live, previewed on Stage alone. Stage is optional: with none, one
-  quiet line no taller than Production's stands in its place (a hollow dot, **Stage · Optional**, **Add a Stage…**,
+  quiet line no taller than Production's stands in its place (**Stage · Optional**, **Add a Stage…**,
   whose tooltip says what Stage is for), and no row of the project page's places stands for a release nothing runs: the
   app bar's **Release** carries it. A Mate's row counts none of its changes. A release is said by its count of changes, its makers' faces (all of them or
   none) and when it went live ("Today 10:19", "Dec 17", "Dec 17, 2025"); its changes' titles stand only where it

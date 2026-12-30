@@ -95,7 +95,7 @@ export interface MatePageViewProps {
   readonly needs?: ReactNode;
   /** "<Mate>’s work" (`MateWorkRow`). */
   readonly work: ReactNode;
-  /** "<Mate>’s app" (`MateMainPreview form="row"`); none before it has a project. */
+  /** "<Mate>'s app" (`MateMainPreview form="row"`); none before it has a project. */
   readonly app?: ReactNode;
   /** What else it has, each a page of its own, Settings last. */
   readonly doors: ReadonlyArray<MateDoorEntry>;

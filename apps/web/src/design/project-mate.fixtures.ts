@@ -338,7 +338,7 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
         service(
           {
             serviceId: "webstage",
-            name: "Tam’s app",
+            name: "Tam's app",
             mark: "runtime",
             detail: "webstage",
             cents: 321,

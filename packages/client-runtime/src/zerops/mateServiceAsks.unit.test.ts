@@ -28,17 +28,17 @@ it("ZV-ASKWORDS: A service ask names the products, changes and billing before Cr
   );
   expect(one).toMatchObject({
     state: "open",
-    title: "Wren’s app needs cache (Valkey 7.2)",
+    title: "Wren's app needs cache (Valkey 7.2)",
     failures: ["Zerops could not create cache (Valkey 7.2): No capacity"],
     label: "Try again",
   });
   expect(one?.remark).toContain("#4 “Faster search” added it.");
   const both = mateServiceAsks({ ...own, serviceAsks: [cache, db] }, "Wren");
   expect(both).toMatchObject({
-    title: "Wren’s app needs cache (Valkey 7.2) and PostgreSQL 18",
+    title: "Wren's app needs cache (Valkey 7.2) and PostgreSQL 18",
     badge: "Needs 2 services",
     remark:
-      "#4 and #5 added them. They would run in Wren's Zerops project, and Zerops bills for them. Until then Wren’s app stays on its last version.",
+      "#4 and #5 added them. They would run in Wren's Zerops project, and Zerops bills for them. Until then Wren's app stays on its last version.",
   });
 });
 

@@ -123,7 +123,7 @@ export function mainPreviewBehindBy(
  */
 export const MAIN_PREVIEW_WORDS = {
   /** Its name, wherever it is read. */
-  title: (mate: string) => `${mate}’s app`,
+  title: (mate: string) => `${mate}'s app`,
   /** What it is, said only while it runs everything merged (#1214). */
   is: (project: string | undefined) => `${project ?? "Your app"} with everything merged so far`,
   behind: "Out of date",

@@ -102,7 +102,7 @@ export type MateMenuIntent =
     }
   | { readonly kind: "none" };
 
-/** The stage presses' labels (design-system.md §2: <Mate>’s app, Out of date, Update). */
+/** The stage presses' labels (design-system.md §2: <Mate>'s app, Out of date, Update). */
 const STAGE_MENU_WORDS = {
   hold: "Keep its app as it is",
   follow: "Keep its app up to date",

@@ -1,7 +1,7 @@
 import type { FlowStates } from "./mount";
 
 export default {
-  title: "A Mate’s app",
+  title: "A Mate's app",
   area: "Projects",
   states: [
     { id: "open", label: "Its app needs a service" },

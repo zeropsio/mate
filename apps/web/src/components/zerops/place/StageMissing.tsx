@@ -1,9 +1,8 @@
 import { PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { PageRow, RowSeat } from "~/components/settingsNext/pageRows";
+import { PageRow } from "~/components/settingsNext/pageRows";
 import { Badge } from "~/components/ui/badge";
-import { Dot } from "~/components/ui/dot";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { Button } from "~/components/ui/button";
 import { PROJECT_BEING_DELETED, STAGE_SETTING_UP } from "@t3tools/client-runtime/zerops";
@@ -151,11 +150,6 @@ export function FirstStageSeat({
               <TooltipPopup>{STAGE_MISSING_WORDS.why}</TooltipPopup>
             </Tooltip>
           )
-        }
-        lead={
-          <RowSeat>
-            <Dot aria-label={STAGE_MISSING_WORDS.optional} hollow />
-          </RowSeat>
         }
         line={phone ? words : undefined}
         title={STAGE_MISSING_WORDS.name}

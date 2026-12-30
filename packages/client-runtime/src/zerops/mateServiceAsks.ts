@@ -4,12 +4,12 @@ import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { serviceKindWords } from "./serviceTypeWords.ts";
 
 const words = {
-  title: (mate: string, services: string) => `${mate}’s app needs ${services}`,
+  title: (mate: string, services: string) => `${mate}'s app needs ${services}`,
   phrase: (mate: string, services: string) => `Create ${services} for ${mate}?`,
   added: (who: string, object: string) => `${who} added ${object}.`,
   cost: (mate: string, plural: boolean, object: string) =>
     `${plural ? "They" : "It"} would run in ${mate}'s Zerops project, and Zerops bills for ${object}.`,
-  meanwhile: (mate: string) => `Until then ${mate}’s app stays on its last version.`,
+  meanwhile: (mate: string) => `Until then ${mate}'s app stays on its last version.`,
   creating: (services: string) => `Creating ${services}`,
   needs: (services: string, count: number) =>
     `Needs ${count === 1 ? services : countWords(count, "service")}`,

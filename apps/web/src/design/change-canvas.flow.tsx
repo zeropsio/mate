@@ -11,7 +11,7 @@ export default defineFlow(states, {
     pages: changeCanvasScene(PAGES),
     colours: changeCanvasScene(COLOURS_PAGES),
     "no-before": changeCanvasScene([
-      page("docs", "docs", "/", { now: { copy: "Wren’s app", at: { kind: "none" } } }),
+      page("docs", "docs", "/", { now: { copy: "Wren's app", at: { kind: "none" } } }),
     ]),
     asleep: changeCanvasScene([
       page("app", "app", "/", {

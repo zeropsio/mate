@@ -83,6 +83,8 @@ export function PageRow({ end, fix, reach, below, onPress, render, ...row }: Pag
       {reach}
     </>
   );
+  // Under its words: past the mark where it has one.
+  const edge = row.lead === undefined ? "ps-2.5" : "ps-13.5";
   const ended = end !== undefined || (!phone && (fix !== undefined || reach !== undefined));
   return (
     <div className={cn("px-2.5 py-1", fix !== undefined && below === undefined && "max-sm:pb-3")}>
@@ -109,9 +111,11 @@ export function PageRow({ end, fix, reach, below, onPress, render, ...row }: Pag
           </span>
         ) : null}
       </div>
-      {phone && fix !== undefined ? <div className="flex ps-13.5">{fix}</div> : null}
+      {phone && fix !== undefined ? <div className={cn("flex", edge)}>{fix}</div> : null}
       {below === undefined ? null : (
-        <div className={cn("ps-13.5 pb-2.5", phone && fix !== undefined && "pt-3")}>{below}</div>
+        <div className={cn(edge, "pb-2.5 empty:hidden", phone && fix !== undefined && "pt-3")}>
+          {below}
+        </div>
       )}
     </div>
   );

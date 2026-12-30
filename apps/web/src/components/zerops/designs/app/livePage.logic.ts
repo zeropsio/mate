@@ -50,7 +50,7 @@ export type LiveAt =
 
 /**
  * Which copy of the app a live page shows, as the rest of the product names it: the conversation's
- * Draft (a Mate's dev copy stands at Draft too), a change's Preview, "<Mate>’s app" (the merged code
+ * Draft (a Mate's dev copy stands at Draft too), a change's Preview, "<Mate>'s app" (the merged code
  * where no Mate is named), Stage, Production. Never the address's own service name.
  */
 export function liveCopyWords(

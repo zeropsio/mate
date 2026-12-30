@@ -8,14 +8,13 @@ import {
   versionNeedsYou,
   type MateDoorEntry,
 } from "~/components/settingsNext/mates/MatePageView";
-import { PageRow, PageRows, RowSeat } from "~/components/settingsNext/pageRows";
+import { PageRow, PageRows } from "~/components/settingsNext/pageRows";
 import { backToProject, PageTop } from "~/components/settingsNext/PageTop";
 import { MateServicesSection } from "~/components/settingsNext/mates/MateServices";
 import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
-import { Dot } from "~/components/ui/dot";
 import { Page, PageBody } from "~/components/ui/page";
 import { Section } from "~/components/ui/section";
-import { MateWorkRowView } from "~/components/zerops/place/MateMainPreview";
+import { MateAppTile, MateWorkRowView } from "~/components/zerops/place/MateMainPreview";
 import {
   ZeropsAgentAuthCard,
   type AgentSettingsActions,
@@ -109,13 +108,9 @@ export function MateFlowView({
       <MatePageView
         app={
           <PageRow
-            lead={
-              <RowSeat>
-                <Dot tone="success" />
-              </RowSeat>
-            }
+            lead={<MateAppTile />}
             line="Kanboard with everything merged so far"
-            title={`${name}’s app`}
+            title={`${name}'s app`}
           />
         }
         back={backToProject(GROUP)}

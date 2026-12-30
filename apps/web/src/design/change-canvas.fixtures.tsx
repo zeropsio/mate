@@ -52,7 +52,7 @@ export const page = (key: string, name: string, path: string, extra: Partial<Rev
     key,
     name,
     path,
-    now: { copy: "Wren’s app", at: { kind: "open", url: NOW_URL, address: merged } },
+    now: { copy: "Wren's app", at: { kind: "open", url: NOW_URL, address: merged } },
     change: { copy: "Draft #12", at: { kind: "open", url: CHANGE_URL, address: draft } },
     ...extra,
   }) satisfies ReviewPage;
