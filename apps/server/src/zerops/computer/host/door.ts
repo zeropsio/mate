@@ -1,0 +1,749 @@
+// @effect-diagnostics globalDate:off globalTimers:off
+/** What this computer lets one Mate begin. Only HQ can settle a closing, and only the computer keeps the answer. */
+import type { TicketKeys } from "../../ticketSignature.ts";
+
+type Owner = { userId: string; since: string | null } | null;
+type Browser = {
+  key?: string;
+  standing: string;
+  number?: string;
+  yesKey?: string;
+  yesSignature?: string;
+};
+type Visit = { id: string; address: string | null; began: string; seen: string; newest?: number };
+type Reason = {
+  number: number;
+  kind: string;
+  at: string;
+  way?: string;
+  visits?: Visit[];
+  visitsMore?: boolean;
+  browser?: Browser;
+  undecided?: boolean;
+};
+type Word = {
+  projectId: string;
+  random: string;
+  since: number | null;
+  gone?: boolean;
+  number: number;
+  unknown?: boolean;
+  more?: boolean;
+  inForce: boolean;
+  owner: Owner;
+  reasons: Reason[];
+  browsers: Browser[];
+};
+type Closing = {
+  number: number;
+  kind: string;
+  at: number | string;
+  /** The watcher's container and number of it, which HQ's id of the visit starts with. */
+  visit?: string;
+  way?: string;
+  address?: string;
+  computer?: boolean;
+};
+type Press = { random: string } & ({ here: true } | { key: string; signature: string });
+type Interval = { address: string; from: number; to: number };
+type Kept = {
+  since: number | null;
+  number: number;
+  owner: Owner;
+  inForce: boolean;
+  trusted: string[];
+  visits: string[];
+  /** This computer's own visits, each with its address and the number of the last connection it made. */
+  mine: [visit: string, address: string, number: number][];
+  addresses: Interval[];
+  reasons: Reason[];
+  more: boolean;
+  started: number;
+  days: number;
+  byKind: Record<string, number>;
+};
+export interface DoorOptions {
+  projectId: string;
+  computerId: string;
+  mate: string;
+  computer: string;
+  keys: () => Pick<TicketKeys, "keys">;
+  rights: () => unknown;
+  end: () => unknown;
+  keepOpen?: () => boolean;
+  ownWay?: () => string | undefined;
+  /** Asks the server from this address now. The server's time of the answer, in milliseconds. */
+  prove?: (address: string) => Promise<number | undefined>;
+  changed?: () => void;
+  now?: () => number;
+  read?: (file: string) => string | undefined;
+  put?: (file: string, text: string) => void;
+}
+type Challenge = {
+  random: string;
+  numbers: number[];
+  reasons: Reason[];
+  rights: unknown;
+  end: unknown;
+};
+const fixed = (value: unknown) =>
+  JSON.stringify(value, (_, item: unknown) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : item,
+  );
+
+export const yesText = (
+  projectId: string,
+  computerId: string,
+  { random, numbers, reasons, rights, end }: Challenge,
+) =>
+  [
+    "mate-door-yes-v1",
+    projectId,
+    computerId,
+    random,
+    fixed(numbers),
+    fixed(reasons),
+    fixed(rights),
+    fixed(end),
+  ].join("|");
+
+const cryptoOf = () => process.getBuiltinModule("node:crypto");
+const random = () => cryptoOf().randomBytes(32).toString("base64url");
+const decode = (text: string) => {
+  const bytes = Buffer.from(text, "base64url");
+  if (bytes.toString("base64url") !== text) throw new Error("Invalid base64url.");
+  return bytes;
+};
+const signedBy = (raw: string, text: string, signature: string) => {
+  try {
+    const bytes = decode(raw);
+    if (bytes.length !== 65 || bytes[0] !== 4) return false;
+    const key = cryptoOf().createPublicKey({
+      format: "jwk",
+      key: {
+        kty: "EC",
+        crv: "P-256",
+        x: bytes.subarray(1, 33).toString("base64url"),
+        y: bytes.subarray(33).toString("base64url"),
+      },
+    });
+    return cryptoOf().verify(
+      "sha256",
+      Buffer.from(text),
+      { key, dsaEncoding: "ieee-p1363" },
+      decode(signature),
+    );
+  } catch {
+    return false;
+  }
+};
+const verified = (text: string, { keys, projectId }: DoorOptions): Word | undefined => {
+  try {
+    const parts = text.split(".");
+    if (parts.length !== 3 || parts[0] !== "w1") return;
+    const payload = decode(parts[1]!);
+    const x = keys().keys.find((k) => k.kid === payload[0])?.publicKey;
+    if (!x || payload.length <= 5 || decode(x).length !== 32) return;
+    const key = cryptoOf().createPublicKey({
+      format: "jwk",
+      key: { kty: "OKP", crv: "Ed25519", x },
+    });
+    if (
+      !cryptoOf().verify(
+        null,
+        Buffer.concat([Buffer.from("mate-word-v1|" + projectId + "|"), payload]),
+        key,
+        decode(parts[2]!),
+      )
+    )
+      return;
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payload.subarray(5)));
+  } catch {
+    return;
+  }
+};
+const string = (v: unknown) => typeof v === "string";
+const numberOf = (n: number) => Number.isSafeInteger(n) && n >= 0;
+const validOwner = (o: Owner) =>
+  o === null || (!!o && string(o.userId) && !!o.userId && (o.since === null || string(o.since)));
+const validBrowser = (b: Browser) =>
+  !!b && string(b.standing) && (b.key === undefined || string(b.key));
+const validReasons = (reasons: Reason[], number: number, since: number | null) =>
+  Array.isArray(reasons) &&
+  reasons.length <= 200 &&
+  reasons.every(
+    (r, i) =>
+      r &&
+      numberOf(r.number) &&
+      r.number <= number &&
+      r.number > (reasons[i - 1]?.number ?? since ?? 0) &&
+      string(r.kind) &&
+      string(r.at) &&
+      (r.browser === undefined || validBrowser(r.browser)) &&
+      (r.undecided === undefined || typeof r.undecided === "boolean") &&
+      (r.visitsMore === undefined || typeof r.visitsMore === "boolean") &&
+      (r.visits === undefined ||
+        (Array.isArray(r.visits) &&
+          r.visits.every(
+            (v) =>
+              v &&
+              string(v.id) &&
+              v.id &&
+              (v.address === null || string(v.address)) &&
+              (v.newest === undefined || numberOf(v.newest)) &&
+              string(v.began) &&
+              string(v.seen),
+          ))),
+  );
+const kinds = new Set([
+  "mate_entered",
+  "mate_knocked",
+  "mate_unwatched",
+  "mate_variables_changed",
+  "mate_deployed",
+  "operator_entry",
+  "mate_changing",
+  "browser",
+]);
+const validRecord = (r: Kept) =>
+  typeof r.inForce === "boolean" &&
+  typeof r.more === "boolean" &&
+  validOwner(r.owner) &&
+  numberOf(r.number) &&
+  (r.since === null ? !r.inForce : numberOf(r.since)) &&
+  validReasons(r.reasons, r.number, null) &&
+  [r.trusted, r.visits].every((list) => Array.isArray(list) && list.every(string)) &&
+  Array.isArray(r.mine) &&
+  r.mine.every(
+    ([visit, address, number]) => string(visit) && string(address) && numberOf(number),
+  ) &&
+  Array.isArray(r.addresses) &&
+  r.addresses.every(
+    (a) => string(a.address) && Number.isFinite(a.from) && Number.isFinite(a.to) && a.from <= a.to,
+  ) &&
+  Number.isFinite(r.started) &&
+  numberOf(r.days) &&
+  r.byKind &&
+  typeof r.byKind === "object" &&
+  !Array.isArray(r.byKind) &&
+  Object.entries(r.byKind).every(([k, n]) => (k === "other" || kinds.has(k)) && numberOf(n));
+
+const trust = (record: Kept, { owner, browsers, inForce }: Word) => {
+  if (!owner) return [];
+  const anchor =
+    !record.inForce && (inForce || record.since === null || record.owner?.userId !== owner.userId);
+  const trusted = new Set<string>();
+  for (const { standing, key } of browsers)
+    if (key && (anchor ? standing === "known" : record.trusted.includes(key))) trusted.add(key);
+  let added = true;
+  while (added) {
+    added = false;
+    for (const { standing, key, number, yesKey, yesSignature } of browsers) {
+      if (
+        standing !== "known" ||
+        !key ||
+        !number ||
+        !yesKey ||
+        !yesSignature ||
+        trusted.has(key) ||
+        !trusted.has(yesKey)
+      )
+        continue;
+      if (
+        signedBy(
+          yesKey,
+          ["mate-browser-yes-v1", owner.userId, yesKey, key, number].join("|"),
+          yesSignature,
+        )
+      ) {
+        trusted.add(key);
+        added = true;
+      }
+    }
+  }
+  return [...trusted];
+};
+
+const canonical = (address: string) => {
+  const net = process.getBuiltinModule("node:net");
+  if (net.isIPv4(address)) return address;
+  if (net.isIPv6(address))
+    return new net.SocketAddress({ family: "ipv6", address }).address.replace(
+      /^::ffff:(?=\d+\.)/,
+      "",
+    );
+  return "";
+};
+const ofVisit = (id: string, visit: string) => id.startsWith(visit + ":");
+const day = 86400000;
+const PROOF_MS = 2000;
+const KEEP_HELD_MS = 5 * 60_000;
+/** The connector starts again within it, and no key is deleted, used and made anew that fast. */
+const STARTS_AGAIN_MS = 60_000;
+const KNOCK_LOOK_MS = 10_000;
+const NOT_CHECKED_LOOK_MS = 60_000;
+const readFile = (file: string) => {
+  try {
+    return process.getBuiltinModule("node:fs").readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return undefined;
+  }
+};
+const writeFile = (file: string, text: string) => {
+  const fs = process.getBuiltinModule("node:fs");
+  fs.writeFileSync(file + ".new", text, { mode: 0o600, flush: true });
+  fs.renameSync(file + ".new", file);
+};
+/** What a person is asked about: a visit that only went on is the same one. */
+const named = (reasons: Reason[]) =>
+  fixed(reasons.map(({ number, kind, undecided }) => [number, kind, undecided === true]));
+const later = "Somebody else came in meanwhile.";
+const away = "We can't ask who came in. Trying again.";
+
+export const makeDoor = (root: string, options: DoorOptions) => {
+  const {
+    now = Date.now,
+    read = readFile,
+    put = writeFile,
+    computer,
+    mate,
+    projectId,
+    computerId,
+  } = options;
+  const file = process.getBuiltinModule("node:path").join(root, "door.json");
+  const fresh = (): Kept => ({
+    since: null,
+    number: 0,
+    owner: null,
+    inForce: false,
+    trusted: [],
+    visits: [],
+    mine: [],
+    addresses: [],
+    reasons: [],
+    more: false,
+    started: now(),
+    days: 0,
+    byKind: {},
+  });
+  let record = fresh();
+  let unreadable = false;
+  try {
+    const text = read(file);
+    if (text !== undefined) {
+      const saved = JSON.parse(text) as Kept;
+      if (validRecord(saved)) record = saved;
+      else unreadable = true;
+    }
+  } catch {
+    unreadable = true;
+  }
+  // HQ gave no Mate the number 0, so its word names everything.
+  if (unreadable) record = { ...record, inForce: true, since: 0 };
+  let problem: string | undefined;
+  let taking = false;
+  let disabled = false;
+  let needed = true;
+  let heard = 0;
+  let grace = 0;
+  let delay = 0,
+    retry = 0;
+  let pending: { random: string; since: number | null; heard: number; until: number } | undefined;
+  let current: Challenge | undefined;
+  let proofs = 0;
+  const waiting = new Set<() => void>();
+  const open = () =>
+    !unreadable &&
+    (!record.inForce || (!needed && !problem && !disabled && !record.reasons.length && !proofs));
+  const judging = () =>
+    !problem &&
+    !disabled &&
+    !unreadable &&
+    !record.reasons.length &&
+    (needed ? now() < grace : proofs > 0);
+  const decided = () => open() || disabled || (record.reasons.length > 0 && !needed);
+  const notify = () => {
+    options.changed?.();
+    if (decided()) for (const done of waiting) done();
+  };
+  const ready = (ms: number) =>
+    new Promise<boolean>((resolve) => {
+      if (decided()) return resolve(open());
+      const done = () => {
+        clearTimeout(timer);
+        waiting.delete(done);
+        resolve(open());
+      };
+      const timer = setTimeout(done, ms);
+      waiting.add(done);
+    });
+  const save = (next: Kept) => {
+    if (unreadable) return false;
+    try {
+      put(file, JSON.stringify(next));
+    } catch (error) {
+      if (next.inForce) {
+        problem =
+          (error as NodeJS.ErrnoException)?.code === "ENOSPC"
+            ? "This " + computer + " is full."
+            : "This " + computer + " couldn't save who came in.";
+        needed = true;
+        current = undefined;
+        return false;
+      }
+    }
+    record = next;
+    return true;
+  };
+  const active = new Map<string, number>();
+  let keptHeld = 0;
+  const keepHeld = () => {
+    if (unreadable) return;
+    try {
+      put(file, JSON.stringify(record));
+    } catch {
+      // The visits of an address not kept ask the person after a restart.
+    }
+  };
+  const held = {
+    up: (address: string, at: number) => {
+      const key = canonical(address);
+      if (key && Number.isFinite(at)) active.set(key, at);
+    },
+    gone: (address: string, _at: number) => {
+      active.delete(canonical(address));
+    },
+    seen: (address: string, at: number) => {
+      const key = canonical(address);
+      if (!key || !Number.isFinite(at)) return;
+      const since = active.get(key) ?? at;
+      if (at < since) return;
+      const before = record.addresses.find(
+        (a) => a.address === key && a.from <= since && a.to >= since - STARTS_AGAIN_MS,
+      );
+      const from = before?.from ?? since;
+      active.set(key, from);
+      const cutoff = at - 30 * day;
+      const addresses = record.addresses
+        .filter((a) => a.to >= cutoff)
+        .map(({ address, from, to }) => ({ address, from: Math.max(from, cutoff), to }));
+      const start = Math.max(cutoff, from);
+      const prior = addresses.find((a) => a.address === key && a.from === start);
+      if (prior) prior.to = Math.max(at, prior.to);
+      else addresses.push({ address: key, from: start, to: at });
+      record = { ...record, addresses };
+      if (prior && now() - keptHeld < KEEP_HELD_MS) return;
+      keptHeld = now();
+      keepHeld();
+    },
+    keep: keepHeld,
+  };
+  const own = (key: string, began: number, seen: number, live: ReadonlySet<string>) =>
+    !!key &&
+    began <= seen &&
+    (record.addresses.some(
+      ({ address, from, to }) => key === address && from <= began && to >= seen + PROOF_MS,
+    ) ||
+      (live.has(key) && (active.get(key) ?? Infinity) <= began));
+  /** A question asked from the address after the visit was told, and answered, came from whoever held it at the visit. */
+  const answers = async (key: string, began: number) => {
+    const holds = () => (active.get(key) ?? Infinity) <= began;
+    if (!key || !holds()) return false;
+    if (key === canonical(options.ownWay?.() ?? "")) return true;
+    if (!options.prove) return false;
+    const late = Promise.withResolvers<undefined>();
+    const timer = setTimeout(late.resolve, PROOF_MS);
+    try {
+      const at = await Promise.race([options.prove(key), late.promise]);
+      if (at === undefined || !holds()) return false;
+      held.seen(key, Math.max(at, began));
+      return true;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const isMine = ({ id, address, newest }: Visit) =>
+    newest !== undefined &&
+    record.mine.some(
+      ([visit, from, number]) =>
+        ofVisit(id, visit) && from === canonical(address ?? "") && number >= newest,
+    );
+  const passes = (reason: Reason, visit: Visit, live: ReadonlySet<string>) =>
+    (reason.way === "ssh" && (record.visits.includes(visit.id) || isMine(visit))) ||
+    own(canonical(visit.address ?? ""), Date.parse(visit.began), Date.parse(visit.seen), live);
+  const liveOnes = async (reasons: Reason[]) => {
+    const asked = new Map<string, number>();
+    for (const reason of reasons)
+      for (const visit of reason.kind === "mate_entered" ? (reason.visits ?? []) : []) {
+        const key = canonical(visit.address ?? "");
+        const began = Date.parse(visit.began);
+        if (key && !passes(reason, visit, new Set()) && (active.get(key) ?? Infinity) <= began)
+          asked.set(key, Math.max(began, asked.get(key) ?? 0));
+      }
+    const live = new Set<string>();
+    await Promise.all(
+      [...asked].map(async ([key, began]) => {
+        if (await answers(key, began)) live.add(key);
+      }),
+    );
+    return live;
+  };
+  const asks = (reason: Reason, trusted: string[], live: ReadonlySet<string>) => {
+    if (reason.kind === "browser")
+      return !reason.browser?.key || !trusted.includes(reason.browser.key);
+    if (options.keepOpen?.() || reason.kind === "operator_entry") return false;
+    if (reason.kind === "mate_knocked") return reason.undecided === true;
+    if (reason.kind !== "mate_entered" || reason.visitsMore || !reason.visits?.length) return true;
+    return !reason.visits.every((visit) => passes(reason, visit, live));
+  };
+  const requireWord = (until = 0) => {
+    grace = needed ? Math.min(grace, until) : until;
+    needed = true;
+    heard++;
+    retry = delay = 0;
+    current = undefined;
+    save(record);
+    notify();
+  };
+  const closing = async (event: Closing) => {
+    const start = now();
+    if (event.kind !== "browser" && event.way === "ssh") {
+      if (event.visit && record.visits.some((id) => ofVisit(id, event.visit!))) return;
+      const key = canonical(event.address ?? "");
+      const at = typeof event.at === "number" ? event.at : Date.parse(event.at);
+      proofs++;
+      options.changed?.();
+      const ours = await answers(key, at);
+      proofs--;
+      if (ours) {
+        const mine = record.mine.filter(([visit]) => visit !== event.visit);
+        if (event.visit) mine.push([event.visit, key, event.number]);
+        record = { ...record, mine: mine.slice(-200) };
+        keepHeld();
+        return notify();
+      }
+    }
+    requireWord(event.computer ? start + 12000 : 0);
+  };
+  const wants = () =>
+    !disabled &&
+    !taking &&
+    (needed || record.reasons.some((r) => r.kind === "mate_knocked")) &&
+    now() >= retry &&
+    (!pending || now() >= pending.until);
+  const question = () => {
+    if (!wants()) return;
+    const { since } = record;
+    pending = { random: random(), since, heard, until: now() + 120000 };
+    return since === null ? { random: pending.random } : { random: pending.random, since };
+  };
+  const failed = (code: string) => {
+    if (!pending || pending.heard === heard) {
+      delay = Math.min(60_000, delay ? delay * 2 : 1000);
+      retry = now() + delay;
+    }
+    pending = undefined;
+    if (record.inForce && needed)
+      problem =
+        code === "change_running" ? "A change at Zerops is still running. Trying again." : away;
+    notify();
+  };
+  const settle = (next: Kept) => {
+    const visits = new Set(next.visits);
+    for (const reason of next.reasons)
+      if (reason.kind === "mate_entered" && reason.way === "ssh")
+        for (const { id } of reason.visits ?? []) {
+          visits.delete(id);
+          visits.add(id);
+        }
+    next.visits = [...visits].slice(-200);
+    next.since = next.number;
+    next.reasons = [];
+  };
+  const word = async (text: string) => {
+    const q = pending;
+    if (!q || now() >= q.until || q.since !== record.since)
+      return "This computer didn't ask for that answer.";
+    const body = verified(text, options);
+    if (!body || body.projectId !== projectId || body.random !== q.random || body.since !== q.since)
+      return "HQ's answer doesn't match this question.";
+    if (body.gone === true) {
+      pending = undefined;
+      disabled = needed = true;
+      current = undefined;
+      notify();
+      return "gone";
+    }
+    if (
+      typeof body.inForce !== "boolean" ||
+      !validOwner(body.owner) ||
+      !numberOf(body.number) ||
+      (!body.unknown && body.number < (body.since ?? 0)) ||
+      ![body.more, body.unknown, body.gone].every(
+        (flag) => flag === undefined || typeof flag === "boolean",
+      ) ||
+      !Array.isArray(body.browsers) ||
+      !body.browsers.every(validBrowser) ||
+      !validReasons(body.reasons, body.number, body.unknown ? null : body.since)
+    )
+      return "HQ's answer is incomplete.";
+    pending = undefined;
+    const previous = record.owner,
+      owner = body.owner;
+    if (
+      record.inForce &&
+      !unreadable &&
+      (previous?.userId !== owner?.userId ||
+        (previous?.since && owner?.since && previous.since !== owner.since))
+    ) {
+      disabled = needed = true;
+      current = undefined;
+      notify();
+      return "owner";
+    }
+    if (!body.inForce && unreadable) record = fresh();
+    if (!body.inForce && record.inForce) {
+      needed = true;
+      current = undefined;
+      retry = now() + NOT_CHECKED_LOOK_MS;
+      problem = "HQ no longer checks who came in.";
+      notify();
+      return problem;
+    }
+    const first = body.inForce && !record.inForce;
+    taking = true;
+    const live = first ? new Set<string>() : await liveOnes(body.reasons);
+    taking = false;
+    if (disabled) return;
+    const trusted = trust(record, body);
+    const reasons = first ? [] : body.reasons.filter((r) => asks(r, trusted, live));
+    const next = {
+      ...record,
+      owner,
+      trusted,
+      number: body.number,
+      inForce: body.inForce,
+      visits: first ? [] : record.visits,
+      more: body.more === true,
+      reasons,
+    };
+    if (!body.inForce) {
+      const byKind = { ...record.byKind };
+      for (const reason of reasons) {
+        const kind = kinds.has(reason.kind) ? reason.kind : "other";
+        byKind[kind] = (byKind[kind] ?? 0) + 1;
+      }
+      next.byKind = byKind;
+      next.days = Math.max(next.days, 1 + Math.floor((now() - next.started) / day));
+    }
+    if (!body.inForce || !reasons.length) settle(next);
+    unreadable = false;
+    if (!save(next)) {
+      if (first) record = next;
+      notify();
+      return problem;
+    }
+    needed = q.heard !== heard || (record.more && !record.reasons.length);
+    if (!needed || record.more) grace = 0;
+    if (current && named(current.reasons) !== named(record.reasons)) current = undefined;
+    problem = undefined;
+    delay = 0;
+    retry = record.reasons.length > 0 ? now() + KNOCK_LOOK_MS : 0;
+    notify();
+  };
+  const challenge = (): Challenge | undefined => {
+    if (needed || disabled || problem || proofs || !record.inForce || !record.reasons.length)
+      return;
+    const rights = options.rights(),
+      end = options.end();
+    if (!current || fixed(rights) !== fixed(current.rights) || fixed(end) !== fixed(current.end))
+      current = structuredClone({
+        random: random(),
+        numbers: record.reasons.map((r) => r.number),
+        reasons: record.reasons,
+        rights,
+        end,
+      });
+    return structuredClone(current);
+  };
+  const yes = (press: Press) => {
+    const { random } = press;
+    if (!current || random !== current.random || needed || disabled || proofs) return later;
+    if (challenge()?.random !== random)
+      return "What " + mate + " may do there changed. Reload and press again.";
+    const browsers = record.reasons.flatMap((r) =>
+      r.kind === "browser" && r.browser?.key ? [r.browser.key] : [],
+    );
+    const next = { ...record };
+    const here = "here" in press && press.here === true;
+    if (here) next.trusted = [...new Set([...record.trusted, ...browsers])];
+    else if (
+      !("key" in press) ||
+      !record.trusted.includes(press.key) ||
+      browsers.includes(press.key) ||
+      !signedBy(press.key, yesText(projectId, computerId, current), press.signature)
+    )
+      return "That " + computer + " doesn't know this browser. Press it there.";
+    settle(next);
+    if (!save(next)) return problem;
+    current = pending = undefined;
+    retry = 0;
+    needed = record.more;
+    notify();
+  };
+  const why = () => {
+    if (open()) return;
+    const reasons = structuredClone(record.reasons);
+    if (unreadable || problem || disabled)
+      return {
+        state: "cannot" as const,
+        words: unreadable
+          ? "This " + computer + " couldn't read who came in."
+          : (problem ?? "Update " + mate + "."),
+        reasons,
+      };
+    if (judging()) return { state: "judging" as const, words: "Checking who came in.", reasons };
+    if (needed) return { state: "asking" as const, words: "Asking HQ who came in.", reasons };
+    return { state: "closed" as const, words: mate + " can't use this " + computer + ".", reasons };
+  };
+  return {
+    open,
+    ready,
+    held,
+    closing,
+    wants,
+    question,
+    word,
+    failed,
+    challenge,
+    yes,
+    why,
+    sight: () => {
+      disabled = false;
+      pending = undefined;
+      requireWord();
+    },
+    cannotAsk: () => {
+      disabled = true;
+      needed = true;
+      pending = current = undefined;
+      notify();
+    },
+    cuts: () => !open() && !judging(),
+    said: () => {
+      const reason = why();
+      return {
+        state: reason?.state ?? "open",
+        reasons: reason?.reasons ?? [],
+        challenge: challenge(),
+        inForce: record.inForce,
+      };
+    },
+    counted: () => ({ days: record.days, byKind: { ...record.byKind } }),
+  };
+};

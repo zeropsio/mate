@@ -1,0 +1,614 @@
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+import * as NodeCrypto from "node:crypto";
+import { expect, it, vi } from "vite-plus/test";
+import { makeDoor, yesText, type DoorOptions } from "./door.ts";
+
+const hq = NodeCrypto.generateKeyPairSync("ed25519");
+const publicKey = hq.publicKey.export({ format: "jwk" }).x!;
+const owner = { userId: "person", since: null };
+const address = "10.0.0.1";
+const at = 10_000;
+const visit = {
+  id: "visit",
+  address,
+  began: new Date(at).toISOString(),
+  seen: new Date(at + 1000).toISOString(),
+};
+const entry = { kind: "mate_entered", way: "ssh", number: 2, at: visit.began, visits: [visit] };
+const closing = { kind: "browser", number: 300, at };
+const change = { kind: "mate_deployed", number: 2, at: visit.began };
+const browser = () => {
+  const { privateKey, publicKey } = NodeCrypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const { x, y } = publicKey.export({ format: "jwk" });
+  const key = Buffer.concat([
+    Buffer.of(4),
+    Buffer.from(x!, "base64url"),
+    Buffer.from(y!, "base64url"),
+  ]).toString("base64url");
+  const sign = (text: string) =>
+    NodeCrypto.sign("sha256", Buffer.from(text), {
+      key: privateKey,
+      dsaEncoding: "ieee-p1363",
+    }).toString("base64url");
+  return { known: { key, number: "12", standing: "known" }, sign };
+};
+const a = browser(),
+  b = browser(),
+  c = browser();
+const confirmed = (by: typeof a, next: typeof a) => ({
+  ...next.known,
+  yesKey: by.known.key,
+  yesSignature: by.sign(
+    ["mate-browser-yes-v1", owner.userId, by.known.key, next.known.key, next.known.number].join(
+      "|",
+    ),
+  ),
+});
+const signed = (fields: object, project = "p") => {
+  const payload = Buffer.concat([Buffer.of(1, 0, 0, 0, 1), Buffer.from(JSON.stringify(fields))]);
+  const signature = NodeCrypto.sign(
+    null,
+    Buffer.concat([Buffer.from("mate-word-v1|" + project + "|"), payload]),
+    hq.privateKey,
+  );
+  return ["w1", payload.toString("base64url"), signature.toString("base64url")].join(".");
+};
+const computer = (extra: Partial<DoorOptions> = {}) => {
+  const disk = { file: undefined as string | undefined, full: false };
+  const time = { now: 0 };
+  const start = () =>
+    makeDoor("root", {
+      projectId: "p",
+      computerId: "c",
+      mate: "Ellis",
+      computer: "computer",
+      now: () => time.now,
+      keys: () => ({ keys: [{ kid: 1, publicKey }], refuseUnsigned: true }),
+      rights: () => "files",
+      end: () => null,
+      read: () => disk.file,
+      put: (_, text) => {
+        if (disk.full) throw Object.assign(new Error(), { code: "ENOSPC" });
+        disk.file = text;
+      },
+      ...extra,
+    });
+  let door = start();
+  const answer = (fields: object = {}, q = door.question()!) =>
+    door.word(
+      signed({
+        projectId: "p",
+        since: null,
+        ...q,
+        number: 1,
+        inForce: true,
+        owner,
+        reasons: [],
+        browsers: [a.known],
+        ...fields,
+      }),
+    );
+  const ask = (reasons: object[] = [change], fields: object = {}) => {
+    door.closing(closing);
+    return answer({ number: 2, reasons, ...fields });
+  };
+  const here = () => ({ here: true as const, random: door.challenge()!.random });
+  return {
+    get door() {
+      return door;
+    },
+    restart: () => (door = start()),
+    answer,
+    ask,
+    here,
+    disk,
+    time,
+  };
+};
+
+// witness: apps/server/src/zerops/computer/host/door.ts | body.random !== q.random → false
+it("DOOR-WORD: Only HQ's word for this Mate and this unanswered question can open the computer.", async () => {
+  const t = computer();
+  const q = t.door.question()!;
+  expect(Buffer.from(q.random, "base64url")).toHaveLength(32);
+  const body = {
+    projectId: "p",
+    ...q,
+    since: null,
+    owner,
+    number: 1,
+    inForce: true,
+    reasons: [],
+    browsers: [],
+  };
+  const good = signed(body);
+  for (const wrong of [
+    signed({ ...body, random: "other" }),
+    signed({ ...body, since: 0 }),
+    signed({ ...body, projectId: "other" }),
+    signed(body, "other"),
+    good.replace("w1.", "m1."),
+    good + "=",
+    signed({ ...body, reasons: null }),
+  ]) {
+    expect(await t.door.word(wrong)).toBeTruthy();
+    expect(t.disk.file).toBeUndefined();
+  }
+  expect(await t.door.word(good)).toBeUndefined();
+  t.door.sight();
+  expect(await t.door.word(good)).toBeTruthy();
+  expect(t.door.open()).toBe(false);
+  expect(await t.answer({ gone: true })).toBe("gone");
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | previous.since !== owner.since → false
+it("DOOR-OWNER: Even the same user taking ownership again ends the connection, once the computer is in force.", async () => {
+  const t = computer();
+  await t.answer({ inForce: false });
+  t.door.sight();
+  expect(await t.answer({ inForce: false, owner: { ...owner, userId: "before" } })).toBeUndefined();
+  t.door.sight();
+  await t.answer();
+  t.restart();
+  expect(await t.answer({ owner: { ...owner, since: visit.began } })).toBeUndefined();
+  t.restart();
+  expect(await t.answer({ owner: { ...owner, since: visit.seen } })).toBe("owner");
+  expect(t.door.open()).toBe(false);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | !body.inForce && record.inForce → false
+it("DOOR-FORCE: The first word in force settles old reasons and no older Mate can undo it.", async () => {
+  const t = computer();
+  await t.answer({ inForce: false, browsers: [b.known] });
+  t.door.cannotAsk();
+  expect(t.door.open()).toBe(true);
+  t.door.sight();
+  await t.answer({ number: 2, reasons: [change] });
+  expect(t.door.open()).toBe(true);
+  t.restart();
+  expect(t.door.cuts()).toBe(true);
+  t.door.cannotAsk();
+  expect(t.door.why()?.state).toBe("cannot");
+  t.door.sight();
+  await t.answer({ inForce: false, number: 2 });
+  expect(t.door.open()).toBe(false);
+  t.restart();
+  expect(t.door.question()?.since).toBe(2);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | q.heard !== heard → false
+it("DOOR-ORDER: Work waits for a word asked after the latest closing or watcher restart.", async () => {
+  const t = computer();
+  await t.answer();
+  t.door.sight();
+  const q = t.door.question()!;
+  const ready = t.door.ready(10000);
+  t.door.closing(closing);
+  await t.answer({}, q);
+  expect(t.door.cuts()).toBe(true);
+  expect(t.door.wants()).toBe(true);
+  await t.answer();
+  expect(await ready).toBe(true);
+  t.door.sight();
+  const old = t.door.question()!;
+  t.door.sight();
+  await t.answer({}, old);
+  expect(t.door.open()).toBe(false);
+  t.door.failed("watcher_silent");
+  expect(t.door.why()?.words).toContain("Trying again");
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | delay * 2 → delay
+it("DOOR-WAIT: A lost question expires and failures back off until somebody else comes in.", async () => {
+  vi.useFakeTimers();
+  try {
+    const t = computer();
+    await t.answer();
+    t.door.sight();
+    const q = t.door.question()!;
+    expect(t.door.question()).toBeUndefined();
+    t.time.now = 120000;
+    expect(t.door.question()?.random).not.toBe(q.random);
+    for (const ms of [1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000]) {
+      t.door.failed("watcher_silent");
+      t.time.now += ms - 1;
+      expect(t.door.wants()).toBe(false);
+      t.time.now++;
+      expect(t.door.question()).toBeDefined();
+    }
+    t.door.failed("watcher_silent");
+    t.door.closing(closing);
+    expect(t.door.wants()).toBe(true);
+    const ready = t.door.ready(50);
+    vi.advanceTimersByTime(50);
+    expect(await ready).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | reason.undecided === true → true
+it("DOOR-REASONS: Only unresolved visits, knocks, changes and unknown browsers ask, and Keep it open still asks about browsers.", async () => {
+  for (const [reason, asks] of [
+    [entry, true],
+    [{ ...entry, visits: [] }, true],
+    [{ ...entry, visitsMore: true }, true],
+    [{ ...change, kind: "operator_entry" }, false],
+    [{ ...change, kind: "mate_knocked" }, false],
+    [{ ...change, kind: "mate_knocked", undecided: true }, true],
+    [change, true],
+    [{ ...change, kind: "future" }, true],
+    [{ ...change, kind: "browser", browser: a.known }, false],
+    [{ ...change, kind: "browser", browser: b.known }, true],
+  ] as const)
+    for (const keep of [false, true]) {
+      const t = computer({ keepOpen: () => keep });
+      await t.answer();
+      await t.ask([reason]);
+      expect(t.door.open(), JSON.stringify({ reason, keep })).toBe(
+        !(asks && (!keep || reason.kind === "browser")),
+      );
+    }
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | first ? [] : body.reasons → first ? [] : record.reasons.concat(body.reasons)
+it("DOOR-KNOCK: A later verdict replaces a pending knock even after a restart.", async () => {
+  const t = computer();
+  await t.answer();
+  t.door.closing(closing);
+  const ready = t.door.ready(10000);
+  const knock = { ...change, kind: "mate_knocked" };
+  await t.answer({ number: 2, reasons: [{ ...knock, undecided: true }] });
+  expect(await ready).toBe(false);
+  const old = t.here();
+  t.restart();
+  expect(t.door.said().reasons).toHaveLength(1);
+  expect(t.door.yes(old)).toBeTruthy();
+  expect(t.door.question()?.since).toBe(1);
+  t.restart();
+  await t.answer({ number: 2, reasons: [knock] });
+  expect(t.door.open()).toBe(true);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | random !== current.random → false
+it("DOOR-PRESS: A press covers exactly the displayed reasons, rights and loan end, once.", async () => {
+  let rights = "files",
+    end = 1;
+  const t = computer({ rights: () => rights, end: () => end });
+  await t.answer();
+  await t.ask();
+  const old = t.here();
+  t.door.closing(closing);
+  expect(t.door.yes(old)).toContain("Somebody else");
+  await t.answer({ number: 3, reasons: [change, { ...entry, number: 3 }] });
+  const press = t.here();
+  expect(t.door.yes(old)).toContain("Somebody else");
+  rights = "programs";
+  expect(t.door.yes(press)).toContain("What Ellis");
+  const next = t.here();
+  end++;
+  expect(t.door.yes(next)).toContain("What Ellis");
+  const last = t.here();
+  expect(t.door.yes(last)).toBeUndefined();
+  expect(t.door.yes(last)).toBeTruthy();
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | while (added) → if (added)
+it("DOOR-CHAIN: Only a live chain to an anchor can sign for a different browser.", async () => {
+  const t = computer();
+  await t.answer();
+  const reason = { ...change, kind: "browser", browser: c.known };
+  await t.ask([reason], { browsers: [confirmed(b, c), confirmed(a, b), a.known] });
+  expect(t.door.open()).toBe(true);
+  await t.ask([{ ...reason, number: 3, browser: b.known }], { number: 3, browsers: [c.known] });
+  const ch = t.door.challenge()!;
+  const press = (who: typeof a, id = "c") => ({
+    random: ch.random,
+    key: who.known.key,
+    signature: who.sign(yesText("p", id, ch)),
+  });
+  expect(t.door.yes(press(a))).toContain("doesn't know");
+  expect(t.door.yes(press(b))).toBeTruthy();
+  expect(t.door.yes(press(c, "other"))).toBeTruthy();
+  expect(t.door.yes(press(c))).toBeUndefined();
+  await t.ask([{ ...reason, number: 4, browser: b.known }], { number: 4, browsers: [b.known] });
+  expect(t.door.open()).toBe(false);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | ...record.trusted, ...browsers → ...record.trusted
+it("DOOR-HERE: A local yes trusts a named browser whose confirmation did not verify.", async () => {
+  const t = computer();
+  await t.answer();
+  const reason = { ...change, kind: "browser", browser: b.known };
+  const browsers = [a.known, { ...confirmed(a, b), number: "13" }];
+  await t.ask([reason], { browsers });
+  expect(t.door.yes(t.here())).toBeUndefined();
+  t.restart();
+  await t.answer({ number: 3, reasons: [{ ...reason, number: 3 }], browsers });
+  expect(t.door.open()).toBe(true);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | more: body.more === true → more: false
+it("DOOR-PAGES: A yes settles one page and only its SSH visits carry over.", async () => {
+  const t = computer();
+  await t.answer();
+  await t.ask([entry], { more: true });
+  t.door.yes(t.here());
+  expect(t.door.open()).toBe(false);
+  expect(t.door.wants()).toBe(true);
+  t.restart();
+  const q = t.door.question()!;
+  expect(q.since).toBe(2);
+  await t.answer({ number: 3, reasons: [{ ...entry, number: 3 }] }, q);
+  expect(t.door.open()).toBe(true);
+  await t.ask([{ ...entry, number: 4, way: "terminal" }], { number: 4 });
+  expect(t.door.open()).toBe(false);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | from <= began && to → to
+it("DOOR-HELD: Twenty own logins pass, also from the record after a restart, and a visit outside the held time asks.", async () => {
+  let answers = true;
+  const t = computer({ prove: async () => (answers ? 15000 : undefined) });
+  await t.answer();
+  t.door.held.up(address, 5000);
+  t.door.held.seen("::ffff:" + address, 15000);
+  for (let number = 1; number <= 20; number++)
+    await t.door.closing({ kind: "visit", way: "ssh", address, at, number, visit: "c:1" });
+  expect(t.door.open()).toBe(true);
+  t.door.held.gone(address, 30000);
+  answers = false;
+  t.restart();
+  await t.answer({ number: 2, reasons: [entry] });
+  expect(t.door.open()).toBe(true);
+  for (const [began, seen] of [
+    [1000, 11000],
+    [10000, 14000],
+    [16000, 18000],
+  ] as const) {
+    await t.ask(
+      [
+        {
+          ...entry,
+          number: 3,
+          visits: [{ ...visit, began: new Date(began), seen: new Date(seen) }],
+        },
+      ],
+      { number: 3 },
+    );
+    expect(t.door.open()).toBe(false);
+  }
+  t.door.held.up("2001:db8::1", 5000);
+  t.door.held.seen("2001:0db8::1", 15000);
+  await t.ask([{ ...entry, number: 3, visits: [{ ...visit, address: "2001:db8::1" }] }], {
+    number: 3,
+  });
+  expect(t.door.open()).toBe(true);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | now() < grace → false
+it("DOOR-JUDGING: A pending proof holds new work for two seconds and a computer has at most twelve before a cut.", async () => {
+  vi.useFakeTimers();
+  try {
+    const t = computer({ prove: () => new Promise(() => {}) });
+    await t.answer();
+    t.door.held.up(address, 0);
+    const proof = t.door.closing({ ...closing, kind: "entry", way: "ssh", address });
+    expect(t.door.why()?.state).toBe("judging");
+    expect(t.door.cuts()).toBe(false);
+    t.time.now = 2000;
+    await vi.advanceTimersByTimeAsync(2000);
+    await proof;
+    expect(t.door.cuts()).toBe(true);
+    await t.answer();
+    t.door.closing({ ...closing, kind: "entry", computer: true });
+    expect(t.door.cuts()).toBe(false);
+    t.time.now += 12000;
+    expect(t.door.cuts()).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | if (at === undefined || !holds()) return false; → return false;
+it("DOOR-PROOF: A fresh answer proves the current interface back to its start without clearing another closing.", async () => {
+  const t = computer({ prove: async () => 15000, ownWay: () => "2001:db8::1" });
+  await t.answer();
+  t.door.held.up(address, 0);
+  t.door.held.up("2001:db8::1", 0);
+  await t.door.closing({ ...closing, kind: "entry", way: "ssh", address });
+  expect(t.door.open()).toBe(true);
+  await t.door.closing({ ...closing, kind: "entry", way: "ssh", address: "2001:0db8::1" });
+  expect(t.door.open()).toBe(true);
+  t.door.held.gone(address, 16000);
+  t.door.held.up(address, 17000);
+  const pending = t.door.closing({ ...closing, kind: "entry", way: "ssh", address, at: 20000 });
+  t.door.closing(closing);
+  await pending;
+  expect(t.door.cuts()).toBe(true);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | from === canonical(address ?? "") → true
+it("DOOR-MINE: A visit proven at its login stays this computer's after its address is gone, until another connection or address joins it.", async () => {
+  const t = computer({ prove: async () => 11000 });
+  await t.answer();
+  t.door.held.up(address, 0);
+  await t.door.closing({ kind: "visit", way: "ssh", address, at, number: 7, visit: "c:5" });
+  t.door.held.gone(address, 12000);
+  t.restart();
+  const long = { ...visit, id: "c:5:1", newest: 7, seen: new Date(90000).toISOString() };
+  let number = 1;
+  for (const [change, open] of [
+    [{}, true],
+    [{ newest: 8 }, false],
+    [{ id: "c:55:1" }, false],
+    [{ address: "10.0.0.2" }, false],
+    [{ address: null }, false],
+  ] as const) {
+    number++;
+    await t.ask([{ ...entry, number, visits: [{ ...long, ...change }] }], { number });
+    expect(t.door.why()?.state, JSON.stringify(change)).toBe(open ? undefined : "closed");
+    t.restart();
+  }
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | if (await answers(key, began)) live.add(key) → await answers(key, began)
+it("DOOR-LIVE: A login that lasts past the last proof is proven again before the word is taken.", async () => {
+  let answers = true;
+  const t = computer({ prove: async () => (answers ? 12000 : undefined) });
+  await t.answer();
+  t.door.held.up(address, 0);
+  t.door.held.seen(address, 10500);
+  await t.ask([entry]);
+  expect(t.door.open()).toBe(true);
+  answers = false;
+  const later = { ...visit, seen: new Date(99000).toISOString() };
+  await t.ask([{ ...entry, number: 3, visits: [later] }], { number: 3 });
+  expect(t.door.why()?.state).toBe("closed");
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | since - STARTS_AGAIN_MS → since
+it("DOOR-UPDATE: The connector starting again keeps what it proved, and a longer absence does not.", async () => {
+  for (const [away, open] of [
+    [30_000, true],
+    [90_000, false],
+  ] as const) {
+    const t = computer({ prove: async () => 11000 + away });
+    await t.answer();
+    t.door.held.up(address, 0);
+    t.door.held.seen(address, 11000);
+    t.door.held.keep();
+    t.restart();
+    t.door.held.seen(address, 11000 + away);
+    await t.answer({
+      number: 2,
+      reasons: [{ ...entry, visits: [{ ...visit, seen: new Date(11000 + away).toISOString() }] }],
+    });
+    expect(t.door.open(), String(away)).toBe(open);
+  }
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | else unreadable = true → else unreadable = false
+it("DOOR-DISK: A broken record and a full disk at closing, opening or a yes keep the computer shut across restarts.", async () => {
+  const t = computer();
+  await t.answer();
+  t.disk.full = true;
+  t.door.closing(closing);
+  expect(t.door.why()?.words).toContain("full");
+  expect(t.restart().cuts()).toBe(true);
+  await t.answer();
+  expect(t.door.open()).toBe(false);
+  t.disk.full = false;
+  await t.ask();
+  t.disk.full = true;
+  expect(t.door.yes(t.here())).toContain("full");
+  expect(t.restart().said().reasons).toHaveLength(1);
+  t.disk.file = "{}";
+  t.disk.full = false;
+  t.restart();
+  expect(t.door.why()?.state).toBe("cannot");
+  expect(t.door.open()).toBe(false);
+  expect(t.door.question()?.since).toBe(0);
+  t.restart();
+  await t.answer({ unknown: true, number: 9, reasons: [change] });
+  expect(t.door.yes(t.here())).toBeUndefined();
+  expect(t.restart().cuts()).toBe(true);
+  await t.answer({ number: 9 });
+  expect(t.door.open()).toBe(true);
+  t.disk.file = "{}";
+  t.restart();
+  await t.answer({ inForce: false, number: 9 });
+  expect(t.door.open()).toBe(true);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | byKind[kind] ?? 0 → 0
+it("DOOR-COUNT: Counting survives a failed write, asks nobody and reports only days and counts.", async () => {
+  const t = computer();
+  await t.answer({ inForce: false });
+  t.disk.full = true;
+  await t.ask([change, { ...entry, number: 3 }, { ...change, number: 4, kind: "private" }], {
+    number: 4,
+    inForce: false,
+  });
+  t.time.now += 86400000;
+  t.disk.full = false;
+  await t.ask(
+    [
+      { ...entry, number: 5 },
+      { ...change, number: 6 },
+    ],
+    { number: 6, inForce: false },
+  );
+  expect(t.door.cuts()).toBe(false);
+  expect(t.door.challenge()).toBeUndefined();
+  expect(await t.door.ready(100)).toBe(true);
+  expect(t.restart().counted()).toEqual({
+    days: 2,
+    byKind: { mate_entered: 1, mate_deployed: 2, other: 1 },
+  });
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | Math.max(cutoff, from) → from
+it("DOOR-HISTORY: An interface held for over thirty days no longer proves visits outside that history.", async () => {
+  const t = computer();
+  await t.answer();
+  t.door.held.up(address, 0);
+  t.door.held.seen(address, 31 * 86400000);
+  t.restart();
+  await t.answer({ number: 2, reasons: [entry] });
+  expect(t.door.open()).toBe(false);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | next.visits = [...visits].slice(-200) → next.visits = [...visits]
+it("DOOR-VISITS: The latest two hundred SSH visits pass again only when the word names all visitors.", async () => {
+  const t = computer();
+  await t.answer();
+  const visits = Array.from({ length: 201 }, (_, i) => ({ ...visit, id: String(i) }));
+  const reasons = Array.from({ length: 11 }, (_, i) => ({
+    ...entry,
+    number: i + 2,
+    visits: visits.slice(i * 20, i * 20 + 20),
+  }));
+  await t.ask(reasons, { number: 12 });
+  t.door.yes(t.here());
+  t.restart();
+  await t.answer({ number: 13, reasons: [{ ...entry, number: 13, visits: visits.slice(-1) }] });
+  expect(t.door.open()).toBe(true);
+  for (const fields of [
+    { visits: visits.slice(0, 1) },
+    { visits: visits.slice(-1), visitsMore: true },
+    { visits: [...visits.slice(-1), visit] },
+  ]) {
+    await t.ask([{ ...entry, ...fields, number: 14 }], { number: 14 });
+    expect(t.door.why()?.state).toBe("closed");
+  }
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | if (first) record = next → if (!first) record = next
+it("DOOR-FIRST: A failed first write keeps enforcement on until a fresh word can be saved.", async () => {
+  const t = computer();
+  t.disk.full = true;
+  await t.answer();
+  expect(t.door.open()).toBe(false);
+  t.disk.full = false;
+  await t.answer({ inForce: false });
+  expect(t.door.open()).toBe(false);
+  t.door.sight();
+  await t.answer();
+  expect(t.door.open()).toBe(true);
+  expect(t.restart().open()).toBe(false);
+});
+
+// witness: apps/server/src/zerops/computer/host/door.ts | if (record.inForce && needed) → if (record.inForce)
+it("DOOR-REFRESH: A failed refresh leaves an existing question answerable and a later verdict can withdraw it.", async () => {
+  const t = computer();
+  await t.answer();
+  await t.ask([{ ...change, kind: "mate_knocked", undecided: true }]);
+  const before = t.here();
+  t.door.question();
+  t.door.failed("watcher_silent");
+  expect(t.door.challenge()?.random).toBe(before.random);
+  t.time.now += 1000;
+  await t.answer({ number: 2, reasons: [] });
+  expect(t.door.open()).toBe(true);
+  expect(t.door.yes(before)).toBeTruthy();
+});
