@@ -1528,7 +1528,11 @@ const NOT_TAKEN = "That did not take: the page changed as you did it. Try it aga
 /** A scrub moves each frame: a pause this long ends its run of looks (`lookRun`). */
 const RUN_MS = 1000;
 const HISTORY_HELD = 200;
-/** The least zoom at which a whole design is still worth showing on opening. */
+/**
+ * How many texts' whole readings (`ScreenSource`: the parsed document, its elements and ranges) the
+ * session keeps for its edits; a held file's tree is kept with its text as long as that is held
+ * (`treeOfFile`), however many pages the design has.
+ */
 const TREES_HELD = 64;
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -2263,19 +2267,6 @@ export function createDesignSession(
       : { kind: "nodes", ...first, ...(also.length > 0 ? { also } : {}) };
   };
 
-  /**
-   * Each screen's head (its width, height, device) as its text names it, for laying all of them
-   * out: a design of more screens than `TREES_HELD` read every page again at each height said.
-   */
-  const heads = new Map<string, { readonly text: string; readonly head: ScreenTree["head"] }>();
-  const headOf = (file: string, text: string): ScreenTree["head"] => {
-    const known = heads.get(file);
-    if (known && known.text === text) return known.head;
-    const { head } = treeOf(text);
-    heads.set(file, { text, head });
-    return head;
-  };
-
   /** The glide under way and where it ends, stopped by any other move of the view. */
   let gliding: number | null = null;
   let glidingTo: CanvasView | null = null;
@@ -2964,7 +2955,7 @@ export function createDesignSession(
       /** An agent works: what stands keeps its place, a screen laid now is laid with room. */
       still: { readonly places: ReadonlyMap<string, Box> } | null = null,
     ) => {
-      const heads = screens.map((file) => ({ file, head: headOf(file, files.get(file)!.text) }));
+      const heads = screens.map((file) => ({ file, head: treeOfFile(files.get(file)!).head }));
       // With room: each screen as tall as it is, or as WORKING_ROOM times its width if taller, so
       // a page still being written grows into its room and moves nothing under it.
       const roomy =
@@ -3327,15 +3318,11 @@ export function createDesignSession(
       const heights = new Map(before.heights);
       const theme = files.get("theme.css")?.text ?? null;
       for (const file of screens) {
-        const text = files.get(file)!.text;
+        const now = files.get(file)!;
+        const { text } = now;
         const was = before.files.get(file);
-        const ownBefore =
-          was === undefined
-            ? null
-            : was.text === text
-              ? headOf(file, text).height
-              : treeOf(was.text).head.height;
-        const head = headOf(file, text);
+        const ownBefore = was === undefined ? null : treeOfFile(was).head.height;
+        const head = treeOfFile(now).head;
         if (head.height !== null) heights.set(file, head.height);
         // Back to as tall as it holds: what its frame last measured of it, the frame not asked to
         // measure again (it reports a height only when it changes, and it had not).
@@ -5013,10 +5000,10 @@ export function createDesignSession(
         else relayout(next);
       },
       standingHeight: (screen, measured) => {
-        const text = get().files.get(screen)?.text;
-        return text === undefined
+        const file = get().files.get(screen);
+        return file === undefined
           ? measured
-          : standingHeight(headOf(screen, text), screen, measured);
+          : standingHeight(treeOfFile(file).head, screen, measured);
       },
       previewHeight: (screen, height, held = true) => {
         const sizing = held ? { screen, height } : null;
@@ -5841,8 +5828,10 @@ export function createDesignSession(
         const laid = (also: ReadonlyMap<string, string>) =>
           [...screens, ...[...also.keys()].filter((file) => !screens.includes(file))].flatMap(
             (file) => {
-              const text = also.get(file) ?? files.get(file)?.text;
-              return text === undefined ? [] : [{ file, head: headOf(file, text) }];
+              const made = also.get(file);
+              const held = files.get(file);
+              if (made !== undefined) return [{ file, head: treeOf(made).head }];
+              return held === undefined ? [] : [{ file, head: treeOfFile(held).head }];
             },
           );
         return keepStanding(
