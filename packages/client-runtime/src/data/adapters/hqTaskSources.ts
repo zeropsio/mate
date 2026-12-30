@@ -404,7 +404,7 @@ export function makeTaskSourceSettings(options: {
     const requestId = options.makeId();
     const spec = specOf(family, key as never);
     if (typed !== undefined) secrets.set(requestId, typed);
-    commitOwn(store, "hqTaskSourceRequest", scope, id, { requestId, after: null });
+    commitOwn(store, "hqTaskSourceRequest", scope, id, { requestId, refreshed: false });
     if (change.kind === "webhook-make" && "appId" in key) {
       revealedFor.set(requestId, { key, epoch: epochs.get(settingId(key)) ?? 0 });
       publish(key, requestId, null);
@@ -426,19 +426,12 @@ export function makeTaskSourceSettings(options: {
       secrets.delete(requestId);
       revealedFor.delete(requestId);
       if (!closed && change.kind !== "task-message") {
-        if (change.kind !== "task-take") {
-          // Other writes wait for their read. This is the last one started before the answer.
-          const latest = store.state().facts.get(`hqTaskSourceRequest:${id}`);
-          if (
-            latest?.content.kind === "value" &&
-            (latest.content.value as { readonly requestId: string }).requestId === requestId
-          )
-            commitOwn(store, "hqTaskSourceRequest", scope, id, {
-              requestId,
-              after: reads.started(spec),
-            });
-        }
-        reads.readAfterWrite(spec);
+        reads.readAfterWrite(spec, () => {
+          if (change.kind === "task-take") return;
+          const latest = readsOfState(store.state()).fact("hqTaskSourceRequest", id);
+          if (latest.kind === "known" && latest.value.requestId === requestId)
+            commitOwn(store, "hqTaskSourceRequest", scope, id, { requestId, refreshed: true });
+        });
         // HQ renames or drops applications' Slack channels as Slack connects again — to another
         // workspace, all of them (`mate-hq spec/protocol.md` § Slack, Discord and the GitHub webhook) — and
         // the bot it connects is in channels of its own; Discord keeps its channels.

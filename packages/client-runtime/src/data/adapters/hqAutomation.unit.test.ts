@@ -162,7 +162,7 @@ it("AD65: A webhook's or an intake's secret shows only while the screen that mad
   hq.close();
 });
 
-// witness: packages/client-runtime/src/data/projections/hqAutomation.ts | !sameValue(board.revision, reveal.value.before) → sameValue(board.revision, reveal.value.before)
+// witness: packages/client-runtime/src/data/adapters/hqAutomation.ts | intake !== undefined && → intake != null &&
 it("AD-INTAKEREPLACED: A later removal in navigation retires the intake answer even when the save answers last.", async () => {
   const saved = Promise.withResolvers<HqIntakeView>();
   const hq = account({ setIntake: () => saved.promise }, {});
@@ -197,15 +197,21 @@ it("AD-INTAKEREPLACED: A later removal in navigation retires the intake answer e
     const setting = hq.settings.setIntake(APP, "owner/repo", "mate", null);
     publish(2, true);
     publish(3, false);
+    publish(4, true);
     saved.resolve({
       appId: APP.appId,
       repo: "owner/repo",
       label: "mate",
       public: false,
       webhookUrl: "url",
-      hook: { kind: "made" },
+      hook: { kind: "paste", secret: "v-secret-intake", why: "v11" },
     });
     await setting;
+    expect(hq.intake()).toBeNull();
+    await hq.settings.setIntake(APP, "owner/repo", "mate", null);
+    expect(hq.intake()?.repo).toBe("owner/repo");
+    publish(5, false);
+    publish(6, true);
     expect(hq.intake()).toBeNull();
   } finally {
     release();

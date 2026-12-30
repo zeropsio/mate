@@ -247,3 +247,16 @@ it("AK-ADOPT: The refreshed schedule shows the next run and retires the adopting
   }
   expect(scheduleForm(after)).toContain("Delete");
 });
+
+// witness: apps/web/src/components/zerops/projectAutomation/sourceForms.tsx | text={schedule.brief} → text={schedule.name}
+it("AK-ADOPTBRIEF: Each adoption offer shows its own stored brief even when the names and rules match.", () => {
+  const first = Schema.decodeUnknownSync(HqScheduleView)({ ...schedule, ...stoppedSchedule });
+  const second = { ...first, id: "other", brief: "Review open changes" };
+  const page = renderToStaticMarkup(
+    createElement(AppSchedulesView, { name: "App", controls: controls([first, second]) }),
+  );
+  const rows = page.split("Run it in my name");
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toContain(first.brief);
+  expect(rows[1]).toContain(second.brief);
+});

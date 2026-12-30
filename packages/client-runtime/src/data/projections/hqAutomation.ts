@@ -136,13 +136,6 @@ export const appIntake: Projection<IntakeKey, AppIntakeRead> = {
     // published is that nothing was set from here — no write to follow, no answer to show.
     const reveal = read.fact("hqIntakeReveal", intakeId(key));
     if (reveal.kind !== "known") return { intake, action: { kind: "idle" }, answer: null };
-    const answer = reveal.value.view;
-    const board = read.fact("hqAppBoard", key.appId);
-    const replaced =
-      answer !== null &&
-      board.kind === "known" &&
-      !sameValue(board.revision, reveal.value.before) &&
-      (intake?.repo.toLowerCase() !== answer.repo.toLowerCase() || intake.label !== answer.label);
     return {
       intake,
       action: actionOf(
@@ -150,7 +143,7 @@ export const appIntake: Projection<IntakeKey, AppIntakeRead> = {
         (kind) => (kind === "stop-intake" ? "stop" : "set"),
         "This change may have gone through. It shows here once it is read again.",
       ),
-      answer: replaced ? null : answer,
+      answer: reveal.value.view,
     };
   },
   equals: sameValue,

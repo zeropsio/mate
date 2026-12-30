@@ -73,13 +73,7 @@ type Reads = ProjectionReads;
  * state, and an Accept stands only while its task waits for approval. A write that awaits a read
  * is done once a read started after HQ's answer lands or fails.
  */
-function writeAction(
-  read: Reads,
-  requestId: string,
-  fact: ReturnType<Reads["fact"]>,
-  stream: ReturnType<Reads["stream"]>,
-  state?: HqAppTask["state"],
-): TaskWriteAction {
+function writeAction(read: Reads, requestId: string, state?: HqAppTask["state"]): TaskWriteAction {
   const request = read.fact("hqTaskSourceRequest", requestId);
   if (request.kind !== "known") return { kind: "idle" };
   const record = read.operation(request.value.requestId);
@@ -92,14 +86,8 @@ function writeAction(
   if (verb === "task-approve" && state !== undefined && state !== "approval")
     return { kind: "idle" };
   if (write.kind === "task-message") return { ...action, askedAt: write.askedAt };
-  const refreshed =
-    request.value.after !== null &&
-    fact.kind === "known" &&
-    fact.revision.kind === "mate-link" &&
-    fact.revision.sequence > request.value.after;
-  const shown = refreshed || (request.value.after !== null && stream.fault !== null);
   const stands: TaskWriteAction =
-    action.kind === "done" && !shown ? { kind: "working", verb } : action;
+    action.kind === "done" && !request.value.refreshed ? { kind: "working", verb } : action;
   if (write.kind === "schedule-adopt") return { ...stands, scheduleId: write.scheduleId };
   return write.kind === "github-accept"
     ? { ...stands, installationId: write.installationId }
@@ -189,7 +177,7 @@ export const taskSourceSetting: Projection<
             ...(key.family === "hqAppSchedules" && fact.revision.kind === "mate-link"
               ? { sequence: fact.revision.sequence }
               : {}),
-            stale: stream.fault !== null,
+            stale: stream.phase === "stale" || stream.fault !== null,
             checking: stream.phase === "connecting" || stream.phase === "baselining",
           }
         : fact.kind === "withheld"
@@ -205,7 +193,7 @@ export const taskSourceSetting: Projection<
     const reveal = key.family === "hqAppWebhooks" ? read.fact("hqWebhookReveal", id) : null;
     const revealed = reveal?.kind === "known" ? reveal.value.view : null;
     // This account's own record of its last write here: one never published is none made here.
-    const action = writeAction(read, settingRequestId(key.family, owner), fact, stream);
+    const action = writeAction(read, settingRequestId(key.family, owner));
     return { setting, action, revealed };
   },
   equals: sameValue,
@@ -247,20 +235,13 @@ export const appTaskWrites: Projection<
   derive: (read, key) => {
     const owner = { orgId: key.orgId, appId: key.appId };
     const fact = read.fact("hqAppTasks", settingId(owner));
-    const stream = read.stream(settingScope("hqAppTasks", owner));
     const states = new Map<string, HqAppTask["state"]>();
     if (fact.kind === "known") {
       for (const task of fact.value.tasks) states.set(task.id, task.state);
     }
     const writes: Record<string, TaskWriteAction> = {};
     for (const taskId of key.taskIds) {
-      const action = writeAction(
-        read,
-        taskWriteRequestId(owner, taskId),
-        fact,
-        stream,
-        states.get(taskId),
-      );
+      const action = writeAction(read, taskWriteRequestId(owner, taskId), states.get(taskId));
       if (action.kind !== "idle") writes[taskId] = action;
     }
     return writes;
@@ -274,13 +255,7 @@ type AppTaskAnswerKey = Omit<AppTaskWritesKey, "taskIds"> & { readonly taskId: s
 export const appTaskAnswer: Projection<AppTaskAnswerKey, TaskWriteAction> = {
   name: "appTaskAnswer",
   keyOf: (key) => JSON.stringify([key.orgId, key.appId, key.taskId]),
-  derive: (read, key) =>
-    writeAction(
-      read,
-      taskAnswerRequestId(key, key.taskId),
-      read.fact("hqAppTasks", settingId(key)),
-      read.stream(settingScope("hqAppTasks", key)),
-    ),
+  derive: (read, key) => writeAction(read, taskAnswerRequestId(key, key.taskId)),
   equals: sameValue,
 };
 
@@ -300,12 +275,7 @@ export const appTaskPut: Projection<AppTaskPutKey, TaskWriteAction> = {
   keyOf: (key) => JSON.stringify([key.orgId, key.appId, key.card]),
   derive: (read, key) => {
     const owner = { orgId: key.orgId, appId: key.appId };
-    return writeAction(
-      read,
-      taskPutRequestId(owner, key.card),
-      read.fact("hqAppTasks", settingId(owner)),
-      read.stream(settingScope("hqAppTasks", owner)),
-    );
+    return writeAction(read, taskPutRequestId(owner, key.card));
   },
   equals: sameValue,
 };

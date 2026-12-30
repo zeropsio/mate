@@ -1715,6 +1715,7 @@ type ScheduleAskState =
   | "none"
   | "working"
   | "made"
+  | "answered"
   | "stopped"
   | "created"
   | "deleted"
@@ -1726,6 +1727,7 @@ const SCHEDULE_ASK_STATES: ReadonlyArray<readonly [ScheduleAskState, string]> = 
   ["none", "No automated Mates"],
   ["working", "Creating"],
   ["made", "Made"],
+  ["answered", "Approved while editing"],
   ["stopped", "Stopped"],
   ["created", "Decision only"],
   ["deleted", "Deleted since"],
@@ -1746,7 +1748,8 @@ function ScheduleSetUp() {
   const [state, setState] = useState<ScheduleAskState>(
     () => SCHEDULE_ASK_STATES.find(([id]) => id === params.get("schedule"))?.[0] ?? "ready",
   );
-  const [editing, setEditing] = useState(params.get("schedule") === "edit");
+  const [editing, setEditing] = useState(params.get("schedule") === "edit" || state === "answered");
+  const listed = state === "made" || state === "stopped" || state === "answered";
   const schedule = {
     ...SCHEDULE_REQUEST,
     id: "s",
@@ -1757,7 +1760,7 @@ function ScheduleSetUp() {
     read: {
       setting: {
         state: "known",
-        held: state === "made" || state === "stopped" ? [schedule] : [],
+        held: listed ? [schedule] : [],
         stale: false,
         checking: false,
       },
@@ -1772,7 +1775,10 @@ function ScheduleSetUp() {
       chips={
         <States
           label="Schedule ask"
-          onChange={setState}
+          onChange={(next) => {
+            setState(next);
+            if (next === "answered") setEditing(true);
+          }}
           states={SCHEDULE_ASK_STATES}
           value={state}
         />
@@ -1784,13 +1790,7 @@ function ScheduleSetUp() {
         ask={SCHEDULE_ASK}
         automatedMates={state === "none" ? 0 : 2}
         controls={controls}
-        made={
-          state === "made" || state === "stopped"
-            ? schedule
-            : state === "deleted" || state === "created"
-              ? state
-              : undefined
-        }
+        made={listed ? schedule : state === "deleted" || state === "created" ? state : undefined}
         mate={MATE}
         onAddAutomatedMates={() => undefined}
         onCreate={() => undefined}
@@ -1813,7 +1813,14 @@ function ScheduleSetUp() {
         >
           <AppSchedulesView
             controls={controls}
-            initial={state === "deleted" ? { ...SCHEDULE_REQUEST, card: null } : SCHEDULE_REQUEST}
+            answeredBy={listed || state === "created" ? "An Owner or Admin" : undefined}
+            initial={
+              state === "deleted"
+                ? { ...SCHEDULE_REQUEST, card: null }
+                : state === "answered"
+                  ? { ...SCHEDULE_REQUEST, brief: "Check major versions too." }
+                  : SCHEDULE_REQUEST
+            }
             name="Acme store"
           />
         </ScheduleFormSheet>

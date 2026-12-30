@@ -21,7 +21,7 @@ import type {
   HqWebhookView,
 } from "@t3tools/shared/hqIntake";
 import { DEFAULT_INTAKE_LABEL } from "@t3tools/shared/hqIntake";
-import { useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 
 import { CodeBlock } from "~/components/ui/code-block";
 import { CopyLine } from "~/components/ui/copy-line";
@@ -32,6 +32,7 @@ import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../../ui/select";
 import { Textarea } from "../../ui/textarea";
+import { TaskBrief } from "../TaskBrief";
 import { WaitLine } from "../WaitLine";
 import {
   NamedCopyLine,
@@ -597,11 +598,16 @@ export function AppSchedulesView({
   controls,
   name,
   initial,
+  answeredBy,
+  onAnswered,
 }: {
   readonly controls: Controls<"hqAppSchedules">;
   readonly name: string;
   /** A schedule to start the form from: one a Mate proposed in its conversation. */
   readonly initial?: HqScheduleRequest | undefined;
+  readonly answeredBy?: string | undefined;
+  /** The card was answered and the form holds nothing unsent. */
+  readonly onAnswered?: (() => void) | undefined;
 }) {
   const { read, write, again } = controls;
   const setting = read.setting;
@@ -619,7 +625,14 @@ export function AppSchedulesView({
         />
       ) : (
         <>
-          <ScheduleForm action={read.action} initial={initial} name={name} onMake={make} />
+          <ScheduleForm
+            answeredBy={answeredBy}
+            onAnswered={onAnswered}
+            action={read.action}
+            initial={initial}
+            name={name}
+            onMake={make}
+          />
           {setting.held.length === 0 ? null : (
             <ul className="grid gap-1.5" data-zerops-surface="settings-schedules-list">
               {setting.held.map((schedule) => (
@@ -646,11 +659,15 @@ function ScheduleForm({
   action,
   onMake,
   initial,
+  answeredBy,
+  onAnswered,
 }: {
   readonly name: string;
   readonly action: TaskSourceSettingValue<"hqAppSchedules">["action"];
   readonly onMake: (request: HqScheduleRequest) => void;
   readonly initial?: HqScheduleRequest | undefined;
+  readonly answeredBy?: string | undefined;
+  readonly onAnswered?: (() => void) | undefined;
 }) {
   const [title, setTitle] = useState(initial?.name ?? "");
   const [brief, setBrief] = useState(initial?.brief ?? "");
@@ -661,7 +678,16 @@ function ScheduleForm({
   const briefId = useId();
   const own = useOwnWrite(action);
   const busy = working(action);
+  const typed = JSON.stringify([title, brief, every, day, at, timeZone]);
+  const [sent, setSent] = useState(typed);
+  const nothingUnsent = answeredBy !== undefined && typed === sent;
+  const answered = useEffectEvent(() => onAnswered?.());
+  useEffect(() => {
+    if (nothingUnsent) answered();
+  }, [nothingUnsent]);
   const ready =
+    answeredBy === undefined &&
+    !busy &&
     title.trim().length > 0 &&
     brief.trim().length > 0 &&
     /^([01]\d|2[0-3]):[0-5]\d$/u.test(at) &&
@@ -672,10 +698,12 @@ function ScheduleForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready) return;
-        own.send(() => {
-          setTitle(emptied(title));
-          setBrief(emptied(brief));
-        });
+        setSent(typed);
+        if (!initial?.card)
+          own.send(() => {
+            setTitle(emptied(title));
+            setBrief(emptied(brief));
+          });
         onMake(
           scheduleFormRequest(
             {
@@ -763,8 +791,9 @@ function ScheduleForm({
           value={brief}
         />
       </div>
+      {answeredBy && <Text variant="note">{answeredBy} approved this schedule.</Text>}
       <div className="flex justify-end">
-        <Button disabled={busy || !ready} size="sm" type="submit">
+        <Button disabled={!ready} size="sm" type="submit">
           {pressWords(action, ["schedule-make"], "Add schedule")}
         </Button>
       </div>
@@ -813,6 +842,7 @@ export function ScheduleDetails({
     <div className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
       <Text variant="label">{schedule.name}</Text>
       <Text variant="note">{scheduleLine(schedule.rule)}</Text>
+      <TaskBrief text={schedule.brief} />
       <SourceReading reading={scheduleReading(schedule)} />
       {offer && (
         <Button

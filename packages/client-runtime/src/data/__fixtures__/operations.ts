@@ -75,7 +75,7 @@ export function taskAnswerInputs(
         {
           family: "hqTaskSourceRequest",
           id,
-          value: { requestId, after: null },
+          value: { requestId, refreshed: false },
           revision: { kind: "mate-link", sequence: 1 },
         },
       ],

@@ -92,14 +92,14 @@ function ScheduleAskCard({
   const setAside = use(ScheduleAskContext).has(ask.key);
   const [editing, setEditing] = useState<HqScheduleRequest | null>(null);
   const [zone] = useState(hostTimeZone);
-  const { request, made, press, create, controls } = useScheduleAsk(ask, {
+  const { request, made, press, create, controls, answeredBy } = useScheduleAsk(ask, {
     appId,
     lists: schedule,
     projectId: mate?.projectId,
     threadRef,
     zone,
   });
-  if (editing?.card && (made || editing.card !== request.card)) setEditing(null);
+  if (editing?.card && editing.card !== request.card) setEditing(null);
   // A Mate HQ names a project of but no application yet is unread, not in no project.
   const project =
     mate === undefined
@@ -154,6 +154,10 @@ function ScheduleAskCard({
           <AppSchedulesView
             controls={controls}
             initial={editing}
+            answeredBy={editing.card ? answeredBy : undefined}
+            onAnswered={() => {
+              setEditing(null);
+            }}
             name={
               project === null || project === undefined || project === "" ? "This project" : project
             }

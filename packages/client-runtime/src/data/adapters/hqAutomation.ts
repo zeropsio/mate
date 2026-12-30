@@ -18,6 +18,8 @@ import {
   type AiKeysKey,
   type IntakeKey,
 } from "../families/hqAutomation.ts";
+import { navigationIntake } from "../operations/hqAutomation.ts";
+import { sameValue } from "../projections/equal.ts";
 import { makeOperations } from "../operations/coordinator.ts";
 import {
   makeAutomationExecutor,
@@ -58,8 +60,10 @@ export function makeAutomationSettings(options: {
 
   // ── an intake's answer, held while its screen is open ─────────────────────────────────────
   const views = new Map<string, number>();
-  const epochs = new Map<string, number>();
-  const revealedFor = new Map<string, { readonly key: IntakeKey; readonly epoch: number }>();
+  const reveals = new Map<
+    string,
+    { readonly key: IntakeKey; readonly requestId: string; readonly stop: () => void }
+  >();
   const commit = <F extends "hqIntakeReveal" | "hqAiKeyRequest">(
     family: F,
     scope: ReturnType<typeof intakeRevealScope>,
@@ -70,14 +74,11 @@ export function makeAutomationSettings(options: {
   };
   const publish = (key: IntakeKey, requestId: string, view: HqIntakeView | null) => {
     const id = intakeId(key);
-    const read = readsOfState(store.state());
-    const held = read.fact("hqIntakeReveal", id);
-    if (view !== null && (held.kind !== "known" || held.value.requestId !== requestId)) return;
-    const before =
-      view === null || held.kind !== "known"
-        ? store.state().facts.get(`hqAppBoard:${key.appId}`)?.revision
-        : held.value.before;
-    commit("hqIntakeReveal", intakeRevealScope(key), id, { requestId, view, before });
+    if (view === null) {
+      reveals.get(id)?.stop();
+      reveals.delete(id);
+    }
+    commit("hqIntakeReveal", intakeRevealScope(key), id, { requestId, view });
   };
   // ── the writes ────────────────────────────────────────────────────────────────────────────
   const values = new Map<string, string>();
@@ -94,13 +95,9 @@ export function makeAutomationSettings(options: {
           return value;
         },
         revealed: (requestId, view) => {
-          const held = revealedFor.get(requestId);
-          if (
-            held !== undefined &&
-            (views.get(intakeId(held.key)) ?? 0) > 0 &&
-            held.epoch === (epochs.get(intakeId(held.key)) ?? 0)
-          )
-            publish(held.key, requestId, view);
+          const key = store.state().operations.get(requestId)?.intent;
+          if (key?.kind === "set-intake" && reveals.get(intakeId(key))?.requestId === requestId)
+            publish(key, requestId, view);
         },
       }),
     },
@@ -149,14 +146,13 @@ export function makeAutomationSettings(options: {
       views.set(id, (views.get(id) ?? 0) + 1);
       return () => {
         const count = (views.get(id) ?? 1) - 1;
-        views.set(id, count);
-        if (count > 0 || closed) return;
-        epochs.set(id, (epochs.get(id) ?? 0) + 1);
-        const fact = store.state().facts.get(`hqIntakeReveal:${id}`);
-        if (fact?.content.kind === "value") {
-          const held = fact.content.value as { readonly requestId: string };
-          publish(key, held.requestId, null);
+        if (count > 0) {
+          views.set(id, count);
+          return;
         }
+        views.delete(id);
+        const held = reveals.get(id);
+        if (held) publish(key, held.requestId, null);
       };
     },
     /** `takesPublic`: it takes a public repository's issues, which anyone can open. */
@@ -169,23 +165,29 @@ export function makeAutomationSettings(options: {
     ): Promise<string> => {
       const requestId = options.makeId();
       const id = intakeId(key);
-      revealedFor.set(requestId, { key, epoch: epochs.get(id) ?? 0 });
       publish(key, requestId, null);
-      try {
-        return await run(
-          {
-            kind: "set-intake",
-            ...key,
-            repo,
-            label,
-            seen,
-            ...(takesPublic ? { public: true } : {}),
-          },
-          requestId,
-        );
-      } finally {
-        revealedFor.delete(requestId);
+      if ((views.get(id) ?? 0) > 0) {
+        const before = store.state().facts.get(`hqAppBoard:${key.appId}`)?.revision;
+        const stop = store.subscribe(() => {
+          if (reveals.get(id)?.requestId !== requestId) return;
+          const read = readsOfState(store.state());
+          const board = read.fact("hqAppBoard", key.appId);
+          if (board.kind !== "known" || sameValue(board.revision, before)) return;
+          const intake = navigationIntake(read, key.orgId, key.appId);
+          if (
+            intake !== undefined &&
+            (intake === null ||
+              intake.repo.toLowerCase() !== repo.toLowerCase() ||
+              intake.label !== label)
+          )
+            publish(key, requestId, null);
+        });
+        reveals.set(id, { key, requestId, stop });
       }
+      return run(
+        { kind: "set-intake", ...key, repo, label, seen, ...(takesPublic ? { public: true } : {}) },
+        requestId,
+      );
     },
     stopIntake: async (key: IntakeKey, seen: string): Promise<string> => {
       const requestId = options.makeId();
@@ -194,19 +196,10 @@ export function makeAutomationSettings(options: {
     },
     close: () => {
       if (closed) return;
-      for (const id of views.keys()) {
-        const fact = store.state().facts.get(`hqIntakeReveal:${id}`);
-        if (fact?.content.kind === "value") {
-          const [orgId, appId] = JSON.parse(id) as [string, string];
-          const held = fact.content.value as { readonly requestId: string };
-          publish({ orgId, appId }, held.requestId, null);
-        }
-      }
+      for (const { key, requestId } of reveals.values()) publish(key, requestId, null);
       closed = true;
       values.clear();
-      revealedFor.clear();
       views.clear();
-      epochs.clear();
       reads.close();
     },
   };

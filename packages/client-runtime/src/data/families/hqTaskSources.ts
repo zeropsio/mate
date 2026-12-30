@@ -60,10 +60,10 @@ declare module "../model.ts" {
      * The latest write of this account's to one of them (to one task — a take, release, done,
      * stop or a need dropped: `taskWriteRequestId`; an answer: `taskAnswerRequestId`; a put or
      * a plan, by the card it came from: `taskPutRequestId`),
-     * by its request. For writes that await a read, `after` is the last read started before
-     * HQ answered. A Take settles from its receipt or task state.
+     * by its request. A Take settles from its receipt or task state.
+     * A read after HQ's answer ends the wait even if a later release forgets the setting.
      */
-    readonly hqTaskSourceRequest: { readonly requestId: string; readonly after: number | null };
+    readonly hqTaskSourceRequest: { readonly requestId: string; readonly refreshed: boolean };
     /** The webhook made from this screen, with its secret, while the screen stays open. */
     readonly hqWebhookReveal: { readonly requestId: string; readonly view: HqWebhookView | null };
   }

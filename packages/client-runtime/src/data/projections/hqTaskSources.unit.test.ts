@@ -48,7 +48,7 @@ function taking() {
           family: "hqTaskSourceRequest",
           id: taskWriteRequestId(key, taskId),
           revision: { kind: "mate-link", sequence: 1 },
-          value: { requestId, after: null },
+          value: { requestId, refreshed: false },
         },
       ],
     },
@@ -129,11 +129,12 @@ it("PJ-CHECKING: A setting HQ is asked again for stays what HQ said and says it 
   const { store } = taking();
   const read = readsOfState(store.state());
   // The read loop's Check again: the stream goes connecting, then baselining, then live.
-  const setting = (phase: "connecting" | "baselining" | "live") =>
+  const setting = (phase: "connecting" | "baselining" | "live" | "stale") =>
     taskSourceSetting.derive(
       { ...read, stream: (scope) => ({ ...read.stream(scope), phase }) },
       { family: "hqAppTasks", ...key },
     ).setting;
+  expect(setting("stale")).toMatchObject({ state: "known", stale: true, checking: false });
   expect(setting("live")).toMatchObject({ state: "known", checking: false });
   expect(setting("connecting")).toMatchObject({ state: "known", checking: true });
   expect(setting("baselining")).toMatchObject({ state: "known", checking: true });

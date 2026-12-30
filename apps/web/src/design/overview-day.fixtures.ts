@@ -1050,7 +1050,7 @@ export function replyDay(refusal: string | null): EvidenceFixture<OverviewProps>
                 family: "hqTaskSourceRequest",
                 id: record,
                 revision: { kind: "mate-link", sequence: 1 },
-                value: { requestId, after: null },
+                value: { requestId, refreshed: false },
               },
             ],
           },

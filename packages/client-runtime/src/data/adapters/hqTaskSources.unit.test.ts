@@ -599,7 +599,7 @@ it("AD-SCHEDULE: Each schedule card keeps its own answer when another card in th
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/hqTaskSources.ts | const shown = refreshed || → const shown = refreshed &&
+// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | if (failed || (phase === "live" → if ((phase === "live"
 it("AD-SCHEDULE-READ: If the list fails after HQ accepts a schedule, the card knows the make succeeded.", async () => {
   const cards = scheduleCards();
   try {
@@ -712,4 +712,53 @@ it("AD-SOURCEOPEN: Entering Task sources reads a replacement webhook even while 
     sources.close();
     store.close();
   }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqTaskSources.ts | refreshed: true → refreshed: change.kind === "schedule-make"
+it("AD-SOURCERETURN: A completed adoption or webhook deletion stays done after the last reader leaves and returns.", async () => {
+  const results = [];
+  for (const family of ["hqAppSchedules", "hqAppWebhooks"] as const) {
+    const store = makeAccountStore(AtomRegistry.make());
+    const schedule = {
+      id: "s",
+      name: "Updates",
+      brief: "Check updates",
+      rule: { every: "day", at: "09:00", timeZone: "UTC" },
+      nextAt: null,
+    } as const;
+    const sources = makeTaskSourceSettings({
+      store,
+      makeId: () => "request",
+      api: hqOf({
+        schedules: async () => [schedule],
+        adoptSchedule: async () => schedule,
+        webhooks: async () => [],
+        deleteWebhook: async () => undefined,
+      }),
+    });
+    const read = () => taskSourceSetting.derive(readsOfState(store.state()), { family, ...APP });
+    const live = () => streamOf(store.state(), settingScope(family, APP)).phase === "live";
+    let release = sources.demandApp(family, APP);
+    try {
+      await until(store, live);
+      await sources.write(
+        APP,
+        family === "hqAppSchedules"
+          ? { kind: "schedule-adopt", scheduleId: "s", basis: "1" }
+          : { kind: "webhook-delete", webhookId: "hook" },
+      );
+      await until(store, live);
+      expect(read().action.kind).toBe("done");
+      release();
+      await until(store, () => !store.state().facts.has(`${family}:${settingId(APP)}`));
+      release = sources.demandApp(family, APP);
+      await until(store, live);
+      results.push(read().action.kind);
+    } finally {
+      release();
+      sources.close();
+      store.close();
+    }
+  }
+  expect(results).toEqual(["done", "done"]);
 });

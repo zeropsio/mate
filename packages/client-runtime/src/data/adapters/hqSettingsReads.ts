@@ -126,7 +126,7 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
   const readings = new Map<string, Reading>();
   /** The version each held value was read at, by setting: kept through a release, as its value is. */
   const readAt = new Map<string, string | number>();
-  const afterWriteSubscriptions = new Set<() => void>();
+  const afterWriteWaits = new Set<() => void>();
   const factOf = (spec: SettingRead<Family>) =>
     store.state().facts.get(`${spec.family}:${spec.id}`);
   const keyOf = (spec: SettingRead<Family>) => `${spec.family}:${spec.id}`;
@@ -373,23 +373,31 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
      * Our own write's effect is read from HQ: the setting is held and read again until it
      * answers, then let go unless a screen still demands it.
      */
-    readAfterWrite: <F extends Family>(spec: SettingRead<F>) => {
+    readAfterWrite: <F extends Family>(spec: SettingRead<F>, settled?: () => void) => {
       if (closed) return;
       const release = demand(spec);
+      const entry = readings.get(keyOf(spec))!;
+      const after = entry.started;
       again(spec);
+      const finish = () => {
+        if (!afterWriteWaits.delete(finish)) return;
+        stop();
+        if (!closed) release();
+        settled?.();
+      };
       const stop = store.subscribe(() => {
         const phase = streamOf(store.state(), spec.scope).phase;
-        if (!["live", "refused", "recovering"].includes(phase)) return;
-        stop();
-        afterWriteSubscriptions.delete(stop);
-        release();
+        const failed =
+          phase === "refused" ||
+          phase === "recovering" ||
+          (settled !== undefined && phase === "stale" && entry.started > after);
+        if (failed || (phase === "live" && committed(spec) > after)) finish();
       });
-      afterWriteSubscriptions.add(stop);
+      afterWriteWaits.add(finish);
     },
     close: () => {
       closed = true;
-      for (const stop of afterWriteSubscriptions) stop();
-      afterWriteSubscriptions.clear();
+      for (const finish of afterWriteWaits) finish();
       for (const entry of readings.values()) {
         if (entry.supervisor) Effect.runSync(entry.supervisor.release);
         if (entry.fiber) Effect.runFork(Fiber.interrupt(entry.fiber));

@@ -10,6 +10,7 @@ import type { ScheduleAsk } from "@t3tools/shared/agentCards";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { HqScheduleRequest, HqScheduleView } from "@t3tools/shared/hqIntake";
 
+import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
 import { useProposalDecision } from "~/zerops/proposalRecord";
 import { useScheduleCard } from "~/zerops/useTaskSourceSettings";
 
@@ -134,9 +135,18 @@ export function useScheduleAsk(
     answered === true,
     kept.readAgain,
   );
+  const person = useRecordedPerson(kept.decision?.by ?? null);
   const result = scheduleAskStanding(request, controls.read, { answered, lists, after });
   return {
     ...result,
+    answeredBy: result.made
+      ? person === "you"
+        ? "You"
+        : (person ??
+          (controls.read.action.kind === "done" && controls.read.action.verb === "schedule-make"
+            ? "You"
+            : "An Owner or Admin"))
+      : undefined,
     request,
     controls,
     create: () => controls.write({ kind: "schedule-make", request }),

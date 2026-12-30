@@ -1,5 +1,6 @@
 import { assert, expect, it } from "vite-plus/test";
 import { readZeropsProposal, type ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
+import type { ProposalDecision } from "../../zerops/proposalRecord";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProposalCard, type ProposalCardProps } from "./proposal/ProposalCard";
@@ -193,18 +194,24 @@ const question = {
   },
 } as const;
 
-function drawMessage(proposal: ZeropsProposal, stage: ProposalCardProps["stage"]) {
+function drawMessage(
+  proposal: ZeropsProposal,
+  decision?: ProposalDecision,
+  recipient?: ProposalCardProps["recipient"],
+) {
   return renderToStaticMarkup(
     createElement(ProposalCard, {
       proposal,
-      stage,
+      stage: proposalCardStage({ decision, sending: false }),
+      recipient,
       mateName: "Sender",
       onApprove: () => undefined,
       onDecline: () => undefined,
       onContinue: () => undefined,
       onOpenRecipient: () => undefined,
-      doneWords: "Delivered",
-      failure: "Delivery failed.",
+      doneWords: decision?.state === "done" ? decision.words : undefined,
+      failure:
+        decision?.state === "failed" ? approvalFailureWords(proposal, decision.message) : undefined,
     }),
   );
 }
@@ -216,7 +223,7 @@ it("MN-PASTQUESTION: A past Chief question shows its words and attachment and ex
     JSON.stringify({ proposal: question }),
   );
   assert.isDefined(proposal);
-  const card = drawMessage(proposal, "open");
+  const card = drawMessage(proposal);
   expect(card).toContain("This question can no longer be sent.");
   expect(card).toContain(question.summary);
   expect(card).toContain(question.params.words);
@@ -226,29 +233,53 @@ it("MN-PASTQUESTION: A past Chief question shows its words and attachment and ex
 
 // witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | return running ? "Sending to your Chief…" : "Sent to your Chief."; → return "Sending to your Chief…";
 it("MN-PASTSENT: A past Chief question keeps its recorded outcome without offering another action.", () => {
-  for (const [stage, words] of [
-    ["done", "Sent to your Chief · Delivered"],
-    ["failed", "Delivery failed."],
-    ["running", "Sending to your Chief…"],
-    ["declined", "Not now"],
+  for (const [decision, words] of [
+    [{ state: "done", at, words: "Delivered" }, "Sent to your Chief · Delivered"],
+    [{ state: "running", at }, "Sending to your Chief…"],
+    [{ state: "declined", at }, "Not now"],
   ] as const) {
-    const card = drawMessage(question, stage);
+    const card = drawMessage(question, decision);
     expect(card).toContain(words);
-    expect(card).not.toMatch(/Open Chief|Continue|data-ask-main|aria-label="More"/u);
+    expect(card).not.toMatch(historicalPress);
     expect(card).toContain(question.params.words);
   }
 });
 
 // witness: apps/web/src/components/zerops/proposal/ProposalCard.tsx | Send to ${props.recipient?.name ?? askedMateNames(proposal.params.to).mate} → Send to ${props.mateName}
 it("MN-PASTPEER: An ordinary message still offers Send to the named Mate and a menu to decline.", () => {
-  const card = drawMessage(
-    {
-      ...question,
-      kind: "mate.message",
-      params: { ...question.params, to: { projectId: "target", mateName: "Receiver" } },
-    },
-    "open",
-  );
+  const card = drawMessage({
+    ...question,
+    kind: "mate.message",
+    params: { ...question.params, to: { projectId: "target", mateName: "Receiver" } },
+  });
   expect(card).toContain("Send to Receiver");
   expect(card).toContain('aria-label="More"');
+});
+
+const historicalPress =
+  /Set up Chief|Open Chief|Open Replacement|Retry|Continue|data-ask-main|aria-label="More"/u;
+
+// witness: apps/web/src/components/zerops/proposal/ProposalCard.tsx | action={action} → action={historical && stage === "open" && !props.recipient ? <Button>Set up Chief</Button> : action}
+it("MN-PASTTARGET: A past question stays readable with no Chief and after a different Chief takes over.", () => {
+  for (const recipient of [
+    undefined,
+    { name: "Replacement", tint: "coral", shape: "gem" },
+  ] as const) {
+    for (const decision of [undefined, { state: "done", at }] as const) {
+      const card = drawMessage(question, decision, recipient);
+      expect(card).toContain(
+        decision ? "Sent to your Chief" : "This question can no longer be sent.",
+      );
+      expect(card).not.toMatch(historicalPress);
+    }
+  }
+});
+
+// witness: apps/web/src/components/zerops/proposal/ProposalCard.tsx | action={action} → action={historical && stage === "failed" ? <Button>Retry</Button> : action}
+it("MN-PASTFAILED: A recorded Chief failure keeps its reason and offers no retry or setup.", () => {
+  const decision = { state: "failed", at, message: "Delivery failed." } as const;
+  const card = drawMessage(question, decision);
+  expect(card).toContain(decision.message);
+  expect(card).toContain(question.params.words);
+  expect(card).not.toMatch(historicalPress);
 });

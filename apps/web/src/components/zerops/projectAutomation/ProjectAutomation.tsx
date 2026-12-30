@@ -712,9 +712,13 @@ function AdminSources({
           page.onKind(row.kind === "failed" ? row.source : row.kind);
         },
         onReadAgain: (source) => {
-          if (source === "slack") slack.again();
-          else if (source === "discord") discord.again();
-          else if (source === "webhook") webhooks.again();
+          if (source === "slack") {
+            slack.again();
+            orgSlack.again();
+          } else if (source === "discord") {
+            discord.again();
+            orgDiscord.again();
+          } else if (source === "webhook") webhooks.again();
           else if (source === "schedule") schedules.again();
         },
         onOpenSettings: openSettings,

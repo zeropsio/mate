@@ -16,7 +16,7 @@ import {
   WebhookIcon,
 } from "lucide-react";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
@@ -132,6 +132,17 @@ export function TaskSourcesView({
   readonly onBoard: () => void;
 }) {
   useEscapeToBoard(onBoard);
+  const open = form?.kind;
+  const previous = useRef(open);
+  const refresh = useEffectEvent(() => {
+    for (const { kind } of SOURCE_KINDS)
+      if (kind !== "github" && (open === undefined || kind === open)) admin?.onReadAgain(kind);
+  });
+  useLayoutEffect(() => {
+    if (previous.current === open) return;
+    previous.current = open;
+    refresh();
+  }, [open]);
   if (form !== undefined)
     return (
       <div className="grid min-w-0 gap-4" data-settings-sub-page="">

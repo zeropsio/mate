@@ -3,7 +3,7 @@
 import type { AutomationAction } from "@t3tools/client-runtime/data";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
 import { BOARD_BRIEF_MAX, BOARD_MESSAGE_MAX } from "@t3tools/shared/hqIntake";
-import { act, createElement, type ReactElement } from "react";
+import { act, createElement, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
@@ -14,7 +14,10 @@ import { BoardTaskFields } from "../zerops/board/BoardTaskFields";
 import { AnswerField } from "../zerops/board/BoardTaskRow";
 import { boardAnswerState } from "../zerops/board/boardAsk.logic";
 import { taskLife } from "../zerops/board/taskLife.logic";
+import { TaskSourcesView } from "../zerops/projectAutomation/TaskSourcesPage";
+import { sourceRows } from "../zerops/projectAutomation/projectAutomation.logic";
 import {
+  AppChannelView,
   AppIntakeView,
   AppSchedulesView,
   AppWebhooksView,
@@ -501,5 +504,122 @@ it("TI-DISCORD-WHO: Discord's settings say that a task takes a role in the proje
     expect(who?.textContent).toBe(
       "Basic users and above in the project, once they link their Discord. /mate link answers them alone with the link. Anyone else's task is refused, or waits for approval in the channel, where others can read it, as the project sets.",
     );
+  });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/sourceForms.tsx | answeredBy === undefined && → answeredBy !== undefined &&
+it("TI-SCHEDULEANSWER: An answered schedule keeps the edited brief for copying and blocks another submission.", async () => {
+  for (const by of ["An Owner or Admin", "You"])
+    await inPage(async (host, show) => {
+      let writes = 0;
+      const initial = {
+        card: "schedule:p:t:k",
+        name: "Updates",
+        brief: "Check updates",
+        rule: { every: "day", at: "09:00", timeZone: "UTC" },
+      } as const;
+      const page = (answeredBy?: string, action: Action = { kind: "idle" }) =>
+        createElement(AppSchedulesView, {
+          name: "App",
+          initial,
+          answeredBy,
+          controls: controls([], action, () => {
+            writes++;
+          }),
+        });
+      await show(page());
+      if (by === "You") {
+        await act(async () => host.querySelector("form")!.requestSubmit());
+        await show(page(undefined, working));
+      }
+      await type(fieldOf(host, "Brief")!, "Review open changes");
+      await show(page(by, by === "You" ? done : { kind: "idle" }));
+      expect(fieldOf(host, "App's new schedule")?.value).toBe(initial.name);
+      expect(fieldOf(host, "Brief")?.value).toBe("Review open changes");
+      expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+      expect(host.textContent).toContain(`${by} approved this schedule.`);
+      await act(async () => host.querySelector("form")!.requestSubmit());
+      expect(writes).toBe(by === "You" ? 1 : 0);
+    });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/sourceForms.tsx | answeredBy !== undefined && typed === sent → answeredBy !== undefined
+it("TI-SCHEDULECLOSE: An answered schedule form closes by itself only when it holds nothing unsent.", async () => {
+  for (const edited of [false, true])
+    await inPage(async (host, show) => {
+      let closed = 0;
+      const page = (answeredBy?: string, action: Action = { kind: "idle" }) =>
+        createElement(AppSchedulesView, {
+          name: "App",
+          initial: {
+            card: "schedule:p:t:k",
+            name: "Updates",
+            brief: "Check updates",
+            rule: { every: "day", at: "09:00", timeZone: "UTC" },
+          },
+          answeredBy,
+          onAnswered: () => {
+            closed++;
+          },
+          controls: controls([], action, () => {}),
+        });
+      await show(page());
+      await type(fieldOf(host, "Brief")!, "Review open changes");
+      await act(async () => host.querySelector("form")!.requestSubmit());
+      await show(page(undefined, working));
+      if (edited) await type(fieldOf(host, "Brief")!, "Review every change");
+      await show(page("You", done));
+      expect(closed).toBe(edited ? 0 : 1);
+    });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/TaskSourcesPage.tsx | if (previous.current === open) return; → if (previous.current !== open) return;
+it("TI-SOURCEENTRY: Discord approval changed elsewhere reaches both the opened form and the list on return.", async () => {
+  let current: "all" | "none" = "none";
+  const nothing = () => {};
+  function Page({ open }: { open: boolean }) {
+    const [approval, setApproval] = useState(current);
+    const held = { channel: { appId: "app", channelId: "id", channel: "help", approval } };
+    const sources = sourceRows({
+      intake: null,
+      discord: { state: "known", held, checking: false, stale: false },
+      slack: { state: "withheld" },
+      webhooks: { state: "withheld" },
+      schedules: { state: "withheld" },
+      slackConnected: true,
+      discordConnected: true,
+    });
+    return createElement(TaskSourcesView, {
+      sources,
+      onBoard: nothing,
+      admin: {
+        onReadAgain: (kind) => {
+          if (kind === "discord") setApproval(current);
+        },
+        onEdit: nothing,
+        onOpenSettings: nothing,
+        onTakeFrom: nothing,
+      },
+      form: open
+        ? {
+            kind: "discord",
+            body: createElement(AppChannelView, {
+              source: "discord",
+              controls: controls(held, { kind: "idle" }),
+            }),
+            onBack: nothing,
+          }
+        : undefined,
+    });
+  }
+  await inPage(async (host, show) => {
+    await show(createElement(Page, { open: false }));
+    expect(host.textContent).toContain("Team members’ asks start at once.");
+    current = "all";
+    await show(createElement(Page, { open: true }));
+    expect(host.textContent).toContain("Every ask waits for an Owner or Admin.");
+    current = "none";
+    await show(createElement(Page, { open: false }));
+    expect(host.textContent).toContain("Team members’ asks start at once.");
   });
 });
