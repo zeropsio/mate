@@ -214,6 +214,30 @@ it("CM-HANDOVERONCE: A finished run's report has the Mate hand its Draft over wi
   expect([report("finished"), report("stopped")]).toEqual([true, false]);
 });
 
+// witness: apps/server/src/zerops/crew/crewCards.ts | const REVIEW_OPENING = 400; → const REVIEW_OPENING = 400_000;
+it("CM-REVIEWOPENING: A run's report carries every review by its opening, however long the review is; breaks: a long run's report reaches the Mate as a hundred thousand characters and fills its conversation", () => {
+  const { text } = crewRunReport({
+    run: "run-1",
+    crew: "main",
+    ended: "finished",
+    end: { kind: "no-draft" },
+    landed: ["Footer line"],
+    reviews: Array.from({ length: 20 }, (_, at) => ({
+      number: at + 1,
+      title: "Footer line",
+      reader: "Otto",
+      verdict: "accept" as const,
+      earlier: false,
+      found: `Accepted ${at + 1}. ${"Read every line of it. ".repeat(250)}`,
+    })),
+  });
+  expect([
+    text.includes("Accepted 1."),
+    text.includes("Accepted 20."),
+    text.length < 12_000,
+  ]).toEqual([true, true, true]);
+});
+
 // witness: apps/server/src/zerops/crew/crewCards.ts |       run.ended === "stopped" && run.why === undefined ? PERSON_STOPPED : "" →       run.ended === "stopped" ? PERSON_STOPPED : ""
 it("CM-PERSONSTOP: Only a run the person stopped has its Mate offer nothing more, neither a restart nor a pick-up of its task; breaks: the Mate offers to pick a task back up right after the person stopped it, or a run whose plan was dropped silences the Mate's next step", () => {
   const report = (why?: "plan-dropped") =>

@@ -194,13 +194,18 @@ export interface CrewFoundReview {
 }
 
 /** What the readers found, whole: what a reader could not see is in it too. */
+/** How much of one review the run's report carries: its verdict's opening, never the whole. */
+const REVIEW_OPENING = 400;
+const openingOf = (found: string): string =>
+  found.length <= REVIEW_OPENING ? found : `${found.slice(0, REVIEW_OPENING - 1).trimEnd()}…`;
+
 const reviewWords = (reviews: ReadonlyArray<CrewFoundReview>): string =>
   reviews.length === 0
     ? ""
-    : `\n\nWhat its readers found; tell the person what is still open:\n${reviews
+    : `\n\nWhat its readers found, each by its opening (the whole stands on its piece in the crew's plan); tell the person what is still open:\n${reviews
         .map(
           (each) =>
-            `- ${each.reader} ${each.verdict === null ? "reported on" : each.verdict === "accept" ? "accepted" : "sent back"} piece ${each.number} “${each.title}”${each.earlier ? ", before it last changed" : ""}: ${each.found}`,
+            `- ${each.reader} ${each.verdict === null ? "reported on" : each.verdict === "accept" ? "accepted" : "sent back"} piece ${each.number} “${each.title}”${each.earlier ? ", before it last changed" : ""}: ${openingOf(each.found)}`,
         )
         .join("\n")}`;
 
