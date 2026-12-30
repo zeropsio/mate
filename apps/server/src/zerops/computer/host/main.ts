@@ -1022,6 +1022,12 @@ const run = async (root: string): Promise<void> => {
     if (route === "POST /lend-less") {
       const kept = allowed.shorten(Date.now());
       lookAtLoan();
+      tellDoor(true);
+      return answer(stream, { kept });
+    }
+    if (route === "POST /ask-on-entry") {
+      const kept = allowed.less({ keepOpen: undefined });
+      tellDoor(true);
       return answer(stream, { kept });
     }
     if (route === "POST /go-on") {
@@ -1195,7 +1201,7 @@ const run = async (root: string): Promise<void> => {
         cannotAsk = false;
         door.sight();
         missed = setTimeout(() => {
-          if (!followers.size && door.here().inForce) {
+          if (!askers.size && door.here().inForce) {
             cannotAsk = true;
             door.cannotAsk();
           }
@@ -1606,6 +1612,10 @@ const connect = async (given: Connecting): Promise<void> => {
       connects: way !== undefined,
       lends,
       lent: lentNow(root),
+      door:
+        given.keepOpen === undefined
+          ? undefined
+          : { keepOpen: given.keepOpen, came: given.came, at: shownAt },
       ends,
       ...(unsaved && chooses
         ? { first: UNSAVED_WORDS }
@@ -1637,7 +1647,8 @@ const connect = async (given: Connecting): Promise<void> => {
         : {
             level: may.level,
             apps: may.apps,
-            keepOpen: had.keepOpen,
+            keepOpen:
+              lends?.kind === "work" ? undefined : (given.keepOpen ?? had.keepOpen) || undefined,
             yes:
               may.level !== "programs"
                 ? undefined

@@ -7,7 +7,7 @@ import * as NodePath from "node:path";
 import { afterEach, expect, it, vi } from "@effect/vitest";
 
 import { OVER_WORDS, STOPPED_WORDS } from "../wire.ts";
-import { readConnecting } from "./connect.ts";
+import { questionFor, readConnecting } from "./connect.ts";
 import { type Allowed, allowedIn, NOTHING, save } from "./allowed.ts";
 import { LOAN_MOST_MS, LOAN_QUIET_MS, makeLoan } from "./loan.ts";
 import { programRuns, writePid } from "./service.ts";
@@ -297,7 +297,7 @@ it("YC-LOANCUTS: The end of a loan cuts what lives by the link once, says so to 
   expect([stop.why(), makeStop(mac.root).here()]).toEqual([STOPPED_WORDS, true]);
 });
 
-// witness: apps/server/src/zerops/computer/host/connect.ts | if (howLong !== undefined && lends === undefined) return undefined; → void 0;
+// witness: apps/server/src/zerops/computer/host/connect.ts | if (lent === undefined) return undefined; → void 0;
 it("YC-LOANLINE: The line says for how long wherever it stands, one that says another time is not whole, and one that says none is asked; breaks: no choice is made and the computer is lent all the same", () => {
   const at = "https://mate.example/0123456789abcdefghij";
   const read = (...words: string[]) => readConnecting(["P1", "zcp", ...words]);
@@ -310,6 +310,43 @@ it("YC-LOANLINE: The line says for how long wherever it stands, one that says an
   expect(read("for=always")).toMatchObject({ choice: undefined, who: undefined, lends: "always" });
   expect(read("programs", "Juno", at)?.lends).toBeUndefined();
   expect(read("programs", "Juno", "for=ever", at)).toBeUndefined();
+});
+
+// witness: apps/server/src/zerops/computer/host/connect.ts | || (door === "open" && howLong !== "always")) → )
+it("YC-ENTRYLINE: The line says whether the computer closes when somebody comes into the Mate's server and who already did, told before Return; breaks: a computer is kept open that nobody chose to, or its person never hears who was there before", () => {
+  const read = (word: string) => readConnecting(["P1", "zcp", "programs", word]);
+  const at = new Date(2026, 5, 10, 15).getTime();
+  const night = Math.floor(new Date(2026, 5, 9, 3, 12).getTime() / 1000);
+  const came = read(`for=always,open,came:${night}.ssh:${night - 86400}.other.team:more`);
+  expect(came).toMatchObject({ lends: "always", keepOpen: true, came: { more: true } });
+  expect(read("for=this-work,asks")).toMatchObject({ lends: "work", keepOpen: false });
+  expect(read("for=always")?.keepOpen).toBeUndefined();
+  for (const word of [
+    "for=this-work,open",
+    "for=always,came:1795896720.ssh",
+    "for=always,open,came:soon.ssh",
+    "for=always,asks,came:1795896720.\u001b[2J",
+  ])
+    expect(read(word)).toBeUndefined();
+  const told = questionFor({
+    who: "Juno (project juno-shop)",
+    system: "mac",
+    account: "eva",
+    workspace: "/Users/eva/ZeropsMate/P1",
+    may: { level: "programs", apps: false },
+    connects: true,
+    lends: { kind: "always", at },
+    lent: "",
+    door: { keepOpen: true, came: came?.came, at },
+    ends: false,
+  });
+  expect(told).toContain(`For how long: always, until you stop it on this Mac or in Mate.
+It stays open, even when somebody comes into Juno's server or changes it. It still closes and asks you when a new browser starts to give Juno work.
+Somebody already came into Juno's server, and may have changed it:
+  yesterday 03:12, over SSH
+  8 June 03:12, from Mate's team
+  and before that: Mate lists them all.
+Press Return`);
 });
 
 // witness: apps/server/src/zerops/computer/host/service.ts | if (pid === process.pid && since <= startedAt()) mark(); → void pid;

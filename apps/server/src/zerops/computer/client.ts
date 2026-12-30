@@ -304,15 +304,16 @@ export const filesOnly = async (socket: string): Promise<Stopped | "too old" | u
   }
 };
 
-/** Turns always into this work only there; answered as `filesOnly` is. */
+/** Turns always into this work only there, or ends that it stays open for whoever comes in; answered as `filesOnly` is. */
 export const lendLess = async (
   socket: string,
+  what: "lend-less" | "ask-on-entry" = "lend-less",
 ): Promise<Pick<Stopped, "kept"> | "too old" | undefined> => {
   const session = await openLink(socket);
   if (session === undefined) return undefined;
   const late = setTimeout(() => session.destroy(), STOP_WAIT_MS);
   try {
-    return await askJson<Pick<Stopped, "kept">>(session, "POST", "/lend-less", {});
+    return await askJson<Pick<Stopped, "kept">>(session, "POST", `/${what}`, {});
   } catch (error) {
     return error instanceof ComputerAnswer && error.status === 404 ? "too old" : undefined;
   } finally {

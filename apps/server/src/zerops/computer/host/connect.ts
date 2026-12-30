@@ -13,6 +13,7 @@ import * as NodeProcess from "node:process";
 import * as NodeTty from "node:tty";
 
 import type { ZeropsComputerSystem } from "@t3tools/contracts";
+import { wayWords } from "@t3tools/shared/computerDoorWords";
 
 import type { Rights } from "./before.ts";
 import { LOAN_MOST_MS, type LoanKind, whenOf } from "./loan.ts";
@@ -25,17 +26,51 @@ export interface Connecting {
   readonly choice: "files" | "programs" | "apps" | undefined;
   /** For how long; none in a line from before it was asked. */
   readonly lends?: LoanKind;
+  /** Whether it stays open when somebody comes into the Mate's server; none where no door is in force. */
+  readonly keepOpen?: boolean;
+  readonly came?: Came;
   /** The Mate as the person knows it; none in a line that connects a computer again. */
   readonly who: string | undefined;
   /** Where the Mate is asked to let this computer in, and the line's word; none in a line from before them. */
   readonly asks?: { readonly mate: string; readonly word: string };
 }
 
+/** Who came into the Mate's server until the line was copied, newest first. */
+export interface Came {
+  readonly times: ReadonlyArray<{
+    readonly at: number;
+    readonly way: string;
+    readonly team: boolean;
+  }>;
+  readonly more: boolean;
+}
+
 const CHOICES = ["files", "programs", "apps"] as const;
-/** Known by its shape too, so that any place before it may be left out. */
-const LENDS: Readonly<Record<string, LoanKind>> = {
-  "for=this-work": "work",
-  "for=always": "always",
+/**
+ * `for=<this-work|always>[,<asks|open>[,came:<seconds>.<way>[.team]:…[:more]]]`, known by its shape too, so
+ * that any place before it may be left out.
+ */
+const FOR =
+  /^for=(this-work|always)(?:,(asks|open)(?:,came((?::\d{9,11}\.[a-z]{1,12}(?:\.team)?){1,3})(:more)?)?)?$/;
+const readFor = (said: string): Pick<Connecting, "lends" | "keepOpen" | "came"> | undefined => {
+  const [, howLong, door, came, more] = FOR.exec(said) ?? [];
+  if (howLong === undefined || (door === "open" && howLong !== "always")) return undefined;
+  const times = (came ?? "").split(":").slice(1);
+  return {
+    lends: howLong === "always" ? "always" : "work",
+    ...(door === undefined ? {} : { keepOpen: door === "open" }),
+    ...(times.length === 0
+      ? {}
+      : {
+          came: {
+            times: times.map((one) => {
+              const [at, way = "", team] = one.split(".");
+              return { at: Number(at) * 1000, way, team: team !== undefined };
+            }),
+            more: more !== undefined,
+          },
+        }),
+  };
 };
 const WHO = /^[\p{L}\p{N}][\p{L}\p{N} ().,_-]{0,79}$/u;
 
@@ -51,8 +86,8 @@ export const readConnecting = (words: ReadonlyArray<string>): Connecting | undef
   const [project = "", host = "", ...rest] = words;
   const asks = rest.map(readAsks).find((one) => one !== undefined);
   const howLong = rest.find((one) => one.startsWith("for="));
-  const lends = howLong === undefined ? undefined : LENDS[howLong];
-  if (howLong !== undefined && lends === undefined) return undefined;
+  const lent = howLong === undefined ? {} : readFor(howLong);
+  if (lent === undefined) return undefined;
   const [said = "", who = ""] = rest.filter((one) => !/^(https?:|for=)/.test(one));
   if (asks === undefined && rest.some((one) => /^https?:/.test(one))) return undefined;
   // Both go into paths, and the host into a command.
@@ -65,7 +100,7 @@ export const readConnecting = (words: ReadonlyArray<string>): Connecting | undef
     host: `${host}.zerops`,
     choice,
     who: WHO.test(who) ? who : undefined,
-    ...(lends === undefined ? {} : { lends }),
+    ...lent,
     ...(asks === undefined ? {} : { asks }),
   };
 };
@@ -100,6 +135,35 @@ const lendWords = (kind: LoanKind, at: number, called: string): string =>
     ? `For how long: always, until you stop it on this ${called} or in Mate.`
     : `For how long: this work. It ends 2 hours after its last work here, ${whenOf(at + LOAN_MOST_MS, at)} at the latest.`;
 
+/** When it closes, and who came into the Mate's server until now, told before its Return. */
+const doorWords = (
+  who: string,
+  {
+    keepOpen,
+    came,
+    at,
+  }: { readonly keepOpen: boolean; readonly came?: Came | undefined; readonly at: number },
+): ReadonlyArray<string> => {
+  const name = who.replace(/ \(project .*\)$/u, "");
+  const comes = `somebody comes into ${name}'s server or changes it`;
+  const browser = `when a new browser starts to give ${name} work`;
+  return [
+    keepOpen
+      ? `It stays open, even when ${comes}. It still closes and asks you ${browser}.`
+      : `It closes and asks you when ${comes}, and ${browser}.`,
+    ...(came === undefined
+      ? []
+      : [
+          `Somebody already came into ${name}'s server, and may have changed it:`,
+          ...came.times.map(
+            (one) =>
+              `  ${whenOf(one.at, at)}, ${one.team ? "from Mate's team" : wayWords(one.way)}`,
+          ),
+          ...(came.more ? ["  and before that: Mate lists them all."] : []),
+        ]),
+  ];
+};
+
 /** What a line that says no such thing asks first. */
 export const howLongFor = (who: string, system: ZeropsComputerSystem, at: number): string =>
   [
@@ -124,6 +188,8 @@ export const questionFor = (input: {
   /** For how long Return lends it, from when; nothing where that stays as it is, which is `lent`. */
   readonly lends?: { readonly kind: LoanKind; readonly at: number } | undefined;
   readonly lent: string;
+  /** Nothing where the line says nothing of it. */
+  readonly door?: Parameters<typeof doorWords>[1] | undefined;
   /** Told before all else: what became different since the person read it last. */
   readonly first?: string;
   /** Something of the Mate's runs there now, and Return ends it. */
@@ -143,6 +209,7 @@ export const questionFor = (input: {
     input.lends === undefined
       ? `For how long, as now: ${input.lent}`
       : lendWords(input.lends.kind, input.lends.at, called),
+    ...(input.door === undefined ? [] : doorWords(who, input.door)),
     ...(input.ends ? ["What it runs here now ends."] : []),
     `Press ${keyOf(input.system)} to ${input.connects ? `connect this ${called}` : "allow it"}, or Ctrl+C to leave everything as it is.`,
   ].join("\n");

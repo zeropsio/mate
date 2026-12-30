@@ -216,7 +216,10 @@ export const makeAllowed = (
     shorten: (at: number): boolean => {
       const { loan } = state;
       const always = loan === "before" ? "" : loan?.kind === "always" ? loan.by : undefined;
-      return less(always === undefined ? {} : { loan: { kind: "work", by: always, at } });
+      return less({
+        keepOpen: undefined,
+        ...(always === undefined ? {} : { loan: { kind: "work", by: always, at } }),
+      });
     },
     /** Tries the disk again. */
     settle,

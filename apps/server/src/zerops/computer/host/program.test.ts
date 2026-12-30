@@ -1104,6 +1104,25 @@ it("YC-LOANSTAYS: A new length alone leaves what the Mate may do as it is, and s
   expect(allowedIn(mac.root).yes?.at).toBeGreaterThan(1);
 }, 60_000);
 
+// witness: apps/server/src/zerops/computer/host/main.ts | (given.keepOpen ?? had.keepOpen) || undefined, → had.keepOpen,
+// witness: apps/server/src/zerops/computer/host/main.ts | const kept = allowed.less({ keepOpen: undefined }); → const kept = true;
+it("YC-KEEPSOPEN: It stays open for whoever comes into the Mate's server only by Return at the computer, and a press in Mate ends that and leaves for how long as it is; breaks: a Mate somebody came into keeps the computer open for itself, or the person can't take it back", async () => {
+  const { mac, code } = await overVpn();
+  await restarts(mac, () => lend(mac.root, always));
+  const line = await mac.opens("for=always,open", code);
+  await line.shows("It stays open, even when somebody comes into Juno's server");
+  expect(allowedIn(mac.root).keepOpen).toBeUndefined();
+  line.presses();
+  expect(await line.ended).toMatchObject({ code: 0 });
+  expect(allowedIn(mac.root)).toMatchObject({ keepOpen: true, loan: { kind: "always" } });
+  await vi.waitFor(
+    async () => expect(await lendLess(mac.socket, "ask-on-entry")).toEqual({ kept: true }),
+    { timeout: 20_000, interval: 200 },
+  );
+  expect(allowedIn(mac.root)).toMatchObject({ level: "programs", loan: { kind: "always" } });
+  expect(allowedIn(mac.root).keepOpen).toBeUndefined();
+}, 60_000);
+
 // witness: apps/server/src/zerops/computer/host/main.ts | return end(unsavedWords(root, given.who, before === undefined)); → void before;
 // witness: apps/server/src/zerops/computer/host/main.ts | return `${unsaved} Nothing changed: ${who} stays stopped here.`; → void who;
 it("YC-RETURNUNSAVED: A Return the computer can't save changes nothing, and the terminal says what holds: as before, over, stopped, or on a new computer nothing lent and not connected; breaks: the person walks away from a computer they believe they took back", async () => {
@@ -1155,7 +1174,7 @@ it("YC-RETURNUNSAVED: A Return the computer can't save changes nothing, and the 
   expect(NodeFS.existsSync(NodePath.join(mac.root, "settings.json"))).toBe(false);
 }, 120_000);
 
-// witness: apps/server/src/zerops/computer/host/main.ts | endHand();\n    changed(); → changed();
+// witness: apps/server/src/zerops/computer/host/main.ts | endHand(); →
 it("YC-LESSNOW: Less said while its Mate works there holds for the very next word: no file from elsewhere, nothing runs on; breaks: a Mate set to files only still takes the person's documents until a restart", async () => {
   const mac = computer("programs");
   save(mac.root, { ...APPS, loan: always });
@@ -1176,7 +1195,7 @@ it("YC-LESSNOW: Less said while its Mate works there holds for the very next wor
 }, 60_000);
 
 // witness: apps/server/src/zerops/computer/host/main.ts | const mayName = () => loan.open() && door.open(); → const mayName = () => true;
-// witness: apps/server/src/zerops/computer/host/main.ts | nobody lent it.\n      if (watching.size > 0) void lookForMade(); → nobody lent it.
+// witness: apps/server/src/zerops/computer/host/main.ts | if (stop.look()) { → if (stop.look() && false) {
 it("YC-LOANNAMES: What appears in the Mate's folder after the end of a loan is not told until it is lent again; breaks: the Mate goes on learning what the person makes there", async () => {
   const mac = computer("programs");
   // Long enough for a busy computer to start the program within it.
