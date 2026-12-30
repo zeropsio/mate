@@ -22,11 +22,13 @@ import {
   type RunTrigger,
   type SessionCloseReason,
   type SessionId,
+  startsForPerson,
 } from "@t3tools/contracts";
 
 import { joinedMessages } from "@t3tools/shared/composerPictures";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 
+import { afterSignIn } from "./loginBrief.ts";
 import * as told from "./told.ts";
 import {
   type ArmedWake,
@@ -219,12 +221,16 @@ const shownIn = (state: ConversationState, run: RunRecord): boolean =>
 const isLimitResume = (run: RunRecord): boolean =>
   run.trigger.kind === "wake" && isUsageWake(run.trigger.cause);
 
+/** A run of the engine's with no words of its own: it says the ones of the run it goes on with. */
+const wordless = (run: RunRecord): boolean => isLimitResume(run) || afterSignIn(run);
+
 /**
- * The run a limit's resume or a person's press goes on with (Try again, Continue), when its own
- * words never reached the agent, or its turn ended before the agent showed anything of them.
+ * The run a limit's resume, a new sign-in or a person's press goes on with (Try again, Continue),
+ * when its own words never reached the agent, or its turn ended before the agent showed anything of
+ * them.
  */
 const unheardBefore = (state: ConversationState, run: RunRecord): RunRecord | undefined => {
-  const goesOn = run.trigger.kind === "person" || isLimitResume(run);
+  const goesOn = run.trigger.kind === "person" || wordless(run);
   const before = run.joins === null ? undefined : state.runs[run.joins];
   if (!goesOn || before === undefined || before.maintenance || !needsPrepare(before))
     return undefined;
@@ -239,7 +245,9 @@ const unheardBefore = (state: ConversationState, run: RunRecord): RunRecord | un
     before.end?.kind === "crashed" ||
     before.end?.kind === "cut-by-restart" ||
     before.end?.kind === "usage-limit" ||
-    (before.personBody !== null && before.personBody.delivery.state !== "delivered");
+    (before.personBody !== null && before.personBody.delivery.state !== "delivered") ||
+    // Refused again before it began, a brief that started again reached nobody.
+    (afterSignIn(before) && before.startedAt === null);
   return lost && !shownIn(state, before) ? before : undefined;
 };
 
@@ -275,7 +283,7 @@ const saidIn = (
   // A resume has no words of its own: it says the ones it resumes.
   const all = [
     ...(said.lost === undefined ? [] : [said.lost]),
-    ...(isLimitResume(before) ? [] : [said.own]),
+    ...(wordless(before) ? [] : [said.own]),
   ];
   if (all.length === 0) return { own };
   return {
@@ -316,6 +324,11 @@ export const sayAgain = (b: StepBuilder, run: RunRecord, left?: "left"): void =>
  */
 export const wordsOf = (state: ConversationState, run: RunRecord): Words => {
   const { own, lost } = saidIn(state, run);
+  // Nothing of the brief left before the sign-in refused it: it goes as if for the first time.
+  if (lost !== undefined && afterSignIn(run))
+    return run.resentAfter === undefined
+      ? { text: lost.text, files: lost.files }
+      : { text: told.resentWith(lost.text, run.resentAfter), files: lost.files };
   // A slash command runs only alone.
   if (lost === undefined || (!isLimitResume(run) && isSlashCommand(lost.text)))
     return run.resentAfter === undefined
@@ -352,7 +365,7 @@ export const refusalsFor = (state: ConversationState, run: RunRecord): ReadonlyA
 
 /** Whether a run says a message of the person's: its own, or the one the limit it resumes left unread. */
 export const saysUnheard = (state: ConversationState, run: RunRecord): boolean =>
-  run.trigger.kind === "person" || (isLimitResume(run) && resumesUnheard(state, run));
+  startsForPerson(run.trigger) || (isLimitResume(run) && resumesUnheard(state, run));
 
 /** Whether a usage wake resumes a message its agent never read: it goes before what waits. */
 export const resumesUnheard = (

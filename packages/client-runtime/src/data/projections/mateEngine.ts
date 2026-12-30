@@ -46,6 +46,7 @@ import {
   type RuntimeMode,
   type ThreadCrewOrigin,
   DRAFT_MERGED_WAKE,
+  SIGNED_IN_WAKE,
   type DrewHow,
   drewThen,
   type RunDraft,
@@ -351,13 +352,17 @@ const stoppedByOf = (run: RunRecord): { readonly stoppedBy?: string } =>
     ? { stoppedBy: run.end.by.subject }
     : {};
 
+/** The engine's start of a brief again, once its person signed in again (`SIGNED_IN_WAKE`). */
+const afterSignIn = (run: RunRecord): boolean =>
+  run.trigger.kind === "wake" && run.trigger.cause === SIGNED_IN_WAKE;
+
 /** A press that goes on with a run that broke off (Try again, Continue). */
 const goesOnByPress = (run: RunRecord): boolean =>
   run.trigger.kind === "person" && run.joins !== null;
 
 /**
- * The press whose turn says a refused message again: the Try again that went on with its run
- * (`turnRun`), or a later one when that was refused too. None for a slash command or a message sent
+ * How the turn that says a refused message again has it: the Try again or the new sign-in that went
+ * on with its run (`turnRun`), or a later one when that was refused too. None for a slash command or a message sent
  * into the turn while it ran, which the engine never says again (`wordsOf` in the server's
  * `decide.queue.ts`).
  */
@@ -366,19 +371,28 @@ function saidAgain(
   message: PersonItem,
   runs: ReadonlyArray<RunRecord>,
   items: ReadonlyArray<Item>,
-): PersonItem | undefined {
+): PersonItem["delivery"] | undefined {
   if (isSlashCommand(message.text)) return undefined;
   const carried =
     message.runId !== turnRun.id ||
     (turnRun.trigger.kind === "person" && turnRun.trigger.itemId === message.id);
   if (!carried) return undefined;
-  const next = runs.find((run) => run.joins === turnRun.id && goesOnByPress(run));
+  const next = runs.find(
+    (run) => run.joins === turnRun.id && (goesOnByPress(run) || afterSignIn(run)),
+  );
+  if (next === undefined) return undefined;
+  if (afterSignIn(next)) {
+    if (next.startedAt !== null) return { state: "delivered", at: next.startedAt };
+    return next.state === "ended"
+      ? saidAgain(next, message, runs, items)
+      : { state: "queued", at: null };
+  }
   const again = items.find(
     (item): item is PersonItem =>
-      item.kind === "person" && next?.trigger.kind === "person" && item.id === next.trigger.itemId,
+      item.kind === "person" && next.trigger.kind === "person" && item.id === next.trigger.itemId,
   );
-  if (next === undefined || again === undefined) return undefined;
-  return again.delivery.state === "refused" ? saidAgain(next, again, runs, items) : again;
+  if (again === undefined) return undefined;
+  return again.delivery.state === "refused" ? saidAgain(next, again, runs, items) : again.delivery;
 }
 
 /**
@@ -1922,7 +1936,7 @@ function engineThreadOf(
         : undefined;
     const opened = messageOf(
       // Said again by a later turn, it arrived as that turn's message did.
-      again === undefined || item.kind !== "person" ? item : { ...item, delivery: again.delivery },
+      again === undefined || item.kind !== "person" ? item : { ...item, delivery: again },
       cardOf,
       neverStarted,
       waitsOfRun,

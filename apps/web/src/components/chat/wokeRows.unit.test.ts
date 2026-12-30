@@ -213,3 +213,54 @@ it("CS-QUOTEAPP: A turn omits only the quoted Draft from its head. Comparing num
     }),
   ).toEqual([[first]]);
 });
+
+/** A task's brief an expired sign-in refused, then the run that starts it again after a new one. */
+const signedInAgain = (startedAt: number | null): EngineRecords => ({
+  runs: [
+    engineRun("c1", 1, {
+      queuedAt: s(0),
+      admittedAt: s(0),
+      startedAt: null,
+      endedAt: s(1),
+      end: { kind: "failed", reason: "Claude's sign-in has expired.", next: null },
+      taskId: "task-7",
+    } as never),
+    engineRun("c1", 2, {
+      queuedAt: s(30),
+      admittedAt: s(30),
+      startedAt,
+      endedAt: s(35),
+      joins: r(1),
+      trigger: { kind: "wake", cause: "signed-in", wakeId: null },
+      taskId: "task-7",
+      ...(startedAt === null
+        ? { end: { kind: "failed", reason: "Claude's sign-in has expired.", next: null } }
+        : { summary: { items: 1, calls: {}, answerItemId: `${r(2)}/i/1`, lastItemSeq: 1 } }),
+    } as never),
+  ],
+  items: [
+    {
+      ...personItem(r(1), 1, "Fit the menu to the picture.", {
+        from: { kind: "task", taskId: "task-7", source: { kind: "board" } } as never,
+        delivery: { state: "refused", at: null },
+      }),
+      seq: 1,
+      at: s(0),
+    },
+    ...(startedAt === null ? [] : [{ ...noteItem(r(2), 1, "It fits."), seq: 2, at: s(34) }]),
+  ],
+});
+
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts | trigger.cause === SIGNED_IN_WAKE → trigger.cause === "usage-resume"
+it("CS-SIGNEDIN: A brief started again after a sign-in stands once as the task's heading, then the Mate's own line that it went on; a start refused again says no such line; breaks: the person reads words nobody wrote, or the work goes on with no word of why", () => {
+  const rows = wokeRows(signedInAgain(s(30)));
+  const said = rows.map((row) => (row.kind === "event" ? row.event : row.kind));
+  expect(said.slice(0, 4)).toEqual([
+    "seam",
+    "task-ask",
+    { type: "resumed", after: "sign-in" },
+    "work-line",
+  ]);
+  const refused = wokeRows(signedInAgain(null));
+  expect(refused.some((row) => row.kind === "event" && row.event.type === "resumed")).toBe(false);
+});

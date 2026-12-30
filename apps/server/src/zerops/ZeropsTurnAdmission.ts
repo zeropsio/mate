@@ -38,6 +38,7 @@ import {
   recordedPersonId,
   type RunTrigger,
   SessionSubject,
+  startsForPerson,
   type ZeropsAgentId,
   type ZeropsLoginState,
   ZeropsUserId,
@@ -120,7 +121,7 @@ export const turnPrincipalOf = (
 ): TurnPrincipal | null => {
   switch (principal.kind) {
     case "person":
-      if (trigger.kind === "person") {
+      if (startsForPerson(trigger)) {
         return { kind: "session", subject: SessionSubject.make(principal.subject) };
       }
       return { kind: "standup", startedBy: recordedPersonId(principal.subject) };

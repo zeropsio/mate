@@ -63,6 +63,7 @@ const INPUTS: Readonly<Record<string, Step>> = {
   Send: send("more"),
   Stop: { _tag: "Stop", runId: r(2) },
   Steer: { _tag: "Steer", runId: r(2), text: "also this" },
+  StartBriefAgain: { _tag: "StartBriefAgain", runId: r(2), take: 1 },
   ReleaseTaskTake: { _tag: "ReleaseTaskTake", taskId: "t1", runId: r(2) },
   Answer: { _tag: "Answer", requestId: requestId(r(2), 1), answer: "allow", summary: "Allowed" },
   Dismiss: { _tag: "Dismiss", requestId: requestId(r(2), 1) },
@@ -160,6 +161,7 @@ const TABLE: ReadonlyArray<readonly [input: string, ...outcomes: ReadonlyArray<s
     "stays",
     "refused run-not-running",
   ],
+  ["StartBriefAgain", ...RUN_STATES.map(() => "refused nothing-to-continue")],
   ["ReleaseTaskTake", "ended stopped", "ended stopped", "stays", "stays", "stays", "stays"],
   [
     "Answer",

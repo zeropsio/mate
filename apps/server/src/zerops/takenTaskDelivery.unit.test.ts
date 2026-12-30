@@ -1014,5 +1014,6 @@ it.effect(
         joins: runId(mate, 1),
       });
       expect(JSON.stringify(world.provider.sends.at(-1))).toContain(brief);
+      expect(JSON.stringify(world.provider.sends.at(-1))).not.toContain("Try again");
     }),
 );

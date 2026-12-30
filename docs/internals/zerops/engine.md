@@ -117,7 +117,9 @@ settle an outcome. Store the context given to the agent without storing vault se
   a new take of the same task from a retry that was already waiting. A stop or a put back also
   stops the retry that works on the brief.
 - For 24 hours after an expired login blocks a numbered Board brief, signing in again can
-  start it once. The Mate checks the original taker's current access and asks HQ whether
+  start it once (`StartBriefAgain`). The brief starts again as itself, in a run of the engine's that
+  joins the refused one (`SIGNED_IN_WAKE`): it opens no message in the person's name, and the
+  conversation shows a quiet line that the Mate went on after the sign-in. The Mate checks the original taker's current access and asks HQ whether
   that person still holds the same unbegun take here. A newer message, an agent change or
   a manual retry cancels the automatic retry. Its command ID names the refused run and take
   so a restart or another sign-in cannot repeat the work.

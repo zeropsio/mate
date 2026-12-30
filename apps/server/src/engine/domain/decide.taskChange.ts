@@ -5,7 +5,7 @@
  *
  * @module engine/domain/decide.taskChange
  */
-import { isMateTaskConversation, taskIdFrom } from "@t3tools/contracts";
+import { isMateTaskConversation, startsForPerson, taskIdFrom } from "@t3tools/contracts";
 
 import type { ConversationState, RunRecord } from "./state.ts";
 import { chapterOf, takeSent, type Take } from "./takeTable.ts";
@@ -48,7 +48,7 @@ export const taskActedFor = (
  * start of the take. A task HQ stopped or put back is told no start.
  */
 export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
-  if (run.trigger.kind !== "person") return;
+  if (!startsForPerson(run.trigger)) return;
   const taskId = taskActedFor(b.state, run);
   if (taskId === null || isMateTaskConversation(b.state.conversationId)) return;
   const take = takeOfRun(b.state, run)?.number;

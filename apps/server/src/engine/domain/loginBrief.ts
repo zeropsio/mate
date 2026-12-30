@@ -1,12 +1,10 @@
-import { CommandId, type RunId } from "@t3tools/contracts";
+import { CommandId, type RunId, SIGNED_IN_WAKE } from "@t3tools/contracts";
 import type { ConversationState, RunRecord } from "./state.ts";
 
-const prefix = "login-brief:";
-
-const loginBriefId = (id: RunId, take: number) => CommandId.make(`${prefix}${id}:${take}`);
+const loginBriefId = (id: RunId, take: number) => CommandId.make(`login-brief:${id}:${take}`);
 
 export const afterSignIn = (run: RunRecord): run is RunRecord & { readonly joins: RunId } =>
-  run.joins !== null && run.personBody?.sendId.startsWith(prefix) === true;
+  run.joins !== null && run.trigger.kind === "wake" && run.trigger.cause === SIGNED_IN_WAKE;
 
 export const loginBrief = (state: ConversationState, id: RunId, now: number, retry?: RunRecord) => {
   const run = state.runs[id];
@@ -24,7 +22,8 @@ export const loginBrief = (state: ConversationState, id: RunId, now: number, ret
     state.archived ||
     state.agent === null ||
     state.agent.instanceId !== run.preparedFor ||
-    state.lastWordSeq !== (retry ?? run).sinceSeq ||
+    state.lastWordSeq !== run.sinceSeq ||
+    Object.values(state.runs).some((other) => other.joins === id && other.id !== retry?.id) ||
     (state.activeRunId !== null && state.activeRunId !== retry?.id) ||
     state.queue.some((queued) => queued !== retry?.id)
   )
@@ -34,8 +33,7 @@ export const loginBrief = (state: ConversationState, id: RunId, now: number, ret
     take?.state !== "taken" ||
     take.briefSeq !== run.sinceSeq ||
     take.number === undefined ||
-    take.number !== run.takeNumber ||
-    (retry !== undefined && retry.personBody?.sendId !== loginBriefId(id, take.number))
+    take.number !== run.takeNumber
   )
     return;
   return {

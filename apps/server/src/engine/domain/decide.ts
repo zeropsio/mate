@@ -35,7 +35,14 @@ import { requeue, steer, takeBack } from "./decide.steer.ts";
 import { armWake, unarchived, wakeFired } from "./decide.wakes.ts";
 import { limitGone, tryPastLimit } from "./decide.usage.ts";
 import { agentDrew } from "./decide.drew.ts";
-import { releaseTaskTake, send, stop, stopOneWork, withdraw } from "./decide.send.ts";
+import {
+  releaseTaskTake,
+  send,
+  startBriefAgain,
+  stop,
+  stopOneWork,
+  withdraw,
+} from "./decide.send.ts";
 import { answer, dismiss, expireLostAnswers } from "./decide.questions.ts";
 import {
   boardPutTold,
@@ -118,6 +125,8 @@ const handle = (b: StepBuilder, command: Command): void => {
     case "Send":
       send(b, command);
       return;
+    case "StartBriefAgain":
+      return startBriefAgain(b, command);
     case "ReleaseTaskTake":
       return releaseTaskTake(b, command);
     case "Stop": {

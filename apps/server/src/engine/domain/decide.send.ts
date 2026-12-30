@@ -11,6 +11,8 @@ import {
   effectId as deriveEffectId,
   runId as deriveRunId,
   type RunId,
+  SIGNED_IN_WAKE,
+  startsForPerson,
   WORK_ALIVE,
 } from "@t3tools/contracts";
 
@@ -82,17 +84,6 @@ export const send = (
   // A press that goes on with the run that broke off joins it: it works on what that run did.
   const continues =
     command.continues === undefined ? undefined : continuable(b.state, command.continues);
-  if (command.afterSignIn !== undefined) {
-    const brief = continues && loginBrief(b.state, continues.id, b.now);
-    if (
-      brief === undefined ||
-      brief.take !== command.afterSignIn ||
-      b.envelope.principal.kind !== "person" ||
-      brief.principal.subject !== b.envelope.principal.subject ||
-      b.envelope.commandId !== brief.commandId
-    )
-      throw new Rejected("nothing-to-continue");
-  }
   // The agent hears the context with the words; the person's item keeps only what they typed.
   const from = command.from ?? TYPED;
   const told = calledWith(
@@ -216,6 +207,35 @@ export const continuable = (state: ConversationState, id: RunId): RunRecord => {
   return run;
 };
 
+/**
+ * The brief an expired sign-in refused starts again as itself: a run of the engine's that joins it
+ * and says its words, with no message of its own.
+ */
+export const startBriefAgain = (
+  b: StepBuilder,
+  command: Extract<Command, { _tag: "StartBriefAgain" }>,
+): void => {
+  const brief = loginBrief(b.state, command.runId, b.now);
+  const { principal, commandId } = b.envelope;
+  if (
+    brief === undefined ||
+    brief.take !== command.take ||
+    principal.kind !== "person" ||
+    brief.principal.subject !== principal.subject ||
+    commandId !== brief.commandId
+  )
+    throw new Rejected("nothing-to-continue");
+  queueRun(b, {
+    trigger: () => ({ kind: "wake", cause: SIGNED_IN_WAKE, wakeId: null }),
+    joins: command.runId,
+    principal,
+    maintenance: false,
+    text: "",
+    interactionMode: b.run(command.runId).interactionMode,
+  });
+  admitNext(b);
+};
+
 export const releaseTaskTake = (
   b: StepBuilder,
   command: Extract<Command, { _tag: "ReleaseTaskTake" }>,
@@ -290,7 +310,7 @@ const continuesTake = (
   const { joins, trigger } = run;
   if (joins === null) return false;
   const follows =
-    (trigger.kind === "person" && run.taskId === taskId) ||
+    (startsForPerson(trigger) && run.taskId === taskId) ||
     (trigger.kind === "wake" &&
       (isUsageWake(trigger.cause) ||
         trigger.cause === "restart-continuation" ||

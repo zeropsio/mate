@@ -135,8 +135,8 @@ const play = (
   steps.forEach((command, index) => {
     const envelope = {
       commandId: CommandId.make(
-        command._tag === "Send" && command.afterSignIn !== undefined
-          ? `login-brief:${command.continues}:${command.afterSignIn}`
+        command._tag === "StartBriefAgain"
+          ? `login-brief:${command.runId}:${command.take}`
           : `c${index}`,
       ),
       conversationId: conversation,
@@ -1140,7 +1140,7 @@ const expired = [
     },
   },
 ] as const;
-const resume = { _tag: "Send", text: "Try again.", continues: original, afterSignIn: 41 } as const;
+const resume = { _tag: "StartBriefAgain", runId: original, take: 41 } as const;
 const hold = (held: boolean) => ({ _tag: "HoldForCrew", held }) as const;
 
 // witness: apps/server/src/engine/domain/decide.runs.ts | { briefLogin: brief.loginId } → {}
@@ -1184,7 +1184,7 @@ it("ED-LOGIN-LATER: New words, a different agent or a full day since refusal can
 it("ED-LOGIN-OVER: Put back, Done, merge or a different take leave the old brief silent after sign-in", () => {
   const release = { _tag: "ReleaseTaskTake", taskId: "task-7", runId: original } as const;
   expect(play(loginChat, [...expired, release, resume]).refused).toEqual([4]);
-  expect(play(loginChat, [...expired, { ...resume, afterSignIn: 42 }]).refused).toEqual([3]);
+  expect(play(loginChat, [...expired, { ...resume, take: 42 }]).refused).toEqual([3]);
   expect(
     play(loginChat, [...expired, hold(true), resume, release, hold(false)]).state.runs[
       runId(loginChat, 2)
@@ -1192,7 +1192,43 @@ it("ED-LOGIN-OVER: Put back, Done, merge or a different take leave the old brief
   ).toBe("stopped");
 });
 
-// witness: apps/server/src/engine/domain/loginBrief.ts | state.lastWordSeq !== (retry ?? run).sinceSeq → false
+// witness: apps/server/src/engine/domain/decide.send.ts | trigger: () => ({ kind: "wake", cause: SIGNED_IN_WAKE, wakeId: null }), → trigger: (itemId) => ({ kind: "person", itemId }),
+it("ED-LOGIN-ITSELF: A brief that starts again after a sign-in says its own words and no message in its person's name; breaks: the conversation shows words nobody wrote", () => {
+  const said = (steps: ReadonlyArray<Command>) => {
+    const { state, effects } = play(loginChat, steps);
+    return {
+      words: effects.filter((e) => e.kind === "run.prepare").at(-1)?.payload,
+      people: Object.values(state.runs).filter((run) => run.trigger.kind === "person").length,
+      items: Object.keys(state.items).length,
+    };
+  };
+  const before = said(expired);
+  const { words, ...rest } = said([...expired, resume]);
+  expect(rest).toEqual({ people: before.people, items: before.items });
+  expect(JSON.stringify(words)).not.toContain("Try again");
+  const { effects } = play(loginChat, [...expired, resume, ...begun(loginChat, 2)]);
+  const sent = effects.filter((e) => e.kind === "provider.send").at(-1)?.payload;
+  const first = play(loginChat, [assigned, expired[1], ...begun(loginChat, 1)]).effects;
+  expect(sent).toMatchObject({
+    text: (first.filter((e) => e.kind === "provider.send").at(-1)?.payload as { text: string })
+      .text,
+  });
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | (afterSignIn(before) && before.startedAt === null); → false;
+it("ED-LOGIN-REFUSED: Try again after the sign-in failed the brief once more still gives the agent the brief; breaks: the agent hears only Try again", () => {
+  const { effects } = play(loginChat, [
+    ...expired,
+    resume,
+    loginRefused(loginChat, 2),
+    tryAgain(loginChat, 2),
+    ...begun(loginChat, 3),
+  ]);
+  const sent = effects.filter((e) => e.kind === "provider.send").at(-1)?.payload;
+  expect(JSON.stringify(sent)).toContain("Also the footer.");
+});
+
+// witness: apps/server/src/engine/domain/loginBrief.ts | other.joins === id && other.id !== retry?.id → false
 it("ED-LOGIN-ONCE: A manual retry or the first sign-in consumes the automatic attempt even when stopped before admission", () => {
   for (const first of [resume, tryAgain(loginChat, 1)]) {
     const { refused, state } = play(loginChat, [

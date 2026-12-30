@@ -502,7 +502,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
         )
           yield* engine.deliver(
             conversationId,
-            { _tag: "Send", text: "Try again.", continues: runId, afterSignIn: take },
+            { _tag: "StartBriefAgain", runId, take },
             retry.commandId,
             retry.principal,
           );

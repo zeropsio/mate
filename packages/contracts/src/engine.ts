@@ -393,6 +393,16 @@ export type RunDraft = typeof RunDraft.Type;
 export const DRAFT_MERGED_WAKE = "draft-merged";
 
 /**
+ * The wake that starts a taken task's brief again after its person signed in again: it joins the
+ * run the expired sign-in refused. Nobody wrote it, so its run holds no message of the person's.
+ */
+export const SIGNED_IN_WAKE = "signed-in";
+
+/** Whether a run starts what a person sent: their message, or their brief after they signed in. */
+export const startsForPerson = (trigger: RunTrigger): boolean =>
+  trigger.kind === "person" || (trigger.kind === "wake" && trigger.cause === SIGNED_IN_WAKE);
+
+/**
  * The due time of a wake that waits for something else: the next message, the archive's end, a
  * person's permission.
  */

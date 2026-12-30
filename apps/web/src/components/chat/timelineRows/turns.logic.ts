@@ -2,7 +2,12 @@ import type { EngineRunCard } from "@t3tools/client-runtime/data";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import type { NoticeKey } from "@t3tools/client-runtime/data/projections/work";
 import { newestPages } from "@t3tools/client-runtime/zerops/publishedPage";
-import { type RunRecord, mateMessageSenderName, sameRunDraft } from "@t3tools/contracts";
+import {
+  type RunRecord,
+  mateMessageSenderName,
+  sameRunDraft,
+  SIGNED_IN_WAKE,
+} from "@t3tools/contracts";
 import { quotedRequest } from "@t3tools/shared/composerPictures";
 import type { TrackedCommands } from "~/zerops/runSteps/steps";
 import { isQuestionToolCall } from "~/zerops/runSteps/toolCalls";
@@ -338,6 +343,19 @@ export function turnWriter({
         return;
       }
     }
+
+    // The brief an expired sign-in refused, started again by the new one: nobody wrote it a second time.
+    const signedIn = input.runCards[turn.turnId ?? ""]?.runs.find(
+      ({ trigger, startedAt }) =>
+        startedAt !== null && trigger.kind === "wake" && trigger.cause === SIGNED_IN_WAKE,
+    );
+    if (signedIn?.startedAt != null)
+      rows.push({
+        kind: "event",
+        id: `signed-in:${signedIn.id}`,
+        createdAt: new Date(signedIn.startedAt).toISOString(),
+        event: { type: "resumed", after: "sign-in" },
+      });
 
     // An answer that is the limit's own notice is the pause's to tell; one with no words draws
     // nothing (Milo's run 4: the limit's end carried its answer empty for 154 ms).

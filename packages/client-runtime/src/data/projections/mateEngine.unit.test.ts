@@ -306,7 +306,7 @@ it("PJ72: A message whose admission was refused before anything ran goes back to
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | return again.delivery.state === "refused" ? saidAgain(next, again, runs, items) : again; → return again.delivery.state === "refused" ? undefined : again;
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ? saidAgain(next, again, runs, items) → ? undefined
 it("PJ-WORDSBACK-RETRIED: A refused message stands in the conversation, and goes back to no composer, from the moment a Try again carries it; when that try is refused too, only the message goes back, never the press's own words; a slash command, which no try says again, goes back all the same; breaks: a message the agent answered comes back as a draft and is sent twice", () => {
   const failed = {
     startedAt: null,
@@ -361,6 +361,37 @@ it("PJ-WORDSBACK-RETRIED: A refused message stands in the conversation, and goes
     back: ["/review"],
     said: ["Try again."],
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (next.startedAt !== null) return { state: "delivered", at: next.startedAt }; → if (next.startedAt !== null) return undefined;
+it("PJ-WORDSBACK-SIGNEDIN: A brief an expired sign-in refused stands where the run that starts it again after the new sign-in began, and goes back to no composer; refused again, it goes back; breaks: the Mate works on a task whose brief the conversation never shows", () => {
+  const failed = {
+    startedAt: null,
+    end: { kind: "failed" as const, reason: "Claude's sign-in has expired.", next: null },
+  };
+  const standing = (again: Parameters<typeof engineRun>[2]) => {
+    const state = held({
+      runs: [
+        engineRun("thread-ada", 1, failed),
+        engineRun("thread-ada", 2, {
+          joins: run1 as RunRecord["joins"],
+          trigger: { kind: "wake", cause: "signed-in", wakeId: null },
+          ...again,
+        }),
+      ],
+      items: [personItem(run1, 1, "Fix the footer", { delivery: { state: "refused", at: null } })],
+    });
+    return {
+      back: engineWordsBack
+        .derive(readsOfState(state), key)
+        .map(({ text, saidAgain }) => [text, saidAgain]),
+      said: thread(state)?.messages.map((message) => [message.text, "notDelivered" in message]),
+    };
+  };
+  const goesOn = { back: [["Fix the footer", true]], said: [["Fix the footer", false]] };
+  expect(standing({ startedAt: ms(4_000) })).toEqual(goesOn);
+  expect(standing({ state: "queued", startedAt: null, endedAt: null, end: null })).toEqual(goesOn);
+  expect(standing(failed)).toEqual({ back: [["Fix the footer", undefined]], said: [] });
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (withdrawn && !tookBack(run, item)) return → if (withdrawn && tookBack(run, item)) return

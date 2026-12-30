@@ -52,8 +52,8 @@ export type ConversationEvent =
   | { readonly type: "release"; readonly event: ReleaseEndedEvent }
   | { readonly type: "compaction"; readonly label: string }
   | { readonly type: "command"; readonly command: SlashCommand; readonly done: boolean }
-  /** The server resumed the thread itself after a usage limit reset. */
-  | { readonly type: "resumed" }
+  /** The Mate went on by itself: after a usage limit reset, or once its person signed in again. */
+  | { readonly type: "resumed"; readonly after?: "sign-in" }
   /**
    * Something failed and stays failed, said once in the danger tone with its reason: a run that
    * did not start, a change HQ refused to open. The same failure again counts on its line.

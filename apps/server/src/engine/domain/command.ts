@@ -342,14 +342,14 @@ export type Command =
        * a restart): the message's run joins it, or the press is refused (`continuable`).
        */
       readonly continues?: RunId;
-      /** Automatic continuation of this numbered Board take. */
-      readonly afterSignIn?: number;
       /**
        * What the agent hears in place of `text` and its context: a Mate's message framed for its
        * agent. The person item keeps `text`, the sending Mate's own words.
        */
       readonly told?: string;
     }
+  /** Starts the brief an expired sign-in refused in `runId` again, for its numbered take. */
+  | { readonly _tag: "StartBriefAgain"; readonly runId: RunId; readonly take: number }
   | { readonly _tag: "ReleaseTaskTake"; readonly taskId: string; readonly runId: RunId }
   | {
       readonly _tag: "Stop";

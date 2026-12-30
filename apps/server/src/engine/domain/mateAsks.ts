@@ -9,7 +9,13 @@
  *
  * @module engine/domain/mateAsks
  */
-import { type ItemBody, type ItemFrom, mateMessageNamesOf } from "@t3tools/contracts";
+import {
+  type ItemBody,
+  type ItemFrom,
+  mateMessageNamesOf,
+  type RunTrigger,
+  startsForPerson,
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -135,14 +141,14 @@ export const outlivedBy = (
   ended:
     | {
         readonly ordinal: number;
-        readonly trigger: { readonly kind: string };
+        readonly trigger: RunTrigger;
         readonly startedAt: number | null;
         readonly personBody: { readonly from: ItemFrom } | null;
       }
     | undefined,
 ): ReadonlyArray<AwaitedAnswer> =>
   ended === undefined ||
-  ended.trigger.kind !== "person" ||
+  !startsForPerson(ended.trigger) ||
   ended.startedAt === null ||
   (ended.personBody?.from.kind === "mate" &&
     (ended.personBody.from.message.kind === "answer" ||

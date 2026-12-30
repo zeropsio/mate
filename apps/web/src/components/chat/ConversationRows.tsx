@@ -61,7 +61,7 @@ import { ConversationWatchContext } from "./conversationWatch";
 import type { DeliveryWords } from "./deliveryWords.logic";
 import { type DrawnChangeNotice, formatWorkDuration } from "./conversation.logic";
 import type { ConversationEvent, MessagesTimelineRow } from "./timelineRows/row";
-import { RUN_END_PRESSES, waitedWords } from "./runCard.logic";
+import { RUN_END_PRESSES, resumedAfter, waitedWords } from "./runCard.logic";
 import { TEXT_EDGE } from "./runTray";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
@@ -616,7 +616,7 @@ export function EventLine({
     case "resumed":
       return (
         <EventShell at={at} icon={<PlayIcon />} timestampFormat={timestampFormat}>
-          The usage limit reset — {speaker.name} picked up where the work stopped
+          {resumedAfter(event)} — {speaker.name} picked up where the work stopped
         </EventShell>
       );
     case "command": {

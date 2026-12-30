@@ -16,7 +16,12 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
-import type { Principal, RunTrigger, ServerProvider } from "@t3tools/contracts";
+import {
+  type Principal,
+  type RunTrigger,
+  type ServerProvider,
+  startsForPerson,
+} from "@t3tools/contracts";
 
 import {
   parseThreadSegmentFromAttachmentId,
@@ -89,7 +94,7 @@ export const zeropsRunAdmission = Layer.effect(
             .admitRun({
               instanceId,
               principal: acting,
-              opens: trigger.kind === "person",
+              opens: startsForPerson(trigger),
               ...(briefLogin === undefined ? {} : { briefLogin }),
             })
             .pipe(Effect.mapError(runRefused)),
