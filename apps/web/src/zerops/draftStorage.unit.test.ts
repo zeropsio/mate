@@ -563,9 +563,44 @@ async function reloadedAimed(state: string, typedSince: string, end: "taken" | "
 }
 const nothing = { told: [], aim: null, aimSendsBack: null, waits: [] };
 
-// witness: apps/web/src/components/chat/savedSendRecovery.ts |     landAim(threadRef, send, sendBack); →
+// witness: apps/web/src/components/chat/savedSendRecovery.ts |     landAim(threadRef, { ...send, savedSend: send.messageId }, sendBack); →
 it("CDS-AIMRELOAD: A message aimed at a Draft whose page was reloaded before its answer sends the Draft back once its Mate has it; breaks: Ask to change reaches the Mate and HQ is never told", async () => {
   expect(await reloadedAimed("taken", "", "taken")).toEqual({ ...nothing, told: [sendsBack] });
+});
+
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | drafts.settleComposerSend(threadRef, savedSend, "sending-back"); → drafts.settleComposerSend(threadRef, savedSend, "accepted");
+it("CDS-SENDBACKRELOAD: A second reload resumes the send-back of a taken message until the change owner answers", async () => {
+  const conversation = thread("send-back-reload");
+  const message = {
+    messageId: "sent",
+    prompt: "Fix the worker",
+    attachments: [],
+    about,
+    sendsBack,
+  };
+  let raw = JSON.stringify({ prompt: "Newer words", attachments: [], pendingSends: [message] });
+  for (const answered of [false, true]) {
+    await withStoredDrafts(version, [[conversation, raw]], async (stored) => {
+      const draft = () => useComposerDraftStore.getState().getComposerDraft(conversation);
+      const send = draft()?.pendingSends?.[0];
+      expect(send?.phase).toBe("recovering");
+      const told: ChangeSendBack[] = [];
+      const sendBack = (change: ChangeSendBack, done?: () => void) => {
+        told.push(change);
+        if (answered) done?.();
+      };
+      settleRecoveredSends(conversation, [{ send: send!, end: "taken" }], sendBack);
+      expect(told).toEqual([sendsBack]);
+      expect(draft()?.prompt).toBe("Newer words");
+      expect(useQueuedMessageStore.getState().drain(scopedThreadKey(conversation))).toEqual([]);
+      expect(draft()?.pendingSends?.map(({ phase }) => phase) ?? []).toEqual(
+        answered ? [] : ["sending-back"],
+      );
+      await closeAccountLifetime();
+      raw = stored(conversation)!;
+      expect(JSON.parse(raw).pendingSends ?? []).toEqual(answered ? [] : [message]);
+    });
+  }
 });
 
 // witness: apps/web/src/components/chat/savedSendRecovery.ts |     aimAgain(threadRef, only.send); →

@@ -1130,11 +1130,11 @@ export function useConversationSend(input: ConversationSendInput) {
         return failTurn(startResult, "start");
       }
 
-      settleSavedSend(queuedMessage ? queuedMessage.savedSend : messageIdForSend, "accepted");
       // Gone with its turn: a send that failed went back to the composer still aimed.
       landAim(
         routeThreadRef,
         {
+          savedSend: queuedMessage ? queuedMessage.savedSend : messageIdForSend,
           about: attemptIds?.about,
           sendsBack: queuedMessage === undefined ? sendsBack : queuedMessage.sendsBack,
         },

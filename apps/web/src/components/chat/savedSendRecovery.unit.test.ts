@@ -305,7 +305,7 @@ function aimedAndWaiting(name: string) {
   return { thread, drafts, waits, aim: () => drafts.getComposerAim(thread) };
 }
 
-// witness: apps/web/src/components/chat/savedSendRecovery.ts | if (sendsBack === undefined || landedAims.has(about)) return; → if (sendsBack === undefined) return;
+// witness: apps/web/src/components/chat/savedSendRecovery.ts | if (landedAims.has(about)) return; →
 it("CS-AIMLANDS: A waiting message aimed at a Draft sends it back once as it goes out, and leaves its composer aimed at nothing, or at what the person aimed it at since; breaks: Ask to change reaches the Mate and not HQ, and the next message is about that Draft too", () => {
   const plain = aimedAndWaiting("aim-plain");
   const plainHq = hq();

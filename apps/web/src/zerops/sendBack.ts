@@ -89,7 +89,7 @@ export async function sendBackUntilAnswered(input: {
       if (progress.stage === "refused" && OVER.has(progress.code ?? "")) return undefined;
       return receipt.reason ?? CHANGE_PRESS_WORDS.noReason;
     }
-    if (receipt.kind !== "not-sent" && receipt.kind !== "retry" && receipt.kind !== "unanswered")
+    if (receipt.kind === "moved" || receipt.kind === "read" || progress.stage === "accepted")
       return undefined;
     await input.pause(5_000);
   }
@@ -97,7 +97,7 @@ export async function sendBackUntilAnswered(input: {
 }
 
 /** Sends a change back as its message lands; a refusal is said as a notice. */
-export function useSendBack(): (change: ChangeSendBack) => void {
+export function useSendBack(): (change: ChangeSendBack, answered: () => void) => void {
   const registry = useContext(RegistryContext);
   const operations = useAccountOperationsOptional();
   const latest = useRef(operations);
@@ -105,9 +105,10 @@ export function useSendBack(): (change: ChangeSendBack) => void {
     latest.current = operations;
   }, [operations]);
   return useCallback(
-    (change) => {
+    (change, answered) => {
+      const open = captureAccountLifetime();
       void sendBackUntilAnswered({
-        open: captureAccountLifetime(),
+        open,
         ready: () => {
           const { orgId, writesHeld } = registry.get(shownHqNavigationAtom);
           return latest.current !== null && orgId === change.orgId && !writesHeld;
@@ -118,9 +119,13 @@ export function useSendBack(): (change: ChangeSendBack) => void {
         },
         pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       })
+        .then((why) => {
+          if (open()) answered();
+          return why;
+        })
         .catch(() => CHANGE_PRESS_WORDS.unanswered)
         .then((why) => {
-          if (why === undefined) return;
+          if (!open() || why === undefined) return;
           noticeDoor.add(
             noticeDoor.stacked({
               type: "error",

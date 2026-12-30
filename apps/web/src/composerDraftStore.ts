@@ -414,7 +414,9 @@ export interface ComposerThreadDraftState extends ComposerContent {
    * `elsewhere` is another tab's: carried so that writing the draft here keeps it, never settled
    * or waited for.
    */
-  pendingSends?: Array<ComposerSend & { phase: "sending" | "failed" | "recovering" | "elsewhere" }>;
+  pendingSends?: Array<
+    ComposerSend & { phase: "sending" | "failed" | "recovering" | "elsewhere" | "sending-back" }
+  >;
   /**
    * Per-instance model selection. Keyed by `ProviderInstanceId` (open
    * branded slug) so a default `codex` instance and a user-authored
@@ -782,7 +784,7 @@ interface ComposerDraftStoreState {
   settleComposerSend: (
     threadRef: ComposerThreadTarget,
     messageId: MessageId,
-    outcome: "accepted" | "restore" | "failed",
+    outcome: "accepted" | "restore" | "failed" | "sending-back",
     retryImages?: ComposerImageAttachment[],
   ) => void;
   /**
@@ -3562,9 +3564,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             if (!current || !send) return state;
             const { pendingSends = [], ...editable } = current;
             const remaining =
-              outcome === "failed"
+              outcome === "failed" || outcome === "sending-back"
                 ? pendingSends.map((entry) =>
-                    entry === send ? { ...send, phase: "failed" as const } : entry,
+                    entry === send ? { ...send, phase: outcome } : entry,
                   )
                 : pendingSends.filter((entry) => entry !== send);
             const draft = {

@@ -23,6 +23,7 @@ it("CDS-SENDBACK: A change goes back once HQ can be written to, again while HQ h
   const cells: ReadonlyArray<readonly [ReadonlyArray<OperationProgress>, string | undefined]> = [
     [[accepted], undefined],
     [[lost, accepted], undefined],
+    [[{ stage: "uncertain", next: "asking-owner" }, accepted], undefined],
     [[refused("forbidden")], "HQ's reason"],
   ];
   for (const [answers, said] of cells) {

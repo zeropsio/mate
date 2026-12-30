@@ -445,8 +445,7 @@ function LeftSendTo({
       savedSendOf(message, messageId, savedPictures, { about, sendsBack }),
       draft,
     );
-    const settleSent = () => {
-      drafts.settleComposerSend(threadRef, messageId, "accepted");
+    const releaseUploads = () => {
       releaseAttachmentUploads(message.images);
       releaseAttachmentUploads(message.files);
     };
@@ -478,7 +477,10 @@ function LeftSendTo({
         environmentId,
         input: { ...going.command, attachments },
       });
-      if (result._tag === "Success") return settleSent();
+      if (result._tag === "Success") {
+        drafts.settleComposerSend(threadRef, messageId, "accepted");
+        return releaseUploads();
+      }
       if (!accountStillOpen()) return;
       const { why, unsure } = crewSendFailure({
         interrupted: isAtomCommandInterrupted(result),
@@ -513,7 +515,7 @@ function LeftSendTo({
     if (result._tag === "Success") {
       if (!accountStillOpen()) return;
       if (opens !== undefined) markPromotedDraftThreadByRef(threadRef);
-      settleSent();
+      releaseUploads();
       // Cancelled or refused later, its words come back in the conversation's composer.
       sentIn(scopedThreadKey(threadRef)).add(messageId);
       if ("value" in result)
@@ -522,7 +524,7 @@ function LeftSendTo({
           messageId,
           (result.value as { sequence: number }).sequence,
         );
-      landAim(target, { about, sendsBack }, sendBack);
+      landAim(threadRef, { savedSend: messageId, about, sendsBack }, sendBack, target);
       drafts.settleRuntimeMode(threadRef, chosen.runtimeMode);
       context.told();
       return;
@@ -713,8 +715,6 @@ function LeftQueuedSendTo({
     // Its draft is this conversation now, and no new chat's.
     if (opens !== undefined) markPromotedDraftThreadByRef(threadRef);
     sentIn(threadKey).add(messageId);
-    if (taken.savedSend !== undefined)
-      drafts.settleComposerSend(threadRef, taken.savedSend, "accepted");
     releaseAttachmentUploads(images);
     releaseAttachmentUploads(files);
     if ("value" in result)

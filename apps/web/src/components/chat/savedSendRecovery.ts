@@ -1,6 +1,6 @@
 /**
  * Messages sent just before a reload: their words stand saved in the draft until their Mate's
- * stored answers say what became of each. One it took is done with. One it did not take goes back
+ * stored answers say what became of each and any send-back has an answer. One it did not take goes back
  * to its person, never into other words: into the composer when it is alone and the composer is
  * empty, else as a message of its own that waits for them to send it.
  *
@@ -57,15 +57,14 @@ export function useChecksSend(threadKey: string | undefined): boolean {
 export function settleRecoveredSends(
   threadRef: ScopedThreadRef,
   ended: ReadonlyArray<{ readonly send: SavedSend; readonly end: SentMessageEnd }>,
-  sendBack: (change: ChangeSendBack) => void,
+  sendBack: ReturnType<typeof useSendBack>,
 ): void {
   const drafts = useComposerDraftStore.getState();
   const back = ended.filter(({ end }) => end !== "taken");
   for (const { send, end } of ended) {
     if (end !== "taken") continue;
     sentIn(`${threadRef.environmentId}:${threadRef.threadId}`).add(send.messageId);
-    landAim(threadRef, send, sendBack);
-    drafts.settleComposerSend(threadRef, send.messageId, "accepted");
+    landAim(threadRef, { ...send, savedSend: send.messageId }, sendBack);
   }
   const [only] = back;
   if (
@@ -129,22 +128,29 @@ const landedAims = new WeakSet<object>();
  * change it asks for goes back to its Mate in HQ (Ask to change it), once for each aim.
  */
 export function landAim(
-  composer: ComposerThreadTarget,
+  threadRef: ScopedThreadRef,
   sent: {
+    readonly savedSend?: SavedSend["messageId"] | undefined;
     readonly about?: QueuedComposerMessage["about"] | undefined;
     readonly sendsBack?: ChangeSendBack | undefined;
   },
-  sendBack: (change: ChangeSendBack) => void,
+  sendBack: ReturnType<typeof useSendBack>,
+  composer: ComposerThreadTarget = threadRef,
 ): void {
-  const { about } = sent;
-  if (about === undefined) return;
+  const { about, savedSend } = sent;
   const drafts = useComposerDraftStore.getState();
+  const accepted = () => {
+    if (savedSend !== undefined) drafts.settleComposerSend(threadRef, savedSend, "accepted");
+  };
+  if (about === undefined) return accepted();
   const stands = drafts.getComposerAim(composer) === about;
   const sendsBack = sent.sendsBack ?? (stands ? drafts.getComposerAimBack(composer) : undefined);
   if (stands) drafts.clearComposerAim(composer);
-  if (sendsBack === undefined || landedAims.has(about)) return;
+  if (sendsBack === undefined) return accepted();
+  if (landedAims.has(about)) return;
   landedAims.add(about);
-  sendBack(sendsBack);
+  if (savedSend !== undefined) drafts.settleComposerSend(threadRef, savedSend, "sending-back");
+  sendBack(sendsBack, accepted);
 }
 
 /**
@@ -156,15 +162,13 @@ export function letGoOfSent(
   threadRef: ScopedThreadRef,
   held: ReadonlyArray<QueuedComposerMessage>,
   drawn: ReadonlyArray<{ readonly id: string }>,
-  sendBack: (change: ChangeSendBack) => void,
+  sendBack: ReturnType<typeof useSendBack>,
 ): void {
   for (const message of held) {
     const goesAs = queuedMessageId(message);
     if (goesAs === undefined || !drawn.some(({ id }) => id === goesAs)) continue;
     useQueuedMessageStore.getState().remove(scopedThreadKey(threadRef), message.id);
     landAim(threadRef, message, sendBack);
-    if (message.savedSend !== undefined)
-      useComposerDraftStore.getState().settleComposerSend(threadRef, message.savedSend, "accepted");
     releaseAttachmentUploads(message.images);
     releaseAttachmentUploads(message.files ?? []);
     // Sent from this page: refused later, its words come back here.
