@@ -974,6 +974,30 @@ export function notCarriedLines(left: ReadonlyArray<SettingLeft>): ReadonlyArray
   });
 }
 
+/**
+ * What each service's build doesn't get though the service holds it, and the two ways to give it,
+ * one line per service: the running app gets the value, so the release goes out all the same.
+ */
+export function buildMissLines(
+  misses: ReadonlyArray<{ readonly service: string; readonly key: string }>,
+): ReadonlyArray<SettingLine> {
+  return [...new Set(misses.map(({ service }) => service))].map((service) => {
+    const keys = [
+      ...new Set(misses.filter((miss) => miss.service === service).map(({ key }) => key)),
+    ];
+    const them = oneOrMany(keys.length, "it", "them");
+    const inBuild = oneOrMany(
+      keys.length,
+      `as RUNTIME_${keys[0]!}`,
+      "with RUNTIME_ before the name",
+    );
+    return {
+      key: `build-misses:${service}`,
+      words: `${service}'s build doesn't get ${listWords(keys)}: only ${service} itself holds ${them}. Add ${them} to Shared, or read ${them} in the build ${inBuild}.`,
+    };
+  });
+}
+
 /** What no release changes on Production's running service, as a merged setup change says it. */
 const uncarriedWhere = ({ service, to, why }: MergedSetup["uncarried"][number]): string => {
   switch (why) {

@@ -30,6 +30,7 @@ import type {
 
 import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
 import {
+  buildMissLines,
   containersChangeSaid,
   creationSaid,
   effectTense,
@@ -116,7 +117,9 @@ export type ReleaseSheetEffects = FlowRelease["effects"] | undefined;
 type RecordedEffect = NonNullable<ReleaseSheetEffects>[number];
 
 /** What HQ's plan of a release or a rollback says it does to Production, as far as a sheet says it. */
-type EffectsPlan = Pick<ReleaseSheetServicePlan, "operations" | "containers" | "notCarried">;
+type EffectsPlan = Pick<ReleaseSheetServicePlan, "operations" | "containers" | "notCarried"> & {
+  readonly vault?: Pick<ReleaseSheetServicePlan["vault"], "state" | "buildMisses">;
+};
 
 /** What a reviewed plan does to Production besides its deploys, in its release record's terms. */
 function planEffects(plan: EffectsPlan | undefined): ReadonlyArray<RecordedEffect> | undefined {
@@ -413,6 +416,7 @@ export function releaseEffectsSaid(
       ];
     }),
     ...notCarriedLines(plan?.notCarried ?? []),
+    ...buildMissLines(plan?.vault?.buildMisses ?? []),
   ];
   return { creates, lines };
 }

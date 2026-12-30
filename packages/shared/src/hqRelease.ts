@@ -419,6 +419,13 @@ export const ReleaseVaultGap = Schema.Struct({
 export type ReleaseVaultGap = typeof ReleaseVaultGap.Type;
 
 /**
+ * A value `service`'s build reads by its plain name while only that service holds it: a build does
+ * not see its own service's values so. It asks for no value and holds no release.
+ */
+export const ReleaseBuildMiss = Schema.Struct({ service: Schema.String, key: Schema.String });
+export type ReleaseBuildMiss = typeof ReleaseBuildMiss.Type;
+
+/**
  * What the release reads that production's vault lacks (HQ `spec/protocol.md`, the review's
  * `vault`): `unknown`, with no gap, where HQ could not tell, and `why`: it could not read production's
  * `variables` or the `code` that reads them, or there is `no_production` yet.
@@ -428,6 +435,8 @@ export const ReleaseVault = Schema.Struct({
   /** Absent where it is known; a word this build does not know says nothing. */
   why: Schema.optionalKey(Schema.String),
   gaps: Schema.Array(ReleaseVaultGap),
+  /** Absent where there is none, and from an older HQ. */
+  buildMisses: Schema.optionalKey(Schema.Array(ReleaseBuildMiss)),
 });
 
 /**

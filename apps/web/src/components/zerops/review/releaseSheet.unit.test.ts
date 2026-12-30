@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
+import * as Schema from "effect/Schema";
 import {
   canonicalEnvironmentRowInputsOf,
   effectsWithReasons,
@@ -9,7 +10,11 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
-import type { HqGitReleasePreflight, ReleaseRollout } from "@t3tools/shared/hqRelease";
+import {
+  ReleaseServicePlan,
+  type HqGitReleasePreflight,
+  type ReleaseRollout,
+} from "@t3tools/shared/hqRelease";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
@@ -29,6 +34,8 @@ import {
   valuesAdded,
 } from "~/zerops/releaseSheet.logic";
 import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
+
+const decodePlan = Schema.decodeUnknownSync(ReleaseServicePlan);
 
 /** What a reviewed plan's sheet says before its press. */
 const planSaid = (plan: ReleaseSheetServicePlan | undefined) => releaseEffectsSaid({ plan }).lines;
@@ -542,6 +549,32 @@ it("RV-NOTCARRIED: A reviewed release's sheet names before its press each settin
   ]);
   expect(new Set(said.map(({ key }) => key)).size).toBe(said.length);
   expect(planSaid(undefined)).toEqual([]);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |     ...buildMissLines(plan?.vault?.buildMisses ?? []), →     ...[],
+it("RV-BUILDMISS: A reviewed release whose build reads a value only its own service holds says so before its press, one line per service with both ways to give it, and an HQ that names none adds nothing; breaks: a release goes out built with the name of the value in its place and nobody was told", () => {
+  const plan = (vault: Readonly<Record<string, unknown>>) =>
+    planSaid(
+      decodePlan({
+        hash: "b".repeat(64),
+        vault: { state: "known", gaps: [], ...vault },
+        operations: [],
+        tags: [],
+      }),
+    ).map(({ words }) => words);
+  expect(plan({})).toEqual([]);
+  expect(
+    plan({
+      buildMisses: [
+        { service: "web", key: "VITE_KEY" },
+        { service: "admin", key: "VITE_KEY" },
+        { service: "admin", key: "API_URL" },
+      ],
+    }),
+  ).toEqual([
+    "web's build doesn't get VITE_KEY: only web itself holds it. Add it to Shared, or read it in the build as RUNTIME_VITE_KEY.",
+    "admin's build doesn't get VITE_KEY and API_URL: only admin itself holds them. Add them to Shared, or read them in the build with RUNTIME_ before the name.",
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |         const them = oneOrMany(new Set(entries.map(({ field }) => field)).size, "it", "them"); →         const them = "it";
