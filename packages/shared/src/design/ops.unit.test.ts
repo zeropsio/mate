@@ -855,6 +855,58 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(checked).toBeGreaterThan(1000);
   });
 
+  // witness: packages/shared/src/design/ops.ts |         (id) => !standing.has(id) && here.some((one) => one.it.names.has(id)), →         (id) => here.some((one) => one.it.names.has(id)),
+  it("DSG-OPS-BESIDEMOVESNOTHING: A new box put beside a thing a saved group once held moves nothing else: Ana grouped h1 and k87 and took it back, Ben then put h1 at the end; her box after k87, or after h1, stands there and every other thing stays as saved; breaks: h1 goes back to the head of the page, as the saved group laid it again (211 after the swap)", () => {
+    const base = `<!doctype html>\n<html>\n<body>\n${["h1", "A", "k87", "C"].map((k) => `  <div data-k="${k}">${k}</div>\n`).join("")}</body>\n</html>\n`;
+    const ids = [...idsOf(base, "p0").values()];
+    const [h1, A, k87, C] = [ids[0]!, ids[1]!, ids[2]!, ids[3]!];
+    const g = "s:juno.ana:5:0";
+    const saved = [
+      step(
+        "juno.ana",
+        5,
+        { op: "insert", id: g, parent: "body", after: A, html: "<div></div>" },
+        { op: "move", id: h1, from: { parent: "body", after: null }, parent: g, after: null },
+        { op: "move", id: k87, from: { parent: "body", after: A }, parent: g, after: h1 },
+      ),
+      step("juno.ana", 6, { op: "undo", of: { seat: "juno.ana", clock: 5 } }),
+      step("mira.ben", 7, {
+        op: "move",
+        id: h1,
+        from: { parent: "body", after: null },
+        parent: "body",
+        after: C,
+      }),
+    ];
+    const page = fileNow(FILE, project(base), saved).file!;
+    const order = (text: string | undefined) =>
+      [...(text ?? "").matchAll(/data-k="(\w+)"/gu)].map((match) => match[1]).join(" ");
+    const beside = (anchor: string) =>
+      order(
+        designOps({
+          project: new Map([[FILE, page]]),
+          holds: new Map(),
+          known: saved,
+          seat: "juno",
+          mine: [
+            step("juno.ana", 19, {
+              op: "insert",
+              id: "s:juno.ana:19:0",
+              parent: "body",
+              after: anchor,
+              html: `<div data-k="X">X</div>`,
+            }),
+          ],
+          theirs: [],
+        }).save.get(FILE)?.text,
+      );
+    expect([order(page.text), beside(k87), beside(h1)]).toEqual([
+      "A k87 C h1",
+      "A k87 X C h1",
+      "A k87 C h1 X",
+    ]);
+  });
+
   // witness: packages/shared/src/design/ops.ts |               ...((op.op === "insert" || op.op === "move") && op.after !== null →               ...(false
   it("DSG-OPS-AFTERWAITS: A box put right after one a colleague drew a moment ago, not saved yet, waits for that one's save and then keeps its place beside it; breaks: Juno saves Ana's box first, before Mira's is saved, and it stands at the front of the page for good (A69)", () => {
     const base = `<!doctype html>\n<html>\n<body>\n${["A", "C"].map((k) => `  <div data-k="${k}">${k}</div>\n`).join("")}</body>\n</html>\n`;
@@ -895,7 +947,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect([first.waiting, order(then.save.get(FILE)?.text)]).toEqual([[hers], "AMXC"]);
   });
 
-  // witness: packages/shared/src/design/ops.ts |             [...it.took].some((id) => one.it.names.has(id))), →             false),
+  // witness: packages/shared/src/design/ops.ts |       if (gone.length > 0) placing.set(stepKey(step), new Set(gone)); →       void gone;
   it("DSG-OPS-SAVEGIVESTEXT: A save's text is what its carried steps give on its saved page, by the one fold every Mate that takes it in folds again: Ana's box put after one Mira's saved deletion took out, stamped after it, stands where that one stood; breaks: Juno's save puts it first while every other Mate reads it after A, the save's steps do not give its text and Juno's next steps wait for good (211, 1344)", () => {
     const base = `<!doctype html>\n<html>\n<body>\n${["A", "B", "C"].map((k) => `  <div data-k="${k}">${k}</div>\n`).join("")}</body>\n</html>\n`;
     const ids = [...idsOf(base, "p0").values()];

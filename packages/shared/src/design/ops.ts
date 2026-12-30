@@ -4432,6 +4432,7 @@ export function knownFor(
   const whole = byStamp<true>();
   const wholeKeys = new Set<string>();
   const context = new Set<string>();
+  const placing = new Map<string, ReadonlySet<Id>>();
   const named = new Set<Id>();
   // Files whose fold may start elsewhere than the project's page (`fileNow`): one dropped or made
   // more than once, since a page made again starts from its make's text where the saves do not
@@ -4480,8 +4481,8 @@ export function knownFor(
       ]),
     );
     const names = new Set(ops.flatMap(namedBy).filter((id) => id !== "body"));
-    // What it took out or moved away: a later step that names one of them finds where it stood only
-    // by this one.
+    // What it took out or moved away: where the saved page no longer holds one of them, a fresh step
+    // that names it finds where it stood only by this one.
     const took = new Set(
       ops.flatMap((op) =>
         op.op === "delete" ? [op.id, ...op.ids] : op.op === "move" ? [op.id] : [],
@@ -4519,17 +4520,20 @@ export function knownFor(
   for (const step of known) {
     if (whole.has(step) || !step.ops.some((op) => STRUCTURE.has(op.op))) continue;
     const it = shape(step);
-    if (
-      before.some(
-        (one) =>
-          one.step.file === step.file &&
-          ((later(step, one.step) && meets(one.it, it)) ||
-            // ... and a saved step that took out or moved what a fresh one names, earlier or later
-            // (211: an insert after a box a saved deletion took out went first without it).
-            [...it.took].some((id) => one.it.names.has(id))),
-      )
-    )
-      context.add(stepKey(step));
+    const here = before.filter((one) => one.step.file === step.file);
+    if (here.some((one) => later(step, one.step) && meets(one.it, it))) context.add(stepKey(step));
+    else {
+      // A saved deletion or move of what a fresh step names and the saved page does not hold,
+      // earlier or later, is read for where it took it from, and nothing else of its step: on the
+      // saved page it lays nothing (211: an insert
+      // after a box a saved deletion took out went first without it; 211 after the swap: the
+      // group the deletion's step undid laid its other things again).
+      const standing = new Set(project.get(step.file)?.ids.values() ?? []);
+      const gone = [...it.took].filter(
+        (id) => !standing.has(id) && here.some((one) => one.it.names.has(id)),
+      );
+      if (gone.length > 0) placing.set(stepKey(step), new Set(gone));
+    }
   }
   // A taking back is decided once, by the save that first holds the undo and what keeps its thing
   // together: from then its page holds the answer, whatever a later law would say of the same steps.
@@ -4622,21 +4626,25 @@ export function knownFor(
   return known.flatMap((step) => {
     const key = stepKey(step);
     if (whole.has(step) || deciding.has(key) || context.has(key)) return [step];
+    const places = placing.get(key);
     const ops = step.ops.filter(
       (op) =>
-        !(onPage(step.file) && STRUCTURE.has(op.op)) &&
+        (places !== undefined &&
+          ((op.op === "delete" && [op.id, ...op.ids].some((id) => places.has(id))) ||
+            (op.op === "move" && places.has(op.id)))) ||
         // The page's head and its parts outside the drawing (a style block, its end tags) as the
         // saves left them: read again only where a fresh step sets the same.
-        !(onPage(step.file) && op.op === "head" && !freshParts.has(`${step.file}\nhead`)) &&
-        !(
-          onPage(step.file) &&
-          op.op === "outer" &&
-          !op.part.startsWith("in:") &&
-          !freshParts.has(`${step.file}\n${op.part}`)
-        ) &&
-        !(onPage(step.file) && op.op === "undo" && settled.has(stepKey(op.of))) &&
-        (!VALUES.has(op.op) ||
-          ("id" in op && (!fromProject(step.file, op.id) || named.has(op.id)))),
+        (!(onPage(step.file) && op.op === "head" && !freshParts.has(`${step.file}\nhead`)) &&
+          !(
+            onPage(step.file) &&
+            op.op === "outer" &&
+            !op.part.startsWith("in:") &&
+            !freshParts.has(`${step.file}\n${op.part}`)
+          ) &&
+          !(onPage(step.file) && op.op === "undo" && settled.has(stepKey(op.of))) &&
+          !(onPage(step.file) && STRUCTURE.has(op.op)) &&
+          (!VALUES.has(op.op) ||
+            ("id" in op && (!fromProject(step.file, op.id) || named.has(op.id))))),
     );
     return ops.length === step.ops.length ? [step] : ops.length === 0 ? [] : [{ ...step, ops }];
   });
