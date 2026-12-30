@@ -1492,7 +1492,7 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
   expect(read().items).toEqual([{ ...item, stopped: true }]);
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | item.projectId === null || item.kind === "old-key") continue; → item.projectId === null) continue;
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | item.kind === "old-key" || → false ||
 it("PJ-OLDKEY: A handed-over Mate's replaced key that waits on the reader is listed by its deletion's operation, and asks nothing through the Mate; breaks: the Mate's face says that it needs somebody", () => {
   const { store, read } = account();
   app(store, {}, [{ kind: "old-key", key: "op-1", mate: projectId }]);
@@ -1905,4 +1905,48 @@ it("PJ-SERVICES: Needs you counts a Mate's service wait only while navigation na
     return read().items.map((item) => item.kind);
   };
   expect([seen(), seen("asked"), seen("not_now")]).toEqual([[], ["services"], []]);
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | item.kind === "read-access" → item.kind === "mate"
+it("PJ-READASKWAIT: Each request to read a place stays separate while placements load and belongs to no Mate; breaks: an Admin misses the second place or opens a Mate", () => {
+  const { store, read } = account();
+  seedHqNavigation(store, orgId, { person });
+  seedMembers(store, orgId, { [colleague]: { name: "Kim Lane" } });
+  const ask = { kind: "read-access", need: "answer", person: colleague, since: at };
+  baseline(store, hqOrgWaitsScope(orgId), [
+    {
+      family: "hqOrgWaits",
+      id: orgId,
+      revision: { ...revision, incarnation: "seed", revision: 200 },
+      value: {
+        rows: [
+          { ...ask, key: "one", project: "s" },
+          { ...ask, key: "two", project: "p" },
+        ],
+      },
+    },
+  ]);
+  const item = { kind: "read-access", since: at, person: { called: "Kim", avatarUrl: null } };
+  const first = { ...item, sourceKey: "one", projectId: "s" };
+  const second = { ...item, sourceKey: "two", projectId: "p" };
+  expect(read().items).toEqual([first, second]);
+  baseline(store, placementsScope(orgId), [
+    {
+      family: "placement",
+      id: "s",
+      revision,
+      value: { projectId: "s", appId, kind: "stage", name: "QA" },
+    },
+    {
+      family: "placement",
+      id: "p",
+      revision,
+      value: { projectId: "p", appId, kind: "production" },
+    },
+  ]);
+  expect(read().items).toEqual([
+    { ...first, place: { appId, kind: "stage", name: "QA" } },
+    { ...second, place: { appId, kind: "production" } },
+  ]);
+  expect(read().byMate).toEqual({});
 });

@@ -1,9 +1,9 @@
 /**
  * The organization's open read access requests as HQ lists them to the viewer (every one to an
- * Admin or Owner, their own to anyone else), read while a screen demands them and again after each
- * ask or close of ours.
+ * Admin or Owner, their own to anyone else) with the answers to the viewer's own, read while a
+ * screen demands them.
  */
-import type { ReadAccessRequestRow } from "@t3tools/contracts";
+import type { ReadAccessRequests } from "@t3tools/contracts";
 import type { LinkKey, ScopeKey } from "../model.ts";
 import type { FamilySpec } from "./spec.ts";
 
@@ -19,7 +19,7 @@ export const readAccessLink = (key: ReadAccessKey): LinkKey =>
 
 declare module "../model.ts" {
   interface FamilyValues {
-    readonly hqReadAccessRequests: ReadonlyArray<ReadAccessRequestRow>;
+    readonly hqReadAccessRequests: ReadAccessRequests;
   }
 }
 

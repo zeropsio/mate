@@ -1433,7 +1433,9 @@ export const HqWait = Schema.Struct({
   stopped: Schema.optionalKey(Schema.Boolean),
   /** What it is called: a proposed schedule's name, the GitHub account Mate was added on. */
   name: Schema.optionalKey(Schema.String),
-  /** The project it acts on, where `name` says only what is done (`operation`). */
+  /** Who asks for `read-access`, by user ID. */
+  person: Schema.optionalKey(Schema.String),
+  /** The project that `operation` acts on or that `read-access` asks to read. */
   project: Schema.optionalKey(Schema.String),
   /** The conversation of that Mate it stands in. */
   conversation: Schema.optionalKey(Schema.String),

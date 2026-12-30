@@ -1,12 +1,6 @@
 import { unreadEnvironmentsWords } from "@t3tools/client-runtime/zerops/hq";
-import {
-  accessAsksOf,
-  appEnvironments,
-  hqNavigation,
-  projectPageAhead,
-} from "@t3tools/client-runtime/data";
+import { appEnvironments, hqNavigation, projectPageAhead } from "@t3tools/client-runtime/data";
 import { hostTimeZone } from "@t3tools/shared/dateWords";
-import { useAtomValue } from "@effect/atom-react";
 import {
   applicationEnvironments,
   environmentSlots,
@@ -18,10 +12,11 @@ import {
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import { useMemo, useState, type ComponentProps } from "react";
 import { Settings2Icon } from "lucide-react";
+import { placeRowsAtom } from "~/zerops/applicationFlow";
 import { useProjection } from "~/zerops/accountData";
-import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useAddAutomatedMates, useAddMate } from "~/zerops/newMate";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
@@ -63,7 +58,7 @@ import type {
 import { ProjectSpend } from "./projects/ProjectSpend";
 import { useReleaseOffer } from "./ZeropsReleaseVerb";
 import { usePlaceFix } from "./projects/usePlaceFix";
-import { HiddenEnvironmentAsks } from "./projects/ReadAccessRequests";
+import { HiddenPlaceRow } from "./project/HiddenPlaceRow";
 import { ZeropsProjectsContent } from "./ZeropsProjectsPage";
 import { ProjectReadFailures, useStageFirstDeploys, useWithheldStops } from "./projectStopReads";
 import { PageBody } from "../ui/page";
@@ -75,9 +70,11 @@ import { PageBody } from "../ui/page";
  * change are one thing on both, and its dialogs (connect) are the overview's own.
  */
 export function ProjectPageContent({
+  requests,
   groupId,
   connectReturned = null,
 }: {
+  readonly requests: ComponentProps<typeof HiddenPlaceRow>["requests"];
   readonly groupId: string;
   /**
    * Back from GitHub's install page, which the connect dialog left for: it opens again, for the
@@ -103,6 +100,7 @@ export function ProjectPageContent({
       groupId,
       render: ({ entry, props, addMateWhy }) => (
         <ProjectPage
+          requests={requests}
           addMateWhy={addMateWhy}
           entry={entry}
           groupId={groupId}
@@ -114,7 +112,7 @@ export function ProjectPageContent({
       ),
       unread: (undrawn: boolean) => <UnreadGroupDetail groupId={groupId} undrawn={undrawn} />,
     }),
-    [addMate, groupId],
+    [addMate, groupId, requests],
   );
   return (
     <>
@@ -135,16 +133,18 @@ export function ProjectPageContent({
 
 const NO_SEARCH = {};
 const NONE_PLACED = Atom.make<ReadonlyArray<string>>([]);
-const NO_ASKS: ReturnType<typeof accessAsksOf> = [];
+const NO_ASKER = { kind: "none" } as const;
 
 /** The page once the overview's flow holds the project: its own reads, then its body. */
 function ProjectPage<T>({
+  requests,
   groupId,
   entry,
   props,
   addMateWhy,
   onAddMate,
 }: {
+  readonly requests: ComponentProps<typeof HiddenPlaceRow>["requests"];
   readonly groupId: string;
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
@@ -160,17 +160,19 @@ function ProjectPage<T>({
   const { automation } = viewerOffers(useZeropsSession());
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
-  // Read access asked from the page while the person reaches none of its stages and productions.
-  const asks = useAtomValue(menuTreeAtom, (tree) => {
-    const group = tree.groups.find(({ id }) => id === groupId);
-    return group === undefined ? NO_ASKS : accessAsksOf(group);
-  });
   const facts = {
     ...useProjectPageFacts(groupId, flow, recipeFailure),
     fixOf: usePlaceFix(groupId),
     // Its production said to be deployed outside Mate: Change, in production's slot.
     outside: useAppOutsideProduction(groupId),
-    accessAsks: asks.length === 0 ? undefined : <HiddenEnvironmentAsks hidden={asks} />,
+    hidden: useAtomValue(placeRowsAtom(groupId, NO_ASKER))
+      .rows.filter((row) => row.hidden)
+      .map((row) => ({
+        kind: "hidden" as const,
+        id: row.id,
+        tier: row.kind,
+        row: <HiddenPlaceRow requests={requests} row={row} />,
+      })),
   };
   const groupName = useProjectName(groupId);
   // The repositories the Mates' open changes touch, once the project's changes are read.

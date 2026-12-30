@@ -16,6 +16,7 @@
  * *Continue* or *Dismiss* (`AccessOperationRow`).
  */
 import { useAtomValue } from "@effect/atom-react";
+import { hqNavigationAtom } from "~/state/zerops";
 import { Link } from "@tanstack/react-router";
 import { accessMates, type AccessMate } from "@t3tools/client-runtime/data/projections/mate";
 import {
@@ -80,7 +81,6 @@ import {
 import { useDrawnAccess } from "~/zerops/accessGiven";
 import { useNewProjectAccess, type NewProjectKind } from "~/zerops/useNewProjectAccess";
 import { NewProjectAccess } from "./NewProjectAccess";
-import { useHiddenEnvironments } from "./ReadAccessRequests";
 import {
   accessChanges,
   changeConcerns,
@@ -214,7 +214,9 @@ function useGroupProjects(groupId: string | null): AccessProjects {
  * HQ names them (`hiddenEnvironments`): columns they can ask read access for, never read.
  */
 function useHiddenPlaces(groupId: string): AccessProjects {
-  const hidden = useHiddenEnvironments(groupId);
+  const hidden = useAtomValue(hqNavigationAtom).structure?.apps.find(
+    ({ id }) => id === groupId,
+  )?.hiddenEnvironments;
   // HQ leaves the list out where the viewer reaches every place: none is hidden.
   return useMemo(
     () =>

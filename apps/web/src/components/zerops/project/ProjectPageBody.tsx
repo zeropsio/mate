@@ -117,8 +117,13 @@ export interface ProjectPageFacts {
   readonly firstDeployOf?: ((projectId: string) => FirstDeploy | undefined) | undefined;
   /** Reads that failed, each with its one retry. */
   readonly readFailures?: ReactNode;
-  /** Read access asked from here, while the person reaches none of its stages and productions. */
-  readonly accessAsks?: ReactNode;
+  /** The stages and productions Zerops hides from the reader, each with its ask for read access. */
+  readonly hidden?: ReadonlyArray<{
+    readonly kind: "hidden";
+    readonly id: string;
+    readonly tier: string;
+    readonly row: ReactNode;
+  }>;
   /**
    * HQ has told which environments the project has (`slots`); until then, or where it refuses to,
    * the places are the group's own lines, and nothing is offered as missing.
@@ -166,10 +171,9 @@ export function ProjectPageBody<T>({
   const lines = linesProductionFirst(usePlaceLines(flow, placeFacts));
   return (
     <PageBody data-zerops-surface="project-page">
-      {/* What needs the person, together: a read that failed, access asked, credit run out. */}
+      {/* What needs the person, together: a read that failed, credit run out. */}
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 empty:hidden">
         {facts.readFailures}
-        {facts.accessAsks}
         <ProjectCreditLine projectIds={flowProjectIds(entry.flow)} />
       </div>
       <ProjectPlaces entry={entry} facts={facts} lines={lines} props={props} />
@@ -589,7 +593,15 @@ function ProjectPlaces<T>({
             ))
           )
         ) : (
-          productionFirst(slots).map(placeRow)
+          productionFirst(slots, facts.hidden ?? []).map((place) =>
+            place.kind === "hidden" ? (
+              <PlaceItem data-zerops-place={place.tier} key={place.id}>
+                {place.row}
+              </PlaceItem>
+            ) : (
+              placeRow(place)
+            ),
+          )
         )}
       </PageRows>
     </Section>

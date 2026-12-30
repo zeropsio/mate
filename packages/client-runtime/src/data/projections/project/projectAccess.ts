@@ -9,6 +9,7 @@
  * @module data/projections/project/projectAccess
  */
 import { accessTable, reachedPeople, type AccessTableView } from "../../../zerops/accessTable.ts";
+import type { ReadAccessRequest } from "@t3tools/contracts";
 import {
   changeConcerns,
   projectPeople,
@@ -27,6 +28,8 @@ export interface ProjectAccessFacts {
   readonly availability: "reading" | "unavailable" | "known";
   readonly people: ProjectPeopleInput;
   readonly requests: ReadAccessRead;
+  /** The requests this tab answered and HQ refused the answer to. */
+  readonly refused?: ReadonlyArray<ReadAccessRequest>;
   readonly changes: ReadonlyArray<AccessOperationRow>;
   /** The people whose change this tab is sending, before HQ holds it. */
   readonly sending?: ReadonlyArray<string>;
@@ -46,6 +49,23 @@ function projectReadRequests(projectIds: ReadonlyArray<string>, read: ReadAccess
   return read.state === "known"
     ? read.requests.filter(({ projectId }) => projectIds.includes(projectId))
     : [];
+}
+
+/**
+ * An ask another Admin answered before the reader's own answer came: whose, for which place, and
+ * that it was granted once the place's people name them. HQ does not say what the other answered,
+ * so until then, and after a "not now", it was answered.
+ */
+function lateAnswer(table: AccessTable, { id, userId, projectId }: ReadAccessRequest) {
+  const row = table.rows.find((person) => person.userId === userId);
+  const person = row ?? table.candidates.find((candidate) => candidate.userId === userId);
+  const place = table.columns.find((column) => column.projectId === projectId)?.label;
+  const level = row?.cells.find((cell) => cell.projectId === projectId)?.level;
+  const granted = level !== undefined && level !== "none" && level !== "unknown";
+  return {
+    id,
+    words: `${person === undefined ? "Someone" : person.name}'s ask to read ${place ?? "a place in this project"} was already ${granted ? "granted" : "answered"}`,
+  };
 }
 
 type AccessTable = Extract<AccessTableView, { readonly kind: "table" }>;
@@ -126,6 +146,15 @@ export function projectAccessOf(facts: ProjectAccessFacts, presses: ProjectAcces
           granting: activeChanges.granting(request),
         }))
       : [];
+  const lateAnswers =
+    canOfferRequests && !reading && table.kind === "table" && requests.state === "known"
+      ? (facts.refused ?? []).flatMap((request) =>
+          scope.projectIds.includes(request.projectId) &&
+          !requests.requests.some(({ id }) => id === request.id)
+            ? [lateAnswer(table, request)]
+            : [],
+        )
+      : [];
   const peopleView = reading
     ? ({ kind: "reading" } as const)
     : table.kind === "table"
@@ -138,6 +167,7 @@ export function projectAccessOf(facts: ProjectAccessFacts, presses: ProjectAcces
     people: peopleView,
     canInvite: availability === "known" && presses.invite,
     requests: requestRows,
+    lateAnswers,
     requestFailure:
       canOfferRequests && !reading && requests.state === "failed" ? requests.words : undefined,
     changes: relevantChanges.map((operation) => ({

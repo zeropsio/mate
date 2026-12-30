@@ -1,3 +1,4 @@
+import { dayWords } from "@t3tools/shared/dateWords";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -35,7 +36,8 @@ const facts = (fields: Partial<PlaceRowsFacts>): PlaceRowsFacts => ({
   production: { kind: "absent" },
   stages: [],
   hidden: [],
-  asked: new Set(),
+  readAccess: { state: "known", requests: [], answered: [] },
+  nameOf: () => undefined,
   asker: { kind: "none" },
   ...fields,
 });
@@ -137,17 +139,38 @@ it("PJ311: A failed release puts HQ's words for it in the row's cause, in danger
   expect(read.failed).toBe(true);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | action: asked.has(id) → action: !asked.has(id)
-it("PJ312: A place the reader cannot reach says it has no access and offers Ask for read access until asked, then says it was asked; breaks: an asked place offers the ask again, or an unasked one offers nothing", () => {
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | request.projectId === id → request.projectId !== id
+it("PJ312: A place the reader cannot reach says it has no access and offers Ask for read access until asked, then says when they asked and who answers; breaks: an asked place draws a press that does nothing or says nothing of the ask, or an unasked one offers nothing", () => {
   const hidden = [{ id: "wiki-production", tier: "production" as const }];
   const ask = rowOf(placeRowsOf(facts({ hidden })), "production");
   expect(ask?.state?.word).toBe("No access");
+  expect(ask?.why).toBeUndefined();
   expect(ask?.action).toMatchObject({ kind: "askRead", offered: true });
   const asked = rowOf(
-    placeRowsOf(facts({ hidden, asked: new Set(["wiki-production"]) })),
+    placeRowsOf(
+      facts({
+        hidden,
+        readAccess: {
+          state: "known",
+          requests: [
+            {
+              id: "ask",
+              projectId: "wiki-production",
+              userId: "me",
+              askedAt: "2026-12-01T10:00:00Z",
+              may: { grant: false, decline: false },
+            },
+          ],
+          answered: [],
+        },
+      }),
+    ),
     "production",
   );
-  expect(asked?.action).toMatchObject({ kind: "askRead", offered: false });
+  expect(asked?.action).toBeUndefined();
+  expect(asked?.why).toBe(
+    `Asked on ${dayWords("2026-12-01T10:00:00Z", "day")}, an Owner or Admin answers`,
+  );
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | ...open.filter(({ frontDoor }) => frontDoor === true), → ...open.filter(({ frontDoor }) => frontDoor === false),
@@ -307,7 +330,7 @@ it("PJ-DOORGONEASK: A place whose front door runs in no place says so and offers
   expect(row?.action?.ask?.prompt).toContain("app, api");
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeRows.ts |   if (removing?.has(id) === true) →   if (false)
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts |   if (hiddenRemoving?.has(id) === true) →   if (false)
 it("PJ-ROW-REMOVING: A place being removed says Being removed on Places, its own row and the one HQ lists hidden once its key reads the project gone; breaks: Places reads the Stage as Running, then Stage · No access · Ask for read access until Zerops ends its delete (walk of 12-20 on web 1591)", () => {
   const read = placeRowsOf(
     facts({
@@ -385,4 +408,69 @@ it("PJ-STAGEBYHAND: A running Stage whose service runs a version put there by ha
   expect(row("stage")?.why).toBe(said);
   expect(MATE_BAR_WORDS.way.stage("Stage", "main", undefined, said)).toBe(`${said ?? ""}.`);
   expect(row("production")?.byHand).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | Date.parse(notNow.at) > Date.parse(latest.at) → Date.parse(notNow.at) < Date.parse(latest.at)
+it("PJ-NOTNOW: A hidden Stage shows the latest answer until I ask again or gain access; breaks: an old decline hides my new request", () => {
+  const projectId = "stage";
+  const hidden = [{ id: projectId, tier: "stage" }] as const;
+  const request = { id: "ask", projectId, userId: "me", askedAt: "2026-12-01T10:00:00Z" };
+  const answered = [
+    { ...request, notNow: { by: "dana", at: "2026-12-30T10:00:00Z" } },
+    { ...request, id: "older", notNow: { by: "other", at: "2026-12-02T10:00:00Z" } },
+    {
+      ...request,
+      id: "elsewhere",
+      projectId: "prod",
+      notNow: { by: "other", at: "2026-12-31T10:00:00Z" },
+    },
+  ];
+  const readAccess = { state: "known", requests: [], answered } as const;
+  const stage = (extra: Partial<PlaceRowsFacts>) =>
+    rowOf(
+      placeRowsOf(
+        facts({
+          hidden,
+          nameOf: (id) => (id === "dana" ? "Dana" : undefined),
+          readAccess,
+          ...extra,
+        }),
+      ),
+      "stage",
+    );
+  expect(stage({})).toMatchObject({
+    why: `Dana said not now on ${dayWords(answered[0]!.notNow.at, "day")}`,
+    action: { kind: "askRead", label: "Ask again", offered: true },
+  });
+  expect(stage({ nameOf: () => undefined })?.why).toContain("An admin said not now");
+  const open = stage({
+    readAccess: {
+      ...readAccess,
+      requests: [{ ...request, id: "again", may: { grant: false, decline: false } }],
+    },
+  });
+  expect(open?.action).toBeUndefined();
+  expect(open?.why).toContain("an Owner or Admin answers");
+  const visible = stage({ hidden: [], stages: [place({ environmentId: projectId })] });
+  expect(visible?.action).toBeUndefined();
+  expect(visible?.why).not.toContain("not now");
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | cause: readAccess.words → cause: PLACE_ROW_WORDS.noAccess
+it("PJ-ASKFAILED: An unread list holds the ask and a failed list offers a retry with its cause; breaks: a reader asks twice while the list is unavailable", () => {
+  const production = (readAccess: PlaceRowsFacts["readAccess"]) =>
+    rowOf(
+      placeRowsOf(facts({ hidden: [{ id: "prod", tier: "production" }], readAccess })),
+      "production",
+    );
+  for (const state of ["unread", "reading"] as const)
+    expect(production({ state })?.action).toMatchObject({
+      kind: "askRead",
+      label: "Ask for read access",
+      offered: false,
+    });
+  expect(production({ state: "failed", words: "HQ did not answer" })).toMatchObject({
+    cause: "HQ did not answer",
+    action: { kind: "read-asks", label: "Try again", offered: true },
+  });
 });

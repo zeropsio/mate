@@ -59,6 +59,7 @@ export function CardWaitFace({ wait }: { readonly wait: NeedsYouEntry }) {
       return <KeyRoundIcon className="size-4" />;
     case "operation":
       return <CirclePauseIcon className="size-4" />;
+    case "read-access":
     case "voice-ask":
       return <UserIcon className="size-4" />;
     case "release":

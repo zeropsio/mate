@@ -188,6 +188,12 @@ function rowOf(
       account: item.account,
       unclear: item.account === undefined || sharedAccounts.has(item.account),
     };
+  if (item.kind === "read-access")
+    return {
+      ...item,
+      key,
+      appName: item.place === undefined ? undefined : (appNames.get(item.place.appId) ?? "Project"),
+    };
   if (item.kind === "voice-ask")
     return {
       key,

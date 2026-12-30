@@ -327,6 +327,10 @@ export type WaitingItem = {
       readonly need: HqWorkAsk["kind"];
     }
   | { readonly kind: "release"; readonly key: string; readonly release: WaitingRelease }
+  | (Extract<NeedsYouItem, { kind: "read-access" }> & {
+      readonly key: string;
+      readonly appName: string | undefined;
+    })
   | { readonly kind: "release-asked"; readonly key: string; readonly asked: WaitingReleaseAsk }
   | { readonly kind: "old-key"; readonly key: string; readonly oldKey: WaitingOldKey }
   /** A GitHub account Mate was added on, for an Owner or Admin to accept: its installation's id. */
@@ -363,7 +367,9 @@ export function isMateWait(item: WaitingItem): item is WaitingMateItem {
 
 /** Whether it waits in the organization itself, on a card of the organization's name. */
 export const isOrgWait = (entry: NeedsYouEntry): boolean =>
-  entry.kind === "one" && ORG_WAITS.has(entry.item.kind);
+  entry.kind === "one" &&
+  (ORG_WAITS.has(entry.item.kind) ||
+    (entry.item.kind === "read-access" && entry.item.place === undefined));
 
 const ORG_WAITS: ReadonlySet<WaitingItem["kind"]> = new Set([
   "installation",

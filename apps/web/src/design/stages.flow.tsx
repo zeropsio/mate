@@ -8,11 +8,13 @@
 import { HqEnvironmentId } from "@t3tools/contracts";
 
 import { AppSidebarLayout } from "~/components/AppSidebarLayout";
+import { PageRows } from "~/components/settingsNext/pageRows";
 import { SettingsNext } from "~/components/settingsNext/SettingsNext";
 import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 import { DialogPopup } from "~/components/ui/dialog";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
+import { HiddenPlaceRow } from "~/components/zerops/project/HiddenPlaceRow";
 import { StopLine } from "~/components/zerops/project/ProjectPageBody";
 import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
 import { StageConfirm } from "~/components/zerops/place/StageConfirm";
@@ -27,6 +29,7 @@ import { HarnessAccess } from "./accessFixtures";
 import states from "./stages.states";
 import { defineFlow, type EvidenceFixture } from "./mount";
 import type { ProjectHomeProps } from "./project-home.flow";
+import { placeRowsFixtures } from "./project-places.fixtures";
 import {
   projectHomeFixtures,
   projectHomeStageQueued,
@@ -144,6 +147,28 @@ function StageSeatAt({ view }: { readonly view: SeatView }) {
   );
 }
 
+/** The project page's places for a person Zerops hides them from. */
+function HiddenPlacesAt({ view }: { readonly view: HiddenView }) {
+  return (
+    <div className="mx-auto grid w-full max-w-3xl gap-3 p-6 max-sm:p-4">
+      <Text render={<h2 />} variant="heading">
+        Production and stage
+      </Text>
+      <PageRows>
+        {placeRowsFixtures[view].rows
+          .filter(({ kind }) => kind !== "dev")
+          .map((row) => (
+            <HiddenPlaceRow
+              key={row.id}
+              requests={{ available: true, ask: noop, retry: noop, busy: new Set(), troubles: {} }}
+              row={row}
+            />
+          ))}
+      </PageRows>
+    </div>
+  );
+}
+
 /**
  * A Stage's *Remove* row at each moment: the row, its delete dialog asking the name, the dialog on
  * a Stage HQ adopted (its project stays), HQ removing it, or HQ refusing a Stage that
@@ -200,7 +225,11 @@ const SEAT_HELD: Partial<Record<SeatView, ProjectChange>> = {
 };
 const isSeat = (view: View): view is SeatView => view.startsWith("first-");
 
+type HiddenView = "hidden" | "hiddenFailed";
+const isHidden = (view: View): view is HiddenView => view.startsWith("hidden");
+
 type View =
+  | HiddenView
   | RemovalView
   | SeatView
   | "project"
@@ -231,6 +260,7 @@ type StagesProps = ProjectHomeProps & { readonly view: View };
 /** The app as it runs: its menu at the left, the project page or a Stage's place page beside it. */
 function StagesInApp({ view, ...home }: StagesProps) {
   if (isRemoval(view)) return <StageRemovalAt at={view} />;
+  if (isHidden(view)) return <HiddenPlacesAt view={view} />;
   if (isSeat(view)) return <StageSeatAt view={view} />;
   return (
     <AppSidebarLayout>
@@ -270,6 +300,8 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     "first-held-rename": at("first-held-rename", projectHomeFixtures["names-mate"]),
     "first-held-delete": at("first-held-delete", projectHomeFixtures["names-mate"]),
     "first-failed": at("first-failed", projectHomeFixtures["names-mate"]),
+    hidden: at("hidden", projectHomeFixtures["names-mate"]),
+    hiddenFailed: at("hiddenFailed", projectHomeFixtures["names-mate"]),
     add: at("add", projectHomeFixtures["names-mate"]),
     "add-next": at("add-next", projectHomeStages),
     "add-branch": at("add-branch", projectHomeStages),

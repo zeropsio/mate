@@ -22,6 +22,11 @@ export default {
       shows: "known",
     },
     {
+      id: "day-read-ask",
+      label: "Kim asks to read Production in Bakery",
+      shows: "known",
+    },
+    {
       id: "day-asked",
       label:
         "Everything people and Mates want of you: your failed release, a crewmate's question, a task for your stopped Mate, a release and a merge asked by name",

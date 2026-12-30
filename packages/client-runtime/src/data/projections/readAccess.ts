@@ -1,5 +1,8 @@
-/** The organization's open read access requests as a screen reads them. */
-import type { ReadAccessRequestRow } from "@t3tools/contracts";
+/**
+ * The organization's read access requests as a screen reads them. An older HQ names no answers:
+ * none are said then.
+ */
+import type { ReadAccessRequests } from "@t3tools/contracts";
 import {
   readAccessId,
   readAccessLink,
@@ -11,7 +14,7 @@ import { sameValue } from "./equal.ts";
 
 export type ReadAccessRead =
   | { readonly state: "unread" | "reading" | "withheld" }
-  | { readonly state: "known"; readonly requests: ReadonlyArray<ReadAccessRequestRow> }
+  | ({ readonly state: "known" } & Required<ReadAccessRequests>)
   | { readonly state: "failed"; readonly words: string };
 
 export const orgReadAccessRequests: Projection<ReadAccessKey, ReadAccessRead> = {
@@ -23,7 +26,8 @@ export const orgReadAccessRequests: Projection<ReadAccessKey, ReadAccessRead> = 
     const fault = read.fault(readAccessLink(key)) ?? stream.fault;
     if (fact.kind === "withheld" || fault?.outcome === "authoritative-denial")
       return { state: "withheld" };
-    if (fact.kind === "known") return { state: "known", requests: fact.value };
+    if (fact.kind === "known")
+      return { state: "known", requests: fact.value.requests, answered: fact.value.answered ?? [] };
     if (fault !== null) return { state: "failed", words: fault.message };
     return {
       state: stream.phase === "baselining" || stream.phase === "connecting" ? "reading" : "unread",

@@ -23,7 +23,6 @@ export {
 } from "./projections/hqNavigation.ts";
 export { peopleOfMembers } from "./projections/zeropsPeople.ts";
 export {
-  accessAsksOf,
   MENU_LOADING,
   menuMateKeys,
   menuMateVisibilities,

@@ -55,3 +55,22 @@ it("SNX-ACCESS-GRANT: Another project's change holds a read grant but leaves Dec
     expect(buttons.find((button) => button.textContent === "Decline")?.disabled).toBe(decline);
   }
 });
+
+// witness: apps/web/src/components/settingsNext/access/AccessView.tsx | role="status" variant="note" → role="alert" variant="note"
+it("SNX-ACCESS-LATE: An ask another Admin answered first is named above the asks still open, as news and not as a failure; breaks: the row leaves with no word, or the word reads as the open ask's.", () => {
+  const page = document.createElement("div");
+  const late = "Quinn's ask to read Production was already granted";
+  const element = createElement(AccessView, {
+    ...accessRecovery,
+    access: { ...accessRecovery.access, lateAnswers: [{ id: "late", words: late }] },
+  });
+  page.innerHTML = renderToStaticMarkup(
+    stateElement({ ...access, viewFor: () => ({ element, route: undefined }) }, "recovery"),
+  );
+  expect([...page.querySelectorAll('[role="status"]')].map((said) => said.textContent)).toContain(
+    late,
+  );
+  expect(
+    [...page.querySelectorAll('[role="alert"]')].filter((said) => said.textContent.includes(late)),
+  ).toEqual([]);
+});

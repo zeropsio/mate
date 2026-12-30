@@ -41,7 +41,7 @@ import {
   type WaitingOperation,
   type WaitingReleaseAsk,
 } from "~/zerops/waiting.logic";
-import { fixRequest, type NeedsYouAct } from "~/zerops/waitingKinds";
+import { fixRequest, readAccessLocation, type NeedsYouAct } from "~/zerops/waitingKinds";
 
 import { Button } from "../../ui/button";
 import { Failure } from "../../ui/failure";
@@ -142,6 +142,11 @@ export function NeedsYouWait({
         <Button
           aria-expanded={act.press === "open" ? open : undefined}
           aria-label={projectWaitLabel(entry)}
+          disabled={
+            entry.kind === "one" &&
+            entry.item.kind === "read-access" &&
+            readAccessLocation(entry.item) === undefined
+          }
           onClick={(event) => {
             if (act.press === "open") setOpen(!open);
             else go(entry, event.currentTarget);
@@ -484,6 +489,11 @@ function useGoTo(openMate: OpenMateIn, askMate: AskMateIn, handOver: HandOverMat
           { kind: "release", groupId: item.release.groupId, tag: item.release.tag },
           { from },
         );
+      case "read-access": {
+        const location = readAccessLocation(item);
+        if (location !== undefined) void navigate(location);
+        return;
+      }
       case "release-asked":
         return openReview({ kind: "release", groupId: item.asked.groupId }, { from });
       case "work":

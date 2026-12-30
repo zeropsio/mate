@@ -206,11 +206,18 @@ token and draws its progress, its failure and who may continue it only from HQ's
 keys, never from a copy of its own.
 
 - Project Settings reads HQ's Access offers for the organization and each place. The project
-  read carries the person's current Zerops token for that request alone. Each read access request
-  carries its own offers. Git Stage access comes from HQ's read of the attached repositories.
+  read carries the person's current Zerops token for that request alone.
+  Git Stage access comes from HQ's read of the attached repositories.
   A move of the viewer's access refreshes the held reads through the account's existing access
   event. Changes to a person's membership or project grant refresh the affected project offers.
-  See `zeropsio/mate-hq:spec/protocol.md` under Read access requests, S13a and S17a.
+  See `zeropsio/mate-hq:spec/protocol.md` under S13a and S17a.
+- HQ lists open read requests and the answers to the viewer's own requests together.
+  Only open requests carry offers. For a hidden place, an open request takes precedence over the latest answer.
+  A view reads the list when it opens. While a view holds it, a return or a visible wake refreshes it.
+  So does a change to the viewer's access, and every delivery of the organization's waits: HQ sends them to
+  everyone there when an ask is made or answered, and an asker's say the same as before.
+  An ask, a close or a completed grant also refreshes it. A transient failure preserves the last known list.
+  See `zeropsio/mate-hq:spec/protocol.md` under Read access requests.
 
 The menu draws one tree made of HQ's records only (`menuTree`): HQ's applications are its groups,
 their environments, placed projects, Mates and open births their members and, as their presses, the

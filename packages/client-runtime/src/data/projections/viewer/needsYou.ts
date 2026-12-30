@@ -187,6 +187,17 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly since?: string;
     }
   | {
+      readonly kind: "read-access";
+      readonly projectId: string;
+      readonly since?: string;
+      readonly person?: NeedsYouPerson;
+      readonly place?: {
+        readonly appId: string;
+        readonly kind: "stage" | "production";
+        readonly name?: string;
+      };
+    }
+  | {
       /** Somebody asks for voice on the organization's key: its key is their user id. */
       readonly kind: "voice-ask";
       readonly person?: NeedsYouPerson;
@@ -406,12 +417,30 @@ const decodeRule = Schema.decodeUnknownOption(HqWaitRule);
 /** What waits in the organization itself; null for a kind this build does not know. */
 function orgItem(
   read: ProjectionReads,
-  { kind, key, name, project, need, since }: HqWait,
+  { kind, key, name, project, need, since, person: userId }: HqWait,
   people: ReturnType<typeof zeropsPeople>,
 ): NeedsYouItem | null {
   const base = { sourceKey: key, ...(since === undefined ? {} : { since }) };
   if (kind === "installation")
     return { ...base, kind, ...(name === undefined ? {} : { account: name }) };
+  if (kind === "read-access" && project !== undefined) {
+    const person = personOf(people, userId);
+    const item = {
+      ...base,
+      kind,
+      projectId: project,
+      ...(person === undefined ? {} : { person }),
+    } as const;
+    const placement = read.fact("placement", project);
+    if (placement.kind !== "known") return item;
+    const { appId, kind: tier } = placement.value;
+    if (appId == null || (tier !== "stage" && tier !== "production")) return item;
+    const title = placementName(read, project, placement.value.name);
+    return {
+      ...item,
+      place: { appId, kind: tier, ...(title === undefined ? {} : { name: title }) },
+    };
+  }
   // HQ's media waits (media.md): an ask for calls is keyed `calls:<userId>`, a key by its provider.
   if (kind === "media-ask" && key.startsWith("calls:")) {
     const person = personOf(people, key.slice("calls:".length));
@@ -642,7 +671,13 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
     const byMate = new Map<string, Array<NeedsYouItem>>();
     for (const item of items) {
       // Its replaced key asks nothing through the Mate, which works on its new one.
-      if (!("projectId" in item) || item.projectId === null || item.kind === "old-key") continue;
+      if (
+        !("projectId" in item) ||
+        item.projectId === null ||
+        item.kind === "old-key" ||
+        item.kind === "read-access"
+      )
+        continue;
       const waits = byMate.get(item.projectId) ?? [];
       waits.push(item);
       byMate.set(item.projectId, waits);

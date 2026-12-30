@@ -12,6 +12,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { waitingWords, type NeedsYouPerson } from "@t3tools/client-runtime/data";
 import { NEED_WORDS, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { workNeedPhrase, workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
 import { mateTurnRefused } from "@t3tools/client-runtime/data/mateStatus";
 import { voiceAskWords, voiceKeyWords } from "~/zerops/voice/voiceStanding";
@@ -131,6 +132,7 @@ const CONNECTION_ASKS: ReadonlySet<NonNullable<WaitingChange["need"]>> = new Set
 /** Who asked the viewer for it by name; none where a Mate asks, or nobody by name. */
 export function waitAskers(item: WaitingItem): ReadonlyArray<NeedsYouPerson> {
   if (item.kind === "release-asked") return item.asked.by;
+  if (item.kind === "read-access") return item.person === undefined ? [] : [item.person];
   if (item.kind === "voice-ask") return item.people;
   const by =
     item.kind === "work"
@@ -252,7 +254,7 @@ interface WaitKind<Item> {
   /** The Mate it is about; none for a release, a Board's task or what waits in the organization. */
   projectId?(item: Item): string;
   /** The project it is in, where it names one: a release, a change, a Board's task. */
-  groupId?(item: Item): string;
+  groupId?(item: Item): string | undefined;
   /** Where it is, by name: its project, else the Mate it is with, else the organization. */
   place(item: Item): string;
   soon(item: Item): number;
@@ -292,6 +294,20 @@ const answerAct = ({ mate }: WaitingMateItem): NeedsYouAct =>
 const operationWords = ({ what, place }: WaitingOperation): string | undefined =>
   what === undefined || place === undefined ? what : `${what} (${place})`;
 
+/** Where a read ask is answered: its row on its application's Access tab. */
+export function readAccessLocation({ place, sourceKey }: ItemOf<"read-access">) {
+  if (place === undefined) return undefined;
+  return {
+    to: "/group/$groupId/settings",
+    params: { groupId: place.appId },
+    search: { tab: "access" },
+    hash: `read-ask-${sourceKey}`,
+  } as const;
+}
+
+const readAskWords = ({ person, place }: ItemOf<"read-access">) =>
+  `${person?.called ?? "Somebody"} asks to read ${place === undefined ? "a place" : environmentTitle(place.kind, place.name)}`;
+
 /** The one table of what waits: a new kind is one entry here. */
 const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
   release: {
@@ -303,6 +319,13 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
       title: `Release ${release.tag} failed`,
       word: NEED_WORDS.seeWhy,
     }),
+  },
+  "read-access": {
+    groupId: ({ place }) => place?.appId,
+    place: ({ appName }) => appName ?? "your organization",
+    soon: () => SOON.asked,
+    phrase: readAskWords,
+    row: (item) => ({ title: readAskWords(item), word: NEED_WORDS.review }),
   },
   "release-asked": {
     groupId: ({ asked }) => asked.groupId,

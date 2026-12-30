@@ -59,6 +59,15 @@ export const ReadAccessRequestRow = Schema.Struct({
   ...ReadAccessRequest.fields,
   may: Schema.Struct({ grant: Schema.Boolean, decline: Schema.Boolean }),
 });
-export type ReadAccessRequestRow = typeof ReadAccessRequestRow.Type;
 
-export const ReadAccessRequests = Schema.Struct({ requests: Schema.Array(ReadAccessRequestRow) });
+export const ReadAccessAnswer = Schema.Struct({
+  ...ReadAccessRequest.fields,
+  notNow: Schema.Struct({ by: Schema.String, at: Schema.String }),
+});
+export type ReadAccessAnswer = typeof ReadAccessAnswer.Type;
+
+export const ReadAccessRequests = Schema.Struct({
+  requests: Schema.Array(ReadAccessRequestRow),
+  answered: Schema.optionalKey(Schema.Array(ReadAccessAnswer)),
+});
+export type ReadAccessRequests = typeof ReadAccessRequests.Type;

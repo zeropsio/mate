@@ -1,3 +1,6 @@
+import { makeReadAccessRequests } from "./hqReadAccess.ts";
+import { readAccessLink, readAccessScope } from "../families/hqReadAccess.ts";
+import { orgReadAccessRequests } from "../projections/readAccess.ts";
 import type { HqAppTasksRead } from "../../zerops/hq/client.ts";
 import { makeHqApi, type HqApi } from "../../zerops/hq/client.ts";
 import type { PlatformSignals } from "../../zerops/knowledge/signals.ts";
@@ -710,6 +713,122 @@ it("AD-ENTRIES-SEEN: A visible page checks for a silent watcher every five minut
     expect(asked).toBe(3);
   } finally {
     entries.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/readAccess.ts | fact.value.answered ?? [] → []
+it("AD-READASKS: Reopening the list shows my answer and a failed reread keeps it; breaks: I lose the reply when HQ stops answering", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const key = { orgId: "org" };
+  const request = { id: "ask", userId: "me", projectId: "stage", askedAt: "2026-12-01T10:00:00Z" };
+  const answer = { ...request, notNow: { by: "dana", at: "2026-12-02T10:00:00Z" } };
+  let api = hqAnswering(200, { requests: [] });
+  const host = makeReadAccessRequests({
+    store,
+    api: { readAccessRequests: (signal) => api.readAccessRequests(signal) },
+  });
+  const release = host.demand(key);
+  const read = () => readsOfState(store.state()).derived(orgReadAccessRequests, key);
+  try {
+    await settled(store, readAccessLink(key));
+    api = hqAnswering(200, { requests: [], answered: [answer] });
+    host.opened(key);
+    await settled(store, readAccessScope(key));
+    expect(read()).toEqual({ state: "known", requests: [], answered: [answer] });
+    api = hqAnswering(503, {});
+    host.accessChanged();
+    await new Promise<void>((resolve) => {
+      const stop = store.subscribe(() => {
+        if (streamOf(store.state(), readAccessScope(key)).phase !== "stale") return;
+        stop();
+        resolve();
+      });
+    });
+    expect(read()).toEqual({ state: "known", requests: [], answered: [answer] });
+  } finally {
+    release();
+    host.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/store.ts | held.get(key)?.revision !== last.revision → held.get(key)?.content !== last.content
+it("AD-READASKSPUSH: The asker's open page reads its list again at each delivery of the organization's waits, though to them the waits stay empty; breaks: a page left open goes on saying asked after an Admin said not now", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const key = { orgId: "org" };
+  let asked = 0;
+  const api = hqAnswering(200, { requests: [] });
+  const host = makeReadAccessRequests({
+    store,
+    api: {
+      readAccessRequests: (signal) => {
+        asked++;
+        return api.readAccessRequests(signal);
+      },
+    },
+  });
+  const waits = (revision: string) =>
+    store.dispatch({
+      kind: "rows",
+      scope: "hq:org:hq-org-waits",
+      generation: 0,
+      via: "hq-stream",
+      method: "push",
+      rows: [
+        {
+          family: "hqOrgWaits",
+          id: "org",
+          value: { rows: [] } as never,
+          revision: { kind: "hq", incarnation: "i", revision } as never,
+        },
+      ],
+    });
+  const release = host.demand(key);
+  const stop = host.follow(key);
+  try {
+    await settled(store, readAccessScope(key));
+    waits("1");
+    expect(asked).toBe(1);
+    waits("2");
+    await settled(store, readAccessScope(key));
+    expect(asked).toBe(2);
+    stop();
+    waits("3");
+    await settled(store, readAccessScope(key));
+    expect(asked).toBe(2);
+  } finally {
+    release();
+    host.close();
+    store.close();
+  }
+});
+
+// witness: packages/contracts/src/wire/hqAccess.ts | answered: Schema.optionalKey(Schema.Array(ReadAccessAnswer)) → answered: Schema.Array(ReadAccessAnswer)
+it("AD-READASKSOLD: An older HQ can list open requests without any answers; breaks: the list fails or claims a reply nobody gave", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const key = { orgId: "org" };
+  const requests = [
+    {
+      id: "ask",
+      userId: "me",
+      projectId: "stage",
+      askedAt: "2026-12-01T10:00:00Z",
+      may: { grant: false, decline: false },
+    },
+  ];
+  const host = makeReadAccessRequests({ store, api: hqAnswering(200, { requests }) });
+  const release = host.demand(key);
+  try {
+    await settled(store, readAccessLink(key));
+    expect(readsOfState(store.state()).derived(orgReadAccessRequests, key)).toEqual({
+      state: "known",
+      requests,
+      answered: [],
+    });
+  } finally {
+    release();
+    host.close();
     store.close();
   }
 });

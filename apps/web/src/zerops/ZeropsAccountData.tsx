@@ -140,6 +140,14 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
   useEffect(() => {
     observation.show(orgId, user ?? undefined);
   }, [observation, orgId, user]);
+  const readAccessRequests = settingsReads?.settingsReadHost(
+    settingsReads.target.api,
+    "readAccessRequests",
+  );
+  useEffect(() => {
+    if (orgId === null || !readAccessRequests) return;
+    return readAccessRequests.follow({ orgId });
+  }, [orgId, readAccessRequests]);
   // The person's access moving in Zerops' own data has HQ read again what it shows them.
   useEffect(
     () =>
@@ -148,18 +156,23 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
         if (settingsReads === null) return;
         const { target, settingsReadHost } = settingsReads;
         settingsReadHost(target.api, "access")?.accessChanged();
-        settingsReadHost(target.api, "readAccessRequests")?.accessChanged();
+        readAccessRequests?.accessChanged();
       }),
-    [observation, registry, settingsReads],
+    [observation, readAccessRequests, registry, settingsReads],
   );
   useEffect(() => () => observation.stop(), [observation]);
   useEffect(() => {
     observation.visibility(browserPlatformSignals.hidden());
     return browserPlatformSignals.listen((signal) => {
       if (signal.type === "visibility") observation.visibility(signal.hidden);
-      if (signal.type === "wake" && signal.visible) observation.resume();
+      if (signal.type === "looked") readAccessRequests?.accessChanged();
+      if (signal.type === "wake" && signal.visible) {
+        observation.resume();
+        if (signal.cause !== "shown" && signal.cause !== "focus")
+          readAccessRequests?.accessChanged();
+      }
     });
-  }, [observation]);
+  }, [observation, readAccessRequests]);
   const value = useMemo(
     () => ({
       data: store.data,

@@ -6,12 +6,23 @@ import type { EnvironmentSlotRow } from "@t3tools/client-runtime/zerops";
 import { costWords } from "../projectAutomation/taskBoard.logic";
 import type { PlaceLine } from "../projects/projectCard.logic";
 
-/** Production's slot, then every stage's — the order the project's card says them in. */
-export function productionFirst(
+/**
+ * Production's slot, then every stage's — the order the project's card says them in. A place
+ * Zerops hides from the reader stands where a missing one of its tier would.
+ */
+export function productionFirst<Hidden extends { readonly kind: "hidden"; readonly tier: string }>(
   slots: ReadonlyArray<EnvironmentSlotRow>,
-): ReadonlyArray<EnvironmentSlotRow> {
+  hidden: ReadonlyArray<Hidden>,
+): ReadonlyArray<EnvironmentSlotRow | Hidden> {
+  const of = (tier: string) => hidden.filter((place) => place.tier === tier);
+  const shown = slots.filter((slot) => slot.kind !== "slot" || of(slot.tier).length === 0);
   const production = (slot: EnvironmentSlotRow) => "tier" in slot && slot.tier === "production";
-  return [...slots.filter(production), ...slots.filter((slot) => !production(slot))];
+  return [
+    ...of("production"),
+    ...shown.filter(production),
+    ...shown.filter((slot) => !production(slot)),
+    ...of("stage"),
+  ];
 }
 
 /** Production's line, then every stage's. */

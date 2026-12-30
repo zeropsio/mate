@@ -11,6 +11,8 @@
  *
  * @module data/projections/place/placeRows
  */
+import type { ReadAccessAnswer } from "@t3tools/contracts";
+import { dayWords } from "@t3tools/shared/dateWords";
 import { stageFollowWords, stageSourceName, type HqStage } from "@t3tools/shared/hqStage";
 
 import type { GroupFlowAddress, GroupFlowStop } from "../../../zerops/groupFlow.ts";
@@ -36,7 +38,8 @@ import { appBeingDeleted } from "../placeOperations.ts";
 import { projectPlacesOf } from "../project/places.ts";
 import { projectFlow } from "../projectFlow.ts";
 import { platformCapabilities } from "../platformCapabilities.ts";
-import { orgReadAccessRequests } from "../readAccess.ts";
+import { zeropsPeople } from "../zeropsPeople.ts";
+import { orgReadAccessRequests, type ReadAccessRead } from "../readAccess.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
 import {
   applicationPlaceRead,
@@ -70,11 +73,11 @@ export interface PlaceRowAddress {
 
 /** The one action a place's row offers, and whether the reader may press it. */
 export interface PlaceRowAction {
-  readonly kind: "askRead" | "askFrontDoor";
+  readonly kind: "askRead" | "askFrontDoor" | "read-asks";
   readonly label: string;
   /**
-   * The reader may press it now. An action HQ does not offer is absent; one the reader asked
-   * already (Read access asked) stands unoffered.
+   * The reader may press it now. An action HQ does not offer is absent, as is one the reader
+   * asked already; the ask is held while HQ's list of their asks is read.
    */
   readonly offered: boolean;
   /** The place's own HQ id, where the action names one (Ask for read access). */
@@ -135,6 +138,8 @@ export interface PlaceRowRead {
   readonly noStage?: true | undefined;
   /** Production that nothing runs yet: a place missing as `noStage` is, drawn as its quiet line. */
   readonly notLive?: true | undefined;
+  /** Zerops hides it from the reader. */
+  readonly hidden?: true | undefined;
 }
 
 /** What a Stage builds from, by name, and whether it is behind that branch's head. */
@@ -177,12 +182,10 @@ const PLACE_ROW_WORDS = {
   outside: "Outside Mate",
   outsideWhy: "Mate puts nothing live here",
   noAccess: "No access",
-  noAccessWhy: "You have no access to it",
   runsMerged: "Runs what is merged",
   noAddress: "No public address yet",
   notReachable: "Address not reachable from outside yet",
   askRead: "Ask for read access",
-  readAsked: "Read access asked",
   pushing: "Pushing",
   pushed: "Pushed",
   pushFailed: "Push failed",
@@ -317,8 +320,9 @@ export interface PlaceRowsFacts {
    * No access (walk of 12-20 on web 1591).
    */
   readonly hiddenRemoving?: ReadonlySet<string> | undefined;
-  /** The places the reader asked to read, by HQ's id (`readAccess`). */
-  readonly asked: ReadonlySet<string>;
+  /** The asks to read a place, and the answers to the reader's own. */
+  readonly readAccess: ReadAccessRead;
+  readonly nameOf: (userId: string) => string | undefined;
   /** The reader's own Mate in the project, which an ask writes to. */
   readonly asker: PlaceAsker;
 }
@@ -539,23 +543,50 @@ function unmarkedSaid(
   }
 }
 
-/** A place the reader cannot reach: it says so, with Ask for read access until asked. */
+/**
+ * A place the reader cannot reach. Their open ask comes before an earlier answer and offers no
+ * press: its line says when they asked and who answers. A list not read offers no ask: they may
+ * have asked already.
+ */
 function hiddenRow(
   id: string,
   kind: "stage" | "production",
-  asked: ReadonlySet<string>,
-  removing: ReadonlySet<string> | undefined,
+  { hiddenRemoving, readAccess, nameOf }: PlaceRowsFacts,
 ): PlaceRowRead {
-  if (removing?.has(id) === true)
-    return { ...emptyRow(id, kind), state: word(PLACE_ROW_WORDS.beingRemoved, "info", true) };
-  return {
-    ...emptyRow(id, kind),
-    state: word(PLACE_ROW_WORDS.noAccess, "neutral"),
-    why: PLACE_ROW_WORDS.noAccessWhy,
-    action: asked.has(id)
-      ? { kind: "askRead", label: PLACE_ROW_WORDS.readAsked, offered: false, environmentId: id }
-      : { kind: "askRead", label: PLACE_ROW_WORDS.askRead, offered: true, environmentId: id },
-  };
+  const empty = { ...emptyRow(id, kind), hidden: true } as const;
+  if (hiddenRemoving?.has(id) === true)
+    return { ...empty, state: word(PLACE_ROW_WORDS.beingRemoved, "info", true) };
+  const row = { ...empty, state: word(PLACE_ROW_WORDS.noAccess, "neutral") };
+  const ask = { kind: "askRead", environmentId: id } as const;
+  const open =
+    readAccess.state === "known"
+      ? readAccess.requests.find((request) => request.projectId === id)
+      : undefined;
+  if (open !== undefined)
+    return {
+      ...row,
+      why: `Asked on ${dayWords(open.askedAt, "day")}, an Owner or Admin answers`,
+    };
+  if (readAccess.state === "failed")
+    return {
+      ...row,
+      cause: readAccess.words,
+      action: { kind: "read-asks", label: "Try again", offered: true },
+    };
+  if (readAccess.state === "known") {
+    let latest: ReadAccessAnswer["notNow"] | undefined;
+    for (const { projectId, notNow } of readAccess.answered)
+      if (projectId === id && (!latest || Date.parse(notNow.at) > Date.parse(latest.at)))
+        latest = notNow;
+    if (latest)
+      return {
+        ...row,
+        why: `${nameOf(latest.by) ?? "An admin"} said not now on ${dayWords(latest.at, "day")}`,
+        action: { ...ask, label: "Ask again", offered: true },
+      };
+  }
+  const offered = readAccess.state === "known" || readAccess.state === "withheld";
+  return { ...row, action: { ...ask, label: PLACE_ROW_WORDS.askRead, offered } };
 }
 
 function emptyRow(id: string, kind: PlaceRowRead["kind"]): PlaceRowRead {
@@ -589,11 +620,11 @@ function emptyRow(id: string, kind: PlaceRowRead["kind"]): PlaceRowRead {
 export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
   // Production's line waits for what its release brought, so the row does not grow when it lands.
   if (!facts.told) return { read: "reading", rows: [], failed: false };
-  // An action HQ does not offer is not drawn; one asked already is drawn as asked.
+  // An action HQ does not offer is not drawn; one asked already is said in its line.
   const hiddenProduction = facts.hidden.find(({ tier }) => tier === "production");
   const production: ReadonlyArray<PlaceRowRead> =
     hiddenProduction !== undefined
-      ? [hiddenRow(hiddenProduction.id, "production", facts.asked, facts.hiddenRemoving)]
+      ? [hiddenRow(hiddenProduction.id, "production", facts)]
       : facts.production.kind === "place"
         ? [placeRow(facts.production.place, "production", facts.asker)]
         : facts.production.kind === "coming"
@@ -626,7 +657,7 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
   const hiddenStages = facts.hidden.filter(({ tier }) => tier === "stage");
   const stages: ReadonlyArray<PlaceRowRead> = [
     ...facts.stages.map((stage) => placeRow(stage, "stage", facts.asker)),
-    ...hiddenStages.map(({ id }) => hiddenRow(id, "stage", facts.asked, facts.hiddenRemoving)),
+    ...hiddenStages.map(({ id }) => hiddenRow(id, "stage", facts)),
   ];
   const rows = [
     ...production,
@@ -678,7 +709,11 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
   const { flow, projectOf, line, stageOf } = applicationPlaceRead(read, key);
   const releases = read.derived(projectFlow, { orgId, appId, hqAddress, viewer });
   const answers = placeAnswersOf(read, app);
-  const requests = read.derived(orgReadAccessRequests, { orgId });
+  const readAccess = read.derived(orgReadAccessRequests, { orgId });
+  const people =
+    readAccess.state === "known" && readAccess.answered.length > 0
+      ? zeropsPeople(read, orgId)
+      : undefined;
   const hidden =
     read.derived(hqNavigation, orgId).structure?.apps.find(({ id }) => id === appId)
       ?.hiddenEnvironments ?? [];
@@ -764,9 +799,8 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
     hiddenRemoving: new Set(
       hidden.flatMap(({ id }) => (projectBeingDeleted(read, id) ? [id] : [])),
     ),
-    asked: new Set(
-      requests.state === "known" ? requests.requests.map(({ projectId }) => projectId) : [],
-    ),
+    readAccess,
+    nameOf: (id) => people?.get(id)?.called,
     asker: key.asker,
   });
 }

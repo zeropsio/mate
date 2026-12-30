@@ -463,20 +463,6 @@ export function menuMateKeys(tree: MenuTree): ReadonlyMap<string, string> {
   return keys;
 }
 
-/**
- * The application's hidden stages and productions its page asks read access to: all HQ names
- * while the person reaches none of its Zerops stages and productions, else none, since Who has
- * access already asks them in context. Mates, placed projects and outside productions reach none.
- */
-export function accessAsksOf(group: MenuGroup): ReadonlyArray<HqHiddenEnvironment> {
-  const reachesOne = group.members.some(
-    (member) => member.kind === "environment" && member.environment.target.kind !== "outside",
-  );
-  return reachesOne ? NO_ASKS : group.hiddenEnvironments;
-}
-
-const NO_ASKS: ReadonlyArray<HqHiddenEnvironment> = [];
-
 /** Open or listed by project HQ places, environments included; any other is absent. */
 export function menuMateVisibilities(tree: MenuTree): ReadonlyMap<string, MateVisibility> {
   return new Map(Object.entries(tree.projectVisibilities));

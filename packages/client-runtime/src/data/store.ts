@@ -18,6 +18,7 @@ import type { DetailDemand } from "./demand.ts";
 import { familySpec } from "./families/index.ts";
 import {
   emptyAccount,
+  factKey,
   type AccountState,
   type Coverage,
   type Fact,
@@ -169,6 +170,11 @@ export interface AccountStore {
    * read is a new object on every call, and a listener that dispatches on one calls itself.
    */
   readonly subscribe: (listener: () => void) => () => void;
+  /**
+   * Hears each delivery of a fact held already, also one that says again what is held, which no
+   * publication carries: for a read whose owner announces its changes by delivering this fact.
+   */
+  readonly delivered: (family: Family, id: string, hear: () => void) => () => void;
   /** Hears a projection's value now and at each change of it: for the runtime, not for UI. */
   readonly follow: <Key, Value>(
     projection: Projection<Key, Value>,
@@ -409,6 +415,7 @@ export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountSt
   let state = emptyAccount;
   const listeners = new Set<() => void>();
   const finalizers = new Set<() => void>();
+  const deliveries = new Set<{ readonly key: FactKey; readonly hear: () => void }>();
   const cells = new Map<ReadKey, Atom.Writable<unknown>>();
   /** The `covering:` cells, answered again when a scope under their prefix changes coverage. */
   const coveringCells = new Set<ReadKey>();
@@ -507,12 +514,19 @@ export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountSt
   const dispatch = (input: AccountInput): ReadonlyArray<RuntimeDirective> => {
     if (closed) return [];
     const before = input.kind === "stream" ? streamOf(state, input.key) : null;
+    const { facts } = state;
     const reduction = reduceAccount(state, input);
     state = reduction.state;
     if (input.kind === "stream" && before !== null)
       keepGrace(input.key, before, streamOf(state, input.key), input.now);
     if (gathered === null) publish(reduction.changed);
     else for (const key of reduction.changed) gathered.add(key);
+    const { facts: held } = reduction.state;
+    if (held !== facts)
+      for (const { key, hear } of [...deliveries]) {
+        const last = facts.get(key);
+        if (last !== undefined && held.get(key)?.revision !== last.revision) hear();
+      }
     return reduction.directives;
   };
   const projected = new WeakMap<Projection<never, unknown>, Map<string, Atom.Atom<unknown>>>();
@@ -552,6 +566,11 @@ export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountSt
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    delivered: (family, id, hear) => {
+      const delivery = { key: factKey(family, id), hear };
+      deliveries.add(delivery);
+      return () => void deliveries.delete(delivery);
+    },
     follow: (projection, key, hear) =>
       registry.subscribe(project(projection, key), hear, { immediate: true }),
     onClose: (listener) => {
@@ -569,6 +588,7 @@ export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountSt
       for (const finalizer of finalizers) finalizer();
       finalizers.clear();
       listeners.clear();
+      deliveries.clear();
     },
   };
 }

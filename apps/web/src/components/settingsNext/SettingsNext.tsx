@@ -73,7 +73,7 @@ function ProjectSettings({
   );
   const accessChanges = useAccessChanges();
   const requests = useReadAccessRequests(
-    tab === "access" || tab === "overview",
+    tab === "access" || tab === "overview" ? JSON.stringify([groupId, tab]) : false,
     accessChanges.changes,
   );
   const connectReturned = useConnectReturn(groupId, search);
@@ -89,6 +89,7 @@ function ProjectSettings({
           connectReturned={connectReturned}
           groupId={groupId}
           key={connectReturned?.key}
+          requests={requests}
         />
       ) : null}
       {tab === "places" ? (

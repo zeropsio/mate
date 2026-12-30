@@ -27,13 +27,10 @@ import { membershipInputs } from "../__fixtures__/membership.ts";
 import { appEnvironments } from "./appEnvironments.ts";
 import { projectMatesOf } from "./mate/projectMates.ts";
 import {
-  accessAsksOf,
   MENU_LOADING,
   menuMateVisibilities,
   menuPlacedProjectIds,
   menuTree,
-  type MenuEnvironment,
-  type MenuGroup,
   type MenuMember,
 } from "./menuTree.ts";
 
@@ -736,69 +733,6 @@ it("PJ174: An organization with only empty applications starts at first run even
       platform: tree.platform.map((project) => project.id),
     }).toEqual({ name, state: "known", contents, groups, platform: ["platform-project"] });
   }
-});
-
-// witness: packages/client-runtime/src/data/projections/menuTree.ts | member.environment.target.kind !== "outside" → true
-it("PJ125: An application whose stages and productions the person reaches none of asks read access for each one HQ names hidden, and one with a reachable stage or production, or none hidden, asks none; breaks: a person who sees nothing of an application finds no way to ask from its page, or a person with a stage is asked again on top of Who has access", () => {
-  const h1 = { id: "p-hidden-prod", tier: "production" } as const;
-  const h2 = { id: "p-hidden-stage", tier: "stage" } as const;
-  const member = (environment: MenuEnvironment["environment"]): MenuEnvironment => ({
-    kind: "environment",
-    key: environment.id,
-    environment,
-    projectId: environment.target.kind === "zerops" ? environment.target.projectId : null,
-    placement: null,
-  });
-  const mate: MenuMember = {
-    kind: "mate",
-    key: "p-mate",
-    projectId: "p-mate",
-    bornAt: "2026-10-01T00:00:00.000Z",
-    birth: null,
-    intent: undefined,
-    placement: null,
-    name: "Mate",
-    automated: false,
-    visibility: "open",
-  };
-  const outside = member({
-    id: HqEnvironmentId.make("env-outside"),
-    tier: "production",
-    name: "production",
-    target: { kind: "outside", address: null, setBy: "u1", setAt: "2026-10-01T00:00:00.000Z" },
-  });
-  const stage = member({
-    id: HqEnvironmentId.make("env-stage"),
-    target: { kind: "zerops", projectId: ProjectId.make("p-stage") },
-    tier: "stage",
-    name: "stage",
-    sources: [],
-    order: 1,
-    keyHeld: false,
-    keyInvalid: false,
-    jobs: [],
-    release: null,
-    birth: null,
-  });
-  const group = (
-    members: ReadonlyArray<MenuMember>,
-    hiddenEnvironments: MenuGroup["hiddenEnvironments"],
-  ): MenuGroup => ({
-    id: "shop",
-    name: "shop",
-    createdAt: "2026-10-01T00:00:00.000Z",
-    hiddenEnvironments,
-    members,
-  });
-  expect(
-    [
-      group([], [h1, h2]),
-      group([mate], [h1]),
-      group([outside], [h1]),
-      group([stage], [h2]),
-      group([], []),
-    ].map(accessAsksOf),
-  ).toEqual([[h1, h2], [h1], [h1], [], []]);
 });
 
 // witness: packages/client-runtime/src/zerops/mateAccess.ts | entry === undefined ? "unknown" : mateConversationOffers(entry).read ? "open" : "listed"; → entry === undefined ? "unknown" : "open";

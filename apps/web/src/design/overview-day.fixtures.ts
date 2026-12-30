@@ -684,7 +684,15 @@ export function overviewDay(
   ]);
   const evidence = projectEvidence({
     apps,
-    placements,
+    placements: [
+      ...placements,
+      ...projects.flatMap(({ id }) => {
+        const projectId = `${id}-production`;
+        return orgWaits.some((wait) => wait.kind === "read-access" && wait.project === projectId)
+          ? [{ projectId, appId: id, kind: "production" as const }]
+          : [];
+      }),
+    ],
     projects: zerops,
     services: [
       ...services,
@@ -1074,6 +1082,15 @@ export function replyDay(refusal: string | null): EvidenceFixture<OverviewProps>
     },
   };
 }
+
+export const READ_ASK: HqWait = {
+  kind: "read-access",
+  need: "answer",
+  key: "bakery-read",
+  project: "bakery-production",
+  person: "studio-kim",
+  since: minutesAgo(5),
+};
 
 /** What waits in the organization itself: a GitHub account to accept, a model provider's refused key. */
 export const ORGANIZATION_WAITS: ReadonlyArray<HqWait> = [

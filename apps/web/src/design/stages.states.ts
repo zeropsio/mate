@@ -19,6 +19,8 @@ export default {
     },
     { id: "first-held-delete", label: "No Stage yet while the project is deleted" },
     { id: "first-failed", label: "Stage's first deploy failed: why, whole" },
+    { id: "hidden", label: "No access to either: Dana said not now, the ask for Stage waits" },
+    { id: "hiddenFailed", label: "No access to either, and HQ could not list the asks" },
     { id: "add", label: "Add a Stage, Options open: its name, source and rule" },
     { id: "add-next", label: "A further Stage: its name filled, its details open" },
     { id: "add-branch", label: "Add a Stage from a branch, only manually" },

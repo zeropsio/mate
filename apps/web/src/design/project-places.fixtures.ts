@@ -62,7 +62,34 @@ const rows = (...placeRows: ReadonlyArray<PlaceRowRead>): PlaceRowsRead => ({
 const REFUSED =
   'Get "http://127.0.0.1:3000/": dial tcp 127.0.0.1:3000: connect: connection refused';
 
+/** A place Zerops hides from the reader. */
+const hidden = (kind: "stage" | "production", fields: Partial<PlaceRowRead>) =>
+  row({
+    id: `bakery-${kind}`,
+    kind,
+    name: kind === "stage" ? "Stage" : "Production",
+    state: { word: "No access", tone: "neutral", moving: false },
+    ...fields,
+  });
+const ASKS_FAILED = {
+  cause: "HQ did not answer",
+  action: { kind: "read-asks", label: "Try again", offered: true },
+} as const;
+
 export const placeRowsFixtures = {
+  hidden: rows(
+    hidden("production", {
+      why: "Dana said not now on Dec 30",
+      action: {
+        kind: "askRead",
+        environmentId: "bakery-production",
+        label: "Ask again",
+        offered: true,
+      },
+    }),
+    hidden("stage", { why: "Asked on Dec 30, an Owner or Admin answers" }),
+  ),
+  hiddenFailed: rows(hidden("production", ASKS_FAILED), hidden("stage", ASKS_FAILED)),
   shopdoor: rows(
     row({
       id: "shopdoor-production",
@@ -177,7 +204,6 @@ export const placeRowsFixtures = {
       kind: "production",
       name: "Production",
       state: { word: "No access", tone: "neutral", moving: false },
-      why: "You have no access to it",
       action: {
         kind: "askRead",
         label: "Ask for read access",

@@ -77,7 +77,7 @@ export function AccessView({
   readonly grantActions?: GrantActions | undefined;
   readonly requestActions?: RequestActions | undefined;
 }) {
-  const { people, requests } = access;
+  const { people, requests, lateAnswers } = access;
   const recovery = access.canRecover ? grantActions : undefined;
   return (
     <PageBody data-part="project-access">
@@ -94,8 +94,8 @@ export function AccessView({
           />
         </Section>
       )}
-      {requests.length > 0 && requestActions ? (
-        <AccessRequests actions={requestActions} requests={requests} />
+      {(lateAnswers.length > 0 || requests.length > 0) && requestActions ? (
+        <AccessRequests actions={requestActions} late={lateAnswers} requests={requests} />
       ) : null}
       {people.kind === "reading" ? (
         // About two lines of chips: what most projects' people take.
@@ -127,60 +127,71 @@ export function AccessView({
 
 function AccessRequests({
   requests,
+  late,
   actions,
 }: {
   readonly requests: ProjectAccessRead["requests"];
+  readonly late: ProjectAccessRead["lateAnswers"];
   readonly actions: RequestActions;
 }) {
   return (
-    <Section count={requests.length} title="Asks for access">
-      <PageRows>
-        {requests.map(({ request, person, place, canGrant, canDecline, grantHeld, granting }) => {
-          const name = person?.name ?? "Someone";
-          const sending = actions.busy.has(request.id);
-          const trouble = actions.troubles[request.id];
-          return (
-            <PageRow
-              end={
-                canDecline || canGrant ? (
-                  <span className="flex items-center gap-1.5">
-                    {canDecline ? (
-                      <Button
-                        disabled={granting || sending}
-                        onClick={() => actions.decline(request)}
-                        size="sm"
-                        variant="ghost"
-                      >
-                        Decline
-                      </Button>
-                    ) : null}
-                    {canGrant ? (
-                      <Button
-                        disabled={grantHeld || sending}
-                        onClick={() => actions.grant(request)}
-                        size="sm"
-                        variant="secondary"
-                      >
-                        Let them read
-                      </Button>
-                    ) : null}
-                  </span>
-                ) : undefined
-              }
-              key={request.id}
-              lead={<PersonAvatar name={name} picture={person?.avatarUrl} size={32} />}
-              line={
-                trouble === undefined ? (
-                  `Asks to read ${place ?? "a place in this project"}`
-                ) : (
-                  <Failure cause={trouble} role="alert" size="line" />
-                )
-              }
-              title={name}
-            />
-          );
-        })}
-      </PageRows>
+    <Section {...(requests.length > 0 ? { count: requests.length } : {})} title="Asks for access">
+      {/* The row that would say it is gone. */}
+      {late.map(({ id, words }) => (
+        <Text key={id} render={<p />} role="status" variant="note">
+          {words}
+        </Text>
+      ))}
+      {requests.length === 0 ? null : (
+        <PageRows>
+          {requests.map(({ request, person, place, canGrant, canDecline, grantHeld, granting }) => {
+            const name = person?.name ?? "Someone";
+            const sending = actions.busy.has(request.id);
+            const trouble = actions.troubles[request.id];
+            return (
+              <div className="scroll-mt-4" id={`read-ask-${request.id}`} key={request.id}>
+                <PageRow
+                  fix={
+                    canDecline || canGrant ? (
+                      <span className="flex items-center gap-1.5">
+                        {canDecline ? (
+                          <Button
+                            disabled={granting || sending}
+                            onClick={() => actions.decline(request)}
+                            size="sm"
+                            variant="ghost"
+                          >
+                            Decline
+                          </Button>
+                        ) : null}
+                        {canGrant ? (
+                          <Button
+                            disabled={grantHeld || sending}
+                            onClick={() => actions.grant(request)}
+                            size="sm"
+                            variant="secondary"
+                          >
+                            Let them read
+                          </Button>
+                        ) : null}
+                      </span>
+                    ) : undefined
+                  }
+                  lead={<PersonAvatar name={name} picture={person?.avatarUrl} size={32} />}
+                  line={
+                    trouble === undefined ? (
+                      `Asks to read ${place ?? "a place in this project"}`
+                    ) : (
+                      <Failure cause={trouble} role="alert" size="line" />
+                    )
+                  }
+                  title={name}
+                />
+              </div>
+            );
+          })}
+        </PageRows>
+      )}
     </Section>
   );
 }

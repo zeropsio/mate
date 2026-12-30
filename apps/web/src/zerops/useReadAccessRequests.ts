@@ -1,8 +1,9 @@
 /**
- * The organization's open read access requests, read while `shown`. A
- * person asks for read access to an environment Zerops does not show them; an Admin grants it — one
- * access change HQ runs (`start-access-changes`, `readAccess`), which gives `READ_ONLY` on that one
- * project unless the person reaches it already and then deletes the request — or declines it.
+ * The organization's open read access requests and the answers to the viewer's own, read while
+ * `shown`. A person asks for read access to an environment Zerops does not show them; an Admin
+ * grants it — one access change HQ runs (`start-access-changes`, `readAccess`), which gives
+ * `READ_ONLY` on that one project unless the person reaches it already and then deletes the
+ * request — or declines it, which HQ keeps as the asker's answer.
  */
 import {
   NO_ACCESS_OPERATIONS,
@@ -26,7 +27,8 @@ import { writeTrouble } from "./zeropsWrite";
 const UNREAD = Atom.make<ReadAccessRead>({ state: "unread" });
 
 export function useReadAccessRequests(
-  shown: boolean,
+  /** Names the view that shows them, false for none: another view reads the list again. */
+  shown: string | false,
   changes: ReadonlyArray<AccessOperationRow> = NO_ACCESS_OPERATIONS,
 ) {
   const store = useAccountStoreForAdapters();
@@ -38,7 +40,10 @@ export function useReadAccessRequests(
     store === null || key === null ? UNREAD : store.data.project(orgReadAccessRequests, key),
   );
   useEffect(() => {
-    if (shown && host !== null && key !== null) return host.demand(key);
+    if (!shown || host === null || key === null) return;
+    const release = host.demand(key);
+    host.opened(key);
+    return release;
   }, [host, key, shown]);
 
   // HQ closes the request when its grant finishes, including a grant continued from another page.
@@ -62,6 +67,8 @@ export function useReadAccessRequests(
   /** Projects and requests being written now, and what a refusal said, by the same key. */
   const [busy, setBusy] = useState<ReadonlyMap<string, string | undefined>>(() => new Map());
   const [troubles, setTroubles] = useState<Readonly<Record<string, string>>>({});
+  /** The requests granted or declined from here. */
+  const [answered, setAnswered] = useState<ReadonlyMap<string, ReadAccessRequest>>(() => new Map());
 
   /**
    * One write; the list is read again after, and `at` stays busy until that read lands, so nothing
@@ -107,6 +114,11 @@ export function useReadAccessRequests(
     busy: useMemo(() => new Set(busy.keys()), [busy]),
     sending: useMemo(() => [...busy.values()].filter((id) => id !== undefined), [busy]),
     troubles,
+    /** The requests answered from here whose answer was refused. */
+    refused: useMemo(
+      () => [...answered.values()].filter(({ id }) => troubles[id] !== undefined),
+      [answered, troubles],
+    ),
     available,
     retry: () => {
       if (host !== null && key !== null) void host.again(key);
@@ -119,21 +131,23 @@ export function useReadAccessRequests(
      * where they reach it already, and the request ends with it.
      */
     grant: (request: ReadAccessRequest) => {
-      if (key !== null)
-        run(
-          request.id,
-          accessChangePress(key.orgId, [{ kind: "readAccess", requestId: request.id }]),
-          request.userId,
-        );
+      if (key === null) return;
+      setAnswered((held) => new Map(held).set(request.id, request));
+      run(
+        request.id,
+        accessChangePress(key.orgId, [{ kind: "readAccess", requestId: request.id }]),
+        request.userId,
+      );
     },
     decline: (request: ReadAccessRequest) => {
-      if (key !== null)
-        run(request.id, {
-          kind: "close-read-access",
-          orgId: key.orgId,
-          id: request.id,
-          outcome: "declined",
-        });
+      if (key === null) return;
+      setAnswered((held) => new Map(held).set(request.id, request));
+      run(request.id, {
+        kind: "close-read-access",
+        orgId: key.orgId,
+        id: request.id,
+        outcome: "declined",
+      });
     },
   };
 }

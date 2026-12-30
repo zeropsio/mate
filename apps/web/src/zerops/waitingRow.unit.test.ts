@@ -3,8 +3,21 @@ import type { NeedsYouItem } from "@t3tools/client-runtime/data";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { isOrgWait, needsYouEntries, needsYouList, projectWaitLabel } from "~/zerops/waiting.logic";
-import { needsYouRow, waitingAct, waitingPhrase } from "~/zerops/waitingKinds";
+import {
+  isOrgWait,
+  needsYouIn,
+  needsYouEntries,
+  needsYouList,
+  projectWaitLabel,
+} from "~/zerops/waiting.logic";
+import {
+  needsYouRow,
+  readAccessLocation,
+  waitAskers,
+  waitingProjectId,
+  waitingAct,
+  waitingPhrase,
+} from "~/zerops/waitingKinds";
 import { useCrewViewAskStore } from "~/zerops/crew/crewTab";
 import { openCrewWait } from "~/zerops/waitingOpens";
 import { sharedAccountsOf, waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
@@ -393,11 +406,11 @@ it("CDS-WAITCREW: A question, a finished piece and a stopped row of a Mate's sec
     name: "Builder",
     crewId: "second",
   } as const;
-  const items: ReadonlyArray<NeedsYouItem> = [
+  const items = [
     { ...wait, need: "chat", turnId: undefined },
     { ...wait, need: "ready" },
     { ...wait, need: "attention", code: "stalled" },
-  ];
+  ] satisfies ReadonlyArray<NeedsYouItem>;
   for (const item of items) {
     const row = waitingRowOf(item, facts);
     if (row?.kind !== "crew") throw new Error(`no crew row for ${JSON.stringify(item)}`);
@@ -437,4 +450,50 @@ it("CDS-SERVICES: A service wait names the Mate in the menu and offers both answ
     },
   });
   expect(waitingPhrase(row)).toBe("Create cache and db for Juno?");
+});
+
+// witness: apps/web/src/zerops/waitingKinds.ts | hash: `read-ask-${sourceKey}` → hash: `access-${place.appId}`
+it("CDS-READASK: Each read ask opens its own row on its application's Access tab and waits on the organization card until then; breaks: an Admin reviews the wrong place", () => {
+  const person = { called: "Kim", avatarUrl: null };
+  const ask = { kind: "read-access", person, since } as const;
+  const stage = { ...ask, sourceKey: "one", projectId: "qa" };
+  const rows = [
+    waitingRowOf({ ...stage, place: { appId: "tea", kind: "stage", name: "Tasting" } }, facts),
+    waitingRowOf(
+      {
+        ...ask,
+        sourceKey: "two",
+        projectId: "live",
+        place: { appId: "coffee", kind: "production" },
+      },
+      facts,
+    ),
+  ];
+  const entries = needsYouEntries(needsYouList(rows));
+  expect(entries.map(isOrgWait)).toEqual([false, false]);
+  for (const [groupId, title, hash] of [
+    ["tea", "Kim asks to read Tasting", "read-ask-one"],
+    ["coffee", "Kim asks to read Production", "read-ask-two"],
+  ] as const) {
+    const card = needsYouIn(entries, groupId, new Set());
+    expect(card).toHaveLength(1);
+    const [entry] = card;
+    if (entry?.kind !== "one" || entry.item.kind !== "read-access")
+      throw new Error("Missing read ask");
+    expect(entry.row.title).toBe(title);
+    expect(waitAskers(entry.item)).toEqual([person]);
+    expect(waitingProjectId(entry.item)).toBeUndefined();
+    expect(readAccessLocation(entry.item)).toEqual({
+      to: "/group/$groupId/settings",
+      params: { groupId },
+      search: { tab: "access" },
+      hash,
+    });
+  }
+  const unknown = waitingRowOf({ kind: "read-access", sourceKey: "one", projectId: "qa" }, facts);
+  if (unknown.kind !== "read-access") throw new Error("Missing read ask");
+  expect(unknown.key).toBe(rows[0]?.key);
+  expect(needsYouRow(unknown).title).toBe("Somebody asks to read a place");
+  expect(needsYouEntries(needsYouList([unknown])).map(isOrgWait)).toEqual([true]);
+  expect(readAccessLocation(unknown)).toBeUndefined();
 });

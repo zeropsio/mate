@@ -60,7 +60,7 @@ export const owner: ProjectAccessFacts = {
     viewerUserId: "ada",
     viewer: { membershipId: "ada", roleCode: "OWNER" },
   },
-  requests: { state: "known", requests: [] },
+  requests: { state: "known", answered: [], requests: [] },
   changes: [],
 };
 
@@ -123,7 +123,7 @@ const sara = {
 export const harbor: ProjectAccessFacts = {
   ...owner,
   appId: "harbor",
-  requests: { state: "known", requests: [quinn, sara] },
+  requests: { state: "known", answered: [], requests: [quinn, sara] },
   people: {
     ...owner.people,
     projects: [

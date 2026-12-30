@@ -27,7 +27,6 @@ import {
   type HqNewProjectKind,
   type KeptGitAnswer,
   type MatePersona,
-  type ReadAccessRequestRow,
   type VoiceLanguage,
 } from "@t3tools/contracts";
 import { HqRemoteRefusal } from "@t3tools/shared/hqGitTargets";
@@ -1625,10 +1624,8 @@ export interface HqApi {
     stageId: string,
     signal?: AbortSignal,
   ) => Promise<HqGitStageAccess>;
-  /** The organization's open read access requests: every one to an Admin or Owner, else their own. */
-  readonly readAccessRequests: (
-    signal?: AbortSignal,
-  ) => Promise<ReadonlyArray<ReadAccessRequestRow>>;
+  /** The open requests the reader sees and the answers to their own. */
+  readonly readAccessRequests: (signal?: AbortSignal) => Promise<ReadAccessRequests>;
   /** Asks for read access to an environment; asking again answers the request still open. */
   readonly askReadAccess: (projectId: string) => Promise<ReadAccessRequest>;
   /** An Admin or Owner closes an open request; HQ writes nothing at Zerops. */
@@ -4296,12 +4293,10 @@ export function makeHqApi(input: {
         ),
       ),
     readAccessRequests: async (signal) =>
-      (
-        await decoded(
-          ReadAccessRequests,
-          "read access requests",
-        )(await authorized("/api/read-access-requests", detailReadInit(signal)))
-      ).requests,
+      decoded(
+        ReadAccessRequests,
+        "read access requests",
+      )(await authorized("/api/read-access-requests", detailReadInit(signal))),
     askReadAccess: async (projectId) =>
       decoded(
         ReadAccessRequest,

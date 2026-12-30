@@ -75,7 +75,10 @@ it("PJ336: Access offers to grant a read request exactly where HQ offers grant o
     ...request,
     may: { grant: index === 0, decline: false },
   }));
-  const access = projectAccessOf({ ...harbor, requests: { state: "known", requests } }, presses);
+  const access = projectAccessOf(
+    { ...harbor, requests: { state: "known", answered: [], requests } },
+    presses,
+  );
   expect(
     access.requests.filter(({ canGrant }) => canGrant).map(({ request }) => request.id),
   ).toEqual(["request-quinn"]);
@@ -87,7 +90,10 @@ it("PJ337: Access offers to decline a read request exactly where HQ offers decli
     ...request,
     may: { grant: false, decline: index === 1 },
   }));
-  const access = projectAccessOf({ ...harbor, requests: { state: "known", requests } }, presses);
+  const access = projectAccessOf(
+    { ...harbor, requests: { state: "known", answered: [], requests } },
+    presses,
+  );
   expect(
     access.requests.filter(({ canDecline }) => canDecline).map(({ request }) => request.id),
   ).toEqual(["request-sara"]);
@@ -110,7 +116,7 @@ it("PJ340: Access waits for the request read and the people together, so a reque
     },
     { facts: harbor, people: true, requests: ["request-quinn", "request-sara"] },
     {
-      facts: { ...harbor, requests: { state: "known", requests: [] } },
+      facts: { ...harbor, requests: { state: "known", answered: [], requests: [] } },
       people: true,
       requests: [],
     },
@@ -207,4 +213,29 @@ it("PJ-HIDDEN: A place Zerops does not show the reader says so in its own sectio
   if (access.people.kind !== "ready") throw new Error("Harbor's people are read");
   const kept = access.people.places.find(({ projectId }) => projectId === "kept");
   expect(kept?.view.kind).toBe("unreadable");
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectAccess.ts | granted ? "granted" : "answered" → "answered"
+it("PJ-ACCESS-LATE: An answer refused after another Admin's names the ask it was for once that ask has left the list, and says granted only where its asker now reads the place; breaks: the Admin takes it for another ask, or for their own grant", () => {
+  const [quinn] = openRequests();
+  if (quinn === undefined) throw new Error("Harbor has an open request");
+  const kofi = { ...quinn, id: "request-kofi", userId: "kofi" };
+  const late = (
+    refused: ProjectAccessFacts["refused"],
+    requests: ProjectAccessFacts["requests"] = { state: "known", requests: [], answered: [] },
+  ) =>
+    projectAccessOf({ ...harbor, requests, ...(refused && { refused }) }, presses).lateAnswers.map(
+      ({ words }) => words,
+    );
+  expect(late([kofi, quinn])).toEqual([
+    "Kofi Mensah's ask to read Production was already granted",
+    "Quinn Murphy's ask to read Production was already answered",
+  ]);
+  expect(late([{ ...quinn, userId: "gone" }])).toEqual([
+    "Someone's ask to read Production was already answered",
+  ]);
+  expect(late([{ ...quinn, projectId: "elsewhere" }])).toEqual([]);
+  expect(late([quinn], harborRequests)).toEqual([]);
+  expect(late([quinn], { state: "failed", words: "HQ did not answer" })).toEqual([]);
+  expect(late(undefined)).toEqual([]);
 });
