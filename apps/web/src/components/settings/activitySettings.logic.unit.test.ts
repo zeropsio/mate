@@ -3,9 +3,11 @@ import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import {
+  activityFace,
   activityFeed,
   activityReferenceLabel,
   activitySearch,
+  activityWho,
   type ActivityNames,
 } from "./activitySettings.logic";
 
@@ -69,6 +71,23 @@ it("TI-ACTIVITY-ACTS: What people do with Mates, projects and each other reads a
   expect(said({ action: "proposal_approved", subjectLabel: "service.stop" })[0]).toBe(
     "Nina approved stopping a service",
   );
+});
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | names.peopleStatus === "loading" → names.peopleStatus === "ready"
+it("TI-ACTIVITY-NAME: Activity keeps a known name during a refresh and shows a placeholder while a name loads; breaks: a member briefly appears as A person", () => {
+  const actor = { kind: "person", userId: "member" } as const;
+  for (const [peopleStatus, name, expected] of [
+    ["loading", undefined, "…"],
+    ["loading", "Member", "Member"],
+    ["ready", "Member", "Member"],
+    ["ready", undefined, "A person"],
+    ["failed", undefined, "A person"],
+    ["failed", "Member", "Member"],
+  ] as const) {
+    const lookup = { ...names, peopleStatus, person: () => name };
+    expect(activityWho(actor, lookup)).toBe(expected);
+    expect(activityFace(actor, lookup)).toMatchObject({ name: expected });
+  }
 });
 
 // witness: apps/web/src/components/settings/activitySettings.logic.ts | now ? `into ${now}` : → now ? now :

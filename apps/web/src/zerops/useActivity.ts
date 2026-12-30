@@ -56,7 +56,7 @@ export function useActivityNames() {
   const orgId = useAccountOrgId();
   const clientId = useZeropsSessionOptional()?.activeOrganization?.id ?? null;
   useDetailDemand("organizationMembers", undefined, clientId);
-  const { members } = useProjection(
+  const { members, status } = useProjection(
     organizationMembers,
     orgId === null || clientId === null ? null : { orgId, clientId },
     UNREAD_MEMBERS,
@@ -73,6 +73,7 @@ export function useActivityNames() {
     const people = peopleOfMembers(members);
     const named = new Map(projects.map((project) => [project.id, project.name]));
     return {
+      peopleStatus: status,
       person: (id: string) => people.get(id)?.called,
       picture: (id: string) => people.get(id)?.avatarUrl,
       mate: (id: string) => mates[id]?.name,
@@ -85,7 +86,7 @@ export function useActivityNames() {
       listedByHq:
         placementsCurrent && placements !== null ? (id: string) => placements.has(id) : null,
     };
-  }, [members, projects, mates, application, placements, placementsCurrent]);
+  }, [members, status, projects, mates, application, placements, placementsCurrent]);
 }
 
 /** Whose activity a screen shows: what people did, or everything. */

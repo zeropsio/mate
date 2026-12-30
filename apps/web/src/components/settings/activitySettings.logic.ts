@@ -2,7 +2,7 @@
  * Activity in a person's words, by day: the same thing done to many Mates at one time is one entry
  * that holds them.
  */
-import type { ActivityPageRead } from "@t3tools/client-runtime/data";
+import type { ActivityPageRead, MembersRead } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { HqActivityActor, HqActivityEntry } from "@t3tools/shared/hqActivity";
 import { FOLLOW_VALUE_WORDS } from "@t3tools/shared/hqFollow";
@@ -16,6 +16,7 @@ import { PRESET_WORDS } from "./teamMember.logic";
 import { ROLE_CODE_WORDS } from "./teamSettings.logic";
 
 export interface ActivityNames {
+  readonly peopleStatus?: MembersRead["status"];
   /** A person's name by their Zerops user id. */
   readonly person: (userId: string) => string | undefined;
   /** The name HQ gives a Mate, by its project id. */
@@ -532,10 +533,14 @@ function mateSaid(entry: HqActivityEntry, names: ActivityNames): string {
   return now ?? entry.subjectLabel ?? "a Mate";
 }
 
+function personSaid(names: ActivityNames, id: string, fallback: string): string {
+  return names.person(id) ?? (names.peopleStatus === "loading" ? "…" : fallback);
+}
+
 /** The person an act was done to; `null` where HQ names nobody. */
 function aboutSaid(entry: HqActivityEntry, names: ActivityNames): string | null {
   const id = entry.aboutUserId ?? null;
-  return id === null ? null : (names.person(id) ?? "a person");
+  return id === null ? null : personSaid(names, id, "a person");
 }
 
 const projectSaid = ({ subjectLabel }: HqActivityEntry): string =>
@@ -578,12 +583,12 @@ function doerSaid(entry: HqActivityEntry, names: ActivityNames): string {
 export function activityWho(actor: HqActivityActor, names: ActivityNames): string {
   switch (actor.kind) {
     case "person":
-      return names.person(actor.userId) ?? "A person";
+      return personSaid(names, actor.userId, "A person");
     case "mate": {
       const mate = activityReferenceLabel(projectReference(names, actor.mateProjectId, "Mate"));
       return actor.forUserId === null
         ? mate
-        : `${mate} for ${names.person(actor.forUserId) ?? "a person"}`;
+        : `${mate} for ${personSaid(names, actor.forUserId, "a person")}`;
     }
     case "github":
       return "GitHub";
@@ -695,7 +700,7 @@ export function activityFace(actor: HqActivityActor, names: ActivityNames): Acti
     case "person":
       return {
         kind: "person",
-        name: names.person(actor.userId) ?? "A person",
+        name: activityWho(actor, names),
         picture: names.picture(actor.userId) ?? null,
       };
     case "mate":
