@@ -52,6 +52,7 @@ import {
   rollbackOnItsWay,
   rollbackReads,
   rollbackServices,
+  rollBackTags,
   rollBackTarget,
   shortCommit,
   type CompareRead,
@@ -156,6 +157,7 @@ import {
   type ValueWriteHeld,
   rollbackEffectsSaid,
   rollbackPlanAsked,
+  rollbackRefusal,
 } from "./releaseSheet.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -1562,16 +1564,19 @@ export function useRollbackSheetData({
   const followed = made ?? following;
   const orgId = useAccountOrgId();
   const live = flow.releases.find(recordedLive)?.tag;
-  const plan = useRollbackPlan(
+  const earlier = flow.releases.find((entry) => entry.tag === tag);
+  const allowed =
+    rollBackTags(flow.releases).includes(tag) && flow.release.rollback.permission?.allowed;
+  const { plan, retry } = useRollbackPlan(
     useMemo(
       () =>
         rollbackPlanAsked({
           rollback: { orgId, appId: flow.groupId, tag, live },
-          allowed: flow.release.rollback.permission?.allowed,
-          pressed: asked !== undefined,
+          allowed,
+          pressed: press.kind === "running" || press.kind === "done",
           followed,
         }),
-      [asked, flow.groupId, flow.release.rollback.permission?.allowed, followed, live, orgId, tag],
+      [allowed, flow.groupId, followed, live, orgId, press, tag],
     ),
   );
   // A roll back is a release: its tags go to GitHub as a release's, pushed again as one.
@@ -1608,7 +1613,6 @@ export function useRollbackSheetData({
   const [held, setHeld] = useState<typeof current | undefined>(undefined);
   const keep = holdReleaseFacts({ held, current, press, outcome });
   if (keep !== held) setHeld(keep);
-  const earlier = flow.releases.find((entry) => entry.tag === tag);
   const { repositories } = flow.release;
   // What leaves and what comes back is what the releases in between recorded they carried; a
   // repository is compared only for a side no release recorded, and only once the person asks.
@@ -1676,7 +1680,10 @@ export function useRollbackSheetData({
     projectId: flow.groupId,
     groupId: flow.groupId,
   });
+  const effects = rollbackEffectsSaid(asked?.plan ?? plan);
+  const keptServices = effects.plan?.leftByHand;
   const rollBack = async () => {
+    if (effects.held || asked !== undefined || followed !== undefined) return;
     setAsked({ runs: flow.release.runs, tag: flow.release.suggestion, plan });
     setPressedAt(new Date().toISOString());
     setPress({ kind: "running" });
@@ -1684,7 +1691,7 @@ export function useRollbackSheetData({
     setPress(
       answer.ok
         ? { kind: "done", deploys: answer.deploys, rollout: answer.rollout }
-        : { kind: "refused", reason: answer.reason, problems: answer.problems },
+        : { kind: "refused", reason: rollbackRefusal(answer), problems: answer.problems },
     );
     if (answer.ok) setMade(answer.tag);
     else {
@@ -1696,7 +1703,8 @@ export function useRollbackSheetData({
     comingBack: listOf("comingBack"),
     fixer: fixer?.name,
     leaving: listOf("leaving"),
-    effects: rollbackEffectsSaid(asked?.plan ?? plan),
+    effects,
+    onRetryPlan: retry,
     live: (keep ?? current).confirmed,
     permission: flow.release.rollback.permission,
     tags: followedTags,
@@ -1717,7 +1725,9 @@ export function useRollbackSheetData({
     },
     outcome,
     press,
-    services: rollbackServices({ entries: earlier?.entries ?? NO_ENTRIES, runs }),
+    services: rollbackServices({ entries: earlier?.entries ?? NO_ENTRIES, runs }).filter(
+      (service) => !keptServices?.includes(service),
+    ),
     steps: rolloutStepsOf(
       flow.environmentInputs.find((entry) => entry.tier === "production")?.release,
       followed,
@@ -1728,10 +1738,11 @@ export function useRollbackSheetData({
     appId: flow.groupId,
     where: (earlier?.entries ?? NO_ENTRIES).map((entry) => {
       const repository = repositories?.get(entry.service);
+      const kept = keptServices?.includes(entry.service);
       return {
         service: entry.service,
-        line: `goes back to ${shortCommit(entry.commit)}`,
-        code: repository === undefined ? undefined : { repository, sha: entry.commit },
+        line: kept ? "keeps the version set by hand" : `goes back to ${shortCommit(entry.commit)}`,
+        code: kept || repository === undefined ? undefined : { repository, sha: entry.commit },
       };
     }),
   };

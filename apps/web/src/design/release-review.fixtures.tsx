@@ -26,6 +26,7 @@ import {
   type ReleaseSheetProject,
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
+import { rollbackEffectsSaid } from "~/zerops/releaseSheet.logic";
 import type {
   ReleasePressState,
   ReleaseProgress,
@@ -217,6 +218,7 @@ function Rollback({
       onClose={noop}
       onOpenChange={noop}
       onRollBack={noop}
+      onRetryPlan={noop}
       outcome={outcome}
       press={press}
       started={
@@ -273,23 +275,30 @@ const DEPLOY_PLAN: ReleasePlan = {
   tags: [],
 };
 /** A roll back that does nothing besides its deploys. */
-const NOTHING_BESIDES = { creates: [], lines: [] };
-/** A roll back to a release whose app ran as one container. */
-const TURNS_BACK = {
-  creates: [],
-  lines: [
-    {
-      key: "containers:app",
-      words: "app: 2 to 4 containers → 1, because it keeps uploads on its own disk.",
-    },
-  ],
-};
-const TURNS_BACK_UNREAD = {
-  creates: [],
-  lines: [
-    { key: "containers", words: "Couldn't read how many containers each service will have." },
-  ],
-};
+const NOTHING_BESIDES = rollbackEffectsSaid({
+  state: "known",
+  plan: { operations: [], containers: [] },
+});
+const TURNS_BACK = rollbackEffectsSaid({
+  state: "known",
+  plan: {
+    operations: [
+      {
+        kind: "settings",
+        service: "app",
+        changes: [
+          { field: "minContainers", from: 2, to: 1 },
+          { field: "maxContainers", from: 4, to: 1 },
+        ],
+        line: "one",
+      },
+    ],
+    containers: [
+      { service: "app", containers: "one", because: "it keeps uploads on its own disk" },
+    ],
+  },
+});
+const TURNS_BACK_UNREAD = rollbackEffectsSaid({ state: "failed" });
 /** A release that turns how many containers two services run: one line each way, with another setting. */
 const CONTAINERS_PLAN: ReleasePlan = {
   ...DEPLOY_PLAN,

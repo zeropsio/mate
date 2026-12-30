@@ -83,6 +83,7 @@ function rollbackMarkup(plan: Parameters<typeof rollbackEffectsSaid>[0]): string
   const view = createElement(RollbackReviewView, {
     ...rollbackCommitFacts,
     effects: rollbackEffectsSaid(plan),
+    onRetryPlan: () => {},
     leaving: empty,
     comingBack: empty,
     nextTag: "v0.1.58",
@@ -105,7 +106,7 @@ function rollbackMarkup(plan: Parameters<typeof rollbackEffectsSaid>[0]): string
   return renderToStaticMarkup(view);
 }
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts |   return releaseEffectsSaid({ plan: read.state === "known" ? read.plan : undefined }); →   return { creates: [], lines: [] };
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | const effects = releaseEffectsSaid({ plan }); → const effects = releaseEffectsSaid({ plan: undefined });
 it("RV-ROLLBACKCOUNT: A roll back's sheet says before its press how many containers each service it turns will have, in a release's words, and that it couldn't be read where HQ's plan failed; breaks: going back to an older release drops the app from 2 to 4 containers to 1 and nothing on the sheet says so", () => {
   const said = rollbackMarkup({
     state: "known",
@@ -129,9 +130,12 @@ it("RV-ROLLBACKCOUNT: A roll back's sheet says before its press how many contain
   });
   expect(said).toContain("app: 2 to 4 containers → 1, because it keeps uploads on its own disk.");
   expect(said).not.toContain("api:");
-  expect(rollbackMarkup({ state: "failed" })).toContain(
-    "Couldn&#x27;t read how many containers each service will have.",
-  );
+  const failed = rollbackMarkup({ state: "failed" });
+  expect(failed).toContain("Can&#x27;t read what it would change.");
+  expect(failed).toContain("Retry");
+  expect(failed).toContain('aria-disabled="true"');
+  expect(rollbackMarkup({ state: "reading" })).toContain('aria-disabled="true"');
+  expect(said).not.toContain('aria-disabled="true"');
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts | input.allowed === true && !input.pressed → input.allowed !== null && !input.pressed

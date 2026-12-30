@@ -157,7 +157,13 @@ export function makeSettingsReads(store: AccountStore, accessScope?: "mateEntrie
       cause.status === 403
     )
       return { outcome: "authoritative-denial", message: cause.message, code: cause.code };
-    return credentialFailure(cause, accessScope);
+    const fault = credentialFailure(cause, accessScope);
+    if (family !== "hqRollbackPlan" || !(cause instanceof HqError)) return fault;
+    return {
+      ...fault,
+      ...(cause.reason === undefined ? {} : { reason: cause.reason }),
+      ...(cause.problems === undefined ? {} : { problems: cause.problems }),
+    };
   };
   const deny = (spec: SettingRead<Family>) => {
     const { family, id, accessGroup } = spec;

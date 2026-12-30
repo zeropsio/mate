@@ -7,6 +7,7 @@
  * a refusal, a release that stopped) stands in the sheet's own words and presses.
  */
 import type { ReleaseCardLine } from "@t3tools/client-runtime/zerops/work/mergedGate";
+import type { RollbackPlan } from "@t3tools/shared/hqRelease";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { ChevronRightIcon, SettingsIcon } from "lucide-react";
 import { createContext, use, useState, type ReactNode } from "react";
@@ -413,11 +414,13 @@ export function ReleaseCardReading() {
   );
 }
 
-export interface ReleaseConfirmation {
-  readonly owner: string | null | undefined;
-  readonly hash: string;
-  readonly gaps: ReleaseSheetServicePlan["vault"]["gaps"];
-}
+export type ReleaseConfirmation =
+  | {
+      readonly owner: string | null | undefined;
+      readonly hash: string;
+      readonly gaps: ReleaseSheetServicePlan["vault"]["gaps"];
+    }
+  | { readonly tag: string; readonly live: string | undefined; readonly plan: RollbackPlan };
 
 /** The slide that releases, or rolls back to `tag`, then what it started, and under it what it waits on. */
 export function ReleaseSlide({

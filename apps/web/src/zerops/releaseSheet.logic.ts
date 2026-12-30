@@ -442,22 +442,44 @@ export function rollbackPlanAsked(input: {
     : null;
 }
 
-/**
- * What a rollback does to Production besides its deploys, as its sheet says it: a release's lines of
- * settings, or that HQ's plan of it couldn't be read. Nothing while it is on its way.
- */
-export function rollbackEffectsSaid(read: RollbackPlanRead): ReleaseEffects {
-  if (read.state === "failed")
-    return {
-      creates: [],
-      lines: [
-        {
-          key: "containers",
-          words: "Couldn't read how many containers each service will have.",
-        },
-      ],
-    };
-  return releaseEffectsSaid({ plan: read.state === "known" ? read.plan : undefined });
+export function rollbackEffectsSaid(read: RollbackPlanRead) {
+  const plan = read.state === "known" ? read.plan : undefined;
+  const effects = releaseEffectsSaid({ plan });
+  const kept = (plan?.leftByHand ?? []).map((service) => ({
+    key: `kept-${service}`,
+    words: `${service} keeps the version set by hand.`,
+  }));
+  return {
+    ...effects,
+    lines: [...effects.lines, ...kept],
+    plan,
+    held: read.state !== "known",
+    failure:
+      read.state === "failed"
+        ? rollbackRefusal({
+            code: read.fault?.reason,
+            problems: read.fault?.problems,
+            reason: "Can't read what it would change.",
+          })
+        : undefined,
+  };
+}
+
+export function rollbackRefusal(answer: {
+  readonly code?: string | undefined;
+  readonly reason: string;
+  readonly problems?: ReadonlyArray<ReleaseSheetProblem> | undefined;
+}) {
+  if (answer.code === "changed_since_seen") return "Production changed since you read this.";
+  if (answer.code === "nothing_to_change") return "Production runs these already.";
+  const missing = answer.problems?.flatMap(({ code, where }) =>
+    code === "release_rollback_service_missing" && where.service !== undefined
+      ? [where.service]
+      : [],
+  );
+  return missing?.length
+    ? `A release creates ${listWords(missing)}. Then roll back again.`
+    : answer.reason;
 }
 
 /** The services a plan deploys to, in HQ's order. */

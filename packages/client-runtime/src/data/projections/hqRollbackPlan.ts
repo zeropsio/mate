@@ -7,10 +7,12 @@ import {
   type RollbackPlanKey,
 } from "../families/hqRollbackPlan.ts";
 import type { Projection } from "../store.ts";
+import type { StreamFault } from "../streamMachine.ts";
 import { sameValue } from "./equal.ts";
 
 export type RollbackPlanRead =
-  | { readonly state: "reading" | "failed" }
+  | { readonly state: "reading" }
+  | { readonly state: "failed"; readonly fault?: Pick<StreamFault, "reason" | "problems"> }
   | { readonly state: "known"; readonly plan: RollbackPlan };
 
 export const rollbackPlan: Projection<RollbackPlanKey, RollbackPlanRead> = {
@@ -18,9 +20,12 @@ export const rollbackPlan: Projection<RollbackPlanKey, RollbackPlanRead> = {
   keyOf: rollbackPlanId,
   derive: (read, key) => {
     const fact = read.fact("hqRollbackPlan", rollbackPlanId(key));
-    if (fact.kind === "known") return { state: "known", plan: fact.value };
-    const fault = read.fault(rollbackPlanLink(key)) ?? read.stream(rollbackPlanScope(key)).fault;
-    return { state: fact.kind === "withheld" || fault !== null ? "failed" : "reading" };
+    const scope = read.stream(rollbackPlanScope(key));
+    const fault = read.fault(rollbackPlanLink(key)) ?? scope.fault;
+    if (fault === null && fact.kind === "known" && scope.phase === "live")
+      return { state: "known", plan: fact.value };
+    if (fault !== null) return { state: "failed", fault };
+    return { state: fact.kind === "withheld" ? "failed" : "reading" };
   },
   equals: sameValue,
 };

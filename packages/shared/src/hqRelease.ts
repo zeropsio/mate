@@ -612,6 +612,8 @@ export type RollbackRequest = typeof RollbackRequest.Type;
  * and each service's line at the commits it goes back to.
  */
 export const RollbackPlan = Schema.Struct({
+  basis: Schema.optionalKey(Schema.String),
+  leftByHand: Schema.optionalKey(Schema.Array(Schema.String)),
   operations: Schema.Array(SettingsOperation),
   containers: Schema.Array(ServiceContainers),
 });

@@ -102,7 +102,7 @@ import {
   releaseNoteSaid,
   releaseEffectsSaid,
   releaseTagsSaid,
-  type ReleaseEffects,
+  type rollbackEffectsSaid,
   type ReleaseSheetEffects,
   type ReleaseSheetTags,
   type ReleaseTagLine,
@@ -1853,7 +1853,8 @@ export interface RollbackReviewViewProps {
   readonly live: string | undefined;
   readonly services: ReadonlyArray<string>;
   /** What the roll back does to production besides its deploys (`rollbackEffectsSaid`). */
-  readonly effects: ReleaseEffects;
+  readonly effects: ReturnType<typeof rollbackEffectsSaid>;
+  readonly onRetryPlan: () => void;
   /**
    * HQ's steps of the roll back in production (`ReleaseRollout.steps`), once production's rollout
    * is the release it made; none before.
@@ -2021,6 +2022,13 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
         <SheetLine {...said} />
       )}
       {refusal === undefined ? null : <SheetLine words={refusal} />}
+      {props.effects.failure !== undefined ? (
+        <SheetLine
+          tone="failed"
+          words={props.effects.failure}
+          again={{ label: "Retry", onPress: props.onRetryPlan }}
+        />
+      ) : null}
       <ReleaseEffectsSaid effects={props.effects} />
       {outcome.kind === "released" ? (
         <SheetLine words={RELEASE_SHEET_WORDS.savedAs(props.nextTag, left)} />
@@ -2071,6 +2079,11 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.live }
       }
       rollback
+      confirmation={
+        props.effects.plan === undefined
+          ? undefined
+          : { tag, live: props.live, plan: props.effects.plan }
+      }
       steps={
         props.steps ??
         (outcome.kind === "offered" || outcome.kind === "releasing"
@@ -2080,7 +2093,15 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       tag={tag}
       titleId={props.titleId}
       why={props.outcome.kind === "failed" ? model.verdict.why : undefined}
-      writing={(model.primary?.enabled !== true && !asksMate) || press.kind === "running"}
+      reading={
+        model.primary && props.effects.held && props.effects.failure === undefined && !asksMate
+          ? RELEASE_READING
+          : undefined
+      }
+      writing={
+        ((model.primary?.enabled !== true || props.effects.held) && !asksMate) ||
+        press.kind === "running"
+      }
     >
       {nothingRuns ? null : (
         <RollbackListSection

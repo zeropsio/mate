@@ -14,16 +14,21 @@ export function makeRollbackPlans(options: {
   readonly api: Pick<HqApi, "rollbackPlan">;
 }) {
   const reads = makeSettingsReads(options.store);
+  const target = (key: RollbackPlanKey) => ({
+    family: "hqRollbackPlan" as const,
+    id: rollbackPlanId(key),
+    scope: rollbackPlanScope(key),
+    link: rollbackPlanLink(key),
+    read: (signal: AbortSignal) => options.api.rollbackPlan(key.appId, key.tag, signal),
+  });
   return {
-    /** Reads the plan while demanded; the returned call releases it. */
-    demand: (key: RollbackPlanKey): (() => void) =>
-      reads.demand({
-        family: "hqRollbackPlan",
-        id: rollbackPlanId(key),
-        scope: rollbackPlanScope(key),
-        link: rollbackPlanLink(key),
-        read: (signal) => options.api.rollbackPlan(key.appId, key.tag, signal),
-      }),
+    demand: (key: RollbackPlanKey) => {
+      const spec = target(key);
+      const release = reads.demand(spec);
+      reads.opened(spec);
+      return release;
+    },
+    again: (key: RollbackPlanKey) => reads.again(target(key)),
     close: reads.close,
   };
 }
