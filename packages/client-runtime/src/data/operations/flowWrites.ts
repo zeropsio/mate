@@ -74,6 +74,8 @@ declare module "../model.ts" {
       readonly entries: ReadonlyArray<{ readonly service: string; readonly sha: string }>;
       /** Exact server-stored production plan shown before approval. */
       readonly planHash?: string;
+      /** The vault gaps that plan showed, by id. */
+      readonly shownGaps?: ReadonlyArray<string>;
       readonly candidateKey?: string;
       /** The carried changes a release of part of `main` takes (Work keys); absent, all of it. */
       readonly selection?: ReadonlyArray<string>;
@@ -250,6 +252,9 @@ export function releaseRequestOf(
     ...(candidateKey !== undefined && plan !== undefined && plan.hash !== ""
       ? {
           planHash: plan.hash,
+          ...(plan.vault.state === "known"
+            ? { shownGaps: plan.vault.gaps.map(({ id }) => id) }
+            : {}),
           ...(productionShape === undefined ? {} : { productionShape }),
           ...(releaseTarget === undefined ? {} : { releaseTarget }),
         }

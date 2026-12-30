@@ -156,7 +156,18 @@ it.effect(
         {
           hash: planHash,
           candidateKey,
-          vault: { state: "known", gaps: [] },
+          vault: {
+            state: "known",
+            gaps: [
+              {
+                id: "shared:MAIL_KEY",
+                key: "MAIL_KEY",
+                scope: "shared",
+                holder: null,
+                readers: ["api"],
+              },
+            ],
+          },
           operations: [{ kind: "create", service: "api", settings: {}, cost: "" }],
           tags: [],
         },
@@ -175,6 +186,7 @@ it.effect(
             groupHead: HEAD,
             entries,
             planHash,
+            shownGaps: ["shared:MAIL_KEY"],
             productionShape: "available",
           },
         ],

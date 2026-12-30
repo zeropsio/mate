@@ -539,6 +539,8 @@ export const CreateReleaseRequest = Schema.Struct({
   groupHead: Sha,
   entries: Entries,
   planHash: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))),
+  /** The ids of the vault gaps on screen at the press: HQ refuses a gap the person was not shown. */
+  shownGaps: Schema.optionalKey(Schema.Array(Schema.String)),
   productionShape: Schema.optionalKey(ProductionShape),
   /**
    * The carried changes a release of part of `main` takes, as Work keys; absent, the whole

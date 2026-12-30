@@ -266,6 +266,7 @@ function flowWrite(
             groupHead: intent.groupHead,
             entries: intent.entries,
             ...(intent.planHash === undefined ? {} : { planHash: intent.planHash }),
+            ...(intent.shownGaps === undefined ? {} : { shownGaps: intent.shownGaps }),
             ...(intent.productionShape === undefined
               ? {}
               : { productionShape: intent.productionShape }),
