@@ -441,9 +441,19 @@ const waitsBehindCutWork = (state: ConversationState, id: RunId): boolean => {
   return from !== undefined && bringsNewWork(from);
 };
 
+/** Whether a queued run is new work that waits while cut work is due. */
+export const newWorkWaits = (state: ConversationState, id: RunId): boolean =>
+  cutWorkDue(state) && waitsBehindCutWork(state, id);
+
 /** The queued run to start next: new work waits while cut work is due, and nothing else does. */
 export const nextQueued = (state: ConversationState): RunId | undefined =>
-  cutWorkDue(state) ? state.queue.find((id) => !waitsBehindCutWork(state, id)) : state.queue[0];
+  state.queue.find((id) => !newWorkWaits(state, id));
+
+/** The queue in the order its runs start as things stand. */
+export const queueOrder = (state: ConversationState): ReadonlyArray<RunId> => [
+  ...state.queue.filter((id) => !newWorkWaits(state, id)),
+  ...state.queue.filter((id) => newWorkWaits(state, id)),
+];
 
 /** Puts cut work's own run, just queued, ahead of the new work that waited for it. */
 export const queueCutWork = (b: StepBuilder, run: RunId, first: boolean): void => {

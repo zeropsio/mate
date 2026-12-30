@@ -53,6 +53,9 @@ const cutsInARow = (state: ConversationState, run: RunRecord): number => {
   return cuts;
 };
 
+/** What cut a message's send, as its next send tells the agent (`RunRequeued.resentAfter`). */
+export const RESTARTED = "a server restart";
+
 const UNREAD_THRICE = "The server restarted three times before the agent read the message.";
 
 /** Why a cut run waiting on its person's answer is not continued: their answer goes on with it. */
@@ -170,11 +173,7 @@ export const recovered = (
     if (unheard && refusal === null) {
       const reason = "the server restarted before the agent showed it had read the message";
       // One still waiting in the agent's own turn never left: it goes as if for the first time.
-      sendAgain(
-        b,
-        run,
-        waitsInTurn(run) ? { reason } : { reason, resentAfter: "a server restart" },
-      );
+      sendAgain(b, run, waitsInTurn(run) ? { reason } : { reason, resentAfter: RESTARTED });
       return afterRestart(b, steers);
     }
     // Its turn began, and nothing says that the agent read it: it never reads as answered.

@@ -178,16 +178,7 @@ export const admitNext = (b: StepBuilder): void => {
  * the row: it keeps a run of its own.
  */
 const foldQueued = (b: StepBuilder, head: RunId): RunId => {
-  const row: Array<RunRecord> = [];
-  for (const id of b.state.queue.slice(b.state.queue.indexOf(head))) {
-    const run = b.state.runs[id];
-    if (run === undefined || !foldable(b.state, run)) break;
-    const first = row[0];
-    if (first !== undefined && !sameTurn(first, run)) break;
-    if (getProviderAttachmentLimitError([...row.flatMap(filesOf), ...filesOf(run)]) !== undefined)
-      break;
-    row.push(run);
-  }
+  const row = sameTurnRow(b.state, b.state.queue.slice(b.state.queue.indexOf(head)));
   const last = row.at(-1);
   if (last === undefined || last.id === head) return head;
   for (const run of row.slice(0, -1)) {
@@ -199,6 +190,24 @@ const foldQueued = (b: StepBuilder, head: RunId): RunId => {
     });
   }
   return last.id;
+};
+
+/** The runs from the front of `queued` on that go as one turn; none where the first goes alone. */
+export const sameTurnRow = (
+  state: ConversationState,
+  queued: ReadonlyArray<RunId>,
+): ReadonlyArray<RunRecord> => {
+  const row: Array<RunRecord> = [];
+  for (const id of queued) {
+    const run = state.runs[id];
+    if (run === undefined || !foldable(state, run)) break;
+    const first = row[0];
+    if (first !== undefined && !sameTurn(first, run)) break;
+    if (getProviderAttachmentLimitError([...row.flatMap(filesOf), ...filesOf(run)]) !== undefined)
+      break;
+    row.push(run);
+  }
+  return row;
 };
 
 /** A person's own words waiting for a turn of their own, untouched by any send or answer. */
@@ -357,7 +366,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, kept = false): void => 
  * A session on its way: this run's own, the one opened while the person wrote, or one whose run
  * ended before it came (a message taken back): the next run takes it.
  */
-const opening = (state: ConversationState, run: RunId | null): boolean =>
+export const opening = (state: ConversationState, run: RunId | null): boolean =>
   Object.values(state.effects).some(
     (effect) =>
       effect.kind === "session.open" &&

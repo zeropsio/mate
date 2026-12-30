@@ -82,6 +82,7 @@ import { type ConversationState, lastEndedRun, noticeOf, returnedWords } from ".
 import { LiveBus, type LiveFrame } from "../LiveBus.ts";
 import { conversationRowOf } from "../read/conversationRow.ts";
 import { runStatusOf } from "../read/runState.ts";
+import { waitsOf } from "../read/waits.ts";
 import { readConversationView, type ConversationView } from "../read/conversationView.ts";
 import { makeHeldConversations, type HeldConversations } from "../read/heldConversations.ts";
 import {
@@ -368,7 +369,9 @@ export const headerOf = (state: ConversationState, now?: number): ConversationHe
               state.session.capabilities.steer &&
               (activeRun?.state === "running" || activeRun?.state === "waiting"),
             steerAttachments: state.session.capabilities.steerAttachments === true,
+            steerTaken: state.session.capabilities.steerTaken === true,
           },
+    waits: waitsOf(state),
     pausedUntil: state.pausedUntil,
     queued: state.queue.length,
     ...(state.runtimeMode === null ? {} : { runtimeMode: state.runtimeMode }),

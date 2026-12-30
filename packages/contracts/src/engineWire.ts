@@ -172,6 +172,29 @@ export type RunRecord = typeof RunRecord.Type;
 const TolerantRuntimeMode = forwardCompatibleLiterals(RuntimeMode.literals);
 const TolerantInteractionMode = forwardCompatibleLiterals(ProviderInteractionMode.literals);
 
+/**
+ * What a message not yet with its agent waits for: `work` the current work, `messages` those sent
+ * before it (`ahead`, also ones older than the window), `limit` the agent's usage limit (`until` its
+ * reset, where known), `crew` its crew's setup, `restore` the conversation's archive, `agent` the
+ * agent's session on its way, `restart` a restart cut its send and it goes again. A message whose
+ * preparation nothing explains has no entry.
+ */
+export const MessageWait = Schema.Struct({
+  runId: RunId,
+  on: forwardCompatibleLiterals([
+    "work",
+    "messages",
+    "limit",
+    "crew",
+    "restore",
+    "agent",
+    "restart",
+  ]),
+  until: Schema.NullOr(Millis),
+  ahead: Schema.optionalKey(Schema.Int),
+});
+export type MessageWait = typeof MessageWait.Type;
+
 /** The conversation's own facts: its agent, its session, what holds its queue. */
 export const ConversationHeader = Schema.Struct({
   stands: Schema.optionalKey(ConversationStands),
@@ -191,8 +214,12 @@ export const ConversationHeader = Schema.Struct({
       steer: Schema.Boolean,
       /** The steer carries pictures and files too. Absent (an older engine): words only. */
       steerAttachments: Schema.optionalKey(Schema.Boolean),
+      /** Its driver reports when the agent takes a message sent into a turn. Absent: nothing says. */
+      steerTaken: Schema.optionalKey(Schema.Boolean),
     }),
   ),
+  /** What each waiting message waits for; the latest header's list replaces it. Absent: unsaid. */
+  waits: Schema.optionalKey(ForwardCompatibleArray(MessageWait)),
   /** A usage limit holds the queue until then (`unknown`: until a probe or the person). */
   pausedUntil: Schema.NullOr(Schema.Union([Millis, Schema.Literal("unknown")])),
   /** Messages waiting their turn. */
