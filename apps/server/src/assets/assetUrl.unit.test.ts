@@ -22,6 +22,7 @@ import { resolveAsset } from "./AssetAccess.ts";
 import { AssetSigningKey } from "./AssetSigningKey.ts";
 import { createAssetUrl } from "./assetUrl.ts";
 import { KEPT_FILE_MAX_BYTES } from "./ContentAssets.ts";
+import * as RetainedMedia from "./RetainedMedia.ts";
 import { retainMedia, TemporaryMediaRoots } from "./RetainedMedia.ts";
 
 const thread = ThreadId.make("thread-1");
@@ -380,6 +381,31 @@ it.effect(
           );
         }
       }).pipe(Effect.provideService(TemporaryMediaRoots, [])),
+    ),
+);
+
+// witness: apps/server/src/assets/RetainedMedia.ts | if (name.startsWith(PENDING)) → if (name === PENDING)
+it.effect(
+  "AS-KEPT-UNFINISHED: A server's start removes the copies a killed server left half made and leaves every kept one; breaks: each kill in the middle of a copy holds its space on the Mate's disk for good",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { shot } = yield* disk;
+        const kept = yield* retainMedia({
+          resource: { _tag: "workspace-file", threadId: thread, path: shot },
+          sourcePath: shot,
+          canonicalFile: yield* fs.realPath(shot),
+        });
+        const assets = yield* RetainedMedia.retainedMediaDirectory;
+        const before = (yield* fs.readDirectory(assets)).toSorted();
+        yield* fs.makeDirectory(path.join(assets, ".pending-killed"));
+        yield* fs.writeFileString(path.join(assets, ".pending-killed", "media"), "half");
+        yield* Layer.build(RetainedMedia.layer);
+        expect((yield* fs.readDirectory(assets)).toSorted()).toEqual(before);
+        expect(yield* fs.readFileString(path.join(assets, kept ?? ""))).toBe(SVG);
+      }),
     ),
 );
 

@@ -265,11 +265,17 @@ export const make = (options: ZeropsMateUpdateOptions) =>
         // Nothing started: an answer with its error, since a failed call reads as a lost answer.
         Effect.catchTags({
           LoaderRequestNotWritten: (error) =>
-            Effect.succeed({
-              action: "none" as const,
-              restarted: false,
-              error: `The update loader didn't take the request: ${error.why}`,
-            }),
+            Effect.logWarning("zerops mate update: the loader's request was not written", {
+              cause: error.cause,
+            }).pipe(
+              Effect.as({
+                action: "none" as const,
+                restarted: false,
+                error: error.diskFull
+                  ? "This Mate's disk is full, so the update couldn't start. Free some space and try again."
+                  : "The update couldn't start on this Mate. Try again.",
+              }),
+            ),
         }),
       );
     const update = (input: ZeropsMateUpdateInput) =>

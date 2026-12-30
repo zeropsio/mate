@@ -139,27 +139,42 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsMateUpdate.ts | action: "none" as const, → action: "updated" as const,
 it.effect(
-  "RH-NOTWRITTEN: A person's Update whose request could not be written into the loader's inbox is answered as an update that did nothing, with the write's error; breaks: the page takes the definite refusal for a lost answer and says Updating until the loader ran twice",
+  "RH-NOTWRITTEN: A person's Update whose request could not be written into the loader's inbox is answered as an update that did nothing, in plain words, a full disk said with its remedy; breaks: the page takes the definite refusal for a lost answer and says Updating until the loader ran twice, or a person reads a system error with the inbox's path",
   () =>
     Effect.gen(function* () {
       const crossed: LoaderStateRead = { kind: "read", state: state() };
-      const service = yield* makeMateUpdate({
-        cli: {
-          mateStatus: () => Effect.die("zcp mate status was not asked"),
-          mateUpdate: () => Effect.die("zcp mate update was not asked"),
-        },
-        isZeropsEnvironment: true,
-        loader: {
-          current: Effect.succeed(crossed),
-          changes: Stream.make(crossed),
-          newRequestId: Effect.succeed("unused"),
-          request: () => new LoaderRequestNotWritten({ why: "ENOSPC: no space left on device" }),
-        },
-      });
-      expect(yield* service.update({ request: "browser-1" })).toEqual({
+      const answerTo = (code: string) =>
+        Effect.gen(function* () {
+          const cause = Object.assign(new Error(`${code}: write '/loader/inbox/.browser-1.tmp'`), {
+            code,
+          });
+          const service = yield* makeMateUpdate({
+            cli: {
+              mateStatus: () => Effect.die("zcp mate status was not asked"),
+              mateUpdate: () => Effect.die("zcp mate update was not asked"),
+            },
+            isZeropsEnvironment: true,
+            loader: {
+              current: Effect.succeed(crossed),
+              changes: Stream.make(crossed),
+              newRequestId: Effect.succeed("unused"),
+              request: () => new LoaderRequestNotWritten({ cause }),
+            },
+          });
+          return yield* service.update({ request: "browser-1" });
+        });
+      const full = {
         action: "none",
         restarted: false,
-        error: "The update loader didn't take the request: ENOSPC: no space left on device",
+        error:
+          "This Mate's disk is full, so the update couldn't start. Free some space and try again.",
+      };
+      expect(yield* answerTo("ENOSPC")).toEqual(full);
+      expect(yield* answerTo("EDQUOT")).toEqual(full);
+      expect(yield* answerTo("EACCES")).toEqual({
+        action: "none",
+        restarted: false,
+        error: "The update couldn't start on this Mate. Try again.",
       });
     }).pipe(Effect.scoped),
 );

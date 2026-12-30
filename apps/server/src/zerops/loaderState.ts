@@ -285,8 +285,18 @@ export interface LoaderInboxRequest {
 }
 
 export class LoaderRequestNotWritten extends Data.TaggedError("LoaderRequestNotWritten")<{
-  readonly why: string;
-}> {}
+  readonly cause: unknown;
+}> {
+  get diskFull(): boolean {
+    const { cause } = this;
+    return (
+      typeof cause === "object" &&
+      cause !== null &&
+      "code" in cause &&
+      (cause.code === "ENOSPC" || cause.code === "EDQUOT")
+    );
+  }
+}
 
 /**
  * Writes one request into `inbox/` beside `state.json`: `.<id>.tmp` first, renamed to
@@ -331,7 +341,7 @@ export const make = (
       return LoaderStateReader.of({
         current: Effect.succeed(absent),
         changes: Stream.make(absent),
-        request: () => new LoaderRequestNotWritten({ why: "no release loader runs here" }),
+        request: () => new LoaderRequestNotWritten({ cause: "no release loader runs here" }),
       });
     }
     const watcher = yield* watch([path]);
@@ -354,7 +364,7 @@ export const make = (
       request: (request) =>
         Effect.try({
           try: () => writeLoaderRequest(path, request),
-          catch: (error) => new LoaderRequestNotWritten({ why: String(error) }),
+          catch: (cause) => new LoaderRequestNotWritten({ cause }),
         }),
     });
   });

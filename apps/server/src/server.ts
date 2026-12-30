@@ -100,6 +100,7 @@ import { zeropsSetupRouteLayer } from "./zerops/http.ts";
 import { mcpSignInRouteLayer } from "./zerops/mcp/mcpSignInHttp.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as AssetSigningKey from "./assets/AssetSigningKey.ts";
+import * as RetainedMedia from "./assets/RetainedMedia.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as ProcessDiagnostics from "./diagnostics/ProcessDiagnostics.ts";
 import * as ProcessResourceMonitor from "./diagnostics/ProcessResourceMonitor.ts";
@@ -393,6 +394,7 @@ const makeRuntimeCoreDependencies = (options: ServerLayerOptions) =>
       Layer.provideMerge(ServerEnvironment.layer),
       Layer.provideMerge(AuthLayerLive),
       Layer.provideMerge(AssetSigningKey.layer),
+      Layer.provideMerge(RetainedMedia.layer),
       Layer.provideMerge(ServerSecretStore.layer),
     );
 

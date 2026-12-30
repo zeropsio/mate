@@ -6,6 +6,7 @@ import type { AssetResource } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -28,6 +29,8 @@ const decodeReference = Schema.decodeUnknownEffect(RetainedReference);
 const encodeReference = Schema.encodeSync(RetainedReference);
 const encodeReferenceKey = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 const retentionLock = Semaphore.makeUnsafe(1);
+/** The start of the name of a directory in which {@link retainMedia} makes one copy. */
+const PENDING = ".pending-";
 
 export const retainedMediaDirectory = Effect.gen(function* () {
   const path = yield* Path.Path;
@@ -102,7 +105,7 @@ export const retainMedia = Effect.fn("retainMedia")(function* (input: {
       yield* fs.makeDirectory(assetsDir, { recursive: true });
       const staging = yield* fs.makeTempDirectoryScoped({
         directory: assetsDir,
-        prefix: ".pending-",
+        prefix: PENDING,
       });
       const pending = path.join(staging, "media");
       const hash = NodeCrypto.createHash("sha256");
@@ -131,3 +134,25 @@ export const retainMedia = Effect.fn("retainMedia")(function* (input: {
     }).pipe(retentionLock.withPermits(1)),
   );
 });
+
+/**
+ * Removes the unfinished copies of a server that was killed while it made them. `retentionLock`
+ * keeps it apart from this server's own copies.
+ */
+const removeUnfinishedCopies = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const assetsDir = yield* retainedMediaDirectory;
+  if (!(yield* fs.exists(assetsDir))) return;
+  for (const name of yield* fs.readDirectory(assetsDir))
+    if (name.startsWith(PENDING))
+      yield* fs.remove(path.join(assetsDir, name), { recursive: true, force: true });
+}).pipe(
+  retentionLock.withPermits(1),
+  Effect.catch((cause) =>
+    Effect.logWarning("Could not remove the unfinished copies of retained media.", { cause }),
+  ),
+);
+
+/** Prepares the store of retained media at the server's start. */
+export const layer = Layer.effectDiscard(removeUnfinishedCopies);
