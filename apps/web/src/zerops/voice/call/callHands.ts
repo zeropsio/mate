@@ -404,6 +404,10 @@ export function callHands({
     told: (questionId) => {
       asked = questionId;
     },
-    asked: () => asked,
+    asked: () => {
+      if (asked === null) return null;
+      const waits = conversation()?.now().waits;
+      return waits?.kind === "question" && waits.id === asked ? waits : null;
+    },
   };
 }

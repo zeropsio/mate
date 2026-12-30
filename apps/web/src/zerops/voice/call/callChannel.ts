@@ -23,7 +23,7 @@ import {
   endingOf,
   type SendAnswer,
 } from "./callEngine";
-import { FITS, FITS_SHORTER, type Fitting, fitted } from "./callFits";
+import { FITS, FITS_SHORTER, type Fitting, fitted, tokensAtMost } from "./callFits";
 import { rulesItem } from "./callRules";
 import { clock as timeOf } from "./callWork";
 
@@ -169,8 +169,6 @@ const WALKED = {
 };
 /** OpenAI takes this much in one text, the words around it with it. */
 const WALK_PART_CHARS = 600;
-const WALK_KEPT = 60;
-const WALK_KEPT_CHARS = 3_500;
 /** Of a call's shared windows this many answers and hand-overs are counted one by one. */
 const SIGHTS_KEPT = 12;
 /** The Mate speaks this long after their last word, with nothing given to it to say: into their silence. */
@@ -415,19 +413,24 @@ export function callChannel({
 
   // Both, as it was said.
   let talk = before?.talk ?? [];
-  let walk = before?.walk?.turns ?? null;
-  const goesOn = <T extends Turn>(turns: ReadonlyArray<T>, turn: T, most: number, joins = true) => {
-    const last = turns.at(-1);
-    return joins && last?.by === turn.by
-      ? [...turns.slice(0, -1), { ...turn, text: (last.text + turn.text).slice(-most) }]
-      : [...turns, turn];
+  let walk = before?.walk?.turns.slice() ?? null;
+  const remember = (by: Turn["by"], text: string) => {
+    const last = talk.at(-1);
+    if (last?.by === by) {
+      text = last.text + text;
+      talk = talk.slice(0, -1);
+    }
+    talk = [...talk.slice(-19), { by, text: text.slice(-TALK_TOLD_CHARS) }];
   };
   const says = (by: Turn["by"], text: string) => {
-    talk = goesOn(talk, { by, text }, TALK_TOLD_CHARS).slice(-20);
-    if (walk === null) return;
+    if (walk === null) return remember(by, text);
     // Said after the head was asked, it stands by itself: an order may take only what came before.
-    const joins = (walk.at(-1)?.at ?? 0) > (latest?.tookAt ?? -Infinity);
-    walk = goesOn(walk, { by, text, at: clock.now() }, WALK_KEPT_CHARS, joins).slice(-WALK_KEPT);
+    const last = walk.at(-1);
+    if (last?.by === by && last.at > (latest?.tookAt ?? -Infinity)) {
+      text = last.text + text;
+      walk.pop();
+    }
+    walk.push({ by, text, at: clock.now() });
   };
 
   // The person.
@@ -446,7 +449,11 @@ export function callChannel({
   /** The question the Mate has asked aloud, and the one it had by the time they last spoke. */
   let askedAloud: string | null = before?.asked ?? null;
   let heardByThen: string | null = askedAloud;
-  let line: { readonly id: string; text: string } | null = null;
+  let line: {
+    readonly id: string;
+    readonly question: ReturnType<CallHands["asked"]>;
+    text: string;
+  } | null = null;
   let lines = 0;
   let audible = false;
   let talkedOver = false;
@@ -681,7 +688,7 @@ export function callChannel({
       return flush();
     }
     if (item === null || again || over || closing !== null || what === "picture") return;
-    const newer = item.passing === true && news.some(({ kind }) => kind === "say");
+    const newer = item.passing === true && news.some(({ passing }) => passing);
     news.unshift({ ...item, kind: newer ? "know" : item.kind, shorter: true, at: clock.now() });
     flush();
   };
@@ -1018,6 +1025,9 @@ export function callChannel({
         if (answer.sent !== false) {
           uses(handOver, text);
           const rest = walkedSince(handOver.tookAt);
+          for (const turn of walk ?? []) {
+            if (turn.at <= handOver.tookAt) remember(turn.by, turn.text);
+          }
           walk = sharing || rest.length > 0 ? rest : null;
           if (rest.length === 0)
             letBe(({ text: asks }) => asks === ASK_TO_SEND[czech ? "cs" : "en"]);
@@ -1186,13 +1196,21 @@ export function callChannel({
       const quietSince = Math.max(heardAt, toldAt, latest?.throughAt ?? 0);
       if (sharing && clock.now() - quietSince > INTO_SILENCE_MS) intoSilence += 1;
       lines += 1;
-      line = { id: `said-${lines}`, text: "" };
+      line = { id: `said-${lines}`, question: hands.asked(), text: "" };
       says("mate", " ");
-      askedAloud = hands.asked();
       talkedOver = false;
     }
     const glued = /[.?!…]$/u.test(line.text) && /^[^\s.,;:?!…)"”]/u.test(delta);
     line.text += glued ? ` ${delta}` : delta;
+    if (line.question !== null && line.question.id !== askedAloud) {
+      const prompt = line.question.text;
+      const presents = (text: string) => sameWords(text, prompt);
+      if (
+        !sameWords(prompt, "") &&
+        (presents(line.text) || line.text.split(/(?<=[.?!…])\s+/u).some(presents))
+      )
+        askedAloud = line.question.id;
+    }
     says("mate", glued ? ` ${delta}` : delta);
     on({ kind: "mate-says", id: line.id, words: line.text.trim().split(/\s+/u) });
     mateGoesOn();
@@ -1266,14 +1284,13 @@ export function callChannel({
     flush();
   };
 
-  const talkOf = (turns: ReadonlyArray<Turn>, most: number) => {
+  const talkOf = (turns: ReadonlyArray<Turn>) => {
     const names = czech ? { person: "on", mate: "ty" } : { person: "they", mate: "you" };
     return (
       turns
         // Masked before it is cut: past the cut a secret stands without the word that gives it away.
         .map(({ by, text }) => `${names[by]}: ${maskSecrets(text).replace(/\s+/gu, " ").trim()}`)
         .join(" / ")
-        .slice(-most)
     );
   };
 
@@ -1298,17 +1315,25 @@ export function callChannel({
         quoteEnd: true,
       },
     ];
-    const walked = walk === null ? "" : talkOf(walk, WALK_KEPT_CHARS);
-    const last = walked === "" ? talkOf(said, TALK_TOLD_CHARS) : "";
+    const walked = walk === null ? "" : talkOf(walk);
+    const last = talkOf(said).slice(-TALK_TOLD_CHARS);
     if (last !== "")
       told.push({ kind: "know", text: TALKED[words](last), quote: last, quoteEnd: true });
     for (const item of told) give("know", "taken-over", item, item);
     if (walked === "") return;
-    for (let from = 0; from < walked.length; from += WALK_PART_CHARS)
-      give("know", "walked", {
-        text: WALKED[words](walked.slice(from, from + WALK_PART_CHARS)),
-      });
-    headReads(`[${WALKED[words](walked)}]`);
+    const signs = [...walked];
+    for (let from = 0; from < signs.length;) {
+      let part = signs.slice(from, from + WALK_PART_CHARS);
+      while (part.length > 1 && tokensAtMost(WALKED[words](part.join(""))) > FITS)
+        part = part.slice(0, Math.floor(part.length / 2));
+      const space = part.lastIndexOf(" ");
+      if (from + part.length < signs.length && space > part.length / 2)
+        part = part.slice(0, space + 1);
+      const text = WALKED[words](part.join(""));
+      give("know", "walked", { text });
+      headReads(`[${text}]`);
+      from += part.length;
+    }
   };
 
   const hear = (event: Json) => {
@@ -1500,17 +1525,19 @@ export function callChannel({
       if (item.over) {
         step = null;
         stepKnown = null;
-      }
-      // The work's end says it all: what was said along the way is not told beside it.
-      if (item.over || (item.kind === "say" && !item.passing && item.change === undefined))
         letBe((each) => each.passing === true);
+      }
       if (item.change !== undefined) letBe(({ change }) => change?.of === item.change?.of);
       // Answered on the screen before it was said, a question is not asked any more.
       if (item.settled !== undefined) letBe(({ waits }) => waits === item.settled);
       // Of two things said along the way only the newer one is told, the older one is known.
       const older = item.passing && news.some(({ kind, passing }) => passing && kind === "say");
       if (older) news = news.map((each) => (each.passing ? { ...each, kind: "know" } : each));
-      news.push({ ...item, kind: older ? "say" : item.kind, at: item.at ?? clock.now() });
+      news.splice(isUnanswered(item) ? 0 : news.length, 0, {
+        ...item,
+        kind: older ? "say" : item.kind,
+        at: item.at ?? clock.now(),
+      });
       flush();
     },
     lost: () => {
@@ -1538,7 +1565,7 @@ export function callChannel({
         walk === null
           ? null
           : {
-              turns: leavesNow === null ? walk : walkedSince(leavesFrom),
+              turns: leavesNow === null ? walk.slice() : walkedSince(leavesFrom),
               shared: sharing || sharedBefore,
             },
       went: [

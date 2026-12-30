@@ -191,7 +191,7 @@ export interface CallHands {
   /** The voice was given this question to ask. */
   readonly told: (questionId: string) => void;
   /** The question the voice or the head was given last. */
-  readonly asked: () => string | null;
+  readonly asked: () => { readonly id: string; readonly text: string } | null;
 }
 
 /** What happened in the work: `say` is to be told, `know` only known. */
