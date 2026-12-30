@@ -105,7 +105,6 @@ export function useQuestionAttachments({
       const { file: _bytes, uploaded, ...file } = attachment;
       const state = uploads[file.id];
       if (uploaded !== null || saved.current.has(file.id) || state?.status !== "ready") return [];
-      saved.current.add(file.id);
       return [
         {
           ...file,
@@ -119,8 +118,16 @@ export function useQuestionAttachments({
       ];
     });
     if (added.length === 0) return;
-    const kept = keptFilesFor(readQuestionDraft("files", environmentId, threadId), asked);
-    writeQuestionDraft("files", environmentId, threadId, { asked, files: [...kept, ...added] });
+    const files = [...keptFilesFor(readQuestionDraft("files", environmentId, threadId), asked)];
+    const order = new Map(entries.map(({ attachment }, index) => [attachment.id, index]));
+    for (const file of added) {
+      const position = order.get(file.id)!;
+      const next = files.findIndex(({ id }) => (order.get(id) ?? -1) > position);
+      files.splice(next < 0 ? files.length : next, 0, file);
+    }
+    if (writeQuestionDraft("files", environmentId, threadId, { asked, files })) {
+      for (const file of added) saved.current.add(file.id);
+    }
   }, [asked, entries, environmentId, threadId, uploads]);
   const pending = scope === null ? 0 : (preparing[scope] ?? 0);
   const blocked =

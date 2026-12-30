@@ -192,13 +192,14 @@ export function writeQuestionDraft(
   environmentId: string,
   threadId: string,
   draft: unknown,
-): void {
+): boolean {
   const key = questionDraftKeyOf(part)(environmentId, threadId);
   try {
-    if (draft === null) accountLocalStorage.removeItem(key);
-    else accountLocalStorage.setItem(key, JSON.stringify(draft));
+    if (draft !== null) return accountLocalStorage.setItem(key, JSON.stringify(draft));
+    accountLocalStorage.removeItem(key);
+    return true;
   } catch {
-    // The question still works without its answers kept.
+    return false;
   }
 }
 

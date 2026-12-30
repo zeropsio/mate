@@ -5,7 +5,10 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
-import { useAttachmentUploadStore } from "../../lib/attachmentUploadQueue";
+import {
+  releaseAttachmentUploads,
+  useAttachmentUploadStore,
+} from "../../lib/attachmentUploadQueue";
 import { closeAccountLifetime, openAccountLifetime } from "../../zerops/accountLifetime";
 import { readQuestionDraft, writeQuestionDraft } from "../../zerops/draftStorage";
 import { askedKey, keptFilesFor, questionHead } from "./questionDraft.logic";
@@ -41,16 +44,7 @@ it("CS-ANSWER-PHOTO-KEPT: A photo begun for a question is found again when the M
   expect(keptFilesFor({ asked }, asked)).toEqual([]);
 });
 
-// witness: apps/web/src/components/chat/useQuestionAttachments.ts | !ids.has(file.id) → ids.has(file.id)
-it("CS-ANSWER-FILES: Removing a file or finishing an answer keeps files added in another tab", async () => {
-  const environmentId = EnvironmentId.make(photo.uploaded.environmentId);
-  const threadId = ThreadId.make("answer-files");
-  const asked = askedKey(asks("Which door is it?"));
-  const other = {
-    ...photo,
-    id: "local-2",
-    uploaded: { ...photo.uploaded, attachmentId: "upload-2" },
-  };
+function questionPage(environmentId: EnvironmentId, threadId: ThreadId, asked: string) {
   let draft!: ReturnType<typeof useQuestionAttachments>;
   function Question() {
     draft = useQuestionAttachments({
@@ -64,6 +58,111 @@ it("CS-ANSWER-FILES: Removing a file or finishing an answer keeps files added in
     });
     return null;
   }
+  return { Question, read: () => draft };
+}
+
+async function reopenAnswer(scenario: "in order" | "second first" | "full") {
+  const environmentId = EnvironmentId.make(photo.uploaded.environmentId);
+  const threadId = ThreadId.make("answer-uploads");
+  const asked = askedKey(asks("Which door is it?"));
+  const uploads = useAttachmentUploadStore.getState();
+  const { Question, read } = questionPage(environmentId, threadId, asked);
+  const root = createRoot(document.createElement("div"));
+  const selected: string[] = [];
+  function finish(index: number) {
+    const id = selected[index]!;
+    act(() => {
+      useAttachmentUploadStore.setState(({ uploadsByImageId }) => ({
+        uploadsByImageId: {
+          ...uploadsByImageId,
+          [id]: { status: "ready" as const, environmentId, attachmentId: `picture-${index}` },
+        },
+      }));
+    });
+  }
+  openAccountLifetime("answer-uploads");
+  try {
+    writeQuestionDraft("files", environmentId, threadId, { asked, files: [photo] });
+    act(() => root.render(createElement(Question)));
+    const names = scenario === "full" ? ["before.jpeg"] : ["before.jpeg", "after.jpeg"];
+    const files = names.map((name) => new File(["image"], name, { type: photo.mimeType }));
+    await act(() => read().add(files));
+    selected.push(
+      ...read()
+        .entries.slice(1)
+        .map(({ attachment }) => attachment.id),
+    );
+    if (scenario === "full") {
+      const storage = window.localStorage;
+      const original = Object.getOwnPropertyDescriptor(window, "localStorage");
+      Object.defineProperty(window, "localStorage", {
+        configurable: true,
+        value: {
+          getItem: storage.getItem.bind(storage),
+          setItem() {
+            throw Object.assign(new Error("Full"), { name: "QuotaExceededError" });
+          },
+        },
+      });
+      try {
+        finish(0);
+      } finally {
+        if (original) Object.defineProperty(window, "localStorage", original);
+        else Reflect.deleteProperty(window, "localStorage");
+      }
+      act(() => read().remove(photo.id));
+    } else {
+      finish(scenario === "second first" ? 1 : 0);
+      const kept = keptFilesFor(readQuestionDraft("files", environmentId, threadId), asked);
+      const other = {
+        ...photo,
+        id: "other",
+        name: "other.jpeg",
+        uploaded: { ...photo.uploaded, uploadedAt: Number.MAX_SAFE_INTEGER },
+      };
+      writeQuestionDraft("files", environmentId, threadId, { asked, files: [kept[1], other] });
+      finish(scenario === "second first" ? 0 : 1);
+    }
+    act(() => root.render(null));
+    useAttachmentUploadStore.setState(uploads);
+    releaseAttachmentUploads(selected.map((id) => ({ id })));
+    act(() => root.render(createElement(Question)));
+    return read()
+      .forResponse()
+      ?.[photo.questionId]?.map((file) => file.name);
+  } finally {
+    act(() => root.unmount());
+    writeQuestionDraft("files", environmentId, threadId, null);
+    useAttachmentUploadStore.setState(uploads);
+    await closeAccountLifetime();
+  }
+}
+
+// witness: apps/web/src/components/chat/useQuestionAttachments.ts | next < 0 ? files.length : next → files.length
+it("CS-ANSWER-ORDER: Reopening an answer keeps selection order and edits from another tab", async () => {
+  for (const scenario of ["in order", "second first"] as const) {
+    const names = await reopenAnswer(scenario);
+    expect(names).toContain("other.jpeg");
+    expect(names?.filter((name) => name !== "other.jpeg")).toEqual(["before.jpeg", "after.jpeg"]);
+  }
+});
+
+// witness: apps/web/src/components/chat/useQuestionAttachments.ts | if (writeQuestionDraft("files", environmentId, threadId, { asked, files })) → if (writeQuestionDraft("files", environmentId, threadId, { asked, files }) !== undefined)
+it("CS-ANSWER-RETRY: Removing an older photo saves a ready photo that did not fit before", async () => {
+  expect(await reopenAnswer("full")).toEqual(["before.jpeg"]);
+});
+
+// witness: apps/web/src/components/chat/useQuestionAttachments.ts | !ids.has(file.id) → ids.has(file.id)
+it("CS-ANSWER-FILES: Removing a file or finishing an answer keeps files added in another tab", async () => {
+  const environmentId = EnvironmentId.make(photo.uploaded.environmentId);
+  const threadId = ThreadId.make("answer-files");
+  const asked = askedKey(asks("Which door is it?"));
+  const other = {
+    ...photo,
+    id: "local-2",
+    uploaded: { ...photo.uploaded, attachmentId: "upload-2" },
+  };
+  const { Question, read } = questionPage(environmentId, threadId, asked);
   const uploads = useAttachmentUploadStore.getState();
   openAccountLifetime("answer-files");
   try {
@@ -75,7 +174,7 @@ it("CS-ANSWER-FILES: Removing a file or finishing an answer keeps files added in
       writeQuestionDraft("files", environmentId, threadId, { asked, files: initial });
       const root = createRoot(document.createElement("div"));
       act(() => root.render(createElement(Question)));
-      const { clear, remove, forResponse } = draft;
+      const { clear, remove, forResponse } = read();
       if (action === "send") {
         expect(forResponse()?.[photo.questionId]?.[0]?.id).toBe(photo.uploaded.attachmentId);
         act(() => root.unmount());
