@@ -416,7 +416,6 @@ export const vault: Projection<VaultKey, VaultView> = {
       kind: "shared",
       serviceType: null,
       editable: canOperate,
-      systemKeys: [...world.sharedSystem],
       values: sharedValues
         .map((row) => valueOf({ kind: "shared" }, row.id, row, false))
         .sort(byKey),
@@ -434,7 +433,6 @@ export const vault: Projection<VaultKey, VaultView> = {
         kind: ref.kind === "managed" ? "managed" : "runtime",
         serviceType: typeOf(service),
         editable: ref.kind === "runtime" && canOperate,
-        systemKeys: [...ref.system],
         values: values.map(({ id, row }) => valueOf(scopeRef, id, row, isSystem(row))).sort(byKey),
         reads: [...ref.entries.keys()].sort().map((key): VaultRead => ({
           key,
@@ -480,6 +478,7 @@ export const vault: Projection<VaultKey, VaultView> = {
     return {
       status,
       complete: whole,
+      world,
       scopes: [...apps, ...mate],
       notLive: notLiveOf(apps, deployedAt, whole, historyRead),
     };

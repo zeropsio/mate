@@ -1,13 +1,69 @@
-import type { VaultWrite } from "@t3tools/client-runtime/data";
+import { vaultRestarts, type VaultView, type VaultWrite } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
-import { reviewAfter, VAULT_MASK } from "./vault/vaultReview.logic";
+import { VAULT_FIXTURE } from "./vault/vaultFixture";
+import { reviewAfter, VAULT_MASK, writeVaultBatch } from "./vault/vaultReview.logic";
 
 const add = (key: string, sensitive = false): VaultWrite => ({
   kind: "add",
   key,
   value: `typed-${key}`,
   sensitive,
+});
+
+// witness: apps/web/src/components/zerops/vault/vaultReview.logic.ts | : restartsOf(written); → : restartsOf(writes);
+it("MN-VAULTBATCH: Removing a value restarts its reader only if the replacement for its alias was saved", async () => {
+  const app = VAULT_FIXTURE.scopes.find((scope) => scope.kind === "runtime")!;
+  const reader = {
+    serviceId: app.id,
+    hostname: app.hostname!,
+    via: ["RUN"],
+    state: "live",
+  } as const;
+  const scope = app.ref;
+  const values = [
+    { ...app.values[0]!, id: "old", key: "OLD", value: "x", readers: [reader] },
+    { ...app.values[0]!, id: "alias", key: "ALIAS", value: "${OLD}", readers: [reader] },
+  ];
+  const view: VaultView = {
+    ...VAULT_FIXTURE,
+    scopes: [{ ...app, values, reads: [{ key: "RUN", template: "${ALIAS}", refs: [] }] }],
+    world: {
+      shared: new Map(),
+      sharedSystem: new Set(),
+      services: [
+        {
+          serviceId: app.id,
+          hostname: reader.hostname,
+          kind: "runtime",
+          system: new Set(),
+          entries: new Map([["RUN", "${ALIAS}"]]),
+          own: new Map(values.map(({ key, value }) => [key, value])),
+        },
+      ],
+    },
+  };
+  const writes: VaultWrite[] = [
+    { kind: "remove", key: "OLD", id: "old", from: null },
+    { kind: "update", key: "ALIAS", id: "alias", from: null, value: "plain", sensitive: false },
+  ];
+  for (const outcome of ["refused", "unsure", "written"] as const) {
+    const { written, plan } = await writeVaultBatch(
+      writes,
+      async (write) => (write.kind === "remove" ? "written" : outcome),
+      (saved) =>
+        vaultRestarts(
+          view,
+          saved.map((write) => ({ scope, write })),
+        ),
+    );
+    expect(written.map((write) => write.key)).toEqual(
+      outcome === "written" ? ["OLD", "ALIAS"] : ["OLD"],
+    );
+    expect(plan?.restart.map((service) => service.serviceId)).toEqual(
+      outcome === "written" ? [app.id] : [],
+    );
+  }
 });
 
 // witness: apps/web/src/components/zerops/vault/vaultReview.logic.ts | key !== undefined && hidden.has(key) → false

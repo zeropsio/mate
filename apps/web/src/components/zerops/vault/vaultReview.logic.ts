@@ -1,5 +1,22 @@
 /** A part's edit in review, and what of it is left once Zerops took a part of it. */
-import { hidesValue, type VaultWrite } from "@t3tools/client-runtime/data";
+import { hidesValue, type VaultRestarts, type VaultWrite } from "@t3tools/client-runtime/data";
+import type { VaultSaved } from "~/zerops/vaultRestartsAtHq";
+
+export async function writeVaultBatch(
+  writes: ReadonlyArray<VaultWrite>,
+  writeOne: (write: VaultWrite) => Promise<VaultSaved>,
+  restartsOf: (written: ReadonlyArray<VaultWrite>) => VaultRestarts | undefined,
+) {
+  const written: VaultWrite[] = [];
+  let unsure = false;
+  for (const write of writes) {
+    const outcome = await writeOne(write);
+    if (outcome === "written") written.push(write);
+    if (outcome === "unsure") unsure = true;
+  }
+  const plan = unsure ? { restart: [], notRunning: [], deploying: [] } : restartsOf(written);
+  return { written, plan };
+}
 
 /** Stands for a sensitive value as stored: kept unless typed over. */
 export const VAULT_MASK = "••••••••";

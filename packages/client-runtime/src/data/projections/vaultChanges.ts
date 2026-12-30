@@ -17,7 +17,7 @@ import type {
   VaultView,
   VaultWrite,
 } from "./vaultModel.ts";
-import { readersOf, valueIdOf, type RefService } from "./vaultReferences.ts";
+import { readersOf, valueIdOf, type RefWorld } from "./vaultReferences.ts";
 
 type ServiceName = VaultImpact["restart"][number];
 
@@ -47,47 +47,44 @@ const MATE_ONLY: VaultImpact = { restart: [], unread: false, literal: [], mateOn
 const isMates = (view: VaultView, ref: VaultScopeRef) => scopeIn(view, ref)?.kind === "mate";
 
 /** An impact read off a view: where it was not whole, it claims no absence. */
-const asRead = (view: VaultView, impact: VaultImpact): VaultImpact =>
-  view.complete ? impact : { ...impact, unread: false, partial: true };
+function asRead(view: VaultView, impact: VaultImpact, onText: ReadonlySet<string>): VaultImpact {
+  if (!view.complete) return { ...impact, unread: false, partial: true };
+  const blocked = impact.restart.filter((service) => onText.has(service.serviceId));
+  return blocked.length === 0 ? impact : { ...impact, blocked };
+}
 
-/** A value held now: who runs the version before its last write until they restart. */
-const heldImpact = (view: VaultView, readers: ReadonlyArray<VaultReader>): VaultImpact =>
-  asRead(view, {
-    restart: servicesOf(readers.filter((reader) => reader.state !== "live")),
-    unread: readers.length === 0,
-    literal: [],
-  });
+const heldImpact = (readers: ReadonlyArray<VaultReader>): VaultImpact => ({
+  restart: servicesOf(readers.filter((reader) => reader.state !== "live")),
+  unread: readers.length === 0,
+  literal: [],
+});
 
 type ScopedWrite = { readonly scope: VaultScopeRef; readonly write: VaultWrite };
 
+const EMPTY_WORLD: RefWorld = { shared: new Map(), sharedSystem: new Set(), services: [] };
+
 function readersAfter(view: VaultView, writes: ReadonlyArray<ScopedWrite>) {
-  const valuesOf = (scope: VaultScope) => {
-    const values = new Map(scope.values.map((value) => [value.key, value.value]));
+  const valuesOf = (scope: VaultScopeRef, held: RefWorld["shared"]) => {
+    if (!writes.some((each) => sameScope(scope, each.scope))) return held;
+    const values = new Map(held);
     for (const { scope: ref, write } of writes) {
-      if (!sameScope(scope.ref, ref)) continue;
+      if (!sameScope(scope, ref)) continue;
       if (write.kind === "remove") values.delete(write.key);
       else values.set(write.key, write.sensitive ? null : write.value);
     }
     return values;
   };
-  const shared = scopeIn(view, { kind: "shared" });
-  const services: RefService[] = [];
-  for (const scope of view.scopes) {
-    if (scope.kind === "shared" || scope.hostname === null) continue;
-    const own = valuesOf(scope);
-    services.push({
-      serviceId: scope.id,
-      hostname: scope.hostname,
-      kind: scope.kind === "mate" ? "other" : scope.kind,
-      system: new Set(scope.systemKeys),
-      entries: new Map(scope.reads.map((entry) => [entry.key, entry.template])),
-      own,
-    });
-  }
-  const values = shared ? valuesOf(shared) : new Map<string, string | null>();
+  const { world = EMPTY_WORLD } = view;
   const onText = new Set<string>();
   const readers = readersOf(
-    { shared: values, sharedSystem: new Set(shared?.systemKeys), services },
+    {
+      ...world,
+      shared: valuesOf({ kind: "shared" }, world.shared),
+      services: world.services.map((service) => ({
+        ...service,
+        own: valuesOf(serviceRef(service.serviceId), service.own),
+      })),
+    },
     view.complete ? (serviceId) => onText.add(serviceId) : undefined,
   );
   return { readers, onText };
@@ -95,17 +92,23 @@ function readersAfter(view: VaultView, writes: ReadonlyArray<ScopedWrite>) {
 
 /** What a write to one vault means for the services that read the value. */
 export function vaultImpact(view: VaultView, ref: VaultScopeRef, write: VaultWrite): VaultImpact {
-  return isMates(view, ref) ? MATE_ONLY : asRead(view, impactOn(view, ref, write));
+  if (isMates(view, ref)) return MATE_ONLY;
+  const { readers, onText } = readersAfter(view, [{ scope: ref, write }]);
+  return asRead(view, impactOn(view, ref, write, readers), onText);
 }
 
-function impactOn(view: VaultView, ref: VaultScopeRef, write: VaultWrite): VaultImpact {
+function impactOn(
+  view: VaultView,
+  ref: VaultScopeRef,
+  write: VaultWrite,
+  projected: ReturnType<typeof readersOf>,
+): VaultImpact {
   const scope = scopeIn(view, ref);
   const held: VaultValue | undefined =
     write.kind === "add"
       ? scope?.values.find((each) => each.key === write.key)
       : scope?.values.find((each) => each.id === write.id);
   if (write.kind === "add" && held === undefined) {
-    const { readers: projected } = readersAfter(view, [{ scope: ref, write }]);
     const restart = readersToRestart(view, ref, write, true, projected);
     return { restart, unread: restart.length === 0, literal: [] };
   }
@@ -305,6 +308,7 @@ export function vaultChangesSince(
   }>,
 ): ReadonlyArray<VaultChange> {
   const changes: VaultChange[] = [];
+  const { onText } = readersAfter(view, []);
   for (const scope of view.scopes) {
     if (!scope.editable) continue;
     for (const value of scope.values) {
@@ -317,7 +321,7 @@ export function vaultChangesSince(
         kind: added ? "added" : "changed",
         sensitive: value.sensitive,
         at: (added ? value.createdAt : value.changedAt) ?? since,
-        impact: scope.kind === "mate" ? MATE_ONLY : heldImpact(view, value.readers),
+        impact: scope.kind === "mate" ? MATE_ONLY : asRead(view, heldImpact(value.readers), onText),
       });
     }
   }
@@ -360,6 +364,18 @@ const reads = (list: ReadonlyArray<ServiceName>) =>
   `${names(list)} ${oneOrMany(list.length, "reads", "read")} it`;
 
 function impactText(change: VaultChange): string {
+  const { blocked = [], restart } = change.impact;
+  if (blocked.length === 0) return restartText(change);
+  const safe = restart.filter(
+    (service) => !blocked.some((each) => each.serviceId === service.serviceId),
+  );
+  const warning = `Fix unresolved references before restarting ${names(blocked)}`;
+  if (safe.length === 0 && (change.restarted?.length ?? 0) === 0 && change.kind !== "removed")
+    return warning;
+  return `${restartText({ ...change, impact: { ...change.impact, restart: safe } })}. ${warning}`;
+}
+
+function restartText(change: VaultChange): string {
   if (change.impact.mateOnly === true)
     return change.kind === "removed"
       ? "only you read it; stop using it"
@@ -393,12 +409,13 @@ export const VAULT_READERS_UNKNOWN = "who reads it is not known yet — the vaul
 /** What a removal means for the services that no longer get any saved value. */
 function withoutValue({ impact, key }: VaultChange): string[] {
   const { literal, absent = [], defaulted = [] } = impact;
-  const gets = (list: ReadonlyArray<ServiceName>) =>
-    oneOrMany(list.length, "it now gets", "they now get");
+  const gets = (list: ReadonlyArray<ServiceName>) => oneOrMany(list.length, "it gets", "they get");
   return [
     ...(literal.length === 0
       ? []
-      : [`${reads(literal)} — ${gets(literal)} the literal text \${${key}}; stop using it`]),
+      : [
+          `${reads(literal)} — ${gets(literal)} the literal text \${${key}} on the next start. Stop using it`,
+        ]),
     ...(absent.length === 0
       ? []
       : [
@@ -406,7 +423,7 @@ function withoutValue({ impact, key }: VaultChange): string[] {
         ]),
     ...(defaulted.length === 0
       ? []
-      : [`${reads(defaulted)} with a default — ${gets(defaulted)} the default`]),
+      : [`${reads(defaulted)} with a default — ${gets(defaulted)} the default at startup`]),
   ];
 }
 
@@ -420,6 +437,7 @@ function impactBefore(change: VaultChange): string {
         `${reads(impact.restart)} — it runs Shared's ${key} after a restart; restart ${names(impact.restart)}`,
       );
     if (after.length > 0) return after.join("; ");
+    if (impact.blocked !== undefined) return "Shared provides the fallback";
     return impact.partial === true
       ? "who read it is not known — the vault was not read whole"
       : "nothing read it";

@@ -144,6 +144,7 @@ const RESOLVED_ROWS = [
   entry("s-app", "TOKEN", "${API_TOKEN}"),
   entry("s-app", "DB_PASS", "${db_password}"),
   entry("s-app", "HOST", "${hostname}"),
+  entry("s-app", "CONTAINER_HOST", "${zcp_hostname}"),
   entry("s-stage", "LOG", "${LOG_LEVEL}"),
   system("s-db", "password", "REDACTED", true),
   system("s-db", "user", "db"),
@@ -500,7 +501,7 @@ it("PJ78: A value in a Mate's own vault is listed there and is never said to be 
   expect(JSON.stringify(view.notLive)).not.toContain("TEST_ACCOUNTS");
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | kind: scope.kind === "mate" ? "other" : scope.kind, → kind: scope.kind === "mate" ? "managed" : scope.kind,
+// witness: packages/client-runtime/src/data/projections/vaultReferences.ts | if (host.kind === "other") → if (host.kind === "managed")
 it("PJ79: A write to a Mate's own vault restarts no app, though an app's deploy config names that value", () => {
   const view = viewOf(
     base,
@@ -520,7 +521,7 @@ it("PJ79: A write to a Mate's own vault restarts no app, though an app's deploy 
   ).toEqual({ restart: [], notRunning: [], deploying: [] });
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | const own = valuesOf(scope); → const own = new Map<string, string | null>();
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | own: valuesOf(serviceRef(service.serviceId), service.own), → own: valuesOf(serviceRef(service.serviceId), new Map()),
 it("PJ-VAULTADDCHAIN: Adding a value restarts an app whose run entry reads it through a plain value with a default", () => {
   const view = viewOf(
     base,
@@ -564,6 +565,31 @@ it("PJ-HOLDERSRESTART: A save to a Shared value one app's deploy config referenc
     notRunning: [],
     deploying: [],
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | services: world.services.map((service) => ({ → services: world.services.filter((service) => scopeIn(view, serviceRef(service.serviceId))).map((service) => ({
+it("PJ-VAULTPLATFORM: A build container outside the vault resolves its hostname but leaves an unknown variable missing", () => {
+  for (const [reference, restarted] of [
+    ["${buildappdevv1790258582_hostname}", ["appdev", "appstage"]],
+    ["${buildappdevv1790258582_UNKNOWN}", ["appstage"]],
+  ] as const) {
+    const view = viewOf(
+      base,
+      sharedAnswer,
+      answered(SERVICES_SCOPE, "serviceVariable", [
+        ...RESOLVED_ROWS,
+        entry("s-app", "OTHER_HOST", reference),
+      ]),
+    );
+    const { id, key } = valueOf(view, "shared", "LOG_LEVEL");
+    const plan = vaultRestarts(view, [
+      {
+        scope: { kind: "shared" },
+        write: { kind: "update", id, key, value: "debug", sensitive: false, from: null },
+      },
+    ]);
+    expect(plan.restart.map((service) => service.hostname)).toEqual(restarted);
+  }
 });
 
 // witness: packages/client-runtime/src/data/projections/vault.ts | ["running", "changing"].includes(serviceStands(service.status)) → serviceStands(service.status) === "running"
@@ -761,7 +787,9 @@ it("PJ-REMOVALNOTE: The agent hears which app starts without the variable and wh
       },
     ]);
     expect(note).toContain("appstage starts without the OLD_FLAG variable");
-    expect(note).toContain("appdev reads it — it now gets the literal text ${OLD_FLAG}");
+    expect(note).toContain(
+      "appdev reads it — it gets the literal text ${OLD_FLAG} on the next start",
+    );
   }
 });
 
@@ -880,7 +908,7 @@ it("PJ-REMOVALTOSHARED: Removing a service's own value that Shared has too gives
     literal: [stage],
     restarted: [app],
     note: expect.stringContaining(
-      "restarted appdev; appdev now runs Shared's OLD_FLAG; appstage reads it — it now gets the literal text ${OLD_FLAG}; stop using it",
+      "restarted appdev; appdev now runs Shared's OLD_FLAG; appstage reads it — it gets the literal text ${OLD_FLAG} on the next start. Stop using it",
     ),
   });
   expect(removed("${appdev_OLD_FLAG:-off}")).toMatchObject({
@@ -888,7 +916,7 @@ it("PJ-REMOVALTOSHARED: Removing a service's own value that Shared has too gives
     literal: [],
     restarted: [app, stage],
     note: expect.stringContaining(
-      "restarted appdev, appstage; appdev now runs Shared's OLD_FLAG; appstage reads it with a default — it now gets the default",
+      "restarted appdev, appstage; appdev now runs Shared's OLD_FLAG; appstage reads it with a default — it gets the default at startup",
     ),
   });
 });
@@ -983,6 +1011,22 @@ it("PJ-REMOVALLATER: A later save restarts an app with a missing reference only 
     const other = add("OTHER");
     const restore = add("MISSING");
     expect(vaultRestarts(view, [other]).restart).toEqual([stage]);
+    const note = vaultNote(vaultChangesSince(view, T(10), []));
+    expect(note).toContain("Fix unresolved references before restarting appdev");
+    expect(note).not.toContain("restart appdev");
+    const own = vaultNote([
+      {
+        scope,
+        key: other.write.key,
+        hostname: null,
+        sensitive: false,
+        at: T(16),
+        kind: "added",
+        impact: vaultImpact(view, scope, other.write),
+      },
+    ]);
+    expect(own).toContain("restart appstage");
+    expect(own).not.toContain("restart appdev");
     expect(vaultRestarts(view, [other], [app], { byName: false }).restart).toEqual([]);
     for (const writes of [
       [other, restore],
@@ -1047,6 +1091,7 @@ it("PJ-VAULTADD: A new Shared value reaches every app by its own name with its n
     { kind: "add", key: "SHOP_PHONE", value: "x", sensitive: false },
   );
   expect(added).toEqual({
+    blocked: [{ serviceId: "s-app", hostname: "appdev" }],
     restart: [
       { serviceId: "s-app", hostname: "appdev" },
       { serviceId: "s-stage", hostname: "appstage" },
@@ -1056,7 +1101,7 @@ it("PJ-VAULTADD: A new Shared value reaches every app by its own name with its n
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | return isMates(view, ref) ? MATE_ONLY : asRead(view, impactOn(view, ref, write)); → return !isMates(view, ref) ? MATE_ONLY : asRead(view, impactOn(view, ref, write));
+// witness: packages/client-runtime/src/data/projections/vaultChanges.ts | if (isMates(view, ref)) return MATE_ONLY; → if (!isMates(view, ref)) return MATE_ONLY;
 it("PJ82: A write to a Mate's own vault is done once saved: it is never said to be unread, to need a restart or to leave an app on literal text", () => {
   const view = viewOf(
     base,

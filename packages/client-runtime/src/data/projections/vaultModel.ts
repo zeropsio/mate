@@ -15,6 +15,8 @@
  * @module data/projections/vaultModel
  */
 
+import type { RefWorld } from "./vaultReferences.ts";
+
 /** Which vault: the project's Shared one, or one service's own. */
 export type VaultScopeRef =
   | { readonly kind: "shared" }
@@ -40,6 +42,7 @@ export interface VaultView {
    * containers are never listed.
    */
   readonly scopes: ReadonlyArray<VaultScope>;
+  readonly world?: RefWorld;
   /** What is not live yet, each a fact with its fix; empty when everything is live. */
   readonly notLive: ReadonlyArray<VaultNotLive>;
 }
@@ -69,8 +72,6 @@ export interface VaultScope {
    * there (`isVaultHidden`) are not values here.
    */
   readonly values: ReadonlyArray<VaultValue>;
-  /** Platform names that take precedence when resolving references before a write. */
-  readonly systemKeys?: ReadonlyArray<string>;
   /** A runtime service's deployed zerops.yml run entries, by key; empty for the others. */
   readonly reads: ReadonlyArray<VaultRead>;
   /**
@@ -230,6 +231,7 @@ export const vaultWrittenAt = (value: Pick<VaultValue, "createdAt" | "changedAt"
 export interface VaultImpact {
   /** Runtime services that read it at run: after the write they run the previous value until restarted. */
   readonly restart: ReadonlyArray<{ readonly serviceId: string; readonly hostname: string }>;
+  readonly blocked?: VaultImpact["restart"];
   /** Nothing reads it: it needs a zerops.yml reference and a deploy to be live. */
   readonly unread: boolean;
   /** A removal: services that read it would get the literal text `${KEY}` after their next start. */
