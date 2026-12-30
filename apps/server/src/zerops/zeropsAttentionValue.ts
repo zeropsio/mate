@@ -141,6 +141,7 @@ export function mateAttentionOf(
       });
     }
     if (
+      chat.refused !== true &&
       (state.kind === "idle" || state.kind === "failed") &&
       thread.latestTurn?.completedAt != null
     ) {

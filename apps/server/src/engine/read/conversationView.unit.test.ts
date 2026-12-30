@@ -1660,7 +1660,7 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
-// witness: apps/server/src/zerops/engineOverview.ts | isRefusedAttempt(view.lastEnded?.end) → false
+// witness: apps/server/src/zerops/engineOverview.ts | ...(refused && ["not-yours" → ...(false && ["not-yours"
 it.effect(
   "RS-PERSONAL: A personal login refusal keeps its sender and leaves shared attention clear; breaks: another person is asked to repair a refused attempt",
   () =>
@@ -1696,6 +1696,42 @@ it.effect(
             );
         }).pipe(Effect.provide(engine));
       }
+    }),
+);
+
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | chat.refused !== true && → true &&
+it.effect(
+  "RS-REFUSEDRING: A message refused over whose login it is leaves no finished work in the attention, as a run that failed at work does; breaks: a device rings that the conversation is completed for a message nobody worked on",
+  () =>
+    Effect.gen(function* () {
+      const finished = [];
+      for (const reason of ["not-permitted", "unrecorded", "expired-login"] as const) {
+        finished.push(
+          yield* Effect.gen(function* () {
+            const store = yield* EngineStore;
+            yield* drive(store, initialState(conversation), [
+              send(),
+              {
+                _tag: "EffectSettled",
+                effectId: effectId(r(1), "run.prepare", 1),
+                outcome: {
+                  kind: "failed",
+                  reason,
+                  refused: true,
+                  admission: { loginId: "default", reason },
+                },
+              },
+            ]);
+            const view = (yield* readConversationView(conversation))!;
+            return [reason, attentionOf(view).results.length];
+          }).pipe(Effect.provide(engine)),
+        );
+      }
+      expect(finished).toEqual([
+        ["not-permitted", 0],
+        ["unrecorded", 0],
+        ["expired-login", 1],
+      ]);
     }),
 );
 

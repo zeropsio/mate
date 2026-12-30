@@ -344,6 +344,8 @@ export interface EngineChat {
   readonly askTurn?: TurnId;
   /** Its last send was refused over whose login it is: its sender's alone, never shared attention. */
   readonly personal?: true;
+  /** Its last send was refused over whose login it is, so nothing was worked on: no finished turn. */
+  readonly refused?: true;
   /** Its questions to other Mates on cards a person sends, where the attention read them. */
   readonly sends?: ReadonlyArray<SendCard>;
   /** The release its newest release card asks for, once that card stands, where the attention read it. */
@@ -409,12 +411,13 @@ const askOf = (view: ConversationView): Pick<EngineChat, "ask" | "askTurn"> => {
 
 /** One view supplies the row's state and the shell that carries it. */
 export function engineChatOf(view: ConversationView, state = rowStateOf(view)): EngineChat {
+  const refused = isRefusedAttempt(view.lastEnded?.end);
   return {
     shell: shellOf(view, state),
     state,
     ...(view.stands ? { stands: view.stands } : {}),
-    ...(isRefusedAttempt(view.lastEnded?.end) &&
-    ["not-yours", "signed-out"].includes(view.stands?.says.word ?? "")
+    ...(refused ? { refused: true as const } : {}),
+    ...(refused && ["not-yours", "signed-out"].includes(view.stands?.says.word ?? "")
       ? { personal: true as const }
       : {}),
     ...askOf(view),
