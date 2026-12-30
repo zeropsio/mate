@@ -64,6 +64,7 @@ import {
 } from "@t3tools/shared/design/format";
 
 import { ZCP_CREW_READ_TOOLS } from "../../zcpReadOnlyTools.ts";
+import { isOwnAddress, ownAddressesOf } from "../frameCheck.logic.ts";
 import { shellQuote, zcpRunLine } from "../ZeropsWorkspaceAccess.ts";
 import type { CrewLane } from "./CrewDefinition.ts";
 import {
@@ -124,6 +125,15 @@ interface CrewGateMember {
     readonly container: string;
     readonly crewPort: number | null;
   }>;
+  /** A reader's and the lead's: the containers of the Mate's own copies of the run's Draft. */
+  readonly draftOn?: ReadonlyArray<string>;
+  /**
+   * A reader's and the lead's: the Mate's own public origin, which names the project's public
+   * addresses (`ownAddressesOf`), and the writers' crew ports, where a dev service answers with a
+   * copy's own app.
+   */
+  readonly mateOrigin?: string;
+  readonly crewPorts?: ReadonlyArray<number>;
   /** A reader's: the copy of the writer whose task it reviews, where that work not landed yet is. */
   readonly reviewsCopy?: string;
   /** A writer's conversation, whose own copies of the designs it draws in. */
@@ -1280,7 +1290,7 @@ const notShowingOnDev = (ctx: LiveGateContext, what: string): GateDecision =>
 
 /** Where a reader's or the lead's browser opens, said to one that asked for another address. */
 const readerBrowserWay = (ctx: LiveGateContext): GateDecision => {
-  const { looksAt = [], landedOn = [] } = ctx.member;
+  const { looksAt = [], landedOn = [], draftOn = [], mateOrigin } = ctx.member;
   const opens = [
     ...(looksAt.length === 0 ? [] : [`${looksAt.join(" or ")}, the app of the work you review`]),
     ...(landedOn.length === 0
@@ -1288,6 +1298,10 @@ const readerBrowserWay = (ctx: LiveGateContext): GateDecision => {
       : [
           `what landed, on the dev server's port of ${landedOn.map((copy) => copy.container).join(" or ")}`,
         ]),
+    ...(draftOn.length === 0 ? [] : [`the Draft this run builds on, on ${draftOn.join(" or ")}`]),
+    ...(ownAddressesOf(mateOrigin) === undefined
+      ? []
+      : ["the public address of a service of this project, which zerops_discover names"]),
   ];
   return opens.length === 0
     ? notShowingOnDev(ctx, "The browser")
@@ -1329,6 +1343,34 @@ const onLandedWork = (ctx: LiveGateContext, url: unknown): boolean => {
   }
 };
 
+/**
+ * A URL where the run's Draft or another service of the project answers: a container of the Mate's
+ * own copy of the Draft, or a public address of the project, but the Mate's own and a crew port's.
+ */
+const onDraftOrProject = (ctx: LiveGateContext, url: unknown): boolean => {
+  if (typeof url !== "string") return false;
+  const { draftOn = [], mateOrigin, crewPorts = [] } = ctx.member;
+  const own = ownAddressesOf(mateOrigin);
+  try {
+    const { hostname } = new URL(url);
+    if (draftOn.includes(hostname)) return true;
+    if (own === undefined || mateOrigin === undefined || !isOwnAddress(url, own)) return false;
+    const { service, port } = publicAddress(hostname);
+    return (
+      service !== publicAddress(new URL(mateOrigin).hostname).service &&
+      !crewPorts.some((each) => String(each) === port)
+    );
+  } catch {
+    return false;
+  }
+};
+
+/** What a public address names: `<service>-<project>[-<port>].<region>.zerops.app`. */
+const publicAddress = (hostname: string) => {
+  const [service, , port] = hostname.split(".", 1)[0]!.split("-");
+  return { service, port };
+};
+
 const decideZerops = (
   ctx: LiveGateContext,
   tool: string,
@@ -1354,7 +1396,8 @@ const decideZerops = (
         underClaim ||
         onReviewedApp(ctx, args.url) ||
         onOwnContainer(ctx, args.url) ||
-        onLandedWork(ctx, args.url)
+        onLandedWork(ctx, args.url) ||
+        onDraftOrProject(ctx, args.url)
       ) {
         return withOwnPictures(args, call);
       }

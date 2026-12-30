@@ -53,6 +53,8 @@ const CREW_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
   "apps/server/src/zerops/registerZeropsRpc.ts",
   // The pictures zcp keeps for the Mate, which it hands a crewmate by their names.
   "apps/server/src/zerops/zcpPictures.ts",
+  // The project's public addresses, which a reviewer's and the lead's browser opens.
+  "apps/server/src/zerops/frameCheck.logic.ts",
   // The Mate's conversations as shells: the Mate's main one, told to open a builder's Draft.
   "apps/server/src/zerops/engineOverview.ts",
 ]);

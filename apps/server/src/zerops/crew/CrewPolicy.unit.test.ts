@@ -736,6 +736,31 @@ it("CM-READERLANDED: A reader's and the lead's browser opens what landed, on any
   ]).toEqual(["allow", "allow", "deny", "deny", "deny"]);
 });
 
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (draftOn.includes(hostname)) return true; → if (draftOn.includes(hostname)) return false;
+it("CM-LOOKSATDRAFT: A reader's and the lead's browser opens the run's Draft on the Mate's own copy of it, and any public address of the project, but the Mate's own app, a crew port and another project's; a writer's stays its own app; breaks: a lead plans a design pass over a page it is refused, and reads its code instead", () => {
+  const draft = {
+    draftOn: ["node-id-1.runtime.webpool.zerops"],
+    mateOrigin: "https://zcp-2fa4-8080.prg1.zerops.app",
+    crewPorts: [3001],
+  };
+  const browse = (from: LiveGateContext, url: string) =>
+    decision({ ...from, member: { ...from.member, ...draft } }, "mcp__zerops__zerops_browser", {
+      url,
+    }).kind;
+  expect([
+    browse(lead, "http://node-id-1.runtime.webpool.zerops:4321/"),
+    browse(reader, "https://webpool-2fa4-4001.prg1.zerops.app/pitch"),
+    browse(lead, "https://appdev-2fa4.prg1.zerops.app/"),
+  ]).toEqual(["allow", "allow", "allow"]);
+  expect([
+    browse(lead, "https://zcp-2fa4-8080.prg1.zerops.app/"),
+    browse(reader, "https://appdev-2fa4-3001.prg1.zerops.app/"),
+    browse(reader, "https://webpool-9c1b-4001.prg1.zerops.app/"),
+    browse(reader, "http://node-id-9.runtime.webpool.zerops:4321/"),
+    browse(writer, "https://zcp-2fa4-8080.prg1.zerops.app/"),
+  ]).toEqual(["deny", "deny", "deny", "deny", "deny"]);
+});
+
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | return args.action === "status" → return args.action === "status" || args.action === "describe-change"
 it("CM-LEADNODESCRIBE: No crewmate, the lead included, describes the run's Draft, with handover or as a working note: the Mate alone writes its note and hands it over once the run has finished; breaks: each landing rewrites the Draft's note as the run goes, or a partly built Draft is handed over and HQ builds a Preview of it", () => {
   const describe = (ctx: LiveGateContext, args: Record<string, unknown>) =>

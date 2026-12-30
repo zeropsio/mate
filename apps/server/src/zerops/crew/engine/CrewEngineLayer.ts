@@ -849,6 +849,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             generation: engine.generation,
             repositoryOf,
             agentOf,
+            mateCopies,
+            mateOrigin: config.zerops?.publicOrigin,
             workspaceRoot: config.cwd,
             ask: askAs,
             memory,

@@ -89,6 +89,10 @@ export interface EngineCrewDirectoryInputs {
   /** A host's verified repository; none until the crew verified it. */
   readonly repositoryOf: (host: string) => Effect.Effect<Option.Option<ZeropsRepository>>;
   readonly agentOf: (login: string) => Effect.Effect<ProviderInstanceAgent | undefined>;
+  /** The Mate's own copies of a branch, by alias (`CrewDeliveryContext.mateCopies`). */
+  readonly mateCopies: (branch: string) => Effect.Effect<ReadonlyArray<string>>;
+  /** The Mate's own public origin (`ZeropsEnvironment`); none outside a Zerops container. */
+  readonly mateOrigin: string | undefined;
   /** The Mate's tree: where readers and the lead work, and relative paths resolve. */
   readonly workspaceRoot: string;
   /** Tells the crew owner one input as `principal`. */
@@ -114,6 +118,12 @@ const THREAD_GENERATION = /\/s\/(\d+)$/u;
 const generationOfThread = (thread: string): number | undefined => {
   const match = THREAD_GENERATION.exec(thread);
   return match === null ? undefined : Number(match[1]);
+};
+
+/** The private hostname of a pool copy's container, by its alias `<pool>-<n>`. */
+const containerOfCopy = (alias: string): ReadonlyArray<string> => {
+  const match = /^([a-z0-9]+)-(\d+)$/u.exec(alias);
+  return match === null ? [] : [`node-id-${match[2]}.runtime.${match[1]}.zerops`];
 };
 
 /** The shaped turn a crewmate's running run is: a claim's start or release, else its work. */
@@ -160,6 +170,8 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         payloadTimeoutSeconds: CREW_PAYLOAD_TIMEOUT_SECONDS,
       } as const;
       if (member.kind !== "writer") {
+        const branch = state.run?.draft?.branch;
+        const copies = branch === undefined ? [] : yield* inputs.mateCopies(branch);
         const own = openTaskOf(state, member.handle);
         const reviewed = own === undefined ? undefined : reviewedWorkOf(state, own);
         const reviewedHost = reviewed?.owner.host ?? null;
@@ -178,6 +190,9 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
                   ? [{ container: other.container, crewPort: other.crewPort }]
                   : [],
               ),
+              draftOn: copies.flatMap(containerOfCopy),
+              ...(inputs.mateOrigin === undefined ? {} : { mateOrigin: inputs.mateOrigin }),
+              crewPorts: membersInOrder(state).flatMap((other) => other.crewPort ?? []),
               ...(reviewed === undefined || Option.isNone(reviewedRepository)
                 ? {}
                 : {
