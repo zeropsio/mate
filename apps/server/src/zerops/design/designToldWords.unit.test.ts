@@ -180,10 +180,11 @@ it("DG-GONEWITH: A page another took away (not moved on) is told, once, to each 
   assert.deepStrictEqual(
     [
       said.map(({ conversation, word }) => [conversation, word.how]),
-      keptLines(
-        { k: { who: [], cut: false, removal: false, goneWith: said[0]!.word } },
-        () => null,
-      ),
+      said
+        .slice(0, 1)
+        .flatMap(({ word }) =>
+          keptLines({ k: { who: [], cut: false, removal: false, goneWith: word } }, () => null),
+        ),
       goneWith([{ step: drop, at: 0 }], steps, "id-Juno", hand, told, 0),
     ],
     [
