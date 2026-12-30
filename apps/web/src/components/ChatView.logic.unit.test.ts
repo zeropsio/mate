@@ -444,7 +444,7 @@ it("RPB-REFUSED-TAKENUP: A refused message a Try again says goes back to no comp
 });
 
 // witness: apps/web/src/components/ChatView.logic.ts |     !input.hasQueuedMessages && →
-it("ED-FIRSTWAITS: A new conversation whose first message waits to go again stands as a conversation, the message in it, and is the empty page again once it is taken back; breaks: the connection drops as the first message goes, and the page shows an empty new conversation with the person's words nowhere on it", () => {
+it("RPB-FIRSTWAITS: A new conversation whose first message waits to go again stands as a conversation, the message in it, and is the empty page again once it is taken back; breaks: the connection drops as the first message goes, and the page shows an empty new conversation with the person's words nowhere on it", () => {
   const draft = {
     isLocalDraftThread: true,
     hasTimelineEntries: false,
