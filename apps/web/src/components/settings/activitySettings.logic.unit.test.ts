@@ -16,7 +16,7 @@ const names: ActivityNames = {
   mate: (id) => ({ "mate-lark": "Lark" })[id],
   picture: () => null,
   mateLook: () => undefined,
-  project: () => undefined,
+  project: (id) => (id === "production" ? "Production" : undefined),
   application: (id) => ({ "app-shop": "Shop" })[id],
   listedByHq: null,
 };
@@ -431,4 +431,27 @@ it("TI-ACTIVITY-ADDRESS: Activity's address opens Everything only by its own wor
     "everything",
     undefined,
   ]);
+});
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | entry.was ?? "a domain" → entry.now ?? "a domain"
+it("TI-ACTIVITY-ADDRESSES: Activity names the person, address and place", () => {
+  const place = { subjectId: "production" };
+  const service = { ...place, subjectLabel: "app" };
+  const pair = "shop.example, www.shop.example";
+  expect([
+    said({ ...service, action: "address_opened" })[0],
+    said({ ...service, action: "address_closed" })[0],
+    said({ ...place, action: "domain_added", now: pair })[0],
+    said({ ...place, action: "domain_removed", was: "shop.example" })[0],
+    said({ ...place, action: "proposal_approved", subjectLabel: "domain.add", now: pair })[0],
+  ]).toEqual([
+    "Nina opened app's Zerops address in Production",
+    "Nina closed app's Zerops address in Production",
+    "Nina added shop.example, www.shop.example in Production",
+    "Nina removed shop.example from Production",
+    "Nina approved adding shop.example, www.shop.example in Production",
+  ]);
+  expect(said({ action: "proposal_approved", subjectLabel: "domain.add" })[0]).toBe(
+    "Nina approved a new domain",
+  );
 });

@@ -492,6 +492,7 @@ const submitWithoutCredential = (
 export const kitExecutors: AccountOperationExecutors = {
   hq: {
     sendBaseRepair: () => KIT_WRITE_REFUSAL,
+    reportAddressChange: async () => {},
     submit: refuseKitWrite,
     submitGitCandidate: submitWithoutCredential,
     submitChatLink: submitWithoutCredential,

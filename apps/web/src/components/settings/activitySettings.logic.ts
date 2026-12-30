@@ -209,6 +209,12 @@ const GIVEN: Readonly<Record<string, string>> = {
   withdraw: ROLE_CODE_WORDS.NO_ACCESS,
 };
 
+function addressPlace(entry: HqActivityEntry, names: ActivityNames): string {
+  return entry.subjectId === null
+    ? "a project"
+    : activityReferenceLabel(projectReference(names, entry.subjectId, "project"));
+}
+
 const PEOPLE_ACTS: Readonly<
   Record<string, (entry: HqActivityEntry, names: ActivityNames) => PeopleAct>
 > = {
@@ -270,8 +276,23 @@ const PEOPLE_ACTS: Readonly<
       line: givenSaid(entry),
     };
   },
-  proposal_approved: (entry) => ({
-    what: `approved ${(entry.subjectLabel !== null && APPROVED[entry.subjectLabel]) || "a proposal"}`,
+  address_opened: (entry, names) => ({
+    what: `opened ${entry.subjectLabel ?? "a service"}'s Zerops address in ${addressPlace(entry, names)}`,
+  }),
+  address_closed: (entry, names) => ({
+    what: `closed ${entry.subjectLabel ?? "a service"}'s Zerops address in ${addressPlace(entry, names)}`,
+  }),
+  domain_added: (entry, names) => ({
+    what: `added ${entry.now ?? "a domain"} in ${addressPlace(entry, names)}`,
+  }),
+  domain_removed: (entry, names) => ({
+    what: `removed ${entry.was ?? "a domain"} from ${addressPlace(entry, names)}`,
+  }),
+  proposal_approved: (entry, names) => ({
+    what:
+      entry.subjectLabel === "domain.add" && entry.now
+        ? `approved adding ${entry.now} in ${addressPlace(entry, names)}`
+        : `approved ${(entry.subjectLabel !== null && APPROVED[entry.subjectLabel]) || "a proposal"}`,
   }),
   released: (entry, names) => ({
     what: entry.now

@@ -1025,6 +1025,18 @@ export interface HqApi {
   readonly recordReveal: HqChiefCalls["recordReveal"];
   /** Records that the person changes a project's Vault (`chief.ts`). */
   readonly recordVaultChange: HqChiefCalls["recordVaultChange"];
+  readonly recordAddressChange: (
+    change: { readonly id: string; readonly projectId: string } & (
+      | { readonly act: "address_opened" | "address_closed"; readonly serviceId: string }
+      | {
+          readonly act: "domain_added";
+          readonly domains: ReadonlyArray<string>;
+          readonly serviceId: string;
+          readonly port: number;
+        }
+      | { readonly act: "domain_removed"; readonly domains: readonly [string] }
+    ),
+  ) => Promise<void>;
   /** What HQ offers the viewer on each Vault id named (`chief.ts`). */
   readonly vaultOffers: HqChiefCalls["vaultOffers"];
   readonly setAutoUpdatePolicy: (enabled: boolean) => Promise<HqAutoUpdatePolicy>;
@@ -2945,6 +2957,15 @@ export function makeHqApi(input: {
       const what = "the answer to this press";
       if (response.status !== 200) throw unreadable(what)();
       return decoded(HqPressSettlement, what)(response);
+    },
+    recordAddressChange: async (change) => {
+      await authorized(
+        "/api/addresses/changes",
+        { method: "POST", body: JSON.stringify(await withAccess(change)) },
+        true,
+        false,
+        "no-retry",
+      );
     },
     thisBrowser,
     onBrowserChange: (listener) => {

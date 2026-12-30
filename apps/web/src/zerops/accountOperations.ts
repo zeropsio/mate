@@ -91,7 +91,7 @@ export interface AccountOperationExecutors {
   readonly hq: OperationExecutor &
     Pick<
       ReturnType<typeof makeHqExecutor>,
-      "sendBaseRepair" | "submitGitCandidate" | "submitChatLink"
+      "sendBaseRepair" | "reportAddressChange" | "submitGitCandidate" | "submitChatLink"
     >;
   readonly zerops: OperationExecutor &
     Pick<ReturnType<typeof makeZeropsExecutor>, "readProcessesAfresh">;
@@ -257,16 +257,13 @@ export function accountOperations(
   const untilEnd = (requestId: string, orgId: string) =>
     new Promise<NonNullable<OperationEnd>>((resolve) => {
       const atom = store.data.project(operationEnd, { requestId, orgId });
-      let cancel: () => void = () => {};
-      cancel = registry.subscribe(
-        atom,
-        (end) => {
-          if (end === null) return;
-          resolve(end);
-          cancel();
-        },
-        { immediate: true },
-      );
+      const end = registry.get(atom);
+      if (end !== null) return resolve(end);
+      const cancel = registry.subscribe(atom, (next) => {
+        if (next === null) return;
+        cancel();
+        resolve(next);
+      });
     });
   const untilEnvironment: AccountOperations["untilEnvironment"] = (orgId, appId, projectId) =>
     new Promise((resolve, reject) => {
@@ -727,8 +724,23 @@ export function accountOperations(
         ? Promise.resolve()
         : Effect.runPromise(operations.retry(requestId)),
     dismiss: (requestId) => store.dispatch({ kind: "operation-dismissed", requestId }),
-    submit: async (intent, named) =>
-      answerOf(await Effect.runPromise(operations.submit(intent, named))),
+    submit: async (intent, named) => {
+      const requestId = await Effect.runPromise(operations.submit(intent, named));
+      const answer = answerOf(requestId);
+      if (
+        (intent.kind === "enable-subdomain-access" ||
+          intent.kind === "disable-subdomain-access" ||
+          intent.kind === "add-domain" ||
+          intent.kind === "remove-domain") &&
+        store.state().operations.get(requestId)?.receipt?.acceptance.kind === "accepted"
+      ) {
+        void untilEnd(requestId, intent.orgId).then((end) => {
+          if (end.stage === "done" && end.outcome === "succeeded")
+            return hqExecutor.reportAddressChange(requestId, intent);
+        });
+      }
+      return answer;
+    },
   };
 }
 

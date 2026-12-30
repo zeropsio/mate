@@ -1,5 +1,10 @@
-import { makeAccountStore, type OperationExecutor } from "@t3tools/client-runtime/data";
+import {
+  makeAccountStore,
+  makeHqExecutor,
+  type OperationExecutor,
+} from "@t3tools/client-runtime/data";
 import { liveZerops, ORG, seedHqNavigation } from "@t3tools/client-runtime/data/fixtures";
+import { makeHqApi } from "@t3tools/client-runtime/zerops/hq";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
@@ -7,6 +12,7 @@ import { kitExecutors } from "~/design/mount";
 import { accessChangePress } from "~/zerops/accessChangePress";
 import { forgetRemoval, removalKey } from "./pressAttempt";
 import { accountOperations } from "~/zerops/accountOperations";
+import { finishZeropsWrite } from "~/zerops/zeropsWrite";
 
 /** The press and the four times it is sent again by itself. */
 const UNANSWERED = 5;
@@ -563,4 +569,159 @@ it("CDS-STAGEREFUSED: A refused Stage removal takes a new ID without confusing t
   expect(ids.get(removalKey("a", true))).toBe("first");
   forgetRemoval(ids, "a", true, "first", { stage: "refused", reason: "Moved" });
   expect([...ids.values()]).toEqual(["second", "keep"]);
+});
+
+const openAddress = { kind: "enable-subdomain-access", projectId: "p1", serviceId: "s1" } as const;
+
+function addressAccount() {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  for (const input of liveZerops({ running: [] })) store.dispatch(input);
+  const writes: string[] = [];
+  const reports: unknown[] = [];
+  const expiresAt = "2026-12-22T11:00:00Z";
+  const account = { active: true, answer: "done", status: 204 };
+  const api = makeHqApi({
+    orgId: ORG,
+    address: "https://hq.example",
+    now: () => Date.parse("2026-12-22T09:00:00Z"),
+    accessToken: async () => ({ token: "person", expiresAt }),
+    reloadRequired: () => {},
+    openSocket: () => {
+      throw new Error("Unexpected socket");
+    },
+    fetch: async (url, init) => {
+      const path = new URL(url).pathname;
+      if (path === "/api/door") return Response.json({ session: "session", expiresAt });
+      reports.push([init?.method, path, JSON.parse(String(init?.body))]);
+      if (account.status === 0) throw new TypeError("Lost answer");
+      return new Response(null, { status: account.status });
+    },
+  });
+  const receipt = (requestId: string) =>
+    ({
+      requestId,
+      operationId: requestId,
+      executor: "zerops",
+      affected: [],
+      handles: [],
+      acceptance: { kind: "accepted" },
+      outcome: { kind: "succeeded", evidence: "Zerops changed the address." },
+    }) as const;
+  const operations = accountOperations(store, registry, {
+    hq: makeHqExecutor({
+      apiOf: (org) => (org === ORG ? api : null),
+      active: () => account.active,
+    }),
+    zerops: {
+      ...kitExecutors.zerops,
+      submit: (id) => {
+        writes.push(id);
+        if (account.answer === "lost")
+          return Effect.fail({ outcome: "uncertain-acceptance", message: "No answer." });
+        return account.answer === "pending"
+          ? Effect.succeed({ ...receipt(id), outcome: { kind: "pending" } } as const)
+          : Effect.succeed(receipt(id));
+      },
+    },
+  });
+  return {
+    account,
+    operations,
+    writes,
+    finish: (id: string) => store.dispatch({ kind: "operation-receipt", receipt: receipt(id) }),
+    reports: async () => {
+      for (let turn = 0; turn < 40; turn += 1) await Promise.resolve();
+      return reports;
+    },
+  };
+}
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | domains: [intent.domainName] → domains: intent.keep
+it("CDS-ADDRESSES: Each successful address write tells HQ once", async () => {
+  const { account, operations, writes, finish, reports } = addressAccount();
+  account.answer = "pending";
+  const first = await operations.submit(
+    { ...openAddress, orgId: ORG },
+    "00000000-0000-4000-8000-000000000001",
+  );
+  expect(await reports()).toEqual([]);
+  finish(first.requestId);
+  account.answer = "done";
+  await finishZeropsWrite(operations, ORG, openAddress);
+  await operations.submit({ ...openAddress, orgId: ORG, kind: "disable-subdomain-access" });
+  const domains = ["shop.example", "www.shop.example"];
+  await operations.submit({
+    kind: "add-domain",
+    orgId: ORG,
+    projectId: "p1",
+    serviceId: "s1",
+    port: 3000,
+    domains,
+  });
+  for (const keep of [["www.shop.example"], []]) {
+    await operations.submit({
+      kind: "remove-domain",
+      orgId: ORG,
+      projectId: "p1",
+      routingId: "r1",
+      domainName: keep.length ? "shop.example" : "www.shop.example",
+      keep,
+      locations: [{ path: "/", port: 3000, serviceStackId: "s1" }],
+      sslEnabled: true,
+    });
+  }
+  expect(new Set(writes).size).toBe(6);
+  const changes = [
+    { act: "address_opened", serviceId: "s1" },
+    { act: "address_opened", serviceId: "s1" },
+    { act: "address_closed", serviceId: "s1" },
+    { act: "domain_added", domains, serviceId: "s1", port: 3000 },
+    { act: "domain_removed", domains: ["shop.example"] },
+    { act: "domain_removed", domains: ["www.shop.example"] },
+  ];
+  expect(await reports()).toEqual(
+    changes.map((change, index) => [
+      "POST",
+      "/api/addresses/changes",
+      { id: writes[index], projectId: "p1", accessToken: "person", ...change },
+    ]),
+  );
+});
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | attempt < 2 → attempt < 1
+it("CDS-ADDRESSRETRY: A lost Activity answer repeats only the report", async () => {
+  const { account, operations, writes, reports } = addressAccount();
+  account.status = 0;
+  const { requestId } = await operations.submit({ ...openAddress, orgId: ORG });
+  const report = [
+    "POST",
+    "/api/addresses/changes",
+    {
+      id: requestId,
+      projectId: "p1",
+      serviceId: "s1",
+      act: "address_opened",
+      accessToken: "person",
+    },
+  ];
+  expect(await reports()).toEqual([report, report]);
+  expect(writes).toEqual([requestId]);
+  account.status = 409;
+  await operations.submit({ ...openAddress, orgId: ORG });
+  expect(await reports()).toHaveLength(3);
+});
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | attempt < 2 && ports.active?.() !== false → attempt < 2
+it("CDS-ADDRESSACCOUNT: An uncertain write and a changed account claim no address act", async () => {
+  const { account, operations, finish, reports } = addressAccount();
+  account.answer = "lost";
+  const lost = await operations.submit({ ...openAddress, orgId: ORG });
+  expect(lost.progress.stage).toBe("uncertain");
+  account.answer = "pending";
+  const later = await operations.submit({ ...openAddress, orgId: ORG });
+  expect(later.progress.stage).toBe("accepted");
+  account.active = false;
+  finish(later.requestId);
+  expect(await reports()).toEqual([]);
 });

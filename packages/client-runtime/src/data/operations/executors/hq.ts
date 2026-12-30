@@ -131,6 +131,7 @@ export type HqWrites = Pick<
   | "setOutsideProduction"
   | "recordReveal"
   | "recordVaultChange"
+  | "recordAddressChange"
   | "startConnect"
   | "startFollows"
   | "unfollowRepoUpstream"
@@ -156,6 +157,19 @@ export type HqWrites = Pick<
   FlowWrites;
 
 interface HqExecutor extends OperationExecutor {
+  readonly reportAddressChange: (
+    id: string,
+    intent: Extract<
+      OperationIntent,
+      {
+        kind:
+          | "enable-subdomain-access"
+          | "disable-subdomain-access"
+          | "add-domain"
+          | "remove-domain";
+      }
+    >,
+  ) => Promise<void>;
   /** Sends a base repair to the Mate once the press has passed the same gate as an HQ write. */
   readonly sendBaseRepair: (orgId: string, askMate: () => void) => string | undefined;
   /** What a Vault write at Zerops waits for; with no HQ open there is no receipt, so it is refused. */
@@ -1015,6 +1029,36 @@ export function makeHqExecutor(ports: {
       if (ports.active?.() === false) return ACCOUNT_ENDED;
       askMate();
       return undefined;
+    },
+    reportAddressChange: async (id, intent) => {
+      const { projectId, orgId } = intent;
+      const change: Parameters<HqApi["recordAddressChange"]>[0] =
+        intent.kind === "remove-domain"
+          ? { id, projectId, act: "domain_removed", domains: [intent.domainName] }
+          : intent.kind === "add-domain"
+            ? {
+                id,
+                projectId,
+                act: "domain_added",
+                domains: intent.domains,
+                serviceId: intent.serviceId,
+                port: intent.port,
+              }
+            : {
+                id,
+                projectId,
+                act:
+                  intent.kind === "enable-subdomain-access" ? "address_opened" : "address_closed",
+                serviceId: intent.serviceId,
+              };
+      for (let attempt = 0; attempt < 2 && ports.active?.() !== false; attempt++) {
+        try {
+          await ports.apiOf(orgId)?.recordAddressChange(change);
+          return;
+        } catch (cause) {
+          if (!(cause instanceof HqError) || cause.kind !== "uncertain") return;
+        }
+      }
     },
     vaultReceipt: async (orgId, projectId) => {
       const api = ports.apiOf(orgId);
