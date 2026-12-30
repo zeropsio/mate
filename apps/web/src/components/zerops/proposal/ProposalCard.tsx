@@ -1,8 +1,8 @@
 /**
  * What a Mate proposes, on the ask card: where it acts (Stage or Production where its project is
  * one), what it would do as its title, why in the Mate's words, what exactly — the service, the
- * value (hidden when it is secret), the words and attachment another Mate, or the person's own
- * Chief, would be sent, or the domain's names — and its main press, named for what it does, beside
+ * value (hidden when it is secret), the message for another Mate,
+ * or the domain's names — and its main press, named for what it does, beside
  * Not now. Decided, the same card says how it went in place, from HQ's decision record: running,
  * done with who and when, failed in the platform's words, or Not now with who and when; an
  * approved domain says how far it is from answering, and opens the project's addresses. Nothing
@@ -18,7 +18,6 @@ import { useState } from "react";
 import { isProduction } from "../../ask/ask.logic";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { AskCard, AskFooter } from "../../ask/AskCard";
-import { MateMark } from "../../MateMark";
 import { DnsRecords } from "../addresses/DnsRecords";
 import { Button, InlineButton } from "../../ui/button";
 import { InlineFold } from "../../ui/opens";
@@ -31,7 +30,6 @@ import type { OperationPresses } from "~/zerops/useOperationPresses";
 import { peerAskWhy } from "~/zerops/peerAskWords";
 import { blockedNote } from "./BlockedNote";
 import {
-  chiefMessageTarget,
   proposalAskState,
   proposalAskWhere,
   proposalPress,
@@ -60,15 +58,12 @@ export interface ProposalCardProps {
   readonly mateName: string;
   /** `mate.message` only: the Mate it goes to, when the menu knows it. */
   readonly recipient?: ProposalRecipient | undefined;
-  /** The source Mate person’s Chief, as the account projection resolved it. */
-  readonly chiefTarget?: ReturnType<typeof chiefMessageTarget> | undefined;
   /** Why Approve cannot be pressed yet ("Reading the vault…"); absent when it can. */
   readonly approveBlocked?: string | undefined;
   /** `approveBlocked` is a read under way: Approve spins for it and the card says no line. */
   readonly approveWaits?: boolean | undefined;
   /** Asks again what was decided, where HQ did not answer (`approveBlocked` says so). */
   readonly onReadAgain?: (() => void) | undefined;
-  /** Chief ownership is read from the source Mate, before offering any decision. */
   readonly readOnlyReason?: string | undefined;
   readonly onApprove: () => void;
   readonly onDecline: () => void;
@@ -88,10 +83,7 @@ export interface ProposalCardProps {
    * takes one, and what HQ said of it under the card's words.
    */
   readonly waiting?: Pick<OperationPresses, "continue" | "end" | "failure" | "line"> | undefined;
-  /** `mate.message` and `chief.message`: opens the Mate it went to. */
   readonly onOpenRecipient?: (() => void) | undefined;
-  /** `chief.message` where the person has no Chief: setting one up stands in for Approve. */
-  readonly onSetUpChief?: (() => void) | undefined;
   /** Why the person's last decision was not kept, in HQ's or the platform's words. */
   readonly refusal?: string | undefined;
   /** `domain.add`, approved: how far its domains are from answering, once the project shows them. */
@@ -146,10 +138,6 @@ function askedTitle(summary: string, listed: string, known: string | undefined):
 export function ProposalCard(props: ProposalCardProps) {
   const { proposal, stage } = props;
   const tier = props.tier ?? null;
-  const chiefTarget =
-    proposal.kind === "chief.message"
-      ? (props.chiefTarget ?? { kind: "unknown" as const })
-      : undefined;
   const where = proposalAskWhere(proposal, tier, props.homeProjectId ?? null);
   const phase = stage === "running" ? props.restartPhase : undefined;
   const state: ReturnType<typeof proposalAskState> =
@@ -166,40 +154,32 @@ export function ProposalCard(props: ProposalCardProps) {
         });
   const restartNames = props.restarts?.restart ?? [];
   const title =
-    stage === "open" && proposal.kind === "chief.message" && chiefTarget?.kind === "none"
-      ? "This Mate has no Chief to ask."
-      : stage === "open" && proposal.kind === "chief.message" && chiefTarget?.kind === "unknown"
-        ? "Finding this Mate's Chief…"
-        : stage === "open" && restartNames.length > 0
-          ? `${proposalTitle(proposal)}, then restart ${listWords(restartNames)}`
-          : proposal.kind === "mate.message"
-            ? askedTitle(
-                proposalTitle(proposal),
-                proposal.params.to.mateName,
-                props.recipient?.name,
-              )
-            : proposalTitle(proposal);
+    stage === "open" && restartNames.length > 0
+      ? `${proposalTitle(proposal)}, then restart ${listWords(restartNames)}`
+      : proposal.kind === "mate.message"
+        ? askedTitle(proposalTitle(proposal), proposal.params.to.mateName, props.recipient?.name)
+        : proposalTitle(proposal);
   // A waiting ask of another Mate: whoever may send it presses here, reading along or not.
   const readerPresses =
     proposal.kind === "mate.message" &&
     (props.readOnlyReason === undefined || props.declines === true);
-  const main =
-    props.onSetUpChief !== undefined
-      ? { label: "Set up Chief", onPress: props.onSetUpChief }
-      : chiefTarget !== undefined && chiefTarget.kind !== "chief"
-        ? null
-        : {
-            label:
-              proposal.kind === "mate.message"
-                ? `Send to ${props.recipient?.name ?? askedMateNames(proposal.params.to).mate}`
-                : proposalPress(proposal, tier),
-            onPress: props.onApprove,
-            disabled: props.approveBlocked !== undefined,
-            waitsFor: props.approveWaits === true ? props.approveBlocked : undefined,
-          };
+  const historical = proposal.kind === "chief.message";
+  const main = historical
+    ? null
+    : {
+        label:
+          proposal.kind === "mate.message"
+            ? `Send to ${props.recipient?.name ?? askedMateNames(proposal.params.to).mate}`
+            : proposalPress(proposal, tier),
+        onPress: props.onApprove,
+        disabled: props.approveBlocked !== undefined,
+        waitsFor: props.approveWaits === true ? props.approveBlocked : undefined,
+      };
   const decided = stage === "done" || stage === "unseen";
   const action =
-    stage === "running" && (props.onContinue !== undefined || props.onEnd !== undefined) ? (
+    !historical &&
+    stage === "running" &&
+    (props.onContinue !== undefined || props.onEnd !== undefined) ? (
       <>
         {props.onContinue === undefined ? null : (
           <Button
@@ -221,15 +201,12 @@ export function ProposalCard(props: ProposalCardProps) {
           />
         )}
       </>
-    ) : stage === "done" && props.onOpenRecipient !== undefined ? (
-      // Its line once told: the way on is a link in it.
-      proposal.kind === "mate.message" ? (
-        <InlineButton onClick={props.onOpenRecipient}>
-          Open {props.recipient?.name ?? proposal.params.to.mateName}
-        </InlineButton>
-      ) : proposal.kind === "chief.message" ? (
-        <InlineButton onClick={props.onOpenRecipient}>Open Chief</InlineButton>
-      ) : undefined
+    ) : stage === "done" &&
+      proposal.kind === "mate.message" &&
+      props.onOpenRecipient !== undefined ? (
+      <InlineButton onClick={props.onOpenRecipient}>
+        Open {props.recipient?.name ?? proposal.params.to.mateName}
+      </InlineButton>
     ) : proposal.kind === "domain.add" && decided && props.onOpenAddresses !== undefined ? (
       <InlineButton onClick={props.onOpenAddresses}>Open addresses</InlineButton>
     ) : undefined;
@@ -237,13 +214,12 @@ export function ProposalCard(props: ProposalCardProps) {
   const body = proposalBody({
     access: props.access,
     proposal,
-    chiefTarget: stage === "open" ? chiefTarget : undefined,
   });
   return (
     <div data-proposal={proposal.id} data-proposal-kind={proposal.kind} data-proposal-stage={stage}>
       <AskCard
         askId={proposal.id}
-        onNotNow={props.onDecline}
+        onNotNow={historical ? undefined : props.onDecline}
         footer={
           <AskFooter
             readerPresses={readerPresses}
@@ -259,7 +235,7 @@ export function ProposalCard(props: ProposalCardProps) {
           />
         }
         note={
-          stage === "open" && props.onSetUpChief === undefined && props.approveWaits !== true
+          !historical && stage === "open" && props.approveWaits !== true
             ? blockedNote(props.approveBlocked, props.onReadAgain)
             : undefined
         }
@@ -278,7 +254,14 @@ export function ProposalCard(props: ProposalCardProps) {
             : { who: props.mateName, words: proposal.reason }
         }
       >
-        {proposal.kind === "mate.message" && stage === "open" ? (
+        {historical ? (
+          <>
+            <Words words={proposal.params.words} />
+            {proposal.params.attachment === undefined ? null : (
+              <Attachment {...proposal.params.attachment} />
+            )}
+          </>
+        ) : proposal.kind === "mate.message" && stage === "open" ? (
           <PeerAskWords
             attachment={proposal.params.attachment}
             why={
@@ -312,11 +295,9 @@ export function ProposalCard(props: ProposalCardProps) {
 function proposalBody({
   access,
   proposal,
-  chiefTarget,
 }: {
   readonly access: ProposalCardProps["access"];
   readonly proposal: ZeropsProposal;
-  readonly chiefTarget: ProposalCardProps["chiefTarget"];
 }) {
   if (proposal.kind === "access.set") {
     if (access === undefined) return null;
@@ -362,21 +343,6 @@ function proposalBody({
           )}
         </div>
       </Card>
-    );
-  }
-  if (proposal.kind === "chief.message") {
-    const { words, attachment } = proposal.params;
-    return (
-      <div className="grid min-w-0 gap-2">
-        {chiefTarget !== undefined && chiefTarget.kind !== "chief" ? null : (
-          <div className="flex min-w-0 items-center gap-2 text-caption" data-proposal-recipient>
-            <MateMark className="h-4 w-3.5 shrink-0" />
-            <span className="min-w-0 truncate font-medium text-foreground">Ask your Chief</span>
-          </div>
-        )}
-        <Words words={words} />
-        {attachment === undefined ? null : <Attachment {...attachment} />}
-      </div>
     );
   }
   if (proposal.kind === "domain.add") {
@@ -440,7 +406,6 @@ function PeerAskWords({
   );
 }
 
-/** Quoted, not paraphrased: this is the text being authorised. */
 function Words({ words }: { readonly words: string }) {
   return (
     <Card className="min-w-0" variant="inset">

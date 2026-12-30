@@ -31,8 +31,8 @@ export interface HqMateOwner {
 export interface HqProjectPeople {
   /** HQ names an owner of it (`ownerUserId`), whether or not the member list names them. */
   readonly owned: boolean | undefined;
-  /** The Chief of this Mate's person and whether the reader is that person. */
-  readonly chief?: { readonly projectId: string | null; readonly mine: boolean | undefined };
+  /** The Chief of this Mate's person. */
+  readonly chief?: { readonly projectId: string | null };
   readonly ownerUserId: string | null | undefined;
   readonly owner: HqMateOwner | null;
   /** HQ names the reader as its person (`mine`); `undefined` where HQ does not say. */
@@ -66,7 +66,7 @@ function peopleOf(
     ...(person?.chiefProjectId === undefined
       ? {}
       : {
-          chief: { projectId: person.chiefProjectId, mine: person.mine },
+          chief: { projectId: person.chiefProjectId },
         }),
     owned: person?.ownerUserId === undefined ? undefined : person.ownerUserId !== null,
     ownerUserId: person?.ownerUserId,

@@ -2,8 +2,8 @@
  * What a Chief proposes, as its cards stand in its conversation at the owner's size (1786
  * wide, the left menu at 435, `?menu=` for another): a restart, a secret value, a service's plain
  * value, a message with an attachment to another Mate, and each outcome — running, done, failed,
- * declined, and an approval a reload interrupted. Below them, a project's Mate asking the person's
- * Chief: with a Chief, without one (*Set up Chief*), sent, and refused by HQ. Then the Chief
+ * declined, and an approval a reload interrupted. Below them, past questions for the Chief
+ * show what happened. Then the Chief
  * putting production on the person's domain: undecided, with another change waiting, and approved
  * at each step its domain goes through. First, the Chief proposing who has access to an
  * application: undecided, held for a name nobody in the organization has, and done. Every face is
@@ -467,11 +467,6 @@ const CARDS: ReadonlyArray<{
   readonly proposal: ZeropsProposal;
   readonly stage: ProposalStage;
   readonly failure?: string;
-  /** `chief.message`: the person has no Chief, so setting one up stands in for Approve. */
-  readonly chiefTarget?: ProposalCardProps["chiefTarget"];
-  /** HQ did not keep the person's last decision. */
-  readonly refusal?: string;
-  readonly readOnlyReason?: string;
   readonly domainState?: ProposalCardProps["domainState"];
   readonly domainRecords?: ProposalCardProps["domainRecords"];
   readonly approveBlocked?: string;
@@ -508,26 +503,9 @@ const CARDS: ReadonlyArray<{
   },
   { proposal: { ...SECRET, id: "s2" }, stage: "declined" },
   { proposal: { ...RESTART, id: "r3" }, stage: "unseen" },
-  { proposal: ASK_CHIEF, stage: "open", chiefTarget: { kind: "chief", projectId: "p-chief" } },
-  {
-    proposal: { ...ASK_CHIEF, id: "ask-reader" },
-    stage: "open",
-    readOnlyReason: "Only this Mate's person can ask their Chief.",
-    chiefTarget: { kind: "chief", projectId: "p-chief" },
-  },
-  {
-    proposal: { ...ASK_CHIEF, id: "ask-reading" },
-    stage: "open",
-    readOnlyReason: "Finding this Mate's Chief…",
-  },
-  { proposal: { ...ASK_CHIEF, id: "ask-none" }, stage: "open", chiefTarget: { kind: "none" } },
+  { proposal: ASK_CHIEF, stage: "open" },
   { proposal: { ...ASK_CHIEF, id: "ask-sent" }, stage: "done" },
-  {
-    proposal: { ...ASK_CHIEF, id: "ask-refused" },
-    stage: "open",
-    refusal: "Your decision couldn't be saved, so nothing ran. Try again.",
-    chiefTarget: { kind: "chief", projectId: "p-chief" },
-  },
+  { proposal: { ...ASK_CHIEF, id: "ask-failed" }, stage: "failed", failure: "Delivery failed." },
   { proposal: DOMAIN, stage: "open" },
   { proposal: { ...DOMAIN, id: "domain-running" }, stage: "running" },
   {
@@ -583,7 +561,6 @@ function Card(card: (typeof CARDS)[number]) {
     <ProposalCard
       approveBlocked={card.approveBlocked}
       approveWaits={card.approveWaits}
-      chiefTarget={card.chiefTarget}
       decidedAt={stage === "open" ? null : "15:02"}
       decidedBy={stage === "open" ? null : "Ada"}
       domainState={card.domainState}
@@ -593,7 +570,6 @@ function Card(card: (typeof CARDS)[number]) {
       restartPhase={card.restartPhase}
       restarts={card.restarts}
       onOpenAddresses={card.proposal.kind === "domain.add" ? () => undefined : undefined}
-      readOnlyReason={card.readOnlyReason}
       mateName="Fen"
       onApprove={() => {
         setStage("running");
@@ -606,10 +582,8 @@ function Card(card: (typeof CARDS)[number]) {
       }}
       onDecline={() => setStage("declined")}
       onOpenRecipient={() => undefined}
-      onSetUpChief={card.chiefTarget?.kind === "none" ? () => undefined : undefined}
       proposal={card.proposal}
       recipient={card.proposal.kind === "mate.message" ? ROSSY : undefined}
-      refusal={card.refusal}
       stage={stage}
       // The secret and the domain act on Contoso's production: its chip and press are red.
       tier={

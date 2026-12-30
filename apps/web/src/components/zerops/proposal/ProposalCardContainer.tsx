@@ -1,7 +1,7 @@
 /**
  * A Mate's proposal, carried out as the person. An approved restart, start or stop, a domain, an
  * access change (one change per person found among the organization's members, as an
- * application's People start it) and a message to another Mate or to the person's own Chief are
+ * application's People start it) and a message to another Mate are
  * one start at HQ (`approve-proposal`): HQ writes the decision, carries the effect out on the
  * person's token — a message through its mailbox — and records how it ended, whatever becomes of
  * this tab, and every tab draws that record; its maker alone is offered Continue where it waits
@@ -18,7 +18,6 @@ import {
   vaultAtom,
   vaultRestarts,
   type VaultRestarts,
-  hqProjectPerson,
   projectOperator,
   initialStream,
   inventoryPlacementStatus,
@@ -31,7 +30,6 @@ import {
   type ProposalOperation,
   organizationProjects,
   projectsGrants,
-  type HqProjectPeople,
   type MembersRead,
   type ProjectGrantsRead,
 } from "@t3tools/client-runtime/data";
@@ -41,7 +39,6 @@ import { placeKind, type PlaceKind } from "@t3tools/client-runtime/data/projecti
 import type { HqOperation, HqProposalEffect } from "@t3tools/client-runtime/zerops/hq";
 import type { ZeropsOperation, ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { createContext, use, useCallback, useMemo, useState } from "react";
 
@@ -76,8 +73,6 @@ import { ProposalCard, type ProposalCardProps } from "./ProposalCard";
 import { RevealAsk } from "./RevealAskContainer";
 import { endProjectOperationIntent } from "../ZeropsOperationEnd.logic";
 import {
-  chiefAsk,
-  chiefMessageTarget,
   domainProposalRecords,
   domainProposalState,
   envProposalWrite,
@@ -93,7 +88,6 @@ import {
 } from "./proposal.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
-const UNKNOWN_PERSON = Atom.make<HqProjectPeople | undefined>(undefined);
 const NO_EFFECT = Atom.make<HqOperation | undefined>(undefined);
 const NO_OWN_EFFECT = Atom.make<ProposalOperation | undefined>(undefined);
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
@@ -189,18 +183,12 @@ function Proposal({
   // what was decided of it.
   const home = useZeropsEnvironmentProject(environmentId);
   const openAddresses = useOpenAddresses();
-  const person = useProjection(hqProjectPerson, home === undefined ? null : home, UNKNOWN_PERSON);
-  const chief = chiefMessageTarget(person?.chief?.projectId);
   // The project HQ carries an approved effect out on, as navigation shows it there: a message's
   // named Mate's, any other effect's the one it acts on.
   const effectProjectId =
     proposal.kind === "mate.message"
       ? proposal.params.to.projectId
-      : proposal.kind === "chief.message"
-        ? chief.kind === "chief"
-          ? chief.projectId
-          : undefined
-        : (proposal.projectId ?? home?.projectId);
+      : (proposal.projectId ?? home?.projectId);
   const effect = useProjection(
     proposalEffectOf,
     home === undefined || effectProjectId === undefined
@@ -239,7 +227,10 @@ function Proposal({
   const viewer = useZeropsSessionOptional()?.user?.id;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   // HQ's operation waiting for its maker's fresh sign-in: theirs alone to continue.
-  const waiting = stage === "running" ? hqOperationOf(own?.operation, PROPOSAL_EFFECT) : undefined;
+  const waiting =
+    stage === "running" && proposal.kind !== "chief.message"
+      ? hqOperationOf(own?.operation, PROPOSAL_EFFECT)
+      : undefined;
   // Its Continue and End: one press each, said and held from the account's state of it.
   const waitingPresses = useOperationPresses(
     waiting?.kind === "waiting" && waiting.yours && home !== undefined && own !== undefined
@@ -257,7 +248,6 @@ function Proposal({
   );
   const onContinue = waitingPresses.continue?.press;
   const onEnd = waitingPresses.end?.press;
-  const readOnlyChief = proposal.kind === "chief.message" && person?.chief?.mine !== true;
   // The card's own project, where an approval runs as the person who approves it.
   const target = useMemo(
     () =>
@@ -279,16 +269,12 @@ function Proposal({
   const operatesTarget = useProjection(projectOperator, operatedPlace, UNDECIDED);
   // Where it acts: the card's chip.
   const tier = useProjection(placeKind, target, NO_PLACE_KIND);
-  const readOnlyReason = readOnlyChief
-    ? person?.chief === undefined
-      ? "Finding this Mate's Chief…"
-      : "Only this Mate's person can ask their Chief."
-    : approveAuthority(
-        proposal,
-        operatesHome,
-        operatesTarget,
-        proposal.kind === "mate.message" ? { operates: operatesTarget } : undefined,
-      );
+  const readOnlyReason = approveAuthority(
+    proposal,
+    operatesHome,
+    operatesTarget,
+    proposal.kind === "mate.message" ? { operates: operatesTarget } : undefined,
+  );
   const proposer = useKnownMate(environmentId);
   const directory = useZeropsMateDirectory();
   const recipient = useMemo(
@@ -383,7 +369,6 @@ function Proposal({
     });
   useTimelineRowSettling(accessReading);
   const openMate = useOpenMate();
-  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
 
   const envWrite = proposal.kind === "env.set" ? envProposalWrite(view, proposal) : null;
@@ -410,26 +395,23 @@ function Proposal({
         ? "Connecting to your organization…"
         : !known
           ? decisionUnknownWords(decisionHandle)
-          : proposal.kind === "chief.message" && chief.kind === "unknown"
-            ? "Finding this Mate's Chief…"
-            : envWrite !== null && "refused" in envWrite
-              ? envWrite.refused
-              : envRestarts !== null && envRestarts.restart.length > ENV_SET_MAX_READERS
-                ? `More than ${ENV_SET_MAX_READERS} services read ${proposal.kind === "env.set" ? proposal.params.key : "it"}: set it in the Vault, which restarts them in parts.`
-                : proposal.kind === "domain.add" && place.state === "reading"
-                  ? "Reading the project's addresses…"
-                  : proposal.kind === "domain.add" && place.state === "failed"
-                    ? `You can't see ${proposal.projectName ?? "this project"}'s addresses.`
-                    : accessPlan?.kind === "held"
-                      ? accessPlan.words
-                      : undefined;
+          : envWrite !== null && "refused" in envWrite
+            ? envWrite.refused
+            : envRestarts !== null && envRestarts.restart.length > ENV_SET_MAX_READERS
+              ? `More than ${ENV_SET_MAX_READERS} services read ${proposal.kind === "env.set" ? proposal.params.key : "it"}: set it in the Vault, which restarts them in parts.`
+              : proposal.kind === "domain.add" && place.state === "reading"
+                ? "Reading the project's addresses…"
+                : proposal.kind === "domain.add" && place.state === "failed"
+                  ? `You can't see ${proposal.projectName ?? "this project"}'s addresses.`
+                  : accessPlan?.kind === "held"
+                    ? accessPlan.words
+                    : undefined;
   // A read under way, never one that failed or was refused: the press waits for it in place.
   const approveWaits =
     home === undefined ||
     (!unreachable &&
       (known
-        ? (proposal.kind === "chief.message" && chief.kind === "unknown") ||
-          (envWrite !== null && "refused" in envWrite && view.status === "unread") ||
+        ? (envWrite !== null && "refused" in envWrite && view.status === "unread") ||
           (proposal.kind === "domain.add" && place.state === "reading") ||
           accessReading
         : !decisionHandle.unread));
@@ -508,19 +490,6 @@ function Proposal({
             words: proposalMessage(proposal.params),
           },
         };
-      case "chief.message":
-        if (chief.kind !== "chief") return { refused: "You have no Chief to ask." };
-        return {
-          id: randomUUID(),
-          effect: {
-            kind: "chief.message",
-            toProjectId: chief.projectId,
-            words: chiefAsk(proposal.params, {
-              mateName: proposer?.name ?? "Your Mate",
-              projectName: proposal.projectName ?? "its project",
-            }),
-          },
-        };
       default:
         // A value is written from this tab once its approval stands (`approveValue`).
         return null;
@@ -574,15 +543,7 @@ function Proposal({
   };
 
   const approve = async () => {
-    if (
-      readOnlyChief ||
-      (proposal.kind === "chief.message" && chief.kind !== "chief") ||
-      busy ||
-      stage !== "open" ||
-      home === undefined ||
-      approveBlocked !== undefined
-    )
-      return;
+    if (busy || stage !== "open" || home === undefined || approveBlocked !== undefined) return;
     setBusy(true);
     setRefusal(undefined);
     try {
@@ -629,7 +590,6 @@ function Proposal({
             ? { lines: accessPlan.lines, dropped: accessPlan.dropped }
             : { lines: accessAskLines(proposal), dropped: [] }
       }
-      chiefTarget={proposal.kind === "chief.message" ? chief : undefined}
       decidedAt={
         decision === undefined ? null : formatDayAwareTimestamp(decision.at, timestampFormat)
       }
@@ -656,17 +616,10 @@ function Proposal({
       waiting={waitingPresses}
       continuePress={waiting?.kind === "waiting" ? waiting.press : undefined}
       onDecline={() => void decide({ state: "declined", at: new Date().toISOString() })}
-      declines={proposal.kind === "mate.message" && !readOnlyChief && operatesHome !== false}
+      declines={proposal.kind === "mate.message" && operatesHome !== false}
       onOpenRecipient={
         proposal.kind === "mate.message"
           ? () => openMate({ projectId: proposal.params.to.projectId })
-          : proposal.kind === "chief.message" && chief.kind === "chief"
-            ? () => openMate({ projectId: chief.projectId })
-            : undefined
-      }
-      onSetUpChief={
-        proposal.kind === "chief.message" && chief.kind === "none" && !readOnlyChief
-          ? () => void navigate({ to: "/chief" })
           : undefined
       }
       proposal={proposal}

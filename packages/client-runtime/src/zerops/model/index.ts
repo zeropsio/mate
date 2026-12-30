@@ -69,7 +69,6 @@ export type {
 } from "./types.ts";
 export {
   type ZeropsAccessLevel,
-  type ZeropsChiefMessageParams,
   type ZeropsMessageProposalParams,
   type ZeropsProposal,
   proposalIsOffer,

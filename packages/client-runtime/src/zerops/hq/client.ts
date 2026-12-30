@@ -611,7 +611,7 @@ export type HqProposalEffect =
       readonly keys: ReadonlyArray<string>;
     }
   | {
-      readonly kind: "mate.message" | "chief.message";
+      readonly kind: "mate.message";
       readonly toProjectId: string;
       readonly words: string;
     };
@@ -3111,7 +3111,7 @@ export function makeHqApi(input: {
               "You can't open the asked Mate's project in Zerops, so your approval can't send this ask. Ask someone with access to that project to approve it, or to give you access.",
           },
         },
-        approval.effect.kind !== "mate.message" && approval.effect.kind !== "chief.message",
+        approval.effect.kind !== "mate.message",
       ),
     startVaultRestarts: (projectId, start) =>
       startOperation(`/api/projects/${encodeURIComponent(projectId)}/restarts`, start, {

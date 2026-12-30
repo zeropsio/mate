@@ -865,7 +865,6 @@ export {
   type ApplicationFlowKey,
 } from "./projections/applicationFlow.ts";
 
-export { hqProjectPerson } from "./projections/hqProjectPeople.ts";
 export * from "./families/mateEngine.ts";
 export * from "./adapters/mateEngine.ts";
 export {

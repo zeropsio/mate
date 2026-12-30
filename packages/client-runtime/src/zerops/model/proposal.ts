@@ -1,16 +1,8 @@
 /**
- * A proposal: what a Zerops tool asks the person to approve. The Chief's organization tools
- * (`zerops_org_*`) propose changes to the organization; a project's Mate proposes asking the
- * person's Chief (`zerops_propose_ask_chief`), connecting an MCP server for its agents
- * (`zerops_propose_mcp`), creating the services its application's production lacks
- * (`zerops_propose_create_service`), or releasing what waits for production
- * (`zerops_propose_release`). Those tools never act. Each returns one document
- * with a top-level `proposal`; the person approves or declines it on its card, and the client
- * carries out an approved one as the person. The contract is zcp's (`../zcp/docs/spec-mate.md`,
- * org mode).
- *
- * Only a whole proposal is read: a document whose proposal misses what its kind needs is no
- * proposal, and its call stays the plain row any tool's call is.
+ * A Zerops tool can return a proposal for the person to approve or decline; the contract is
+ * zcp's (`../zcp/docs/spec-mate.md`, org mode).
+ * Older conversations also hold questions for the Chief that people can still read.
+ * If a required field is missing, the call stays a plain tool row.
  */
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -56,11 +48,7 @@ export interface ZeropsMessageProposalParams {
   readonly attachment?: { readonly title: string; readonly text: string };
 }
 
-export interface ZeropsChiefMessageParams {
-  readonly words: string;
-  /** Something handed along with the words, such as a log excerpt. */
-  readonly attachment?: { readonly title: string; readonly text: string };
-}
+type ZeropsChiefMessageParams = Omit<ZeropsMessageProposalParams, "to">;
 
 interface ZeropsDomainProposalParams {
   /** The domains, put on one routing: `shop.com` and `www.shop.com` answer alike. */

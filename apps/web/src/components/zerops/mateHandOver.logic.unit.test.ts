@@ -111,7 +111,7 @@ it("MN-HANDOVER-CHIEF: A person's live Chief is offered to nobody but them, and 
       ({ userId }) => userId,
     );
   expect([offered(false), offered(true)]).toEqual([[], [ownerUserId]]);
-  const own = { owned: true, owner: null, mine: true, chief: { projectId: "p-chief", mine: true } };
+  const own = { owned: true, owner: null, mine: true, chief: { projectId: "p-chief" } };
   const people = { "p-chief": own, "p-other": own };
   expect([isLiveChief(people, "p-chief"), isLiveChief(people, "p-other")]).toEqual([true, false]);
 });

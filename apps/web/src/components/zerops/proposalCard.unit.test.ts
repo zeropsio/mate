@@ -1,5 +1,8 @@
-import { expect, it } from "vite-plus/test";
-import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
+import { assert, expect, it } from "vite-plus/test";
+import { readZeropsProposal, type ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ProposalCard, type ProposalCardProps } from "./proposal/ProposalCard";
 
 import {
   accessPlanReading,
@@ -177,4 +180,75 @@ it("MN-KEEPFULL: A Full proposal keeps a former owner's grant and writes only th
   expect(plan(["Shop", "Stage"], "READ_ONLY", "u")).toMatchObject(expected);
   expect(plan(["Shop", "Stage"], "BASIC_USER", "u").kind).toBe("held");
   expect(plan(["Shop"], "READ_ONLY", "other").kind).toBe("held");
+});
+
+const question = {
+  id: "question",
+  kind: "chief.message",
+  projectId: "source",
+  summary: "Check the migration",
+  params: {
+    words: "Who owns this table?",
+    attachment: { title: "migration.sql", text: "SELECT 1" },
+  },
+} as const;
+
+function drawMessage(proposal: ZeropsProposal, stage: ProposalCardProps["stage"]) {
+  return renderToStaticMarkup(
+    createElement(ProposalCard, {
+      proposal,
+      stage,
+      mateName: "Sender",
+      onApprove: () => undefined,
+      onDecline: () => undefined,
+      onContinue: () => undefined,
+      onOpenRecipient: () => undefined,
+      doneWords: "Delivered",
+      failure: "Delivery failed.",
+    }),
+  );
+}
+
+// witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | return { kind: "replaced", words: "This question can no longer be sent." }; → return { kind: "waiting" };
+it("MN-PASTQUESTION: A past Chief question shows its words and attachment and explains why it cannot be sent.", () => {
+  const proposal = readZeropsProposal(
+    "zerops_propose_ask_chief",
+    JSON.stringify({ proposal: question }),
+  );
+  assert.isDefined(proposal);
+  const card = drawMessage(proposal, "open");
+  expect(card).toContain("This question can no longer be sent.");
+  expect(card).toContain(question.summary);
+  expect(card).toContain(question.params.words);
+  expect(card).toContain(question.params.attachment.title);
+  expect(card).not.toMatch(/data-ask-main|aria-label="More"/u);
+});
+
+// witness: apps/web/src/components/zerops/proposal/proposal.logic.ts | return running ? "Sending to your Chief…" : "Sent to your Chief."; → return "Sending to your Chief…";
+it("MN-PASTSENT: A past Chief question keeps its recorded outcome without offering another action.", () => {
+  for (const [stage, words] of [
+    ["done", "Sent to your Chief · Delivered"],
+    ["failed", "Delivery failed."],
+    ["running", "Sending to your Chief…"],
+    ["declined", "Not now"],
+  ] as const) {
+    const card = drawMessage(question, stage);
+    expect(card).toContain(words);
+    expect(card).not.toMatch(/Open Chief|Continue|data-ask-main|aria-label="More"/u);
+    expect(card).toContain(question.params.words);
+  }
+});
+
+// witness: apps/web/src/components/zerops/proposal/ProposalCard.tsx | Send to ${props.recipient?.name ?? askedMateNames(proposal.params.to).mate} → Send to ${props.mateName}
+it("MN-PASTPEER: An ordinary message still offers Send to the named Mate and a menu to decline.", () => {
+  const card = drawMessage(
+    {
+      ...question,
+      kind: "mate.message",
+      params: { ...question.params, to: { projectId: "target", mateName: "Receiver" } },
+    },
+    "open",
+  );
+  expect(card).toContain("Send to Receiver");
+  expect(card).toContain('aria-label="More"');
 });

@@ -1,8 +1,5 @@
 /**
- * A proposal on its card: what the person decided of it, as HQ keeps it (`hq/chief.ts`), how an
- * approved one is carried out, the words a message to another Mate — or to the person's own
- * Chief — is sent in, and how far an approved domain is from answering. Nothing here acts; the card's container carries out an approval as the
- * person.
+ * The card shows what HQ recorded and what the person can do.
  */
 import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type {
@@ -22,7 +19,6 @@ import {
 import {
   askedMateNames,
   type ZeropsAccessLevel,
-  type ZeropsChiefMessageParams,
   type ZeropsMessageProposalParams,
   type ZeropsProposal,
 } from "@t3tools/client-runtime/zerops/model";
@@ -96,9 +92,7 @@ export function approvalFailureWords(proposal: ZeropsProposal, words: string): s
 }
 
 /** The message another Mate is sent: the words, then the attachment titled and quoted whole. */
-export function proposalMessage(
-  params: ZeropsMessageProposalParams | ZeropsChiefMessageParams,
-): string {
+export function proposalMessage(params: ZeropsMessageProposalParams): string {
   const { attachment } = params;
   if (attachment === undefined) return params.words;
   const text = attachment.text.replace(/\s+$/u, "");
@@ -202,28 +196,6 @@ const SERVICE_VERBS = {
   "service.start": ["Starting", "Started"],
   "service.stop": ["Stopping", "Stopped"],
 } as const;
-
-/**
- * What the person's Chief is sent when a project's Mate asks it: who asks and from where, then the
- * words and what they hand along.
- */
-export function chiefAsk(
-  params: ZeropsChiefMessageParams,
-  from: { readonly mateName: string; readonly projectName: string },
-): string {
-  return `From ${from.mateName} in ${from.projectName}:\n\n${proposalMessage(params)}`;
-}
-
-/** Where an ask goes: the source Mate's person's Chief, none, or not known yet. */
-export function chiefMessageTarget(
-  own: string | null | undefined,
-):
-  | { readonly kind: "chief"; readonly projectId: string }
-  | { readonly kind: "none" }
-  | { readonly kind: "unknown" } {
-  if (own === undefined) return { kind: "unknown" };
-  return own === null ? { kind: "none" } : { kind: "chief", projectId: own };
-}
 
 /**
  * What a card says of an approved proposal; a failed one says the platform's own words instead,
@@ -670,7 +642,10 @@ export function accessProposalPlan(input: {
 type Tier = "stage" | "production" | null;
 
 /** The main press, named for what it does: "Restart medusa", "Set on production", "Send to Rossy". */
-export function proposalPress(proposal: ZeropsProposal, tier: Tier): string {
+export function proposalPress(
+  proposal: Exclude<ZeropsProposal, { kind: "chief.message" }>,
+  tier: Tier,
+): string {
   switch (proposal.kind) {
     case "service.restart":
       return `Restart ${proposal.serviceName ?? "it"}`;
@@ -686,8 +661,6 @@ export function proposalPress(proposal: ZeropsProposal, tier: Tier): string {
       return "Change access";
     case "mate.message":
       return `Send to ${proposal.params.to.mateName}`;
-    case "chief.message":
-      return "Ask your Chief";
     case "mcp.add":
       return `Add ${proposal.params.server.title ?? proposal.params.server.name}`;
     case "env.reveal":
@@ -762,11 +735,17 @@ export function proposalAskState(input: {
   const { proposal, stage, by, at } = input;
   switch (stage) {
     case "open":
+      if (proposal.kind === "chief.message")
+        return { kind: "replaced", words: "This question can no longer be sent." };
       return input.readOnlyReason === undefined
         ? { kind: "waiting" }
         : { kind: "othersToAnswer", words: input.readOnlyReason };
     case "running":
-      return { kind: "working", words: proposalOutcomeWords(proposal, "running"), pressed: "main" };
+      return {
+        kind: "working",
+        words: proposalOutcomeWords(proposal, "running"),
+        pressed: proposal.kind === "chief.message" ? null : "main",
+      };
     case "done": {
       const own = proposalOutcomeWords(proposal, "done").replace(/\.$/u, "");
       const words = input.doneWords === undefined ? own : `${own} · ${input.doneWords}`;
