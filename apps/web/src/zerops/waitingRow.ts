@@ -71,6 +71,12 @@ interface WaitingMateTask {
   readonly putBy?: unknown;
 }
 
+export function isReleaseResult(
+  item: NeedsYouItem,
+): item is Extract<NeedsYouItem, { tag: string }> {
+  return item.kind === "release-failed" || item.kind === "release-unknown";
+}
+
 /** One item's row, named by the project its ask is of, wherever its Mate stands now. */
 export function waitingRowOf(item: NeedsYouItem, facts: WaitingRowFacts): WaitingItem {
   const row = rowOf(item, facts);
@@ -264,11 +270,11 @@ function rowOf(
       },
     };
   }
-  if (item.kind === "release-failed")
+  if (isReleaseResult(item))
     return {
       key,
       kind: "release",
-      release: { groupId: item.appId, name: appName, tag: item.tag },
+      release: { outcome: item.kind, groupId: item.appId, name: appName, tag: item.tag },
     };
   if (item.kind === "old-key") {
     const place: Pick<WaitingMate, "name" | "tint" | "shape" | "chief"> =

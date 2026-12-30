@@ -154,11 +154,11 @@ export interface WaitingMate {
   readonly boardTask?: { readonly appId: string; readonly taskId: string } | undefined;
 }
 
-/** A release the viewer pressed that did not reach production: it asks them to release again. */
+/** A release that the viewer needs to check. */
 export interface WaitingRelease {
   readonly groupId: string;
   readonly name: string;
-  /** The version that failed. */
+  readonly outcome: Extract<NeedsYouItem, { tag: string }>["kind"];
   readonly tag: string;
 }
 

@@ -82,7 +82,7 @@ const ITEMS: ReadonlyArray<WaitingItem> = [
   {
     kind: "release",
     key: "r:tea",
-    release: { groupId: "tea", name: "Tea Shop", tag: "v1.3.0" },
+    release: { outcome: "release-failed", groupId: "tea", name: "Tea Shop", tag: "v1.3.0" },
   },
 ];
 

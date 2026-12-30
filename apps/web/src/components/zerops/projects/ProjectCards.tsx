@@ -1157,7 +1157,10 @@ function ProjectCardView<T>({
             // A failed release is that broken production: its row above says it.
             .filter(
               (wait) =>
-                broken === undefined || wait.kind === "hold" || wait.item.kind !== "release",
+                broken === undefined ||
+                wait.kind === "hold" ||
+                wait.item.kind !== "release" ||
+                wait.item.release.outcome === "release-unknown",
             )
             .map((wait) => ({
               key: wait.key,

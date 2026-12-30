@@ -251,8 +251,8 @@ export const isSignInAgain = (item: WaitingItem): item is WaitingMateItem =>
 
 /** How soon a wait needs the viewer, the soonest the least. */
 export const SOON = {
-  /** A release of theirs that failed. */
-  failed: 0,
+  /** A release that the viewer needs to check. */
+  release: 0,
   /** Whoever cannot go on without them, GitHub's lost connection among them: it holds a project. */
   stuck: 1,
   /** What somebody asks of them by name. */
@@ -278,7 +278,7 @@ interface WaitKind<Item> {
   /** Its press in place; none where the press goes to where the ask is met. */
   act?(item: Item): NeedsYouAct;
   /** Its press for a screen reader, where its word, place and title do not say it. */
-  label?(item: Item, where: string): string;
+  label?(item: Item, where: string): string | undefined;
 }
 
 const GO: NeedsYouAct = { press: "go" };
@@ -327,10 +327,17 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
   release: {
     groupId: ({ release }) => release.groupId,
     place: ({ release }) => release.name,
-    soon: () => SOON.failed,
-    phrase: ({ release }) => `Release ${release.name} again`,
+    soon: () => SOON.release,
+    label: (item) => (item.release.outcome === "release-unknown" ? waitingPhrase(item) : undefined),
+    phrase: ({ release }) =>
+      release.outcome === "release-unknown"
+        ? `Check ${release.name}'s release`
+        : `Release ${release.name} again`,
     row: ({ release }) => ({
-      title: `Release ${release.tag} failed`,
+      title:
+        release.outcome === "release-unknown"
+          ? `Deploy status unknown for ${release.tag}`
+          : `Release ${release.tag} failed`,
       word: NEED_WORDS.seeWhy,
     }),
   },
@@ -746,7 +753,8 @@ export function waitingNotice(item: WaitingMateItem, yours: boolean): WaitNotice
 export function waitingLabel(item: WaitingItem): string {
   const kind = kindOf(item);
   const where = kind.place(item);
-  if (kind.label !== undefined) return kind.label(item, where);
+  const label = kind.label?.(item, where);
+  if (label !== undefined) return label;
   const { title, word } = needsYouRow(item);
   return `${word} in ${where}: ${title}`;
 }

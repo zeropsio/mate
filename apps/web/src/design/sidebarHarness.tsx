@@ -2525,7 +2525,7 @@ const HARNESS_HEADLINE = "Todo needs attention";
 /** The viewer's release of Links did not reach production: it asks them to release again. */
 const HARNESS_WAITS = harnessWaits({
   mates: [],
-  releases: [{ groupId: "links", name: "Links", tag: "v0.4.2" }],
+  releases: [{ outcome: "release-failed", groupId: "links", name: "Links", tag: "v0.4.2" }],
 });
 
 /** The harness's waits, each Mate's as the one decision lists it, then the releases. */
@@ -2716,7 +2716,7 @@ const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
             at: "2026-11-27T10:00:00Z",
           },
         ],
-        releases: [{ groupId: "tea", name: "Tea Shop", tag: "v1.3.0" }],
+        releases: [{ outcome: "release-failed", groupId: "tea", name: "Tea Shop", tag: "v1.3.0" }],
       })
     : null;
 

@@ -15,7 +15,12 @@ import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
 import { useMateRows } from "~/zerops/useMateRows";
 import { waitingNextKey, type WaitingItem } from "~/zerops/waiting.logic";
 import { waitingProjectId } from "~/zerops/waitingKinds";
-import { sharedAccountsOf, waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
+import {
+  isReleaseResult,
+  sharedAccountsOf,
+  waitingRowOf,
+  type WaitingRowFacts,
+} from "~/zerops/waitingRow";
 
 export function useViewerWaits(
   /** The menu's rows (`useMenuRows`), as the surface drawing the list holds them. */
@@ -90,7 +95,7 @@ export function useViewerWaits(
     const rank = new Map(order.map((id, index) => [id, index]));
     const rankOf = (item: NeedsYouItem) =>
       ("projectId" in item && item.projectId !== null ? rank.get(item.projectId) : undefined) ??
-      order.length + Number(item.kind === "release-failed");
+      order.length + Number(isReleaseResult(item));
     return needs
       .toSorted((left, right) => rankOf(left) - rankOf(right))
       .map((item) => waitingRowOf(item, facts));

@@ -65,8 +65,8 @@ export type NeedsYouPerson = Pick<ZeropsPerson, "called" | "avatarUrl">;
 
 /**
  * An owner's key and the evidence needed to open that wait. Only asks wait: an offer (a ready
- * release, a merge another merger may make) is never one until somebody asks the reader for it. A
- * failed release asks whoever pressed Release.
+ * release, a merge another merger may make) is never one until somebody asks the reader for it.
+ * If a release fails or its outcome is unknown, it asks whoever pressed Release.
  */
 export type NeedsYouItem = { readonly sourceKey: string } & (
   | {
@@ -99,9 +99,8 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly stopped?: true;
     }
   | {
-      readonly kind: "release-failed";
+      readonly kind: "release-failed" | "release-unknown";
       readonly appId: string;
-      /** The version whose release failed. */
       readonly tag: string;
     }
   | {
@@ -308,7 +307,11 @@ function viewerRead(
 ): NeedsYouRead {
   const count = countStanding === "live" || countStanding === "kept" ? items.length : null;
   const releases: NeedsYouRead["releases"] = items.flatMap((item) =>
-    item.kind === "release-asked" || item.kind === "release-failed" ? [item.appId] : [],
+    item.kind === "release-asked" ||
+    item.kind === "release-unknown" ||
+    item.kind === "release-failed"
+      ? [item.appId]
+      : [],
   );
   return { items, byMate, releases, countStanding, count } as NeedsYouRead;
 }
@@ -683,8 +686,9 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
                 ? null
                 : { kind: "old-key", appId, projectId: row.mate, sourceKey: row.key };
             case "release-failed":
+            case "release-unknown":
               return {
-                kind: "release-failed",
+                kind: row.kind,
                 appId,
                 sourceKey: row.key,
                 tag: row.key.slice("release:".length),

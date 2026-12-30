@@ -193,7 +193,11 @@ it("MN-CARDWAITS: Needs you holds whatever a person or a Mate wants of the reade
       since: "2026-12-20T11:00:00.000Z",
       asked: { groupId: "coffee", name: "Coffee", by: [kim], requests: [], count: 3 },
     },
-    { kind: "release", key: "failed", release: { groupId: "tea", name: "Tea", tag: "v4" } },
+    {
+      kind: "release",
+      key: "failed",
+      release: { outcome: "release-failed", groupId: "tea", name: "Tea", tag: "v4" },
+    },
   ];
   const { work } = needsYouList(items);
   expect(work.map((entry) => (entry.kind === "one" ? entry.row.title : entry.title))).toEqual([

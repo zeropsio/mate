@@ -517,7 +517,7 @@ it("PJ209: Needs you lists a release that failed, by its tag, once HQ's rows say
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | item.kind === "release-asked" || item.kind === "release-failed" ? [item.appId] : [], → "appId" in item ? [item.appId] : [],
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | item.kind === "release-asked" || → "appId" in item ||
 it("PJ-RELEASESWAITING: An application's release waits on the reader while Needs you lists that somebody asked for it or that it failed, and for no other ask; breaks: the menu shows a ready release nobody asked for in the orange of what waits for the reader", () => {
   const { store, read } = account();
   const releases = (...rows: ReadonlyArray<HqWait>) => {
@@ -533,6 +533,42 @@ it("PJ-RELEASESWAITING: An application's release waits on the reader while Needs
   ]).toEqual([[], [], [appId], [appId]]);
   releases(work);
   expect(read().items).toHaveLength(1);
+});
+
+const unknownRelease = { kind: "release-unknown", key: "release:v1.0.0" };
+
+function releaseAccount() {
+  const { store, registry, read } = account();
+  const wait = store.data.project(releaseWait, { orgId, appId });
+  seedHqNavigation(store, orgId, {
+    structure: { apps: [{ id: appId, name: "Shop", projects: [] }], ungrouped: [] },
+    waits: { [appId]: [unknownRelease] },
+  });
+  return { store, read, release: () => registry.get(wait) };
+}
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | item.kind === "release-unknown" || →
+it("PJ-NY-RELEASE-UNKNOWN: An unknown end counts once and opens its release", () => {
+  const { read, release } = releaseAccount();
+  expect(read().count).toBe(1);
+  expect(release()).toBe("waits");
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | kind: row.kind, → kind: "release-failed",
+it("PJ-NY-RELEASE-CHANGED: A corrected end replaces the same wait", () => {
+  const { store, read, release } = releaseAccount();
+  const key = unknownRelease.key;
+  expect(read().count).toBe(1);
+  waits(store, [{ kind: "release-failed", key }]);
+  expect(read()).toMatchObject({
+    count: 1,
+    items: [{ kind: "release-failed", appId, sourceKey: key, tag: "v1.0.0" }],
+  });
+  waits(store, [unknownRelease]);
+  expect(read().items).toEqual([{ kind: "release-unknown", appId, sourceKey: key, tag: "v1.0.0" }]);
+  waits(store, []);
+  expect(read()).toMatchObject({ count: 0, items: [] });
+  expect(release()).toBe("none");
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |     items.sort(newestFirst); →     items.sort((left, right) => newestFirst(right, left));

@@ -54,6 +54,32 @@ const asked = (
   ...(task === undefined ? {} : { task }),
 });
 
+// witness: apps/web/src/zerops/waitingRow.ts | outcome: item.kind, → outcome: "release-failed",
+it("CDS-RELEASE-UNKNOWN: An unknown deploy opens its own project's release even when another project uses the same tag", () => {
+  const row = (appId: string, kind: "release-unknown" | "release-failed") =>
+    waitingRowOf({ kind, appId, sourceKey: "release:v4", tag: "v4" }, facts);
+  const unknown = row("tea", "release-unknown");
+  const other = row("coffee", "release-unknown");
+  const failed = row("tea", "release-failed");
+  expect(unknown.key).toBe(failed.key);
+  expect(unknown.key).not.toBe(other.key);
+  const { work } = needsYouList([other, unknown]);
+  for (const groupId of ["tea", "coffee"]) {
+    expect(needsYouIn(work, groupId, new Set())).toMatchObject([
+      {
+        item: { kind: "release", release: { groupId, tag: "v4" } },
+        row: { title: "Deploy status unknown for v4", word: "See why" },
+      },
+    ]);
+  }
+  expect(projectWaitLabel(work.find((entry) => entry.key === unknown.key)!)).toBe(
+    "Check Tea's release",
+  );
+  expect(waitingPhrase(unknown)).toBe("Check Tea's release");
+  expect(waitingAct(unknown)).toEqual({ press: "go" });
+  expect(needsYouRow(failed)).toMatchObject({ title: "Release v4 failed", word: "See why" });
+});
+
 // witness: apps/web/src/zerops/waitingRow.ts |   if (item.task === undefined && ref.change !== null) { →   if (ref.change !== null) {
 it("CDS-TASKASK: An ask of a task that has a change already opens the task: its question where it is answered, its Take with the task's id; the change's own ask opens the change; breaks: a press on a Mate's question opens the change, where nothing can be answered", () => {
   const question = waitingRowOf(asked("answer", "gifts"), facts);
