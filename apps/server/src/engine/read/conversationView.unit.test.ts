@@ -773,6 +773,51 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/engine/read/conversationView.ts | ...(row.rev > row.seq ? → ...(row.rev < row.seq ?
+it.effect(
+  "RS-REOPENED: A question opened again says so, its answer never having reached the agent, and one asked once does not; breaks: HQ takes it for the one it rang for, and nobody hears that the Mate stands on it again",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const asked = signal({
+        kind: "request-opened",
+        turn: turn(1),
+        key: "q1",
+        ask: {
+          kind: "question",
+          questions: [{ id: "0", question: "Which?" }],
+          dismissible: false,
+        },
+        answerable: true,
+      });
+      const first = yield* drive(
+        store,
+        initialState(conversation),
+        [send("Fix the footer"), prepared(1), opened(1), sent(1), asked],
+        T0,
+      );
+      const open = (yield* readConversationView(conversation))?.openRequests ?? [];
+      expect(open).toHaveLength(1);
+      expect(open[0]).not.toHaveProperty("reopenedAt");
+      const id = open[0]!.id;
+      yield* drive(
+        store,
+        first.state,
+        [
+          { _tag: "Answer", requestId: id, answer: { answers: { "0": "Both" } }, summary: "Both" },
+          {
+            _tag: "EffectSettled",
+            effectId: effectId(id, "provider.respond", 1),
+            outcome: { kind: "failed", reason: "timeout" },
+          },
+        ],
+        T0 + 1_000,
+      );
+      const again = yield* readConversationView(conversation);
+      expect(again?.openRequests).toMatchObject([{ id, reopenedAt: expect.any(Number) }]);
+    }).pipe(Effect.provide(engine)),
+);
+
 const settledOk = (run: number, kind: string, value: unknown): Command => ({
   _tag: "EffectSettled",
   effectId: effectId(r(run), kind, 1),

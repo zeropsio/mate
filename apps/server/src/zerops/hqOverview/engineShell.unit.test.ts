@@ -138,6 +138,15 @@ const liveEngine = (views: ReadonlyArray<ConversationView>): MateEngineService =
 
 const source = { environmentId: EnvironmentId.make("env-1"), epoch: 3, incarnation: "i" };
 
+// witness: apps/server/src/zerops/engineOverview.ts | const again = request.reopenedAt === undefined ? "" : → const again = request.reopenedAt !== undefined ? "" :
+it("HO-ASKAGAIN: A question opened again goes to HQ under a new id, and one still waiting keeps its own; breaks: HQ rings nobody for a question whose answer was lost", () => {
+  const question = request({ kind: "question", questions: [], dismissible: true });
+  const askOf = (one: ViewRequest) =>
+    engineChatOf(view({ activeRun: run(1, { state: "waiting" }), openRequests: [one] })).ask;
+  assert.equal(askOf(question), "q1");
+  assert.equal(askOf({ ...question, reopenedAt: 12 }), "q1@12");
+});
+
 // witness: apps/server/src/zerops/engineOverview.ts | hasPendingApprovals: approval, → hasPendingApprovals: approval && view.activeRun !== null,
 it("HO45: HQ's digest and the V1 shell carry the engine row's state, with a plan ask carried as V1 input; breaks: a helper's approval disappears when the turn that asked ends", () => {
   const failed = ended(1, { kind: "failed", reason: "Model not found.", next: null });

@@ -79,6 +79,8 @@ export interface ViewRequest {
   readonly ask: RequestAsk;
   readonly answerable: boolean;
   readonly reasked?: boolean;
+  /** The event that opened it again after an answer its agent never got; none for one asked once. */
+  readonly reopenedAt?: number;
 }
 
 /** A call the run is on now. */
@@ -393,8 +395,10 @@ export const readConversationView = (conversationId: ConversationId) =>
       readonly at: number;
       readonly ask_json: string;
       readonly answerable: number;
+      readonly seq: number;
+      readonly rev: number;
     }>`
-      SELECT request_id, run_id, at, ask_json, answerable FROM engine_request
+      SELECT request_id, run_id, at, ask_json, answerable, seq, rev FROM engine_request
       WHERE conversation_id = ${conversationId} AND state = 'open' ORDER BY seq
     `;
     const items = (
@@ -603,6 +607,7 @@ export const readConversationView = (conversationId: ConversationId) =>
           ask,
           answerable: row.answerable === 1,
           ...(request === undefined ? {} : { reasked: wasCut(request) }),
+          ...(row.rev > row.seq ? { reopenedAt: row.rev } : {}),
         }));
       }),
       lastPerson: yield* lastAskOf({}),

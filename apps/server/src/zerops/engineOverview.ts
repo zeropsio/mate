@@ -384,8 +384,11 @@ const reposOf = (view: ConversationView): Pick<EngineChat, "repos"> => {
 };
 
 const askOf = (view: ConversationView): Pick<EngineChat, "ask"> => {
-  const waits = waitedOn(view);
-  return waits === undefined ? {} : { ask: waits.request.id };
+  const request = waitedOn(view)?.request;
+  if (request === undefined) return {};
+  // HQ rings once for an id: one opened again, its answer lost, asks its person anew.
+  const again = request.reopenedAt === undefined ? "" : `@${request.reopenedAt}`;
+  return { ask: `${request.id}${again}` };
 };
 
 /** One view supplies the row's state and the shell that carries it. */
