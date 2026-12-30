@@ -52,6 +52,7 @@ import {
   NEVER_RESUMED,
   ROTATED_TOO_OFTEN,
   type Builder,
+  crewAs,
   userOf,
   withAsker,
   dispatchPrincipal,
@@ -136,13 +137,17 @@ export const deliver = (
   record: Pick<DeliveryRecord, "purpose" | "taskId" | "principal" | "text"> &
     Partial<Pick<DeliveryRecord, "card" | "attachments" | "along">>,
 ): EffectId => {
+  const principal =
+    command._tag === "Stop" && record.principal.kind === "person"
+      ? crewAs(record.principal.subject)
+      : record.principal;
   const effectId = b.effect(
     {
       kind: "crew.deliver",
       conversationId: member.conversationId,
       handle: member.handle,
       command,
-      principal: record.principal,
+      principal,
     },
     member.handle,
     { handle: member.handle, taskId: record.taskId },
@@ -156,6 +161,7 @@ export const deliver = (
       runId: null,
       card: null,
       ...record,
+      principal,
     },
   });
   return effectId;

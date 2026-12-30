@@ -940,6 +940,21 @@ it("CD-RODEALONG: A person's older words that went with a newer message wait for
   ]).toEqual(Array.from({ length: 4 }, () => ["Make it red", "Go on"]));
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | ? crewAs(record.principal.subject) → ? record.principal
+it("CD-CREWSTOP: When a person stops or pauses the crew, the crew stops each turn on their behalf so chat leaves unread words with the crew", () => {
+  for (const action of ["stop", "pause"] as const) {
+    const w = atWork();
+    w.press({ _tag: action, runId: w.state.run!.id }, PERSON);
+    const stop = w.effects.find(
+      ({ payload }) =>
+        payload.kind === "crew.deliver" &&
+        payload.handle === "backend" &&
+        payload.command._tag === "Stop",
+    );
+    expect(stop?.payload).toMatchObject({ principal: { kind: "crew", startedBy: "user-1" } });
+  }
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts | const taken = takenAt !== undefined || body.movedTo !== undefined; → const taken = body.movedTo !== undefined;
 it("CD-STEERUNREAD: A person's message steered into a turn whose agent didn't take it before that turn ended reaches the crewmate once, with the turn that goes again or the next one, and one its agent took isn't said again; what the person stopped or the chat says failed is theirs; breaks: the person adds a word to the work under way and nobody ever reads it, or it comes back in a later run", () => {
   const TAKEN = { takenAt: 1 };

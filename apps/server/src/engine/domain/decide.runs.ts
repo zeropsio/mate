@@ -527,6 +527,7 @@ export const endRun = (
     } else if (crewSends || answerCarried(b, run) !== undefined) updatePerson(b, run, "refused");
     else moveOutOfTurn(b, run);
   }
+  const kept: Array<OpenItem> = [];
   for (const item of Object.values(b.state.items)) {
     if (item.runId !== run.id || item.body.kind === "work" || helperStillCalls(b.state, item))
       continue;
@@ -539,10 +540,15 @@ export const endRun = (
         : staysUnread(b.state, item, end)
     )
       continue;
-    // A message the person steered in and stopped before the agent took it: the Stop cancelled
-    // it (Claude reports pickup, so the engine knows), and it stays open, unread, until they take
-    // it back or the next run is queued (b80 R3).
     if (stopped && unreadSteer(item) && reportsPickup(b.state)) {
+      if (
+        crewCarriesOn(b.state) &&
+        end.kind !== "completed" &&
+        (end.kind !== "stopped" || end.by.kind !== "person")
+      ) {
+        kept.push(item);
+        continue;
+      }
       b.emit({
         _tag: "ItemUpdated",
         runId: run.id,
@@ -576,6 +582,9 @@ export const endRun = (
   }
   if (stopped) forgetUndrawn(b, "the person stopped its run");
   b.emit({ _tag: "RunEnded", runId: run.id, end, source, ...facts });
+  // The crew keeps steers still open at RunEnded. An earlier close would tell it the agent took them.
+  for (const item of kept)
+    b.emit({ _tag: "ItemClosed", runId: run.id, itemId: item.id, body: item.body });
 };
 
 /**
