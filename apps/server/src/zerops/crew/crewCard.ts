@@ -172,7 +172,7 @@ export const crewCardTool = (
 ): ThreadTool => ({
   name: "crew_card",
   description:
-    "Get the form of the card that proposes a crew of agents to the person, or gives a crew you have its next task. When work splits into parts several agents could build at once (a feature across the server and the app, a rewrite with reviews), or the person asks for a crew, call this and draw the card it describes, instead of describing a crew in words. Call it before every such card: what it answers follows your crews and what a crew could start on now. Then call it again with the card you wrote: a crew without a lead or a builder can't start, and it says what is missing. It changes nothing: the crew starts when the person presses the card.",
+    "Get the form of the card that proposes a crew of agents to the person, or gives a crew you have its next task. When work splits into parts several agents could build at once (a feature across the server and the app, a rewrite with reviews), when the person wants part of it built or reviewed by an agent or model that isn't yours (your own subagents run only on your agent's models), or when they ask for a crew, call this and draw the card it describes, instead of describing a crew in words. Never run another agent's command line for that work: the person sees nothing of what it does there. Call it before every such card: what it answers follows your crews and what a crew could start on now. Then call it again with the card you wrote: a crew without a lead or a builder can't start, and it says what is missing. It changes nothing: the crew starts when the person presses the card.",
   inputSchema: {
     type: "object",
     properties: {
