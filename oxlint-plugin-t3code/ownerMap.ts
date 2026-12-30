@@ -3672,6 +3672,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // HQ's Send back of a Draft its person asked its Mate to change: kept with the message, sent once
+    // the Mate has it, after a reload too.
+    concept: "a Draft sent back once its message is out",
+    owner: [`${WEB}/zerops/sendBack.ts`, `${WEB}/composerDraftStore.ts`],
+    answer: ["ChangeSendBack", "OfferedBack", "sendBackOf", "useSendBack"],
+    derive: [],
+  },
+  {
     // What a person wrote and its Mate did not take: which messages this browser sent or took back,
     // and what became of one sent just before a reload. The conversation reads these answers.
     concept: "a message whose words come back",

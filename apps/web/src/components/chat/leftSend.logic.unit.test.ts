@@ -4,6 +4,7 @@ import {
   EnvironmentId,
   MessageId,
   ProviderInstanceId,
+  type RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
@@ -72,7 +73,7 @@ const model = (name: string) => ({
   instanceId: ProviderInstanceId.make("claudeAgent"),
   model: name,
 });
-const settings = (name: string, runtimeMode: "full-access" | "approval-required") => ({
+const settings = (name: string, runtimeMode: RuntimeMode) => ({
   modelSelection: model(name),
   runtimeMode,
 });

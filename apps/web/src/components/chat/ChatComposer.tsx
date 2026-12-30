@@ -2130,6 +2130,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ...(mentionMates ?? []).map(({ name }) => name),
     ],
     taken: composerMode !== "chat",
+    settings: pressSettings,
     onStop: onInterrupt,
     onAnswer: props.onAnswerFromCall ?? (async () => false),
     onWritten: openForCall,

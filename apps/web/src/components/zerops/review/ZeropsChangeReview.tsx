@@ -24,6 +24,7 @@ import {
   type ChangeSheetSideAsk,
   type ChangeSheetTarget,
 } from "~/zerops/useChangeSheet";
+import type { OfferedBack } from "~/zerops/sendBack";
 import { useOpenNextRelease } from "~/zerops/putLive";
 import { useOpenReview } from "~/zerops/review";
 import { useCheckGithub, type CheckGithubSaid } from "~/zerops/useCheckGithub";
@@ -31,7 +32,6 @@ import {
   BASE_NOTE_WORDS,
   type BaseNote,
   type ConversationReader,
-  type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
 import { changeRepoWords } from "@t3tools/client-runtime/zerops/projectFlow";
 import type {
@@ -439,7 +439,7 @@ export interface ChangeReviewViewProps {
    * "Ask ‹Mate› to change it", and "Ask ‹Mate› to fix it" with its request (`ask`): aims the
    * Mate's composer at this Draft.
    */
-  readonly onAskChange?: ((ask: string | undefined, back?: ReviewAction) => void) | undefined;
+  readonly onAskChange?: ((ask: string | undefined, back?: OfferedBack) => void) | undefined;
   /** Open conversation, where its Mate fixes it: the Mate's conversation of the change. */
   readonly onOpenConversation?: (() => void) | undefined;
   /** Sign in, where its Mate needs the reader's sign-in before it can be asked: its agents page. */

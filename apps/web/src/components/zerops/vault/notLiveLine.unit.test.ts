@@ -16,3 +16,11 @@ it("VLT-NOTLIVEORDERED: The Vault's line asks for no restart already on its way;
   expect(fix("Eve", { "s-app": asking, "s-api": asking })).toBe("Restarting app and api…");
   expect(fix("Eve", {})).toBe("Eve restarts app and api with your next message");
 });
+
+// witness: apps/web/src/components/zerops/vault/vault.logic.ts | opens: named[0], → opens: restarts[0],
+it("VLT-NOTLIVEOPENS: A press on the Vault's line opens a value of the service the line names; breaks: a line about one service opens the value of another that restarts already", () => {
+  const opens = (underway: Parameters<typeof notLiveLine>[2]) =>
+    notLiveLine([item("app"), item("api")], null, underway)?.opens;
+  expect(opens({})).toEqual(item("app"));
+  expect(opens({ "s-app": asking })).toEqual(item("api"));
+});

@@ -1,6 +1,7 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
+import { leftSendSettings } from "~/components/chat/leftSend.logic";
 import { tellSendOutcome } from "~/hooks/useComposerSendRequests";
 import { useQueuedMessageStore } from "~/queuedMessageStore";
 
@@ -16,6 +17,7 @@ it("VCH-ONEBUBBLE: An order refused in the chat and said again goes as that one 
     stop: async () => true,
     answer: async () => true,
     taken: () => false,
+    settings: () => undefined,
   });
   const first = box.sendPast("Zmenši nadpis.", "call-a");
   expect(box.waits("call-a")).toBe(true);
@@ -37,5 +39,24 @@ it("VCH-ONEBUBBLE: An order refused in the chat and said again goes as that one 
   expect(inChat().map(({ prompt }) => prompt)).toEqual(["Zmenši nadpis.", "Zvětši patičku."]);
   expect(inChat()[0]).not.toHaveProperty("holdUntilUserAction");
   expect(box.stuck(behind.id)).toBe(false);
+  useQueuedMessageStore.setState({ queuesByThreadKey: {} });
+});
+
+// witness: apps/web/src/zerops/voice/call/callBox.ts | ...(settings === undefined ? {} : { settings }), → ...{},
+it("VCH-SETTINGS: An order said on a call that waits in the chat goes with the access its box showed as it was said, wherever its person is by then; breaks: an agent set to Supervised edits files unasked after the person opens another chat", () => {
+  useQueuedMessageStore.setState({ queuesByThreadKey: {} });
+  const at = (runtimeMode: "approval-required" | "auto-accept-edits") => ({
+    modelSelection: { instanceId: ProviderInstanceId.make("claudeAgent"), model: "opus" },
+    runtimeMode,
+  });
+  const shown = at("auto-accept-edits");
+  const box = callBoxOf({ environmentId: place[0], threadId: place[1] }, ...place, {
+    stop: async () => true,
+    answer: async () => true,
+    taken: () => false,
+    settings: () => ({ picked: at("approval-required"), shown }),
+  });
+  box.sendPast("Zmenši nadpis.", "call-d");
+  expect(leftSendSettings(inChat()[0]!.settings, shown).runtimeMode).toBe("approval-required");
   useQueuedMessageStore.setState({ queuesByThreadKey: {} });
 });

@@ -127,6 +127,49 @@ it("AK-REPLYBEGUN: Of two questions open at once, words begun on one are sent to
   expect([sentTo(true), sentTo(false)]).toEqual([kept, kept]);
 });
 
+// witness: apps/web/src/components/ask/CrewWorker.tsx | whole.current ? reply : (draft?.reply ?? reply); → draft?.reply ?? reply;
+it("AK-REPLYANEW: Words written over the whole field answer the question the card shows by then, and an edit inside them keeps the one they were begun on; breaks: an answer meant for the crewmate on the card goes to another", () => {
+  const sentTo = (selected: readonly [number, number]) => {
+    const asks = (handle: string): CrewCardReply => ({
+      kind: "answer",
+      handle,
+      taskId: null,
+      replyKey: `question:${handle}`,
+      choices: [],
+      placeholder: "Answer",
+    });
+    const sent: Array<string> = [];
+    let shows: (reply: CrewCardReply) => void = () => {};
+    const Host = () => {
+      const [reply, setReply] = useState(asks("nico"));
+      shows = setReply;
+      return (
+        <CrewReplyField onReply={(to, text) => sent.push(`${text} → ${to.handle}`)} reply={reply} />
+      );
+    };
+    let drawn!: ReactTestRenderer;
+    act(() => {
+      drawn = create(<Host />);
+    });
+    const field = () => drawn.root.findByType("input").props;
+    const type = (value: string) =>
+      act(() => {
+        const typed = { value };
+        field().onChange({ target: typed, currentTarget: typed, nativeEvent: {} });
+      });
+    type("Size six");
+    act(() => shows(asks("lea")));
+    const [selectionStart, selectionEnd] = selected;
+    act(() =>
+      field().onSelect({ currentTarget: { selectionStart, selectionEnd, value: "Size six" } }),
+    );
+    type("Size ten");
+    act(() => drawn.root.findByType("form").props.onSubmit({ preventDefault: () => {} }));
+    return sent;
+  };
+  expect([sentTo([0, 8]), sentTo([5, 8])]).toEqual([["Size ten → lea"], ["Size ten → nico"]]);
+});
+
 // witness: apps/web/src/components/ask/CrewWorker.tsx | current !== null && sameReply(current.reply, reply) ? null : current, → null,
 it("AK-CHOICEKEEPS: A choice the Mate took empties the field of words begun on the same question and leaves words begun on another crewmate's; breaks: answering one crewmate by a choice deletes the unsent answer to another", () => {
   const asks = (handle: string, taskId: string): CrewCardReply => ({

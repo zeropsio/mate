@@ -16,9 +16,12 @@ import { noticeDoor } from "~/lib/notices";
 import { captureAccountLifetime } from "./accountLifetime";
 import { useAccountOperationsOptional } from "./accountOperations";
 
+/** What a change's offers hold beside the person's words, as its surfaces hand it on. */
+export type OfferedBack = ReviewAction;
+
 /** The Send back an offer holds, as the message keeps it until it is out. */
 export function sendBackOf(
-  offer: ReviewAction | undefined,
+  offer: OfferedBack | undefined,
   orgId: string | null | undefined,
 ): ChangeSendBack | undefined {
   if (orgId == null || offer === undefined || !("write" in offer)) return undefined;

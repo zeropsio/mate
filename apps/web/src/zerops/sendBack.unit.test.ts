@@ -10,15 +10,12 @@ const refused = (code: string): OperationProgress => ({
 });
 
 // witness: apps/web/src/zerops/sendBack.ts | if (!input.ready()) { → if (false) {
-// witness: apps/web/src/zerops/sendBack.ts | const OVER = new Set(["revision_moved", "draft_not_ready"]); → const OVER = new Set<string>();
-it("CS-SENDBACK: A change goes back once HQ can be written to, again while HQ has not answered, and only a refusal its person should know is said; breaks: right after a reload HQ is not read yet and never hears of it, or a change sent back already is said to have failed", async () => {
+it("CDS-SENDBACK: A change goes back once HQ can be written to, again while HQ has not answered, and a refusal its person should know is said; breaks: right after a reload HQ is not read yet and never hears of it", async () => {
   const lost: OperationProgress = { stage: "unsent", next: "send-again" };
   const accepted: OperationProgress = { stage: "accepted", operationId: "op-1" };
   const cells: ReadonlyArray<readonly [ReadonlyArray<OperationProgress>, string | undefined]> = [
     [[accepted], undefined],
     [[lost, accepted], undefined],
-    [[refused("revision_moved")], undefined],
-    [[refused("draft_not_ready")], undefined],
     [[refused("forbidden")], "HQ's reason"],
   ];
   for (const [answers, said] of cells) {
@@ -45,7 +42,23 @@ it("CS-SENDBACK: A change goes back once HQ can be written to, again while HQ ha
   expect(pressed).toBe(false);
 });
 
-it("CS-SENDBACKOF: What a message keeps of the offer is the Send back of the revision on screen, and of nothing else; breaks: another act of the change goes with the person's words", () => {
+// witness: apps/web/src/zerops/sendBack.ts | const OVER = new Set(["revision_moved", "draft_not_ready"]); → const OVER = new Set<string>();
+it("CDS-SENDBACKOVER: A change that moved on or was sent back already says nothing; breaks: a change sent back already is said to have failed", async () => {
+  const said = [];
+  for (const code of ["revision_moved", "draft_not_ready"])
+    said.push(
+      await sendBackUntilAnswered({
+        open: () => true,
+        ready: () => true,
+        press: async () => ({ progress: refused(code) }),
+        pause: async () => undefined,
+      }),
+    );
+  expect(said).toEqual([undefined, undefined]);
+});
+
+// witness: apps/web/src/zerops/sendBack.ts |   if (write.kind !== "send-back-draft") return undefined; →
+it("CDS-SENDBACKOF: What a message keeps of the offer is the Send back of the revision on screen, and of nothing else; breaks: another act of the change goes with the person's words", () => {
   const link = { appId: "app-1", number: 7 };
   const pin = { expectedHeads: { web: "a".repeat(40) }, expectedText: "text-1" };
   const back = { press: "send-back", write: { kind: "send-back-draft", link, ...pin } } as const;

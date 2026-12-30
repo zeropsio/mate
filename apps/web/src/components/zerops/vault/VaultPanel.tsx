@@ -808,7 +808,6 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     );
     const needs = vaultNeeds(vaultGroups(view, { kind: "everything" }, ""));
     const notLive = notLiveLine(view.notLive, props.actor === "mate" ? mateName : null, restarts);
-    const firstNotLive = view.notLive.find((item) => item.kind === "restart");
     return (
       <>
         {failed ? (
@@ -854,8 +853,8 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
             needs={needs}
             notLive={notLive}
             onOpenNotLive={() => {
-              if (firstNotLive === undefined) return;
-              const found = notLiveTarget(view, firstNotLive);
+              if (notLive?.opens === undefined) return;
+              const found = notLiveTarget(view, notLive.opens);
               if (found === null || found.valueId === null) return;
               const scope = view.scopes.find((candidate) => candidate.id === found.scopeId);
               const value = scope?.values.find((candidate) => candidate.id === found.valueId);

@@ -285,6 +285,8 @@ export function notLiveLine(
   /** What makes them live: the restarts on their way, the Mate's next message, or a restart. */
   readonly fix: string;
   readonly restarts: ReadonlyArray<{ readonly serviceId: string; readonly hostname: string }>;
+  /** The first service `fix` names: a press on the line opens its value. */
+  readonly opens: Parameters<typeof notLiveTarget>[1] | undefined;
 } | null {
   const restarts = items.filter(
     (item): item is Extract<VaultNotLive, { kind: "restart" }> => item.kind === "restart",
@@ -292,7 +294,8 @@ export function notLiveLine(
   if (restarts.length === 0) return null;
   const count = new Set(restarts.flatMap((item) => item.keys)).size;
   const waiting = restarts.filter((item) => !isUnderway(underway[item.serviceId]));
-  const hosts = listWords((waiting.length === 0 ? restarts : waiting).map((item) => item.hostname));
+  const named = waiting.length === 0 ? restarts : waiting;
+  const hosts = listWords(named.map((item) => item.hostname));
   const fact = oneOrMany(count, "1 value isn't live yet", `${count} values aren't live yet`);
   const fix =
     waiting.length === 0
@@ -304,6 +307,7 @@ export function notLiveLine(
     fact,
     fix,
     restarts: restarts.map(({ serviceId, hostname }) => ({ serviceId, hostname })),
+    opens: named[0],
   };
 }
 

@@ -15,7 +15,7 @@ import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerop
 import { CREW_TASK_WORDS, CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { AnimatedHeight } from "../AnimatedHeight";
@@ -922,6 +922,8 @@ export function CrewReplyField({
   const [draft, setDraft] = draftState ?? local;
   const text = draft?.text ?? "";
   const answer = text.trim();
+  // The whole field is selected: what comes over it is a new answer, to the question shown now.
+  const whole = useRef(false);
   const { working } = reply;
   const held = reply.held === true;
   // An answer under way says its working word where it was given: on its choice, else on Answer.
@@ -976,7 +978,12 @@ export function CrewReplyField({
             disabled={held}
             onChange={(event) => {
               const value = event.target.value;
-              setDraft(value === "" ? null : { reply: draft?.reply ?? reply, text: value });
+              const begunOn = whole.current ? reply : (draft?.reply ?? reply);
+              whole.current = false;
+              setDraft(value === "" ? null : { reply: begunOn, text: value });
+            }}
+            onSelect={({ currentTarget: { selectionStart, selectionEnd, value } }) => {
+              whole.current = selectionStart === 0 && selectionEnd === value.length;
             }}
             placeholder={reply.placeholder}
             value={text}

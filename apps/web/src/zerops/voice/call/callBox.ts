@@ -16,7 +16,10 @@ export function callBoxOf(
   target: ComposerThreadTarget,
   environmentId: EnvironmentId,
   threadId: ThreadId | undefined,
-  own: Pick<CallBox, "stop" | "answer" | "taken">,
+  own: Pick<CallBox, "stop" | "answer" | "taken"> & {
+    /** The settings the box shows, which an order said now goes with (`leftSendSettings`). */
+    readonly settings: () => QueuedComposerMessage["settings"];
+  },
 ): CallBox {
   const drafts = () => useComposerDraftStore.getState();
   const queue = () => useQueuedMessageStore.getState();
@@ -51,6 +54,7 @@ export function callBoxOf(
       ...(about === undefined ? {} : { about }),
       ...(sendsBack === undefined ? {} : { sendsBack }),
     };
+    const settings = own.settings();
     drafts().saveComposerSend(target, {
       messageId,
       content: { ...content, persistedAttachments: [], nonPersistedImageIds: [] },
@@ -62,6 +66,7 @@ export function callBoxOf(
       fromCall: true,
       savedSend: messageId,
       ...aim,
+      ...(settings === undefined ? {} : { settings }),
       createdAt: new Date().toISOString(),
     };
   };

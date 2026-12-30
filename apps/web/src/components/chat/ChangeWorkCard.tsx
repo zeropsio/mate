@@ -17,7 +17,7 @@ import { useOpenNextRelease } from "~/zerops/putLive";
 import { useCheckGithub } from "~/zerops/useCheckGithub";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
 import { changeCardFacts } from "@t3tools/client-runtime/data/projections/changeCardOf";
-import { changeReviewActions, type ReviewAction } from "@t3tools/client-runtime/zerops";
+import { changeReviewActions } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { CHANGE_CARD_WORDS, type CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { actPress, pressRoute } from "@t3tools/client-runtime/zerops/work/actPresses";
@@ -46,7 +46,7 @@ import { useChangeReviewPress } from "../../zerops/changeActs";
 import { InlineButton } from "../ui/button";
 import { Separator } from "../ui/separator";
 import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/review";
-import { sendBackOf } from "../../zerops/sendBack";
+import { type OfferedBack, sendBackOf } from "../../zerops/sendBack";
 import { useAskMate } from "../../zerops/useAskMate";
 import type { CrewCardActions, CrewOnCard } from "../ask/crewOnCard.logic";
 import { CrewInDraftCard } from "../ask/CrewInDraft";
@@ -293,7 +293,7 @@ function useChangePresses({
   };
   // Aims the composer at the Draft: the aim says which, so the words are the person's, or the
   // request to fix what holds it; `back`, HQ sends it back once those words are out.
-  const askAbout = (ask = "", back?: ReviewAction) =>
+  const askAbout = (ask = "", back?: OfferedBack) =>
     askMate(mateProjectId, ask, {
       send: false,
       threadId: timeline?.threadRef?.threadId,

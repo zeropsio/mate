@@ -42,6 +42,7 @@ import {
 } from "~/zerops/voice/useVoice";
 import type { SpokenLanguage } from "~/zerops/voice/voice.logic";
 
+import type { PressSettings } from "../leftSend.logic";
 import { CallEntry, CallLane } from "./CallParts";
 import { CallLooks } from "./CallLooks";
 import { tintLanded } from "./landedTint";
@@ -65,6 +66,8 @@ export interface ComposerCallProps {
   readonly taken: boolean;
   /** The call wrote its message: the phone's folded box shows it whole, and folds as it went. */
   readonly onWritten: () => void;
+  /** What the box's controls show, over what its conversation stands at. */
+  readonly settings: PressSettings | undefined;
   readonly onSent: () => void;
   /** The box's own Stop; false: nothing was stopped. */
   readonly onStop: () => Promise<boolean>;
@@ -143,6 +146,7 @@ export function ComposerCall(box: ComposerCallProps) {
     const isHere = () => boxRef.current.target === target;
     const box = callBoxOf(target, environmentId, threadId, {
       taken: () => isHere() && boxRef.current.taken,
+      settings: () => (isHere() ? boxRef.current.settings : undefined),
       stop: async () => isHere() && (await boxRef.current.onStop()),
       answer: async (question, value) =>
         isHere() && (await boxRef.current.onAnswer(question, value)),
