@@ -99,6 +99,9 @@ const missedOf = (sight: CallSight): SightMiss | null =>
 
 const speaks = (call: Call): Call => ({ ...call, greeted: true, slow: false, resting: false });
 
+const quietSaid = (said: CallSaid | null): CallSaid | null =>
+  said === null || said.passed ? null : { ...said, quiet: true };
+
 function afterEvent(call: Call, event: CallEvent): Call {
   switch (event.kind) {
     case "connected":
@@ -107,6 +110,7 @@ function afterEvent(call: Call, event: CallEvent): Call {
       return {
         ...call,
         link: "dropped",
+        said: quietSaid(call.said),
         sight: call.sight === "on" ? "opening" : call.sight,
         turn: null,
         thinking: false,
@@ -157,7 +161,7 @@ export function callAfter(call: Call, change: CallEvent | CallLapse | CallAct): 
       return { ...call, slow: true };
     case "said-quiet":
       if (call.said?.id !== change.id) return call;
-      return { ...call, said: call.said.passed ? null : { ...call.said, quiet: true } };
+      return { ...call, said: quietSaid(call.said) };
     case "rests":
       return { ...call, resting: true };
     case "moment-over":
@@ -341,12 +345,15 @@ export function voiceCallLine(
   if (call.link === "dropped") return line("The line dropped. Calling back…");
   if (call.link === "connecting") return call.slow ? line(`Calling ${mateName}…`) : null;
   if (call.soundHeld) return line("No sound yet.", "let-speak");
-  if (call.mutedTalk) return line("You’re muted.");
+  const unanswered = "No window yet. Picked one? Quit and reopen the browser.";
+  if (call.mutedTalk) {
+    const muted = "You’re muted.";
+    return call.sight === "unanswered" ? veiled(`${muted} ${unanswered}`) : line(muted);
+  }
   if (call.turn !== "mate" && call.message?.phase === "waits" && call.message.why !== undefined)
     return line(call.message.why);
   if (call.sight === "asking") return veiled(`${mateName} is waiting for the window you pick.`);
-  const shareWarning =
-    call.sight === "unanswered" ? "No window yet. Picked one? Quit and reopen the browser." : "";
+  const shareWarning = call.sight === "unanswered" ? unanswered : "";
   if (shareWarning && (call.said === null || call.said.quiet)) return veiled(shareWarning);
   const missed = missedOf(call.sight);
   if (call.turn !== "mate" && missed !== null) return line(MISSED[missed](mateName));

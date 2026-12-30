@@ -55,6 +55,38 @@ describe("The line over the box", () => {
     }
   });
 
+  // witness: apps/web/src/zerops/voice/call/call.logic.ts | said: quietSaid(call.said), → said: call.said,
+  it("VCH-SHARERETURN: If the line drops mid-sentence, the Share instructions return as soon as the call reconnects", () => {
+    const changes = [
+      { kind: "connected" },
+      { kind: "sight", now: "unanswered" },
+      { kind: "mate-says", id: "a", words: ["Still", "waiting"] },
+      { kind: "dropped" },
+      { kind: "connected" },
+    ] as const;
+    const reconnected = changes.reduce(callAfter, NEW_CALL);
+    expect(voiceCallLine(reconnected, { mateName: "Voice" })).toMatchObject({
+      words: { text: expect.stringContaining("Quit and reopen") },
+      veiled: true,
+    });
+  });
+
+  // witness: apps/web/src/zerops/voice/call/call.logic.ts | veiled(`${muted} ${unanswered}`) → line(muted)
+  it("VCH-SHAREMUTED: If you speak while muted, the mute warning keeps the Share instructions until the browser answers", () => {
+    const muted = callAfter({ ...NEW_CALL, link: "live" }, { kind: "mute", muted: true });
+    const waiting = callAfter(muted, { kind: "sight", now: "unanswered" });
+    const talking = callAfter(waiting, { kind: "you-speak" });
+    const answered = callAfter(talking, { kind: "sight", now: "opening" });
+    for (const [call, expected] of [
+      [talking, /You’re muted.*Quit and reopen/],
+      [answered, /^You’re muted\.$/],
+    ] as const) {
+      expect(voiceCallLine(call, { mateName: "Voice" })).toMatchObject({
+        words: { text: expect.stringMatching(expected) },
+      });
+    }
+  });
+
   // witness: apps/web/src/zerops/voice/call/call.logic.ts | return onItsKey && troubled ? "standing" : "call"; → return "call";
   it("VCH-ONELINE: A call that ended on its key says so by itself until HQ says it too, then the standing line alone does", () => {
     const ended = { link: "ended", ending: "spent-credit" } as const;
