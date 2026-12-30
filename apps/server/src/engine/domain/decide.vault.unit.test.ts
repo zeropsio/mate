@@ -184,8 +184,7 @@ it("ED-VALUELEFTEMPTY: A value the person leaves empty closes its ask declined, 
 });
 
 // witness: apps/server/src/engine/domain/decide.asks.ts | leave the variable as it is and say so to the person." → remove it with zerops_env action=delete."
-// witness: apps/server/src/engine/domain/decide.asks.ts | ...(environment === undefined ? {} : { environment }), →
-it("ED-VALUEDECLINED: a declined value is told to zcp with its key, its vault and when its card opened, and the agent is woken only once zcp's answer is in, saying so when zcp did not take it; a stage's decline names its project, and a saved value or one left empty in a stage tells zcp nothing; breaks: the next conversation asks for a stage's value again, a Draft waits on a value the person declined, or the agent deletes a living value it was told to forget", () => {
+it("ED-VALUEDECLINED: a declined value is told to zcp with its key, its vault and when its card opened, and the agent is woken only once zcp's answer is in, saying so when zcp did not take it; a saved value or one left empty in a stage tells zcp nothing; breaks: a Draft waits on a value the person declined, or the agent deletes a living value it was told to forget", () => {
   const declined = play([...running, asked(apiOwn), turnEnded(1), answer({ outcome: "declined" })]);
   if (declined.last._tag === "Reject") throw new Error("the decline was refused");
   expect(declined.last.step.effects.map(({ kind, payload }) => ({ kind, payload }))).toContainEqual(
@@ -206,6 +205,19 @@ it("ED-VALUEDECLINED: a declined value is told to zcp with its key, its vault an
   expect(missed).toContain("Mate could not tell zcp so (no such verb)");
   expect(missed).toContain("leave the variable as it is");
   expect(missed).not.toContain("delete");
+  for (const [ask, given] of [
+    [stripe, { outcome: "saved" }],
+    [stageSecret, { outcome: "declined", empty: true }],
+  ] as const) {
+    const { last, log } = play([...running, asked(ask), turnEnded(1), answer(given)]);
+    if (last._tag === "Reject") throw new Error("the answer was refused");
+    expect(last.step.effects.map(({ kind }) => kind)).not.toContain("value.declined");
+    expect(told(log)).toHaveLength(1);
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | ...(environment === undefined ? {} : { environment }), →
+it("ED-VALUEDECLINED-STAGE: a declined value of a stage or production is told to zcp with its project, the agent woken only once zcp has answered, saying that a later request may ask again when zcp did not take it; breaks: the next conversation asks for a stage's value again", () => {
   const there = [...running, asked(stageSecret), turnEnded(1), answer({ outcome: "declined" })];
   const stage = play(there);
   if (stage.last._tag === "Reject") throw new Error("the decline was refused");
@@ -226,15 +238,6 @@ it("ED-VALUEDECLINED: a declined value is told to zcp with its key, its vault an
   expect(stageWords({ outcome: "failed", reason: "zcp does not know the decline" })).toMatch(
     /Mate could not tell zcp so \(zcp does not know the decline\): a later request may ask for it again\.$/u,
   );
-  for (const [ask, given] of [
-    [stripe, { outcome: "saved" }],
-    [stageSecret, { outcome: "declined", empty: true }],
-  ] as const) {
-    const { last, log } = play([...running, asked(ask), turnEnded(1), answer(given)]);
-    if (last._tag === "Reject") throw new Error("the answer was refused");
-    expect(last.step.effects.map(({ kind }) => kind)).not.toContain("value.declined");
-    expect(told(log)).toHaveLength(1);
-  }
 });
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (signal.ask.kind === "vault") settleValue(b, signal.ask); →
