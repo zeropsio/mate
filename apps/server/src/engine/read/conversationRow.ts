@@ -199,8 +199,15 @@ export const waitedOn = (
   if (card !== undefined && cardOn !== undefined && waitsOn(cardOn))
     return { request: card, on: cardOn };
   if (active !== null) return undefined;
-  const reasked = reaskedOf(view);
-  return reasked === undefined ? undefined : { request: reasked, on: "question" };
+  const cut = reaskedOf(view);
+  if (cut !== undefined) return { request: cut, on: "question" };
+  const question = view.openRequests.find(
+    ({ ask, answerable, reasked }) =>
+      ask.kind === "question" && ask.dismissible && answerable && !reasked,
+  );
+  return question !== undefined && stateFor(view, undefined).kind === "idle"
+    ? { request: question, on: "question" }
+    : undefined;
 };
 
 /**

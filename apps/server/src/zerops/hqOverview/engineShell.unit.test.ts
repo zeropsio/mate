@@ -270,6 +270,31 @@ it("HO19: A value asked of the person reads needs you on its conversation's shel
   }
 });
 
+// witness: apps/server/src/engine/read/conversationRow.ts | ask.dismissible && answerable && !reasked → ask.dismissible && answerable && reasked
+it("HO-MESSAGEASK: If a turn finishes with a question still open and no work left, Needs you keeps the question until the person answers or dismisses it", () => {
+  const question = request({
+    kind: "question",
+    questions: [{ id: "0", header: "Question", question: "Which region?", options: [] }],
+    dismissible: true,
+  });
+  const lastEnded = ended(1, { kind: "completed" });
+  const rows: ReadonlyArray<[Partial<ConversationView>, boolean]> = [
+    [{ activeRun: run(1), openRequests: [question] }, true],
+    [{ lastEnded, openRequests: [question] }, true],
+    [{ lastEnded, background: "working", openRequests: [question] }, false],
+    [{ lastEnded, openRequests: [{ ...question, answerable: false }] }, false],
+    [{ lastEnded, openRequests: [] }, false],
+  ];
+  for (const [patch, waiting] of rows) {
+    const chat = engineChatOf(view(patch));
+    const { questions } = mateAttentionOf([chat], undefined, source);
+    assert.deepStrictEqual(
+      questions,
+      waiting ? [{ threadId: thread, kind: "input", turnId: turn(1), id: question.id }] : [],
+    );
+  }
+});
+
 // witness: apps/server/src/zerops/engineOverview.ts | const personText = person === null ? null : userAskPreviewText(person); → const personText = person === null ? null : person.text;
 it("HO20: HQ previews the person's ask and the agent's last words as V1's shell does, their markdown read and a picture's label never shown: words beside a picture read alone, and a picture alone reads as its count", () => {
   const plain = overviewOf([engineChatOf(view())]).main;
