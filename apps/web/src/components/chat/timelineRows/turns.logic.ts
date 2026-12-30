@@ -610,7 +610,8 @@ export function turnWriter({
       answer !== null ||
       items.some((item) => item.kind === "note" && item.message.text.trim().length > 0);
     // How its engine recorded the end of the card's last run, where it has one.
-    const endKind = engineCard?.runs.at(-1)?.end?.kind;
+    const lastRun = engineCard?.runs.at(-1);
+    const endKind = lastRun?.end?.kind;
     // Whether its Mate is at work on it: its engine card says (`EngineRunCard.atWork`).
     const atWork = engineCard?.atWork === true;
     // Its agent said nothing for a while, as its engine marks it: the card says so in place of its
@@ -632,6 +633,9 @@ export function turnWriter({
         : {}),
       ...(turn.brokeOff === null ? {} : { brokeOff: turn.brokeOff }),
       ...(turn.stoppedBy === null ? {} : { stoppedBy: turn.stoppedBy }),
+      ...(!turn.live && endKind === "stopped" && lastRun?.endSource === "stop-unanswered"
+        ? { stopUnanswered: true as const }
+        : {}),
       ...(turn.latest ? { latest: true as const } : {}),
       ...(agentByTurnKey.has(turn.key) ? { agent: agentByTurnKey.get(turn.key)! } : {}),
       ...(cutByLimit || (endKind !== undefined && endKind !== "completed")

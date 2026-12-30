@@ -3159,12 +3159,17 @@ export const engineHeldTurn: Projection<EngineConversationKey, HeldTurn | null> 
     const conversationKey = engineConversationId(at);
     const conversation = read.fact("mateEngineConversation", conversationKey);
     if (conversation.kind !== "known") return null;
+    const { header } = conversation.value;
+    const { turn } = cardsOf(read, conversationKey, header);
+    // Read as the menu's row reads its own (`rowStands`), so the open conversation says the same.
+    const latestRun = valuesOf(read, "mateEngineRun", "engineRunsIn", conversationKey).find(
+      (run) => run.id === turn.latestRunId,
+    );
+    const stands = rowStands({ ...header, latestRun: latestRun ?? null });
     return {
-      ...cardsOf(read, conversationKey, conversation.value.header).turn,
-      archived: conversation.value.header.archived === true,
-      ...(conversation.value.header.stands === undefined
-        ? {}
-        : { stands: conversation.value.header.stands }),
+      ...turn,
+      archived: header.archived === true,
+      ...(stands === undefined ? {} : { stands }),
     };
   },
 };

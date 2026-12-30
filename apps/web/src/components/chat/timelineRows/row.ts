@@ -135,6 +135,8 @@ export interface RunStatus {
   readonly brokeOff?: BrokeOff | undefined;
   /** Whose Stop ended it (`ConversationTurn.stoppedBy`, a person's subject): its line names them. */
   readonly stoppedBy?: string;
+  /** Its agent let the Stop's time pass, and its engine closed the session (`stop-unanswered`). */
+  readonly stopUnanswered?: true;
   /** The conversation's latest turn: what to do next is offered on it alone. */
   readonly latest?: true;
   /** The agent that wrote it, where the agent changed before it ("Antigravity"). */

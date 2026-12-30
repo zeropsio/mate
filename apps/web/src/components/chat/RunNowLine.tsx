@@ -1,5 +1,6 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { MOTION } from "@t3tools/shared/brand";
+import { agentNameOf } from "@t3tools/shared/threadStatus";
 import { ChevronDownIcon } from "lucide-react";
 import {
   Fragment,
@@ -697,6 +698,20 @@ export function NowLine({
           as the line settles — never a jump of the card. */}
       {!status.live && status.brokeOff !== undefined ? (
         <BrokeOffLine brokeOff={status.brokeOff} latest={status.latest === true} rises={risesIn} />
+      ) : null}
+      {!status.live && status.stopUnanswered === true ? (
+        <Text
+          className={cn(
+            "min-w-0 pt-0.5 [grid-column:2/-1]",
+            risesIn && "motion-safe:animate-room-open",
+          )}
+          data-run-stop-unanswered=""
+          render={<p />}
+          variant="description"
+        >
+          {ctx.driver == null ? "The agent" : agentNameOf(ctx.driver)} did not answer the Stop, so
+          its session was closed.
+        </Text>
       ) : null}
     </div>
   );

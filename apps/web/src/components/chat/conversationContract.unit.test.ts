@@ -242,6 +242,16 @@ const states: Record<string, () => EngineRecords> = {
     ],
     items: [at(personItem(r(1), 1, "One."), 0), at(callItem(r(1), 2), 2)],
   }),
+  stopUnanswered: () => ({
+    runs: [
+      run(1, 0, 60, {
+        end: { kind: "stopped", by: { kind: "person", subject: "user-ada" } },
+        endSource: "stop-unanswered",
+        stopAsked: { at: s(5) },
+      }),
+    ],
+    items: [at(personItem(r(1), 1, "One."), 0), at(callItem(r(1), 2), 2)],
+  }),
   limited: () => ({
     runs: [run(1, 0, 6, { end: { kind: "usage-limit" } })],
     items: [at(personItem(r(1), 1, "One."), 0), at(callItem(r(1), 2), 2)],
@@ -497,6 +507,14 @@ it("CS-STOPPED-FACE: A run its person stopped and a run a restart cut both end o
       "kind=card-end cardOver=msg:send-c1/r/1-1",
     ],
   });
+});
+
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts | lastRun?.endSource === "stop-unanswered" → lastRun?.endSource === undefined
+it("CS-STOP-UNANSWERED: A turn whose agent did not answer the Stop says so on its card, and one that answered it does not; breaks: a person waits a minute on their Stop and never learns why", () => {
+  const unansweredOf = (name: string) =>
+    rowsOfState(name)?.find((each) => each.kind === "record")?.status?.stopUnanswered;
+  expect(unansweredOf("stopUnanswered")).toBe(true);
+  expect(unansweredOf("stopped")).toBeUndefined();
 });
 
 // witness: apps/web/src/components/chat/conversation.logic.ts | ("manual" as const) → ("none" as const)

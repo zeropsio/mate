@@ -2220,3 +2220,23 @@ it("W14.2: Where a conversation stands comes whole from the one record that name
     oldOver: ["idle", r(2), false],
   });
 });
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const stands = rowStands({ ...header, latestRun: latestRun ?? null }); → const stands = header.stands;
+it("W14.2-REFUSED: The open conversation is at rest after a message refused over whose login the agent runs on, as its menu row is, and still says that a sign-in lapsed; breaks: the row turns broken for everyone while the conversation is open", () => {
+  const wordOf = (word: string, reason: string) => {
+    const end = { kind: "failed", reason: "no", next: null, admission: { loginId: "x", reason } };
+    const stands: ConversationStands = {
+      says: { word, label: word, line: "", tone: "danger", moving: false, since: null, seen: null },
+      by: null,
+      turn: "person",
+      may: [],
+      runsOn: null,
+      about: [],
+    };
+    const run = engineRun(key.conversationId, 1, { end: end as never });
+    return engineHeldTurn.derive(readsOfState(held({ runs: [run], header: { stands } })), key)
+      ?.stands?.says.word;
+  };
+  expect(wordOf("not-yours", "not-permitted")).toBe("done");
+  expect(wordOf("signed-out", "expired-login")).toBe("signed-out");
+});
