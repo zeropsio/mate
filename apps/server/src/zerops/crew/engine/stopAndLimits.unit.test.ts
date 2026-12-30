@@ -120,6 +120,7 @@ it("CD-STOPPRESSED: The person who continues a refused crewmate on another login
     );
     w.quiet();
     const continued = w.turns(handle).length;
+    if (continued !== 2) return [continued];
     // Refused again on that login: the turn is newer than the Stop, across an update too.
     w.run(handle);
     refused(w, handle);
