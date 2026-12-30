@@ -1428,16 +1428,19 @@ it.effect(
         tellHands: () => Effect.succeed("away"),
       });
       yield* (yield* service.subscribe({})).pipe(Stream.runDrain, Effect.forkScoped);
+      const asked = Effect.gen(function* () {
+        yield* Effect.yieldNow.pipe(Effect.repeat({ times: 200 }));
+        return (yield* Queue.clear(reads)).length;
+      });
       yield* Queue.offer(states, says(5));
-      yield* Queue.take(reads);
+      expect(yield* asked).toBe(1);
       yield* Queue.offer(states, says());
-      yield* Queue.take(reads);
-      yield* Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
-      expect(yield* Queue.size(reads)).toBe(0);
+      expect(yield* asked).toBe(1);
+      expect(yield* asked).toBe(0);
       // The end came while they were read, with nothing new made: the same once more.
       yield* Queue.offer(states, says(6));
       yield* Queue.offer(states, says());
-      yield* Queue.take(reads);
+      expect(yield* asked).toBe(1);
     }).pipe(Effect.scoped),
 );
 

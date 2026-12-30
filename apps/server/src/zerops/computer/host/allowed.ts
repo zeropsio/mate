@@ -99,7 +99,7 @@ export const allowedIn = (root: string): Allowed => {
   }
   const said = saidIn(words);
   if (said === undefined || olderSince(root, said.at)) return NOTHING;
-  const { at, ...allowed } = said;
+  const { at: _at, ...allowed } = said;
   return allowed;
 };
 /** For how long, as anyone but the program itself sees it. */
