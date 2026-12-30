@@ -34,6 +34,7 @@
  */
 
 import { isPoolOrSandboxServiceType } from "./infrastructureType.ts";
+import type { ZeropsCorePackage } from "./newProject.ts";
 
 /** The tier directories, spelled as an application's recipe repository spells them in HQ. */
 export { RECIPE_TIER_PATHS, type RecipeTier } from "@t3tools/shared/hqRecipe";
@@ -59,6 +60,7 @@ export interface RecipeRuntime {
 // main"). The list's own items are the dashes at its first item's column; a
 // dash deeper in is a list inside a service — its ports, its mounts.
 const SERVICES_KEY = /^services:\s*(?:#.*)?$/u;
+const PROJECT_KEY = /^project:\s*(?:#.*)?$/u;
 const ITEM_OPENING = /^\s+-\s+(?=\S)/u;
 const OWN_KEY = /^([A-Za-z][\w-]*)\s*:(.*)$/u;
 const NESTED_URL = /^\s*url:(.*)$/u;
@@ -142,6 +144,26 @@ function scalar(rest: string): string | undefined {
 function ownScalar(item: ItemLines, key: string): string | undefined {
   const at = ownKeyAt(item, key);
   return at === undefined ? undefined : scalar(ownKey(item, at)?.rest ?? "");
+}
+
+/** The keys of the block under `lines[at]`, which stands at `column`, at the block's own indentation. */
+function ownBlock(
+  lines: ReadonlyArray<string>,
+  at: number,
+  column: number,
+): ReadonlyMap<string, string> {
+  const block = new Map<string, string>();
+  let own: number | undefined;
+  for (const line of lines.slice(at + 1)) {
+    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
+    const indent = indentOf(line);
+    if (indent <= column) break;
+    own ??= indent;
+    const match = indent === own ? OWN_KEY.exec(line.slice(indent)) : null;
+    const value = scalar(match?.[2] ?? "");
+    if (match?.[1] !== undefined && value !== undefined) block.set(match[1], value);
+  }
+  return block;
 }
 
 /** The repository a service builds from — a scalar, or a block's `url:`. */
@@ -248,6 +270,18 @@ export function recipeTierRunning(yaml: string):
       },
     ];
   });
+}
+
+/**
+ * The core package the tier's own project declares (`project.corePackage`), which HQ sends with the
+ * tier; `LIGHT`, Zerops' own default, where it declares none.
+ */
+export function recipeTierCorePackage(yaml: string): ZeropsCorePackage {
+  const lines = yaml.split("\n");
+  const start = lines.findIndex((line) => PROJECT_KEY.test(line));
+  if (start === -1) return "LIGHT";
+  const block = ownBlock(lines, start, 0);
+  return block.get("corePackage") === "SERIOUS" ? "SERIOUS" : "LIGHT";
 }
 
 /**

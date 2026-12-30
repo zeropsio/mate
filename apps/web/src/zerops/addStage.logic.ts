@@ -5,14 +5,14 @@
  * `ProcessLine`, the `add-stage` process): the reader's step with its one press, then the Stage set
  * up with the parts it makes, what it costs, and the run under way in the same steps. It asks
  * nothing it already knows: the Stage's name follows the project, it gets the project's people at
- * their level there, no agent, on the Lightweight core (no monthly fee), from the project's setup files.
+ * their level there, no agent, on the core package and services its setup files name.
  * What the sheet decides for the person, its *Set up yourself…* leaves to the project's own form.
  *
  * Pure: what the sheet says, and how it stands as HQ's answers do. The one start is the host's
  * (`PlaceSheetHost`); HQ makes the Stage as its `environment` operation.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { recipeTierRunning } from "@t3tools/client-runtime/zerops";
+import { recipeTierCorePackage, recipeTierRunning } from "@t3tools/client-runtime/zerops";
 import {
   hqOperationOf,
   operationById,
@@ -25,6 +25,7 @@ import {
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
+import { PRICE_LIST } from "./productionPlan.logic";
 import {
   highlyAvailableCopies,
   putLiveServices,
@@ -230,9 +231,9 @@ export function stageSheetNow(
 }
 
 /**
- * What the Stage runs on, from its setup file: its running copies, as the file sets them, on the
- * Lightweight core it is born on (`EnvironmentCreationChoice.corePackage`). A highly
- * available managed service runs three; storage's are left uncounted.
+ * What the Stage costs, from its setup file: its running copies and its project's core package,
+ * both of which HQ imports as the file sets them. A highly available managed service runs three;
+ * storage's are left uncounted.
  */
 function stageCosts(yaml: string): string {
   const running = recipeTierRunning(yaml) ?? [];
@@ -243,6 +244,10 @@ function stageCosts(yaml: string): string {
       : highlyAvailableCopies(service.type),
   );
   const count = counted.reduce<number>((sum, copies) => sum + (copies ?? 0), 0);
+  const core =
+    recipeTierCorePackage(yaml) === "SERIOUS"
+      ? `the Serious core adds $${String(PRICE_LIST.serious)} a month`
+      : "the Lightweight core adds no monthly fee";
   const atLeast = counted.some((copies) => copies === undefined) ? "at least " : "";
-  return `What its ${atLeast}${count} running ${oneOrMany(count, "copy uses", "copies use")}; the Lightweight core adds no monthly fee.`;
+  return `What its ${atLeast}${count} running ${oneOrMany(count, "copy uses", "copies use")}; ${core}.`;
 }

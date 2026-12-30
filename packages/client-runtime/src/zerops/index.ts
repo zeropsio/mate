@@ -62,6 +62,7 @@ export {
   partName,
   recipeTierServices,
   recipeTierServiceTypes,
+  recipeTierCorePackage,
   recipeTierRunning,
   type RecipeRuntime,
   type RecipeTier,

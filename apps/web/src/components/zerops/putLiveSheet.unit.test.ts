@@ -717,6 +717,26 @@ it("MN-PLACE-COSTS: A new Stage's cost says what Zerops bills, its services by w
   );
 });
 
+// witness: apps/web/src/zerops/addStage.logic.ts |     recipeTierCorePackage(yaml) === "SERIOUS" →     false
+it("MN-PLACE-CORE: A new Stage's cost names the core package its setup file gives the project, with the Serious core's $10 a month; breaks: a person reads that the core is without a fee and pays for it every month", () => {
+  const costs = (...project: ReadonlyArray<string>) =>
+    stageSheet({
+      project: "Shop",
+      recipe: "present",
+      yaml: [...project, "services:", "  - hostname: site", "    type: static"].join("\n"),
+    }).stage.costs;
+  const runs = "What its 1 running copy uses; ";
+  const serious = `${runs}the Serious core adds $10 a month.`;
+  const light = `${runs}the Lightweight core adds no monthly fee.`;
+  expect(costs("project:", "  name: shop", "  corePackage: SERIOUS")).toBe(serious);
+  expect(
+    costs("project: # the Mate's", "", "    # as zcp writes it", '    corePackage: "SERIOUS"'),
+  ).toBe(serious);
+  expect(costs("project:", "  corePackage: LIGHT")).toBe(light);
+  expect(costs("project:", "  envVariables:", "    corePackage: SERIOUS")).toBe(light);
+  expect(costs("project:", "  name: shop")).toBe(light);
+});
+
 // witness: apps/web/src/components/zerops/projects/ProjectAccessChips.tsx |   const who = picks.length === 1 ? first.candidate.name : `${picks.length} people`; →   const who = `${picks.length} people`;
 it("MN-PLACE-ADD-PEOPLE: Add access's press names what it adds, the one person by name or how many, at their level when they share one, and never offers to add nobody; breaks: the press reads Add 0 people or hides whom it adds (Karel 12-20 19:49)", () => {
   const person = (name: string, level: AccessPick["level"]): AccessPick => ({
