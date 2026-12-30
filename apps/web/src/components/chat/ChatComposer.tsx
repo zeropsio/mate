@@ -1426,6 +1426,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       getComposerDraft(composerDraftTarget),
     );
     if (result === "pending") return;
+    if (result === "unverified") {
+      setTaskRefusal(
+        "The pictures may already match. Check the task on the Board before creating another.",
+      );
+      return;
+    }
     setTaskCard(randomUUID());
     if (result === "different") {
       setTaskRefusal("The Board has a different version. Sending this draft creates another task.");

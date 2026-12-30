@@ -117,7 +117,7 @@ it("CS47: A task put as written goes from its conversation, or from none when th
   ).toEqual({ kind: "ready", request: { title: "Fix", brief: "the cart" } });
 });
 
-// witness: apps/web/src/zerops/composerTask.ts | made.title !== request.title || made.brief !== (made.sentBrief ?? request.brief) → made.title !== request.title
+// witness: apps/web/src/zerops/composerTask.ts | made.title !== request.title || →
 it("CS-PUTREVISIONS: A reply to a repeated put clears only the title, brief and pictures it confirms, keeping edits made before or during the retry", () => {
   const request = { title: "Fix the cart", brief: "Show the total" };
   const draft = { prompt: request.brief, images: [] };
@@ -151,6 +151,52 @@ it("CS-PUTREVISIONS: A reply to a repeated put clears only the title, brief and 
     "accepted",
     "different",
     "different",
+  ]);
+});
+
+// witness: apps/web/src/zerops/composerTask.ts | ? "unverified" → ? "accepted"
+it("CS-PUTPICTURES: A repeated put with a new upload path leaves the picture unverified unless the Board confirms that path", () => {
+  const picture = { id: "1", file: new Uint8Array([1, 2, 3]) };
+  const request = { title: "Fix the cart", brief: "Show the total\n[Picture 1]" };
+  const draft = { prompt: request.brief, images: [picture] };
+  const path = "/api/apps/11111111-1111-4111-8111-111111111111/tasks/attachments/";
+  const first = `Show the total\n![Picture 1](${path}22222222-2222-4222-8222-222222222222)`;
+  const sentBrief = `Show the total\n![Picture 1](${path}33333333-3333-4333-8333-333333333333)`;
+  const answer = { title: request.title, brief: first, sentBrief };
+  expect([
+    manualTaskResult(request, null, draft, draft),
+    manualTaskResult(request, answer, draft, draft),
+    manualTaskResult(request, { ...answer, brief: sentBrief }, draft, draft),
+    manualTaskResult(request, { ...answer, brief: first.replace("total", "tax") }, draft, draft),
+    manualTaskResult(request, { ...answer, brief: "Show the total" }, draft, draft),
+    manualTaskResult(request, answer, draft, { ...draft, images: [] }),
+  ]).toEqual(["pending", "unverified", "accepted", "different", "different", "different"]);
+});
+
+// witness: apps/web/src/zerops/composerTask.ts | (made.urgent !== undefined && made.urgent !== (request.urgent ?? false)) || →
+it("CS-PUTCHOICES: A repeated put keeps the draft when the Board reports a different For or Urgent choice", () => {
+  const request = { title: "Fix the cart", brief: "Show the total" };
+  const draft = { prompt: request.brief, images: [] };
+  const chosen = { ...request, forMate: "1", urgent: true };
+  const normal = { ...request, forMate: null, urgent: false };
+  expect([
+    manualTaskResult(chosen, chosen, draft, draft),
+    manualTaskResult(chosen, { ...chosen, forMate: "2" }, draft, draft),
+    manualTaskResult(chosen, { ...chosen, forMate: null }, draft, draft),
+    manualTaskResult(chosen, { ...chosen, urgent: false }, draft, draft),
+    manualTaskResult(request, normal, draft, draft),
+    manualTaskResult(request, { ...normal, forMate: "1" }, draft, draft),
+    manualTaskResult(request, { ...normal, urgent: true }, draft, draft),
+    manualTaskResult(chosen, request, draft, draft),
+  ]).toEqual([
+    "accepted",
+    "different",
+    "different",
+    "different",
+    "accepted",
+    "different",
+    "different",
+    "accepted",
   ]);
 });
 
