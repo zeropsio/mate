@@ -24,13 +24,14 @@ import {
 import { isCompactCommandMessage } from "@t3tools/shared/userAsk";
 
 import { askQuestion } from "@t3tools/shared/askWords";
-import { maskSecrets } from "@t3tools/shared/messagePreview";
 import type { Envelope, EventDraft } from "./command.ts";
 import type { RunPreparedValue, SessionOpenedValue } from "./decide.effects.ts";
 import { takesOnSend } from "./decide.taskChange.ts";
 import { afterWords, askedByReports } from "./askedBy.ts";
 import { joinsOrder } from "./itemFrom.ts";
 import { answerHeard, asksAfter, outlivedBy } from "./mateAsks.ts";
+import { maskSecrets } from "@t3tools/shared/messagePreview";
+import { answerPreview } from "./rowText.ts";
 import { RUN_MOVES } from "./runTable.ts";
 import { takeBriefed, takeReleased } from "./takeTable.ts";
 import {
@@ -571,6 +572,9 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         if (run.personBody?.back !== undefined && run.personBody.takenBack === undefined)
           needed.add(run.id);
       }
+      // What still asks a person keeps its turn and Draft, and a carried answer can ask again.
+      for (const request of Object.values(ended.requests)) needed.add(request.runId);
+      for (const request of Object.values(ended.answering)) needed.add(request.runId);
       const dropped = new Set(all.slice(0, -KEPT_ENDED_RUNS).filter((id) => !needed.has(id)));
       const pruned = new Set<string | null>([...dropped].filter((id) => id !== state.latestRunId));
       const prune = pruned.size > 0;
@@ -854,7 +858,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           ? {
               answerLine: {
                 runId: event.runId,
-                text: maskSecrets(body.text).trim().split("\n", 1)[0]?.slice(0, 280) ?? "",
+                text: answerPreview(body.text),
               },
             }
           : {}),
@@ -1305,13 +1309,40 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return { ...state, reportsDue: [...state.reportsDue, event.runId] };
     case "HistoryImportStarted":
       return { ...state, nextRunOrdinal: Math.max(state.nextRunOrdinal, event.runs + 1) };
-    // The earlier record is the projections' alone: the rules never act on it.
+    // The earlier record is the projections' alone: the rules never act on it. Only how it was left
+    // stays, for the words a conversation opens with.
     case "HistoryBatchImported":
     case "HistoryImportEnded":
-    case "RunImported":
-    case "ItemImported":
     case "RequestImported":
       return state;
+    case "RunImported": {
+      const { runId: id, ordinal, trigger, principal, end, endedAt } = event;
+      const { run = null, answer = null } = state.importedEnd ?? {};
+      return {
+        ...state,
+        importedEnd: {
+          run:
+            run !== null && run.ordinal > ordinal
+              ? run
+              : { id, ordinal, trigger, principal, end, endedAt },
+          answer,
+        },
+      };
+    }
+    case "ItemImported": {
+      const { run = null, answer = null } = state.importedEnd ?? {};
+      const { body } = event;
+      return {
+        ...state,
+        importedEnd: {
+          run,
+          answer:
+            body.kind === "note" && event.by.kind === "mate"
+              ? { runId: event.runId, text: answerPreview(body.text) }
+              : answer,
+        },
+      };
+    }
     case "UsagePauseLifted":
       return { ...state, pausedUntil: null, usageLimit: null };
     case "QueueHeld":

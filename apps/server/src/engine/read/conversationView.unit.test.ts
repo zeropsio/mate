@@ -1,6 +1,9 @@
 import { expect, it } from "@effect/vitest";
 import {
   BootId,
+  requestId,
+  itemId,
+  MATE_ANSWER_WAIT_MS,
   ConversationId,
   EnvironmentId,
   type EngineCursor,
@@ -23,7 +26,8 @@ import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 
 import * as Conversations from "../Conversations.ts";
-import type { Command } from "../domain/command.ts";
+import { makeHeldConversations } from "./heldConversations.ts";
+import type { Command, EventDraft } from "../domain/command.ts";
 import { initialState } from "../domain/state.ts";
 import * as EngineSignals from "../EngineSignals.ts";
 import { OwnerDomains } from "../owners.ts";
@@ -1576,4 +1580,355 @@ it.effect(
         { word: "stopped", by: envelope({ _tag: "Stop" }).principal, may: [], runsOn: null },
       ]);
     }),
+);
+
+const attentionOf = (view: NonNullable<Effect.Success<ReturnType<typeof readConversationView>>>) =>
+  mateAttentionOf([engineChatOf(view)], undefined, {
+    environmentId,
+    epoch: 1,
+    incarnation: "boot",
+  });
+
+const answerNote = {
+  kind: "note",
+  text:
+    "[Guide](https://example.test/private/" +
+    "x".repeat(300) +
+    ")\n**Ready** password: `sample with spaces`",
+  streaming: false,
+  answer: true,
+} as const;
+
+// witness: apps/server/src/engine/domain/evolve.ts | text: answerPreview(body.text) → text: maskSecrets(body.text).slice(0, 280)
+it.effect(
+  "RS-DESTINATION: The overview quotes the whole answer as masked plain words before shortening it; breaks: a private download link reaches HQ",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const { state } = yield* drive(store, initialState(conversation), [
+        ...running,
+        signal({ kind: "item-closed", turn: turn(1), key: "answer", body: answerNote }),
+        ended(),
+      ]);
+      const view = (yield* readConversationView(conversation))!;
+      const row = conversationRowOf(view, { environmentId, epoch: 1 });
+      const overview = mateOverviewOf({
+        identity: { environmentId, serverVersion: "1.0.0" },
+        threads: [engineChatOf(view)],
+        conversations: [row],
+        auth: { available: true, agents: [] },
+        crew: undefined,
+      });
+      const encoded = yield* Schema.encodeEffect(Schema.fromJsonString(KeyLinkUp))({
+        type: "values",
+        overview: { full: true, overview, version: 1 },
+      });
+      expect(encoded.includes("/private/")).toBe(false);
+      expect(row.snippet).toBe("Guide Ready password: ••••••");
+      expect(headerOf(state).stands?.says.line).toBe(row.snippet);
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/zerops/engineOverview.ts | isRefusedAttempt(view.lastEnded?.end) → false
+it.effect(
+  "RS-PERSONAL: A personal login refusal keeps its sender and leaves shared attention clear; breaks: another person is asked to repair a refused attempt",
+  () =>
+    Effect.gen(function* () {
+      for (const reason of ["expired-login", "not-permitted", "unrecorded"] as const) {
+        yield* Effect.gen(function* () {
+          const store = yield* EngineStore;
+          yield* drive(store, initialState(conversation), [
+            send(),
+            {
+              _tag: "EffectSettled",
+              effectId: effectId(r(1), "run.prepare", 1),
+              outcome: {
+                kind: "failed",
+                reason,
+                refused: true,
+                admission: { loginId: "default", reason },
+              },
+            },
+          ]);
+          const view = (yield* readConversationView(conversation))!;
+          expect(view.stands).toMatchObject({
+            by: ana,
+            says: { word: reason === "not-permitted" ? "not-yours" : "signed-out" },
+            runsOn: null,
+          });
+          expect
+            .soft(attentionOf(view), reason)
+            .toMatchObject(
+              reason === "expired-login"
+                ? { waiting: 1, questions: [{ kind: "failed" }] }
+                : { waiting: 0, questions: [] },
+            );
+        }).pipe(Effect.provide(engine));
+      }
+    }),
+);
+
+// witness: apps/server/src/engine/read/stands.ts | noticeOf(state, last.principal.messageId)?.item.settled !== undefined → false
+it.effect(
+  "RS-NOTICEEND: A settled notice clears the failure and its retry everywhere; breaks: a merged change still calls for repair",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const message = {
+        id: "notice",
+        kind: "notice",
+        about: {
+          appId: APP,
+          repo: "web",
+          number: 6,
+          branch: "change",
+          head: "a".repeat(40),
+          conflict: { version: 1, paths: ["page.ts"] },
+        },
+      } as const;
+      const failed = yield* drive(store, initialState(conversation), [
+        envelope(
+          { _tag: "Send", text: "Conflict", from: { kind: "mate", message } },
+          { by: { kind: "mate", messageId: message.id, ownerUserId: "owner" } },
+        ),
+        prepared(1),
+        opened(1),
+        sent(1),
+        signal({
+          kind: "turn-ended",
+          turn: turn(1),
+          source: "agent",
+          outcome: { kind: "failed", class: "unknown", words: "Unavailable" },
+        }),
+      ]);
+      expect(headerOf(failed.state).stands?.says.word).toBe("failed");
+      const { state } = yield* drive(store, failed.state, [
+        { _tag: "RecordSettledNotice", item: { ...message, settled: "merged" } },
+      ]);
+      const view = (yield* readConversationView(conversation))!;
+      const row = conversationRowOf(view, { environmentId, epoch: 1 });
+      expect(row.state.kind).toBe("idle");
+      expect(row.stands).toEqual(headerOf(state).stands);
+      expect(row.stands).toMatchObject({ says: { word: "done" }, may: [] });
+      expect(attentionOf(view).waiting).toBe(0);
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/domain/evolve.ts | Object.values(ended.requests) → Object.values(ended.answering)
+it.effect(
+  "RS-CARDOWNER: An outstanding card keeps its turn and Draft through later turns and replay; breaks: the Board frees the Draft and attention names another turn",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      let { state } = yield* drive(store, initialState(conversation), [
+        aimedAt(6, "Build"),
+        ...running.slice(1),
+        signal({
+          kind: "request-opened",
+          turn: turn(1),
+          key: "vault:1",
+          ask: {
+            kind: "vault",
+            key: "API_KEY",
+            scope: { kind: "shared" },
+            sensitive: true,
+            reason: null,
+          },
+        }),
+        ended(),
+      ]);
+      const turns = [];
+      for (let n = 1; n <= 17; n++) {
+        if (n > 1)
+          state = (yield* drive(store, state, [send(), prepared(n), sent(n), ended(n)], T0 + n))
+            .state;
+        if (n === 1 || n === 2 || n === 17) {
+          const view = (yield* readConversationView(conversation))!;
+          expect
+            .soft(view.stands)
+            .toMatchObject({ says: { word: "ask" }, about: [{ appId: APP, number: 6 }] });
+          turns.push(attentionOf(view).questions[0]?.turnId);
+        }
+      }
+      expect
+        .soft(headerOf(yield* store.load(conversation)).stands?.about)
+        .toEqual([{ appId: APP, number: 6 }]);
+      expect(turns).toEqual([r(1), r(1), r(1)]);
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/read/stands.ts | lastAdmitted(state)?.id → helper?.item.runId
+it.effect(
+  "RS-HELPERSTOP: Stop for a surviving helper names the latest session turn; breaks: the current tab cannot stop work or a stale tab stops a later turn",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const first = yield* drive(store, initialState(conversation), [
+        aimedAt(6, "Build"),
+        ...working.slice(1),
+        helperWorks(1),
+        ended(),
+      ]);
+      const { state } = yield* drive(
+        store,
+        first.state,
+        [send(), prepared(2), sent(2), ended(2)],
+        T0 + 1,
+      );
+      const stop = (n: number): Command => ({ _tag: "Stop", expectTurnId: r(n), waiting: [] });
+      const stale = yield* drive(store, state, [stop(1)]);
+      expect(stale.last?.result).toMatchObject({
+        _tag: "Rejected",
+        rejection: { reason: "run-ended" },
+      });
+      const current = yield* drive(store, stale.state, [stop(2)]);
+      expect(current.state.closing?.reason).toBe("stop");
+      expect(headerOf(state).stands).toMatchObject({
+        says: { word: "helpers" },
+        about: [{ appId: APP, number: 6 }],
+        may: [{ act: "stop", basis: r(2) }],
+      });
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/domain/evolve.ts | importedEnd: { → ignoredEnd: {
+it.effect(
+  "RS-HISTORYEND: A V1 answer opens with the same masked words in the row and header; breaks: a completed conversation opens as new",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const events: EventDraft[] = [
+        { _tag: "HistoryImportStarted", source: { kind: "v1", threadId: conversation }, runs: 1 },
+        {
+          _tag: "RunImported",
+          runId: r(1),
+          ordinal: 1,
+          trigger: { kind: "imported", from: "v1", turn: "1" },
+          principal: { kind: "engine" },
+          end: { kind: "completed" },
+          source: "agent",
+          happenedAt: T0,
+          startedAt: T0,
+          endedAt: T0,
+        },
+        {
+          _tag: "ItemImported",
+          runId: r(1),
+          itemId: itemId(r(1), 1),
+          by: { kind: "mate" },
+          body: answerNote,
+          happenedAt: T0,
+        },
+        { _tag: "HistoryImportEnded", outcome: "complete" },
+      ];
+      const { state } = yield* store.commit({
+        envelope: envelope({ _tag: "V1Import" } as never, { by: { kind: "engine" } }),
+        state: initialState(conversation),
+        now: T0,
+        decision: {
+          _tag: "Accept",
+          step: {
+            events,
+            effects: [],
+            details: [],
+            result: { _tag: "Accepted", seq: events.length },
+          },
+        },
+      });
+      const row = conversationRowOf((yield* readConversationView(conversation))!, {
+        environmentId,
+        epoch: 1,
+      });
+      expect(row.stands?.says.word).toBe("done");
+      expect.soft(headerOf(state).stands?.says.word).toBe("done");
+      expect.soft(row.stands?.says.line).toBe("Guide Ready password: ••••••");
+      expect(headerOf(state).stands).toEqual(row.stands);
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/read/heldConversations.ts | wait.at + MATE_ANSWER_WAIT_MS → wait.at + MATE_ANSWER_WAIT_MS + 1
+it.effect(
+  "RS-PEERDAY: A held row stops waiting for another Mate after a day without a commit; breaks: the sidebar and overview keep a wait that the header cleared",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      yield* TestClock.setTime(T0);
+      const toolName = "zerops_message_mate";
+      const resultText = JSON.stringify({
+        message: { id: "ask", to: { projectId: "peer", mateName: "peer" } },
+      });
+      const { state } = yield* drive(store, initialState(conversation), [
+        ...running,
+        signal({
+          kind: "item-closed",
+          key: "call",
+          turn: turn(1),
+          body: {
+            kind: "call",
+            step: "tool",
+            tool: { name: toolName },
+            words: null,
+            state: "done",
+            endedAt: T0,
+            result: { toolName, resultText },
+          },
+        }),
+        ended(),
+      ]);
+      const held = yield* makeHeldConversations;
+      const first = yield* held.open;
+      expect(first.views[0]?.stands?.says.word).toBe("waits-mate");
+      yield* TestClock.adjust(MATE_ANSWER_WAIT_MS);
+      const view = (yield* held.current).views[0]!;
+      const row = conversationRowOf(view, { environmentId, epoch: 1 });
+      expect(row.stands?.says.word).toBe("done");
+      expect(row.awaits).toBeUndefined();
+      expect(engineChatOf(view).stands).toEqual(headerOf(state, T0 + MATE_ANSWER_WAIT_MS).stands);
+      expect((yield* first.changes)[0]?.stands).toEqual(row.stands);
+    }).pipe(Effect.scoped, Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/read/stands.ts | continuesCut(state, wake) → continuesCut(state, wake) && !asks.some((request) => request.runId === wake.joins)
+it.effect(
+  "RS-LOSTSTEER: A reopened asynchronous question shows the continuation that its wake admits; breaks: work resumes without a visible Stop",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const answered = yield* drive(store, initialState(conversation), [
+        send(),
+        prepared(1),
+        openedOwnTurns,
+        sent(1),
+        liveTurn(1),
+        signal({
+          kind: "request-opened",
+          key: "async",
+          turn: turn(1),
+          ask: {
+            kind: "question",
+            questions: [{ id: "0", question: "Which?" }],
+            dismissible: true,
+          },
+        }),
+        {
+          _tag: "Answer",
+          requestId: requestId(r(1), 1),
+          answer: { answers: { "0": "Both" } },
+          summary: "Both",
+        },
+      ]);
+      const cutEffects = Object.keys(answered.state.answering).map((id) => EffectId.make(id));
+      expect(cutEffects[0]).toContain("provider.steer");
+      const { state } = yield* drive(store, answered.state, [
+        { _tag: "Recovered", bootId: BootId.make("boot"), cutEffects },
+      ]);
+      const wake = state.wakes[wakeId(conversation, "restart-continuation", r(1))]!;
+      const resumed = yield* drive(store, state, [resume(1)], wake.dueAt);
+      expect(resumed.state.activeRunId).toBe(r(2));
+      expect(headerOf(state).stands).toMatchObject({
+        says: { word: "question" },
+        runsOn: nowWorking,
+        may: expect.arrayContaining([{ act: "stop", basis: r(1) }]),
+      });
+    }).pipe(Effect.provide(engine)),
 );

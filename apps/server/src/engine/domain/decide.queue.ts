@@ -427,7 +427,7 @@ const takenFromIt = (state: ConversationState, id: RunId | null): boolean => {
   );
 };
 
-const continuesCut = (state: ConversationState, wake: ArmedWake): boolean =>
+export const continuesCut = (state: ConversationState, wake: ArmedWake): boolean =>
   wake.joins !== null &&
   wake.kind === "restart-continuation" &&
   continuationOff(state, wake) === null;

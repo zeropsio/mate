@@ -376,7 +376,7 @@ const isOf =
     ids.includes(run.id) || run.folded.some(({ runId }) => ids.includes(runId));
 
 /** The run that went to work last, at work still or ended. */
-const lastAdmitted = (state: ConversationState): RunRecord | undefined =>
+export const lastAdmitted = (state: ConversationState): RunRecord | undefined =>
   Object.values(state.runs).reduce<RunRecord | undefined>(
     (latest, run) =>
       run.admittedAt !== null && run.admittedAt >= (latest?.admittedAt ?? 0) ? run : latest,

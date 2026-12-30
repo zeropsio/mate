@@ -16,7 +16,7 @@ import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
 import { wasCut } from "../domain/decide.carried.ts";
 import { asleep } from "../domain/decide.asleep.ts";
 import { CARD_UNDRAWN, MCP_READY, runPending } from "../domain/decide.lostWork.ts";
-import { continuationOff, usageWakeResumes } from "../domain/decide.queue.ts";
+import { continuesCut, usageWakeResumes } from "../domain/decide.queue.ts";
 import {
   answerSaid,
   answeringTurn,
@@ -24,7 +24,7 @@ import {
   dismissible,
 } from "../domain/decide.questions.ts";
 import { admissible, runAtWork, isAutoCompaction } from "../domain/decide.runs.ts";
-import { continuable, stopOffer, withdrawal } from "../domain/decide.send.ts";
+import { continuable, lastAdmitted, stopOffer, withdrawal } from "../domain/decide.send.ts";
 import { unreadWords, returnedWords } from "../domain/decide.steer.ts";
 import { goesOnIn } from "./goesOn.ts";
 import { refuseOverWork } from "../domain/decide.settings.ts";
@@ -33,6 +33,7 @@ import { isUsageWake } from "../domain/evolve.ts";
 import {
   activeRun,
   crewCarriesOn,
+  noticeOf,
   runAbout,
   takenBackRun,
   withAbout,
@@ -40,8 +41,7 @@ import {
   type OpenRequest,
   type RunRecord,
 } from "../domain/state.ts";
-import { rowText } from "./conversationRow.ts";
-import type { ConversationView } from "./conversationView.ts";
+import { rowText } from "../domain/rowText.ts";
 
 const iso = (at: number | null | undefined) =>
   at == null ? null : DateTime.formatIso(DateTime.makeUnsafe(at));
@@ -117,11 +117,10 @@ function workDue(state: ConversationState, now: number) {
   });
 }
 
-/** The held view and a direct header use the same fold. The view also knows runs imported before the engine. */
+/** The held view and a direct header use the same fold, which knows how an earlier record was left. */
 export function standsOf(
   state: ConversationState,
   now = state.observedAt ?? 0,
-  view?: ConversationView,
 ): ConversationStands {
   const active = runAtWork(state) ? activeRun(state) : undefined;
   const ended = state.endedRuns
@@ -129,7 +128,12 @@ export function standsOf(
     .filter(
       (run): run is RunRecord => run !== undefined && !(run.maintenance && isAutoCompaction(run)),
     );
-  const last = ended.findLast((run) => !takenBackRun(run)) ?? view?.lastEnded ?? ended.at(-1);
+  const last =
+    ended.findLast((run) => !takenBackRun(run)) ?? state.importedEnd?.run ?? ended.at(-1);
+  // A notice whose change was repaired, merged or closed since left nothing to repair.
+  const settled =
+    last?.principal.kind === "mate" &&
+    noticeOf(state, last.principal.messageId)?.item.settled !== undefined;
   const end = last?.end;
   const subjects = new Set<RunId>();
   const personal: May[] = [];
@@ -212,13 +216,7 @@ export function standsOf(
   for (const { item } of helpers) if (item.runId) subjects.add(item.runId);
   const helper = helpers[0];
   const wakes = Object.values(state.wakes);
-  const restartWake = wakes.find(
-    (wake) =>
-      wake.kind === "restart-continuation" &&
-      wake.joins !== null &&
-      continuationOff(state, wake) === null &&
-      !asks.some((request) => request.runId === wake.joins && request.kind === "question"),
-  );
+  const restartWake = wakes.find((wake) => continuesCut(state, wake));
   const reports =
     state.session !== null &&
     state.closing === null &&
@@ -262,8 +260,8 @@ export function standsOf(
   const workTarget =
     active?.id ??
     restartWake?.joins ??
-    helper?.item.runId ??
-    (reports ? state.reportsDue[0] : undefined);
+    // Work that outlived its turn is stopped by the session's latest one, as the Stop checks it.
+    (helper || reports ? lastAdmitted(state)?.id : undefined);
   const stop: May[] = [];
   if (workTarget) {
     const act = stopOffer(state, workTarget);
@@ -430,7 +428,7 @@ export function standsOf(
     })
       ? [{ act, basis: last.id }]
       : [];
-  if (end?.kind === "cut-by-restart")
+  if (!settled && end?.kind === "cut-by-restart")
     return answer(
       "cut",
       "Work stopped",
@@ -442,7 +440,7 @@ export function standsOf(
       at,
       "warning",
     );
-  if (end?.kind === "failed" || end?.kind === "crashed") {
+  if (!settled && (end?.kind === "failed" || end?.kind === "crashed")) {
     const reason = end.kind === "failed" ? end.admission?.reason : undefined;
     if (reason === "not-permitted")
       return answer(
@@ -518,21 +516,11 @@ export function standsOf(
       by,
       peer.at,
     );
-  if (last || view?.lastPerson || state.answerLine || asks.length)
-    return answer(
-      "done",
-      "Done",
-      state.answerLine?.runId === last?.id
-        ? (state.answerLine?.text ?? "")
-        : last?.trigger.kind === "imported"
-          ? (view?.lastAgent?.text ?? "")
-          : "",
-      "nobody",
-      null,
-      [],
-      by,
-      at,
-      "success",
+  if (last || state.importedEnd || state.answerLine || asks.length) {
+    const said = [state.answerLine, state.importedEnd?.answer].find(
+      (words) => words && words.runId === (last?.id ?? null),
     );
+    return answer("done", "Done", said?.text ?? "", "nobody", null, [], by, at, "success");
+  }
   return answer("new", "Ready", "Nothing asked yet", "person", null);
 }

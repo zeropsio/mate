@@ -124,7 +124,7 @@ export function mateAttentionOf(
             ? state.kind === "waiting" && state.on === "plan"
               ? "planReady"
               : "input"
-            : stands.turn === "person" && word !== "new"
+            : stands.turn === "person" && word !== "new" && chat.personal !== true
               ? "failed"
               : stands.runsOn?.now
                 ? "working"
@@ -135,7 +135,7 @@ export function mateAttentionOf(
       questions.push({
         threadId: thread.id,
         kind,
-        turnId: thread.latestTurn?.turnId ?? null,
+        turnId: chat.askTurn ?? thread.latestTurn?.turnId ?? null,
         ...(ask === undefined ? {} : { id: ask }),
         at: Date.parse(thread.updatedAt),
       });

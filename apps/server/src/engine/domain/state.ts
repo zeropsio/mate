@@ -533,6 +533,14 @@ export interface ConversationState {
   readonly observedAt?: number;
   readonly archive?: { readonly by: Principal; readonly at: number };
   readonly answerLine?: { readonly runId: RunId | null; readonly text: string };
+  /** How the earlier (V1) record was left: its last run and the agent's last words. */
+  readonly importedEnd?: {
+    readonly run: Pick<
+      RunRecord,
+      "id" | "ordinal" | "trigger" | "principal" | "end" | "endedAt"
+    > | null;
+    readonly answer: { readonly runId: RunId | null; readonly text: string } | null;
+  };
   readonly archived: boolean;
   /** The agent the conversation belongs to, once assigned. */
   readonly agent: ConversationAgent | null;

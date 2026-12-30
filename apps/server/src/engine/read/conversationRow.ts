@@ -29,19 +29,10 @@ import { attachmentsLabel, userAskOf, type UserAskSource } from "@t3tools/shared
 
 import * as DateTime from "effect/DateTime";
 
+import { rowText } from "../domain/rowText.ts";
 import { runStatusOf, turnStateOf } from "./runState.ts";
 
 import type { ConversationView, ViewRequest, ViewRun } from "./conversationView.ts";
-
-/** The longest text a row carries (wire.md §2.3). */
-export const ROW_TEXT_MAX = 280;
-
-/** A text as a row carries it: its credentials masked, trimmed, cut; none where nothing is left. */
-export const rowText = (value: string | null | undefined, max = ROW_TEXT_MAX): string | null => {
-  const text = maskSecrets(value ?? "").trim();
-  if (text.length === 0) return null;
-  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
-};
 
 /**
  * The first line of the person's ask that has words, quoted as V1's row quotes a message (`userAskPreviewText`):

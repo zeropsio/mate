@@ -685,7 +685,7 @@ const projectView = (
         ? { stopping: true as const }
         : {}),
     };
-    const projected: ConversationView = { ...view, stands: standsOf(state, now, view) };
+    const projected: ConversationView = { ...view, stands: standsOf(state, now) };
     return projected;
   });
 

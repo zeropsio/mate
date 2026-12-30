@@ -16,6 +16,7 @@ import {
   mateTaskIdOfConversation,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   FIRST_CREW_ID,
+  isRefusedAttempt,
   ProjectId,
   ProviderInstanceId,
   ThreadId,
@@ -339,6 +340,10 @@ export interface EngineChat {
   readonly stands?: NonNullable<ConversationRow["stands"]>;
   /** The open request a `waiting` state waits on the person for (`waitedOn`). */
   readonly ask?: string;
+  /** The turn that asked it, which later turns may have followed. */
+  readonly askTurn?: TurnId;
+  /** Its last send was refused over whose login it is: its sender's alone, never shared attention. */
+  readonly personal?: true;
   /** Its questions to other Mates on cards a person sends, where the attention read them. */
   readonly sends?: ReadonlyArray<SendCard>;
   /** The release its newest release card asks for, once that card stands, where the attention read it. */
@@ -385,12 +390,15 @@ const reposOf = (view: ConversationView): Pick<EngineChat, "repos"> => {
   return repos.length === 0 ? {} : { repos };
 };
 
-const askOf = (view: ConversationView): Pick<EngineChat, "ask"> => {
+const askOf = (view: ConversationView): Pick<EngineChat, "ask" | "askTurn"> => {
   if (view.stands) {
     const ask = view.stands.may.find((choice) =>
       ["approve", "decline", "answer", "card", "dismiss"].includes(choice.act),
     )?.basis;
-    return ask === undefined ? {} : { ask };
+    if (ask === undefined) return {};
+    // One asked again is named by when, too (`<request>@<time>`).
+    const from = view.openRequests.find(({ id }) => ask === id || ask.startsWith(id + "@"));
+    return from === undefined ? { ask } : { ask, askTurn: TurnId.make(from.runId) };
   }
   const request = waitedOn(view)?.request;
   if (request === undefined) return {};
@@ -405,6 +413,10 @@ export function engineChatOf(view: ConversationView, state = rowStateOf(view)): 
     shell: shellOf(view, state),
     state,
     ...(view.stands ? { stands: view.stands } : {}),
+    ...(isRefusedAttempt(view.lastEnded?.end) &&
+    ["not-yours", "signed-out"].includes(view.stands?.says.word ?? "")
+      ? { personal: true as const }
+      : {}),
     ...askOf(view),
   };
 }
