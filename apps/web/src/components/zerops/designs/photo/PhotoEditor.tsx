@@ -81,7 +81,7 @@ const blendName = (mode: string) => mode[0]!.toUpperCase() + mode.slice(1).repla
 
 const rgbOf = (paint: string): readonly [number, number, number] => {
   const c = parseColor(paint) ?? { r: 0, g: 0, b: 0, a: 1 };
-  return [c.r / 255, c.g / 255, c.b / 255];
+  return [c.r, c.g, c.b];
 };
 
 // ── Measures the trial's driver reads, in development only ──────────────────────────────────
