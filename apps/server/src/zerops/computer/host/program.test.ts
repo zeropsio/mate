@@ -23,6 +23,7 @@ import {
   type Session,
   updateWaits,
 } from "../client.ts";
+import { readComputerRecords } from "../attach.ts";
 import { computerPaths } from "../record.ts";
 import {
   END,
@@ -487,6 +488,40 @@ const goesAway = async ({
   }
   throw new Error("It never went away");
 };
+
+// witness: apps/server/src/zerops/computer/host/link.ts | session.once("ping", taken); → session.once("remoteSettings", taken);
+it("YC-PAIRCUT: A computer whose first link is cut before its Mate kept it asks to be its computer again, until the Mate did; breaks: a network that drops in the second of pairing leaves a line pasted right and a computer that never connects", async () => {
+  const mac = computer("programs");
+  const base = NodePath.dirname(mac.home);
+  const file = NodePath.join(mac.root, "settings.json");
+  const settings = JSON.parse(NodeFS.readFileSync(file, "utf8"));
+  /** The Mate's end that dies right after its first word, once. */
+  const cut = `
+    import * as NodeFS from "node:fs";
+    import * as NodeHttp2 from "node:http2";
+    import { linkOut as out } from ${JSON.stringify(new URL("../attach.ts", import.meta.url).href)};
+    import { socketOf } from ${JSON.stringify(new URL("../wire.ts", import.meta.url).href)};
+    const once = ${JSON.stringify(NodePath.join(base, "once"))};
+    if (!NodeFS.existsSync(once)) {
+      NodeFS.writeFileSync(once, "");
+      const link = await socketOf(process.stdin, out());
+      const session = NodeHttp2.connect("http://computer", { createConnection: () => link });
+      await new Promise((resolve) => session.once("remoteSettings", resolve));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      process.exit(255);
+    }
+    ${MATE_END(base)}`;
+  const through = [process.execPath, "--input-type=module", "-e", cut];
+  NodeFS.writeFileSync(file, JSON.stringify({ ...settings, through }));
+  void mac.start();
+  const claims = () => JSON.parse(NodeFS.readFileSync(file, "utf8")).claim;
+  const kept = () => readComputerRecords(computerPaths(base)).computers.map(({ id }) => id);
+  for (let tries = 0; tries < 100 && (kept().length === 0 || claims()); tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  // Kept, it asks no more: a computer taken away since does not come back by itself.
+  expect([kept(), claims()]).toEqual([[ID], false]);
+});
 
 // witness: apps/server/src/zerops/computer/host/main.ts | line, known ? host : undefined); → line, undefined);
 it("YC-LINECUT: A line on a computer that is away changes neither the level nor the connection where the new way does not reach the Mate; breaks: a network cut in the middle leaves a computer with less than it had, and no way back", async () => {

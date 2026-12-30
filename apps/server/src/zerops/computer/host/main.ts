@@ -887,8 +887,10 @@ const run = async (root: string): Promise<void> => {
     cuts: (cut) => {
       cutLink = cut;
     },
+    kept: () => {
+      if (settings.claim) change({ claim: false });
+    },
     said: (link, words) => {
-      if (link === "connected" && settings.claim) change({ claim: false });
       if (link !== "connected") {
         goAhead.away();
         void apps?.heard();

@@ -12,7 +12,7 @@ export interface Settings {
   readonly project: string;
   readonly host: string;
   readonly id: string;
-  /** Pasted and not answered yet: the next link makes this the Mate's computer. */
+  /** Pasted, and the Mate has not kept this computer yet: the next link makes it the Mate's. */
   readonly claim: boolean;
   readonly workspace: string;
   /** The person's own search path when they pasted the line: a service gets almost none. */

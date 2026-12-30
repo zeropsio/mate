@@ -30,6 +30,8 @@ const NOWHERE = NodeProcess.platform === "win32" ? "NUL" : "/dev/null";
 const FIRST_RETRY_MS = 1_000;
 const LAST_RETRY_MS = 60_000;
 const NETWORK_LOOK_MS = 3_000;
+/** A Mate from before it asked whether a computer is there never says that it kept one. */
+const KEPT_BY_MS = 60_000;
 
 export type LinkState = "connected" | "unreachable" | "elsewhere" | "forgotten";
 
@@ -40,6 +42,8 @@ export interface LinkOptions {
   readonly server: NodeHttp2.Http2Server;
   readonly cwd: string;
   readonly said: (state: LinkState, words: string) => void;
+  /** The Mate has this computer among its own: from the first link that lives to it. */
+  readonly kept: () => void;
   /** What ssh runs to reach the Mate; nothing where the computer's own network does. */
   readonly proxy?: () => string | undefined;
   /** Whether the Mate, asked from outside, forgot this computer. */
@@ -130,6 +134,7 @@ const linkOnce = (options: LinkOptions) =>
       let words = "";
       let held = false;
       let unwatch = () => {};
+      let waitsForKept: NodeJS.Timeout | undefined;
       child.stderr.on("data", (bytes: Buffer) => {
         words = (words + bytes.toString("utf8")).slice(-1_000);
       });
@@ -141,7 +146,14 @@ const linkOnce = (options: LinkOptions) =>
         session.once("remoteSettings", () => {
           held = true;
           options.said("connected", "");
+          waitsForKept = setTimeout(taken, KEPT_BY_MS);
         });
+        const taken = () => {
+          clearTimeout(waitsForKept);
+          options.kept();
+        };
+        // It asks nothing before it wrote this computer down: a link can end between its first word and that.
+        session.once("ping", taken);
         unwatch = watchLink(session, link, () => child.kill());
       };
       let waits = (_session: NodeHttp2.ServerHttp2Session) => {};
@@ -155,6 +167,7 @@ const linkOnce = (options: LinkOptions) =>
       );
       const end = (code: number | null) => {
         unwatch();
+        clearTimeout(waitsForKept);
         options.server.off("session", waits);
         resolve({ state: endedAs(code), held, words: words.trim() });
       };

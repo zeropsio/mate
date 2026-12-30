@@ -237,6 +237,8 @@ export const attach = async (
     return leave();
   }
 
+  // The first question tells the computer that it was kept; the next ones come later.
+  if (!session.destroyed) session.ping(() => {});
   const unwatch = watchLink(session, link, () => session.destroy());
   const look = setInterval(() => {
     // It was forgotten while it did not answer; it leaves now that it does.

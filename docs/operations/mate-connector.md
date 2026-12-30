@@ -119,6 +119,8 @@ because a Mate's container cannot build it.
 - **An end is said, never guessed.** Forgetting a computer leaves `computers/<id>.ended` beside the records, and only
   that has it remove itself. A Mate in a new container has no records and no such file: its computers wait, and the
   person pastes the line again. The record goes even when a full disk takes no such file: shut out comes first.
+- **A pasted line holds until the Mate kept the computer.** The Mate's first question over the link (`attach.ts`) says so;
+  a link cut before it asks for the same again (`host/link.ts`).
 - **A copy never costs a person their work.** Files wait in `.zerops-copies` until all came. What was changed or made on
   the computer in their way is moved to `Changed here/<folder> <time>` in the Mate's folder, and the Mate is told. What
   stands in the way is taken out of it first and looked at there, and nothing is put over a file (`whole.ts`). A copy
