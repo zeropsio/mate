@@ -59,9 +59,6 @@ import {
   type MemberRecord,
 } from "./state.ts";
 
-/** The context window when `crew.yaml` names none. */
-const CREW_CONTEXT_DEFAULT = 200_000;
-
 /**
  * The canonical path of an absolute path; a path that does not exist yet (a
  * file about to be written) resolves through its nearest existing ancestor.
@@ -250,7 +247,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
           crewTools: hostsCrewTools,
           platformTools: agent?.threadProfile?.platformTools === true,
         },
-        contextWindow: spec.context ?? CREW_CONTEXT_DEFAULT,
+        ...(spec.context === undefined ? {} : { contextWindow: spec.context }),
         ...(member.model === null ? {} : { model: member.model }),
         ...(member.effort === null ? {} : { effort: member.effort }),
         // A shaped writer works in its lane; readers and the lead work in the tree itself.

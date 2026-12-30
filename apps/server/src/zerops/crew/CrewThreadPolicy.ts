@@ -85,7 +85,7 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
 
   const liveProfile = (threadId: ThreadId, member: CrewThreadMember): ThreadToolProfile => ({
     sessionContext: crewSessionContext(member.prompt),
-    contextWindow: member.contextWindow,
+    ...(member.contextWindow === undefined ? {} : { contextWindow: member.contextWindow }),
     ...(member.model === undefined ? {} : { model: member.model }),
     ...(member.effort === undefined ? {} : { effort: member.effort }),
     readOnly: member.kind !== "writer",
@@ -115,7 +115,7 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
 
   const denyAllProfile = (member: CrewThreadMember): ThreadToolProfile => ({
     sessionContext: CREW_RETIRED,
-    contextWindow: member.contextWindow,
+    ...(member.contextWindow === undefined ? {} : { contextWindow: member.contextWindow }),
     readOnly: true,
     decideTool: (call) => Effect.succeed(decideCrewTool(DENY_ALL, call)),
     tools: [],

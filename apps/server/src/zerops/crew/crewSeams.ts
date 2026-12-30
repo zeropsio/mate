@@ -43,7 +43,7 @@ export interface CrewThreadMember {
   readonly live: boolean;
   readonly gate: GateContext;
   readonly prompt: CrewPromptInput;
-  readonly contextWindow: number;
+  readonly contextWindow?: number;
   /** Runs on (PRD §2.3): a catalog slug and an effort value, absent for the login's default. */
   readonly model?: string;
   readonly effort?: string;

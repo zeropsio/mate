@@ -18,6 +18,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { decideAcpPermission } from "../../../spi/acpThreadProfile.ts";
 import {
+  applyClaudeQueryOptionsPatch,
   claudeQueryOptionsPatch,
   resolveClaudeThreadSetup,
 } from "../../../spi/claudeThreadProfile.ts";
@@ -829,6 +830,36 @@ it.effect(
       }
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+// witness: apps/server/src/spi/claudeThreadProfile.ts | ...(profile.contextWindow === undefined ? {} : { autoCompactWindow: profile.contextWindow }), → autoCompactWindow: profile.contextWindow ?? 200_000,
+it("CD-CREWWINDOW: A crewmate whose crew names no window compacts where its Mate's setting says, as any other conversation does, and one whose crew names a window compacts there; breaks: a crewmate reading code is compacted every few minutes and reads the same files again", () => {
+  const { contextWindow, ...unnamed } = PROFILE;
+  const mate = { settings: { autoCompactWindow: 400_000 } };
+  const windows = [unnamed, PROFILE].map((profile) => ({
+    claude: applyClaudeQueryOptionsPatch(
+      mate,
+      claudeQueryOptionsPatch(
+        { profile, extension: undefined, guidance: undefined },
+        Effect.runPromise,
+        "startup",
+      ),
+    ).settings,
+    codex: codexThreadSetup(profile, ignoreWords).thread.config,
+  }));
+  expect(windows).toEqual([
+    {
+      claude: { autoCompactWindow: 400_000 },
+      codex: { "mcp_servers.zerops.enabled": false },
+    },
+    {
+      claude: { autoCompactWindow: contextWindow },
+      codex: {
+        "mcp_servers.zerops.enabled": false,
+        model_auto_compact_token_limit: contextWindow,
+      },
+    },
+  ]);
+});
 
 // witness: apps/server/src/spi/threadToolPolicy.ts | if (!profile || !model || (profile.model === undefined && effort === undefined)) { → if (!profile || (profile.model === undefined && effort === undefined)) {
 it("CD49: A crewmate's model and effort replace its thread's own, the thread's other options kept; an effort alone, with no model to apply it to or on a driver without an effort option, changes nothing", () => {

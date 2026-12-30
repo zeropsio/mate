@@ -398,7 +398,7 @@ export function claudeQueryOptionsPatch(
     },
     settings: {
       ...extension?.settings,
-      autoCompactWindow: profile.contextWindow,
+      ...(profile.contextWindow === undefined ? {} : { autoCompactWindow: profile.contextWindow }),
     },
     hooks,
     ...(profile.tools.length > 0

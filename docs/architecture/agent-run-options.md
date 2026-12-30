@@ -53,8 +53,8 @@ each option on its way to the agent, and the Claude Code facts that path relies 
   cost and focus decision, never a speed one.
 - **The compaction point has one owner: the Mate's setting.** It is the Claude setting
   `autoCompactWindow` ("Auto-compact after" in Settings → Coding agents; empty is 400,000), held in
-  the Mate's `settings.json` and so shared by everyone on that Mate, or a crew profile's
-  `contextWindow`, capped by the chosen model window in `resolveClaudeRunWindows`. Claude Code
+  the Mate's `settings.json` and so shared by everyone on that Mate, crewmates included; a crew that
+  names a `context` for a member in `crew.yaml` sets that member's instead. Either is capped by the chosen model window in `resolveClaudeRunWindows`. Claude Code
   compacts at that window less 33,000 tokens; the adapter sends that point as
   `autoCompactThreshold` with every Claude usage reading (`claudeAutoCompactThreshold`).
 - **Near the point** means at least three quarters of it (`nearCompactionPoint` in

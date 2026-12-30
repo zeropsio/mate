@@ -372,7 +372,9 @@ export function codexThreadSetup(
         [`mcp_servers.${ZCP_MCP_SERVER}.enabled`]: false,
         ...(tools === undefined ? {} : unaskedMcpServer(tools)),
         ...hook,
-        model_auto_compact_token_limit: profile.contextWindow,
+        ...(profile.contextWindow === undefined
+          ? {}
+          : { model_auto_compact_token_limit: profile.contextWindow }),
       },
     },
     turn: {

@@ -51,8 +51,11 @@ export interface ThreadTool {
 export interface ThreadToolProfile {
   /** Appended after the driver's own runtime instructions. */
   readonly sessionContext: string;
-  /** Tokens; each driver maps it (Claude: `autoCompactWindow`). */
-  readonly contextWindow: number;
+  /**
+   * Tokens the thread compacts at; each driver maps it (Claude: `autoCompactWindow`). Absent: the
+   * driver's own setting, as for any other thread.
+   */
+  readonly contextWindow?: number;
   /**
    * Model slug as `ModelSelection.model` carries it. Applied when the
    * session starts and again on every turn, so a change takes effect at the
