@@ -102,6 +102,8 @@ export interface PhotoScreen {
   putTable(key: number, table: Uint8Array): void;
   /** A layer's pixels, straight RGBA, top row first. */
   readLayer(key: number): { w: number; h: number; pixels: Uint8Array } | null;
+  /** A rectangle of a layer's pixels as they stand now, straight RGBA, top row first. */
+  readRegion(key: number, x: number, y: number, w: number, h: number): Uint8Array | null;
   /** A layer squeezed to exactly `w` × `h` (a model's input), straight RGBA, top row first. */
   squeeze(key: number, w: number, h: number): Uint8Array | null;
   /** A layer at most `size` px a side, straight RGBA, top row first. */
@@ -874,6 +876,14 @@ export function createPhotoScreen(
       gl.deleteFramebuffer(s.maskFb);
       gl.deleteTexture(s.mask);
       return taken;
+    },
+    readRegion(key, x, y, w, h) {
+      const t = layers.get(key);
+      if (!t) return null;
+      const pixels = new Uint8Array(w * h * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+      gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return pixels;
     },
     putPixels(key, x, y, w, h, pixels) {
       const t = layers.get(key);

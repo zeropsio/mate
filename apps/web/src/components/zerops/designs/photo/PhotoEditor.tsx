@@ -566,6 +566,8 @@ export function PhotoEditor() {
   const [retouch, setRetouch] = useState({ cloneSize: 120, cloneSoftness: 0.5, healSize: 60 });
   const retouchRef = useRef(retouch);
   const [healing, setHealing] = useState(false);
+  const healQueue = useRef<Promise<void>>(Promise.resolve());
+  const healsWaiting = useRef(0);
   const [thumbs, setThumbs] = useState<Readonly<Record<number, string>>>({});
   const work = useRef<PhotoWork | null>(null);
   // Clone and heal take from a source: clone's first press picks it, ⌥-click picks it again; heal
@@ -1376,7 +1378,7 @@ export function PhotoEditor() {
       return;
     }
     const layer = p.layers.find((l) => l.key === activeRef.current);
-    if (!layer || !layer.visible || healing || selecting) return;
+    if (!layer || !layer.visible || selecting) return;
     if (tool === "wand") {
       void makeSelection("wand", opOf(e), () => {
         const read = s.readLayer(layer.key);
@@ -1537,23 +1539,55 @@ export function PhotoEditor() {
             const i = y * taken.w + x;
             taken.mask[i] = Math.round((taken.mask[i]! * inside) / 255);
           }
-      setHealing(true);
-      void work.current
-        .heal({
-          pixels: taken.pixels,
+      // Heals wait their turn, each reading its place as the ones before it left it, and each
+      // writes back only what it changed: presses made while one works are kept, not dropped.
+      const job = async () => {
+        const w = work.current;
+        const now = s.readRegion(taken.key, taken.x, taken.y, taken.w, taken.h);
+        if (!w || !now) return;
+        const out = await w.heal({
+          pixels: now,
           w: taken.w,
           h: taken.h,
           mask: taken.mask,
           ...(from ? { source: from } : {}),
-        })
-        .then((out) => {
-          const region = s.putPixels(taken.key, taken.x, taken.y, taken.w, taken.h, out.pixels);
-          changed.current.add(taken.key);
-          thumbOf([taken.key]);
-          if (region) pushStep({ kind: "pixels", region });
-          want();
-        })
-        .finally(() => setHealing(false));
+        });
+        let x0 = taken.w,
+          y0 = taken.h,
+          x1 = -1,
+          y1 = -1;
+        for (let y = 0; y < taken.h; y++)
+          for (let x = 0; x < taken.w; x++)
+            if (taken.mask[y * taken.w + x]! > 0) {
+              x0 = Math.min(x0, x);
+              x1 = Math.max(x1, x);
+              y0 = Math.min(y0, y);
+              y1 = Math.max(y1, y);
+            }
+        if (x1 < 0) return;
+        const bw = x1 - x0 + 1,
+          bh = y1 - y0 + 1;
+        const part = new Uint8Array(bw * bh * 4);
+        for (let y = 0; y < bh; y++)
+          part.set(
+            out.pixels.subarray(((y0 + y) * taken.w + x0) * 4, ((y0 + y) * taken.w + x1 + 1) * 4),
+            y * bw * 4,
+          );
+        const region = s.putPixels(taken.key, taken.x + x0, taken.y + y0, bw, bh, part);
+        changed.current.add(taken.key);
+        thumbOf([taken.key]);
+        if (region) pushStep({ kind: "pixels", region });
+        want();
+      };
+      healsWaiting.current++;
+      setHealing(true);
+      healQueue.current = healQueue.current
+        .then(job)
+        .catch((error: unknown) => setFailed(failureWords(error, "The place could not be healed")))
+        .finally(() => {
+          healsWaiting.current--;
+          if (healsWaiting.current === 0) setHealing(false);
+        });
       return;
     }
     if (d?.kind === "stroke") {
